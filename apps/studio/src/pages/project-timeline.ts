@@ -4,10 +4,13 @@ export function milliseconds(time: RationalTime) {
   return time.value / time.rate * 1000;
 }
 
-export function timelineLayout(tracks: ProjectTrack[]) {
-  const lanes = tracks.map((track, lane) => {
+export type TimelineClip = { item: ProjectItem; key: string; start: number; end: number };
+export type TimelineLane = { track: ProjectTrack; items: TimelineClip[]; end: number };
+
+export function timelineLayout(tracks: ProjectTrack[]): { lanes: TimelineLane[]; end: number } {
+  const lanes = tracks.map((track, lane): TimelineLane => {
     let end = 0;
-    const items = track.items.map((item, index) => {
+    const items = track.items.map((item: ProjectItem, index): TimelineClip => {
       const start = end;
       end += milliseconds(item.range.duration);
       return { item, key: lane + ':' + index, start, end };

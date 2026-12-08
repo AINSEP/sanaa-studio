@@ -1,5 +1,5 @@
 import type { Risk } from '@sanaa/contracts';
-import type { ProjectDeps } from './ports.js';
+import type { ProjectDeps, ProjectService } from './ports.js';
 import { createProjects } from './service.js';
 import { projectTools } from './tools.js';
 
@@ -7,7 +7,7 @@ const derived = { 'project.list': 'read', 'project.get': 'read', 'project.import
   'project.caption.import': 'write', 'project.caption.update': 'write', 'project.caption.export': 'read',
   'project.clip.link': 'write' } satisfies Record<string, Risk>;
 
-export function bindProject(deps: ProjectDeps) {
+export function bindProject(deps: ProjectDeps): { service: ProjectService; tools: ReturnType<typeof projectTools>; derived: typeof derived } {
   const service = createProjects(deps);
   return { service, tools: projectTools(service), derived };
 }

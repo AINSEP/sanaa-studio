@@ -1,9 +1,8 @@
 import { Refusal, requireFound, sanaaMetadata, type Project, type ProjectDocument, type ProjectMetadata } from '@sanaa/contracts';
-import type { ProjectDeps } from './ports.js';
+import type { ClipLink as Locator, ProjectDeps, ProjectService } from './ports.js';
 import { createCaptionService, readCaptions } from './caption-service.js';
 
-type Locator = { id: string; revision: number; track: number; item: number; assetId: string | null };
-export function createProjects(deps: ProjectDeps) {
+export function createProjects(deps: ProjectDeps): ProjectService {
   const { projects, format, requireVideo } = deps;
   const get = async ({ id }: { id: string }) => requireFound(await projects.get(id), 'The project does not exist.');
   const change = async (input: Pick<Project, 'id' | 'revision'>, patch: (document: ProjectDocument) => ProjectDocument) => {

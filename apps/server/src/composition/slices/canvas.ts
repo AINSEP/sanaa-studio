@@ -11,7 +11,7 @@ const engines: CanvasEngineRegistry = {
   ],
 };
 
-export function mountCanvas(required: { sql: SqlPort; renderer: CanvasDeps['renderer']; requireImage: CanvasDeps['requireImage']; imageAvailable: CanvasDeps['imageAvailable']; requireFont: CanvasDeps['requireFont'] }) {
+export function mountCanvas(required: { sql: SqlPort; renderer: CanvasDeps['renderer']; requireImage: CanvasDeps['requireImage']; imageAvailable: CanvasDeps['imageAvailable']; requireFont: CanvasDeps['requireFont'] }): ReturnType<typeof bindCanvas> {
   return bindCanvas({ documents: createCanvasRepo(required.sql), renderer: required.renderer, requireImage: required.requireImage, imageAvailable: required.imageAvailable, requireFont: required.requireFont,
     vector: createPaperGeometry(), engines, nextId: randomUUID });
 }

@@ -1,13 +1,13 @@
 import { captionCues, captionKind, captionTextLimit, defineTool, exampleId, id, pagination, projectText } from '@sanaa/contracts';
 import { z } from 'zod';
-import type { createProjects } from './service.js';
+import type { ProjectService } from './ports.js';
 
 const byId = z.strictObject({ id });
 const example = { id: exampleId };
 const blank = '{"OTIO_SCHEMA":"Timeline.1","name":"Project","metadata":{},"global_start_time":null,"tracks":{"OTIO_SCHEMA":"Stack.1","name":"","metadata":{},"markers":[],"effects":[],"source_range":null,"children":[]}}';
 const change = byId.extend({ revision: z.number().int().nonnegative() });
 const captionChange = { id: exampleId, revision: 0 };
-function captionTools(service: ReturnType<typeof createProjects>['captions']) {
+function captionTools(service: ProjectService['captions']) {
   return [
     defineTool({ id: 'project.caption.import', risk: 'write',
       input: change.extend({ kind: captionKind, text: z.string().max(captionTextLimit), replace: z.literal(true) }),
@@ -20,7 +20,7 @@ function captionTools(service: ReturnType<typeof createProjects>['captions']) {
       description: 'Save the entire caption cue list at the current project revision.', run: service.update }),
   ];
 }
-export function projectTools(service: ReturnType<typeof createProjects>) {
+export function projectTools(service: ProjectService) {
   return [
     ...captionTools(service.captions),
     defineTool({ id: 'project.list', risk: 'read', input: z.strictObject(pagination), example: {}, description: 'List saved video projects.', run: service.list }),

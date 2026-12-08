@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useT } from '@jini-ai/ui';
-import { asset, brand, brandFields, brandList, fontList } from '@sanaa/contracts';
+import { asset, brand, brandFields, brandList, fontList, type Asset, type Brand, type FontRecord } from '@sanaa/contracts';
 import { field, listResponse } from '../shared/controls.js';
 import { usePageContext, useRead, type Session } from '../shared/hooks.js';
 
@@ -12,9 +12,9 @@ export function useBrand(session: Session, useTHook = useT) {
   const [picked, select] = useState('');
   const [after, page] = useState<string>();
   const catalog = useRead({ api, stamp, id: 'brand.list', args: JSON.stringify({ after }), schema: brandList });
-  const kits = catalog?.items ?? [];
+  const kits: Brand[] = catalog?.items ?? [];
   const selection = selectedKit(picked, catalog);
-  const current = useRead({ api, stamp, id: 'brand.get', args: JSON.stringify({ id: selection }), schema: brand, enabled: !!selection });
+  const current: Brand | undefined = useRead({ api, stamp, id: 'brand.get', args: JSON.stringify({ id: selection }), schema: brand, enabled: !!selection });
   const assets = useBrandAssets({ api, stamp });
   usePageContext({ api, route: '/brand', selected: current ? [current.id] : [], visible: kits.map(kit => kit.id),
     scope: { brandId: current?.id } });
@@ -56,7 +56,7 @@ function serialize(data: FormData) {
   return { name: field(data, 'name'), voice: field(data, 'voice'), logos: data.getAll('logos').map(String), palette, fonts };
 }
 
-function useBrandAssets({ api, stamp }: Pick<Session, 'api' | 'stamp'>) {
+function useBrandAssets({ api, stamp }: Pick<Session, 'api' | 'stamp'>): { images: Asset[]; fonts: FontRecord[] } {
   const images = useRead({ api, stamp, id: 'library.list', args: '{"kind":"image","limit":100}', schema: assets })?.items.filter(item => item.mime.startsWith('image/')) ?? [];
   const fonts = useRead({ api, stamp, id: 'fonts.list', args: '{"limit":100}', schema: fontList })?.items ?? [];
   return { images, fonts };
