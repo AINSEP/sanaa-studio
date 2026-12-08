@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict';
+import { deferred } from '../../../development/test-support/deferred.js';
+import test from 'node:test';
+import { createApi } from '../src/shared/api.js';
+
+test('Studio and front-end agent calls cross the same dispatcher with different caller routes', async () => {
+  const captured: Request[] = [];
+  const api = createApi(async (url, init) => {
+    captured.push(new Request('http://127.0.0.1:8031' + url, init));
+    return Response.json(String(url).endsWith('/session') ? { token: 'a'.repeat(64) } : { ok: true, value: [] });
+  });
+  await api.invoke('asset.rename', { id: 'fixture', name: 'Cover' });
+  await api.agent('asset.rename', { id: 'fixture', name: 'Cover' });
+  assert.equal(new URL(captured[1]!.url).pathname, '/api/tools/call', 'Studio uses the owner invoke route.');
+  assert.equal(new URL(captured[2]!.url).pathname, '/api/tools/agent', 'WebMCP cannot impersonate the owner.');
+  assert.deepEqual(await captured[1]!.json(), await captured[2]!.json(), 'Both paths carry the same tool ID and arguments.');
+});
+
+test('the dock binds the selected CLI to chat.send and preserves text and MCP tool rows', async () => {
+  const { makeChatTransport } = await import('../src/shared/chat-transport.js');
+  const captured = deferred<Request>();
+  const api = createApi(async (url, init) => {
+    if (String(url).endsWith('/session')) return Response.json({ token: 'a'.repeat(64) });
+    captured.resolve(new Request('http://127.0.0.1:8031' + url, init));
+    return new Response('event: text\ndata: {"delta":"hello "}\n\nevent: tool\ndata: {"kind":"tool_use","name":"get_page_context","id":"tool-1","input":{}}\n\nevent: end\ndata: {}\n\n');
+  });
+  const transport = makeChatTransport({ api, refresh: () => undefined, t: key => key });
+  const done = deferred<unknown[]>();
+  const { runId } = await transport.startRun({ agentId: 'codex', history: [{ id: 'fixture', role: 'user', content: 'Current page?' }],
+    signal: AbortSignal.timeout(5000) }, { onDone: done.resolve, onError: done.reject, onEvent: () => undefined });
+  const request = await captured.promise;
+  assert.equal(new URL(request.url).pathname, '/api/chat');
+  assert.deepEqual(await request.json(), { message: 'Current page?', provider: 'codex', runId });
+  assert.deepEqual(await done.promise, [{ kind: 'text', text: 'hello ' }, { kind: 'tool_use', name: 'get_page_context', id: 'tool-1', input: {} }]);
+});
+
+test('the transport forwards conversation identity and sends Stop using the same run ID', async () => {
+  const { makeChatTransport } = await import('../src/shared/chat-transport.js');
+  const captured = deferred<Request>();
+  const stop = deferred<Request>();
+  const api = createApi(async (url, init) => {
+    if (url === '/api/session') return Response.json({ token: 'a'.repeat(64) });
+    const request = new Request('http://127.0.0.1:8031' + url, init);
+    if (url === '/api/chat') {
+      captured.resolve(request);
+      return new Response('event: end\ndata: {"status":"canceled"}\n\n');
+    }
+    stop.resolve(request);
+    return Response.json({ ok: true, value: { stopped: true } });
+  });
+  const transport = makeChatTransport({ api, refresh: () => undefined, t: key => key });
+  const terminal = deferred<string>();
+  let done = 0;
+  const conversationId = crypto.randomUUID();
+  const { runId } = await transport.startRun({ agentId: 'gemini-cli', conversationId, context: { reasoning: 'medium' },
+    history: [{ id: 'user', role: 'user', content: 'Hello' }], signal: AbortSignal.timeout(5000) }, {
+    onTerminal: event => terminal.resolve(event.status), onError: terminal.reject, onEvent: () => undefined,
+    onDone: () => { done++; },
+  });
+  await transport.stopRun(runId);
+  assert.deepEqual(await (await captured.promise).json(), { message: 'Hello', provider: 'gemini', conversationId, runId, reasoning: 'medium' });
+  assert.deepEqual(await (await stop.promise).json(), { id: 'chat.stop', input: { id: runId } });
+  assert.equal(await terminal.promise, 'canceled');
+  assert.equal(done, 1);
+});
+
+for (const fixture of [
+  { wire: 'event: error\ndata: {"message":"Sign in first."}\n\n', expected: 'Sign in first.' },
+  { wire: 'event: text\ndata: {"delta":"partial"}\n\n', expected: 'The assistant stream ended unexpectedly.' },
+]) test('the transport settles once on ' + fixture.expected, async () => {
+  const { makeChatTransport } = await import('../src/shared/chat-transport.js');
+  const api = createApi(async url => url === '/api/session' ? Response.json({ token: 'a'.repeat(64) }) : new Response(fixture.wire));
+  const errors: string[] = [];
+  let dones = 0;
+  const settled = deferred<void>();
+  const transport = makeChatTransport({ api, refresh: settled.resolve, t: key => key });
+  await transport.startRun({ history: [{ id: 'user', role: 'user', content: 'Hello' }], signal: AbortSignal.timeout(5000) }, {
+    onEvent: () => undefined, onError: error => errors.push(error.message), onDone: () => { dones++; },
+  });
+  await settled.promise;
+  assert.deepEqual(errors, [fixture.expected]);
+  assert.equal(dones, 0);
+});
+
+test('runtime discovery rejects a send without posting to the server', async () => {
+  const { makeChatTransport } = await import('../src/shared/chat-transport.js');
+  const api = createApi(async () => assert.fail('No chat request while discovering runtimes'));
+  const transport = makeChatTransport({ api, refresh: () => undefined, t: key => key, blocked: () => 'Checking installed CLIs…' });
+  await assert.rejects(transport.startRun({ history: [{ id: 'user', role: 'user', content: 'Hello' }], signal: AbortSignal.timeout(5000) },
+    { onEvent: () => undefined, onError: error => assert.fail(error.message), onDone: () => assert.fail("Unexpected completion") }), /Checking installed CLIs/);
+});

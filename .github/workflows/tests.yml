@@ -1,0 +1,30 @@
+name: Studio gates
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - run: |
+          set -o pipefail
+          mkdir -p .cache
+          pnpm check | tee .cache/gates.log
+      - run: pnpm emit:check
+      - run: pnpm build
+      - run: node --conditions=@sanaa/source --import tsx --test apps/server/tests/bundle-smoke.test.ts

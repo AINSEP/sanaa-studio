@@ -1,0 +1,29 @@
+{
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "name": "@sanaa/server",
+  "dependencies": {
+    "@sanaa/contracts": "workspace:*",
+    "@sanaa/media-library": "workspace:*",
+    "@sanaa/canvas": "workspace:*",
+    "@sanaa/video": "workspace:*",
+    "@jini-ai/core": "0.7.8",
+    "@jini-ai/db": "0.7.8",
+    "@jini-ai/registry": "0.7.8",
+    "@jini-ai/diagnostics": "0.7.8",
+    "@jini-ai/platform": "0.7.8",
+    "@jini-ai/agent-plugins": "0.7.8",
+    "@modelcontextprotocol/sdk": "1.26.0",
+    "sharp": "0.35.5",
+    "zod": "4.1.13",
+    "kysely": "0.29.6",
+    "@sanaa/chat": "workspace:*",
+    "@sanaa/chat-agent": "workspace:*",
+    "@jini-ai/chat": "0.7.8",
+    "@sanaa/vector-paper": "workspace:*",
+    "@sanaa/brand-kit": "workspace:*",
+    "@sanaa/fonts": "workspace:*",
+    "@sanaa/font-engines": "workspace:*"
+  }
+}

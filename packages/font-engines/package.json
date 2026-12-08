@@ -1,0 +1,22 @@
+{
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "name": "@sanaa/font-engines",
+  "kind": "adapter",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "@sanaa/source": "./src/index.ts",
+      "import": "./dist/src/index.js"
+    }
+  },
+  "dependencies": {
+    "@sanaa/contracts": "workspace:*",
+    "fontkit": "2.0.4",
+    "zod": "4.1.13"
+  },
+  "devDependencies": {
+    "@types/fontkit": "2.0.9"
+  }
+}

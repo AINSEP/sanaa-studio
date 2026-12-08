@@ -1,0 +1,41 @@
+import { z } from 'zod';
+import { id, json, label } from './tools.js';
+
+export const acceptedMime = z.enum(['image/png', 'image/jpeg', 'image/webp', 'video/mp4', 'video/quicktime', 'video/webm']);
+export const mediaKind = z.enum(['image', 'video']);
+export type MediaKind = z.infer<typeof mediaKind>;
+const count = z.number().int().nonnegative();
+export const libraryCounts = z.object({ all: count, images: count, videos: count, trash: count });
+export type LibraryCounts = z.infer<typeof libraryCounts>;
+export const probeMetadata = z.strictObject({
+  width: z.number().int().positive().optional(), height: z.number().int().positive().optional(),
+  durationMs: z.number().int().nonnegative().optional(), videoCodec: z.string().optional(), audioCodec: z.string().optional(),
+});
+export type Probe = z.infer<typeof probeMetadata>;
+export const provenance = z.strictObject({ sourceIds: z.array(id), operation: z.string(), params: json });
+export const asset = z.strictObject({
+  id, name: label, blob: z.string().regex(/^[a-f0-9]{64}$/), mime: acceptedMime, bytes: z.number().int().nonnegative(),
+  folderId: id.nullable(), trashedAt: z.number().nullable(), createdAt: z.number(),
+  probe: probeMetadata, provenance: provenance.nullable(),
+  importReceipt: z.object({ uploadId: id, name: label, folderId: id.nullable() }).optional(),
+});
+export const folder = z.strictObject({ id, name: label, parentId: id.nullable() });
+export type Asset = z.infer<typeof asset>;
+export type Folder = z.infer<typeof folder>;
+
+export const jobRequest = z.discriminatedUnion('operation', [
+  z.strictObject({ operation: z.literal('probe'), assetId: id }),
+  z.strictObject({ operation: z.literal('poster'), assetId: id, atMs: z.number().int().nonnegative() }),
+  z.strictObject({ operation: z.literal('trim'), assetId: id, startMs: z.number().int().nonnegative(), endMs: z.number().int().positive() }),
+  z.strictObject({ operation: z.literal('concat'), assetIds: z.array(id).min(2).max(10) }),
+  z.strictObject({ operation: z.literal('transcode'), assetId: id }),
+]);
+export type JobRequest = z.infer<typeof jobRequest>;
+export const job = z.strictObject({
+  id, request: jobRequest, state: z.enum(['queued', 'running', 'succeeded', 'failed', 'cancelled']),
+  progress: z.number().min(0).max(1).nullable(), result: z.object({ assetId: id.optional(), probe: probeMetadata.optional() }).nullable(),
+  message: z.string().nullable(), updatedAt: z.number(),
+});
+export type Job = z.infer<typeof job>;
+export const ffmpegStatus = z.object({ ready: z.boolean(), missing: z.array(z.enum(['ffmpeg', 'ffprobe'])), installerAvailable: z.boolean() });
+export type FFmpegStatus = z.infer<typeof ffmpegStatus>;

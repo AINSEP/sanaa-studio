@@ -1,0 +1,118 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { dirname, join, normalize } from 'node:path';
+import ts from 'typescript';
+import { files, source, walk } from './source.mjs';
+
+const featureNames = readdirSync('features', { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => entry.name);
+const build = path => JSON.parse(readFileSync(path, 'utf8'));
+const known = new Map();
+const adapters = new Set();
+const errors = [];
+for (const root of ['features', 'packages', 'apps']) {
+  for (const entry of readdirSync(root, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const directory = join(root, entry.name);
+    const manifest = build(join(directory, 'package.json'));
+    known.set(manifest.name, { directory, manifest });
+    if (root === 'packages' && manifest.kind === 'adapter') adapters.add(directory);
+    if (root === 'features') verifyFeature({ manifest, directory });
+  }
+}
+const sources = files();
+const fileSet = new Set(sources);
+const edges = new Map(sources.map(path => [path, []]));
+for (const path of sources) walk(source(path), node => collect(path, node));
+detectCycles(edges);
+verifyManifest();
+if (errors.length) process.stderr.write(errors.join('\n') + '\n');
+else process.stdout.write('Import boundaries and composition manifest passed.\n');
+process.exitCode = errors.length ? 1 : 0;
+
+function verifyFeature({ manifest, directory }) {
+  const entries = Object.keys(manifest.exports ?? {});
+  if (manifest.kind !== 'feature' || entries.length > 5 || !entries.includes('.') || !entries.includes('./testing')) errors.push(directory + ' has an invalid feature API.');
+  verifyFeatureDeps({ manifest, directory });
+}
+function verifyFeatureDeps({ manifest, directory }) {
+  for (const [dep, version] of Object.entries(manifest.dependencies ?? {})) {
+    if (featureNames.includes(dep.replace('@sanaa/', ''))) errors.push(directory + ' declares a feature-to-feature dependency.');
+    if (dep.startsWith('@jini-ai/') && version !== '0.7.8') errors.push(directory + ' has a non-pinned Jini dependency.');
+  }
+}
+function importSpec(node) {
+  if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return node.moduleSpecifier;
+  if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) return node.arguments[0];
+}
+function typeOnly(node) {
+  if (ts.isImportDeclaration(node)) return node.importClause?.isTypeOnly === true;
+  return ts.isExportDeclaration(node) && node.isTypeOnly;
+}
+function collect(path, node) {
+  const spec = importSpec(node);
+  if (!spec || !ts.isStringLiteral(spec)) return;
+  const target = resolveTarget(path, spec.text);
+  const issue = forbidden({ path, spec: spec.text, target });
+  if (issue) errors.push(path + ' → ' + spec.text + ' · ' + issue);
+  if (target && fileSet.has(target) && !typeOnly(node)) edges.get(path)?.push(target);
+}
+function resolveTarget(path, spec) {
+  if (spec.startsWith('.')) return normalize(join(dirname(path), spec)).replace(/\.(?:m?js|cjs)$/, extension => extension === '.cjs' ? '.cts' : '.ts')
+    .replace(/\.ts$/, extension => fileSet.has(normalize(join(dirname(path), spec)).replace(/\.js$/, '.tsx')) ? '.tsx' : extension);
+  const [scope, unit, ...sub] = spec.split('/');
+  const pkg = known.get(scope + '/' + unit);
+  if (!pkg) return undefined;
+  const entry = pkg.manifest.exports?.[sub.length ? './' + sub.join('/') : '.'];
+  return typeof entry?.types === 'string' ? join(pkg.directory, entry.types) : pkg.directory + '/!private';
+}
+function owner(path) { return path?.split('/').slice(0, 2).join('/'); }
+function testPath(path) { return /\/(?:tests|testing)\//.test(path ?? ''); }
+function isCore(path) { return /^features\/[^/]+\/src\/(?!adapters\/)/.test(path); }
+function forbidden({ path, spec, target }) {
+  if (testPath(path)) return undefined;
+  if (testPath(target)) return 'production imports testing';
+  if (target?.endsWith('/!private')) return 'private package entry';
+  return checkTopology({ path, spec, from: owner(path), to: owner(target) }) ?? checkHost({ path, spec, target });
+}
+function checkTopology({ path, spec, from, to }) {
+  if (from === to || !to) return undefined;
+  if (to.startsWith('apps/')) return 'cross-app import';
+  if (!to.startsWith('features/')) return undefined;
+  if (to === 'features/canvas' && canvasPortEdge({ path, spec })) return undefined;
+  if (!path.startsWith('apps/server/')) return 'feature imported outside server composition';
+  if (spec.startsWith('.')) return 'deep relative feature import';
+}
+function checkHost({ path, spec, target }) {
+  const host = /^(node:|electron$|react$|@jini-ai\/)/.test(spec);
+  if (path.startsWith('packages/') && host && !adapters.has(owner(path))) return 'host access in pure contracts';
+  if (isCore(path) && (host || target?.includes('/adapters/'))) return 'host access in feature core';
+  if (/(^kysely$|^node:sqlite$|^better-sqlite3$|^@jini-ai\/db)/.test(spec) && !path.includes('/sql/')) return 'database dependency outside SQL';
+}
+function detectCycles(graph) {
+  const active = new Set();
+  const done = new Set();
+  const visit = (file, trail) => {
+    if (active.has(file)) { errors.push('Runtime import cycle: ' + [...trail, file].join(' -> ')); return; }
+    if (done.has(file)) return;
+    active.add(file);
+    for (const dep of graph.get(file) ?? []) visit(dep, [...trail, file]);
+    active.delete(file);
+    done.add(file);
+  };
+  for (const file of graph.keys()) visit(file, []);
+}
+function verifyManifest() {
+  const actual = readFileSync('apps/server/src/composition/manifest.ts', 'utf8');
+  for (const feature of featureNames) {
+    const path = './slices/' + feature + '.js';
+    if (actual.split(path).length !== 2) errors.push('Composition must mount ' + feature + ' exactly once.');
+  }
+  const lock = readFileSync('pnpm-lock.yaml', 'utf8');
+  for (const [, name, version] of lock.matchAll(/@jini-ai\/([\w-]+)@([\d.]+)/g)) {
+    if (version !== '0.7.8') errors.push('Jini lock mismatch for ' + name + ': ' + version);
+  }
+}
+
+function canvasPortEdge({ path, spec }) {
+  if (spec === '@sanaa/canvas/engine') return /^(apps\/studio\/src\/|packages\/canvas-(konva|sketch)\/)/.test(path);
+  return spec === '@sanaa/canvas' && path === 'packages/vector-paper/src/index.ts';
+}

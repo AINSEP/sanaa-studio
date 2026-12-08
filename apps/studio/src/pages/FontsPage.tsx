@@ -1,0 +1,80 @@
+import { useState } from 'react';
+import { Fields } from '../shared/controls.js';
+import { EmptyState, PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
+import { Tabs } from '../shared/tabs.js';
+import type { Session } from '../shared/hooks.js';
+import { useFonts } from './fonts-model.js';
+
+type Model = ReturnType<typeof useFonts>;
+export function FontsPage({ session, useFontsHook = useFonts }: { session: Session; useFontsHook?: typeof useFonts }) {
+  const model = useFontsHook(session);
+  const [tab, select] = useState<'installed' | 'catalog'>('catalog');
+  return <Tabs label="Font views" tabs={[
+    { id: 'installed', label: 'Installed fonts', icon: 'download-2-line', count: model.installed?.items.length },
+    { id: 'catalog', label: 'Font catalog', icon: 'search-line' },
+  ]} active={tab} onSelect={select} layout={({ list, panels }) =>
+    <WorkspaceFrame>
+      <section className="page">
+        <PageHeader eyebrow="Assets" title="Fonts" subtitle="Discover new type or manage the font families stored in this workspace."/>
+        {list}
+        {panels}
+      </section>
+    </WorkspaceFrame>
+  }>{tab === 'installed' ? <Installed model={model}/> : <Catalog model={model}/>}</Tabs>;
+}
+
+function Installed({ model }: { model: Model }) {
+  const { t, installed, after } = model;
+  return <div className="panel type-panel">
+    <div><h2>{t('Installed fonts')}</h2><p>{t('Available offline for Canvas and Brand Kit.')}</p></div>
+    <Fields button="Import font" primary onSubmit={model.importLocal}>
+      <label>{t('Local font file')}<input type="file" name="font" accept=".ttf,.otf" required data-agent-element="font-file"/></label>
+    </Fields>
+    {installed?.items.length === 0 && <EmptyState icon="font-size" title="No fonts installed on this page." detail="Import a local font or install a family from the catalog."/>}
+    <ul className="type-list">{installed?.items.map(font => <li key={font.id}>
+      <span><strong>{font.name}</strong> <small>{font.source.license ?? t('Local file · license not recorded')}</small></span>
+      <button type="button" disabled={model.busy} onClick={() => model.remove(font.id)}>{t('Remove font')}</button>
+    </li>)}</ul>
+    <div className="toolbar">
+      {after && <button type="button" onClick={() => model.page(undefined)}>{t('First page')}</button>}
+      {installed?.next && <button type="button" onClick={() => model.page(installed.next)}>{t('Next page')}</button>}
+    </div>
+  </div>;
+}
+
+function Catalog({ model }: { model: Model }) {
+  const { t, search, installed } = model;
+  const keys = new Set(installed?.items.flatMap(font => font.source.kind === 'catalog' ? [font.source.key] : []));
+  return <div className="panel type-panel">
+    <div><h2>{t('Google Fonts')}</h2><p>{t('Find an open font family to install for offline use.')}</p></div>
+    <Fields button="Search fonts" onSubmit={model.find}>
+      <label>{t('Font family')}<input name="query" maxLength={160} data-agent-element="font-query"/></label>
+    </Fields>
+    <CatalogStatus model={model}/>
+    <ul className="type-list">{search?.items.map(family => <li key={family.key}>
+      <span><strong>{family.name}</strong> <small>{family.license}</small></span>
+      <button type="button" disabled={model.busy || keys.has(family.key)} onClick={() => model.install(family.key)}>
+        {keys.has(family.key) ? t('Installed') : t('Install family')}
+      </button>
+    </li>)}</ul>
+    <CatalogPager model={model}/>
+  </div>;
+}
+
+function CatalogPager({ model }: { model: Model }) {
+  const { t, search } = model;
+  return <div className="toolbar">
+      {model.offset > 0 && <button type="button" onClick={() => model.browse(Math.max(0, model.offset - 12))}>{t('Previous page')}</button>}
+    {search?.next && <button type="button" onClick={() => model.browse(search.next!)}>{t('Next page')}</button>}
+  </div>;
+}
+
+function CatalogStatus({ model }: { model: Model }) {
+  const { t, search } = model;
+  if (!search) return <p role="status">{t('Loading font catalog…')}</p>;
+  if (search.status === 'offline') return <p role="status">{t('The catalog is offline. You can still import and use local fonts.')}</p>;
+  return <>
+    {search.status === 'cached' && <p role="status">{t('Showing cached results. Downloads need a connection.')}</p>}
+    {search.items.length === 0 && <p>{t('No matching families.')}</p>}
+  </>;
+}

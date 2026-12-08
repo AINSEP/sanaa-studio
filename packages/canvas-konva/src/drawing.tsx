@@ -1,0 +1,64 @@
+import { useEffect, useState } from 'react';
+import { Ellipse, Group, Image, Path, Rect, Text } from 'react-konva';
+import type { CanvasLayerView } from '@sanaa/canvas/engine';
+
+type Box = { x: number; y: number; width: number; height: number };
+function Photo({ url, label, box }: { url?: string; label: string; box: Box }) {
+  const [image, setImage] = useState<HTMLImageElement>();
+  const [failed, markFailed] = useState(false);
+  useEffect(() => {
+    if (!url) return;
+    const image = new window.Image();
+    image.onload = () => setImage(image);
+    image.onerror = () => markFailed(true);
+    image.src = url;
+    return () => { image.onload = null; image.onerror = null; };
+  }, [url]);
+  if (image) return <Image image={image} {...box}/>;
+  return <Group>
+    <Rect {...box} fill={failed || !url ? '#fbe6e4' : '#e2e0e7'}/>
+    {(failed || !url) && <Text {...box} align="center" verticalAlign="middle" text={label} fill="#862d38"
+      padding={3} fontSize={Math.min(28, Math.max(8, box.width / 9))}/>}
+  </Group>;
+}
+
+export function Drawing({ view, assetUrl, outline, missing, missingLabel = 'Missing media', editing }: {
+  view: CanvasLayerView; assetUrl(id: string): string; outline?: string | null; missing?: boolean; missingLabel?: string; editing?: boolean;
+}) {
+  const { width, height, layer: { content } } = view;
+  const x = -width / 2, y = -height / 2;
+  const box = { x, y, width, height };
+  switch (content.kind) {
+    case 'image': return <Photo key={content.assetId + (missing ? ':missing' : '')} url={missing ? undefined : assetUrl(content.assetId)} box={box} label={missingLabel}/>;
+    case 'text': return editing ? null : <Typography {...box} text={content.text} color={content.color} outline={outline}/>;
+    case 'path': return <VectorDrawing box={box} content={content}/>;
+    case 'shape': return <ShapeDrawing box={box} content={content}/>;
+    case 'group': return <Rect {...box} fill="transparent"/>;
+  }
+}
+
+type Kind<K extends string> = Extract<CanvasLayerView['layer']['content'], { kind: K }>;
+function VectorDrawing({ box, content }: { box: Box; content: Kind<'path'> }) {
+  const { viewBox, d, fill, stroke, strokeWidth } = content;
+  return <Group x={box.x} y={box.y} scaleX={box.width / viewBox.width} scaleY={box.height / viewBox.height}>
+    <Rect width={viewBox.width} height={viewBox.height} fill="transparent"/>
+    <Path x={-viewBox.x} y={-viewBox.y} data={d} fill={fill ?? undefined}
+      stroke={stroke} strokeWidth={strokeWidth ?? 1} lineJoin="round" lineCap="round"/>
+  </Group>;
+}
+
+function ShapeDrawing({ box, content }: { box: Box; content: Kind<'shape'> }) {
+  return content.shape === 'ellipse' ? <Ellipse radiusX={-box.x} radiusY={-box.y} fill={content.color}/>
+    : <Rect {...box} fill={content.color}/>;
+}
+
+function Typography({ text, color, outline, ...box }: {
+  x: number; y: number; width: number; height: number; text: string; color: string; outline?: string | null;
+}) {
+  const size = box.height * 0.8;
+  if (outline == null) return <Text {...box} text={text} fontSize={size} fill={color}/>;
+  return <Group>
+    <Rect {...box} fill="transparent"/>
+    <Path x={box.x} y={box.y + size} scaleX={size} scaleY={size} data={outline} fill={color}/>
+  </Group>;
+}

@@ -1,0 +1,32 @@
+import type { CatalogFamily, CatalogResult, FontFormat, FontLicenseFile, FontRecord } from '@sanaa/contracts';
+
+export type FontFile = { name: string; bytes: Uint8Array };
+export type CatalogPackage = {
+  family: CatalogFamily; files: FontFile[]; notice: { name: FontLicenseFile; bytes: Uint8Array };
+};
+export interface FontCatalog {
+  browse(): Promise<{ items: CatalogFamily[]; status: CatalogResult['status'] }>;
+  download(key: string): Promise<CatalogPackage>;
+}
+export interface FontStorage {
+  save(input: { id: string; files: FontFile[] }): Promise<void>;
+  read(input: { id: string; name: string }): Promise<Uint8Array | undefined>;
+  remove(id: string): Promise<void>;
+}
+export interface FontEngine {
+  inspect(bytes: Uint8Array): { name: string; format: FontFormat };
+  outline(input: { bytes: Uint8Array; text: string }): string;
+}
+export interface FontRepo {
+  get(id: string): Promise<FontRecord | undefined>;
+  byCatalog(key: string): Promise<FontRecord | undefined>;
+  list(input: { after?: string; limit: number }): Promise<FontRecord[]>;
+  insert(record: FontRecord): Promise<boolean>;
+  remove(id: string): Promise<void>;
+}
+export type FontDeps = {
+  catalog: FontCatalog; storage: FontStorage; engine: FontEngine; records: FontRepo;
+  readUpload(id: string): Promise<Uint8Array>;
+  releaseUpload(id: string): Promise<void>;
+  report(error: unknown): void;
+};

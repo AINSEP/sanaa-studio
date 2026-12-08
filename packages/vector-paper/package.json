@@ -1,0 +1,21 @@
+{
+  "name": "@sanaa/vector-paper",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "kind": "adapter",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "@sanaa/source": "./src/index.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@sanaa/canvas": "workspace:*",
+    "@sanaa/contracts": "workspace:*",
+    "paper": "0.12.18",
+    "saxes": "6.0.0",
+    "svgpath": "2.7.0"
+  }
+}

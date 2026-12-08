@@ -1,0 +1,58 @@
+# Jini integration requests
+
+All Jini dependencies resolve from npm at 0.7.8. Sketch now consumes the published `@jini-ai/canvas/adapters/excalidraw` binding. The older entries describe decisions made before that migration. No linked or modified checkout is required.
+
+| Gap or integration edge | Phase 1 decision |
+| --- | --- |
+| Canvas editor is not available in 0.7.7 | Keep an injectable SVG Studio view and a separate sharp export port. Remove the interim UI when the published canvas package can represent the same document and tool contract. |
+| The transcode adapter does not expose trim, poster, concat, job progress or provisioning. Its complete transcode adapter requires `nice`, accepts byte buffers and does not expose Sanaa's publication boundary. | Use its published MP4 argument builder in the native provider. Keep streamed processing, cancellation, ffprobe and installation behind `MediaEngine`. Request an injectable file-based job surface and encoder selection in the provider. |
+| Published FFmpeg plugin manifest has no loadable guidance skill or pinned installer feed | Load the published manifest unchanged and add a local guidance overlay through `load_agent_plugin`. Request upstream plugin guidance and platform artifact manifests with license, version and checksums. No source URL or package was guessed. |
+| Jini's SQLite kernel and catalog take a better-sqlite3-shaped client, with no built-in `node:sqlite` driver for this pairing in 0.7.7 | Use a small app-owned compatibility adapter so the same server bundle runs under Node and Electron without a second native SQLite ABI. Remove it when the published kernel and catalog support Node's driver directly. |
+| Domain registration validation does not own this app's caller × risk approval exchange, dispatcher, or UI control parity | Reuse `assertToolIsWirable` and the FTS catalog. Keep approval authority, API transports and UI checks in the app. A reusable owner/agent approval adapter and control-to-variant gate would reduce host code. |
+| The chat transport is available, but host-side model provisioning, durable run storage and watch-mode approval/resume are not integrated in this scaffold | Use Jini's ChatPane, fetch/SSE and WebMCP primitives. The local console uses MCP and holds no model keys. Browser model control is available only on platforms that expose WebMCP. The local model host, watch bindings, richer dock integration and multi-tab context are future Sanaa wiring, not claims of missing stock controls. |
+| Desktop memory support exposes a private sampler and resource views but does not provide one command for the app's process and job ownership model | Use Jini process inventory and private sampling. The app owns process grouping, CPU warnings and the shared read tool. Report RSS as approximate and don't sum it across processes. |
+| ChatPane imports browser model-selection helpers from an optional peer | Declare the published agent-runtime peer explicitly in Studio so production bundlers can resolve it. No native CLI runtime is loaded in the browser. |
+| Jini UI, agentic and chat peers expect Zod 3 while the app schemas use Zod 4 | Give those packages a pinned private Zod 3 in the pnpm hook. Remove the hook once the published peers align. |
+
+The shims in this repository are original app code, not copies of another product's implementation. FFmpeg, SQLite and SVG rendering remain replaceable at their ports.
+
+## Phase 2a
+
+| Gap or integration edge | Decision |
+| --- | --- |
+| The fetch/SSE chat adapter's default mapper only handles text, errors, end, and directives | Keep the published transport and add one host-validated tool event frame. Request a shared mapper for tool calls and results. The transport does not reconnect a live host run. |
+| SQLite chat history's indexed tail reader omits provider, run ID, and run status. The full message API loads the entire conversation, while the cursor API starts at the oldest row. | Use Jini's owner-scoped SQLite store for transcript writes and a bounded, owner-scoped SQL tail projection for the dock and cold-start prompt. Request an indexed tail API with optional run and provider fields. |
+| Generic CLI auth probes do not distinguish subscription sign-in from API-key auth | Reuse the Jini definitions' auth-probe argv and project only subscription-specific outcomes. Request an auth-method field in the public CLI inventory that carries neither raw output nor credentials. |
+| Gemini CLI is not a registered Jini 0.7.7 runtime, and Google stopped serving individual subscriptions on that CLI | Report install presence separately from support. No legacy runtime, API-key fallback, or automatic migration is shipped. Any successor with run-scoped MCP needs an explicit product decision and a verified public adapter. |
+| The published icon loader emits its stylesheet as a URL asset, and Vite does not include the relative font referenced inside it | Emit the already-published font into the Studio bundle at the name expected by the stylesheet. Request a bundler-safe font URL export or an asset entry that packages both files together. |
+| A run-scoped MCP call can be held open for an approval, but the Jini pane cannot bind the app's existing dispatcher tickets directly | Use the tool renderer registry for interactive cards and keep ticket binding and exact replay in Studio. Request a first-party chat approval transport that can bind a host-owned exchange and preserve a historical receipt. |
+
+Jini 0.7.7 provides app-owned Codex rollouts and an isolated SQLite index through `createAgentRuntimeBindings({ runtime }, { codexSessionStoreDir })`. Studio uses that published seam with no wrapper or patched Jini files.
+
+## Phase 2b
+
+- Move Sanaa's Sketch implementation to `@jini-ai/canvas/adapters/excalidraw` when Jini 0.7.8 ships and the published adapter passes Sanaa's canvas conformance suite. Until then Sanaa pins the same upstream `@excalidraw/excalidraw@0.18.1`. The direct adapter projects stable document IDs, uses the local font assets, and translates committed native ink gestures to Sanaa tools. The document and undo history live in Sanaa, not in an Excalidraw scene blob.
+- Bring a normalized geometry/gesture port and keyboard, drag, selection, and viewport parity hooks to the published canvas surface. Keep the app's document format and dispatcher wiring app-owned.
+
+## Phase 2c
+
+- No new Jini integration blocker. Workspace brand and font records, catalog and license policy, and OpenType geometry stay app-owned. Deletion reuses Studio's existing dispatcher and review flow with an explicit always-review policy.
+
+## Phase 3
+
+- **Sketch host port.** `@jini-ai/canvas/sketch-editor` owns an Excalidraw scene and exposes scene-change and save callbacks. Its stock `SketchEditor` does not expose authoritative element/selection/viewport updates, a finished-gesture callback with start/end data, or switches to hand all keyboard, native history and context-menu actions to a host dispatcher. The published `realSketchEditorEngine.Excalidraw` provides the imperative API and pointer/scroll callbacks, so Sanaa now uses it for rendering. The local `packages/canvas-sketch` shim only binds the Sanaa document, app-owned commands, asset resolution and normalized ink/pose projection to it. The public adapter does not export `convertToExcalidrawElements` or `CaptureUpdateAction`; those two helpers and native element types still come from the exact peer `@excalidraw/excalidraw@0.18.1`.
+- **Different document contracts.** `createExcalidrawBoardScene` implements Jini’s saved Board scene/file contract, not stable host layer IDs and normalized artboard geometry. `@jini-ai/canvas/views` edits A2UI component trees with its own optimistic page-store port. It is not an image-artboard renderer and cannot replace the Konva Design view. Keep Sanaa’s document, monotonic revisions, history, media links and policy app-owned.
+- **Removal trigger and provenance.** Request a controlled sketch surface that takes a host projection, emits committed typed gestures including selection and camera, exposes needed element/file helpers, and can suppress its own action surfaces. Remove the shim once that surface can pass Sanaa’s shared `CanvasEngine` suite and native gesture checks. The shim is original Sanaa code. The published Jini package is Apache-2.0 and Excalidraw is MIT.
+- **Install.** Frozen pnpm install succeeded. Excalidraw 0.18.1’s Radix descendants still warn about React 19 peer ranges. No Radix override or additional workaround was needed.
+
+## Studio assistant shell
+
+- **Publish a small, slot-based dock header.** In 0.7.8, the public binding and pane take admin permissions, plugin cleanup, runtime settings, skill install and other CMS-oriented ports. The stock header renders a switcher and gear and has no direct New chat, Expand or Close slots. Studio uses the published layout and theme CSS, `ConversationTitle` and `ConversationList`, with a thin host row for placement and the missing actions. Request a dock chrome binding that has no admin state dependency and supports injected icon actions.
+- **Make fetch/SSE settlement unambiguous.** The adapter invokes `onDone` even after `onError` or a stream that closes without a terminal frame. Studio keeps the published decoder and mapper, tracks the terminal locally, and delivers the transport callbacks once. The host binds a run ID up front so Stop addresses the same server run. Request one typed terminal outcome including canceled and premature EOF.
+- **Allow the runtime picker to list a retired runtime with a reason.** The 0.7.8 picker drops the literal `gemini` ID before rendering. Studio gives that inventory row a picker-only ID, labels it with the retirement reason and maps back to its standard ID at the server boundary. The worker always returns an explicit refusal. Remove that translation once the picker supports availability diagnostics for retired runtimes.
+- **Bridge neutral chat actions separately from accent ink.** The 0.7.8 fallback maps chat strong text to accent ink, and the composer also uses strong text for its Send fill. Studio maps chat strong text back to neutral foreground in the host stylesheet. Request separate text, interactive accent and solid-button inputs.
+
+## Portable tabs and built-in appearance
+
+- Jini 0.7.8 `TabBar` supports icons, counts and roving keyboard focus, but does not expose tab IDs, `aria-controls` or a panel slot. Export those associations so hosts can connect panels without wrapping the keyboard primitives. Studio renders the associated tabs and panels using the published keyboard rules for its horizontal tab strips.
+- Expose composable Appearance sections and an early browser boot helper for multiple validated, host-scoped themes. Studio keeps its local preferences and one optional WOFF2-only import in browser storage. It reuses the validator, token parser, accent contrast helper and fallback bridge without installing a second appearance service.

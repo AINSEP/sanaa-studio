@@ -1,0 +1,7 @@
+export { createProjectedEngine, layerBox, rotate } from './src/engine.js';
+export type { CanvasEngine, CanvasEngineOption, CanvasEngineRegistry, CanvasFrame, CanvasIntent, CanvasLayerView,
+  CanvasPoint, CanvasScene, CanvasSurface } from './src/ports.js';
+export { renderSvg, renderLayerSvg } from './src/svg.js';
+export type { ResolveText } from './src/svg.js';
+export { effectiveFlags } from './src/layer-state.js';
+export { canvasLayerColors, newLayerBounds } from './src/layer-defaults.js';

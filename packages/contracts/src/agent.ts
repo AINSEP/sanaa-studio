@@ -1,0 +1,58 @@
+import { z } from 'zod';
+import { id, toolId } from './tools.js';
+
+export const providerId = z.enum(['claude', 'codex', 'gemini', 'local']);
+export const cliId = providerId.exclude(['local']);
+export const providerStatus = z.strictObject({
+  id: cliId, installed: z.boolean(), auth: z.enum(['signed-in', 'signed-out', 'unknown', 'unsupported']),
+});
+export const providerStatuses = z.array(providerStatus).max(3);
+export const providerQuery = z.strictObject({ refresh: z.boolean().default(false) });
+export const threadId = '7ac47316-04b8-434c-80b4-100aacae9f08';
+
+export const chatTitle = z.string().trim().min(1).max(50);
+export const chatEffort = z.enum(['low', 'medium', 'high']);
+export const conversation = z.object({ id, title: z.string().nullable(), messageCount: z.number(), updatedAt: z.number() });
+export type Conversation = z.output<typeof conversation>;
+
+export const chatInput = z.strictObject({
+  message: z.string().trim().min(1).max(8000), provider: providerId.default('local'),
+  conversationId: id.optional(), runId: id.optional(), reasoning: chatEffort.optional(),
+  userMessageId: id.optional(), assistantMessageId: id.optional(),
+});
+export const approvalDecision = z.strictObject({ id, approve: z.boolean() });
+export const approvalCard = z.strictObject({ id, tool: toolId, input: z.json(), expiresAt: z.number() });
+export const chatEvent = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('text'), text: z.string().max(24_000) }),
+  z.strictObject({ kind: z.literal('tool_use'), id: z.string().min(1).max(256), name: z.string().min(1).max(160), input: z.json() }),
+  z.strictObject({ kind: z.literal('tool_result'), toolUseId: z.string().min(1).max(256), content: z.string().max(4096), isError: z.boolean() }),
+]);
+export const chatMessage = z.object({
+  id: z.string(), role: z.enum(['user', 'assistant']), content: z.string(), agentId: z.string().optional(),
+  createdAt: z.number().optional(), events: z.array(chatEvent).optional(), runId: id.optional(),
+  runStatus: z.enum(['queued', 'running', 'succeeded', 'failed', 'canceled']).optional(),
+});
+
+export const workerTurn = z.strictObject({
+  id, message: chatInput.shape.message, provider: providerId, reasoning: chatEffort.optional(), history: z.string().max(12000),
+  endpoint: z.url().refine(url => /^http:\/\/127\.0\.0\.1:\d+\/mcp$/.test(url)),
+  token: z.string().regex(/^[0-9a-f]{64}$/), session: z.string().min(1).max(256).optional(),
+});
+export const workerRequest = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('run'), turn: workerTurn }),
+  z.strictObject({ type: z.literal('inventory'), id, refresh: z.boolean() }),
+  z.strictObject({ type: z.literal('cancel'), id }),
+]);
+export const workerReply = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('event'), id, event: chatEvent }),
+  z.strictObject({ type: z.literal('spawned'), id }),
+  z.strictObject({ type: z.literal('done'), id, session: workerTurn.shape.session }),
+  z.strictObject({ type: z.literal('inventory'), id, providers: providerStatuses }),
+  z.strictObject({ type: z.literal('failed'), id, message: z.string().max(250) }),
+]);
+export type ChatInput = z.output<typeof chatInput>;
+export type ChatEvent = z.output<typeof chatEvent>;
+export type ChatMessage = z.output<typeof chatMessage>;
+export type ProviderId = z.output<typeof providerId>;
+export type ProviderStatus = z.output<typeof providerStatus>;
+export type WorkerTurn = z.output<typeof workerTurn>;

@@ -1,0 +1,18 @@
+appId: studio.sanaa.desktop
+productName: Sanaa Studio
+electronVersion: 39.2.3
+npmRebuild: false
+asar: true
+directories:
+  app: out/application
+  buildResources: build
+  output: release
+mac:
+  icon: build/icon.icns
+win:
+  icon: build/icon.ico
+linux:
+  icon: build/icon.png
+extraResources:
+  - from: out/payload
+    to: payload

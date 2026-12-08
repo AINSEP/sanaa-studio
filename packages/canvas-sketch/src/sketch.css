@@ -1,0 +1,7 @@
+/* The Studio toolbar is the only command surface. Hide upstream file, export, cloud and history controls. */
+.sanaa-sketch .excalidraw .layer-ui__wrapper,
+.sanaa-sketch .excalidraw .context-menu,
+.sanaa-sketch .excalidraw .mobile-misc-tools-container,
+.sanaa-sketch .excalidraw .layer-ui__wrapper__footer {
+  display: none !important;
+}

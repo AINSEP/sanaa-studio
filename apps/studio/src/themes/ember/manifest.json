@@ -1,0 +1,8 @@
+{
+  "name": "Ember",
+  "description": "Compact ink-black surfaces, fine lines and vivid orange.",
+  "schemes": [
+    "light",
+    "dark"
+  ]
+}

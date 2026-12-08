@@ -1,0 +1,94 @@
+import { useState } from 'react';
+import { EmptyState, IndexIntro, MetricCards, PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
+import { Tabs } from '../shared/tabs.js';
+import { Fields, SelectEntity } from '../shared/controls.js';
+import type { Session } from '../shared/hooks.js';
+import { useVideo } from './video-model.js';
+
+export function VideoPage({ session, useVideoHook = useVideo }: { session: Session; useVideoHook?: typeof useVideo }) {
+  const model = useVideoHook(session);
+  const [tab, setTab] = useState<'edit' | 'jobs'>('edit');
+  return <Tabs label="Video views" tabs={[
+    { id: 'edit', label: 'Edit clips', icon: 'scissors-cut-line' },
+    { id: 'jobs', label: 'Jobs', icon: 'history-line', count: model.jobs.length },
+  ]} active={tab} onSelect={setTab} layout={({ list, panels }) =>
+    <WorkspaceFrame>
+      <section className="page">
+        <PageHeader eyebrow="Post-production" title="Video" subtitle="Make precise cuts and new files without changing the footage."/>
+        {list}
+        {panels}
+      </section>
+    </WorkspaceFrame>
+  }>{tab === 'jobs' ? <VideoJobs model={model}/> : <VideoEditor model={model}/>}</Tabs>;
+}
+function VideoEditor({ model }: { model: ReturnType<typeof useVideo> }) {
+  const { t, status } = model;
+  if (status?.ready) return <VideoForms model={model}/>;
+  return <div className="panel setup">
+    <h2>{t(status ? 'Set up FFmpeg' : 'Checking video tools…')}</h2>
+    {status && <><p>{t('Video needs both FFmpeg and ffprobe on an absolute PATH entry.')}</p><p>{t('Missing')} {status.missing.join(', ')}</p>
+      <p>{t(status.installerAvailable ? 'A verified install is available.' : 'Automatic installation has no verified source yet. Install both executables locally, then recheck or restart Studio.')}</p>
+      <div className="toolbar"><button type="button" className="button-primary" disabled={!status.installerAvailable} onClick={model.install}>{t('Install FFmpeg')}</button>
+      <button type="button" onClick={model.refresh}>{t('Recheck')}</button></div></>}
+  </div>;
+}
+function VideoForms({ model }: { model: ReturnType<typeof useVideo> }) {
+  const { t, assets, current } = model;
+  if (!assets.length) return <EmptyState icon="film-line" title="No source clips yet" detail="Import video in the Library to queue an edit."/>;
+  return <><div className="operations">
+    {assets.length > 0 && <>
+      <Fields title="Inspect video" button="Probe video" onSubmit={model.probe}><SelectEntity name="assetId" label="Source clip" values={assets}/></Fields>
+      <Fields title="Poster frame" button="Create poster" onSubmit={model.poster}>
+        <SelectEntity name="assetId" label="Source clip" values={assets}/>
+        <label>{t('Time (ms)')}<input name="at" type="number" min="0" defaultValue="0" required/></label>
+      </Fields>
+      <Fields primary title="Trim clip" button="Queue trim" onSubmit={model.trim}>
+        <SelectEntity name="assetId" label="Source clip" values={assets}/>
+        <label>{t('Start (ms)')}<input name="start" type="number" min="0" defaultValue="0" required/></label>
+        <label>{t('End (ms)')}<input name="end" type="number" min="1" defaultValue="1000" required/></label>
+      </Fields>
+      <Fields title="Join clips" button="Queue concat" onSubmit={model.concat}>
+        <SelectEntity name="first" label="First clip" values={assets}/>
+        <SelectEntity name="second" label="Second clip" values={assets}/>
+      </Fields>
+      <Fields title="Web-safe MP4" button="Queue transcode" onSubmit={model.transcode}><SelectEntity name="assetId" label="Source clip" values={assets}/></Fields>
+    </>}
+  </div>{current && <div className="panel video-recent"><JobDetails model={model}/></div>}</>;
+}
+function VideoJobs({ model }: { model: ReturnType<typeof useVideo> }) {
+  const { t, jobs } = model;
+  if (!jobs.length) return <EmptyState icon="history-line" title="No video jobs yet" detail="Edits and exports appear here once you queue them."/>;
+  return <>
+    <MetricCards metrics={[
+      { label: 'Ready to download', icon: 'download-2-line', value: jobs.filter(job => job.state === 'succeeded' && job.result?.assetId).length },
+      { label: 'Processing', icon: 'hourglass-line', value: jobs.filter(job => job.state === 'queued' || job.state === 'running').length },
+      { label: 'Needs attention', icon: 'error-warning-line', value: jobs.filter(job => job.state === 'failed').length },
+    ]}/>
+    <div className="panel job-ledger">
+      <IndexIntro title="Job history" detail="Select a job to see its progress and retrieve the output."/>
+      <div className="table-panel"><table><thead><tr>
+        <th scope="col">{t('Operation')}</th><th scope="col">{t('Job ID')}</th><th scope="col">{t('Status')}</th><th scope="col">{t('Progress')}</th>
+      </tr></thead><tbody>{jobs.map(job => <tr key={job.id}>
+        <td><button type="button" aria-pressed={model.current?.id === job.id} onClick={() => model.select(job.id)}>
+          {t(job.request.operation)}
+        </button></td>
+        <td className="mono" title={job.id}>{job.id.slice(0, 8)}</td>
+        <td><span className="status-badge" data-state={job.state}>{t(job.state)}</span></td>
+        <td><progress value={job.progress ?? undefined} max={1} aria-label={t('Job progress')}/></td>
+      </tr>)}</tbody></table></div>
+      <JobDetails model={model}/>
+    </div>
+  </>;
+}
+
+function JobDetails({ model }: { model: ReturnType<typeof useVideo> }) {
+  const { t, current } = model;
+  if (!current) return null;
+  return <div className="type-panel">
+    <h3>{t(current.request.operation)} <span className="status-badge" data-state={current.state}>{t(current.state)}</span></h3>
+    <progress value={current.progress ?? undefined} max={1} aria-label={t('Job progress')}/>
+    {current.message && <p>{current.message}</p>}
+    {current.result?.assetId && <a href={'/api/assets/' + current.result.assetId} download>{t('Download result')}</a>}
+    {['queued', 'running'].includes(current.state) && <button type="button" onClick={model.cancel}>{t('Cancel job')}</button>}
+  </div>;
+}

@@ -1,0 +1,63 @@
+import { useState } from 'react';
+import { useT } from '@jini-ai/ui';
+import { asset, brand, brandFields, brandList, fontList } from '@sanaa/contracts';
+import { field, listResponse } from '../shared/controls.js';
+import { usePageContext, useRead, type Session } from '../shared/hooks.js';
+
+const assets = listResponse(asset);
+
+export function useBrand(session: Session, useTHook = useT) {
+  const t = useTHook();
+  const { api, stamp } = session;
+  const [picked, select] = useState('');
+  const [after, page] = useState<string>();
+  const catalog = useRead({ api, stamp, id: 'brand.list', args: JSON.stringify({ after }), schema: brandList });
+  const kits = catalog?.items ?? [];
+  const selection = selectedKit(picked, catalog);
+  const current = useRead({ api, stamp, id: 'brand.get', args: JSON.stringify({ id: selection }), schema: brand, enabled: !!selection });
+  const assets = useBrandAssets({ api, stamp });
+  usePageContext({ api, route: '/brand', selected: current ? [current.id] : [], visible: kits.map(kit => kit.id),
+    scope: { brandId: current?.id } });
+  return { t, current, kits, ...assets, select, selection, activeId: catalog?.activeId, api, after, page, next: catalog?.next,
+    ...brandCommands({ session, current, select, t }) };
+}
+
+function selectedKit(picked: string, catalog?: ReturnType<typeof brandList.parse>) {
+  return picked || catalog?.activeId || catalog?.items[0]?.id || '';
+}
+
+function brandCommands(input: { session: Session; current?: ReturnType<typeof brand.parse>; select(id: string): void; t: ReturnType<typeof useT> }) {
+  const { session: { invoke, setNotice }, current, select, t } = input;
+  return {
+    async create(data: FormData) {
+      const result = brand.safeParse(await invoke('brand.create', { id: crypto.randomUUID(), name: field(data, 'name'),
+        logos: [], palette: [], fonts: [], voice: '' }));
+      if (result.success) select(result.data.id);
+    },
+    async save(data: FormData) {
+      if (!current) return;
+      const changes = brandFields.safeParse(serialize(data));
+      if (!changes.success) { setNotice(t('Enter named colors as name = #RRGGBB, one per line.')); return; }
+      await invoke('brand.update', { id: current.id, revision: current.revision, changes: changes.data });
+    },
+    toggle: (id: string | null) => invoke('brand.set_active', { id }),
+    remove: () => current && invoke('brand.delete', { id: current.id, revision: current.revision }),
+  };
+}
+
+function serialize(data: FormData) {
+  const palette = field(data, 'palette').split('\n').filter(line => line.trim()).map(line => {
+    const at = line.lastIndexOf('=');
+    return { name: line.slice(0, at).trim(), color: line.slice(at + 1).trim() };
+  });
+  const primary = field(data, 'primary');
+  const fonts = data.getAll('fonts').map(String).filter(id => id !== primary);
+  if (primary) fonts.unshift(primary);
+  return { name: field(data, 'name'), voice: field(data, 'voice'), logos: data.getAll('logos').map(String), palette, fonts };
+}
+
+function useBrandAssets({ api, stamp }: Pick<Session, 'api' | 'stamp'>) {
+  const images = useRead({ api, stamp, id: 'library.list', args: '{"kind":"image","limit":100}', schema: assets })?.items.filter(item => item.mime.startsWith('image/')) ?? [];
+  const fonts = useRead({ api, stamp, id: 'fonts.list', args: '{"limit":100}', schema: fontList })?.items ?? [];
+  return { images, fonts };
+}

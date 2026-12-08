@@ -1,0 +1,66 @@
+import { useMemo, useRef, useState } from 'react';
+import { ChatSurfacesProvider, createToolRendererRegistry, JiniChatProvider } from '@jini-ai/chat/react';
+import { ChatPane, type ChatPaneActivity, type ChatPaneRunContextInput } from '@jini-ai/chat/react/chat-pane';
+import { useT } from '@jini-ai/ui';
+import { ApprovalCard } from './chat-approval.js';
+import { AssistantHeader } from './assistant-header.js';
+import { useConversations } from './chat-conversations.js';
+import { chatSurfaces } from './chat-surfaces.js';
+import { makeChatTransport } from './chat-transport.js';
+import { providerAgents, type useChatInventory } from './chat-providers.js';
+import { EmptyState, PageHeader } from './page-chrome.js';
+import type { Session } from './hooks.js';
+
+type AssistantProps = {
+  session: Session; inventory: ReturnType<typeof useChatInventory>; visible: boolean; expanded: boolean; expand(): void; close(): void;
+};
+
+export function Assistant({ session, inventory, visible, expanded, expand, close }: AssistantProps) {
+  const t = useT();
+  const { api, invoke, refresh } = session;
+  const chats = useConversations({ api, enabled: visible });
+  const [activity, setActivity] = useState<ChatPaneActivity>('ready');
+  const latest = useRef({ chats, inventory, t });
+  latest.current = { chats, inventory, t };
+  const agents = useMemo(() => providerAgents({ providers: inventory.providers, t }), [inventory.providers, t]);
+  const transport = useMemo(() => makeChatTransport({
+    api, t: (key, vars) => latest.current.t(key, vars),
+    blocked: () => latest.current.inventory.checking ? latest.current.t('Checking installed CLIs…') : undefined,
+    refresh: () => { refresh(); void latest.current.chats.refreshList(); },
+  }), [api, refresh]);
+  const registry = useMemo(() => {
+    const registry = createToolRendererRegistry();
+    registry.register({ name: 'studio_approval', renderer: props => <ApprovalCard {...props} invoke={invoke}/> });
+    return registry;
+  }, [invoke]);
+  const busy = chats.loading || activity === 'queued' || activity === 'streaming';
+  const header = <div className="studio-chat-top">
+    {expanded && <PageHeader eyebrow="Assistant" title="Chat" subtitle="Work through ideas or use Studio tools in a conversation."/>}
+    <AssistantHeader model={chats} busy={busy} expanded={expanded} expand={expand} close={close}/>
+  </div>;
+  // Keep the same host element in both placements. Changing its type would remount the chat.
+  return <div id="studio-assistant" className="admin-chat-dock studio-assistant" hidden={!visible}
+    data-placement={expanded ? 'page' : 'dock'} role={expanded ? 'main' : 'complementary'} aria-label={t('Assistant')}>
+    <ChatSurfacesProvider surfaces={chatSurfaces}>
+      <JiniChatProvider transport={transport} toolRendererRegistry={registry} i18n={{ t, locale: 'en' }}>
+        {chats.active ? <ChatPane key={chats.active.id} header={header} transport={transport} conversationId={chats.active.id}
+          title={t('Assistant')} placeholder={t('Ask Studio to help…')} initialMessages={chats.active.messages}
+          agents={agents} selection={inventory.selection} onSelectionChange={inventory.select} runContext={runContext}
+          onActivityChange={setActivity} daemonOnline toolCallDisplay="collapsed" showUsageLine={false} disabled={false}
+          workingDirectoryControlPlacement="none" footer={chats.failure ? <p className="studio-chat-notice" role="alert">{t(chats.failure)}</p> : undefined}
+          emptyState={<div className="jini-assistant-empty-state"><EmptyState icon="sparkling-2-line" title="What are we making?" detail="Ask about your workspace, or start something new."/></div>}/>
+          : <div className="jini-chat-pane studio-chat-loading">{header}
+            <ChatLoading chats={chats} visible={visible}/>
+          </div>}
+      </JiniChatProvider>
+    </ChatSurfacesProvider>
+  </div>;
+}
+
+function ChatLoading({ chats, visible }: { chats: ReturnType<typeof useConversations>; visible: boolean }) {
+  const t = useT();
+  if (chats.failure) return <div className="studio-chat-notice"><p role="alert">{t(chats.failure)}</p>
+    <button type="button" onClick={chats.reload}>{t('Try again')}</button></div>;
+  return visible ? <p role="status" className="studio-chat-notice">{t('Loading Studio chat…')}</p> : null;
+}
+function runContext({ selection }: ChatPaneRunContextInput) { return { reasoning: selection.reasoning }; }

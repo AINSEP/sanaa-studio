@@ -1,0 +1,89 @@
+/* Add host-specific adjustments after Jini's published theme bridge. */
+:root:root[data-color-scheme] {
+  --jini-font-sans: var(--font-ui);
+  --jini-font-ui: var(--font-ui);
+  --jini-font-body: var(--font-ui);
+  --jini-font-display: var(--font-display);
+  --jini-font-heading: var(--font-display);
+  --jini-font-mono: var(--font-mono);
+  --jini-font-weight-normal: var(--weight-body);
+  --jini-font-weight-medium: var(--weight-strong);
+  --jini-font-weight-semibold: var(--weight-strong);
+  --jini-font-weight-bold: var(--weight-heading);
+  --jini-theme-chat-text-strong: var(--fg);
+  --jini-theme-chat-accent-soft: var(--accent-dim);
+  --jini-theme-chat-subtle: var(--surface-2);
+  accent-color: var(--primary);
+  background: var(--bg);
+}
+.studio-assistant.admin-chat-dock { background: var(--bg); }
+.studio-assistant.admin-chat-dock .sanaa-chat-header {
+  min-height: 3rem;
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  gap: var(--space-1);
+}
+.studio-assistant.admin-chat-dock .jini-assistant-dock-icon-button {
+  width: 1.875rem;
+  height: 1.875rem;
+  border-radius: var(--r-control);
+  border-color: transparent;
+  color: var(--muted);
+}
+.studio-assistant.admin-chat-dock .jini-assistant-dock-icon-button:hover {
+  background: var(--surface-3);
+  color: var(--fg);
+}
+.studio-assistant.admin-chat-dock .jini-chat-pane .jini-composer {
+  border-color: var(--border-strong);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+.studio-assistant.admin-chat-dock .jini-chat-pane .jini-composer:focus-within { border-color: var(--focus-ring); }
+.studio-assistant.admin-chat-dock .jini-message-user > .jini-message-content { border: 1px solid var(--border); }
+.studio-assistant.admin-chat-dock .jini-chat-pane__controls { padding-inline: var(--space-3); }
+.studio-assistant .jini-assistant-empty-state .empty {
+  background: transparent;
+  border: 0;
+  min-height: 11rem;
+  box-shadow: none;
+  padding: var(--space-3);
+}
+.studio-assistant[data-placement="page"] .page-heading { padding: var(--space-5) var(--page-inset); background: var(--bg); }
+.studio-assistant[data-placement="page"] .sanaa-chat-header,
+.studio-assistant[data-placement="page"] .jini-chat-pane__controls { padding-inline: var(--page-inset); }
+.studio-assistant[data-placement="page"] :is(.jini-message-list, .jini-chat-pane__controls) { width: min(100%, 60rem); margin-inline: auto; }
+.studio-assistant .jini-chat-pane .jini-composer-input {
+  font-family: var(--font-ui);
+  min-height: 3.5rem;
+}
+.studio-assistant .jini-composer-send:not(:disabled) {
+  background: var(--primary);
+  color: var(--primary-ink);
+  border-radius: var(--r-control);
+}
+.jini-runtime-popover, .jini-conv-menu { box-shadow: var(--shadow-md); }
+
+.jini-btn, .jini-dialog :is(button, input, select, textarea),
+.studio-assistant :is(button, input, select, textarea) { font-family: var(--jini-font-sans); }
+:root:root[data-accent-override][data-color-scheme="light"] {
+  --accent-text: color-mix(in srgb, var(--highlight) 42%, black);
+}
+:root:root[data-accent-override][data-color-scheme="dark"] {
+  --accent-text: color-mix(in srgb, var(--highlight) 42%, white);
+}
+
+.studio-assistant.admin-chat-dock .jini-chat-pane__heading,
+.studio-assistant.admin-chat-dock .jini-conv-popover,
+.jini-runtime-popover { font-family: var(--font-ui); }
+.studio-assistant.admin-chat-dock .jini-conv-heading,
+.studio-assistant .jini-chat-pane :is(.op-title, .jini-message-agent, .jini-composer-discovery-group-label),
+.jini-runtime-popover .jini-runtime-dropup__item.is-active,
+.jini-runtime-popover .jini-runtime-byok-model strong,
+.chat-approval .jini-approval-item button[aria-pressed="true"] { font-weight: var(--weight-strong); }
+.studio-assistant.admin-chat-dock .jini-conv-title-button {
+  font-family: var(--font-ui);
+  font-weight: var(--weight-strong);
+}
+.jini-runtime-popover :is(.jini-runtime-popover__head strong, .jini-runtime-mode.is-active) { font-weight: var(--weight-strong); }

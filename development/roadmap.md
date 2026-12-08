@@ -1,0 +1,42 @@
+# Sanaa Studio roadmap
+
+Local only: no paid cloud services. AI runs on the user's machine. Outside services are reached through agentic plugins, integrations and MCP. Gaps not yet scheduled: `missing.md`.
+
+**Engine rules:**
+- **TypeScript first.** Python only when it's clearly the right tool, and then as an optional external install, never bundled.
+- **No ONNX runtime.**
+- **FFmpeg is bundled** in the full desktop app (LGPL build). A possible Lite edition may leave it out. Everything else heavy (AI models) is detected or installed on demand, never bundled.
+- **No big external apps.** Sanaa never installs or integrates ComfyUI or Blender.
+- **An interface (port) for everything:**
+  - each engine (Excalidraw, Konva or Fabric for the canvas; native model runners for image AI; FFmpeg for video) is an adapter behind a port that the feature owns;
+  - every adapter passes the same conformance suite, so engines can be swapped or used as fallbacks;
+  - layout follows the workspace shape: `features/*` own ports, `packages/*` hold engine adapters, `plugins/*` hold external-tool vendor plugins.
+
+## Next
+1. **In-app AI chat.** The user's own Claude, Codex or Gemini sign-in drives the dock.
+
+## Shipped in Phase 3
+- **Canvas basics.** Published Jini Sketch binding, durable canvas undo/redo and autosave, missing-media relink, and Design editing controls. [Phase 3 report](reports/phase-3-canvas-basics.md).
+
+## Shipped in Phase 2c
+- **Brand kit and fonts.** Multiple kits with an active brand read tool, one-step canvas styling, local TTF/OTF import, and Google Fonts downloads with their notices. [Phase 2c report](reports/phase-2c-brand-fonts.md).
+
+## Planned
+5. **AI image tools,** local first:
+   - background removal (rembg/BiRefNet, MIT);
+   - object select and erase (SAM 2.1, Apache-2.0, plus inpainting);
+   - upscaling.
+
+   These are optional workers detected at runtime. Results are new library assets with provenance.
+6. **Templates and magic resize.**
+   - Templates: saved designs with editable slots.
+   - Resize: one design becomes target sizes (Instagram, TikTok, YouTube and more). Pinned-edge and scale rules come first; then the AI proposes layouts using the canvas locator tools, and the user accepts or undoes each one.
+7. **Vector tools.**
+   - Phase 2b ships path layers, simple SVG import and Paper.js boolean operations.
+   - Next, SVG export and richer import, then a pen tool with Bézier handles.
+   - Then components and auto layout.
+
+## Later or undecided
+- **Stock media** (owner undecided). Free, commercial-use sources with APIs: Pexels, Unsplash and Pixabay (each needs a free API key, and each has its own license terms) and Openverse (Creative Commons). Search through one tool; save license and attribution with each asset.
+- Video timeline; motion graphics (Revideo, dotLottie); audio sync (the interview workflow).
+- Collaboration, mobile and publishing: out of scope for now. Publishing goes to other apps over MCP.

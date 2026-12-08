@@ -1,0 +1,57 @@
+import { useState } from 'react';
+import { asset, folder, libraryCounts, type Asset } from '@sanaa/contracts';
+import { useT } from '@jini-ai/ui';
+import { field, listResponse, optionalId } from '../shared/controls.js';
+import { usePageContext, useRead, type Session } from '../shared/hooks.js';
+
+const assetsSchema = listResponse(asset);
+export type LibraryTab = 'all' | 'images' | 'videos' | 'trash';
+const mediaKinds = { all: undefined, images: 'image', videos: 'video', trash: undefined } as const;
+const foldersSchema = listResponse(folder);
+export function useLibrary(session: Session, useTHook = useT) {
+  const t = useTHook();
+  const [query, setQuery] = useState('');
+  const [selected, select] = useState<string>();
+  const [folderId, chooseFolder] = useState<string>();
+  const [tab, setTab] = useState<LibraryTab>('all');
+  const trash = tab === 'trash';
+  const [after, nextPage] = useState<string>();
+  const scope = { folderId, query: query || undefined };
+  const kind = mediaKinds[tab];
+  const args = JSON.stringify({ ...scope, kind, after });
+  const { api, stamp, invoke } = session;
+  const assets = useRead<{ items: Asset[]; next?: string }>({ api, id: libraryReadId({ trash, query }), args, schema: assetsSchema, stamp });
+  const counts = useRead({ api, id: 'library.counts', args: JSON.stringify(scope), schema: libraryCounts, stamp });
+  const folders = useRead({ api, id: 'folder.list', args: '{}', schema: foldersSchema, stamp })?.items ?? [];
+  usePageContext({ api, route: '/library', selected: selected ? [selected] : [], scope: { folderId: folderId ?? null }, visible: [...folders, ...(assets?.items ?? [])].map(value => value.id) });
+  return { t, assets, folders, selected, select, folderId, trash, tab, counts, query, nextPage,
+    setTab: (value: LibraryTab) => { setTab(value); nextPage(undefined); select(undefined); },
+    chooseFolder: (id?: string) => { chooseFolder(id); nextPage(undefined); select(undefined); },
+    setQuery: (value: string) => { setQuery(value); nextPage(undefined); select(undefined); },
+    importFile: (data: FormData) => importFile({ session, data, folderId, t }),
+    createFolder: (data: FormData) => invoke('folder.create', { id: crypto.randomUUID(), name: field(data, 'name'), parentId: optionalId(data, 'parentId') }),
+    renameFolder: (data: FormData) => invoke('folder.rename', { id: field(data, 'folderId'), name: field(data, 'name') }),
+    moveFolder: (data: FormData) => invoke('folder.move', { id: field(data, 'folderId'), parentId: optionalId(data, 'parentId') }),
+    rename: (data: FormData) => invoke('asset.rename', { id: selected, name: field(data, 'name') }),
+    move: (data: FormData) => invoke('asset.move', { id: selected, folderId: optionalId(data, 'folderId') }),
+    discard: () => invoke('asset.trash', { id: selected }),
+    restore: () => invoke('asset.restore', { id: selected }),
+  };
+}
+
+function libraryReadId(input: { trash: boolean; query: string }) {
+  if (input.trash) return 'library.trash.list';
+  return input.query ? 'library.find' : 'library.list';
+}
+
+async function importFile({ session, data, folderId, t }: { session: Session; data: FormData; folderId?: string; t: ReturnType<typeof useT> }) {
+  const file = data.get('file');
+  if (!(file instanceof File) || !file.size) return;
+  const { invoke } = session;
+  try {
+    const { uploadId } = await session.api.stage(file);
+    await invoke('asset.import', { id: uploadId, uploadId, name: file.name.slice(0, 160), folderId: folderId ?? null });
+  } catch (error) {
+    session.setNotice(error instanceof Error ? error.message : t('This file could not be imported.'));
+  }
+}

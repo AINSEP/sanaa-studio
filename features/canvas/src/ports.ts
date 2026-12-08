@@ -1,0 +1,57 @@
+import type { Artboard, Asset, Bounds, CanvasDocument, CanvasInk, CanvasInteraction, CanvasMode, CanvasPose, CanvasViewport, Layer, Records } from '@sanaa/contracts';
+
+import type { StoredHistory } from './history.js';
+
+export interface CanvasRenderer {
+  exportPng(input: { id: string; name: string; artboard: Artboard; documentId: string; revision: number }): Promise<Asset>;
+}
+export interface CanvasRepo extends Records<CanvasDocument> {
+  commit(input: { next: CanvasDocument; expected: number; history: StoredHistory }): Promise<boolean>;
+  history(id: string): Promise<StoredHistory>;
+}
+export type CanvasDeps = { documents: CanvasRepo; renderer: CanvasRenderer; vector: VectorGeometry; engines: CanvasEngineRegistry; nextId(): string; requireImage(id: string): Promise<void>; imageAvailable(id: string): Promise<boolean>; requireFont(id: string): Promise<void> };
+
+export type CanvasIntent =
+  | { kind: 'move' | 'resize' | 'rotate'; poses: readonly CanvasPose[] }
+  | { kind: 'select'; ids: readonly string[] }
+  | { kind: 'marquee'; box: Bounds; additive: boolean }
+  | { kind: 'text'; id: string; text: string }
+  | { kind: 'viewport'; viewport: CanvasViewport }
+  | { kind: 'ink'; strokes: readonly CanvasInk[]; remove: readonly string[] };
+
+export type CanvasFrame = { document: CanvasDocument; artboardId: string };
+export type CanvasPoint = { x: number; y: number };
+export type CanvasLayerView = { layer: Layer; center: CanvasPoint; width: number; height: number; rotation: number; ancestorRotation: number; locked: boolean };
+export type CanvasScene = { documentId: string; board: Artboard; layers: readonly CanvasLayerView[] };
+
+/** Points and reported bounds are artboard pixels. Stored poses are normalized, unrotated layer boxes. */
+export interface CanvasEngine {
+  render(frame: CanvasFrame): CanvasScene;
+  hitTest(point: CanvasPoint): string | undefined;
+  bounds(id: string): Bounds | undefined;
+  nodeId(layerId: string): string | undefined;
+  layerId(nodeId: string): string | undefined;
+  gesture(intent: CanvasIntent): Promise<boolean>;
+}
+
+export type CanvasSurface = CanvasFrame & {
+  interaction: CanvasInteraction;
+  width: number;
+  height: number;
+  assetUrl(id: string): string;
+  missingMedia?: ReadonlySet<string>;
+  missingMediaLabel?: string;
+  textEditorLabel?: string;
+  outlines?: Readonly<Record<string, string | null>>;
+  assetData(id: string): Promise<string>;
+  onIntent(intent: CanvasIntent): Promise<boolean>;
+};
+
+export type VectorOperation = 'union' | 'subtract' | 'intersect';
+export interface VectorGeometry {
+  importSvg(input: { svg: string; artboard: Pick<Artboard, 'width' | 'height'> }): readonly Pick<Layer, 'bounds' | 'content'>[];
+  combine(input: { operation: VectorOperation; artboard: Pick<Artboard, 'width' | 'height'>; left: Layer; right: Layer }): Pick<Layer, 'bounds' | 'content'> | null;
+}
+
+export type CanvasEngineOption = { id: string; label: string; modes: readonly CanvasMode[] };
+export type CanvasEngineRegistry = { options: readonly CanvasEngineOption[]; defaults: Record<CanvasMode, string> };

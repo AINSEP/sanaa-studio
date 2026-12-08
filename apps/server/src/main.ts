@@ -1,0 +1,111 @@
+import { createServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
+import { dirname, resolve } from 'node:path';
+import { once } from 'node:events';
+import { randomBytes } from 'node:crypto';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { z } from 'zod';
+import { createAgentClient } from '@sanaa/chat-agent';
+import { acquireSqliteLock } from './adapters/sql/node-driver.js';
+import { compose } from './composition/index.js';
+import { createErrors } from './errors.js';
+import { route } from './http/router.js';
+
+const env = z.object({
+  SANAA_DATA_DIR: z.string().min(1).optional(), SANAA_STUDIO_DIR: z.string().min(1).optional(), SANAA_AGENT_ENTRY: z.string().min(1).optional(),
+  SANAA_PORT: z.coerce.number().int().min(0).max(65535).default(0), SANAA_DESKTOP_PID: z.coerce.number().int().positive().optional(),
+  SANAA_MEDIA_PLUGIN: z.string().min(1).optional(), PATH: z.string().default(''), Path: z.string().optional(),
+});
+const token = () => randomBytes(32).toString('hex');
+const file = (relative: string) => fileURLToPath(new URL(relative, import.meta.url));
+
+async function main() {
+  const config = env.parse(process.env);
+  const root = resolve(config.SANAA_DATA_DIR ?? '.sanaa');
+  await mkdir(root, { recursive: true, mode: 0o700 });
+  // SQLite migrations already serialize, but two servers must not share staging, jobs, or desktop state.
+  const lock = await acquire(root);
+  let address = '';
+  const entry = resolve(config.SANAA_AGENT_ENTRY ?? file('../../agent/dist/agent.mjs'));
+  const agent = createAgentClient({ execPath: process.execPath, entry, cwd: dirname(entry), electron: Boolean(process.versions.electron),
+    state: resolve(root, 'agent-state'), endpoint: () => address + '/mcp' });
+  try {
+    const host = await compose({ root, parentPid: config.SANAA_DESKTOP_PID ?? process.pid, pid: process.pid,
+      path: config.PATH || config.Path || '', windows: process.platform === 'win32',
+      mediaPlugin: config.SANAA_MEDIA_PLUGIN ?? file('./ffmpeg-guidance.json'), agent });
+    await listen({ host, config, root, lock, agent, bound: value => { address = value; } });
+  } catch (error) {
+    await lock();
+    throw error;
+  }
+}
+
+async function acquire(root: string) {
+  // The OS releases the SQLite lock when the server dies, even if shutdown never runs.
+  const release = acquireSqliteLock(resolve(root, 'server-lock.sqlite'));
+  try {
+    const legacyPid = await readFile(resolve(root, 'server.pid'), 'utf8').catch(error => {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return '';
+      throw error;
+    });
+    if (legacyRunning(Number(legacyPid))) throw new Error('This data directory is already in use.');
+    return async () => release();
+  } catch (error) { release(); throw error; }
+}
+
+function legacyRunning(pid: number) {
+  if (!Number.isSafeInteger(pid) || pid < 1) return false;
+  try { process.kill(pid, 0); return true; }
+  catch (error) { return (error as NodeJS.ErrnoException).code !== 'ESRCH'; }
+}
+
+async function listen(required: { host: Awaited<ReturnType<typeof compose>>; config: z.output<typeof env>; root: string; lock(): Promise<void>; agent: ReturnType<typeof createAgentClient>; bound(address: string): void }) {
+  const { host, config, root, lock, agent } = required;
+  const ownerToken = token();
+  const mcpToken = token();
+  const studio = resolve(config.SANAA_STUDIO_DIR ?? file('../../studio/dist'));
+  let address = '';
+  const server = createServer({ requestTimeout: 35_000, headersTimeout: 10_000 }, (req, res) => {
+    void route({ host, ownerToken, mcpToken, studio, address }, req, res).catch(error => {
+      host.errors.reporter.record({ error, operation: 'http.recover', step: 'Close interrupted request' });
+      res.destroy();
+    });
+  });
+  server.maxConnections = 48;
+  server.listen(config.SANAA_PORT, '127.0.0.1');
+  await once(server, 'listening');
+  const bound = server.address();
+  if (bound === null || typeof bound === 'string') throw new Error('The loopback listener has no TCP address.');
+  address = 'http://127.0.0.1:' + bound.port;
+  required.bound(address);
+  const descriptor = resolve(root, 'mcp.json');
+  await publish({ descriptor, address, mcpToken });
+  process.stdout.write('SANAA_READY ' + address + '\n');
+  const stop = () => { void shutdown({ server, host, agent, lock, descriptor }).then(() => process.exit(0), () => process.exit(1)); };
+  process.once('SIGINT', stop);
+  process.once('SIGTERM', stop);
+  if (process.connected) process.once('disconnect', stop);
+}
+
+async function publish(required: { descriptor: string; address: string; mcpToken: string }) {
+  const temporary = required.descriptor + '.tmp';
+  await writeFile(temporary, JSON.stringify({ url: required.address + '/mcp', headers: { Authorization: 'Bearer ' + required.mcpToken } }), { mode: 0o600 });
+  await rename(temporary, required.descriptor);
+}
+
+void main().catch(error => {
+  const errors = createErrors();
+  const { errorId } = errors.reporter.record({ error, step: 'Start Studio', operation: 'server.start' });
+  process.stderr.write('Studio could not start. Check that the data directory is writable and unused. ' + errorId + '\n');
+  process.exitCode = 1;
+});
+
+async function shutdown(input: {
+  server: ReturnType<typeof createServer>; host: Awaited<ReturnType<typeof compose>>; agent: ReturnType<typeof createAgentClient>;
+  lock(): Promise<void>; descriptor: string;
+}) {
+  input.server.close();
+  input.server.closeAllConnections();
+  try { await input.host.close(); }
+  finally { input.agent.stop(); await rm(input.descriptor, { force: true }); await input.lock(); }
+}

@@ -1,0 +1,35 @@
+import { chatEvent, type ChatEvent } from '@sanaa/contracts';
+import { z } from 'zod';
+
+const payload = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('text_delta'), delta: z.string().max(24000) }),
+  z.object({ type: z.literal('tool_use'), id: z.string(), name: z.string() }),
+  z.object({ type: z.literal('tool_result'), toolUseId: z.string(), isError: z.boolean().optional() }),
+]);
+export function createNativeEvents({ emit, token }: { emit(event: ChatEvent): void; token: string }) {
+  const native = new Set<string>();
+  let hasText = false;
+  function observe(value: unknown) {
+    const parsed = payload.safeParse(value);
+    if (!parsed.success) return;
+    const event = parsed.data;
+    switch (event.type) {
+      case 'text_delta':
+        hasText ||= event.delta.trim().length > 0;
+        return publish({ kind: 'text', text: event.delta.replaceAll(token, '[redacted]') });
+      case 'tool_use':
+        // Studio calls get authoritative rows at the MCP server. Avoid storing native arguments or terminal output.
+        if (event.name.startsWith('mcp__jini__')) return;
+        native.add(event.id);
+        return publish({ kind: 'tool_use', id: event.id, name: event.name, input: null });
+      case 'tool_result':
+        if (!native.delete(event.toolUseId)) return;
+        return publish({ kind: 'tool_result', toolUseId: event.toolUseId, content: '', isError: event.isError ?? false });
+    }
+  }
+  function publish(value: unknown) {
+    const result = chatEvent.safeParse(value);
+    if (result.success) emit(result.data);
+  }
+  return { observe, hasText: () => hasText };
+}

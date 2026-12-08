@@ -1,0 +1,164 @@
+import { Refusal, requireFound, type Asset, type Folder, type LibraryCounts, type MediaKind, type Records } from '@sanaa/contracts';
+import type { DerivedAsset, LibraryDeps } from './ports.js';
+
+type Scope = { query?: string; folderId?: string | null };
+type ListInput = Scope & { after?: string; limit: number; trash?: boolean; kind?: MediaKind };
+
+type Page<T> = { items: T[]; next?: string };
+
+async function listMatching<T extends { id: string }>(required: {
+  repo: Records<T>; match(value: T): boolean; after?: string; limit: number;
+}) {
+  const output: T[] = [];
+  let after = required.after;
+  while (output.length <= required.limit) {
+    const rows = await required.repo.list({ after, limit: 100 });
+    output.push(...rows.filter(required.match));
+    if (rows.length < 100) break;
+    after = rows.at(-1)?.id;
+  }
+  const items = output.slice(0, required.limit);
+  return { items, next: output.length > required.limit ? items.at(-1)?.id : undefined };
+}
+
+async function insertOnce<T extends { id: string }>(required: { repo: Records<T>; value: T; same(a: T, b: T): boolean }) {
+  if (await required.repo.insert(required.value)) return required.value;
+  const current = requireFound(await required.repo.get(required.value.id), 'The item no longer exists.');
+  if (!required.same(current, required.value)) throw new Refusal('conflict', 'This request ID was already used for a different item.');
+  return current;
+}
+
+function bindFolders({ folders }: LibraryDeps) {
+  const get = async (folderId: string) => requireFound(await folders.get(folderId), 'Folder not found.');
+  const checkParent = async ({ id, parentId }: { id: string; parentId: string | null }) => {
+    const visited = new Set([id]);
+    let cursor = parentId;
+    while (cursor !== null) {
+      if (visited.has(cursor)) throw new Refusal('conflict', 'A folder cannot be moved into itself or one of its descendants.');
+      visited.add(cursor);
+      cursor = (await get(cursor)).parentId;
+    }
+  };
+  return {
+    list: (input: { after?: string; limit: number; parentId?: string | null }): Promise<Page<Folder>> => listMatching({
+      ...input, repo: folders, match: value => input.parentId === undefined || value.parentId === input.parentId,
+    }),
+    async create(value: Folder) {
+      await checkParent(value);
+      return insertOnce({ repo: folders, value, same: (a, b) => a.name === b.name && a.parentId === b.parentId });
+    },
+    async update(input: { id: string; name?: string; parentId?: string | null }) {
+      const value = { ...await get(input.id), ...input };
+      await checkParent(value);
+      await folders.replace(value);
+      return value;
+    },
+  };
+}
+
+function bindAssets(deps: LibraryDeps) {
+  const { assets, folders, files, clock } = deps;
+  const get = async (id: string): Promise<Asset> => requireFound(await assets.get(id), 'Asset not found.');
+  const available = async (id: string): Promise<Asset> => {
+    const asset = await get(id);
+    if (asset.trashedAt !== null) throw new Refusal('not_found', 'Restore this asset before using it.');
+    return asset;
+  };
+  const checkFolder = async (folderId: string | null | undefined) => {
+    if (folderId) requireFound(await folders.get(folderId), 'Folder not found.');
+  };
+  return {
+    get, available, locate: files.locate,
+    import: (input: ImportInput) => importOnce(deps, input, { checkFolder }),
+    derived(input: DerivedAsset): Promise<Asset> {
+      const value = { ...input, createdAt: clock(), trashedAt: null, folderId: null };
+      return insertOnce({ repo: assets, value, same: (a, b) => JSON.stringify(a.provenance) === JSON.stringify(b.provenance) });
+    },
+    async update(input: { id: string; name?: string; folderId?: string | null }): Promise<Asset> {
+      await checkFolder(input.folderId);
+      const value = { ...await available(input.id), ...input };
+      await assets.replace(value);
+      return value;
+    },
+    async trash(input: { id: string; restore: boolean }): Promise<Asset> {
+      const item = await get(input.id);
+      const value = { ...item, trashedAt: input.restore ? null : item.trashedAt ?? clock() };
+      await assets.replace(value);
+      return value;
+    },
+  };
+}
+
+export interface LibraryService {
+  get(id: string): Promise<Asset>;
+  available(id: string): Promise<Asset>;
+  locate: LibraryDeps['files']['locate'];
+  import(input: ImportInput): Promise<Asset>;
+  derived(input: DerivedAsset): Promise<Asset>;
+  update(input: { id: string; name?: string; folderId?: string | null }): Promise<Asset>;
+  trash(input: { id: string; restore: boolean }): Promise<Asset>;
+  list(input: ListInput): Promise<Page<Asset>>;
+  counts(input: Scope): Promise<LibraryCounts>;
+  folders: {
+    list(input: { after?: string; limit: number; parentId?: string | null }): Promise<Page<Folder>>;
+    create(folder: Folder): Promise<Folder>;
+    update(input: { id: string; name?: string; parentId?: string | null }): Promise<Folder>;
+  };
+}
+
+export function createLibrary(deps: LibraryDeps): LibraryService {
+  return {
+    ...bindAssets(deps), folders: bindFolders(deps),
+    list: input => listMatching({
+      ...input, repo: deps.assets, match: asset =>
+        (asset.trashedAt !== null) === (input.trash ?? false) && inScope(asset, input)
+        && (!input.kind || asset.mime.startsWith(input.kind + '/')),
+    }),
+    counts: scope => countAssets(deps.assets, scope),
+  };
+}
+
+function inScope(asset: Asset, scope: Scope) {
+  return (scope.folderId === undefined || scope.folderId === asset.folderId)
+    && asset.name.toLocaleLowerCase().includes(scope.query?.toLocaleLowerCase() ?? '');
+}
+
+async function countAssets(repo: Records<Asset>, scope: Scope): Promise<LibraryCounts> {
+  const counts = { all: 0, images: 0, videos: 0, trash: 0 };
+  let after: string | undefined;
+  for (;;) {
+    const rows = await repo.list({ after, limit: 100 });
+    for (const asset of rows) if (inScope(asset, scope)) addCount(counts, asset);
+    if (rows.length < 100) return counts;
+    after = rows.at(-1)!.id;
+  }
+}
+
+function addCount(counts: LibraryCounts, asset: Asset) {
+  if (asset.trashedAt !== null) { counts.trash++; return; }
+  counts.all++;
+  counts[asset.mime.startsWith('image/') ? 'images' : 'videos']++;
+}
+
+type ImportInput = { id: string; uploadId: string; name: string; folderId: string | null };
+async function importOnce(deps: LibraryDeps, input: ImportInput, options: { checkFolder(folderId: string | null): Promise<void> }): Promise<Asset> {
+  const { assets, files, clock } = deps;
+  const { id, uploadId, name, folderId } = input;
+  const importReceipt = { uploadId, name, folderId };
+  const same = (a: Asset) => matchesImport(a.importReceipt, importReceipt);
+  const prior = await assets.get(id);
+  if (prior) {
+    if (!same(prior)) throw new Refusal('conflict', 'This import ID belongs to a different request.');
+    return prior;
+  }
+  await options.checkFolder(input.folderId);
+  const value = { id, name: input.name, folderId: input.folderId, importReceipt, ...await files.accept(input.uploadId),
+    createdAt: clock(), trashedAt: null, provenance: null };
+  const saved = await insertOnce({ repo: assets, value, same });
+  await files.release?.(input.uploadId);
+  return saved;
+}
+
+function matchesImport(prior: Asset['importReceipt'], next: NonNullable<Asset['importReceipt']>) {
+  return prior?.uploadId === next.uploadId && prior.name === next.name && prior.folderId === next.folderId;
+}

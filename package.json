@@ -1,0 +1,38 @@
+{
+  "name": "sanaa-studio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.33.2",
+  "engines": {
+    "node": ">=24.2"
+  },
+  "scripts": {
+    "check": "pnpm lint && pnpm boundaries && pnpm typecheck && pnpm gate-tests && pnpm metrics",
+    "lint": "node development/scripts/lint.mjs",
+    "boundaries": "node development/scripts/boundaries.mjs",
+    "typecheck": "tsc --noEmit",
+    "gate-tests": "pnpm parity && pnpm i18n-check && pnpm test",
+    "test": "node --conditions=@sanaa/source --import tsx --test --test-concurrency=1 features/*/tests/*.test.ts apps/server/tests/*.test.ts apps/desktop/tests/*.test.ts apps/studio/tests/*.test.ts",
+    "parity": "node --conditions=@sanaa/source --import tsx development/scripts/studio-tool-parity.mjs",
+    "i18n-check": "node --import tsx development/scripts/i18n-check.mjs",
+    "metrics": "node development/scripts/metrics.mjs",
+    "build": "node development/scripts/build.mjs",
+    "emit:check": "tsc -p tsconfig.emit.json",
+    "studio": "node apps/server/dist/server.mjs",
+    "desktop": "pnpm --filter @sanaa/desktop start"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "@typescript-eslint/parser": "8.48.1",
+    "eslint": "9.39.1",
+    "eslint-plugin-sonarjs": "3.0.5",
+    "typescript": "5.9.3",
+    "tsx": "4.20.6",
+    "esbuild": "0.25.12",
+    "@sanaa/contracts": "workspace:*",
+    "@sanaa/canvas-konva": "workspace:*",
+    "@sanaa/canvas-sketch": "workspace:*",
+    "@sanaa/vector-paper": "workspace:*"
+  }
+}

@@ -1,0 +1,68 @@
+import { create, type Font, type PathCommand } from 'fontkit';
+import { fontBytesLimit, fontOutline, label, Refusal, type FontFormat } from '@sanaa/contracts';
+
+const invalid = () => new Refusal('invalid_input', 'Choose a readable TrueType (.ttf) or OpenType (.otf) font.');
+const commands = { moveTo: 'M', lineTo: 'L', quadraticCurveTo: 'Q', bezierCurveTo: 'C', closePath: 'Z' };
+const round = (value: number) => Math.round(value * 100_000) / 100_000;
+
+export function createOpenTypeEngine() {
+  return {
+    inspect(bytes: Uint8Array) {
+      try {
+        const { font, format } = open(bytes);
+        return { name: label.safeParse(font.familyName).data ?? 'Imported font', format };
+      } catch (error) {
+        if (error instanceof Refusal) throw error;
+        throw invalid();
+      }
+    },
+    outline({ bytes, text }: { bytes: Uint8Array; text: string }) {
+      try { return draw(open(bytes).font, text); }
+      catch (error) {
+        if (error instanceof Refusal) throw error;
+        throw invalid();
+      }
+    },
+  };
+}
+function open(bytes: Uint8Array): { font: Font; format: FontFormat } {
+  if (bytes.byteLength > fontBytesLimit || bytes.byteLength < 12) throw invalid();
+  const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const format = readFormat(buffer.readUInt32BE());
+  try {
+    const font = create(buffer);
+    if (!('layout' in font) || !Number.isFinite(font.unitsPerEm) || font.unitsPerEm <= 0) throw invalid();
+    font.getGlyph(0).path;
+    return { font, format };
+  } catch (error) {
+    if (error instanceof Refusal) throw error;
+    throw invalid();
+  }
+}
+function draw(font: Font, text: string) {
+  const run = font.layout(text.replace(/\s/g, ' '));
+  let cursor = 0;
+  let size = 0;
+  const parts = [];
+  for (const [index, position] of run.positions.entries()) {
+    const paths = run.glyphs[index]?.path.commands ?? [];
+    const part = shape(paths, { em: font.unitsPerEm, x: cursor + position.xOffset, y: position.yOffset });
+    cursor += position.xAdvance;
+    size += part.length;
+    if (size > 300_000) throw new Refusal('invalid_input', 'This text produces too many glyph outlines. Shorten the text layer.');
+    parts.push(part);
+  }
+  return fontOutline.parse(parts.join(''));
+}
+
+function shape(path: PathCommand[], input: { em: number; x: number; y: number }) {
+  // Offset each cached glyph without mutating its Fontkit path. SVG points down, unlike OpenType.
+  return path.map(item => commands[item.command] + item.args.map((value, i) =>
+    i % 2 ? round(-(value + input.y) / input.em) : round((value + input.x) / input.em)).join(' ')).join('');
+}
+
+function readFormat(signature: number): FontFormat {
+  if (signature === 0x4f54544f) return 'otf';
+  if (signature === 0x00010000 || signature === 0x74727565) return 'ttf';
+  throw invalid();
+}

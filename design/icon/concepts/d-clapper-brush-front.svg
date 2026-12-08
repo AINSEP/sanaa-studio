@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><defs>
+<linearGradient id="sh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".18"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<pattern id="st" width="280" height="90" patternUnits="userSpaceOnUse" patternTransform="skewX(-32)">
+<rect width="70" height="90" fill="#E2583E"/><rect x="70" width="70" height="90" fill="#F2A541"/>
+<rect x="140" width="70" height="90" fill="#1F8A70"/><rect x="210" width="70" height="90" fill="#F6EFE3"/></pattern>
+<linearGradient id="wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F7BE62"/><stop offset="1" stop-color="#D9862A"/></linearGradient>
+<linearGradient id="metal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E4E7EC"/><stop offset=".5" stop-color="#B9BEC7"/><stop offset="1" stop-color="#7F8590"/></linearGradient>
+<linearGradient id="bristle" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#E2583E"/><stop offset=".55" stop-color="#E2583E"/><stop offset=".7" stop-color="#5A3A2A"/><stop offset="1" stop-color="#3B2A20"/></linearGradient></defs><rect x="100" y="100" width="824" height="824" rx="185" fill="#2B3A67"/><rect x="100" y="100" width="824" height="824" rx="185" fill="url(#sh)"/>
+<rect x="222" y="450" width="580" height="350" rx="40" fill="#1B1B1F"/>
+<rect x="222" y="450" width="580" height="90" rx="20" fill="url(#st)"/>
+<g transform="rotate(-16 236 440)"><rect x="222" y="340" width="580" height="90" rx="20" fill="url(#st)"/></g>
+<circle cx="250" cy="445" r="22" fill="#F6EFE3"/><path d="M282 715 C330 640 390 735 455 675" fill="none" stroke="#E2583E" stroke-width="34" stroke-linecap="round"/>
+<g transform="translate(465 689) rotate(-40) scale(0.85)" opacity=".35"><g fill="#000">
+<path d="M0 0 C40 -10 100 -38 150 -36 L150 36 C100 38 40 10 0 0 Z" />
+<rect x="148" y="-40" width="84" height="80" rx="10" />
+<rect x="170" y="-40" width="6" height="80"  opacity=".6"/><rect x="204" y="-40" width="6" height="80"  opacity=".6"/>
+<path d="M230 -32 L520 -18 Q562 -16 562 0 Q562 16 520 18 L230 32 Z" />
+<circle cx="530" cy="0" r="7" /></g></g>
+<g transform="translate(455 675) rotate(-40) scale(0.85)">
+<path d="M0 0 C40 -10 100 -38 150 -36 L150 36 C100 38 40 10 0 0 Z" fill="url(#bristle)"/>
+<rect x="148" y="-40" width="84" height="80" rx="10" fill="url(#metal)"/>
+<rect x="170" y="-40" width="6" height="80" fill="#6E747E" opacity=".6"/><rect x="204" y="-40" width="6" height="80" fill="#6E747E" opacity=".6"/>
+<path d="M230 -32 L520 -18 Q562 -16 562 0 Q562 16 520 18 L230 32 Z" fill="url(#wood)"/>
+<circle cx="530" cy="0" r="7" fill="#B86E1F"/></g></svg>

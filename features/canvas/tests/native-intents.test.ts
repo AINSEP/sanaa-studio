@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { exampleId, type Artboard, type Layer } from '@sanaa/contracts';
+import { createKonvaEngine } from '@sanaa/canvas-konva';
+import { selectedNodes, snapshotPoses, type NodeMap } from '../../../packages/canvas-konva/src/gesture.js';
+import { snap } from '../../../packages/canvas-konva/src/snap.js';
+import { sketchIntent } from '../../../packages/canvas-sketch/src/gestures.js';
+import type { NativeInk } from '../../../packages/canvas-sketch/src/projection.js';
+
+const id = (n: number) => exampleId.slice(0, -1) + n;
+const parent: Layer = { id: id(1), parentId: null, name: 'Group', rotation: 90,
+  bounds: { x: 0.1, y: 0.1, width: 0.4, height: 0.4 }, content: { kind: 'group' } };
+const child: Layer = { id: id(2), parentId: parent.id, name: 'Child', rotation: 0,
+  bounds: { x: 0.15, y: 0.2, width: 0.1, height: 0.1 }, content: { kind: 'shape', shape: 'rectangle', color: '#000000' } };
+const board: Artboard = { id: id(3), name: 'Artboard', width: 100, height: 100, layers: [parent, child] };
+
+function konvaScene() {
+  const engine = createKonvaEngine({ onIntent: () => undefined });
+  const scene = engine.render({ artboardId: board.id, document: { id: id(4), name: 'Test', slug: 'test', revision: 0,
+    pages: [{ id: id(5), name: 'Page', artboards: [board] }] } });
+  const root = scene.layers[0]!;
+  const node = { position: () => ({ x: root.center.x + 10, y: root.center.y }), scaleX: () => 1, scaleY: () => 1, rotation: () => 90 };
+  const nodes = new Map([[parent.id, node]]) as unknown as NodeMap;
+  const snapshots = selectedNodes(scene, { ids: [parent.id, child.id], nodes });
+  return { engine, scene, snapshots };
+}
+
+test('Konva group drag converts child world positions back to stored artboard coordinates', () => {
+  const { scene, snapshots } = konvaScene();
+  assert.equal(snapshots.length, 1, 'Selecting a group and its child does not transform the child twice.');
+  const poses = snapshotPoses(scene, snapshots);
+  assert.equal(poses.length, 2, 'The atomic payload includes all affected document layers.');
+  assert.equal(poses[1]?.bounds.x, 0.25, 'The child translates with its rotated parent.');
+  assert.equal(poses[1]?.bounds.y, child.bounds.y, 'Parent rotation does not pivot the child on a pure drag.');
+});
+
+test('Konva guides snap a drag to the artboard center within six screen pixels', () => {
+  const { engine, scene, snapshots } = konvaScene();
+  const result = snap({ scene: { ...scene, layers: [scene.layers[0]!] }, engine, snapshots, delta: { x: 18, y: 18 }, scale: 1 });
+  assert.deepEqual(result.delta, { x: 20, y: 20 }, 'Snap uses the closest candidate on each axis.');
+  assert.deepEqual(result.guides, [{ axis: 'x', at: 50 }, { axis: 'y', at: 50 }], 'Preview draws both chosen guides.');
+});
+
+test('Excalidraw native freehand events translate to stable, normalized document intents', () => {
+  const stroke = { id: 'vendor-id', type: 'freedraw', isDeleted: false, x: 10, y: 20, width: 30, height: 20, angle: 0,
+    points: [[0, 0], [30, 20]] } as unknown as NativeInk;
+  const intent = (base: NativeInk[], actual: NativeInk[]) => sketchIntent({ base, actual, board, newId: () => id(6) });
+  assert.deepEqual(intent([], [stroke]), { kind: 'ink', remove: [], strokes: [{ id: id(6), rotation: 0,
+    bounds: { x: 0.1, y: 0.2, width: 0.3, height: 0.2 }, points: [[0, 0], [1, 1]] }] }, 'Native IDs do not leak into new layers.');
+  const stored = { ...stroke, id: id(6) };
+  assert.deepEqual(intent([stored], [{ ...stored, x: 20 }]), { kind: 'move',
+    poses: [{ id: id(6), bounds: { x: 0.2, y: 0.2, width: 0.3, height: 0.2 }, rotation: 0 }] }, 'The move preserves the stored ID.');
+  assert.deepEqual(intent([stored], [{ ...stored, isDeleted: true }]), { kind: 'ink', strokes: [], remove: [id(6)] }, 'The eraser submits the stable layer ID.');
+});

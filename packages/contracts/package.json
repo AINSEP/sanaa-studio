@@ -1,0 +1,16 @@
+{
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "name": "@sanaa/contracts",
+  "dependencies": {
+    "zod": "4.1.13"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "@sanaa/source": "./src/index.ts",
+      "import": "./dist/index.js"
+    }
+  }
+}

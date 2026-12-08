@@ -1,0 +1,28 @@
+{
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "name": "@sanaa/chat-agent",
+  "dependencies": {
+    "@jini-ai/agent-runtime": "0.7.8",
+    "@jini-ai/daemon": "0.7.8",
+    "@jini-ai/node-adapters": "0.7.8",
+    "@jini-ai/platform": "0.7.8",
+    "@sanaa/contracts": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.26.0",
+    "zod": "4.1.13"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "@sanaa/source": "./src/index.ts",
+      "import": "./dist/index.js"
+    },
+    "./worker": {
+      "types": "./src/worker.ts",
+      "@sanaa/source": "./src/worker.ts",
+      "import": "./dist/worker.js"
+    }
+  },
+  "kind": "adapter"
+}

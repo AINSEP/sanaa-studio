@@ -1,0 +1,71 @@
+import { Refusal, type ChatEvent, type ChatMessage } from '@sanaa/contracts';
+
+export type Frame = ChatEvent | { kind: 'error'; message: string } | { kind: 'end'; status: 'succeeded' | 'canceled' };
+
+export interface ActiveRun {
+  id: string;
+  token: string;
+  assistant: ChatMessage;
+  events: ChatEvent[];
+  signal: AbortSignal;
+  emit(event: ChatEvent): void;
+  spawned(): void;
+  mcpReady(): void;
+  revoke(): void;
+  stop(): void;
+  expire(): void;
+  isStopped(): boolean;
+  attach(write: (frame: Frame) => void): () => void;
+  finish(message?: string): void;
+}
+
+export function createRun(required: { id: string; token: string; assistant: ChatMessage; now(): number; timing(stage: 'mcp-ready' | 'first-text', ms: number): void }): ActiveRun {
+  const abort = new AbortController();
+  const events: ChatEvent[] = [];
+  let listener: ((frame: Frame) => void) | undefined;
+  let terminal: Frame[] = [];
+  let bytes = 0;
+  let stopped = false;
+  let started: number | undefined;
+  const observed = new Set<string>();
+  function mark(stage: 'mcp-ready' | 'first-text') {
+    if (started === undefined || observed.has(stage)) return;
+    observed.add(stage);
+    required.timing(stage, Math.max(0, required.now() - started));
+  }
+
+  function emit(event: ChatEvent) {
+    if (abort.signal.aborted || terminal.length) return;
+    bytes += JSON.stringify(event).length;
+    if (events.length >= 2048 || bytes > 512_000) {
+      abort.abort(new Refusal('unavailable', 'The reply exceeded Studio’s stream limit.'));
+      return;
+    }
+    if (event.kind === 'text' && event.text.trim()) mark('first-text');
+    events.push(event);
+    listener?.(event);
+  }
+  return {
+    id: required.id, token: required.token, assistant: required.assistant, events, emit, signal: abort.signal,
+    spawned() { started = required.now(); observed.clear(); },
+    mcpReady() { mark('mcp-ready'); },
+    stop() { if (!terminal.length && !abort.signal.aborted) { stopped = true; abort.abort(); } },
+    revoke() { abort.abort(); },
+    expire() { abort.abort(new Refusal('unavailable', 'The CLI run timed out.')); },
+    isStopped: () => stopped,
+    attach(write: (frame: Frame) => void) {
+      if (listener) throw new Refusal('busy', 'The reply already has a reader.');
+      for (const frame of [...events, ...terminal]) write(frame);
+      if (!terminal.length) listener = write;
+      else events.length = 0;
+      return () => { if (listener === write) listener = undefined; };
+    },
+    finish(message?: string) {
+      if (terminal.length) return;
+      terminal = message ? [{ kind: 'error', message }] : [{ kind: 'end', status: stopped ? 'canceled' : 'succeeded' }];
+      for (const frame of terminal) listener?.(frame);
+      if (listener) events.length = 0;
+      listener = undefined;
+    },
+  };
+}

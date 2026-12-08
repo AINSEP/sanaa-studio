@@ -1,0 +1,40 @@
+// Deliberately scripted CLI wire fixture. It never calls any model API.
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+const args = process.argv.slice(2);
+if (args.includes('exec')) await reply();
+else process.exitCode = 1;
+
+function show(value) { process.stdout.write(value + '\n'); }
+function emit(value) { show(JSON.stringify(value)); }
+
+async function reply() {
+  const userPrompt = await readPrompt();
+  const config = await readFile(join(process.env.CODEX_HOME, 'config.toml'), 'utf8');
+  const stanza = config.split('[mcp_servers.jini]')[1];
+  const url = JSON.parse(stanza.match(/\burl = ("[^"]*")/)[1]);
+  const authorization = JSON.parse(stanza.match(/Authorization = ("[^"]*")/)[1]);
+  const session = 'a13b9415-dcb9-4d76-a87b-6e318e9cde73';
+  emit({ type: 'thread.started', thread_id: session });
+  emit({ type: 'turn.started' });
+  const response = await fetch(url, {
+    method: 'POST', headers: { authorization, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'invoke', arguments: { id: 'get_page_context', input: {} } } }),
+  });
+  const content = JSON.parse((await response.json()).result.content[0].text).value;
+  const resumed = args.includes('resume') && args.includes(session);
+  if (process.env.OPENAI_API_KEY) throw new Error('Fixture unexpectedly inherited an API key.');
+  if (!userPrompt.includes('fixture')) throw new Error('CLI did not receive prompt on stdin.');
+  emit({ type: 'item.completed', item: { id: 'text-1', type: 'agent_message', text: (resumed ? 'Resumed' : 'Started') + ' fixture at ' + content.route } });
+  if (userPrompt.includes('wait for fixture stop')) {
+    emit({ type: 'item.completed', item: { id: 'text-2', type: 'agent_message', text: 'Waiting in fixture process ' + process.pid } });
+    await new Promise(resolve => setInterval(resolve, 60_000));
+  }
+  emit({ type: 'turn.completed', usage: { input_tokens: 3, output_tokens: 7 } });
+}
+async function readPrompt() {
+  let prompt = '';
+  for await (const chunk of process.stdin) prompt += chunk;
+  return prompt;
+}

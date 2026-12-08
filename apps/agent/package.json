@@ -1,0 +1,12 @@
+{
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "name": "@sanaa/agent",
+  "dependencies": {
+    "@sanaa/contracts": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.26.0",
+    "zod": "4.1.13",
+    "@sanaa/chat-agent": "workspace:*"
+  }
+}

@@ -1,0 +1,71 @@
+import { randomUUID } from 'node:crypto';
+import { Refusal, json, type Invocation, type Risk } from '@sanaa/contracts';
+import { z } from 'zod';
+
+export type Approval = { id: string; tool: string; input: z.output<typeof json>; expiresAt: number };
+type Pending = Approval & { reply?: (approved: boolean) => void; inChat: boolean; approved: boolean };
+type Review = { caller: Invocation['caller']; risk: Risk; always?: boolean; tool: string; input: unknown; approval?: string; onApproval?(entry: Approval): void };
+
+export function createApprovals(now: () => number) {
+  const pending = new Map<string, Pending>();
+  const list = () => {
+    for (const [key, entry] of pending) if (entry.expiresAt <= now()) pending.delete(key);
+    return [...pending.values()];
+  };
+  return {
+    list: () => list().filter(entry => !entry.inChat).map(card),
+    decide(required: Review) {
+      if (required.caller === 'agent' && required.risk === 'secret') throw new Refusal('unavailable', 'Only the owner can use this tool.');
+      if (required.approval) {
+        const entry = list().find(entry => entry.id === required.approval);
+        if (!matches(entry, required)) throw new Refusal('approval_required', 'This approval is missing, expired, or belongs to different inputs.');
+        pending.delete(entry!.id);
+        return;
+      }
+      if (!needsApproval(required)) return;
+      if (list().length >= 20) throw new Refusal('busy', 'Review pending approvals before requesting more.');
+      const entry = { id: randomUUID(), tool: required.tool, input: json.parse(required.input), expiresAt: now() + 120_000,
+        inChat: Boolean(required.onApproval), approved: false };
+      pending.set(entry.id, entry);
+      required.onApproval?.(card(entry));
+      throw new Refusal('approval_required', 'Ask the owner to review approval ' + entry.id + ' in Studio.');
+    },
+    respond({ id, approve }: { id: string; approve: boolean }) {
+      const entry = list().find(entry => entry.id === id);
+      if (entry && !entry.inChat && !approve) { pending.delete(id); return { accepted: true }; }
+      if (!entry?.reply) throw new Refusal('not_found', 'This approval is no longer pending.');
+      entry.approved = approve;
+      entry.reply(approve);
+      return { accepted: true };
+    },
+    wait(entry: Approval, signal: AbortSignal) { return waitForOwner(pending, { entry, signal, now }); },
+  };
+}
+
+function waitForOwner(pending: Map<string, Pending>, { entry, signal, now }: { entry: Approval; signal: AbortSignal; now(): number }) {
+  const request = pending.get(entry.id);
+  if (!request?.inChat) return Promise.resolve(false);
+  return new Promise<boolean>(resolve => {
+    const finish = (approved: boolean) => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', decline);
+      request.reply = undefined;
+      if (!approved) pending.delete(entry.id);
+      resolve(approved);
+    };
+    const decline = () => finish(false);
+    const timer = setTimeout(decline, Math.max(0, entry.expiresAt - now()));
+    request.reply = finish;
+    signal.addEventListener('abort', decline, { once: true });
+    if (signal.aborted) decline();
+  });
+}
+
+function card({ id, tool, input, expiresAt }: Pending): Approval { return { id, tool, input, expiresAt }; }
+function needsApproval(input: { caller: Invocation['caller']; risk: Risk; always?: boolean }) {
+  return input.always || input.risk === 'spend' || (input.caller === 'agent' && input.risk === 'irreversible');
+}
+function matches(entry: Pending | undefined, required: Review) {
+  return required.caller === 'owner' && entry?.tool === required.tool && (!entry.inChat || entry.approved)
+    && JSON.stringify(entry.input) === JSON.stringify(required.input);
+}

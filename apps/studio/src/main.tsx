@@ -1,0 +1,106 @@
+import '@fontsource-variable/inter-tight';
+import '@fontsource-variable/dm-sans';
+import '@fontsource-variable/manrope';
+import '@fontsource-variable/space-grotesk';
+import '@fontsource-variable/jetbrains-mono';
+import '@fontsource-variable/geist';
+import '@fontsource-variable/geist-mono';
+import './styles.css';
+import { Component, useCallback, useRef, useState, type ReactNode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { I18nProvider, KitErrorBoundary, useT } from '@jini-ai/ui';
+import { UiKitProvider } from '@jini-ai/ui/react-kit';
+import { uiKit } from '@jini-ai/ui-kit/react/ui-binding';
+import { useAppearance } from './themes/use-appearance.js';
+import { AppearancePage } from './pages/AppearancePage.js';
+import { SettingsPage } from './pages/SettingsPage.js';
+import { Assistant } from './shared/assistant.js';
+import { useChatInventory } from './shared/chat-providers.js';
+import { useWebMcp } from './shared/web-mcp.js';
+import { createApi, route, type StudioApi } from './shared/api.js';
+import { Approvals, DiagnosticsPage, useStudioDiagnostics } from './shared/diagnostics.js';
+import { useTools, type Session } from './shared/hooks.js';
+import { canvasEngines } from './canvas-engines.js';
+import { CanvasPage } from './pages/CanvasPage.js';
+import { LibraryPage } from './pages/LibraryPage.js';
+import { BrandPage } from './pages/BrandPage.js';
+import { FontsPage } from './pages/FontsPage.js';
+import { VideoPage } from './pages/VideoPage.js';
+import { AppShell } from './shell/AppShell.js';
+import { useDockEscape, useDockWidth } from './shell/dock-state.js';
+import { shellRoute, useNavigation, type ShellRoute } from './shell/navigation.js';
+import { readDockPreference, saveDockPreference } from './shared/preferences.js';
+import { dictionaries } from './i18n.js';
+
+const pageView = { '/library': LibraryPage, '/canvas': CanvasRoute, '/video': VideoPage, '/brand': BrandPage, '/fonts': FontsPage };
+function CanvasRoute(props: Omit<Parameters<typeof CanvasPage>[0], 'engines'>) {
+  return <CanvasPage {...props} engines={canvasEngines}/>;
+}
+function useShell(session: Session) {
+  const nav = useNavigation(session.api);
+  const [open, setOpen] = useState(() => readDockPreference('open', 'false') === 'true');
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const expanded = nav.page === '/chat';
+  const dockOpen = open && !expanded;
+  const setDock = useCallback((value: boolean) => {
+    setOpen(value);
+    saveDockPreference('open', String(value));
+  }, []);
+  const closeDock = useCallback(() => { setDock(false); toggleRef.current?.focus(); }, [setDock]);
+  useDockEscape(dockOpen, closeDock);
+  const expand = () => nav.open('/chat');
+  const closeChat = () => { if (expanded) nav.open(nav.workspacePath); else closeDock(); };
+  const go = (next: ShellRoute) => {
+    nav.open(next);
+    if (route.safeParse(next).success) void session.invoke('studio.navigate', { route: next }).then(nav.localNavigation);
+  };
+  return { nav, dock: useDockWidth(), dockOpen, toggleDock: () => setDock(!open), toggleRef, expand, expanded, closeChat, go };
+}
+
+function Studio({ api }: { api: StudioApi }) {
+  const t = useT();
+  const session = useTools(api);
+  const shell = useShell(session);
+  const { nav, dockOpen, expanded } = shell;
+  const diagnostics = useStudioDiagnostics(session, nav.page);
+  const inventory = useChatInventory(api, dockOpen || expanded || nav.page === '/settings');
+  const appearance = useAppearance();
+  useWebMcp(api);
+  return <AppShell {...shell} scheme={appearance.scheme} notice={session.notice && <div className="notice" role="status">{session.notice}</div>}
+      approvals={<Approvals model={diagnostics} session={session}/>}
+      page={<main className="studio-main" hidden={expanded}>
+        <Workspace session={session} nav={nav}/>
+        {(nav.page === '/memory' || nav.page === '/activity') && <DiagnosticsPage model={diagnostics} page={nav.page}/>}
+        {nav.page === '/appearance' && <AppearancePage appearance={appearance}/>}
+        {nav.page === '/settings' && <SettingsPage inventory={inventory} openAppearance={() => shell.go('/appearance')}/>}
+      </main>}
+      assistant={<KitErrorBoundary title={t('The assistant could not be shown.')} incident={{ step: 'Show the assistant dock', operation: 'ui.chat' }}>
+        <Assistant session={session} inventory={inventory} visible={dockOpen || expanded} expanded={expanded} expand={shell.expand} close={shell.closeChat}/>
+      </KitErrorBoundary>}/>;
+}
+
+function Workspace({ session, nav }: { session: Session; nav: ReturnType<typeof useNavigation> }) {
+  const t = useT();
+  const page = route.parse(shellRoute(nav.workspacePath));
+  const Page = pageView[page];
+  const openCanvas = (slug: string) => nav.open('/canvas/' + slug);
+  return <div hidden={page !== nav.page}><KitErrorBoundary key={page} title={t('This workspace page could not be shown.')}
+    incident={{ step: 'Show workspace page', operation: 'ui.page' }}>
+    <Page session={session} slug={nav.slug} openCanvas={openCanvas}/>
+  </KitErrorBoundary></div>;
+}
+
+class ShellBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() { return this.state.failed ? this.props.fallback : this.props.children; }
+}
+function ShellFallback() {
+  const t = useT();
+  return <p role="alert">{t('Studio could not open. Reload the window to try again.')}</p>;
+}
+
+const root = document.getElementById('root');
+if (root) createRoot(root).render(<UiKitProvider kit={uiKit}><I18nProvider dictionaries={dictionaries} initialLocale="en">
+  <ShellBoundary fallback={<ShellFallback/>}><Studio api={createApi(fetch)}/></ShellBoundary>
+</I18nProvider></UiKitProvider>);

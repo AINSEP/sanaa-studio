@@ -1,0 +1,25 @@
+{
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "name": "@sanaa/chat",
+  "kind": "feature",
+  "exports": {
+    ".": {
+      "types": "./index.ts",
+      "@sanaa/source": "./index.ts",
+      "import": "./dist/index.js"
+    },
+    "./testing": {
+      "types": "./testing/index.ts",
+      "@sanaa/source": "./testing/index.ts",
+      "import": "./dist/testing/index.js"
+    }
+  },
+  "dependencies": {
+    "@sanaa/contracts": "workspace:*",
+    "zod": "4.1.13",
+    "@jini-ai/chat": "0.7.8",
+    "@jini-ai/core": "0.7.8"
+  }
+}

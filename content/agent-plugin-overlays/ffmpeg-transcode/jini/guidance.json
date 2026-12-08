@@ -1,0 +1,12 @@
+{
+  "id": "sanaa/ffmpeg-media",
+  "extends": "jini/ffmpeg-transcode",
+  "capabilities": ["media-transcode", "media-video-jobs"],
+  "guidance": [
+    "Start with media.ffmpeg.status. If either executable is unavailable, direct the owner to Video setup.",
+    "Resolve library clips by asset ID. Use video.probe for dimensions, codecs and duration.",
+    "Use video.poster, video.trim, video.concat or video.transcode. Supply a fresh request ID for new edits and reuse it only when retrying the same request.",
+    "Poll video.job.get. Use video.job.cancel before publication when work is no longer needed.",
+    "Find the resulting asset in Library. Originals remain unchanged."
+  ]
+}

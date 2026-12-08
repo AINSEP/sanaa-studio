@@ -1,0 +1,24 @@
+import { bounds, Refusal, type Artboard, type Bounds } from '@sanaa/contracts';
+
+const points = { 'top-left': [0, 0], 'top-right': [1, 0], centre: [0.5, 0.5], 'bottom-left': [0, 1], 'bottom-right': [1, 1] } as const;
+export const anchorHelp = 'Coordinates are 0–1 fractions from the artboard top-left. With an anchor, left = x minus anchorX × width and top = y minus anchorY × height. Named anchors are top-left (0,0), top-right (1,0), centre (0.5,0.5), bottom-left (0,1), bottom-right (1,1). Out-of-range bounds are refused.';
+export function position(input: { x: number; y: number; anchor: keyof typeof points; current: Bounds }) {
+  const [dx, dy] = points[input.anchor];
+  const result = bounds.safeParse({ ...input.current, x: input.x - dx * input.current.width, y: input.y - dy * input.current.height });
+  if (!result.success) throw new Refusal('invalid_input', 'The layer would extend outside the artboard.');
+  return result.data;
+}
+
+export function checkParent(input: { artboard: Artboard; parentId: string | null }) {
+  if (input.parentId === null) return;
+  const parent = input.artboard.layers.find(layer => layer.id === input.parentId);
+  if (parent?.content.kind !== 'group') throw new Refusal('invalid_input', 'Choose an existing group as the parent.');
+}
+
+export function moveIndex<T>(items: T[], from: number, to: number) {
+  if (to >= items.length) throw new Refusal('invalid_input', 'The requested z-order is outside the layer stack.');
+  const result = [...items];
+  const removed = result.splice(from, 1);
+  result.splice(to, 0, ...removed);
+  return result;
+}

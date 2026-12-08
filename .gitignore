@@ -1,0 +1,30 @@
+# Separate repo (owner's agent toolkit): cloned locally, never vendored
+AI-Dev-Shop/
+# Local agent memory: reports name private products and local paths
+ADS-memory/
+# Private peer notes and research (name private products)
+research/
+# Build and deps
+node_modules/
+dist/
+out/
+.DS_Store
+*.log
+.env
+.env.*
+
+# Local app data and generated output
+.sanaa/
+.cache/
+release/
+*.tsbuildinfo
+coverage/
+
+# Local agent pointers (name private sibling projects)
+AGENTS.local.md
+
+# Local package-manager cache
+.pnpm-store/
+
+# Browser-test output
+.playwright-mcp/

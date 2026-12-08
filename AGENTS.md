@@ -1,0 +1,15 @@
+# AGENTS.md — Sanaa Studio
+
+Sanaa ("art" in Swahili) is an AI-native creative and media studio: an image canvas, a video editor, motion design, animation and audio, where every user action is a typed tool the AI can call.
+
+## Bootstrap
+- For any work in this repository, read and follow `AI-Dev-Shop/AGENTS.md` first (skip it for `<<SUBAGENT_DISPATCH>>` and `<<PEER_DISPATCH>>` prompts).
+- Where the owner's rules below conflict with the AI-Dev-Shop pipeline, the owner's rules win.
+
+## Owner rules
+- **AI app template.** Build to the owner's private AI app template (desktop path, iron rule, gates). It lives outside this repo; never copy it here. Local agents: its path and the sibling reference apps are listed in `AGENTS.local.md` (gitignored).
+- **Jini first.** Reuse `@jini-ai/*` from the npm registry, all pinned to one version, never a linked checkout. Read Jini's `CAPABILITIES.md` before writing generic code. Never patch Jini; anything it lacks goes upstream to Jini.
+- **Talking to other apps.** Other apps reach Sanaa only through MCP (maybe A2A later). No direct imports from, or calls to, other products.
+- **FFmpeg ships inside the full desktop app** (ffmpeg and ffprobe, an LGPL build with its license notices). A possible future Lite edition may leave it out and find a system copy instead. **Other heavy tools are optional external installs, found at runtime and never bundled:** Python ML models and large AI models. Sanaa never installs or integrates ComfyUI or Blender. Run them with argument arrays (never shell strings built from user text), timeouts, cancellation, and an owner plus a cleanup for every child process.
+- **Public-safe.** This repo may be public. Never commit private notes or the private template's contents; `research/`, `ADS-memory/` and `AI-Dev-Shop/` stay gitignored.
+- **Delegate heavy research** to the Codex or Antigravity CLIs, not Claude subagents.
