@@ -32,7 +32,7 @@ async function main() {
   try {
     const host = await compose({ root, parentPid: config.SANAA_DESKTOP_PID ?? process.pid, pid: process.pid,
       path: config.PATH || config.Path || '', windows: process.platform === 'win32',
-      mediaPlugin: config.SANAA_MEDIA_PLUGIN ?? file('./ffmpeg-guidance.json'), agent });
+      voiceSource: file('./voice-speech-helper.swift'), mediaPlugin: config.SANAA_MEDIA_PLUGIN ?? file('./ffmpeg-guidance.json'), agent });
     await listen({ host, config, root, lock, agent, bound: value => { address = value; } });
   } catch (error) {
     await lock();

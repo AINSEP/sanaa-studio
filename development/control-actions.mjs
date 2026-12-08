@@ -52,6 +52,15 @@ export const controlActions = {
     'model.toggle': 'brand.set_active', 'model.remove': 'brand.delete', 'model.save': 'brand.update' },
   'FontsPage.tsx': { 'model.importLocal': 'fonts.install', 'model.find': 'fonts.search', 'model.browse': 'fonts.search',
     'Math.max': 'transport:pagination', 'model.install': 'fonts.install', 'model.remove': 'fonts.remove', 'model.page': 'fonts.list' },
+  'ProjectPanel.tsx': { browse: 'transport:project-file-picker', upload: 'project.import', select: 'project.get', exportFile: 'project.export', link: 'project.clip.link' },
+  'ProjectCaptions.tsx': {
+    save: 'project.caption.update', update: 'transport:caption-draft', add: 'transport:caption-draft', remove: 'transport:caption-draft',
+    browse: 'transport:caption-file-picker', choose: 'transport:caption-file-picker', replace: 'project.caption.import',
+    setPending: 'transport:caption-import-confirmation', download: 'project.caption.export',
+  },
+  'ProjectPreview.tsx': { generate: 'video.proxy.create', toggle: 'transport:proxy-playback', seek: 'transport:proxy-scrubbing' },
+  'ProjectTimeline.tsx': { move: 'transport:timeline-playhead', pick: 'transport:timeline-selection' },
+  'VideoSilence.tsx': { analyze: 'video.silence.detect' },
   'VideoPage.tsx': {
     'model.install': 'media.ffmpeg.install', 'model.refresh': 'media.ffmpeg.status',
     'model.probe': 'video.probe', 'model.poster': 'video.poster', 'model.trim': 'video.trim',

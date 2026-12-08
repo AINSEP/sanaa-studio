@@ -1,0 +1,9 @@
+FFmpeg is a separate executable dependency from the FFmpeg project (https://ffmpeg.org/).
+This distribution builds FFmpeg and ffprobe from unmodified upstream sources under
+the GNU Lesser General Public License, version 2.1 or (at your option) any later
+version. The full license is in COPYING.LGPLv2.1. Copyright and individual
+component notices are in the corresponding source archive.
+
+See SOURCE.md for the exact archive, SHA-256 and build configuration. The full
+desktop payload includes the corresponding source archive. Sanaa invokes these
+executables as separate processes and does not link its own code to FFmpeg.

@@ -2,7 +2,7 @@ import { ESLint } from 'eslint';
 import { globSync, readFileSync } from 'node:fs';
 
 const eslint = new ESLint();
-const results = await eslint.lintFiles(['apps', 'features', 'packages', 'development/scripts', 'development/test-support']);
+const results = await eslint.lintFiles(['apps', 'features', 'packages', 'development/scripts', 'development/fixtures', 'development/test-support']);
 const formatter = await eslint.loadFormatter('stylish');
 process.stdout.write(formatter.format(results));
 const themeFile = /^apps\/studio\/src\/themes\/(paper|ember|graphite)\/theme\.css$/;

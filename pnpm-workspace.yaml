@@ -13,6 +13,7 @@ overrides:
   '@jini-ai/ui': 0.7.8
   '@jini-ai/ui-kit': 0.7.8
   '@jini-ai/chat': 0.7.8
+  '@jini-ai/voice': 0.7.8
   '@jini-ai/agentic': 0.7.8
   '@jini-ai/desktop-host': 0.7.8
   '@jini-ai/analytics': 0.7.8

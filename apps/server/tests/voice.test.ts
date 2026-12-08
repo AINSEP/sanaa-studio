@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createVoice, maxRecordingBytes, validateWav } from '../src/adapters/voice/local.js';
+import { encodeMonoWav } from '@jini-ai/voice/desktop';
+
+const wave = Buffer.from(encodeMonoWav({ samples: new Float32Array(800), sampleRate: 8000 }));
+
+test('voice accepts mono PCM and bounds recording size and duration', () => {
+  assert.deepEqual(validateWav(wave), wave);
+  assert.throws(() => validateWav(Buffer.alloc(maxRecordingBytes + 1)), /mono PCM/);
+  assert.throws(() => validateWav(Buffer.from('not a wave')), /mono PCM/);
+  assert.throws(() => validateWav(Buffer.from(encodeMonoWav({ samples: new Float32Array(96001), sampleRate: 8000 }))), /12 seconds/);
+});
+
+function withChunk(kind: string, payload: Buffer) {
+  const chunk = Buffer.alloc(8 + payload.length + payload.length % 2);
+  chunk.write(kind);
+  chunk.writeUInt32LE(payload.length, 4);
+  payload.copy(chunk, 8);
+  const result = Buffer.concat([wave.subarray(0, 36), chunk, wave.subarray(36)]);
+  result.writeUInt32LE(result.length - 8, 4);
+  return result;
+}
+
+test('voice accepts padded WAV metadata from local encoders and rejects malformed chunks', () => {
+  const tagged = withChunk('LIST', Buffer.from('INFOtags!'));
+  assert.deepEqual(validateWav(tagged), tagged);
+  assert.throws(() => validateWav(withChunk('data', Buffer.alloc(2))), /mono PCM/);
+  const invalid = Buffer.from(tagged);
+  invalid.writeUInt32LE(invalid.length, 40);
+  assert.throws(() => validateWav(invalid), /mono PCM/);
+});
+
+test('voice refuses concurrent capture, returns only the draft text, and releases the slot', async () => {
+  let finish: (() => void) | undefined;
+  const hold = new Promise<void>(resolve => { finish = resolve; });
+  const voice = createVoice({ isAvailable: async () => ({ available: true }), transcribe: async ({ wavBuffer }) => {
+    assert.deepEqual(wavBuffer, wave);
+    await hold;
+    return { text: 'Draft only', elapsedMs: 123 };
+  } });
+  const request = voice.transcribe(async () => wave);
+  await assert.rejects(voice.transcribe(async () => wave), /Another voice recording/);
+  finish?.();
+  assert.deepEqual(await request, { text: 'Draft only' });
+  await assert.rejects(voice.transcribe(async () => Buffer.alloc(0)), /mono PCM/);
+  assert.deepEqual(await voice.transcribe(async () => wave), { text: 'Draft only' });
+});
+
+test('voice does not read a recording when on-device authorization is unavailable', async () => {
+  const voice = createVoice();
+  assert.deepEqual(await voice.status(), { available: false });
+  await assert.rejects(voice.transcribe(async () => assert.fail('Read unavailable recording')), /unavailable/);
+});

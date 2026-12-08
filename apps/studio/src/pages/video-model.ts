@@ -36,7 +36,7 @@ export function useVideo(session: Session, useTHook = useT) {
 }
 const source = (data: FormData) => ({ id: crypto.randomUUID(), assetId: field(data, 'assetId') });
 
-function useJobEvents(required: { api: Session['api']; selected?: string; setLive(value: Job): void; refresh(): void }) {
+export function useJobEvents(required: { api: Session['api']; selected?: string; setLive(value: Job): void; refresh(): void }) {
   const { api, selected, setLive, refresh } = required;
   useEffect(() => {
     if (!selected) return;

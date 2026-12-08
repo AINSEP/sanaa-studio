@@ -6,9 +6,14 @@ import { safeInput } from './probe.js';
 
 const seconds = (ms: number) => (ms / 1000).toFixed(3);
 const base = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-n'];
-const encoders = ['-c:v', 'libx264', '-threads', '2', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', '-f', 'mp4'];
+export type VideoEncoder = 'videotoolbox' | 'path';
+const mp4 = ['-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', '-f', 'mp4'];
+const software = ['-c:v', 'libx264', '-threads', '2', '-preset', 'veryfast', '-crf', '23'];
+const videoToolbox = ['-c:v', 'h264_videotoolbox', '-allow_sw', '1', '-b:v', '4M', '-maxrate', '8M', '-bufsize', '16M'];
+const videoFlags = (encoder: VideoEncoder) => encoder === 'videotoolbox' ? videoToolbox : software;
+const encoders = (encoder: VideoEncoder) => [...videoFlags(encoder), ...mp4];
 
-function concatArgs(sources: VideoSource[], output: string) {
+function concatArgs(sources: VideoSource[], output: string, encoder: VideoEncoder) {
   const graphs = sources.flatMap(({ probe }, index) => {
     if (!probe.durationMs) throw new Refusal('invalid_input', 'Each clip needs a known duration for concat.');
     const duration = seconds(probe.durationMs);
@@ -20,24 +25,45 @@ function concatArgs(sources: VideoSource[], output: string) {
   const inputs = sources.map((_, index) => `[v${index}][a${index}]`).join('');
   const graph = [...graphs, `${inputs}concat=n=${sources.length}:v=1:a=1[v][a]`].join(';');
   return [...base, ...sources.flatMap(source => safeInput(source.path)), '-filter_complex_threads', '2',
-    '-filter_complex', graph, '-map', '[v]', '-map', '[a]', ...encoders, output];
+    '-filter_complex', graph, '-map', '[v]', '-map', '[a]', ...encoders(encoder), output];
 }
 
-export function renderArgs(input: { request: Exclude<JobRequest, { operation: 'probe' }>; sources: VideoSource[]; output: string }) {
-  const { request, sources, output } = input;
+export function renderArgs(input: { request: Exclude<JobRequest, { operation: 'probe' }>; sources: VideoSource[]; output: string; encoder: VideoEncoder }) {
+  const { request, sources, output, encoder } = input;
   const source = sources[0]!;
-  if (request.operation === 'concat') return concatArgs(sources, output);
-  if (request.operation === 'transcode') {
-    const args = buildVideoTranscodeArgs({ input: source.path, output, maxOutputBytes: maxMediaBytes + 1 });
-    args.splice(args.indexOf('-fs'), 2); // An early size cutoff can produce a valid but silently truncated file.
-    args[args.indexOf('-vf') + 1] = "scale='trunc(min(1920,iw)/2)*2':-2";
-    args.splice(args.indexOf('-preset'), 0, '-threads', '2');
-    return args;
-  }
+  if (request.operation === 'concat') return concatArgs(sources, output, encoder);
+  if (request.operation === 'transcode') return transcodeArgs(source.path, output, encoder);
   const inputArgs = [...base, ...safeInput(source.path)];
-  if (request.operation === 'poster') return [...inputArgs, '-ss', seconds(request.atMs), '-map', '0:v:0', '-frames:v', '1', '-threads', '2', '-f', 'image2', output];
+  if (request.operation === 'proxy') return proxyArgs(inputArgs, output);
+  if (request.operation === 'poster') return posterArgs(inputArgs, seconds(request.atMs), { encoder, output });
   return [...inputArgs, '-ss', seconds(request.startMs), '-t', seconds(request.endMs - request.startMs),
-    '-map', '0:v:0', '-map', '0:a:0?', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', ...encoders, output];
+    '-map', '0:v:0', '-map', '0:a:0?', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', ...encoders(encoder), output];
+}
+
+function proxyArgs(input: string[], output: string) {
+  return [...input, '-map', '0:v:0', '-an', '-sn', '-dn',
+    '-vf', "scale=w='min(960,iw)':h='min(540,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1,fps=30",
+    '-c:v', 'h264_videotoolbox', '-allow_sw', '1', '-b:v', '1400k', '-g', '30', '-pix_fmt', 'yuv420p',
+    '-movflags', '+faststart', '-f', 'mp4', output];
+}
+
+function posterArgs(input: string[], at: string, { encoder, output }: { encoder: VideoEncoder; output: string }) {
+  const frame = [...input, '-ss', at, '-map', '0:v:0', '-frames:v', '1', '-threads', '2'];
+  // The dependency-free build has a TIFF encoder but no zlib-backed PNG encoder.
+  if (encoder === 'videotoolbox') frame.push('-vf', "scale=w='min(iw,4096)':h='min(ih,4096)':force_original_aspect_ratio=decrease",
+    '-pix_fmt', 'rgb24', '-c:v', 'tiff', '-compression_algo', 'raw');
+  return [...frame, '-f', 'image2', output];
+}
+
+function transcodeArgs(source: string, output: string, encoder: VideoEncoder) {
+  const args = buildVideoTranscodeArgs({ input: source, output, maxOutputBytes: maxMediaBytes + 1 });
+  args.splice(args.indexOf('-fs'), 2); // An early size cutoff can produce a valid but silently truncated file.
+  args[args.indexOf('-vf') + 1] = "scale='trunc(min(1920,iw)/2)*2':-2";
+  if (encoder === 'videotoolbox') {
+    const start = args.indexOf('-c:v');
+    args.splice(start, args.indexOf('-vf') - start, ...videoToolbox);
+  } else args.splice(args.indexOf('-preset'), 0, '-threads', '2');
+  return args;
 }
 
 export function streamProgress(required: { durationMs: number; progress(value: number): void }) {

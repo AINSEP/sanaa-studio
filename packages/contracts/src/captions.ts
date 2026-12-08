@@ -1,0 +1,25 @@
+import { z } from 'zod';
+import { sanaaMetadata, type ProjectMetadata } from './project.js';
+
+export const captionKind = z.enum(['srt', 'vtt']);
+export type CaptionKind = z.infer<typeof captionKind>;
+export const captionTextLimit = 48 * 1024;
+export const captionCueLimit = 500;
+export const captionTimeLimit = 999 * 3600000;
+const milliseconds = z.number().int().min(0).max(captionTimeLimit);
+export const captionCue = z.strictObject({
+  startMs: milliseconds, endMs: milliseconds,
+  text: z.string().trim().min(1).max(1000).refine(text => !/\r|\n[ \t]*\n|\u0000|{\\/.test(text)),
+}).refine(cue => cue.endMs > cue.startMs);
+export const captionCues = z.array(captionCue).max(captionCueLimit);
+export const captionTrack = z.strictObject({ version: z.literal(1), cues: captionCues });
+export type CaptionCue = z.infer<typeof captionCue>;
+
+export function projectCaptionData(metadata: ProjectMetadata) {
+  const local = sanaaMetadata(metadata);
+  return Object.hasOwn(local, 'captions') ? local.captions : undefined;
+}
+
+export function orderedCues(cues: CaptionCue[]) {
+  return [...cues].sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs);
+}

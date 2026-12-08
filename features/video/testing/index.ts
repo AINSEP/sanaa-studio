@@ -11,6 +11,7 @@ export const createMemoryVideo = () => memoryRecords<Job>();
 export const fakeMedia: MediaEngine = {
   async status() { return { ready: true, missing: [], installerAvailable: false }; },
   async install() { return this.status(); },
+  async silence() { return { state: 'ok', ranges: [] }; },
   async run(_, input) {
     input.progress(0.5);
     await new Promise<void>((_, reject) => {

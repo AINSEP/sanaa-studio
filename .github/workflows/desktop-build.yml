@@ -24,9 +24,14 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
-      - run: node apps/desktop/scripts/stage-payload.mjs
+      - if: runner.os == 'macOS'
+        run: pnpm ffmpeg:build
+      - if: runner.os == 'macOS'
+        run: node apps/desktop/scripts/stage-payload.mjs
+      - if: runner.os != 'macOS'
+        run: node apps/desktop/scripts/stage-payload.mjs --path-only
       - run: pnpm --filter @sanaa/desktop exec electron-builder --dir --publish never
       - uses: actions/upload-artifact@v4
         with:
-          name: studio-${{ matrix.os }}
+          name: studio-${{ matrix.os }}${{ runner.os != 'macOS' && '-path-only' || '' }}
           path: apps/desktop/release/

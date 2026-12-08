@@ -1,8 +1,10 @@
 import { useMemo, useRef, useState } from 'react';
 import { ChatSurfacesProvider, createToolRendererRegistry, JiniChatProvider } from '@jini-ai/chat/react';
-import { ChatPane, type ChatPaneActivity, type ChatPaneRunContextInput } from '@jini-ai/chat/react/chat-pane';
+import { ChatPane, type ChatPaneActivity, type ChatPaneComposerHandle, type ChatPaneRunContextInput } from '@jini-ai/chat/react/chat-pane';
 import { useT } from '@jini-ai/ui';
+import { useComposerVoiceInput } from '@jini-ai/voice/react';
 import { ApprovalCard } from './chat-approval.js';
+import { AssistantVoice } from './assistant-voice.js';
 import { AssistantHeader } from './assistant-header.js';
 import { useConversations } from './chat-conversations.js';
 import { chatSurfaces } from './chat-surfaces.js';
@@ -18,6 +20,7 @@ type AssistantProps = {
 export function Assistant({ session, inventory, visible, expanded, expand, close }: AssistantProps) {
   const t = useT();
   const { api, invoke, refresh } = session;
+  const voice = useComposerVoiceInput<ChatPaneComposerHandle>();
   const chats = useConversations({ api, enabled: visible });
   const [activity, setActivity] = useState<ChatPaneActivity>('ready');
   const latest = useRef({ chats, inventory, t });
@@ -44,6 +47,7 @@ export function Assistant({ session, inventory, visible, expanded, expand, close
     <ChatSurfacesProvider surfaces={chatSurfaces}>
       <JiniChatProvider transport={transport} toolRendererRegistry={registry} i18n={{ t, locale: 'en' }}>
         {chats.active ? <ChatPane key={chats.active.id} header={header} transport={transport} conversationId={chats.active.id}
+          composerHandle={voice.composerHandle} leadingAccessory={visible ? <AssistantVoice api={api} onTranscript={voice.insertTranscript}/> : null}
           title={t('Assistant')} placeholder={t('Ask Studio to help…')} initialMessages={chats.active.messages}
           agents={agents} selection={inventory.selection} onSelectionChange={inventory.select} runContext={runContext}
           onActivityChange={setActivity} daemonOnline toolCallDisplay="collapsed" showUsageLine={false} disabled={false}

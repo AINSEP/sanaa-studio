@@ -5,3 +5,5 @@ export * from './canvas.js';
 export * from './agent.js';
 export * from './brand.js';
 export * from './fonts.js';
+export * from './project.js';
+export * from './captions.js';

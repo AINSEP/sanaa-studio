@@ -1,0 +1,11 @@
+{
+  "name": "@sanaa/project-formats",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": { "types": "./src/otio.ts", "@sanaa/source": "./src/otio.ts", "import": "./dist/src/otio.js" },
+    "./captions": { "types": "./src/captions.ts", "@sanaa/source": "./src/captions.ts", "import": "./dist/src/captions.js" }
+  },
+  "dependencies": { "@sanaa/contracts": "workspace:*", "zod": "4.1.13" }
+}

@@ -52,9 +52,15 @@ export const parity = {
     'fonts.search': ['browse', 'query', 'offset page'], 'fonts.install': ['catalog family', 'owner-staged local font'],
     'fonts.list': ['installed fonts'], 'fonts.remove': ['selected font'], 'fonts.outline': ['render library typography'],
   },
+  project: {
+    'project.list': ['browse saved projects'], 'project.get': ['open project'], 'project.import': ['OTIO file'],
+    'project.caption.import': ['replace with SRT', 'replace with WebVTT'],
+    'project.caption.export': ['download SRT', 'download WebVTT'], 'project.caption.update': ['save cue list'],
+    'project.export': ['download OTIO'], 'project.clip.link': ['link Library video', 'unlink'],
+  },
   video: {
     'media.ffmpeg.status': ['check and recheck'], 'media.ffmpeg.install': ['verified install'],
-    'video.probe': ['metadata'], 'video.poster': ['single frame'], 'video.trim': ['range'],
+    'video.proxy.create': ['generate preview proxy'], 'video.silence.detect': ['suggest cut ranges without edits'], 'video.probe': ['metadata'], 'video.poster': ['single frame'], 'video.trim': ['range'],
     'video.concat': ['ordered clips'], 'video.transcode': ['web MP4'], 'video.jobs.list': ['job history'],
     'video.job.get': ['poll job'], 'video.job.cancel': ['queued', 'running before publication'],
   },

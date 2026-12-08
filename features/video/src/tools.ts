@@ -16,6 +16,8 @@ function jobTools(runner: ReturnType<typeof createRunner>) {
       return runner.start({ id, request: { operation: 'trim', ...input } });
     } }),
     defineTool({ id: 'video.concat', risk: 'write', description: 'Join two to ten library clips in input order. Creates a web-safe MP4 asset.', input: jobId.extend({ assetIds: z.array(id).min(2).max(10) }), example: { id: sample, assetIds: [sample, sample] }, run: ({ id, ...input }) => runner.start({ id, request: { operation: 'concat', ...input } }) }),
+    defineTool({ id: 'video.proxy.create', risk: 'write', description: 'Queue a silent H.264 MP4 proxy up to 540p for native timeline preview.', input: source, example,
+      run: ({ id, ...input }) => runner.start({ id, request: { operation: 'proxy', ...input } }) }),
     defineTool({ id: 'video.transcode', risk: 'write', description: 'Convert a library video to H.264/AAC MP4 with fast start for the web.', input: source, example, run: ({ id, ...input }) => runner.start({ id, request: jobRequest.parse({ operation: 'transcode', ...input }) }) }),
   ];
 }
@@ -23,6 +25,8 @@ function jobTools(runner: ReturnType<typeof createRunner>) {
 export function videoTools(deps: VideoDeps, runner: ReturnType<typeof createRunner>) {
   return [
     ...jobTools(runner),
+    defineTool({ id: 'video.silence.detect', risk: 'read', description: 'Suggest silent regions in one Library clip without making cuts.',
+      input: z.strictObject({ assetId: id }), example: { assetId: sample }, run: ({ assetId }) => deps.media.silence(assetId) }),
     defineTool({ id: 'media.ffmpeg.status', risk: 'read', description: 'Check whether the required FFmpeg and ffprobe executables are available.', input: empty, example: {}, run: () => deps.media.status() }),
     defineTool({ id: 'media.ffmpeg.install', risk: 'write', description: 'Install an app-managed build only if a pinned, checksum-verified source is available.', input: empty, example: {}, run: () => deps.media.install() }),
     defineTool({ id: 'video.jobs.list', risk: 'read', description: 'List persisted video jobs and their IDs for inspection or cancellation.', input: z.strictObject(pagination), example: {}, run: async input => Promise.all((await deps.jobs.list(input)).map(job => runner.get(job.id))) }),

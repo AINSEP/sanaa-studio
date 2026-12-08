@@ -14,6 +14,7 @@ out/
 .env.*
 
 # Local app data and generated output
+/test-fixtures/
 .sanaa/
 .cache/
 release/

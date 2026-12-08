@@ -20,7 +20,9 @@
     "build": "node development/scripts/build.mjs",
     "emit:check": "tsc -p tsconfig.emit.json",
     "studio": "node apps/server/dist/server.mjs",
-    "desktop": "pnpm --filter @sanaa/desktop start"
+    "desktop": "pnpm --filter @sanaa/desktop start",
+    "fixtures": "node development/fixtures/generate.mjs",
+    "ffmpeg:build": "pnpm --filter @sanaa/ffmpeg build"
   },
   "devDependencies": {
     "@types/node": "24.10.1",

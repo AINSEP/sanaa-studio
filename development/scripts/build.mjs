@@ -1,4 +1,5 @@
 import { build } from 'esbuild';
+import { createRequire } from 'node:module';
 import { cp } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 
@@ -16,5 +17,7 @@ for (const [entry, outfile, format, external] of entries) {
   await build({ ...options, entryPoints: [entry], outfile, format, external, banner });
 }
 await cp('content/agent-plugin-overlays/ffmpeg-transcode/jini/guidance.json', 'apps/server/dist/ffmpeg-guidance.json');
+const serverRequire = createRequire(new URL('../../apps/server/package.json', import.meta.url));
+await cp(serverRequire.resolve('@jini-ai/voice/macos/speech-helper.swift'), 'apps/server/dist/voice-speech-helper.swift');
 const server = spawnSync('pnpm', ['--filter', '@sanaa/studio', 'exec', 'vite', 'build'], { stdio: 'inherit', shell: process.platform === 'win32' });
 process.exitCode = server.status ?? 1;

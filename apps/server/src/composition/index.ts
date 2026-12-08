@@ -5,6 +5,7 @@ import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createMediaFiles } from '../adapters/media/files.js';
 import { createInstaller } from '../adapters/media/installer.js';
+import { createVoice, localSpeech } from '../adapters/voice/local.js';
 import { createNativeMedia } from '../adapters/media/engine.js';
 import { activityMigration, createActivity } from '../adapters/sql/activity.js';
 import { createCatalog } from '../adapters/sql/catalog.js';
@@ -21,10 +22,10 @@ import { libraryVideo } from './bridges/library-video.js';
 import { mountMediaPlugin } from './media-plugin.js';
 import { slices } from './manifest.js';
 
-const migrations = [...slices['media-library'].migrations, ...slices.canvas.migrations, ...slices.video.migrations, activityMigration,
+const migrations = [...slices['media-library'].migrations, ...slices.canvas.migrations, ...slices.video.migrations, ...slices.project.migrations, activityMigration,
   ...slices.chat.migrations, ...slices.fonts.migrations, ...slices['brand-kit'].migrations].sort((a, b) => a.id.localeCompare(b.id));
 
-export async function compose(required: { root: string; path: string; parentPid: number; pid: number; windows: boolean; mediaPlugin?: string; agent?: ChatProvider; fontCatalog?: FontCatalog }) {
+export async function compose(required: { root: string; path: string; parentPid: number; pid: number; windows: boolean; mediaPlugin?: string; agent?: ChatProvider; fontCatalog?: FontCatalog; voiceSource?: string }) {
   const { root } = required;
   const errors = createErrors();
   const clock = () => Date.now();
@@ -44,18 +45,19 @@ export async function compose(required: { root: string; path: string; parentPid:
   const canvas = slices.canvas.mount({ sql: db.port, ...canvasDeps, requireFont: fonts.service.requireFont });
   const brands = slices['brand-kit'].mount({ sql: db.port, canvas: brandCanvas(canvas),
     requireLogo: canvasDeps.requireImage, requireFont: fonts.service.requireFont });
-  const installer = createInstaller({ root, path: required.path, windows: required.windows });
+  const installer = createInstaller({ path: required.path, windows: required.windows });
   const media = createNativeMedia({ directory: temporary, installer, library: libraryVideo({ library, files }) });
   const video = await slices.video.mount({ sql: db.port, media, clock, report: error => {
     errors.reporter.record({ error, step: 'Run video job', operation: 'video.job' });
   } });
   const studio = studioTools({ memory: createMemoryReader({ rootPid: required.parentPid, serverPid: required.pid, now: clock }), activity, approvals });
   const plugin = await mountMediaPlugin(required.mediaPlugin);
-  const registry = buildTools([library, canvas, video, studio, plugin, chat, fonts, brands]);
+  const project = slices.project.mount(db.port, async id => requireVideo((await library.service.available(id)).mime));
+  const registry = buildTools([library, canvas, video, studio, plugin, chat, fonts, brands, project]);
   const catalog = createCatalog(registry.values());
   const dispatcher = createDispatcher({ registry, errors, approvals, audit: input => input.tool === 'studio.context.set' ? Promise.resolve() : activity.append(input) });
   return {
-    catalog, dispatcher, approvals, chat: chat.service, library: library.service, files, registry, errors, navigation: studio.navigation,
+    catalog, dispatcher, approvals, voice: createVoice(localSpeech(root, required.voiceSource)), chat: chat.service, library: library.service, files, registry, errors, navigation: studio.navigation,
     async close() {
       await chat.service.close();
       await dispatcher.idle();
@@ -71,3 +73,7 @@ const offline: ChatProvider = {
   inventory: async () => ['claude', 'codex', 'gemini'].map(id => ({ id: id as ProviderStatus['id'], installed: false, auth: 'unknown' })),
   async run() { throw new Refusal('unavailable', 'The local assistant is unavailable.'); },
 };
+
+function requireVideo(mime: string) {
+  if (!mime.startsWith('video/')) throw new Refusal('invalid_input', 'Choose a video from the Library.');
+}

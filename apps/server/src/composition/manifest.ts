@@ -1,3 +1,5 @@
+import { migrations as project } from '@sanaa/project';
+import { mountProject } from './slices/project.js';
 import { migrations as chat } from '@sanaa/chat';
 import { mountChat } from './slices/chat.js';
 import { migrations as library } from '@sanaa/media-library';
@@ -15,6 +17,7 @@ import { mountFonts } from './slices/fonts.js';
 export const slices = {
   'media-library': { mount: mountLibrary, migrations: library },
   canvas: { mount: mountCanvas, migrations: canvas },
+  project: { mount: mountProject, migrations: project },
   video: { mount: mountVideo, migrations: video },
   fonts: { mount: mountFonts, migrations: fonts },
   'brand-kit': { mount: mountBrands, migrations: brands },

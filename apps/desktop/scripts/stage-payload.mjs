@@ -1,6 +1,7 @@
 import { cp, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { stageFfmpeg } from './stage-ffmpeg.mjs';
 
 const desktop = fileURLToPath(new URL('../', import.meta.url));
 const apps = join(desktop, '..');
@@ -10,11 +11,14 @@ const archive = join(desktop, 'out', 'application');
 await mkdir(target, { recursive: true });
 await mkdir(archive, { recursive: true });
 await cp(join(apps, 'server', 'dist', 'server.mjs'), join(target, 'server.mjs'));
+await cp(join(apps, 'server', 'dist', 'voice-speech-helper.swift'), join(target, 'voice-speech-helper.swift'));
 await cp(join(apps, 'server', 'dist', 'ffmpeg-guidance.json'), join(target, 'ffmpeg-guidance.json'));
 await cp(join(apps, 'agent', 'dist', 'agent.mjs'), join(target, 'agent.mjs'));
 await cp(join(apps, 'studio', 'dist'), join(target, 'studio'), { recursive: true });
 await cp(join(desktop, 'dist'), join(archive, 'dist'), { recursive: true });
 await writeFile(join(archive, 'package.json'), JSON.stringify({ name: 'sanaa-studio-desktop', private: true, version: '0.1.0', main: 'dist/main.mjs' }));
+await stageFfmpeg({ root: join(apps, '..', 'packages', 'ffmpeg'), destination: join(target, 'ffmpeg'),
+  pathOnly: process.argv.includes('--path-only') });
 await stageNative({ name: 'sharp', from: join(apps, 'server'), versions: new Map() });
 
 async function stageNative(input) {

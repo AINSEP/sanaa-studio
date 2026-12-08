@@ -1,0 +1,44 @@
+import { z } from 'zod';
+import { id, json } from './tools.js';
+
+export const projectText = z.string().min(1).max(96 * 1024);
+export const projectName = z.string().max(160);
+export const projectMetadata = z.record(z.string(), json);
+export const rationalTime = z.strictObject({ value: z.number().min(-1e12).max(1e12), rate: z.number().min(.001).max(1e9) });
+export const projectRange = z.strictObject({
+  start: rationalTime, duration: rationalTime.refine(time => time.value >= 0),
+});
+export const projectMarker = z.strictObject({ name: projectName, range: projectRange, color: z.string().max(24), metadata: projectMetadata });
+export const projectNode = z.strictObject({ name: projectName, metadata: projectMetadata, markers: z.array(projectMarker).max(100) });
+const reference = z.strictObject({
+  key: z.string().min(1).max(120), name: projectName, targetUrl: z.string().max(2048).nullable(), availableRange: projectRange.nullable(), metadata: projectMetadata,
+});
+export const projectItem = z.discriminatedUnion('kind', [
+  projectNode.extend({ kind: z.literal('clip'), range: projectRange, reference }),
+  projectNode.extend({ kind: z.literal('gap'), range: projectRange }),
+]);
+export const projectTrack = projectNode.extend({
+  kind: z.enum(['Video', 'Audio']), items: z.array(projectItem).max(500),
+});
+export const projectDocument = z.strictObject({
+  name: projectName, metadata: projectMetadata, globalStart: rationalTime.nullable(),
+  stack: projectNode, tracks: z.array(projectTrack).max(24),
+});
+export const project = z.strictObject({ id, revision: z.number().int().nonnegative(), document: projectDocument });
+export const projectSummary = project.pick({ id: true, revision: true }).extend({ name: projectName });
+export type Project = z.infer<typeof project>;
+export type ProjectDocument = z.infer<typeof projectDocument>;
+export type ProjectMetadata = z.infer<typeof projectMetadata>;
+export type ProjectItem = z.infer<typeof projectItem>;
+export type ProjectTrack = z.infer<typeof projectTrack>;
+export type ProjectMarker = z.infer<typeof projectMarker>;
+export type ProjectRange = z.infer<typeof projectRange>;
+export type RationalTime = z.infer<typeof rationalTime>;
+export type ProjectSummary = z.infer<typeof projectSummary>;
+
+export function sanaaMetadata(metadata: ProjectMetadata): ProjectMetadata {
+  const local = metadata.sanaa;
+  return local && typeof local === 'object' && !Array.isArray(local) ? local : {};
+}
+
+export function linkedAsset(metadata: ProjectMetadata) { return id.safeParse(sanaaMetadata(metadata).assetId).data; }

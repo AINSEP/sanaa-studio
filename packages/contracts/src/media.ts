@@ -28,6 +28,7 @@ export const jobRequest = z.discriminatedUnion('operation', [
   z.strictObject({ operation: z.literal('poster'), assetId: id, atMs: z.number().int().nonnegative() }),
   z.strictObject({ operation: z.literal('trim'), assetId: id, startMs: z.number().int().nonnegative(), endMs: z.number().int().positive() }),
   z.strictObject({ operation: z.literal('concat'), assetIds: z.array(id).min(2).max(10) }),
+  z.strictObject({ operation: z.literal('proxy'), assetId: id }),
   z.strictObject({ operation: z.literal('transcode'), assetId: id }),
 ]);
 export type JobRequest = z.infer<typeof jobRequest>;
@@ -37,5 +38,12 @@ export const job = z.strictObject({
   message: z.string().nullable(), updatedAt: z.number(),
 });
 export type Job = z.infer<typeof job>;
-export const ffmpegStatus = z.object({ ready: z.boolean(), missing: z.array(z.enum(['ffmpeg', 'ffprobe'])), installerAvailable: z.boolean() });
+export const ffmpegStatus = z.object({ ready: z.boolean(), missing: z.array(z.enum(['ffmpeg', 'ffprobe'])), installerAvailable: z.boolean(),
+  version: z.string().optional(), source: z.enum(['package', 'PATH']).optional() });
 export type FFmpegStatus = z.infer<typeof ffmpegStatus>;
+
+export const silenceResult = z.strictObject({
+  state: z.enum(['ok', 'no-audio']),
+  ranges: z.array(z.strictObject({ startMs: count, endMs: count, durationMs: count })).max(500),
+});
+export type SilenceResult = z.infer<typeof silenceResult>;

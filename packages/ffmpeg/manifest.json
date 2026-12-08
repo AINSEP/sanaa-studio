@@ -1,0 +1,11 @@
+{
+  "version": "9.1",
+  "license": "LGPL",
+  "artifacts": {
+    "darwin-x64": {
+      "ffmpeg": "09469cfc0dcc6b77790c9375adba58a511bc40f62a81e78019e12694fbaf677e",
+      "ffprobe": "bf659dce33aeae5cd1b1cabdc7171b699c2803e4a0cc0516c663c9c1f5c4e6f6",
+      "configure": "./configure --disable-gpl --disable-nonfree --enable-videotoolbox --enable-audiotoolbox --disable-doc --disable-debug --disable-ffplay --enable-pthreads --disable-autodetect --disable-x86asm"
+    }
+  }
+}

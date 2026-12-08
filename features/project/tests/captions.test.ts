@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { captions } from '../../../packages/project-formats/src/captions.js';
+
+const srt = '\uFEFF2\r\n01:00:03,042 --> 01:00:05,999\r\nEspañol &amp; 日本語\r\nSecond line\r\n\r\n' +
+  '1\r\n00:00:01,010 --> 00:00:02,001\r\nSay &lt;hello&gt;\r\n';
+test('plain SRT and VTT round trip millisecond timestamps, unicode and multiline entities', () => {
+  const cues = captions.read('srt', srt);
+  assert.deepEqual(cues, [
+    { startMs: 1010, endMs: 2001, text: 'Say <hello>' },
+    { startMs: 3603042, endMs: 3605999, text: 'Español & 日本語\nSecond line' },
+  ]);
+  for (const kind of ['vtt', 'srt'] as const) {
+    const text = captions.write(kind, cues);
+    assert.ok(text.includes('Say &lt;hello&gt;'));
+    assert.deepEqual(captions.read(kind, text), cues);
+  }
+});
+
+test('VTT supports note blocks, cue IDs and short time but rejects settings and structured markup', () => {
+  const valid = 'WEBVTT captions\n\nNOTE an editor note\n\na cue\n00:01.123 --> 00:02.003\nSpeaker\n';
+  assert.deepEqual(captions.read('vtt', valid), [{ startMs: 1123, endMs: 2003, text: 'Speaker' }]);
+  for (const text of [
+    valid.replace('00:02.003', '00:02.003 align:start'), valid.replace('Speaker', '<v Person>Speaker'),
+    valid.replace('00:02.003', '00:01.003'), valid.replace('a cue', 'STYLE'),
+    valid.replace('00:02.003', '00:61.003'), 'WEBVTT\n\n' + 'λ'.repeat(25000),
+  ]) assert.throws(() => captions.read('vtt', text));
+});

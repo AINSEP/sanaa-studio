@@ -15,6 +15,7 @@ overrides:
   '@jini-ai/ui': 0.7.8
   '@jini-ai/ui-kit': 0.7.8
   '@jini-ai/chat': 0.7.8
+  '@jini-ai/voice': 0.7.8
   '@jini-ai/agentic': 0.7.8
   '@jini-ai/desktop-host': 0.7.8
   '@jini-ai/analytics': 0.7.8
@@ -149,6 +150,9 @@ importers:
       '@jini-ai/registry':
         specifier: 0.7.8
         version: 0.7.8(better-sqlite3@13.0.3)
+      '@jini-ai/voice':
+        specifier: 0.7.8
+        version: 0.7.8(electron@39.2.3)(react@19.2.0)
       '@modelcontextprotocol/sdk':
         specifier: 1.26.0
         version: 1.26.0(zod@4.1.13)
@@ -167,6 +171,9 @@ importers:
       '@sanaa/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@sanaa/ffmpeg':
+        specifier: workspace:*
+        version: link:../../packages/ffmpeg
       '@sanaa/font-engines':
         specifier: workspace:*
         version: link:../../packages/font-engines
@@ -176,6 +183,12 @@ importers:
       '@sanaa/media-library':
         specifier: workspace:*
         version: link:../../features/media-library
+      '@sanaa/project':
+        specifier: workspace:*
+        version: link:../../features/project
+      '@sanaa/project-formats':
+        specifier: workspace:*
+        version: link:../../packages/project-formats
       '@sanaa/vector-paper':
         specifier: workspace:*
         version: link:../../packages/vector-paper
@@ -239,6 +252,9 @@ importers:
       '@jini-ai/ui-kit':
         specifier: 0.7.8
         version: 0.7.8(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
+      '@jini-ai/voice':
+        specifier: 0.7.8
+        version: 0.7.8(electron@39.2.3)(react@19.2.0)
       '@mcp-ui/client':
         specifier: 7.1.1
         version: 7.1.1(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
@@ -269,6 +285,9 @@ importers:
       '@sanaa/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      buffer:
+        specifier: 6.0.3
+        version: 6.0.3
       class-variance-authority:
         specifier: 0.7.1
         version: 0.7.1
@@ -341,6 +360,15 @@ importers:
         version: 4.1.13
 
   features/media-library:
+    dependencies:
+      '@sanaa/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      zod:
+        specifier: 4.1.13
+        version: 4.1.13
+
+  features/project:
     dependencies:
       '@sanaa/contracts':
         specifier: workspace:*
@@ -438,6 +466,8 @@ importers:
         specifier: 4.1.13
         version: 4.1.13
 
+  packages/ffmpeg: {}
+
   packages/font-engines:
     dependencies:
       '@sanaa/contracts':
@@ -453,6 +483,15 @@ importers:
       '@types/fontkit':
         specifier: 2.0.9
         version: 2.0.9
+
+  packages/project-formats:
+    dependencies:
+      '@sanaa/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      zod:
+        specifier: 4.1.13
+        version: 4.1.13
 
   packages/vector-paper:
     dependencies:
@@ -1340,6 +1379,17 @@ packages:
       shiki:
         optional: true
       tailwind-merge:
+        optional: true
+
+  '@jini-ai/voice@0.7.8':
+    resolution: {integrity: sha512-H11JxGNpMEk1DK1oAI8MxjgeBbLOcVxAZ/uHmJDWouxUKzUsAqrO3V/m3nimxa2kYDEG4sAZIaloJtHpr9aHDg==}
+    peerDependencies:
+      electron: '>=30.0.0'
+      react: ^18.3.0 || ^19.0.0
+    peerDependenciesMeta:
+      electron:
+        optional: true
+      react:
         optional: true
 
   '@malept/cross-spawn-promise@2.0.0':
@@ -2507,6 +2557,9 @@ packages:
   buffer-from@1.1.2:
     resolution: {integrity: sha512-E+XQCRwSbaaiChtv6k6Dwgc+bx+Bs6vuKJHHl5kox/BaKbhiXzqQOwK4cO22yElGp2OCmjwVhT3HmxgyPGnJfQ==}
 
+  buffer@6.0.3:
+    resolution: {integrity: sha512-FTiCpNxtwiZZHEZbcbTIcZjERVICn9yq/pDFkTl95/AxzD1naBctN7YO68riM/gLSDY7sdrMby8hofADYuuqOA==}
+
   builder-util-runtime@9.7.0:
     resolution: {integrity: sha512-g/kR520giAFYkSXTzcmF3kqQq7wi8F6N6SzeDgZrqTBN+VHdmgWOyTdD1yD7AATDId/yXLvuP34CxW46/BwCdw==}
     engines: {node: '>=12.0.0'}
@@ -3336,6 +3389,9 @@ packages:
   iconv-lite@0.7.3:
     resolution: {integrity: sha512-IKXpvIzjnC9XTAUbVBcMfGS0EPaIXtW6v+zr+RRp+hqULEpo0owZax6wyRwPOJbWbzjYspQwusTsfVr0ifh4uQ==}
     engines: {node: '>=0.10.0'}
+
+  ieee754@1.2.1:
+    resolution: {integrity: sha512-dcyqhDvX1C46lXZcVqCpK+FtMRQVdIMN6/Df5js2zouUsqG7I6sFxitIC+7KYK29KdXOLHdu9zL4sFnoVQnqaA==}
 
   ignore@5.3.2:
     resolution: {integrity: sha512-hsBTNUqQTDwkWtcdYI2i06Y/nUBEsNEDJKjWdigLvegy8kDuJAS8uRlpkkcQpyEXL0Z/pjDy5HBmMjRCJ2gq+g==}
@@ -5365,6 +5421,13 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
+  '@jini-ai/voice@0.7.8(electron@39.2.3)(react@19.2.0)':
+    dependencies:
+      '@jini-ai/core': 0.7.8
+    optionalDependencies:
+      electron: 39.2.3
+      react: 19.2.0
+
   '@malept/cross-spawn-promise@2.0.0':
     dependencies:
       cross-spawn: 7.1.2
@@ -5381,7 +5444,7 @@ snapshots:
   '@mcp-ui/client@7.1.1(react-dom@19.2.0(react@19.2.0))(react@19.2.0)':
     dependencies:
       '@modelcontextprotocol/ext-apps': 1.7.5(@modelcontextprotocol/sdk@1.32.2(zod@3.25.76))(react-dom@19.2.0(react@19.2.0))(react@19.2.0)(zod@3.25.76)
-      '@modelcontextprotocol/sdk': 1.32.2(zod@4.1.13)
+      '@modelcontextprotocol/sdk': 1.32.2(zod@3.25.76)
       react: 19.2.0
       react-dom: 19.2.0(react@19.2.0)
       zod: 3.25.76
@@ -5399,7 +5462,7 @@ snapshots:
 
   '@modelcontextprotocol/ext-apps@1.7.5(@modelcontextprotocol/sdk@1.32.2(zod@3.25.76))(react-dom@19.2.0(react@19.2.0))(react@19.2.0)(zod@3.25.76)':
     dependencies:
-      '@modelcontextprotocol/sdk': 1.32.2(zod@4.1.13)
+      '@modelcontextprotocol/sdk': 1.32.2(zod@3.25.76)
       '@standard-schema/spec': 1.1.0
       zod: 3.25.76
     optionalDependencies:
@@ -5428,7 +5491,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@modelcontextprotocol/sdk@1.32.2(zod@4.1.13)':
+  '@modelcontextprotocol/sdk@1.32.2(zod@3.25.76)':
     dependencies:
       '@hono/node-server': 1.19.19(hono@4.13.23)
       ajv: 8.20.0
@@ -5445,8 +5508,8 @@ snapshots:
       json-schema-typed: 8.0.2
       pkce-challenge: 5.0.2
       raw-body: 3.0.2
-      zod: 4.1.13
-      zod-to-json-schema: 3.25.2(zod@4.1.13)
+      zod: 3.25.76
+      zod-to-json-schema: 3.25.2(zod@3.25.76)
     transitivePeerDependencies:
       - supports-color
 
@@ -6547,6 +6610,11 @@ snapshots:
 
   buffer-from@1.1.2: {}
 
+  buffer@6.0.3:
+    dependencies:
+      base64-js: 1.5.1
+      ieee754: 1.2.1
+
   builder-util-runtime@9.7.0:
     dependencies:
       debug: 4.4.3
@@ -7560,6 +7628,8 @@ snapshots:
   iconv-lite@0.7.3:
     dependencies:
       safer-buffer: 2.1.2
+
+  ieee754@1.2.1: {}
 
   ignore@5.3.2: {}
 
@@ -8895,6 +8965,10 @@ snapshots:
       fd-slicer: 1.1.0
 
   yocto-queue@0.1.0: {}
+
+  zod-to-json-schema@3.25.2(zod@3.25.76):
+    dependencies:
+      zod: 3.25.76
 
   zod-to-json-schema@3.25.2(zod@4.1.13):
     dependencies:

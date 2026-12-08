@@ -3,13 +3,16 @@ import { EmptyState, IndexIntro, MetricCards, PageHeader, WorkspaceFrame } from 
 import { Tabs } from '../shared/tabs.js';
 import { Fields, SelectEntity } from '../shared/controls.js';
 import type { Session } from '../shared/hooks.js';
+import { VideoSilence } from './VideoSilence.js';
+import { ProjectPanel } from './ProjectPanel.js';
 import { useVideo } from './video-model.js';
 
 export function VideoPage({ session, useVideoHook = useVideo }: { session: Session; useVideoHook?: typeof useVideo }) {
   const model = useVideoHook(session);
-  const [tab, setTab] = useState<'edit' | 'jobs'>('edit');
+  const [tab, setTab] = useState<'edit' | 'jobs' | 'project'>('edit');
   return <Tabs label="Video views" tabs={[
     { id: 'edit', label: 'Edit clips', icon: 'scissors-cut-line' },
+    { id: 'project', label: 'Project', icon: 'layout-line' },
     { id: 'jobs', label: 'Jobs', icon: 'history-line', count: model.jobs.length },
   ]} active={tab} onSelect={setTab} layout={({ list, panels }) =>
     <WorkspaceFrame>
@@ -19,18 +22,26 @@ export function VideoPage({ session, useVideoHook = useVideo }: { session: Sessi
         {panels}
       </section>
     </WorkspaceFrame>
-  }>{tab === 'jobs' ? <VideoJobs model={model}/> : <VideoEditor model={model}/>}</Tabs>;
+  }>{tab === 'project' ? <ProjectPanel session={session} jobs={model.jobs} canProxy={model.status && model.status.source === 'package'}/> : tab === 'jobs' ? <VideoJobs model={model}/> : <VideoEditor model={model} session={session}/>}</Tabs>;
 }
-function VideoEditor({ model }: { model: ReturnType<typeof useVideo> }) {
+function VideoEditor({ model, session }: { model: ReturnType<typeof useVideo>; session: Session }) {
   const { t, status } = model;
-  if (status?.ready) return <VideoForms model={model}/>;
+  if (status?.ready) return <ReadyVideo model={model} session={session}/>;
   return <div className="panel setup">
     <h2>{t(status ? 'Set up FFmpeg' : 'Checking video tools…')}</h2>
-    {status && <><p>{t('Video needs both FFmpeg and ffprobe on an absolute PATH entry.')}</p><p>{t('Missing')} {status.missing.join(', ')}</p>
-      <p>{t(status.installerAvailable ? 'A verified install is available.' : 'Automatic installation has no verified source yet. Install both executables locally, then recheck or restart Studio.')}</p>
+    {status && <><p>{t('Video needs FFmpeg and ffprobe from the package or an absolute PATH entry.')}</p><p>{t('Missing')} {status.missing.join(', ')}</p>
+      <p>{t(status.installerAvailable ? 'A verified install is available.' : 'The verified package is missing or could not be checked. Build it locally or install both executables on PATH, then recheck.')}</p>
       <div className="toolbar"><button type="button" className="button-primary" disabled={!status.installerAvailable} onClick={model.install}>{t('Install FFmpeg')}</button>
       <button type="button" onClick={model.refresh}>{t('Recheck')}</button></div></>}
   </div>;
+}
+function ReadyVideo({ model, session }: { model: ReturnType<typeof useVideo>; session: Session }) {
+  const { t, status } = model;
+  return <>
+    {status?.source && <p className="muted" role="status">{t('FFmpeg')} {status.version ?? t('Version unavailable')} · {t(status.source === 'package' ? 'Verified package' : 'System PATH')}</p>}
+    <VideoForms model={model}/>
+    {status?.source === 'package' && model.assets.length > 0 && <VideoSilence session={session} assets={model.assets}/>}
+  </>;
 }
 function VideoForms({ model }: { model: ReturnType<typeof useVideo> }) {
   const { t, assets, current } = model;

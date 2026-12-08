@@ -1,0 +1,50 @@
+import { useState } from 'react';
+import { asset, project, projectSummary } from '@sanaa/contracts';
+import { useT } from '@jini-ai/ui';
+import { z } from 'zod';
+import { field, listResponse } from '../shared/controls.js';
+import { useRead, type Session } from '../shared/hooks.js';
+
+const projects = z.array(projectSummary);
+const videos = listResponse(asset);
+const exported = z.object({ text: z.string() });
+export function useProjects(session: Session) {
+  const { api, invoke, stamp, setNotice } = session;
+  const t = useT();
+  const [picked, select] = useState<string>();
+  const list = useRead({ api, id: 'project.list', args: '{}', schema: projects, stamp }) ?? [];
+  const id = picked ?? list[0]?.id;
+  const active = useRead({ api, id: 'project.get', args: JSON.stringify({ id }), schema: project, stamp, enabled: !!id });
+  const media = useRead({ api, id: 'library.list', args: '{"kind":"video","limit":100}', schema: videos, stamp })?.items ?? [];
+  return {
+    list, id, active, media, select, t,
+    async pickFile(file: File) {
+      if (file.size > 96 * 1024) { setNotice(t('The project file exceeds 96 KiB.')); return; }
+      try {
+        const result = project.safeParse(await invoke('project.import', { id: crypto.randomUUID(), text: await file.text() }));
+        if (result.success) select(result.data.id);
+      } catch { setNotice(t('Studio could not read the project file.')); }
+    },
+    async exportFile() {
+      if (!active) return;
+      const result = exported.safeParse(await invoke('project.export', { id: active.id }));
+      if (result.success) saveProjectText(result.data.text, fileStem(active.document.name) + '.otio', 'application/json');
+    },
+    async link(data: FormData) {
+      if (!active) return;
+      const [track, item] = field(data, 'clip').split(':').map(Number);
+      await invoke('project.clip.link', { id: active.id, revision: active.revision, track, item, assetId: field(data, 'assetId') || null });
+    },
+  };
+}
+
+export function fileStem(name: string) {
+  return name.trim().replace(/[^a-z0-9_-]+/gi, '-').replace(/^-|-$/g, '').slice(0, 100) || 'project';
+}
+
+export function saveProjectText(text: string, filename: string, mime: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: mime }));
+  const link = Object.assign(document.createElement('a'), { href: url, download: filename });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

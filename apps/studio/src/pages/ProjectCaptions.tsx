@@ -1,0 +1,104 @@
+import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useT } from '@jini-ai/ui';
+import { captionCues, captionCueLimit, captionTextLimit, captionTimeLimit, projectCaptionData, captionTrack,
+  type CaptionCue, type CaptionKind, type Project } from '@sanaa/contracts';
+import { IndexIntro } from '../shared/page-chrome.js';
+import type { Session } from '../shared/hooks.js';
+import { fileStem, saveProjectText } from './project-model.js';
+
+type DraftCue = { key: string; startMs: string; endMs: string; text: string };
+type ImportFile = { file: File; kind: CaptionKind };
+const draft = (cue: CaptionCue): DraftCue => ({ key: crypto.randomUUID(), startMs: String(cue.startMs), endMs: String(cue.endMs), text: cue.text });
+const format = (file: File) => file.name.toLowerCase().endsWith('.vtt') ? 'vtt' : 'srt';
+
+export function ProjectCaptions({ project, session }: { project: Project; session: Session }) {
+  const t = useT();
+  const { invoke, setNotice } = session;
+  const [rows, setRows] = useState(() => {
+    const source = captionTrack.safeParse(projectCaptionData(project.document.metadata));
+    return source.success ? source.data.cues.map(draft) : [];
+  });
+  const [dirty, setDirty] = useState(false);
+  const location = { id: project.id, revision: project.revision };
+  const save = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const cues = captionCues.safeParse(rows.map(({ startMs, endMs, text }) => ({ startMs: Number(startMs), endMs: Number(endMs), text })));
+    if (!cues.success) { setNotice(t('Each caption needs text and an end after its start. Blank lines are not supported.')); return; }
+    void invoke('project.caption.update', { ...location, cues: cues.data });
+  };
+  const update = (key: string, patch: Partial<DraftCue>) => {
+    setDirty(true);
+    setRows(values => values.map(row => row.key === key ? { ...row, ...patch } : row));
+  };
+  const add = () => { setDirty(true); setRows(values => [...values, draft({ startMs: 0, endMs: 1000, text: '' })]); };
+  const remove = (key: string) => { setDirty(true); setRows(values => values.filter(row => row.key !== key)); };
+  return <section className="panel type-panel">
+    <IndexIntro title="Captions" detail="Edit one project caption track. Times are relative to the start of the project."/>
+    <CaptionFiles {...{ project, session }}/>
+    <form className="type-panel" onSubmit={save}>
+      {!rows.length && <p className="muted">{t('No caption cues yet.')}</p>}
+      {rows.map((row, index) => <CueEditor key={row.key} {...{ row, index, update, remove }}/>)}
+      <div className="toolbar">
+        <button type="button" onClick={add} disabled={rows.length >= captionCueLimit}>{t('Add cue')}</button>
+        <button type="submit" className="button-primary" disabled={!dirty}>{t('Save captions')}</button>
+      </div>
+    </form>
+  </section>;
+}
+
+function CueEditor({ row, index, update, remove }: {
+  row: DraftCue; index: number; update: (key: string, patch: Partial<DraftCue>) => void; remove: (key: string) => void;
+}) {
+  const t = useT();
+  return <fieldset className="caption-cue">
+    <legend>{t('Cue')} {index + 1}</legend>
+    <label>{t('Start (ms)')}<input type="number" required min={0} max={captionTimeLimit} value={row.startMs}
+      onChange={event => update(row.key, { startMs: event.currentTarget.value })}/></label>
+    <label>{t('End (ms)')}<input type="number" required min={1} max={captionTimeLimit} value={row.endMs}
+      onChange={event => update(row.key, { endMs: event.currentTarget.value })}/></label>
+    <label className="caption-copy">{t('Cue text')}<textarea rows={2} maxLength={1000} required value={row.text}
+      onChange={event => update(row.key, { text: event.currentTarget.value })}/></label>
+    <button type="button" onClick={() => remove(row.key)}>{t('Remove cue')}</button>
+  </fieldset>;
+}
+
+function CaptionFiles({ project, session }: { project: Project; session: Session }) {
+  const t = useT();
+  const { invoke, setNotice } = session;
+  const input = useRef<HTMLInputElement>(null);
+  const [pending, setPending] = useState<ImportFile>();
+  const browse = () => input.current?.click();
+  const choose = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (!file) return;
+    if (file.size > captionTextLimit) { setNotice(t('The caption file exceeds 48 KiB.')); return; }
+    setPending({ file, kind: format(file) });
+  };
+  const replace = async () => {
+    if (!pending) return;
+    try {
+      await invoke('project.caption.import', { id: project.id, revision: project.revision, kind: pending.kind,
+        text: await pending.file.text(), replace: true });
+    } catch { setNotice(t('Studio could not read the caption file.')); }
+  };
+  const download = async (kind: CaptionKind) => {
+    const result = await invoke('project.caption.export', { id: project.id, kind });
+    if (result && typeof result === 'object' && 'text' in result && typeof result.text === 'string') {
+      saveProjectText(result.text, fileStem(project.document.name) + '.' + kind, kind === 'vtt' ? 'text/vtt' : 'application/x-subrip');
+    }
+  };
+  return <>
+    <div className="toolbar">
+      <input ref={input} type="file" name="captionFile" accept=".srt,.vtt,text/vtt" hidden onChange={choose}/>
+      <button type="button" onClick={browse}>{t('Import caption file')}</button>
+      <button type="button" onClick={() => download('srt')}>{t('Export SRT')}</button>
+      <button type="button" onClick={() => download('vtt')}>{t('Export WebVTT')}</button>
+    </div>
+    {pending && <div className="caption-confirm type-panel">
+      <p><strong>{pending.file.name}</strong> · {t('Importing replaces the saved cues and any unsaved edits.')}</p>
+      <div className="toolbar"><button type="button" onClick={replace}>{t('Replace captions')}</button>
+        <button type="button" onClick={() => setPending(undefined)}>{t('Keep current captions')}</button></div>
+    </div>}
+  </>;
+}

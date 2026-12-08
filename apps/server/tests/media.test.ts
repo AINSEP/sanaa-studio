@@ -15,7 +15,7 @@ const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
 test('the native engine processes real tiny local clips when the required tools are installed', async context => {
   const directory = await mkdtemp(resolve('.cache', 'sanaa-media-'));
   try {
-    const installer = createInstaller({ root: directory, path: process.env.PATH ?? '', windows: process.platform === 'win32' });
+    const installer = createInstaller({ path: process.env.PATH ?? '', windows: process.platform === 'win32' });
     const binaries = await installer.discover();
     if (!binaries.ffmpeg || !binaries.ffprobe) { context.skip('FFmpeg and ffprobe are unavailable.'); return; }
     const source = join(directory, 'source.mp4');

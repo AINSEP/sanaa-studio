@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { fontBytesLimit, Refusal, refuse } from '@sanaa/contracts';
+import { voiceRoute } from './voice.js';
 import { streamChat } from './chat.js';
 import type { compose } from '../composition/index.js';
 import { operation } from '../errors.js';
@@ -68,6 +69,7 @@ async function owner(runtime: Runtime, input: Request) {
   const { req, res, path } = input;
   if (!ownerAuthorized(req, runtime.ownerToken)) return json(res, refuse('unavailable', 'Open Studio to authorize this request.'), 403);
   const { host } = runtime;
+  if (path === '/api/voice') return voiceRoute(host.voice, input);
   if (req.method === 'POST') return ownerPost(runtime, input);
   if (req.method === 'GET') {
     if (path === '/api/navigation') return json(res, host.navigation());

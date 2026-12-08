@@ -1,0 +1,10 @@
+{
+  "name": "@sanaa/ffmpeg",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "LGPL-2.1-or-later",
+  "exports": { "./package.json": "./package.json" },
+  "scripts": { "build": "node scripts/build.mjs" },
+  "ffmpeg": { "version": "9.1", "sourceUrl": "https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz", "sourceSha256": "1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433" }
+}
