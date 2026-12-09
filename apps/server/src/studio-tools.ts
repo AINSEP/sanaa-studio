@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineTool, empty, id, pageSize, type Risk } from '@sanaa/contracts';
+import { defineTool, empty, id, memoryRequest, pageSize, type Risk } from '@sanaa/contracts';
 import type { createApprovals } from './approvals.js';
 import type { createActivity } from './adapters/sql/activity.js';
 import type { createMemoryReader } from './memory.js';
@@ -23,7 +23,7 @@ export function studioTools(required: {
     defineTool({ id: 'studio.navigate', risk: 'write', description: 'Open Library, Canvas, Video, Brand Kit or Fonts in Studio.', input: z.strictObject({ route }), example: { route: '/library' }, run: input => {
       nav = { route: input.route, version: nav.version + 1 }; return nav;
     } }),
-    defineTool({ id: 'diagnostics.memory.get', risk: 'read', description: 'Inspect memory and CPU of Studio-owned processes. RSS is approximate, not private memory.', input: empty, example: {}, run: required.memory }),
+    defineTool({ id: 'diagnostics.memory.get', risk: 'read', description: 'Inspect memory and CPU of Studio-owned processes. RSS is approximate, not private memory.', input: memoryRequest, example: {}, run: required.memory }),
     defineTool({ id: 'activity.list', risk: 'read', description: 'Review recent tool writes and their recorded outcomes.', input: z.strictObject({ limit: pageSize }), example: {}, run: input => required.activity.list(input.limit) }),
     defineTool({ id: 'studio.approvals.list', risk: 'read', description: 'List approval references. Only Studio can confirm them.', input: empty, example: {}, run: (_, context) => required.approvals.list().map(entry => context.caller === 'owner' ? entry : { id: entry.id, tool: entry.tool }) }),
   ] };

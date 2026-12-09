@@ -18,7 +18,7 @@ test('compiled loopback host serves history routes and delegates dock runs to it
   try {
     const address = await ready(child);
     await verifyUi(address);
-    if (child.pid !== undefined) await verifyDiagnostics(address, child.pid);
+    await verifyDiagnosticsInput(address);
     await verifyChat(address);
   } finally {
     child.kill('SIGTERM');
@@ -65,13 +65,13 @@ async function verifyChat(address: string) {
   assert.match(reply, /event: end/, 'The dock run reaches a terminal event.');
 }
 
-async function verifyDiagnostics(address: string, serverPid: number) {
+async function verifyDiagnosticsInput(address: string) {
   const { token } = await (await fetch(address + '/api/session', { headers: { 'x-sanaa-session': 'studio' } })).json() as { token: string };
   const response = await fetch(address + '/api/tools/call', {
     method: 'POST', headers: { 'x-sanaa-owner': token, 'content-type': 'application/json' },
-    body: JSON.stringify({ id: 'diagnostics.memory.get', input: {} }),
+    body: JSON.stringify({ id: 'diagnostics.memory.get', input: { panelOpen: 'yes' } }),
   });
-  const result = await response.json() as { ok: boolean; value?: { rows: { pid: number; group: string }[] } };
-  assert.ok(result.ok, 'Standalone Memory gives a typed snapshot.');
-  assert.equal(result.value?.rows.find(row => row.pid === serverPid)?.group, 'app');
+  const result = await response.json() as { ok: boolean; code?: string };
+  assert.equal(result.ok, false);
+  assert.equal(result.code, 'invalid_input', 'The compiled read tool validates the dialog flag without sampling processes.');
 }

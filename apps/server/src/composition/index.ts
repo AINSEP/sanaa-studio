@@ -3,6 +3,8 @@ import type { ChatProvider } from '@sanaa/chat';
 import { Refusal, type ProviderStatus } from '@sanaa/contracts';
 import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
+import { totalmem } from 'node:os';
+import { listProcessUsage, sampleProcessPrivateMemory } from '@jini-ai/platform/process';
 import { createMediaFiles } from '../adapters/media/files.js';
 import { createInstaller } from '../adapters/media/installer.js';
 import { createVoice, localSpeech } from '../adapters/voice/local.js';
@@ -50,7 +52,9 @@ export async function compose(required: { root: string; path: string; parentPid:
   const video = await slices.video.mount({ sql: db.port, media, clock, report: error => {
     errors.reporter.record({ error, step: 'Run video job', operation: 'video.job' });
   } });
-  const studio = studioTools({ memory: createMemoryReader({ rootPid: required.parentPid, serverPid: required.pid, now: clock }), activity, approvals });
+  const memory = createMemoryReader({ rootPid: required.parentPid, serverPid: required.pid, now: clock, windows: required.windows,
+    listProcesses: listProcessUsage, sampleMemory: sampleProcessPrivateMemory, totalMemory: totalmem });
+  const studio = studioTools({ memory, activity, approvals });
   const plugin = await mountMediaPlugin(required.mediaPlugin);
   const project = slices.project.mount(db.port, async id => requireVideo((await library.service.available(id)).mime));
   const registry = buildTools([library, canvas, video, studio, plugin, chat, fonts, brands, project]);

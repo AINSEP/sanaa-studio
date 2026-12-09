@@ -2,7 +2,7 @@
 export const parity = {
   shell: {
     'studio.navigate': ['library', 'canvas', 'video', 'brand', 'fonts'], 'studio.context.set': ['each route with selection and visible IDs'],
-    'get_page_context': ['active route'], 'diagnostics.memory.get': ['read memory'], 'activity.list': ['read history'],
+    'get_page_context': ['active route'], 'diagnostics.memory.get': ['toolbar cadence', 'open Resources cadence'], 'activity.list': ['read history'],
     'studio.approvals.list': ['review server-held arguments'],
   },
   chat: {

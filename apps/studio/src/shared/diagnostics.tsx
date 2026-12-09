@@ -1,14 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useT } from '@jini-ai/ui';
 import { z } from 'zod';
+import type { MemorySnapshot } from '@sanaa/contracts';
 import { EmptyState, MetricCards, PageHeader, WorkspaceFrame } from './page-chrome.js';
 import { Tabs } from './tabs.js';
 import { useRead, type Session } from './hooks.js';
+import { formatCpu, formatMemory, CpuFigure, MemoryFigure, ProcessName, ResourceWarnings } from './resource-values.js';
+import { useResources } from './resources-state.js';
 
-const memorySchema = z.object({ rows: z.array(z.object({
-  pid: z.number(), group: z.string(), name: z.string(), bytes: z.number().nullable(), metric: z.string(),
-  cpuPercent: z.number().nullable(), highCpu: z.boolean(),
-})) });
 const approvalSchema = z.array(z.object({ id: z.uuid(), tool: z.string(), input: z.unknown(), expiresAt: z.number() }));
 const eventSchema = z.array(z.object({ id: z.uuid(), occurred: z.number(), tool: z.string(), state: z.string(), caller: z.enum(['owner', 'agent']) }));
 
@@ -16,7 +15,6 @@ function useDiagnostics(session: Session, page: string, useTHook = useT) {
   const t = useTHook();
   const { api, stamp } = session;
 
-  const memory = useRead({ api, stamp, id: 'diagnostics.memory.get', args: '{}', schema: memorySchema, enabled: page === '/memory' });
   const activity = useRead({ api, stamp, id: 'activity.list', args: '{}', schema: eventSchema, enabled: page === '/activity' });
   const [approvalStamp, tick] = useState(0);
   useEffect(() => {
@@ -24,7 +22,7 @@ function useDiagnostics(session: Session, page: string, useTHook = useT) {
     return () => clearInterval(timer);
   }, []);
   const approvals = useRead({ api, stamp: stamp + approvalStamp, id: 'studio.approvals.list', args: '{}', schema: approvalSchema });
-  return { t, memory, activity, approvals };
+  return { t, activity, approvals };
 }
 
 export function useStudioDiagnostics(session: Session, page: string) {
@@ -32,13 +30,14 @@ export function useStudioDiagnostics(session: Session, page: string) {
 }
 
 export function DiagnosticsPage({ model, page }: { model: ReturnType<typeof useDiagnostics>; page: '/memory' | '/activity' }) {
-  return page === '/memory' ? <MemoryPage model={model}/> : <ActivityPage model={model}/>;
+  return page === '/memory' ? <MemoryPage/> : <ActivityPage model={model}/>;
 }
 
 type Model = ReturnType<typeof useDiagnostics>;
-function MemoryPage({ model }: { model: Model }) {
+function MemoryPage() {
   const [group, setGroup] = useState<'app' | 'workspace'>('app');
-  const { t, memory } = model;
+  const t = useT();
+  const { memory } = useResources();
   const rows = memory?.rows.filter(row => row.group === group);
   return <Tabs label="Process groups" tabs={[
       { id: 'app', label: 'Studio processes', icon: 'cpu-line', count: memory?.rows.filter(row => row.group === 'app').length },
@@ -50,25 +49,25 @@ function MemoryPage({ model }: { model: Model }) {
         {panels}
       </section></WorkspaceFrame>
     }>
-      {memory && <MemorySummary rows={memory.rows}/>}
+      {memory && <MemorySummary memory={memory}/>}
       {rows?.length ? <div className="panel table-panel"><table>
         <thead><tr><th scope="col">{t('Process')}</th><th scope="col">{t('Memory')}</th><th scope="col">{t('CPU')}</th></tr></thead>
         <tbody>{rows.map(row => <tr key={row.pid}>
-          <td><strong>{row.name || row.pid}</strong><small className="mono">{row.pid}</small></td>
-          <td className="mono">{row.bytes === null ? t('Unavailable') : (row.bytes / 1e6).toFixed(0) + ' MB'} {row.metric === 'rss-approx' && t('(approx. RSS)')}</td>
-          <td className="mono">{row.cpuPercent === null ? t('CPU unavailable') : row.cpuPercent.toFixed(0) + '%'} {row.highCpu && <span className="status-badge" data-state="warning">{t('High CPU')}</span>}</td>
+          <td><ProcessName row={row}/><small className="mono">{row.pid}</small><ResourceWarnings {...row}/></td>
+          <td className="mono"><MemoryFigure bytes={row.bytes}/> {row.metric === 'rss-approx' && t('(approx. RSS)')}</td>
+          <td className="mono"><CpuFigure percent={row.cpuPercent}/></td>
         </tr>)}</tbody>
-      </table></div> : <EmptyState icon="cpu-line" title={memory ? 'No processes in this group' : 'Checking Studio processes…'}/>}
+      </table></div> : <EmptyState icon="cpu-line" title={memory ? 'No processes in this group' : 'Memory unavailable'}/>}
   </Tabs>;
 }
 
-function MemorySummary({ rows }: { rows: NonNullable<Model['memory']>['rows'] }) {
-  const memory = rows.reduce((total, row) => total + (row.bytes ?? 0), 0);
-  const cpu = rows.reduce((total, row) => total + (row.cpuPercent ?? 0), 0);
+function MemorySummary({ memory }: { memory: MemorySnapshot }) {
+  const t = useT();
+  const { total } = memory;
   return <MetricCards metrics={[
-    { label: 'Reported memory', icon: 'database-2-line', value: rows.some(row => row.bytes !== null) ? (memory / 1e6).toFixed(0) + ' MB' : undefined },
-    { label: 'Reported CPU', icon: 'pulse-line', value: rows.some(row => row.cpuPercent !== null) ? cpu.toFixed(0) + '%' : undefined },
-    { label: 'High CPU', icon: 'alert-line', value: rows.filter(row => row.highCpu).length },
+    { label: 'Reported memory', icon: 'database-2-line', value: total.bytes === null ? t('Memory unavailable') : formatMemory(total.bytes) },
+    { label: 'Reported CPU', icon: 'pulse-line', value: total.cpuPercent === null ? t('CPU unavailable') : formatCpu(total.cpuPercent) },
+    { label: 'High CPU', icon: 'alert-line', value: memory.rows.filter(row => row.highCpu).length },
   ]}/>;
 }
 

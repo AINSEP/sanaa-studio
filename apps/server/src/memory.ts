@@ -1,7 +1,19 @@
-import { listProcessUsage, sampleProcessPrivateMemory } from '@jini-ai/platform/process';
-import type { ProcessUsage } from '@jini-ai/core/contracts/site/platform-process';
+import type { ProcessPrivateMemory, ProcessUsage } from '@jini-ai/core/contracts/site/platform-process';
+import type { MemoryProcess, MemoryRequest, MemorySnapshot } from '@sanaa/contracts';
 
-export function ownedProcesses(rows: ProcessUsage[], pid: number) {
+const cacheMs = 5000;
+const heavyProcessBytes = 1_500_000_000;
+type ProcessTree = { rootPid: number; serverPid: number };
+type MemoryPorts = ProcessTree & {
+  now(): number;
+  listProcesses(): Promise<ProcessUsage[]>;
+  sampleMemory(input: { pids: readonly number[] }): Promise<ProcessPrivateMemory>;
+  totalMemory(): number;
+  windows: boolean;
+};
+type Sample = Omit<MemorySnapshot, 'pollIntervalMs'> & { usageAt: number; completedAt: number };
+
+function ownedProcesses(rows: ProcessUsage[], pid: number) {
   const owned = new Set([pid]);
   let size = 0;
   while (owned.size > size) {
@@ -10,41 +22,79 @@ export function ownedProcesses(rows: ProcessUsage[], pid: number) {
   }
   return rows.filter(row => owned.has(row.pid) && !['ps', 'powershell.exe', 'pwsh'].includes(row.name.toLowerCase()));
 }
-type Snapshot = {
-  rows: Array<ProcessUsage & { group: string; bytes: number; metric: string; cpuPercent: number | null; highCpu: boolean }>;
-  metric: string;
-};
 
-export function createMemoryReader(required: { rootPid: number; serverPid: number; now: () => number }) {
-  let saved: Snapshot | undefined;
-  let sampledAt = -Infinity;
-  let active: Promise<Snapshot> | undefined;
-  const sample = async (): Promise<Snapshot> => {
-    const snapshot = ownedProcesses(await listProcessUsage(), required.rootPid);
-    const workspace = new Set(ownedProcesses(snapshot, required.serverPid).map(row => row.pid));
-    if (required.rootPid === required.serverPid) workspace.delete(required.serverPid);
-    const read = await sampleProcessPrivateMemory({ pids: snapshot.map(row => row.pid) });
-    const elapsed = (required.now() - sampledAt) / 1000;
-    const rows = snapshot.map(item => processRow({ item, workspace, read, elapsed, saved }));
-    return { rows, metric: read.metric };
-  };
-  return async () => {
-    if (saved && required.now() - sampledAt < 5000) return saved;
-    active ??= sample().then(value => {
-      sampledAt = required.now(); saved = value; return value;
-    }).finally(() => { active = undefined; });
+function processRole(row: ProcessUsage, tree: ProcessTree) {
+  if (row.pid === tree.rootPid) return 'Main process';
+  if (row.pid === tree.serverPid) return 'Server';
+  const executable = row.name.toLowerCase().replace(/\.(exe|cmd)$/, '');
+  if (['ffmpeg', 'ffprobe'].includes(executable)) return 'Video tools';
+  if (['claude', 'codex', 'gemini', 'agy'].includes(executable)) return 'AI assistant';
+  return row.name;
+}
+
+function pollInterval(request: MemoryRequest, windows: boolean) {
+  if (!request.panelOpen) return 60_000;
+  return windows ? 10_000 : cacheMs;
+}
+
+export function createMemoryReader(ports: MemoryPorts): (request?: MemoryRequest) => Promise<MemorySnapshot> {
+  let saved: Sample | undefined;
+  let active: Promise<Sample> | undefined;
+  const currentSample = () => {
+    if (saved && ports.now() - saved.completedAt < cacheMs) return saved;
+    active ??= sample(ports, saved).then(value => { saved = value; return value; })
+      .finally(() => { active = undefined; });
     return active;
   };
+  return async (request = {}) => {
+    const { rows, metric, total } = await currentSample();
+    return { rows, metric, total, pollIntervalMs: pollInterval(request, ports.windows) };
+  };
 }
 
-function processRow(input: { item: ProcessUsage; workspace: Set<number>; read: Awaited<ReturnType<typeof sampleProcessPrivateMemory>>; elapsed: number; saved?: Snapshot }) {
-  const { item, read, workspace, elapsed, saved } = input;
-  const bytes = read.readings.find(row => row.pid === item.pid)?.bytes ?? null;
-  const prior = saved?.rows.find(row => row.pid === item.pid);
-  const cpuPercent = prior && elapsed > 0 ? Math.max(0, (item.cpuSeconds - prior.cpuSeconds) / elapsed * 100) : null;
-  return { ...item, group: workspace.has(item.pid) ? 'workspace' : 'app', bytes: bytes ?? item.rssBytes,
-    metric: bytes === null ? 'rss-approx' : read.metric, cpuPercent, highCpu: isHigh(cpuPercent, prior?.cpuPercent) };
+async function sample(ports: MemoryPorts, saved: Sample | undefined): Promise<Sample> {
+  const owned = ownedProcesses(await ports.listProcesses(), ports.rootPid);
+  const usageAt = ports.now();
+  const workspace = new Set(ownedProcesses(owned, ports.serverPid).map(row => row.pid));
+  workspace.delete(ports.rootPid);
+  const memory = await ports.sampleMemory({ pids: owned.map(row => row.pid) });
+  const bytes = new Map(memory.readings.map(row => [row.pid, row.bytes]));
+  const previous = new Map(saved?.rows.map(row => [row.pid, row]));
+  const elapsed = saved ? (usageAt - saved.usageAt) / 1000 : 0;
+  const rows = owned.map(row => {
+    const privateBytes = bytes.get(row.pid) ?? null;
+    return processRow(row, previous.get(row.pid), {
+      bytes: privateBytes ?? row.rssBytes,
+      metric: privateBytes === null ? 'rss-approx' : memory.metric,
+      elapsed, role: processRole(row, ports), group: workspace.has(row.pid) ? 'workspace' : 'app',
+    });
+  });
+  const total = summarize(rows, ports.totalMemory());
+  const metric = rows.some(row => row.metric === 'rss-approx') ? 'rss-approx' : memory.metric;
+  return { rows, total, metric: total.bytes === null ? 'unavailable' : metric, usageAt, completedAt: ports.now() };
 }
-function isHigh(cpu: number | null, before: number | null | undefined) {
-  return (cpu ?? 0) >= 80 && (before ?? 0) >= 80;
+
+function processRow(row: ProcessUsage, prior: MemoryProcess | undefined, reading: {
+  bytes: number;
+  metric: MemoryProcess['metric'];
+  elapsed: number;
+  role: string;
+  group: MemoryProcess['group'];
+}): MemoryProcess {
+  const { elapsed, ...values } = reading;
+  const cpuPercent = prior && prior.name === row.name && elapsed > 0
+    ? Math.max(0, (row.cpuSeconds - prior.cpuSeconds) / elapsed * 100) : null;
+  return { ...row, ...values, cpuPercent, highMemory: values.bytes >= heavyProcessBytes,
+    highCpu: (cpuPercent ?? 0) >= 80 && (prior?.cpuPercent ?? 0) >= 80 };
+}
+
+function addReading(total: number | null, value: number | null) {
+  return value === null ? total : (total ?? 0) + value;
+}
+
+function summarize(rows: MemoryProcess[], physicalMemory: number): MemorySnapshot['total'] {
+  const bytes = rows.reduce<number | null>((total, row) => addReading(total, row.bytes), null);
+  const cpuPercent = rows.reduce<number | null>((total, row) => addReading(total, row.cpuPercent), null);
+  return { bytes, cpuPercent, highMemory: bytes !== null && bytes >= physicalMemory * .25,
+    highCpu: rows.some(row => row.highCpu) };
 }
