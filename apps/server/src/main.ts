@@ -11,9 +11,12 @@ import { commandGuidance } from './adapters/jini/command-surface.js';
 import { compose } from './composition/index.js';
 import { createErrors } from './errors.js';
 import { route } from './http/router.js';
+import { createOwnerSession, type OwnerSession } from './http/owner-session.js';
+import { openBrowser } from './http/open-browser.js';
 
 const env = z.object({
   SANAA_DATA_DIR: z.string().min(1).optional(), SANAA_STUDIO_DIR: z.string().min(1).optional(), SANAA_AGENT_ENTRY: z.string().min(1).optional(),
+  SANAA_OPEN_BROWSER: z.enum(['0', '1']).default('1'),
   SANAA_PORT: z.coerce.number().int().min(0).max(65535).default(0), SANAA_DESKTOP_PID: z.coerce.number().int().positive().optional(),
   SANAA_MEDIA_PLUGIN: z.string().min(1).optional(), PATH: z.string().default(''), Path: z.string().optional(),
 });
@@ -62,12 +65,12 @@ function legacyRunning(pid: number) {
 
 async function listen(required: { host: Awaited<ReturnType<typeof compose>>; config: z.output<typeof env>; root: string; lock(): Promise<void>; agent: ReturnType<typeof createAgentClient>; bound(address: string): void }) {
   const { host, config, root, lock, agent } = required;
-  const ownerToken = token();
+  const ownerSession = createOwnerSession();
   const mcpToken = token();
   const studio = resolve(config.SANAA_STUDIO_DIR ?? file('../../studio/dist'));
   let address = '';
   const server = createServer({ requestTimeout: 35_000, headersTimeout: 10_000 }, (req, res) => {
-    void route({ host, ownerToken, mcpToken, studio, address }, req, res).catch(error => {
+    void route({ host, ownerSession, mcpToken, studio, address }, req, res).catch(error => {
       host.errors.reporter.record({ error, operation: 'http.recover', step: 'Close interrupted request' });
       res.destroy();
     });
@@ -81,11 +84,22 @@ async function listen(required: { host: Awaited<ReturnType<typeof compose>>; con
   required.bound(address);
   const descriptor = resolve(root, 'mcp.json');
   await publish({ descriptor, address, mcpToken });
-  process.stdout.write('SANAA_READY ' + address + '\n');
+  announce({ config, address, ownerSession });
   const stop = () => { void shutdown({ server, host, agent, lock, descriptor }).then(() => process.exit(0), () => process.exit(1)); };
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
   if (process.connected) process.once('disconnect', stop);
+}
+
+function announce({ config, address, ownerSession }: { config: z.output<typeof env>; address: string; ownerSession: OwnerSession }) {
+  if (config.SANAA_DESKTOP_PID === process.ppid && process.send) {
+    process.send({ type: 'sanaa.ready', address, cookie: ownerSession.desktopCookie() });
+  } else {
+    const link = ownerSession.pairingLink(address);
+    process.stdout.write('SANAA_PAIR ' + link + '\n');
+    if (config.SANAA_OPEN_BROWSER === '1') openBrowser(link);
+  }
+  process.stdout.write('SANAA_READY ' + address + '\n');
 }
 
 async function publish(required: { descriptor: string; address: string; mcpToken: string }) {

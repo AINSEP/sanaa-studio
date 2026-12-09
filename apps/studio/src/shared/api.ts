@@ -1,7 +1,6 @@
 import { outcome } from '@sanaa/contracts';
 import { z } from 'zod';
 
-const session = z.object({ token: z.string().min(32) });
 export const pages = ['/library', '/canvas', '/video', '/brand', '/fonts'] as const;
 export const route = z.enum(pages);
 export type Route = z.output<typeof route>;
@@ -9,13 +8,10 @@ export const navigation = z.object({ route, version: z.number() });
 export const securedCatalog = z.array(z.object({ id: z.string(), description: z.string(), inputSchema: z.unknown(), risk: z.string() }));
 
 export function createApi(fetcher: typeof fetch) {
-  let signer: Promise<string> | undefined;
-  const token = () => signer ??= fetcher('/api/session', { headers: { 'x-sanaa-session': 'studio' } })
-    .then(response => response.json()).then(raw => session.parse(raw).token).catch(error => { signer = undefined; throw error; });
-  const request = async (path: string, input: RequestInit = {}) => {
+  const request = (path: string, input: RequestInit = {}) => {
     const headers = new Headers(input.headers);
-    headers.set('x-sanaa-owner', await token());
-    return fetcher(path, { ...input, headers });
+    headers.set('x-sanaa-request', 'studio');
+    return fetcher(path, { ...input, headers, credentials: 'same-origin' });
   };
   const post = (path: string, input: unknown) => request(path, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input),

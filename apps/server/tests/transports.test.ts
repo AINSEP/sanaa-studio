@@ -11,15 +11,17 @@ import { outcome } from '@sanaa/contracts';
 import sharp from 'sharp';
 import { compose } from '../src/composition/index.js';
 import { route } from '../src/http/router.js';
+import { createOwnerSession } from '../src/http/owner-session.js';
 
-const ownerToken = 'b'.repeat(64);
+const ownerSession = createOwnerSession();
+const ownerHeaders = { cookie: ownerSession.desktopCookie(), 'x-sanaa-request': 'studio' };
 const mcpToken = 'a'.repeat(64);
 
 test('loopback and MCP share authorization, and canvas export writes real library PNG bytes', async () => {
   const root = await mkdtemp(resolve('.cache', 'sanaa-http-'));
   const host = await compose({ root, path: '', parentPid: process.pid, pid: process.pid, windows: false });
   let address = '';
-  const server = createServer((req, res) => { void route({ address, host, ownerToken, mcpToken, studio: root }, req, res); });
+  const server = createServer((req, res) => { void route({ address, host, ownerSession, mcpToken, studio: root }, req, res); });
   try {
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
@@ -41,7 +43,7 @@ async function importPng(address: string) {
   const invalid = await fetch(address + '/api/tools/call', { method: 'POST', headers: { origin: 'https://other.invalid' } });
   assert.equal(invalid.status, 403, 'Cross-origin writes do not reach the dispatcher.');
   const png = await sharp({ create: { width: 20, height: 10, channels: 4, background: '#4f46e5' } }).png().toBuffer();
-  const uploaded = await fetch(address + '/api/uploads', { method: 'POST', headers: { 'x-sanaa-owner': ownerToken }, body: new Uint8Array(png) });
+  const uploaded = await fetch(address + '/api/uploads', { method: 'POST', headers: ownerHeaders, body: new Uint8Array(png) });
   assert.equal(uploaded.status, 200, 'The owner can stage a supported media file.');
   const { uploadId } = await uploaded.json() as { uploadId: string };
   const input = { id: uploadId, uploadId, name: 'Swatch', folderId: null };
@@ -88,13 +90,13 @@ async function exportCanvas(input: { address: string; importId: string }) {
   assert.equal(selected.ok, true, 'The live editor has a selection and a non-default camera.');
   const exported = await call(address, 'canvas.export.png', { documentId, artboardId, id: outputId });
   assert.equal(exported.ok, true, 'Sharp produces a derived library asset.');
-  const file = await fetch(address + '/api/assets/' + outputId);
+  const file = await fetch(address + '/api/assets/' + outputId, { headers: ownerHeaders });
   const png = Buffer.from(await file.arrayBuffer());
   const { data, info } = await sharp(png).extract({ width: 1, height: 1, left: 100, top: 100 }).raw().toBuffer({ resolveWithObject: true });
   assert.equal(info.channels, 4, 'Canvas export preserves transparency.');
   assert.deepEqual([...data], [79, 70, 229, 255], 'The real rendered PNG contains the imported swatch.');
   await assertCanvasExportIsViewIndependent({ address, documentId, artboardId, png });
-  const partial = await fetch(address + '/api/assets/' + outputId, { headers: { range: 'bytes=0-7' } });
+  const partial = await fetch(address + '/api/assets/' + outputId, { headers: { ...ownerHeaders, range: 'bytes=0-7' } });
   assert.equal(partial.status, 206, 'Local media can be streamed as a bounded range.');
   assert.equal(Buffer.from(await partial.arrayBuffer()).toString('hex'), '89504e470d0a1a0a', 'The file starts with the PNG signature.');
 }
@@ -106,14 +108,14 @@ async function assertCanvasExportIsViewIndependent({ address, documentId, artboa
   assert.equal(restored.ok, true);
   const id = randomUUID();
   assert.equal((await call(address, 'canvas.export.png', { documentId, artboardId, id })).ok, true);
-  const clean = Buffer.from(await (await fetch(address + '/api/assets/' + id)).arrayBuffer());
+  const clean = Buffer.from(await (await fetch(address + '/api/assets/' + id, { headers: ownerHeaders })).arrayBuffer());
   assert.deepEqual(png, clean, 'Selection and viewport changes do not affect a saved artboard export.');
 }
 
 function call(address: string, id: string, input: unknown) { return approvedCall(address, { id, input }); }
 async function approvedCall(address: string, request: { id: string; input: unknown; approval?: string }) {
   const response = await fetch(address + '/api/tools/call', {
-    method: 'POST', headers: { 'x-sanaa-owner': ownerToken, 'content-type': 'application/json' },
+    method: 'POST', headers: { ...ownerHeaders, 'content-type': 'application/json' },
     body: JSON.stringify(request),
   });
   return outcome.parse(await response.json());

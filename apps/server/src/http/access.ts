@@ -13,7 +13,6 @@ export function trustedSite(req: IncomingMessage, address: string) {
   const site = req.headers['sec-fetch-site'];
   return (!origin || origin === address) && (!site || site === 'same-origin' || site === 'none');
 }
-export function ownerAuthorized(req: IncomingMessage, ownerToken: string) {
-  const token = req.headers['x-sanaa-owner'];
-  return typeof token === 'string' && sameSecret(token, ownerToken);
+export function sameOriginWrite(req: IncomingMessage) {
+  return req.headers['sec-fetch-site'] === 'same-origin' || req.headers['x-sanaa-request'] === 'studio';
 }

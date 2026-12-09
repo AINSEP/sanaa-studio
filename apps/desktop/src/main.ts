@@ -56,11 +56,11 @@ async function boot() {
   child.child.once('exit', () => {
     if (!stopping) { dialog.showErrorBox('Sanaa Studio', 'The local server stopped. Reopen Studio to restart it.'); app.quit(); }
   });
-  const address = await child.address;
+  const { address, cookie } = await child.ready;
   protocol.handle('sanaa', async request => {
     const result = await runOperation({ deps: { reporter, observability }, operation: 'desktop.protocol', scope: 'desktop', step: 'Load Studio resource',
       fallback: { message: 'Studio could not load this resource.', action: 'Reload the window.' },
-      work: () => proxyStudio({ request, address }) });
+      work: () => proxyStudio({ request, address, cookie }) });
     return result.ok ? result.value : new Response('Studio could not load this resource.', { status: 502 });
   });
   createAppWindow({

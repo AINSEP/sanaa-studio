@@ -18,9 +18,12 @@ import sharp from 'sharp';
 import { z } from 'zod';
 import { compose } from '../src/composition/index.js';
 import { route } from '../src/http/router.js';
+import { createOwnerSession } from '../src/http/owner-session.js';
 import { commandGuidance } from '../src/adapters/jini/command-surface.js';
 
-const ownerToken = 'a'.repeat(64), mcpToken = 'b'.repeat(64);
+const ownerSession = createOwnerSession();
+const ownerHeaders = { cookie: ownerSession.desktopCookie(), 'x-sanaa-request': 'studio' };
+const mcpToken = 'b'.repeat(64);
 const inventory: ProviderStatus[] = [
   { id: 'claude', installed: true, auth: 'signed-in' },
   { id: 'codex', installed: false, auth: 'unknown' },
@@ -30,14 +33,14 @@ const inventory: ProviderStatus[] = [
 async function fixture({ provider, root }: { provider: ChatProvider; root: string }) {
   const host = await compose({ root, path: '', pid: process.pid, parentPid: process.pid, windows: false, agent: provider });
   let address = '';
-  const server = createServer((req, res) => { void route({ address, host, ownerToken, mcpToken, studio: root }, req, res); });
+  const server = createServer((req, res) => { void route({ address, host, ownerSession, mcpToken, studio: root }, req, res); });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const bound = server.address();
   assert.ok(bound && typeof bound !== 'string');
   address = 'http://127.0.0.1:' + bound.port;
   const post = (path: string, body: unknown, signal?: AbortSignal) => fetch(address + path, { method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-sanaa-owner': ownerToken }, body: JSON.stringify(body), signal });
+    headers: { 'content-type': 'application/json', ...ownerHeaders }, body: JSON.stringify(body), signal });
   return { host, address, post,
     async close() { server.close(); server.closeAllConnections(); await host.close(); },
   };
@@ -182,11 +185,14 @@ async function readReview(reply: Response, answer: (id: string) => Promise<void>
   return wire;
 }
 async function respond({ app, id, approve }: { app: Awaited<ReturnType<typeof fixture>>; id: string; approve: boolean }) {
+  const request = { id: 'chat.approval.respond', input: { id, approve } };
+  const credentialOnly = await fetch(app.address + '/api/tools/call', { method: 'POST',
+    headers: { authorization: 'Bearer ' + mcpToken, 'x-sanaa-request': 'studio' }, body: JSON.stringify(request) });
+  assert.equal(credentialOnly.status, 403, 'The MCP descriptor bearer cannot answer a live approval card.');
   const denied = await fetch(app.address + '/api/tools/agent', {
-    method: 'POST', headers: { 'x-sanaa-owner': ownerToken }, body: JSON.stringify({ id: 'chat.approval.respond', input: { id, approve: true } }),
+    method: 'POST', headers: ownerHeaders, body: JSON.stringify({ id: 'chat.approval.respond', input: { id, approve: true } }),
   });
   assert.equal((await denied.json()).ok, false, 'Agent identity cannot decide any approval.');
-  const request = { id: 'chat.approval.respond', input: { id, approve } };
   assert.equal((await (await app.post('/api/tools/call', request)).json()).ok, true);
   assert.equal((await (await app.post('/api/tools/call', request)).json()).ok, false, 'A decision cannot be reused.');
 }
