@@ -7,6 +7,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { z } from 'zod';
 import { createAgentClient } from '@sanaa/chat-agent';
 import { acquireSqliteLock } from './adapters/sql/node-driver.js';
+import { commandGuidance } from './adapters/jini/command-surface.js';
 import { compose } from './composition/index.js';
 import { createErrors } from './errors.js';
 import { route } from './http/router.js';
@@ -28,7 +29,7 @@ async function main() {
   let address = '';
   const entry = resolve(config.SANAA_AGENT_ENTRY ?? file('../../agent/dist/agent.mjs'));
   const agent = createAgentClient({ execPath: process.execPath, entry, cwd: dirname(entry), electron: Boolean(process.versions.electron),
-    state: resolve(root, 'agent-state'), endpoint: () => address + '/mcp' });
+    state: resolve(root, 'agent-state'), endpoint: () => address + '/mcp', commandGuidance });
   try {
     const host = await compose({ root, parentPid: config.SANAA_DESKTOP_PID ?? process.pid, pid: process.pid,
       path: config.PATH || config.Path || '', windows: process.platform === 'win32',

@@ -12,6 +12,31 @@ export function buildTools(contributors: readonly Contributor[]) {
   return list;
 }
 
+export function createToolRegistry(contributors: readonly Contributor[]) {
+  const tools = buildTools(contributors);
+  let revision = 0;
+  return {
+    tools: tools as ReadonlyMap<string, Tool>,
+    revision: () => revision,
+    install(contributor: Contributor) {
+      const additions = buildTools([contributor]);
+      for (const id of additions.keys()) if (tools.has(id)) throw new Error('Duplicate tool ID in the composition.');
+      for (const [id, tool] of additions) tools.set(id, tool);
+      if (additions.size) revision++;
+    },
+  };
+}
+
+export function agentVisible(tool: Pick<Tool, 'ownerOnly' | 'risk'>) {
+  return !tool.ownerOnly && tool.risk !== 'secret';
+}
+
+export function registryDescriptors(registry: ReadonlyMap<string, Tool>) {
+  return [...registry.values()].filter(agentVisible).map(({ id, description, input, example, risk, usageNotes }) => ({
+    id, description, inputSchema: z.toJSONSchema(input, { io: 'input' }), example, risk, usageNotes,
+  }));
+}
+
 function register(list: Map<string, Tool>, contribution: Contributor) {
   const derived = new Map(Object.entries(contribution.derived).map(([id, risk]) => [id, sideEffect[risk]]));
   for (const tool of contribution.tools) {

@@ -32,7 +32,7 @@ Agents can read `canvas.history.list`, `canvas.media.links` and `canvas.shortcut
 
 Use a local MCP client that supports Streamable HTTP. While Studio is running, its data directory contains a private `mcp.json` file with the current URL and authorization header. Treat this file as a local credential. It changes on restart and is removed on normal shutdown. Do not commit it or publish the loopback port.
 
-The MCP server exposes `search_tools`, `describe_tool` and `invoke`. For example, search for “trim footage,” describe `video.trim`, and invoke it with a library asset ID. Poll the returned job ID with `video.job.get`. Review destructive agent requests in Studio. The in-app dock is a local tool console with `/describe` and `/invoke`, not a bundled language model.
+The MCP server exposes `search_tools`, `describe_tool`, `execute_delegated_tool` and `execute_readonly_delegated_tool`. Search for “trim footage” and run `video.trim` with a Library asset ID. Describe the command if its input signature is unclear. Poll the returned job ID with `video.job.get`. Review requests awaiting owner approval in Studio. The local console accepts `/describe TOOL` and `/invoke` followed by JSON with `id` and `input`. Studio does not bundle a language model.
 
 Electron's automation endpoint is loopback-only at `127.0.0.1:9222` by default. Set `SANAA_AUTOMATION_PORT` to use another port, or run `pnpm desktop -- --disable-sanaa-automation` to turn it off. This endpoint is separate from MCP. A local process can drive the Electron window while automation is enabled.
 

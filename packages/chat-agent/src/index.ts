@@ -11,7 +11,7 @@ type Reply = z.output<typeof workerReply>;
 type ReplyOf<T> = Extract<Reply, { type: T }>;
 
 export function createAgentClient(required: {
-  entry: string; execPath: string; electron: boolean; cwd: string; state: string; endpoint(): string; path?: string;
+  entry: string; execPath: string; electron: boolean; cwd: string; state: string; endpoint(): string; path?: string; commandGuidance: string;
 }) {
   let child: ChildProcess | undefined;
   let park: NodeJS.Timeout | undefined;
@@ -26,7 +26,8 @@ export function createAgentClient(required: {
     if (child?.connected) return child;
     const worker = spawn(required.execPath, ['--optimize-for-size', required.entry], {
       stdio: ['ignore', 'ignore', 'ignore', 'ipc'], cwd: required.cwd, windowsHide: true,
-      env: { ...baseEnvironment(process.env), ...(required.path === undefined ? {} : { PATH: required.path }), SANAA_AGENT_STATE: required.state, ELECTRON_RUN_AS_NODE: required.electron ? '1' : undefined },
+      env: { ...baseEnvironment(process.env), ...(required.path === undefined ? {} : { PATH: required.path }), SANAA_AGENT_STATE: required.state,
+        SANAA_COMMAND_GUIDANCE: required.commandGuidance, ELECTRON_RUN_AS_NODE: required.electron ? '1' : undefined },
     });
     worker.on('error', () => { if (child === worker) child = undefined; });
     child = worker;

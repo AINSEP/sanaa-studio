@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { defineTool, empty, outcome } from '@sanaa/contracts';
-import { buildTools } from '../src/wiring.js';
+import { buildTools, registryDescriptors } from '../src/wiring.js';
 import { fixtureCatalog } from '../../../features/fonts/testing/index.js';
 import { compose } from '../src/composition/index.js';
 
@@ -21,10 +21,10 @@ test('every catalog tool returns a typed agent outcome or refusal', async () => 
       assert.equal(outcome.safeParse(result).success, true, tool.id + ' produces a boundary outcome.');
       if (!result.ok) assert.notEqual(result.code, 'incident', tool.id + ' does not crash on its catalog example.');
     }
-    const brandHits = host.catalog.search({ query: 'active brand voice', limit: 8 });
-    assert.ok(brandHits.some(hit => hit.id === 'brand.get'), 'The active brand is discoverable by voice and tone prompts.');
-    const hits = host.catalog.search({ query: 'find footage', limit: 5 });
-    assert.ok(hits.some(hit => hit.id === 'library.find'), 'The search vocabulary surfaces the asset locator.');
+    const descriptors = registryDescriptors(host.registry);
+    assert.equal(descriptors.length, host.registry.size - 9);
+    assert.ok(descriptors.some(tool => tool.id === 'brand.get' && tool.risk === 'read' && tool.inputSchema));
+    assert.ok(!descriptors.some(tool => tool.id === 'chat.approval.respond'));
   } finally {
     await host.close();
     await rm(join(root), { recursive: true, force: true });

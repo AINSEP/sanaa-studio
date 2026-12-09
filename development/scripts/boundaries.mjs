@@ -36,7 +36,7 @@ function verifyFeature({ manifest, directory }) {
 function verifyFeatureDeps({ manifest, directory }) {
   for (const [dep, version] of Object.entries(manifest.dependencies ?? {})) {
     if (featureNames.includes(dep.replace('@sanaa/', ''))) errors.push(directory + ' declares a feature-to-feature dependency.');
-    if (dep.startsWith('@jini-ai/') && version !== '0.7.8') errors.push(directory + ' has a non-pinned Jini dependency.');
+    if (dep.startsWith('@jini-ai/') && version !== '0.7.11') errors.push(directory + ' has a non-pinned Jini dependency.');
   }
 }
 function importSpec(node) {
@@ -108,7 +108,7 @@ function verifyManifest() {
   }
   const lock = readFileSync('pnpm-lock.yaml', 'utf8');
   for (const [, name, version] of lock.matchAll(/@jini-ai\/([\w-]+)@([\d.]+)/g)) {
-    if (version !== '0.7.8') errors.push('Jini lock mismatch for ' + name + ': ' + version);
+    if (version !== '0.7.11') errors.push('Jini lock mismatch for ' + name + ': ' + version);
   }
 }
 

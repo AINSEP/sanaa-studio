@@ -60,12 +60,15 @@ async function verifyMcp(input: { address: string; importId: string }) {
       requestInit: { headers: { authorization: 'Bearer ' + mcpToken } },
     }));
     const { tools } = await mcp.listTools();
-    assert.deepEqual(tools.map(tool => tool.name), ['search_tools', 'describe_tool', 'invoke'], 'Only meta-tools enter the agent inventory.');
+    assert.deepEqual(tools.map(tool => tool.name), ['search_tools', 'describe_tool', 'execute_delegated_tool', 'execute_readonly_delegated_tool']);
+    const rename = await mcp.callTool({ name: 'execute_delegated_tool', arguments: { toolId: 'asset.rename', input: { id: importId, name: 'New name' } } });
+    assert.equal(rename.isError, true, 'Even ordinary external writes require owner review.');
+    assert.match(JSON.stringify(rename.content), /review approval/);
     const input = { id: 'asset.trash', input: { id: importId } };
-    const response = await mcp.callTool({ name: 'invoke', arguments: input });
+    const response = await mcp.callTool({ name: 'execute_delegated_tool', arguments: { toolId: input.id, input: input.input } });
     assert.equal(response.isError, true, 'MCP cannot trash the asset without owner confirmation.');
     const list = await call(address, 'studio.approvals.list', {});
-    const ticket = list.ok ? (list.value as Array<{ id: string }>)[0]?.id : undefined;
+    const ticket = list.ok ? (list.value as Array<{ id: string; tool: string }>).find(entry => entry.tool === input.id)?.id : undefined;
     assert.ok(ticket, 'The owner receives the verified approval.');
     assert.equal((await approvedCall(address, { id: input.id, input: input.input, approval: ticket })).ok, true, 'The owner can approve once.');
     assert.equal((await call(address, 'asset.restore', { id: importId })).ok, true, 'The source remains recoverable.');

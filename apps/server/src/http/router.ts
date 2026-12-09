@@ -10,6 +10,7 @@ import { assetPathId, availableAssetFile, sendFile, studioFile } from './content
 import { json, readBytes, readJson } from './io.js';
 import { jobEvents } from './job-events.js';
 import { serveMcp } from './mcp.js';
+import { registryDescriptors } from '../wiring.js';
 
 type Request = { req: IncomingMessage; res: ServerResponse; path: string };
 
@@ -73,7 +74,7 @@ async function owner(runtime: Runtime, input: Request) {
   if (req.method === 'POST') return ownerPost(runtime, input);
   if (req.method === 'GET') {
     if (path === '/api/navigation') return json(res, host.navigation());
-    if (path === '/api/tools/catalog') return json(res, [...host.registry.keys()].map(id => host.catalog.describe(id)));
+    if (path === '/api/tools/catalog') return json(res, registryDescriptors(host.registry));
     if (path.startsWith('/api/job-events/')) return jobEvents(req, res, {
       id: path.split('/').at(-1), get: id => host.dispatcher.call({ id: 'video.job.get', input: { id } }, 'owner'),
     });
@@ -97,7 +98,7 @@ async function mcp(runtime: Runtime, req: IncomingMessage, res: ServerResponse) 
   const run = auth?.startsWith('Bearer ') ? runtime.host.chat.authorized(auth.slice(7)) : undefined;
   if (!run && !sameSecret(auth, bearer)) return json(res, refuse('unavailable', 'An MCP bearer token is required.'), 401);
   if (req.method !== 'POST') { res.writeHead(405, { allow: 'POST' }).end(); return; }
-  return serveMcp({ req, res, host: runtime.host, run, body: await readJson(req) });
+  return serveMcp({ req, res, address: runtime.address, mount: runtime.host.mcp, caller: run ?? { kind: 'external-agent' } });
 }
 
 function statusCode(code: string) {

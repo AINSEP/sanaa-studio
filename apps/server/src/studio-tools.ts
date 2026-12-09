@@ -19,7 +19,7 @@ export function studioTools(required: {
   let nav = { route: context.route, version: 0 };
   return { navigation: () => nav, derived: studioRisk, tools: [
     defineTool({ id: 'get_page_context', risk: 'read', description: 'Get the current Studio route, active library folder, canvas document/artboard/layer, video job, brand kit or font, plus visible IDs.', input: empty, example: {}, run: () => context }),
-    defineTool({ id: 'studio.context.set', risk: 'write', description: 'Publish the current visible entities and selection in Studio.', input: studioContext, example: context, run: input => { context = input; return context; } }),
+    defineTool({ id: 'studio.context.set', usageNotes: "Publish only actual IDs visible or selected in the current Studio view. Omit entity fields that do not apply.", risk: 'write', description: 'Publish the current visible entities and selection in Studio.', input: studioContext, example: context, run: input => { context = input; return context; } }),
     defineTool({ id: 'studio.navigate', risk: 'write', description: 'Open Library, Canvas, Video, Brand Kit or Fonts in Studio.', input: z.strictObject({ route }), example: { route: '/library' }, run: input => {
       nav = { route: input.route, version: nav.version + 1 }; return nav;
     } }),

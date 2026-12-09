@@ -18,6 +18,7 @@ import sharp from 'sharp';
 import { z } from 'zod';
 import { compose } from '../src/composition/index.js';
 import { route } from '../src/http/router.js';
+import { commandGuidance } from '../src/adapters/jini/command-surface.js';
 
 const ownerToken = 'a'.repeat(64), mcpToken = 'b'.repeat(64);
 const inventory: ProviderStatus[] = [
@@ -54,7 +55,7 @@ async function mcpRead(turn: Pick<WorkerTurn, 'token'>, required: { address: str
 }
 
 function tools(mcp: Client, signal: AbortSignal) {
-  return async (id: string, input: unknown) => mcp.callTool({ name: 'invoke', arguments: { id, input } }, undefined, { signal, timeout: 10_000 });
+  return async (toolId: string, input: unknown) => mcp.callTool({ name: 'execute_delegated_tool', arguments: { toolId, input } }, undefined, { signal, timeout: 10_000 });
 }
 async function fakeHarness() {
   const root = await mkdtemp(resolve('.cache/chat-test-'));
@@ -128,6 +129,27 @@ async function chatRoundTrip(harness: Awaited<ReturnType<typeof fakeHarness>>) {
   } finally { await app.close(); }
 }
 
+test('stopping a run cancels its delegated approval before owner re-dispatch', { timeout: 20_000 }, async () => {
+  const harness = await fakeHarness();
+  const app = await fixture(harness);
+  harness.bind(app.address);
+  try {
+    await app.host.dispatcher.call({ id: 'studio.context.set', input: { route: '/library', selectedIds: [], visibleIds: [], folderId: randomUUID() } }, 'owner');
+    const assetId = await seed(app);
+    const runId = randomUUID();
+    const response = await app.post('/api/chat', { message: assetId, provider: 'claude', runId }, AbortSignal.timeout(12_000));
+    const wire = await readReview(response, async id => {
+      assert.ok((await (await app.post('/api/tools/call', { id: 'chat.stop', input: { id: runId } })).json()).ok);
+      const approved = await app.post('/api/tools/call', { id: 'chat.approval.respond', input: { id, approve: true } });
+      assert.equal((await approved.json()).ok, false, 'The held approval was canceled.');
+    });
+    assert.match(wire, /"status":"canceled"/);
+    const trash = await app.host.dispatcher.call({ id: 'library.trash.list', input: {} }, 'owner');
+    assert.ok(trash.ok);
+    assert.doesNotMatch(JSON.stringify(trash.value), new RegExp(assetId));
+  } finally { await app.close(); await rm(harness.root, { recursive: true, force: true }); }
+});
+
 async function seed(app: Awaited<ReturnType<typeof fixture>>) {
   const png = await sharp({ create: { width: 1, height: 1, channels: 3, background: '#123456' } }).png().toBuffer();
   const { uploadId } = await app.host.files.stage(png);
@@ -136,6 +158,12 @@ async function seed(app: Awaited<ReturnType<typeof fixture>>) {
 }
 async function reviewRun({ app, assetId, approve }: { app: Awaited<ReturnType<typeof fixture>>; assetId: string; approve: boolean }) {
   const reply = await app.post('/api/chat', { message: assetId, provider: 'claude' }, AbortSignal.timeout(15_000));
+  const wire = await readReview(reply, id => respond({ app, id, approve }));
+  assert.match(wire, /event: text[\s\S]*"name":"get_page_context"[\s\S]*"name":"asset.rename"[\s\S]*"name":"asset.trash"[\s\S]*"name":"studio_approval"/);
+  assert.match(wire, /event: end/);
+}
+
+async function readReview(reply: Response, answer: (id: string) => Promise<void>) {
   assert.equal(reply.status, 200);
   const reader = reply.body!.getReader();
   const encoding = new TextDecoder();
@@ -147,12 +175,11 @@ async function reviewRun({ app, assetId, approve }: { app: Awaited<ReturnType<ty
       if (frame.done) break;
       wire += encoding.decode(frame.value, { stream: true });
       const match = /"name":"studio_approval","id":"([^"]+)","input":/.exec(wire);
-      if (match && !answered) { answered = true; await respond({ app, id: match[1]!, approve }); }
+      if (match && !answered) { answered = true; await answer(match[1]!); }
     }
   } finally { await reader.cancel(); }
   assert.ok(answered);
-  assert.match(wire, /event: text[\s\S]*"name":"get_page_context"[\s\S]*"name":"asset.rename"[\s\S]*"name":"asset.trash"[\s\S]*"name":"studio_approval"/);
-  assert.match(wire, /event: end/);
+  return wire;
 }
 async function respond({ app, id, approve }: { app: Awaited<ReturnType<typeof fixture>>; id: string; approve: boolean }) {
   const denied = await fetch(app.address + '/api/tools/agent', {
@@ -200,7 +227,7 @@ async function subprocessFixture() {
     conditions: ['@sanaa/source'], banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" } });
   let address = '';
   const provider = createAgentClient({ entry, execPath: process.execPath, cwd: root, electron: false, state: join(root, 'agent-state'),
-    path: [bin, process.env.PATH ?? ''].join(delimiter), endpoint: () => address + '/mcp' });
+    path: [bin, process.env.PATH ?? ''].join(delimiter), endpoint: () => address + '/mcp', commandGuidance });
   const app = await fixture({ provider, root });
   address = app.address;
   return { ...app, provider, async close() {
