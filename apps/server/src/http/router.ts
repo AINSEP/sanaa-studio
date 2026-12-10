@@ -5,16 +5,18 @@ import { streamChat } from './chat.js';
 import type { compose } from '../composition/index.js';
 import { operation } from '../errors.js';
 import { maxMediaBytes } from '../adapters/media/files.js';
-import { ownerAuthorized, sameSecret, trustedSite } from './access.js';
+import { sameOriginWrite, sameSecret, trustedSite } from './access.js';
 import { assetPathId, availableAssetFile, sendFile, studioFile } from './content.js';
 import { json, readBytes, readJson } from './io.js';
 import { jobEvents } from './job-events.js';
 import { serveMcp } from './mcp.js';
+import { ownerPairPath, type OwnerSession } from './owner-session.js';
+import { registryDescriptors } from '../wiring.js';
 
 type Request = { req: IncomingMessage; res: ServerResponse; path: string };
 
 type Runtime = {
-  address: string; ownerToken: string; mcpToken: string; studio: string;
+  address: string; ownerSession: OwnerSession; mcpToken: string; studio: string;
   host: Awaited<ReturnType<typeof compose>>;
 };
 
@@ -54,26 +56,38 @@ async function api(runtime: Runtime, input: Request) {
   const { req, res, path } = input;
   const method = req.method;
   if (method === 'GET' && path === '/api/health') return json(res, { ready: true });
-  if (method === 'GET' && path === '/api/session') {
-    if (req.headers['x-sanaa-session'] !== 'studio') throw new Refusal('unavailable', 'Open Studio to start a local session.');
-    return json(res, { token: runtime.ownerToken });
-  }
-  if (path.startsWith('/api/assets/') && isRead(req)) {
-    const asset = await runtime.host.library.available(assetPathId(path));
-    return sendFile(req, res, await availableAssetFile(runtime.host.library.locate(asset)));
-  }
+  if (method === 'GET' && path === ownerPairPath) return pairOwner(runtime, req, res);
   return owner(runtime, input);
+}
+
+function pairOwner(runtime: Runtime, req: IncomingMessage, res: ServerResponse) {
+  const code = new URL(req.url ?? '/', runtime.address).searchParams.get('code') ?? undefined;
+  const cookie = req.headers.authorization ? undefined : runtime.ownerSession.redeem(code);
+  const headers = { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' };
+  if (!cookie) { res.writeHead(403, headers).end('This pairing link is invalid or expired. Restart Studio for a new link.'); return; }
+  res.writeHead(303, { ...headers, 'set-cookie': cookie, location: '/' }).end();
 }
 
 async function owner(runtime: Runtime, input: Request) {
   const { req, res, path } = input;
-  if (!ownerAuthorized(req, runtime.ownerToken)) return json(res, refuse('unavailable', 'Open Studio to authorize this request.'), 403);
-  const { host } = runtime;
-  if (path === '/api/voice') return voiceRoute(host.voice, input);
+  if (req.headers.authorization || !runtime.ownerSession.accepts(req.headers.cookie)) {
+    return json(res, refuse('unavailable', 'Open the Studio pairing link to authorize this request.'), 403);
+  }
+  if (!isRead(req) && !sameOriginWrite(req)) return json(res, refuse('unavailable', 'This action must come from the Studio page.'), 403);
+  if (path === '/api/voice') return voiceRoute(runtime.host.voice, input);
   if (req.method === 'POST') return ownerPost(runtime, input);
+  return ownerRead(runtime, input);
+}
+
+async function ownerRead(runtime: Runtime, { req, res, path }: Request) {
+  const { host } = runtime;
+  if (path.startsWith('/api/assets/') && isRead(req)) {
+    const asset = await host.library.available(assetPathId(path));
+    return sendFile(req, res, await availableAssetFile(host.library.locate(asset)));
+  }
   if (req.method === 'GET') {
     if (path === '/api/navigation') return json(res, host.navigation());
-    if (path === '/api/tools/catalog') return json(res, [...host.registry.keys()].map(id => host.catalog.describe(id)));
+    if (path === '/api/tools/catalog') return json(res, registryDescriptors(host.registry));
     if (path.startsWith('/api/job-events/')) return jobEvents(req, res, {
       id: path.split('/').at(-1), get: id => host.dispatcher.call({ id: 'video.job.get', input: { id } }, 'owner'),
     });
@@ -97,7 +111,7 @@ async function mcp(runtime: Runtime, req: IncomingMessage, res: ServerResponse) 
   const run = auth?.startsWith('Bearer ') ? runtime.host.chat.authorized(auth.slice(7)) : undefined;
   if (!run && !sameSecret(auth, bearer)) return json(res, refuse('unavailable', 'An MCP bearer token is required.'), 401);
   if (req.method !== 'POST') { res.writeHead(405, { allow: 'POST' }).end(); return; }
-  return serveMcp({ req, res, host: runtime.host, run, body: await readJson(req) });
+  return serveMcp({ req, res, address: runtime.address, mount: runtime.host.mcp, caller: run ?? { kind: 'external-agent' } });
 }
 
 function statusCode(code: string) {

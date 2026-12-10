@@ -8,6 +8,8 @@ const build = path => JSON.parse(readFileSync(path, 'utf8'));
 const known = new Map();
 const adapters = new Set();
 const errors = [];
+// The one Jini release every workspace package and the lockfile must pin.
+const jiniVersion = '0.7.12';
 for (const root of ['features', 'packages', 'apps']) {
   for (const entry of readdirSync(root, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
@@ -36,7 +38,7 @@ function verifyFeature({ manifest, directory }) {
 function verifyFeatureDeps({ manifest, directory }) {
   for (const [dep, version] of Object.entries(manifest.dependencies ?? {})) {
     if (featureNames.includes(dep.replace('@sanaa/', ''))) errors.push(directory + ' declares a feature-to-feature dependency.');
-    if (dep.startsWith('@jini-ai/') && version !== '0.7.8') errors.push(directory + ' has a non-pinned Jini dependency.');
+    if (dep.startsWith('@jini-ai/') && version !== jiniVersion) errors.push(directory + ' has a non-pinned Jini dependency.');
   }
 }
 function importSpec(node) {
@@ -108,7 +110,7 @@ function verifyManifest() {
   }
   const lock = readFileSync('pnpm-lock.yaml', 'utf8');
   for (const [, name, version] of lock.matchAll(/@jini-ai\/([\w-]+)@([\d.]+)/g)) {
-    if (version !== '0.7.8') errors.push('Jini lock mismatch for ' + name + ': ' + version);
+    if (version !== jiniVersion) errors.push('Jini lock mismatch for ' + name + ': ' + version);
   }
 }
 

@@ -10,8 +10,10 @@ import { brand, document, fontRecord, outcome, type Outcome } from '@sanaa/contr
 import { fixtureCatalog } from '../../../features/fonts/testing/index.js';
 import { compose } from '../src/composition/index.js';
 import { route } from '../src/http/router.js';
+import { createOwnerSession } from '../src/http/owner-session.js';
 
-const ownerToken = 'b'.repeat(64);
+const ownerSession = createOwnerSession();
+const ownerHeaders = { cookie: ownerSession.desktopCookie(), 'x-sanaa-request': 'studio' };
 const fontBytes = new Uint8Array(await readFile(new URL('../../../features/fonts/tests/fixtures/Abel-Regular.ttf', import.meta.url)));
 
 type Call = (id: string, input: unknown, options?: { approval?: string; agent?: boolean }) => Promise<Outcome>;
@@ -40,7 +42,7 @@ test('font import, active brand, selected-layer apply and font PNG share the own
 }));
 
 async function importFont(studio: Studio) {
-  const headers = { 'x-sanaa-owner': ownerToken };
+  const headers = ownerHeaders;
   const unauthorized = await fetch(studio.address + '/api/uploads/font', { method: 'POST', body: fontBytes });
   assert.equal(unauthorized.status, 403, 'Font staging is owner-only.');
   const response = await fetch(studio.address + '/api/uploads/font', { method: 'POST', headers, body: fontBytes });
@@ -80,7 +82,7 @@ async function createScene(studio: Studio) {
 async function png(studio: Studio, input: { documentId: string; artboardId: string }) {
   const id = randomUUID();
   await studio.value('canvas.export.png', { documentId: input.documentId, artboardId: input.artboardId, id });
-  const response = await fetch(studio.address + '/api/assets/' + id);
+  const response = await fetch(studio.address + '/api/assets/' + id, { headers: ownerHeaders });
   assert.equal(response.status, 200, 'The derived asset is served by Library.');
   return Buffer.from(await response.arrayBuffer());
 }
@@ -109,7 +111,7 @@ async function withStudio(work: (studio: Studio) => Promise<void>) {
   const root = await mkdtemp(resolve('.cache', 'brand-fonts-'));
   const host = await compose({ root, path: '', parentPid: process.pid, pid: process.pid, windows: false, fontCatalog: fixtureCatalog([]) });
   let address = '';
-  const server = createServer((req, res) => { void route({ address, host, ownerToken, mcpToken: 'a'.repeat(64), studio: root }, req, res); });
+  const server = createServer((req, res) => { void route({ address, host, ownerSession, mcpToken: 'a'.repeat(64), studio: root }, req, res); });
   try {
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
@@ -118,7 +120,7 @@ async function withStudio(work: (studio: Studio) => Promise<void>) {
     address = 'http://127.0.0.1:' + bound.port;
     const call: Call = async (id, input, options = {}) => {
       const response = await fetch(address + '/api/tools/' + (options.agent ? 'agent' : 'call'), { method: 'POST',
-        headers: { 'x-sanaa-owner': ownerToken, 'content-type': 'application/json' }, body: JSON.stringify({ id, input, approval: options.approval }) });
+        headers: { ...ownerHeaders, 'content-type': 'application/json' }, body: JSON.stringify({ id, input, approval: options.approval }) });
       return outcome.parse(await response.json());
     };
     await work({ address, call, async value(id, input) {

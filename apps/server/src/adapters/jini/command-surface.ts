@@ -1,0 +1,49 @@
+import { CommandRefusal, COMMAND_SURFACE_GUIDANCE, createMcpHttpHandler, META_TOOLS } from '@jini-ai/mcp';
+import { createCommandSurface } from '@jini-ai/mcp/zod';
+import { randomUUID } from 'node:crypto';
+import type { Tool } from '@sanaa/contracts';
+import { boundedPreview, chatMcp, type McpOperations, type McpRun } from '../../http/chat-mcp.js';
+import { agentVisible, type createToolRegistry } from '../../wiring.js';
+
+export const commandGuidance = COMMAND_SURFACE_GUIDANCE;
+export type CommandCaller = McpRun | { readonly kind: 'external-agent' };
+type Options = { admit?(tool: Tool): boolean };
+
+export function bindCommands(host: McpOperations & { registry: ReturnType<typeof createToolRegistry> }, options: Options = {}) {
+  const list = () => [...host.registry.tools.values()].map(tool => ({ ...tool, readOnly: tool.risk === 'read' }));
+  return createCommandSurface<CommandCaller, ReturnType<typeof list>[number]>({
+    commands: { revision: host.registry.revision, list },
+    admit: ({ toolId }) => {
+      const tool = host.registry.tools.get(toolId);
+      return tool !== undefined && (options.admit ?? agentVisible)(tool);
+    },
+    async dispatch({ toolId: id, input, signal }, caller) {
+      const result = 'emit' in caller ? await chatMcp(host, caller, { id, input, signal })
+        : await host.dispatcher.call({ id, input }, 'agent', { signal, requireWriteApproval: true });
+      if (!result.ok) throw new CommandRefusal({ code: result.code, message: result.message,
+        userAction: result.errorId && 'Share error reference ' + result.errorId + ' if the issue persists.' });
+      return result.value;
+    },
+  });
+}
+
+type Surface = ReturnType<typeof bindCommands>;
+export function commandHttp(surface: Surface) {
+  const callers = new WeakMap<Request, CommandCaller>();
+  const handle = createMcpHttpHandler<CommandCaller>({ ...surface, call: (call, { context }) => discovery(surface, call, context) }, {
+    serverName: 'sanaa-studio', serverVersion: '0.1.0',
+    resolveContext: request => callers.get(request) ?? new Response(null, { status: 401 }),
+  });
+  return (request: Request, context: CommandCaller) => { callers.set(request, context); return handle(request); };
+}
+
+async function discovery(surface: Surface, request: Parameters<Surface['call']>[0], context: CommandCaller) {
+  if (!('emit' in context) || ![META_TOOLS.search, META_TOOLS.describe].some(name => name === request.name)) return surface.call(request, { context });
+  const id = randomUUID();
+  context.emit({ kind: 'tool_use', name: request.name, id, input: boundedPreview(request.input) });
+  const result = await surface.call(request, { context });
+  context.emit({ kind: 'tool_result', toolUseId: id, content: JSON.stringify(result.content).slice(0, 4096), isError: result.isError === true });
+  return result;
+}
+
+export function commandSurfaceTesting() { return import('@jini-ai/mcp/testing'); }

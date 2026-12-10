@@ -9,12 +9,12 @@ Use Node 24 and pnpm 10.33.2. Build once, then open either shell.
 ```sh
 pnpm install --frozen-lockfile
 pnpm build
-pnpm studio
+SANAA_PORT=4310 pnpm studio
 # Or, in a separate run:
 pnpm desktop
 ```
 
-Browser mode prints a loopback URL when ready. It uses `.sanaa/` in the current directory unless `SANAA_DATA_DIR` is set. Electron uses its application data directory by default. Do not point two running hosts at the same directory. Set `SANAA_PORT` for a fixed browser-mode port.
+Browser mode prints a one-time owner pairing link and opens it in your default browser. The link expires after two minutes. Set `SANAA_OPEN_BROWSER=0` to open it yourself. If you lose the session or the link expires, restart the server for a fresh link. Electron pairs its window automatically. Browser mode uses `.sanaa/` in the current directory unless `SANAA_DATA_DIR` is set. Electron uses its application data directory by default. Do not point two running hosts at the same directory.
 
 Start in **Library** to import PNG, JPEG, WebP, MP4, MOV or WebM up to 64 MiB each. Folders can be nested. Trash is recoverable. **Video** probes clips, extracts poster frames, trims, concatenates and transcodes to MP4. Select a job to see progress or cancel it. The original media stays intact.
 
@@ -30,11 +30,11 @@ Agents can read `canvas.history.list`, `canvas.media.links` and `canvas.shortcut
 
 ## Connect an agent
 
-Use a local MCP client that supports Streamable HTTP. While Studio is running, its data directory contains a private `mcp.json` file with the current URL and authorization header. Treat this file as a local credential. It changes on restart and is removed on normal shutdown. Do not commit it or publish the loopback port.
+Use a local MCP client that supports Streamable HTTP. While Studio is running, its data directory contains a private `mcp.json` file with the current URL and a limited agent credential. It cannot authorize Studio's owner routes or approve actions. Writes from this credential appear in Studio for owner review. The credential rotates on restart and is removed on normal shutdown. Do not commit it or publish the loopback port.
 
-The MCP server exposes `search_tools`, `describe_tool` and `invoke`. For example, search for “trim footage,” describe `video.trim`, and invoke it with a library asset ID. Poll the returned job ID with `video.job.get`. Review destructive agent requests in Studio. The in-app dock is a local tool console with `/describe` and `/invoke`, not a bundled language model.
+The MCP server exposes `search_tools`, `describe_tool`, `execute_delegated_tool` and `execute_readonly_delegated_tool`. Search for “trim footage” and run `video.trim` with a Library asset ID. Describe the command if its input signature is unclear. Poll the returned job ID with `video.job.get`. Review requests awaiting owner approval in Studio. The local console accepts `/describe TOOL` and `/invoke` followed by JSON with `id` and `input`. Studio does not bundle a language model.
 
-Electron's automation endpoint is loopback-only at `127.0.0.1:9222` by default. Set `SANAA_AUTOMATION_PORT` to use another port, or run `pnpm desktop -- --disable-sanaa-automation` to turn it off. This endpoint is separate from MCP. A local process can drive the Electron window while automation is enabled.
+Electron automation is off by default. For development with throwaway data, use `pnpm desktop -- --enable-sanaa-automation` for loopback port 9222 or set `SANAA_AUTOMATION_PORT` for another port. A local process can drive the owner window while automation is enabled.
 
 Studio does not send telemetry or media to an external service. Connecting an external MCP client delegates access according to that client's own data handling.
 

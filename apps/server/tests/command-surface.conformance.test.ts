@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import test from 'node:test';
+import { defineTool, empty, exampleId } from '@sanaa/contracts';
+import { z } from 'zod';
+import { bindCommands, commandSurfaceTesting } from '../src/adapters/jini/command-surface.js';
+import { compose } from '../src/composition/index.js';
+
+const context = { kind: 'external-agent' } as const;
+type Surface = ReturnType<typeof bindCommands>;
+type Host = Awaited<ReturnType<typeof compose>>;
+const content = z.array(z.object({ type: z.literal('text'), text: z.string() })).min(1);
+const description = z.object({ inputSchema: z.unknown(), inputExample: z.record(z.string(), z.unknown()).optional(), unavailableReason: z.string().optional() });
+
+async function withHost(work: (host: Host) => Promise<void>) {
+  const root = await mkdtemp(join(tmpdir(), 'sanaa-surface-'));
+  try {
+    const host = await compose({ root, path: '', parentPid: process.pid, pid: process.pid, windows: false });
+    try { await work(host); }
+    finally { await host.close(); }
+  } finally { await rm(root, { recursive: true, force: true }); }
+}
+
+function call(surface: Surface, name: string, input: unknown = {}) { return surface.call({ name, input }, { context }); }
+function payload(result: Awaited<ReturnType<typeof call>>): unknown { return JSON.parse(content.parse(result.content)[0]!.text); }
+
+test('the Sanaa surface conforms and reports every quarantined command', () => withHost(async host => {
+  const { assertCommandSurface } = await commandSurfaceTesting();
+  await assertCommandSurface(host.commands);
+  const audit = bindCommands({ ...host, registry: host.toolRegistry }, { admit: () => true });
+  const quarantined: string[] = [];
+  for (const [id, tool] of host.registry) {
+    const reply = await call(audit, 'describe_tool', { id });
+    const descriptor = description.safeParse(reply.isError ? {} : payload(reply));
+    if (!descriptor.success || !descriptor.data.inputSchema || !descriptor.data.inputExample) {
+      quarantined.push(id + ' — ' + (descriptor.data?.unavailableReason ?? 'No schema or example'));
+    }
+    assert.doesNotThrow(() => z.toJSONSchema(tool.input, { io: 'input' }), id);
+    assert.ok(tool.input.safeParse(tool.example).success, id + ' example failed Zod validation');
+  }
+  assert.deepEqual(quarantined, [], 'Quarantined commands:\n' + quarantined.join('\n'));
+}));
+
+test('a correct first execute dispatches, invalid inputs and readonly writes never dispatch', () => withHost(async host => {
+  const dispatches: unknown[] = [];
+  const dispatcher = { ...host.dispatcher, call: (...args: Parameters<Host['dispatcher']['call']>) => {
+    dispatches.push(args[0]); return host.dispatcher.call(...args);
+  } };
+  const surface = bindCommands({ ...host, registry: host.toolRegistry, dispatcher });
+  const reply = await call(surface, 'execute_readonly_delegated_tool', { toolId: 'get_page_context', input: {} });
+  assert.deepEqual(payload(reply), { route: '/library', selectedIds: [], visibleIds: [] });
+  assert.equal(dispatches.length, 1);
+  await assertRepair(surface, { toolId: 'canvas.layer.add', input: invalidLayer(host, 'left') }, '/layer/bounds/x');
+  await assertRepair(surface, { toolId: 'canvas.layer.add', input: invalidLayer(host, 0.9) }, '/layer/bounds');
+  const readonly = await call(surface, 'execute_readonly_delegated_tool', { toolId: 'asset.rename', input: { id: exampleId, name: 'New' } });
+  assert.equal(readonly.isError, true);
+  assert.equal(dispatches.length, 1);
+  const refusal = await call(surface, 'execute_delegated_tool', { toolId: 'asset.get', input: { id: exampleId } });
+  assert.equal(refusal.isError, true);
+  assert.match(content.parse(refusal.content)[0]!.text, /Asset not found/);
+}));
+
+function invalidLayer(host: Host, x: string | number) {
+  const example = z.object({ layer: z.object({ bounds: z.object({}).passthrough() }).passthrough() }).passthrough()
+    .parse(host.registry.get('canvas.layer.add')?.example);
+  return { ...example, layer: { ...example.layer, bounds: { ...example.layer.bounds, x } } };
+}
+
+async function assertRepair(surface: Surface, input: { toolId: string; input: object }, path: string) {
+  const response = await call(surface, 'execute_delegated_tool', input);
+  assert.equal(response.isError, true);
+  const recovery = z.object({ stage: z.literal('invalid_command_arguments'), command: description,
+    issues: z.array(z.object({ path: z.string() })) }).parse(response.structuredContent);
+  assert.ok(recovery.command.inputSchema);
+  assert.ok(recovery.command.inputExample);
+  assert.ok(recovery.issues.some(issue => issue.path === path));
+}
+
+test('search projects keyword hits and a new registry revision without exposing owner-only commands', () => withHost(async host => {
+  const hits = z.array(z.object({ id: z.string(), inputSignature: z.string() }));
+  const search = async (query: string) => hits.parse(payload(await call(host.commands, 'search_tools', { query })));
+  for (const [query, id] of [['typefaces', 'fonts.search'], ['active brand voice', 'brand.get'], ['find footage', 'library.find']]) {
+    const results = await search(query!);
+    assert.ok(results.some(hit => hit.id === id));
+    assert.ok(results.every(hit => Buffer.byteLength(hit.inputSignature) <= 300));
+  }
+  const hidden = 'chat.approval.respond';
+  assert.ok(!(await search(hidden)).some(hit => hit.id === hidden));
+  assert.deepEqual(await call(host.commands, 'describe_tool', { id: hidden }), await call(host.commands, 'describe_tool', { id: 'test.unknown' }));
+  assert.equal((await call(host.commands, 'execute_delegated_tool', { toolId: hidden })).isError, true);
+  host.toolRegistry.install({ derived: { 'test.module': 'read' }, tools: [defineTool({ id: 'test.module', description: 'A fixture module.',
+    input: empty, example: {}, keywords: ['persimmon'], risk: 'read', run: () => 'installed' })] });
+  assert.ok((await search('persimmon')).some(hit => hit.id === 'test.module'));
+  assert.equal(content.parse((await call(host.commands, 'execute_readonly_delegated_tool', { toolId: 'test.module' })).content)[0]!.text, 'installed');
+}));

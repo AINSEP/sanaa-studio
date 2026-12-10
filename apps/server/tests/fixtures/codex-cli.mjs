@@ -20,9 +20,9 @@ async function reply() {
   emit({ type: 'turn.started' });
   const response = await fetch(url, {
     method: 'POST', headers: { authorization, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'invoke', arguments: { id: 'get_page_context', input: {} } } }),
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'execute_readonly_delegated_tool', arguments: { toolId: 'get_page_context', input: {} } } }),
   });
-  const content = JSON.parse((await response.json()).result.content[0].text).value;
+  const content = JSON.parse((await response.json()).result.content[0].text);
   const resumed = args.includes('resume') && args.includes(session);
   if (process.env.OPENAI_API_KEY) throw new Error('Fixture unexpectedly inherited an API key.');
   if (!userPrompt.includes('fixture')) throw new Error('CLI did not receive prompt on stdin.');

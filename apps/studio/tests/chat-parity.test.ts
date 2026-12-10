@@ -7,20 +7,22 @@ test('Studio and front-end agent calls cross the same dispatcher with different 
   const captured: Request[] = [];
   const api = createApi(async (url, init) => {
     captured.push(new Request('http://127.0.0.1:8031' + url, init));
-    return Response.json(String(url).endsWith('/session') ? { token: 'a'.repeat(64) } : { ok: true, value: [] });
+    return Response.json({ ok: true, value: [] });
   });
   await api.invoke('asset.rename', { id: 'fixture', name: 'Cover' });
   await api.agent('asset.rename', { id: 'fixture', name: 'Cover' });
-  assert.equal(new URL(captured[1]!.url).pathname, '/api/tools/call', 'Studio uses the owner invoke route.');
-  assert.equal(new URL(captured[2]!.url).pathname, '/api/tools/agent', 'WebMCP cannot impersonate the owner.');
-  assert.deepEqual(await captured[1]!.json(), await captured[2]!.json(), 'Both paths carry the same tool ID and arguments.');
+  assert.equal(captured.length, 2, 'Studio does not fetch an owner token.');
+  assert.equal(captured[0]!.credentials, 'same-origin');
+  assert.equal(captured[0]!.headers.get('x-sanaa-request'), 'studio');
+  assert.equal(new URL(captured[0]!.url).pathname, '/api/tools/call', 'Studio uses the owner invoke route.');
+  assert.equal(new URL(captured[1]!.url).pathname, '/api/tools/agent', 'WebMCP cannot impersonate the owner.');
+  assert.deepEqual(await captured[0]!.json(), await captured[1]!.json(), 'Both paths carry the same tool ID and arguments.');
 });
 
 test('the dock binds the selected CLI to chat.send and preserves text and MCP tool rows', async () => {
   const { makeChatTransport } = await import('../src/shared/chat-transport.js');
   const captured = deferred<Request>();
   const api = createApi(async (url, init) => {
-    if (String(url).endsWith('/session')) return Response.json({ token: 'a'.repeat(64) });
     captured.resolve(new Request('http://127.0.0.1:8031' + url, init));
     return new Response('event: text\ndata: {"delta":"hello "}\n\nevent: tool\ndata: {"kind":"tool_use","name":"get_page_context","id":"tool-1","input":{}}\n\nevent: end\ndata: {}\n\n');
   });
@@ -39,7 +41,6 @@ test('the transport forwards conversation identity and sends Stop using the same
   const captured = deferred<Request>();
   const stop = deferred<Request>();
   const api = createApi(async (url, init) => {
-    if (url === '/api/session') return Response.json({ token: 'a'.repeat(64) });
     const request = new Request('http://127.0.0.1:8031' + url, init);
     if (url === '/api/chat') {
       captured.resolve(request);
@@ -69,7 +70,7 @@ for (const fixture of [
   { wire: 'event: text\ndata: {"delta":"partial"}\n\n', expected: 'The assistant stream ended unexpectedly.' },
 ]) test('the transport settles once on ' + fixture.expected, async () => {
   const { makeChatTransport } = await import('../src/shared/chat-transport.js');
-  const api = createApi(async url => url === '/api/session' ? Response.json({ token: 'a'.repeat(64) }) : new Response(fixture.wire));
+  const api = createApi(async () => new Response(fixture.wire));
   const errors: string[] = [];
   let dones = 0;
   const settled = deferred<void>();

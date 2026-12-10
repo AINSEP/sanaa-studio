@@ -15,7 +15,7 @@ export function localSpeech(root: string, sourcePath?: string) {
   const directory = join(root, 'voice-cache');
   const failed = () => 'On-device speech recognition is unavailable.';
   return createNativeMacTranscriptionPort({
-    binaryPath: join(directory, 'jini-0.7.8-speech'), tempFilePrefix: 'sanaa-voice-',
+    binaryPath: join(directory, 'jini-0.7.11-speech'), tempFilePrefix: 'sanaa-voice-',
     messages: { compilerMissing: failed(), compilerFailed: failed, invalidOutput: failed, cannotTranscribe: failed, recognitionFailed: failed },
   }, {
     sourcePath, compilerPath: compiler,

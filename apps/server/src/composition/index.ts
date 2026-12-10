@@ -5,19 +5,19 @@ import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { totalmem } from 'node:os';
 import { listProcessUsage, sampleProcessPrivateMemory } from '@jini-ai/platform/process';
+import { bindCommands, commandHttp } from '../adapters/jini/command-surface.js';
 import { createMediaFiles } from '../adapters/media/files.js';
 import { createInstaller } from '../adapters/media/installer.js';
 import { createVoice, localSpeech } from '../adapters/voice/local.js';
 import { createNativeMedia } from '../adapters/media/engine.js';
 import { activityMigration, createActivity } from '../adapters/sql/activity.js';
-import { createCatalog } from '../adapters/sql/catalog.js';
 import { openDatabase } from '../adapters/sql/database.js';
 import { createApprovals } from '../approvals.js';
 import { createErrors } from '../errors.js';
 import { createMemoryReader } from '../memory.js';
 import { studioTools } from '../studio-tools.js';
 import { createDispatcher } from '../tool-operations.js';
-import { buildTools } from '../wiring.js';
+import { createToolRegistry } from '../wiring.js';
 import { canvasLibrary } from './bridges/canvas-library.js';
 import { brandCanvas } from './bridges/brand-kit-canvas.js';
 import { libraryVideo } from './bridges/library-video.js';
@@ -57,17 +57,18 @@ export async function compose(required: { root: string; path: string; parentPid:
   const studio = studioTools({ memory, activity, approvals });
   const plugin = await mountMediaPlugin(required.mediaPlugin);
   const project = slices.project.mount(db.port, async id => requireVideo((await library.service.available(id)).mime));
-  const registry = buildTools([library, canvas, video, studio, plugin, chat, fonts, brands, project]);
-  const catalog = createCatalog(registry.values());
+  const toolRegistry = createToolRegistry([library, canvas, video, studio, plugin, chat, fonts, brands, project]);
+  const registry = toolRegistry.tools;
   const dispatcher = createDispatcher({ registry, errors, approvals, audit: input => input.tool === 'studio.context.set' ? Promise.resolve() : activity.append(input) });
+  const commands = bindCommands({ registry: toolRegistry, dispatcher, approvals });
   return {
-    catalog, dispatcher, approvals, voice: createVoice(localSpeech(root, required.voiceSource)), chat: chat.service, library: library.service, files, registry, errors, navigation: studio.navigation,
+    commands, toolRegistry, mcp: commandHttp(commands), dispatcher, approvals, voice: createVoice(localSpeech(root, required.voiceSource)),
+    chat: chat.service, library: library.service, files, registry, errors, navigation: studio.navigation,
     async close() {
       await chat.service.close();
       await dispatcher.idle();
       await video.runner.close();
       await files.close();
-      catalog.close();
       db.close();
     },
   };

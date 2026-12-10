@@ -14,7 +14,7 @@ export async function mountMediaPlugin(path?: string) {
   if (config && config.extends !== manifest.id) throw new Error('Bundled media plugin overlay identifies a different parent manifest.');
   return { derived: pluginRisk, tools: [
     defineTool({
-      id: 'load_agent_plugin', risk: 'read', input: request, example: { id: manifest.id },
+      id: 'load_agent_plugin', usageNotes: "Use the installed manifest ID shown in the example, not the command name.", risk: 'read', input: request, example: { id: manifest.id },
       description: 'Load built-in native video provider guidance before working with FFmpeg jobs.',
       keywords: ['ffmpeg', 'plugin', 'clip editing', 'video jobs'],
       run: ({ id }) => {

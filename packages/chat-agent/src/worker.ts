@@ -6,9 +6,9 @@ import { baseEnvironment } from './environment.js';
 import { createInventory } from './inventory.js';
 import { runNative } from './native.js';
 
-const config = z.object({ SANAA_AGENT_STATE: z.string().refine(isAbsolute) });
+const config = z.object({ SANAA_AGENT_STATE: z.string().refine(isAbsolute), SANAA_COMMAND_GUIDANCE: z.string().min(1) });
 export function startWorker() {
-  const { SANAA_AGENT_STATE: state } = config.parse(process.env);
+  const { SANAA_AGENT_STATE: state, SANAA_COMMAND_GUIDANCE: commandGuidance } = config.parse(process.env);
   const inventory = createInventory(baseEnvironment(process.env));
   let active: { id: string; abort: AbortController; done: Promise<void> } | undefined;
   const send = (raw: unknown) => { if (process.connected) process.send?.(workerReply.parse(raw)); };
@@ -28,7 +28,7 @@ export function startWorker() {
     const { turn } = request;
     if (active) { send({ type: 'failed', id: turn.id, message: 'The assistant is already working on a reply.' }); return; }
     const abort = new AbortController();
-    const done = run({ turn, signal: abort.signal, state, inventory, send }).finally(() => { active = undefined; });
+    const done = run({ turn, signal: abort.signal, state, inventory, send, commandGuidance }).finally(() => { active = undefined; });
     active = { id: turn.id, abort, done };
   });
   const stop = () => {
@@ -39,8 +39,8 @@ export function startWorker() {
   process.once('SIGTERM', stop);
 }
 
-async function run({ turn, signal, state, inventory, send }: {
-  turn: WorkerTurn; signal: AbortSignal; state: string; inventory: ReturnType<typeof createInventory>; send(raw: unknown): void;
+async function run({ turn, signal, state, inventory, send, commandGuidance }: {
+  turn: WorkerTurn; signal: AbortSignal; state: string; inventory: ReturnType<typeof createInventory>; send(raw: unknown): void; commandGuidance: string;
 }) {
   const { id, provider } = turn;
   const emit: Parameters<typeof runNative>[0]['emit'] = event => send({ type: 'event', id, event });
@@ -51,7 +51,7 @@ async function run({ turn, signal, state, inventory, send }: {
       signal.throwIfAborted();
       if (provider === 'gemini') throw new Refusal('unavailable', 'Gemini CLI no longer serves individual subscriptions.');
       requireSignedIn(providers.find(entry => entry.id === provider));
-      const result = await runNative({ turn: { ...turn, provider }, signal, state, env, emit, spawned: () => send({ type: 'spawned', id }) });
+      const result = await runNative({ turn: { ...turn, provider }, signal, state, env, emit, commandGuidance, spawned: () => send({ type: 'spawned', id }) });
       return send({ type: 'done', id, session: result.session });
     }
     send({ type: 'done', id });

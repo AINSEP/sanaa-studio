@@ -15,15 +15,14 @@ import { accessMode, models, threadDirectory } from './profile.js';
 
 const guidance = [
   'You are the Sanaa Studio creative assistant. Use the Studio MCP tools to read and edit Studio, never its files or database.',
-  'For design, typography or brand work, also call brand.get with input {} to read the active brand’s palette, fonts, logos and voice. If none is active, keep working without brand defaults.',
-  'For multiple layer edits in one artboard, use canvas.history.batch at its current revision so the whole change is one undo step.',
-  'Start by reading current context: call invoke with id get_page_context and input {}. Use search_tools, then describe_tool before invoking unfamiliar tools.',
+  'Start by reading the current page context. For design, typography or brand work, read the active brand if present.',
+  'Batch multiple layer edits at the current revision so the whole change is one undo step.',
   'Use in-app tools for all Studio changes. If a tool requests approval, wait for the tool result before reporting the action as done.',
 ].join(' ');
 
 type NativeTurn = {
   turn: WorkerTurn & { provider: keyof typeof models }; env: NodeJS.ProcessEnv; state: string;
-  signal: AbortSignal; emit(event: ChatEvent): void; spawned(): void;
+  signal: AbortSignal; emit(event: ChatEvent): void; spawned(): void; commandGuidance: string;
 };
 
 export async function runNative(required: NativeTurn) {
@@ -83,7 +82,8 @@ async function launch(required: NativeTurn & {
   const model = await launchModel({ native, agentRuntime, provider: turn.provider, cwd, env });
   await executor.run({ runId: turn.id, agentId: turn.provider, prompt, cwd }, {
     model, reasoning: turn.reasoning,
-    ...(turn.provider === 'claude' ? { allowedTools: ['mcp__jini__*'] } : {}), systemPromptOverlay: guidance, resumeSessionId: turn.session,
+    ...(turn.provider === 'claude' ? { allowedTools: ['mcp__jini__*'] } : {}),
+    systemPromptOverlay: guidance + ' ' + required.commandGuidance, resumeSessionId: turn.session,
     permissionMode: accessMode, nativeToolAccess: true, nativeCapabilities: LOCAL_HOST_DEFAULT_PERMISSIONS.capabilities, cliParity: true,
   }).catch(error => {
     signal.throwIfAborted();
