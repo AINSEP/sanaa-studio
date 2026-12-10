@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { moduleManifest, type Invocation } from '@sanaa/contracts';
 import { fixtureManifest, fixtureModule } from '../index.js';
@@ -15,8 +16,8 @@ test('the fixture contributes exactly its declared read-only tool', async () => 
   assert.deepEqual(contribution.tools.map(tool => tool.id), fixtureManifest.tools);
   const [inspect] = contribution.tools;
   assert.equal(inspect?.risk, 'read');
-  assert.deepEqual(await inspect?.execute({ selectionIds: ['layer-1', 'layer-2'] }, { caller: 'owner' } as Invocation), { count: 2 });
-  await assert.rejects(async () => inspect?.execute({ selectionIds: Array.from({ length: 21 }, (_, index) => 'layer-' + index) }, { caller: 'owner' } as Invocation));
+  assert.deepEqual(await inspect?.execute({ selectionIds: [randomUUID(), randomUUID()] }, { caller: 'owner' } as Invocation), { count: 2 });
+  await assert.rejects(async () => inspect?.execute({ selectionIds: Array.from({ length: 21 }, () => randomUUID()) }, { caller: 'owner' } as Invocation));
 });
 
 test('the module contract rejects pages, panels and tools outside the module namespace', () => {
