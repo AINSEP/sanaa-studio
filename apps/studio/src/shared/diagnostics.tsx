@@ -4,11 +4,12 @@ import { z } from 'zod';
 import type { MemorySnapshot } from '@sanaa/contracts';
 import { EmptyState, MetricCards, PageHeader, WorkspaceFrame } from './page-chrome.js';
 import { Tabs } from './tabs.js';
+import { approvalTitle } from './chat-approval.js';
 import { useRead, type Session } from './hooks.js';
 import { formatCpu, formatMemory, CpuFigure, MemoryFigure, ProcessName, ResourceWarnings } from './resource-values.js';
 import { useResources } from './resources-state.js';
 
-const approvalSchema = z.array(z.object({ id: z.uuid(), tool: z.string(), input: z.unknown(), expiresAt: z.number() }));
+const approvalSchema = z.array(z.object({ id: z.uuid(), tool: z.string(), label: z.string().optional(), input: z.unknown(), expiresAt: z.number() }));
 const eventSchema = z.array(z.object({ id: z.uuid(), occurred: z.number(), tool: z.string(), state: z.string(), caller: z.enum(['owner', 'agent']) }));
 
 function useDiagnostics(session: Session, page: string, useTHook = useT) {
@@ -107,7 +108,7 @@ export function Approvals({ model, session }: { model: ReturnType<typeof useDiag
   return model.approvals?.length ? <section className="panel flyout" role="dialog" aria-label={t('Review request')}>
     <h2>{t('Review request')}</h2>
     {model.approvals.map(entry => <div key={entry.id}>
-      <p>{entry.tool === 'brand.delete' ? t('Delete brand kit') : entry.tool}</p><pre>{JSON.stringify(entry.input, null, 2)}</pre>
+      <p>{approvalTitle(entry, t)}</p><pre>{JSON.stringify(entry.input, null, 2)}</pre>
       <button type="button" onClick={() => approve(entry)}>{t('Approve once')}</button>
       <button type="button" onClick={() => session.invoke('chat.approval.respond', { id: entry.id, approve: false })}>{t('Decline')}</button>
     </div>)}
