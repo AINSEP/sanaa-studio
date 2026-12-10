@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react';
 import { useT } from '@jini-ai/ui';
 import { asset, ffmpegStatus, job, type Job } from '@sanaa/contracts';
 import { z } from 'zod';
-import { decodeSseStream } from '@jini-ai/core/primitives';
 import { field, listResponse } from '../shared/controls.js';
 import { usePageContext, useRead, type Session } from '../shared/hooks.js';
+import { streamJob } from '../shared/job-events.js';
 
 const list = listResponse(asset);
 const jobsSchema = z.array(job);
@@ -46,27 +46,6 @@ export function useJobEvents(required: { api: Session['api']; selected?: string;
   }, [api, selected, setLive, refresh]);
 }
 async function follow(input: { api: Session['api']; selected: string; setLive(value: Job): void; refresh(): void; signal: AbortSignal }) {
-  while (!input.signal.aborted) {
-    const response = await input.api.request('/api/job-events/' + input.selected, { signal: input.signal });
-    if (!response.ok || !response.body) return;
-    for await (const packet of decodeSseStream({ source: bodyChunks(response.body) })) {
-      const value = job.parse(JSON.parse(packet.data));
-      input.setLive(value);
-      if (!['queued', 'running'].includes(value.state)) { input.refresh(); return; }
-    }
-  }
-}
-
-async function* bodyChunks(body: ReadableStream<Uint8Array>) {
-  const reader = body.getReader();
-  try {
-    for (;;) {
-      const result = await reader.read();
-      if (result.done) return;
-      yield result.value;
-    }
-  } finally {
-    await reader.cancel();
-    reader.releaseLock();
-  }
+  const ended = await streamJob({ api: input.api, id: input.selected, signal: input.signal, onUpdate: value => input.setLive(job.parse(value)) });
+  if (ended) input.refresh();
 }

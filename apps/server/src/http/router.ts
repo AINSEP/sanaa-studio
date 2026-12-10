@@ -87,11 +87,20 @@ async function ownerRead(runtime: Runtime, { req, res, path }: Request) {
   if (req.method === 'GET') {
     const state = ownerState(host, path);
     if (state) return json(res, state());
-    if (path.startsWith('/api/job-events/')) return jobEvents(req, res, {
-      id: path.split('/').at(-1), get: id => host.dispatcher.call({ id: 'video.job.get', input: { id } }, 'owner'),
-    });
+    if (path.startsWith('/api/job-events/')) {
+      const tool = jobTool(host, new URL(req.url ?? '/', runtime.address).searchParams.get('tool'));
+      return jobEvents(req, res, { id: path.split('/').at(-1), get: id => host.dispatcher.call({ id: tool, input: { id } }, 'owner') });
+    }
   }
   throw new Refusal('not_found', 'Route not found.');
+}
+
+/** Job events follow video jobs by default, or a registered read-only `*.job.get` tool a module named. */
+function jobTool(host: Runtime['host'], named: string | null) {
+  if (named === null) return 'video.job.get';
+  const tool = host.tools.tools.get(named);
+  if (!tool || tool.risk !== 'read' || !/^[a-z_]+\.job\.get$/.test(named)) throw new Refusal('not_found', 'Job events are not available for this tool.');
+  return named;
 }
 
 function ownerState(host: Runtime['host'], path: string): (() => unknown) | undefined {
