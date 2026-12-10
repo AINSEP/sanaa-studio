@@ -62,8 +62,9 @@ test('adding and removing PhotoCraft publishes and detaches its tools and Adjust
   const visible = () => ({ panel: host.routes.snapshot().slots.some(slot => slot.id === 'photocraft.adjust'), tool: host.registry.has('photo.adjust') });
   assert.deepEqual(visible(), { panel: true, tool: true });
   assert.ok(registryDescriptors(host.registry).some(tool => tool.id === 'photo.run_command'), 'Agents see the typed photo tools.');
-  const listed = commandList.parse(await value(host, 'photo.list_commands', {}));
+  const listed = commandList.parse(await value(host, 'photo.list_commands', { query: 'image.crop' }));
   assert.equal(listed.status.ready, true);
+  assert.equal(listed.catalog, '0.24.5', 'An engine version with no catalog of its own is listed from the newest one.');
   assert.ok(listed.commands.some(command => command.id === 'image.crop'));
   assert.ok((await call(host, 'modules.uninstall', { id: 'photocraft' })).ok);
   assert.deepEqual(visible(), { panel: false, tool: false });
