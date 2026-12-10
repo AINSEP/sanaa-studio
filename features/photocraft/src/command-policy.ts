@@ -6,11 +6,16 @@ type Rule = readonly [pattern: RegExp, reason: string];
 const documents = 'Creates, switches or reorders documents; Sanaa exports only the source document.';
 const desktop = 'Desktop interface state with no effect on the exported image.';
 const libraries = 'Changes app libraries or defaults that outlive the edit.';
+const geometry = 'Changes the canvas or a layer\'s size, scale or shape with no size limit Sanaa can check before it runs; use '
+  + 'photo.crop, photo.resize or the typed image.crop and image.imageSize commands.';
+const readOnly = 'Only reads; a job returns the edited image, never a command\'s output.';
 
 /**
  * Sanaa's block-list, applied on top of PhotoCraft's own automation guard. The first matching rule wins. Anything that
  * touches files, preferences, presets, the clipboard, plug-ins, actions, other documents, the automation session or the
- * desktop interface is blocked, even when PhotoCraft would allow it in headless mode.
+ * desktop interface is blocked, even when PhotoCraft would allow it in headless mode. So is anything that can grow the
+ * canvas or a layer past Sanaa's size limits (memory runs out before the output check), anything that writes metadata or
+ * notes, and anything that only reads, since a job returns no command output.
  */
 const blocked: readonly Rule[] = [
   [/^file\./, 'Opens, saves, prints, exports or closes files and documents; Sanaa stages the only file.'],
@@ -37,19 +42,30 @@ const blocked: readonly Rule[] = [
   [/^(edit\.definePattern|edit\.defineBrushPreset|edit\.defineCustomShape|brush\.defineFromSelection|layer\.layerStyle\.makeDefault)$/, libraries],
   [/^layer\.layerStyle\.contours\.|^type\.font\.|^type\.(saveDefaultTypeStyles|loadDefaultTypeStyles)$/, libraries],
   [/^(slice\.|layer\.newLayerBasedSlice$)/, 'Web slices carry links and export settings.'],
+  [/^image\.(imageSize|canvasSize|crop|perspectiveCrop|revealAll|mode\.bitmap|rotation\.arbitrary)$/, geometry],
+  [/^edit\.(transform(\.again|\.againCopy|\.warp|\.warpGrid|\.split\w+|\.removeWarpSplit)?|contentAwareScale|puppetWarp|perspectiveWarp)$/, geometry],
+  [/^(path\.(transform|toShape)|select\.(transformSelection|convertToShape)|shape\.(create|edit))$/, geometry],
+  [/^(paint\.(transformSymmetry|contentAwareMove)|cloneSource\.set|layer\.selectInRect)$/, geometry],
+  [/^layer\.(artboard\..+|new\.artboard\w*|new\.frame\w*|frame\.convert)$/, geometry],
+  [/^type\.(fonts|resolveMissingFonts|replaceAllMissingFonts)$/, 'Looks up or swaps fonts through the system font store.'],
+  [/^(layer\.xmpMetadata|notes\..+)$/, 'Writes text metadata or notes into the document; Sanaa keeps agents out of asset metadata.'],
+  [/^(image\.analysis|count)\./, 'Measurements and count markers, which never reach the exported image.'],
+  [/^edit\.checkSpelling$/, 'Can change the user dictionary, which outlives the edit.'],
+  [/^history\.options$/, 'Changes History preferences.'],
+  [/^(document\.(inspect|pixel|sampleColor)|brush\.get|gradient\.fill\.get|edit\.profileInfo|image\.detectFaces)$/, readOnly],
+  [/^layer\.layerStyle\.defaultFor$|\.(list|info)$/, readOnly],
 ];
 
 /** Families reviewed as in-document edits: they change only the open document's pixels, layers, channels, paths or text. */
 const reviewed: readonly RegExp[] = [
-  /^image\.(adjustments|imageRotation|mode|analysis|rotation)\./,
-  /^image\.(applyImage|crop|imageSize|canvasSize|trim|revealAll|autoTone|autoContrast|autoColor|perspectiveCrop|trap|detectFaces)$/,
+  /^image\.(adjustments|imageRotation|mode|rotation)\./,
+  /^image\.(applyImage|trim|autoTone|autoContrast|autoColor|trap)$/,
   /^(filter|layer|select|paint|type|path|shape|channel|history|gradient\.fill|layerComp|count|notes|cloneSource|brush\.mixer)\./,
   /^edit\.(undo|redo|fill\w*|clear|stroke|transform(\..+)?|fade|contentAware\w*|deleteAndFillSelection|toggleLastState)$/,
   /^edit\.(puppetWarp|perspectiveWarp|autoAlignLayers|autoBlendLayers|checkSpelling|findAndReplaceText)$/,
-  /^edit\.(assignProfile|convertToProfile|profileInfo)$/,
-  /^brush\.(get|texturePattern)$/,
+  /^edit\.(assignProfile|convertToProfile)$/,
+  /^brush\.texturePattern$/,
   /^tools\.(setColors|swapColors|defaultColors|setBrush)$/,
-  /^document\.(inspect|pixel|sampleColor)$/,
 ];
 
 /**
