@@ -6,7 +6,7 @@ const sideEffect: Record<Risk, AgentToolSideEffect> = {
   read: 'none', write: 'mutates-durable-state', irreversible: 'deletes-durable-state', secret: 'mints-token', spend: 'mutates-durable-state',
 };
 
-export function buildTools(contributors: readonly Contributor[]) {
+export function buildTools(contributors: readonly Contributor[]): Map<string, Tool> {
   const list = new Map<string, Tool>();
   for (const contribution of contributors) register(list, contribution);
   return list;
@@ -16,9 +16,13 @@ export function buildTools(contributors: readonly Contributor[]) {
 export type ToolHandle = { readonly ids: readonly string[] };
 export type ToolSurface = ReturnType<typeof createToolSurface>;
 
+/** Batches to detach and attach as one change. */
+export type ToolChange = { detach?: readonly ToolHandle[]; attach?: readonly (readonly Contributor[])[] };
+
 /**
- * The live server tool surface. A batch attaches or detaches as one synchronous change: the tool map, the
- * published catalog and the revision move together, so callers never observe half a module.
+ * The live server tool surface. A change attaches and detaches batches as one synchronous step: the tool map, the
+ * published catalog and the revision move together, so callers never observe half a module. `prepare` validates
+ * and builds every batch first; `commit` checks the change against the live map again and only then mutates it.
  */
 export function createToolSurface() {
   const tools = new Map<string, Tool>();
@@ -26,23 +30,36 @@ export function createToolSurface() {
   let revision = 0;
   let catalog = registryDescriptors(tools);
   const publish = () => { revision++; catalog = registryDescriptors(tools); };
+  const prepare = (change: ToolChange) => {
+    const detach = change.detach ?? [];
+    const batches = (change.attach ?? []).map(buildTools);
+    return {
+      commit(): ToolHandle[] {
+        if (detach.some(handle => !live.has(handle)) || new Set(detach).size !== detach.length) throw new Error('A tool batch is no longer attached.');
+        const leaving = new Set(detach.flatMap(handle => handle.ids));
+        const incoming = batches.flatMap(batch => [...batch.keys()]);
+        if (new Set(incoming).size !== incoming.length || incoming.some(id => tools.has(id) && !leaving.has(id))) throw new Error('Duplicate tool ID in the composition.');
+        for (const handle of detach) { live.delete(handle); for (const id of handle.ids) tools.delete(id); }
+        const handles = batches.map(batch => {
+          for (const [id, tool] of batch) tools.set(id, tool);
+          const handle: ToolHandle = Object.freeze({ ids: Object.freeze([...batch.keys()]) });
+          live.add(handle);
+          return handle;
+        });
+        if (leaving.size || incoming.length) publish();
+        return handles;
+      },
+    };
+  };
   return {
     tools: tools as ReadonlyMap<string, Tool>,
     revision: () => revision,
     catalog: (): readonly ToolDescriptor[] => catalog,
-    attach(batch: readonly Contributor[]): ToolHandle {
-      const additions = buildTools(batch);
-      for (const id of additions.keys()) if (tools.has(id)) throw new Error('Duplicate tool ID in the composition.');
-      for (const [id, tool] of additions) tools.set(id, tool);
-      const handle: ToolHandle = Object.freeze({ ids: Object.freeze([...additions.keys()]) });
-      live.add(handle);
-      if (additions.size) publish();
-      return handle;
-    },
+    prepare,
+    attach: (batch: readonly Contributor[]): ToolHandle => prepare({ attach: [batch] }).commit()[0]!,
     detach(handle: ToolHandle) {
-      if (!live.delete(handle)) return false;
-      for (const id of handle.ids) tools.delete(id);
-      if (handle.ids.length) publish();
+      if (!live.has(handle)) return false;
+      prepare({ detach: [handle] }).commit();
       return true;
     },
   };

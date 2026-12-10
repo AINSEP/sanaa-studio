@@ -9,6 +9,7 @@ import { createAgentClient } from '@sanaa/chat-agent';
 import { acquireSqliteLock } from './adapters/sql/node-driver.js';
 import { commandGuidance } from './adapters/jini/command-surface.js';
 import { compose } from './composition/index.js';
+import { moduleCatalog } from './composition/modules.js';
 import { createErrors } from './errors.js';
 import { route } from './http/router.js';
 import { createOwnerSession, type OwnerSession } from './http/owner-session.js';
@@ -19,9 +20,12 @@ const env = z.object({
   SANAA_OPEN_BROWSER: z.enum(['0', '1']).default('1'),
   SANAA_PORT: z.coerce.number().int().min(0).max(65535).default(0), SANAA_DESKTOP_PID: z.coerce.number().int().positive().optional(),
   SANAA_MEDIA_PLUGIN: z.string().min(1).optional(), PATH: z.string().default(''), Path: z.string().optional(),
+  SANAA_DEV_MODULES: z.string().max(200).optional(),
 });
 const token = () => randomBytes(32).toString('hex');
 const file = (relative: string) => fileURLToPath(new URL(relative, import.meta.url));
+// Development modules (SANAA_DEV_MODULES=fixture) load only when the server runs from source, never in a build.
+const fromSource = import.meta.url.endsWith('.ts');
 
 async function main() {
   const config = env.parse(process.env);
@@ -36,7 +40,8 @@ async function main() {
   try {
     const host = await compose({ root, parentPid: config.SANAA_DESKTOP_PID ?? process.pid, pid: process.pid,
       path: config.PATH || config.Path || '', windows: process.platform === 'win32',
-      voiceSource: file('./voice-speech-helper.swift'), mediaPlugin: config.SANAA_MEDIA_PLUGIN ?? file('./ffmpeg-guidance.json'), agent });
+      voiceSource: file('./voice-speech-helper.swift'), mediaPlugin: config.SANAA_MEDIA_PLUGIN ?? file('./ffmpeg-guidance.json'), agent,
+      modules: await moduleCatalog(fromSource ? config.SANAA_DEV_MODULES : undefined) });
     await listen({ host, config, root, lock, agent, bound: value => { address = value; } });
   } catch (error) {
     await lock();

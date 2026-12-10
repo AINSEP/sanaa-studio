@@ -22,7 +22,8 @@ test('every catalog tool returns a typed agent outcome or refusal', async () => 
       if (!result.ok) assert.notEqual(result.code, 'incident', tool.id + ' does not crash on its catalog example.');
     }
     const descriptors = registryDescriptors(host.registry);
-    assert.equal(descriptors.length, host.registry.size - 9);
+    assert.equal(descriptors.length, host.registry.size - 11, 'Owner-only tools, including modules.install and modules.uninstall, stay out of the agent catalog.');
+    assert.ok(!descriptors.some(tool => tool.id.startsWith('modules.')));
     assert.ok(descriptors.some(tool => tool.id === 'brand.get' && tool.risk === 'read' && tool.inputSchema));
     assert.ok(!descriptors.some(tool => tool.id === 'chat.approval.respond'));
   } finally {

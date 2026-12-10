@@ -3,7 +3,7 @@ import { stat } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { id, Refusal, type FileRef, type RouteTable } from '@sanaa/contracts';
+import { id, isModulePath, Refusal, type FileRef, type RouteTable } from '@sanaa/contracts';
 
 const types: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
   '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff': 'font/woff', '.json': 'application/json' };
@@ -46,9 +46,13 @@ export async function sendFile(req: IncomingMessage, res: ServerResponse, file: 
   catch (error) { if (!req.destroyed && !res.destroyed) throw error; }
 }
 
-/** History routes serve the app shell when a registered route descriptor matches; anything else must be a built asset. */
+/**
+ * History routes serve the app shell when a registered route descriptor matches; anything else must be a built asset.
+ * A well-formed module page always serves the shell, so a page that was just removed (or not yet restored) reaches
+ * Studio, which falls back to the Library instead of showing a raw error.
+ */
 export async function studioFile(input: { root: string; path: string; routes: Pick<RouteTable, 'match'> }) {
-  const isPage = input.path === '/' || input.routes.match(input.path) !== undefined;
+  const isPage = input.path === '/' || input.routes.match(input.path) !== undefined || modulePage(input.path);
   const relative = isPage ? 'index.html' : input.path.slice(1);
   if (!isPage && !staticAsset(relative)) throw new Refusal('not_found', 'Page not found.');
   const path = join(input.root, relative);
@@ -63,6 +67,8 @@ export const assetPathId = (path: string) => {
   if (!parsed.success) throw new Refusal('invalid_input', 'Provide a valid asset ID.');
   return parsed.data;
 };
+
+function modulePage(path: string) { return isModulePath(path) && path.split('/').length === 4; }
 
 function staticAsset(path: string) {
   return /^assets\/[A-Za-z0-9_.-]+$/.test(path)

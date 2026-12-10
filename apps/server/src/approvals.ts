@@ -3,8 +3,9 @@ import { Refusal, json, type Invocation, type Risk } from '@sanaa/contracts';
 import { z } from 'zod';
 
 export type Approval = { id: string; tool: string; input: z.output<typeof json>; expiresAt: number };
-type Pending = Approval & { reply?: (approved: boolean) => void; inChat: boolean; approved: boolean };
-type Review = { caller: Invocation['caller']; risk: Risk; always?: boolean; tool: string; input: unknown; approval?: string; onApproval?(entry: Approval): void };
+type Pending = Approval & { reply?: (approved: boolean) => void; inChat: boolean; approved: boolean; activation?: string };
+/** `activation` tags an approval with the module activation that owns the tool, so uninstalling it revokes the approval. */
+type Review = { caller: Invocation['caller']; risk: Risk; always?: boolean; tool: string; input: unknown; approval?: string; activation?: string; onApproval?(entry: Approval): void };
 
 export function createApprovals(now: () => number) {
   const pending = new Map<string, Pending>();
@@ -25,7 +26,7 @@ export function createApprovals(now: () => number) {
       if (!needsApproval(required)) return;
       if (list().length >= 20) throw new Refusal('busy', 'Review pending approvals before requesting more.');
       const entry = { id: randomUUID(), tool: required.tool, input: json.parse(required.input), expiresAt: now() + 120_000,
-        inChat: Boolean(required.onApproval), approved: false };
+        inChat: Boolean(required.onApproval), approved: false, activation: required.activation };
       pending.set(entry.id, entry);
       required.onApproval?.(card(entry));
       throw new Refusal('approval_required', 'Ask the owner to review approval ' + entry.id + ' in Studio.');
@@ -37,6 +38,13 @@ export function createApprovals(now: () => number) {
       entry.approved = approve;
       entry.reply(approve);
       return { accepted: true };
+    },
+    /** Drop every pending approval for a module activation. A chat run still waiting on one is declined. */
+    revoke(activation: string) {
+      for (const entry of [...pending.values()].filter(entry => entry.activation === activation)) {
+        pending.delete(entry.id);
+        entry.reply?.(false);
+      }
     },
     wait(entry: Approval, signal: AbortSignal) { return waitForOwner(pending, { entry, signal, now }); },
   };
@@ -66,6 +74,6 @@ function needsApproval(input: { caller: Invocation['caller']; risk: Risk; always
   return input.always || input.risk === 'spend' || (input.caller === 'agent' && input.risk === 'irreversible');
 }
 function matches(entry: Pending | undefined, required: Review) {
-  return required.caller === 'owner' && entry?.tool === required.tool && (!entry.inChat || entry.approved)
+  return required.caller === 'owner' && entry?.tool === required.tool && entry.activation === required.activation && (!entry.inChat || entry.approved)
     && JSON.stringify(entry.input) === JSON.stringify(required.input);
 }
