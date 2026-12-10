@@ -4,6 +4,7 @@ import markOnDark from '../favicon.png';
 import markOnLight from '../brand/mark-dark-tile.png';
 import version from '../../package.json' with { type: 'json' };
 import { dockMin, type useDockWidth } from './dock-state.js';
+import { ResourcesChip } from './ResourcesChip.js';
 import type { ShellRoute, useNavigation } from './navigation.js';
 
 type Icon = ComponentProps<typeof RemixIcon>['name'];
@@ -81,6 +82,7 @@ function Toolbar({ nav, dockOpen, toggleDock, toggleRef, go, approvals }: ShellP
     <div className="studio-toolbar-group">
       <ShellButton label={t('Toggle assistant')} icon="sparkling-2-line" onClick={toggleDock} pressed={dockOpen} buttonRef={toggleRef}
         disabled={nav.page === '/chat'}/>
+      <ResourcesChip openMemory={() => go('/memory')}/>
       <ShellButton label={t('Settings')} icon="settings-3-line" onClick={settings} pressed={nav.page === '/settings'}/>
       <ShellButton label={t('Notifications and activity')} icon="notification-3-line" onClick={activity} pressed={nav.page === '/activity'}/>
     </div>

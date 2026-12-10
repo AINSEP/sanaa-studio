@@ -13,6 +13,7 @@ export const controlActions = {
     'nav.back': 'transport:history', 'nav.forward': 'transport:history', toggleDock: 'transport:dock-visibility',
     settings: 'transport:settings-route', activity: 'activity.list', onClick: 'transport:button-binding',
   },
+  'ResourcesChip.tsx': { activate: 'diagnostics.memory.get', onMemory: 'transport:memory-route' },
   'assistant-header.tsx': {
     onClick: 'transport:dock-button-binding', 'model.newChat': 'chat.conversation.create', expand: 'transport:chat-route',
     close: 'transport:dock-visibility',

@@ -19,6 +19,7 @@ import { useChatInventory } from './shared/chat-providers.js';
 import { useWebMcp } from './shared/web-mcp.js';
 import { createApi, route, type StudioApi } from './shared/api.js';
 import { Approvals, DiagnosticsPage, useStudioDiagnostics } from './shared/diagnostics.js';
+import { ResourcesProvider } from './shared/resources-state.js';
 import { useTools, type Session } from './shared/hooks.js';
 import { canvasEngines } from './canvas-engines.js';
 import { CanvasPage } from './pages/CanvasPage.js';
@@ -101,6 +102,12 @@ function ShellFallback() {
 }
 
 const root = document.getElementById('root');
-if (root) createRoot(root).render(<UiKitProvider kit={uiKit}><I18nProvider dictionaries={dictionaries} initialLocale="en">
-  <ShellBoundary fallback={<ShellFallback/>}><Studio api={createApi(fetch)}/></ShellBoundary>
-</I18nProvider></UiKitProvider>);
+if (root) startStudio(root, createApi(fetch));
+
+function startStudio(root: HTMLElement, api: StudioApi) {
+  createRoot(root).render(<UiKitProvider kit={uiKit}><I18nProvider dictionaries={dictionaries} initialLocale="en">
+    <ShellBoundary fallback={<ShellFallback/>}>
+      <ResourcesProvider api={api}><Studio api={api}/></ResourcesProvider>
+    </ShellBoundary>
+  </I18nProvider></UiKitProvider>);
+}

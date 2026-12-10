@@ -10,6 +10,7 @@
 @import "@jini-ai/admin/shell/components/AssistantDock/dock.css";
 @import "./themes/bridge.css";
 @import "./themes/appearance-page.css";
+@import "./shell/resources.css";
 
 :root { --page-inset: clamp(1rem, 2.8vw, 2.5rem); }
 *, *::before, *::after { box-sizing: border-box; }

@@ -1,0 +1,38 @@
+.studio-resources-chip {
+  display: inline-flex; align-items: center; gap: var(--space-1); height: 1.75rem; padding-inline: var(--space-2);
+  border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2); color: var(--fg-2);
+  font-size: var(--text-xs); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.studio-resources-chip:hover, .studio-resources-chip[aria-expanded="true"] { background: var(--surface-3); }
+.studio-resources-chip[data-warning="true"] { color: var(--warning); }
+
+.studio-resources-dialog {
+  width: min(42rem, calc(100% - 2rem)); max-height: calc(100dvh - 2rem); overflow: auto;
+  color: var(--fg); background: var(--surface); border: 1px solid var(--border-strong);
+  border-radius: var(--r-lg); padding: var(--space-5);
+}
+.studio-resources-dialog[open] { display: grid; gap: var(--space-3); }
+.studio-resources-dialog::backdrop { background: rgb(0 0 0 / .55); }
+.studio-resources-dialog > :is(button, .resources-link) { grid-area: 3 / 1; align-self: center; }
+.studio-resources-dialog > button {
+  justify-self: end; padding: var(--space-1) var(--space-3); border: 1px solid var(--border);
+  border-radius: var(--r-control); background: var(--surface-2); color: var(--fg);
+}
+.studio-resources-dialog > button:hover { background: var(--surface-3); }
+.resources-body { min-width: 0; display: grid; gap: var(--space-3); }
+.resources-summary, .resources-table { font-variant-numeric: tabular-nums; }
+.resources-summary { color: var(--fg-2); }
+.resources-note { color: var(--muted); font-size: var(--text-xs); }
+.resources-link { justify-self: start; font-size: var(--text-sm); }
+
+.resources-table { overflow-x: auto; }
+.resources-table thead th { text-transform: uppercase; }
+.resources-table tbody th {
+  font-size: var(--text-sm); color: var(--fg); letter-spacing: normal; text-transform: none; white-space: normal;
+}
+.resources-table td { white-space: nowrap; }
+.resources-table .resource-total { background: var(--surface-2); }
+.resources-table .resource-process th { padding-inline-start: var(--space-5); }
+.resource-process-name { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
+.resource-role { color: var(--muted); font-size: var(--text-xs); font-weight: var(--weight-body); }
+.resource-warning { margin-inline-start: var(--space-2); }

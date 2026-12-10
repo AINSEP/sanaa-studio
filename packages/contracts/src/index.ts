@@ -7,3 +7,4 @@ export * from './brand.js';
 export * from './fonts.js';
 export * from './project.js';
 export * from './captions.js';
+export * from './memory.js';
