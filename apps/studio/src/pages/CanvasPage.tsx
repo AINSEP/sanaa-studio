@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { canvasLayerColors } from '@sanaa/canvas/engine';
 import { RemixIcon } from '@jini-ai/ui';
-import type { Layer } from '@sanaa/contracts';
+import type { CanvasInspectorContext, Layer } from '@sanaa/contracts';
 import { Fields, SelectEntity } from '../shared/controls.js';
 import { EmptyState, IndexIntro, PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
 import type { Session } from '../shared/hooks.js';
@@ -12,14 +12,19 @@ import { Button } from '@jini-ai/ui-kit/react';
 import { ArrangeForm, EditButtons, RelinkForm, SaveBadge, ShortcutList } from './canvas-basics-controls.js';
 import { LayerList } from './canvas-layer-list.js';
 import { handleCanvasShortcut } from './canvas-shortcuts.js';
+import { useInspectorContext } from './canvas-slots.js';
 import { CanvasCommands, Modes, VectorCommands } from './canvas-controls.js';
 
-export function CanvasPage({ session, slug, openCanvas, engines, useCanvasHook = useCanvas, useTypographyHook = useCanvasTypography }: {
-  session: Session; slug?: string; openCanvas?(slug: string): void; engines: SurfaceOptions; useCanvasHook?: typeof useCanvas; useTypographyHook?: typeof useCanvasTypography;
+/** `inspectorSlots` renders module panels below the built-in inspector; the app supplies it so this page never imports module code. */
+export function CanvasPage({ session, slug, openCanvas, engines, inspectorSlots, useCanvasHook = useCanvas, useTypographyHook = useCanvasTypography }: {
+  session: Session; slug?: string; openCanvas?(slug: string): void; engines: SurfaceOptions; inspectorSlots?(context: CanvasInspectorContext): ReactNode;
+  useCanvasHook?: typeof useCanvas; useTypographyHook?: typeof useCanvasTypography;
 }) {
   const model = useCanvasHook(session, { slug, openCanvas });
   const { doc, board } = model;
   const typography = useTypographyHook(session, board);
+  const inspector = useInspectorContext({ t: model.t, documentId: doc?.id, selection: model.interaction.selection, layer: model.layer,
+    images: model.images, links: model.links }, session);
   return <WorkspaceFrame><section className="page canvas-page" onKeyDownCapture={event => handleCanvasShortcut(model, event)}>
     <PageHeader eyebrow="Design" title="Canvas" subtitle="Compose artboards with shapes, text and images." actions={<SaveBadge model={model}/>}/>
     <CanvasToolbar model={model}/>
@@ -28,6 +33,7 @@ export function CanvasPage({ session, slug, openCanvas, engines, useCanvasHook =
       <section className="panel canvas-inspector" aria-label={model.t('Layers and properties')}>
         <LayerList model={model} board={board}/>
         <CanvasInspector model={model} typography={typography}/>
+        {inspectorSlots?.(inspector)}
       </section>
     </div> : <EmptyState icon="layout-masonry-line" title="Start with a blank artboard" detail="Create a canvas to start adding layers."/>}
   </section></WorkspaceFrame>;

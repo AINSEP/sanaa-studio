@@ -14,6 +14,12 @@ export const studioContext = (routes: RouteTable) => z.strictObject({ route: wor
   folderId: id.nullable().optional(), documentId: id.optional(), artboardId: id.optional(), layerId: id.optional(), jobId: id.optional(), brandId: id.optional(), fontId: id.optional() });
 /** The last route an agent opened. Studio polls it and follows a rising version. */
 export type StudioNavigation = { route: string; version: number };
+type StudioContext = z.output<ReturnType<typeof studioContext>>;
+/** Page context and navigation outlive the tool batch, which is rebuilt whenever module routes change. */
+export type StudioState = { context: StudioContext; nav: StudioNavigation };
+export function createStudioState(): StudioState {
+  return { context: { route: fallbackPath, selectedIds: [], visibleIds: [] }, nav: { route: fallbackPath, version: 0 } };
+}
 const studioRisk = {
   'get_page_context': 'read', 'studio.context.set': 'write', 'studio.navigate': 'write',
   'diagnostics.memory.get': 'read', 'activity.list': 'read', 'studio.approvals.list': 'read',
@@ -21,17 +27,18 @@ const studioRisk = {
 
 export function studioTools(required: {
   memory: ReturnType<typeof createMemoryReader>; activity: ReturnType<typeof createActivity>; approvals: ReturnType<typeof createApprovals>;
-  routes: RouteTable;
+  routes: RouteTable; state: StudioState;
 }) {
+  const { state } = required;
   const route = workspaceRoute(required.routes);
   const contextInput = studioContext(required.routes);
-  let context: z.output<typeof contextInput> = { route: fallbackPath, selectedIds: [], visibleIds: [] };
-  let nav: StudioNavigation = { route: context.route, version: 0 };
-  return { navigation: () => nav, derived: studioRisk, tools: [
-    defineTool({ id: 'get_page_context', risk: 'read', description: 'Get the current Studio route, active library folder, canvas document/artboard/layer, video job, brand kit or font, plus visible IDs.', input: empty, example: {}, run: () => context }),
-    defineTool({ id: 'studio.context.set', usageNotes: "Publish only actual IDs visible or selected in the current Studio view. Omit entity fields that do not apply.", risk: 'write', description: 'Publish the current visible entities and selection in Studio.', input: contextInput, example: context, run: input => { context = input; return context; } }),
+  // A removed module page can no longer be the current context.
+  if (!route.safeParse(state.context.route).success) state.context = createStudioState().context;
+  return { derived: studioRisk, tools: [
+    defineTool({ id: 'get_page_context', risk: 'read', description: 'Get the current Studio route, active library folder, canvas document/artboard/layer, video job, brand kit or font, plus visible IDs.', input: empty, example: {}, run: () => state.context }),
+    defineTool({ id: 'studio.context.set', usageNotes: "Publish only actual IDs visible or selected in the current Studio view. Omit entity fields that do not apply.", risk: 'write', description: 'Publish the current visible entities and selection in Studio.', input: contextInput, example: createStudioState().context, run: input => { state.context = input; return state.context; } }),
     defineTool({ id: 'studio.navigate', risk: 'write', description: 'Open ' + workspaceList(required.routes) + ' in Studio.', input: z.strictObject({ route }), example: { route: fallbackPath }, run: input => {
-      nav = { route: input.route, version: nav.version + 1 }; return nav;
+      state.nav = { route: input.route, version: state.nav.version + 1 }; return state.nav;
     } }),
     defineTool({ id: 'diagnostics.memory.get', risk: 'read', description: 'Inspect memory and CPU of Studio-owned processes. RSS is approximate, not private memory.', input: memoryRequest, example: {}, run: required.memory }),
     defineTool({ id: 'activity.list', risk: 'read', description: 'Review recent tool writes and their recorded outcomes.', input: z.strictObject({ limit: pageSize }), example: {}, run: input => required.activity.list(input.limit) }),

@@ -20,6 +20,7 @@
     "@sanaa/chat": "workspace:*",
     "@sanaa/chat-agent": "workspace:*",
     "@sanaa/contracts": "workspace:*",
+    "@sanaa/fixture": "workspace:*",
     "@sanaa/ffmpeg": "workspace:*",
     "@sanaa/font-engines": "workspace:*",
     "@sanaa/fonts": "workspace:*",

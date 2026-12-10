@@ -15,13 +15,15 @@ export function handleCanvasShortcut(model: ReturnType<typeof useCanvas>, event:
 }
 
 function shortcutBinding(event: KeyboardEvent) {
-  if (event.defaultPrevented || event.altKey || event.nativeEvent.isComposing || typing(event.target)) return;
+  if (event.defaultPrevented || event.altKey || event.nativeEvent.isComposing || ownsKeys(event.target)) return;
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
   const mod = event.metaKey || event.ctrlKey;
   return canvasShortcuts.find(binding => binding.key === key && binding.mod === mod && (!mod || binding.shift === event.shiftKey));
 }
 
-function typing(target: EventTarget) {
+/** Keys typed into a field, or anywhere inside a module's inspector panel, belong to that control and not the canvas. */
+export function ownsKeys(target: EventTarget) {
+  if (target instanceof Element && target.closest('[data-slot-panel]')) return true;
   return target instanceof HTMLElement && (!!target.closest('input, textarea, select, [role="textbox"]') || target.isContentEditable);
 }
 

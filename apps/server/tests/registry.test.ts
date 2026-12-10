@@ -47,7 +47,7 @@ test('the registry snapshot is an owner route with built-in routes and an empty 
     assert.equal(response.status, 200);
     const snapshot = registrySnapshot.parse(await response.json());
     assert.deepEqual(snapshot.routes, createRouteTable(builtinRoutes).routes);
-    assert.deepEqual(snapshot.sidebar.map(entry => entry.path), ['/library', '/canvas', '/video', '/brand', '/fonts', '/memory', '/activity', '/appearance', '/settings']);
+    assert.deepEqual(snapshot.sidebar.map(entry => entry.path), ['/library', '/canvas', '/video', '/brand', '/fonts', '/modules', '/memory', '/activity', '/appearance', '/settings']);
     assert.deepEqual({ installed: snapshot.installed, slots: snapshot.slots }, { installed: [], slots: [] });
     assert.equal(snapshot.revision, app.host.routes.revision());
     const navigation = await (await fetch(app.address + '/api/navigation', { headers: app.owner })).json();
@@ -87,21 +87,23 @@ test('studio.navigate derives from workspace descriptors and refuses shell route
   } finally { await app.close(); }
 });
 
-test('the page fallback serves registered routes, including module pages, and 404s the rest', async () => {
+test('the page fallback serves registered routes and well-formed module pages, and 404s the rest', async () => {
   const app = await fixture();
   try {
-    for (const path of ['/', '/library', '/canvas', '/canvas/poster-1', '/chat', '/settings', '/appearance', '/memory', '/activity']) {
+    for (const path of ['/', '/library', '/canvas', '/canvas/poster-1', '/chat', '/settings', '/appearance', '/memory', '/activity', '/modules', '/modules/photo-tools/adjust']) {
       const reply = await fetch(app.address + path);
       assert.equal(reply.status, 200, path);
       assert.match(await reply.text(), /Sanaa Studio/);
     }
-    for (const path of ['/modules/photo-tools/adjust', '/unknown', '/library/extra', '/canvas/a/b', '/Library']) {
+    for (const path of ['/modules/photo-tools', '/modules/photo-tools/adjust/extra', '/modules/Photo/adjust', '/unknown', '/library/extra', '/canvas/a/b', '/Library']) {
       assert.equal((await fetch(app.address + path)).status, 404, path);
     }
     const routes = createRouteTable([...builtinRoutes, { path: '/modules/photo-tools/adjust', kind: 'workspace', label: 'Adjust' }]);
     const page = await studioFile({ root: app.root, path: '/modules/photo-tools/adjust', routes });
     assert.equal(page.path, join(app.root, 'index.html'), 'A registered module page survives a browser refresh.');
-    await assert.rejects(studioFile({ root: app.root, path: '/modules/photo-tools/other', routes }), /Page not found/);
+    const removed = await studioFile({ root: app.root, path: '/modules/photo-tools/other', routes });
+    assert.equal(removed.path, join(app.root, 'index.html'), 'A removed module page reaches Studio, which falls back to the Library.');
+    await assert.rejects(studioFile({ root: app.root, path: '/modules/photo-tools', routes }), /Page not found/);
   } finally { await app.close(); }
 });
 

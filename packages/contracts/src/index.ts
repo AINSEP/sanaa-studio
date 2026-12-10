@@ -9,3 +9,4 @@ export * from './project.js';
 export * from './captions.js';
 export * from './memory.js';
 export * from './routes.js';
+export * from './modules.js';

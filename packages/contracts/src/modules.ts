@@ -1,0 +1,78 @@
+import { z } from 'zod';
+import { i18nKey, kebabId, modulesPrefix, routeContribution, slotContribution } from './routes.js';
+
+/** A catalog sentence is longer than a label; it is still an English dictionary key. */
+const descriptionKey = z.string().trim().min(1).max(240);
+import { toolId, type Contributor } from './tools.js';
+
+/** Host slots a module may contribute to. Activation refuses any other slot ID before it publishes anything. */
+export const knownSlots = ['canvas.inspector'] as const;
+export type SlotId = typeof knownSlots[number];
+
+/**
+ * A module manifest is plain JSON: no functions, schemas or imports, so a future host loader can read it without
+ * running module code. Pages, slots and view keys carry the module ID. Tools carry `toolNamespace`, declared separately
+ * because tool IDs take no hyphens or digits (`photo-craft` may own `photo.*`); activation refuses a namespace another
+ * active module already owns.
+ */
+export const moduleManifest = z.strictObject({
+  id: kebabId, label: i18nKey, description: descriptionKey, version: z.string().regex(/^\d+\.\d+\.\d+$/), toolNamespace: z.string().regex(/^[a-z][a-z_]*$/).max(40),
+  routes: z.array(routeContribution).max(8), slots: z.array(slotContribution).max(8), tools: z.array(toolId).max(64),
+}).superRefine((manifest, context) => {
+  for (const [path, message] of namespaceIssues(manifest)) context.addIssue({ code: 'custom', path, message });
+});
+type ManifestShape = { id: string; toolNamespace: string; routes: z.output<typeof routeContribution>[]; slots: z.output<typeof slotContribution>[]; tools: string[] };
+function namespaceIssues(manifest: ManifestShape): [(string | number)[], string][] {
+  const owned = (value: string) => value.startsWith(manifest.id + '.');
+  return [
+    ...manifest.routes.flatMap((route, index) => routeIssues(manifest.id, route).map(([field, message]): [(string | number)[], string] => [['routes', index, field], message])),
+    ...manifest.slots.flatMap((slot, index): [(string | number)[], string][] => owned(slot.id) && owned(slot.viewKey) ? [] : [[['slots', index], 'Slot contributions carry the module namespace.']]),
+    ...manifest.tools.flatMap((tool, index): [(string | number)[], string][] => tool.startsWith(manifest.toolNamespace + '.') ? [] : [[['tools', index], 'Module tools carry the module tool namespace.']]),
+  ];
+}
+function routeIssues(id: string, route: z.output<typeof routeContribution>): [string, string][] {
+  return [
+    ...route.path.startsWith('/' + modulesPrefix + '/' + id + '/') ? [] : [['path', 'Module pages live under /modules/<module-id>/.'] as [string, string]],
+    ...!route.viewKey || route.viewKey.startsWith(id + '.') ? [] : [['viewKey', 'View keys carry the module namespace.'] as [string, string]],
+    ...!route.sidebar || route.sidebar.group === 'modules' ? [] : [['sidebar', 'Module pages appear in the Modules sidebar group.'] as [string, string]],
+  ];
+}
+export type ModuleManifest = z.output<typeof moduleManifest>;
+
+/**
+ * One first-party module as server composition knows it. `contribute` runs once per activation; the signal aborts
+ * when the module is uninstalled, so its jobs can stop.
+ */
+export type ModuleDefinition = {
+  manifest: z.input<typeof moduleManifest>;
+  contribute(activation: { signal: AbortSignal }): Contributor;
+};
+
+/** The owner's Modules tab lists the catalog with each module's installed state. */
+export const moduleListing = z.strictObject({ id: kebabId, label: i18nKey, description: descriptionKey, version: z.string(), installed: z.boolean() });
+export type ModuleListing = z.output<typeof moduleListing>;
+export const moduleRequest = z.strictObject({ id: kebabId });
+
+/** What every module view may use from the host. Views never fetch or reach Node; they call tools through `invoke`. */
+export type ModuleViewHost = {
+  /** Translate a key from Studio's catalog; module strings ship in Studio's own `en.json`. */
+  t(key: string): string;
+  /** Run a tool through the owner session. Resolves to the tool value, or `undefined` after a refusal (Studio shows the notice) or once the view unmounts. */
+  invoke(id: string, input: unknown): Promise<unknown>;
+};
+
+/** The selected canvas image when exactly one image layer is selected. `missing` is true when its Library asset is gone. */
+export type SelectedImage = { layerId: string; assetId: string; width?: number; height?: number; mime?: string; missing: boolean };
+
+/**
+ * The narrow, read-only view of the canvas a `canvas.inspector` panel receives. It is a snapshot: panels re-render
+ * when it changes and cannot mutate the document directly. `relinkSelectedImage` is not offered yet.
+ */
+export type CanvasInspectorContext = ModuleViewHost & {
+  documentId?: string;
+  selectionIds: readonly string[];
+  selectedImage?: SelectedImage;
+  assetUrl(id: string): string;
+};
+export type CanvasInspectorPanelProps = { context: CanvasInspectorContext };
+export type ModulePageProps = { host: ModuleViewHost };

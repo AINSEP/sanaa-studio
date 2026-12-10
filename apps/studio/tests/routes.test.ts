@@ -33,13 +33,16 @@ test('workspace and shell routes stay separate', () => {
   assert.deepEqual(table.workspace.map(route => route.path), ['/library', '/canvas', '/video', '/brand', '/fonts']);
   for (const path of ['/chat', '/settings', '/appearance', '/memory', '/activity']) assert.equal(table.get(path)?.kind, 'shell', path);
   assert.equal(workspaceList(table), 'Library, Canvas, Video, Brand Kit or Fonts');
-  assert.deepEqual(table.sidebar.map(entry => entry.path), ['/library', '/canvas', '/video', '/brand', '/fonts', '/memory', '/activity', '/appearance', '/settings']);
+  assert.deepEqual(table.sidebar.map(entry => entry.path),
+    ['/library', '/canvas', '/video', '/brand', '/fonts', '/modules', '/memory', '/activity', '/appearance', '/settings']);
+  assert.equal(table.get('/modules')?.kind, 'shell', 'The Modules tab is a top-level shell page, never a Settings section.');
 });
 
 test('module routes use the /modules/<module-id>/<page-id> shape and never collide', () => {
   const withModule = createRouteTable([...builtinRoutes, adjust]);
   assert.equal(withModule.match('/modules/photo-tools/adjust')?.route.viewKey, 'photo-tools.adjust-page');
-  assert.equal(withModule.sidebar.find(entry => entry.group === 'modules')?.path, adjust.path);
+  assert.deepEqual(withModule.sidebar.filter(entry => entry.group === 'modules').map(entry => entry.path), ['/modules', adjust.path],
+    'Module pages follow the Modules tab in its sidebar group.');
   for (const path of ['/modules/photo-tools', '/modules/photo-tools/adjust/more', '/modules/Photo/adjust']) {
     assert.equal(routeDescriptor.safeParse({ ...adjust, path }).success, false, path);
   }
@@ -49,7 +52,8 @@ test('module routes use the /modules/<module-id>/<page-id> shape and never colli
   assert.throws(() => createRouteTable([...builtinRoutes, adjust, adjust]), /Duplicate route/);
   assert.throws(() => createRouteTable([...builtinRoutes, { path: '/canvas/new', kind: 'workspace', label: 'New' }]), /overlap/,
     'A static page under a parameterized route would shadow a slug.');
-  assert.doesNotThrow(() => createRouteTable([...builtinRoutes, adjust, { path: '/modules', kind: 'workspace', label: 'Modules' }]));
+  assert.throws(() => createRouteTable([...builtinRoutes, adjust, { path: '/modules', kind: 'workspace', label: 'Modules' }]), /Duplicate route/,
+    'No module may claim the Modules tab path.');
 });
 
 test('contribution schemas are plain JSON and namespaced', () => {

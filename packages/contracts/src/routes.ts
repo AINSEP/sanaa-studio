@@ -10,7 +10,7 @@ export const routeParamKind = z.enum(['slug']);
 export const sidebarGroup = z.enum(['workspace', 'modules', 'monitor', 'preferences']);
 /** Namespaced IDs look like `canvas.inspector` or `photo-tools.adjust`: a kebab owner, then kebab names. */
 export const namespacedId = z.string().max(128).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)+$/);
-const i18nKey = z.string().trim().min(1).max(80);
+export const i18nKey = z.string().trim().min(1).max(80);
 const icon = z.string().max(64).regex(kebab);
 const order = z.number().int().min(0).max(10_000);
 const staticPath = z.string().max(200).regex(/^(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)+$/);
@@ -34,7 +34,7 @@ export type RouteDescriptor = z.output<typeof routeDescriptor>;
 /** Contribution shapes a module manifest may declare. They stay plain JSON so a host loader can read them without running module code. */
 export const routeContribution = routeDescriptor;
 export const sidebarEntry = z.strictObject({ path: staticPath, label: i18nKey, icon, group: sidebarGroup, order });
-export const slotContribution = z.strictObject({ slotId: namespacedId, id: namespacedId, order, viewKey: namespacedId });
+export const slotContribution = z.strictObject({ slotId: namespacedId, id: namespacedId, order, viewKey: namespacedId, label: i18nKey.optional() });
 export type SidebarEntry = z.output<typeof sidebarEntry>;
 export type SlotContribution = z.output<typeof slotContribution>;
 
@@ -44,7 +44,7 @@ export const registrySnapshot = z.strictObject({
 });
 export type RegistrySnapshot = z.output<typeof registrySnapshot>;
 
-/** Built-in pages. Shell routes (Chat, Settings, Appearance, Memory, Activity) are never agent-navigable. */
+/** Built-in pages. Shell routes (Chat, Modules, Settings, Appearance, Memory, Activity) are never agent-navigable. */
 export const builtinRoutes = [
   { path: '/library', kind: 'workspace', label: 'Library', sidebar: { group: 'workspace', order: 10, icon: 'folder-image-line' } },
   { path: '/canvas', kind: 'workspace', label: 'Canvas', params: [{ name: 'slug', kind: 'slug', optional: true }],
@@ -52,6 +52,7 @@ export const builtinRoutes = [
   { path: '/video', kind: 'workspace', label: 'Video', sidebar: { group: 'workspace', order: 30, icon: 'film-line' } },
   { path: '/brand', kind: 'workspace', label: 'Brand Kit', sidebar: { group: 'workspace', order: 40, icon: 'palette-line' } },
   { path: '/fonts', kind: 'workspace', label: 'Fonts', sidebar: { group: 'workspace', order: 50, icon: 'font-size' } },
+  { path: '/modules', kind: 'shell', label: 'Modules', sidebar: { group: 'modules', order: 0, icon: 'apps-2-add-line' } },
   { path: '/chat', kind: 'shell', label: 'Chat' },
   { path: '/memory', kind: 'shell', label: 'Memory', sidebar: { group: 'monitor', order: 10, icon: 'cpu-line' } },
   { path: '/activity', kind: 'shell', label: 'Activity', sidebar: { group: 'monitor', order: 20, icon: 'pulse-line' } },

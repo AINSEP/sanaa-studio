@@ -5,10 +5,16 @@ import { files, source, walk } from './source.mjs';
 
 const dictionary = JSON.parse(readFileSync('apps/studio/src/en.json', 'utf8'));
 const keys = new Set();
-for (const file of files().filter(file => file.startsWith('apps/studio/src/'))) walk(source(file), node => {
+const moduleUi = /^features\/[^/]+\/ui\//;
+const manifests = /^features\/[^/]+\/manifest\.ts$/;
+for (const file of files().filter(file => file.startsWith('apps/studio/src/') || moduleUi.test(file))) walk(source(file), node => {
   if (ts.isCallExpression(node) && node.expression.getText() === 't') extract(node.arguments[0]);
   if (ts.isObjectLiteralExpression(node)) extractIconLabel(node);
   if (ts.isJsxAttribute(node) && ['title', 'button', 'label', 'eyebrow', 'subtitle', 'detail'].includes(node.name.getText())) extract(node.initializer);
+});
+// Module manifests name their catalog label, description, page labels and panel labels; Studio shows each through t().
+for (const file of files().filter(file => manifests.test(file))) walk(source(file), node => {
+  if (ts.isPropertyAssignment(node) && ['label', 'description'].includes(node.name.getText())) extract(node.initializer);
 });
 function extractIconLabel(node) {
   if (!node.properties.some(prop => prop.name?.getText() === 'icon')) return;

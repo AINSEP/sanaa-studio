@@ -1,6 +1,6 @@
 import type { FontCatalog } from '@sanaa/fonts';
 import type { ChatProvider } from '@sanaa/chat';
-import { Refusal, type ProviderStatus } from '@sanaa/contracts';
+import { Refusal, type ModuleDefinition, type ProviderStatus, type SqlPort } from '@sanaa/contracts';
 import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { totalmem } from 'node:os';
@@ -11,11 +11,13 @@ import { createInstaller } from '../adapters/media/installer.js';
 import { createVoice, localSpeech } from '../adapters/voice/local.js';
 import { createNativeMedia } from '../adapters/media/engine.js';
 import { activityMigration, createActivity } from '../adapters/sql/activity.js';
+import { createModuleStore, modulesMigration } from '../adapters/sql/modules.js';
 import { openDatabase } from '../adapters/sql/database.js';
 import { createApprovals } from '../approvals.js';
 import { createErrors } from '../errors.js';
 import { createMemoryReader } from '../memory.js';
-import { studioTools } from '../studio-tools.js';
+import { createModules } from '../modules.js';
+import { createStudioState, studioTools } from '../studio-tools.js';
 import { createDispatcher } from '../tool-operations.js';
 import { createRouteRegistry } from '../route-registry.js';
 import { createToolSurface } from '../wiring.js';
@@ -24,11 +26,14 @@ import { brandCanvas } from './bridges/brand-kit-canvas.js';
 import { libraryVideo } from './bridges/library-video.js';
 import { mountMediaPlugin } from './media-plugin.js';
 import { slices } from './manifest.js';
+import { productionModules } from './modules.js';
 
-const migrations = [...slices['media-library'].migrations, ...slices.canvas.migrations, ...slices.video.migrations, ...slices.project.migrations, activityMigration,
+const migrations = [...slices['media-library'].migrations, ...slices.canvas.migrations, ...slices.video.migrations, ...slices.project.migrations, activityMigration, modulesMigration,
   ...slices.chat.migrations, ...slices.fonts.migrations, ...slices['brand-kit'].migrations].sort((a, b) => a.id.localeCompare(b.id));
 
-export async function compose(required: { root: string; path: string; parentPid: number; pid: number; windows: boolean; mediaPlugin?: string; agent?: ChatProvider; fontCatalog?: FontCatalog; voiceSource?: string }) {
+/** `modules` is the module catalog; it defaults to the production catalog. Tests and development pass the fixture here. */
+export async function compose(required: { root: string; path: string; parentPid: number; pid: number; windows: boolean; mediaPlugin?: string; agent?: ChatProvider;
+  fontCatalog?: FontCatalog; voiceSource?: string; modules?: readonly ModuleDefinition[] }) {
   const { root } = required;
   const errors = createErrors();
   const clock = () => Date.now();
@@ -55,26 +60,39 @@ export async function compose(required: { root: string; path: string; parentPid:
   } });
   const memory = createMemoryReader({ rootPid: required.parentPid, serverPid: required.pid, now: clock, windows: required.windows,
     listProcesses: listProcessUsage, sampleMemory: sampleProcessPrivateMemory, totalMemory: totalmem });
-  const tools = createToolSurface();
-  const routes = createRouteRegistry({ tools });
-  const studio = studioTools({ memory, activity, approvals, routes: routes.table() });
+  const { tools, routes, state, modules } = mountModules({ catalog: required.modules, sql: db.port, clock, errors, approvals,
+    studio: { memory, activity, approvals } });
   const plugin = await mountMediaPlugin(required.mediaPlugin);
   const project = slices.project.mount(db.port, async id => requireVideo((await library.service.available(id)).mime));
-  tools.attach([library, canvas, video, studio, plugin, chat, fonts, brands, project]);
+  tools.attach([library, canvas, video, plugin, chat, fonts, brands, project, modules.contributor]);
+  await modules.start();
   const registry = tools.tools;
-  const dispatcher = createDispatcher({ registry, errors, approvals, audit: input => input.tool === 'studio.context.set' ? Promise.resolve() : activity.append(input) });
+  const dispatcher = createDispatcher({ registry, errors, approvals, activations: modules.activations, audit: input => input.tool === 'studio.context.set' ? Promise.resolve() : activity.append(input) });
   const commands = bindCommands({ tools, dispatcher, approvals });
   return {
     commands, tools, routes, mcp: commandHttp(commands), dispatcher, approvals, voice: createVoice(localSpeech(root, required.voiceSource)),
-    chat: chat.service, library: library.service, files, registry, errors, navigation: studio.navigation,
+    chat: chat.service, library: library.service, files, registry, errors, navigation: () => state.nav, modules,
     async close() {
       await chat.service.close();
       await dispatcher.idle();
+      modules.close();
       await video.runner.close();
       await files.close();
       db.close();
     },
   };
+}
+
+/** The live tool surface, the route registry and the module lifecycle that changes both. */
+function mountModules(required: { catalog?: readonly ModuleDefinition[]; sql: SqlPort; clock(): number; errors: ReturnType<typeof createErrors>;
+  approvals: ReturnType<typeof createApprovals>; studio: Omit<Parameters<typeof studioTools>[0], 'routes' | 'state'> }) {
+  const tools = createToolSurface();
+  const routes = createRouteRegistry({ tools });
+  const state = createStudioState();
+  const modules = createModules({ catalog: required.catalog ?? productionModules, tools, routes, approvals: required.approvals,
+    store: createModuleStore({ sql: required.sql, now: required.clock }), studio: table => studioTools({ ...required.studio, routes: table, state }),
+    report: (error, id) => { required.errors.reporter.record({ error, step: 'Restore the ' + id + ' module', operation: 'modules.restore' }); } });
+  return { tools, routes, state, modules };
 }
 
 const offline: ChatProvider = {

@@ -1,7 +1,12 @@
+import { builtinRoutes } from '@sanaa/contracts';
+
+/** Every built-in workspace page is a studio.navigate variant; module pages join at runtime and are covered by server tests. */
+const workspacePages = builtinRoutes.filter(route => route.kind === 'workspace').map(route => route.path.slice(1));
+
 /** Review surface inventory. Domain commits are covered independently from local form drafts and display controls. */
 export const parity = {
   shell: {
-    'studio.navigate': ['library', 'canvas', 'video', 'brand', 'fonts'], 'studio.context.set': ['each route with selection and visible IDs'],
+    'studio.navigate': workspacePages, 'studio.context.set': ['each route with selection and visible IDs'],
     'get_page_context': ['active route'], 'diagnostics.memory.get': ['toolbar cadence', 'open Resources cadence'], 'activity.list': ['read history'],
     'studio.approvals.list': ['review server-held arguments'],
   },
@@ -57,6 +62,10 @@ export const parity = {
     'project.caption.import': ['replace with SRT', 'replace with WebVTT'],
     'project.caption.export': ['download SRT', 'download WebVTT'], 'project.caption.update': ['save cue list'],
     'project.export': ['download OTIO'], 'project.clip.link': ['link Library video', 'unlink'],
+  },
+  modules: {
+    'modules.install': ['owner adds a catalog module'], 'modules.uninstall': ['owner removes an installed module'],
+    'fixture.inspect': ['count the selected layers from the fixture inspector panel'],
   },
   video: {
     'media.ffmpeg.status': ['check and recheck'], 'media.ffmpeg.install': ['verified install'],

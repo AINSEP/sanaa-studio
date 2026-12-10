@@ -10,8 +10,10 @@ const declared = new Map();
 const invocations = new Set();
 const controls = new Set();
 const routeTools = new Set();
-const ui = files().filter(file => file.startsWith('apps/studio/src/'));
-for (const file of files().filter(file => /(?:\/tools|studio-tools|direct-tools)\.ts$/.test(file))) walk(source(file), node => toolDefinition(node, declared));
+// Studio views and module UI slices both call tools; module lifecycle tools live beside the server lifecycle.
+const ui = files().filter(file => file.startsWith('apps/studio/src/') || /^features\/[^/]+\/ui\//.test(file));
+const toolFile = /(?:\/tools|studio-tools|direct-tools|^apps\/server\/src\/modules)\.ts$/;
+for (const file of files().filter(file => toolFile.test(file))) walk(source(file), node => toolDefinition(node, declared));
 for (const file of ui) walk(source(file), node => collectUi({ file, node }));
 for (const id of invocations) assert.ok(declared.has(id), 'Unknown Studio tool ID: ' + id);
 for (const [surface, actions] of Object.entries(parity)) {

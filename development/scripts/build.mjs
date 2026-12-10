@@ -6,8 +6,10 @@ import { spawnSync } from 'node:child_process';
 const options = { bundle: true, platform: 'node', target: 'node22', sourcemap: false, conditions: ['@sanaa/source'], logLevel: 'warning' };
 // Paper's headless path uses its own geometry. Its optional DOM bridge is not part of the server payload.
 const paperOptional = ['jsdom', 'canvas', 'jsdom/lib/jsdom/living/generated/utils'];
+// Development modules load only when the server runs from source, so their code stays out of the shipped server.
+const developmentModules = ['@sanaa/fixture'];
 const entries = [
-  ['apps/server/src/main.ts', 'apps/server/dist/server.mjs', 'esm', ['sharp', ...paperOptional]],
+  ['apps/server/src/main.ts', 'apps/server/dist/server.mjs', 'esm', ['sharp', ...paperOptional, ...developmentModules]],
   ['apps/agent/src/main.ts', 'apps/agent/dist/agent.mjs', 'esm', []],
   ['apps/desktop/src/main.ts', 'apps/desktop/dist/main.mjs', 'esm', ['electron']],
   ['apps/desktop/src/preload.cts', 'apps/desktop/dist/preload.cjs', 'cjs', ['electron']],

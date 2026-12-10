@@ -98,6 +98,7 @@ function ownerState(host: Runtime['host'], path: string): (() => unknown) | unde
   if (path === '/api/navigation') return () => ({ ...host.navigation(), registryRevision: host.routes.revision() });
   if (path === '/api/registry') return host.routes.snapshot;
   if (path === '/api/tools/catalog') return host.tools.catalog;
+  if (path === '/api/modules') return host.modules.catalog;
 }
 
 async function ownerPost(runtime: Runtime, { req, res, path }: Request) {
