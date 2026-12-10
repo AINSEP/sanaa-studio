@@ -61,7 +61,7 @@ export async function compose(required: { root: string; path: string; parentPid:
   } });
   const memory = createMemoryReader({ rootPid: required.parentPid, serverPid: required.pid, now: clock, windows: required.windows,
     listProcesses: listProcessUsage, sampleMemory: sampleProcessPrivateMemory, totalMemory: totalmem });
-  const { tools, routes, state, modules } = mountModules({ catalog: required.modules, sql: db.port, clock, errors, approvals,
+  const { tools, routes, state, modules } = mountModules({ catalog: required.modules ?? productionModules({ root, windows: required.windows }), sql: db.port, clock, errors, approvals,
     studio: { memory, activity, approvals }, services: moduleServices({ work: temporary, library, files, errors }) });
   const plugin = await mountMediaPlugin(required.mediaPlugin);
   const project = slices.project.mount(db.port, async id => requireVideo((await library.service.available(id)).mime));
@@ -85,13 +85,13 @@ export async function compose(required: { root: string; path: string; parentPid:
 }
 
 /** The live tool surface, the route registry and the module lifecycle that changes both. */
-function mountModules(required: { catalog?: readonly ModuleDefinition[]; sql: SqlPort; clock(): number; errors: ReturnType<typeof createErrors>;
+function mountModules(required: { catalog: readonly ModuleDefinition[]; sql: SqlPort; clock(): number; errors: ReturnType<typeof createErrors>;
   approvals: ReturnType<typeof createApprovals>; studio: Omit<Parameters<typeof studioTools>[0], 'routes' | 'state'>;
   services: Parameters<typeof createModules>[0]['services'] }) {
   const tools = createToolSurface();
   const routes = createRouteRegistry({ tools });
   const state = createStudioState();
-  const modules = createModules({ catalog: required.catalog ?? productionModules, tools, routes, approvals: required.approvals,
+  const modules = createModules({ catalog: required.catalog, tools, routes, approvals: required.approvals,
     store: createModuleStore({ sql: required.sql, now: required.clock }), studio: table => studioTools({ ...required.studio, routes: table, state }),
     services: required.services,
     report: (error, step) => { required.errors.reporter.record({ error, step, operation: 'modules.lifecycle' }); } });

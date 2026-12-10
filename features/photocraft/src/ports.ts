@@ -12,6 +12,8 @@ export type EngineSource = { path: string; mime: string };
  * fix (an unsupported image, an engine that is not set up); anything else is recorded as an incident.
  */
 export type PhotoEngine = {
+  /** Whether the engine program is installed where Sanaa looks: synchronous and cheap, so Add can refuse without blocking. */
+  presence(): { ok: true } | { ok: false; message: string };
   /** Whether the engine can run now, with its ID and version for provenance. Must not throw for a missing engine. */
   status(signal: AbortSignal): Promise<EngineStatus>;
   /** Apply `steps` in order and write one flattened image in `format` to `output`. `progress` takes 0 to 1 when known. */
@@ -19,6 +21,6 @@ export type PhotoEngine = {
     source: EngineSource; output: string; steps: readonly EngineStep[]; format: ExportFormat; quality?: number;
     signal: AbortSignal; progress(value: number): void;
   }): Promise<{ width: number; height: number }>;
-  /** Read the source image's size without changing it. */
+  /** Read the source image's size as `run` sees it (after any EXIF orientation) without changing it. */
   inspect(request: { source: EngineSource; signal: AbortSignal }): Promise<{ width: number; height: number }>;
 };

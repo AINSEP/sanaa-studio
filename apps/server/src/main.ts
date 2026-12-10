@@ -21,6 +21,8 @@ const env = z.object({
   SANAA_PORT: z.coerce.number().int().min(0).max(65535).default(0), SANAA_DESKTOP_PID: z.coerce.number().int().positive().optional(),
   SANAA_MEDIA_PLUGIN: z.string().min(1).optional(), PATH: z.string().default(''), Path: z.string().optional(),
   SANAA_DEV_MODULES: z.string().max(200).optional(),
+  /** An absolute path to photocraft-cli. When set, Sanaa uses only this program for PhotoCraft. */
+  SANAA_PHOTOCRAFT_PATH: z.string().min(1).optional(),
 });
 const token = () => randomBytes(32).toString('hex');
 const file = (relative: string) => fileURLToPath(new URL(relative, import.meta.url));
@@ -41,7 +43,7 @@ async function main() {
     const host = await compose({ root, parentPid: config.SANAA_DESKTOP_PID ?? process.pid, pid: process.pid,
       path: config.PATH || config.Path || '', windows: process.platform === 'win32',
       voiceSource: file('./voice-speech-helper.swift'), mediaPlugin: config.SANAA_MEDIA_PLUGIN ?? file('./ffmpeg-guidance.json'), agent,
-      modules: await moduleCatalog(fromSource ? config.SANAA_DEV_MODULES : undefined) });
+      modules: await moduleCatalog(fromSource ? config.SANAA_DEV_MODULES : undefined, { root, windows: process.platform === 'win32', photocraftPath: config.SANAA_PHOTOCRAFT_PATH }) });
     await listen({ host, config, root, lock, agent, bound: value => { address = value; } });
   } catch (error) {
     await lock();
