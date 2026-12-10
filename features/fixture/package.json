@@ -1,0 +1,32 @@
+{
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "name": "@sanaa/fixture",
+  "kind": "module",
+  "exports": {
+    ".": {
+      "types": "./index.ts",
+      "@sanaa/source": "./index.ts",
+      "import": "./dist/index.js"
+    },
+    "./ui": {
+      "types": "./ui/index.ts",
+      "@sanaa/source": "./ui/index.ts",
+      "import": "./dist/ui/index.js"
+    },
+    "./testing": {
+      "types": "./testing/index.ts",
+      "@sanaa/source": "./testing/index.ts",
+      "import": "./dist/testing/index.js"
+    }
+  },
+  "dependencies": {
+    "@sanaa/contracts": "workspace:*",
+    "react": "19.2.0",
+    "zod": "4.1.13"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.7"
+  }
+}

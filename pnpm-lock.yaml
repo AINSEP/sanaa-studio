@@ -181,6 +181,9 @@ importers:
       '@sanaa/ffmpeg':
         specifier: workspace:*
         version: link:../../packages/ffmpeg
+      '@sanaa/fixture':
+        specifier: workspace:*
+        version: link:../../features/fixture
       '@sanaa/font-engines':
         specifier: workspace:*
         version: link:../../packages/font-engines
@@ -292,6 +295,9 @@ importers:
       '@sanaa/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@sanaa/fixture':
+        specifier: workspace:*
+        version: link:../../features/fixture
       buffer:
         specifier: 6.0.3
         version: 6.0.3
@@ -356,6 +362,22 @@ importers:
       zod:
         specifier: 4.1.13
         version: 4.1.13
+
+  features/fixture:
+    dependencies:
+      '@sanaa/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      react:
+        specifier: 19.2.0
+        version: 19.2.0
+      zod:
+        specifier: 4.1.13
+        version: 4.1.13
+    devDependencies:
+      '@types/react':
+        specifier: 19.2.7
+        version: 19.2.7
 
   features/fonts:
     dependencies:

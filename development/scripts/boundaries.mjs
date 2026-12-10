@@ -7,6 +7,9 @@ const featureNames = readdirSync('features', { withFileTypes: true }).filter(ent
 const build = path => JSON.parse(readFileSync(path, 'utf8'));
 const known = new Map();
 const adapters = new Set();
+// Optional modules: features with `kind: "module"`. Only the composition files below may import their entries.
+const modules = new Set();
+const moduleEntries = { '': 'apps/server/src/composition/modules.ts', '/ui': 'apps/studio/src/module-views.ts' };
 const errors = [];
 // The one Jini release every workspace package and the lockfile must pin.
 const jiniVersion = '0.7.12';
@@ -17,13 +20,14 @@ for (const root of ['features', 'packages', 'apps']) {
     const manifest = build(join(directory, 'package.json'));
     known.set(manifest.name, { directory, manifest });
     if (root === 'packages' && manifest.kind === 'adapter') adapters.add(directory);
+    if (root === 'features' && manifest.kind === 'module') modules.add(directory);
     if (root === 'features') verifyFeature({ manifest, directory });
   }
 }
 const sources = files();
 const fileSet = new Set(sources);
 const edges = new Map(sources.map(path => [path, []]));
-for (const path of sources) walk(source(path), node => collect(path, node));
+for (const path of sources) walk(source(path), node => { collect(path, node); checkModuleUi(path, node); });
 detectCycles(edges);
 verifyManifest();
 if (errors.length) process.stderr.write(errors.join('\n') + '\n');
@@ -32,7 +36,8 @@ process.exitCode = errors.length ? 1 : 0;
 
 function verifyFeature({ manifest, directory }) {
   const entries = Object.keys(manifest.exports ?? {});
-  if (manifest.kind !== 'feature' || entries.length > 5 || !entries.includes('.') || !entries.includes('./testing')) errors.push(directory + ' has an invalid feature API.');
+  const extra = manifest.kind === 'module' ? entries.filter(entry => !['.', './ui', './testing'].includes(entry)) : [];
+  if (!['feature', 'module'].includes(manifest.kind) || extra.length || entries.length > 5 || !entries.includes('.') || !entries.includes('./testing')) errors.push(directory + ' has an invalid feature API.');
   verifyFeatureDeps({ manifest, directory });
 }
 function verifyFeatureDeps({ manifest, directory }) {
@@ -67,6 +72,7 @@ function resolveTarget(path, spec) {
   return typeof entry?.types === 'string' ? join(pkg.directory, entry.types) : pkg.directory + '/!private';
 }
 function owner(path) { return path?.split('/').slice(0, 2).join('/'); }
+function moduleUi(path) { return /^features\/[^/]+\/ui\//.test(path); }
 function testPath(path) { return /\/(?:tests|testing)\//.test(path ?? ''); }
 function isCore(path) { return /^features\/[^/]+\/src\/(?!adapters\/)/.test(path); }
 function forbidden({ path, spec, target }) {
@@ -79,9 +85,26 @@ function checkTopology({ path, spec, from, to }) {
   if (from === to || !to) return undefined;
   if (to.startsWith('apps/')) return 'cross-app import';
   if (!to.startsWith('features/')) return undefined;
+  if (modules.has(to)) return moduleEdge({ path, spec, to });
   if (to === 'features/canvas' && canvasPortEdge({ path, spec })) return undefined;
   if (!path.startsWith('apps/server/')) return 'feature imported outside server composition';
   if (spec.startsWith('.')) return 'deep relative feature import';
+}
+/** A module entry is imported only by its composition file: `.` by the server catalog, `./ui` by Studio's lazy view map. */
+function moduleEdge({ path, spec, to }) {
+  const entry = spec.slice(known.get(spec.split('/').slice(0, 2).join('/'))?.manifest.name.length ?? spec.length);
+  if (spec.startsWith('.') || moduleEntries[entry] !== path) return 'module imported outside its composition file (' + to + ')';
+}
+/** Module UI runs in Studio: React and contracts only, no Node, Electron, Jini, server code or direct network access. */
+function checkModuleUi(path, node) {
+  if (!moduleUi(path) || testPath(path)) return;
+  const spec = importSpec(node);
+  if (spec && ts.isStringLiteral(spec) && !(spec.text === 'react' || spec.text === '@sanaa/contracts' || spec.text.startsWith('./'))) {
+    errors.push(path + ' → ' + spec.text + ' · module UI may import only react, @sanaa/contracts and its own ui/ files');
+  }
+  if (ts.isIdentifier(node) && ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'process', 'require'].includes(node.text)) {
+    errors.push(path + ' · module UI calls tools through the host, never ' + node.text);
+  }
 }
 function checkHost({ path, spec, target }) {
   const host = /^(node:|electron$|react$|@jini-ai\/)/.test(spec);
@@ -104,7 +127,7 @@ function detectCycles(graph) {
 }
 function verifyManifest() {
   const actual = readFileSync('apps/server/src/composition/manifest.ts', 'utf8');
-  for (const feature of featureNames) {
+  for (const feature of featureNames.filter(name => !modules.has('features/' + name))) {
     const path = './slices/' + feature + '.js';
     if (actual.split(path).length !== 2) errors.push('Composition must mount ' + feature + ' exactly once.');
   }

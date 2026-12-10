@@ -1,7 +1,7 @@
 import { globSync, readFileSync } from 'node:fs';
 import ts from 'typescript';
 
-export const files = () => globSync(['apps/**/*.ts', 'apps/**/*.tsx', 'apps/**/*.cts', 'features/**/*.ts', 'packages/**/*.ts', 'packages/**/*.tsx'], {
+export const files = () => globSync(['apps/**/*.ts', 'apps/**/*.tsx', 'apps/**/*.cts', 'features/**/*.ts', 'features/**/*.tsx', 'packages/**/*.ts', 'packages/**/*.tsx'], {
   exclude: ['**/node_modules/**', '**/dist/**', '**/out/**'],
 }).sort();
 export const source = path => ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true);
