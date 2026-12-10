@@ -10,6 +10,10 @@ const adapters = new Set();
 // Optional modules: features with `kind: "module"`. Only the composition files below may import their entries.
 const modules = new Set();
 const moduleEntries = { '': 'apps/server/src/composition/modules.ts', '/ui': 'apps/studio/src/module-views.ts' };
+// A module's manifest and contracts are pure data any app may read: zod, @sanaa/contracts and each other only.
+const moduleDataEntries = ['/manifest', '/contracts'];
+const moduleData = /^features\/[^/]+\/(?:manifest|contracts)\.ts$/;
+const moduleUiImports = new Set(['react', '@sanaa/contracts', '@jini-ai/ui', '../contracts.js', '../manifest.js']);
 const errors = [];
 // The one Jini release every workspace package and the lockfile must pin.
 const jiniVersion = '0.7.12';
@@ -27,7 +31,7 @@ for (const root of ['features', 'packages', 'apps']) {
 const sources = files();
 const fileSet = new Set(sources);
 const edges = new Map(sources.map(path => [path, []]));
-for (const path of sources) walk(source(path), node => { collect(path, node); checkModuleUi(path, node); });
+for (const path of sources) walk(source(path), node => { collect(path, node); checkModuleUi(path, node); checkModuleData(path, node); });
 detectCycles(edges);
 verifyManifest();
 if (errors.length) process.stderr.write(errors.join('\n') + '\n');
@@ -36,7 +40,7 @@ process.exitCode = errors.length ? 1 : 0;
 
 function verifyFeature({ manifest, directory }) {
   const entries = Object.keys(manifest.exports ?? {});
-  const extra = manifest.kind === 'module' ? entries.filter(entry => !['.', './ui', './testing'].includes(entry)) : [];
+  const extra = manifest.kind === 'module' ? entries.filter(entry => !['.', './ui', './testing', './manifest', './contracts'].includes(entry)) : [];
   if (!['feature', 'module'].includes(manifest.kind) || extra.length || entries.length > 5 || !entries.includes('.') || !entries.includes('./testing')) errors.push(directory + ' has an invalid feature API.');
   verifyFeatureDeps({ manifest, directory });
 }
@@ -90,20 +94,34 @@ function checkTopology({ path, spec, from, to }) {
   if (!path.startsWith('apps/server/')) return 'feature imported outside server composition';
   if (spec.startsWith('.')) return 'deep relative feature import';
 }
-/** A module entry is imported only by its composition file: `.` by the server catalog, `./ui` by Studio's lazy view map. */
+/**
+ * A module entry is imported only by its composition file: `.` by the server catalog, `./ui` by Studio's lazy view map.
+ * Its pure `./manifest` and `./contracts` entries may be read anywhere in the apps.
+ */
 function moduleEdge({ path, spec, to }) {
   const entry = spec.slice(known.get(spec.split('/').slice(0, 2).join('/'))?.manifest.name.length ?? spec.length);
+  if (!spec.startsWith('.') && moduleDataEntries.includes(entry) && path.startsWith('apps/')) return undefined;
   if (spec.startsWith('.') || moduleEntries[entry] !== path) return 'module imported outside its composition file (' + to + ')';
 }
-/** Module UI runs in Studio: React and contracts only, no Node, Electron, Jini, server code or direct network access. */
+/**
+ * Module UI runs in Studio: React, contracts, the Jini UI kit and the module's own data files only; no Node, Electron,
+ * other Jini packages, server code or direct network access.
+ */
 function checkModuleUi(path, node) {
   if (!moduleUi(path) || testPath(path)) return;
   const spec = importSpec(node);
-  if (spec && ts.isStringLiteral(spec) && !(spec.text === 'react' || spec.text === '@sanaa/contracts' || spec.text.startsWith('./'))) {
-    errors.push(path + ' → ' + spec.text + ' · module UI may import only react, @sanaa/contracts and its own ui/ files');
+  if (spec && ts.isStringLiteral(spec) && !(moduleUiImports.has(spec.text) || spec.text.startsWith('./'))) {
+    errors.push(path + ' → ' + spec.text + ' · module UI may import only react, @sanaa/contracts, @jini-ai/ui, its data files and its own ui/ files');
   }
   if (ts.isIdentifier(node) && ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'process', 'require'].includes(node.text)) {
     errors.push(path + ' · module UI calls tools through the host, never ' + node.text);
+  }
+}
+function checkModuleData(path, node) {
+  if (!moduleData.test(path)) return;
+  const spec = importSpec(node);
+  if (spec && ts.isStringLiteral(spec) && !['zod', '@sanaa/contracts', './contracts.js', './manifest.js'].includes(spec.text)) {
+    errors.push(path + ' → ' + spec.text + ' · a module manifest or contracts file imports only zod, @sanaa/contracts and its sibling data file');
   }
 }
 function checkHost({ path, spec, target }) {

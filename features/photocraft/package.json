@@ -1,0 +1,43 @@
+{
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "name": "@sanaa/photocraft",
+  "kind": "module",
+  "exports": {
+    ".": {
+      "types": "./index.ts",
+      "@sanaa/source": "./index.ts",
+      "import": "./dist/index.js"
+    },
+    "./manifest": {
+      "types": "./manifest.ts",
+      "@sanaa/source": "./manifest.ts",
+      "import": "./dist/manifest.js"
+    },
+    "./contracts": {
+      "types": "./contracts.ts",
+      "@sanaa/source": "./contracts.ts",
+      "import": "./dist/contracts.js"
+    },
+    "./ui": {
+      "types": "./ui/index.ts",
+      "@sanaa/source": "./ui/index.ts",
+      "import": "./dist/ui/index.js"
+    },
+    "./testing": {
+      "types": "./testing/index.ts",
+      "@sanaa/source": "./testing/index.ts",
+      "import": "./dist/testing/index.js"
+    }
+  },
+  "dependencies": {
+    "@jini-ai/ui": "0.7.12",
+    "@sanaa/contracts": "workspace:*",
+    "react": "19.2.0",
+    "zod": "4.1.13"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.7"
+  }
+}

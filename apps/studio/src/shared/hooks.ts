@@ -3,6 +3,7 @@ import { useT } from '@jini-ai/ui';
 import type { z } from 'zod';
 import type { BuiltinWorkspacePath, ModulePath } from '@sanaa/contracts';
 import type { StudioApi } from './api.js';
+import { jobFollower } from './job-events.js';
 
 export type Session = ReturnType<typeof useTools>;
 export function useTools(api: StudioApi, useTHook = useT) {
@@ -65,4 +66,39 @@ export function useMountedInvoke(invoke: (id: string, input: unknown) => Promise
     const result = await invoke(id, input);
     return mounted.current ? result : undefined;
   }, [invoke]);
+}
+
+/** A module host's non-refreshing `read` and its `followJob`, bound to the Studio API. */
+export function useHostReads(api: StudioApi, refresh: () => void) {
+  const read = useCallback(async (id: string, input: unknown) => {
+    try {
+      const result = await api.invoke(id, input);
+      return result.ok ? result.value : undefined;
+    } catch { return undefined; }
+  }, [api]);
+  const followJob = useMemo(() => jobFollower(api, refresh), [api, refresh]);
+  return { read, followJob };
+}
+
+type Follow = (tool: string, id: string, onUpdate: (job: unknown) => void) => () => void;
+/** Module views follow jobs through this guard: every subscription stops when the view unmounts, and none start after. */
+export function useMountedFollow(followJob: Follow): Follow {
+  const live = useRef(new Set<() => void>());
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    const subscriptions = live.current;
+    return () => {
+      mounted.current = false;
+      for (const stop of subscriptions) stop();
+      subscriptions.clear();
+    };
+  }, []);
+  return useCallback((tool, id, onUpdate) => {
+    if (!mounted.current) return () => undefined;
+    const stop = followJob(tool, id, onUpdate);
+    const remove = () => { stop(); live.current.delete(remove); };
+    live.current.add(remove);
+    return remove;
+  }, [followJob]);
 }

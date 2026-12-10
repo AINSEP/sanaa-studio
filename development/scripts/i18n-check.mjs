@@ -16,6 +16,10 @@ for (const file of files().filter(file => file.startsWith('apps/studio/src/') ||
 for (const file of files().filter(file => manifests.test(file))) walk(source(file), node => {
   if (ts.isPropertyAssignment(node) && ['label', 'description'].includes(node.name.getText())) extract(node.initializer);
 });
+// Tools name the action on the owner's approval card with `approvalLabel`; Studio shows it through t().
+for (const file of files().filter(file => /^features\/[^/]+\/src\/[^/]+\.ts$/.test(file))) walk(source(file), node => {
+  if (ts.isPropertyAssignment(node) && node.name.getText() === 'approvalLabel') extract(node.initializer);
+});
 function extractIconLabel(node) {
   if (!node.properties.some(prop => prop.name?.getText() === 'icon')) return;
   for (const prop of node.properties) if (ts.isPropertyAssignment(prop) && prop.name.getText() === 'label') extract(prop.initializer);

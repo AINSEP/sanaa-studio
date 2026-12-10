@@ -2,10 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { Refusal, json, type Invocation, type Risk } from '@sanaa/contracts';
 import { z } from 'zod';
 
-export type Approval = { id: string; tool: string; input: z.output<typeof json>; expiresAt: number };
+/** `label` is an English catalog key that names the action on the owner's approval card. */
+export type Approval = { id: string; tool: string; label?: string; input: z.output<typeof json>; expiresAt: number };
 type Pending = Approval & { reply?: (approved: boolean) => void; inChat: boolean; approved: boolean; activation?: string };
 /** `activation` tags an approval with the module activation that owns the tool, so uninstalling it revokes the approval. */
-type Review = { caller: Invocation['caller']; risk: Risk; always?: boolean; tool: string; input: unknown; approval?: string; activation?: string; onApproval?(entry: Approval): void };
+type Review = { caller: Invocation['caller']; risk: Risk; always?: boolean; tool: string; label?: string; input: unknown; approval?: string; activation?: string; onApproval?(entry: Approval): void };
 
 export function createApprovals(now: () => number) {
   const pending = new Map<string, Pending>();
@@ -25,7 +26,7 @@ export function createApprovals(now: () => number) {
       }
       if (!needsApproval(required)) return;
       if (list().length >= 20) throw new Refusal('busy', 'Review pending approvals before requesting more.');
-      const entry = { id: randomUUID(), tool: required.tool, input: json.parse(required.input), expiresAt: now() + 120_000,
+      const entry = { id: randomUUID(), tool: required.tool, label: required.label, input: json.parse(required.input), expiresAt: now() + 120_000,
         inChat: Boolean(required.onApproval), approved: false, activation: required.activation };
       pending.set(entry.id, entry);
       required.onApproval?.(card(entry));
@@ -69,7 +70,7 @@ function waitForOwner(pending: Map<string, Pending>, { entry, signal, now }: { e
   });
 }
 
-function card({ id, tool, input, expiresAt }: Pending): Approval { return { id, tool, input, expiresAt }; }
+function card({ id, tool, label, input, expiresAt }: Pending): Approval { return { id, tool, ...(label ? { label } : {}), input, expiresAt }; }
 function needsApproval(input: { caller: Invocation['caller']; risk: Risk; always?: boolean }) {
   return input.always || input.risk === 'spend' || (input.caller === 'agent' && input.risk === 'irreversible');
 }

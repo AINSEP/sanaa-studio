@@ -4,6 +4,7 @@ import { i18nKey, kebabId, modulesPrefix, routeContribution, slotContribution } 
 /** A catalog sentence is longer than a label; it is still an English dictionary key. */
 const descriptionKey = z.string().trim().min(1).max(240);
 import { toolId, type Contributor } from './tools.js';
+import type { provenance } from './media.js';
 
 /** Host slots a module may contribute to. Activation refuses any other slot ID before it publishes anything. */
 export const knownSlots = ['canvas.inspector'] as const;
@@ -39,13 +40,37 @@ function routeIssues(id: string, route: z.output<typeof routeContribution>): [st
 }
 export type ModuleManifest = z.output<typeof moduleManifest>;
 
+/** A Library image a module may read. The host checks the asset and file and chooses the path; modules never take paths from callers. */
+export type ModuleImage = { assetId: string; name: string; path: string; mime: string; width: number; height: number };
+/** A private, empty directory for one job. `dispose` removes it and is safe to call more than once. */
+export type ModuleStaging = { directory: string; dispose(): Promise<void> };
+
 /**
- * One first-party module as server composition knows it. `contribute` runs once per activation; the signal aborts
- * when the module is uninstalled, so its jobs can stop.
+ * What the host lends a module activation. Every service refuses once the activation's signal aborts, so a job that
+ * outlives an uninstall cannot read the Library, stage files or publish an asset.
+ */
+export type ModuleServices = {
+  library: {
+    /** An available Library image with its stored size. Refuses other kinds, trashed assets and missing files. */
+    image(assetId: string): Promise<ModuleImage>;
+    /** Seal a finished file from staging into the Library as a new asset. The source asset is never changed. */
+    publish(input: { id: string; name: string; path: string; provenance: z.input<typeof provenance> }): Promise<{ id: string }>;
+  };
+  staging(): Promise<ModuleStaging>;
+  /** Record an unexpected failure for the owner and return its error reference. */
+  report(error: unknown, step: string): string;
+};
+export type ModuleActivation = { signal: AbortSignal; services: ModuleServices };
+/** Tools plus an optional `dispose`, awaited on uninstall and shutdown after the signal aborts, so running work can finish cleaning up. */
+export type ModuleContribution = Contributor & { dispose?(): Promise<void> };
+
+/**
+ * One first-party module as server composition knows it. `contribute` runs once per activation and must not block; a
+ * throw (for example a `Refusal` when a required engine is missing) rejects the install before anything is recorded.
  */
 export type ModuleDefinition = {
   manifest: z.input<typeof moduleManifest>;
-  contribute(activation: { signal: AbortSignal }): Contributor;
+  contribute(activation: ModuleActivation): ModuleContribution;
 };
 
 /** The owner's Modules tab lists the catalog with each module's installed state. */
@@ -59,6 +84,14 @@ export type ModuleViewHost = {
   t(key: string): string;
   /** Run a tool through the owner session. Resolves to the tool value, or `undefined` after a refusal (Studio shows the notice) or once the view unmounts. */
   invoke(id: string, input: unknown): Promise<unknown>;
+  /** Run a read-only tool without refreshing Studio. Resolves to `undefined` after a refusal or once the view unmounts. */
+  read(id: string, input: unknown): Promise<unknown>;
+  /**
+   * Follow a job through Studio's job event stream. `tool` is the module's read-only `*.job.get` tool. `onUpdate`
+   * receives each new job state until it is final; Studio refreshes once when it ends. Returns an unsubscribe function,
+   * and the host also stops following when the view unmounts.
+   */
+  followJob(tool: string, id: string, onUpdate: (job: unknown) => void): () => void;
 };
 
 /** The selected canvas image when exactly one image layer is selected. `missing` is true when its Library asset is gone. */

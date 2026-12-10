@@ -24,7 +24,7 @@ export function canvasLibrary(required: { root: string; library: ReturnType<type
   };
 }
 
-async function fileExists(ref: { path: string; bytes: number }) {
+export async function fileExists(ref: { path: string; bytes: number }) {
   try {
     const entry = await stat(ref.path);
     return entry.isFile() && entry.size === ref.bytes;

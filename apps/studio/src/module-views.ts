@@ -4,9 +4,19 @@ import type { PageViews, PanelViews } from './shell/slots.js';
 /**
  * App-owned module views keyed by manifest `viewKey`. Every entry is a literal lazy import, so a module's code loads
  * only when an installed module's page or panel renders; a module never supplies a URL. The fixture module is a
- * development aid: production builds drop this branch, and with it the fixture chunk.
+ * development aid: production builds drop that branch, and with it the fixture chunk.
  */
-export const moduleViews: { panels: PanelViews; pages: PageViews } = import.meta.env.DEV ? {
+const production: { panels: PanelViews; pages: PageViews } = {
+  panels: { 'photocraft.adjust': lazy(() => import('@sanaa/photocraft/ui').then(ui => ({ default: ui.AdjustPanel }))) },
+  pages: {},
+};
+
+const development: { panels: PanelViews; pages: PageViews } = import.meta.env.DEV ? {
   panels: { 'fixture.panel': lazy(() => import('@sanaa/fixture/ui').then(ui => ({ default: ui.FixturePanel }))) },
   pages: { 'fixture.page': lazy(() => import('@sanaa/fixture/ui').then(ui => ({ default: ui.FixturePage }))) },
 } : { panels: {}, pages: {} };
+
+export const moduleViews: { panels: PanelViews; pages: PageViews } = {
+  panels: { ...production.panels, ...development.panels },
+  pages: { ...production.pages, ...development.pages },
+};

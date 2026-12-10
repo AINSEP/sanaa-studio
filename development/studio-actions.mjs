@@ -66,6 +66,9 @@ export const parity = {
   modules: {
     'modules.install': ['owner adds a catalog module'], 'modules.uninstall': ['owner removes an installed module'],
     'fixture.inspect': ['count the selected layers from the fixture inspector panel'],
+    'photo.adjust': ['owner applies the Adjust sliders to the selected image'], 'photo.crop': ['owner crops the selected image'],
+    'photo.resize': ['owner resizes the selected image'], 'photo.export': ['owner exports the selected image as PNG, JPEG or WebP'],
+    'photo.job.cancel': ['owner cancels a running photo edit'],
   },
   video: {
     'media.ffmpeg.status': ['check and recheck'], 'media.ffmpeg.install': ['verified install'],

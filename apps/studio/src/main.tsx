@@ -6,7 +6,7 @@ import '@fontsource-variable/jetbrains-mono';
 import '@fontsource-variable/geist';
 import '@fontsource-variable/geist-mono';
 import './styles.css';
-import { Component, useCallback, useRef, useState, type ReactNode } from 'react';
+import { Component, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { SlotContribution } from '@sanaa/contracts';
 import { createRoot } from 'react-dom/client';
 import { I18nProvider, KitErrorBoundary, useT } from '@jini-ai/ui';
@@ -21,7 +21,7 @@ import { useWebMcp } from './shared/web-mcp.js';
 import { createApi, type StudioApi } from './shared/api.js';
 import { Approvals, DiagnosticsPage, useStudioDiagnostics } from './shared/diagnostics.js';
 import { ResourcesProvider } from './shared/resources-state.js';
-import { useTools, type Session } from './shared/hooks.js';
+import { useHostReads, useTools, type Session } from './shared/hooks.js';
 import { canvasEngines } from './canvas-engines.js';
 import { CanvasPage } from './pages/CanvasPage.js';
 import { LibraryPage } from './pages/LibraryPage.js';
@@ -103,10 +103,12 @@ function Workspace({ session, nav }: { session: Session; nav: ReturnType<typeof 
   const Page = pageView[page];
   const ModuleView = viewKey === undefined ? undefined : moduleViews.pages[viewKey];
   const openCanvas = (slug: string) => nav.open('/canvas/' + slug);
+  const { read, followJob } = useHostReads(session.api, session.refresh);
+  const calls = useMemo(() => ({ invoke: session.invoke, read, followJob }), [session.invoke, read, followJob]);
   return <div hidden={page !== nav.page}><KitErrorBoundary key={page} title={t('This workspace page could not be shown.')}
     incident={{ step: 'Show workspace page', operation: 'ui.page' }}>
     {Page && <Page session={session} slug={nav.slug} openCanvas={openCanvas} slots={nav.slots}/>}
-    {!Page && ModuleView && <ModulePageView View={ModuleView} invoke={session.invoke}/>}
+    {!Page && ModuleView && <ModulePageView View={ModuleView} calls={calls}/>}
   </KitErrorBoundary></div>;
 }
 

@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { Asset, CanvasInspectorContext, Layer, SelectedImage } from '@sanaa/contracts';
-import type { Session } from '../shared/hooks.js';
+import { useHostReads, type Session } from '../shared/hooks.js';
 
 type Source = {
   t(key: string): string; documentId?: string; selection: readonly string[]; layer?: Layer;
@@ -18,11 +18,12 @@ export function selectedImage(source: Omit<Source, 't' | 'documentId'>): Selecte
 }
 
 /** The narrow, read-only canvas snapshot module inspector panels receive. Tool calls go through the Studio session. */
-export function useInspectorContext(source: Source, session: Pick<Session, 'api' | 'invoke'>): CanvasInspectorContext {
+export function useInspectorContext(source: Source, session: Pick<Session, 'api' | 'invoke' | 'refresh'>): CanvasInspectorContext {
   const { t, documentId, selection, layer, images, links } = source;
   const { api, invoke } = session;
+  const { read, followJob } = useHostReads(api, session.refresh);
   const image = useMemo(() => selectedImage({ selection, layer, images, links }), [selection, layer, images, links]);
   return useMemo(() => ({
-    t, documentId, selectionIds: selection, selectedImage: image, assetUrl: api.assetUrl, invoke,
-  }), [t, documentId, selection, image, api, invoke]);
+    t, documentId, selectionIds: selection, selectedImage: image, assetUrl: api.assetUrl, invoke, read, followJob,
+  }), [t, documentId, selection, image, api, invoke, read, followJob]);
 }

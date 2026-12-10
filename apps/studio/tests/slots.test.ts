@@ -12,7 +12,9 @@ import { SlotHost, slotEntries, type PanelViews } from '../src/shell/slots.js';
 
 const slot = (id: string, order: number, viewKey = id): SlotContribution => ({ slotId: 'canvas.inspector', id, order, viewKey, label: id });
 const panel = (text: string): ComponentType<CanvasInspectorPanelProps> => () => createElement('p', null, text);
-const context: CanvasInspectorContext = { t: key => key, invoke: async () => undefined, selectionIds: [], assetUrl: id => '/api/assets/' + id };
+const context: CanvasInspectorContext = {
+  t: key => key, invoke: async () => undefined, read: async () => undefined, followJob: () => () => undefined, selectionIds: [], assetUrl: id => '/api/assets/' + id,
+};
 const render = (contributions: readonly SlotContribution[], views: PanelViews) => renderToStaticMarkup(
   createElement(I18nProvider, { dictionaries, initialLocale: 'en', children: createElement(SlotHost, { slot: 'canvas.inspector', contributions, views, context }) as ReactNode }));
 
