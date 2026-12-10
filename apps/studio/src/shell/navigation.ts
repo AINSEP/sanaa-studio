@@ -52,7 +52,7 @@ export function useNavigation(api: StudioApi) {
   const workspaceMatch = workspaceRoute(registry.table, workspace);
   return {
     page: match?.route.path, workspace: workspaceMatch, workspacePath: workspace.current, slug: workspaceMatch.params.slug, open,
-    sidebar: registry.table.sidebar, table: registry.table, registryRevision: registry.revision,
+    sidebar: registry.table.sidebar, table: registry.table, registryRevision: registry.revision, slots: registry.slots, refreshRegistry: registry.refresh,
     back: () => history.back(), forward: () => history.forward(), canBack: index > 0, canForward: index < end.current,
     localNavigation(result: unknown) {
       const response = navigation.safeParse(result).data;

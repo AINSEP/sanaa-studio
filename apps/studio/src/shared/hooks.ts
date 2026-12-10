@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '@jini-ai/ui';
 import type { z } from 'zod';
 import type { BuiltinWorkspacePath, ModulePath } from '@sanaa/contracts';
@@ -51,4 +51,18 @@ export function usePageContext(required: { api: StudioApi; route: BuiltinWorkspa
     const invoke = api.invoke;
     void invoke('studio.context.set', JSON.parse(serialized)).catch(() => undefined);
   }, [api, serialized]);
+}
+
+/** Module views call tools through this guard: calls after the view unmounts are dropped, and late results resolve to undefined. */
+export function useMountedInvoke(invoke: (id: string, input: unknown) => Promise<unknown>) {
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  return useMemo(() => async (id: string, input: unknown) => {
+    if (!mounted.current) return undefined;
+    const result = await invoke(id, input);
+    return mounted.current ? result : undefined;
+  }, [invoke]);
 }

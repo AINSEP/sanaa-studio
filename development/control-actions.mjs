@@ -6,6 +6,8 @@ export const controlActions = {
     change: 'transport:appearance-preference', changeAccent: 'transport:appearance-preference',
     reset: 'transport:appearance-preference', remove: 'transport:design-system', showImport: 'transport:design-system', upload: 'transport:design-system',
   },
+  'ModulesPage.tsx': { 'model.add': 'modules.install', 'model.remove': 'modules.uninstall' },
+  'FixturePanel.tsx': { inspect: 'fixture.inspect' },
   'tabs.tsx': { navigate: 'transport:tab-keyboard', select: 'transport:tab-selection' },
   'AppShell.tsx': {
     'dock.start': 'transport:dock-resize', 'dock.move': 'transport:dock-resize', 'dock.finish': 'transport:dock-resize',

@@ -7,6 +7,7 @@ import '@fontsource-variable/geist';
 import '@fontsource-variable/geist-mono';
 import './styles.css';
 import { Component, useCallback, useRef, useState, type ReactNode } from 'react';
+import type { SlotContribution } from '@sanaa/contracts';
 import { createRoot } from 'react-dom/client';
 import { I18nProvider, KitErrorBoundary, useT } from '@jini-ai/ui';
 import { UiKitProvider } from '@jini-ai/ui/react-kit';
@@ -27,17 +28,22 @@ import { LibraryPage } from './pages/LibraryPage.js';
 import { BrandPage } from './pages/BrandPage.js';
 import { FontsPage } from './pages/FontsPage.js';
 import { VideoPage } from './pages/VideoPage.js';
+import { ModulesPage } from './pages/ModulesPage.js';
 import { AppShell } from './shell/AppShell.js';
 import { useDockEscape, useDockWidth } from './shell/dock-state.js';
 import { useNavigation } from './shell/navigation.js';
+import { ModulePageView, SlotHost } from './shell/slots.js';
+import { moduleViews } from './module-views.js';
 import { readDockPreference, saveDockPreference } from './shared/preferences.js';
 import { dictionaries } from './i18n.js';
 
-/** App-owned page views keyed by built-in route path. Module pages will resolve through a lazy literal map, never a module-supplied URL. */
-type PageView = (props: { session: Session; slug?: string; openCanvas(slug: string): void }) => ReactNode;
+/** App-owned page views keyed by built-in route path. Module pages resolve by `viewKey` through the lazy literal map in module-views. */
+type PageProps = { session: Session; slug?: string; openCanvas(slug: string): void; slots: readonly SlotContribution[] };
+type PageView = (props: PageProps) => ReactNode;
 const pageView: Partial<Record<string, PageView>> = { '/library': LibraryPage, '/canvas': CanvasRoute, '/video': VideoPage, '/brand': BrandPage, '/fonts': FontsPage };
-function CanvasRoute(props: Omit<Parameters<typeof CanvasPage>[0], 'engines'>) {
-  return <CanvasPage {...props} engines={canvasEngines}/>;
+function CanvasRoute({ slots, ...props }: PageProps) {
+  return <CanvasPage {...props} engines={canvasEngines} inspectorSlots={context =>
+    <SlotHost slot="canvas.inspector" contributions={slots} views={moduleViews.panels} context={context}/>}/>;
 }
 function useShell(session: Session) {
   const nav = useNavigation(session.api);
@@ -76,21 +82,31 @@ function Studio({ api }: { api: StudioApi }) {
         <Workspace session={session} nav={nav}/>
         {(nav.page === '/memory' || nav.page === '/activity') && <DiagnosticsPage model={diagnostics} page={nav.page}/>}
         {nav.page === '/appearance' && <AppearancePage appearance={appearance}/>}
-        {nav.page === '/settings' && <SettingsPage inventory={inventory} openAppearance={() => shell.go('/appearance')}/>}
+        <PreferencePages page={nav.page} session={session} changed={nav.refreshRegistry} inventory={inventory} go={shell.go}/>
       </main>}
       assistant={<KitErrorBoundary title={t('The assistant could not be shown.')} incident={{ step: 'Show the assistant dock', operation: 'ui.chat' }}>
         <Assistant session={session} inventory={inventory} visible={dockOpen || expanded} expanded={expanded} expand={shell.expand} close={shell.closeChat}/>
       </KitErrorBoundary>}/>;
 }
 
+function PreferencePages({ page, session, changed, inventory, go }: {
+  page?: string; session: Session; changed(): void; inventory: ReturnType<typeof useChatInventory>; go(path: string): void;
+}) {
+  if (page === '/modules') return <ModulesPage session={session} changed={changed}/>;
+  if (page === '/settings') return <SettingsPage inventory={inventory} openAppearance={() => go('/appearance')}/>;
+  return null;
+}
+
 function Workspace({ session, nav }: { session: Session; nav: ReturnType<typeof useNavigation> }) {
   const t = useT();
-  const page = nav.workspace.route.path;
+  const { path: page, viewKey } = nav.workspace.route;
   const Page = pageView[page];
+  const ModuleView = viewKey === undefined ? undefined : moduleViews.pages[viewKey];
   const openCanvas = (slug: string) => nav.open('/canvas/' + slug);
   return <div hidden={page !== nav.page}><KitErrorBoundary key={page} title={t('This workspace page could not be shown.')}
     incident={{ step: 'Show workspace page', operation: 'ui.page' }}>
-    {Page && <Page session={session} slug={nav.slug} openCanvas={openCanvas}/>}
+    {Page && <Page session={session} slug={nav.slug} openCanvas={openCanvas} slots={nav.slots}/>}
+    {!Page && ModuleView && <ModulePageView View={ModuleView} invoke={session.invoke}/>}
   </KitErrorBoundary></div>;
 }
 
