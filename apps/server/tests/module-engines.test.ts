@@ -1,0 +1,202 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { setImmediate as tick, setTimeout as sleep } from 'node:timers/promises';
+import { Refusal, engineJob, moduleListing, type EngineArtifact, type EngineJob, type ModuleDefinition, type ModuleInstaller } from '@sanaa/contracts';
+import { fixtureModule } from '@sanaa/fixture';
+import { archiveServer, artifactFor, goodEntries, loopback, probe, type ArchiveServer } from '../../../development/test-support/engines.js';
+import { zipArchive } from '../../../development/test-support/zip.js';
+import { createEngineInstaller } from '../src/adapters/engines/installer.js';
+import { compose } from '../src/composition/index.js';
+import { createModuleEngines } from '../src/module-engines.js';
+import { registryDescriptors } from '../src/wiring.js';
+
+type Host = Awaited<ReturnType<typeof compose>>;
+type Setup = { platform?: string; custom?: boolean; artifact?(server: ArchiveServer, body: Buffer): EngineArtifact };
+type Context = { host: Host; server: ArchiveServer; root: string; body: Buffer };
+
+/** The fixture module, declaring the probe engine served by a local test server. Nothing here reaches the internet. */
+async function withEngineHost(setup: Setup, work: (context: Context) => Promise<void>) {
+  const server = await archiveServer();
+  const root = await mkdtemp(join(tmpdir(), 'sanaa-module-engines-'));
+  const body = zipArchive(goodEntries);
+  server.serve('/engine.zip', body);
+  const artifact = setup.artifact?.(server, body) ?? artifactFor(server, body);
+  const definition: ModuleDefinition = { ...fixtureModule, engine: { artifact, custom: setup.custom ?? false } };
+  const engineInstaller: ModuleInstaller = createEngineInstaller({
+    root, platform: setup.platform ?? 'linux-x64', policy: loopback, timeouts: { connectMs: 2000, idleMs: 5000 }, freeSpace: () => Promise.resolve(2 ** 40),
+  });
+  const host = await compose({ root, path: '', parentPid: process.pid, pid: process.pid, windows: false, modules: [definition], engineInstaller });
+  try { await work({ host, server, root, body }); }
+  finally {
+    await host.close();
+    await server.close();
+    await rm(root, { recursive: true, force: true });
+  }
+}
+const owner = (host: Host, id: string, input: unknown) => host.dispatcher.call({ id, input }, 'owner');
+const listing = (host: Host) => moduleListing.array().parse(host.modules.catalog())[0]!;
+const engineOf = (host: Host) => listing(host).engine!;
+async function startDownload(host: Host) {
+  const started = await owner(host, 'modules.engine.install', { id: 'fixture' });
+  assert.ok(started.ok, JSON.stringify(started));
+  return engineJob.parse(started.value);
+}
+/** Poll the job tool, as the job event stream does, until the download ends. */
+async function finished(host: Host, id: string): Promise<EngineJob> {
+  for (let attempt = 0; attempt < 400; attempt++) {
+    const result = await owner(host, 'modules.engine.job.get', { id });
+    assert.ok(result.ok);
+    const job = engineJob.parse(result.value);
+    if (job.state !== 'running') return job;
+    await sleep(10);
+  }
+  throw new Error('The engine job did not finish.');
+}
+const engineFile = (root: string) => join(root, 'engines', probe.id, probe.version, probe.executable);
+const exists = (path: string) => stat(path).then(() => true, () => false);
+
+test('engine tools are owner-only: hidden from the agent catalog and refused on agent dispatch', () => withEngineHost({}, async ({ host }) => {
+  const descriptors = registryDescriptors(host.registry).map(tool => tool.id);
+  for (const id of ['modules.engine.install', 'modules.engine.job.get', 'modules.engine.cancel']) {
+    assert.ok(host.registry.has(id) && !descriptors.includes(id), id);
+    const refused = await host.dispatcher.call({ id, input: { id: id === 'modules.engine.install' ? 'fixture' : '00000000-0000-4000-8000-000000000001' } }, 'agent');
+    assert.ok(!refused.ok && refused.code === 'unavailable', id);
+  }
+  assert.equal(engineOf(host).state, 'absent');
+}));
+
+test('the owner downloads an engine, adds the module, and Remove deletes the engine again', { skip: process.platform === 'win32' }, () => withEngineHost({}, async ({ host, root, body }) => {
+  assert.deepEqual(engineOf(host), { state: 'absent', version: probe.version, sizeBytes: body.length, unpackedBytes: 4096 });
+  const job = await startDownload(host);
+  assert.equal(job.state, 'running');
+  assert.equal(job.moduleId, 'fixture');
+  const done = await finished(host, job.id);
+  assert.equal(done.state, 'succeeded');
+  assert.equal(done.phase, 'done');
+  assert.equal(engineOf(host).state, 'ready');
+  assert.equal(listing(host).installed, false, 'Downloading the engine does not add the module.');
+  const ready = await owner(host, 'modules.engine.install', { id: 'fixture' });
+  assert.ok(!ready.ok && ready.code === 'conflict', 'An installed engine is not downloaded and swapped again.');
+  assert.ok((await owner(host, 'modules.install', { id: 'fixture' })).ok);
+  const again = await owner(host, 'modules.engine.install', { id: 'fixture' });
+  assert.ok(!again.ok && again.code === 'conflict', 'An engine in use is not downloaded again.');
+  const removed = await owner(host, 'modules.uninstall', { id: 'fixture' });
+  assert.ok(removed.ok);
+  assert.equal(listing(host).installed, false);
+  assert.equal(engineOf(host).state, 'absent');
+  assert.equal(await exists(engineFile(root)), false, 'Remove deletes the downloaded engine.');
+}));
+
+test('a running download can be cancelled, and Remove waits for it', () => withEngineHost({}, async ({ host, server, root, body }) => {
+  server.route('/engine.zip', (_, res) => { res.writeHead(200, { 'content-length': body.length }); res.write(body.subarray(0, 64)); });
+  const job = await startDownload(host);
+  const repeat = await startDownload(host);
+  assert.equal(repeat.id, job.id, 'Only one download runs per module.');
+  assert.equal(engineOf(host).state, 'installing');
+  const busy = await owner(host, 'modules.uninstall', { id: 'fixture' });
+  assert.ok(!busy.ok && busy.code === 'busy');
+  const adding = await owner(host, 'modules.install', { id: 'fixture' });
+  assert.ok(!adding.ok && adding.code === 'busy', 'A module is not added while its engine folder may still be replaced.');
+  assert.ok((await owner(host, 'modules.engine.cancel', { id: job.id })).ok);
+  const done = await finished(host, job.id);
+  assert.equal(done.state, 'cancelled');
+  assert.equal(done.message, 'The download was cancelled.');
+  const engine = engineOf(host);
+  assert.equal(engine.state, 'absent');
+  assert.equal(engine.job?.state, 'cancelled', 'The listing keeps the last download so Studio can say why it stopped.');
+  assert.equal(await exists(engineFile(root)), false);
+}));
+
+test('a failed download reports why, and the module can still be added without its engine', () => withEngineHost({
+  artifact: (server, body) => artifactFor(server, body, { sha256: 'b'.repeat(64) }),
+}, async ({ host }) => {
+  const done = await finished(host, (await startDownload(host)).id);
+  assert.equal(done.state, 'failed');
+  assert.match(done.message ?? '', /published checksum/);
+  assert.equal(done.errorId, null, 'A refusal is the owner\'s to act on, not an incident.');
+  assert.ok((await owner(host, 'modules.install', { id: 'fixture' })).ok);
+  assert.equal(engineOf(host).state, 'missing', 'An added module without its engine asks for it again.');
+}));
+
+test('an engine path set on this computer is used as is, and a computer without a build is told so', async () => {
+  await withEngineHost({ custom: true }, async ({ host }) => {
+    assert.equal(engineOf(host).state, 'custom');
+    const refused = await owner(host, 'modules.engine.install', { id: 'fixture' });
+    assert.ok(!refused.ok && refused.code === 'unavailable');
+  });
+  await withEngineHost({ platform: 'win32-x64' }, async ({ host }) => {
+    assert.deepEqual(engineOf(host), { state: 'unavailable_platform', version: probe.version });
+    const refused = await owner(host, 'modules.engine.install', { id: 'fixture' });
+    assert.ok(!refused.ok && refused.code === 'unavailable');
+  });
+});
+
+test('engine jobs and modules without an engine are not found', () => withEngineHost({}, async ({ host }) => {
+  const job = await owner(host, 'modules.engine.job.get', { id: '00000000-0000-4000-8000-000000000001' });
+  assert.ok(!job.ok && job.code === 'not_found');
+  const unknown = await owner(host, 'modules.engine.install', { id: 'not-a-module' });
+  assert.ok(!unknown.ok && unknown.code === 'not_found');
+}));
+
+/** A promise the test settles by hand. */
+function deferred() {
+  let settle = () => undefined as void;
+  const promise = new Promise<void>(resolve => { settle = resolve; });
+  return { promise, settle: () => { settle(); } };
+}
+const slowArtifact: EngineArtifact = {
+  id: probe.id, version: probe.version,
+  artifacts: { 'linux-x64': { url: 'https://example.invalid/engine.zip', sha256: 'c'.repeat(64), size: 10, unpackedSize: 20, root: probe.root, executable: probe.executable } },
+};
+const declaration = { artifact: slowArtifact, custom: false };
+const isRefusal = (code: string, message: RegExp) => (error: unknown) => error instanceof Refusal && error.code === code && message.test(error.message);
+async function until(condition: () => boolean) {
+  for (let attempt = 0; attempt < 1000 && !condition(); attempt++) await tick();
+  assert.ok(condition());
+}
+
+/** An installer whose downloads clean up, and whose removals finish, only when the test lets them. */
+function slowEngines() {
+  const cleanup = deferred();
+  const removal = deferred();
+  const installer: ModuleInstaller = {
+    build: artifact => artifact.artifacts['linux-x64'],
+    present: () => false,
+    install: ({ signal }) => new Promise((_, reject) => {
+      signal.addEventListener('abort', () => { void cleanup.promise.then(() => { reject(signal.reason as Error); }); }, { once: true });
+    }),
+    remove: () => removal.promise,
+    sweep: () => Promise.resolve(),
+  };
+  return { engines: createModuleEngines({ installer, clock: Date.now, report: () => 'error-id' }), cleanup, removal };
+}
+
+test('a retry while a cancelled download is still cleaning up is refused as busy, then starts a new download', async () => {
+  const { engines, cleanup } = slowEngines();
+  const first = engines.start('fixture', declaration);
+  engines.cancel(first.id);
+  assert.throws(() => engines.start('fixture', declaration), isRefusal('busy', /still stopping/));
+  cleanup.settle();
+  await until(() => !engines.busy('fixture'));
+  assert.equal(engines.get(first.id).state, 'cancelled');
+  const second = engines.start('fixture', declaration);
+  assert.notEqual(second.id, first.id);
+  await engines.close();
+  assert.equal(engines.get(second.id).state, 'cancelled');
+});
+
+test('closing refuses new downloads and waits for a removal in progress', async () => {
+  const { engines, removal } = slowEngines();
+  const removing = engines.remove('fixture', declaration);
+  let closed = false;
+  const closing = engines.close().then(() => { closed = true; });
+  await sleep(20);
+  assert.equal(closed, false, 'Close waits for the removal.');
+  assert.throws(() => engines.start('fixture', declaration), isRefusal('unavailable', /closing/));
+  removal.settle();
+  await Promise.all([removing, closing]);
+  assert.equal(closed, true);
+});

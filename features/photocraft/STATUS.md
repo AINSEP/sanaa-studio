@@ -21,6 +21,25 @@ An optional module that edits Library images with the PhotoCraft engine. It adds
 - **Crop sizes:** crop plans (`photo.crop`, and `photo.run_command` with `image.crop`) check bounds against the size from `engine.inspect`, because PhotoCraft works on the EXIF-oriented image.
 - **The AI** reaches PhotoCraft only through Sanaa's `photo.*` tools, never through PhotoCraft's own MCP server.
 
+## Installing the engine (M5)
+
+- **From the Modules tab.** PhotoCraft's row offers Install with the download size (143 MB). The owner sees a progress bar through the phases downloading, verifying, unpacking, checking and done, and can cancel. When the download succeeds, Studio adds the module. Remove takes the module out first, then deletes the engine. A confirm dialog says how much space this frees, and the agent cannot confirm it.
+- **What is downloaded.** The artifact is plain data in `engine-artifact.ts`: the pinned 0.24.5 macOS universal release zip from PhotoCraft's GitHub releases, with its exact size, SHA-256 and unpacked size. Linux and Windows have no build yet, so their row says the engine is not available on this platform yet.
+- **Tools.** `modules.engine.install`, `modules.engine.job.get` and `modules.engine.cancel` are owner-only: the agent catalog does not list them, and the server refuses them on agent calls. Only one download runs per module, and a module cannot be added while its engine is downloading or being removed. An engine that is already installed is never downloaded again; to repair one, Remove it and install again. Jobs are kept in memory only.
+- **Download rules** (`apps/server/src/adapters/engines/`):
+  - HTTPS only, checked again at every redirect hop, with at most 5 redirects.
+  - Connect timeout 30 s and idle timeout 60 s.
+  - Free space is checked first: download size + unpacked size + 64 MiB.
+  - The download streams into `<data folder>/engines/.staging/`. The length must match exactly, and the SHA-256, computed while streaming, must match before anything is unpacked.
+- **Unpacking rules.** The zip is refused before anything is placed if any entry:
+  - has an absolute path, `..`, a backslash, a drive letter or an empty segment;
+  - is a symlink, a device, encrypted, or uses a method other than stored or deflate;
+  - is a duplicate, collides by case or Unicode form, or lies outside the one expected top folder.
+  The archive may hold at most 256 entries and 512 MiB, counted from the bytes actually written. Files are placed flat (notices kept): mode 0755 for `photocraft-cli`, 0644 for everything else.
+- **Finishing.** `photocraft-cli --version` must report exactly `photocraft-cli 0.24.5`. The folder is then renamed into `engines/photocraft/0.24.5/`. An existing copy is moved to `engines/.trash/` and deleted. Startup sweeps `.staging/` and `.trash/`.
+- **A custom path wins.** When `SANAA_PHOTOCRAFT_PATH` is set, the row says Sanaa is using a custom engine path. Install is not offered, and Remove leaves that program alone.
+- **Missing engine.** If the module was added but its engine is gone, its row says so and offers Install again. `photo.*` refusals point the owner to the Modules tab.
+
 ## Qualification against photocraft-cli 0.24.5
 
 These checks were run by hand on throwaway images with the macOS universal release.
@@ -60,7 +79,7 @@ These are accepted for now:
 
 ## Still to do
 
-- **Install from the Modules tab.** There is no download or installer yet; the program must be placed in the data folder or named by `SANAA_PHOTOCRAFT_PATH`.
+- **Engine builds for Linux and Windows**, once PhotoCraft publishes them, and engine updates beyond the pinned version.
 - **Privacy on export.** Exports keep the source's EXIF, including GPS location. Decide whether to strip location or ask before sharing.
 - **Rotated photos in the Library.** The Library stores the raw size of EXIF-rotated photos, so its size and the Adjust panel's preview can differ from what PhotoCraft edits. Only crop bounds use the engine's size today.
 - **Windows.** The adapter is untested on Windows: process-group stop, the `.exe` path and the executable check.

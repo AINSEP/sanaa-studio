@@ -192,6 +192,10 @@ video, progress { max-width: 100%; }
 .module-copy { min-width: 0; display: grid; gap: var(--space-1); }
 .module-copy h2, .module-copy p { margin: 0; }
 .module-meta { font-size: .82rem; color: var(--muted); }
+.module-engine { display: grid; gap: var(--space-1); }
+.module-engine progress { width: min(320px, 100%); }
+.module-error { margin: 0; font-size: .82rem; color: var(--danger); overflow-wrap: anywhere; }
+.module-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .fixture-panel { display: grid; gap: var(--space-2); }
 .appearance-grid { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }
 .chat-providers, .chat-approval { border: 1px solid var(--border); padding: var(--space-4); border-radius: var(--r-md); background: var(--surface); }

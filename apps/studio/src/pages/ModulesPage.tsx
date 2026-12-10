@@ -1,24 +1,29 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { useT } from '@jini-ai/ui';
-import { Button } from '@jini-ai/ui-kit/react';
-import { moduleListing, type ModuleListing } from '@sanaa/contracts';
+import { Button, ConfirmDialog } from '@jini-ai/ui-kit/react';
+import { engineJob, moduleListing, type EngineJob, type ModuleListing } from '@sanaa/contracts';
 import type { Session } from '../shared/hooks.js';
+import { streamJob } from '../shared/job-events.js';
 import { EmptyState, PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
 
 const listings = z.array(moduleListing);
+const engineJobTool = 'modules.engine.job.get';
+type Model = ReturnType<typeof useModules>;
 
-/** The owner's module catalog. Add and Remove run the owner-only lifecycle tools, then refresh the route registry at once. */
+/** Whole megabytes, as the download button and the Remove confirmation show them. */
+export const megabytes = (bytes: number) => Math.round(bytes / 1_000_000) + ' MB';
+
+/**
+ * The owner's module catalog. Add and Remove run the owner-only lifecycle tools, then refresh the route registry at once.
+ * A module with an engine program downloads it first: Install starts an engine job, follows it through the job event
+ * stream, and adds the module once the engine is in place. Leaving the page stops following, not the download.
+ */
 export function useModules(session: Pick<Session, 'api' | 'invoke'>, changed: () => void) {
   const { api, invoke } = session;
   const [items, setItems] = useState<ModuleListing[]>();
   const [busy, setBusy] = useState<string>();
-  useEffect(() => {
-    let active = true;
-    void api.request('/api/modules').then(res => res.json()).then(raw => { if (active) setItems(listings.parse(raw)); })
-      .catch(() => { if (active) setItems([]); });
-    return () => { active = false; };
-  }, [api]);
+  const load = useCallback(async () => listings.parse(await (await api.request('/api/modules')).json()), [api]);
   const settle = async (id: string, work: Promise<unknown>) => {
     setBusy(id);
     const next = listings.safeParse(await work).data;
@@ -26,11 +31,60 @@ export function useModules(session: Pick<Session, 'api' | 'invoke'>, changed: ()
     if (next) setItems(next);
     changed();
   };
+  const follow = useEngineJobs({ api, setItems, finish: async job => {
+    if (job.state === 'succeeded') await settle(job.moduleId, invoke('modules.install', { id: job.moduleId }));
+    else setItems(await load().catch(() => undefined));
+  } });
+  useEffect(() => {
+    let active = true;
+    void load().then(next => {
+      if (!active) return;
+      setItems(next);
+      for (const item of next) if (item.engine?.state === 'installing' && item.engine.job) follow(item.engine.job);
+    }).catch(() => { if (active) setItems([]); });
+    return () => { active = false; };
+  }, [load, follow]);
   return {
     items, busy,
     add: (id: string) => settle(id, invoke('modules.install', { id })),
     remove: (id: string) => settle(id, invoke('modules.uninstall', { id })),
+    install: async (id: string) => {
+      const job = engineJob.safeParse(await invoke('modules.engine.install', { id })).data;
+      if (job) follow(job);
+    },
+    cancel: async (jobId: string) => {
+      const job = engineJob.safeParse(await invoke('modules.engine.cancel', { id: jobId })).data;
+      if (job) setItems(current => withJob(current, job));
+    },
   };
+}
+
+/** Follow each engine job once, show its progress in the listing, and hand it to `finish` when it ends. */
+function useEngineJobs(input: { api: Session['api']; setItems(update: (items?: ModuleListing[]) => ModuleListing[] | undefined): void; finish(job: EngineJob): Promise<void> }) {
+  const following = useRef(new Map<string, AbortController>());
+  const latest = useRef(input);
+  latest.current = input;
+  useEffect(() => () => { for (const controller of following.current.values()) controller.abort(); }, []);
+  return useCallback((job: EngineJob) => {
+    latest.current.setItems(current => withJob(current, job));
+    if (job.state !== 'running' || following.current.has(job.id)) return;
+    const controller = new AbortController();
+    following.current.set(job.id, controller);
+    let last = job;
+    const onUpdate = (value: unknown) => {
+      const parsed = engineJob.safeParse(value).data;
+      if (parsed) { last = parsed; latest.current.setItems(current => withJob(current, parsed)); }
+    };
+    void streamJob({ api: latest.current.api, id: job.id, tool: engineJobTool, signal: controller.signal, onUpdate })
+      .catch(() => false)
+      .then(() => { following.current.delete(job.id); return controller.signal.aborted ? undefined : latest.current.finish(last); });
+  }, []);
+}
+
+function withJob(items: ModuleListing[] | undefined, job: EngineJob) {
+  return items?.map(item => item.id === job.moduleId && item.engine
+    ? { ...item, engine: { ...item.engine, job, ...job.state === 'running' ? { state: 'installing' as const } : {} } }
+    : item);
 }
 
 export function ModulesPage({ session, changed }: { session: Pick<Session, 'api' | 'invoke'>; changed(): void }) {
@@ -42,17 +96,97 @@ export function ModulesPage({ session, changed }: { session: Pick<Session, 'api'
   </section></WorkspaceFrame>;
 }
 
-function ModuleRow({ item, model }: { item: ModuleListing; model: ReturnType<typeof useModules> }) {
+function ModuleRow({ item, model }: { item: ModuleListing; model: Model }) {
   const t = useT();
-  const busy = model.busy !== undefined;
+  const engine = item.engine;
   return <li className="panel module-row" data-agent-element={'module-' + item.id}>
     <div className="module-copy">
       <h2>{t(item.label)}</h2>
       <p>{t(item.description)}</p>
       <p className="module-meta">{t('Version')} {item.version} · {t('Free')} · {item.installed ? t('Installed') : t('Not installed')}</p>
+      {engine && <EngineStatus engine={engine}/>}
     </div>
-    {item.installed
-      ? <Button agentHandle={'module-remove-' + item.id} variant="ghost" onPress={() => model.remove(item.id)} disabled={busy}>{t('Remove')}</Button>
-      : <Button className="button-primary" agentHandle={'module-add-' + item.id} onPress={() => model.add(item.id)} disabled={busy}>{t('Add')}</Button>}
+    <ModuleActions item={item} model={model}/>
   </li>;
+}
+
+type Engine = NonNullable<ModuleListing['engine']>;
+
+/** The engine's state in words, its download progress, and why the last download stopped. */
+function EngineStatus({ engine }: { engine: Engine }) {
+  const t = useT();
+  const job = engine.job;
+  return <div className="module-engine">
+    <p className="module-meta">{engineNote(t, engine)}</p>
+    {job?.state === 'running' && engine.state === 'installing' && <>
+      <progress value={job.bytes} max={job.total || 1} aria-label={t('Engine download')}/>
+      <p className="module-meta">{phaseLabel(t, job)}</p>
+    </>}
+    {job && engine.state !== 'ready' && <JobOutcome job={job}/>}
+  </div>;
+}
+
+function JobOutcome({ job }: { job: EngineJob }) {
+  const t = useT();
+  if (job.state === 'cancelled') return <p className="module-meta">{t('The download was cancelled.')}</p>;
+  if (job.state !== 'failed') return null;
+  return <p className="module-error" role="alert">{job.message ?? t('The engine could not be installed.')}{job.errorId ? ' (' + job.errorId + ')' : ''}</p>;
+}
+
+type Translate = ReturnType<typeof useT>;
+
+function engineNote(t: Translate, engine: Engine) {
+  if (engine.state === 'ready') return t('Engine {version} installed', { version: engine.version });
+  if (engine.state === 'custom') return t('Using a custom engine path set on this computer');
+  if (engine.state === 'unavailable_platform') return t('The engine is not available on this platform yet');
+  if (engine.state === 'missing') return t('The engine is missing. Install it again to use this module.');
+  if (engine.state === 'installing') return t('Installing engine {version}', { version: engine.version });
+  return t('Needs its engine program, a free {size} download', { size: megabytes(engine.sizeBytes ?? 0) });
+}
+
+function phaseLabel(t: Translate, job: EngineJob) {
+  if (job.phase === 'downloading') return t('Downloading {done} of {total}', { done: megabytes(job.bytes), total: megabytes(job.total) });
+  if (job.phase === 'verifying') return t('Checking the download');
+  if (job.phase === 'unpacking') return t('Unpacking');
+  if (job.phase === 'checking') return t('Checking the engine runs');
+  return t('Finishing');
+}
+
+/** Engines that still need downloading show Install; a running download shows Cancel; added modules can be removed. */
+function ModuleActions({ item, model }: { item: ModuleListing; model: Model }) {
+  const t = useT();
+  const state = item.engine?.state;
+  const job = item.engine?.job;
+  if (state === 'installing' && job) {
+    return <Button agentHandle={'module-cancel-' + item.id} variant="ghost" onPress={() => model.cancel(job.id)}>{t('Cancel')}</Button>;
+  }
+  const needsEngine = state === 'absent' || state === 'missing';
+  return <div className="module-actions">
+    {needsEngine && <InstallButton item={item} model={model}/>}
+    {item.installed ? <RemoveButton item={item} model={model}/> : !needsEngine && <Button className="button-primary" agentHandle={'module-add-' + item.id}
+      onPress={() => model.add(item.id)} disabled={model.busy !== undefined || state === 'unavailable_platform'}>{t('Add')}</Button>}
+  </div>;
+}
+
+function InstallButton({ item, model }: { item: ModuleListing; model: Model }) {
+  const t = useT();
+  return <Button className={item.installed ? undefined : 'button-primary'} agentHandle={'module-install-' + item.id} onPress={() => model.install(item.id)}
+    disabled={model.busy !== undefined}>{t('Install ({size})', { size: megabytes(item.engine?.sizeBytes ?? 0) })}</Button>;
+}
+
+/** Remove asks first when it also deletes a downloaded engine, and says how much space that frees. */
+function RemoveButton({ item, model }: { item: ModuleListing; model: Model }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const engine = item.engine;
+  const frees = engine?.state === 'ready' && engine.unpackedBytes ? engine.unpackedBytes : undefined;
+  const request = () => { if (frees) setOpen(true); else void model.remove(item.id); };
+  const close = () => { setOpen(false); };
+  const confirm = () => { setOpen(false); void model.remove(item.id); };
+  return <>
+    <Button agentHandle={'module-remove-' + item.id} variant="ghost" onPress={request} disabled={model.busy !== undefined}>{t('Remove')}</Button>
+    {frees && <ConfirmDialog open={open} className="studio-confirm" title={t('Remove {module}?', { module: t(item.label) })}
+      consequence={t('This removes the module and deletes its engine, freeing about {size}.', { size: megabytes(frees) })} tone="danger"
+      confirmLabel={t('Remove')} cancelLabel={t('Cancel')} agentMayConfirm={false} onConfirm={confirm} onCancel={close}/>}
+  </>;
 }

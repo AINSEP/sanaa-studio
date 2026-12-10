@@ -1,6 +1,6 @@
 import type { FontCatalog } from '@sanaa/fonts';
 import type { ChatProvider } from '@sanaa/chat';
-import { Refusal, type ModuleDefinition, type ProviderStatus, type SqlPort } from '@sanaa/contracts';
+import { Refusal, type ModuleDefinition, type ModuleInstaller, type ProviderStatus, type SqlPort } from '@sanaa/contracts';
 import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { totalmem } from 'node:os';
@@ -8,6 +8,7 @@ import { listProcessUsage, sampleProcessPrivateMemory } from '@jini-ai/platform/
 import { bindCommands, commandHttp } from '../adapters/jini/command-surface.js';
 import { createMediaFiles } from '../adapters/media/files.js';
 import { createInstaller } from '../adapters/media/installer.js';
+import { createEngineInstaller } from '../adapters/engines/installer.js';
 import { createVoice, localSpeech } from '../adapters/voice/local.js';
 import { createNativeMedia } from '../adapters/media/engine.js';
 import { activityMigration, createActivity } from '../adapters/sql/activity.js';
@@ -17,6 +18,7 @@ import { createApprovals } from '../approvals.js';
 import { createErrors } from '../errors.js';
 import { createMemoryReader } from '../memory.js';
 import { createModules } from '../modules.js';
+import { createModuleEngines } from '../module-engines.js';
 import { createStudioState, studioTools } from '../studio-tools.js';
 import { createDispatcher } from '../tool-operations.js';
 import { createRouteRegistry } from '../route-registry.js';
@@ -32,9 +34,12 @@ import { moduleServices } from './bridges/module-services.js';
 const migrations = [...slices['media-library'].migrations, ...slices.canvas.migrations, ...slices.video.migrations, ...slices.project.migrations, activityMigration, modulesMigration,
   ...slices.chat.migrations, ...slices.fonts.migrations, ...slices['brand-kit'].migrations].sort((a, b) => a.id.localeCompare(b.id));
 
-/** `modules` is the module catalog; it defaults to the production catalog. Tests and development pass the fixture here. */
+/**
+ * `modules` is the module catalog; it defaults to the production catalog. Tests and development pass the fixture here.
+ * `engineInstaller` downloads module engines into `root`; tests pass one that serves small local archives.
+ */
 export async function compose(required: { root: string; path: string; parentPid: number; pid: number; windows: boolean; mediaPlugin?: string; agent?: ChatProvider;
-  fontCatalog?: FontCatalog; voiceSource?: string; modules?: readonly ModuleDefinition[] }) {
+  fontCatalog?: FontCatalog; voiceSource?: string; modules?: readonly ModuleDefinition[]; engineInstaller?: ModuleInstaller }) {
   const { root } = required;
   const errors = createErrors();
   const clock = () => Date.now();
@@ -62,7 +67,7 @@ export async function compose(required: { root: string; path: string; parentPid:
   const memory = createMemoryReader({ rootPid: required.parentPid, serverPid: required.pid, now: clock, windows: required.windows,
     listProcesses: listProcessUsage, sampleMemory: sampleProcessPrivateMemory, totalMemory: totalmem });
   const { tools, routes, state, modules } = mountModules({ catalog: required.modules ?? productionModules({ root, windows: required.windows }), sql: db.port, clock, errors, approvals,
-    studio: { memory, activity, approvals }, services: moduleServices({ work: temporary, library, files, errors }) });
+    installer: required.engineInstaller ?? createEngineInstaller({ root }), studio: { memory, activity, approvals }, services: moduleServices({ work: temporary, library, files, errors }) });
   const plugin = await mountMediaPlugin(required.mediaPlugin);
   const project = slices.project.mount(db.port, async id => requireVideo((await library.service.available(id)).mime));
   tools.attach([library, canvas, video, plugin, chat, fonts, brands, project, modules.contributor]);
@@ -87,11 +92,13 @@ export async function compose(required: { root: string; path: string; parentPid:
 /** The live tool surface, the route registry and the module lifecycle that changes both. */
 function mountModules(required: { catalog: readonly ModuleDefinition[]; sql: SqlPort; clock(): number; errors: ReturnType<typeof createErrors>;
   approvals: ReturnType<typeof createApprovals>; studio: Omit<Parameters<typeof studioTools>[0], 'routes' | 'state'>;
-  services: Parameters<typeof createModules>[0]['services'] }) {
+  services: Parameters<typeof createModules>[0]['services']; installer: ModuleInstaller }) {
   const tools = createToolSurface();
   const routes = createRouteRegistry({ tools });
   const state = createStudioState();
-  const modules = createModules({ catalog: required.catalog, tools, routes, approvals: required.approvals,
+  const engines = createModuleEngines({ installer: required.installer, clock: required.clock,
+    report: (error, step) => required.errors.reporter.record({ error, step, operation: 'modules.engine' }).errorId });
+  const modules = createModules({ catalog: required.catalog, tools, routes, approvals: required.approvals, engines,
     store: createModuleStore({ sql: required.sql, now: required.clock }), studio: table => studioTools({ ...required.studio, routes: table, state }),
     services: required.services,
     report: (error, step) => { required.errors.reporter.record({ error, step, operation: 'modules.lifecycle' }); } });

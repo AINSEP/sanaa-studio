@@ -6,7 +6,10 @@ export const controlActions = {
     change: 'transport:appearance-preference', changeAccent: 'transport:appearance-preference',
     reset: 'transport:appearance-preference', remove: 'transport:design-system', showImport: 'transport:design-system', upload: 'transport:design-system',
   },
-  'ModulesPage.tsx': { 'model.add': 'modules.install', 'model.remove': 'modules.uninstall' },
+  'ModulesPage.tsx': {
+    'model.add': 'modules.install', 'model.remove': 'modules.uninstall', request: 'human-decision:modules.uninstall',
+    'model.install': 'modules.engine.install', 'model.cancel': 'modules.engine.cancel',
+  },
   'FixturePanel.tsx': { inspect: 'fixture.inspect' },
   'AdjustPanel.tsx': {
     slide: 'transport:local-preview', 'model.reset': 'transport:local-preview', 'model.apply': 'photo.adjust', 'model.cancel': 'photo.job.cancel',

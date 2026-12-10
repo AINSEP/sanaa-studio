@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import {
-  defineTool, moduleManifest, moduleRequest, Refusal, type Contributor, type ModuleDefinition, type ModuleListing, type ModuleManifest, type ModuleServices,
-  type RouteTable,
+  defineTool, engineJobRequest, exampleId, moduleManifest, moduleRequest, Refusal, type Contributor, type EngineJob, type ModuleDefinition, type ModuleListing,
+  type ModuleManifest, type ModuleServices, type RouteTable,
 } from '@sanaa/contracts';
 import type { createApprovals } from './approvals.js';
 import type { ModuleStore } from './adapters/sql/modules.js';
+import type { ModuleEngines } from './module-engines.js';
 import type { RouteRegistry, StagedRegistry } from './route-registry.js';
 import type { Activations } from './tool-operations.js';
 import type { ToolHandle, ToolSurface } from './wiring.js';
@@ -13,6 +14,8 @@ type Activation = { manifest: ModuleManifest; token: string; handle: ToolHandle;
 type Required = {
   catalog: readonly ModuleDefinition[]; tools: ToolSurface; routes: RouteRegistry; store: ModuleStore;
   approvals: Pick<ReturnType<typeof createApprovals>, 'revoke'>;
+  /** Engine downloads for modules that declare one. */
+  engines: ModuleEngines;
   /** The Studio tool batch, rebuilt for each route table so `studio.navigate` and page context name the active pages. */
   studio(table: RouteTable): Contributor;
   /** The host services one activation may use; they refuse once its signal aborts. */
@@ -22,7 +25,8 @@ type Required = {
 type Staged = {
   manifest: ModuleManifest; registry: StagedRegistry; controller: AbortController; change: ReturnType<ToolSurface['prepare']>; dispose?(): Promise<void>;
 };
-type Context = { required: Required; live: ReturnType<typeof createLive>; definitions: ReadonlyMap<string, ModuleDefinition> };
+/** `stranded` holds modules recorded as installed that could not start, for example because their engine is missing. */
+type Context = { required: Required; live: ReturnType<typeof createLive>; definitions: ReadonlyMap<string, ModuleDefinition>; stranded: Set<string> };
 
 /**
  * Module lifecycle. Install validates and stages every contribution, records the module, then publishes its routes,
@@ -30,35 +34,41 @@ type Context = { required: Required; live: ReturnType<typeof createLive>; defini
  * closes the activation to new calls, revokes its approvals, aborts its jobs, detaches everything as one change, then
  * waits for the module to finish cleaning up. The owner-only lifecycle tools run in the dispatcher's write lane, so two
  * lifecycle changes never interleave. Module jobs publish their results outside the lane, so this wait cannot deadlock.
+ * A module may declare an engine program; the owner downloads it with `modules.engine.install`, which runs as a job
+ * outside the lane, and Remove deletes the downloaded engine after the module has stopped.
  */
 export function createModules(required: Required) {
   const definitions = new Map(required.catalog.map(definition => [moduleManifest.parse(definition.manifest).id, definition]));
-  const context: Context = { required, live: createLive(), definitions };
+  const context: Context = { required, live: createLive(), definitions, stranded: new Set() };
   const listing = () => catalog(context);
   const install = async (id: string) => { await installModule(context, id); return listing(); };
   const uninstall = async (id: string) => { await uninstallModule(context, id); return listing(); };
   return {
     activations: context.live.activations,
     catalog: listing,
-    /** Attach the Studio batch, then restore installed modules. A module that no longer validates stays recorded but inactive. */
+    /**
+     * Clear leftover engine downloads, attach the Studio batch, then restore installed modules. A module that no longer
+     * validates, or whose engine is gone, stays recorded but inactive, and the Modules tab offers to reinstall it.
+     */
     async start() {
+      await required.engines.sweep().catch((error: unknown) => { required.report(error, 'Clear unfinished engine downloads'); });
       [context.live.studio] = required.tools.prepare({ attach: [[required.studio(required.routes.table())]] }).commit();
       for (const id of await required.store.list()) {
         const definition = definitions.get(id);
         if (!definition) continue;
         try { activate(context, stage(context, definition)); }
-        catch (error) { required.report(error, 'Restore the ' + id + ' module'); }
+        catch (error) { context.stranded.add(id); required.report(error, 'Restore the ' + id + ' module'); }
       }
     },
     install,
     uninstall,
-    /** Abort every activation's jobs at shutdown without changing what is installed, then wait for each to clean up. */
+    /** Abort every activation's jobs and engine downloads at shutdown without changing what is installed, then wait for each to clean up. */
     async close() {
       const active = [...context.live.active.values()];
       for (const activation of active) activation.controller.abort();
-      await Promise.all(active.map(activation => release(context, activation)));
+      await Promise.all([...active.map(activation => release(context, activation)), required.engines.close()]);
     },
-    contributor: lifecycleTools({ install, uninstall }),
+    contributor: lifecycleTools({ install, uninstall, engine: engineActions(context) }),
   };
 }
 
@@ -133,6 +143,7 @@ async function installModule(context: Context, id: string) {
   const definition = context.definitions.get(id);
   if (!definition) throw new Refusal('not_found', 'This module is not in the catalog.');
   if (context.live.active.has(id)) return;
+  if (definition.engine && context.required.engines.busy(id)) throw new Refusal('busy', 'This engine is still being downloaded or removed. Try again when it has finished.');
   const staged = stage(context, definition);
   try { await context.required.store.add(id); }
   catch (error) {
@@ -145,9 +156,22 @@ async function installModule(context: Context, id: string) {
     await context.required.store.remove(id);
     throw error;
   }
+  context.stranded.delete(id);
 }
 
+/**
+ * Stop the module (aborting and draining its jobs), forget it, then delete its downloaded engine. Refuses before
+ * changing anything while that engine is still downloading.
+ */
 async function uninstallModule(context: Context, id: string) {
+  const engine = context.definitions.get(id)?.engine;
+  if (engine && context.required.engines.busy(id)) throw new Refusal('busy', 'This engine is still downloading. Cancel the download first.');
+  await deactivate(context, id);
+  if (context.stranded.delete(id)) await context.required.store.remove(id);
+  if (engine) await context.required.engines.remove(id, engine);
+}
+
+async function deactivate(context: Context, id: string) {
   const { required, live } = context;
   const activation = live.active.get(id);
   if (!activation) return;
@@ -163,18 +187,49 @@ async function uninstallModule(context: Context, id: string) {
   await release(context, activation);
 }
 
-function catalog({ definitions, live }: Context): ModuleListing[] {
-  return [...definitions.values()].map(({ manifest }) => ({
+function catalog({ definitions, live, required, stranded }: Context): ModuleListing[] {
+  return [...definitions.values()].map(({ manifest, engine }) => ({
     id: manifest.id, label: manifest.label, description: manifest.description, version: manifest.version, installed: live.active.has(manifest.id),
+    ...engine ? { engine: required.engines.describe(manifest.id, engine, live.active.has(manifest.id) || stranded.has(manifest.id)) } : {},
   }));
 }
 
+type EngineActions = { install(id: string): EngineJob; get(id: string): EngineJob; cancel(id: string): EngineJob };
+
+/**
+ * Engine downloads for catalog modules. An engine that is already installed is never downloaded again, so a download
+ * cannot swap the folder of an engine a module may be using; Remove and Install replace a broken one.
+ */
+function engineActions({ definitions, required }: Context): EngineActions {
+  return {
+    install(id) {
+      const declaration = definitions.get(id)?.engine;
+      if (!declaration) throw new Refusal('not_found', 'This module has no engine to download.');
+      if (required.engines.describe(id, declaration, false).state === 'ready') throw new Refusal('conflict', 'This engine is already installed.');
+      return required.engines.start(id, declaration);
+    },
+    get: id => required.engines.get(id),
+    cancel: id => required.engines.cancel(id),
+  };
+}
+
+type LifecycleActions = { install(id: string): Promise<ModuleListing[]>; uninstall(id: string): Promise<ModuleListing[]>; engine: EngineActions };
+
 /** Owner-only: hidden from the agent catalog and the command surface, and refused on agent dispatch. */
-function lifecycleTools(required: { install(id: string): Promise<ModuleListing[]>; uninstall(id: string): Promise<ModuleListing[]> }): Contributor {
-  return { derived: { 'modules.install': 'write', 'modules.uninstall': 'write' }, tools: [
-    defineTool({ id: 'modules.install', ownerOnly: true, risk: 'write', description: 'Add an optional module from the Studio catalog.',
-      input: moduleRequest, example: { id: 'example-module' }, run: input => required.install(input.id) }),
-    defineTool({ id: 'modules.uninstall', ownerOnly: true, risk: 'write', description: 'Remove an installed module and everything it added.',
-      input: moduleRequest, example: { id: 'example-module' }, run: input => required.uninstall(input.id) }),
-  ] };
+function lifecycleTools(required: LifecycleActions): Contributor {
+  return {
+    derived: { 'modules.install': 'write', 'modules.uninstall': 'write', 'modules.engine.install': 'write', 'modules.engine.job.get': 'read', 'modules.engine.cancel': 'write' },
+    tools: [
+      defineTool({ id: 'modules.install', ownerOnly: true, risk: 'write', description: 'Add an optional module from the Studio catalog.',
+        input: moduleRequest, example: { id: 'example-module' }, run: input => required.install(input.id) }),
+      defineTool({ id: 'modules.uninstall', ownerOnly: true, risk: 'write', description: 'Remove a module, everything it added and the engine it downloaded.',
+        input: moduleRequest, example: { id: 'example-module' }, run: input => required.uninstall(input.id) }),
+      defineTool({ id: 'modules.engine.install', ownerOnly: true, risk: 'write', description: 'Download and check the engine program a catalog module needs. Returns a job.',
+        input: moduleRequest, example: { id: 'example-module' }, run: input => required.engine.install(input.id) }),
+      defineTool({ id: 'modules.engine.job.get', ownerOnly: true, risk: 'read', description: 'Get an engine download job: its phase, bytes and outcome.',
+        input: engineJobRequest, example: { id: exampleId }, run: input => required.engine.get(input.id) }),
+      defineTool({ id: 'modules.engine.cancel', ownerOnly: true, risk: 'write', description: 'Cancel a running engine download.',
+        input: engineJobRequest, example: { id: exampleId }, run: input => required.engine.cancel(input.id) }),
+    ],
+  };
 }

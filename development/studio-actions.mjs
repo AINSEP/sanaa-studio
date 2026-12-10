@@ -64,7 +64,8 @@ export const parity = {
     'project.export': ['download OTIO'], 'project.clip.link': ['link Library video', 'unlink'],
   },
   modules: {
-    'modules.install': ['owner adds a catalog module'], 'modules.uninstall': ['owner removes an installed module'],
+    'modules.install': ['owner adds a catalog module'], 'modules.uninstall': ['owner removes an installed module and its downloaded engine'],
+    'modules.engine.install': ['owner downloads the engine a module needs'], 'modules.engine.cancel': ['owner cancels a running engine download'],
     'fixture.inspect': ['count the selected layers from the fixture inspector panel'],
     'photo.adjust': ['owner applies the Adjust sliders to the selected image'], 'photo.crop': ['owner crops the selected image'],
     'photo.resize': ['owner resizes the selected image'], 'photo.export': ['owner exports the selected image as PNG, JPEG or WebP'],

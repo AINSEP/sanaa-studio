@@ -1,0 +1,211 @@
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { Refusal, type EngineArtifact, type EngineProgress } from '@sanaa/contracts';
+import { archiveServer, artifactFor, goodEntries, loopback, probe, program, type ArchiveServer } from '../../../development/test-support/engines.js';
+import { zipArchive, type ZipEntry } from '../../../development/test-support/zip.js';
+import { isDiskFull, writeAll } from '../src/adapters/engines/files.js';
+import { createEngineInstaller, replace, type InstallerOptions } from '../src/adapters/engines/installer.js';
+
+const testInstaller = (root: string, options: Partial<InstallerOptions> = {}) => createEngineInstaller({
+  root, platform: 'linux-x64', policy: loopback, timeouts: { connectMs: 2000, idleMs: 2000 }, freeSpace: async () => 2 ** 40, ...options,
+});
+
+async function withServer(work: (context: { server: ArchiveServer; root: string }) => Promise<void>) {
+  const server = await archiveServer();
+  const root = await mkdtemp(join(tmpdir(), 'sanaa-engines-'));
+  try { await work({ server, root }); }
+  finally {
+    await server.close();
+    await rm(root, { recursive: true, force: true });
+  }
+}
+const engineFolder = (root: string) => join(root, 'engines', probe.id, probe.version);
+const exists = (path: string) => stat(path).then(() => true, () => false);
+type Watch = { signal?: AbortSignal; progress?(value: EngineProgress): void };
+const run = (installer: ReturnType<typeof testInstaller>, artifact: EngineArtifact, watch: Watch = {}) =>
+  installer.install({ artifact, signal: watch.signal ?? new AbortController().signal, progress: value => { watch.progress?.(value); } });
+/** Leftover downloads are cleaned up: the staging folder holds nothing once an install ends. */
+async function assertClean(root: string) {
+  const staging = join(root, 'engines', '.staging');
+  assert.deepEqual(await exists(staging) ? await readdir(staging) : [], []);
+  assert.equal(await exists(engineFolder(root)), false, 'Nothing is placed where Sanaa looks for the engine.');
+}
+async function refused(work: Promise<unknown>, code: string, message: RegExp) {
+  await assert.rejects(work, error => error instanceof Refusal && error.code === code && message.test(error.message));
+}
+
+test('an engine is downloaded through a redirect, checked, unpacked flat with safe modes, replaced and removed', { skip: process.platform === 'win32' }, () => withServer(async ({ server, root }) => {
+  const body = zipArchive(goodEntries);
+  server.serve('/engine.zip', body);
+  server.route('/latest', (_, res) => { res.writeHead(302, { location: '/engine.zip' }).end(); });
+  const artifact = artifactFor(server, body, { path: '/latest' });
+  const installer = testInstaller(root);
+  assert.equal(installer.present(artifact), false);
+  const phases: string[] = [];
+  await run(installer, artifact, { progress: value => { if (phases.at(-1) !== value.phase) phases.push(value.phase); } });
+  assert.deepEqual(phases, ['downloading', 'verifying', 'unpacking', 'checking', 'done']);
+  const folder = engineFolder(root);
+  assert.equal(installer.present(artifact), true);
+  assert.equal((await stat(join(folder, probe.executable))).mode & 0o777, 0o755, 'Only the program is executable.');
+  assert.equal((await stat(join(folder, 'NOTICE'))).mode & 0o777, 0o644, 'Zip permissions are ignored.');
+  assert.equal((await stat(join(folder, 'licenses', 'OFL.txt'))).mode & 0o777, 0o644);
+  await writeFile(join(folder, 'stale'), 'old');
+  await run(installer, artifact);
+  assert.equal(await exists(join(folder, 'stale')), false, 'A reinstall replaces the whole folder.');
+  assert.deepEqual(await readdir(join(root, 'engines', '.staging')), []);
+  await installer.remove(artifact);
+  assert.equal(installer.present(artifact), false);
+  assert.equal(await exists(join(root, 'engines', probe.id)), false);
+  await installer.remove(artifact);
+}));
+
+const unsafe: [string, ZipEntry[], { entries: number; bytes: number }?][] = [
+  ['a parent-folder name (zip slip)', [...goodEntries, { name: probe.root + '/../evil', data: 'x' }]],
+  ['an absolute name', [...goodEntries, { name: '/tmp/evil', data: 'x' }]],
+  ['a backslash name', [...goodEntries, { name: probe.root + '\\evil', data: 'x' }]],
+  ['a drive letter', [...goodEntries, { name: 'C:/evil', data: 'x' }]],
+  ['a symlink', [...goodEntries, { name: probe.root + '/link', data: '/etc/passwd', mode: 0o120777 }]],
+  ['a device file', [...goodEntries, { name: probe.root + '/device', data: '', mode: 0o020644 }]],
+  ['an encrypted entry', [...goodEntries, { name: probe.root + '/secret', data: 'x', flags: 1 }]],
+  ['a duplicate name', [...goodEntries, { name: probe.root + '/NOTICE', data: 'again' }]],
+  ['names that differ only by case', [...goodEntries, { name: probe.root + '/notice', data: 'x' }]],
+  ['a file over a folder name', [...goodEntries, { name: probe.root + '/licenses', data: 'x' }]],
+  ['a file outside the top folder', [...goodEntries, { name: 'other/' + probe.executable, data: 'x' }]],
+  ['an unsupported compression method', [...goodEntries, { name: probe.root + '/packed', data: 'x', method: 12 }]],
+  ['damaged compressed data', [...goodEntries, { name: probe.root + '/broken', data: Buffer.from([0xff, 0xff, 0xff, 0xff]), method: 8 }]],
+  ['no program', goodEntries.filter(entry => !entry.name.endsWith(probe.executable))],
+  ['a program name that differs only by case', goodEntries.map(entry => entry.name === probe.root + '/' + probe.executable ? { ...entry, name: probe.root + '/Probe-Engine' } : entry)],
+  ['too many entries', goodEntries, { entries: 3, bytes: 1_000_000 }],
+  ['too many unpacked bytes', [...goodEntries, { name: probe.root + '/big', data: Buffer.alloc(4096) }], { entries: 256, bytes: 1024 }],
+];
+for (const [label, entries, limits] of unsafe) {
+  test('an archive with ' + label + ' is refused and leaves nothing behind', () => withServer(async ({ server, root }) => {
+    const body = zipArchive(entries);
+    server.serve('/engine.zip', body);
+    await refused(run(testInstaller(root, limits ? { limits } : {}), artifactFor(server, body)), 'invalid_input', /not safe to unpack/);
+    await assertClean(root);
+  }));
+}
+
+test('a download whose checksum does not match is refused before unpacking', () => withServer(async ({ server, root }) => {
+  const body = zipArchive(goodEntries);
+  server.serve('/engine.zip', body);
+  await refused(run(testInstaller(root), artifactFor(server, body, { sha256: 'a'.repeat(64) })), 'invalid_input', /published checksum/);
+  await assertClean(root);
+}));
+
+test('downloads of the wrong length are refused: a mismatched header, a longer body and a truncated one', () => withServer(async ({ server, root }) => {
+  const body = zipArchive(goodEntries);
+  server.serve('/engine.zip', body);
+  await refused(run(testInstaller(root), artifactFor(server, body, { size: body.length - 1 })), 'invalid_input', /expected size/);
+  server.route('/chunked', (_, res) => { res.writeHead(200); res.write(body); res.end(); });
+  await refused(run(testInstaller(root), artifactFor(server, body, { path: '/chunked', size: body.length - 10 })), 'invalid_input', /expected size/);
+  await refused(run(testInstaller(root), artifactFor(server, body, { path: '/chunked', size: body.length + 10 })), 'invalid_input', /expected size/);
+  server.route('/truncated', (_, res) => {
+    res.writeHead(200, { 'content-length': body.length });
+    res.write(body.subarray(0, 100));
+    setTimeout(() => { res.destroy(); }, 20);
+  });
+  await refused(run(testInstaller(root), artifactFor(server, body, { path: '/truncated' })), 'unavailable', /did not finish/);
+  await assertClean(root);
+}));
+
+test('only allowed URLs are visited: HTTPS by default, the policy on every redirect hop, and at most five hops', () => withServer(async ({ server, root }) => {
+  const body = zipArchive(goodEntries);
+  server.serve('/engine.zip', body);
+  await refused(run(createEngineInstaller({ root, platform: 'linux-x64', freeSpace: async () => 2 ** 40 }), artifactFor(server, body)), 'unavailable', /HTTPS is required/);
+  server.route('/elsewhere', (_, res) => { res.writeHead(302, { location: 'http://localhost:' + server.port + '/engine.zip' }).end(); });
+  await refused(run(testInstaller(root), artifactFor(server, body, { path: '/elsewhere' })), 'unavailable', /HTTPS is required/);
+  server.route('/loop', (_, res) => { res.writeHead(307, { location: '/loop' }).end(); });
+  await refused(run(testInstaller(root), artifactFor(server, body, { path: '/loop' })), 'unavailable', /too many times/);
+  server.route('/malformed', (_, res) => { res.writeHead(302, { location: 'http://[::1' }).end(); });
+  await refused(run(testInstaller(root), artifactFor(server, body, { path: '/malformed' })), 'unavailable', /did not finish/);
+  server.route('/missing', (_, res) => { res.writeHead(404).end(); });
+  await refused(run(testInstaller(root), artifactFor(server, body, { path: '/missing' })), 'unavailable', /answered 404/);
+  await assertClean(root);
+}));
+
+/** A server that sends the first part of the archive and then stops sending. */
+function stall(server: ArchiveServer, body: Buffer) {
+  server.route('/stall', (_, res) => { res.writeHead(200, { 'content-length': body.length }); res.write(body.subarray(0, 64)); });
+}
+
+test('cancelling a download stops it and cleans up', () => withServer(async ({ server, root }) => {
+  const body = zipArchive(goodEntries);
+  stall(server, body);
+  const controller = new AbortController();
+  const reason = new Refusal('unavailable', 'The download was cancelled.');
+  const work = run(testInstaller(root), artifactFor(server, body, { path: '/stall' }), { signal: controller.signal, progress: value => { if (value.bytes > 0) controller.abort(reason); } });
+  await assert.rejects(work, error => error === reason);
+  await assertClean(root);
+}));
+
+test('a stalled download times out', () => withServer(async ({ server, root }) => {
+  const body = zipArchive(goodEntries);
+  stall(server, body);
+  await refused(run(testInstaller(root, { timeouts: { connectMs: 2000, idleMs: 150 } }), artifactFor(server, body, { path: '/stall' })), 'unavailable', /stalled/);
+  await assertClean(root);
+}));
+
+test('an install needs room for the archive and its files', () => withServer(async ({ server, root }) => {
+  const body = zipArchive(goodEntries);
+  server.serve('/engine.zip', body);
+  await refused(run(testInstaller(root, { freeSpace: async () => 1000 }), artifactFor(server, body)), 'unavailable', /free disk space/);
+  await assertClean(root);
+}));
+
+test('a program that does not report the pinned version is not installed', { skip: process.platform === 'win32' }, () => withServer(async ({ server, root }) => {
+  const entries = goodEntries.map(entry => entry.name.endsWith(probe.executable) ? { ...entry, data: program(probe.executable + ' 9.9.9') } : entry);
+  const body = zipArchive(entries);
+  server.serve('/engine.zip', body);
+  await refused(run(testInstaller(root), artifactFor(server, body)), 'invalid_input', /is not version 1\.2\.3/);
+  await assertClean(root);
+}));
+
+test('a computer without a build cannot install, and startup sweeps unfinished downloads and removals', () => withServer(async ({ server, root }) => {
+  const body = zipArchive(goodEntries);
+  const installer = testInstaller(root, { platform: 'win32-x64' });
+  const artifact = artifactFor(server, body);
+  assert.equal(installer.build(artifact), undefined);
+  await refused(run(installer, artifact), 'unavailable', /not available for this computer/);
+  await mkdir(join(root, 'engines', '.staging', 'left-over'), { recursive: true });
+  await mkdir(join(root, 'engines', '.trash', 'old'), { recursive: true });
+  await installer.sweep();
+  assert.deepEqual(await readdir(join(root, 'engines')), []);
+}));
+
+test('a failed swap puts the engine that was there back, and a good swap empties the trash', () => withServer(async ({ root }) => {
+  const target = join(root, 'engines', probe.id, probe.version);
+  const trash = join(root, 'engines', '.trash');
+  await mkdir(target, { recursive: true });
+  await writeFile(join(target, 'old'), 'old');
+  await assert.rejects(replace({ staged: join(root, 'not-there'), target, trash }));
+  assert.deepEqual(await readdir(target), ['old'], 'The previous engine is back in place.');
+  assert.deepEqual(await readdir(trash), []);
+  const staged = join(root, 'staged');
+  await mkdir(staged);
+  await writeFile(join(staged, 'new'), 'new');
+  await replace({ staged, target, trash });
+  assert.deepEqual(await readdir(target), ['new']);
+  assert.deepEqual(await readdir(trash), []);
+}));
+
+test('a partial write is finished, and a full disk or quota is recognized', async () => {
+  const written: number[] = [];
+  const writer = { write: (buffer: Uint8Array, offset: number, length: number) => {
+    const count = Math.min(3, length);
+    written.push(...buffer.subarray(offset, offset + count));
+    return Promise.resolve({ bytesWritten: count });
+  } };
+  await writeAll(writer, Buffer.from([1, 2, 3, 4, 5, 6, 7, 8]));
+  assert.deepEqual(written, [1, 2, 3, 4, 5, 6, 7, 8]);
+  await assert.rejects(writeAll({ write: () => Promise.resolve({ bytesWritten: 0 }) }, Buffer.from([1])), /accepted no bytes/);
+  const failure = (code: string) => Object.assign(new Error(code), { code });
+  assert.equal(isDiskFull(failure('ENOSPC')), true);
+  assert.equal(isDiskFull(failure('EDQUOT')), true);
+  assert.equal(isDiskFull(failure('EACCES')), false);
+  assert.equal(isDiskFull(new Refusal('unavailable', 'x')), false);
+});
