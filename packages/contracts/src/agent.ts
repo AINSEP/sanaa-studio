@@ -21,7 +21,7 @@ export const chatInput = z.strictObject({
   userMessageId: id.optional(), assistantMessageId: id.optional(),
 });
 export const approvalDecision = z.strictObject({ id, approve: z.boolean() });
-export const approvalCard = z.strictObject({ id, tool: toolId, input: z.json(), expiresAt: z.number() });
+export const approvalCard = z.strictObject({ id, tool: toolId, label: z.string().max(160).optional(), input: z.json(), expiresAt: z.number() });
 export const chatEvent = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('text'), text: z.string().max(24_000) }),
   z.strictObject({ kind: z.literal('tool_use'), id: z.string().min(1).max(256), name: z.string().min(1).max(160), input: z.json() }),

@@ -27,6 +27,7 @@ import { libraryVideo } from './bridges/library-video.js';
 import { mountMediaPlugin } from './media-plugin.js';
 import { slices } from './manifest.js';
 import { productionModules } from './modules.js';
+import { moduleServices } from './bridges/module-services.js';
 
 const migrations = [...slices['media-library'].migrations, ...slices.canvas.migrations, ...slices.video.migrations, ...slices.project.migrations, activityMigration, modulesMigration,
   ...slices.chat.migrations, ...slices.fonts.migrations, ...slices['brand-kit'].migrations].sort((a, b) => a.id.localeCompare(b.id));
@@ -61,7 +62,7 @@ export async function compose(required: { root: string; path: string; parentPid:
   const memory = createMemoryReader({ rootPid: required.parentPid, serverPid: required.pid, now: clock, windows: required.windows,
     listProcesses: listProcessUsage, sampleMemory: sampleProcessPrivateMemory, totalMemory: totalmem });
   const { tools, routes, state, modules } = mountModules({ catalog: required.modules, sql: db.port, clock, errors, approvals,
-    studio: { memory, activity, approvals } });
+    studio: { memory, activity, approvals }, services: moduleServices({ work: temporary, library, files, errors }) });
   const plugin = await mountMediaPlugin(required.mediaPlugin);
   const project = slices.project.mount(db.port, async id => requireVideo((await library.service.available(id)).mime));
   tools.attach([library, canvas, video, plugin, chat, fonts, brands, project, modules.contributor]);
@@ -75,7 +76,7 @@ export async function compose(required: { root: string; path: string; parentPid:
     async close() {
       await chat.service.close();
       await dispatcher.idle();
-      modules.close();
+      await modules.close();
       await video.runner.close();
       await files.close();
       db.close();
@@ -85,13 +86,15 @@ export async function compose(required: { root: string; path: string; parentPid:
 
 /** The live tool surface, the route registry and the module lifecycle that changes both. */
 function mountModules(required: { catalog?: readonly ModuleDefinition[]; sql: SqlPort; clock(): number; errors: ReturnType<typeof createErrors>;
-  approvals: ReturnType<typeof createApprovals>; studio: Omit<Parameters<typeof studioTools>[0], 'routes' | 'state'> }) {
+  approvals: ReturnType<typeof createApprovals>; studio: Omit<Parameters<typeof studioTools>[0], 'routes' | 'state'>;
+  services: Parameters<typeof createModules>[0]['services'] }) {
   const tools = createToolSurface();
   const routes = createRouteRegistry({ tools });
   const state = createStudioState();
   const modules = createModules({ catalog: required.catalog ?? productionModules, tools, routes, approvals: required.approvals,
     store: createModuleStore({ sql: required.sql, now: required.clock }), studio: table => studioTools({ ...required.studio, routes: table, state }),
-    report: (error, id) => { required.errors.reporter.record({ error, step: 'Restore the ' + id + ' module', operation: 'modules.restore' }); } });
+    services: required.services,
+    report: (error, step) => { required.errors.reporter.record({ error, step, operation: 'modules.lifecycle' }); } });
   return { tools, routes, state, modules };
 }
 

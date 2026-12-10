@@ -5,27 +5,31 @@ import { agentVisible } from './wiring.js';
 import type { ZodError } from 'zod';
 
 type DispatchOptions = { signal?: AbortSignal; requireWriteApproval?: boolean; onApproval?(entry: Approval): void };
-/** Which module activation owns a tool, and whether that activation still accepts calls. Built-in tools have none. */
-export type Activations = { tokenOf(toolId: string): string | undefined; open(token: string): boolean };
+/**
+ * Which module activation owns a tool, whether that activation still accepts calls, and the signal that aborts when it
+ * is uninstalled. Built-in tools have none.
+ */
+export type Activations = { tokenOf(toolId: string): string | undefined; open(token: string): boolean; signalOf(token: string): AbortSignal | undefined };
 
 export function createDispatcher(required: { registry: ReadonlyMap<string, Tool>; errors: ReturnType<typeof createErrors>; approvals: ReturnType<typeof createApprovals>;
   activations?: Activations; audit?(input: { tool: string; caller: Invocation['caller']; state: string }): Promise<void> }) {
   let lane: Promise<unknown> = Promise.resolve();
   const activation = (tool: Tool) => required.activations?.tokenOf(tool.id);
   // A call queued behind a module uninstall, or behind a reinstall that built new tools, must not run the old tool.
+  const signalOf = (token: string | undefined) => token === undefined ? undefined : required.activations?.signalOf(token);
   const current = (tool: Tool, token: string | undefined) => required.registry.get(tool.id) === tool && (token === undefined || required.activations?.open(token) === true);
   const execute = async (call: ReturnType<typeof toolCall.parse>, tool: Tool, context: DispatchOptions & Invocation & { activation?: string }) => {
     const { caller } = context;
-    if (context.signal?.aborted) return refuse('unavailable', 'This agent run is no longer active.');
+    // The module check comes first, so a call to a removed module says so rather than blaming the agent run.
     if (!current(tool, context.activation)) return refuse('unavailable', 'This module was removed. Add it again from Modules.');
+    if (context.signal?.aborted) return refuse('unavailable', 'This agent run is no longer active.');
     const parsed = tool.input.safeParse(call.input);
     if (!parsed.success) return refuse('invalid_input', invalidFields(parsed.error));
     return operation(required.errors, { name: tool.id, work: async () => {
-      const always = tool.approval === 'always' || (context.requireWriteApproval && tool.risk !== 'read');
-      required.approvals.decide({ caller, risk: tool.risk, always, tool: tool.id, input: parsed.data, approval: call.approval,
-        activation: context.activation, onApproval: context.onApproval });
+      required.approvals.decide({ caller, risk: tool.risk, always: reviewed(tool, context), tool: tool.id, label: tool.approvalLabel,
+        input: parsed.data, approval: call.approval, activation: context.activation, onApproval: context.onApproval });
       try {
-        const value = await tool.execute(parsed.data, { caller });
+        const value = await tool.execute(parsed.data, { caller, signal: callSignal(context.signal, signalOf(context.activation)) });
         if (tool.risk !== 'read') await audit(required, { tool: tool.id, caller, state: 'completed' });
         return value;
       } catch (error) {
@@ -52,6 +56,16 @@ export function createDispatcher(required: { registry: ReadonlyMap<string, Tool>
   };
 }
 
+/** Every agent write on the external command surface is reviewed; `agent` tools are also reviewed for in-chat agents. */
+function reviewed(tool: Tool, context: DispatchOptions & Invocation) {
+  if (tool.approval === 'always' || (tool.approval === 'agent' && context.caller === 'agent')) return true;
+  return Boolean(context.requireWriteApproval && tool.risk !== 'read');
+}
+/** The caller's signal and the owning module's signal as one: either aborting stops the tool's work. */
+function callSignal(...signals: (AbortSignal | undefined)[]) {
+  const present = signals.filter(signal => signal !== undefined);
+  return present.length > 1 ? AbortSignal.any(present) : present[0];
+}
 function invalidFields(error: ZodError) {
   const paths = error.issues.map(issue => issue.path.length ? '/' + issue.path.map(part =>
     String(part).replaceAll('~', '~0').replaceAll('/', '~1')).join('/') : '(input object)');

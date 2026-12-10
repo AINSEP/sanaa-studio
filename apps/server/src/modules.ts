@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
-  defineTool, moduleManifest, moduleRequest, Refusal, type Contributor, type ModuleDefinition, type ModuleListing, type ModuleManifest, type RouteTable,
+  defineTool, moduleManifest, moduleRequest, Refusal, type Contributor, type ModuleDefinition, type ModuleListing, type ModuleManifest, type ModuleServices,
+  type RouteTable,
 } from '@sanaa/contracts';
 import type { createApprovals } from './approvals.js';
 import type { ModuleStore } from './adapters/sql/modules.js';
@@ -8,22 +9,27 @@ import type { RouteRegistry, StagedRegistry } from './route-registry.js';
 import type { Activations } from './tool-operations.js';
 import type { ToolHandle, ToolSurface } from './wiring.js';
 
-type Activation = { manifest: ModuleManifest; token: string; handle: ToolHandle; controller: AbortController };
+type Activation = { manifest: ModuleManifest; token: string; handle: ToolHandle; controller: AbortController; dispose?(): Promise<void> };
 type Required = {
   catalog: readonly ModuleDefinition[]; tools: ToolSurface; routes: RouteRegistry; store: ModuleStore;
   approvals: Pick<ReturnType<typeof createApprovals>, 'revoke'>;
   /** The Studio tool batch, rebuilt for each route table so `studio.navigate` and page context name the active pages. */
   studio(table: RouteTable): Contributor;
-  report(error: unknown, id: string): void;
+  /** The host services one activation may use; they refuse once its signal aborts. */
+  services(moduleId: string, signal: AbortSignal): ModuleServices;
+  report(error: unknown, step: string): void;
 };
-type Staged = { manifest: ModuleManifest; registry: StagedRegistry; controller: AbortController; change: ReturnType<ToolSurface['prepare']> };
+type Staged = {
+  manifest: ModuleManifest; registry: StagedRegistry; controller: AbortController; change: ReturnType<ToolSurface['prepare']>; dispose?(): Promise<void>;
+};
 type Context = { required: Required; live: ReturnType<typeof createLive>; definitions: ReadonlyMap<string, ModuleDefinition> };
 
 /**
  * Module lifecycle. Install validates and stages every contribution, records the module, then publishes its routes,
  * sidebar entries, slots and tools as one change; any failure before publication leaves Studio unchanged. Uninstall
- * closes the activation to new calls, revokes its approvals, aborts its jobs, then detaches everything as one change.
- * The owner-only lifecycle tools run in the dispatcher's write lane, so two lifecycle changes never interleave.
+ * closes the activation to new calls, revokes its approvals, aborts its jobs, detaches everything as one change, then
+ * waits for the module to finish cleaning up. The owner-only lifecycle tools run in the dispatcher's write lane, so two
+ * lifecycle changes never interleave. Module jobs publish their results outside the lane, so this wait cannot deadlock.
  */
 export function createModules(required: Required) {
   const definitions = new Map(required.catalog.map(definition => [moduleManifest.parse(definition.manifest).id, definition]));
@@ -41,13 +47,17 @@ export function createModules(required: Required) {
         const definition = definitions.get(id);
         if (!definition) continue;
         try { activate(context, stage(context, definition)); }
-        catch (error) { required.report(error, id); }
+        catch (error) { required.report(error, 'Restore the ' + id + ' module'); }
       }
     },
     install,
     uninstall,
-    /** Abort every activation's jobs at shutdown without changing what is installed. */
-    close() { for (const activation of context.live.active.values()) activation.controller.abort(); },
+    /** Abort every activation's jobs at shutdown without changing what is installed, then wait for each to clean up. */
+    async close() {
+      const active = [...context.live.active.values()];
+      for (const activation of active) activation.controller.abort();
+      await Promise.all(active.map(activation => release(context, activation)));
+    },
     contributor: lifecycleTools({ install, uninstall }),
   };
 }
@@ -57,7 +67,8 @@ function createLive() {
   const active = new Map<string, Activation>();
   const owners = new Map<string, string>();
   const open = new Set<string>();
-  const activations: Activations = { tokenOf: id => owners.get(id), open: token => open.has(token) };
+  const signals = new Map<string, AbortSignal>();
+  const activations: Activations = { tokenOf: id => owners.get(id), open: token => open.has(token), signalOf: token => signals.get(token) };
   return {
     active, activations, studio: undefined as ToolHandle | undefined,
     manifests: (except?: string) => [...active.values()].map(entry => entry.manifest).filter(manifest => manifest.id !== except),
@@ -65,11 +76,13 @@ function createLive() {
       active.set(activation.manifest.id, activation);
       for (const id of activation.handle.ids) owners.set(id, activation.token);
       open.add(activation.token);
+      signals.set(activation.token, activation.controller.signal);
     },
     /** Stop new calls first; the tools leave the surface in the same step that publishes the new registry. */
     close(activation: Activation) { open.delete(activation.token); },
     remove(activation: Activation) {
       active.delete(activation.manifest.id);
+      signals.delete(activation.token);
       for (const id of activation.handle.ids) owners.delete(id);
     },
   };
@@ -79,19 +92,28 @@ function stage({ required, live }: Context, definition: ModuleDefinition): Stage
   const manifest = moduleManifest.parse(definition.manifest);
   const registry = required.routes.stage([...live.manifests(), manifest]);
   const controller = new AbortController();
+  let dispose: (() => Promise<void>) | undefined;
   try {
-    const contribution = definition.contribute({ signal: controller.signal });
+    const contribution = definition.contribute({ signal: controller.signal, services: required.services(manifest.id, controller.signal) });
+    dispose = contribution.dispose?.bind(contribution);
     const declared = new Set(manifest.tools);
     if (contribution.tools.length !== declared.size || contribution.tools.some(tool => !declared.has(tool.id))) {
       throw new Refusal('conflict', 'The module tools do not match its manifest.');
     }
     if (contribution.tools.some(tool => required.tools.tools.has(tool.id))) throw new Refusal('conflict', 'A module tool ID is already in use.');
     const change = required.tools.prepare({ detach: live.studio ? [live.studio] : [], attach: [[required.studio(registry.table)], [contribution]] });
-    return { manifest, registry, controller, change };
+    return { manifest, registry, controller, change, dispose };
   } catch (error) {
     controller.abort();
+    if (dispose) void release({ required }, { manifest, dispose });
     throw error;
   }
+}
+
+/** Wait for a stopped activation to clean up. A failed cleanup is reported, never thrown into the lifecycle change. */
+async function release({ required }: Pick<Context, 'required'>, activation: { manifest: ModuleManifest; dispose?(): Promise<void> }) {
+  try { await activation.dispose?.(); }
+  catch (error) { required.report(error, 'Stop the ' + activation.manifest.id + ' module'); }
 }
 
 function activate({ required, live }: Context, staged: Staged) {
@@ -99,9 +121,10 @@ function activate({ required, live }: Context, staged: Staged) {
     const [studio, handle] = staged.change.commit();
     required.routes.publish(staged.registry);
     live.studio = studio;
-    live.add({ manifest: staged.manifest, token: staged.manifest.id + '#' + randomUUID(), handle: handle!, controller: staged.controller });
+    live.add({ manifest: staged.manifest, token: staged.manifest.id + '#' + randomUUID(), handle: handle!, controller: staged.controller, dispose: staged.dispose });
   } catch (error) {
     staged.controller.abort();
+    void release({ required }, staged);
     throw error;
   }
 }
@@ -114,6 +137,7 @@ async function installModule(context: Context, id: string) {
   try { await context.required.store.add(id); }
   catch (error) {
     staged.controller.abort();
+    await release(context, staged);
     throw error;
   }
   try { activate(context, staged); }
@@ -123,7 +147,8 @@ async function installModule(context: Context, id: string) {
   }
 }
 
-async function uninstallModule({ required, live }: Context, id: string) {
+async function uninstallModule(context: Context, id: string) {
+  const { required, live } = context;
   const activation = live.active.get(id);
   if (!activation) return;
   const registry = required.routes.stage(live.manifests(id));
@@ -135,6 +160,7 @@ async function uninstallModule({ required, live }: Context, id: string) {
   [live.studio] = change.commit();
   required.routes.publish(registry);
   live.remove(activation);
+  await release(context, activation);
 }
 
 function catalog({ definitions, live }: Context): ModuleListing[] {

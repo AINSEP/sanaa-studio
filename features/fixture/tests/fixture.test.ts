@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
-import { moduleManifest, type Invocation } from '@sanaa/contracts';
+import { moduleManifest, type Invocation, type ModuleServices } from '@sanaa/contracts';
 import { fixtureManifest, fixtureModule } from '../index.js';
 
 test('the fixture manifest is plain JSON that satisfies the module contract', () => {
@@ -12,7 +12,7 @@ test('the fixture manifest is plain JSON that satisfies the module contract', ()
 });
 
 test('the fixture contributes exactly its declared read-only tool', async () => {
-  const contribution = fixtureModule.contribute({ signal: new AbortController().signal });
+  const contribution = fixtureModule.contribute({ signal: new AbortController().signal, services: {} as ModuleServices });
   assert.deepEqual(contribution.tools.map(tool => tool.id), fixtureManifest.tools);
   const [inspect] = contribution.tools;
   assert.equal(inspect?.risk, 'read');

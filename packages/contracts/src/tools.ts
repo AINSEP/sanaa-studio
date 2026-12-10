@@ -24,7 +24,16 @@ export function requireFound<T>(value: T | undefined, message: string): T {
 export const toolId = z.string().regex(/^[a-z][a-z_]*(?:\.[a-z][a-z_]*)*$/);
 export const toolCall = z.strictObject({ id: toolId, input: z.unknown(), approval: id.optional() });
 export type Risk = 'read' | 'write' | 'irreversible' | 'secret' | 'spend';
-export type Invocation = { caller: 'owner' | 'agent' };
+/**
+ * Who is calling, and a signal that aborts when the caller goes away or the module that owns the tool is removed.
+ * Long work should stop on abort; the dispatcher still reports the call's own result.
+ */
+export type Invocation = { caller: 'owner' | 'agent'; signal?: AbortSignal };
+/**
+ * `always` asks the owner for every call. `agent` asks only when an agent calls, so the owner's own click in Studio
+ * runs directly while an agent's request waits for review.
+ */
+export type ApprovalPolicy = 'always' | 'agent';
 export type Tool = {
   id: string;
   description: string;
@@ -34,14 +43,16 @@ export type Tool = {
   usageNotes?: string;
   ownerOnly?: true;
   risk: Risk;
-  approval?: 'always';
+  approval?: ApprovalPolicy;
+  /** A short English catalog key Studio shows on the approval card instead of the tool ID. */
+  approvalLabel?: string;
   execute(input: unknown, context: Invocation): Promise<unknown>;
 };
 export type Contributor = { tools: readonly Tool[]; derived: Readonly<Record<string, Risk>> };
 const toolExample = z.record(z.string(), json);
 
 export function defineTool<S extends z.ZodType>(required: {
-  id: string; description: string; input: S; example: z.input<S>; risk: Risk; approval?: 'always';
+  id: string; description: string; input: S; example: z.input<S>; risk: Risk; approval?: ApprovalPolicy; approvalLabel?: string;
   keywords?: string[]; usageNotes?: string; ownerOnly?: true; run(input: z.output<S>, context: Invocation): unknown;
 }): Tool {
   return {
