@@ -17,7 +17,7 @@ import { SettingsPage } from './pages/SettingsPage.js';
 import { Assistant } from './shared/assistant.js';
 import { useChatInventory } from './shared/chat-providers.js';
 import { useWebMcp } from './shared/web-mcp.js';
-import { createApi, route, type StudioApi } from './shared/api.js';
+import { createApi, type StudioApi } from './shared/api.js';
 import { Approvals, DiagnosticsPage, useStudioDiagnostics } from './shared/diagnostics.js';
 import { ResourcesProvider } from './shared/resources-state.js';
 import { useTools, type Session } from './shared/hooks.js';
@@ -29,11 +29,13 @@ import { FontsPage } from './pages/FontsPage.js';
 import { VideoPage } from './pages/VideoPage.js';
 import { AppShell } from './shell/AppShell.js';
 import { useDockEscape, useDockWidth } from './shell/dock-state.js';
-import { shellRoute, useNavigation, type ShellRoute } from './shell/navigation.js';
+import { useNavigation } from './shell/navigation.js';
 import { readDockPreference, saveDockPreference } from './shared/preferences.js';
 import { dictionaries } from './i18n.js';
 
-const pageView = { '/library': LibraryPage, '/canvas': CanvasRoute, '/video': VideoPage, '/brand': BrandPage, '/fonts': FontsPage };
+/** App-owned page views keyed by built-in route path. Module pages will resolve through a lazy literal map, never a module-supplied URL. */
+type PageView = (props: { session: Session; slug?: string; openCanvas(slug: string): void }) => ReactNode;
+const pageView: Partial<Record<string, PageView>> = { '/library': LibraryPage, '/canvas': CanvasRoute, '/video': VideoPage, '/brand': BrandPage, '/fonts': FontsPage };
 function CanvasRoute(props: Omit<Parameters<typeof CanvasPage>[0], 'engines'>) {
   return <CanvasPage {...props} engines={canvasEngines}/>;
 }
@@ -51,9 +53,10 @@ function useShell(session: Session) {
   useDockEscape(dockOpen, closeDock);
   const expand = () => nav.open('/chat');
   const closeChat = () => { if (expanded) nav.open(nav.workspacePath); else closeDock(); };
-  const go = (next: ShellRoute) => {
+  const go = (next: string) => {
     nav.open(next);
-    if (route.safeParse(next).success) void session.invoke('studio.navigate', { route: next }).then(nav.localNavigation);
+    const target = nav.table.match(next)?.route;
+    if (target?.kind === 'workspace' && target.path === next) void session.invoke('studio.navigate', { route: next }).then(nav.localNavigation);
   };
   return { nav, dock: useDockWidth(), dockOpen, toggleDock: () => setDock(!open), toggleRef, expand, expanded, closeChat, go };
 }
@@ -63,10 +66,10 @@ function Studio({ api }: { api: StudioApi }) {
   const session = useTools(api);
   const shell = useShell(session);
   const { nav, dockOpen, expanded } = shell;
-  const diagnostics = useStudioDiagnostics(session, nav.page);
+  const diagnostics = useStudioDiagnostics(session, nav.page ?? '');
   const inventory = useChatInventory(api, dockOpen || expanded || nav.page === '/settings');
   const appearance = useAppearance();
-  useWebMcp(api);
+  useWebMcp(api, nav.registryRevision);
   return <AppShell {...shell} scheme={appearance.scheme} notice={session.notice && <div className="notice" role="status">{session.notice}</div>}
       approvals={<Approvals model={diagnostics} session={session}/>}
       page={<main className="studio-main" hidden={expanded}>
@@ -82,12 +85,12 @@ function Studio({ api }: { api: StudioApi }) {
 
 function Workspace({ session, nav }: { session: Session; nav: ReturnType<typeof useNavigation> }) {
   const t = useT();
-  const page = route.parse(shellRoute(nav.workspacePath));
+  const page = nav.workspace.route.path;
   const Page = pageView[page];
   const openCanvas = (slug: string) => nav.open('/canvas/' + slug);
   return <div hidden={page !== nav.page}><KitErrorBoundary key={page} title={t('This workspace page could not be shown.')}
     incident={{ step: 'Show workspace page', operation: 'ui.page' }}>
-    <Page session={session} slug={nav.slug} openCanvas={openCanvas}/>
+    {Page && <Page session={session} slug={nav.slug} openCanvas={openCanvas}/>}
   </KitErrorBoundary></div>;
 }
 

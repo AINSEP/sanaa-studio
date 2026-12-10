@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useT } from '@jini-ai/ui';
 import type { z } from 'zod';
+import type { BuiltinWorkspacePath, ModulePath } from '@sanaa/contracts';
 import type { StudioApi } from './api.js';
 
 export type Session = ReturnType<typeof useTools>;
@@ -43,7 +44,7 @@ export function useRead<T>(required: { api: StudioApi; id: string; args: string;
   return enabled && value?.id === id && value.args === args ? value.value : undefined;
 }
 
-export function usePageContext(required: { api: StudioApi; route: string; selected: string[]; visible: string[]; scope?: Record<string, string | null | undefined> }) {
+export function usePageContext(required: { api: StudioApi; route: BuiltinWorkspacePath | ModulePath; selected: string[]; visible: string[]; scope?: Record<string, string | null | undefined> }) {
   const serialized = JSON.stringify({ route: required.route, selectedIds: required.selected.slice(0, 20), visibleIds: required.visible.slice(0, 100), ...required.scope });
   const { api } = required;
   useEffect(() => {

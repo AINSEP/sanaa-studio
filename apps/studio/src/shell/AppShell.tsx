@@ -1,21 +1,18 @@
 import { RemixIcon, useT } from '@jini-ai/ui';
 import type { ComponentProps, CSSProperties, MouseEvent, ReactNode, RefObject } from 'react';
+import type { SidebarEntry } from '@sanaa/contracts';
 import markOnDark from '../favicon.png';
 import markOnLight from '../brand/mark-dark-tile.png';
 import version from '../../package.json' with { type: 'json' };
 import { dockMin, type useDockWidth } from './dock-state.js';
 import { ResourcesChip } from './ResourcesChip.js';
-import type { ShellRoute, useNavigation } from './navigation.js';
+import type { useNavigation } from './navigation.js';
 
 type Icon = ComponentProps<typeof RemixIcon>['name'];
-const primary = [
-  ['/library', 'Library', 'folder-image-line'], ['/canvas', 'Canvas', 'layout-masonry-line'],
-  ['/video', 'Video', 'film-line'], ['/brand', 'Brand Kit', 'palette-line'], ['/fonts', 'Fonts', 'font-size'],
-] as const;
-const preferences = [['/appearance', 'Appearance', 'contrast-2-line'], ['/settings', 'Settings', 'settings-3-line']] as const;
-const monitor = [['/memory', 'Memory', 'cpu-line'], ['/activity', 'Activity', 'pulse-line']] as const;
+/** Sidebar groups render in this order; entries come from the active route registry. */
+const groups = ['workspace', 'modules', 'monitor', 'preferences'] as const;
 type ShellProps = {
-  scheme: 'light' | 'dark'; nav: ReturnType<typeof useNavigation>; go(next: ShellRoute): void;
+  scheme: 'light' | 'dark'; nav: ReturnType<typeof useNavigation>; go(next: string): void;
   dock: ReturnType<typeof useDockWidth>; dockOpen: boolean; toggleDock(): void; toggleRef: RefObject<HTMLButtonElement | null>;
   page: ReactNode; assistant: ReactNode; notice: ReactNode; approvals: ReactNode;
 };
@@ -39,7 +36,7 @@ export function AppShell(props: ShellProps) {
 
 function Sidebar({ scheme, nav, go }: Pick<ShellProps, 'scheme' | 'nav' | 'go'>) {
   const t = useT();
-  const activate = (event: MouseEvent<HTMLAnchorElement>, path: ShellRoute) => {
+  const activate = (event: MouseEvent<HTMLAnchorElement>, path: string) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     go(path);
@@ -49,22 +46,17 @@ function Sidebar({ scheme, nav, go }: Pick<ShellProps, 'scheme' | 'nav' | 'go'>)
       <img className="studio-mark" data-rail-scheme={scheme} src={scheme === 'dark' ? markOnDark : markOnLight} width="32" height="32" alt=""/>
     </div>
     <nav aria-label={t('Workspace routes')}>
-      <div className="studio-nav-group">
-        {primary.map(route => link(route))}
-      </div>
-      <div className="studio-nav-group">
-        {monitor.map(route => link(route))}
-      </div>
-      <div className="studio-nav-group">
-        {preferences.map(route => link(route))}
-      </div>
+      {groups.map(group => {
+        const entries = nav.sidebar.filter(entry => entry.group === group);
+        return entries.length > 0 && <div key={group} className="studio-nav-group">{entries.map(link)}</div>;
+      })}
     </nav>
   </aside>;
 
-  function link([path, label, glyph]: typeof primary[number] | typeof monitor[number] | typeof preferences[number]) {
+  function link({ path, label, icon }: SidebarEntry) {
     return <a key={path} href={path} aria-label={t(label)} title={t(label)}
-        aria-current={nav.page === path ? 'page' : undefined} data-agent-element={'nav-' + path.slice(1)} onClick={event => activate(event, path)}>
-        <RemixIcon name={glyph} size={19}/>
+        aria-current={nav.page === path ? 'page' : undefined} data-agent-element={'nav-' + path.slice(1).replaceAll('/', '-')} onClick={event => activate(event, path)}>
+        <RemixIcon name={icon as Icon} size={19}/>
       </a>;
   }
 }
