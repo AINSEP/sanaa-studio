@@ -114,7 +114,7 @@ Run by hand on throwaway images, and through the adapter itself:
 These checks were run by hand on throwaway images with the macOS universal release.
 
 - **EXIF orientation.** `info` and `run` both work on the oriented image: a 32 × 24 JPEG with orientation 6 is reported and exported as 24 × 32. A crop that fits the raw size but not the oriented size silently extends the canvas instead of failing. This is why crop plans measure with `inspect`.
-- **Metadata.** EXIF, including GPS, is kept in JPEG, WebP and PNG output, with Orientation reset to 1. ICC profiles are kept byte for byte, and JPEG output gains an ICC profile when the source had none.
+- **Metadata.** The engine keeps EXIF, including GPS and maker notes, and XMP in JPEG, WebP and PNG output, with Orientation reset to 1. ICC profiles are kept byte for byte, and JPEG output gains an ICC profile when the source had none. Sanaa removes the location data before filing (see below); a JPEG export with GPS, run through the real CLI and then Sanaa's scrub, came out with no GPS, maker note or XMP, its capture date and ICC profile intact, and still decoded.
 - **Large sources.** PhotoCraft does not refuse sources over 32 megapixels. A 36 MP PNG ran in under half a second, and a 256 MP PNG ran in 3.4 s with a peak of about 1.2 GB. Sanaa's own 32 MP input check is the only guard.
 - **Bad input.** A non-image exits 1 with `error: codec: unrecognized image format`.
 - **Commands.** All ten allow-listed command IDs and their parameter ranges match `photocraft-cli commands <ID>`. `image.imageSize` clamps a 0 size to 1 instead of refusing; Sanaa's schema refuses it first.
@@ -154,7 +154,7 @@ These are accepted for now:
 ## Still to do
 
 - **Engine builds for Linux and Windows**, once PhotoCraft publishes them, and engine updates beyond the pinned version.
-- **Privacy on export.** Exports keep the source's EXIF, including GPS location. Decide whether to strip location or ask before sharing.
+- **Location removal limits.** Edited copies are filed without location data unless the owner turns off **Settings › Privacy › Remove location data from edited photos** (`studio.settings.set`, owner only). The host does this in the module publish step, without re-encoding, and keeps only what is on an allowlist: the image and colour data of each format (JFIF, ICC and Adobe segments in JPEG; colour, transparency and animation chunks in PNG and WebP) and a scrubbed EXIF block. Inside EXIF, IFD0, the Exif IFD and the Interop IFD keep only capture time, exposure, lens and colour tags; the thumbnail directory is cut, and every other byte of the block is zeroed. So GPS, maker notes, XMP, IPTC, MPF, comments, every PNG text chunk, unknown chunks and trailing data go. The check after the scrub uses the same allowlists, and anything it cannot parse safely is refused, never filed. Still open: photos imported into the Library unedited are not scrubbed.
 - **Rotated photos in the Library.** The Library stores the raw size of EXIF-rotated photos, so its size and the Adjust panel's preview can differ from what PhotoCraft edits. Only crop bounds use the engine's size today.
 - **Windows.** The adapter is untested on Windows: process-group stop, the `.exe` path and the executable check.
 - **Module database tables** are still deferred.
