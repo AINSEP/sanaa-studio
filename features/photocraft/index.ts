@@ -8,7 +8,7 @@ import { photoTools } from './src/tools.js';
 
 export { photocraftEngineArtifact } from './engine-artifact.js';
 export { photocraftManifest } from './manifest.js';
-export type { EngineSource, EngineStep, PhotoEngine } from './src/ports.js';
+export type { AnyEngineStep, EngineSource, EngineStep, PhotoEngine } from './src/ports.js';
 
 /**
  * The PhotoCraft module. Server composition supplies the engine adapter; without one, or while its program is not

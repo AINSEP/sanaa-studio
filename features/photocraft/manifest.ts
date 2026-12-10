@@ -10,7 +10,7 @@ export const photocraftManifest = {
   routes: [],
   slots: [{ slotId: 'canvas.inspector', id: 'photocraft.adjust', order: 40, viewKey: 'photocraft.adjust', label: 'Adjust' }],
   tools: [
-    'photo.list_commands', 'photo.inspect', 'photo.job.get', 'photo.job.cancel',
+    'photo.list_commands', 'photo.describe_command', 'photo.inspect', 'photo.job.get', 'photo.job.cancel',
     'photo.adjust', 'photo.crop', 'photo.resize', 'photo.export', 'photo.run_command',
   ],
 } satisfies ModuleDefinition['manifest'];

@@ -2,6 +2,8 @@ import type { CommandId, EngineStatus, ExportFormat } from '../contracts.js';
 
 /** One engine command with parameters already checked against the allow-list schema. */
 export type EngineStep = { command: CommandId; params: Readonly<Record<string, unknown>> };
+/** One catalog command with its caller's parameters, already checked against Sanaa's catalog, policy and limits. */
+export type AnyEngineStep = { command: string; params: Readonly<Record<string, unknown>> };
 /** A source image the host resolved from the Library. The engine reads it and must never write to it. */
 export type EngineSource = { path: string; mime: string };
 
@@ -19,6 +21,15 @@ export type PhotoEngine = {
   /** Apply `steps` in order and write one flattened image in `format` to `output`. `progress` takes 0 to 1 when known. */
   run(request: {
     source: EngineSource; output: string; steps: readonly EngineStep[]; format: ExportFormat; quality?: number;
+    signal: AbortSignal; progress(value: number): void;
+  }): Promise<{ width: number; height: number }>;
+  /**
+   * Like `run`, for catalog commands outside the typed list: the adapter applies PhotoCraft's own automation guard and
+   * confines file access to private job folders. It refuses with `invalid_input` and PhotoCraft's message when the guard
+   * or a parameter check rejects a step, and refuses as `unavailable` when the running engine is not `version`.
+   */
+  runAny(request: {
+    source: EngineSource; output: string; steps: readonly AnyEngineStep[]; format: ExportFormat; version: string;
     signal: AbortSignal; progress(value: number): void;
   }): Promise<{ width: number; height: number }>;
   /** Read the source image's size as `run` sees it (after any EXIF orientation) without changing it. */

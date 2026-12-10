@@ -1,9 +1,11 @@
 import { defineTool, exampleId, Refusal, type Contributor, type ModuleImage, type ModuleServices } from '@sanaa/contracts';
-import { z } from 'zod';
 import {
-  adjustInput, commandIds, commandLabels, commandParams, cropInput, exportInput, inspectInput, jobRequest, resizeInput, runCommandInput,
+  adjustInput, cropInput, exportInput, inspectInput, jobRequest, resizeInput, type AnyCommandInput,
 } from '../contracts.js';
-import { adjustPlan, commandPlan, cropPlan, exportPlan, resizePlan, type Plan } from './plan.js';
+import { catalogFor } from './catalog.js';
+import { checkSteps, runCommandRequest } from './command-checks.js';
+import { commandTools } from './command-tools.js';
+import { adjustPlan, catalogPlan, commandPlan, cropPlan, exportPlan, resizePlan, type Plan } from './plan.js';
 import type { PhotoEngine } from './ports.js';
 import type { createPhotoRunner } from './runner.js';
 
@@ -21,7 +23,7 @@ const editNotes = 'Creates a new Library image and never changes the source. Ret
 export function photoTools(deps: Deps): Contributor {
   return {
     derived: {
-      'photo.list_commands': 'read', 'photo.inspect': 'read', 'photo.job.get': 'read', 'photo.job.cancel': 'write',
+      'photo.list_commands': 'read', 'photo.describe_command': 'read', 'photo.inspect': 'read', 'photo.job.get': 'read', 'photo.job.cancel': 'write',
       'photo.adjust': 'write', 'photo.crop': 'write', 'photo.resize': 'write', 'photo.export': 'write', 'photo.run_command': 'write',
     },
     tools: [...readTools(deps), ...editTools(deps)],
@@ -30,11 +32,7 @@ export function photoTools(deps: Deps): Contributor {
 
 function readTools({ engine, services, runner }: Deps) {
   return [
-    defineTool({ id: 'photo.list_commands', risk: 'read', description: 'List the PhotoCraft commands photo.run_command accepts, with parameter schemas and whether the engine is ready.',
-      input: z.strictObject({}), example: {}, run: async (_, context) => ({
-        status: await engine.status(signalOf(context)),
-        commands: commandIds.map(id => ({ id, label: commandLabels[id], params: z.toJSONSchema(commandParams[id], { io: 'input' }) })),
-      }) }),
+    ...commandTools(engine, signalOf),
     defineTool({ id: 'photo.inspect', risk: 'read', description: 'Read a Library image\'s pixel size through PhotoCraft without changing it.',
       input: inspectInput, example: { assetId: exampleId }, run: async (input, context) => {
         const image = await ready(engine, services, { assetId: input.assetId, signal: signalOf(context) });
@@ -73,12 +71,31 @@ function editTools(deps: Deps) {
       description: 'Save a Library image as a new PNG, JPEG or WebP image.',
       input: exportInput, example: { ...target, format: 'webp', quality: 85 },
       run: (input, context) => queue(context, { assetId: input.assetId }, () => exportPlan(input)) }),
-    defineTool({ id: 'photo.run_command', risk: 'write', approval: 'agent', approvalLabel: 'Run a PhotoCraft command', usageNotes: editNotes
-      + ' Only commands from photo.list_commands are accepted, each with its own parameters.',
-      description: 'Run one allowed PhotoCraft command on a Library image.',
-      input: runCommandInput, example: { ...target, command: 'image.adjustments.exposure', params: { exposure: 0.5 } },
-      run: (input, context) => queue(context, { assetId: input.assetId, measured: input.command === 'image.crop' }, image => commandPlan(input, image)) }),
+    defineTool({ id: 'photo.run_command', risk: 'write', approval: 'agent', approvalLabel: 'Run a PhotoCraft command', usageNotes: editNotes + runNotes,
+      description: 'Run one typed PhotoCraft command, or up to 8 catalog commands in order, on a Library image.',
+      input: runCommandRequest, example: { ...target, command: 'image.adjustments.exposure', params: { exposure: 0.5 } },
+      run: (input, context) => 'steps' in input
+        ? queueCatalog(deps, context, input)
+        : queue(context, { assetId: input.assetId, measured: input.command === 'image.crop' }, image => commandPlan(input, image)) }),
   ];
+}
+
+const runNotes = ' Typed commands take {command, params} with the schema photo.describe_command shows. Any other allowed command from'
+  + ' photo.list_commands goes in steps: [{command, params}, …] (1 to 8), with params exactly as photo.describe_command documents them.'
+  + ' Blocked commands, parameters that name files, folders or links, profiles other than built-in names, sizes over 8192, scales over'
+  + ' 1000, more than 2 duplicate steps, and steps over 16 KB (32 KB together) are refused. PhotoCraft checks each'
+  + ' parameter and refuses unknown ones. The result keeps the source format unless format is set.';
+
+/** Check catalog steps against the running engine's catalog before queuing; the job then runs on exactly that version. */
+async function queueCatalog(deps: Deps, context: { signal?: AbortSignal }, input: AnyCommandInput) {
+  const signal = signalOf(context);
+  const status = await deps.engine.status(signal);
+  if (!status.ready) throw new Refusal('unavailable', status.message);
+  const catalog = catalogFor(status.engine.version);
+  if (!catalog) throw new Refusal('unavailable', 'Sanaa has not reviewed the commands of PhotoCraft ' + status.engine.version + '. Only typed commands run.');
+  checkSteps(input.steps, catalog);
+  const image = await deps.services.library.image(input.assetId);
+  return deps.runner.start(catalogPlan(input, image, catalog.version), image);
 }
 
 /** The engine must be ready and the source an available Library image before anything is queued. */
