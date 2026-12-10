@@ -97,8 +97,8 @@ function launchProblem(error: unknown, options: DiscoveryOptions) {
 
 function installMessage(options: DiscoveryOptions) {
   if (options.override !== undefined) return 'No PhotoCraft program was found at SANAA_PHOTOCRAFT_PATH. Fix the path and restart Sanaa.';
-  return 'PhotoCraft is not installed. Put photocraft-cli ' + qualified.version + ' in Sanaa\'s data folder under engines/photocraft/'
-    + qualified.version + '/, or set SANAA_PHOTOCRAFT_PATH to its absolute path.';
+  return 'PhotoCraft\'s engine is not installed. The owner can install it from the Modules tab, or put photocraft-cli ' + qualified.version
+    + ' in Sanaa\'s data folder under engines/photocraft/' + qualified.version + '/, or set SANAA_PHOTOCRAFT_PATH to its absolute path.';
 }
 
 async function reportedVersion(command: string) {

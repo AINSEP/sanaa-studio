@@ -9,11 +9,12 @@ export type EngineLocations = { root: string; windows: boolean; photocraftPath?:
 /**
  * The production module catalog. Modules are first-party code composed here: nothing is discovered, evaluated or
  * loaded from a URL or file. PhotoCraft gets the native adapter for the separately installed `photocraft-cli`; while
- * that program is missing, adding the module reports that it is unavailable and registers nothing.
+ * that program is missing, adding the module reports that it is unavailable and registers nothing. The owner downloads
+ * the program from the Modules tab, which is not offered when `SANAA_PHOTOCRAFT_PATH` names their own.
  */
 export function productionModules(locations: EngineLocations): readonly ModuleDefinition[] {
   const engine = createPhotocraftEngine({ root: locations.root, windows: locations.windows, override: locations.photocraftPath, work: join(locations.root, 'work') });
-  return [photocraftModule({ engine })];
+  return [photocraftModule({ engine, customEngine: locations.photocraftPath !== undefined })];
 }
 
 const development: Record<string, () => Promise<ModuleDefinition>> = {

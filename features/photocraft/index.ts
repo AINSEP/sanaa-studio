@@ -1,21 +1,25 @@
 import { Refusal, type ModuleDefinition } from '@sanaa/contracts';
+import { photocraftEngineArtifact } from './engine-artifact.js';
 import { photocraftManifest } from './manifest.js';
 import type { PhotoEngine } from './src/ports.js';
 import { trackInspections } from './src/inspections.js';
 import { createPhotoRunner } from './src/runner.js';
 import { photoTools } from './src/tools.js';
 
+export { photocraftEngineArtifact } from './engine-artifact.js';
 export { photocraftManifest } from './manifest.js';
 export type { EngineSource, EngineStep, PhotoEngine } from './src/ports.js';
 
 /**
  * The PhotoCraft module. Server composition supplies the engine adapter; without one, or while its program is not
- * installed, Add refuses as unavailable and nothing is registered or recorded. Each activation gets its own job runner
- * and inspection tracker, both stopped and drained when the module is removed.
+ * installed, Add refuses as unavailable and nothing is registered or recorded. The owner downloads the program from
+ * the Modules tab, unless `customEngine` says they configured their own. Each activation gets its own job runner and
+ * inspection tracker, both stopped and drained when the module is removed.
  */
-export function photocraftModule(options: { engine?: PhotoEngine; clock?(): number } = {}): ModuleDefinition {
+export function photocraftModule(options: { engine?: PhotoEngine; clock?(): number; customEngine?: boolean } = {}): ModuleDefinition {
   return {
     manifest: photocraftManifest,
+    engine: { artifact: photocraftEngineArtifact, custom: options.customEngine ?? false },
     contribute({ signal, services }) {
       const { engine } = options;
       if (!engine) throw new Refusal('unavailable', 'PhotoCraft is not available on this computer yet.');

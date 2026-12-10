@@ -3,7 +3,7 @@ import { i18nKey, kebabId, modulesPrefix, routeContribution, slotContribution } 
 
 /** A catalog sentence is longer than a label; it is still an English dictionary key. */
 const descriptionKey = z.string().trim().min(1).max(240);
-import { toolId, type Contributor } from './tools.js';
+import { id, toolId, type Contributor } from './tools.js';
 import type { provenance } from './media.js';
 
 /** Host slots a module may contribute to. Activation refuses any other slot ID before it publishes anything. */
@@ -64,19 +64,90 @@ export type ModuleActivation = { signal: AbortSignal; services: ModuleServices }
 /** Tools plus an optional `dispose`, awaited on uninstall and shutdown after the signal aborts, so running work can finish cleaning up. */
 export type ModuleContribution = Contributor & { dispose?(): Promise<void> };
 
+/** Computers an engine build may target, as `<process.platform>-<process.arch>`. */
+export const enginePlatform = z.enum(['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'win32-arm64', 'win32-x64']);
+export type EnginePlatform = z.output<typeof enginePlatform>;
+const plainName = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/).refine(name => !name.includes('..'));
+/**
+ * One downloadable engine build. `size` and `sha256` pin the exact archive bytes. The zip holds one top folder, `root`,
+ * whose contents are placed flat in the engine folder; `executable` is the program in it. `unpackedSize` is what the
+ * files take once unpacked, for the free-space check.
+ */
+export const engineBuild = z.strictObject({
+  url: z.url(), sha256: z.string().regex(/^[0-9a-f]{64}$/), size: z.number().int().positive().max(2 ** 31),
+  unpackedSize: z.number().int().positive().max(2 ** 31), root: plainName, executable: plainName,
+});
+export type EngineBuild = z.output<typeof engineBuild>;
+/**
+ * The separately downloaded program a module runs, as plain data: no functions, so the catalog can list it without
+ * running module code. Its files live in `<data folder>/engines/<id>/<version>/`. A platform without a build cannot
+ * install it.
+ */
+export const engineArtifact = z.strictObject({
+  id: kebabId, version: z.string().regex(/^\d+\.\d+\.\d+$/), artifacts: z.partialRecord(enginePlatform, engineBuild),
+});
+export type EngineArtifact = z.output<typeof engineArtifact>;
+
+/** Install phases, in order. */
+export const enginePhase = z.enum(['downloading', 'verifying', 'unpacking', 'checking', 'done']);
+export type EnginePhase = z.output<typeof enginePhase>;
+/** One engine download. `bytes` of `total` are downloaded; the later phases keep both at the full size. */
+export const engineJob = z.strictObject({
+  id, moduleId: kebabId, state: z.enum(['running', 'succeeded', 'failed', 'cancelled']), phase: enginePhase,
+  bytes: z.number().int().min(0), total: z.number().int().min(0), message: z.string().nullable(), errorId: z.string().nullable(), updatedAt: z.number(),
+});
+export type EngineJob = z.output<typeof engineJob>;
+/**
+ * A module's engine as the Modules tab shows it. `missing` means the module was added but its engine is not there, so
+ * it needs downloading again; `custom` means `SANAA_<ENGINE>_PATH`-style configuration names the program and nothing is
+ * downloaded; `unavailable_platform` means this computer has no build. `job` is the latest download, if any.
+ */
+export const moduleEngine = z.strictObject({
+  state: z.enum(['absent', 'missing', 'installing', 'ready', 'unavailable_platform', 'custom']), version: z.string(),
+  sizeBytes: z.number().int().positive().optional(), unpackedBytes: z.number().int().positive().optional(), job: engineJob.optional(),
+});
+export type ModuleEngine = z.output<typeof moduleEngine>;
+/** What a module declares about its engine. `custom` is set by composition when the owner configured their own program. */
+export type ModuleEngineDeclaration = { artifact: EngineArtifact; custom?: boolean };
+/** Progress an installer reports while it works. */
+export type EngineProgress = { phase: EnginePhase; bytes: number; total: number };
+
+/**
+ * Downloads, checks and removes engine programs under `<data folder>/engines/`. The adapter owns every third-party
+ * detail (the network, the zip reader). `install` must leave nothing behind when it fails or `signal` aborts, and must
+ * never replace a working install with a broken one. A `Refusal` is a problem the owner can act on; any other throw is
+ * an incident.
+ */
+export type ModuleInstaller = {
+  /** The build for this computer, if there is one. */
+  build(artifact: EngineArtifact): EngineBuild | undefined;
+  /** Whether the program is in place: synchronous and cheap, for listings. */
+  present(artifact: EngineArtifact): boolean;
+  install(request: { artifact: EngineArtifact; signal: AbortSignal; progress(update: EngineProgress): void }): Promise<void>;
+  /** Delete an installed engine's folder. Safe when it is already gone. */
+  remove(artifact: EngineArtifact): Promise<void>;
+  /** Delete leftovers from downloads and removals that a previous run did not finish. */
+  sweep(): Promise<void>;
+};
+
 /**
  * One first-party module as server composition knows it. `contribute` runs once per activation and must not block; a
  * throw (for example a `Refusal` when a required engine is missing) rejects the install before anything is recorded.
+ * `engine` names the program the module needs, which the owner can download from the Modules tab.
  */
 export type ModuleDefinition = {
   manifest: z.input<typeof moduleManifest>;
+  engine?: ModuleEngineDeclaration;
   contribute(activation: ModuleActivation): ModuleContribution;
 };
 
-/** The owner's Modules tab lists the catalog with each module's installed state. */
-export const moduleListing = z.strictObject({ id: kebabId, label: i18nKey, description: descriptionKey, version: z.string(), installed: z.boolean() });
+/** The owner's Modules tab lists the catalog with each module's installed state and, when it has one, its engine. */
+export const moduleListing = z.strictObject({
+  id: kebabId, label: i18nKey, description: descriptionKey, version: z.string(), installed: z.boolean(), engine: moduleEngine.optional(),
+});
 export type ModuleListing = z.output<typeof moduleListing>;
 export const moduleRequest = z.strictObject({ id: kebabId });
+export const engineJobRequest = z.strictObject({ id });
 
 /** What every module view may use from the host. Views never fetch or reach Node; they call tools through `invoke`. */
 export type ModuleViewHost = {

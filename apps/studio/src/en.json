@@ -640,5 +640,22 @@
   "Y (0–1)": "Y (0–1)",
   "Your accent": "Your accent",
   "Zoom in": "Zoom in",
-  "Zoom out": "Zoom out"
+  "Zoom out": "Zoom out",
+  "Engine download": "Engine download",
+  "The engine could not be installed.": "The engine could not be installed.",
+  "The download was cancelled.": "The download was cancelled.",
+  "Engine {version} installed": "Engine {version} installed",
+  "Using a custom engine path set on this computer": "Using a custom engine path set on this computer",
+  "The engine is not available on this platform yet": "The engine is not available on this platform yet",
+  "The engine is missing. Install it again to use this module.": "The engine is missing. Install it again to use this module.",
+  "Installing engine {version}": "Installing engine {version}",
+  "Needs its engine program, a free {size} download": "Needs its engine program, a free {size} download",
+  "Downloading {done} of {total}": "Downloading {done} of {total}",
+  "Checking the download": "Checking the download",
+  "Unpacking": "Unpacking",
+  "Checking the engine runs": "Checking the engine runs",
+  "Finishing": "Finishing",
+  "Install ({size})": "Install ({size})",
+  "Remove {module}?": "Remove {module}?",
+  "This removes the module and deletes its engine, freeing about {size}.": "This removes the module and deletes its engine, freeing about {size}."
 }

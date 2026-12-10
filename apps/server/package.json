@@ -20,8 +20,8 @@
     "@sanaa/chat": "workspace:*",
     "@sanaa/chat-agent": "workspace:*",
     "@sanaa/contracts": "workspace:*",
-    "@sanaa/fixture": "workspace:*",
     "@sanaa/ffmpeg": "workspace:*",
+    "@sanaa/fixture": "workspace:*",
     "@sanaa/font-engines": "workspace:*",
     "@sanaa/fonts": "workspace:*",
     "@sanaa/media-library": "workspace:*",
@@ -32,6 +32,10 @@
     "@sanaa/video": "workspace:*",
     "kysely": "0.29.6",
     "sharp": "0.35.5",
+    "yauzl": "3.4.0",
     "zod": "4.1.13"
+  },
+  "devDependencies": {
+    "@types/yauzl": "3.4.0"
   }
 }
