@@ -1,45 +1,38 @@
 import { Refusal } from '@sanaa/contracts';
 import { anyCommandInput, maxStepBytes, maxStepsBytes, typedCommandInput, type AnyCommandStep } from '../contracts.js';
-import type { Catalog } from './catalog.js';
-import { classifyCommand } from './command-policy.js';
 import { z } from 'zod';
 
 /** One reason a step is refused; `path` is relative to `steps`. */
 export type StepIssue = { path: (string | number)[]; message: string };
 
 const maxDepth = 8;
-/** Steps that can copy every selected layer; two of them at most can grow memory four times. */
-const copying = /^(layer|channel)\.duplicate$/;
-const maxCopies = 2;
-/** Key words that hand PhotoCraft a file, folder or link. Sanaa stages the only file a job may read. */
-const pathWords = new Set([
-  'path', 'paths', 'file', 'files', 'filename', 'filenames', 'filepath', 'filepaths', 'folder', 'folders', 'dir', 'dirs',
-  'directory', 'directories', 'url', 'urls', 'uri', 'uris', 'src', 'href',
-]);
-/**
- * PhotoCraft's built-in profile names, from its parameter docs for `edit.assignProfile`, `edit.convertToProfile`,
- * `image.mode.*` and `filter.lensCorrection`. Any other value could be a path to a profile file.
- */
-const profiles = new Set([
-  'working', 'srgb', 'display-p3', 'adobe-rgb-compat', 'prophoto-compat', 'linear-srgb', 'rec2020', 'gray-gamma-2.2', 'sgray',
-  'dot-gain-20-compat', 'lab-d50', 'coated-cmyk', 'none', 'auto', 'generic',
-]);
-/** Numbers under a key with one of these words are sizes in pixels, at most Sanaa's largest side. */
+/** Numbers under a key with one of these words are sizes in pixels. */
 const sizeWords = new Set(['width', 'height', 'size', 'radius', 'distance', 'length', 'spread']);
 /** Numbers under a key with one of these words are scales in percent or factors. */
 const scaleWords = new Set(['scale', 'percent', 'zoom']);
-const limits = { size: 8192, scale: 1000 } as const;
+/**
+ * The size ceiling. It does not make a command unavailable: it stops one parameter from asking for a multi-GB buffer in
+ * a few milliseconds, faster than the memory watchdog can stop the engine.
+ */
+export const limits = { size: 16_384, scale: 2000 } as const;
 /** Characters that would let the approval card show other text than what runs, in parameter names. */
 const hiddenInKeys = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u;
 /**
  * The same in values, apart from tab and line feed, plus invisible fillers and variation selectors. The `u` flag reads a
  * lone surrogate as its own code point, so `\p{Cs}` catches it; paired surrogates read as one astral character.
  */
-const hiddenInValues = /(?![\t\n])\p{Cc}|[\p{Cf}\p{Cs}\p{Zl}\p{Zp}͏ᅟᅠ឴឵᠎ㅤﾠ︀-️\u{E0100}-\u{E01EF}]/u;
+export const hiddenInValues = /(?![\t\n])\p{Cc}|[\p{Cf}\p{Cs}\p{Zl}\p{Zp}͏ᅟᅠ឴឵᠎ㅤﾠ︀-️\u{E0100}-\u{E01EF}]/u;
+/** An absolute path at the start of a value: `/…`, `~`, `~/…`, `~user/…`, `\\server\…` or a drive such as `C:\…` or `C:/…`. */
+const absolute = /^\s*(?:\/|\\\\|[A-Za-z]:[\\/]|~[^\s/\\]*(?:[/\\]|$))/;
+/** `..` as a whole path segment anywhere in a value. */
+const parent = /(?:^|[\\/])\.\.(?:[\\/]|$)/;
+/** A link anywhere in a value: any `scheme://`, or a scheme that needs no slashes, followed by more than a space. */
+const link = /\b[a-z][a-z0-9+.-]*:\/\/|\b(?:file|https?|ftps?|sftp|smb|afp|nfs|data|blob|javascript|vbscript|jar|mailto|ws|wss):(?=\S)/i;
 
 /**
- * The checks that need no engine: the policy, sizes, depth, key names and characters. They run in the tool's input
- * schema, so a bad call is refused before any approval card appears. The running engine's catalog is checked later.
+ * The checks that need no engine: sizes, depth, characters, and light hygiene that keeps paths and links out of
+ * parameter values. They run in the tool's input schema, so a bad call is refused before any approval card appears.
+ * Every command ID is allowed; the engine refuses IDs it does not know, and the OS sandbox around it confines the rest.
  */
 export function stepIssues(steps: readonly AnyCommandStep[]): StepIssue[] {
   const issues = steps.flatMap((step, index) => {
@@ -47,9 +40,6 @@ export function stepIssues(steps: readonly AnyCommandStep[]): StepIssue[] {
     return problem ? [{ path: [index, ...problem.path], message: where(step, index) + ' ' + problem.message }] : [];
   });
   if (bytes(steps) > maxStepsBytes) issues.push({ path: [], message: 'The steps have more than 32 KB of parameters together.' });
-  if (steps.filter(step => copying.test(step.command)).length > maxCopies) {
-    issues.push({ path: [], message: 'At most ' + maxCopies + ' steps may duplicate layers or channels.' });
-  }
   return issues;
 }
 
@@ -58,17 +48,8 @@ export const runCommandRequest = z.union([typedCommandInput, anyCommandInput.sup
   for (const issue of stepIssues(input.steps)) context.addIssue({ code: 'custom', path: ['steps', ...issue.path], message: issue.message });
 })]);
 
-/**
- * Check every step against the running engine's catalog before anything is queued: the command must be in that
- * version's catalog and allowed there. The stateless checks run again, so this is safe on its own.
- */
-export function checkSteps(steps: readonly AnyCommandStep[], catalog: Catalog) {
-  steps.forEach((step, index) => {
-    const entry = catalog.byId.get(step.command);
-    const text = where(step, index);
-    if (!entry) throw new Refusal('invalid_input', text + ' is not a PhotoCraft ' + catalog.version + ' command. Find IDs with photo.list_commands.');
-    if (!entry.allowed) throw new Refusal('invalid_input', text + ' is blocked: ' + (entry.reason ?? 'unreviewed'));
-  });
+/** Run the stateless checks again before anything is queued, so this is safe on its own. */
+export function checkSteps(steps: readonly AnyCommandStep[]) {
   const [issue] = stepIssues(steps);
   if (issue) throw new Refusal('invalid_input', issue.message);
 }
@@ -78,16 +59,8 @@ function bytes(value: unknown) { return new TextEncoder().encode(JSON.stringify(
 
 function stepProblem(step: AnyCommandStep): StepIssue | undefined {
   if (hiddenInKeys.test(step.command)) return { path: ['command'], message: 'has hidden or control characters in its ID.' };
-  const verdict = classifyCommand(step.command);
-  if (!verdict.allowed) return { path: ['command'], message: blocked(verdict.reason) };
   if (bytes(step.params) > maxStepBytes) return { path: ['params'], message: 'has more than 16 KB of parameters.' };
   return findProblem(step.params, { depth: 1, path: ['params'], key: '' });
-}
-
-function blocked(reason: string) {
-  return reason === 'unreviewed'
-    ? 'is not a command Sanaa has reviewed. Find allowed IDs with photo.list_commands.'
-    : 'is blocked: ' + reason;
 }
 
 type Place = { depth: number; path: (string | number)[]; key: string };
@@ -99,7 +72,9 @@ function findProblem(value: unknown, place: Place): StepIssue | undefined {
   for (const [key, item] of children(value)) {
     // An array's items keep the key they sit under, so `"size": [w, h]` is still a size.
     const next = { depth: place.depth + 1, path: [...place.path, key], key: typeof key === 'string' ? key : place.key };
-    const problem = (typeof key === 'string' ? keyProblem(key, next) : undefined) ?? findProblem(item, next);
+    const problem = (typeof key === 'string' && hiddenInKeys.test(key)
+      ? { path: next.path, message: 'has hidden or control characters in a parameter name.' }
+      : undefined) ?? findProblem(item, next);
     if (problem) return problem;
   }
   return undefined;
@@ -114,19 +89,12 @@ function leafProblem(value: unknown, place: Place) {
   return typeof value === 'number' ? numberProblem(value, place) : undefined;
 }
 
-function keyProblem(key: string, place: Place): StepIssue | undefined {
-  if (hiddenInKeys.test(key)) return { path: place.path, message: 'has hidden or control characters in a parameter name.' };
-  if (words(key).some(word => pathWords.has(word))) {
-    return { path: place.path, message: 'uses the parameter "' + key + '", which names a file, folder or link. Sanaa never passes paths to PhotoCraft.' };
-  }
-  return undefined;
-}
-
 function valueProblem(value: string, place: Place): StepIssue | undefined {
-  if (hiddenInValues.test(value)) return { path: place.path, message: 'has hidden or control characters in a parameter.' };
-  if (place.key.toLowerCase() === 'profile' && !profiles.has(value)) {
-    return { path: place.path, message: 'uses a profile that is not one of PhotoCraft\'s built-in profiles: ' + [...profiles].join(', ') + '.' };
-  }
+  const problem = (message: string) => ({ path: place.path, message });
+  if (hiddenInValues.test(value)) return problem('has hidden or control characters in a parameter.');
+  if (absolute.test(value)) return problem('passes an absolute path in "' + place.key + '". Sanaa stages the only file a job reads.');
+  if (parent.test(value)) return problem('passes a ".." path segment in "' + place.key + '".');
+  if (link.test(value)) return problem('passes a link in "' + place.key + '". PhotoCraft jobs have no network.');
   return undefined;
 }
 

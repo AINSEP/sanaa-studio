@@ -111,7 +111,7 @@ test('the panel view model previews locally and explains why actions are off', (
   assert.equal(blocked({ image: selected, ready: true, copy }), undefined);
   assert.equal(engineReady(undefined), false);
   assert.equal(engineReady({ status: { ready: true, engine: { id: 'x', version: '1' } }, commands: [], next: null }), true);
-  const job = { id: randomUUID(), assetId: image.assetId, operation: 'photo.adjust', state: 'running' as const, progress: 0.5, resultAssetId: null, message: null, errorId: null, updatedAt: 1 };
+  const job = { id: randomUUID(), assetId: image.assetId, operation: 'photo.adjust', state: 'running' as const, progress: 0.5, resultAssetId: null, message: null, errorId: null, updatedAt: 1, engineOutput: null };
   assert.equal(blocked({ image: selected, ready: true, job, copy }), copy.running);
   assert.deepEqual([progressData(job, copy).status, progressData(job, copy).progress], ['running', 50]);
   assert.equal(progressData({ ...job, state: 'succeeded', progress: 1 }, copy).title, copy.done);

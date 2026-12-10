@@ -3,91 +3,69 @@ import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { Refusal } from '@sanaa/contracts';
 import { anyCommandInput, commandIds, maxSteps, runCommandInput } from '../contracts.js';
-import { allCatalogs, catalogFor, searchCatalog } from '../src/catalog.js';
-import { checkSteps, runCommandRequest, words } from '../src/command-checks.js';
-import { classifyCommand } from '../src/command-policy.js';
+import { allCatalogs, catalogFor, listingFor, searchCatalog } from '../src/catalog.js';
+import { checkSteps, limits, runCommandRequest, words } from '../src/command-checks.js';
+import { engineOutput, outputLimits } from '../src/engine-output.js';
 
+type Step = { command: string; params: Record<string, unknown> };
 const catalog = catalogFor('0.24.5')!;
-const refuses = (steps: { command: string; params: Record<string, unknown> }[], pattern: RegExp) => assert.throws(
-  () => checkSteps(steps, catalog),
+const refuses = (steps: Step[], pattern: RegExp) => assert.throws(
+  () => checkSteps(steps),
   (error: unknown) => error instanceof Refusal && error.code === 'invalid_input' && pattern.test(error.message),
   JSON.stringify(steps).slice(0, 200),
 );
-const passes = (steps: { command: string; params: Record<string, unknown> }[]) => assert.doesNotThrow(() => checkSteps(steps, catalog));
+const passes = (steps: Step[]) => assert.doesNotThrow(() => checkSteps(steps), JSON.stringify(steps).slice(0, 200));
+const bytes = (text: string) => new TextEncoder().encode(text).length;
 
-test('every committed catalog entry is classified, and its classification is the current policy', () => {
+test('every committed catalog lists sorted, unique commands with no allow or block marks', () => {
   assert.ok(catalog, 'The 0.24.5 catalog is committed.');
   for (const { version, commands } of allCatalogs()) {
     assert.ok(commands.length > 0, version);
     const ids = commands.map(command => command.id);
     assert.deepEqual(ids, [...ids].sort((left, right) => (left < right ? -1 : 1)), 'IDs are sorted.');
     assert.equal(new Set(ids).size, ids.length, 'IDs are unique.');
-    for (const command of commands) {
-      const policy = classifyCommand(command.id);
-      assert.equal(command.allowed, policy.allowed, command.id + ' matches the policy; run pnpm photocraft:catalog.');
-      if (!policy.allowed) {
-        assert.notEqual(policy.reason, 'unreviewed', command.id + ' is unreviewed; classify it in command-policy.ts.');
-        assert.equal(command.reason, policy.reason, command.id);
-      } else {
-        assert.equal(command.reason, undefined, command.id);
-      }
-    }
+    for (const command of commands) assert.deepEqual(Object.keys(command).sort(), ['id', 'label', 'params'], command.id);
   }
-});
-
-test('the block-list keeps files, clipboard, presets, scripting and desktop state away from agents', () => {
-  for (const id of ['file.open', 'file.save', 'file.scripts.browse', 'edit.copy', 'edit.paste', 'prefs.set', 'actions.play', 'plugin.run', 'view.zoomIn', 'layer.exportAs', 'image.duplicate', 'session.reset', 'not.a.command']) {
-    assert.equal(classifyCommand(id).allowed, false, id);
-  }
-  for (const id of ['filter.blur.gaussianBlur', 'image.adjustments.levels', 'layer.new', 'select.all', 'history.undo', 'image.applyImage']) {
-    assert.equal(classifyCommand(id).allowed, true, id);
-  }
-  assert.deepEqual(classifyCommand('no.such.family'), { allowed: false, reason: 'unreviewed' }, 'Unknown families are denied by default.');
+  assert.equal(catalog.commands.length, 961, 'The 0.24.5 catalog lists every command PhotoCraft offers.');
   for (const id of commandIds) assert.ok(catalog.byId.has(id), id + ' is a typed command PhotoCraft offers.');
-  for (const id of ['image.crop', 'image.imageSize']) assert.match(catalog.byId.get(id)?.reason ?? '', /typed image\.crop and image\.imageSize/, id + ' runs typed only.');
 });
 
-test('commands that can grow the canvas, only read, write metadata or use the font store are blocked', () => {
-  const blockedIds = [
-    'image.imageSize', 'image.canvasSize', 'image.crop', 'image.perspectiveCrop', 'image.revealAll', 'image.rotation.arbitrary', 'image.mode.bitmap',
-    'edit.transform', 'edit.transform.again', 'edit.transform.againCopy', 'edit.transform.warp', 'edit.contentAwareScale', 'edit.puppetWarp',
-    'path.transform', 'select.transformSelection', 'paint.transformSymmetry', 'paint.contentAwareMove', 'cloneSource.set', 'shape.create',
-    'layer.artboard.set', 'layer.new.artboard', 'layer.new.artboardFromLayers', 'layer.new.frame', 'layer.frame.convert', 'layer.selectInRect',
-    'type.fonts', 'type.resolveMissingFonts', 'type.replaceAllMissingFonts', 'layer.xmpMetadata', 'notes.add', 'notes.set', 'count.add',
-    'image.analysis.info', 'document.inspect', 'document.pixel', 'document.sampleColor', 'layer.list', 'channel.list', 'type.info',
-    'image.adjustments.colorLookup.list', 'edit.profileInfo', 'image.detectFaces', 'edit.checkSpelling', 'history.options',
+test('every command ID passes the checks, formerly blocked and unknown ones included', () => {
+  const formerlyBlocked = [
+    'file.close', 'prefs.set', 'actions.play', 'plugin.run', 'image.canvasSize', 'image.imageSize', 'type.fonts', 'layer.list',
+    'document.pixel', 'edit.copy', 'layer.duplicate', 'image.mode.rgb',
   ];
-  for (const id of blockedIds) assert.equal(classifyCommand(id).allowed, false, id);
-  for (const id of ['edit.transform.flipHorizontal', 'edit.transform.rotate90Cw', 'image.imageRotation.180', 'image.trim', 'layer.duplicate', 'layer.replaceAdjustment', 'layer.frame.setContent', 'select.rect']) {
-    assert.equal(classifyCommand(id).allowed, true, id);
+  for (const id of formerlyBlocked) {
+    assert.ok(catalog.byId.has(id), id + ' is in the catalog.');
+    passes([{ command: id, params: {} }]);
+  }
+  passes([{ command: 'no.such.command', params: {} }]);
+  const copy = { command: 'layer.duplicate', params: {} };
+  passes([copy, copy, copy, copy, copy]);
+  passes([{ command: 'image.mode.rgb', params: { profile: 'sRGB IEC61966-2.1' } }]);
+  passes([{ command: 'image.mode.rgb', params: { profile: 'Display P3.icc' } }]);
+  for (const key of ['path', 'file', 'mapPath', 'url', 'src', 'folder', 'profileFile']) passes([{ command: 'filter.distort.displace', params: { [key]: 'map' } }]);
+});
+
+test('text values that are absolute paths, climb with "..", or are links are refused, wherever they sit', () => {
+  for (const value of ['/etc/hosts', ' /tmp/x', '~', '~/Pictures/a.png', '~root/x', 'C:\\Windows\\x.dll', 'c:/x.png', '\\\\server\\share\\x']) {
+    refuses([{ command: 'type.create', params: { text: value } }], /absolute path in "text"/);
+  }
+  for (const value of ['..', '../x.png', 'a/../b', 'a\\..\\b', 'x/..']) {
+    refuses([{ command: 'type.create', params: { text: value } }], /"\.\." path segment in "text"/);
+  }
+  for (const value of ['http://example.com/x.png', 'see https://a.b', 'file:///etc/hosts', 'file:x', 'data:image/png;base64,AAAA', 'smb://h/s', 'JavaScript:alert(1)', 'ftp://h', 'custom-scheme://x']) {
+    refuses([{ command: 'type.create', params: { text: value } }], /link in "text"/);
+  }
+  refuses([{ command: 'filter.distort.displace', params: { options: [{ nested: { anything: '/etc/hosts' } }] } }], /absolute path in "anything"/);
+  refuses([{ command: 'filter.distort.displace', params: { list: [['ok', 'https://x.y']] } }], /link in "list"/);
+  refuses([{ command: 'image.adjustments.invert', params: {} }, { command: 'layer.import', params: { from: '../../secret.png' } }], /^Step 2 \(layer\.import\) passes a "\.\."/);
+  for (const value of ['a/b and c\\d', 'wait...', 'v1..2', 'Note: data: 5', '~5 px', 'ratio 1:2', 'Hello, world', 'C: drive']) {
+    passes([{ command: 'type.create', params: { text: value } }]);
   }
 });
 
-test('catalog steps are refused when unknown, blocked, or when a parameter names a file, link or folder', () => {
-  passes([{ command: 'filter.blur.gaussianBlur', params: { radius: 2 } }, { command: 'image.adjustments.invert', params: {} }]);
-  refuses([{ command: 'no.such.command', params: {} }], /Step 1 .* is not a PhotoCraft 0\.24\.5 command/);
-  refuses([{ command: 'image.adjustments.invert', params: {} }, { command: 'file.close', params: {} }], /Step 2 \(file\.close\) is blocked/);
-  const keys = [
-    'path', 'FILE', 'files', 'folder', 'dir', 'directory', 'url', 'URI', 'mapPath', 'profileFile', 'outputFolder', 'linkUrl', 'source_path', 'icc-file',
-    'paths', 'filename', 'fileNames', 'filePaths', 'ImageURL', 'src', 'imgSrc', 'href', 'dirs', 'directories', 'uris', 'lut.file',
-  ];
-  for (const key of keys) {
-    refuses([{ command: 'filter.blur.gaussianBlur', params: { [key]: 'x' } }], /file, folder or link/);
-  }
-  refuses([{ command: 'filter.blur.gaussianBlur', params: { options: [{ nested: { path: 'x' } }] } }], /file, folder or link/);
-  refuses([{ command: 'filter.blur.gaussianBlur', params: { options: [[{ nested: [{ sourceUrl: 'x' }] }]] } }], /file, folder or link/);
-  for (const key of ['profile', 'profiles', 'filter', 'dither', 'urgent']) assert.ok(!words(key).some(word => ['path', 'file', 'url', 'src'].includes(word)), key);
-  assert.deepEqual(words('sourceFILE'), ['source', 'file']);
-  assert.deepEqual(words('HTMLHref'), ['html', 'href']);
-  passes([{ command: 'image.mode.rgb', params: { profile: 'srgb' } }]);
-  passes([{ command: 'edit.convertToProfile', params: { profile: 'display-p3', intent: 'perceptual' } }]);
-  for (const profile of ['/etc/hosts', 'sRGB IEC61966-2.1', 'Display P3.icc', '~/p.icc']) {
-    refuses([{ command: 'image.mode.rgb', params: { profile } }], /built-in profiles/);
-  }
-  passes([{ command: 'type.create', params: { text: 'a/b and c\\d' } }]);
-});
-
-test('catalog steps are refused when too large, too deep, or carrying hidden characters', () => {
+test('steps are refused when too large, too deep, or carrying hidden characters', () => {
   refuses([{ command: 'type.create', params: { text: 'x'.repeat(17 * 1024) } }], /16 KB/);
   let deep: Record<string, unknown> = { value: 1 };
   for (let level = 0; level < 9; level++) deep = { deeper: deep };
@@ -99,21 +77,25 @@ test('catalog steps are refused when too large, too deep, or carrying hidden cha
   ];
   for (const text of hiddenValues) refuses([{ command: 'type.create', params: { text } }], /hidden/);
   for (const key of ['te\u200Bxt', 'tab\tkey', 'new\nline', 'lone\uD800', 'sep\u2028']) refuses([{ command: 'type.create', params: { [key]: 'a' } }], /hidden/);
+  refuses([{ command: 'layer\u200B.new', params: {} }], /hidden or control characters in its ID/);
   passes([{ command: 'type.create', params: { text: 'line one\nline two\ttab' } }]);
   passes([{ command: 'type.create', params: { text: 'smile \uD83D\uDE00, caf\u00E9, \u65E5\u672C' } }]);
 });
 
-test('catalog steps are refused when a size or scale is over Sanaa\'s limits, when they copy layers too often, or over 32 KB together', () => {
-  passes([{ command: 'select.rect', params: { x: 0, y: 0, width: 8192, height: 8192 } }]);
-  refuses([{ command: 'select.rect', params: { x: 0, y: 0, width: 8193, height: 10 } }], /"width" to 8193; Sanaa allows at most 8192/);
-  refuses([{ command: 'layer.layerStyle.dropShadow', params: { distance: -9000 } }], /"distance"/);
-  refuses([{ command: 'select.quick', params: { brushSize: [100, 100000] } }], /"brushSize" to 100000/);
-  passes([{ command: 'edit.fill', params: { scale: 1000 } }]);
-  refuses([{ command: 'edit.fill', params: { scale: 5000 } }], /"scale" to 5000; Sanaa allows at most 1000/);
-  refuses([{ command: 'type.setStyle', params: { horizontalScale: 2000 } }], /horizontalScale/);
-  const copy = { command: 'layer.duplicate', params: {} };
-  passes([copy, copy]);
-  refuses([copy, copy, copy], /At most 2 steps may duplicate/);
+test('sizes over 16384 and scales over 2000 are refused, and the steps may carry at most 32 KB together', () => {
+  assert.deepEqual(limits, { size: 16_384, scale: 2000 });
+  passes([{ command: 'select.rect', params: { x: 0, y: 0, width: 16_384, height: 16_384 } }]);
+  passes([{ command: 'image.canvasSize', params: { width: 12_000, height: 9000 } }]);
+  refuses([{ command: 'select.rect', params: { x: 0, y: 0, width: 16_385, height: 10 } }], /"width" to 16385; Sanaa allows at most 16384/);
+  refuses([{ command: 'image.imageSize', params: { width: 100_000, height: 100_000 } }], /"width" to 100000/);
+  refuses([{ command: 'layer.layerStyle.dropShadow', params: { distance: -20_000 } }], /"distance"/);
+  refuses([{ command: 'select.quick', params: { brushSize: [100, 100_000] } }], /"brushSize" to 100000/);
+  passes([{ command: 'edit.fill', params: { scale: 2000 } }]);
+  refuses([{ command: 'edit.fill', params: { scale: 2001 } }], /"scale" to 2001; Sanaa allows at most 2000/);
+  refuses([{ command: 'type.setStyle', params: { horizontalScale: 5000 } }], /horizontalScale/);
+  refuses([{ command: 'view.zoom', params: { zoomPercent: 3000 } }], /zoomPercent/);
+  assert.deepEqual(words('sourceFILE'), ['source', 'file']);
+  assert.deepEqual(words('HTMLHref'), ['html', 'href']);
   const big = { command: 'type.create', params: { text: 'x'.repeat(12 * 1024) } };
   passes([big, big]);
   refuses([big, big, big], /32 KB/);
@@ -122,12 +104,13 @@ test('catalog steps are refused when a size or scale is over Sanaa\'s limits, wh
 test('the run_command schema refuses bad steps itself, so no approval card is shown for them', () => {
   const parse = (steps: unknown) => runCommandRequest.safeParse({ id: randomUUID(), assetId: randomUUID(), steps });
   assert.equal(parse([{ command: 'filter.blur.gaussianBlur', params: { radius: 2 } }]).success, true);
+  assert.equal(parse([{ command: 'file.close', params: {} }]).success, true, 'A formerly blocked command reaches approval.');
+  assert.equal(parse([{ command: 'no.such.command', params: {} }]).success, true, 'An unknown ID reaches the engine, which refuses it.');
   const cases: [unknown, string, RegExp][] = [
-    [[{ command: 'file.close', params: {} }], 'steps/0/command', /Step 1 \(file\.close\) is blocked/],
-    [[{ command: 'no.such.command', params: {} }], 'steps/0/command', /not a command Sanaa has reviewed/],
-    [[{ command: 'image.adjustments.invert', params: {} }, { command: 'filter.distort.displace', params: { mapPath: '/etc/hosts' } }], 'steps/1/params/mapPath', /Step 2 .* names a file/],
+    [[{ command: 'image.adjustments.invert', params: {} }, { command: 'filter.distort.displace', params: { mapPath: '/etc/hosts' } }], 'steps/1/params/mapPath', /Step 2 .* absolute path/],
+    [[{ command: 'layer.import', params: { from: 'https://example.com/x.png' } }], 'steps/0/params/from', /link/],
     [[{ command: 'type.create', params: { text: 'a\u202Eb' } }], 'steps/0/params/text', /hidden/],
-    [[{ command: 'image.canvasSize', params: { width: 100000, height: 100000 } }], 'steps/0/command', /canvas/],
+    [[{ command: 'image.canvasSize', params: { width: 100_000, height: 100_000 } }], 'steps/0/params/width', /at most 16384/],
   ];
   for (const [steps, path, pattern] of cases) {
     const result = parse(steps);
@@ -139,19 +122,20 @@ test('the run_command schema refuses bad steps itself, so no approval card is sh
   assert.equal(runCommandRequest.safeParse({ id: randomUUID(), assetId: randomUUID(), command: 'image.crop', params: { x: 0, y: 0, width: 10, height: 10 } }).success, true, 'Typed commands keep their own schema.');
 });
 
-test('the catalog input shape is bounded and kept apart from typed commands', () => {
+test('the steps input shape is bounded and kept apart from typed commands', () => {
   const step = { command: 'image.adjustments.invert', params: {} };
   const parse = (input: object) => runCommandInput.safeParse({ id: randomUUID(), assetId: randomUUID(), ...input }).success;
   assert.equal(parse({ steps: [step] }), true);
   assert.equal(parse({ steps: [step], format: 'webp' }), true);
   assert.equal(parse({ steps: [] }), false);
+  assert.equal(parse({ steps: Array.from({ length: maxSteps }, () => step) }), true);
   assert.equal(parse({ steps: Array.from({ length: maxSteps + 1 }, () => step) }), false);
-  assert.equal(parse({ steps: [step], command: 'image.adjustments.invert', params: {} }), false, 'A call is either typed or catalog.');
+  assert.equal(parse({ steps: [step], command: 'image.adjustments.invert', params: {} }), false, 'A call is either typed or steps.');
   assert.equal(parse({ steps: [{ ...step, extra: 1 }] }), false);
   assert.equal(anyCommandInput.safeParse({ id: randomUUID(), assetId: randomUUID(), steps: [step], format: 'tiff' }).success, false);
 });
 
-test('catalog search matches every word in ID or label and pages by the last ID', () => {
+test('catalog search matches every word in ID or label and pages by the last ID; another engine version lists the newest catalog', () => {
   const rows = [{ id: 'a.blur', label: 'Blur' }, { id: 'b.blur.more', label: 'Blur More' }, { id: 'c.sharpen', label: 'Sharpen' }, { id: 'd.blur', label: 'Motion Blur' }];
   const first = searchCatalog(rows, { query: 'BLUR', limit: 2 });
   assert.deepEqual(first.rows.map(row => row.id), ['a.blur', 'b.blur.more']);
@@ -161,5 +145,23 @@ test('catalog search matches every word in ID or label and pages by the last ID'
   assert.equal(second.next, null);
   assert.deepEqual(searchCatalog(rows, { query: 'motion blur', limit: 5 }).rows.map(row => row.id), ['d.blur']);
   assert.equal(searchCatalog(rows, { limit: 50 }).rows.length, 4);
-  assert.equal(catalogFor('9.9.9'), undefined, 'An unreviewed engine version has no catalog.');
+  assert.equal(catalogFor('9.9.9'), undefined, 'No catalog is committed for 9.9.9.');
+  assert.equal(listingFor('9.9.9').version, '0.24.5', 'It lists the newest committed catalog instead.');
+  assert.equal(listingFor('0.24.5'), catalog);
+});
+
+test('engine output loses hidden characters and is cut to 4 KB a step and 16 KB in all, never mid-character', () => {
+  const steps = Array.from({ length: 6 }, (_, index) => ({ command: 'layer.list' + index, params: {} }));
+  const clean = engineOutput(steps.slice(0, 1), ['{"name":"Lay\u202Eer\u200B\u0007 1"}\r\nnext\tline\n']);
+  assert.deepEqual(clean, [{ command: 'layer.list0', text: '{"name":"Layer 1"}\nnext\tline\n' }]);
+  const texts = engineOutput(steps, steps.map(() => '\u65E5'.repeat(3000)));
+  assert.equal(texts.length, 6);
+  for (const { text } of texts) {
+    assert.ok(bytes(text) <= outputLimits.stepBytes, 'At most 4 KB a step.');
+    assert.ok(!text.includes('\uFFFD'), 'No character is split.');
+  }
+  assert.match(texts[0]!.text, /…\[cut\]$/);
+  assert.ok(texts.reduce((sum, { text }) => sum + bytes(text), 0) <= outputLimits.totalBytes, 'At most 16 KB in all.');
+  assert.equal(texts[5]!.text, '', 'Steps past the total keep nothing.');
+  assert.deepEqual(engineOutput(steps.slice(0, 2), ['ok']), [{ command: 'layer.list0', text: 'ok' }, { command: 'layer.list1', text: '' }]);
 });

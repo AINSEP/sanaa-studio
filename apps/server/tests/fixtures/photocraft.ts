@@ -45,12 +45,13 @@ export type StandIn = {
 
 /**
  * `ok` answers like PhotoCraft and refuses the command `refuse.me`; `crash` exits after `initialize`; `garbage` prints
- * a line that is not JSON; `hang` never answers `command_run`; `linger` ignores the end of its input; `version` reports
- * 0.24.9; `format` exports JPEG bytes whatever was asked; `chatty` sends a notification, a `ping` and an unknown request
- * before it answers `initialize` with `error: null`, and logs Sanaa's answers; `rpcerror` answers `command_run` with a
- * JSON-RPC error, -32602 for `bad.params` and -32000 otherwise; `long` answers `initialize` with a line over 2 MiB.
+ * a line that is not JSON; `hang` never answers `command_run`; `linger` ignores the end of its input; `disk` writes 3 MB
+ * into its TMPDIR at `command_run` and never answers; `format` exports JPEG bytes whatever was asked; `chatty` sends a
+ * notification, a `ping` and an unknown request before it answers `initialize` with `error: null`, and logs Sanaa's
+ * answers; `rpcerror` answers `command_run` with a JSON-RPC error, -32602 for `bad.params` and -32000 otherwise; `long`
+ * answers `initialize` with a line over 2 MiB. A `command_run` that succeeds returns its ID, read root and HOME.
  */
-export type McpMode = 'ok' | 'crash' | 'garbage' | 'hang' | 'linger' | 'version' | 'format' | 'chatty' | 'rpcerror' | 'long';
+export type McpMode = 'ok' | 'crash' | 'garbage' | 'hang' | 'linger' | 'disk' | 'format' | 'chatty' | 'rpcerror' | 'long';
 
 /** A newline-delimited JSON-RPC stand-in for headless MCP mode. It logs to `mcp.log` and writes its pid to `mcp.pid`. */
 const mcpScript = String.raw`
@@ -73,7 +74,8 @@ function tool(id, name, input) {
     return send({ id, error: input.id === 'bad.params' ? { code: -32602, message: 'unknown parameter bogus' } : { code: -32000, message: 'engine fault' } });
   }
   if (name === 'command_run' && input.id === 'refuse.me') return text(id, { error: 'automation command ' + input.id + ' uses ambient filesystem paths and is disabled' }, true);
-  if (name === 'command_run') return text(id, { ok: true });
+  if (name === 'command_run' && mode === 'disk') return writeFileSync(join(process.env.TMPDIR, 'fill.bin'), Buffer.alloc(3 * 1024 * 1024));
+  if (name === 'command_run') return text(id, { ran: input.id, root: flag('--automation-read-root'), home: process.env.HOME });
   if (name === 'doc_export') {
     copyFileSync(join(dir, mode === 'format' ? 'out.jpg' : 'out.' + (input.format === 'jpeg' ? 'jpg' : input.format)), join(flag('--automation-write-root'), input.path));
     return text(id, { path: input.path });
@@ -91,7 +93,7 @@ createInterface({ input: process.stdin }).on('line', line => {
     send({ id: 'r1', method: 'roots/list' });
   }
   if (message.method === 'initialize') {
-    send({ ...(mode === 'chatty' ? { error: null } : {}), id: message.id, result: { protocolVersion: '2025-06-18', serverInfo: { name: 'photocraft', version: mode === 'version' ? '0.24.9' : '0.24.5' }, capabilities: {} } });
+    send({ ...(mode === 'chatty' ? { error: null } : {}), id: message.id, result: { protocolVersion: '2025-06-18', serverInfo: { name: 'photocraft', version: '0.24.5' }, capabilities: {} } });
     if (mode === 'crash') process.exit(3);
     return undefined;
   }

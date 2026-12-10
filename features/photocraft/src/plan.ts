@@ -8,9 +8,9 @@ import type { AnyEngineStep, EngineStep } from './ports.js';
 type Common = { id: string; assetId: string; operation: string; suffix: string; format: ExportFormat; quality?: number; request: Readonly<Record<string, unknown>> };
 /**
  * A validated edit ready to queue: the engine steps, the output format and the normalized request for provenance.
- * `typed` plans run the closed command list; `catalog` plans run checked catalog commands on exactly `version`.
+ * `typed` plans run the closed command list; `catalog` plans run any engine commands that passed `checkSteps`.
  */
-export type Plan = Common & ({ mode: 'typed'; steps: readonly EngineStep[] } | { mode: 'catalog'; steps: readonly AnyEngineStep[]; version: string });
+export type Plan = Common & ({ mode: 'typed'; steps: readonly EngineStep[] } | { mode: 'catalog'; steps: readonly AnyEngineStep[] });
 type Target = { id: string; assetId: string };
 
 const formats: Readonly<Record<string, ExportFormat>> = { 'image/png': 'png', 'image/jpeg': 'jpeg', 'image/webp': 'webp' };
@@ -58,11 +58,11 @@ export function commandPlan(input: TypedCommandInput, image: ModuleImage): Plan 
   });
 }
 
-/** Catalog steps were checked by `checkSteps`; the output keeps the source format unless the request names one. */
-export function catalogPlan(input: AnyCommandInput, image: ModuleImage, version: string): Plan {
+/** Steps were checked by `checkSteps`; the output keeps the source format unless the request names one. */
+export function catalogPlan(input: AnyCommandInput, image: ModuleImage): Plan {
   const { id, assetId, steps, format = sameFormat(image) } = input;
   return {
-    id, assetId, mode: 'catalog', operation: 'photo.run_command', suffix: 'edited', steps, format, version,
+    id, assetId, mode: 'catalog', operation: 'photo.run_command', suffix: 'edited', steps, format,
     request: { steps: steps.map(step => ({ command: step.command, params: step.params })), format },
   };
 }

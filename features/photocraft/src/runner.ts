@@ -1,5 +1,6 @@
 import { json, Refusal, type ModuleImage, type ModuleServices, type ModuleStaging } from '@sanaa/contracts';
 import { finalStates, type PhotoJob } from '../contracts.js';
+import { engineOutput } from './engine-output.js';
 import { outputName, type Plan } from './plan.js';
 import type { PhotoEngine } from './ports.js';
 
@@ -86,7 +87,7 @@ function jobStore(clock: () => number) {
 function queued(plan: Plan): PhotoJob {
   return {
     id: plan.id, assetId: plan.assetId, operation: plan.operation, state: 'queued', progress: null,
-    resultAssetId: null, message: null, errorId: null, updatedAt: 0,
+    resultAssetId: null, message: null, errorId: null, updatedAt: 0, engineOutput: null,
   };
 }
 
@@ -110,8 +111,8 @@ async function execute({ deps, work, set }: Step) {
   let outcome: Partial<PhotoJob>;
   try {
     staging = await deps.services.staging();
-    const resultAssetId = await edit({ deps, work, staging, progress: value => { job = set(job, { progress: clamp(value) }); } });
-    outcome = { state: 'succeeded', progress: 1, resultAssetId, message: null };
+    const result = await edit({ deps, work, staging, progress: value => { job = set(job, { progress: clamp(value) }); } });
+    outcome = { state: 'succeeded', progress: 1, ...result, message: null };
   } catch (error) {
     outcome = failure({ deps, work, error });
   }
@@ -127,22 +128,16 @@ async function edit({ deps, work, staging, progress }: { deps: Deps; work: Work;
   if (!status.ready) throw new Refusal('unavailable', status.message);
   const output = staging.directory + '/result.' + plan.format;
   const shared = { source: { path: image.path, mime: image.mime }, output, format: plan.format, signal: abort.signal, progress };
+  let texts: { command: string; text: string }[] | null = null;
   if (plan.mode === 'typed') await engine.run({ ...shared, steps: plan.steps, quality: plan.quality });
-  else await runCatalog(engine, { ...shared, steps: plan.steps, version: plan.version }, status.engine.version);
+  else texts = engineOutput(plan.steps, (await engine.runAny({ ...shared, steps: plan.steps })).output);
   abort.signal.throwIfAborted();
   work.committing = true;
   // Provenance names the source, the operation, the normalized request and steps, and the engine that ran them.
   const params = json.parse({ request: plan.request, steps: plan.steps, format: plan.format, ...plan.quality ? { quality: plan.quality } : {}, engine: status.engine });
+  // Every job files its image, even when its steps only read: the engine reports no clean "nothing changed" signal.
   const asset = await services.library.publish({ id: plan.id, name: outputName(image.name, plan), path: output, provenance: { sourceIds: [plan.assetId], operation: plan.operation, params } });
-  return asset.id;
-}
-
-/** Catalog steps were checked against one engine version's catalog; a different engine must not run them. */
-function runCatalog(engine: PhotoEngine, request: Parameters<PhotoEngine['runAny']>[0], running: string) {
-  if (running !== request.version) {
-    throw new Refusal('unavailable', 'PhotoCraft changed to ' + running + ' after this edit was checked against ' + request.version + '. Send it again.');
-  }
-  return engine.runAny(request);
+  return { resultAssetId: asset.id, engineOutput: texts };
 }
 
 function failure({ deps, work, error }: { deps: Deps; work: Work; error: unknown }): Partial<PhotoJob> {

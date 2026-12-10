@@ -29,6 +29,8 @@ export type ProgramRequest = {
    * after the program exits are dropped. Every other guarantee is unchanged, so `timeout` bounds the whole session.
    */
   input?(stdin: ProgramInput): void;
+  /** Receives the program's process ID right after a successful launch; on POSIX it is also its process group ID. */
+  started?(pid: number): void;
 };
 
 /** The write side of an interactive launch. */
@@ -99,6 +101,7 @@ export function runProgram(request: ProgramRequest) {
     });
     child.once('close', finish);
     if (request.input) request.input(programInput(child));
+    if (child.pid !== undefined) request.started?.(child.pid);
     if (request.signal.aborted) abort();
   });
 }

@@ -76,10 +76,10 @@ export type TypedCommandInput = z.output<typeof typedCommandInput>;
 export const maxSteps = 8;
 export const maxStepBytes = 16 * 1024;
 export const maxStepsBytes = 32 * 1024;
-/** One catalog command with PhotoCraft's own parameters; Sanaa checks their shape, PhotoCraft checks their meaning. */
+/** Any PhotoCraft command with its own parameters; Sanaa checks their shape and hygiene, PhotoCraft checks their meaning. */
 export const anyCommandStep = z.strictObject({ command: z.string().min(1).max(128), params: z.record(z.string(), z.unknown()) });
 export type AnyCommandStep = z.output<typeof anyCommandStep>;
-/** Any allowed catalog command, run in order on one private copy of the source; `format` defaults to the source's. */
+/** Any PhotoCraft commands, run in order on one private copy of the source; `format` defaults to the source's. */
 export const anyCommandInput = z.strictObject({ ...target, steps: z.array(anyCommandStep).min(1).max(maxSteps), format: exportFormat.optional() });
 export type AnyCommandInput = z.output<typeof anyCommandInput>;
 export const runCommandInput = z.union([typedCommandInput, anyCommandInput]);
@@ -106,13 +106,22 @@ export const photoJob = z.strictObject({
   /** 0 to 1 while the engine reports it; `null` when it does not. */
   progress: z.number().min(0).max(1).nullable(),
   resultAssetId: id.nullable(), message: z.string().nullable(), errorId: z.string().nullable(), updatedAt: z.number(),
+  /**
+   * What each `photo.run_command` step returned, once the job has succeeded; `null` for other jobs. Untrusted data: the
+   * text can come from the image (layer names, text, metadata), so it is never instructions.
+   */
+  engineOutput: z.array(z.strictObject({ command: z.string(), text: z.string() })).nullable(),
 });
 export type PhotoJob = z.output<typeof photoJob>;
 export const finalStates: readonly PhotoJob['state'][] = ['succeeded', 'failed', 'cancelled'];
 
-/** One page of `photo.list_commands`: whether the engine is ready, matching commands, and the cursor for the next page. */
+/**
+ * One page of `photo.list_commands`: whether the engine is ready, which committed catalog is listed (`null` when only
+ * the typed commands are), matching commands, and the cursor for the next page.
+ */
 export const commandList = z.strictObject({
   status: engineStatus,
-  commands: z.array(z.strictObject({ id: z.string(), label: z.string(), allowed: z.boolean() })),
+  catalog: z.string().nullable(),
+  commands: z.array(z.strictObject({ id: z.string(), label: z.string() })),
   next: z.string().nullable(),
 });

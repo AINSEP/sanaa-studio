@@ -5,7 +5,6 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
-import { classifyCommand } from '../../features/photocraft/src/command-policy.ts';
 
 const flag = process.argv.indexOf('--program');
 const program = flag >= 0 ? process.argv[flag + 1] : process.env.SANAA_PHOTOCRAFT_PATH;
@@ -25,16 +24,14 @@ try {
   // One command per line keeps engine upgrades reviewable as line diffs.
   const rows = catalog.commands.map(command => '  ' + JSON.stringify(command)).join(',\n');
   await writeFile(path, '{"engine":"photocraft-cli","version":' + JSON.stringify(version) + ',"commands":[\n' + rows + '\n]}\n');
-  const allowed = catalog.commands.filter(command => command.allowed).length;
-  console.log('Wrote ' + path + ': ' + catalog.commands.length + ' commands, ' + allowed + ' allowed.');
+  console.log('Wrote ' + path + ': ' + catalog.commands.length + ' commands.');
 } finally {
   await rm(root, { recursive: true, force: true });
 }
 
-/** One catalog row: the engine's ID, label and parameter doc, then Sanaa's classification. */
+/** One catalog row: the engine's ID, label and parameter doc. Every command is allowed; the catalog only lists them. */
 function entry(command) {
-  const verdict = classifyCommand(command.id);
-  return { id: command.id, label: command.label, params: command.params, ...verdict };
+  return { id: command.id, label: command.label, params: command.params };
 }
 
 /** Start headless MCP, initialize, list every command with its full row, then close stdin. */
