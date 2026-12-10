@@ -2,53 +2,63 @@ import { MetadataFault } from './faults.js';
 
 /** Byte sizes of the classic TIFF field types. Any other type (BigTIFF's 8-byte types included) is refused. */
 const typeSizes: Readonly<Record<number, number>> = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8, 13: 4 };
-const tag = { gps: 0x8825, exif: 0x8769, interop: 0xa005, subIfds: 0x014a, thumbnail: 0x0201, thumbnailLength: 0x0202 } as const;
-/** Entries removed with their values: maker notes, and XMP, IPTC and Photoshop blocks embedded in EXIF. */
-const removedValues = new Set([0x927c, 0x02bc, 0x83bb, 0x8649]);
-const thumbnailTags = new Set<number>([tag.thumbnail, tag.thumbnailLength]);
-const limits = { ifds: 16, entries: 512, subIfds: 16 };
-/** A thumbnail JPEG holding any of these markers carries its own metadata: APP1 (EXIF, XMP), APP2 (MPF) or APP13 (IPTC). */
-const thumbnailMarkers = [Buffer.from([0xff, 0xe1]), Buffer.from([0xff, 0xe2]), Buffer.from([0xff, 0xed])];
+type Kind = 'image' | 'exif' | 'interop';
+/** The one directory each kind may link to: IFD0 to the Exif IFD, the Exif IFD to the Interop IFD. */
+const links: Readonly<Record<Kind, { tag: number; kind: Kind } | undefined>> = {
+  image: { tag: 0x8769, kind: 'exif' }, exif: { tag: 0xa005, kind: 'interop' }, interop: undefined,
+};
+const tags = (...list: number[]) => new Set(list);
+/**
+ * The tags each directory keeps: image description fields, capture time, exposure, lens and colour settings. Every
+ * other tag goes, which covers GPS, maker notes, embedded XMP, IPTC and Photoshop blocks, DNG private data, GeoTIFF
+ * fields, nested directories, free-text descriptions and comments, owner names and serial numbers.
+ */
+const kept: Readonly<Record<Kind, ReadonlySet<number>>> = {
+  image: tags(0x0100, 0x0101, 0x0102, 0x0103, 0x0106, 0x010f, 0x0110, 0x0112, 0x0115, 0x011a, 0x011b, 0x011c, 0x0128, 0x0131, 0x0132,
+    0x013b, 0x013e, 0x013f, 0x0211, 0x0212, 0x0213, 0x0214, 0x8298, 0x8769),
+  exif: tags(0x829a, 0x829d, 0x8822, 0x8824, 0x8827, 0x8828, 0x8830, 0x8831, 0x8832, 0x8833, 0x9000, 0x9003, 0x9004, 0x9010, 0x9011,
+    0x9012, 0x9101, 0x9102, 0x9201, 0x9202, 0x9203, 0x9204, 0x9205, 0x9206, 0x9207, 0x9208, 0x9209, 0x920a, 0x9214, 0x9290, 0x9291,
+    0x9292, 0xa000, 0xa001, 0xa002, 0xa003, 0xa005, 0xa20e, 0xa20f, 0xa210, 0xa214, 0xa215, 0xa217, 0xa300, 0xa301, 0xa302, 0xa401,
+    0xa402, 0xa403, 0xa404, 0xa405, 0xa406, 0xa407, 0xa408, 0xa409, 0xa40a, 0xa40c, 0xa432, 0xa433, 0xa434, 0xa460, 0xa500),
+  interop: tags(0x0001, 0x0002, 0x1000, 0x1001, 0x1002),
+};
+const maxEntries = 512;
+const header = { start: 0, end: 8 };
 
 type Tiff = { bytes: Buffer; little: boolean };
-type Entry = { at: number; tag: number; type: number; size: number; value: number };
-type Ifd = { offset: number; end: number; next: number; entries: Entry[]; gps: boolean };
+type Entry = { at: number; tag: number; size: number; value: number };
+type Ifd = { kind: Kind; offset: number; end: number; next: number; entries: Entry[] };
 type Range = { start: number; end: number };
-type Pending = { offset: number; gps: boolean };
-type Thumbnail = { range: Range; dirty: boolean };
 
 /**
  * Remove location from one EXIF (TIFF) block without moving anything: the result has the same length and every offset
- * that stays still points at the same bytes. GPS pointers, maker notes and embedded XMP, IPTC and Photoshop blocks lose
- * their directory entries (later entries shift left and the freed bytes are zeroed), and the GPS directory and every
- * removed value are zeroed. A thumbnail that carries its own metadata is zeroed with its entries. Everything else, such
- * as capture date, camera settings and orientation, is kept. Throws `MetadataFault` when the block cannot be edited
- * safely: loops, too many directories or entries, unknown types, out-of-bounds offsets, or removed bytes that overlap
- * bytes that stay. The input is never changed.
+ * that stays still points at the same bytes. IFD0, the Exif IFD and the Interop IFD keep only the tags on their
+ * allowlist (later entries shift left), the link to IFD1 and its thumbnail is cut, and every byte that is not the
+ * header, a kept directory or a kept value is zeroed, so unlinked directories and slack space go too. Throws
+ * `MetadataFault` when the block cannot be edited safely: loops, duplicate tags, too many entries, unknown types,
+ * offsets into the header or out of bounds, or kept values that overlap a directory. The input is never changed.
  */
 export function scrubTiff(source: Buffer): Buffer {
   const tiff = open(Buffer.from(source));
-  const { ifds, removed, zero } = plan(tiff);
-  for (const range of zero) tiff.bytes.fill(0, range.start, range.end);
-  for (const ifd of ifds) if (!ifd.gps) rewrite(tiff, ifd, ifd.entries.filter(entry => !removed.has(entry)));
+  const ifds = walk(tiff);
+  const keep = keptRanges(ifds);
+  for (const ifd of ifds) rewrite(tiff, ifd);
+  zeroOutside(tiff.bytes, keep);
   return tiff.bytes;
 }
 
-/** What location metadata an EXIF block still holds; an unreadable block counts as a leak. */
+/** What the EXIF block holds beyond the allowlist, linked or not; an unreadable block counts as a leak. */
 export function tiffLeaks(bytes: Buffer): string[] {
   try {
     const tiff = open(bytes);
-    return walk(tiff).flatMap(ifd => ifdLeaks(tiff, ifd));
+    const ifds = walk(tiff);
+    const found = ifds.flatMap(ifd => [...ifd.next ? ['linked directory after ' + ifd.kind] : [],
+      ...ifd.entries.filter(entry => !kept[ifd.kind].has(entry.tag)).map(entry => 'EXIF tag 0x' + entry.tag.toString(16))]);
+    return stray(bytes, keptRanges(ifds)) ? [...found, 'unreferenced EXIF bytes'] : found;
   } catch (error) {
     if (error instanceof MetadataFault) return ['unreadable EXIF (' + error.message + ')'];
     throw error;
   }
-}
-
-function ifdLeaks(tiff: Tiff, ifd: Ifd) {
-  if (ifd.gps) return ['GPS directory'];
-  const found = ifd.entries.filter(entry => entry.tag === tag.gps || removedValues.has(entry.tag)).map(entry => 'EXIF tag 0x' + entry.tag.toString(16));
-  return thumbnail(tiff, ifd)?.dirty ? [...found, 'thumbnail metadata'] : found;
 }
 
 function fault(message: string): never { throw new MetadataFault(message); }
@@ -81,113 +91,85 @@ function put32(tiff: Tiff, at: number, value: number) {
   else tiff.bytes.writeUInt32BE(value, at);
 }
 
-/** Every directory reachable from IFD0: the next-IFD chain, Exif, Interop, SubIFDs and GPS. GPS links are not followed. */
+/** IFD0, then the Exif and Interop IFDs it links to. No other link (IFD1, GPS, SubIFDs) is followed. */
 function walk(tiff: Tiff): Ifd[] {
-  const visited = new Set<number>();
   const ifds: Ifd[] = [];
-  const queue: Pending[] = [{ offset: u32(tiff, 4), gps: false }];
-  for (let item = queue.shift(); item; item = queue.shift()) {
-    if (item.offset === 0) continue;
-    if (visited.has(item.offset)) fault('directories form a loop');
-    if (ifds.length >= limits.ifds) fault('too many directories');
-    visited.add(item.offset);
-    const ifd = readIfd(tiff, item);
+  for (let item: { offset: number; kind: Kind } | undefined = { offset: u32(tiff, 4), kind: 'image' }; item;) {
+    if (ifds.some(ifd => ifd.offset === item!.offset)) fault('directories form a loop');
+    const ifd = readIfd(tiff, item.offset, item.kind);
     ifds.push(ifd);
-    if (!ifd.gps) queue.push({ offset: ifd.next, gps: false }, ...ifd.entries.flatMap(entry => children(tiff, entry)));
+    const link = links[ifd.kind];
+    const entry = link && ifd.entries.find(candidate => candidate.tag === link.tag);
+    item = link && entry ? { offset: pointer(tiff, entry), kind: link.kind } : undefined;
   }
   return ifds;
 }
 
-function readIfd(tiff: Tiff, { offset, gps }: Pending): Ifd {
+function readIfd(tiff: Tiff, offset: number, kind: Kind): Ifd {
+  if (offset < header.end) fault('directory inside the header');
   const count = u16(tiff, offset);
-  if (count > limits.entries) fault('too many entries');
+  if (count > maxEntries) fault('too many entries');
   const end = offset + 2 + count * 12 + 4;
   within(tiff, offset, end - offset);
   const entries = Array.from({ length: count }, (_, index) => readEntry(tiff, offset + 2 + index * 12));
-  return { offset, end, next: u32(tiff, end - 4), entries, gps };
+  if (new Set(entries.map(entry => entry.tag)).size !== entries.length) fault('duplicate tags');
+  return { kind, offset, end, next: u32(tiff, end - 4), entries };
 }
 
 function readEntry(tiff: Tiff, at: number): Entry {
-  const type = u16(tiff, at + 2);
-  const unit = typeSizes[type];
-  if (!unit) fault('unknown field type ' + type);
+  const unit = typeSizes[u16(tiff, at + 2)];
+  if (!unit) fault('unknown field type');
   const size = unit * u32(tiff, at + 4);
   const value = size <= 4 ? at + 8 : u32(tiff, at + 8);
+  if (size > 4 && value < header.end) fault('value inside the header');
   within(tiff, value, size);
-  return { at, tag: u16(tiff, at), type, size, value };
+  return { at, tag: u16(tiff, at), size, value };
 }
 
-function children(tiff: Tiff, entry: Entry): Pending[] {
-  if (entry.tag === tag.exif || entry.tag === tag.interop || entry.tag === tag.gps) {
-    return pointers(tiff, entry, 1).map(offset => ({ offset, gps: entry.tag === tag.gps }));
-  }
-  return entry.tag === tag.subIfds ? pointers(tiff, entry, limits.subIfds).map(offset => ({ offset, gps: false })) : [];
+function pointer(tiff: Tiff, entry: Entry) {
+  const type = u16(tiff, entry.at + 2);
+  if ((type !== 4 && type !== 13) || entry.size !== 4) fault('malformed directory pointer');
+  return u32(tiff, entry.value);
 }
 
-function pointers(tiff: Tiff, entry: Entry, max: number) {
-  const count = entry.size / 4;
-  if ((entry.type !== 4 && entry.type !== 13) || count < 1 || count > max) fault('malformed directory pointer');
-  return Array.from({ length: count }, (_, index) => u32(tiff, entry.value + index * 4));
+const keeps = (ifd: Ifd) => ifd.entries.filter(entry => kept[ifd.kind].has(entry.tag));
+const overlaps = (a: Range, b: Range) => a.start < b.end && b.start < a.end;
+
+/** The header, each directory as it will be rewritten, and kept out-of-line values. No kept value may touch a directory. */
+function keptRanges(ifds: Ifd[]): Range[] {
+  const tables = ifds.map(ifd => ({ start: ifd.offset, end: ifd.end }));
+  const values = ifds.flatMap(ifd => keeps(ifd).filter(entry => entry.size > 4).map(entry => ({ start: entry.value, end: entry.value + entry.size })));
+  tables.forEach((table, index) => {
+    if (tables.some((other, at) => at !== index && overlaps(table, other)) || values.some(value => overlaps(table, value))) fault('a directory overlaps kept data');
+  });
+  return [header, ...ifds.map(ifd => ({ start: ifd.offset, end: ifd.offset + 6 + keeps(ifd).length * 12 })), ...values];
 }
 
-/** An IFD's embedded JPEG thumbnail, if it has one. */
-function thumbnail(tiff: Tiff, ifd: Ifd): Thumbnail | undefined {
-  const start = ifd.entries.find(entry => entry.tag === tag.thumbnail);
-  const length = ifd.entries.find(entry => entry.tag === tag.thumbnailLength);
-  if (ifd.gps || (!start && !length)) return undefined;
-  if (!start || !length) fault('thumbnail without an offset or length');
-  const range = { start: number(tiff, start), end: number(tiff, start) + number(tiff, length) };
-  within(tiff, range.start, range.end - range.start);
-  const bytes = tiff.bytes.subarray(range.start, range.end);
-  return { range, dirty: thumbnailMarkers.some(marker => bytes.includes(marker)) };
-}
-
-function number(tiff: Tiff, entry: Entry) {
-  if (entry.size === 2 && entry.type === 3) return u16(tiff, entry.value);
-  if (entry.size === 4 && entry.type === 4) return u32(tiff, entry.value);
-  return fault('malformed thumbnail field');
-}
-
-/** Which entries go, which bytes are zeroed, and proof that no zeroed byte belongs to anything that stays. */
-function plan(tiff: Tiff) {
-  const ifds = walk(tiff);
-  const removed = new Set<Entry>();
-  const ranges = { zero: [] as Range[], keep: [] as Range[] };
-  for (const ifd of ifds) sortIfd({ tiff, ifd, removed, ranges });
-  for (const zeroed of ranges.zero) {
-    if (ranges.keep.some(kept => zeroed.start < kept.end && kept.start < zeroed.end)) fault('removed bytes overlap kept bytes');
-  }
-  return { ifds, removed, zero: ranges.zero };
-}
-
-function sortIfd({ tiff, ifd, removed, ranges }: { tiff: Tiff; ifd: Ifd; removed: Set<Entry>; ranges: { zero: Range[]; keep: Range[] } }) {
-  (ifd.gps ? ranges.zero : ranges.keep).push({ start: ifd.offset, end: ifd.end });
-  const image = thumbnail(tiff, ifd);
-  if (image) pick(ranges, image.dirty).push(image.range);
-  const dirtyThumbnail = image?.dirty ?? false;
-  for (const entry of ifd.entries) {
-    const goes = removes({ ifd, entry, dirtyThumbnail });
-    if (goes) removed.add(entry);
-    if (entry.size > 4) pick(ranges, goes).push({ start: entry.value, end: entry.value + entry.size });
-  }
-}
-
-function pick(ranges: { zero: Range[]; keep: Range[] }, zeroed: boolean) {
-  return zeroed ? ranges.zero : ranges.keep;
-}
-
-/** Every GPS entry goes, as do the GPS pointer, metadata blocks, and the pointers to a thumbnail that carries metadata. */
-function removes({ ifd, entry, dirtyThumbnail }: { ifd: Ifd; entry: Entry; dirtyThumbnail: boolean }) {
-  return ifd.gps || entry.tag === tag.gps || removedValues.has(entry.tag) || (dirtyThumbnail && thumbnailTags.has(entry.tag));
-}
-
-/** Write the kept entries back in order, move the next-IFD offset up and zero the freed tail. */
-function rewrite(tiff: Tiff, ifd: Ifd, kept: Entry[]) {
-  if (kept.length === ifd.entries.length) return;
-  const table = Buffer.concat(kept.map(entry => tiff.bytes.subarray(entry.at, entry.at + 12)));
-  put16(tiff, ifd.offset, kept.length);
+/** Write the kept entries back in order and end the directory with no next link. */
+function rewrite(tiff: Tiff, ifd: Ifd) {
+  const entries = keeps(ifd);
+  const table = Buffer.concat(entries.map(entry => tiff.bytes.subarray(entry.at, entry.at + 12)));
+  put16(tiff, ifd.offset, entries.length);
   table.copy(tiff.bytes, ifd.offset + 2);
-  const next = ifd.offset + 2 + table.length;
-  put32(tiff, next, ifd.next);
-  tiff.bytes.fill(0, next + 4, ifd.end);
+  put32(tiff, ifd.offset + 2 + table.length, 0);
+}
+
+/** Visit the gaps between sorted ranges, from the start of the buffer to its end. */
+function gaps(length: number, ranges: Range[], visit: (gap: Range) => void) {
+  let cursor = 0;
+  for (const range of [...ranges].sort((a, b) => a.start - b.start)) {
+    if (range.start > cursor) visit({ start: cursor, end: range.start });
+    cursor = Math.max(cursor, range.end);
+  }
+  if (cursor < length) visit({ start: cursor, end: length });
+}
+
+function zeroOutside(bytes: Buffer, keep: Range[]) {
+  gaps(bytes.length, keep, gap => { bytes.fill(0, gap.start, gap.end); });
+}
+
+function stray(bytes: Buffer, keep: Range[]) {
+  let found = false;
+  gaps(bytes.length, keep, gap => { found ||= bytes.subarray(gap.start, gap.end).some(byte => byte !== 0); });
+  return found;
 }

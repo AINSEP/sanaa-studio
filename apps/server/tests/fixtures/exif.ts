@@ -85,17 +85,49 @@ export function overlapping(order: Order = 'II') {
   return tiff(order, locatedIfds(order, { latitudeOffset: plain.indexOf(marks.date) }));
 }
 
-/** A located TIFF with an IFD1 thumbnail, stored after the TIFF tables, that carries its own located EXIF. */
-export function withThumbnail(order: Order = 'II') {
+/**
+ * A located TIFF with an IFD1 thumbnail, stored after the TIFF tables, that carries its own located EXIF. `strips`
+ * describes it the way older cameras do, as JPEG-compressed strips rather than a JPEGInterchangeFormat pointer.
+ */
+export function withThumbnail(order: Order = 'II', strips = false) {
   const thumb = Buffer.concat([Buffer.from([0xff, 0xd8]), exifSegment(located(order)), Buffer.from([0xff, 0xd9])]);
   const build = (start: number) => {
     const ifds = locatedIfds(order);
     ifds[0]!.nextIfd = 3;
-    ifds.push({ entries: [[0x0201, { type: 4, count: 1, long: start }], [0x0202, { type: 4, count: 1, long: thumb.length }]] });
+    ifds.push({ entries: strips
+      ? [[0x0103, { type: 3, count: 1, short: 6 }], [0x0111, { type: 4, count: 1, long: start }], [0x0117, { type: 4, count: 1, long: thumb.length }]]
+      : [[0x0201, { type: 4, count: 1, long: start }], [0x0202, { type: 4, count: 1, long: thumb.length }]] });
     return tiff(order, ifds);
   };
   return Buffer.concat([build(build(0).length), thumb]);
 }
+
+/** The located IFDs with one change to IFD0 or the Exif IFD, for the malformed and hidden-data cases. */
+function variant(order: Order, change: (ifds: Ifd[]) => void) {
+  const ifds = locatedIfds(order);
+  change(ifds);
+  return tiff(order, ifds);
+}
+export const tiffVariants = {
+  /** The Exif pointer leads back to IFD0. */
+  exifLoop: (order: Order = 'II') => variant(order, ifds => { ifds[0]!.entries[1] = [0x8769, { type: 4, count: 1, long: 8 }]; }),
+  /** IFD0 names Orientation twice. */
+  duplicate: (order: Order = 'II') => variant(order, ifds => { ifds[0]!.entries.splice(1, 0, [0x0112, { type: 3, count: 1, short: 1 }]); }),
+  /** The Exif pointer leads into the TIFF header. */
+  lowOffset: (order: Order = 'II') => variant(order, ifds => { ifds[0]!.entries[1] = [0x8769, { type: 4, count: 1, long: 4 }]; }),
+  /** The capture date is stored on top of IFD0's own table. */
+  valueOnTable: (order: Order = 'II') => variant(order, ifds => { ifds[1]!.entries[0] = [0x9003, { ...ascii(marks.date), offset: 8 }]; }),
+  /** The GPS directory is chained as IFD1 instead of linked by its tag. */
+  chainedGps: (order: Order = 'II') => variant(order, ifds => { ifds[0]!.entries.splice(2, 1); ifds[0]!.nextIfd = 2; }),
+  /** The place name sits in slack space after the tables, referenced by nothing. */
+  slack: (order: Order = 'II') => Buffer.concat([located(order), Buffer.from('slack:' + marks.place, 'latin1')]),
+  /** IFD0 carries GeoTIFF, DNG private data, a description and a camera serial number, all of which must go. */
+  extraTags: (order: Order = 'II') => variant(order, ifds => {
+    ifds[0]!.entries.push([0x010e, ascii('At ' + marks.place)], [0x8482, undefinedBytes(Buffer.from('geo:' + marks.place, 'latin1'))],
+      [0xc634, undefinedBytes(Buffer.from('dng:' + marks.place, 'latin1'))]);
+    ifds[1]!.entries.push([0xa431, ascii('serial-' + marks.place)]);
+  }),
+};
 
 /** A located TIFF whose IFD0 links back to itself. */
 export function looping(order: Order = 'II') {
@@ -106,7 +138,7 @@ export function looping(order: Order = 'II') {
 
 export const latitudeBytes = (order: Order) => rationals(order, [marks.latitude]);
 
-const segment = (code: number, payload: Buffer) => {
+export const segment = (code: number, payload: Buffer) => {
   const head = Buffer.from([0xff, code, 0, 0]);
   head.writeUInt16BE(payload.length + 2, 2);
   return Buffer.concat([head, payload]);
@@ -161,7 +193,7 @@ export function pngChunks(bytes: Buffer) {
   return chunks;
 }
 
-function riffChunk(type: string, data: Buffer) {
+export function riffChunk(type: string, data: Buffer) {
   const head = Buffer.alloc(8);
   head.write(type, 0, 'latin1');
   head.writeUInt32LE(data.length, 4);
@@ -193,4 +225,45 @@ export function webpLayout(bytes: Buffer) {
     at += 8 + size + (size % 2);
   }
   return { types, flags: bytes[20] ?? 0, sizeOk: bytes.readUInt32LE(4) + 8 === bytes.length };
+}
+
+/** A RIFF WebP file around the given chunks. */
+export function riffWebp(chunks: Buffer[]) {
+  const body = Buffer.concat([Buffer.from('WEBP', 'latin1'), ...chunks]);
+  const head = Buffer.alloc(8);
+  head.write('RIFF', 0, 'latin1');
+  head.writeUInt32LE(body.length, 4);
+  return Buffer.concat([head, body]);
+}
+
+/** A VP8X payload with the given flags and the 8x6 canvas the test images use. */
+export function vp8x(flags: number) {
+  const payload = Buffer.alloc(10);
+  payload[0] = flags;
+  payload.writeUIntLE(7, 4, 3);
+  payload.writeUIntLE(5, 7, 3);
+  return payload;
+}
+
+/** The chunks after the RIFF header of a WebP file, each with its header and pad byte. */
+export function webpChunks(bytes: Buffer) {
+  const chunks: Buffer[] = [];
+  for (let at = 12; at + 8 <= bytes.length;) {
+    const size = bytes.readUInt32LE(at + 4);
+    chunks.push(bytes.subarray(at, at + 8 + size + (size % 2)));
+    at += 8 + size + (size % 2);
+  }
+  return chunks;
+}
+
+/** An animated WebP whose one frame also holds `extra` chunks next to its image data. */
+export async function animatedWebp(extra: Buffer[]) {
+  const still = await sharp({ create: { width: 8, height: 6, channels: 3, background: '#33aa66' } }).webp().toBuffer();
+  const header = Buffer.alloc(16);
+  header.writeUIntLE(7, 6, 3);
+  header.writeUIntLE(5, 9, 3);
+  header.writeUIntLE(100, 12, 3);
+  const anim = Buffer.alloc(6);
+  anim.writeUInt16LE(0, 4);
+  return riffWebp([riffChunk('VP8X', vp8x(0x02)), riffChunk('ANIM', anim), riffChunk('ANMF', Buffer.concat([header, ...webpChunks(still), ...extra]))]);
 }

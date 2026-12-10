@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { settingsDefaults, studioSettings, type Migration, type SettingsPatch, type SqlPort, type StudioSettings } from '@sanaa/contracts';
+import { settingsDefaults, settingsPatch, studioSettings, type Migration, type SettingsPatch, type SqlPort, type StudioSettings } from '@sanaa/contracts';
 
 const ddl = 'CREATE TABLE studio_settings (key TEXT PRIMARY KEY NOT NULL, value_json TEXT NOT NULL CHECK (json_valid(value_json)), updated INTEGER NOT NULL)';
 /** No rows are seeded: a missing row means the default in `settingsDefaults`, so code and stored data cannot drift. */
@@ -19,7 +19,9 @@ export function createSettingsStore(required: { sql: SqlPort; now: () => number 
       const stored = new Map(rows.parse(result.rows).map(row => [row.key, row.value_json]));
       return Object.fromEntries(keys.map(key => [key, storedValue(key, stored.get(key))])) as StudioSettings;
     },
-    async write(patch: SettingsPatch) {
+    async write(input: SettingsPatch) {
+      // Checked here as well as at the tool boundary, so no other caller can store a value that would not read back.
+      const patch = settingsPatch.parse(input);
       const entries = keys.flatMap(key => patch[key] === undefined ? [] : [[key, JSON.stringify(patch[key])] as const]);
       if (!entries.length) return;
       const now = required.now();

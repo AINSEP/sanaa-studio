@@ -12,3 +12,6 @@ export function tiffStart(payload: Buffer) {
 export function startsWith(bytes: Buffer, at: number, text: string) {
   return bytes.toString('latin1', at, at + text.length) === text;
 }
+
+/** Caps on the work one image can ask for: segments or chunks per container, and EXIF blocks per image. */
+export const limits = { pieces: 16_384, exifBlocks: 8 } as const;

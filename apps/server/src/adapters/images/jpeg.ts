@@ -1,23 +1,28 @@
-import { ContainerFault, MetadataFault, startsWith } from './faults.js';
+import { ContainerFault, MetadataFault, limits, startsWith } from './faults.js';
 import { scrubTiff, tiffLeaks } from './tiff.js';
 
-const marker = { soi: 0xd8, eoi: 0xd9, sos: 0xda, app1: 0xe1, app2: 0xe2, app13: 0xed } as const;
+const marker = { soi: 0xd8, eoi: 0xd9, sos: 0xda, app0: 0xe0, app1: 0xe1, app2: 0xe2, app14: 0xee } as const;
 const exifHeader = 'Exif\0\0';
-/** A marker segment, or (`marker` -1) entropy-coded data between segments. `body` is where the payload starts. */
+/** Segments that only describe how to decode the image: SOFn, DHT, DAC, DQT, DNL, DRI, DHP and EXP. JPG (0xC8) is not. */
+const decoding = (code: number) => (code >= 0xc0 && code <= 0xcf && code !== 0xc8) || (code >= 0xdb && code <= 0xdf);
+/** Application segments kept by their signature: JFIF (not JFXX), the ICC profile and Adobe's colour transform. */
+const signed: Readonly<Record<number, string>> = { [marker.app0]: 'JFIF\0', [marker.app2]: 'ICC_PROFILE\0', [marker.app14]: 'Adobe' };
+/** A marker segment, or (`marker` -1) entropy-coded data after SOS. `body` is where the payload starts. */
 type Piece = { marker: number; start: number; body: number; end: number };
 type Kind = 'keep' | 'drop' | 'exif';
 
 /**
- * Remove location from a JPEG without re-encoding. EXIF segments are scrubbed in place (or dropped when `dropExif` is
- * set or the block cannot be edited safely). XMP and every other non-EXIF APP1, APP13 (Photoshop/IPTC) and every APP2
- * but the ICC profile (MPF included) are dropped. Anything after the end-of-image marker, such as MPF's extra images,
- * is cut off. Throws `ContainerFault` for a JPEG whose structure cannot be read.
+ * Remove location from a JPEG without re-encoding. Only what decodes the image is kept (SOI, EOI, SOS and its entropy
+ * data, SOFn, DHT, DAC, DQT, DNL, DRI, DHP, EXP), plus JFIF, the ICC profile, Adobe's colour segment and EXIF, which is
+ * scrubbed in place (or dropped when `dropExif` is set or the block cannot be edited safely). Every other application
+ * segment and every comment is dropped, and anything after the end-of-image marker is cut off. Throws `ContainerFault`
+ * for a JPEG whose structure cannot be read.
  */
 export function scrubJpeg(bytes: Buffer, dropExif: boolean): Buffer {
   return Buffer.concat(walk(bytes).flatMap(piece => output(bytes, piece, dropExif)));
 }
 
-/** What location metadata a JPEG still holds; an unreadable JPEG counts as a leak. */
+/** What a JPEG holds beyond the allowlist; an unreadable JPEG counts as a leak. */
 export function jpegLeaks(bytes: Buffer): string[] {
   let pieces: Piece[];
   try { pieces = walk(bytes); }
@@ -46,10 +51,12 @@ function output(bytes: Buffer, piece: Piece, dropExif: boolean): Buffer[] {
 }
 
 function classify(bytes: Buffer, piece: Piece): Kind {
+  const code = piece.marker;
+  if (code === -1 || code === marker.soi || code === marker.eoi || code === marker.sos || decoding(code)) return 'keep';
   const payload = bytes.subarray(piece.body, piece.end);
-  if (piece.marker === marker.app1) return startsWith(payload, 0, exifHeader) ? 'exif' : 'drop';
-  if (piece.marker === marker.app2) return startsWith(payload, 0, 'ICC_PROFILE\0') ? 'keep' : 'drop';
-  return piece.marker === marker.app13 ? 'drop' : 'keep';
+  if (code === marker.app1) return startsWith(payload, 0, exifHeader) ? 'exif' : 'drop';
+  const signature = signed[code];
+  return signature && startsWith(payload, 0, signature) ? 'keep' : 'drop';
 }
 
 function fault(message: string): never { throw new ContainerFault(message); }
@@ -64,27 +71,34 @@ function walk(bytes: Buffer): Piece[] {
     if (next > at) pieces.push({ marker: -1, start: at, body: at, end: next });
     const piece = readMarker(bytes, next);
     pieces.push(piece);
-    if (piece.marker === marker.eoi) return pieces;
-    scanning ||= piece.marker === marker.sos;
+    if (pieces.length > limits.pieces) fault('too many segments');
+    if (piece.marker === marker.eoi) return counted(bytes, pieces);
+    scanning = piece.marker === marker.sos;
     at = piece.end;
   }
 }
 
-/** The segment at `at`, after any 0xFF fill bytes. Standalone markers (TEM, RSTn, EOI) have no length. */
+function counted(bytes: Buffer, pieces: Piece[]) {
+  if (pieces.filter(piece => classify(bytes, piece) === 'exif').length > limits.exifBlocks) fault('too many EXIF blocks');
+  return pieces;
+}
+
+/** The segment at `at`, after any 0xFF fill bytes. Outside a scan only EOI stands alone; RSTn and TEM are refused. */
 function readMarker(bytes: Buffer, at: number): Piece {
   if (bytes[at] !== 0xff) fault('expected a marker at ' + at);
   let code = at + 1;
   while (bytes[code] === 0xff) code++;
   const value = bytes[code] ?? 0;
-  if (value === 0 || value === marker.soi) fault('bad marker at ' + at);
-  if (standalone(value)) return { marker: value, start: at, body: code + 1, end: code + 1 };
+  if (value === marker.eoi) return { marker: value, start: at, body: code + 1, end: code + 1 };
+  if (outOfPlace(value)) fault('bad marker at ' + at);
   const length = code + 3 > bytes.length ? 0 : bytes.readUInt16BE(code + 1);
   if (length < 2 || code + 1 + length > bytes.length) fault('truncated segment at ' + at);
   return { marker: value, start: at, body: code + 3, end: code + 1 + length };
 }
 
-function standalone(value: number) {
-  return value === 0x01 || (value >= 0xd0 && value <= marker.eoi);
+/** Markers that may not start a segment: stuffing, TEM, a second SOI and the restart markers, which belong inside a scan. */
+function outOfPlace(value: number) {
+  return value === 0 || value === 0x01 || value === marker.soi || (value >= 0xd0 && value <= 0xd7);
 }
 
 /** The next marker after entropy-coded data: skips stuffed 0xFF00, fill bytes and restart markers. */

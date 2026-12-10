@@ -22,10 +22,11 @@ export function imageFormat(bytes: Buffer): ImageFormat | undefined {
 }
 
 /**
- * A copy of an image with its location data removed: GPS, camera maker notes, XMP, IPTC and Photoshop blocks, MPF and
- * any trailing data. Capture date, camera settings, orientation and the ICC profile are kept. The pixels are never
- * decoded or re-encoded. The result is parsed again and must hold none of that data; if it does, the scrub is repeated
- * with every EXIF block dropped. Refuses (`invalid_input`) when the container cannot be read or the result still leaks.
+ * A copy of an image with its location data removed. Each format keeps only an allowlist: what decodes the image, its
+ * colour profile and a scrubbed EXIF block (capture time, camera settings, orientation); GPS, maker notes, XMP, IPTC,
+ * comments, unknown segments or chunks and trailing data all go. The pixels are never decoded or re-encoded. The
+ * result is parsed again against the same allowlists and must hold nothing else; if it does, the scrub is repeated with
+ * every EXIF block dropped. Refuses (`invalid_input`) when the container cannot be read or the result still leaks.
  */
 export function removeLocation(bytes: Buffer, format: ImageFormat): Buffer {
   const handler = handlers[format];

@@ -30,10 +30,10 @@ export function createDispatcher(required: { registry: ReadonlyMap<string, Tool>
         input: parsed.data, approval: call.approval, activation: context.activation, onApproval: context.onApproval });
       try {
         const value = await tool.execute(parsed.data, { caller, signal: callSignal(context.signal, signalOf(context.activation)) });
-        if (tool.risk !== 'read') await audit(required, { tool: tool.id, caller, state: 'completed' });
+        if (audited(tool)) await audit(required, { tool: tool.id, caller, state: 'completed' });
         return value;
       } catch (error) {
-        if (tool.risk !== 'read') await audit(required, { tool: tool.id, caller, state: 'failed' });
+        if (audited(tool)) await audit(required, { tool: tool.id, caller, state: 'failed' });
         throw error;
       }
     } });
@@ -57,6 +57,11 @@ export function createDispatcher(required: { registry: ReadonlyMap<string, Tool>
 }
 
 /** Every agent write on the external command surface is reviewed; `agent` tools are also reviewed for in-chat agents. */
+/**
+ * Writes the agent may also make are recorded in activity, which the agent can read. Owner-only writes (settings, chat,
+ * module installs) are not, so what the owner chose and when never reaches the agent through the activity list.
+ */
+function audited(tool: Tool) { return tool.risk !== 'read' && agentVisible(tool); }
 function reviewed(tool: Tool, context: DispatchOptions & Invocation) {
   if (tool.approval === 'always' || (tool.approval === 'agent' && context.caller === 'agent')) return true;
   return Boolean(context.requireWriteApproval && tool.risk !== 'read');

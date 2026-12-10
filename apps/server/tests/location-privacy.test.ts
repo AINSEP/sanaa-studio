@@ -9,6 +9,7 @@ import { asset } from '@sanaa/contracts';
 import { finalStates, photoJob } from '@sanaa/photocraft/contracts';
 import { fakePhotoEngine, photocraftModule, pngBytes } from '@sanaa/photocraft/testing';
 import { locationLeaks } from '../src/adapters/images/location.js';
+import { createSettingsStore } from '../src/adapters/sql/settings.js';
 import { compose } from '../src/composition/index.js';
 import { latitudeBytes, locatedJpeg, marks } from './fixtures/exif.js';
 
@@ -93,4 +94,24 @@ test('only the owner reads or changes Studio settings, and only known settings',
     assert.deepEqual(await value(host, 'studio.settings.get', {}), { keepLocation: false });
     assert.equal(host.registry.has('studio.settings.set'), true);
   });
+});
+
+test('owner-only setting changes never reach the activity list the agent can read', async () => {
+  await withEngine(() => Buffer.alloc(0), async host => {
+    assert.ok((await call(host, 'studio.settings.set', { keepLocation: true })).ok);
+    const seen = await ask(host, 'activity.list', {});
+    assert.ok(seen.ok, JSON.stringify(seen));
+    assert.equal(JSON.stringify(seen.value).includes('studio.settings'), false);
+  });
+});
+
+test('the settings store checks every patch itself, whoever calls it', async () => {
+  const queries: string[] = [];
+  const store = createSettingsStore({ sql: { query: async required => { queries.push(required.text); return { rows: [], affected: 0 }; } }, now: () => 1 });
+  for (const patch of [{ keepLocation: 'yes' }, { keepLocation: true, uploadEverything: true }]) {
+    await assert.rejects(store.write(patch as never));
+  }
+  assert.deepEqual(queries, [], 'nothing invalid reaches SQLite');
+  await store.write({ keepLocation: true });
+  assert.equal(queries.length, 1);
 });
