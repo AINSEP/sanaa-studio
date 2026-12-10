@@ -91,7 +91,7 @@ createInterface({ input: process.stdin }).on('line', line => {
     send({ id: 'r1', method: 'roots/list' });
   }
   if (message.method === 'initialize') {
-    send({ ...(mode === 'chatty' ? { error: null } : {}), { id: message.id, result: { protocolVersion: '2025-06-18', serverInfo: { name: 'photocraft', version: mode === 'version' ? '0.24.9' : '0.24.5' }, capabilities: {} } });
+    send({ ...(mode === 'chatty' ? { error: null } : {}), id: message.id, result: { protocolVersion: '2025-06-18', serverInfo: { name: 'photocraft', version: mode === 'version' ? '0.24.9' : '0.24.5' }, capabilities: {} } });
     if (mode === 'crash') process.exit(3);
     return undefined;
   }
