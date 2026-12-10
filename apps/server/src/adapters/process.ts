@@ -30,6 +30,8 @@ export class ProgramFailure extends Error {
 }
 
 const graceMs = 1500;
+/** How long a leftover group member may hold the pipes after the program exits before they are closed. */
+const drainMs = 2000;
 const stderrBytes = 8192;
 const posix = process.platform !== 'win32';
 
@@ -37,8 +39,11 @@ const posix = process.platform !== 'win32';
  * Run a program with an argument array, no shell and an empty `PATH`, and resolve with its stdout. Timeouts and too
  * much output stop it with a `Refusal`; an abort stops it with the signal's reason. A refused input (see `refuses`)
  * rejects with a `Refusal`; a crash, a signal or a failed launch rejects with a plain error so it is recorded as an
- * incident. On POSIX the program leads its own process group, and stopping sends SIGTERM and then SIGKILL to the whole
- * group. The promise settles only after the program has exited, so callers may remove its files right away.
+ * incident. On POSIX the program leads its own process group: stopping sends SIGTERM and then SIGKILL to the whole
+ * group, and settling after a stop sends SIGKILL to the group again, so a member that ignored SIGTERM cannot outlive
+ * the program. If a member still holds the pipes 2 s after the program exits, the pipes are closed, the program's own
+ * exit decides the result and the group is killed. On Windows only the program itself is stopped; there is no tree
+ * kill. The promise settles only after the program has exited, so callers may remove its files right away.
  */
 export function runProgram(request: ProgramRequest) {
   request.signal.throwIfAborted();
@@ -47,7 +52,8 @@ export function runProgram(request: ProgramRequest) {
       stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, shell: false, detached: posix,
       env: { PATH: '', LANG: 'C', LC_ALL: 'C', ...request.env },
     });
-    const state = { stopped: false, settled: false, exited: false, fault: undefined as unknown, force: undefined as NodeJS.Timeout | undefined };
+    const state = { stopped: false, settled: false, exited: false, leftover: false, fault: undefined as unknown, timers: [] as NodeJS.Timeout[] };
+    const later = (ms: number, action: () => void) => { state.timers.push(setTimeout(action, ms)); };
     const stdout = collectStdout(request, error => stop(error));
     let stderr = Buffer.alloc(0);
     const release = () => { child.stdout.destroy(); child.stderr.destroy(); };
@@ -56,27 +62,30 @@ export function runProgram(request: ProgramRequest) {
       state.stopped = true;
       state.fault = error;
       signalGroup(child, 'SIGTERM');
-      state.force = setTimeout(() => { if (!state.settled) signalGroup(child, 'SIGKILL'); }, graceMs);
-      state.force.unref();
-      // A grandchild that left the group could hold the pipes open after the program itself is gone.
+      later(graceMs, () => signalGroup(child, 'SIGKILL'));
       if (state.exited) release();
     };
     const abort = () => stop(request.signal.reason);
     request.signal.addEventListener('abort', abort, { once: true });
-    const timer = setTimeout(() => stop(new Refusal('unavailable', request.messages.timeout)), request.timeout);
+    later(request.timeout, () => stop(new Refusal('unavailable', request.messages.timeout)));
     const finish = (code: number | null, signal: NodeJS.Signals | null) => {
       if (state.settled) return;
       state.settled = true;
-      clearTimeout(timer);
-      clearTimeout(state.force);
+      for (const timer of state.timers) clearTimeout(timer);
       request.signal.removeEventListener('abort', abort);
+      // The group outlives its leader, so this still reaches members that ignored SIGTERM or kept the pipes open.
+      if (state.stopped || state.leftover) signalGroup(child, 'SIGKILL');
       const failure = state.stopped ? state.fault : exitFailure({ request, code, signal, stderr: stderr.toString('utf8') });
       if (failure === undefined && !state.stopped) resolve(stdout.text());
       else reject(failure);
     };
     child.stdout.on('data', stdout.push);
     child.stderr.on('data', (chunk: Buffer) => { stderr = tail(stderr, chunk); });
-    child.once('exit', () => { state.exited = true; if (state.stopped) release(); });
+    child.once('exit', () => {
+      state.exited = true;
+      if (state.stopped) release();
+      else later(drainMs, () => { state.leftover = true; release(); });
+    });
     child.once('error', error => {
       if (child.pid === undefined) { state.stopped = true; state.fault = error; finish(null, null); }
       else stop(error);
@@ -85,6 +94,7 @@ export function runProgram(request: ProgramRequest) {
     if (request.signal.aborted) abort();
   });
 }
+
 
 /** Count stdout bytes against the cap whether the caller streams or buffers it, decoding UTF-8 across chunk edges. */
 function collectStdout(request: ProgramRequest, overflow: (error: Refusal) => void) {

@@ -77,6 +77,26 @@ test('a timeout or an abort stops the whole process group, escalating to SIGKILL
   await gone(pid);
 }));
 
+test('a group member that ignores SIGTERM is killed when a stopped program exits first', posixOnly, () => withScripts(async (script, directory) => {
+  const pidFile = join(directory, 'member.pid');
+  const program = await script('/bin/sh -c "trap \'\' TERM; exec /bin/sleep 30" & printf "%s" $! > ' + pidFile + '; wait');
+  const controller = new AbortController();
+  const running = runProgram(request(program, { signal: controller.signal }));
+  const pid = await waitForPid(pidFile);
+  controller.abort(new Error('Stopped by the test.'));
+  await assert.rejects(running, /Stopped by the test/);
+  await gone(pid);
+}));
+
+test('a child left holding the output does not turn a successful exit into a timeout', posixOnly, () => withScripts(async (script, directory) => {
+  const pidFile = join(directory, 'leftover.pid');
+  const program = await script('/bin/sleep 30 & printf "%s" $! > ' + pidFile + '; printf "done"; exit 0');
+  const started = Date.now();
+  assert.equal(await runProgram(request(program, { timeout: 10_000 })), 'done');
+  assert.ok(Date.now() - started < 8000, 'It settled on the drain deadline, not the timeout.');
+  await gone(Number(await readFile(pidFile, 'utf8')));
+}));
+
 test('FFmpeg keeps its owner-facing refusal on the shared runner', posixOnly, () => withScripts(async script => {
   const failing = await script('exit 1');
   await assert.rejects(runProcess({ command: failing, args: [], signal: new AbortController().signal, timeout: 10_000 }),
