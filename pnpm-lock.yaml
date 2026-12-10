@@ -193,6 +193,9 @@ importers:
       '@sanaa/media-library':
         specifier: workspace:*
         version: link:../../features/media-library
+      '@sanaa/photocraft':
+        specifier: workspace:*
+        version: link:../../features/photocraft
       '@sanaa/project':
         specifier: workspace:*
         version: link:../../features/project
@@ -298,6 +301,9 @@ importers:
       '@sanaa/fixture':
         specifier: workspace:*
         version: link:../../features/fixture
+      '@sanaa/photocraft':
+        specifier: workspace:*
+        version: link:../../features/photocraft
       buffer:
         specifier: 6.0.3
         version: 6.0.3
@@ -396,6 +402,25 @@ importers:
       zod:
         specifier: 4.1.13
         version: 4.1.13
+
+  features/photocraft:
+    dependencies:
+      '@jini-ai/ui':
+        specifier: 0.7.12
+        version: 0.7.12(@mcp-ui/client@7.1.1(@cfworker/json-schema@4.1.8)(react-dom@19.2.0(react@19.2.0))(react@19.2.0))(@types/react-dom@19.2.3(@types/react@19.2.7))(@types/react@19.2.7)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
+      '@sanaa/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      react:
+        specifier: 19.2.0
+        version: 19.2.0
+      zod:
+        specifier: 4.1.13
+        version: 4.1.13
+    devDependencies:
+      '@types/react':
+        specifier: 19.2.7
+        version: 19.2.7
 
   features/project:
     dependencies:

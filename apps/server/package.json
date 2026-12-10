@@ -25,6 +25,7 @@
     "@sanaa/font-engines": "workspace:*",
     "@sanaa/fonts": "workspace:*",
     "@sanaa/media-library": "workspace:*",
+    "@sanaa/photocraft": "workspace:*",
     "@sanaa/project": "workspace:*",
     "@sanaa/project-formats": "workspace:*",
     "@sanaa/vector-paper": "workspace:*",
