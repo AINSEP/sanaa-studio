@@ -174,11 +174,12 @@ test('studio.navigate and page context follow module workspace routes as modules
 
 test('the fixture is only in the development catalog and its code loads only when named', async () => {
   const ids = (catalog: readonly ModuleDefinition[]) => catalog.map(module => module.manifest.id);
-  assert.deepEqual(ids(productionModules), ['photocraft']);
-  assert.deepEqual(ids(await moduleCatalog(undefined)), ['photocraft']);
-  assert.deepEqual(ids(await moduleCatalog('')), ['photocraft']);
-  assert.deepEqual(ids(await moduleCatalog('fixture')), ['photocraft', 'fixture']);
-  await assert.rejects(moduleCatalog('photo-craft'), /Unknown development module/);
+  const engines = { root: join(tmpdir(), 'sanaa-no-engines'), windows: false };
+  assert.deepEqual(ids(productionModules(engines)), ['photocraft']);
+  assert.deepEqual(ids(await moduleCatalog(undefined, engines)), ['photocraft']);
+  assert.deepEqual(ids(await moduleCatalog('', engines)), ['photocraft']);
+  assert.deepEqual(ids(await moduleCatalog('fixture', engines)), ['photocraft', 'fixture']);
+  await assert.rejects(moduleCatalog('photo-craft', engines), /Unknown development module/);
   const composition = await readFile(new URL('../src/composition/index.ts', import.meta.url), 'utf8');
   const catalog = await readFile(new URL('../src/composition/modules.ts', import.meta.url), 'utf8');
   assert.doesNotMatch(composition, /@sanaa\/fixture/);

@@ -49,32 +49,35 @@ function readTools({ engine, services, runner }: Deps) {
 }
 
 function editTools(deps: Deps) {
-  const queue = async (context: { signal?: AbortSignal }, assetId: string, build: (image: ModuleImage) => Plan) => {
-    const image = await ready(deps.engine, deps.services, { assetId, signal: signalOf(context) });
+  /** `measured` plans check coordinates, so they get the size the engine sees, which may differ from the stored one for EXIF-rotated photos. */
+  const queue = async (context: { signal?: AbortSignal }, { assetId, measured = false }: { assetId: string; measured?: boolean }, build: (image: ModuleImage) => Plan) => {
+    const signal = signalOf(context);
+    const stored = await ready(deps.engine, deps.services, { assetId, signal });
+    const image = measured ? { ...stored, ...await deps.engine.inspect({ source: { path: stored.path, mime: stored.mime }, signal }) } : stored;
     return deps.runner.start(build(image), image);
   };
   return [
     defineTool({ id: 'photo.adjust', risk: 'write', approval: 'agent', approvalLabel: 'Apply photo adjustments', usageNotes: editNotes,
       description: 'Apply brightness, contrast and saturation to a Library image as one edit.',
       input: adjustInput, example: { ...target, brightness: 10, contrast: 5, saturation: -20 },
-      run: (input, context) => queue(context, input.assetId, image => adjustPlan(input, image)) }),
+      run: (input, context) => queue(context, { assetId: input.assetId }, image => adjustPlan(input, image)) }),
     defineTool({ id: 'photo.crop', risk: 'write', approval: 'agent', approvalLabel: 'Crop a photo', usageNotes: editNotes,
       description: 'Crop a Library image to a rectangle in its source pixel coordinates.',
       input: cropInput, example: { ...target, x: 0, y: 0, width: 640, height: 480 },
-      run: (input, context) => queue(context, input.assetId, image => cropPlan(input, image)) }),
+      run: (input, context) => queue(context, { assetId: input.assetId, measured: true }, image => cropPlan(input, image)) }),
     defineTool({ id: 'photo.resize', risk: 'write', approval: 'agent', approvalLabel: 'Resize a photo', usageNotes: editNotes,
       description: 'Resize a Library image to exact pixel dimensions, up to 8192 pixels a side.',
       input: resizeInput, example: { ...target, width: 1280, height: 720 },
-      run: (input, context) => queue(context, input.assetId, image => resizePlan(input, image)) }),
+      run: (input, context) => queue(context, { assetId: input.assetId }, image => resizePlan(input, image)) }),
     defineTool({ id: 'photo.export', risk: 'write', approval: 'agent', approvalLabel: 'Export a photo', usageNotes: editNotes,
       description: 'Save a Library image as a new PNG, JPEG or WebP image.',
       input: exportInput, example: { ...target, format: 'webp', quality: 85 },
-      run: (input, context) => queue(context, input.assetId, () => exportPlan(input)) }),
+      run: (input, context) => queue(context, { assetId: input.assetId }, () => exportPlan(input)) }),
     defineTool({ id: 'photo.run_command', risk: 'write', approval: 'agent', approvalLabel: 'Run a PhotoCraft command', usageNotes: editNotes
       + ' Only commands from photo.list_commands are accepted, each with its own parameters.',
       description: 'Run one allowed PhotoCraft command on a Library image.',
       input: runCommandInput, example: { ...target, command: 'image.adjustments.exposure', params: { exposure: 0.5 } },
-      run: (input, context) => queue(context, input.assetId, image => commandPlan(input, image)) }),
+      run: (input, context) => queue(context, { assetId: input.assetId, measured: input.command === 'image.crop' }, image => commandPlan(input, image)) }),
   ];
 }
 

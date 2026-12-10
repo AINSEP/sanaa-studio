@@ -7,7 +7,7 @@ import { moduleManifest, Refusal, type ModuleImage, type ModuleServices } from '
 import { adjustInput, commandIds, commandParams, cropInput, exportInput, maxSide, resizeInput, runCommandInput } from '../contracts.js';
 import { photocraftManifest, photocraftModule } from '../index.js';
 import { adjustPlan, commandPlan, cropPlan, outputName, resizePlan } from '../src/plan.js';
-import { pngBytes, pngSize } from '../testing/index.js';
+import { fakePhotoEngine, pngBytes, pngSize } from '../testing/index.js';
 import { photoCopy } from '../ui/copy.js';
 import { blocked, engineReady, previewFilter, progressData } from '../ui/view-model.js';
 
@@ -24,8 +24,10 @@ test('the manifest is plain JSON that satisfies the module contract and names ev
   assert.ok(manifest.tools.every(id => id.startsWith('photo.')));
 });
 
-test('without an engine adapter the module refuses to activate as unavailable', () => {
-  refused(() => photocraftModule().contribute({ signal: new AbortController().signal, services: {} as ModuleServices }), 'unavailable');
+test('without an engine adapter, or with an engine that is not installed, the module refuses to activate as unavailable', () => {
+  const context = { signal: new AbortController().signal, services: {} as ModuleServices };
+  refused(() => photocraftModule().contribute(context), 'unavailable');
+  refused(() => photocraftModule({ engine: fakePhotoEngine({ installed: false }).engine }).contribute(context), 'unavailable');
 });
 
 test('every tool input and command schema converts to JSON Schema', () => {

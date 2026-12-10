@@ -215,4 +215,13 @@ test('in the production catalog without an engine, adding PhotoCraft reports una
   assert.deepEqual(host.routes.snapshot().installed, []);
   assert.deepEqual(host.routes.snapshot().slots, []);
   assert.deepEqual(host.modules.catalog().map(item => item.installed), [false]);
-}, productionModules));
+}, productionModules({ root: join(tmpdir(), 'sanaa-no-engine-' + randomUUID()), windows: false })));
+
+test('crop bounds use the size the engine reports, which is turned for an EXIF-rotated photo', () => withPhoto({ rotated: true }, async (host, { fake, source }) => {
+  const cropped = await settle(host, (await queue(host, 'photo.crop', { assetId: source, x: 0, y: 0, width: 25, height: 35 })).id);
+  assert.equal(cropped.state, 'succeeded', JSON.stringify(cropped));
+  const runs = fake.runs.length;
+  const refused = await call(host, 'photo.crop', { id: randomUUID(), assetId: source, x: 0, y: 0, width: 35, height: 10 });
+  assert.ok(!refused.ok && refused.code === 'invalid_input', JSON.stringify(refused));
+  assert.equal(fake.runs.length, runs);
+}));

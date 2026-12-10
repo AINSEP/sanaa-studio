@@ -40,7 +40,8 @@ export function pngSize(bytes: Buffer) {
   return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
 }
 
-type Options = { ready?: boolean; failure?: 'refusal' | 'crash'; hold?: boolean };
+/** `rotated` makes `inspect` report the source turned 90°, as an engine does for a photo with an EXIF orientation. */
+type Options = { ready?: boolean; installed?: boolean; rotated?: boolean; failure?: 'refusal' | 'crash'; hold?: boolean };
 export type FakeRun = { source: string; output: string; steps: readonly EngineStep[]; format: string };
 
 /**
@@ -51,6 +52,7 @@ export function fakePhotoEngine(options: Options = {}) {
   const runs: FakeRun[] = [];
   const waiting = new Set<() => void>();
   const engine: PhotoEngine = {
+    presence: () => options.installed === false ? { ok: false, message: 'PhotoCraft is not installed on this computer.' } : { ok: true },
     status: async () => options.ready === false ? { ready: false, message: 'PhotoCraft is not set up on this computer.' }
       : { ready: true, engine: { id: 'photocraft-fake', version: '0.0.0-test' } },
     async run(request) {
@@ -64,7 +66,10 @@ export function fakePhotoEngine(options: Options = {}) {
       await writeFile(request.output, request.format === 'png' ? pngBytes(size.width, size.height) : Buffer.from(fixed[request.format], 'base64'));
       return request.format === 'png' ? size : { width: 1, height: 1 };
     },
-    inspect: async request => sourceSize(request.source.path),
+    async inspect(request) {
+      const size = await sourceSize(request.source.path);
+      return options.rotated ? { width: size.height, height: size.width } : size;
+    },
   };
   return { engine, runs, release() { for (const resume of waiting) resume(); waiting.clear(); }, pending: () => waiting.size };
 }
