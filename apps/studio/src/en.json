@@ -339,7 +339,6 @@
   "Make a design system": "Make a design system",
   "Make precise cuts and new files without changing the footage.": "Make precise cuts and new files without changing the footage.",
   "Manage folders": "Manage folders",
-  "Manage the installed command-line runtimes behind Studio chat.": "Manage the installed command-line runtimes behind Studio chat.",
   "manifest.json is not valid JSON.": "manifest.json is not valid JSON.",
   "Manrope": "Manrope",
   "Media": "Media",
@@ -657,5 +656,11 @@
   "Finishing": "Finishing",
   "Install ({size})": "Install ({size})",
   "Remove {module}?": "Remove {module}?",
-  "This removes the module and deletes its engine, freeing about {size}.": "This removes the module and deletes its engine, freeing about {size}."
+  "This removes the module and deletes its engine, freeing about {size}.": "This removes the module and deletes its engine, freeing about {size}.",
+  "Privacy": "Privacy",
+  "Remove location data from edited photos": "Remove location data from edited photos",
+  "Strips GPS coordinates, place names and camera maker notes when saving edited copies to your Library. Capture date, camera settings and colour profile are kept.": "Strips GPS coordinates, place names and camera maker notes when saving edited copies to your Library. Capture date, camera settings and colour profile are kept.",
+  "Studio could not load your privacy settings.": "Studio could not load your privacy settings.",
+  "Loading privacy settings…": "Loading privacy settings…",
+  "Manage the command-line runtimes behind Studio chat and what edited photos keep.": "Manage the command-line runtimes behind Studio chat and what edited photos keep."
 }

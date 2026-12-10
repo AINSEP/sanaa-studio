@@ -93,7 +93,7 @@ function PreferencePages({ page, session, changed, inventory, go }: {
   page?: string; session: Session; changed(): void; inventory: ReturnType<typeof useChatInventory>; go(path: string): void;
 }) {
   if (page === '/modules') return <ModulesPage session={session} changed={changed}/>;
-  if (page === '/settings') return <SettingsPage inventory={inventory} openAppearance={() => go('/appearance')}/>;
+  if (page === '/settings') return <SettingsPage inventory={inventory} session={session} openAppearance={() => go('/appearance')}/>;
   return null;
 }
 
