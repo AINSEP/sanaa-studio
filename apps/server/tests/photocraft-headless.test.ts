@@ -45,7 +45,7 @@ test('a headless job confines PhotoCraft to its staging, runs each step in order
   assert.equal(launch?.home, join(staging, 'home'));
   assert.equal(launch?.tmp, join(staging, 'home', 'tmp'));
   assert.equal(launch?.path, '');
-  assert.equal(await realpath(String(launch?.cwd)), join(staging, 'home'));
+  assert.equal(launch?.cwd, join(staging, 'home'), 'The root is already a real path, and home/ is gone after the job.');
   const calls = messages.map(message => message.method === 'tools/call' ? (message.params as { name: string; arguments: unknown }) : message.method);
   assert.deepEqual(calls, [
     'initialize', 'notifications/initialized', { name: 'doc_open', arguments: { path: 'source.png' } },

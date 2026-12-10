@@ -49,7 +49,7 @@ test('the block-list keeps files, clipboard, presets, scripting and desktop stat
 test('catalog steps are refused when unknown, blocked, or when a parameter names a file, link or folder', () => {
   passes([{ command: 'filter.blur.gaussianBlur', params: { radius: 2 } }, { command: 'image.adjustments.invert', params: {} }]);
   refuses([{ command: 'no.such.command', params: {} }], /Step 1 .* is not a PhotoCraft 0\.24\.5 command/);
-  refuses([{ command: 'image.adjustments.invert', params: {} }, { command: 'file.save', params: {} }], /Step 2 \(file\.save\) is blocked/);
+  refuses([{ command: 'image.adjustments.invert', params: {} }, { command: 'file.close', params: {} }], /Step 2 \(file\.close\) is blocked/);
   for (const key of ['path', 'FILE', 'files', 'folder', 'dir', 'directory', 'url', 'URI', 'mapPath', 'profileFile', 'outputFolder', 'linkUrl', 'source_path', 'icc-file']) {
     refuses([{ command: 'filter.blur.gaussianBlur', params: { [key]: 'x' } }], /file, folder or link/);
   }
@@ -62,7 +62,7 @@ test('catalog steps are refused when too large, too deep, or carrying hidden cha
   refuses([{ command: 'type.create', params: { text: 'x'.repeat(17 * 1024) } }], /16 KB/);
   let deep: Record<string, unknown> = { value: 1 };
   for (let level = 0; level < 9; level++) deep = { deeper: deep };
-  refuses([{ command: 'type.create', params: deep }], /nested/);
+  refuses([{ command: 'type.create', params: deep }], /nests parameters more than 8 levels/);
   refuses([{ command: 'type.create', params: { text: 'safe‮exe.png' } }], /hidden/);
   refuses([{ command: 'type.create', params: { ['te​xt']: 'a' } }], /hidden/);
   passes([{ command: 'type.create', params: { text: 'line one\nline two\ttab' } }]);

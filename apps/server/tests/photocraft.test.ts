@@ -145,7 +145,7 @@ test('catalog commands run in order through runAny, with steps and engine versio
 
 test('catalog steps that are blocked, unknown or name a file are refused before the engine runs', () => withPhoto({ version: '0.24.5' }, async (host, { fake, source }) => {
   for (const steps of [
-    [{ command: 'file.save', params: {} }], [{ command: 'edit.copy', params: {} }], [{ command: 'no.such.command', params: {} }],
+    [{ command: 'file.close', params: {} }], [{ command: 'edit.copy', params: {} }], [{ command: 'file.save', params: {} }], [{ command: 'no.such.command', params: {} }],
     [{ command: 'filter.distort.displace', params: { mapPath: 'map.psd' } }], [{ command: 'filter.blur.gaussianBlur', params: { radius: 2, url: 'x' } }],
     Array.from({ length: 9 }, () => ({ command: 'image.adjustments.invert', params: {} })),
   ]) {
@@ -173,7 +173,7 @@ test('list_commands pages and searches the catalog, and describe_command shows p
   const blur = await value(host, 'photo.describe_command', { id: 'filter.blur.gaussianBlur' }) as { allowed: boolean; params: string | null };
   assert.equal(blur.allowed, true);
   assert.match(blur.params ?? '', /radius/);
-  const save = await value(host, 'photo.describe_command', { id: 'file.save' }) as { allowed: boolean; reason: string | null };
+  const save = await value(host, 'photo.describe_command', { id: 'file.close' }) as { allowed: boolean; reason: string | null };
   assert.equal(save.allowed, false);
   assert.ok(save.reason);
   const missing = await call(host, 'photo.describe_command', { id: 'no.such.command' });
