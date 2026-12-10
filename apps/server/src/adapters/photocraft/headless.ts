@@ -19,6 +19,10 @@ type Call = { (method: string, params: object, label: string): Promise<unknown>;
 const limits = { jobMs: 180_000, requestMs: 60_000, stdout: 8 * 1024 * 1024, lineChars: 2 * 1024 * 1024, messageChars: 600, closeMs: 1500 };
 const protocolVersion = '2025-06-18';
 const rpcMessage = z.looseObject({ id: z.unknown().optional(), method: z.string().optional(), result: z.unknown().optional(), error: z.unknown().optional() });
+type RpcMessage = z.output<typeof rpcMessage>;
+const rpcError = z.looseObject({ code: z.number(), message: z.string() });
+/** JSON-RPC's code for invalid method parameters: PhotoCraft refusing the request, not a broken session. */
+const invalidParams = -32602;
 const toolResult = z.looseObject({ content: z.array(z.looseObject({ type: z.string(), text: z.string().optional() })), isError: z.boolean().optional() });
 const serverInfo = z.looseObject({ serverInfo: z.looseObject({ name: z.string(), version: z.string() }) });
 
@@ -78,8 +82,26 @@ function engineMessage(text: string) {
     const value: unknown = JSON.parse(text);
     if (value && typeof value === 'object' && 'error' in value && typeof value.error === 'string') message = value.error;
   } catch { /* Plain text is passed on as it is. */ }
+  return trimMessage(message);
+}
+
+function trimMessage(message: string) {
   const trimmed = message.trim() || 'PhotoCraft refused it.';
   return trimmed.length > limits.messageChars ? trimmed.slice(0, limits.messageChars) + '…' : trimmed;
+}
+
+/**
+ * Every folder a program may look up for its home, settings, caches or temporary files, inside the job's `home/`.
+ * macOS lookups through getpwuid or CoreFoundation ignore these and still find the real home folder; there is no
+ * sandbox yet, so that is a known limit.
+ */
+function homeEnv(home: string) {
+  const tmp = join(home, 'tmp');
+  return {
+    HOME: home, USERPROFILE: home, APPDATA: join(home, 'AppData', 'Roaming'), LOCALAPPDATA: join(home, 'AppData', 'Local'),
+    TMPDIR: tmp, TEMP: tmp, TMP: tmp, XDG_CONFIG_HOME: join(home, '.config'), XDG_DATA_HOME: join(home, '.local', 'share'),
+    XDG_CACHE_HOME: join(home, '.cache'), XDG_STATE_HOME: join(home, '.local', 'state'),
+  };
 }
 
 /**
@@ -91,18 +113,19 @@ async function session(setup: { command: string; folders: Folders; request: Head
   const stop = new AbortController();
   const done = new Error('PhotoCraft session finished.');
   let stdin: ProgramInput | undefined;
-  const channel = createChannel(error => stop.abort(error));
+  const send = (message: object) => stdin?.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n');
+  const channel = createChannel({ broken: error => stop.abort(error), send });
   const program = runProgram({
     command, args: ['mcp', '--headless', '--no-gpu', '--automation-read-root', folders.input, '--automation-write-root', folders.output],
     signal: AbortSignal.any([request.signal, stop.signal]), timeout: limits.jobMs, label: 'PhotoCraft', maxStdout: limits.stdout,
-    refuses: () => false, cwd: folders.home, env: { HOME: folders.home, TMPDIR: join(folders.home, 'tmp') },
+    refuses: () => false, cwd: folders.home, env: homeEnv(folders.home),
     output: channel.push, input: writer => { stdin = writer; },
     messages: { timeout: 'PhotoCraft took too long to run these commands. Try fewer steps or a smaller image.', overflow: overflowMessage, refused: 'PhotoCraft stopped.' },
   });
   const ended = program.then(() => channel.fail(new Error('PhotoCraft closed its session before answering.')), (error: unknown) => channel.fail(error));
   try {
-    const call = (method: string, params: object, label: string) => channel.call({ stdin, method, params, label });
-    await body(Object.assign(call, { notify: (method: string) => stdin?.write(JSON.stringify({ jsonrpc: '2.0', method }) + '\n') }));
+    const call = (method: string, params: object, label: string) => channel.call({ method, params, label });
+    await body(Object.assign(call, { notify: (method: string) => send({ method }) }));
   } catch (error) {
     stop.abort(error);
     await ended;
@@ -116,52 +139,76 @@ async function session(setup: { command: string; folders: Folders; request: Head
 }
 
 const overflowMessage = 'PhotoCraft printed more output than expected for these commands.';
+type Waiter = { label: string; resolve(value: unknown): void; reject(error: unknown): void };
 
-/** Newline-delimited JSON-RPC over the program's pipes: requests get increasing IDs and replies are matched by ID. */
-function createChannel(broken: (error: unknown) => void) {
-  const pending = new Map<number, { resolve(value: unknown): void; reject(error: unknown): void }>();
-  let buffer = '';
-  let next = 0;
-  let failure: unknown;
+/**
+ * Newline-delimited JSON-RPC over the program's pipes: requests get increasing IDs and replies are matched by ID. A line
+ * is measured before it is parsed, and a line that is too long breaks the session. Notifications from PhotoCraft are
+ * ignored; its own requests are answered (`ping` with an empty result, anything else with "method not found"), so
+ * neither side waits on the other.
+ */
+function createChannel({ broken, send }: { broken(error: unknown): void; send(message: object): void }) {
+  const pending = new Map<number, Waiter>();
+  let [buffer, next, failure] = ['', 0, undefined as unknown];
   const fail = (error: unknown) => {
     failure ??= error;
+    buffer = '';
     for (const waiter of pending.values()) waiter.reject(failure);
     pending.clear();
   };
   const breaks = (error: unknown) => { fail(error); broken(error); };
+  const overflow = () => breaks(new Error('PhotoCraft sent a line longer than ' + limits.lineChars + ' characters.'));
+  const reply = (message: RpcMessage) => {
+    const waiter = typeof message.id === 'number' ? pending.get(message.id) : undefined;
+    if (!waiter) return breaks(new Error('PhotoCraft answered a request Sanaa did not send.'));
+    pending.delete(message.id as number);
+    return message.error != null ? waiter.reject(errorOf(message.error, waiter.label)) : waiter.resolve(message.result);
+  };
   const receive = (line: string) => {
     const message = rpcMessage.safeParse(parseLine(line));
     if (!message.success) return breaks(new Error('PhotoCraft sent a line that is not JSON-RPC.'));
-    if (message.data.method !== undefined) return undefined;
-    const waiter = typeof message.data.id === 'number' ? pending.get(message.data.id) : undefined;
-    if (!waiter) return breaks(new Error('PhotoCraft answered a request Sanaa did not send.'));
-    pending.delete(message.data.id as number);
-    if (message.data.error !== undefined) waiter.reject(new Error('PhotoCraft returned a JSON-RPC error.'));
-    else waiter.resolve(message.data.result);
-    return undefined;
+    const { id, method } = message.data;
+    if (method === undefined) return reply(message.data);
+    return id === undefined ? undefined : send(answer(id, method));
   };
   return {
     fail,
     push(chunk: string) {
+      if (failure !== undefined) return;
       buffer += chunk;
-      for (let end = buffer.indexOf('\n'); end >= 0; end = buffer.indexOf('\n')) {
+      for (let end = buffer.indexOf('\n'); end >= 0 && failure === undefined; end = buffer.indexOf('\n')) {
+        if (end > limits.lineChars) return overflow();
         const line = buffer.slice(0, end).trim();
         buffer = buffer.slice(end + 1);
         if (line) receive(line);
       }
-      if (buffer.length > limits.lineChars) breaks(new Refusal('invalid_input', overflowMessage));
+      if (buffer.length > limits.lineChars) overflow();
     },
-    call({ stdin, method, params, label }: { stdin?: ProgramInput; method: string; params: object; label: string }) {
+    call({ method, params, label }: { method: string; params: object; label: string }) {
       if (failure !== undefined) return Promise.reject(failure);
       const id = ++next;
       return new Promise<unknown>((resolve, reject) => {
         const timer = setTimeout(() => breaks(new Refusal('unavailable', label + ' took too long in PhotoCraft.')), limits.requestMs);
         const settle = <T>(action: (value: T) => void) => (value: T) => { clearTimeout(timer); action(value); };
-        pending.set(id, { resolve: settle(resolve), reject: settle(reject) });
-        stdin?.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
+        pending.set(id, { label, resolve: settle(resolve), reject: settle(reject) });
+        send({ id, method, params });
       });
     },
   };
+}
+
+/** PhotoCraft's own request: `ping` gets an empty result, anything else "method not found". */
+function answer(id: unknown, method: string) {
+  return method === 'ping' ? { id, result: {} } : { id, error: { code: -32601, message: 'Method not found' } };
+}
+
+/** A JSON-RPC error: invalid parameters are PhotoCraft refusing the request; anything else is an incident with its code. */
+function errorOf(error: unknown, label: string) {
+  const parsed = rpcError.safeParse(error);
+  if (!parsed.success) return new Error('PhotoCraft returned a malformed JSON-RPC error.');
+  const message = trimMessage(parsed.data.message);
+  if (parsed.data.code === invalidParams) return new Refusal('invalid_input', label + ': ' + message);
+  return new Error('PhotoCraft returned JSON-RPC error ' + parsed.data.code + ': ' + message);
 }
 
 function parseLine(line: string): unknown {

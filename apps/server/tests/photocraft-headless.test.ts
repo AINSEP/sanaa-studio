@@ -46,6 +46,16 @@ test('a headless job confines PhotoCraft to its staging, runs each step in order
   assert.equal(launch?.tmp, join(staging, 'home', 'tmp'));
   assert.equal(launch?.path, '');
   assert.equal(launch?.cwd, join(staging, 'home'), 'The root is already a real path, and home/ is gone after the job.');
+  const home = join(staging, 'home');
+  const tmp = join(home, 'tmp');
+  const expected = {
+    PATH: '', LANG: 'C', LC_ALL: 'C', HOME: home, USERPROFILE: home, APPDATA: join(home, 'AppData', 'Roaming'),
+    LOCALAPPDATA: join(home, 'AppData', 'Local'), TMPDIR: tmp, TEMP: tmp, TMP: tmp, XDG_CONFIG_HOME: join(home, '.config'),
+    XDG_DATA_HOME: join(home, '.local', 'share'), XDG_CACHE_HOME: join(home, '.cache'), XDG_STATE_HOME: join(home, '.local', 'state'),
+  };
+  const env = launch?.env as Record<string, string>;
+  assert.deepEqual(Object.fromEntries(Object.keys(expected).map(key => [key, env[key]])), expected, 'Every home, settings, cache and temporary folder variable points inside the job.');
+  assert.deepEqual(Object.keys(env).filter(key => !(key in expected) && !['PWD', 'OLDPWD', 'SHLVL', '_', '__CF_USER_TEXT_ENCODING'].includes(key)), [], 'Nothing else is inherited; the shell stand-in may add its own.');
   const calls = messages.map(message => message.method === 'tools/call' ? (message.params as { name: string; arguments: unknown }) : message.method);
   assert.deepEqual(calls, [
     'initialize', 'notifications/initialized', { name: 'doc_open', arguments: { path: 'source.png' } },
@@ -78,6 +88,26 @@ test('a program that lingers after its input closes is stopped, and the export s
   assert.deepEqual(await run(), { width: 24, height: 32 });
   await gone(await waitForPid(join(bin, 'mcp.pid')));
   assert.deepEqual(await readdir(staging), ['result.png']);
+}));
+
+test('server notifications are ignored, a ping is answered and an unknown server request gets method not found', posixOnly, () => withHeadless('chatty', async ({ bin, run }) => {
+  assert.deepEqual(await run(), { width: 24, height: 32 }, 'An initialize reply with error: null is a success.');
+  const answers = (await records(bin)).filter(message => message.id === 'p1' || message.id === 'r1');
+  assert.deepEqual(answers, [
+    { jsonrpc: '2.0', id: 'p1', result: {} },
+    { jsonrpc: '2.0', id: 'r1', error: { code: -32601, message: 'Method not found' } },
+  ]);
+}));
+
+test('a JSON-RPC invalid-params error is an invalid_input refusal; any other JSON-RPC error is an incident with its code', posixOnly, () => withHeadless('rpcerror', async ({ staging, run }) => {
+  await assert.rejects(run({ steps: [{ command: 'bad.params', params: {} }] }), refusal('invalid_input', /^Step 1 \(bad\.params\): unknown parameter bogus$/));
+  await assert.rejects(run(), (error: unknown) => incident(error) && /-32000: engine fault/.test((error as Error).message));
+  assert.deepEqual(await readdir(staging), []);
+}));
+
+test('a reply line over 2 MiB breaks the session as an incident before it is parsed', posixOnly, () => withHeadless('long', async ({ staging, run }) => {
+  await assert.rejects(run(), (error: unknown) => incident(error) && /longer than/.test((error as Error).message));
+  assert.deepEqual(await readdir(staging), []);
 }));
 
 test('aborting a hung headless job stops the program and clears staging', posixOnly, () => withHeadless('hang', async ({ bin, staging, run }) => {
