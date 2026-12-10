@@ -155,6 +155,22 @@ test('catalog steps that are blocked, unknown or name a file are refused before 
   assert.equal(fake.runs.length, 0);
 }));
 
+test('an agent catalog edit with a bad step is refused with its reason before any approval card appears', () => withPhoto({ version: '0.24.5' }, async (host, { fake, source }) => {
+  const cases: [unknown[], RegExp][] = [
+    [[{ command: 'image.canvasSize', params: { width: 100000, height: 100000 } }], /\/steps\/0\/command\. Step 1 \(image\.canvasSize\) is blocked: Changes the canvas/],
+    [[{ command: 'image.adjustments.invert', params: {} }, { command: 'filter.distort.displace', params: { mapPath: 'map.psd' } }], /\/steps\/1\/params\/mapPath\. Step 2 .* names a file/],
+    [[{ command: 'select.rect', params: { x: 0, y: 0, width: 100000, height: 1 } }], /at most 8192/],
+    [[{ command: 'type.create', params: { text: 'a‮b' } }], /hidden/],
+  ];
+  for (const [steps, pattern] of cases) {
+    const refused = await ask(host, 'photo.run_command', { id: randomUUID(), assetId: source, steps });
+    assert.ok(!refused.ok && refused.code === 'invalid_input', JSON.stringify(refused));
+    assert.match(refused.message, pattern);
+  }
+  assert.deepEqual(host.approvals.list(), [], 'No approval card was shown.');
+  assert.equal(fake.runs.length, 0);
+}));
+
 test('catalog commands need a reviewed engine version, while typed commands still run', () => withPhoto({ version: '9.9.9' }, async (host, { fake, source }) => {
   const steps = [{ command: 'image.adjustments.invert', params: {} }];
   const refused = await call(host, 'photo.run_command', { id: randomUUID(), assetId: source, steps });

@@ -69,7 +69,9 @@ function callSignal(...signals: (AbortSignal | undefined)[]) {
 function invalidFields(error: ZodError) {
   const paths = error.issues.map(issue => issue.path.length ? '/' + issue.path.map(part =>
     String(part).replaceAll('~', '~0').replaceAll('/', '~1')).join('/') : '(input object)');
-  return 'Check these input fields: ' + [...new Set(paths)].slice(0, 8).join(', ') + '.';
+  // A tool's own refinements explain themselves; schema errors only name their fields.
+  const reasons = [...new Set(error.issues.filter(issue => issue.code === 'custom').map(issue => issue.message))].slice(0, 3);
+  return ['Check these input fields: ' + [...new Set(paths)].slice(0, 8).join(', ') + '.', ...reasons].join(' ');
 }
 async function audit(deps: Parameters<typeof createDispatcher>[0], input: { tool: string; caller: Invocation['caller']; state: string }) {
   try { await deps.audit?.(input); }

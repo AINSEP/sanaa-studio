@@ -75,6 +75,7 @@ export type TypedCommandInput = z.output<typeof typedCommandInput>;
 /** The most steps one `photo.run_command` request may hold, and the largest JSON text of one step's parameters. */
 export const maxSteps = 8;
 export const maxStepBytes = 16 * 1024;
+export const maxStepsBytes = 32 * 1024;
 /** One catalog command with PhotoCraft's own parameters; Sanaa checks their shape, PhotoCraft checks their meaning. */
 export const anyCommandStep = z.strictObject({ command: z.string().min(1).max(128), params: z.record(z.string(), z.unknown()) });
 export type AnyCommandStep = z.output<typeof anyCommandStep>;
