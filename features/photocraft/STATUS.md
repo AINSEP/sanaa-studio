@@ -14,7 +14,9 @@ An optional module that edits Library images with the PhotoCraft engine. It adds
   - `TMPDIR` points inside staging. The time limit is 120 s and stdout is capped at 1 MiB.
 - **Output checks:** the output must be a regular non-empty file of at most 256 MB. Its header is read in-process: the format must match and the size must be at most 8192 px a side and 32 megapixels.
 - **Progress** is completed commands / (steps + 1), read from the per-command JSON lines, with lines split across chunks handled.
-- **Failures:** a program's `error:` exit is a refusal the owner can fix. A crash, a signal or any other exit is an incident; its stderr tail goes to logs, never to the AI. Cancel, timeout and Remove stop the program's whole process group (SIGTERM, then SIGKILL), and staging is removed only after it has exited.
+- **Failures:** a program's `error:` exit is a refusal the owner can fix. A crash, a signal or any other exit is an incident; its stderr tail goes to logs, never to the AI.
+- **Stopping:** cancel, timeout and Remove stop the program's whole process group (SIGTERM, then SIGKILL). Settling after a stop sends SIGKILL to the group again, so a member that ignored SIGTERM cannot outlive the program. If a leftover child still holds the output 2 s after the program exits, the pipes are closed, the program's own exit decides the result and the group is killed. Staging is removed only after the program has exited. Windows has no tree kill.
+- **Inspections:** at most two run at once. A caller that aborts while queued leaves the queue without launching anything. Removing the module aborts in-flight inspections and waits for them, as it does for edit jobs; the module tracks them (`src/inspections.ts`), so any engine gets this.
 - **Shared process runner:** the server's runner is now shared (`apps/server/src/adapters/process.ts`). FFmpeg keeps its messages on it, except that an FFmpeg crash by signal is now an incident instead of a refusal.
 - **Crop sizes:** crop plans (`photo.crop`, and `photo.run_command` with `image.crop`) check bounds against the size from `engine.inspect`, because PhotoCraft works on the EXIF-oriented image.
 - **The AI** reaches PhotoCraft only through Sanaa's `photo.*` tools, never through PhotoCraft's own MCP server.
@@ -45,6 +47,16 @@ These checks were run by hand on throwaway images with the macOS universal relea
 | `photo.run_command` | write | Only the allow-listed command IDs, each with a strict parameter schema. |
 
 Agent calls to the edit tools wait for the owner's approval. The owner's own Apply runs directly.
+
+## Known limits
+
+These are accepted for now:
+
+- **Swap between check and launch.** The program is verified, then launched by path, so it could be replaced in between. Doing that already needs write access to Sanaa's data folder, or control of `SANAA_PHOTOCRAFT_PATH`.
+- **Truncated output.** Output checks read only the image header, so a file truncated after a valid header passes. The Library decodes the image when it publishes it, and that decode is the backstop.
+- **Misleading failures.**
+  - A crash while running `--version` is reported as "reinstall" advice.
+  - Only the last 8 KiB of stderr is kept. If a program prints more than that after its `error:` line, the line is lost and its refusal is recorded as an incident.
 
 ## Still to do
 

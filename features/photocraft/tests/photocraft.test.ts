@@ -5,7 +5,8 @@ import test from 'node:test';
 import { z } from 'zod';
 import { moduleManifest, Refusal, type ModuleImage, type ModuleServices } from '@sanaa/contracts';
 import { adjustInput, commandIds, commandParams, cropInput, exportInput, maxSide, resizeInput, runCommandInput } from '../contracts.js';
-import { photocraftManifest, photocraftModule } from '../index.js';
+import { photocraftManifest, photocraftModule, type PhotoEngine } from '../index.js';
+import { trackInspections } from '../src/inspections.js';
 import { adjustPlan, commandPlan, cropPlan, outputName, resizePlan } from '../src/plan.js';
 import { fakePhotoEngine, pngBytes, pngSize } from '../testing/index.js';
 import { photoCopy } from '../ui/copy.js';
@@ -28,6 +29,24 @@ test('without an engine adapter, or with an engine that is not installed, the mo
   const context = { signal: new AbortController().signal, services: {} as ModuleServices };
   refused(() => photocraftModule().contribute(context), 'unavailable');
   refused(() => photocraftModule({ engine: fakePhotoEngine({ installed: false }).engine }).contribute(context), 'unavailable');
+});
+
+test('removing the module aborts an inspection in flight and waits for it to settle', async () => {
+  let settled = false;
+  const engine: PhotoEngine = {
+    ...fakePhotoEngine().engine,
+    inspect: request => new Promise((_resolve, reject) => {
+      request.signal.addEventListener('abort', () => setTimeout(() => { settled = true; reject(request.signal.reason); }, 20), { once: true });
+    }),
+  };
+  const tracker = trackInspections(engine, new AbortController().signal);
+  const source = { path: '/library/blob', mime: 'image/png' };
+  const running = tracker.engine.inspect({ source, signal: new AbortController().signal });
+  const outcome = running.then(() => 'resolved', (error: unknown) => error instanceof Refusal ? error.code : 'other');
+  await tracker.dispose();
+  assert.equal(settled, true, 'dispose waited for the engine to let go.');
+  assert.equal(await outcome, 'unavailable');
+  await assert.rejects(tracker.engine.inspect({ source, signal: new AbortController().signal }), (error: unknown) => error instanceof Refusal && error.code === 'unavailable');
 });
 
 test('every tool input and command schema converts to JSON Schema', () => {

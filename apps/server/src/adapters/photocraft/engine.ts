@@ -43,7 +43,10 @@ export function createPhotocraftEngine(options: DiscoveryOptions & {
       return 'message' in outcome ? { ready: false, message: outcome.message } : outcome.status;
     },
     run: async (request: RunRequest) => runEdit(await program(), request),
-    inspect: (request: InspectRequest) => gate(async () => inspectImage({ command: await program(), work: options.work, request })),
+    inspect: (request: InspectRequest) => gate(request.signal, async () => {
+      request.signal.throwIfAborted();
+      return inspectImage({ command: await program(), work: options.work, request });
+    }),
   };
 }
 
@@ -132,12 +135,28 @@ function parseJson(text: string): unknown {
   catch { return undefined; }
 }
 
-/** Run at most `size` tasks at once; the rest wait in order. */
+/**
+ * Run at most `size` tasks at once; the rest wait in order. A waiter whose signal aborts leaves the queue and rejects
+ * with the signal's reason without ever holding a slot.
+ */
 function limiter(size: number) {
   let active = 0;
   const waiting: (() => void)[] = [];
-  return async <T>(task: () => Promise<T>): Promise<T> => {
-    if (active >= size) await new Promise<void>(resolve => { waiting.push(resolve); });
+  const slot = (signal: AbortSignal) => new Promise<void>((resolve, reject) => {
+    const leave = () => {
+      waiting.splice(waiting.indexOf(enter), 1);
+      reject(signal.reason);
+    };
+    const enter = () => {
+      signal.removeEventListener('abort', leave);
+      resolve();
+    };
+    waiting.push(enter);
+    signal.addEventListener('abort', leave, { once: true });
+  });
+  return async <T>(signal: AbortSignal, task: () => Promise<T>): Promise<T> => {
+    signal.throwIfAborted();
+    if (active >= size) await slot(signal);
     else active += 1;
     try { return await task(); }
     finally {

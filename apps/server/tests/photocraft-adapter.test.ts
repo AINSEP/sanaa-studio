@@ -177,6 +177,24 @@ test('sources outside the allow-list, mislabelled or over 32 megapixels are refu
   assert.deepEqual(await readdir(context.staging), []);
 }));
 
+test('an inspection aborted while it waits for a slot leaves the queue without launching', posixOnly, () => withEngine({}, async context => {
+  const source = { path: context.library, mime: 'image/png' };
+  const log = join(context.bin, 'inspect.log');
+  await writeStandIn(context.program, { info: "printf 'start\\n' >> '" + log + "'; /bin/sleep 1; printf '{\"width\":30,\"height\":40}\\n'" });
+  let finished = 0;
+  const holding = [1, 2].map(() => context.engine.inspect({ source, signal: signal() }).then(size => { finished += 1; return size; }));
+  for (let attempt = 0; attempt < 300 && (await lines(log)).length < 2; attempt += 1) await new Promise(resolve => setTimeout(resolve, 10));
+  const controller = new AbortController();
+  const queued = context.engine.inspect({ source, signal: controller.signal });
+  controller.abort(new Error('The owner moved on.'));
+  await assert.rejects(queued, /The owner moved on/);
+  assert.equal(finished, 0, 'The queued call left before either slot was freed.');
+  await assert.rejects(context.engine.inspect({ source, signal: AbortSignal.abort(new Error('Already gone.')) }), /Already gone/);
+  assert.deepEqual(await Promise.all(holding), [{ width: 30, height: 40 }, { width: 30, height: 40 }]);
+  assert.equal((await lines(join(context.bin, 'launches.log'))).filter(line => line === 'info').length, 2);
+  assert.deepEqual(await readdir(join(context.root, 'work', 'photocraft')), []);
+}));
+
 test('inspect reads a private copy, reports the engine size, runs at most two at once and leaves nothing behind', posixOnly, () => withEngine({}, async context => {
   const source = { path: context.library, mime: 'image/png' };
   assert.deepEqual(await context.engine.inspect({ source, signal: signal() }), { width: 30, height: 40 });
