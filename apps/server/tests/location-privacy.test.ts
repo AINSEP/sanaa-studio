@@ -96,12 +96,19 @@ test('only the owner reads or changes Studio settings, and only known settings',
   });
 });
 
-test('owner-only setting changes never reach the activity list the agent can read', async () => {
+test(`owner-only setting changes stay in the owner's activity and never reach the agent's`, async () => {
   await withEngine(() => Buffer.alloc(0), async host => {
     assert.ok((await call(host, 'studio.settings.set', { keepLocation: true })).ok);
+    assert.ok((await ask(host, 'studio.navigate', { route: '/library' })).ok);
+    const tools = (rows: unknown) => (rows as { tool: string; caller: string }[]).map(row => row.tool + ':' + row.caller);
+    const owner = tools(await value(host, 'activity.list', {}));
+    assert.ok(owner.includes('studio.settings.set:owner'), JSON.stringify(owner));
+    assert.ok(owner.includes('studio.navigate:agent'), JSON.stringify(owner));
     const seen = await ask(host, 'activity.list', {});
     assert.ok(seen.ok, JSON.stringify(seen));
-    assert.equal(JSON.stringify(seen.value).includes('studio.settings'), false);
+    const agent = tools(seen.value);
+    assert.equal(agent.some(row => row.startsWith('studio.settings.') || row.startsWith('modules.')), false, JSON.stringify(agent));
+    assert.ok(agent.includes('studio.navigate:agent'), 'the agent still sees actions it can take itself');
   });
 });
 

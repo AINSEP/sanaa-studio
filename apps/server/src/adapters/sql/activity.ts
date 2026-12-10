@@ -11,8 +11,12 @@ export function createActivity(required: { sql: SqlPort; now: () => number }) {
       await required.sql.query({ text: 'INSERT INTO studio_activity (id, occurred, tool, caller, state) VALUES (?, ?, ?, ?, ?)',
         args: [randomUUID(), required.now(), input.tool, input.caller, input.state] });
     },
-    async list(limit: number) {
-      const result = await required.sql.query({ text: 'SELECT id, occurred, tool, caller, state FROM studio_activity ORDER BY occurred DESC, id DESC LIMIT ?', args: [limit] });
+    /** The latest entries, newest first; with `tools`, only entries for those tool IDs, so the limit counts what is returned. */
+    async list(limit: number, tools?: readonly string[]) {
+      if (tools && !tools.length) return [];
+      const only = tools ? ' WHERE tool IN (' + tools.map(() => '?').join(', ') + ')' : '';
+      const result = await required.sql.query({ text: 'SELECT id, occurred, tool, caller, state FROM studio_activity' + only + ' ORDER BY occurred DESC, id DESC LIMIT ?',
+        args: [...tools ?? [], limit] });
       return z.array(row).parse(result.rows);
     },
   };
