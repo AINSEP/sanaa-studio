@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { Refusal, type EngineArtifact, type EngineBuild, type EngineProgress, type ModuleInstaller } from '@sanaa/contracts';
 import { runProgram } from '../process.js';
 import { download, httpsOnly, type DownloadTimeouts, type UrlPolicy } from './download.js';
+import { isDiskFull } from './files.js';
 import { unpack, type UnpackLimits } from './unzip.js';
 
 export type InstallerOptions = {
@@ -98,17 +99,23 @@ async function install(context: Context, request: InstallRequest) {
     report('checking');
     await checkVersion({ command: join(unpacked, build.executable), name: build.executable, version: request.artifact.version }, signal);
     signal.throwIfAborted();
-    await replace(context, { staged: unpacked, target: folder(context, request.artifact) });
+    await replace({ staged: unpacked, target: folder(context, request.artifact), trash: context.trash });
     report('done');
+  } catch (error) {
+    throw isDiskFull(error) ? noRoom(build) : error;
   } finally {
     await rm(work, { recursive: true, force: true });
   }
 }
 
+const needed = (build: EngineBuild) => build.size + build.unpackedSize + defaults.marginBytes;
+/** The refusal for a disk too full for this engine, whether found before the download or while writing it. */
+const noRoom = (build: EngineBuild) =>
+  new Refusal('unavailable', 'There is not enough free disk space for this engine. Free up about ' + Math.ceil(needed(build) / 1_000_000) + ' MB and try again.');
+
 async function ensureSpace(context: Context, build: EngineBuild) {
-  const needed = build.size + build.unpackedSize + defaults.marginBytes;
-  if (await context.freeSpace(context.staging) >= needed) return;
-  throw new Refusal('unavailable', 'There is not enough free disk space for this engine. Free up about ' + Math.ceil(needed / 1_000_000) + ' MB and try again.');
+  if (await context.freeSpace(context.staging) >= needed(build)) return;
+  throw noRoom(build);
 }
 
 /** The staged program must run and print `<name> <version>` as the first word pair of its `--version` output. */
@@ -121,22 +128,31 @@ async function checkVersion(target: { command: string; name: string; version: st
   if (name !== target.name || version !== target.version) throw new Refusal('invalid_input', 'The downloaded engine is not version ' + target.version + ', so it was not installed.');
 }
 
-/** Rename the staged folder into place. A folder already there is moved to the trash first, then deleted. */
-async function replace(context: Context, paths: { staged: string; target: string }) {
+/**
+ * Rename the staged folder into place. A folder already there is moved to `trash` first; if the rename then fails it
+ * is moved back, so the engine that worked before still works. Deleting the old folder is best effort, because
+ * startup sweeps the trash.
+ */
+export async function replace(paths: { staged: string; target: string; trash: string }) {
   await mkdir(dirname(paths.target), { recursive: true, mode: 0o755 });
-  const previous = await moveToTrash(context, paths.target);
-  await rename(paths.staged, paths.target);
-  if (previous) await rm(previous, { recursive: true, force: true });
+  const previous = await moveToTrash(paths.trash, paths.target);
+  try { await rename(paths.staged, paths.target); }
+  catch (error) {
+    if (previous) await rename(previous, paths.target).catch(() => undefined);
+    throw error;
+  }
+  if (previous) await rm(previous, { recursive: true, force: true }).catch(() => undefined);
 }
 
+/** Take a folder out of place through the trash; deleting it from there is best effort, like `replace`. */
 async function discard(context: Context, path: string) {
-  const moved = await moveToTrash(context, path);
-  if (moved) await rm(moved, { recursive: true, force: true });
+  const moved = await moveToTrash(context.trash, path);
+  if (moved) await rm(moved, { recursive: true, force: true }).catch(() => undefined);
 }
 
-async function moveToTrash(context: Context, path: string) {
-  await mkdir(context.trash, { recursive: true, mode: 0o700 });
-  const destination = join(context.trash, randomUUID());
+async function moveToTrash(trash: string, path: string) {
+  await mkdir(trash, { recursive: true, mode: 0o700 });
+  const destination = join(trash, randomUUID());
   try {
     await rename(path, destination);
     return destination;

@@ -6,7 +6,8 @@ import test from 'node:test';
 import { Refusal, type EngineArtifact, type EngineProgress } from '@sanaa/contracts';
 import { archiveServer, artifactFor, goodEntries, loopback, probe, program, type ArchiveServer } from '../../../development/test-support/engines.js';
 import { zipArchive, type ZipEntry } from '../../../development/test-support/zip.js';
-import { createEngineInstaller, type InstallerOptions } from '../src/adapters/engines/installer.js';
+import { isDiskFull, writeAll } from '../src/adapters/engines/files.js';
+import { createEngineInstaller, replace, type InstallerOptions } from '../src/adapters/engines/installer.js';
 
 const testInstaller = (root: string, options: Partial<InstallerOptions> = {}) => createEngineInstaller({
   root, platform: 'linux-x64', policy: loopback, timeouts: { connectMs: 2000, idleMs: 2000 }, freeSpace: async () => 2 ** 40, ...options,
@@ -74,7 +75,9 @@ const unsafe: [string, ZipEntry[], { entries: number; bytes: number }?][] = [
   ['a file over a folder name', [...goodEntries, { name: probe.root + '/licenses', data: 'x' }]],
   ['a file outside the top folder', [...goodEntries, { name: 'other/' + probe.executable, data: 'x' }]],
   ['an unsupported compression method', [...goodEntries, { name: probe.root + '/packed', data: 'x', method: 12 }]],
+  ['damaged compressed data', [...goodEntries, { name: probe.root + '/broken', data: Buffer.from([0xff, 0xff, 0xff, 0xff]), method: 8 }]],
   ['no program', goodEntries.filter(entry => !entry.name.endsWith(probe.executable))],
+  ['a program name that differs only by case', goodEntries.map(entry => entry.name === probe.root + '/' + probe.executable ? { ...entry, name: probe.root + '/Probe-Engine' } : entry)],
   ['too many entries', goodEntries, { entries: 3, bytes: 1_000_000 }],
   ['too many unpacked bytes', [...goodEntries, { name: probe.root + '/big', data: Buffer.alloc(4096) }], { entries: 256, bytes: 1024 }],
 ];
@@ -118,6 +121,8 @@ test('only allowed URLs are visited: HTTPS by default, the policy on every redir
   await refused(run(testInstaller(root), artifactFor(server, body, { path: '/elsewhere' })), 'unavailable', /HTTPS is required/);
   server.route('/loop', (_, res) => { res.writeHead(307, { location: '/loop' }).end(); });
   await refused(run(testInstaller(root), artifactFor(server, body, { path: '/loop' })), 'unavailable', /too many times/);
+  server.route('/malformed', (_, res) => { res.writeHead(302, { location: 'http://[::1' }).end(); });
+  await refused(run(testInstaller(root), artifactFor(server, body, { path: '/malformed' })), 'unavailable', /did not finish/);
   server.route('/missing', (_, res) => { res.writeHead(404).end(); });
   await refused(run(testInstaller(root), artifactFor(server, body, { path: '/missing' })), 'unavailable', /answered 404/);
   await assertClean(root);
@@ -171,3 +176,36 @@ test('a computer without a build cannot install, and startup sweeps unfinished d
   await installer.sweep();
   assert.deepEqual(await readdir(join(root, 'engines')), []);
 }));
+
+test('a failed swap puts the engine that was there back, and a good swap empties the trash', () => withServer(async ({ root }) => {
+  const target = join(root, 'engines', probe.id, probe.version);
+  const trash = join(root, 'engines', '.trash');
+  await mkdir(target, { recursive: true });
+  await writeFile(join(target, 'old'), 'old');
+  await assert.rejects(replace({ staged: join(root, 'not-there'), target, trash }));
+  assert.deepEqual(await readdir(target), ['old'], 'The previous engine is back in place.');
+  assert.deepEqual(await readdir(trash), []);
+  const staged = join(root, 'staged');
+  await mkdir(staged);
+  await writeFile(join(staged, 'new'), 'new');
+  await replace({ staged, target, trash });
+  assert.deepEqual(await readdir(target), ['new']);
+  assert.deepEqual(await readdir(trash), []);
+}));
+
+test('a partial write is finished, and a full disk or quota is recognized', async () => {
+  const written: number[] = [];
+  const writer = { write: (buffer: Uint8Array, offset: number, length: number) => {
+    const count = Math.min(3, length);
+    written.push(...buffer.subarray(offset, offset + count));
+    return Promise.resolve({ bytesWritten: count });
+  } };
+  await writeAll(writer, Buffer.from([1, 2, 3, 4, 5, 6, 7, 8]));
+  assert.deepEqual(written, [1, 2, 3, 4, 5, 6, 7, 8]);
+  await assert.rejects(writeAll({ write: () => Promise.resolve({ bytesWritten: 0 }) }, Buffer.from([1])), /accepted no bytes/);
+  const failure = (code: string) => Object.assign(new Error(code), { code });
+  assert.equal(isDiskFull(failure('ENOSPC')), true);
+  assert.equal(isDiskFull(failure('EDQUOT')), true);
+  assert.equal(isDiskFull(failure('EACCES')), false);
+  assert.equal(isDiskFull(new Refusal('unavailable', 'x')), false);
+});

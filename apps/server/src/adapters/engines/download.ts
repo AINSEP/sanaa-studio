@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { open } from 'node:fs/promises';
 import { Refusal } from '@sanaa/contracts';
+import { writeAll } from './files.js';
 
 /** Which URLs a download may visit. It is checked for the first URL and again for every redirect hop. */
 export type UrlPolicy = (url: URL) => boolean;
@@ -25,6 +26,8 @@ const maxHops = 5;
 const redirects = new Set([301, 302, 303, 307, 308]);
 const wrongSize = () => new Refusal('invalid_input', 'The download was not the expected size, so it was not installed. Try again.');
 const offline = () => new Refusal('unavailable', 'The download did not finish. Check the internet connection and try again.');
+/** Let go of a body Sanaa will not read. A failed cancel only means the connection is already gone. */
+const discard = (body: ReadableStream | null) => body?.cancel().catch(() => undefined);
 
 /**
  * Download `url` to `target` with the built-in fetch and resolve with the body's SHA-256 in hex, computed while it
@@ -78,22 +81,28 @@ async function follow(request: DownloadRequest, watch: Watch) {
     const response = await fetch(url, { redirect: 'manual', signal: watch.signal, headers: { 'accept-encoding': 'identity' } })
       .catch(() => { throw watch.signal.aborted ? watch.signal.reason : offline(); });
     if (!redirects.has(response.status)) return accepted(request, response);
-    await response.body?.cancel();
-    const location = response.headers.get('location');
-    if (!location) throw offline();
-    url = allowed(request.policy, new URL(location, url));
+    await discard(response.body);
+    url = allowed(request.policy, redirectTarget(response, url));
   }
   throw new Refusal('unavailable', 'The download was redirected too many times.');
 }
 
+/** Where a redirect points. A missing or malformed address is a failed download, like a dropped connection. */
+function redirectTarget(response: Response, base: URL) {
+  const location = response.headers.get('location');
+  if (!location) throw offline();
+  try { return new URL(location, base); }
+  catch { throw offline(); }
+}
+
 function accepted(request: DownloadRequest, response: Response) {
   if (response.status !== 200 || !response.body) {
-    void response.body?.cancel();
+    void discard(response.body);
     throw new Refusal('unavailable', 'The download server answered ' + response.status + '. Try again later.');
   }
   const length = response.headers.get('content-length');
   if (length !== null && Number(length) !== request.size) {
-    void response.body.cancel();
+    void discard(response.body);
     throw wrongSize();
   }
   return response as Response & { body: ReadableStream<Uint8Array> };
@@ -102,7 +111,10 @@ function accepted(request: DownloadRequest, response: Response) {
 /** Stream the body to a new private file, counting and hashing every byte. */
 async function save(request: DownloadRequest, response: Response & { body: ReadableStream<Uint8Array> }, watch: Watch) {
   const hash = createHash('sha256');
-  const file = await open(request.target, 'wx', 0o600);
+  const file = await open(request.target, 'wx', 0o600).catch(async (error: unknown) => {
+    await discard(response.body);
+    throw error;
+  });
   const reader = response.body.getReader();
   let bytes = 0;
   try {
@@ -110,7 +122,7 @@ async function save(request: DownloadRequest, response: Response & { body: Reada
       bytes += chunk.byteLength;
       if (bytes > request.size) throw wrongSize();
       hash.update(chunk);
-      await file.write(chunk);
+      await writeAll(file, chunk);
       request.progress(bytes);
     }
   } finally {

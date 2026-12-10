@@ -1,7 +1,9 @@
 import { chmod, mkdir, open } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import type { Readable } from 'node:stream';
 import { openPromise, type Entry, type ZipFile } from 'yauzl';
 import { Refusal } from '@sanaa/contracts';
+import { writeAll } from './files.js';
 
 /** The most entries an archive may hold, and the most bytes its files may write once unpacked. */
 export type UnpackLimits = { entries: number; bytes: number };
@@ -37,11 +39,14 @@ export async function unpack(request: UnpackRequest) {
 }
 
 /**
- * yauzl reports a malformed archive (a bad name, a wrong size, a broken directory) with a plain `Error`. Those become a
- * refusal; file system errors (which carry a `code`) and Sanaa's own refusals pass through unchanged.
+ * yauzl reports a malformed archive (a bad name, a wrong size, a broken directory) with a plain `Error`, and zlib
+ * reports broken compressed data with a `Z_*` code. Both become a refusal; file system errors (which carry another
+ * `code`) and Sanaa's own refusals pass through unchanged.
  */
 function damaged(error: unknown) {
-  if (error instanceof Refusal || !(error instanceof Error) || 'code' in error) return error;
+  if (error instanceof Refusal || !(error instanceof Error)) return error;
+  const code = (error as NodeJS.ErrnoException).code;
+  if (code !== undefined && !code.startsWith('Z_')) return error;
   return refuse('it is damaged or malformed');
 }
 
@@ -57,7 +62,8 @@ async function unpackEntries(request: UnpackRequest) {
       remember(names, item);
       written += await place({ zip, entry, item }, request, request.limits.bytes - written);
     }
-    if (names.get(fold(request.executable))?.kind !== 'file') throw refuse('the program is missing');
+    const program = names.get(fold(request.executable));
+    if (program?.kind !== 'file' || program.relative !== request.executable) throw refuse('the program is missing');
   } finally {
     zip.close();
   }
@@ -124,18 +130,19 @@ async function place({ zip, entry, item }: Placement, request: UnpackRequest, bu
   }
   await mkdir(dirname(path), { recursive: true, mode: 0o755 });
   const mode = item.relative === request.executable ? 0o755 : 0o644;
-  const stream = await zip.openReadStreamPromise(entry);
   const file = await open(path, 'wx', mode);
+  let stream: Readable | undefined;
   let bytes = 0;
   try {
+    stream = await zip.openReadStreamPromise(entry);
     for await (const chunk of stream as AsyncIterable<Buffer>) {
       request.signal.throwIfAborted();
       bytes += chunk.length;
       if (bytes > budget) throw refuse('it unpacks to more than ' + Math.round(request.limits.bytes / 1_000_000) + ' MB');
-      await file.write(chunk);
+      await writeAll(file, chunk);
     }
   } finally {
-    stream.destroy();
+    stream?.destroy();
     await file.close();
   }
   await chmod(path, mode);
