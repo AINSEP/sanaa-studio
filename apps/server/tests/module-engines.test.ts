@@ -3,13 +3,14 @@ import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { setTimeout as sleep } from 'node:timers/promises';
-import { engineJob, moduleListing, type EngineArtifact, type EngineJob, type ModuleDefinition, type ModuleInstaller } from '@sanaa/contracts';
+import { setImmediate as tick, setTimeout as sleep } from 'node:timers/promises';
+import { Refusal, engineJob, moduleListing, type EngineArtifact, type EngineJob, type ModuleDefinition, type ModuleInstaller } from '@sanaa/contracts';
 import { fixtureModule } from '@sanaa/fixture';
 import { archiveServer, artifactFor, goodEntries, loopback, probe, type ArchiveServer } from '../../../development/test-support/engines.js';
 import { zipArchive } from '../../../development/test-support/zip.js';
 import { createEngineInstaller } from '../src/adapters/engines/installer.js';
 import { compose } from '../src/composition/index.js';
+import { createModuleEngines } from '../src/module-engines.js';
 import { registryDescriptors } from '../src/wiring.js';
 
 type Host = Awaited<ReturnType<typeof compose>>;
@@ -77,6 +78,8 @@ test('the owner downloads an engine, adds the module, and Remove deletes the eng
   assert.equal(done.phase, 'done');
   assert.equal(engineOf(host).state, 'ready');
   assert.equal(listing(host).installed, false, 'Downloading the engine does not add the module.');
+  const ready = await owner(host, 'modules.engine.install', { id: 'fixture' });
+  assert.ok(!ready.ok && ready.code === 'conflict', 'An installed engine is not downloaded and swapped again.');
   assert.ok((await owner(host, 'modules.install', { id: 'fixture' })).ok);
   const again = await owner(host, 'modules.engine.install', { id: 'fixture' });
   assert.ok(!again.ok && again.code === 'conflict', 'An engine in use is not downloaded again.');
@@ -95,6 +98,8 @@ test('a running download can be cancelled, and Remove waits for it', () => withE
   assert.equal(engineOf(host).state, 'installing');
   const busy = await owner(host, 'modules.uninstall', { id: 'fixture' });
   assert.ok(!busy.ok && busy.code === 'busy');
+  const adding = await owner(host, 'modules.install', { id: 'fixture' });
+  assert.ok(!adding.ok && adding.code === 'busy', 'A module is not added while its engine folder may still be replaced.');
   assert.ok((await owner(host, 'modules.engine.cancel', { id: job.id })).ok);
   const done = await finished(host, job.id);
   assert.equal(done.state, 'cancelled');
@@ -135,3 +140,63 @@ test('engine jobs and modules without an engine are not found', () => withEngine
   const unknown = await owner(host, 'modules.engine.install', { id: 'not-a-module' });
   assert.ok(!unknown.ok && unknown.code === 'not_found');
 }));
+
+/** A promise the test settles by hand. */
+function deferred() {
+  let settle = () => undefined as void;
+  const promise = new Promise<void>(resolve => { settle = resolve; });
+  return { promise, settle: () => { settle(); } };
+}
+const slowArtifact: EngineArtifact = {
+  id: probe.id, version: probe.version,
+  artifacts: { 'linux-x64': { url: 'https://example.invalid/engine.zip', sha256: 'c'.repeat(64), size: 10, unpackedSize: 20, root: probe.root, executable: probe.executable } },
+};
+const declaration = { artifact: slowArtifact, custom: false };
+const isRefusal = (code: string, message: RegExp) => (error: unknown) => error instanceof Refusal && error.code === code && message.test(error.message);
+async function until(condition: () => boolean) {
+  for (let attempt = 0; attempt < 1000 && !condition(); attempt++) await tick();
+  assert.ok(condition());
+}
+
+/** An installer whose downloads clean up, and whose removals finish, only when the test lets them. */
+function slowEngines() {
+  const cleanup = deferred();
+  const removal = deferred();
+  const installer: ModuleInstaller = {
+    build: artifact => artifact.artifacts['linux-x64'],
+    present: () => false,
+    install: ({ signal }) => new Promise((_, reject) => {
+      signal.addEventListener('abort', () => { void cleanup.promise.then(() => { reject(signal.reason as Error); }); }, { once: true });
+    }),
+    remove: () => removal.promise,
+    sweep: () => Promise.resolve(),
+  };
+  return { engines: createModuleEngines({ installer, clock: Date.now, report: () => 'error-id' }), cleanup, removal };
+}
+
+test('a retry while a cancelled download is still cleaning up is refused as busy, then starts a new download', async () => {
+  const { engines, cleanup } = slowEngines();
+  const first = engines.start('fixture', declaration);
+  engines.cancel(first.id);
+  assert.throws(() => engines.start('fixture', declaration), isRefusal('busy', /still stopping/));
+  cleanup.settle();
+  await until(() => !engines.busy('fixture'));
+  assert.equal(engines.get(first.id).state, 'cancelled');
+  const second = engines.start('fixture', declaration);
+  assert.notEqual(second.id, first.id);
+  await engines.close();
+  assert.equal(engines.get(second.id).state, 'cancelled');
+});
+
+test('closing refuses new downloads and waits for a removal in progress', async () => {
+  const { engines, removal } = slowEngines();
+  const removing = engines.remove('fixture', declaration);
+  let closed = false;
+  const closing = engines.close().then(() => { closed = true; });
+  await sleep(20);
+  assert.equal(closed, false, 'Close waits for the removal.');
+  assert.throws(() => engines.start('fixture', declaration), isRefusal('unavailable', /closing/));
+  removal.settle();
+  await Promise.all([removing, closing]);
+  assert.equal(closed, true);
+});

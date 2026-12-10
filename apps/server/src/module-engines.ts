@@ -11,10 +11,11 @@ const finished: readonly EngineJob['state'][] = ['succeeded', 'failed', 'cancell
  * Engine downloads for the Modules tab. Each is a job that runs outside the dispatcher's write lane and reports its
  * phase and bytes; `modules.engine.job.get` reads it and Studio follows it through the job event stream. Only one
  * download or removal runs per module at a time: starting again while one runs returns the running job, and removal
- * refuses until it ends. Jobs live in memory; a restart sweeps whatever a stopped download left behind.
+ * refuses until it ends. A download that is still stopping after a cancel refuses a new start until it has cleaned
+ * up. Jobs live in memory; a restart sweeps whatever a stopped download left behind.
  */
 export function createModuleEngines(required: Required) {
-  const state: State = { required, ...jobStore(required.clock), running: new Map(), latest: new Map(), removing: new Set() };
+  const state: State = { required, ...jobStore(required.clock), running: new Map(), latest: new Map(), removing: new Map(), closed: false };
   const { running, removing } = state;
   return {
     get: state.get,
@@ -35,23 +36,24 @@ export function createModuleEngines(required: Required) {
     async remove(moduleId: string, declaration: ModuleEngineDeclaration) {
       if (declaration.custom) return;
       refuseBusy(state, moduleId);
-      removing.add(moduleId);
-      try { await required.installer.remove(declaration.artifact); }
-      finally { removing.delete(moduleId); }
+      const removal = required.installer.remove(declaration.artifact).finally(() => { removing.delete(moduleId); });
+      removing.set(moduleId, removal);
+      await removal;
     },
     sweep: () => required.installer.sweep(),
-    /** Stop every download at shutdown and wait for each to clean up. */
+    /** Refuse new downloads, stop every running one and wait for each download and removal to finish. */
     async close() {
+      state.closed = true;
       const active = [...running.values()];
       for (const entry of active) entry.controller.abort(new Refusal('unavailable', 'Studio is closing.'));
-      await Promise.all(active.map(entry => entry.done));
+      await Promise.all([...active.map(entry => entry.done), ...[...removing.values()].map(removal => removal.catch(() => undefined))]);
     },
   };
 }
 export type ModuleEngines = ReturnType<typeof createModuleEngines>;
 
 type State = ReturnType<typeof jobStore> & {
-  required: Required; running: Map<string, Running>; latest: Map<string, string>; removing: Set<string>;
+  required: Required; running: Map<string, Running>; latest: Map<string, string>; removing: Map<string, Promise<void>>; closed: boolean;
 };
 
 function refuseBusy({ running, removing }: State, moduleId: string) {
@@ -72,7 +74,9 @@ function describe(state: State, input: { moduleId: string; declaration: ModuleEn
 }
 
 function start(state: State, moduleId: string, declaration: ModuleEngineDeclaration): EngineJob {
+  if (state.closed) throw new Refusal('unavailable', 'Studio is closing.');
   const current = state.running.get(moduleId);
+  if (current?.controller.signal.aborted) throw new Refusal('busy', 'The previous download is still stopping. Try again in a moment.');
   if (current) return state.get(current.jobId);
   refuseBusy(state, moduleId);
   if (declaration.custom) throw new Refusal('unavailable', 'This module uses an engine path set on this computer, so there is nothing to download.');

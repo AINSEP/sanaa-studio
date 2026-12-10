@@ -25,7 +25,7 @@ An optional module that edits Library images with the PhotoCraft engine. It adds
 
 - **From the Modules tab.** PhotoCraft's row offers Install with the download size (143 MB). The owner sees a progress bar through the phases downloading, verifying, unpacking, checking and done, and can cancel. When the download succeeds, Studio adds the module. Remove takes the module out first, then deletes the engine. A confirm dialog says how much space this frees, and the agent cannot confirm it.
 - **What is downloaded.** The artifact is plain data in `engine-artifact.ts`: the pinned 0.24.5 macOS universal release zip from PhotoCraft's GitHub releases, with its exact size, SHA-256 and unpacked size. Linux and Windows have no build yet, so their row says the engine is not available on this platform yet.
-- **Tools.** `modules.engine.install`, `modules.engine.job.get` and `modules.engine.cancel` are owner-only: the agent catalog does not list them, and the server refuses them on agent calls. Only one download runs per module. Jobs are kept in memory only.
+- **Tools.** `modules.engine.install`, `modules.engine.job.get` and `modules.engine.cancel` are owner-only: the agent catalog does not list them, and the server refuses them on agent calls. Only one download runs per module, and a module cannot be added while its engine is downloading or being removed. An engine that is already installed is never downloaded again; to repair one, Remove it and install again. Jobs are kept in memory only.
 - **Download rules** (`apps/server/src/adapters/engines/`):
   - HTTPS only, checked again at every redirect hop, with at most 5 redirects.
   - Connect timeout 30 s and idle timeout 60 s.

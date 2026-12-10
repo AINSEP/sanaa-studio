@@ -143,6 +143,7 @@ async function installModule(context: Context, id: string) {
   const definition = context.definitions.get(id);
   if (!definition) throw new Refusal('not_found', 'This module is not in the catalog.');
   if (context.live.active.has(id)) return;
+  if (definition.engine && context.required.engines.busy(id)) throw new Refusal('busy', 'This engine is still being downloaded or removed. Try again when it has finished.');
   const staged = stage(context, definition);
   try { await context.required.store.add(id); }
   catch (error) {
@@ -195,13 +196,16 @@ function catalog({ definitions, live, required, stranded }: Context): ModuleList
 
 type EngineActions = { install(id: string): EngineJob; get(id: string): EngineJob; cancel(id: string): EngineJob };
 
-/** Engine downloads for catalog modules. An engine a running module already uses is not downloaded again. */
-function engineActions({ definitions, live, required }: Context): EngineActions {
+/**
+ * Engine downloads for catalog modules. An engine that is already installed is never downloaded again, so a download
+ * cannot swap the folder of an engine a module may be using; Remove and Install replace a broken one.
+ */
+function engineActions({ definitions, required }: Context): EngineActions {
   return {
     install(id) {
       const declaration = definitions.get(id)?.engine;
       if (!declaration) throw new Refusal('not_found', 'This module has no engine to download.');
-      if (live.active.has(id) && required.engines.describe(id, declaration, false).state === 'ready') throw new Refusal('conflict', 'This engine is already installed.');
+      if (required.engines.describe(id, declaration, false).state === 'ready') throw new Refusal('conflict', 'This engine is already installed.');
       return required.engines.start(id, declaration);
     },
     get: id => required.engines.get(id),
