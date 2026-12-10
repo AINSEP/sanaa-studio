@@ -107,15 +107,17 @@ async function execute({ deps, work, set }: Step) {
   if (work.abort.signal.aborted) { set(work.job, cancelled); return; }
   let job = set(work.job, { state: 'running' });
   let staging: ModuleStaging | undefined;
+  let outcome: Partial<PhotoJob>;
   try {
     staging = await deps.services.staging();
     const resultAssetId = await edit({ deps, work, staging, progress: value => { job = set(job, { progress: clamp(value) }); } });
-    job = set(job, { state: 'succeeded', progress: 1, resultAssetId, message: null });
+    outcome = { state: 'succeeded', progress: 1, resultAssetId, message: null };
   } catch (error) {
-    job = set(job, failure({ deps, work, error }));
-  } finally {
-    await staging?.dispose().catch((error: unknown) => { deps.services.report(error, 'Remove PhotoCraft job staging'); });
+    outcome = failure({ deps, work, error });
   }
+  // Staging goes before the final state is published, so a finished job never leaves files behind for its watchers.
+  await staging?.dispose().catch((error: unknown) => { deps.services.report(error, 'Remove PhotoCraft job staging'); });
+  set(job, outcome);
 }
 
 async function edit({ deps, work, staging, progress }: { deps: Deps; work: Work; staging: ModuleStaging; progress(value: number): void }) {
