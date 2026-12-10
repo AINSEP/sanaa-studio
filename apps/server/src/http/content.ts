@@ -3,12 +3,11 @@ import { stat } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { id, Refusal, type FileRef } from '@sanaa/contracts';
+import { id, Refusal, type FileRef, type RouteTable } from '@sanaa/contracts';
 
 const types: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
   '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff': 'font/woff', '.json': 'application/json' };
 const csp = "default-src 'self'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
-const pages = new Set(['/', '/library', '/canvas', '/video', '/brand', '/fonts', '/chat', '/settings', '/appearance', '/memory', '/activity']);
 
 function range(header: string | undefined, size: number) {
   if (!header) return undefined;
@@ -47,8 +46,9 @@ export async function sendFile(req: IncomingMessage, res: ServerResponse, file: 
   catch (error) { if (!req.destroyed && !res.destroyed) throw error; }
 }
 
-export async function studioFile(input: { root: string; path: string }) {
-  const isPage = pages.has(input.path) || /^\/canvas\/[a-z0-9-]+$/.test(input.path);
+/** History routes serve the app shell when a registered route descriptor matches; anything else must be a built asset. */
+export async function studioFile(input: { root: string; path: string; routes: Pick<RouteTable, 'match'> }) {
+  const isPage = input.path === '/' || input.routes.match(input.path) !== undefined;
   const relative = isPage ? 'index.html' : input.path.slice(1);
   if (!isPage && !staticAsset(relative)) throw new Refusal('not_found', 'Page not found.');
   const path = join(input.root, relative);

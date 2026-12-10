@@ -11,7 +11,6 @@ import { json, readBytes, readJson } from './io.js';
 import { jobEvents } from './job-events.js';
 import { serveMcp } from './mcp.js';
 import { ownerPairPath, type OwnerSession } from './owner-session.js';
-import { registryDescriptors } from '../wiring.js';
 
 type Request = { req: IncomingMessage; res: ServerResponse; path: string };
 
@@ -49,7 +48,7 @@ async function dispatch(runtime: Runtime, input: Request) {
   if (path === '/mcp') return mcp(runtime, req, res);
   if (path.startsWith('/api/')) return api(runtime, input);
   if (!isRead(req)) throw new Refusal('not_found', 'Route not found.');
-  return sendFile(req, res, await studioFile({ root: runtime.studio, path }));
+  return sendFile(req, res, await studioFile({ root: runtime.studio, path, routes: runtime.host.routes.table() }));
 }
 
 async function api(runtime: Runtime, input: Request) {
@@ -86,13 +85,19 @@ async function ownerRead(runtime: Runtime, { req, res, path }: Request) {
     return sendFile(req, res, await availableAssetFile(host.library.locate(asset)));
   }
   if (req.method === 'GET') {
-    if (path === '/api/navigation') return json(res, host.navigation());
-    if (path === '/api/tools/catalog') return json(res, registryDescriptors(host.registry));
+    const state = ownerState(host, path);
+    if (state) return json(res, state());
     if (path.startsWith('/api/job-events/')) return jobEvents(req, res, {
       id: path.split('/').at(-1), get: id => host.dispatcher.call({ id: 'video.job.get', input: { id } }, 'owner'),
     });
   }
   throw new Refusal('not_found', 'Route not found.');
+}
+
+function ownerState(host: Runtime['host'], path: string): (() => unknown) | undefined {
+  if (path === '/api/navigation') return () => ({ ...host.navigation(), registryRevision: host.routes.revision() });
+  if (path === '/api/registry') return host.routes.snapshot;
+  if (path === '/api/tools/catalog') return host.tools.catalog;
 }
 
 async function ownerPost(runtime: Runtime, { req, res, path }: Request) {

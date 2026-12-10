@@ -2,15 +2,20 @@ import { useEffect } from 'react';
 import { getAgentModelContext } from '@jini-ai/agentic/dom';
 import { securedCatalog, type StudioApi } from './api.js';
 
-export function useWebMcp(api: StudioApi) {
+/**
+ * Publish the server tool catalog to the page's model context. A new registry revision aborts the previous
+ * registrations and loads the catalog again, so attached or detached tool batches show up without a reload.
+ */
+export function useWebMcp(api: StudioApi, revision: number | undefined) {
   useEffect(() => {
+    if (revision === undefined) return;
     const candidate = (value: object) => Reflect.get(value, 'modelContext');
     const model = getAgentModelContext({ host: { candidates: () => [candidate(document), candidate(navigator)] } });
     if (!model) return;
     const abort = new AbortController();
     void registerTools({ api, signal: abort.signal, model }).catch(() => abort.abort());
     return () => { abort.abort(); };
-  }, [api]);
+  }, [api, revision]);
 }
 async function registerTools(required: { api: StudioApi; signal: AbortSignal; model: NonNullable<ReturnType<typeof getAgentModelContext>> }) {
   const response = await required.api.request('/api/tools/catalog', { signal: required.signal });

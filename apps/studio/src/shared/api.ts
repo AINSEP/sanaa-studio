@@ -1,10 +1,9 @@
 import { outcome } from '@sanaa/contracts';
 import { z } from 'zod';
 
-export const pages = ['/library', '/canvas', '/video', '/brand', '/fonts'] as const;
-export const route = z.enum(pages);
-export type Route = z.output<typeof route>;
-export const navigation = z.object({ route, version: z.number() });
+/** `studio.navigate` results and the server's navigation state. The route is checked against the active registry where it is used. */
+export const navigation = z.object({ route: z.string(), version: z.number() });
+export const navigationState = navigation.extend({ registryRevision: z.number().int().nonnegative() });
 export const securedCatalog = z.array(z.object({ id: z.string(), description: z.string(), inputSchema: z.unknown(), risk: z.string() }));
 
 export function createApi(fetcher: typeof fetch) {

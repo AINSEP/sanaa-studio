@@ -12,17 +12,38 @@ export function buildTools(contributors: readonly Contributor[]) {
   return list;
 }
 
-export function createToolRegistry(contributors: readonly Contributor[]) {
-  const tools = buildTools(contributors);
+/** An opaque receipt for one attached batch. Detaching it removes exactly that batch. */
+export type ToolHandle = { readonly ids: readonly string[] };
+export type ToolSurface = ReturnType<typeof createToolSurface>;
+
+/**
+ * The live server tool surface. A batch attaches or detaches as one synchronous change: the tool map, the
+ * published catalog and the revision move together, so callers never observe half a module.
+ */
+export function createToolSurface() {
+  const tools = new Map<string, Tool>();
+  const live = new Set<ToolHandle>();
   let revision = 0;
+  let catalog = registryDescriptors(tools);
+  const publish = () => { revision++; catalog = registryDescriptors(tools); };
   return {
     tools: tools as ReadonlyMap<string, Tool>,
     revision: () => revision,
-    install(contributor: Contributor) {
-      const additions = buildTools([contributor]);
+    catalog: (): readonly ToolDescriptor[] => catalog,
+    attach(batch: readonly Contributor[]): ToolHandle {
+      const additions = buildTools(batch);
       for (const id of additions.keys()) if (tools.has(id)) throw new Error('Duplicate tool ID in the composition.');
       for (const [id, tool] of additions) tools.set(id, tool);
-      if (additions.size) revision++;
+      const handle: ToolHandle = Object.freeze({ ids: Object.freeze([...additions.keys()]) });
+      live.add(handle);
+      if (additions.size) publish();
+      return handle;
+    },
+    detach(handle: ToolHandle) {
+      if (!live.delete(handle)) return false;
+      for (const id of handle.ids) tools.delete(id);
+      if (handle.ids.length) publish();
+      return true;
     },
   };
 }
@@ -31,7 +52,10 @@ export function agentVisible(tool: Pick<Tool, 'ownerOnly' | 'risk'>) {
   return !tool.ownerOnly && tool.risk !== 'secret';
 }
 
-export function registryDescriptors(registry: ReadonlyMap<string, Tool>) {
+/** One agent-visible tool as the published catalog describes it. */
+export type ToolDescriptor = Pick<Tool, 'id' | 'description' | 'example' | 'risk' | 'usageNotes'> & { inputSchema: Record<string, unknown> };
+
+export function registryDescriptors(registry: ReadonlyMap<string, Tool>): ToolDescriptor[] {
   return [...registry.values()].filter(agentVisible).map(({ id, description, input, example, risk, usageNotes }) => ({
     id, description, inputSchema: z.toJSONSchema(input, { io: 'input' }), example, risk, usageNotes,
   }));

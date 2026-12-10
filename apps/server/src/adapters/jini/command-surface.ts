@@ -3,18 +3,19 @@ import { createCommandSurface } from '@jini-ai/mcp/zod';
 import { randomUUID } from 'node:crypto';
 import type { Tool } from '@sanaa/contracts';
 import { boundedPreview, chatMcp, type McpOperations, type McpRun } from '../../http/chat-mcp.js';
-import { agentVisible, type createToolRegistry } from '../../wiring.js';
+import { agentVisible, type ToolSurface } from '../../wiring.js';
 
 export const commandGuidance = COMMAND_SURFACE_GUIDANCE;
 export type CommandCaller = McpRun | { readonly kind: 'external-agent' };
 type Options = { admit?(tool: Tool): boolean };
 
-export function bindCommands(host: McpOperations & { registry: ReturnType<typeof createToolRegistry> }, options: Options = {}) {
-  const list = () => [...host.registry.tools.values()].map(tool => ({ ...tool, readOnly: tool.risk === 'read' }));
+/** The command revision follows the tool surface revision, so Jini rebinds the catalog whenever a batch attaches or detaches. */
+export function bindCommands(host: McpOperations & { tools: ToolSurface }, options: Options = {}) {
+  const list = () => [...host.tools.tools.values()].map(tool => ({ ...tool, readOnly: tool.risk === 'read' }));
   return createCommandSurface<CommandCaller, ReturnType<typeof list>[number]>({
-    commands: { revision: host.registry.revision, list },
+    commands: { revision: host.tools.revision, list },
     admit: ({ toolId }) => {
-      const tool = host.registry.tools.get(toolId);
+      const tool = host.tools.tools.get(toolId);
       return tool !== undefined && (options.admit ?? agentVisible)(tool);
     },
     async dispatch({ toolId: id, input, signal }, caller) {

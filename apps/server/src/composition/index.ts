@@ -17,7 +17,8 @@ import { createErrors } from '../errors.js';
 import { createMemoryReader } from '../memory.js';
 import { studioTools } from '../studio-tools.js';
 import { createDispatcher } from '../tool-operations.js';
-import { createToolRegistry } from '../wiring.js';
+import { createRouteRegistry } from '../route-registry.js';
+import { createToolSurface } from '../wiring.js';
 import { canvasLibrary } from './bridges/canvas-library.js';
 import { brandCanvas } from './bridges/brand-kit-canvas.js';
 import { libraryVideo } from './bridges/library-video.js';
@@ -54,15 +55,17 @@ export async function compose(required: { root: string; path: string; parentPid:
   } });
   const memory = createMemoryReader({ rootPid: required.parentPid, serverPid: required.pid, now: clock, windows: required.windows,
     listProcesses: listProcessUsage, sampleMemory: sampleProcessPrivateMemory, totalMemory: totalmem });
-  const studio = studioTools({ memory, activity, approvals });
+  const tools = createToolSurface();
+  const routes = createRouteRegistry({ tools });
+  const studio = studioTools({ memory, activity, approvals, routes: routes.table() });
   const plugin = await mountMediaPlugin(required.mediaPlugin);
   const project = slices.project.mount(db.port, async id => requireVideo((await library.service.available(id)).mime));
-  const toolRegistry = createToolRegistry([library, canvas, video, studio, plugin, chat, fonts, brands, project]);
-  const registry = toolRegistry.tools;
+  tools.attach([library, canvas, video, studio, plugin, chat, fonts, brands, project]);
+  const registry = tools.tools;
   const dispatcher = createDispatcher({ registry, errors, approvals, audit: input => input.tool === 'studio.context.set' ? Promise.resolve() : activity.append(input) });
-  const commands = bindCommands({ registry: toolRegistry, dispatcher, approvals });
+  const commands = bindCommands({ tools, dispatcher, approvals });
   return {
-    commands, toolRegistry, mcp: commandHttp(commands), dispatcher, approvals, voice: createVoice(localSpeech(root, required.voiceSource)),
+    commands, tools, routes, mcp: commandHttp(commands), dispatcher, approvals, voice: createVoice(localSpeech(root, required.voiceSource)),
     chat: chat.service, library: library.service, files, registry, errors, navigation: studio.navigation,
     async close() {
       await chat.service.close();

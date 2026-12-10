@@ -45,7 +45,7 @@ test('the retired session request and the agent credential never authorize an ow
     assert.equal(old.status, 403);
     assert.equal(old.headers.get('set-cookie'), null);
     assert.ok(!Object.hasOwn(await old.json(), 'token'));
-    const read = ['/api/navigation', '/api/tools/catalog', '/api/voice', '/api/job-events/fixture', '/api/assets/fixture'];
+    const read = ['/api/navigation', '/api/registry', '/api/tools/catalog', '/api/voice', '/api/job-events/fixture', '/api/assets/fixture'];
     const write = [callPath, '/api/tools/agent', '/api/chat', '/api/uploads', '/api/uploads/font'];
     for (const path of read) assert.equal((await fetch(app.address + path, { headers: agent })).status, 403, path);
     for (const path of write) assert.equal((await fetch(app.address + path, { method: 'POST', headers: agent })).status, 403, path);

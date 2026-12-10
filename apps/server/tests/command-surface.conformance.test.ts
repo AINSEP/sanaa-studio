@@ -29,7 +29,7 @@ function payload(result: Awaited<ReturnType<typeof call>>): unknown { return JSO
 test('the Sanaa surface conforms and reports every quarantined command', () => withHost(async host => {
   const { assertCommandSurface } = await commandSurfaceTesting();
   await assertCommandSurface(host.commands);
-  const audit = bindCommands({ ...host, registry: host.toolRegistry }, { admit: () => true });
+  const audit = bindCommands(host, { admit: () => true });
   const quarantined: string[] = [];
   for (const [id, tool] of host.registry) {
     const reply = await call(audit, 'describe_tool', { id });
@@ -48,7 +48,7 @@ test('a correct first execute dispatches, invalid inputs and readonly writes nev
   const dispatcher = { ...host.dispatcher, call: (...args: Parameters<Host['dispatcher']['call']>) => {
     dispatches.push(args[0]); return host.dispatcher.call(...args);
   } };
-  const surface = bindCommands({ ...host, registry: host.toolRegistry, dispatcher });
+  const surface = bindCommands({ ...host, dispatcher });
   const reply = await call(surface, 'execute_readonly_delegated_tool', { toolId: 'get_page_context', input: {} });
   assert.deepEqual(payload(reply), { route: '/library', selectedIds: [], visibleIds: [] });
   assert.equal(dispatches.length, 1);
@@ -90,8 +90,11 @@ test('search projects keyword hits and a new registry revision without exposing 
   assert.ok(!(await search(hidden)).some(hit => hit.id === hidden));
   assert.deepEqual(await call(host.commands, 'describe_tool', { id: hidden }), await call(host.commands, 'describe_tool', { id: 'test.unknown' }));
   assert.equal((await call(host.commands, 'execute_delegated_tool', { toolId: hidden })).isError, true);
-  host.toolRegistry.install({ derived: { 'test.module': 'read' }, tools: [defineTool({ id: 'test.module', description: 'A fixture module.',
-    input: empty, example: {}, keywords: ['persimmon'], risk: 'read', run: () => 'installed' })] });
+  const handle = host.tools.attach([{ derived: { 'test.module': 'read' }, tools: [defineTool({ id: 'test.module', description: 'A fixture module.',
+    input: empty, example: {}, keywords: ['persimmon'], risk: 'read', run: () => 'installed' })] }]);
   assert.ok((await search('persimmon')).some(hit => hit.id === 'test.module'));
   assert.equal(content.parse((await call(host.commands, 'execute_readonly_delegated_tool', { toolId: 'test.module' })).content)[0]!.text, 'installed');
+  assert.ok(host.tools.detach(handle));
+  assert.ok(!(await search('persimmon')).some(hit => hit.id === 'test.module'), 'A detached batch leaves the command surface.');
+  assert.equal((await call(host.commands, 'execute_readonly_delegated_tool', { toolId: 'test.module' })).isError, true);
 }));
