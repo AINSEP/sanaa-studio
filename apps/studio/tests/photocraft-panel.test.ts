@@ -40,7 +40,7 @@ test('with an image the panel previews it locally and offers the sliders, Apply 
   const markup = render(image);
   assert.match(markup, /src="\/api\/assets\/asset-1"/);
   assert.match(markup, /filter:brightness\(1\.00\) contrast\(1\.00\) saturate\(1\.00\)/);
-  for (const name of ['brightness', 'contrast', 'saturation']) assert.match(markup, new RegExp('type="range" name="' + name + '"'));
+  for (const name of ['brightness', 'contrast', 'saturation']) assert.match(markup, new RegExp('<input type="range"[^>]*name="' + name + '"'));
   for (const label of ['Apply', 'Crop', 'Resize', 'Export copy']) assert.match(markup, new RegExp('>' + label + '<'));
   assert.match(markup, /Checking PhotoCraft…/, 'Until the engine answers, edits stay disabled.');
 });
