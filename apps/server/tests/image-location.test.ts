@@ -172,7 +172,9 @@ test('a PNG drops compressed text, private chunks and unknown ancillary chunks',
   const cleaned = removeLocation(Buffer.concat([base.subarray(0, 33), ...extra, base.subarray(33)]), 'png');
   assert.equal(has(cleaned, secret), false);
   assert.deepEqual(locationLeaks(cleaned, 'png'), []);
-  assert.deepEqual(pngChunks(cleaned).map(chunk => chunk.type).filter(type => !['IHDR', 'IDAT', 'IEND'].includes(type)), []);
+  const types = pngChunks(cleaned).map(chunk => chunk.type);
+  assert.deepEqual(types.filter(type => ['zTXt', 'iTXt', 'gpSL', 'caBX', 'tIME'].includes(type)), []);
+  assert.deepEqual(types, pngChunks(base).map(chunk => chunk.type), 'the image chunks stay as they were');
   await decodes(cleaned);
 });
 
