@@ -1,5 +1,8 @@
 import { z } from 'zod';
 import { i18nKey, kebabId, modulesPrefix, routeContribution, slotContribution } from './routes.js';
+
+/** A catalog sentence is longer than a label; it is still an English dictionary key. */
+const descriptionKey = z.string().trim().min(1).max(240);
 import { toolId, type Contributor } from './tools.js';
 
 /** Host slots a module may contribute to. Activation refuses any other slot ID before it publishes anything. */
@@ -13,7 +16,7 @@ export type SlotId = typeof knownSlots[number];
  * active module already owns.
  */
 export const moduleManifest = z.strictObject({
-  id: kebabId, label: i18nKey, description: i18nKey, version: z.string().regex(/^\d+\.\d+\.\d+$/), toolNamespace: z.string().regex(/^[a-z][a-z_]*$/).max(40),
+  id: kebabId, label: i18nKey, description: descriptionKey, version: z.string().regex(/^\d+\.\d+\.\d+$/), toolNamespace: z.string().regex(/^[a-z][a-z_]*$/).max(40),
   routes: z.array(routeContribution).max(8), slots: z.array(slotContribution).max(8), tools: z.array(toolId).max(64),
 }).superRefine((manifest, context) => {
   for (const [path, message] of namespaceIssues(manifest)) context.addIssue({ code: 'custom', path, message });
@@ -46,7 +49,7 @@ export type ModuleDefinition = {
 };
 
 /** The owner's Modules tab lists the catalog with each module's installed state. */
-export const moduleListing = z.strictObject({ id: kebabId, label: i18nKey, description: i18nKey, version: z.string(), installed: z.boolean() });
+export const moduleListing = z.strictObject({ id: kebabId, label: i18nKey, description: descriptionKey, version: z.string(), installed: z.boolean() });
 export type ModuleListing = z.output<typeof moduleListing>;
 export const moduleRequest = z.strictObject({ id: kebabId });
 
