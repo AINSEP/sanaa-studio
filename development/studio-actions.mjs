@@ -10,6 +10,9 @@ export const parity = {
     'get_page_context': ['active route'], 'diagnostics.memory.get': ['toolbar cadence', 'open Resources cadence'], 'activity.list': ['read history'],
     'studio.approvals.list': ['review server-held arguments'],
   },
+  settings: {
+    'studio.settings.get': ['load privacy settings'], 'studio.settings.set': ['owner turns location removal on or off'],
+  },
   chat: {
     'chat.providers': ['load status', 'refresh login'], 'chat.provider.select': ['select a CLI', 'select local tool console'],
     'chat.conversation.list': ['browse saved conversations'], 'chat.conversation.create': ['new conversation'],

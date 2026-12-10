@@ -1,7 +1,9 @@
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Refusal, type ModuleServices } from '@sanaa/contracts';
+import { locationSafeCopy } from '../../adapters/images/filing.js';
 import type { createMediaFiles } from '../../adapters/media/files.js';
+import type { SettingsStore } from '../../adapters/sql/settings.js';
 import type { createErrors } from '../../errors.js';
 import type { mountLibrary } from '../slices/media-library.js';
 import { fileExists } from './canvas-library.js';
@@ -12,11 +14,14 @@ type Required = {
   library: ReturnType<typeof mountLibrary>;
   files: Awaited<ReturnType<typeof createMediaFiles>>;
   errors: ReturnType<typeof createErrors>;
+  /** Read at every publish, with no cache, so a change to the owner's privacy setting applies to the next filed image. */
+  settings: Pick<SettingsStore, 'read'>;
 };
 
 /**
  * The services each module activation receives. Library reads resolve paths from stored assets only; staging lives in a
- * private per-module directory; publishing seals the file and inserts a derived asset with the module's provenance. Every
+ * private per-module directory; publishing removes location data unless the owner chose to keep it (see
+ * `locationSafeCopy`), seals the file and inserts a derived asset with the module's provenance. Every
  * call refuses once the activation's signal aborts. Publishing stays outside the dispatcher's write lane, like video jobs,
  * because uninstall holds the lane while it waits for module jobs to stop.
  */
@@ -52,10 +57,16 @@ function libraryServices(required: Required, live: () => void): ModuleServices['
     },
     async publish(input) {
       live();
-      const sealed = await required.files.seal(input.path);
-      live();
-      const asset = await service.derived({ id: input.id, name: input.name, ...sealed, provenance: input.provenance });
-      return { id: asset.id };
+      const { keepLocation } = await required.settings.read();
+      const copy = await locationSafeCopy({ path: input.path, directory: join(required.work, 'filing'), keepLocation });
+      try {
+        const sealed = await required.files.seal(copy.path);
+        live();
+        const asset = await service.derived({ id: input.id, name: input.name, ...sealed, provenance: input.provenance });
+        return { id: asset.id };
+      } finally {
+        await copy.dispose();
+      }
     },
   };
 }

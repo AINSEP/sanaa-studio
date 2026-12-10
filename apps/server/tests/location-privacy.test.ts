@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
+import test from 'node:test';
+import { asset } from '@sanaa/contracts';
+import { finalStates, photoJob } from '@sanaa/photocraft/contracts';
+import { fakePhotoEngine, photocraftModule, pngBytes } from '@sanaa/photocraft/testing';
+import { locationLeaks } from '../src/adapters/images/location.js';
+import { compose } from '../src/composition/index.js';
+import { latitudeBytes, locatedJpeg, marks } from './fixtures/exif.js';
+
+type Host = Awaited<ReturnType<typeof compose>>;
+const call = (host: Host, id: string, input: unknown) => host.dispatcher.call({ id, input }, 'owner');
+const ask = (host: Host, id: string, input: unknown) => host.dispatcher.call({ id, input }, 'agent');
+async function value(host: Host, id: string, input: unknown) {
+  const result = await call(host, id, input);
+  assert.ok(result.ok, id + ': ' + JSON.stringify(result));
+  return result.value;
+}
+
+/** A host whose PhotoCraft engine writes `output()` as every edited image, as a camera-tagged export would. */
+async function withEngine(output: () => Buffer, work: (host: Host, source: string) => Promise<void>) {
+  const root = await mkdtemp(join(tmpdir(), 'sanaa-location-'));
+  const fake = fakePhotoEngine();
+  const engine = { ...fake.engine, async run(request: Parameters<typeof fake.engine.run>[0]) {
+    const size = await fake.engine.run(request);
+    await writeFile(request.output, output());
+    return size;
+  } };
+  const host = await compose({ root, path: '', parentPid: process.pid, pid: process.pid, windows: false, modules: [photocraftModule({ engine })] });
+  try {
+    assert.ok((await call(host, 'modules.install', { id: 'photocraft' })).ok);
+    const { uploadId } = await host.files.stage(pngBytes(40, 30));
+    await work(host, asset.parse(await value(host, 'asset.import', { id: randomUUID(), uploadId, name: 'Beach.png', folderId: null })).id);
+  } finally {
+    await host.close();
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+async function exportJpeg(host: Host, source: string) {
+  const { id } = photoJob.parse(await value(host, 'photo.export', { id: randomUUID(), assetId: source, format: 'jpeg' }));
+  for (let attempt = 0; attempt < 500; attempt++) {
+    const job = photoJob.parse(await value(host, 'photo.job.get', { id }));
+    if (finalStates.includes(job.state)) return job;
+    await wait(10);
+  }
+  throw new Error('The PhotoCraft job did not finish.');
+}
+const filed = async (host: Host, id: string) => readFile(host.library.locate(asset.parse(await value(host, 'asset.get', { id }))).path);
+
+test('an edited photo is filed without its location by default and unchanged once the owner keeps location', async () => {
+  const located = await locatedJpeg();
+  await withEngine(() => located, async (host, source) => {
+    assert.deepEqual(await value(host, 'studio.settings.get', {}), { keepLocation: false });
+    const scrubbed = await exportJpeg(host, source);
+    assert.equal(scrubbed.state, 'succeeded', scrubbed.message ?? '');
+    const clean = await filed(host, scrubbed.resultAssetId!);
+    assert.deepEqual(locationLeaks(clean, 'jpeg'), []);
+    assert.equal(clean.includes(latitudeBytes('II')) || clean.includes(Buffer.from(marks.place)), false);
+    assert.ok(clean.includes(Buffer.from(marks.date)), 'the capture date stays');
+
+    assert.deepEqual(await value(host, 'studio.settings.set', { keepLocation: true }), { keepLocation: true });
+    const kept = await exportJpeg(host, source);
+    assert.equal(kept.state, 'succeeded', kept.message ?? '');
+    assert.deepEqual(await filed(host, kept.resultAssetId!), located, 'the engine output is filed byte for byte');
+  });
+});
+
+test('an edited photo whose location cannot be removed is not filed', async () => {
+  const located = await locatedJpeg();
+  await withEngine(() => located.subarray(0, 40), async (host, source) => {
+    const before = (await value(host, 'library.list', { kind: 'image' }) as { items: unknown[] }).items.length;
+    const job = await exportJpeg(host, source);
+    assert.equal(job.state, 'failed');
+    assert.match(job.message ?? '', /location data/);
+    assert.equal((await value(host, 'library.list', { kind: 'image' }) as { items: unknown[] }).items.length, before);
+  });
+});
+
+test('only the owner reads or changes Studio settings, and only known settings', async () => {
+  await withEngine(() => Buffer.alloc(0), async host => {
+    for (const [id, input] of [['studio.settings.get', {}], ['studio.settings.set', { keepLocation: true }]] as const) {
+      const refused = await ask(host, id, input);
+      assert.equal(refused.ok, false);
+      assert.equal(!refused.ok && refused.code, 'unavailable', id);
+    }
+    const unknown = await call(host, 'studio.settings.set', { keepLocation: true, uploadEverything: true });
+    assert.equal(!unknown.ok && unknown.code, 'invalid_input');
+    assert.deepEqual(await value(host, 'studio.settings.get', {}), { keepLocation: false });
+    assert.equal(host.registry.has('studio.settings.set'), true);
+  });
+});

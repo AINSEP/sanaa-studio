@@ -13,6 +13,7 @@ import { createVoice, localSpeech } from '../adapters/voice/local.js';
 import { createNativeMedia } from '../adapters/media/engine.js';
 import { activityMigration, createActivity } from '../adapters/sql/activity.js';
 import { createModuleStore, modulesMigration } from '../adapters/sql/modules.js';
+import { createSettingsStore, settingsMigration } from '../adapters/sql/settings.js';
 import { openDatabase } from '../adapters/sql/database.js';
 import { createApprovals } from '../approvals.js';
 import { createErrors } from '../errors.js';
@@ -31,7 +32,7 @@ import { slices } from './manifest.js';
 import { productionModules } from './modules.js';
 import { moduleServices } from './bridges/module-services.js';
 
-const migrations = [...slices['media-library'].migrations, ...slices.canvas.migrations, ...slices.video.migrations, ...slices.project.migrations, activityMigration, modulesMigration,
+const migrations = [...slices['media-library'].migrations, ...slices.canvas.migrations, ...slices.video.migrations, ...slices.project.migrations, activityMigration, modulesMigration, settingsMigration,
   ...slices.chat.migrations, ...slices.fonts.migrations, ...slices['brand-kit'].migrations].sort((a, b) => a.id.localeCompare(b.id));
 
 /**
@@ -45,7 +46,7 @@ export async function compose(required: { root: string; path: string; parentPid:
   const clock = () => Date.now();
   await mkdir(root, { mode: 0o700, recursive: true });
   const db = await openDatabase({ path: join(root, 'studio.sqlite'), migrations, observability: errors.observability });
-  const activity = createActivity({ sql: db.port, now: clock });
+  const [activity, settings] = [createActivity({ sql: db.port, now: clock }), createSettingsStore({ sql: db.port, now: clock })] as const;
   const approvals = createApprovals(clock);
   const chat = await slices.chat.mount({ db, root, provider: required.agent ?? offline, approvals, errors, clock });
   const files = await createMediaFiles(root);
@@ -67,7 +68,7 @@ export async function compose(required: { root: string; path: string; parentPid:
   const memory = createMemoryReader({ rootPid: required.parentPid, serverPid: required.pid, now: clock, windows: required.windows,
     listProcesses: listProcessUsage, sampleMemory: sampleProcessPrivateMemory, totalMemory: totalmem });
   const { tools, routes, state, modules } = mountModules({ catalog: required.modules ?? productionModules({ root, windows: required.windows }), sql: db.port, clock, errors, approvals,
-    installer: required.engineInstaller ?? createEngineInstaller({ root }), studio: { memory, activity, approvals }, services: moduleServices({ work: temporary, library, files, errors }) });
+    installer: required.engineInstaller ?? createEngineInstaller({ root }), studio: { memory, activity, approvals, settings }, services: moduleServices({ work: temporary, library, files, errors, settings }) });
   const plugin = await mountMediaPlugin(required.mediaPlugin);
   const project = slices.project.mount(db.port, async id => requireVideo((await library.service.available(id)).mime));
   tools.attach([library, canvas, video, plugin, chat, fonts, brands, project, modules.contributor]);

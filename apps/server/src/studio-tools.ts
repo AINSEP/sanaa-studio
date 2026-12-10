@@ -1,7 +1,8 @@
 import { z } from 'zod';
-import { defineTool, empty, fallbackPath, id, memoryRequest, pageSize, workspaceList, type Risk, type RouteTable } from '@sanaa/contracts';
+import { defineTool, empty, fallbackPath, id, memoryRequest, pageSize, settingsPatch, workspaceList, type Risk, type RouteTable } from '@sanaa/contracts';
 import type { createApprovals } from './approvals.js';
 import type { createActivity } from './adapters/sql/activity.js';
+import type { SettingsStore } from './adapters/sql/settings.js';
 import type { createMemoryReader } from './memory.js';
 
 /** Workspace routes only: shell pages such as Settings or Memory are never agent-navigable. */
@@ -23,11 +24,12 @@ export function createStudioState(): StudioState {
 const studioRisk = {
   'get_page_context': 'read', 'studio.context.set': 'write', 'studio.navigate': 'write',
   'diagnostics.memory.get': 'read', 'activity.list': 'read', 'studio.approvals.list': 'read',
+  'studio.settings.get': 'read', 'studio.settings.set': 'write',
 } satisfies Record<string, Risk>;
 
 export function studioTools(required: {
   memory: ReturnType<typeof createMemoryReader>; activity: ReturnType<typeof createActivity>; approvals: ReturnType<typeof createApprovals>;
-  routes: RouteTable; state: StudioState;
+  settings: SettingsStore; routes: RouteTable; state: StudioState;
 }) {
   const { state } = required;
   const route = workspaceRoute(required.routes);
@@ -43,5 +45,10 @@ export function studioTools(required: {
     defineTool({ id: 'diagnostics.memory.get', risk: 'read', description: 'Inspect memory and CPU of Studio-owned processes. RSS is approximate, not private memory.', input: memoryRequest, example: {}, run: required.memory }),
     defineTool({ id: 'activity.list', risk: 'read', description: 'Review recent tool writes and their recorded outcomes.', input: z.strictObject({ limit: pageSize }), example: {}, run: input => required.activity.list(input.limit) }),
     defineTool({ id: 'studio.approvals.list', risk: 'read', description: 'List approval references. Only Studio can confirm them.', input: empty, example: {}, run: (_, context) => required.approvals.list().map(entry => context.caller === 'owner' ? entry : { id: entry.id, tool: entry.tool }) }),
+    // Owner-only: the dispatcher refuses agent calls to them, so an agent can neither read nor change privacy settings.
+    defineTool({ id: 'studio.settings.get', ownerOnly: true, risk: 'read', description: "Read the owner's Studio settings.", input: empty, example: {}, run: () => required.settings.read() }),
+    defineTool({ id: 'studio.settings.set', ownerOnly: true, risk: 'write', description: "Change some of the owner's Studio settings and return them all.", input: settingsPatch, example: { keepLocation: false }, run: async input => {
+      await required.settings.write(input); return required.settings.read();
+    } }),
   ] };
 }
