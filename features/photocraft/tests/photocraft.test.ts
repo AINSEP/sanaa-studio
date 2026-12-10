@@ -4,7 +4,7 @@ import { inflateSync } from 'node:zlib';
 import test from 'node:test';
 import { z } from 'zod';
 import { moduleManifest, Refusal, type ModuleImage, type ModuleServices } from '@sanaa/contracts';
-import { adjustInput, commandIds, commandParams, cropInput, exportInput, maxSide, resizeInput, runCommandInput } from '../contracts.js';
+import { adjustInput, commandIds, commandParams, cropInput, exportInput, maxSide, resizeInput, runCommandInput, typedCommandInput } from '../contracts.js';
 import { photocraftManifest, photocraftModule, type PhotoEngine } from '../index.js';
 import { trackInspections } from '../src/inspections.js';
 import { adjustPlan, commandPlan, cropPlan, outputName, resizePlan } from '../src/plan.js';
@@ -83,7 +83,7 @@ test('run_command accepts only listed command IDs with their own parameters', ()
   assert.equal(ok('image.adjustments.invert', { target: 'layer' }), false, 'Unlisted parameters are refused.');
   assert.equal(ok('image.adjustments.brightnessContrast', { brightness: 500, contrast: 0 }), false, 'Out-of-range values are refused.');
   assert.equal(ok('image.crop', { x: 0, y: 0, width: 10, height: 10, deleteCroppedPixels: false }), false);
-  refused(() => commandPlan(runCommandInput.parse({ ...target(), command: 'image.crop', params: { x: 0, y: 0, width: 500, height: 10 } }), image), 'invalid_input');
+  refused(() => commandPlan(typedCommandInput.parse({ ...target(), command: 'image.crop', params: { x: 0, y: 0, width: 500, height: 10 } }), image), 'invalid_input');
   assert.ok(commandIds.length > 0 && commandIds.every(id => !/open|save|export|script|plugin/i.test(id)));
 });
 

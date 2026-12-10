@@ -126,13 +126,23 @@ async function edit({ deps, work, staging, progress }: { deps: Deps; work: Work;
   const status = await engine.status(abort.signal);
   if (!status.ready) throw new Refusal('unavailable', status.message);
   const output = staging.directory + '/result.' + plan.format;
-  await engine.run({ source: { path: image.path, mime: image.mime }, output, steps: plan.steps, format: plan.format, quality: plan.quality, signal: abort.signal, progress });
+  const shared = { source: { path: image.path, mime: image.mime }, output, format: plan.format, signal: abort.signal, progress };
+  if (plan.mode === 'typed') await engine.run({ ...shared, steps: plan.steps, quality: plan.quality });
+  else await runCatalog(engine, { ...shared, steps: plan.steps, version: plan.version }, status.engine.version);
   abort.signal.throwIfAborted();
   work.committing = true;
   // Provenance names the source, the operation, the normalized request and steps, and the engine that ran them.
   const params = json.parse({ request: plan.request, steps: plan.steps, format: plan.format, ...plan.quality ? { quality: plan.quality } : {}, engine: status.engine });
   const asset = await services.library.publish({ id: plan.id, name: outputName(image.name, plan), path: output, provenance: { sourceIds: [plan.assetId], operation: plan.operation, params } });
   return asset.id;
+}
+
+/** Catalog steps were checked against one engine version's catalog; a different engine must not run them. */
+function runCatalog(engine: PhotoEngine, request: Parameters<PhotoEngine['runAny']>[0], running: string) {
+  if (running !== request.version) {
+    throw new Refusal('unavailable', 'PhotoCraft changed to ' + running + ' after this edit was checked against ' + request.version + '. Send it again.');
+  }
+  return engine.runAny(request);
 }
 
 function failure({ deps, work, error }: { deps: Deps; work: Work; error: unknown }): Partial<PhotoJob> {

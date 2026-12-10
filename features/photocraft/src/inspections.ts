@@ -19,7 +19,7 @@ export function trackInspections(engine: PhotoEngine, moduleSignal: AbortSignal)
     return work;
   };
   return {
-    engine: { presence: () => engine.presence(), status: signal => engine.status(signal), run: request => engine.run(request), inspect } satisfies PhotoEngine,
+    engine: { presence: () => engine.presence(), status: signal => engine.status(signal), run: request => engine.run(request), runAny: request => engine.runAny(request), inspect } satisfies PhotoEngine,
     async dispose() {
       closed = true;
       const pending = [...active];

@@ -29,8 +29,8 @@ export const inspectInput = z.strictObject({ assetId: id });
 export const jobRequest = z.strictObject({ id });
 
 /**
- * The engine commands `photo.run_command` accepts, each with a safe subset of its parameters. Anything else is refused:
- * no file, format, metadata or GPU options, and no other command IDs.
+ * The typed engine commands `photo.run_command` accepts as `{command, params}`, each with a safe subset of its
+ * parameters. Other catalog commands go through `steps` (see `anyCommandInput`).
  */
 export const commandParams = {
   'image.adjustments.brightnessContrast': z.strictObject({ brightness: level(-150, 150), contrast: level(-50, 100) }),
@@ -64,13 +64,34 @@ export const commandLabels: Readonly<Record<CommandId, string>> = {
 };
 
 const command = <K extends CommandId>(key: K) => z.strictObject({ ...target, command: z.literal(key), params: commandParams[key] });
-export const runCommandInput = z.discriminatedUnion('command', [
+export const typedCommandInput = z.discriminatedUnion('command', [
   command('image.adjustments.brightnessContrast'), command('image.adjustments.hueSaturation'), command('image.adjustments.exposure'),
   command('image.adjustments.vibrance'), command('image.adjustments.invert'), command('image.adjustments.desaturate'),
   command('image.imageRotation.flipCanvasHorizontal'), command('image.imageRotation.flipCanvasVertical'),
   command('image.crop'), command('image.imageSize'),
 ]);
+export type TypedCommandInput = z.output<typeof typedCommandInput>;
+
+/** The most steps one `photo.run_command` request may hold, and the largest JSON text of one step's parameters. */
+export const maxSteps = 8;
+export const maxStepBytes = 16 * 1024;
+/** One catalog command with PhotoCraft's own parameters; Sanaa checks their shape, PhotoCraft checks their meaning. */
+export const anyCommandStep = z.strictObject({ command: z.string().min(1).max(128), params: z.record(z.string(), z.unknown()) });
+export type AnyCommandStep = z.output<typeof anyCommandStep>;
+/** Any allowed catalog command, run in order on one private copy of the source; `format` defaults to the source's. */
+export const anyCommandInput = z.strictObject({ ...target, steps: z.array(anyCommandStep).min(1).max(maxSteps), format: exportFormat.optional() });
+export type AnyCommandInput = z.output<typeof anyCommandInput>;
+export const runCommandInput = z.union([typedCommandInput, anyCommandInput]);
 export type RunCommandInput = z.output<typeof runCommandInput>;
+
+export const listCommandsInput = z.strictObject({
+  /** Words that must all appear in a command's ID or label, ignoring case. */
+  query: z.string().max(100).optional(),
+  /** The `next` value of the previous page. */
+  cursor: z.string().max(128).optional(),
+  limit: z.number().int().min(1).max(50).default(50),
+});
+export const describeCommandInput = z.strictObject({ id: z.string().min(1).max(128) });
 
 export const engineInfo = z.strictObject({ id: z.string(), version: z.string() });
 export const engineStatus = z.union([
@@ -88,7 +109,9 @@ export const photoJob = z.strictObject({
 export type PhotoJob = z.output<typeof photoJob>;
 export const finalStates: readonly PhotoJob['state'][] = ['succeeded', 'failed', 'cancelled'];
 
+/** One page of `photo.list_commands`: whether the engine is ready, matching commands, and the cursor for the next page. */
 export const commandList = z.strictObject({
   status: engineStatus,
-  commands: z.array(z.strictObject({ id: z.string(), label: z.string(), params: z.record(z.string(), z.unknown()) })),
+  commands: z.array(z.strictObject({ id: z.string(), label: z.string(), allowed: z.boolean() })),
+  next: z.string().nullable(),
 });

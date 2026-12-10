@@ -22,7 +22,17 @@ export type ProgramRequest = {
   env?: Readonly<Record<string, string>>;
   /** Receives stdout text as it arrives; the resolved value is then empty. */
   output?(chunk: string): void;
+  /** Working directory; Sanaa's own when absent. */
+  cwd?: string;
+  /**
+   * Makes the launch interactive: stdin becomes a pipe handed to this callback once, right after the launch. Writes
+   * after the program exits are dropped. Every other guarantee is unchanged, so `timeout` bounds the whole session.
+   */
+  input?(stdin: ProgramInput): void;
 };
+
+/** The write side of an interactive launch. */
+export type ProgramInput = { write(text: string): void; end(): void };
 
 /** Thrown for a crash, a signal or an unexpected exit; the stderr tail is for incident logs only. */
 export class ProgramFailure extends Error {
@@ -48,15 +58,12 @@ const posix = process.platform !== 'win32';
 export function runProgram(request: ProgramRequest) {
   request.signal.throwIfAborted();
   return new Promise<string>((resolve, reject) => {
-    const child = spawn(request.command, [...request.args], {
-      stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, shell: false, detached: posix,
-      env: { PATH: '', LANG: 'C', LC_ALL: 'C', ...request.env },
-    });
+    const child = launch(request);
     const state = { stopped: false, settled: false, exited: false, leftover: false, fault: undefined as unknown, timers: [] as NodeJS.Timeout[] };
     const later = (ms: number, action: () => void) => { state.timers.push(setTimeout(action, ms)); };
     const stdout = collectStdout(request, error => stop(error));
     let stderr = Buffer.alloc(0);
-    const release = () => { child.stdout.destroy(); child.stderr.destroy(); };
+    const release = () => { child.stdin?.destroy(); child.stdout.destroy(); child.stderr.destroy(); };
     const stop = (error: unknown) => {
       if (state.stopped || state.settled) return;
       state.stopped = true;
@@ -91,10 +98,29 @@ export function runProgram(request: ProgramRequest) {
       else stop(error);
     });
     child.once('close', finish);
+    if (request.input) request.input(programInput(child));
     if (request.signal.aborted) abort();
   });
 }
 
+/** Spawn with stdout and stderr piped, and stdin piped only for an interactive launch. */
+function launch(request: ProgramRequest) {
+  const options = { windowsHide: true, shell: false, detached: posix, cwd: request.cwd, env: { PATH: '', LANG: 'C', LC_ALL: 'C', ...request.env } };
+  return request.input
+    ? spawn(request.command, [...request.args], { ...options, stdio: ['pipe', 'pipe', 'pipe'] })
+    : spawn(request.command, [...request.args], { ...options, stdio: ['ignore', 'pipe', 'pipe'] });
+}
+
+/** A stdin writer that ignores a closed pipe: a program that exits early is judged by its exit, not by EPIPE. */
+function programInput(child: ChildProcess): ProgramInput {
+  const stdin = child.stdin;
+  stdin?.on('error', () => { /* The program closed its input; its exit decides the result. */ });
+  const open = () => Boolean(stdin && !stdin.destroyed && stdin.writable);
+  return {
+    write: text => { if (open()) stdin?.write(text); },
+    end: () => { if (open()) stdin?.end(); },
+  };
+}
 
 /** Count stdout bytes against the cap whether the caller streams or buffers it, decoding UTF-8 across chunk edges. */
 function collectStdout(request: ProgramRequest, overflow: (error: Refusal) => void) {

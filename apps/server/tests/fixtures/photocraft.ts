@@ -39,7 +39,55 @@ export type StandIn = {
   info?: string;
   /** Shell for `run`, with `$out`, `$format` and `$cmds` set; prints one line per command and copies `out.<format>` by default. */
   run?: string;
+  /** Behaviour of `mcp --headless`, served by `mcp.mjs`; `ok` by default. */
+  mcp?: McpMode;
 };
+
+/**
+ * `ok` answers like PhotoCraft and refuses the command `refuse.me`; `crash` exits after `initialize`; `garbage` prints
+ * a line that is not JSON; `hang` never answers `command_run`; `linger` ignores the end of its input; `version` reports
+ * 0.24.9; `format` exports JPEG bytes whatever was asked.
+ */
+export type McpMode = 'ok' | 'crash' | 'garbage' | 'hang' | 'linger' | 'version' | 'format';
+
+/** A newline-delimited JSON-RPC stand-in for headless MCP mode. It logs to `mcp.log` and writes its pid to `mcp.pid`. */
+const mcpScript = String.raw`
+import { appendFileSync, copyFileSync, existsSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
+const dir = dirname(fileURLToPath(import.meta.url));
+const [mode, ...args] = process.argv.slice(2);
+const flag = name => args[args.indexOf(name) + 1];
+const log = value => appendFileSync(join(dir, 'mcp.log'), JSON.stringify(value) + '\n');
+writeFileSync(join(dir, 'mcp.pid'), String(process.pid));
+log({ args, home: process.env.HOME, tmp: process.env.TMPDIR, path: process.env.PATH, cwd: process.cwd() });
+const send = value => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...value }) + '\n');
+const text = (id, value, isError) => send({ id, result: { content: [{ type: 'text', text: JSON.stringify(value) }], ...(isError ? { isError: true } : {}) } });
+function tool(id, name, input) {
+  if (name === 'doc_open') return text(id, existsSync(join(flag('--automation-read-root'), input.path)) ? { index: 0 } : { error: 'no such file' }, !existsSync(join(flag('--automation-read-root'), input.path)));
+  if (name === 'command_run' && mode === 'hang') return undefined;
+  if (name === 'command_run' && input.id === 'refuse.me') return text(id, { error: 'automation command ' + input.id + ' uses ambient filesystem paths and is disabled' }, true);
+  if (name === 'command_run') return text(id, { ok: true });
+  if (name === 'doc_export') {
+    copyFileSync(join(dir, mode === 'format' ? 'out.jpg' : 'out.' + (input.format === 'jpeg' ? 'jpg' : input.format)), join(flag('--automation-write-root'), input.path));
+    return text(id, { path: input.path });
+  }
+  return text(id, { error: 'unknown tool' }, true);
+}
+createInterface({ input: process.stdin }).on('line', line => {
+  const message = JSON.parse(line);
+  log(message);
+  if (mode === 'garbage') return process.stdout.write('this is not json\n');
+  if (message.method === 'initialize') {
+    send({ id: message.id, result: { protocolVersion: '2025-06-18', serverInfo: { name: 'photocraft', version: mode === 'version' ? '0.24.9' : '0.24.5' }, capabilities: {} } });
+    if (mode === 'crash') process.exit(3);
+    return undefined;
+  }
+  if (message.method === 'tools/call') return tool(message.id, message.params.name, message.params.arguments);
+  return undefined;
+}).on('close', () => { if (mode === 'linger') setInterval(() => undefined, 1000); else process.exit(0); });
+`;
 
 /**
  * Write a `#!/bin/sh` stand-in for photocraft-cli. It runs with an empty `PATH`, so it uses only shell built-ins and
@@ -58,6 +106,7 @@ export async function writeStandIn(path: string, options: StandIn = {}) {
     'for a in "$@"; do printf "%s\\n" "$a"; done > ' + at('argv.log'),
     'case "$1" in',
     '  --version) printf "%s\\n" \'' + (options.version ?? 'photocraft-cli 0.24.5 (0000000 2026-01-01)') + '\'; exit 0;;',
+    '  mcp) exec ' + "'" + process.execPath + "' " + at('mcp.mjs') + ' ' + (options.mcp ?? 'ok') + ' "$@";;',
     '  info) ' + (options.info ?? 'printf "%s\\n" \'{"width":30,"height":40,"format":"png"}\'') + '; exit $?;;',
     'esac',
     'out=""; format=""; cmds=""; prev=""',
@@ -69,6 +118,7 @@ export async function writeStandIn(path: string, options: StandIn = {}) {
     '',
   ];
   await writeFile(path, lines.join('\n'));
+  await writeFile(join(directory, 'mcp.mjs'), mcpScript);
   await chmod(path, 0o755);
 }
 

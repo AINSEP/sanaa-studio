@@ -1,22 +1,18 @@
-import { constants } from 'node:fs';
-import { copyFile, lstat, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { Refusal } from '@sanaa/contracts';
-import { maxPixels, maxSide, type EngineStatus, type ExportFormat } from '@sanaa/photocraft/contracts';
+import type { EngineStatus, ExportFormat } from '@sanaa/photocraft/contracts';
 import { runProgram } from '../process.js';
 import { infoArgs, progressReader, runArgs, type Step } from './arguments.js';
 import { createDiscovery, type DiscoveryOptions } from './discovery.js';
-import { readImageHeader, type ImageHeader } from './image-header.js';
+import { checkOutput, extension, stageSource, type Size, type Source } from './files.js';
+import { runHeadless, type HeadlessRequest } from './headless.js';
 
-type Source = { path: string; mime: string };
-type Size = { width: number; height: number };
 type RunRequest = { source: Source; output: string; steps: readonly Step[]; format: ExportFormat; quality?: number; signal: AbortSignal; progress(value: number): void };
 type InspectRequest = { source: Source; signal: AbortSignal };
 
-const limits = { inspectMs: 15_000, runMs: 120_000, infoStdout: 1024 * 1024, runStdout: 1024 * 1024, outputBytes: 256 * 1024 * 1024, inspecting: 2 };
-/** The closed list of source types the engine reads, with the extension each staged copy gets. */
-const sourceTypes: Readonly<Record<string, string>> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
+const limits = { inspectMs: 15_000, runMs: 120_000, infoStdout: 1024 * 1024, runStdout: 1024 * 1024, inspecting: 2 };
 const info = z.looseObject({ width: z.number().int().positive(), height: z.number().int().positive() });
 const refusesInput = (stderr: string) => /^error:/m.test(stderr);
 
@@ -43,6 +39,7 @@ export function createPhotocraftEngine(options: DiscoveryOptions & {
       return 'message' in outcome ? { ready: false, message: outcome.message } : outcome.status;
     },
     run: async (request: RunRequest) => runEdit(await program(), request),
+    runAny: async (request: HeadlessRequest) => runHeadless(await program(), request),
     inspect: (request: InspectRequest) => gate(request.signal, async () => {
       request.signal.throwIfAborted();
       return inspectImage({ command: await program(), work: options.work, request });
@@ -97,37 +94,6 @@ async function inspectImage({ command, work, request }: { command: string; work:
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
-}
-
-function extension(mime: string) {
-  const value = sourceTypes[mime];
-  if (!value) throw new Refusal('invalid_input', 'PhotoCraft edits PNG, JPEG and WebP images only.');
-  return value;
-}
-
-/** Copy the Library file (a clone where the file system supports it) and check its header before the engine sees it. */
-async function stageSource(source: Source, target: string) {
-  await copyFile(source.path, target, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE);
-  const header = await readImageHeader(target);
-  if (!header || sourceTypes['image/' + header.format] !== extension(source.mime)) throw new Refusal('invalid_input', 'This image file does not match its type. Import it again.');
-  if (header.width * header.height > maxPixels) throw new Refusal('invalid_input', 'This image is larger than 32 megapixels, which PhotoCraft edits do not support.');
-}
-
-/** The engine's output must be a regular, non-empty file in the requested format, within the size limits. */
-async function checkOutput(path: string, format: ExportFormat): Promise<Size> {
-  const file = await lstat(path);
-  if (!file.isFile() || file.size === 0) throw new Error('PhotoCraft did not write a regular image file.');
-  if (file.size > limits.outputBytes) throw new Refusal('invalid_input', 'The edited image is larger than 256 MB.');
-  const header = await readImageHeader(path);
-  if (header?.format !== format) throw new Error('PhotoCraft wrote ' + (header?.format ?? 'unknown') + ' bytes for a ' + format + ' export.');
-  return withinLimits(header);
-}
-
-function withinLimits({ width, height }: ImageHeader): Size {
-  if (width > maxSide || height > maxSide || width * height > maxPixels) {
-    throw new Refusal('invalid_input', 'The edited image is larger than 8192 pixels a side or 32 megapixels.');
-  }
-  return { width, height };
 }
 
 function parseJson(text: string): unknown {

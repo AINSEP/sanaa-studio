@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -95,6 +95,18 @@ test('a child left holding the output does not turn a successful exit into a tim
   assert.equal(await runProgram(request(program, { timeout: 10_000 })), 'done');
   assert.ok(Date.now() - started < 8000, 'It settled on the drain deadline, not the timeout.');
   await gone(Number(await readFile(pidFile, 'utf8')));
+}));
+
+test('an interactive launch gets a stdin pipe and a working directory, and writes after exit are dropped', posixOnly, () => withScripts(async (script, directory) => {
+  const echo = await script('read line; printf "%s|%s" "$line" "$(/bin/pwd)"');
+  const output = await runProgram(request(echo, { cwd: directory, input: stdin => { stdin.write('hello\n'); stdin.end(); } }));
+  assert.equal(output, 'hello|' + await realpath(directory));
+  const early = await script('exit 0');
+  let writer: { write(text: string): void; end(): void } | undefined;
+  assert.equal(await runProgram(request(early, { input: stdin => { writer = stdin; } })), '');
+  assert.doesNotThrow(() => { writer?.write('late\n'); writer?.end(); });
+  const closed = await script('printf "%s" "$(/bin/cat)"');
+  assert.equal(await runProgram(request(closed)), '', 'Without an input hook stdin is closed.');
 }));
 
 test('FFmpeg keeps its owner-facing refusal on the shared runner', posixOnly, () => withScripts(async script => {
