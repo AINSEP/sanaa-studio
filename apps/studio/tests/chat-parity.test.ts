@@ -90,3 +90,17 @@ test('runtime discovery rejects a send without posting to the server', async () 
   await assert.rejects(transport.startRun({ history: [{ id: 'user', role: 'user', content: 'Hello' }], signal: AbortSignal.timeout(5000) },
     { onEvent: () => undefined, onError: error => assert.fail(error.message), onDone: () => assert.fail("Unexpected completion") }), /Checking installed CLIs/);
 });
+
+test('chat displays the original HTTP failure and incident reference', async () => {
+  const { makeChatTransport } = await import('../src/shared/chat-transport.js');
+  const incident = { ok: false, code: 'incident', message: 'Chat failed.', errorId: 'ERR-1234' };
+  const api = createApi(async () => Response.json(incident, { status: 500 }));
+  const settled = deferred<void>();
+  const errors: string[] = [];
+  const transport = makeChatTransport({ api, refresh: settled.resolve, t: key => key });
+  await transport.startRun({ history: [{ id: 'user', role: 'user', content: 'Hello' }], signal: AbortSignal.timeout(5000) }, {
+    onEvent: () => undefined, onError: error => errors.push(error.message), onDone: () => assert.fail('Unexpected completion'),
+  });
+  await settled.promise;
+  assert.deepEqual(errors, ['Chat failed. (incident) Error reference: ERR-1234']);
+});

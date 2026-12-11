@@ -7,7 +7,7 @@ import { operation } from '../errors.js';
 import { maxMediaBytes } from '../adapters/media/files.js';
 import { sameOriginWrite, sameSecret, trustedSite } from './access.js';
 import { assetPathId, availableAssetFile, sendFile, studioFile } from './content.js';
-import { json, readBytes, readJson } from './io.js';
+import { json, readBytes, readJson, sendFailure } from './io.js';
 import { jobEvents } from './job-events.js';
 import { serveMcp } from './mcp.js';
 import { ownerPairPath, type OwnerSession } from './owner-session.js';
@@ -27,7 +27,7 @@ export async function route(runtime: Runtime, req: IncomingMessage, res: ServerR
   const tracker = runtime.host.errors.observability.trackRequest({ method: req.method ?? 'GET', path: label });
   try {
     const result = await operation(runtime.host.errors, { name: 'http.request', work: () => dispatch(runtime, { req, res, path }) });
-    if (!result.ok) sendFailure(res, result);
+    if (!result.ok) sendFailure(res, result, runtime.host.errors);
   } finally {
     tracker.end({ statusCode: res.statusCode, routePattern: label });
   }
@@ -36,10 +36,6 @@ export async function route(runtime: Runtime, req: IncomingMessage, res: ServerR
 function routeLabel(path: string) {
   if (path.startsWith('/api/')) return '/api/:transport';
   return path === '/mcp' ? '/mcp' : '/:studio';
-}
-function sendFailure(res: ServerResponse, failure: Extract<import('@sanaa/contracts').Outcome, { ok: false }>) {
-  if (!res.headersSent) json(res, failure, statusCode(failure.code));
-  else if (!res.writableEnded) res.end();
 }
 function isRead(req: IncomingMessage) { return req.method === 'GET' || req.method === 'HEAD'; }
 
@@ -127,8 +123,4 @@ async function mcp(runtime: Runtime, req: IncomingMessage, res: ServerResponse) 
   if (!run && !sameSecret(auth, bearer)) return json(res, refuse('unavailable', 'An MCP bearer token is required.'), 401);
   if (req.method !== 'POST') { res.writeHead(405, { allow: 'POST' }).end(); return; }
   return serveMcp({ req, res, address: runtime.address, mount: runtime.host.mcp, caller: run ?? { kind: 'external-agent' } });
-}
-
-function statusCode(code: string) {
-  return ({ invalid_input: 400, not_found: 404, unavailable: 503, busy: 429, conflict: 409 })[code] ?? 500;
 }

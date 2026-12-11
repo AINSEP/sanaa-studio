@@ -53,7 +53,10 @@ async function request({ api, t, url }: Pick<Options, 'api' | 't'> & { url: stri
   const response = await api.request(url, init).catch(() => { throw new Error(t('The assistant could not reach the local server.')); });
   if (response.ok) return response;
   const body = outcome.safeParse(await response.json().catch(() => undefined)).data;
-  if (body && !body.ok) throw new Error(t(body.message));
+  if (body && !body.ok) {
+    const reference = body.errorId ? ' ' + t('Error reference:') + ' ' + body.errorId : '';
+    throw new Error(t(body.message) + ' (' + body.code + ')' + reference);
+  }
   return response;
 }
 
