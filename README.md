@@ -49,4 +49,4 @@ pnpm i18n-check
 pnpm metrics
 ```
 
-CI runs `pnpm check` and builds sequentially. For a targeted contract run, use `node --conditions=@sanaa/source --import tsx --test features/canvas/tests/canvas.test.ts`. Canvas changes and recovery tests are covered in the [Phase 3 report](development/reports/phase-3-canvas-basics.md). See the [Phase 1 report](development/reports/phase-1-scaffold.md) for scaffold and desktop details.
+Locally, run only `pnpm check:quick` (Oxlint, then the tsrs type check). Tests and coverage never run on a developer machine. CI runs the full `pnpm check` (lint, boundaries, type check, tests, parity, dictionary, metrics), the `tsc` declaration emit, and the builds. Canvas changes and recovery tests are covered in the [Phase 3 report](development/reports/phase-3-canvas-basics.md). See the [Phase 1 report](development/reports/phase-1-scaffold.md) for scaffold and desktop details.
