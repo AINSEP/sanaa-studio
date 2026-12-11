@@ -12,12 +12,13 @@ const modes = [
 ] as const;
 type Mode = (typeof modes)[number]['id'];
 
-export function SettingsPage({ inventory, session, openAppearance }: {
+export function SettingsPage({ inventory, session, openAppearance, useTHook = useT, usePrivacySettingsHook = usePrivacySettings }: {
+  useTHook?: typeof useT; usePrivacySettingsHook?: typeof usePrivacySettings;
   inventory: ReturnType<typeof useChatInventory>; session: Pick<Session, 'api' | 'invoke'>; openAppearance(): void;
 }) {
-  const t = useT();
+  const t = useTHook();
   const [mode, setMode] = useState<Mode>('runtimes');
-  const privacy = usePrivacySettings(session);
+  const privacy = usePrivacySettingsHook(session);
   const visitAppearance = (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
@@ -28,7 +29,7 @@ export function SettingsPage({ inventory, session, openAppearance }: {
       <a className="inline-link" href="/appearance" onClick={visitAppearance}><RemixIcon name="contrast-2-line" size={16}/>{t('Open Appearance')}</a>
     }/>
     <Tabs label="Settings sections" tabs={modes} active={mode} onSelect={setMode}>
-      {mode === 'runtimes' ? <ProviderCard model={inventory}/> : <PrivacySettings model={privacy}/>}
+      {mode === 'runtimes' ? <ProviderCard model={inventory} useTHook={useTHook}/> : <PrivacySettings model={privacy} useTHook={useTHook}/>}
     </Tabs>
   </section></WorkspaceFrame>;
 }

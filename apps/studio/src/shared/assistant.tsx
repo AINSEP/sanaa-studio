@@ -14,14 +14,16 @@ import { EmptyState, PageHeader } from './page-chrome.js';
 import type { Session } from './hooks.js';
 
 type AssistantProps = {
+  useTHook?: typeof useT; useConversationsHook?: typeof useConversations; useComposerVoiceInputHook?: typeof useComposerVoiceInput;
   session: Session; inventory: ReturnType<typeof useChatInventory>; visible: boolean; expanded: boolean; expand(): void; close(): void;
 };
 
-export function Assistant({ session, inventory, visible, expanded, expand, close }: AssistantProps) {
-  const t = useT();
+export function Assistant({ session, inventory, visible, expanded, expand, close,
+  useTHook = useT, useConversationsHook = useConversations, useComposerVoiceInputHook = useComposerVoiceInput }: AssistantProps) {
+  const t = useTHook();
   const { api, invoke, refresh } = session;
-  const voice = useComposerVoiceInput<ChatPaneComposerHandle>();
-  const chats = useConversations({ api, enabled: visible });
+  const voice = useComposerVoiceInputHook<ChatPaneComposerHandle>();
+  const chats = useConversationsHook({ api, enabled: visible });
   const [activity, setActivity] = useState<ChatPaneActivity>('ready');
   const latest = useRef({ chats, inventory, t });
   latest.current = { chats, inventory, t };
@@ -36,7 +38,7 @@ export function Assistant({ session, inventory, visible, expanded, expand, close
     registry.register({ name: 'studio_approval', renderer: props => <ApprovalCard {...props} invoke={invoke}/> });
     return registry;
   }, [invoke]);
-  const busy = chats.loading || activity === 'queued' || activity === 'streaming';
+  const busy = chatBusy(chats.loading, activity);
   const header = <div className="studio-chat-top">
     {expanded && <PageHeader eyebrow="Assistant" title="Chat" subtitle="Work through ideas or use Studio tools in a conversation."/>}
     <AssistantHeader model={chats} busy={busy} expanded={expanded} expand={expand} close={close}/>
@@ -54,15 +56,19 @@ export function Assistant({ session, inventory, visible, expanded, expand, close
           workingDirectoryControlPlacement="none" footer={chats.failure ? <p className="studio-chat-notice" role="alert">{t(chats.failure)}</p> : undefined}
           emptyState={<div className="jini-assistant-empty-state"><EmptyState icon="sparkling-2-line" title="What are we making?" detail="Ask about your workspace, or start something new."/></div>}/>
           : <div className="jini-chat-pane studio-chat-loading">{header}
-            <ChatLoading chats={chats} visible={visible}/>
+            <ChatLoading useTHook={useTHook} chats={chats} visible={visible}/>
           </div>}
       </JiniChatProvider>
     </ChatSurfacesProvider>
   </div>;
 }
 
-function ChatLoading({ chats, visible }: { chats: ReturnType<typeof useConversations>; visible: boolean }) {
-  const t = useT();
+function chatBusy(loading: boolean, activity: ChatPaneActivity) {
+  return loading || activity === 'queued' || activity === 'streaming';
+}
+
+function ChatLoading({ chats, visible, useTHook = useT }: { useTHook?: typeof useT; chats: ReturnType<typeof useConversations>; visible: boolean }) {
+  const t = useTHook();
   if (chats.failure) return <div className="studio-chat-notice"><p role="alert">{t(chats.failure)}</p>
     <button type="button" onClick={chats.reload}>{t('Try again')}</button></div>;
   return visible ? <p role="status" className="studio-chat-notice">{t('Loading Studio chat…')}</p> : null;
