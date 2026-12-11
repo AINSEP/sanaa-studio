@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -9,7 +9,7 @@ import { createPhotocraftEngine } from '../src/adapters/photocraft/engine.js';
 import type { GuardLimits, MemoryWatch } from '../src/adapters/photocraft/guards.js';
 import type { Confinement } from '../src/adapters/photocraft/headless.js';
 import { macSandbox, unconfined } from '../src/adapters/photocraft/sandbox.js';
-import { gone, jpegBytes, waitForPid, webpBytes, writeStandIn, type McpMode } from './fixtures/photocraft.js';
+import { gone, jpegBytes, launcher, pastVersion, waitForPid, webpBytes, writeStandIn, type McpMode } from './fixtures/photocraft.js';
 
 const posixOnly = { skip: process.platform === 'win32' };
 type Engine = ReturnType<typeof createPhotocraftEngine>;
@@ -138,20 +138,21 @@ test('aborting a hung headless job stops the program and clears staging', posixO
 
 test('the memory watch is given the engine process, and a job over its memory budget is killed and refused', posixOnly, async () => {
   const watched: number[] = [];
-  let [stopped, pidFile] = [false, ''];
+  const stopped: number[] = [];
+  let pidFile = '';
   // Report 5 GB once the stand-in has written its pid, so the test can find the process it killed.
   const memory: MemoryWatch = (pid, report, signal) => {
     watched.push(pid);
     const timer = setInterval(() => { void readFile(pidFile, 'utf8').then(() => report(5 * 1024 ** 3), () => report(1024)); }, 20);
-    signal.addEventListener('abort', () => { stopped = true; clearInterval(timer); }, { once: true });
+    signal.addEventListener('abort', () => { stopped.push(pid); clearInterval(timer); }, { once: true });
   };
   await withHeadless('hang', async ({ bin, staging, run }) => {
     pidFile = join(bin, 'mcp.pid');
     await assert.rejects(run(), refusal('unavailable', /more memory than Sanaa allows for one job/));
     const pid = await waitForPid(join(bin, 'mcp.pid'));
-    assert.deepEqual(watched, [pid]);
+    assert.deepEqual(watched.slice(1), [pid], 'The version check is watched first, then the job.');
     await gone(pid);
-    assert.ok(stopped, 'The watch stops with the job.');
+    assert.deepEqual(stopped, watched, 'Every watch stops with its launch.');
     assert.deepEqual(await readdir(staging), []);
   }, { memory, limits: { ...roomy, memoryBytes: 4 * 1024 ** 3 } });
 });
@@ -184,28 +185,14 @@ test('a job runs through the sandbox launcher with a profile naming its own fold
 
 test('a job is refused as unavailable, never run unconfined, when the sandbox is missing or refuses to start', posixOnly, async () => {
   for (const sandbox of [macSandbox({ hidden: [], launcher: join(tmpdir(), 'sanaa-no-such-sandbox-exec') }), macSandbox({ hidden: [], launcher: await launcher('refuse') })]) {
+    // With `--version` unconfined, the engine is verified and the refusal comes from the job's own launch.
     await withHeadless('ok', async ({ bin, staging, run }) => {
       await assert.rejects(run(), refusal('unavailable', /runs only inside the macOS sandbox/));
       await assert.rejects(readFile(join(bin, 'mcp.log')), 'PhotoCraft never started.');
       assert.deepEqual(await readdir(staging), []);
-    }, { sandbox });
+    }, { sandbox: pastVersion(sandbox) });
   }
 });
-
-/**
- * A stand-in for `sandbox-exec` in its own temporary folder: `exec` records its arguments (NUL-separated) in
- * `launcher.log` in the data root, found from the engine path, then runs the engine; `refuse` fails like a bad profile.
- */
-async function launcher(kind: 'exec' | 'refuse') {
-  const directory = await mkdtemp(join(tmpdir(), 'sanaa-sandbox-launcher-'));
-  const path = join(directory, 'sandbox-exec');
-  const body = kind === 'refuse'
-    ? ['printf "%s\\n" "sandbox-exec: <input string>:1:19: unbound variable:" >&2', 'exit 65']
-    : ['root=$(/usr/bin/dirname "$(/usr/bin/dirname "$3")")', 'for a in "$@"; do printf "%s\\0" "$a"; done > "$root/launcher.log"', 'shift 2', 'exec "$@"'];
-  await writeFile(path, ['#!/bin/sh', ...body, ''].join('\n'));
-  await chmod(path, 0o755);
-  return path;
-}
 
 const real = process.env.SANAA_PHOTOCRAFT_PATH;
 test('the real photocraft-cli runs a blur in its sandbox and refuses an ambient profile path', { skip: !real || process.platform === 'win32' }, async () => {

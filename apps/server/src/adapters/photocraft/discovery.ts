@@ -1,8 +1,9 @@
 import { constants, statSync, type Stats } from 'node:fs';
 import { access, realpath, stat } from 'node:fs/promises';
-import { isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
+import { Refusal } from '@sanaa/contracts';
 import type { EngineStatus } from '@sanaa/photocraft/contracts';
-import { runProgram } from '../process.js';
+import { runConfined, type Confinement } from './confined.js';
 
 /** The PhotoCraft release Sanaa was qualified against; any 0.24.x from it on is accepted, 0.25 is not. */
 export const qualified = { version: '0.24.5', minimum: [0, 24, 5], below: [0, 25, 0] } as const;
@@ -33,8 +34,10 @@ export function programPath(options: DiscoveryOptions): { path: string } | { mes
  * Finds and verifies the separately installed `photocraft-cli`. `present` is a cheap synchronous file check for Add;
  * `verify` also runs `--version` and caches the result for the exact file, keyed by its real path, size, times, inode
  * and mode, so a replaced, touched or re-permissioned file is checked again. Concurrent checks share one launch.
+ * `--version` runs under `confinement` like every other launch, with nowhere to write; a sandbox that cannot start
+ * leaves the engine unverified with the sandbox's own message.
  */
-export function createDiscovery(options: DiscoveryOptions) {
+export function createDiscovery(options: DiscoveryOptions, confinement: Confinement) {
   let cached: { key: string; verified: Verified } | undefined;
   let pending: Promise<Outcome> | undefined;
   const check = async (): Promise<Outcome> => {
@@ -49,7 +52,7 @@ export function createDiscovery(options: DiscoveryOptions) {
       if (cached?.key === key) return cached.verified;
       cached = undefined;
       if (!options.windows) await access(command, constants.X_OK);
-      const version = await reportedVersion(command);
+      const version = await reportedVersion(command, confinement);
       if (!version) return { message: 'This PhotoCraft program did not report a version. Install photocraft-cli ' + qualified.version + '.' };
       if (!inRange(version)) return { message: 'PhotoCraft ' + version.join('.') + ' is not supported. Install photocraft-cli ' + qualified.version + '.' };
       const verified: Verified = { command, status: { ready: true, engine: { id: engineId, version: version.join('.') } } };
@@ -89,6 +92,8 @@ function fileProblem(info: Stats, windows: boolean) {
 }
 
 function launchProblem(error: unknown, options: DiscoveryOptions) {
+  // A sandbox that cannot start, or a timeout, already explains itself.
+  if (error instanceof Refusal && error.code === 'unavailable') return error.message;
   const code = (error as NodeJS.ErrnoException).code;
   if (code === 'ENOENT' || code === 'ENOTDIR') return installMessage(options);
   if (code === 'EACCES') return 'The PhotoCraft program is not executable. Allow it to run, then try again.';
@@ -101,11 +106,16 @@ function installMessage(options: DiscoveryOptions) {
     + ' in Sanaa\'s data folder under engines/photocraft/' + qualified.version + '/, or set SANAA_PHOTOCRAFT_PATH to its absolute path.';
 }
 
-async function reportedVersion(command: string) {
-  const output = await runProgram({
+/**
+ * `photocraft-cli --version` in the sandbox, with its install folder as its working directory and nowhere to write. Any
+ * non-zero exit is a failure, never an input refusal, so a sandbox that refused to start is recognised as one.
+ */
+async function reportedVersion(command: string, confinement: Confinement) {
+  const output = await runConfined({
     command, args: ['--version'], signal: AbortSignal.timeout(versionTimeout + 1000), timeout: versionTimeout, label: 'PhotoCraft', maxStdout: 4096,
+    refuses: () => false, cwd: dirname(command),
     messages: { timeout: 'PhotoCraft did not start in time.', overflow: 'PhotoCraft printed an unexpected version.', refused: 'PhotoCraft did not report its version.' },
-  });
+  }, { readable: [], writable: [] }, confinement);
   const match = /^photocraft-cli (\d+)\.(\d+)\.(\d+)(?:\s|$)/.exec(output);
   return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : undefined;
 }

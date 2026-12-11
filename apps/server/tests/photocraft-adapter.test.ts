@@ -1,21 +1,30 @@
 import assert from 'node:assert/strict';
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, truncate, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import test from 'node:test';
 import { Refusal } from '@sanaa/contracts';
 import { pngBytes } from '@sanaa/photocraft/testing';
 import type { Step } from '../src/adapters/photocraft/arguments.js';
+import type { Confinement } from '../src/adapters/photocraft/confined.js';
 import { createPhotocraftEngine } from '../src/adapters/photocraft/engine.js';
-import { gone, jpegBytes, waitForPid, webpBytes, writeStandIn, type StandIn } from './fixtures/photocraft.js';
+import type { GuardLimits, MemoryWatch } from '../src/adapters/photocraft/guards.js';
+import { macSandbox, unconfined } from '../src/adapters/photocraft/sandbox.js';
+import { gone, jpegBytes, launcher, pastVersion, waitForPid, webpBytes, writeStandIn, type StandIn } from './fixtures/photocraft.js';
 
 const posixOnly = { skip: process.platform === 'win32' };
 type Engine = ReturnType<typeof createPhotocraftEngine>;
 type Context = { root: string; bin: string; program: string; staging: string; library: string; engine: Engine };
 
+/** No memory watch and roomy budgets: tests that need either pass their own. */
+const quiet: MemoryWatch = () => undefined;
+const roomy: GuardLimits = { memoryBytes: 64 * 1024 ** 3, diskBytes: 64 * 1024 ** 3, tickMs: 20, diskEntries: 10_000 };
+/** The stand-in logs beside itself, outside any job, so tests run it unconfined unless they pass their own sandbox. */
+const open: Confinement = { sandbox: unconfined(), memory: quiet, limits: roomy };
+
 /** A data root with a 40 × 30 Library PNG, a job staging folder and a stand-in program set as the override. */
-async function withEngine(standIn: StandIn, work: (context: Context) => Promise<void>) {
-  const root = await mkdtemp(join(tmpdir(), 'sanaa-photocraft-adapter-'));
+async function withEngine(standIn: StandIn, work: (context: Context) => Promise<void>, confinement: Partial<Confinement> = {}) {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'sanaa-photocraft-adapter-')));
   const bin = join(root, 'bin');
   const program = join(bin, 'photocraft-cli');
   const staging = join(root, 'work', 'modules', 'photocraft', 'job-1');
@@ -25,7 +34,7 @@ async function withEngine(standIn: StandIn, work: (context: Context) => Promise<
     writeFile(join(bin, 'out.png'), pngBytes(24, 32)), writeFile(join(bin, 'out.jpg'), jpegBytes(24, 32)),
     writeFile(join(bin, 'out.webp'), webpBytes(24, 32)), writeFile(library, pngBytes(40, 30)), mkdir(staging, { recursive: true }),
   ]);
-  const engine = createPhotocraftEngine({ root, windows: false, override: program, work: join(root, 'work') });
+  const engine = createPhotocraftEngine({ root, windows: false, override: program, work: join(root, 'work'), confinement: { ...open, ...confinement } });
   try { await work({ root, bin, program, staging, library, engine }); }
   finally { await rm(root, { recursive: true, force: true }); }
 }
@@ -44,7 +53,7 @@ const runOf = (context: Context, extra: Partial<Parameters<Engine['run']>[0]> = 
 test('discovery uses the data-folder program, never PATH, and explains how to install when it is missing', posixOnly, async () => {
   const root = await mkdtemp(join(tmpdir(), 'sanaa-photocraft-discovery-'));
   try {
-    const engine = createPhotocraftEngine({ root, windows: false, work: join(root, 'work') });
+    const engine = createPhotocraftEngine({ root, windows: false, work: join(root, 'work'), confinement: open });
     const missing = engine.presence();
     assert.ok(!missing.ok && /engines\/photocraft\/0\.24\.5\//.test(missing.message) && /SANAA_PHOTOCRAFT_PATH/.test(missing.message));
     const status = await engine.status(signal());
@@ -63,7 +72,7 @@ test('discovery uses the data-folder program, never PATH, and explains how to in
 test('SANAA_PHOTOCRAFT_PATH wins over the data folder and fails closed when it is relative, missing or not a file', posixOnly, () => withEngine({ version: 'photocraft-cli 0.24.9' }, async ({ root, bin, engine }) => {
   await writeStandIn(join(root, 'engines', 'photocraft', '0.24.5', 'photocraft-cli'));
   assert.deepEqual(await engine.status(signal()), { ready: true, engine: { id: 'photocraft-cli', version: '0.24.9' } });
-  const at = (override: string) => createPhotocraftEngine({ root, windows: false, override, work: join(root, 'work') });
+  const at = (override: string) => createPhotocraftEngine({ root, windows: false, override, work: join(root, 'work'), confinement: open });
   for (const [override, message] of [['photocraft-cli', /absolute path/], [join(bin, 'missing'), /SANAA_PHOTOCRAFT_PATH/], [bin, /not a file/]] as const) {
     const engine = at(override);
     const present = engine.presence();
@@ -81,7 +90,7 @@ test('only photocraft-cli 0.24.5 up to, not including, 0.25 is accepted', posixO
   };
   for (const [version, accepted] of Object.entries(outputs)) {
     await writeStandIn(program, { version });
-    const status = await createPhotocraftEngine({ root, windows: false, override: program, work: join(root, 'work') }).status(signal());
+    const status = await createPhotocraftEngine({ root, windows: false, override: program, work: join(root, 'work'), confinement: open }).status(signal());
     if (accepted) assert.deepEqual(status, { ready: true, engine: { id: 'photocraft-cli', version: accepted } }, version);
     else assert.ok(!status.ready, version);
   }
@@ -213,3 +222,91 @@ test('inspect reads a private copy, reports the engine size, runs at most two at
   await assert.rejects(context.engine.inspect({ source, signal: signal() }), incident);
   assert.deepEqual(await readdir(join(context.root, 'work', 'photocraft')), []);
 }));
+
+/** The arguments the stand-in `sandbox-exec` received for the latest launch: `-p`, the profile, then the engine's own. */
+const launched = async (root: string) => (await readFile(join(root, 'launcher.log'), 'utf8')).split('\0').slice(0, -1);
+const devices = '(literal "/dev/null") (literal "/dev/zero") (literal "/dev/dtracehelper"))';
+const stub = async (kind: 'exec' | 'refuse') => macSandbox({ hidden: [], home: tmpdir(), launcher: await launcher(kind) });
+const missing = () => macSandbox({ hidden: [], launcher: join(tmpdir(), 'sanaa-no-such-sandbox-exec') });
+
+test('a typed edit, inspect and the version check each launch through the sandbox with a profile naming only their own folders', posixOnly, async () => {
+  await withEngine({}, async context => {
+    assert.equal((await context.engine.status(signal())).ready, true);
+    const version = await launched(context.root);
+    assert.deepEqual([version[0], ...version.slice(2)], ['-p', context.program, '--version']);
+    assert.ok(version[1]!.includes('(allow file-write* ' + devices), 'The version check may write nowhere.');
+    assert.ok(version[1]!.includes('(allow file-read* (subpath "' + context.bin + '"))'), 'It reads only its own install folder.');
+
+    assert.deepEqual(await runOf(context), { width: 24, height: 32 });
+    const edit = await launched(context.root);
+    assert.deepEqual(edit.slice(2, 4), [context.program, 'run']);
+    assert.deepEqual(edit.slice(3), await lines(join(context.bin, 'argv.log')), 'The engine gets the same arguments as before.');
+    assert.match(edit[1]!, /^\(version 1\)\n\(allow default\)\n\(deny network\*\)/);
+    assert.ok(edit[1]!.includes('(allow file-write* (subpath "' + context.staging + '") ' + devices));
+    assert.ok(edit[1]!.includes('(allow file-read* (subpath "' + context.bin + '") (subpath "' + context.staging + '"))'));
+    assert.ok(edit[1]!.includes('(allow process-exec (literal "' + context.program + '"))'));
+    assert.deepEqual(await readdir(context.staging), ['result.png']);
+
+    assert.deepEqual(await context.engine.inspect({ source: { path: context.library, mime: 'image/png' }, signal: signal() }), { width: 30, height: 40 });
+    const inspect = await launched(context.root);
+    assert.deepEqual(inspect.slice(2, 5), [context.program, 'info', '--compact']);
+    const folder = dirname(inspect[5]!);
+    assert.equal(dirname(folder), join(context.root, 'work', 'photocraft'));
+    assert.ok(inspect[1]!.includes('(allow file-write* (subpath "' + folder + '") ' + devices));
+    assert.ok(inspect[1]!.includes('(allow file-read* (subpath "' + context.bin + '") (subpath "' + folder + '"))'));
+  }, { sandbox: await stub('exec') });
+});
+
+test('with the sandbox missing or refusing, the engine is not ready and nothing runs unconfined', posixOnly, async () => {
+  for (const sandbox of [missing(), await stub('refuse')]) {
+    await withEngine({}, async context => {
+      const status = await context.engine.status(signal());
+      assert.equal(status.ready, false);
+      assert.match(JSON.stringify(status), /runs only inside the macOS sandbox/);
+      await assert.rejects(runOf(context), refusal('unavailable'));
+      await assert.rejects(context.engine.inspect({ source: { path: context.library, mime: 'image/png' }, signal: signal() }), refusal('unavailable'));
+      assert.deepEqual(await lines(join(context.bin, 'launches.log')), [], 'PhotoCraft never started.');
+      assert.deepEqual(await readdir(context.staging), []);
+    }, { sandbox });
+  }
+});
+
+test('a typed edit and inspect are refused as unavailable, never run unconfined, when their own sandbox launch fails', posixOnly, async () => {
+  for (const sandbox of [missing(), await stub('refuse')]) {
+    // With `--version` unconfined, the engine is verified and each refusal comes from the launch under test.
+    await withEngine({}, async context => {
+      await assert.rejects(runOf(context), refusal('unavailable', /runs only inside the macOS sandbox/));
+      await assert.rejects(context.engine.inspect({ source: { path: context.library, mime: 'image/png' }, signal: signal() }), refusal('unavailable', /runs only inside the macOS sandbox/));
+      assert.deepEqual(await lines(join(context.bin, 'launches.log')), ['--version'], 'Only the version check ran.');
+      assert.deepEqual(await readdir(context.staging), []);
+      assert.deepEqual(await readdir(join(context.root, 'work', 'photocraft')), []);
+    }, { sandbox: pastVersion(sandbox) });
+  }
+});
+
+test('a typed edit over its memory budget is killed and refused', posixOnly, async () => {
+  const watched: number[] = [];
+  let pidFile = '';
+  // Report 5 GB once the edit has written its pid, so the test can find the process it killed.
+  const memory: MemoryWatch = (pid, report, stop) => {
+    watched.push(pid);
+    const timer = setInterval(() => { void readFile(pidFile, 'utf8').then(() => report(5 * 1024 ** 3), () => report(1024)); }, 20);
+    stop.addEventListener('abort', () => clearInterval(timer), { once: true });
+  };
+  await withEngine({ run: 'printf "%s" "$$" > "$dir/run.pid"; exec /bin/sleep 30' }, async context => {
+    pidFile = join(context.bin, 'run.pid');
+    await assert.rejects(runOf(context), refusal('unavailable', /more memory than Sanaa allows for one job/));
+    const pid = await waitForPid(pidFile);
+    assert.ok(watched.includes(pid), 'The watch is given the edit\'s own process.');
+    await gone(pid);
+    assert.deepEqual(await readdir(context.staging), []);
+  }, { memory, limits: { ...roomy, memoryBytes: 4 * 1024 ** 3 } });
+});
+
+test('a typed edit that writes more than its disk budget is killed and refused', posixOnly, () => withEngine({
+  run: 'printf "%s" "$$" > "$dir/run.pid"; /bin/dd if=/dev/zero of="$TMPDIR/fill.bin" bs=1048576 count=3 2>/dev/null; exec /bin/sleep 30',
+}, async context => {
+  await assert.rejects(runOf(context), refusal('unavailable', /more disk space than Sanaa allows for one job/));
+  await gone(await waitForPid(join(context.bin, 'run.pid')));
+  assert.deepEqual(await readdir(context.staging), []);
+}, { limits: { ...roomy, diskBytes: 1024 * 1024 } }));
