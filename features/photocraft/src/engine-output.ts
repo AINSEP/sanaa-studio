@@ -1,0 +1,39 @@
+import { hiddenInValues } from './command-checks.js';
+import type { AnyEngineStep } from './ports.js';
+
+/** The most UTF-8 bytes kept from one step's text, and from all steps together. */
+export const outputLimits = { stepBytes: 4 * 1024, totalBytes: 16 * 1024 } as const;
+
+/** The characters the parameter check refuses, removed from every match instead. */
+const hidden = new RegExp(hiddenInValues.source, 'gu');
+
+/**
+ * What each step returned, made safe to hand an agent as data: hidden and control characters are removed, each step
+ * keeps at most 4 KB and all steps together at most 16 KB, and a cut text ends with `…[cut]`. The adapter has already
+ * redacted the job's own paths. The text can come from the image, so callers must present it as untrusted data.
+ */
+export function engineOutput(steps: readonly AnyEngineStep[], texts: readonly string[]) {
+  let left = outputLimits.totalBytes;
+  return steps.map((step, index) => {
+    const text = cut((texts[index] ?? '').replace(hidden, ''), Math.min(outputLimits.stepBytes, left));
+    left = Math.max(0, left - new TextEncoder().encode(text).length);
+    return { command: step.command, text };
+  });
+}
+
+/** Keep at most `limit` UTF-8 bytes, never splitting a character; the marker counts toward the limit. */
+function cut(text: string, limit: number) {
+  const encoder = new TextEncoder();
+  if (encoder.encode(text).length <= limit) return text;
+  const marker = '…[cut]';
+  const room = Math.max(0, limit - encoder.encode(marker).length);
+  let kept = '';
+  let used = 0;
+  for (const character of text) {
+    const size = encoder.encode(character).length;
+    if (used + size > room) break;
+    kept += character;
+    used += size;
+  }
+  return limit >= encoder.encode(marker).length ? kept + marker : '';
+}

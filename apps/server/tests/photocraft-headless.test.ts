@@ -1,20 +1,30 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Refusal } from '@sanaa/contracts';
 import { pngBytes } from '@sanaa/photocraft/testing';
 import { createPhotocraftEngine } from '../src/adapters/photocraft/engine.js';
+import type { GuardLimits, MemoryWatch } from '../src/adapters/photocraft/guards.js';
+import type { Confinement } from '../src/adapters/photocraft/headless.js';
+import { macSandbox, unconfined } from '../src/adapters/photocraft/sandbox.js';
 import { gone, jpegBytes, waitForPid, webpBytes, writeStandIn, type McpMode } from './fixtures/photocraft.js';
 
 const posixOnly = { skip: process.platform === 'win32' };
 type Engine = ReturnType<typeof createPhotocraftEngine>;
 type Request = Parameters<Engine['runAny']>[0];
-type Context = { bin: string; staging: string; library: string; engine: Engine; run(extra?: Partial<Request>): ReturnType<Engine['runAny']> };
+type Context = { root: string; bin: string; staging: string; library: string; engine: Engine; run(extra?: Partial<Request>): ReturnType<Engine['runAny']> };
 
-/** A data root with a 40 × 30 Library PNG, a job staging folder and a stand-in whose headless mode behaves as `mode`. */
-async function withHeadless(mode: McpMode, work: (context: Context) => Promise<void>) {
+/** No watch: tests that need one pass their own. */
+const quiet: MemoryWatch = () => undefined;
+const roomy: GuardLimits = { memoryBytes: 64 * 1024 ** 3, diskBytes: 64 * 1024 ** 3, tickMs: 20, diskEntries: 10_000 };
+
+/**
+ * A data root with a 40 × 30 Library PNG, a job staging folder and a stand-in whose headless mode behaves as `mode`. The
+ * stand-in logs beside itself, outside the job, so it runs unconfined unless a test passes its own sandbox.
+ */
+async function withHeadless(mode: McpMode, work: (context: Context) => Promise<void>, confinement: Partial<Confinement> = {}) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'sanaa-photocraft-headless-')));
   const bin = join(root, 'bin');
   const staging = join(root, 'work', 'modules', 'photocraft', 'job-1');
@@ -24,22 +34,28 @@ async function withHeadless(mode: McpMode, work: (context: Context) => Promise<v
     writeFile(join(bin, 'out.png'), pngBytes(24, 32)), writeFile(join(bin, 'out.jpg'), jpegBytes(24, 32)),
     writeFile(join(bin, 'out.webp'), webpBytes(24, 32)), writeFile(library, pngBytes(40, 30)), mkdir(staging, { recursive: true }),
   ]);
-  const engine = createPhotocraftEngine({ root, windows: false, override: join(bin, 'photocraft-cli'), work: join(root, 'work') });
+  const engine = createPhotocraftEngine({
+    root, windows: false, override: join(bin, 'photocraft-cli'), work: join(root, 'work'),
+    confinement: { sandbox: unconfined(), memory: quiet, limits: roomy, ...confinement },
+  });
   const run = (extra: Partial<Request> = {}) => engine.runAny({
-    source: { path: library, mime: 'image/png' }, output: join(staging, 'result.png'), steps, format: 'png', version: '0.24.5',
+    source: { path: library, mime: 'image/png' }, output: join(staging, 'result.png'), steps, format: 'png',
     signal: new AbortController().signal, progress: () => undefined, ...extra,
   });
-  try { await work({ bin, staging, library, engine, run }); }
+  try { await work({ root, bin, staging, library, engine, run }); }
   finally { await rm(root, { recursive: true, force: true }); }
 }
 const steps = [{ command: 'filter.blur.gaussianBlur', params: { radius: 2 } }, { command: 'image.adjustments.invert', params: {} }];
 const records = async (bin: string) => (await readFile(join(bin, 'mcp.log'), 'utf8')).split('\n').filter(Boolean).map(line => JSON.parse(line) as Record<string, unknown>);
 const refusal = (code: string, pattern?: RegExp) => (error: unknown) => error instanceof Refusal && error.code === code && (!pattern || pattern.test(error.message));
 const incident = (error: unknown) => error instanceof Error && !(error instanceof Refusal);
+const size = async (job: ReturnType<Engine['runAny']>) => { const { width, height } = await job; return { width, height }; };
+/** What the stand-in answers for one step, with the job's folders redacted. */
+const answered = (command: string) => JSON.stringify({ ran: command, root: '<job>/in', home: '<job>/home' });
 
-test('a headless job confines PhotoCraft to its staging, runs each step in order and exports document 0', posixOnly, () => withHeadless('ok', async ({ bin, staging, run }) => {
+test('a headless job confines PhotoCraft to its staging, runs each step in order, exports document 0 and returns redacted step text', posixOnly, () => withHeadless('ok', async ({ bin, staging, run }) => {
   const progress: number[] = [];
-  assert.deepEqual(await run({ progress: value => progress.push(value) }), { width: 24, height: 32 });
+  assert.deepEqual(await run({ progress: value => progress.push(value) }), { width: 24, height: 32, output: steps.map(step => answered(step.command)) });
   const [launch, ...messages] = await records(bin);
   assert.deepEqual(launch?.args, ['mcp', '--headless', '--no-gpu', '--automation-read-root', join(staging, 'in'), '--automation-write-root', join(staging, 'out')]);
   assert.equal(launch?.home, join(staging, 'home'));
@@ -66,8 +82,13 @@ test('a headless job confines PhotoCraft to its staging, runs each step in order
   assert.deepEqual(await readdir(staging), ['result.png'], 'Only the result is left; in/, out/ and home/ are removed.');
 }));
 
-test('a command PhotoCraft refuses is an invalid_input refusal with its message, and staging is cleared', posixOnly, () => withHeadless('ok', async ({ staging, run }) => {
+test('any command ID reaches the engine, and one it refuses is an invalid_input refusal with its message', posixOnly, () => withHeadless('ok', async ({ bin, staging, run }) => {
+  const formerlyBlocked = [{ command: 'file.close', params: {} }, { command: 'prefs.set', params: { path: 'x', value: 1 } }];
+  assert.deepEqual((await run({ steps: formerlyBlocked })).output, formerlyBlocked.map(step => answered(step.command)));
+  await rm(join(staging, 'result.png'));
   await assert.rejects(run({ steps: [steps[0]!, { command: 'refuse.me', params: {} }] }), refusal('invalid_input', /^Step 2 \(refuse\.me\): automation command refuse\.me uses ambient filesystem paths/));
+  const ran = (await records(bin)).filter(message => message.method === 'tools/call').map(message => (message.params as { arguments: { id?: string } }).arguments.id);
+  assert.ok(ran.includes('file.close') && ran.includes('prefs.set') && ran.includes('refuse.me'));
   assert.deepEqual(await readdir(staging), []);
 }));
 
@@ -79,19 +100,14 @@ for (const mode of ['crash', 'garbage', 'format'] as const) {
   }));
 }
 
-test('a different running engine version refuses as unavailable before any command runs', posixOnly, () => withHeadless('version', async ({ bin, run }) => {
-  await assert.rejects(run(), refusal('unavailable', /0\.24\.9/));
-  assert.ok(!(await records(bin)).some(message => message.method === 'tools/call'));
-}));
-
 test('a program that lingers after its input closes is stopped, and the export still counts', posixOnly, () => withHeadless('linger', async ({ bin, staging, run }) => {
-  assert.deepEqual(await run(), { width: 24, height: 32 });
+  assert.deepEqual(await size(run()), { width: 24, height: 32 });
   await gone(await waitForPid(join(bin, 'mcp.pid')));
   assert.deepEqual(await readdir(staging), ['result.png']);
 }));
 
 test('server notifications are ignored, a ping is answered and an unknown server request gets method not found', posixOnly, () => withHeadless('chatty', async ({ bin, run }) => {
-  assert.deepEqual(await run(), { width: 24, height: 32 }, 'An initialize reply with error: null is a success.');
+  assert.deepEqual(await size(run()), { width: 24, height: 32 }, 'An initialize reply with error: null is a success.');
   const answers = (await records(bin)).filter(message => message.id === 'p1' || message.id === 'r1');
   assert.deepEqual(answers, [
     { jsonrpc: '2.0', id: 'p1', result: {} },
@@ -120,8 +136,79 @@ test('aborting a hung headless job stops the program and clears staging', posixO
   assert.deepEqual(await readdir(staging), []);
 }));
 
+test('the memory watch is given the engine process, and a job over its memory budget is killed and refused', posixOnly, async () => {
+  const watched: number[] = [];
+  let [stopped, pidFile] = [false, ''];
+  // Report 5 GB once the stand-in has written its pid, so the test can find the process it killed.
+  const memory: MemoryWatch = (pid, report, signal) => {
+    watched.push(pid);
+    const timer = setInterval(() => { void readFile(pidFile, 'utf8').then(() => report(5 * 1024 ** 3), () => report(1024)); }, 20);
+    signal.addEventListener('abort', () => { stopped = true; clearInterval(timer); }, { once: true });
+  };
+  await withHeadless('hang', async ({ bin, staging, run }) => {
+    pidFile = join(bin, 'mcp.pid');
+    await assert.rejects(run(), refusal('unavailable', /more memory than Sanaa allows for one job/));
+    const pid = await waitForPid(join(bin, 'mcp.pid'));
+    assert.deepEqual(watched, [pid]);
+    await gone(pid);
+    assert.ok(stopped, 'The watch stops with the job.');
+    assert.deepEqual(await readdir(staging), []);
+  }, { memory, limits: { ...roomy, memoryBytes: 4 * 1024 ** 3 } });
+});
+
+test('memory under the budget lets the job finish', posixOnly, () => withHeadless('ok', async ({ run }) => {
+  assert.deepEqual(await size(run()), { width: 24, height: 32 });
+}, { memory: (_pid, report) => report(1024), limits: { ...roomy, memoryBytes: 4096 } }));
+
+test('a job that writes more than its disk budget into its folders is killed and refused', posixOnly, () => withHeadless('disk', async ({ bin, staging, run }) => {
+  await assert.rejects(run(), refusal('unavailable', /more disk space than Sanaa allows for one job/));
+  await gone(await waitForPid(join(bin, 'mcp.pid')));
+  assert.deepEqual(await readdir(staging), []);
+}, { limits: { ...roomy, diskBytes: 1024 * 1024 } }));
+
+test('a job runs through the sandbox launcher with a profile naming its own folders', posixOnly, async () => {
+  await withHeadless('ok', async ({ root, bin, staging, run }) => {
+    assert.deepEqual(await size(run()), { width: 24, height: 32 });
+    const argv = (await readFile(join(root, 'launcher.log'), 'utf8')).split('\0');
+    assert.equal(argv[0], '-p');
+    const profile = argv[1]!;
+    assert.equal(argv[2], join(bin, 'photocraft-cli'));
+    assert.deepEqual(argv.slice(3, 5), ['mcp', '--headless']);
+    assert.match(profile, /^\(version 1\)\n\(allow default\)\n\(deny network\*\)/);
+    assert.ok(profile.includes('(allow file-write* (subpath "' + join(staging, 'out') + '") (subpath "' + join(staging, 'home') + '")'));
+    assert.ok(profile.includes('(deny file-read* (subpath "' + await realpath(tmpdir()) + '") (subpath "/Users") (subpath "/private/var/folders") (subpath "/private/tmp") (subpath "/Volumes"))'), 'Reads under home, here the temporary folder holding the job, and shared roots are denied.');
+    assert.ok(profile.includes('(allow file-read* (subpath "' + bin + '") (subpath "' + staging + '"))'), 'The engine folder and the job stay readable.');
+    assert.ok(profile.includes('(allow process-exec (literal "' + join(bin, 'photocraft-cli') + '"))'));
+  }, { sandbox: macSandbox({ hidden: [], home: tmpdir(), launcher: await launcher('exec') }) });
+});
+
+test('a job is refused as unavailable, never run unconfined, when the sandbox is missing or refuses to start', posixOnly, async () => {
+  for (const sandbox of [macSandbox({ hidden: [], launcher: join(tmpdir(), 'sanaa-no-such-sandbox-exec') }), macSandbox({ hidden: [], launcher: await launcher('refuse') })]) {
+    await withHeadless('ok', async ({ bin, staging, run }) => {
+      await assert.rejects(run(), refusal('unavailable', /runs only inside the macOS sandbox/));
+      await assert.rejects(readFile(join(bin, 'mcp.log')), 'PhotoCraft never started.');
+      assert.deepEqual(await readdir(staging), []);
+    }, { sandbox });
+  }
+});
+
+/**
+ * A stand-in for `sandbox-exec` in its own temporary folder: `exec` records its arguments (NUL-separated) in
+ * `launcher.log` in the data root, found from the engine path, then runs the engine; `refuse` fails like a bad profile.
+ */
+async function launcher(kind: 'exec' | 'refuse') {
+  const directory = await mkdtemp(join(tmpdir(), 'sanaa-sandbox-launcher-'));
+  const path = join(directory, 'sandbox-exec');
+  const body = kind === 'refuse'
+    ? ['printf "%s\\n" "sandbox-exec: <input string>:1:19: unbound variable:" >&2', 'exit 65']
+    : ['root=$(/usr/bin/dirname "$(/usr/bin/dirname "$3")")', 'for a in "$@"; do printf "%s\\0" "$a"; done > "$root/launcher.log"', 'shift 2', 'exec "$@"'];
+  await writeFile(path, ['#!/bin/sh', ...body, ''].join('\n'));
+  await chmod(path, 0o755);
+  return path;
+}
+
 const real = process.env.SANAA_PHOTOCRAFT_PATH;
-test('the real photocraft-cli runs a catalog blur and refuses an ambient profile path', { skip: !real || process.platform === 'win32' }, async () => {
+test('the real photocraft-cli runs a blur in its sandbox and refuses an ambient profile path', { skip: !real || process.platform === 'win32' }, async () => {
   const root = await mkdtemp(join(tmpdir(), 'sanaa-photocraft-real-'));
   try {
     const engine = createPhotocraftEngine({ root, windows: false, override: real, work: join(root, 'work') });
@@ -130,12 +217,15 @@ test('the real photocraft-cli runs a catalog blur and refuses an ambient profile
     const library = join(root, 'library-blob');
     await writeFile(library, pngBytes(40, 30));
     const request = (folder: string, extra: Partial<Request>) => mkdir(join(root, folder), { recursive: true }).then(() => engine.runAny({
-      source: { path: library, mime: 'image/png' }, output: join(root, folder, 'result.png'), steps, format: 'png', version: status.engine.version,
+      source: { path: library, mime: 'image/png' }, output: join(root, folder, 'result.png'), steps, format: 'png',
       signal: new AbortController().signal, progress: () => undefined, ...extra,
     }));
-    assert.deepEqual(await request('one', {}), { width: 40, height: 30 });
+    const done = await request('one', {});
+    assert.deepEqual({ width: done.width, height: done.height }, { width: 40, height: 30 });
+    assert.equal(done.output.length, 2);
     await assert.rejects(request('two', { steps: [{ command: 'image.mode.rgb', params: { profile: '/etc/hosts' } }] }), refusal('invalid_input', /ambient filesystem paths/));
     await assert.rejects(request('three', { steps: [{ command: 'filter.blur.gaussianBlur', params: { bogus: 1 } }] }), refusal('invalid_input', /unknown parameter/));
+    await assert.rejects(request('four', { steps: [{ command: 'no.such.command', params: {} }] }), refusal('invalid_input', /unknown command/));
   } finally {
     await rm(root, { recursive: true, force: true });
   }

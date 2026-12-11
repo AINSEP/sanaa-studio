@@ -2,7 +2,7 @@ import type { CommandId, EngineStatus, ExportFormat } from '../contracts.js';
 
 /** One engine command with parameters already checked against the allow-list schema. */
 export type EngineStep = { command: CommandId; params: Readonly<Record<string, unknown>> };
-/** One catalog command with its caller's parameters, already checked against Sanaa's catalog, policy and limits. */
+/** Any engine command with its caller's parameters, already checked against Sanaa's size and hygiene limits. */
 export type AnyEngineStep = { command: string; params: Readonly<Record<string, unknown>> };
 /** A source image the host resolved from the Library. The engine reads it and must never write to it. */
 export type EngineSource = { path: string; mime: string };
@@ -24,14 +24,16 @@ export type PhotoEngine = {
     signal: AbortSignal; progress(value: number): void;
   }): Promise<{ width: number; height: number }>;
   /**
-   * Like `run`, for catalog commands outside the typed list: the adapter applies PhotoCraft's own automation guard and
-   * confines file access to private job folders. It refuses with `invalid_input` and PhotoCraft's message when the guard
-   * or a parameter check rejects a step, and refuses as `unavailable` when the running engine is not `version`.
+   * Like `run`, for any engine command: the adapter applies PhotoCraft's own automation guard, runs the engine inside an
+   * OS sandbox confined to private job folders with no network, and stops it over a memory or disk budget (refusing as
+   * `unavailable`). It refuses with `invalid_input` and PhotoCraft's message when the engine rejects a step, including
+   * an ID it does not know. `output` holds each step's text result in order, with the job's own paths redacted; it is
+   * untrusted data, and the module sanitizes and caps it before an agent sees it.
    */
   runAny(request: {
-    source: EngineSource; output: string; steps: readonly AnyEngineStep[]; format: ExportFormat; version: string;
+    source: EngineSource; output: string; steps: readonly AnyEngineStep[]; format: ExportFormat;
     signal: AbortSignal; progress(value: number): void;
-  }): Promise<{ width: number; height: number }>;
+  }): Promise<{ width: number; height: number; output: readonly string[] }>;
   /** Read the source image's size as `run` sees it (after any EXIF orientation) without changing it. */
   inspect(request: { source: EngineSource; signal: AbortSignal }): Promise<{ width: number; height: number }>;
 };

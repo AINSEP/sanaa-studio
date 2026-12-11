@@ -1,0 +1,101 @@
+import assert from 'node:assert/strict';
+import { lstat, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { Refusal } from '@sanaa/contracts';
+import { folderBytes, footprintBytes, memoryBudget } from '../src/adapters/photocraft/guards.js';
+import { ProgramFailure } from '../src/adapters/process.js';
+import { literal, macProfile, macSandbox, platformSandbox } from '../src/adapters/photocraft/sandbox.js';
+
+const gib = 1024 ** 3;
+
+test('the macOS profile denies the network, writes outside the job, reads under every home, shared temp folders and volumes, and every other program', () => {
+  const profile = macProfile({
+    program: '/Apps/PhotoCraft/photocraft-cli', home: '/Users/ana', hidden: ['/Volumes/Data/Sanaa'],
+    readable: ['/Apps/PhotoCraft', '/Users/ana/.sanaa/work/job-1'], writable: ['/Users/ana/.sanaa/work/job-1/out', '/Users/ana/.sanaa/work/job-1/home'],
+  });
+  assert.deepEqual(profile.split('\n'), [
+    '(version 1)',
+    '(allow default)',
+    '(deny network*)',
+    '(deny file-write*)',
+    '(allow file-write* (subpath "/Users/ana/.sanaa/work/job-1/out") (subpath "/Users/ana/.sanaa/work/job-1/home") (literal "/dev/null") (literal "/dev/zero") (literal "/dev/dtracehelper"))',
+    '(deny file-read* (subpath "/Users/ana") (subpath "/Volumes/Data/Sanaa") (subpath "/Users") (subpath "/private/var/folders") (subpath "/private/tmp") (subpath "/Volumes"))',
+    '(allow file-read* (subpath "/Apps/PhotoCraft") (subpath "/Users/ana/.sanaa/work/job-1"))',
+    '(allow file-read-metadata (literal "/Apps") (literal "/") (literal "/Users/ana/.sanaa/work") (literal "/Users/ana/.sanaa") (literal "/Users/ana") (literal "/Users") (literal "/Users/ana/.sanaa/work/job-1"))',
+    '(deny process-exec*)',
+    '(allow process-exec (literal "/Apps/PhotoCraft/photocraft-cli"))',
+  ]);
+});
+
+test('a profile path is an escaped literal: quotes and backslashes cannot end the string, and relative or control-character paths are refused', () => {
+  assert.equal(literal('/a "b"/c\\d'), '"/a \\"b\\"/c\\\\d"');
+  assert.equal(literal('/x") (allow default) ("'), '"/x\\") (allow default) (\\""');
+  const profile = macProfile({ program: '/e/p"x', home: '/h', hidden: [], readable: ['/e'], writable: ['/j/o\\ut'] });
+  assert.ok(profile.includes('(allow process-exec (literal "/e/p\\"x"))'));
+  assert.ok(profile.includes('(subpath "/j/o\\\\ut")'));
+  for (const bad of ['relative/path', '', '/a\nb', '/a\u0000b', '/a\u007fb']) {
+    assert.throws(() => literal(bad), /absolute and have no control characters/, JSON.stringify(bad));
+  }
+});
+
+test('on macOS the engine is wrapped in sandbox-exec with its real path; elsewhere it runs as it is', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'sanaa-sandbox-'));
+  try {
+    const [engine, launcher, link] = [join(root, 'engine'), join(root, 'sandbox-exec'), join(root, 'link')];
+    await Promise.all([writeFile(engine, ''), writeFile(launcher, '#!/bin/sh\n', { mode: 0o755 }), mkdir(join(root, 'job'))]);
+    await symlink(engine, link);
+    const wrapped = await macSandbox({ hidden: [], home: root, launcher }).wrap({ command: link, args: ['mcp', '--headless'] }, { readable: [join(root, 'job')], writable: [join(root, 'job')] });
+    assert.equal(wrapped.command, launcher);
+    assert.equal(wrapped.args[0], '-p');
+    assert.match(wrapped.args[1]!, /^\(version 1\)/);
+    assert.deepEqual(wrapped.args.slice(2), [await realpath(engine), 'mcp', '--headless']);
+    const plain = { command: link, args: ['mcp'] };
+    assert.deepEqual(await platformSandbox({ platform: 'linux' }).wrap(plain, { readable: [], writable: [] }), plain);
+    assert.deepEqual(await platformSandbox({ platform: 'win32' }).wrap(plain, { readable: [], writable: [] }), plain);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('a missing sandbox-exec, or one that fails to apply its profile, is an unavailable refusal; other failures pass through', async () => {
+  const missing = macSandbox({ hidden: [], launcher: join(tmpdir(), 'sanaa-no-such-sandbox-exec') });
+  await assert.rejects(missing.wrap({ command: process.execPath, args: [] }, { readable: [], writable: [] }), (error: unknown) => error instanceof Refusal && error.code === 'unavailable');
+  const sandbox = macSandbox({ hidden: [] });
+  const refused = sandbox.refusal(new ProgramFailure('PhotoCraft exited with code 65.', 'sandbox-exec: <input string>:1:19: unbound variable: bogus\n'));
+  assert.ok(refused instanceof Refusal && refused.code === 'unavailable' && /macOS sandbox/.test(refused.message));
+  assert.ok(sandbox.refusal(new ProgramFailure('PhotoCraft exited with code 71.', 'sandbox-exec: execvp() of \'/bin/ls\' failed: Operation not permitted')) instanceof Refusal);
+  assert.equal(sandbox.refusal(new ProgramFailure('PhotoCraft exited with code 3.', 'panic: out of range')), undefined);
+  assert.equal(sandbox.refusal(new Error('sandbox-exec: not a program failure')), undefined);
+  assert.equal(platformSandbox({ platform: 'linux' }).refusal(new ProgramFailure('x', 'sandbox-exec: y')), undefined);
+});
+
+test('the memory budget is a quarter of memory, clamped to 1.5 GB and 4 GB', () => {
+  assert.equal(memoryBudget(4 * gib), 1.5 * gib);
+  assert.equal(memoryBudget(8 * gib), 2 * gib);
+  assert.equal(memoryBudget(12 * gib), 3 * gib);
+  assert.equal(memoryBudget(64 * gib), 4 * gib);
+});
+
+test('footprint lines give bytes; summaries and other lines give nothing', () => {
+  assert.equal(footprintBytes('photocraft-cli [4321]: 64-bit    Footprint: 62611456 B (16384 bytes per page)'), 62_611_456);
+  assert.equal(footprintBytes('Summary Footprint: 99 B'), undefined);
+  assert.equal(footprintBytes('======================================'), undefined);
+  assert.equal(footprintBytes('Footprint: 12 KB'), undefined);
+});
+
+test('the disk walk counts file bytes without following links and gives up past its entry cap', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'sanaa-disk-'));
+  try {
+    const [a, b, outside] = [join(root, 'a'), join(root, 'b'), join(root, 'outside')];
+    await Promise.all([mkdir(join(a, 'deep'), { recursive: true }), mkdir(b), mkdir(outside)]);
+    await Promise.all([writeFile(join(a, 'one'), Buffer.alloc(100)), writeFile(join(a, 'deep', 'two'), Buffer.alloc(250)), writeFile(join(b, 'three'), Buffer.alloc(50)), writeFile(join(outside, 'big'), Buffer.alloc(100_000))]);
+    await symlink(outside, join(b, 'link'));
+    const linkBytes = (await lstat(join(b, 'link'))).size;
+    assert.equal(await folderBytes([a, b, join(root, 'missing')], 100), 400 + linkBytes);
+    assert.equal(await folderBytes([a, b], 3), Number.POSITIVE_INFINITY);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

@@ -7,7 +7,9 @@ import { runProgram } from '../process.js';
 import { infoArgs, progressReader, runArgs, type Step } from './arguments.js';
 import { createDiscovery, type DiscoveryOptions } from './discovery.js';
 import { checkOutput, extension, stageSource, type Size, type Source } from './files.js';
-import { runHeadless, type HeadlessRequest } from './headless.js';
+import { guardLimits, platformMemoryWatch } from './guards.js';
+import { runHeadless, type Confinement, type HeadlessRequest } from './headless.js';
+import { platformSandbox } from './sandbox.js';
 
 type RunRequest = { source: Source; output: string; steps: readonly Step[]; format: ExportFormat; quality?: number; signal: AbortSignal; progress(value: number): void };
 type InspectRequest = { source: Source; signal: AbortSignal };
@@ -24,8 +26,15 @@ const refusesInput = (stderr: string) => /^error:/m.test(stderr);
 export function createPhotocraftEngine(options: DiscoveryOptions & {
   /** Sanaa's work directory, emptied at every start; `inspect` copies its source there. */
   work: string;
+  /** How `runAny` jobs are confined; defaults to this platform's sandbox (hiding Sanaa's data folder), memory watch and budgets. */
+  confinement?: Partial<Confinement>;
 }) {
   const discovery = createDiscovery(options);
+  const confinement: Confinement = {
+    sandbox: options.confinement?.sandbox ?? platformSandbox({ hidden: [options.root] }),
+    memory: options.confinement?.memory ?? platformMemoryWatch(),
+    limits: options.confinement?.limits ?? guardLimits(),
+  };
   const gate = limiter(limits.inspecting);
   const program = async () => {
     const outcome = await discovery.verify();
@@ -39,7 +48,7 @@ export function createPhotocraftEngine(options: DiscoveryOptions & {
       return 'message' in outcome ? { ready: false, message: outcome.message } : outcome.status;
     },
     run: async (request: RunRequest) => runEdit(await program(), request),
-    runAny: async (request: HeadlessRequest) => runHeadless(await program(), request),
+    runAny: async (request: HeadlessRequest) => runHeadless(await program(), request, confinement),
     inspect: (request: InspectRequest) => gate(request.signal, async () => {
       request.signal.throwIfAborted();
       return inspectImage({ command: await program(), work: options.work, request });

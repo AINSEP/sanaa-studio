@@ -41,9 +41,15 @@ export function pngSize(bytes: Buffer) {
 }
 
 /** `rotated` makes `inspect` report the source turned 90°, as an engine does for a photo with an EXIF orientation. */
-/** `version` is the engine version `status` reports; `'0.24.5'` turns on its committed command catalog. */
-type Options = { ready?: boolean; installed?: boolean; rotated?: boolean; failure?: 'refusal' | 'crash'; hold?: boolean; version?: string };
-export type FakeRun = { source: string; output: string; steps: readonly AnyEngineStep[]; format: string; mode: 'typed' | 'catalog'; version?: string };
+/**
+ * `version` is the engine version `status` reports, which picks the catalog listed. `unknown` names command IDs the
+ * fake engine refuses as PhotoCraft refuses an ID it does not know; `text` is each step's text result.
+ */
+type Options = {
+  ready?: boolean; installed?: boolean; rotated?: boolean; failure?: 'refusal' | 'crash'; hold?: boolean; version?: string;
+  unknown?: readonly string[]; text?(step: AnyEngineStep): string;
+};
+export type FakeRun = { source: string; output: string; steps: readonly AnyEngineStep[]; format: string; mode: 'typed' | 'catalog' };
 
 /**
  * A PhotoCraft stand-in that writes a real image file. PNG output has the size the steps produce; JPEG and WebP output
@@ -57,20 +63,28 @@ export function fakePhotoEngine(options: Options = {}) {
     status: async () => options.ready === false ? { ready: false, message: 'PhotoCraft is not set up on this computer.' }
       : { ready: true, engine: { id: 'photocraft-fake', version: options.version ?? '0.0.0-test' } },
     run: request => write({ ...request, mode: 'typed' }),
-    runAny: request => write({ ...request, mode: 'catalog' }),
+    runAny: async request => {
+      const size = await write({ ...request, mode: 'catalog' });
+      return { ...size, output: request.steps.map(step => options.text?.(step) ?? JSON.stringify({ ran: step.command })) };
+    },
     async inspect(request) {
       const size = await sourceSize(request.source.path);
       return options.rotated ? { width: size.height, height: size.width } : size;
     },
   };
   /** Record the run, report halfway progress, then write the output or fail as `options` asks. */
-  async function write(request: Omit<Parameters<PhotoEngine['runAny']>[0], 'version'> & { mode: FakeRun['mode']; version?: string }) {
-    runs.push({ source: request.source.path, output: request.output, steps: request.steps, format: request.format, mode: request.mode, version: request.version });
+  async function write(request: Parameters<PhotoEngine['runAny']>[0] & { mode: FakeRun['mode'] }) {
+    runs.push({ source: request.source.path, output: request.output, steps: request.steps, format: request.format, mode: request.mode });
     request.progress(0.5);
     if (options.hold) await held(request.signal, waiting);
     request.signal.throwIfAborted();
     if (options.failure === 'refusal') throw new Refusal('invalid_input', 'PhotoCraft could not read this image.');
     if (options.failure === 'crash') throw new Error('fake engine crashed');
+    const unknown = request.steps.findIndex(step => options.unknown?.includes(step.command));
+    if (unknown >= 0) {
+      const id = request.steps[unknown]!.command;
+      throw new Refusal('invalid_input', 'Step ' + (unknown + 1) + ' (' + id + '): unknown command `' + id + '`');
+    }
     const size = resized(await sourceSize(request.source.path), request.steps);
     await writeFile(request.output, request.format === 'png' ? pngBytes(size.width, size.height) : Buffer.from(fixed[request.format], 'base64'));
     return request.format === 'png' ? size : { width: 1, height: 1 };
