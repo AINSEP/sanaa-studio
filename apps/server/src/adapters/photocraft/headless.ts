@@ -4,18 +4,17 @@ import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { Refusal } from '@sanaa/contracts';
 import type { ExportFormat } from '@sanaa/photocraft/contracts';
-import { runProgram, type ProgramInput } from '../process.js';
+import type { ProgramInput } from '../process.js';
+import { confine, type Confinement } from './confined.js';
 import { checkOutput, extension, stageSource, type Size, type Source } from './files.js';
-import { folderBytes, type GuardLimits, type MemoryWatch } from './guards.js';
-import type { Sandbox } from './sandbox.js';
+
+export { budgetMessages, type Confinement } from './confined.js';
 
 /** One headless job: steps the feature already checked, run on a private copy of `source`. */
 export type HeadlessRequest = {
   source: Source; output: string; steps: readonly { command: string; params: Readonly<Record<string, unknown>> }[];
   format: ExportFormat; signal: AbortSignal; progress(value: number): void;
 };
-/** What confines a headless job: the OS sandbox, the memory watch and the job's budgets. */
-export type Confinement = { sandbox: Sandbox; memory: MemoryWatch; limits: GuardLimits };
 type Folders = { input: string; output: string; home: string };
 type Setup = { command: string; folders: Folders; request: HeadlessRequest; confinement: Confinement };
 /** Send one request and wait for its reply, or send a notification, which has none. */
@@ -31,12 +30,6 @@ const rpcError = z.looseObject({ code: z.number(), message: z.string() });
 const invalidParams = -32602;
 const toolResult = z.looseObject({ content: z.array(z.looseObject({ type: z.string(), text: z.string().optional() })), isError: z.boolean().optional() });
 const serverInfo = z.looseObject({ serverInfo: z.looseObject({ name: z.string(), version: z.string() }) });
-
-/** The refusal for a job stopped over its memory or disk budget. */
-export const budgetMessages = {
-  memory: 'This edit needed more memory than Sanaa allows for one job, so PhotoCraft was stopped. Try fewer steps or a smaller image.',
-  disk: 'This edit needed more disk space than Sanaa allows for one job, so PhotoCraft was stopped. Try fewer steps or a smaller image.',
-};
 
 /**
  * Run any commands through `photocraft-cli mcp --headless`, where PhotoCraft's automation guard refuses commands that
@@ -57,9 +50,7 @@ export async function runHeadless(command: string, request: HeadlessRequest, con
     for (const folder of [folders.input, folders.output, join(folders.home, 'tmp')]) await mkdir(folder, { recursive: true, mode: 0o700 });
     await stageSource(request.source, join(folders.input, source));
     const redact = await redactor([[staging, '<job>'], [dirname(command), '<engine>'], [homedir(), '~']]);
-    let texts: string[];
-    try { texts = await session({ command, folders, request, confinement }, call => script(call, { request, source, result })); }
-    catch (error) { throw confinement.sandbox.refusal(error) ?? error; }
+    const texts = await session({ command, folders, request, confinement }, call => script(call, { request, source, result }));
     request.signal.throwIfAborted();
     const size = await checkOutput(join(folders.output, result), request.format);
     await rename(join(folders.output, result), request.output);
@@ -136,73 +127,43 @@ function homeEnv(home: string) {
 }
 
 /**
- * Launch headless MCP inside the sandbox with runProgram's hardening (argument array, no shell, empty PATH, own process
- * group, SIGTERM then SIGKILL), watch it against the job's budgets while `body` runs over it, then close stdin and give
- * the program `closeMs` to exit before its group is killed.
+ * Launch headless MCP through `confine` (the sandbox, the memory watch and the disk budget over `out/` and `home/`, on
+ * top of runProgram's hardening) while `body` runs over it, then close stdin and give the program `closeMs` to exit
+ * before its group is killed.
  */
 async function session<T>(setup: Setup, body: (call: Call) => Promise<T>): Promise<T> {
   const { folders, request, confinement } = setup;
   const stop = new AbortController();
-  const watching = new AbortController();
   const done = new Error('PhotoCraft session finished.');
   let stdin: ProgramInput | undefined;
   const send = (message: object) => stdin?.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n');
   const channel = createChannel({ broken: error => stop.abort(error), send });
-  const launch = await confinement.sandbox.wrap({
+  const run = await confine({
     command: setup.command, args: ['mcp', '--headless', '--no-gpu', '--automation-read-root', folders.input, '--automation-write-root', folders.output],
-  }, { readable: [dirname(folders.input)], writable: [folders.output, folders.home] });
-  const program = runProgram({
-    ...launch, signal: AbortSignal.any([request.signal, stop.signal]), timeout: limits.jobMs, label: 'PhotoCraft', maxStdout: limits.stdout,
+  }, { readable: [dirname(folders.input)], writable: [folders.output, folders.home] }, confinement);
+  // `run` launches synchronously, so stdin is set before `body` sends its first request.
+  const program = run({
+    signal: AbortSignal.any([request.signal, stop.signal]), timeout: limits.jobMs, label: 'PhotoCraft', maxStdout: limits.stdout,
     refuses: () => false, cwd: folders.home, env: homeEnv(folders.home),
     output: channel.push, input: writer => { stdin = writer; },
-    started: pid => watch({ pid, folders, confinement, stop, signal: watching.signal }),
     messages: { timeout: 'PhotoCraft took too long to run these commands. Try fewer steps or a smaller image.', overflow: overflowMessage, refused: 'PhotoCraft stopped.' },
   });
   const ended = program.then(() => channel.fail(new Error('PhotoCraft closed its session before answering.')), (error: unknown) => channel.fail(error));
+  let value: T;
   try {
-    let value: T;
-    try {
-      const call = (method: string, params: object, label: string) => channel.call({ method, params, label });
-      value = await body(Object.assign(call, { notify: (method: string) => send({ method }) }));
-    } catch (error) {
-      stop.abort(error);
-      await ended;
-      throw error;
-    }
-    stdin?.end();
-    const timer = setTimeout(() => stop.abort(done), limits.closeMs);
-    try { await program; }
-    catch (error) { if (error !== done) throw error; }
-    finally { clearTimeout(timer); }
-    return value;
-  } finally {
-    watching.abort();
+    const call = (method: string, params: object, label: string) => channel.call({ method, params, label });
+    value = await body(Object.assign(call, { notify: (method: string) => send({ method }) }));
+  } catch (error) {
+    stop.abort(error);
+    await ended;
+    throw error;
   }
-}
-
-/**
- * Check the running job against its budgets until `signal` aborts: memory as the watch reports it, and every tick the
- * bytes under `out/` and `home/` (its temporary files), one walk at a time. Over either budget the whole process group
- * is killed at once, and the session stops with a refusal naming the budget it outgrew.
- */
-function watch(input: { pid: number; folders: Folders; confinement: Confinement; stop: AbortController; signal: AbortSignal }) {
-  const { pid, folders, confinement: { memory, limits: budget }, stop, signal } = input;
-  const breach = (kind: keyof typeof budgetMessages) => {
-    if (stop.signal.aborted || signal.aborted) return;
-    stop.abort(new Refusal('unavailable', budgetMessages[kind]));
-    try { process.kill(process.platform === 'win32' ? pid : -pid, 'SIGKILL'); }
-    catch { /* The group has already exited. */ }
-  };
-  memory(pid, bytes => { if (bytes > budget.memoryBytes) breach('memory'); }, signal);
-  let walking = false;
-  const timer = setInterval(() => {
-    if (walking) return;
-    walking = true;
-    folderBytes([folders.output, folders.home], budget.diskEntries)
-      .then(bytes => { if (bytes > budget.diskBytes) breach('disk'); }, () => undefined)
-      .finally(() => { walking = false; });
-  }, budget.tickMs);
-  signal.addEventListener('abort', () => clearInterval(timer), { once: true });
+  stdin?.end();
+  const timer = setTimeout(() => stop.abort(done), limits.closeMs);
+  try { await program; }
+  catch (error) { if (error !== done) throw error; }
+  finally { clearTimeout(timer); }
+  return value;
 }
 
 const overflowMessage = 'PhotoCraft printed more output than expected for these commands.';

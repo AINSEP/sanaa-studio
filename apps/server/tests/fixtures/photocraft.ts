@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
-import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import type { Sandbox } from '../../src/adapters/photocraft/sandbox.js';
 
 /** A JPEG made of headers only: SOI, APP0, APP1 and a progressive start-of-frame at byte 44, then EOI. */
 export function jpegBytes(width: number, height: number) {
@@ -133,6 +135,30 @@ export async function writeStandIn(path: string, options: StandIn = {}) {
   await writeFile(path, lines.join('\n'));
   await writeFile(join(directory, 'mcp.mjs'), mcpScript);
   await chmod(path, 0o755);
+}
+
+/**
+ * A stand-in for `sandbox-exec` in its own temporary folder: `exec` records its arguments (NUL-separated) in
+ * `launcher.log` in the data root, found from the engine path, then runs the engine; `refuse` fails like a bad profile.
+ * Each launch replaces the log, so it holds the latest one.
+ */
+export async function launcher(kind: 'exec' | 'refuse') {
+  const directory = await mkdtemp(join(tmpdir(), 'sanaa-sandbox-launcher-'));
+  const path = join(directory, 'sandbox-exec');
+  const body = kind === 'refuse'
+    ? ['printf "%s\\n" "sandbox-exec: <input string>:1:19: unbound variable:" >&2', 'exit 65']
+    : ['root=$(/usr/bin/dirname "$(/usr/bin/dirname "$3")")', 'for a in "$@"; do printf "%s\\0" "$a"; done > "$root/launcher.log"', 'shift 2', 'exec "$@"'];
+  await writeFile(path, ['#!/bin/sh', ...body, ''].join('\n'));
+  await chmod(path, 0o755);
+  return path;
+}
+
+/**
+ * `sandbox` for every launch but `--version`, which runs as it is, so a test can verify the engine and then see the
+ * sandbox refuse the launch under test itself.
+ */
+export function pastVersion(sandbox: Sandbox): Sandbox {
+  return { wrap: (launch, scope) => launch.args[0] === '--version' ? Promise.resolve(launch) : sandbox.wrap(launch, scope), refusal: error => sandbox.refusal(error) };
 }
 
 /** Wait until no process has this pid; init may take a moment to reap an orphan. */

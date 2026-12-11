@@ -9,7 +9,7 @@ import { ProgramFailure } from '../process.js';
 export type SandboxScope = {
   /** Folders the program may read, besides its own install folder: the job's folder. */
   readable: readonly string[];
-  /** Folders the program may write: the job's output and home folders. */
+  /** Folders the program may write: a headless job's output and home folders, a typed edit's staging, none for `--version`. */
   writable: readonly string[];
 };
 
@@ -101,7 +101,8 @@ export function macProfile(paths: ProfilePaths) {
     '(allow default)',
     '(deny network*)',
     '(deny file-write*)',
-    '(allow file-write* ' + subpaths(paths.writable) + ' (literal "/dev/null") (literal "/dev/zero") (literal "/dev/dtracehelper"))',
+    // `--version` has no writable folder, so only the devices are allowed.
+    ['(allow file-write*', subpaths(paths.writable), '(literal "/dev/null") (literal "/dev/zero") (literal "/dev/dtracehelper"))'].filter(Boolean).join(' '),
     '(deny file-read* ' + subpaths([paths.home, ...paths.hidden, ...hiddenRoots]) + ')',
     '(allow file-read* ' + subpaths(paths.readable) + ')',
     '(allow file-read-metadata ' + ancestors([...paths.readable, ...paths.writable]).map(path => '(literal ' + literal(path) + ')').join(' ') + ')',
