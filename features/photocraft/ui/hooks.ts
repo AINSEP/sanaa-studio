@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import type { CanvasInspectorContext } from '@sanaa/contracts';
 import type { PhotoJob } from '../contracts.js';
-import { engineReady, neutral, parseJob, whole, type Sliders } from './view-model.js';
+import { engineReady, inspectedSize, neutral, parseJob, whole, type Sliders } from './view-model.js';
 
 /** Whether the engine is ready, read once per mount without refreshing Studio; `undefined` while checking. */
 export function useEngineReady(read: CanvasInspectorContext['read']) {
@@ -29,6 +29,19 @@ export function useJob(followJob: CanvasInspectorContext['followJob']) {
   return { job, track };
 }
 
+/** The EXIF-oriented size PhotoCraft reports for this image; undefined until it answers or when it refuses. */
+export function useOrientedSize(read: CanvasInspectorContext['read'], assetId: string | undefined) {
+  const [size, setSize] = useState<{ width: number; height: number }>();
+  useEffect(() => {
+    let live = true;
+    setSize(undefined);
+    if (!assetId) return;
+    void read('photo.inspect', { assetId }).then(value => { if (live) setSize(inspectedSize(value)); });
+    return () => { live = false; };
+  }, [read, assetId]);
+  return size;
+}
+
 /** Slider state for the local preview. It resets when another image is selected. */
 export function useSliders(assetId: string | undefined) {
   const [sliders, setSliders] = useState<Sliders>(neutral);
@@ -47,6 +60,7 @@ export function usePhotoPanel(context: CanvasInspectorContext) {
   const ready = useEngineReady(context.read);
   const { job, track } = useJob(context.followJob);
   const { sliders, slide, reset } = useSliders(assetId);
+  const oriented = useOrientedSize(context.read, context.selectedImage?.missing ? undefined : assetId);
   const target = () => ({ id: crypto.randomUUID(), assetId });
   const apply = () => { void context.invoke('photo.adjust', { ...target(), ...sliders }).then(track); };
   const crop = (event: FormEvent<HTMLFormElement>) => {
@@ -62,7 +76,7 @@ export function usePhotoPanel(context: CanvasInspectorContext) {
     void context.invoke('photo.export', { ...target(), format: data.get('format'), quality: whole(data, 'quality') }).then(track);
   };
   const cancel = () => { if (job) void context.invoke('photo.job.cancel', { id: job.id }).then(track); };
-  return { ready, job, sliders, slide, reset, apply, crop, resize, exportCopy, cancel };
+  return { ready, job, sliders, slide, reset, apply, crop, resize, exportCopy, cancel, oriented };
 }
 
 function submitted(event: FormEvent<HTMLFormElement>) {

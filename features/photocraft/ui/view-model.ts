@@ -27,6 +27,19 @@ export function parseJob(value: unknown): PhotoJob | undefined {
   return parsed.success ? parsed.data : undefined;
 }
 
+/** The size photo.inspect reported, when the value has a usable width and height. */
+export function inspectedSize(value: unknown): { width: number; height: number } | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const width = Reflect.get(value, 'width');
+  const height = Reflect.get(value, 'height');
+  return typeof width === 'number' && width > 0 && typeof height === 'number' && height > 0 ? { width, height } : undefined;
+}
+
+/** Form defaults: the engine's oriented size when known, else the Library's stored probe. */
+export function editSize(stored: { width?: number; height?: number }, inspected?: { width: number; height: number }) {
+  return inspected ?? { width: stored.width, height: stored.height };
+}
+
 /**
  * Why the panel's actions are off, or `undefined` when an edit can run. The order matters: a missing selection or
  * asset is explained before the engine, and a running edit blocks another.

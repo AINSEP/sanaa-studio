@@ -25,17 +25,19 @@ export function guardLimits(): GuardLimits {
 }
 
 /**
- * The memory watch for this platform. On macOS it is the process's physical footprint, the figure Activity Monitor
- * shows: unlike resident size it counts memory the system has compressed or swapped out, which is where a runaway job
- * grows. One `/usr/bin/footprint --sample` helper per job streams it about every 250 ms, cheaper than starting a
- * program per tick (`footprint -p` takes ~50 ms to start; `vmmap` and `top` take seconds). If `footprint` is missing
- * or cannot read the process, the watch falls back to resident size from `/bin/ps`, polled every tick. Neither needs
- * a native addon. The watch measures the engine process itself, not short-lived helpers it starts.
+ * The memory watch for this platform. On macOS both the engine leader's physical footprint (Activity Monitor's figure,
+ * which counts compressed memory) and the whole process tree's resident size are watched; elsewhere the tree's
+ * resident size is. A breach of either stops the job. Neither needs a native addon.
  */
 export function platformMemoryWatch(options: { platform?: NodeJS.Platform; tickMs?: number } = {}): MemoryWatch {
   const tickMs = options.tickMs ?? 250;
-  const fallback = residentWatch(tickMs);
-  return (options.platform ?? process.platform) === 'darwin' ? footprintWatch(tickMs, fallback) : fallback;
+  const tree = residentWatch(tickMs);
+  if ((options.platform ?? process.platform) !== 'darwin') return tree;
+  const footprint = footprintWatch(tickMs, () => undefined);
+  return (pid, report, signal) => {
+    footprint(pid, report, signal);
+    tree(pid, report, signal);
+  };
 }
 
 /** Physical footprint streamed by one `footprint --sample` helper, falling back to `fallback` if it stops early. */
@@ -72,26 +74,54 @@ export function footprintBytes(line: string) {
   return match ? Number(match[1]) : undefined;
 }
 
-/** Resident size from `/bin/ps -o rss=`, in KiB, polled every `tickMs`. */
+/** Resident size of the process tree from `/bin/ps`, polled every `tickMs`. */
 export function residentWatch(tickMs: number, executable = '/bin/ps'): MemoryWatch {
   return (pid, report, signal) => {
     let busy = false;
     const timer = setInterval(() => {
       if (busy) return;
       busy = true;
-      const ps = spawn(executable, ['-o', 'rss=', '-p', String(pid)], { stdio: ['ignore', 'pipe', 'ignore'], env: { PATH: '', LANG: 'C', LC_ALL: 'C' } });
+      const ps = spawn(executable, ['-axo', 'pid=,ppid=,rss='], { stdio: ['ignore', 'pipe', 'ignore'], env: { PATH: '', LANG: 'C', LC_ALL: 'C' } });
       let text = '';
-      ps.stdout.setEncoding('utf8').on('data', (chunk: string) => { text += chunk; });
+      ps.stdout.setEncoding('utf8').on('data', (chunk: string) => { text = (text + chunk).slice(-1_000_000); });
       const done = () => {
         busy = false;
-        const kib = Number.parseInt(text.trim(), 10);
-        if (Number.isFinite(kib) && !signal.aborted) report(kib * 1024);
+        const bytes = processTreeBytes(text, pid);
+        if (bytes !== undefined && !signal.aborted) report(bytes);
       };
       ps.once('error', done);
       ps.once('close', done);
     }, tickMs);
     signal.addEventListener('abort', () => clearInterval(timer), { once: true });
   };
+}
+
+/** `ps -o pid=,ppid=,rss=` lines as process rows; malformed lines are ignored. */
+function processRows(text: string) {
+  return text.split('\n').flatMap(line => {
+    const values = line.trim().split(/\s+/);
+    if (values.length < 3) return [];
+    const [pid, ppid, rss] = [Number(values[0]), Number(values[1]), Number(values[2])];
+    if (!Number.isSafeInteger(pid) || !Number.isSafeInteger(ppid) || !Number.isSafeInteger(rss) || rss < 0) return [];
+    return [{ pid, ppid, rss }];
+  });
+}
+
+/** The RSS in bytes of `root` and every descendant it owns, or undefined when `root` is not listed. */
+export function processTreeBytes(text: string, root: number) {
+  const rows = processRows(text);
+  if (!rows.some(row => row.pid === root)) return undefined;
+  const owned = new Set([root]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const row of rows) {
+      if (owned.has(row.ppid) && !owned.has(row.pid)) {
+        owned.add(row.pid);
+        grew = true;
+      }
+    }
+  }
+  return rows.filter(row => owned.has(row.pid)).reduce((sum, row) => sum + row.rss * 1024, 0);
 }
 
 /**

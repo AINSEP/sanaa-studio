@@ -18,6 +18,15 @@ const limits = { inspectMs: 15_000, runMs: 120_000, infoStdout: 1024 * 1024, run
 const info = z.looseObject({ width: z.number().int().positive(), height: z.number().int().positive() });
 const refusesInput = (stderr: string) => /^error:/m.test(stderr);
 
+/** The OS sandbox, memory watch and budgets shared by every PhotoCraft launch on this computer. */
+export function photocraftConfinement(options: { root: string; confinement?: Partial<Confinement> }): Confinement {
+  return {
+    sandbox: options.confinement?.sandbox ?? platformSandbox({ hidden: [options.root] }),
+    memory: options.confinement?.memory ?? platformMemoryWatch(),
+    limits: options.confinement?.limits ?? guardLimits(),
+  };
+}
+
 /**
  * The native PhotoCraft engine: launches the separately installed, unmodified `photocraft-cli` with Sanaa-chosen
  * arguments and no shell. Every launch (`--version`, `run`, `info` and headless jobs) is confined the same way: the OS
@@ -31,11 +40,7 @@ export function createPhotocraftEngine(options: DiscoveryOptions & {
   /** How every launch is confined; defaults to this platform's sandbox (hiding Sanaa's data folder), memory watch and budgets. */
   confinement?: Partial<Confinement>;
 }) {
-  const confinement: Confinement = {
-    sandbox: options.confinement?.sandbox ?? platformSandbox({ hidden: [options.root] }),
-    memory: options.confinement?.memory ?? platformMemoryWatch(),
-    limits: options.confinement?.limits ?? guardLimits(),
-  };
+  const confinement = photocraftConfinement(options);
   const discovery = createDiscovery(options, confinement);
   const gate = limiter(limits.inspecting);
   const program = async () => {

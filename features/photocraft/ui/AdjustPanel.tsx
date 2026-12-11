@@ -1,10 +1,10 @@
 import type { ChangeEvent, FormEvent, ReactNode } from 'react';
 import { ProgressCard, RemixIcon } from '@jini-ai/ui';
-import type { CanvasInspectorPanelProps, SelectedImage } from '@sanaa/contracts';
+import type { CanvasInspectorPanelProps } from '@sanaa/contracts';
 import { maxSide } from '../contracts.js';
 import { photoCopy, type PhotoCopy } from './copy.js';
 import { usePhotoPanel } from './hooks.js';
-import { blocked, changed, previewFilter, progressData, sliderRanges, type Sliders } from './view-model.js';
+import { blocked, changed, editSize, previewFilter, progressData, sliderRanges, type Sliders } from './view-model.js';
 
 type Model = ReturnType<typeof usePhotoPanel>;
 const names = Object.keys(sliderRanges) as (keyof Sliders)[];
@@ -34,7 +34,7 @@ export function AdjustPanel({ context }: CanvasInspectorPanelProps) {
       </div>
     </fieldset>
     {model.job && <JobStatus model={model} copy={copy}/>}
-    {image && <EditForms key={image.assetId} image={image} model={model} copy={copy} disabled={reason !== undefined}/>}
+    {image && <EditForms key={image.assetId} size={editSize(image, model.oriented)} model={model} copy={copy} disabled={reason !== undefined}/>}
   </div>;
 }
 
@@ -55,15 +55,15 @@ function JobStatus({ model, copy }: { model: Model; copy: PhotoCopy }) {
   </div>;
 }
 
-/** Crop, resize and export as small forms, prefilled from the selected image's size. */
-function EditForms({ image, model, copy, disabled }: { image: SelectedImage; model: Model; copy: PhotoCopy; disabled: boolean }) {
+/** Crop, resize and export as small forms, prefilled from the engine-oriented size when it is known. */
+function EditForms({ size, model, copy, disabled }: { size: { width?: number; height?: number }; model: Model; copy: PhotoCopy; disabled: boolean }) {
   return <>
     <EditForm title={copy.crop} disabled={disabled} submit={model.crop}>
       <Whole name="x" text={copy.x} start={0}/><Whole name="y" text={copy.y} start={0}/>
-      <Whole name="width" text={copy.width} start={image.width}/><Whole name="height" text={copy.height} start={image.height}/>
+      <Whole name="width" text={copy.width} start={size.width}/><Whole name="height" text={copy.height} start={size.height}/>
     </EditForm>
     <EditForm title={copy.resize} disabled={disabled} submit={model.resize}>
-      <Whole name="width" text={copy.width} start={image.width} min={1}/><Whole name="height" text={copy.height} start={image.height} min={1}/>
+      <Whole name="width" text={copy.width} start={size.width} min={1}/><Whole name="height" text={copy.height} start={size.height} min={1}/>
     </EditForm>
     <EditForm title={copy.export} disabled={disabled} submit={model.exportCopy}>
       <label>{copy.format}<select name="format" defaultValue="png"><option value="png">PNG</option><option value="jpeg">JPEG</option><option value="webp">WebP</option></select></label>

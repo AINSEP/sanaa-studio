@@ -19,6 +19,8 @@ export type InstallerOptions = {
   limits?: UnpackLimits;
   /** Free bytes on the volume holding `path`; `fs.statfs` unless a test fakes a full disk. */
   freeSpace?(path: string): Promise<number>;
+  /** Runs the downloaded program's version check; production passes the confined runner. */
+  run?: typeof runProgram;
 };
 
 const defaults = {
@@ -43,6 +45,7 @@ export function createEngineInstaller(options: InstallerOptions): ModuleInstalle
     engines, staging: join(engines, '.staging'), trash: join(engines, '.trash'),
     platform: options.platform ?? process.platform + '-' + process.arch, policy: options.policy ?? httpsOnly,
     timeouts: options.timeouts ?? defaults.timeouts, limits: options.limits ?? defaults.limits, freeSpace: options.freeSpace ?? available,
+    run: options.run ?? runProgram,
   };
   const build = (artifact: EngineArtifact) => (artifact.artifacts as Partial<Record<string, EngineBuild>>)[context.platform];
   return {
@@ -97,7 +100,7 @@ async function install(context: Context, request: InstallRequest) {
     await unpack({ archive, target: unpacked, root: build.root, executable: build.executable, signal, limits: context.limits });
     await rm(archive, { force: true });
     report('checking');
-    await checkVersion({ command: join(unpacked, build.executable), name: build.executable, version: request.artifact.version }, signal);
+    await checkVersion({ command: join(unpacked, build.executable), name: build.executable, version: request.artifact.version }, signal, context.run);
     signal.throwIfAborted();
     await replace({ staged: unpacked, target: folder(context, request.artifact), trash: context.trash });
     report('done');
@@ -119,9 +122,10 @@ async function ensureSpace(context: Context, build: EngineBuild) {
 }
 
 /** The staged program must run and print `<name> <version>` as the first word pair of its `--version` output. */
-async function checkVersion(target: { command: string; name: string; version: string }, signal: AbortSignal) {
-  const output = await runProgram({
+async function checkVersion(target: { command: string; name: string; version: string }, signal: AbortSignal, run: typeof runProgram) {
+  const output = await run({
     command: target.command, args: ['--version'], signal, timeout: defaults.versionMs, label: target.name, maxStdout: 4096,
+    cwd: dirname(target.command),
     messages: { timeout: 'The downloaded engine did not start in time.', overflow: 'The downloaded engine printed an unexpected version.', refused: 'The downloaded engine did not run.' },
   });
   const [name, version] = output.trim().split(/\s+/);

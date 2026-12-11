@@ -17,6 +17,12 @@ test('plain SRT and VTT round trip millisecond timestamps, unicode and multiline
   }
 });
 
+test('caption text rejects a blank line but keeps single newlines', () => {
+  assert.throws(() => captions.read('srt', '1\n00:00:00,000 --> 00:00:01,000\nfirst\n\nsecond\n'));
+  assert.deepEqual(captions.read('srt', '1\n00:00:00,000 --> 00:00:01,000\nfirst\nsecond\n'),
+    [{ startMs: 0, endMs: 1000, text: 'first\nsecond' }]);
+});
+
 test('VTT supports note blocks, cue IDs and short time but rejects settings and structured markup', () => {
   const valid = 'WEBVTT captions\n\nNOTE an editor note\n\na cue\n00:01.123 --> 00:02.003\nSpeaker\n';
   assert.deepEqual(captions.read('vtt', valid), [{ startMs: 1123, endMs: 2003, text: 'Speaker' }]);

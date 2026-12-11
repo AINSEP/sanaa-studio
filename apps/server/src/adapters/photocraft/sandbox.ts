@@ -128,6 +128,14 @@ function ancestors(paths: readonly string[]) {
  * expression. A path must be absolute and free of control characters, which a literal cannot carry safely.
  */
 export function literal(path: string) {
-  if (!isAbsolute(path) || /[\u0000-\u001f\u007f]/.test(path)) throw new Error('A sandbox path must be absolute and have no control characters.');
+  if (!isAbsolute(path) || hasControl(path)) throw new Error('A sandbox path must be absolute and have no control characters.');
   return '"' + path.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+}
+
+/** Any C0 control or DEL, checked by code point so no control character sits in a regex. */
+function hasControl(value: string) {
+  return [...value].some(character => {
+    const code = character.codePointAt(0) ?? 0;
+    return code <= 0x1f || code === 0x7f;
+  });
 }

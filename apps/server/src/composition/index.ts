@@ -2,13 +2,15 @@ import type { FontCatalog } from '@sanaa/fonts';
 import type { ChatProvider } from '@sanaa/chat';
 import { Refusal, type ModuleDefinition, type ModuleInstaller, type ProviderStatus, type SqlPort } from '@sanaa/contracts';
 import { mkdir, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { totalmem } from 'node:os';
 import { listProcessUsage, sampleProcessPrivateMemory } from '@jini-ai/platform/process';
 import { bindCommands, commandHttp } from '../adapters/jini/command-surface.js';
 import { createMediaFiles } from '../adapters/media/files.js';
 import { createInstaller } from '../adapters/media/installer.js';
 import { createEngineInstaller } from '../adapters/engines/installer.js';
+import { runConfined } from '../adapters/photocraft/confined.js';
+import { photocraftConfinement } from '../adapters/photocraft/engine.js';
 import { createVoice, localSpeech } from '../adapters/voice/local.js';
 import { createNativeMedia } from '../adapters/media/engine.js';
 import { activityMigration, createActivity } from '../adapters/sql/activity.js';
@@ -67,8 +69,11 @@ export async function compose(required: { root: string; path: string; parentPid:
   } });
   const memory = createMemoryReader({ rootPid: required.parentPid, serverPid: required.pid, now: clock, windows: required.windows,
     listProcesses: listProcessUsage, sampleMemory: sampleProcessPrivateMemory, totalMemory: totalmem });
+  const photocraft = photocraftConfinement({ root });
   const { tools, routes, state, modules } = mountModules({ catalog: required.modules ?? productionModules({ root, windows: required.windows }), sql: db.port, clock, errors, approvals,
-    installer: required.engineInstaller ?? createEngineInstaller({ root }), studio: { memory, activity, approvals, settings }, services: moduleServices({ work: temporary, library, files, errors, settings }) });
+    installer: required.engineInstaller ?? createEngineInstaller({ root,
+      run: request => runConfined(request, { readable: [dirname(request.command)], writable: [] }, photocraft) }),
+    studio: { memory, activity, approvals, settings }, services: moduleServices({ work: temporary, library, files, errors, settings }) });
   const plugin = await mountMediaPlugin(required.mediaPlugin);
   const project = slices.project.mount(db.port, async id => requireVideo((await library.service.available(id)).mime));
   tools.attach([library, canvas, video, plugin, chat, fonts, brands, project, modules.contributor]);

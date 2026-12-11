@@ -10,7 +10,7 @@ import { trackInspections } from '../src/inspections.js';
 import { adjustPlan, commandPlan, cropPlan, outputName, resizePlan } from '../src/plan.js';
 import { fakePhotoEngine, pngBytes, pngSize } from '../testing/index.js';
 import { photoCopy } from '../ui/copy.js';
-import { blocked, engineReady, previewFilter, progressData } from '../ui/view-model.js';
+import { blocked, editSize, engineReady, inspectedSize, previewFilter, progressData } from '../ui/view-model.js';
 
 const image: ModuleImage = { assetId: randomUUID(), name: 'Beach.png', path: '/library/blob', mime: 'image/png', width: 400, height: 300 };
 const target = () => ({ id: randomUUID(), assetId: image.assetId });
@@ -98,6 +98,14 @@ test('the fake engine writes valid PNG bytes of the requested size', () => {
   const data = bytes.subarray(bytes.indexOf('IDAT') + 4, bytes.indexOf('IEND') - 8);
   assert.equal(inflateSync(data).length, 2 * (1 + 3 * 3));
   assert.equal(pngSize(Buffer.from('not a png')), undefined);
+});
+
+test('edit defaults prefer the engine-oriented size over the stored Library probe', () => {
+  const stored = { width: 40, height: 30 };
+  assert.deepEqual(editSize(stored, { width: 30, height: 40 }), { width: 30, height: 40 });
+  assert.deepEqual(editSize(stored), stored);
+  assert.deepEqual(inspectedSize({ assetId: 'a', mime: 'image/png', width: 30, height: 40 }), { width: 30, height: 40 });
+  assert.equal(inspectedSize({ width: '30', height: 40 }), undefined);
 });
 
 test('the panel view model previews locally and explains why actions are off', () => {

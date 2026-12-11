@@ -11,8 +11,8 @@ export type ConfinedOptions = Omit<ProgramRequest, 'command' | 'args'>;
 
 /** The refusal for a launch stopped over its memory or disk budget. */
 export const budgetMessages = {
-  memory: 'This edit needed more memory than Sanaa allows for one job, so PhotoCraft was stopped. Try fewer steps or a smaller image.',
-  disk: 'This edit needed more disk space than Sanaa allows for one job, so PhotoCraft was stopped. Try fewer steps or a smaller image.',
+  memory: 'This PhotoCraft task needed more memory than Sanaa allows for one job, so it was stopped. Try a smaller image or fewer steps.',
+  disk: 'This PhotoCraft task needed more disk space than Sanaa allows for one job, so it was stopped. Try a smaller image or fewer steps.',
 };
 
 /**
