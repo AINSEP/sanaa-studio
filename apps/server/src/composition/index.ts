@@ -63,7 +63,7 @@ export async function compose(required: { root: string; path: string; parentPid:
   const installer = createInstaller({ path: required.path, windows: required.windows });
   const media = createNativeMedia({ directory: temporary, installer, library: libraryVideo({ library, files }) });
   const video = await slices.video.mount({ sql: db.port, media, clock, report: error => {
-    errors.reporter.record({ error, step: 'Run video job', operation: 'video.job' });
+    return errors.reporter.record({ error, step: 'Run video job', operation: 'video.job' }).errorId;
   } });
   const memory = createMemoryReader({ rootPid: required.parentPid, serverPid: required.pid, now: clock, windows: required.windows,
     listProcesses: listProcessUsage, sampleMemory: sampleProcessPrivateMemory, totalMemory: totalmem });

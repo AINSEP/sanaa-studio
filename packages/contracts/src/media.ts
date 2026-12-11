@@ -35,7 +35,7 @@ export type JobRequest = z.infer<typeof jobRequest>;
 export const job = z.strictObject({
   id, request: jobRequest, state: z.enum(['queued', 'running', 'succeeded', 'failed', 'cancelled']),
   progress: z.number().min(0).max(1).nullable(), result: z.object({ assetId: id.optional(), probe: probeMetadata.optional() }).nullable(),
-  message: z.string().nullable(), updatedAt: z.number(),
+  message: z.string().nullable(), errorId: z.string().optional(), updatedAt: z.number(),
 });
 export type Job = z.infer<typeof job>;
 export const ffmpegStatus = z.object({ ready: z.boolean(), missing: z.array(z.enum(['ffmpeg', 'ffprobe'])), installerAvailable: z.boolean(),

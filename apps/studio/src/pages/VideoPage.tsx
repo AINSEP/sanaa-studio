@@ -99,6 +99,7 @@ function JobDetails({ model }: { model: ReturnType<typeof useVideo> }) {
     <h3>{t(current.request.operation)} <span className="status-badge" data-state={current.state}>{t(current.state)}</span></h3>
     <progress value={current.progress ?? undefined} max={1} aria-label={t('Job progress')}/>
     {current.message && <p>{current.message}</p>}
+    {current.errorId && <p>{t('Error reference:')} {current.errorId}</p>}
     {current.result?.assetId && <a href={'/api/assets/' + current.result.assetId} download>{t('Download result')}</a>}
     {['queued', 'running'].includes(current.state) && <button type="button" onClick={model.cancel}>{t('Cancel job')}</button>}
   </div>;

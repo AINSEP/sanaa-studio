@@ -42,7 +42,7 @@ export function createRunner(deps: VideoDeps) {
     }
   };
   const startWorker = () => {
-    worker ??= drain().catch(deps.report).finally(() => {
+    worker ??= drain().catch(error => { deps.report(error); }).finally(() => {
       worker = undefined;
       if (pending.length) startWorker();
     });
@@ -53,8 +53,7 @@ export function createRunner(deps: VideoDeps) {
 
 function fail(error: unknown, report: VideoDeps['report']): Partial<Job> {
   if (error instanceof Refusal) return { state: 'failed', message: error.message };
-  report(error);
-  return { state: 'failed', message: 'The video job failed. Check the source media and codec support and try again.' };
+  return { state: 'failed', errorId: report(error), message: 'The video job failed. Check the source media and codec support and try again.' };
 }
 
 function bindQueue(required: {

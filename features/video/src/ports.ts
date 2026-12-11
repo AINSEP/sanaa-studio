@@ -9,6 +9,6 @@ export interface MediaEngine {
 }
 export type VideoDeps = {
   jobs: Records<Job>; media: MediaEngine; clock: Clock;
-  report(error: unknown): void;
+  report(error: unknown): string;
 };
 export type VideoSource = { id: string; path: string; probe: Probe };
