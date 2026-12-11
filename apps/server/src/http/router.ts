@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { fontBytesLimit, Refusal, refuse } from '@sanaa/contracts';
+import { fontBytesLimit, ok, Refusal, refuse } from '@sanaa/contracts';
 import { voiceRoute } from './voice.js';
 import { streamChat } from './chat.js';
 import type { compose } from '../composition/index.js';
@@ -26,7 +26,7 @@ export async function route(runtime: Runtime, req: IncomingMessage, res: ServerR
   const label = routeLabel(path);
   const tracker = runtime.host.errors.observability.trackRequest({ method: req.method ?? 'GET', path: label });
   try {
-    const result = await operation(runtime.host.errors, { name: 'http.request', work: () => dispatch(runtime, { req, res, path }) });
+    const result = await operation(runtime.host.errors, { name: 'http.request', work: async () => ok(await dispatch(runtime, { req, res, path })) });
     if (!result.ok) sendFailure(res, result, runtime.host.errors);
   } finally {
     tracker.end({ statusCode: res.statusCode, routePattern: label });

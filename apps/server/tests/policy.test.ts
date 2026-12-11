@@ -28,3 +28,15 @@ test('caller identity and one-time approvals are enforced at dispatch', async ()
   assert.equal((await dispatcher.call({ ...call, approval: ticket }, 'owner')).ok, true, 'The reviewed action runs once as the owner.');
   assert.equal((await dispatcher.call({ ...call, approval: ticket }, 'owner')).ok, false, 'The same approval cannot be replayed.');
 });
+
+test('a returned tool failure stays a failure for the agent and write audit', async () => {
+  const failure = { ok: false, code: 'conflict', message: 'Revision changed.' };
+  const tool = defineTool({ id: 'test.write', risk: 'write', description: 'Write test data.', input: empty, example: {}, run: () => failure });
+  const states: string[] = [];
+  const dispatcher = createDispatcher({
+    approvals: createApprovals(() => 10), errors: createErrors(), registry: new Map([[tool.id, tool]]),
+    async audit({ state }) { states.push(state); },
+  });
+  assert.deepEqual(await dispatcher.call({ id: tool.id, input: {} }, 'agent'), failure);
+  assert.deepEqual(states, ['failed']);
+});

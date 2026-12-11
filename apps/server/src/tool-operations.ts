@@ -1,4 +1,4 @@
-import { refuse, toolCall, type Invocation, type Outcome, type Tool } from '@sanaa/contracts';
+import { failure, ok, refuse, toolCall, type Invocation, type Outcome, type Tool } from '@sanaa/contracts';
 import { createApprovals, type Approval } from './approvals.js';
 import { operation, type createErrors } from './errors.js';
 import { agentVisible } from './wiring.js';
@@ -30,8 +30,9 @@ export function createDispatcher(required: { registry: ReadonlyMap<string, Tool>
         input: parsed.data, approval: call.approval, activation: context.activation, onApproval: context.onApproval });
       try {
         const value = await tool.execute(parsed.data, { caller, signal: callSignal(context.signal, signalOf(context.activation)) });
-        if (tool.risk !== 'read') await audit(required, { tool: tool.id, caller, state: 'completed' });
-        return value;
+        const result = failure.safeParse(value);
+        if (tool.risk !== 'read') await audit(required, { tool: tool.id, caller, state: result.success ? 'failed' : 'completed' });
+        return result.success ? result.data : ok(value);
       } catch (error) {
         if (tool.risk !== 'read') await audit(required, { tool: tool.id, caller, state: 'failed' });
         throw error;

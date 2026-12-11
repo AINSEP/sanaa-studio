@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { createErrorCatalog } from '@jini-ai/core/errors/catalog';
 import { createErrorReporter, runOperation } from '@jini-ai/core/errors/reporter';
-import { Refusal, ok, refuse, type Outcome } from '@sanaa/contracts';
+import { Refusal, refuse, type Outcome } from '@sanaa/contracts';
 
 export function createErrors() {
   const observability = createNoopObservabilityPort({});
@@ -22,13 +22,13 @@ function log(required: { message: string }, options?: { meta?: Record<string, un
 }
 
 export async function operation<T>(errors: ReturnType<typeof createErrors>, required: {
-  name: string; work(): Promise<T>;
+  name: string; work(): Promise<Outcome<T>>;
 }): Promise<Outcome<T>> {
   const run = await runOperation({
     deps: errors, operation: required.name, step: 'Complete the requested action', scope: 'studio',
     fallback: { message: 'The requested action could not be completed.', action: 'Try again, or copy the error reference.' },
     work: async () => {
-      try { return ok(await required.work()); }
+      try { return await required.work(); }
       catch (error) {
         if (error instanceof Refusal) return refuse(error.code, error.message);
         throw error;
