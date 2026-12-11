@@ -114,5 +114,7 @@ test('the panel view model previews locally and explains why actions are off', (
   const job = { id: randomUUID(), assetId: image.assetId, operation: 'photo.adjust', state: 'running' as const, progress: 0.5, resultAssetId: null, message: null, errorId: null, updatedAt: 1, engineOutput: null };
   assert.equal(blocked({ image: selected, ready: true, job, copy }), copy.running);
   assert.deepEqual([progressData(job, copy).status, progressData(job, copy).progress], ['running', 50]);
+  const failed = { ...job, state: 'failed' as const, message: 'Edit failed.', errorId: 'ERR-1234' };
+  assert.equal(progressData(failed, copy).detail, 'Edit failed. Error reference: ERR-1234');
   assert.equal(progressData({ ...job, state: 'succeeded', progress: 1 }, copy).title, copy.done);
 });

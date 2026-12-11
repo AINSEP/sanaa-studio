@@ -45,9 +45,14 @@ export function blocked(required: { image?: SelectedImage; ready?: boolean; job?
 export function progressData(job: PhotoJob, copy: PhotoCopy) {
   const status = job.state === 'succeeded' ? 'succeeded' as const : job.state === 'queued' ? 'pending' as const : job.state === 'running' ? 'running' as const : 'failed' as const;
   return {
-    id: job.id, status, title: jobTitle(job, copy), detail: job.message ?? undefined,
+    id: job.id, status, title: jobTitle(job, copy), detail: jobDetail(job, copy),
     progress: job.progress === null ? 'indeterminate' as const : Math.round(job.progress * 100), steps: [],
   };
+}
+
+function jobDetail(job: PhotoJob, copy: PhotoCopy) {
+  if (!job.errorId) return job.message ?? undefined;
+  return [job.message, copy.errorReference, job.errorId].filter(Boolean).join(' ');
 }
 
 function jobTitle(job: PhotoJob, copy: PhotoCopy) {
