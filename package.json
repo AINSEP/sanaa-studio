@@ -9,9 +9,11 @@
   },
   "scripts": {
     "check": "pnpm lint && pnpm boundaries && pnpm typecheck && pnpm gate-tests && pnpm metrics",
-    "lint": "node development/scripts/lint.mjs",
+    "check:quick": "pnpm lint:ox && pnpm typecheck",
+    "lint": "pnpm lint:ox && node development/scripts/lint.mjs",
+    "lint:ox": "oxlint -c .oxlintrc.json",
     "boundaries": "node development/scripts/boundaries.mjs",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsrs --noEmit",
     "gate-tests": "pnpm parity && pnpm i18n-check && pnpm test",
     "test": "node --conditions=@sanaa/source --import tsx --test --test-concurrency=1 features/*/tests/*.test.ts apps/server/tests/*.test.ts apps/desktop/tests/*.test.ts apps/studio/tests/*.test.ts",
     "parity": "node --conditions=@sanaa/source --import tsx development/scripts/studio-tool-parity.mjs",
@@ -26,16 +28,18 @@
     "ffmpeg:build": "pnpm --filter @sanaa/ffmpeg build"
   },
   "devDependencies": {
-    "@types/node": "24.10.1",
-    "@typescript-eslint/parser": "8.48.1",
-    "eslint": "9.39.1",
-    "eslint-plugin-sonarjs": "3.0.5",
-    "typescript": "5.9.3",
-    "tsx": "4.20.6",
-    "esbuild": "0.25.12",
-    "@sanaa/contracts": "workspace:*",
     "@sanaa/canvas-konva": "workspace:*",
     "@sanaa/canvas-sketch": "workspace:*",
-    "@sanaa/vector-paper": "workspace:*"
+    "@sanaa/contracts": "workspace:*",
+    "@sanaa/vector-paper": "workspace:*",
+    "@types/node": "24.10.1",
+    "@typescript-eslint/parser": "8.48.1",
+    "esbuild": "0.25.12",
+    "eslint": "9.39.1",
+    "eslint-plugin-sonarjs": "3.0.5",
+    "oxlint": "1.95.0",
+    "tsrs": "7.1.0-rc.2",
+    "tsx": "4.20.6",
+    "typescript": "5.9.3"
   }
 }
