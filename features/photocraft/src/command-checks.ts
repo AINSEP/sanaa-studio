@@ -24,6 +24,11 @@ const hiddenInKeys = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u;
 export const hiddenInValues = /(?![\t\n])\p{Cc}|[\p{Cf}\p{Cs}\p{Zl}\p{Zp}͏ᅟᅠ឴឵᠎ㅤﾠ︀-️\u{E0100}-\u{E01EF}]/u;
 /** An absolute path at the start of a value: `/…`, `~`, `~/…`, `~user/…`, `\\server\…` or a drive such as `C:\…` or `C:/…`. */
 const absolute = /^\s*(?:\/|\\\\|[A-Za-z]:[\\/]|~[^\s/\\]*(?:[/\\]|$))/;
+/**
+ * Keys whose values are plainly free text, such as a type layer's words or a layer's name. Hygiene skips them, so text
+ * like "see https://…" or "../" can be typed; hidden characters are still refused. Any key ending in `Text` counts too.
+ */
+const freeTextKeys = new Set(['text', 'contents', 'string', 'name', 'label', 'title', 'caption', 'comment', 'description']);
 /** `..` as a whole path segment anywhere in a value. */
 const parent = /(?:^|[\\/])\.\.(?:[\\/]|$)/;
 /** A link anywhere in a value: any `scheme://`, or a scheme that needs no slashes, followed by more than a space. */
@@ -31,7 +36,7 @@ const link = /\b[a-z][a-z0-9+.-]*:\/\/|\b(?:file|https?|ftps?|sftp|smb|afp|nfs|d
 
 /**
  * The checks that need no engine: sizes, depth, characters, and light hygiene that keeps paths and links out of
- * parameter values. They run in the tool's input schema, so a bad call is refused before any approval card appears.
+ * parameter values other than free text. The OS sandbox is the real boundary; hygiene is a second layer. They run in the tool's input schema, so a bad call is refused before any approval card appears.
  * Every command ID is allowed; the engine refuses IDs it does not know, and the OS sandbox around it confines the rest.
  */
 export function stepIssues(steps: readonly AnyCommandStep[]): StepIssue[] {
@@ -92,10 +97,16 @@ function leafProblem(value: unknown, place: Place) {
 function valueProblem(value: string, place: Place): StepIssue | undefined {
   const problem = (message: string) => ({ path: place.path, message });
   if (hiddenInValues.test(value)) return problem('has hidden or control characters in a parameter.');
+  if (freeText(place.key)) return undefined;
   if (absolute.test(value)) return problem('passes an absolute path in "' + place.key + '". Sanaa stages the only file a job reads.');
   if (parent.test(value)) return problem('passes a ".." path segment in "' + place.key + '".');
   if (link.test(value)) return problem('passes a link in "' + place.key + '". PhotoCraft jobs have no network.');
   return undefined;
+}
+
+/** Whether `key` holds free text: a key in `freeTextKeys`, or one ending in `Text` such as `altText`. */
+export function freeText(key: string) {
+  return freeTextKeys.has(key.toLowerCase()) || /Text$/.test(key);
 }
 
 function numberProblem(value: number, place: Place): StepIssue | undefined {

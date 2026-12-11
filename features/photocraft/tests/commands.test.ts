@@ -47,22 +47,35 @@ test('every command ID passes the checks, formerly blocked and unknown ones incl
   for (const key of ['path', 'file', 'mapPath', 'url', 'src', 'folder', 'profileFile']) passes([{ command: 'filter.distort.displace', params: { [key]: 'map' } }]);
 });
 
-test('text values that are absolute paths, climb with "..", or are links are refused, wherever they sit', () => {
+test('text values that are absolute paths, climb with "..", or are links are refused, wherever they sit outside free text', () => {
   for (const value of ['/etc/hosts', ' /tmp/x', '~', '~/Pictures/a.png', '~root/x', 'C:\\Windows\\x.dll', 'c:/x.png', '\\\\server\\share\\x']) {
-    refuses([{ command: 'type.create', params: { text: value } }], /absolute path in "text"/);
+    refuses([{ command: 'layer.import', params: { from: value } }], /absolute path in "from"/);
   }
   for (const value of ['..', '../x.png', 'a/../b', 'a\\..\\b', 'x/..']) {
-    refuses([{ command: 'type.create', params: { text: value } }], /"\.\." path segment in "text"/);
+    refuses([{ command: 'layer.import', params: { from: value } }], /"\.\." path segment in "from"/);
   }
   for (const value of ['http://example.com/x.png', 'see https://a.b', 'file:///etc/hosts', 'file:x', 'data:image/png;base64,AAAA', 'smb://h/s', 'JavaScript:alert(1)', 'ftp://h', 'custom-scheme://x']) {
-    refuses([{ command: 'type.create', params: { text: value } }], /link in "text"/);
+    refuses([{ command: 'layer.import', params: { from: value } }], /link in "from"/);
   }
   refuses([{ command: 'filter.distort.displace', params: { options: [{ nested: { anything: '/etc/hosts' } }] } }], /absolute path in "anything"/);
   refuses([{ command: 'filter.distort.displace', params: { list: [['ok', 'https://x.y']] } }], /link in "list"/);
   refuses([{ command: 'image.adjustments.invert', params: {} }, { command: 'layer.import', params: { from: '../../secret.png' } }], /^Step 2 \(layer\.import\) passes a "\.\."/);
   for (const value of ['a/b and c\\d', 'wait...', 'v1..2', 'Note: data: 5', '~5 px', 'ratio 1:2', 'Hello, world', 'C: drive']) {
-    passes([{ command: 'type.create', params: { text: value } }]);
+    passes([{ command: 'layer.import', params: { from: value } }]);
   }
+});
+
+test('free text keeps paths and links: a text layer may say "visit https://example.com ../x"', () => {
+  const words = 'visit https://example.com ../x';
+  passes([{ command: 'type.create', params: { x: 10, y: 20, text: words } }]);
+  passes([{ command: 'type.edit', params: { replace: { start: 0, end: 4, text: '/etc/hosts' } } }]);
+  for (const key of ['contents', 'string', 'name', 'Name', 'label', 'title', 'caption', 'comment', 'description', 'altText', 'layerText']) {
+    passes([{ command: 'layer.properties', params: { [key]: words } }]);
+    passes([{ command: 'layer.properties', params: { [key]: ['~/Pictures', 'file:x'] } }]);
+  }
+  for (const key of ['texture', 'textPath', 'nameFile', 'context']) refuses([{ command: 'layer.properties', params: { [key]: words } }], /link in/);
+  refuses([{ command: 'type.create', params: { text: 'safe\u202Eexe' } }], /hidden/);
+  refuses([{ command: 'type.create', params: { text: 'ok', font: 'file:///etc/hosts' } }], /link in "font"/);
 });
 
 test('steps are refused when too large, too deep, or carrying hidden characters', () => {

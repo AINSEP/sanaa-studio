@@ -75,14 +75,20 @@ export function macSandbox(options: { hidden: readonly string[]; launcher?: stri
 }
 
 /** The paths one profile is built from; every one must be absolute. */
+/**
+ * Folders whose files no job reads, besides home and Sanaa's data folder: every user's home, other apps' per-user
+ * temporary files and caches, the shared temporary folder and mounted volumes. Real paths, as Seatbelt matches them.
+ */
+export const hiddenRoots = ['/Users', '/private/var/folders', '/private/tmp', '/Volumes'] as const;
+
 export type ProfilePaths = { program: string; home: string; hidden: readonly string[]; readable: readonly string[]; writable: readonly string[] };
 
 /**
  * The Seatbelt profile for one engine job. Everything is allowed except:
  * - all network access, local sockets included;
  * - writes anywhere but `writable` and the null, zero and dtrace helper devices;
- * - reads under the home folder and `hidden`, except `readable` (the job's folder and the engine's install folder) and
- *   the metadata of their parent folders, which the engine needs to resolve its own paths;
+ * - reads under the home folder, `hidden` and `hiddenRoots`, except `readable` (the job's folder and the engine's install
+ *   folder) and the metadata of their parent folders, which the engine needs to resolve its own paths;
  * - starting any program but the engine itself, which re-launches itself for some work. This also keeps it from
  *   asking `open` to start an app outside the sandbox.
  * Later rules win in Seatbelt, so each allow follows the deny it narrows. System fonts and `/Library/ColorSync` lie
@@ -96,7 +102,7 @@ export function macProfile(paths: ProfilePaths) {
     '(deny network*)',
     '(deny file-write*)',
     '(allow file-write* ' + subpaths(paths.writable) + ' (literal "/dev/null") (literal "/dev/zero") (literal "/dev/dtracehelper"))',
-    '(deny file-read* ' + subpaths([paths.home, ...paths.hidden]) + ')',
+    '(deny file-read* ' + subpaths([paths.home, ...paths.hidden, ...hiddenRoots]) + ')',
     '(allow file-read* ' + subpaths(paths.readable) + ')',
     '(allow file-read-metadata ' + ancestors([...paths.readable, ...paths.writable]).map(path => '(literal ' + literal(path) + ')').join(' ') + ')',
     '(deny process-exec*)',

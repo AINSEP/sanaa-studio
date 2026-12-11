@@ -10,7 +10,7 @@ import { literal, macProfile, macSandbox, platformSandbox } from '../src/adapter
 
 const gib = 1024 ** 3;
 
-test('the macOS profile denies the network, writes outside the job, reads under home and every other program', () => {
+test('the macOS profile denies the network, writes outside the job, reads under every home, shared temp folders and volumes, and every other program', () => {
   const profile = macProfile({
     program: '/Apps/PhotoCraft/photocraft-cli', home: '/Users/ana', hidden: ['/Volumes/Data/Sanaa'],
     readable: ['/Apps/PhotoCraft', '/Users/ana/.sanaa/work/job-1'], writable: ['/Users/ana/.sanaa/work/job-1/out', '/Users/ana/.sanaa/work/job-1/home'],
@@ -21,7 +21,7 @@ test('the macOS profile denies the network, writes outside the job, reads under 
     '(deny network*)',
     '(deny file-write*)',
     '(allow file-write* (subpath "/Users/ana/.sanaa/work/job-1/out") (subpath "/Users/ana/.sanaa/work/job-1/home") (literal "/dev/null") (literal "/dev/zero") (literal "/dev/dtracehelper"))',
-    '(deny file-read* (subpath "/Users/ana") (subpath "/Volumes/Data/Sanaa"))',
+    '(deny file-read* (subpath "/Users/ana") (subpath "/Volumes/Data/Sanaa") (subpath "/Users") (subpath "/private/var/folders") (subpath "/private/tmp") (subpath "/Volumes"))',
     '(allow file-read* (subpath "/Apps/PhotoCraft") (subpath "/Users/ana/.sanaa/work/job-1"))',
     '(allow file-read-metadata (literal "/Apps") (literal "/") (literal "/Users/ana/.sanaa/work") (literal "/Users/ana/.sanaa") (literal "/Users/ana") (literal "/Users") (literal "/Users/ana/.sanaa/work/job-1"))',
     '(deny process-exec*)',
