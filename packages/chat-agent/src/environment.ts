@@ -1,5 +1,6 @@
 import { homedir, userInfo } from 'node:os';
-import { delimiter } from 'node:path';
+import { delimiter, isAbsolute } from 'node:path';
+import { inspectAgentExecutableResolution, opencodeAgentDef } from '@jini-ai/agent-runtime';
 import { readLoginShellEnvironment } from '@jini-ai/platform/child-environment';
 import { z } from 'zod';
 
@@ -8,7 +9,7 @@ const launchKeys = z.object({
   USER: z.string().optional(), LOGNAME: z.string().optional(), SHELL: z.string().optional(), SystemRoot: z.string().optional(),
   windir: z.string().optional(), ComSpec: z.string().optional(), PATHEXT: z.string().optional(), TMPDIR: z.string().optional(),
   TEMP: z.string().optional(), TMP: z.string().optional(), LANG: z.string().optional(), LC_ALL: z.string().optional(),
-  CLAUDE_CONFIG_DIR: z.string().optional(), CODEX_HOME: z.string().optional(),
+  CLAUDE_CONFIG_DIR: z.string().optional(), CODEX_HOME: z.string().optional(), OPENCODE_BIN: z.string().optional(),
 });
 
 export function baseEnvironment(env: NodeJS.ProcessEnv) {
@@ -22,5 +23,18 @@ export async function loginEnvironment(base: NodeJS.ProcessEnv): Promise<NodeJS.
   // Project through an allowlist after shell startup so profile-injected API keys never reach the CLI.
   const filtered = launchKeys.parse(raw);
   const paths = new Set([base.PATH, base.Path, filtered.PATH, filtered.Path].filter(Boolean).join(delimiter).split(delimiter).filter(Boolean));
-  return { ...base, ...filtered, PATH: [...paths].join(delimiter) };
+  const env = { ...launchKeys.parse(base), ...filtered, PATH: [...paths].join(delimiter) };
+  if (env.OPENCODE_BIN !== undefined) {
+    env.OPENCODE_BIN = inspectOpencodeExecutable(env).configuredOverridePath ?? undefined;
+  }
+  return env;
+}
+
+export function opencodeConfiguredEnv(env: NodeJS.ProcessEnv): Record<string, string> {
+  const binary = env.OPENCODE_BIN?.trim();
+  return binary && isAbsolute(binary) ? { OPENCODE_BIN: binary } : {};
+}
+
+export function inspectOpencodeExecutable(env: NodeJS.ProcessEnv) {
+  return inspectAgentExecutableResolution({ def: opencodeAgentDef }, { env, configuredEnv: opencodeConfiguredEnv(env) });
 }
