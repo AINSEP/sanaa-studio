@@ -15,7 +15,7 @@
     "boundaries": "node development/scripts/boundaries.mjs",
     "typecheck": "tsrs --noEmit",
     "gate-tests": "pnpm parity && pnpm i18n-check && pnpm test",
-    "test": "node --conditions=@sanaa/source --import tsx --test --test-concurrency=1 features/*/tests/*.test.ts apps/server/tests/*.test.ts apps/desktop/tests/*.test.ts apps/studio/tests/*.test.ts",
+    "test": "node --conditions=@sanaa/source --import tsx --test --test-concurrency=1 features/*/tests/*.test.ts apps/server/tests/*.test.ts apps/desktop/tests/*.test.ts apps/studio/tests/*.test.ts packages/chat-agent/tests/*.test.ts",
     "parity": "node --conditions=@sanaa/source --import tsx development/scripts/studio-tool-parity.mjs",
     "i18n-check": "node --import tsx development/scripts/i18n-check.mjs",
     "metrics": "node development/scripts/metrics.mjs",

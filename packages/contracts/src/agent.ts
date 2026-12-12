@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { id, toolId } from './tools.js';
+import { id, refusalCode, toolId } from './tools.js';
 
 export const providerId = z.enum(['claude', 'codex', 'gemini', 'local']);
 export const cliId = providerId.exclude(['local']);
@@ -51,7 +51,8 @@ export const workerReply = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('spawned'), id }),
   z.strictObject({ type: z.literal('done'), id, session: workerTurn.shape.session }),
   z.strictObject({ type: z.literal('inventory'), id, providers: providerStatuses }),
-  z.strictObject({ type: z.literal('failed'), id, message: z.string().max(250) }),
+  z.strictObject({ type: z.literal('failed'), id, message: z.string().max(250),
+    code: refusalCode.optional(), detail: z.string().max(500).optional() }),
 ]);
 export type ChatInput = z.output<typeof chatInput>;
 export type ChatEvent = z.output<typeof chatEvent>;

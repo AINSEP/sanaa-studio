@@ -6,6 +6,7 @@ import { runConsole } from './console.js';
 import { baseEnvironment } from './environment.js';
 import { createInventory } from './inventory.js';
 import { runNative } from './native.js';
+import { incidentDetail } from './redaction.js';
 
 const config = z.object({
   SANAA_AGENT_STATE: z.string().refine(isAbsolute), SANAA_COMMAND_GUIDANCE: z.string().min(1),
@@ -35,11 +36,11 @@ export function startWorker() {
     }
     if (request.type === 'inventory') {
       void inventory(request).then(value => send({ type: 'inventory', id: request.id, providers: value.providers }),
-        () => send({ type: 'failed', id: request.id, message: 'Studio could not check CLI sign-in.' }));
+        error => send({ type: 'failed', id: request.id, ...classifyFailure(error, { message: 'Studio could not check CLI sign-in.' }) }));
       return;
     }
     const { turn } = request;
-    if (active) { send({ type: 'failed', id: turn.id, message: 'The assistant is already working on a reply.' }); return; }
+    if (active) { send({ type: 'failed', id: turn.id, code: 'busy', message: 'The assistant is already working on a reply.' }); return; }
     const abort = new AbortController();
     const done = run({ turn, signal: abort.signal, state, inventory, send, commandGuidance, trace: trace?.get() })
       .finally(() => { active = undefined; });
@@ -79,10 +80,12 @@ async function run({ turn, signal, state, inventory, send, commandGuidance, trac
 }) {
   const { id, provider } = turn;
   const emit: Parameters<typeof runNative>[0]['emit'] = event => send({ type: 'event', id, event });
+  let env: NodeJS.ProcessEnv | undefined;
   try {
     if (provider === 'local') emit({ kind: 'text', text: await runConsole(turn, signal) });
     else {
-      const { env, providers } = await inventory({ refresh: false });
+      const { env: loginEnv, providers } = await inventory({ refresh: false });
+      env = loginEnv;
       signal.throwIfAborted();
       if (provider === 'gemini') throw new Refusal('unavailable', 'Gemini CLI no longer serves individual subscriptions.');
       requireSignedIn(providers.find(entry => entry.id === provider));
@@ -93,14 +96,18 @@ async function run({ turn, signal, state, inventory, send, commandGuidance, trac
     }
     send({ type: 'done', id });
   } catch (error) {
-    const message = error instanceof Refusal ? error.message : consoleError(error);
-    send({ type: 'failed', id, message });
+    send({ type: 'failed', id, ...classifyFailure(error, { env }) });
   }
 }
-function consoleError(error: unknown) {
-  return error instanceof z.ZodError || error instanceof SyntaxError
-    ? 'Check the command format. Use /describe TOOL or /invoke followed by a JSON object with id and input.'
-    : 'The local assistant did not complete the request.';
+
+function classifyFailure(error: unknown, { env, message = 'The local assistant did not complete the request.' }: {
+  env?: NodeJS.ProcessEnv; message?: string;
+}) {
+  if (error instanceof Refusal) return { code: error.code, message: error.message };
+  if (error instanceof z.ZodError || error instanceof SyntaxError) {
+    return { code: 'invalid_input', message: 'Check the command format. Use /describe TOOL or /invoke followed by a JSON object with id and input.' };
+  }
+  return { code: 'incident', message, detail: incidentDetail(error, env) };
 }
 
 function requireSignedIn(status: Awaited<ReturnType<ReturnType<typeof createInventory>>>['providers'][number] | undefined) {
