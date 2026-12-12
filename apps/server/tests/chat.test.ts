@@ -230,7 +230,7 @@ async function subprocessFixture() {
   await chmod(fake, 0o700);
   const entry = join(root, 'agent.mjs');
   await build({ entryPoints: ['apps/agent/src/main.ts'], outfile: entry, bundle: true, format: 'esm', platform: 'node',
-    conditions: ['@sanaa/source'], banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" } });
+    conditions: ['@sanaa/source'], banner: { js: "import { createRequire as sanaaCreateRequire } from 'node:module'; const require = sanaaCreateRequire(import.meta.url);" } });
   let address = '';
   const provider = createAgentClient({ entry, execPath: process.execPath, cwd: root, electron: false, state: join(root, 'agent-state'),
     path: [bin, process.env.PATH ?? ''].join(delimiter), endpoint: () => address + '/mcp', commandGuidance });
