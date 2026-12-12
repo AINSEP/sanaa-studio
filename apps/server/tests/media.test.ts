@@ -1,16 +1,33 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import test from 'node:test';
 import type { Asset, JobRequest } from '@sanaa/contracts';
+import sharp from 'sharp';
 import { createNativeMedia } from '../src/adapters/media/engine.js';
+import { createMediaFiles } from '../src/adapters/media/files.js';
 import { createInstaller } from '../src/adapters/media/installer.js';
 
 const exec = promisify(execFile);
 const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
+
+test('a rotated image is probed at the size the engine edits', async () => {
+  const root = await mkdtemp(resolve('.cache', 'sanaa-probe-'));
+  const files = await createMediaFiles(root);
+  try {
+    const path = join(root, 'rotated.jpg');
+    await writeFile(path, await sharp({ create: { width: 1200, height: 800, channels: 3, background: '#123456' } })
+      .withMetadata({ orientation: 6 }).jpeg().toBuffer());
+    const sealed = await files.seal(path);
+    assert.deepEqual(sealed.probe, { width: 800, height: 1200 });
+  } finally {
+    await files.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 test('the native engine processes real tiny local clips when the required tools are installed', async context => {
   const directory = await mkdtemp(resolve('.cache', 'sanaa-media-'));

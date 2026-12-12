@@ -136,7 +136,7 @@ These are accepted for now:
 
 - **Engine builds for Linux and Windows**, once PhotoCraft publishes them, and engine updates beyond the pinned version.
 - **Location removal limits.** Edited copies are filed without location data unless the owner turns off **Settings › Privacy › Remove location data from edited photos** (`studio.settings.set`, owner only). The host does this in the module publish step, without re-encoding, and keeps only what is on an allowlist: the image and colour data of each format (JFIF, ICC and Adobe segments in JPEG; colour, transparency and animation chunks in PNG and WebP) and a scrubbed EXIF block. Inside EXIF, IFD0, the Exif IFD and the Interop IFD keep only capture time, exposure, lens and colour tags; the thumbnail directory is cut, and every other byte of the block is zeroed. So GPS, maker notes, XMP, IPTC, MPF, comments, every PNG text chunk, unknown chunks and trailing data go. The check after the scrub uses the same allowlists, and anything it cannot parse safely is refused, never filed. Still open: photos imported into the Library unedited are not scrubbed.
-- **Rotated photos in the Library.** The Library stores the raw size of EXIF-rotated photos, so its size and the Adjust panel's preview can differ from what PhotoCraft edits. Only crop bounds use the engine's size today.
+- **Previously imported rotated photos.** New imports use EXIF-oriented dimensions. Older imports can still show the stored pixel dimensions in the Library and Adjust panel. Re-import to refresh them. Crop bounds use the engine's size.
 - **Windows.** The adapter is untested on Windows: process-group stop, the `.exe` path and the executable check.
 - **Module database tables** are still deferred.
 
