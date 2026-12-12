@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { pickModel } from '../src/native.js';
+import { Refusal } from '@sanaa/contracts';
+import { ModelUnavailable } from '../src/errors.js';
+import { pickModel, pinnedModel } from '../src/native.js';
 
 const rows = [
   { id: 'claude-fable-5-2', identityKind: 'concrete' },
@@ -19,4 +21,17 @@ test('a concrete pin the CLI lists is launched as is', () => {
 test('an unlisted pin falls back to the first concrete model, and an empty list keeps the pin', () => {
   assert.equal(pickModel('gpt-retired', rows), 'claude-fable-5-2');
   assert.equal(pickModel('sonnet', []), 'sonnet');
+});
+
+test('opencode launches its pin when listed and refuses instead of falling back', () => {
+  assert.equal(pinnedModel('opencode', 'subq/subq-savant-1.4', [{ id: 'subq/subq-savant-1.4', identityKind: 'concrete' }]), 'subq/subq-savant-1.4');
+  assert.throws(() => pinnedModel('opencode', 'subq/subq-savant-1.4', []), (error: unknown) => {
+    assert.ok(error instanceof Refusal);
+    assert.ok(error instanceof ModelUnavailable);
+    assert.equal(error.code, 'unavailable');
+    assert.equal(error.traceCode, 'AGENT_MODEL_UNRESOLVED');
+    assert.match(error.message, /subq\/subq-savant-1\.4/);
+    assert.match(error.message, /opencode auth login/);
+    return true;
+  });
 });

@@ -7,6 +7,11 @@ export interface ChatProvider {
   inventory(required: { refresh: boolean }): Promise<ProviderStatus[]>;
   run(required: { turn: Turn; signal: AbortSignal; emit(event: ChatEvent): void; spawned?(): void }): Promise<{ session?: string }>;
 }
+/** The owner's persisted runtime choice, so a restart and a fresh browser restore the same provider. */
+export interface ChatSelection {
+  read(): Promise<ProviderId | undefined>;
+  save(provider: ProviderId): Promise<void>;
+}
 export interface ChatHistory {
   list(): Promise<Conversation[]>;
   get(id: string): Promise<Conversation | null>;

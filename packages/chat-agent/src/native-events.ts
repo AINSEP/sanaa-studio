@@ -1,5 +1,6 @@
 import { chatEvent, type ChatEvent } from '@sanaa/contracts';
 import { z } from 'zod';
+import type { models } from './profile.js';
 
 const payload = z.discriminatedUnion('type', [
   z.object({ type: z.literal('usage'), stopReason: z.string().optional(),
@@ -7,8 +8,9 @@ const payload = z.discriminatedUnion('type', [
   z.object({ type: z.literal('text_delta'), delta: z.string().max(24000) }),
   z.object({ type: z.literal('tool_use'), id: z.string(), name: z.string() }),
   z.object({ type: z.literal('tool_result'), toolUseId: z.string(), isError: z.boolean().optional() }),
+  z.object({ type: z.literal('status'), status: z.enum(['starting_model', 'observed_model']), model: z.string().min(1).max(160) }),
 ]);
-export function createNativeEvents({ emit, token }: { emit(event: ChatEvent): void; token: string }) {
+export function createNativeEvents({ emit, token, provider }: { emit(event: ChatEvent): void; token: string; provider: keyof typeof models }) {
   const native = new Set<string>();
   let hasText = false;
   function observe(value: unknown) {
@@ -18,12 +20,15 @@ export function createNativeEvents({ emit, token }: { emit(event: ChatEvent): vo
     switch (event.type) {
       case 'usage':
         return publish(usageEvent(event));
+      case 'status':
+        return publish({ kind: 'model', model: event.model });
       case 'text_delta':
         hasText ||= event.delta.trim().length > 0;
         return publish({ kind: 'text', text: event.delta.replaceAll(token, '[redacted]') });
       case 'tool_use':
         // Studio calls get authoritative rows at the MCP server. Avoid storing native arguments or terminal output.
         if (event.name.startsWith('mcp__jini__')) return;
+        if (provider === 'opencode' && event.name.startsWith('jini_')) return;
         native.add(event.id);
         return publish({ kind: 'tool_use', id: event.id, name: event.name, input: null });
       case 'tool_result':

@@ -38,6 +38,14 @@ test('carries the server trace id on every recorded event', () => {
   assert.equal(records.every(event => event.traceId === 'abc'), true);
 });
 
+test('an opencode turn records the SubQ model it launched', () => {
+  const { sink, records } = fakeSink();
+  const trace = traceTurn({ sink, runId: 'run-1', provider: 'opencode', input: 'hello', secrets: [] });
+  trace.start('subq/subq-savant-1.4');
+  trace.finish('succeeded');
+  assert.match(JSON.stringify(records), /subq\/subq-savant-1\.4/);
+});
+
 test('records the launched model, and a turn that fails before launch as unresolved', () => {
   const launched = fakeSink();
   const ran = traceTurn({ sink: launched.sink, runId: 'run-1', provider: 'codex', input: 'hello', secrets: [] });

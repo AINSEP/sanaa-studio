@@ -88,7 +88,7 @@ async function run({ turn, signal, state, inventory, send, commandGuidance, trac
       env = loginEnv;
       signal.throwIfAborted();
       if (provider === 'gemini') throw new Refusal('unavailable', 'Gemini CLI no longer serves individual subscriptions.');
-      requireSignedIn(providers.find(entry => entry.id === provider));
+      requireSignedIn(providers.find(entry => entry.id === provider), provider);
       const sink = trace ? (await trace)?.aiTrace : undefined;
       const result = await runNative({ turn: { ...turn, provider }, signal, state, env, emit, commandGuidance,
         trace: sink, spawned: () => send({ type: 'spawned', id }) });
@@ -110,7 +110,10 @@ function classifyFailure(error: unknown, { env, message = 'The local assistant d
   return { code: 'incident', message, detail: incidentDetail(error, env) };
 }
 
-function requireSignedIn(status: Awaited<ReturnType<ReturnType<typeof createInventory>>>['providers'][number] | undefined) {
+function requireSignedIn(status: Awaited<ReturnType<ReturnType<typeof createInventory>>>['providers'][number] | undefined, provider: WorkerTurn['provider']) {
   if (!status?.installed) throw new Refusal('unavailable', 'This CLI is not installed. Install it, then recheck providers in Studio settings.');
-  if (status.auth !== 'signed-in') throw new Refusal('unavailable', 'Sign in with the CLI’s subscription account and recheck providers in Studio settings.');
+  if (status.auth === 'signed-in') return;
+  throw new Refusal('unavailable', provider === 'opencode'
+    ? 'OpenCode is not signed in. Run `opencode auth login` and choose SubQ, then recheck providers in Studio settings.'
+    : 'Sign in to the CLI and recheck providers in Studio settings.');
 }

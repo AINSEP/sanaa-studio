@@ -8,10 +8,11 @@ import { z } from 'zod';
 import type { StudioApi } from './api.js';
 
 const snapshot = z.object({ providers: providerStatuses, selected: providerId });
-const names = { claude: 'Claude Code', codex: 'Codex CLI', gemini: 'Gemini CLI' } as const;
+const names = { claude: 'Claude Code', codex: 'Codex CLI', gemini: 'Gemini CLI', opencode: 'OpenCode' } as const;
+const pickerAgent = z.enum(['local', 'claude', 'codex', 'gemini-cli', 'opencode']);
 const pending: ProviderStatus[] = [
   { id: 'claude', installed: false, auth: 'unknown' }, { id: 'codex', installed: false, auth: 'unknown' },
-  { id: 'gemini', installed: false, auth: 'unsupported' },
+  { id: 'opencode', installed: false, auth: 'unknown' }, { id: 'gemini', installed: false, auth: 'unsupported' },
 ];
 const ready = (row: ProviderStatus) => row.installed && row.auth === 'signed-in';
 
@@ -50,11 +51,15 @@ export function useChatInventory(api: StudioApi, enabled: boolean) {
   return { providers, selection, checking, failed, rescan, select };
 }
 
-function restoreSelection(fallback: string): ChatPaneAgentSelection {
-  const raw = readPreference('chat.runtime', 'null');
-  const choice = z.object({ agentId: z.enum(['local', 'claude', 'codex', 'gemini-cli']), reasoning: chatEffort.optional() });
-  try { return choice.safeParse(JSON.parse(raw)).data ?? { agentId: fallback === 'gemini' ? 'gemini-cli' : fallback }; }
-  catch { return { agentId: fallback }; }
+function restoreSelection(server: string): ChatPaneAgentSelection {
+  const choice = z.object({ agentId: pickerAgent, reasoning: chatEffort.optional() });
+  let saved: z.output<typeof choice> | undefined;
+  try { saved = choice.safeParse(JSON.parse(readPreference('chat.runtime', 'null'))).data; } catch { saved = undefined; }
+  // The server keeps the last selection, so it wins over this browser session's copy.
+  const restored = pickerAgent.safeParse(server === 'gemini' ? 'gemini-cli' : server);
+  if (!restored.success) return saved ?? { agentId: 'local' };
+  const reasoning = saved?.agentId === restored.data ? saved.reasoning : undefined;
+  return { agentId: restored.data, ...(reasoning ? { reasoning } : {}) };
 }
 
 type Translate = ReturnType<typeof useT>;
@@ -65,16 +70,26 @@ export function providerAgents({ providers, t }: { providers: ProviderStatus[]; 
 function runtimeAgent(row: ProviderStatus, t: Translate): ChatPaneAgent {
   const name = t(names[row.id]);
   if (row.id === 'gemini') return { id: 'gemini-cli', name, version: t('Consumer sign-in retired') };
-  const reasoningOptions = row.installed ? [
+  const reasoningOptions = row.installed && row.id !== 'opencode' ? [
     { id: 'medium', label: t('Medium') }, { id: 'low', label: t('Low') }, { id: 'high', label: t('High') },
   ] : undefined;
-  return { id: row.id, name, version: t(runtimeStatus(row)), reasoningOptions };
+  return { id: row.id, name, version: modelStatus(row, t), reasoningOptions };
+}
+
+function modelStatus(row: ProviderStatus, t: Translate) {
+  const status = t(runtimeStatus(row));
+  return row.model ? row.model + ' · ' + status : status;
 }
 
 function runtimeStatus(row: ProviderStatus) {
-  if (!row.installed) return 'Not installed';
+  return row.installed ? authKey(row) : 'Not installed';
+}
+
+function authKey(row: ProviderStatus) {
+  if (row.auth === 'unsupported') return 'Consumer sign-in retired';
   if (row.auth === 'signed-in') return 'Signed in';
-  return row.auth === 'signed-out' ? 'Subscription sign-in needed' : 'Sign-in unverified';
+  if (row.auth !== 'signed-out') return 'Sign-in unverified';
+  return row.id === 'opencode' ? 'CLI sign-in needed. Run `opencode auth login` and choose SubQ.' : 'CLI sign-in needed';
 }
 
 export function ProviderCard({ model, useTHook = useT }: { model: ReturnType<typeof useChatInventory>; useTHook?: typeof useT }) {
@@ -91,9 +106,7 @@ export function ProviderCard({ model, useTHook = useT }: { model: ReturnType<typ
 }
 function ProviderList({ rows, useTHook = useT }: { rows: ProviderStatus[]; useTHook?: typeof useT }) {
   const t = useTHook();
-  const status = (row: ProviderStatus) => row.auth === 'unsupported' ? t('Consumer sign-in retired')
-    : row.auth === 'signed-in' ? t('Signed in') : row.auth === 'signed-out' ? t('Subscription sign-in needed') : t('Sign-in unverified');
-  return <ul>{rows.map(row => <li key={row.id}>{t(names[row.id])} · {t(row.installed ? 'Installed' : 'Not installed')} · {status(row)}</li>)}</ul>;
+  return <ul>{rows.map(row => <li key={row.id}>{t(names[row.id])} · {t(row.installed ? 'Installed' : 'Not installed')}{row.model ? ' · ' + row.model : ''} · {t(authKey(row))}</li>)}</ul>;
 }
 function ProviderSetup({ useTHook = useT }: { useTHook?: typeof useT }) {
   const t = useTHook();
@@ -102,6 +115,7 @@ function ProviderSetup({ useTHook = useT }: { useTHook?: typeof useT }) {
     <p>{t('In your terminal, install one CLI if needed, then sign in with your subscription.')}</p>
     <p>{t('Claude Code')}<br/><code>npm install -g @anthropic-ai/claude-code</code><br/><code>claude auth login</code></p>
     <p>{t('Codex CLI')}<br/><code>npm install -g @openai/codex</code><br/><code>codex login</code> {t('and choose Sign in with ChatGPT.')}</p>
+    <p>{t('OpenCode')}<br/><code>opencode auth login</code> {t('and choose SubQ.')}</p>
     <p>{t('Gemini CLI no longer serves individual Google subscriptions. Use Claude Code or Codex CLI for model chat.')}</p>
     <p>{t('Then recheck sign-in. In the meantime, search in plain words, use /describe TOOL, or use /invoke with a typed call.')}</p>
   </div>;

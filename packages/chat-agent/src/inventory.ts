@@ -2,15 +2,15 @@ import { execFile } from 'node:child_process';
 import { access, constants } from 'node:fs/promises';
 import { delimiter, isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
-import { createNativeAgentRuntime } from '@jini-ai/agent-runtime';
+import { createNativeAgentRuntime, resolveAgentExecutable } from '@jini-ai/agent-runtime';
 import type { ProviderStatus } from '@sanaa/contracts';
 import { z } from 'zod';
 import { loginEnvironment } from './environment.js';
 
 const exec = promisify(execFile);
-import type { models } from './profile.js';
+import { models } from './profile.js';
 type NativeId = keyof typeof models;
-const enabled = ['claude', 'codex'] as const;
+const enabled = ['claude', 'codex', 'opencode'] as const;
 const claudeLogin = z.object({ loggedIn: z.boolean(), authMethod: z.string().optional() });
 type Auth = ProviderStatus['auth'];
 
@@ -36,23 +36,68 @@ async function scan(base: NodeJS.ProcessEnv) {
 
 async function status({ id, runtime, env }: { id: NativeId; runtime: ReturnType<typeof createNativeAgentRuntime>; env: NodeJS.ProcessEnv }): Promise<ProviderStatus> {
   const def = runtime.getAgentDef({ id });
-  // Use the published probe argv but distinguish subscription auth from a locally configured API key.
-  const binary = await executable(def?.bin ?? id, env);
+  // Jini's resolver honours fallback binary names and OPENCODE_BIN; keep the PATH search for a missing definition.
+  const resolved = def ? await resolveAgentExecutable({ def }, { env }) : undefined;
+  const binary = resolved ?? await executable(def?.bin ?? id, env);
   if (!binary) return { id, installed: false, auth: 'unknown' };
-  const args = def?.authProbe?.args;
-  const auth = args ? await subscriptionStatus({ id, binary, args, env }) : 'unknown';
-  return { id, installed: true, auth };
+  const auth = await providerAuth({ id, binary, args: def?.authProbe?.args, env });
+  return { id, installed: true, auth, model: models[id] };
+}
+
+async function providerAuth({ id, binary, args, env }: { id: NativeId; binary: string; args?: readonly string[]; env: NodeJS.ProcessEnv }): Promise<Auth> {
+  if (id === 'opencode') return opencodeStatus({ binary, env });
+  // Use the published probe argv but distinguish subscription auth from a locally configured API key.
+  return args ? subscriptionStatus({ id, binary, args, env }) : 'unknown';
+}
+
+async function probeOutput({ binary, args, env }: { binary: string; args: readonly string[]; env: NodeJS.ProcessEnv }) {
+  try {
+    const { stdout, stderr } = await exec(binary, [...args], { env, timeout: 5000, maxBuffer: 64_000, windowsHide: true });
+    return { stdout, stderr };
+  } catch (error) {
+    const output = z.object({ stdout: z.string().optional(), stderr: z.string().optional(), code: z.unknown() }).safeParse(error);
+    if (!output.success || typeof output.data.code !== 'number') return undefined;
+    return { stdout: output.data.stdout ?? '', stderr: output.data.stderr ?? '' };
+  }
 }
 
 async function subscriptionStatus({ id, binary, args, env }: { id: NativeId; binary: string; args: readonly string[]; env: NodeJS.ProcessEnv }): Promise<Auth> {
-  try {
-    const { stdout, stderr } = await exec(binary, [...args], { env, timeout: 5000, maxBuffer: 64_000, windowsHide: true });
-    return subscriptionFromOutput(id, id === 'claude' ? stdout : stdout + '\n' + stderr);
-  } catch (error) {
-    const output = z.object({ stdout: z.string().optional(), stderr: z.string().optional(), code: z.unknown() }).safeParse(error);
-    if (!output.success || typeof output.data.code !== 'number') return 'unknown';
-    return subscriptionFromOutput(id, id === 'claude' ? output.data.stdout ?? '' : (output.data.stdout ?? '') + '\n' + (output.data.stderr ?? ''));
+  const output = await probeOutput({ binary, args, env });
+  if (!output) return 'unknown';
+  return subscriptionFromOutput(id, id === 'claude' ? output.stdout : output.stdout + '\n' + output.stderr);
+}
+
+async function opencodeStatus({ binary, env }: { binary: string; env: NodeJS.ProcessEnv }): Promise<Auth> {
+  const output = await probeOutput({ binary, args: ['auth', 'list'], env });
+  return output ? parseOpencodeAuth(output.stdout + '\n' + output.stderr) : 'unknown';
+}
+
+const ansi = /\u001b\[[0-?]*[ -/]*[@-~]/g;
+/**
+ * `opencode auth list` groups entries under Credentials and Environment. SubQ under Environment is an API key,
+ * which Studio never forwards; only a stored credential counts as signed in.
+ */
+export function parseOpencodeAuth(output: string): Auth {
+  const sections = authSections(output.replace(ansi, ''));
+  if (sections.credentials.some(isSubQ)) return 'signed-in';
+  if (sections.environment.some(isSubQ)) return 'signed-out';
+  return 'unknown';
+}
+
+function isSubQ(line: string) { return /subq/i.test(line); }
+
+function authSections(output: string) {
+  const sections: Record<'credentials' | 'environment', string[]> = { credentials: [], environment: [] };
+  let current: string[] | undefined;
+  for (const line of output.split(/\r?\n/)) {
+    const heading = /^\s*[^\w\s]*\s*(Credentials|Environment)\b/i.exec(line);
+    if (heading) {
+      current = heading[1]?.toLowerCase() === 'credentials' ? sections.credentials : sections.environment;
+      continue;
+    }
+    current?.push(line);
   }
+  return sections;
 }
 
 function subscriptionFromOutput(id: NativeId, output: string): Auth {

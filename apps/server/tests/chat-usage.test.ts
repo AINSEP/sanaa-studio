@@ -4,7 +4,7 @@ import { createNativeEvents } from '../../../packages/chat-agent/src/native-even
 
 test('native usage retains token counts and the step cap without forwarding arbitrary CLI metadata', () => {
   const events: unknown[] = [];
-  const native = createNativeEvents({ emit: event => events.push(event), token: 'private' });
+  const native = createNativeEvents({ emit: event => events.push(event), token: 'private', provider: 'claude' });
   native.observe({ type: 'usage', usage: { input_tokens: 12, output_tokens: 4 }, stopReason: 'max_tool_turns', costSessionId: 'private' });
   native.observe({ type: 'usage', usage: { input_tokens: 7 }, stopReason: 'private' });
   assert.deepEqual(JSON.parse(JSON.stringify(events)), [

@@ -28,7 +28,7 @@ function processRole(row: ProcessUsage, tree: ProcessTree) {
   if (row.pid === tree.serverPid) return 'Server';
   const executable = row.name.toLowerCase().replace(/\.(exe|cmd)$/, '');
   if (['ffmpeg', 'ffprobe'].includes(executable)) return 'Video tools';
-  if (['claude', 'codex', 'gemini', 'agy'].includes(executable)) return 'AI assistant';
+  if (['claude', 'codex', 'gemini', 'agy', 'opencode', 'opencode-cli'].includes(executable)) return 'AI assistant';
   return row.name;
 }
 
