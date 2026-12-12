@@ -1,5 +1,5 @@
 import { useRef, type ChangeEvent, type KeyboardEvent } from 'react';
-import { acceptedMime, craftProjectExtensions, mediaKindOf, type Asset, type MediaKind } from '@sanaa/contracts';
+import { acceptedMime, craftInterchange, craftProjectExtensions, mediaKindOf, type Asset, type MediaKind } from '@sanaa/contracts';
 import { RemixIcon } from '@jini-ai/ui';
 import { Fields, field, SelectEntity } from '../shared/controls.js';
 import type { Session } from '../shared/hooks.js';
@@ -12,7 +12,8 @@ const mediaTabs = [
   { id: 'videos', label: 'Videos', icon: 'film-line' }, { id: 'trash', label: 'Trash', icon: 'delete-bin-line' },
 ] as const;
 const importFormats = [...acceptedMime.options.filter(mime => mime !== 'application/x-subrip'),
-  '.otio', '.wav', '.mp3', '.aac', '.flac', '.ogg', '.oga', '.opus', '.m4a', '.aif', '.aiff', ...craftProjectExtensions].join(',');
+  '.otio', '.wav', '.mp3', '.aac', '.flac', '.ogg', '.oga', '.opus', '.m4a', '.aif', '.aiff', ...craftProjectExtensions,
+  ...Object.values(craftInterchange).map(extension => '.' + extension)].join(',');
 const previewIcons = { image: 'image-line', vector: 'image-line', video: 'film-line', audio: 'music-2-line', document: 'file-text-line', project: 'file-line' } as const;
 type Model = ReturnType<typeof useLibrary>;
 

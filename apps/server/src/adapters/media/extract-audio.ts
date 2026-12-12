@@ -1,11 +1,11 @@
-import { stat } from 'node:fs/promises';
+import { lstat } from 'node:fs/promises';
 import { maxDocumentBytes, Refusal, type ModuleAsset } from '@sanaa/contracts';
 import { createConfinement, runConfined } from '../craft/confined.js';
 import type { DocumentSession } from '../craft/document.js';
 import { createInstaller } from './installer.js';
 import { ffmpegRequest } from './process.js';
 
-type Extract = { source: ModuleAsset; session: DocumentSession; signal: AbortSignal };
+type Extract = { source: ModuleAsset; session: Pick<DocumentSession, 'stage' | 'output' | 'runExternal' | 'useOutput'>; signal: AbortSignal };
 
 /** Stage only the first audio stream for the next engine; all FFmpeg launches, including discovery, are confined. */
 export function extractAudio(options: { root: string; path: string; windows: boolean }): (input: Extract) => Promise<string> {
@@ -21,10 +21,9 @@ export function extractAudio(options: { root: string; path: string; windows: boo
     const output = session.output('extracted.wav');
     const args = ['-nostdin', '-v', 'error', '-protocol_whitelist', 'file', '-f', format.demuxer, '-i', path,
       '-map', '0:a:0', '-map_metadata', '-1', '-map_chapters', '-1', '-c:a', 'pcm_f32le', '-fs', String(maxDocumentBytes), '-n', output];
-    await session.cli(ffmpegRequest({ command: ffmpeg, args, signal, timeout: 120_000 }), confinement);
-    await session.validate({ path: output, mime: 'audio/wav' });
-    if ((await stat(output)).size >= maxDocumentBytes) throw new Refusal('invalid_input', 'The extracted audio exceeds the Library audio size limit.');
-    return session.stage({ source: { path: output, mime: 'audio/wav' }, name: 'extracted.wav' });
+    await session.runExternal(ffmpegRequest({ command: ffmpeg, args, signal, timeout: 120_000 }), confinement);
+    if ((await lstat(output)).size >= maxDocumentBytes) throw new Refusal('invalid_input', 'The extracted audio exceeds the Library audio size limit.');
+    return session.useOutput({ path: output, mime: 'audio/wav', name: 'extracted.wav' });
   };
 }
 

@@ -1,3 +1,4 @@
+import type { EngineLauncher } from '../adapters/craft/engine.js';
 import { projectRender } from './bridges/project-render.js';
 import type { FontCatalog } from '@sanaa/fonts';
 import type { ChatProvider } from '@sanaa/chat';
@@ -41,7 +42,7 @@ export const migrations = [...slices['media-library'].migrations, ...slices.canv
  * `modules` is the module catalog; it defaults to the production catalog. Tests and development pass the fixture here.
  * `engineInstaller` downloads module engines into `root`; tests pass one that serves small local archives.
  */
-export async function compose(required: { root: string; path: string; parentPid: number; pid: number; windows: boolean; mediaPlugin?: string; agent?: ChatProvider;
+export async function compose(required: { root: string; path: string; parentPid: number; pid: number; windows: boolean; mediaPlugin?: string; agent?: ChatProvider; pdfLaunch?: EngineLauncher;
   fontCatalog?: FontCatalog; voiceSource?: string; modules?: readonly ModuleDefinition[]; engineInstaller?: ModuleInstaller; observability?: ObservabilityPort; onLocalAccessLocked?: Parameters<typeof studioTools>[0]['onLocalAccessLocked'] }) {
   const { root } = required;
   const errors = createErrors({ observability: required.observability });
@@ -52,7 +53,7 @@ export async function compose(required: { root: string; path: string; parentPid:
   const approvals = createApprovals(clock);
   const chat = await slices.chat.mount({ db, root, provider: required.agent ?? offline, approvals, errors, clock });
   const installer = createInstaller({ path: required.path, windows: required.windows });
-  const { files, filing } = await libraryMedia({ root, windows: required.windows, installer });
+  const { files, filing } = await libraryMedia({ root, windows: required.windows, installer, pdfLaunch: required.pdfLaunch });
   const temporary = join(root, 'work');
   await rm(temporary, { force: true, recursive: true });
   const library = slices['media-library'].mount({ sql: db.port, files, clock });

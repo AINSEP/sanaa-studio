@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { craftEngineInfo, craftEngineStatus, craftFinalStates, craftJob, id } from '@sanaa/contracts';
+import { craftEngineInfo, craftEngineStatus, craftFinalStates, craftJob, craftRasterLimits, id } from '@sanaa/contracts';
 
 /**
  * PhotoCraft's tool inputs, job state and the closed command allow-list. Pure data: no React, server wiring or engine
@@ -8,8 +8,8 @@ import { craftEngineInfo, craftEngineStatus, craftFinalStates, craftJob, id } fr
  */
 
 /** The largest side and pixel count an edit may produce; the second matches the Library's image decode limit. */
-export const maxSide = 8192;
-export const maxPixels = 32_000_000;
+export const maxSide = craftRasterLimits.side;
+export const maxPixels = craftRasterLimits.pixels;
 /** Source coordinates are bounded again against the real image size before a job is queued. */
 const coordinate = z.number().int().min(0).max(maxPixels);
 const span = z.number().int().min(1).max(maxPixels);

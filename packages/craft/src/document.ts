@@ -1,9 +1,9 @@
 import { craftJob, id, Refusal, type Contributor, type CraftEngineStatus, type Invocation,
-  type ModuleActivation, type ModuleAsset, type ModuleDefinition, type ModulePublication, type ModuleServices } from '@sanaa/contracts';
+  type ModuleActivation, type ModuleAsset, type ModuleDefinition, type ModulePublication, type ModuleServices, type Tool } from '@sanaa/contracts';
 import { z } from 'zod';
-import { catalogTools, type Catalog, type CatalogTools } from './catalog.js';
+import { catalogOperations, catalogToolset, type Catalog, type CatalogTools } from './catalog.js';
 import { checkSteps, type HygienePolicy } from './hygiene.js';
-import { createCraftRunner } from './job.js';
+import { createCraftRunner, jobTools } from './job.js';
 import { engineOutput } from './output.js';
 import { outputName, publication, type CraftPlan } from './plan.js';
 
@@ -11,9 +11,10 @@ export const documentJob = craftJob.extend({
   assetId: id.nullable(), engineOutput: z.array(z.strictObject({ command: z.string(), text: z.string() })).nullable(),
 });
 export type DocumentJob = z.output<typeof documentJob>;
-export type DocumentPlan<Input> = CraftPlan<string, string | null> & { sourceIds?: readonly string[]; input: Input };
+export type DocumentPlan<Input, Format extends string = string> = CraftPlan<Format, string | null> & { sourceIds?: readonly string[]; input: Input };
 export type DocumentWork<Input> = { directory: string; sources: readonly ModuleAsset[]; input: Input; signal: AbortSignal };
-export type DocumentEdit<Plan> = DocumentWork<Plan> & {
+export type DocumentEdit<Input, Format extends string = string> = Omit<DocumentWork<Input>, 'input'> & {
+  plan: DocumentPlan<Input, Format>;
   progress(value: number): void;
   readLinked: ModuleServices['library']['read'];
 };
@@ -21,29 +22,33 @@ type File = { path: string; key: string; extension: string; suffix?: string; nam
 export type DocumentResult<FileType extends File = File> = { files: readonly FileType[]; texts?: readonly string[]; notices?: readonly string[] };
 type Status = { status(signal: AbortSignal): Promise<CraftEngineStatus> };
 
-export type DocumentEngine<Input, Inspect, Inspection> = Status & {
-  edit(work: DocumentEdit<DocumentPlan<Input>>): Promise<DocumentResult>;
+export type DocumentEngine<Input, Inspect, Inspection, Format extends string = string> = Status & {
+  edit(work: DocumentEdit<Input, Format>): Promise<DocumentResult>;
   inspect(work: DocumentWork<Inspect>): Promise<Inspection>;
+  read?(work: Omit<DocumentWork<Inspect>, 'sources'>): Promise<Inspection>;
 };
-type Config<Input, Inspect, Inspection> = {
+type Config<Input, Inspect, Inspection, Format extends string> = {
   definition: Pick<ModuleDefinition, 'manifest' | 'engine'>;
-  engine?: DocumentEngine<Input, Inspect, Inspection>;
+  engine?: DocumentEngine<Input, Inspect, Inspection, Format>;
   catalog: Catalog;
   hygiene?: HygienePolicy;
   source?(source: ModuleAsset): void;
-  tools(runtime: DocumentRuntime<Input, Inspect, Inspection>): Contributor;
+  tools(runtime: DocumentRuntime<Input, Inspect, Inspection, Format>): Contributor;
 };
-type Active<Input, Inspect, Inspection> = Config<Input, Inspect, Inspection> & { engine: DocumentEngine<Input, Inspect, Inspection> };
-export type DocumentRuntime<Input, Inspect, Inspection> = CatalogTools & {
-  queue(plan: DocumentPlan<Input>, context: Invocation): Promise<DocumentJob>;
+type Active<Input, Inspect, Inspection, Format extends string> = Config<Input, Inspect, Inspection, Format> & { engine: DocumentEngine<Input, Inspect, Inspection, Format> };
+export type DocumentRuntime<Input, Inspect, Inspection, Format extends string = string> = CatalogTools & {
+  queue(plan: DocumentPlan<Input, Format>, context: Invocation): Promise<DocumentJob>;
   inspect(input: { assetIds: readonly string[]; input: Inspect }, context: Invocation): Promise<Inspection>;
+  read(input: Inspect, context: Invocation): Promise<Inspection>;
+  jobTools(prefix?: string): readonly Tool[];
+  catalogTools(prefix?: string): readonly Tool[];
   get(request: { id: string }): DocumentJob;
   cancel(request: { id: string }): DocumentJob;
   dispose(): Promise<void>;
 };
 
 /** Shared module lifecycle. Each engine supplies its tools, source rules and request-specific work. */
-export function documentModule<Input, Inspect, Inspection>(config: Config<Input, Inspect, Inspection>): ModuleDefinition {
+export function documentModule<Input, Inspect, Inspection, Format extends string>(config: Config<Input, Inspect, Inspection, Format>): ModuleDefinition {
   const { engine, definition } = config;
   const missing = () => new Refusal('unavailable', definition.manifest.label + ' is not available.');
   return {
@@ -61,15 +66,19 @@ export function documentModule<Input, Inspect, Inspection>(config: Config<Input,
 }
 
 /** Job, inspection and catalog operations that engine tools can bind directly. */
-export function documentRuntime<Input, Inspect, Inspection>(config: Active<Input, Inspect, Inspection>, activation: ModuleActivation): DocumentRuntime<Input, Inspect, Inspection> {
-  const { label } = config.definition.manifest;
+export function documentRuntime<Input, Inspect, Inspection, Format extends string>(config: Active<Input, Inspect, Inspection, Format>, activation: ModuleActivation): DocumentRuntime<Input, Inspect, Inspection, Format> {
+  const { label, toolNamespace } = config.definition.manifest;
   const runner = documentRunner(config, activation);
   const inspections = inspectionTracker(config, activation);
+  const catalog = catalogOperations(config.catalog, label);
+  const jobs = { get: ({ id }: { id: string }) => runner.get(id), cancel: ({ id }: { id: string }) => runner.cancel(id) };
   return {
-    ...catalogTools(config.catalog, label),
-    get: request => runner.get(request.id),
-    cancel: request => runner.cancel(request.id),
+    ...catalog,
+    ...jobs,
+    jobTools: (prefix = toolNamespace) => jobTools(prefix, jobs, label),
+    catalogTools: (prefix = toolNamespace) => catalogToolset({ prefix, label, catalog: config.catalog }),
     inspect: inspections.run,
+    read: (input, context) => inspections.run({ input }, context),
     async queue(plan, context) {
       const signal = callSignal(activation.signal, context);
       signal.throwIfAborted();
@@ -96,9 +105,9 @@ function readSources({ services }: ModuleActivation, ids: readonly string[], che
   }));
 }
 
-function documentRunner<Input, Inspect, Inspection>(config: Active<Input, Inspect, Inspection>, { signal, services }: ModuleActivation) {
+function documentRunner<Input, Inspect, Inspection, Format extends string>(config: Active<Input, Inspect, Inspection, Format>, { signal, services }: ModuleActivation) {
   const { label } = config.definition.manifest;
-  return createCraftRunner<DocumentPlan<Input>, readonly ModuleAsset[], DocumentJob>({
+  return createCraftRunner<DocumentPlan<Input, Format>, readonly ModuleAsset[], DocumentJob>({
     services, signal, clock: Date.now,
     messages: { label, busy: label + ' is busy. Wait for a job to finish.', missing: 'This ' + label + ' job was not found.',
       failed: label + ' could not finish this job.', report: 'Run a ' + label + ' job' },
@@ -109,7 +118,7 @@ function documentRunner<Input, Inspect, Inspection>(config: Active<Input, Inspec
     async edit({ plan, source, signal, staging, progress, commit }) {
       const links = new Set<string>();
       const readLinked = linkedReader(services, signal, links);
-      const result = await config.engine.edit({ directory: staging.directory, sources: source, input: plan, signal, progress, readLinked });
+      const result = await config.engine.edit({ directory: staging.directory, sources: source, plan, signal, progress, readLinked });
       const engine = await requireReady(config.engine, signal);
       const sources = [...new Set([...sourceIds(plan), ...links])];
       const outputs = await publications({ plan, result, engine, name: source[0]?.name ?? label, sources });
@@ -153,9 +162,9 @@ async function mapId(id: string, key: string): Promise<string> {
   return [hex.slice(0, 8), hex.slice(8, 12), '8' + hex.slice(13, 16), '8' + hex.slice(17, 20), hex.slice(20, 32)].join('-');
 }
 
-type InspectRequest<Input> = { assetIds: readonly string[]; input: Input };
+type InspectRequest<Input> = { assetIds?: readonly string[]; input: Input };
 
-function inspectionTracker<Input, Inspect, Inspection>(config: Active<Input, Inspect, Inspection>, activation: ModuleActivation) {
+function inspectionTracker<Input, Inspect, Inspection, Format extends string>(config: Active<Input, Inspect, Inspection, Format>, activation: ModuleActivation) {
   const stop = new AbortController();
   const active = new Set<Promise<Inspection>>();
   const label = config.definition.manifest.label;
@@ -175,14 +184,18 @@ function inspectionTracker<Input, Inspect, Inspection>(config: Active<Input, Ins
   };
 }
 
-async function inspect<Input, Inspect, Inspection>({ config, activation, request, signal }: {
-  config: Active<Input, Inspect, Inspection>; activation: ModuleActivation; request: InspectRequest<Inspect>; signal: AbortSignal;
+async function inspect<Input, Inspect, Inspection, Format extends string>({ config, activation, request, signal }: {
+  config: Active<Input, Inspect, Inspection, Format>; activation: ModuleActivation; request: InspectRequest<Inspect>; signal: AbortSignal;
 }): Promise<Inspection> {
   signal.throwIfAborted();
-  const sources = await readSources(activation, request.assetIds, config.source);
+  const sources = await readSources(activation, request.assetIds ?? [], config.source);
   signal.throwIfAborted();
   const stage = await activation.services.staging();
-  try { return await config.engine.inspect({ sources, input: request.input, directory: stage.directory, signal }); }
+  try {
+    const work = { input: request.input, directory: stage.directory, signal };
+    if (!request.assetIds && config.engine.read) return await config.engine.read(work);
+    return await config.engine.inspect({ ...work, sources });
+  }
   finally {
     await stage.dispose().catch(error => { activation.services.report(error, 'Remove Craft inspection staging'); });
   }

@@ -3,11 +3,12 @@ import { createWriteStream } from 'node:fs';
 import { mkdir, readFile, rename, rm, writeFile, type FileHandle } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { fontBytesLimit, mediaKindOf, maxMediaBytes, mediaByteLimit, Refusal, type Asset, type Probe } from '@sanaa/contracts';
+import { fontBytesLimit, maxMediaBytes, Refusal, type Asset, type Probe } from '@sanaa/contracts';
 import sharp from 'sharp';
-import { fileLimit, inspectHandle, openMediaFile } from './inspect.js';
+import { fileLimit, inspectHandle, openMediaFile, uploadByteLimit } from './inspect.js';
 import { projectEngine } from './projects.js';
 import { mimeType, signatureBytes } from './signatures.js';
+import { checkZipDocument, zipDocument } from './zip-documents.js';
 import { svgDimensions, svgRoot } from './svg.js';
 
 export { maxMediaBytes };
@@ -76,40 +77,54 @@ type UploadKind = 'media' | 'font';
 type UploadOptions = { kind?: UploadKind; name?: string };
 type Upload = Buffer | AsyncIterable<Buffer>;
 
+type UploadSignature = { name?: string; checked?: { mime: Asset['mime']; header: Buffer; limit: number } };
+
+function classifyUpload(header: Buffer, signature: UploadSignature) {
+  const mime = mimeType(header, signature.name);
+  signature.checked = { mime, header, limit: uploadByteLimit(mime) };
+  return signature.checked;
+}
+
 /** Classify the prefix before writing the rest of an HTTP upload, and use the limit for that signature. */
-async function* mediaChunks(input: AsyncIterable<Buffer>, name?: string) {
+async function* mediaChunks(input: AsyncIterable<Buffer>, signature: UploadSignature) {
   const header = Buffer.alloc(signatureBytes);
   let filled = 0;
   let total = 0;
-  let limit: number | undefined;
   for await (const chunk of input) {
-    if (limit === undefined) {
+    if (!signature.checked) {
       filled += chunk.copy(header, filled, 0, signatureBytes - filled);
-      if (filled === signatureBytes) limit = mediaByteLimit(mediaKindOf(mimeType(header, name)));
+      if (filled === signatureBytes) classifyUpload(header, signature);
     }
+    const limit = signature.checked?.limit;
     total += chunk.length;
     if (limit !== undefined && total > limit) throw fileLimit(limit);
     yield chunk;
   }
-  if (limit === undefined) mimeType(header.subarray(0, filled), name);
+  if (!signature.checked) classifyUpload(header.subarray(0, filled), signature);
 }
 
 async function writeUpload(path: string, input: Upload, { kind, name }: UploadOptions) {
-  if (kind === 'font') {
-    if (!Buffer.isBuffer(input) || input.length < 12 || input.length > fontBytesLimit) {
-      throw new Refusal('invalid_input', 'Choose a font file under 32 MiB.');
-    }
-  } else if (Buffer.isBuffer(input)) {
-    const limit = mediaByteLimit(mediaKindOf(mimeType(input.subarray(0, signatureBytes), name)));
+  if (kind === 'font') return writeFontUpload(path, input);
+  const signature: UploadSignature = { name };
+  if (Buffer.isBuffer(input)) {
+    const { limit } = classifyUpload(input.subarray(0, signatureBytes), signature);
     if (input.length > limit) throw fileLimit(limit);
   }
-  await writeFile(path, Buffer.isBuffer(input) ? input : mediaChunks(input, name), { flag: 'wx', mode: 0o600 });
-  if (kind !== 'font') await checkUploadedDocument(path, name);
+  await writeFile(path, Buffer.isBuffer(input) ? input : mediaChunks(input, signature), { flag: 'wx', mode: 0o600 });
+  const checked = signature.checked;
+  if (checked && zipDocument(checked.mime, checked.header)) await checkUploadedArchive(path, checked.mime);
 }
 
-async function checkUploadedDocument(path: string, name?: string) {
+async function writeFontUpload(path: string, input: Upload): Promise<void> {
+  if (!Buffer.isBuffer(input) || input.length < 12 || input.length > fontBytesLimit) {
+    throw new Refusal('invalid_input', 'Choose a font file under 32 MiB.');
+  }
+  await writeFile(path, input, { flag: 'wx', mode: 0o600 });
+}
+
+async function checkUploadedArchive(path: string, mime: Parameters<typeof checkZipDocument>[1]['mime']) {
   const file = await openMediaFile(path);
-  try { await inspectHandle(file, { name }); }
+  try { await checkZipDocument(file, { bytes: (await file.stat()).size, mime }); }
   finally { await file.close(); }
 }
 

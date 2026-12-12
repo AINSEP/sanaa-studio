@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { id, refusalCode } from './tools.js';
 
+export const craftRasterLimits = { side: 8192, pixels: 32_000_000 } as const;
+
 export const craftEngineInfo = z.strictObject({ id: z.string(), version: z.string() });
 export const craftEngineStatus = z.union([
   z.strictObject({ ready: z.literal(true), engine: craftEngineInfo }),

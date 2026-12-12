@@ -50,3 +50,9 @@ export function engineJson<T = unknown>(text: string, schema?: { safeParse(value
   if (!checked.success) throw message();
   return checked.data;
 }
+
+
+export function inspectionResult(text: string): { text: string } {
+  const [item] = engineOutput([{ command: 'inspect', params: {} }], [text], { stepBytes: 16 * 1024, totalBytes: 16 * 1024 });
+  return { text: item?.text ?? '' };
+}

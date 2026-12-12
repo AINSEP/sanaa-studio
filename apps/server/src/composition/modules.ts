@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import type { ModuleDefinition } from '@sanaa/contracts';
 import { pdfcraftEngineArtifact } from '@sanaa/pdfcraft';
 import { photocraftModule, photocraftRelease } from '@sanaa/photocraft';
-import { createCraftEngine } from '../adapters/craft/engine.js';
+import { createCraftEngine, type EngineLauncher } from '../adapters/craft/engine.js';
 import { pinnedProgram } from '../adapters/craft/pinned.js';
 import { pdfFiles, type PdfFiles } from '../adapters/pdfcraft/files.js';
 import { createPhotocraftEngine } from '../adapters/photocraft/engine.js';
@@ -28,7 +28,8 @@ function productionPhotoModule({ root, windows, paths }: EngineLocations): Modul
   return photocraftModule({ engine, customEngine: override !== undefined });
 }
 
-export function productionPdfFiles({ root, windows }: Pick<EngineLocations, 'root' | 'windows'>): PdfFiles {
+export function productionPdfFiles({ root, windows }: Pick<EngineLocations, 'root' | 'windows'>, launch?: EngineLauncher): PdfFiles {
+  if (launch) return pdfFiles({ root, launch });
   const release = { ...pdfcraftEngineArtifact, platforms: ['darwin', 'linux', 'win32'] } as const;
   const options = { root, platform: windows ? 'win32' as const : process.platform, override: process.env.SANAA_PDFCRAFT_PATH };
   return createCraftEngine(options, pinnedProgram(release, 'PdfCraft'), launch => pdfFiles({ root, launch }));

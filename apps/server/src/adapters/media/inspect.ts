@@ -1,10 +1,16 @@
 import { constants } from 'node:fs';
 import { open, type FileHandle } from 'node:fs/promises';
-import { mediaKindOf, mediaByteLimit, pptxMime, Refusal, type Asset } from '@sanaa/contracts';
-import { powerPointMime } from './presentations.js';
+import { mediaKindOf, mediaByteLimit, Refusal, type Asset } from '@sanaa/contracts';
+import { checkZipDocument, zipDocument } from './zip-documents.js';
 import { mimeType, signatureBytes } from './signatures.js';
 
 export const fileLimit = (limit: number) => new Refusal('invalid_input', 'The file exceeds the ' + limit / 1024 ** 2 + ' MiB local media limit.');
+const maxJsonBytes = 16 * 1024 ** 2;
+
+export function uploadByteLimit(mime: Asset['mime']): number {
+  return mime === 'application/json' ? maxJsonBytes : mediaByteLimit(mediaKindOf(mime));
+}
+
 const unreadable = 'Sanaa could not open this file as a regular file, so it was not saved.';
 
 export async function openMediaFile(path: string) {
@@ -21,9 +27,9 @@ export async function inspectHandle(file: FileHandle, options: { name?: string; 
   const header = await readHeader(file, bytes);
   const mime: Asset['mime'] = detectedMime(header, options);
   const kind = mediaKindOf(mime);
-  const limit = options.limit ?? mediaByteLimit(kind);
+  const limit = options.limit ?? uploadByteLimit(mime);
   if (bytes > limit) throw fileLimit(limit);
-  if (mime === pptxMime) await powerPointMime(file, bytes);
+  if (zipDocument(mime, header)) await checkZipDocument(file, { bytes, mime });
   if (mime === 'application/json') await validateJson(file);
   return { mime, kind, bytes, header };
 }

@@ -1,9 +1,9 @@
 import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { engineJson } from '@sanaa/craft/output';
 import { z } from 'zod';
 import { documentSession, type DocumentSession } from '../craft/document.js';
-import type { EngineLaunch } from '../craft/engine.js';
+import type { EngineLaunch, EngineLauncher } from '../craft/engine.js';
 import type { MetadataCleaner } from '../craft/metadata.js';
 
 const report = z.object({ steps: z.array(z.object({ result: z.array(z.unknown()) })) });
@@ -18,7 +18,7 @@ export type PdfFiles = {
 };
 
 /** Use the same pinned launch for Library filing and module PDF commands. */
-export function pdfFiles({ root, launch }: { root: string; launch(): Promise<EngineLaunch> }): PdfFiles {
+export function pdfFiles({ root, launch }: { root: string; launch: EngineLauncher }): PdfFiles {
   return {
     async probe(path) {
       try { return await probeStaged({ root, path, launch }); }
@@ -28,12 +28,12 @@ export function pdfFiles({ root, launch }: { root: string; launch(): Promise<Eng
   };
 }
 
-async function probeStaged({ root, path, launch }: { root: string; path: string; launch(): Promise<EngineLaunch> }) {
+async function probeStaged({ root, path, launch }: { root: string; path: string; launch: EngineLauncher }) {
   const work = join(root, 'work', 'pdf-probes');
   await mkdir(work, { recursive: true, mode: 0o700 });
   const directory = await mkdtemp(join(work, 'probe-'));
   try {
-    const session = await documentSession({ directory, signal: AbortSignal.timeout(15_000) });
+    const session = await documentSession({ directory, signal: AbortSignal.timeout(15_000), diskBytes: launch.limits?.diskBytes });
     const source = await session.stage({ source: { path, mime: 'application/pdf' }, name: 'source.pdf' });
     return engineJson(await pdfRunner(await launch(), session)(['info', source], true), pdfProbe);
   } finally {
@@ -41,22 +41,22 @@ async function probeStaged({ root, path, launch }: { root: string; path: string;
   }
 }
 
-async function stripPdf({ input, launch }: { input: Parameters<MetadataCleaner>[0]; launch(): Promise<EngineLaunch> }) {
+async function stripPdf({ input, launch }: { input: Parameters<MetadataCleaner>[0]; launch: EngineLauncher }) {
   const { directory } = input;
-  const session = await documentSession({ directory, signal: AbortSignal.timeout(120_000) });
+  const session = await documentSession({ directory, signal: AbortSignal.timeout(120_000), diskBytes: launch.limits?.diskBytes });
   const source = await session.stage({ source: { path: input.source, mime: 'application/pdf' }, name: 'source.pdf' });
   const output = session.output('clean.pdf');
-  const script = join(session.folders.input, 'metadata.json');
+  const script = join(session.folders.home, 'metadata.json');
   const run = pdfRunner(await launch(), session);
   // A fresh 0.23.2 batch session assigns document 1 to its first open.
   const doc = 1;
   const open = { tool: 'doc_open', args: { path: source } };
   const info = { tool: 'doc_hidden_info', args: { doc } };
-  const before = (await runScript({ run, script, directory, steps: [open, info] }))[1];
+  const before = (await runScript({ run, script, root: dirname(session.folders.input), steps: [open, info] }))[1];
   if (!hasMetadata(before)) return input.source;
   const clean = { tool: 'doc_remove_hidden', args: { doc, categories: ['metadata'] } };
   const save = { tool: 'doc_save', args: { doc, path: output } };
-  const after = (await runScript({ run, script, directory, steps: [open, clean, info, save] }))[2];
+  const after = (await runScript({ run, script, root: dirname(session.folders.input), steps: [open, clean, info, save] }))[2];
   if (hasMetadata(after)) throw new Error('PdfCraft left document metadata behind.');
   await session.validate({ path: output, mime: 'application/pdf' });
   await rename(output, input.output);
@@ -68,13 +68,13 @@ function hasMetadata(result: unknown) {
 }
 
 function pdfRunner({ command, confinement }: EngineLaunch, session: DocumentSession) {
-  return (args: string[], readOnly?: boolean) => session.cli({
+  return (args: string[], readOnly?: boolean) => session.runExternal({
     command, args, timeout: 120_000, label: 'PdfCraft', maxStdout: 1024 * 1024, messages: launchMessages,
-  }, confinement, readOnly);
+  }, confinement, readOnly ? 'read' : 'staging');
 }
 
-async function runScript({ run, script, directory, steps }: { run: ReturnType<typeof pdfRunner>; script: string; directory: string; steps: object[] }) {
+async function runScript({ run, script, root, steps }: { run: ReturnType<typeof pdfRunner>; script: string; root: string; steps: object[] }) {
   await writeFile(script, JSON.stringify(steps), { mode: 0o600 });
-  const raw = await run(['run', '--script', script, '--root', directory, '--report']);
+  const raw = await run(['run', '--script', script, '--root', root, '--report']);
   return engineJson(raw, report).steps.map(step => step.result[0]);
 }

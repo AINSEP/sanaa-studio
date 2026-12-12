@@ -11,6 +11,10 @@ export type ArchiveEntry = {
 };
 type Archive = { entryCount: number; entries(): AsyncIterable<ArchiveEntry>; close(): void };
 
+export class ArchiveReadFailure extends Error {
+  constructor(cause: unknown) { super('Could not read the archive file.', { cause }); }
+}
+
 const options = { lazyEntries: true, autoClose: false, strictFileNames: true, validateEntrySizes: true, decodeStrings: true };
 
 export async function readZip(source: string): Promise<Archive> {
@@ -45,7 +49,9 @@ function archive(zip: ZipFile): Archive {
 async function* readRange(file: FileHandle, start: number, end: number) {
   for (let offset = start; offset < end;) {
     const buffer = Buffer.alloc(Math.min(end - offset, 64 * 1024));
-    const { bytesRead } = await file.read(buffer, 0, buffer.length, offset);
+    const { bytesRead } = await file.read(buffer, 0, buffer.length, offset).catch(error => {
+      throw new ArchiveReadFailure(error);
+    });
     if (bytesRead === 0) break;
     offset += bytesRead;
     yield buffer.subarray(0, bytesRead);

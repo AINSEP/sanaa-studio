@@ -1,18 +1,19 @@
 import { link, lstat, mkdir, opendir, realpath, rm, unlink } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { mediaByteLimit, mediaKindOf, Refusal, type Asset, type CraftRelease } from '@sanaa/contracts';
-import type { DocumentEdit, DocumentEngine, DocumentPlan, DocumentResult, DocumentWork } from '@sanaa/craft/document';
+import { craftRasterLimits, mediaKindOf, Refusal, type Asset, type CraftRelease } from '@sanaa/contracts';
+import type { DocumentEdit, DocumentEngine, DocumentResult, DocumentWork } from '@sanaa/craft/document';
 import { CraftFailure } from '@sanaa/craft/job';
 import type { CraftStep } from '@sanaa/craft/ports';
-import { fileLimit, inspectMedia } from '../media/inspect.js';
+import { fileLimit, inspectMedia, uploadByteLimit } from '../media/inspect.js';
 import { projectEngine } from '../media/projects.js';
 import { ProgramFailure, type ProgramRequest } from '../process.js';
 import { runConfined, type Confinement } from './confined.js';
-import { createCraftEngine, type EngineLaunch, type EngineOptions } from './engine.js';
+import { createCraftEngine, type EngineLauncher, type EngineOptions } from './engine.js';
 import { checkOutputFile, copySource, redactor } from './files.js';
 import { folderBytes, guardLimits } from './guards.js';
 import { callTool, homeEnv, runSession, type HeadlessFolders, type HeadlessProtocol } from './headless.js';
+import { readImageHeader } from './image-header.js';
 import { pinnedProgram, pinnedVersion } from './pinned.js';
 
 type Source = { path: string; mime: Asset['mime'] };
@@ -28,82 +29,94 @@ type Commands = {
   command(step: CraftStep, label?: string): Promise<string>;
   redact(text: string): string;
 };
-type Cli = Omit<ProgramRequest, 'signal' | 'cwd' | 'env'>;
+type Cli = Omit<ProgramRequest, 'signal' | 'cwd' | 'env'> & { signal?: AbortSignal };
+type CliScope = 'read' | 'output' | 'staging';
 
 export type DocumentSession = {
   folders: HeadlessFolders;
   stage(input: { source: Source; name: string; native?: string }): Promise<string>;
   output(name: string): string;
+  useOutput(output: Output & { name: string }): Promise<string>;
   collect(name: string, mime: Asset['mime']): Promise<string[]>;
   validate(output: Output): Promise<void>;
-  run<T>(options: { launch(): Promise<EngineLaunch>; program: DocumentProgram; readOnly?: boolean },
+  run<T>(options: { launch: EngineLauncher; program: DocumentProgram; readOnly?: boolean },
     body: (commands: Commands) => Promise<T>): Promise<T>;
-  cli(request: Cli, confinement: Confinement, readOnly?: boolean): Promise<string>;
+  runExternal(request: Cli, confinement: Confinement, scope?: CliScope): Promise<string>;
 };
 
 type Artifact = Output & { key: string; extension: string; suffix?: string; name?: string };
-type EngineSession = {
-  staging: DocumentSession;
+export type EngineSession = Omit<DocumentSession, 'run'> & {
   run<T>(body: (commands: Commands) => Promise<T>): Promise<T>;
   cli(request: Omit<Cli, 'command'>): Promise<string>;
 };
 
-type Adapter<Input, Inspect, Inspection> = {
+type Adapter<Input, Inspect, Inspection, Format extends string> = {
   options: EngineOptions;
   program: DocumentProgram;
-  edit(work: DocumentEdit<DocumentPlan<Input>>, session: EngineSession): Promise<DocumentResult<Artifact>>;
+  edit(work: DocumentEdit<Input, Format>, session: EngineSession): Promise<DocumentResult<Artifact>>;
   inspect(work: DocumentWork<Inspect>, session: EngineSession): Promise<Inspection>;
+  read?(work: Omit<DocumentWork<Inspect>, 'sources'>, session: EngineSession): Promise<Inspection>;
 };
 
 /** Bind engine operations to pinned discovery and verify every file before returning it for publication. */
-export function createDocumentEngine<Input, Inspect, Inspection>(adapter: Adapter<Input, Inspect, Inspection>): DocumentEngine<Input, Inspect, Inspection> {
+export function createDocumentEngine<Input, Inspect, Inspection, Format extends string = string>(adapter: Adapter<Input, Inspect, Inspection, Format>): DocumentEngine<Input, Inspect, Inspection, Format> & { launch: EngineLauncher } {
   const { options, program } = adapter;
   return createCraftEngine(options, pinnedProgram(program.release, program.protocol.label), launch => ({
-    async edit(work: DocumentEdit<DocumentPlan<Input>>) {
+    async edit(work: DocumentEdit<Input, Format>) {
       const session = await engineSession(work, { program, launch });
       const result = await adapter.edit(work, session);
-      await checkArtifacts(session.staging, result.files);
+      await checkArtifacts(session, result.files);
       return result;
     },
     async inspect(work: DocumentWork<Inspect>) {
       return adapter.inspect(work, await engineSession(work, { program, launch, readOnly: true }));
     },
+    async read(work: Omit<DocumentWork<Inspect>, 'sources'>) {
+      const session = await engineSession(work, { program, launch, readOnly: true });
+      return adapter.read ? adapter.read(work, session) : adapter.inspect({ ...work, sources: [] }, session);
+    },
   }));
 }
 
 async function engineSession(work: Job, config: RunConfig): Promise<EngineSession> {
-  const staging = await documentSession(work);
+  const staging = await documentSession({ ...work, diskBytes: config.launch.limits?.diskBytes });
   return {
-    staging,
+    ...staging,
     run: body => staging.run(config, body),
     async cli(request) {
       const { command, confinement } = await config.launch();
-      return staging.cli({ refuses: () => false, ...request, command }, confinement, config.readOnly);
+      return staging.runExternal({ refuses: () => false, ...request, command }, confinement, config.readOnly ? 'read' : 'output');
     },
   };
 }
 
-async function checkArtifacts(staging: DocumentSession, files: readonly Output[]): Promise<void> {
+async function checkArtifacts(staging: Pick<DocumentSession, 'validate'>, files: readonly Output[]): Promise<void> {
   if (files.length === 0 || files.length > 64) throw new Error('A Craft job must save between 1 and 64 files.');
   if (new Set(files.map(file => file.path)).size !== files.length) throw new Error('The engine returned duplicate output files.');
   for (const file of files) await staging.validate(file);
 }
 
 /** One private, host-owned staging folder per job. Adapters supply command details and requested formats. */
-export async function documentSession({ directory, signal }: Job): Promise<DocumentSession> {
+export async function documentSession({ directory, signal, diskBytes = guardLimits().diskBytes }: Job & { diskBytes?: number }): Promise<DocumentSession> {
   signal.throwIfAborted();
   const root = await realpath(directory);
   const folders = { input: join(root, 'in'), output: join(root, 'out'), home: join(root, 'home') };
   await Promise.all(Object.values(folders).map(path => mkdir(path, { mode: 0o700 })));
   await mkdir(join(folders.home, 'tmp'), { mode: 0o700 });
+  const source = sourceStager({ directory: folders.input, signal, diskBytes });
+  const validate: DocumentSession['validate'] = output => validateOutput({ ...output, directory: folders.output, signal });
   return {
     folders,
-    stage: sourceStager(folders.input, signal),
+    stage: source.stage,
+    async useOutput(output) {
+      await validate(output);
+      return source.move(output);
+    },
     output: name => fileIn(folders.output, name),
     collect: (name, mime) => collectOutputs({ directory: folders.output, signal, name, mime }),
-    validate: output => validateOutput({ ...output, directory: folders.output, signal }),
+    validate,
     run: (options, body) => runDocument({ ...options, folders, signal }, body),
-    cli: (request, confinement, readOnly) => runCli({ request, confinement, folders, signal, readOnly }),
+    runExternal: (request, confinement, scope) => runCli({ request, confinement, folders, signal, scope }),
   };
 }
 
@@ -118,44 +131,93 @@ function fileIn(folder: string, name: string) {
 async function collectOutputs({ directory, signal, name, mime }: Job & { name: string; mime: Asset['mime'] }): Promise<string[]> {
   const exported = fileIn(directory, name);
   if (await realpath(exported) !== exported) throw new Error('The engine replaced the output directory.');
-  const entries = await opendir(exported);
+  const names = await outputNames(exported);
   const files: string[] = [];
-  for await (const entry of entries) {
-    if (files.length >= 64) throw new Refusal('invalid_input', 'Export at most 64 files in one job.');
-    const path = fileIn(exported, entry.name);
+  for (const name of names) {
+    const path = fileIn(exported, name);
     await validateOutput({ directory: exported, signal, path, mime });
-    const flattened = fileIn(directory, entry.name);
-    await link(path, flattened);
-    await unlink(path);
+    const flattened = fileIn(directory, name);
+    await moveExclusive(path, flattened);
     files.push(flattened);
   }
-  return files.sort();
+  return files;
 }
 
-function sourceStager(directory: string, signal: AbortSignal): DocumentSession['stage'] {
-  let remaining = guardLimits().diskBytes;
-  return async ({ source, name, native }) => {
+async function outputNames(directory: string): Promise<string[]> {
+  const entries = await opendir(directory);
+  const names: string[] = [];
+  // The directory iterator closes its handle on completion and on an early throw.
+  for await (const entry of entries) {
+    if (names.length >= 64) throw new Refusal('invalid_input', 'Export at most 64 files in one job.');
+    names.push(entry.name);
+  }
+  return names.sort();
+}
+
+async function moveExclusive(path: string, target: string): Promise<void> {
+  await link(path, target);
+  try { await unlink(path); }
+  catch (error) {
+    await rm(target, { force: true });
+    throw error;
+  }
+}
+
+function sourceStager({ directory, signal, diskBytes }: Job & { diskBytes: number }) {
+  let remaining = diskBytes;
+  const reserve = async (source: Source) => {
     signal.throwIfAborted();
-    const path = fileIn(directory, name);
-    remaining -= await sourceSize(source);
-    if (remaining < 0) throw sourceBudget();
-    await copySource(source.path, path);
-    try {
-      const media = await inspectMedia(path);
-      if (media.mime !== source.mime) throw new Refusal('invalid_input', 'The source does not match its recorded Library type.');
-      checkNative(media.header, path, native);
-      return path;
-    } catch (error) {
-      await rm(path, { force: true });
-      throw error;
-    }
+    const bytes = await sourceSize(source);
+    if (bytes >= remaining) throw sourceBudget();
+    remaining -= bytes;
+    return () => { remaining += bytes; };
   };
+  return {
+    async stage({ source, name, native }: Parameters<DocumentSession['stage']>[0]) {
+      const path = fileIn(directory, name);
+      const refund = await reserve(source);
+      try { await stageSource({ source, path, native }); }
+      catch (error) { refund(); throw error; }
+      return path;
+    },
+    async move({ path, mime, name }: Output & { name: string }) {
+      const target = fileIn(directory, name);
+      const refund = await reserve({ path, mime });
+      try { await moveExclusive(path, target); }
+      catch (error) { refund(); throw error; }
+      return target;
+    },
+  };
+}
+
+async function stageSource({ source, path, native }: { source: Source; path: string; native?: string }) {
+  await copySource(source.path, path);
+  try {
+    const media = await inspectMedia(path);
+    if (media.mime !== source.mime) throw new Refusal('invalid_input', 'The source does not match its recorded Library type.');
+    await checkRaster(path, media.mime);
+    checkNative(media.header, path, native);
+  } catch (error) {
+    await rm(path, { force: true });
+    throw error;
+  }
+}
+
+async function checkRaster(path: string, mime: Asset['mime']) {
+  if (mediaKindOf(mime) !== 'image') return;
+  const header = await readImageHeader(path);
+  if (!header || 'image/' + header.format !== mime) throw new Refusal('invalid_input', 'The image header is missing or invalid.');
+  const { width, height } = header;
+  const { side, pixels } = craftRasterLimits;
+  if (width > side || height > side || width * height > pixels) {
+    throw new Refusal('invalid_input', 'The image is larger than 8192 pixels a side or 32 megapixels.');
+  }
 }
 
 async function sourceSize(source: Source): Promise<number> {
   const file = await lstat(source.path);
   if (!file.isFile()) throw new Refusal('invalid_input', 'Choose a regular Library file.');
-  const limit = mediaByteLimit(mediaKindOf(source.mime));
+  const limit = uploadByteLimit(source.mime);
   if (file.size > limit) throw fileLimit(limit);
   return file.size;
 }
@@ -172,9 +234,11 @@ async function validateOutput({ directory, signal, path, mime, native }: Output 
   signal.throwIfAborted();
   const invalid = 'The engine did not save a regular file inside its output folder.';
   if (path !== fileIn(directory, basename(path)) || await realpath(dirname(path)) !== directory) throw new Error(invalid);
-  await checkOutputFile({ path, maxBytes: mediaByteLimit(mediaKindOf(mime)), invalid, oversized: 'The output exceeds the Library size limit.' });
+  const maxBytes = uploadByteLimit(mime);
+  await checkOutputFile({ path, maxBytes, invalid, oversized: fileLimit(maxBytes).message });
   const output = await inspectMedia(path, mime === 'application/json' ? { expectedJson: true } : {});
   if (output.mime !== mime) throw new Refusal('invalid_input', 'The engine output does not match the requested file type.');
+  await checkRaster(path, output.mime);
   checkNative(output.header, path, native);
 }
 
@@ -202,17 +266,24 @@ function documentCommand(tool: Commands['tool'], config: DocumentProgram['comman
   return ({ command, params }, label = command) => tool(name, { [key]: command, params }, label);
 }
 
-async function runCli({ request, confinement, folders, signal, readOnly }: { request: Cli; confinement: Confinement; folders: HeadlessFolders; signal: AbortSignal; readOnly?: boolean }) {
+async function runCli({ request, confinement, folders, signal, scope = 'output' }: { request: Cli; confinement: Confinement; folders: HeadlessFolders; signal: AbortSignal; scope?: CliScope }) {
   const budget = await remainingBudget(confinement, folders);
   const redact = await jobRedactor(request.command, folders);
+  const cancel = request.signal ? AbortSignal.any([signal, request.signal]) : signal;
   try {
     return redact(await runConfined({
-      ...request, signal, cwd: folders.home, env: homeEnv(folders.home),
-    }, { readable: [dirname(folders.input)], writable: readOnly ? [folders.home] : [folders.output, folders.home] }, budget));
+      ...request, signal: cancel, cwd: folders.home, env: homeEnv(folders.home),
+    }, cliFolders(folders, scope), scope === 'staging' ? confinement : budget));
   } catch (error) {
     const refusal = cliRefusal(error);
     throw redactFailure(refusal ?? error, redact);
   }
+}
+
+function cliFolders(folders: HeadlessFolders, scope: CliScope) {
+  const staging = dirname(folders.input);
+  const writable = { read: [folders.home], output: [folders.output, folders.home], staging: [staging] };
+  return { staging, readable: [staging], writable: writable[scope] };
 }
 
 function cliRefusal(error: unknown): Refusal | undefined {

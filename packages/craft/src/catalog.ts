@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Refusal } from '@sanaa/contracts';
+import { defineTool, Refusal, type Tool } from '@sanaa/contracts';
 
 export const catalogEntry = z.strictObject({ id: z.string(), label: z.string(), params: z.string() });
 export const catalogFile = z.strictObject({ engine: z.string(), version: z.string(), commands: z.array(catalogEntry) });
@@ -56,7 +56,7 @@ export type CatalogTools = {
   describe(query: z.output<typeof commandQuery>): CatalogEntry & { catalog: string };
 };
 
-export function catalogTools(catalog: Catalog, label: string): CatalogTools {
+export function catalogOperations(catalog: Catalog, label: string): CatalogTools {
   return {
     list(page) {
       const result = searchCatalog(catalog.commands, page);
@@ -68,4 +68,19 @@ export function catalogTools(catalog: Catalog, label: string): CatalogTools {
       return { catalog: catalog.version, ...entry };
     },
   };
+}
+
+
+export function catalogToolset({ prefix, label, catalog }: { prefix: string; label: string; catalog: Catalog }): readonly Tool[] {
+  const actions = catalogOperations(catalog, label);
+  const [first] = catalog.commands;
+  if (!first) throw new Error('The pinned ' + label + ' catalog is empty.');
+  return [
+    defineTool({ id: prefix + '.list_commands', risk: 'read', input: catalogQuery, example: { limit: 20 },
+      description: 'Search the pinned ' + label + ' command catalog by ID or label.',
+      usageNotes: 'Pass the returned cursor to read the next page. The engine decides which commands it can run.', run: actions.list }),
+    defineTool({ id: prefix + '.describe_command', risk: 'read', input: commandQuery, example: { command: first.id },
+      description: 'Read the ' + label + ' command catalog entry and its parameter documentation.',
+      usageNotes: 'The parameter documentation is data supplied by the engine catalog.', run: actions.describe }),
+  ];
 }
