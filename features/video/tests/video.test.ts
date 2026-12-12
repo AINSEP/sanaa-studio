@@ -3,7 +3,8 @@ import { exampleId, job } from '@sanaa/contracts';
 import { bindVideo } from '../src/bind.js';
 import { deferred } from '../../../development/test-support/deferred.js';
 import test from 'node:test';
-import { createVideoRepo, migrations } from '../index.js';
+import { migrations } from '../index.js';
+import { createVideoRepo } from '../src/adapters/sql/repo.js';
 import { createMemoryVideo, fakeMedia, runVideoContract } from '../testing/index.js';
 import { testDatabase } from '../../../development/test-support/sql.js';
 

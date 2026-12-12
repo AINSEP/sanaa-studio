@@ -119,7 +119,9 @@ function request<T extends 'inventory' | 'done'>(input: Request<T>) {
 
 function workerFailure({ reply, type, signal }: { reply: Reply; type: string; signal?: AbortSignal }) {
   if (signal?.aborted) return { error: signal.reason as unknown };
-  if (reply.type === 'failed') return { error: new Refusal('unavailable', reply.message) };
+  if (reply.type === 'failed') return { error: reply.code === 'incident'
+    ? new Error(reply.detail ?? reply.message)
+    : new Refusal(reply.code ?? 'unavailable', reply.message) };
   if (reply.type !== type) return { error: new Refusal('unavailable', 'The assistant returned an unexpected reply.') };
 }
 

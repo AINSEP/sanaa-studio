@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { exampleId } from '@sanaa/contracts';
-import { bindBrands, createBrandRepo, migrations } from '../index.js';
+import { bindBrands, migrations } from '../index.js';
+import { createBrandRepo } from '../src/adapters/sql/repo.js';
 import { memoryBrandRepo, runBrandRepoContract } from '../testing/index.js';
 import { testDatabase } from '../../../development/test-support/sql.js';
 

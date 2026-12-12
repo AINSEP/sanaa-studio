@@ -1,5 +1,6 @@
 import test from 'node:test';
-import { createCanvasRepo, migrations } from '../index.js';
+import { migrations } from '../index.js';
+import { createCanvasRepo } from '../src/adapters/sql/repo.js';
 import { createMemoryCanvas, runCanvasContract } from '../testing/index.js';
 import { testDatabase } from '../../../development/test-support/sql.js';
 

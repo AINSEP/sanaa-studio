@@ -13,6 +13,7 @@ import { listProcessSnapshots, stopProcesses, waitForProcessExit } from '@jini-a
 import { Refusal, type ChatEvent, type WorkerTurn } from '@sanaa/contracts';
 import { createNativeEvents } from './native-events.js';
 import { accessMode, models, threadDirectory } from './profile.js';
+import { incidentDetail } from './redaction.js';
 import { traceTurn } from './trace.js';
 
 const guidance = [
@@ -37,7 +38,7 @@ export async function runNative(required: NativeTurn) {
     return result;
   } catch (error) {
     recorder.finish(signal.aborted ? 'cancelled' : 'failed', {
-      message: error instanceof Error ? error.message : 'Unknown error',
+      message: error instanceof Refusal ? error.message : incidentDetail(error, required.env),
       code: error instanceof Refusal ? error.code : undefined,
     });
     throw error;

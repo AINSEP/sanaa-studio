@@ -1,5 +1,6 @@
 import type { SqlPort } from '@sanaa/contracts';
-import { bindProject, createProjectRepo, type ProjectDeps } from '@sanaa/project';
+import { bindProject, type ProjectDeps } from '@sanaa/project';
+import { createProjectRepo } from '@sanaa/project/sql';
 import { otio } from '@sanaa/project-formats';
 import { captions } from '@sanaa/project-formats/captions';
 

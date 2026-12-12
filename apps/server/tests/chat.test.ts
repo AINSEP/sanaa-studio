@@ -355,6 +355,24 @@ async function sendReply(app: HttpFixture, input: object) {
   assert.equal(text.match(/event: (end|error)/g)?.length, 1, text);
   return text;
 }
+
+test('the owner sees a reference for unexpected chat failures in the stream and saved reply', async () => {
+  const root = await mkdtemp(resolve('.cache/chat-incident-'));
+  const provider: ChatProvider = { inventory: async () => inventory, async run() { throw new Error('TypeError: worker setup failed'); } };
+  try {
+    const app = await fixture({ root, provider });
+    try {
+      const wire = await sendReply(app, { provider: 'local', message: 'Start a chat turn' });
+      const message = wire.match(/The assistant could not complete this reply\. Try again\. Reference ERR-[A-F0-9-]+\./)?.[0];
+      assert.ok(message);
+      assert.doesNotMatch(wire, /worker setup failed/);
+      const reply = (await app.host.chat.read()).at(-1);
+      assert.equal(reply?.runStatus, 'failed');
+      assert.equal(reply?.content, message);
+    } finally { await app.close(); }
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
 async function seedConversations(deps: Parameters<typeof fixture>[0]) {
   const app = await fixture(deps);
   try {

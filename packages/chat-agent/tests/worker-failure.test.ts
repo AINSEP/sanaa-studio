@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test, { after, before } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { Refusal } from '@sanaa/contracts';
+import { build } from 'esbuild';
+import { createErrors, operation } from '../../../apps/server/src/errors.js';
+import { createAgentClient } from '../src/index.js';
+
+let root: string;
+const envValue = 'fixture env value';
+const fixture = (name: string) => fileURLToPath(new URL('./fixtures/' + name, import.meta.url));
+
+before(async () => {
+  root = await mkdtemp(join(tmpdir(), 'sanaa-worker-failure-'));
+  await build({ entryPoints: ['apps/agent/src/main.ts'], outfile: join(root, 'agent.mjs'), bundle: true,
+    format: 'esm', platform: 'node', conditions: ['@sanaa/source'],
+    banner: { js: "import { createRequire as sanaaCreateRequire } from 'node:module'; const require = sanaaCreateRequire(import.meta.url);" },
+    plugins: [{ name: 'failing-console', setup(builder) {
+      builder.onResolve({ filter: /^\.\/console\.js$/ }, () => ({ path: fixture('failing-console.ts') }));
+    } }],
+  });
+});
+after(async () => { if (root) await rm(root, { recursive: true, force: true }); });
+
+function run(message: string, entry = join(root, 'agent.mjs')) {
+  const client = createAgentClient({ entry, execPath: process.execPath, cwd: root, state: root, electron: false,
+    endpoint: () => 'http://127.0.0.1:1/mcp', commandGuidance: envValue });
+  return client.run({ turn: { id: randomUUID(), provider: 'local', message, history: '', token: 'a'.repeat(64) },
+    signal: AbortSignal.timeout(5000), emit: () => assert.fail('A failed turn emitted an event') }).finally(client.stop);
+}
+
+test('worker refusals preserve their code and message across IPC', async () => {
+  await assert.rejects(run('refusal'), error => {
+    assert.ok(error instanceof Refusal);
+    assert.equal(error.code, 'invalid_input');
+    assert.equal(error.message, 'This command needs an input.');
+    return true;
+  });
+});
+
+test('worker parse errors keep the command format message', async () => {
+  for (const message of ['syntax', 'schema']) {
+    await assert.rejects(run(message), error => error instanceof Refusal && error.code === 'invalid_input' &&
+      error.message.startsWith('Check the command format.'));
+  }
+});
+
+test('a worker TypeError becomes a host incident with an error reference', async () => {
+  const error: unknown = await run('incident').catch((failure: unknown) => failure);
+  assert.ok(error instanceof Error && !(error instanceof Refusal));
+  assert.equal(error.message, 'TypeError: worker setup failed');
+  const result = await operation(createErrors(), { name: 'chat.worker.test', work: async () => { throw error; } });
+  assert.ok(!result.ok);
+  assert.equal(result.code, 'incident');
+  assert.match(result.errorId ?? '', /^ERR-/);
+  assert.equal(result.message, 'The requested action could not be completed. Try again or copy the error reference.');
+});
+
+test('incident details exclude filesystem paths, keys, tokens and worker environment values', async () => {
+  await assert.rejects(run('redaction'), error => {
+    assert.ok(error instanceof Error && !(error instanceof Refusal));
+    assert.match(error.message, /^TypeError: worker setup failed/);
+    for (const secret of ['/home/sample/private file.txt', 'C:\\Program Files\\Studio\\private.txt', 'sk-testkey',
+      'fake-token', 'ab12'.repeat(8), 'aB+/'.repeat(8), envValue, 'Ignored line']) {
+      assert.equal(error.message.includes(secret), false);
+    }
+    return true;
+  });
+});
+
+test('worker replies without a failure code still map to unavailable', async () => {
+  await assert.rejects(run('legacy', fixture('legacy-worker.mjs')), error => error instanceof Refusal &&
+    error.code === 'unavailable' && error.message === 'Legacy worker failed.');
+});
