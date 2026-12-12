@@ -16,6 +16,8 @@ export const controlActions = {
   'AdjustPanel.tsx': {
     slide: 'transport:local-preview', 'model.reset': 'transport:local-preview', 'model.apply': 'photo.adjust', 'model.cancel': 'photo.job.cancel',
   },
+  'LightcraftPage.tsx': { 'model.submit': 'light.apply' },
+  'PdfcraftPage.tsx': { 'model.submit': 'transport:pdf-edit-form' },
   'EditForms.tsx': { submit: 'transport:photo-edit-form' },
   'tabs.tsx': { navigate: 'transport:tab-keyboard', select: 'transport:tab-selection' },
   'AppShell.tsx': {

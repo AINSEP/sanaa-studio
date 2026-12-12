@@ -18,7 +18,7 @@ test('the pinned catalog is sorted and unique and describes each typed command',
   const ids = pdfcraftCatalog.commands.map(row => row.id);
   assert.ok(ids.length > 0);
   assert.deepEqual(ids, [...new Set(ids)].sort());
-  assert.deepEqual(pdfcraftManifest.tools, Object.keys(pdfToolContracts));
+  assert.deepEqual(pdfcraftManifest.tools, [...Object.keys(pdfToolContracts), 'pdf.list_commands', 'pdf.describe_command', 'pdf.job.get', 'pdf.job.cancel']);
   assert.equal(moduleManifest.parse(pdfcraftManifest).toolNamespace, 'pdf');
   for (const contract of Object.values(pdfToolContracts)) {
     assert.doesNotThrow(() => z.toJSONSchema(contract.input, { io: 'input' }));

@@ -774,5 +774,20 @@
   "PNG": "PNG",
   "H.264": "H.264",
   "ProRes": "ProRes",
-  "Library asset": "Library asset"
+  "Library asset": "Library asset",
+  "Develop photos": "Develop photos",
+  "PDF tools": "PDF tools",
+  "Merge PDF files": "Merge PDF files",
+  "Split a PDF": "Split a PDF",
+  "Compress a PDF": "Compress a PDF",
+  "Export PDF pages": "Export PDF pages",
+  "Recognize text in a PDF": "Recognize text in a PDF",
+  "Run a PdfCraft command": "Run a PdfCraft command",
+  "Import a photo into the Library to develop it here.": "Import a photo into the Library to develop it here.",
+  "Exposure": "Exposure",
+  "Processing…": "Processing…",
+  "Import a PDF into the Library to use these tools.": "Import a PDF into the Library to use these tools.",
+  "Library PDF": "Library PDF",
+  "Pages per part": "Pages per part",
+  "JPEG": "JPEG"
 }

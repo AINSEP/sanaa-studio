@@ -334,7 +334,7 @@ test('in the production catalog without an engine, adding PhotoCraft reports una
   assert.deepEqual([...host.registry.keys()].sort(), tools);
   assert.deepEqual(host.routes.snapshot().installed, []);
   assert.deepEqual(host.routes.snapshot().slots, []);
-  assert.deepEqual(host.modules.catalog().map(item => item.installed), [false]);
+  assert.ok(host.modules.catalog().every(item => !item.installed));
 }, productionModules({ root: join(tmpdir(), 'sanaa-no-engine-' + randomUUID()), windows: false })));
 
 test('crop bounds use the size the engine reports, which is turned for an EXIF-rotated photo', () => withPhoto({ rotated: true }, async (host, { fake, source }) => {

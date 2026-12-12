@@ -24,10 +24,20 @@
       "types": "./testing/index.ts",
       "@sanaa/source": "./testing/index.ts",
       "import": "./dist/testing/index.js"
+    },
+    "./ui": {
+      "types": "./ui/index.ts",
+      "@sanaa/source": "./ui/index.ts",
+      "import": "./dist/ui/index.js"
     }
   },
   "dependencies": {
     "@sanaa/contracts": "workspace:*",
+    "@sanaa/craft": "workspace:*",
+    "react": "19.2.0",
     "zod": "4.1.13"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.7"
   }
 }
