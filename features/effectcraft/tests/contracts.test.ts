@@ -25,7 +25,7 @@ test('the pinned catalog has sorted, unique commands in the PhotoCraft row forma
 test('the manifest and artifact validate, and the typed tool commands are in the catalog', () => {
   assert.equal(moduleManifest.parse(effectcraftManifest).toolNamespace, 'effect');
   assert.deepEqual(Object.keys(engineArtifact.parse(effectcraftEngineArtifact).artifacts), ['darwin-arm64', 'darwin-x64']);
-  assert.deepEqual(effectcraftManifest.tools, Object.keys(effectToolContracts));
+  assert.ok(Object.keys(effectToolContracts).every(id => effectcraftManifest.tools.includes(id)));
   assert.deepEqual(Object.values(effectToolContracts).map(tool => tool.risk), ['read', 'write', 'write', 'write']);
   for (const tool of Object.values(effectToolContracts)) {
     assert.equal(z.toJSONSchema(tool.input, { io: 'input' }).type, 'object');

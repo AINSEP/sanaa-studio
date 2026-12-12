@@ -190,6 +190,12 @@ importers:
       '@sanaa/craft':
         specifier: workspace:*
         version: link:../../packages/craft
+      '@sanaa/deckcraft':
+        specifier: workspace:*
+        version: link:../../features/deckcraft
+      '@sanaa/effectcraft':
+        specifier: workspace:*
+        version: link:../../features/effectcraft
       '@sanaa/ffmpeg':
         specifier: workspace:*
         version: link:../../packages/ffmpeg
@@ -429,6 +435,9 @@ importers:
       '@sanaa/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@sanaa/craft':
+        specifier: workspace:*
+        version: link:../../packages/craft
       zod:
         specifier: 4.1.13
         version: 4.1.13
@@ -447,6 +456,9 @@ importers:
       '@sanaa/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@sanaa/craft':
+        specifier: workspace:*
+        version: link:../../packages/craft
       zod:
         specifier: 4.1.13
         version: 4.1.13

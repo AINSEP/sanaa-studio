@@ -1,9 +1,14 @@
 import { join } from 'node:path';
 import type { ModuleDefinition } from '@sanaa/contracts';
 import { photocraftModule, photocraftRelease } from '@sanaa/photocraft';
-import type { EngineLauncher } from '../adapters/craft/engine.js';
+import { effectcraftModule, effectcraftRelease } from '@sanaa/effectcraft';
+import { deckcraftModule, deckcraftRelease } from '@sanaa/deckcraft';
+import { createCraftEngine, type EngineLauncher } from '../adapters/craft/engine.js';
+import { pinnedProgram } from '../adapters/craft/pinned.js';
 import { pdfFiles, type PdfFiles } from '../adapters/pdfcraft/files.js';
 import { createPhotocraftEngine } from '../adapters/photocraft/engine.js';
+import { createEffectcraftEngine } from '../adapters/effectcraft/engine.js';
+import { createDeckcraftEngine } from '../adapters/deckcraft/engine.js';
 import { lightcraftModule, lightcraftRelease } from '@sanaa/lightcraft';
 import { pdfcraftModule, pdfcraftRelease } from '@sanaa/pdfcraft';
 import { createLightcraftEngine } from '../adapters/lightcraft/engine.js';
@@ -30,6 +35,8 @@ export function productionModules(locations: EngineLocations, pdf = productionPd
     pdfcraftModule({ engine: pdf, customEngine: locations.paths?.pdfcraft !== undefined }),
     productionSoundModule(locations),
     productionTextureModule(locations),
+    productionEffectModule(locations),
+    productionDeckModule(locations),
   ];
 }
 
@@ -85,4 +92,16 @@ function loadDevelopment(id: string): Promise<ModuleDefinition> {
   const load = Object.hasOwn(development, id) ? development[id] : undefined;
   if (!load) throw new Error('Unknown development module: ' + id);
   return load();
+}
+
+function productionEffectModule({ root, windows, paths }: EngineLocations): ModuleDefinition {
+  const override = paths?.effectcraft;
+  const engine = createEffectcraftEngine({ root, platform: windows ? 'win32' : process.platform, release: effectcraftRelease, override });
+  return effectcraftModule(engine, override !== undefined);
+}
+
+function productionDeckModule({ root, windows, paths }: EngineLocations): ModuleDefinition {
+  const override = paths?.deckcraft;
+  const engine = createDeckcraftEngine({ root, platform: windows ? 'win32' : process.platform, release: deckcraftRelease, override });
+  return deckcraftModule(engine, override !== undefined);
 }

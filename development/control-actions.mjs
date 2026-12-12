@@ -17,6 +17,9 @@ export const controlActions = {
   },
   'TextureCraftPage.tsx': { generate: 'texture.generate', exportPng: 'texture.export' },
   'CraftPageControls.tsx': { select: 'transport:asset-selection', more: 'library.list' },
+  'craft-controls.tsx': { chooseAsset: 'transport:craft-asset-selection', loadMore: 'library.list', stop: 'transport:craft-job-cancel' },
+  'EffectCraftPage.tsx': { apply: 'effect.apply', render: 'effect.export' },
+  'DeckCraftPage.tsx': { 'model.inspect': 'deck.inspect', 'model.exportPdf': 'deck.export', 'model.add': 'deck.add_slide' },
   'FixturePanel.tsx': { inspect: 'fixture.inspect' },
   'AdjustPanel.tsx': {
     slide: 'transport:local-preview', 'model.reset': 'transport:local-preview', 'model.apply': 'photo.adjust', 'model.cancel': 'photo.job.cancel',

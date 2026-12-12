@@ -34,6 +34,8 @@ const env = z.object({
   SANAA_TRACE_PATH: z.string().refine(isAbsolute, 'SANAA_TRACE_PATH must be absolute').optional(),
   SANAA_TRACE_SCENARIO: z.string().regex(/^[\w.-]{1,64}$/).default('default'),
   SANAA_TRACE_COMMIT: z.string().regex(/^[\w.-]{1,64}$/).default('unknown'),
+  SANAA_EFFECTCRAFT_PATH: z.string().optional(),
+  SANAA_DECKCRAFT_PATH: z.string().optional(),
 });
 const token = () => randomBytes(32).toString('hex');
 const file = (relative: string) => fileURLToPath(new URL(relative, import.meta.url));
@@ -78,6 +80,8 @@ async function composeHost({ config, root, agent, trace, recovery }: Composed) {
     pdfcraft: config.SANAA_PDFCRAFT_PATH,
     soundcraft: config.SANAA_SOUNDCRAFT_PATH,
     texturecraft: config.SANAA_TEXTURECRAFT_PATH,
+    effectcraft: config.SANAA_EFFECTCRAFT_PATH,
+    deckcraft: config.SANAA_DECKCRAFT_PATH,
   } };
   const pdf = productionPdfEngine(locations);
   return compose({ root, parentPid: config.SANAA_DESKTOP_PID ?? process.pid, pid: process.pid,

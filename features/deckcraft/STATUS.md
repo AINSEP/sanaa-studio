@@ -1,26 +1,20 @@
 # DeckCraft module
 
-DeckCraft edits slide presentations. This package defines the module listing, four tool inputs, and the engine artifact for macOS. Part 2 connects these definitions to the shared Craft harness (C1) and the new Library kinds (C2), and adds the module page.
+DeckCraft inspects Library presentations, adds slides and exports PDFs. The Studio page lets the owner pick a presentation, inspect it, add a slide, export a PDF, follow the job and download the result. Agents can use `deck.inspect`, `deck.add_slide`, `deck.export` and `deck.run_command` and search the pinned catalog with `deck.list_commands` and `deck.describe_command`. Edit and cancel requests from agents wait for owner approval.
 
-## Engine release
+## Engine and installation
 
-- Upstream [DeckCraft v0.20.0](https://github.com/storytold/deckcraft/releases/tag/v0.20.0) is pinned and runs as a separate, unmodified program. The verified Linux CLI printed exactly `deckcraft-cli 0.20.0` with `--version`.
-- `deckcraft-cli mcp --automation-read-root <dir> --automation-write-root <dir>` starts the in-process, headless DeckCraft engine over stdio. Headless mode is the default when launched without `--connect`. The MCP server identifies itself as `deckcraft` at version `0.20.0`. The CLI uses neither PhotoCraft flag, `--headless` or `--no-gpu`.
-- The 331 catalog rows came from an unfiltered MCP `list_commands` call to the Linux CLI. The same session added a slide with `slide.new`, inspected the deck with `document.inspect`, and wrote a PDF with `file.export` into the supplied write root.
-- Both archives matched the byte lengths and SHA-256 digests in the task. Both digests also matched the release's `SHA256SUMS.txt`. The macOS universal CLI archive contains one folder, `deckcraft-cli-0.20.0-macos-universal`, and its files total 193,776,227 bytes unpacked. Sanaa's installer data offers macOS arm64 and x64. The Linux release was used for catalog generation and the smoke check.
-- DeckCraft is available under MIT or Apache-2.0. Both archives include `LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`, and the bundled fonts' `OFL-*.txt` license files. The macOS archive keeps these beside the CLI. The Linux archive keeps them under `share/doc/deckcraft/`.
+- Sanaa uses the [unmodified DeckCraft 0.20.0 release](https://github.com/storytold/deckcraft/releases/tag/v0.20.0). Modules offers the verified universal ZIP on macOS arm64 and x64, with its download size, confirmation, progress, Cancel, Remove, and MIT, Apache-2.0 and bundled font notices. Linux and Windows show unavailable.
+- Sanaa looks in `<data>/engines/deckcraft/0.20.0/deckcraft-cli` or at the absolute path in `SANAA_DECKCRAFT_PATH`. A bad override prevents fallback. The version check requires `deckcraft-cli 0.20.0` and the MCP handshake requires `deckcraft` at that version.
+- Native `.deckcraft` uses the Library's existing Craft project kind. PowerPoint `.pptx` and PDF use the document kind. PPTX recognition reads bounded ZIP directory entries without extracting them. An edit keeps the source presentation format and PDF export accepts the typed print options. Each write files a new Library item with its source ID, operation, normalized parameters, and engine ID and version.
 
-## Tool inputs
+## Sandbox
 
-- `deck.inspect` reads a Library presentation through `document.inspect`.
-- `deck.export` takes the PDF options from `file.export`. Sanaa supplies the output path.
-- `deck.add_slide` takes the layout name or kind, insertion index, title and body from `slide.new`.
-- `deck.run_command` takes one to eight `{command, params}` steps. The catalog documents commands. The engine validates command IDs and parameter meanings. Sanaa checks JSON size and depth, numeric limits, hidden characters and path-like strings before dispatch. The free-text keys `text`, `title` and `body` allow literal paths and URLs in presentation copy and still reject hidden characters.
+- Both the installer and adapter use the shared `staging-only` policy. With a managed install, file reads cover the resolved engine install folder and one job's staging folder. With an override, the profile grants the executable itself and that job's staging folder. The version check has no job directory. The profile also permits the shared macOS runtime paths for frameworks, dyld, fonts, color profiles, ICU, locales, time zones and standard devices, plus parent-directory metadata. The original Library file stays outside the sandbox.
+- Edits write to staging's `out/` and `home/`. Read-only sessions write only to `home/`, and version checks have no writable folder. Staging's `in/` is read-only to the engine. Network access and launching other programs are denied.
+- Every launch uses the shared macOS sandbox, memory watch, disk budget and timeout. An unavailable sandbox prevents activation. Sessions have a 180-second limit and MCP requests have a 60-second limit. Cancellation stops the process group before job staging is removed.
+- The shared Craft input checks cover size, depth, hidden characters, numbers and path-like strings before approval. The documented `text`, `title` and `body` keys accept literal presentation copy. The host chooses file paths, and the engine's automation roots also constrain its file commands.
 
-## Open questions for part 2
+## Verification and open questions
 
-- Which Library presentation formats can round-trip through the adapter, and which format should an edited copy keep?
-- How will the adapter stage additional Library assets for catalog commands that accept paths? The tool inputs reserve typed file placement for the host.
-- How will the shared harness validate and publish PDFs, enforce process budgets, and preserve typed failures and incident IDs?
-- Verify the macOS CLI launch and PDF export through the installer and harness on macOS.
-- Use C1's shared command hygiene when it lands, retaining DeckCraft's explicit free-text keys.
+Fake executable tests cover approvals, rejected paths, sandbox scope, missing programs and sandboxes, version mismatch, native and PowerPoint Library filing, inspection, PDF export and typed 503 and 422 failures. The pinned engine was left unrun. macOS qualification still needs to cover font discovery, PDF layout and round-trip fidelity under the profile. Additional Library assets for commands such as insert picture, and support for other PowerPoint container types, remain open.
