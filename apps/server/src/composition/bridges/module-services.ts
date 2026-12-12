@@ -1,8 +1,7 @@
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { mediaKindOf, provenance, Refusal, type ModulePublication, type ModuleServices, type StudioSettings } from '@sanaa/contracts';
-import { privateMetadataCopy } from '../../adapters/craft/metadata.js';
-import { inspectMedia } from '../../adapters/media/files.js';
+import { mediaKindOf, modulePublication, Refusal, type ModulePublication, type ModuleServices, type StudioSettings } from '@sanaa/contracts';
+import type { createPrivateMetadata } from '../../adapters/craft/metadata.js';
 import type { createMediaFiles } from '../../adapters/media/files.js';
 import type { SettingsStore } from '../../adapters/sql/settings.js';
 import type { createErrors } from '../../errors.js';
@@ -15,15 +14,16 @@ type Required = {
   library: ReturnType<typeof mountLibrary>;
   files: Awaited<ReturnType<typeof createMediaFiles>>;
   errors: ReturnType<typeof createErrors>;
-  /** Read at every publish, with no cache, so a change to the owner's privacy setting applies to the next filed image. */
+  /** Read at every publish so a settings change applies to the next batch. */
   settings: Pick<SettingsStore, 'read'>;
   clock(): number;
+  filing: ReturnType<typeof createPrivateMetadata>;
 };
 
 /**
  * The services each module activation receives. Library reads resolve paths from stored assets only; staging lives in a
- * private per-module directory; publishing removes location data unless the owner chose to keep it (see
- * `locationSafeCopy`), seals the file and inserts a derived asset with the module's provenance. Every
+ * private per-module directory; publishing applies the owner's privacy settings before sealing the files and inserting
+ * the derived assets with the module's provenance. Every
  * call refuses once the activation's signal aborts. Publishing stays outside the dispatcher's write lane, like video jobs,
  * because uninstall holds the lane while it waits for module jobs to stop.
  */
@@ -62,11 +62,13 @@ function libraryServices(required: Required, live: () => void): ModuleServices['
     },
     async publishMany({ outputs, stripMetadata }) {
       live();
-      const settings = await required.settings.read();
+      const batch = validateBatch(outputs);
+      const saved = await required.settings.read();
+      const settings = { ...saved, stripMetadata: stripMetadata ?? saved.stripMetadata };
       const published = [];
-      for (const output of outputs) {
+      for (const output of batch) {
         live();
-        published.push(await sealOutput({ required, output, settings: { ...settings, stripMetadata: stripMetadata ?? settings.stripMetadata } }));
+        published.push(await sealOutput({ required, output, settings }));
       }
       live();
       const resultAssetIds = await required.library.repos.insertDerived(published.map(output => output.asset));
@@ -75,15 +77,26 @@ function libraryServices(required: Required, live: () => void): ModuleServices['
   };
 }
 
+function validateBatch(outputs: readonly ModulePublication[]) {
+  if (outputs.length > 64) throw new Refusal('invalid_input', 'Save at most 64 results in one job.');
+  const checked = modulePublication.array().safeParse(outputs);
+  if (!checked.success) throw new Refusal('invalid_input', 'Each result needs a valid asset ID, name, staged file path and provenance.');
+  if (new Set(checked.data.map(output => output.id)).size !== checked.data.length) {
+    throw new Refusal('conflict', 'A job output ID was used more than once.');
+  }
+  return checked.data;
+}
+
 async function sealOutput({ required, output, settings }: { required: Required; output: ModulePublication; settings: StudioSettings }) {
-  const { mime } = await inspectMedia(output.path);
-  const copy = await privateMetadataCopy({ path: output.path, directory: join(required.work, 'filing'), mime, settings });
+  const copy = await required.filing({ path: output.path, name: output.name, directory: join(required.work, 'filing'), ...settings });
   try {
-    const sealed = await required.files.seal(copy.path);
-    const asset = { id: output.id, name: output.name, ...sealed, provenance: provenance.parse(output.provenance),
+    const sealed = await required.files.seal(copy.path, undefined, output.name);
+    const asset = { id: output.id, name: output.name, ...sealed, provenance: output.provenance,
       createdAt: required.clock(), trashedAt: null, folderId: null };
     return { asset, notice: copy.notice };
   } finally {
-    await copy.dispose();
+    await copy.dispose().catch(error => {
+      required.errors.reporter.record({ error, step: 'Remove metadata staging', operation: 'modules.publish' });
+    });
   }
 }

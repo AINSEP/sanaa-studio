@@ -50,6 +50,7 @@ function JobStatus({ model, job, copy }: { model: Model; job: NonNullable<Model[
   const live = job.state === 'queued' || job.state === 'running';
   return <div style={{ display: 'grid', gap: '.4rem' }}>
     <ProgressCard data={progressData(job, copy)}/>
+    {job.notices.map(notice => <p key={notice} role="status">{notice}</p>)}
     {live && <button type="button" className="button" onClick={model.cancel}>{copy.cancel}</button>}
   </div>;
 }

@@ -5,7 +5,7 @@ import type { Session } from '../shared/hooks.js';
 
 /**
  * The owner's privacy settings. They live on the server, which reads them each time it files an edited image, so the
- * page holds no copy of its own: it loads them, disables the control while a change is saving, and goes back to the
+ * page loads them, disables both controls while a change is saving, and goes back to the
  * last saved value if the change fails. The session's notice shows the failure.
  */
 export function usePrivacySettings(session: Pick<Session, 'api' | 'invoke'>) {
@@ -29,17 +29,22 @@ export function usePrivacySettings(session: Pick<Session, 'api' | 'invoke'>) {
       const saved = settings;
       setSaving(true);
       setSettings(current => current && { ...current, ...patch });
-      const next = studioSettings.safeParse(await invoke('studio.settings.set', patch)).data;
-      setSettings(next ?? saved);
+      setSettings(await savePrivacyPatch({ patch, saved, invoke }));
       setSaving(false);
     },
   };
 }
 
+export async function savePrivacyPatch({ patch, saved, invoke }: { patch: SettingsPatch; saved?: StudioSettings; invoke: Session['invoke'] }) {
+  try {
+    return studioSettings.safeParse(await invoke('studio.settings.set', patch)).data ?? saved;
+  } catch { return saved; }
+}
+
 export function PrivacySettings({ model, useTHook = useT }: { useTHook?: typeof useT; model: ReturnType<typeof usePrivacySettings> }) {
   const t = useTHook();
   const help = useId();
-  const metadataHelp = useId();
+  const stripHelp = useId();
   const { settings, saving, failed } = model;
   if (failed) return <p role="status">{t('Studio could not load your privacy settings.')}</p>;
   if (!settings) return <p role="status">{t('Loading privacy settings…')}</p>;
@@ -51,10 +56,10 @@ export function PrivacySettings({ model, useTHook = useT }: { useTHook?: typeof 
     </label>
     <p id={help} className="muted">{t('Strips GPS coordinates, place names and camera maker notes when saving edited copies to your Library. Capture date, camera settings and colour profile are kept.')}</p>
     <label className="settings-toggle">
-      <input type="checkbox" checked={settings.stripMetadata} disabled={saving} aria-describedby={metadataHelp}
+      <input type="checkbox" checked={settings.stripMetadata} disabled={saving} aria-describedby={stripHelp}
         onChange={event => model.save({ stripMetadata: event.currentTarget.checked })}/>
-      <span>{t('Remove metadata from other edited files')}</span>
+      <span>{t('Strip private metadata from saved files')}</span>
     </label>
-    <p id={metadataHelp} className="muted">{t('If Studio cannot remove metadata from a file, it saves the file and shows a notice.')}</p>
+    <p id={stripHelp} className="muted">{t('Removes document metadata, audio tags and scripts from files saved by modules. Files Sanaa cannot clean are still saved, with a notice. Photo location follows the setting above.')}</p>
   </section>;
 }

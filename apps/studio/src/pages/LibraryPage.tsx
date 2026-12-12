@@ -1,6 +1,5 @@
-import { mediaKindOf } from '@sanaa/contracts';
 import { useRef, type ChangeEvent, type KeyboardEvent } from 'react';
-import type { Asset } from '@sanaa/contracts';
+import { acceptedMime, craftProjectExtensions, mediaKindOf, type Asset, type MediaKind } from '@sanaa/contracts';
 import { RemixIcon } from '@jini-ai/ui';
 import { Fields, field, SelectEntity } from '../shared/controls.js';
 import type { Session } from '../shared/hooks.js';
@@ -12,6 +11,9 @@ const mediaTabs = [
   { id: 'all', label: 'All', icon: 'grid-line' }, { id: 'images', label: 'Images', icon: 'image-line' },
   { id: 'videos', label: 'Videos', icon: 'film-line' }, { id: 'trash', label: 'Trash', icon: 'delete-bin-line' },
 ] as const;
+const importFormats = [...acceptedMime.options.filter(mime => mime !== 'application/x-subrip'),
+  '.otio', '.wav', '.mp3', '.aac', '.flac', '.ogg', '.oga', '.opus', '.m4a', '.aif', '.aiff', ...craftProjectExtensions].join(',');
+const previewIcons = { image: 'image-line', vector: 'image-line', video: 'film-line', audio: 'music-2-line', document: 'file-text-line', project: 'file-line' } as const;
 type Model = ReturnType<typeof useLibrary>;
 
 export function LibraryPage({ session, useLibraryHook = useLibrary }: { session: Session; useLibraryHook?: typeof useLibrary }) {
@@ -26,7 +28,7 @@ export function LibraryPage({ session, useLibraryHook = useLibrary }: { session:
         <FolderToolbar model={model}/>
         <div className="panel media-shelf">
           <div className="section-heading">
-            <div><h2>{t(mediaTabs.find(tab => tab.id === model.tab)!.label)}</h2>
+            <div><h2>{t(mediaTabs.find(tab => tab.id === model.tab)?.label ?? 'All')}</h2>
               <p>{t(model.trash ? 'Restore items you want to keep.' : 'Find the right asset for your next project.')}</p></div>
             <Fields button="Find" onSubmit={data => model.setQuery(field(data, 'query'))}>
               <input aria-label={t('Search by name')} name="query" type="search" placeholder={t('Search media…')}/>
@@ -51,7 +53,7 @@ function MediaImport({ model }: { model: Model }) {
     void model.importFile(data);
   };
   return <>
-    <input ref={input} name="file" type="file" hidden onChange={upload} accept="image/png,image/jpeg,image/webp,image/svg+xml,video/mp4,video/quicktime,video/webm,audio/*,application/pdf,.otio" data-agent-element="library.upload"/>
+    <input ref={input} name="file" type="file" hidden onChange={upload} accept={importFormats} data-agent-element="library.upload"/>
     <button type="button" className="button-primary icon-text" onClick={browse}><RemixIcon name="add-line" size={17}/>{model.t('Import media')}</button>
   </>;
 }
@@ -118,7 +120,7 @@ function MediaResults({ model }: { model: Model }) {
   </div>;
   if (model.query) return <EmptyState icon="search-line" title="No matching media" detail="Try a different search or folder."/>;
   if (model.trash) return <EmptyState icon="delete-bin-line" title="Trash is empty" detail="Items moved here can be restored."/>;
-  return <EmptyState icon="image-add-line" title="No media here yet" detail="Import an image or clip to start building your library."/>;
+  return <EmptyState icon="image-add-line" title="No media here yet" detail="Import a file to start building your library."/>;
 }
 
 function FolderForms({ model }: { model: Model }) {
@@ -138,30 +140,39 @@ function FolderForms({ model }: { model: Model }) {
 function AssetCard({ asset, model }: { asset: Asset; model: Model }) {
   return <button type="button" className="media-card" data-agent-element={'asset-' + asset.id} aria-pressed={model.selected === asset.id} onClick={() => model.select(asset.id)}>
     <AssetPreview asset={asset} trashed={model.trash}/>
-    <strong title={asset.name}>{asset.name}</strong><small>{asset.mime.split('/').at(-1)?.toUpperCase()} · {Math.ceil(asset.bytes / 1024)} KiB</small>
+    <strong title={asset.name}>{asset.name}</strong><small>{fileType(asset, model.t)} · {Math.ceil(asset.bytes / 1024)} KiB</small>
   </button>;
 }
 
 export function AssetPreview({ asset, trashed }: { asset: Asset; trashed: boolean }) {
   const kind = mediaKindOf(asset.mime);
-  const url = '/api/assets/' + asset.id;
   return <span className="media-preview" data-artboard={asset.provenance?.operation === 'canvas.export.png'}>
     <RemixIcon name={previewIcons[kind]} size={26}/>
-    {!trashed && kind === 'image' && <img src={url} alt="" loading="lazy"/>}
-    {!trashed && kind === 'video' && <video src={url} muted playsInline preload="metadata" aria-hidden="true"/>}
+    {!trashed && <PreviewMedia kind={kind} url={'/api/assets/' + asset.id}/>}
   </span>;
 }
 
-const previewIcons = { image: 'image-line', video: 'film-line', audio: 'music-line',
-  vector: 'shapes-line', document: 'file-text-line', project: 'folder-line' } as const;
+function PreviewMedia({ kind, url }: { kind: MediaKind; url: string }) {
+  if (kind === 'image' || kind === 'vector') return <img src={url} alt="" loading="lazy"/>;
+  if (kind === 'video') return <video src={url} muted playsInline preload="metadata" aria-hidden="true"/>;
+  return null;
+}
+
+function fileType(asset: Asset, t: Model['t']) {
+  if (asset.mime === 'image/svg+xml') return 'SVG';
+  if (asset.mime === 'application/x-craft-project') return t('Craft project');
+  if (asset.mime === 'audio/mp4') return 'M4A';
+  return asset.mime.split('/').at(-1)?.toUpperCase();
+}
 
 function AssetActions({ asset, model }: { asset: Asset; model: Model }) {
   const { t } = model;
   return <div className="panel item-actions">
     <h2>{asset.name}</h2>
-    {asset.probe.width && <p className="mono">{asset.probe.width} × {asset.probe.height}</p>}
+    {!!asset.probe.width && !!asset.probe.height && <p className="mono">{asset.probe.width} × {asset.probe.height}</p>}
     {asset.provenance && <p>{t('Created with')} {asset.provenance.operation}</p>}
     {model.trash ? <button type="button" className="button-primary" onClick={model.restore}>{t('Restore asset')}</button> : <>
+      <AssetPlayer asset={asset} t={t}/>
       <Fields button="Rename asset" onSubmit={model.rename}>
         <label>{t('New name')}<input name="name" defaultValue={asset.name} required maxLength={160}/></label>
       </Fields>
@@ -169,4 +180,12 @@ function AssetActions({ asset, model }: { asset: Asset; model: Model }) {
       <button type="button" className="button-danger" onClick={model.discard}>{t('Move to Trash')}</button>
     </>}
   </div>;
+}
+
+function AssetPlayer({ asset, t }: { asset: Asset; t: Model['t'] }) {
+  const kind = mediaKindOf(asset.mime);
+  const url = '/api/assets/' + asset.id;
+  if (kind === 'audio') return <audio src={url} controls preload="metadata" aria-label={asset.name}/>;
+  if (kind === 'document' || kind === 'project' || kind === 'vector') return <a href={url} download={asset.name}>{t('Download file')}</a>;
+  return null;
 }

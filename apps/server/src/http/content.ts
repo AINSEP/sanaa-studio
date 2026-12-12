@@ -9,6 +9,9 @@ const types: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.j
   '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff': 'font/woff', '.json': 'application/json' };
 const csp = "default-src 'self'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
 
+const svgCsp = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; frame-ancestors 'none'";
+const downloadTypes = new Set(['application/pdf', 'application/vnd.otio+json', 'application/x-craft-project', 'application/x-subrip']);
+
 function range(header: string | undefined, size: number) {
   if (!header) return undefined;
   const match = /^bytes=(\d*)-(\d*)$/.exec(header);
@@ -35,12 +38,9 @@ export async function sendFile(req: IncomingMessage, res: ServerResponse, file: 
     return;
   }
   const headers: Record<string, string | number> = { 'content-type': file.mime, 'accept-ranges': 'bytes',
-    'content-length': file.bytes, 'content-security-policy': csp };
-  // Imported SVG or project data must not open as a same-origin document.
-  if (['image/svg+xml', 'application/pdf', 'application/vnd.otio+json'].includes(file.mime)) {
-    headers['content-disposition'] = 'attachment';
-    headers['x-content-type-options'] = 'nosniff';
-  }
+    'content-length': file.bytes, 'content-security-policy': file.mime === 'image/svg+xml' ? svgCsp : csp,
+    'x-content-type-options': 'nosniff' };
+  if (downloadTypes.has(file.mime)) headers['content-disposition'] = 'attachment';
   if (selected) {
     headers['content-range'] = `bytes ${selected.start}-${selected.end}/${file.bytes}`;
     headers['content-length'] = selected.end - selected.start + 1;

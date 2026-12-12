@@ -1,60 +1,86 @@
 import { Refusal, type Asset } from '@sanaa/contracts';
-
-const ascii = (bytes: Buffer, start: number, end: number) => bytes.toString('ascii', start, end);
-const prefix = (bytes: Buffer, hex: string) => bytes.subarray(0, hex.length / 2).equals(Buffer.from(hex, 'hex'));
+import { projectEngine } from './projects.js';
+import { svgRoot } from './svg.js';
 
 export const signatureBytes = 64 * 1024;
+const png = Buffer.from('89504e470d0a1a0a', 'hex');
+const jpeg = Buffer.from('ffd8ff', 'hex');
+const webm = Buffer.from('1a45dfa3', 'hex');
+const audioBrands = new Set(['M4A ', 'M4B ', 'M4P ']);
+const text = (bytes: Buffer, start: number, end: number) => bytes.toString('latin1', start, end);
 
-export function mimeType(bytes: Buffer): Asset['mime'] {
-  const mime = visual(bytes) ?? audio(bytes) ?? document(bytes);
-  if (!mime) throw new Refusal('invalid_input', 'Choose a PNG, JPEG, WebP, MP4, MOV, WebM, audio, PDF, SVG or OpenTimelineIO file.');
-  return mime;
+export function mimeType(bytes: Buffer, name?: string): Asset['mime'] {
+  const binary = rasterType(bytes) ?? audioType(bytes) ?? movieType(bytes);
+  if (binary) return binary;
+  if (/^%PDF-\d\.\d/.test(text(bytes, 0, 8))) return 'application/pdf';
+  if (openTimeline(bytes)) return 'application/vnd.otio+json';
+  if (projectEngine(bytes, name)) return 'application/x-craft-project';
+  if (svgRoot(bytes)) return 'image/svg+xml';
+  throw new Refusal('invalid_input', 'Choose a supported image, video, audio, SVG, PDF or Craft project file.');
 }
 
-function visual(bytes: Buffer): Asset['mime'] | undefined {
-  if (prefix(bytes, '89504e470d0a1a0a')) return 'image/png';
-  if (prefix(bytes, 'ffd8ff')) return 'image/jpeg';
-  if (ascii(bytes, 0, 4) === 'RIFF' && ascii(bytes, 8, 12) === 'WEBP') return 'image/webp';
-  if (ascii(bytes, 4, 8) === 'ftyp') return isoMedia(bytes);
-  if (prefix(bytes, '1a45dfa3')) return 'video/webm';
-  return undefined;
+function rasterType(bytes: Buffer) {
+  if (bytes.subarray(0, 8).equals(png)) return 'image/png';
+  if (bytes.subarray(0, 3).equals(jpeg)) return 'image/jpeg';
+  if (text(bytes, 0, 4) === 'RIFF' && text(bytes, 8, 12) === 'WEBP') return 'image/webp';
 }
 
-function isoMedia(bytes: Buffer): Asset['mime'] {
-  const brand = ascii(bytes, 8, 12);
-  if (brand === 'qt  ') return 'video/quicktime';
-  return brand === 'M4A ' || brand === 'M4B ' ? 'audio/mp4' : 'video/mp4';
+function movieType(bytes: Buffer) {
+  if (text(bytes, 4, 8) === 'ftyp') return text(bytes, 8, 12) === 'qt  ' ? 'video/quicktime' : 'video/mp4';
+  if (bytes.subarray(0, 4).equals(webm)) return 'video/webm';
 }
 
-function audio(bytes: Buffer): Asset['mime'] | undefined {
-  const container = ascii(bytes, 0, 4);
-  if (container === 'RIFF' && ascii(bytes, 8, 12) === 'WAVE') return 'audio/wav';
-  if (container === 'FORM' && ['AIFF', 'AIFC'].includes(ascii(bytes, 8, 12))) return 'audio/aiff';
-  if (container === 'fLaC') return 'audio/flac';
-  if (container === 'OggS') return oggAudio(bytes);
-  return framedAudio(bytes);
+function audioType(bytes: Buffer) {
+  const chunk = text(bytes, 0, 4);
+  const form = text(bytes, 8, 12);
+  if (['RIFF', 'RF64', 'RIFX'].includes(chunk) && form === 'WAVE') return 'audio/wav';
+  if (chunk === 'FORM' && ['AIFF', 'AIFC'].includes(form)) return 'audio/aiff';
+  if (chunk === 'fLaC') return 'audio/flac';
+  if (chunk === 'OggS') return oggAudio(bytes);
+  if (hasAudioBrand(bytes)) return 'audio/mp4';
+  return frameType(bytes);
 }
 
-function oggAudio(bytes: Buffer): Asset['mime'] | undefined {
+function oggAudio(bytes: Buffer) {
   const offset = 27 + (bytes[26] ?? 0);
-  const signature = ascii(bytes, offset, offset + 8);
+  const signature = text(bytes, offset, offset + 8);
   if (signature === 'OpusHead' || signature.startsWith('\x01vorbis') || signature.startsWith('\x7fFLAC')) return 'audio/ogg';
-  return undefined;
 }
 
-function framedAudio(bytes: Buffer): Asset['mime'] | undefined {
-  if (ascii(bytes, 0, 3) === 'ID3') return 'audio/mpeg';
-  const second = bytes[1] ?? 0;
-  if (bytes[0] !== 0xff || (second & 0xe0) !== 0xe0) return undefined;
-  if ((second & 0xf6) === 0xf0) return 'audio/aac';
-  return (second & 0x06) !== 0 && (second & 0x18) !== 0x08 ? 'audio/mpeg' : undefined;
+function openTimeline(bytes: Buffer) {
+  return /^\s*\{\s*"OTIO_SCHEMA"\s*:\s*"Timeline\.1"/.test(bytes.toString('utf8'));
 }
 
-function document(bytes: Buffer): Asset['mime'] | undefined {
-  if (ascii(bytes, 0, 5) === '%PDF-') return 'application/pdf';
-  const text = bytes.subarray(0, signatureBytes).toString('utf8').trimStart();
-  const xml = text.replace(/^(?:<\?xml\s[^?]*\?>\s*)?(?:<!--[\s\S]*?-->\s*)*/, '');
-  if (/^<svg(?=[\s/>])/.test(xml)) return 'image/svg+xml';
-  if (/^\{\s*"OTIO_SCHEMA"\s*:\s*"Timeline\.1"/.test(text)) return 'application/vnd.otio+json';
-  return undefined;
+/** ISO BMFF stores the major brand at 8 and compatible brands after the minor version. */
+function hasAudioBrand(bytes: Buffer) {
+  const major = text(bytes, 8, 12);
+  if (text(bytes, 4, 8) !== 'ftyp' || major === 'qt  ') return false;
+  if (audioBrands.has(major)) return true;
+  if (bytes.length < 16) return false;
+  const end = Math.min(bytes.length, bytes.readUInt32BE(0));
+  for (let offset = 16; offset + 4 <= end; offset += 4) {
+    if (audioBrands.has(text(bytes, offset, offset + 4))) return true;
+  }
+  return false;
+}
+
+function frameType(bytes: Buffer) {
+  if (bytes.length < 10 || text(bytes, 0, 3) !== 'ID3') return frameAtStart(bytes);
+  const size = [...bytes.subarray(6, 10)].reduce((total, value) => (total << 7) + (value & 127), 0);
+  const offset = 10 + size + ((bytes.readUInt8(5) & 16) ? 10 : 0);
+  return frameAtStart(bytes.subarray(offset)) ?? 'audio/mpeg';
+}
+
+function frameAtStart(bytes: Buffer) {
+  if (bytes.length < 4 || bytes[0] !== 0xff) return;
+  const second = bytes.readUInt8(1);
+  const third = bytes.readUInt8(2);
+  if ((second & 0xf6) === 0xf0 && ((third >> 2) & 15) < 13) return 'audio/aac';
+  if (isMpegFrame(second, third)) return 'audio/mpeg';
+}
+
+function isMpegFrame(second: number, third: number) {
+  const bitrate = third >> 4;
+  return (second & 0xe0) === 0xe0 && (second & 0x18) !== 0x08 && (second & 6) !== 0
+    && bitrate > 0 && bitrate < 15 && (third & 12) !== 12;
 }

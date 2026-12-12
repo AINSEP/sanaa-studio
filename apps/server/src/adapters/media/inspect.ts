@@ -1,0 +1,43 @@
+import { constants } from 'node:fs';
+import { open, type FileHandle } from 'node:fs/promises';
+import { mediaKindOf, mediaByteLimit, Refusal, type Asset } from '@sanaa/contracts';
+import { mimeType, signatureBytes } from './signatures.js';
+
+export const fileLimit = (limit: number) => new Refusal('invalid_input', 'The file exceeds the ' + limit / 1024 ** 2 + ' MiB local media limit.');
+const unreadable = 'Sanaa could not open this file as a regular file, so it was not saved.';
+
+export async function openMediaFile(path: string) {
+  return open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch((error: NodeJS.ErrnoException) => {
+    if (['ENOENT', 'ELOOP', 'EISDIR', 'ENOTDIR', 'EMLINK', 'EACCES', 'EPERM'].includes(error.code ?? '')) throw new Refusal('invalid_input', unreadable);
+    throw error;
+  });
+}
+
+export async function inspectHandle(file: FileHandle, options: { name?: string; limit?: number; sidecar?: boolean } = {}) {
+  const stat = await file.stat();
+  if (!stat.isFile()) throw new Refusal('invalid_input', unreadable);
+  const bytes = stat.size;
+  const header = await readHeader(file, bytes);
+  const mime: Asset['mime'] = options.sidecar ? 'application/x-subrip' : mimeType(header, options.name);
+  const kind = mediaKindOf(mime);
+  const limit = options.limit ?? mediaByteLimit(kind);
+  if (bytes > limit) throw fileLimit(limit);
+  return { mime, kind, bytes, header };
+}
+
+export async function inspectMedia(path: string) {
+  const file = await openMediaFile(path);
+  try { return await inspectHandle(file, { name: path }); }
+  finally { await file.close(); }
+}
+
+async function readHeader(file: FileHandle, bytes: number) {
+  const header = Buffer.alloc(Math.min(bytes, signatureBytes));
+  let offset = 0;
+  while (offset < header.length) {
+    const { bytesRead } = await file.read(header, offset, header.length - offset, offset);
+    if (!bytesRead) break;
+    offset += bytesRead;
+  }
+  return header.subarray(0, offset);
+}

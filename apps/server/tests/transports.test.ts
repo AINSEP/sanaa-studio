@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 import test from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { outcome } from '@sanaa/contracts';
+import { asset, libraryCounts, outcome } from '@sanaa/contracts';
 import sharp from 'sharp';
 import { compose } from '../src/composition/index.js';
 import { route } from '../src/http/router.js';
@@ -31,6 +31,7 @@ test('loopback and MCP share authorization, and canvas export writes real librar
     const importId = await importPng(address);
     await verifyMcp({ address, importId });
     await exportCanvas({ address, importId });
+    await newMedia(address);
   } finally {
     server.close();
     server.closeAllConnections();
@@ -51,6 +52,45 @@ async function importPng(address: string) {
   assert.ok(created.ok, 'A staged owner upload can be imported.');
   assert.deepEqual(await call(address, 'asset.import', input), created, 'The import can be replayed after staging has been released.');
   return uploadId;
+}
+
+async function newMedia(address: string) {
+  const before = await readCounts(address);
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 15 24"><script/></svg>';
+  const file = await uploadMedia({ address, name: 'Drawing.svg', body: svg });
+  assert.equal(file.mime, 'image/svg+xml');
+  assert.deepEqual(file.probe, { width: 15, height: 24 });
+  const preview = await fetch(address + '/api/assets/' + file.id, { headers: ownerHeaders });
+  assert.equal(preview.headers.get('content-type'), 'image/svg+xml');
+  assert.match(preview.headers.get('content-security-policy') ?? '', /^sandbox; default-src 'none'/);
+  assert.equal(await preview.text(), svg, 'Library imports preserve originals');
+  const listed = await call(address, 'library.list', { kind: 'vector' });
+  assert.ok(listed.ok);
+  assert.deepEqual((listed.value as { items: unknown[] }).items, [file]);
+  assert.deepEqual(await readCounts(address), { ...before, all: before.all + 1 });
+
+  const body = '{"format":"vectorcraft","version":4,"document":{}}';
+  const project = await uploadMedia({ address, name: 'Drawing.vectorcraft', body });
+  const reply = await fetch(address + '/api/assets/' + project.id, { headers: ownerHeaders });
+  assert.equal(reply.headers.get('content-type'), 'application/x-craft-project');
+  assert.equal(reply.headers.get('content-disposition'), 'attachment');
+  assert.equal(await reply.text(), body);
+  assert.deepEqual(project.provenance?.params, { engine: 'vectorcraft', originalExtension: '.vectorcraft' });
+}
+
+async function readCounts(address: string) {
+  const counts = await call(address, 'library.counts', {});
+  assert.ok(counts.ok);
+  return libraryCounts.parse(counts.value);
+}
+
+async function uploadMedia({ address, name, body }: { address: string; name: string; body: string }) {
+  const upload = await fetch(address + '/api/uploads?' + new URLSearchParams({ name }), { method: 'POST', headers: ownerHeaders, body });
+  assert.equal(upload.status, 200);
+  const { uploadId } = await upload.json() as { uploadId: string };
+  const result = await call(address, 'asset.import', { id: uploadId, uploadId, name, folderId: null });
+  assert.ok(result.ok);
+  return asset.parse(result.value);
 }
 
 async function verifyMcp(input: { address: string; importId: string }) {

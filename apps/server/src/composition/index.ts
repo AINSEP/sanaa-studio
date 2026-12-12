@@ -8,7 +8,7 @@ import { totalmem } from 'node:os';
 import { listProcessUsage, sampleProcessPrivateMemory } from '@jini-ai/platform/process';
 import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { bindCommands, commandHttp } from '../adapters/jini/command-surface.js';
-import { createMediaFiles } from '../adapters/media/files.js';
+import { libraryMedia } from './slices/media-library.js';
 import { createInstaller } from '../adapters/media/installer.js';
 import { createEngineInstaller } from '../adapters/engines/installer.js';
 import { createVoice, localSpeech } from '../adapters/voice/local.js';
@@ -51,7 +51,8 @@ export async function compose(required: { root: string; path: string; parentPid:
   const [activity, settings] = [createActivity({ sql: db.port, now: clock }), createSettingsStore({ sql: db.port, now: clock })] as const;
   const approvals = createApprovals(clock);
   const chat = await slices.chat.mount({ db, root, provider: required.agent ?? offline, approvals, errors, clock });
-  const files = await createMediaFiles(root);
+  const installer = createInstaller({ path: required.path, windows: required.windows });
+  const { files, filing } = await libraryMedia({ root, windows: required.windows, installer });
   const temporary = join(root, 'work');
   await rm(temporary, { force: true, recursive: true });
   const library = slices['media-library'].mount({ sql: db.port, files, clock });
@@ -62,14 +63,13 @@ export async function compose(required: { root: string; path: string; parentPid:
   const canvas = slices.canvas.mount({ sql: db.port, ...canvasDeps, requireFont: fonts.service.requireFont });
   const brands = slices['brand-kit'].mount({ sql: db.port, canvas: brandCanvas(canvas),
     requireLogo: canvasDeps.requireImage, requireFont: fonts.service.requireFont });
-  const installer = createInstaller({ path: required.path, windows: required.windows });
   const media = createNativeMedia({ directory: temporary, installer, library: libraryVideo({ library, files }) });
   const video = await slices.video.mount({ sql: db.port, media, clock, report: error => {
     return errors.reporter.record({ error, step: 'Run video job', operation: 'video.job' }).errorId;
   } });
   const memory = memoryReader({ ...required, now: clock });
   const { tools, routes, state, modules } = mountModules({ catalog: required.modules ?? productionModules({ root, windows: required.windows }), sql: db.port, clock, errors, approvals,
-    installer: required.engineInstaller ?? createEngineInstaller({ root }), studio: { memory, activity, approvals, settings }, services: moduleServices({ work: temporary, library, files, errors, settings, clock }) });
+    installer: required.engineInstaller ?? createEngineInstaller({ root }), studio: { memory, activity, approvals, settings }, services: moduleServices({ work: temporary, library, files, errors, settings, clock, filing }) });
   const plugin = await mountMediaPlugin(required.mediaPlugin);
   const project = slices.project.mount(db.port, async id => requireVideo((await library.service.available(id)).mime), projectRender(video, media.preflight));
   tools.attach([library, canvas, video, plugin, chat, fonts, brands, project, modules.contributor]);

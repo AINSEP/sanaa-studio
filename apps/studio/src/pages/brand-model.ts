@@ -57,7 +57,7 @@ function serialize(data: FormData) {
 }
 
 function useBrandAssets({ api, stamp }: Pick<Session, 'api' | 'stamp'>): { images: Asset[]; fonts: FontRecord[] } {
-  const images = useRead({ api, stamp, id: 'library.list', args: '{"kind":"image","limit":100}', schema: assets })?.items.filter(item => item.mime.startsWith('image/')) ?? [];
+  const images = useRead({ api, stamp, id: 'library.list', args: '{"kind":"image","limit":100}', schema: assets })?.items ?? [];
   const fonts = useRead({ api, stamp, id: 'fonts.list', args: '{"limit":100}', schema: fontList })?.items ?? [];
   return { images, fonts };
 }

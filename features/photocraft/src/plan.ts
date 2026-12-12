@@ -12,58 +12,58 @@ type Common = Omit<CraftPlan<ExportFormat>, 'steps'>;
  * `typed` plans run the closed command list; `catalog` plans run any engine commands that passed `checkSteps`.
  */
 export type Plan = Common & ({ mode: 'typed'; steps: readonly EngineStep[] } | { mode: 'catalog'; steps: readonly AnyEngineStep[] });
-type Target = { id: string; assetId: string };
+type Target = Pick<Common, 'id' | 'assetId' | 'stripMetadata'>;
 
 const formats: Readonly<Record<string, ExportFormat>> = { 'image/png': 'png', 'image/jpeg': 'jpeg', 'image/webp': 'webp' };
 /** Edits keep the source format when the Library can store it, and fall back to PNG. */
 export const sameFormat = (image: ModuleImage) => formats[image.mime] ?? 'png';
 
-function plan(target: Target, required: Omit<Common, 'id' | 'assetId' | 'request'> & { steps: readonly EngineStep[]; request: object }): Plan {
-  return { id: target.id, assetId: target.assetId, mode: 'typed', ...required, request: { ...required.request } };
+function plan(target: Target, required: Omit<Common, keyof Target | 'request'> & { steps: readonly EngineStep[]; request: object }): Plan {
+  return { ...target, mode: 'typed', ...required, request: { ...required.request } };
 }
 
 export function adjustPlan(input: z.output<typeof adjustInput>, image: ModuleImage): Plan {
-  const { id, assetId, ...request } = input;
+  const { id, assetId, stripMetadata, ...request } = input;
   const steps: EngineStep[] = [];
   if (request.brightness || request.contrast) {
     steps.push({ command: 'image.adjustments.brightnessContrast', params: { brightness: request.brightness, contrast: request.contrast } });
   }
   if (request.saturation) steps.push({ command: 'image.adjustments.hueSaturation', params: { hue: 0, saturation: request.saturation, lightness: 0 } });
   if (!steps.length) throw new Refusal('invalid_input', 'Move a slider before applying an adjustment.');
-  return plan({ id, assetId }, { operation: 'photo.adjust', suffix: 'adjusted', steps, format: sameFormat(image), request });
+  return plan({ id, assetId, stripMetadata }, { operation: 'photo.adjust', suffix: 'adjusted', steps, format: sameFormat(image), request });
 }
 
 export function cropPlan(input: z.output<typeof cropInput>, image: ModuleImage): Plan {
-  const { id, assetId, ...rect } = input;
+  const { id, assetId, stripMetadata, ...rect } = input;
   checkCrop(rect, image);
-  return plan({ id, assetId }, { operation: 'photo.crop', suffix: 'cropped', steps: [{ command: 'image.crop', params: rect }], format: sameFormat(image), request: rect });
+  return plan({ id, assetId, stripMetadata }, { operation: 'photo.crop', suffix: 'cropped', steps: [{ command: 'image.crop', params: rect }], format: sameFormat(image), request: rect });
 }
 
 export function resizePlan(input: z.output<typeof resizeInput>, image: ModuleImage): Plan {
-  const { id, assetId, ...size } = input;
+  const { id, assetId, stripMetadata, ...size } = input;
   checkSize(size);
-  return plan({ id, assetId }, { operation: 'photo.resize', suffix: 'resized', steps: [{ command: 'image.imageSize', params: size }], format: sameFormat(image), request: size });
+  return plan({ id, assetId, stripMetadata }, { operation: 'photo.resize', suffix: 'resized', steps: [{ command: 'image.imageSize', params: size }], format: sameFormat(image), request: size });
 }
 
 export function exportPlan(input: z.output<typeof exportInput>): Plan {
-  const { id, assetId, ...request } = input;
-  return plan({ id, assetId }, { operation: 'photo.export', suffix: 'export', steps: [], format: request.format, quality: request.quality, request });
+  const { id, assetId, stripMetadata, ...request } = input;
+  return plan({ id, assetId, stripMetadata }, { operation: 'photo.export', suffix: 'export', steps: [], format: request.format, quality: request.quality, request });
 }
 
 export function commandPlan(input: TypedCommandInput, image: ModuleImage): Plan {
-  const { id, assetId, command, params } = input;
+  const { id, assetId, stripMetadata, command, params } = input;
   if (command === 'image.crop') checkCrop(params, image);
   if (command === 'image.imageSize') checkSize(params);
-  return plan({ id, assetId }, {
+  return plan({ id, assetId, stripMetadata }, {
     operation: 'photo.run_command', suffix: 'edited', steps: [{ command, params }], format: sameFormat(image), request: { command, params },
   });
 }
 
 /** Steps were checked by `checkSteps`; the output keeps the source format unless the request names one. */
 export function catalogPlan(input: AnyCommandInput, image: ModuleImage): Plan {
-  const { id, assetId, steps, format = sameFormat(image) } = input;
+  const { id, assetId, stripMetadata, steps, format = sameFormat(image) } = input;
   return {
-    id, assetId, mode: 'catalog', operation: 'photo.run_command', suffix: 'edited', steps, format,
+    id, assetId, stripMetadata, mode: 'catalog', operation: 'photo.run_command', suffix: 'edited', steps, format,
     request: { steps: steps.map(step => ({ command: step.command, params: step.params })), format },
   };
 }

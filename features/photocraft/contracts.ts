@@ -20,7 +20,7 @@ export const exportFormat = z.enum(['png', 'jpeg', 'webp']);
 export type ExportFormat = z.output<typeof exportFormat>;
 
 /** `id` names the job and the new Library asset it creates; send a fresh UUID per edit. `assetId` is the source image. */
-const target = { id, assetId: id };
+const target = { id, assetId: id, stripMetadata: z.boolean().optional() };
 export const adjustInput = z.strictObject({ ...target, brightness: level(-100, 100), contrast: level(-50, 100), saturation: level(-100, 100) });
 export const cropInput = z.strictObject({ ...target, x: coordinate, y: coordinate, width: span, height: span });
 export const resizeInput = z.strictObject({ ...target, width: side, height: side });

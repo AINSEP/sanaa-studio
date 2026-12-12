@@ -50,8 +50,14 @@ async function importFile({ session, data, folderId, t }: { session: Session; da
   const { invoke } = session;
   try {
     const { uploadId } = await session.api.stage(file);
-    await invoke('asset.import', { id: uploadId, uploadId, name: file.name.slice(0, 160), folderId: folderId ?? null });
+    await invoke('asset.import', { id: uploadId, uploadId, name: assetName(file.name), folderId: folderId ?? null });
   } catch (error) {
     session.setNotice(error instanceof Error ? error.message : t('This file could not be imported.'));
   }
+}
+
+function assetName(original: string) {
+  if (original.length <= 160) return original;
+  const extension = /\.[a-z0-9]{1,16}$/i.exec(original)?.[0] ?? '';
+  return original.slice(0, 160 - extension.length) + extension;
 }

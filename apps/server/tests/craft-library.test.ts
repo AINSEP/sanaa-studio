@@ -36,20 +36,21 @@ test('module publication files multiple outputs with notices, supports retries, 
     try {
       const svg = item(staging.directory, 'output.svg');
       const pdf = item(staging.directory, 'output.pdf');
-      await writeFile(svg.path, '<svg xmlns="http://www.w3.org/2000/svg"/>');
+      await writeFile(svg.path, '<svg xmlns="http://www.w3.org/2000/svg"><metadata>private</metadata></svg>');
       await writeFile(pdf.path, '%PDF-1.7\n');
       const outputs = [svg, pdf];
       const result = await services.library.publishMany({ outputs });
       assert.deepEqual(result.resultAssetIds, [svg.id, pdf.id]);
       assert.deepEqual(result.notices, [
-        'Sanaa could not remove metadata from this vector file. It was saved with its metadata.',
         'Sanaa could not remove metadata from this document file. It was saved with its metadata.',
       ]);
       assert.deepEqual(await services.library.publishMany({ outputs, stripMetadata: false }), { resultAssetIds: result.resultAssetIds, notices: [] });
       await assert.rejects(services.library.read(svg.id, 'image'), { code: 'invalid_input', message: 'Choose a Library image.' });
       const saved = await services.library.read(svg.id, 'vector');
       assert.equal(saved.mime, 'image/svg+xml');
-      assert.deepEqual(await readFile(saved.path), await readFile(svg.path));
+      assert.equal(await readFile(saved.path, 'utf8'), '<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+      const uncleaned = await services.library.read(pdf.id);
+      assert.deepEqual(await readFile(uncleaned.path), await readFile(pdf.path));
     } finally { await staging.dispose(); }
   }));
 
@@ -65,4 +66,31 @@ test('a conflicting output leaves the rest of the batch unpublished', () => with
     await assert.rejects(host.library.get(next.id), { code: 'not_found' });
     assert.equal((await host.library.get(prior.id)).provenance?.operation, prior.provenance.operation);
   } finally { await staging.dispose(); }
+}));
+
+test('a batch can override the privacy setting and read back a native Craft project', () => withLibrary(async (services, host) => {
+  const staging = await services.staging();
+  const project = item(staging.directory, 'output.scraft');
+  const bytes = '{"format_version":3,"name":"Song"}';
+  const warning = 'Sanaa could not remove metadata from this project file. It was saved with its metadata.';
+  const { library } = services;
+  try {
+    await writeFile(project.path, bytes);
+    assert.deepEqual(await library.publishMany({ outputs: [project] }), { resultAssetIds: [project.id], notices: [warning] });
+    const saved = await library.read(project.id, 'project');
+    assert.equal(saved.mime, 'application/x-craft-project');
+    assert.equal(await readFile(saved.path, 'utf8'), bytes);
+    assert.deepEqual(await library.publishMany({ outputs: [project], stripMetadata: false }), { resultAssetIds: [project.id], notices: [] });
+
+    const change = await host.dispatcher.call({ id: 'studio.settings.set', input: { stripMetadata: false } }, 'owner');
+    assert.ok(change.ok);
+    const second = { ...project, id: randomUUID() };
+    assert.deepEqual(await library.publishMany({ outputs: [second] }), { resultAssetIds: [second.id], notices: [] });
+    assert.deepEqual((await library.publishMany({ outputs: [{ ...project, id: randomUUID() }], stripMetadata: true })).notices, [warning]);
+  } finally { await staging.dispose(); }
+}));
+
+test('module batches larger than 64 outputs are refused before filing', () => withLibrary(async ({ library }) => {
+  const outputs = Array.from({ length: 65 }, () => item('/missing', 'output.pdf'));
+  await assert.rejects(library.publishMany({ outputs }), { code: 'invalid_input', message: /64 results/ });
 }));

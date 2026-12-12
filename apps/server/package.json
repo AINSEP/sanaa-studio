@@ -27,6 +27,7 @@
     "@sanaa/font-engines": "workspace:*",
     "@sanaa/fonts": "workspace:*",
     "@sanaa/media-library": "workspace:*",
+    "@sanaa/pdfcraft": "workspace:*",
     "@sanaa/photocraft": "workspace:*",
     "@sanaa/project": "workspace:*",
     "@sanaa/project-formats": "workspace:*",
@@ -34,6 +35,7 @@
     "@sanaa/vector-paper": "workspace:*",
     "@sanaa/video": "workspace:*",
     "kysely": "0.29.6",
+    "saxes": "6.0.0",
     "sharp": "0.35.5",
     "yauzl": "3.4.0",
     "zod": "4.1.13"

@@ -154,8 +154,9 @@ async function importOnce(deps: LibraryDeps, input: ImportInput, options: { chec
     return prior;
   }
   await options.checkFolder(input.folderId);
-  const value = { id, name: input.name, folderId: input.folderId, importReceipt, ...await files.accept(input.uploadId),
-    createdAt: clock(), trashedAt: null, provenance: null };
+  const file = await files.accept(input.uploadId);
+  const value = { id, name: input.name, folderId: input.folderId, importReceipt, ...file,
+    createdAt: clock(), trashedAt: null, provenance: file.provenance ?? null };
   const saved = await insertOnce({ repo: assets, value, same });
   await files.release?.(input.uploadId);
   return saved;
