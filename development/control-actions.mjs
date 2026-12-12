@@ -63,7 +63,7 @@ export const controlActions = {
     'model.toggle': 'brand.set_active', 'model.remove': 'brand.delete', 'model.save': 'brand.update' },
   'FontsPage.tsx': { 'model.importLocal': 'fonts.install', 'model.find': 'fonts.search', 'model.browse': 'fonts.search',
     'Math.max': 'transport:pagination', 'model.install': 'fonts.install', 'model.remove': 'fonts.remove', 'model.page': 'fonts.list' },
-  'ProjectPanel.tsx': { browse: 'transport:project-file-picker', upload: 'project.import', select: 'project.get', exportFile: 'project.export', link: 'project.clip.link' },
+  'ProjectPanel.tsx': { browse: 'transport:project-file-picker', upload: 'project.import', select: 'project.get', exportFile: 'project.export', link: 'project.clip.link', 'model.render': 'project.render' },
   'ProjectCaptions.tsx': {
     save: 'project.caption.update', update: 'transport:caption-draft', add: 'transport:caption-draft', remove: 'transport:caption-draft',
     browse: 'transport:caption-file-picker', choose: 'transport:caption-file-picker', replace: 'project.caption.import',

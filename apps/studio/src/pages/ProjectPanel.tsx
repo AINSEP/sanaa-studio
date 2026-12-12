@@ -1,5 +1,5 @@
 import { useRef, useState, type ChangeEvent } from 'react';
-import { linkedAsset, type Job, type Project, type ProjectItem } from '@sanaa/contracts';
+import { linkedAsset, renderPresets, type Job, type Project, type ProjectItem } from '@sanaa/contracts';
 import { EmptyState, IndexIntro } from '../shared/page-chrome.js';
 import { Fields } from '../shared/controls.js';
 import type { Session } from '../shared/hooks.js';
@@ -9,9 +9,9 @@ import { ProjectPreview } from './ProjectPreview.js';
 import { ProjectTimeline } from './ProjectTimeline.js';
 
 type Model = ReturnType<typeof useProjects>;
-type PreviewContext = { session: Session; jobs: Job[]; canProxy?: boolean };
+type PreviewContext = { showJob(id: string): void; session: Session; jobs: Job[]; canProxy?: boolean };
 export function ProjectPanel(context: PreviewContext) {
-  const model = useProjects(context.session);
+  const model = useProjects(context.session, context.showJob);
   return <div className="type-panel">
     <ProjectToolbar model={model}/>
     {model.active ? <ProjectContents key={model.active.id} model={model} active={model.active} context={context}/> :
@@ -56,6 +56,16 @@ function ProjectContents({ model, active, context }: { model: Model; active: Pro
       assetId={selected.asset} item={selected.item} {...context}/>}
     {selected && <ProjectLink {...{ model, active, clips, selected, select }}/>}
     <ProjectCaptions key={active.revision} project={active} session={context.session}/>
+    <section className="panel type-panel">
+      <Fields button="Render MP4" onSubmit={model.render}>
+        <label>{t('Render preset')}<select name="preset">
+          {Object.entries(renderPresets).map(([id, preset]) =>
+            <option key={id} value={id}>{t(preset.description)} · {preset.width} × {preset.height}</option>)}
+        </select></label>
+        <label><input type="checkbox" name="burnCaptions"/>{t('Burn captions into video')}</label>
+        <p>{t('Only Audio tracks supply sound. Saved captions also appear as an SRT file in the Library.')}</p>
+      </Fields>
+    </section>
   </>;
 }
 

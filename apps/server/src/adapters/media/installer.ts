@@ -23,14 +23,15 @@ export function createInstaller(required: { path: string; windows: boolean }, op
   const run = options.run ?? runProcess;
   const target = options.target ?? process.platform + '-' + process.arch;
   const dirs = required.path.split(delimiter).filter(isAbsolute);
-  const discover = async (cancel?: AbortSignal): Promise<Discovered> => {
+  const discover = async (cancel?: AbortSignal, preference?: 'package' | 'PATH'): Promise<Discovered> => {
     const timeout = AbortSignal.timeout(25_000);
     const signal = cancel ? AbortSignal.any([cancel, timeout]) : timeout;
-    for (const root of roots) {
+    for (const root of preference === 'PATH' ? [] : roots) {
       const found = await verifyDistribution({ root, target, windows: required.windows, run, signal }).catch(() => undefined);
       signal.throwIfAborted();
       if (found) return found;
     }
+    if (preference === 'package') return {};
     const [ffmpeg, ffprobe] = await Promise.all(binaryNames.map(name => executable(dirs, nativeFilename(name, required.windows))));
     return { ffmpeg, ffprobe, source: ffmpeg && ffprobe ? 'PATH' : undefined };
   };

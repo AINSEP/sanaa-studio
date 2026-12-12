@@ -67,5 +67,6 @@ test('a checksum-matching pair with a GPL or nonfree buildconf is refused', asyn
 test('discovery and install prefer the verified package when PATH also has both tools', async () => fixture(async ({ root, bin, path }) => {
   const installer = createInstaller({ path, windows: false }, { roots: [root], target, run: runner() });
   assert.deepEqual(await installer.discover(), { ffmpeg: join(bin, 'ffmpeg'), ffprobe: join(bin, 'ffprobe'), version: '9.1', source: 'package' });
+  assert.deepEqual(await installer.discover(undefined, 'PATH'), { ffmpeg: join(path, 'ffmpeg'), ffprobe: join(path, 'ffprobe'), source: 'PATH' });
   assert.deepEqual(await installer.install(), { ready: true, missing: [], installerAvailable: true, source: 'package', version: '9.1' });
 }));

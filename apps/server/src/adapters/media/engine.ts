@@ -1,10 +1,13 @@
-import { mkdir, mkdtemp, rename, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { Refusal, type Asset, type JobRequest, type Probe } from '@sanaa/contracts';
+import { Refusal, type Asset, type JobRequest, type Probe, type RenderPlan } from '@sanaa/contracts';
 import type { EngineInput, MediaEngine, VideoSource } from '@sanaa/video';
 import { renderArgs, streamProgress, type VideoEncoder } from './arguments.js';
-import { maxMediaBytes } from './files.js';
+import { selectTools } from './capability.js';
+import { projectFilterGraph, renderAssetIds, renderDurationMs } from './project-render.js';
+import { captions } from '@sanaa/project-formats/captions';
+import { maxMediaBytes, maxRenderBytes } from './files.js';
 import type { createInstaller } from './installer.js';
 import { createSilenceDetector } from './silence.js';
 import { probeVideo } from './probe.js';
@@ -13,33 +16,57 @@ import { runProcess, type RunProcess } from './process.js';
 export type MediaLibraryPort = {
   source(id: string): Promise<{ id: string; path: string }>;
   updateProbe(id: string, probe: Probe): Promise<void>;
-  publish(input: { id: string; path: string; request: JobRequest; sources: string[]; probe?: Probe }): Promise<Asset>;
+  publish(input: { id: string; path: string; request: JobRequest; sources: string[]; sidecar?: string; probe?: Probe }): Promise<Asset>;
 };
 
-export function createNativeMedia(required: { directory: string; installer: ReturnType<typeof createInstaller>; library: MediaLibraryPort }, options: { run?: RunProcess } = {}): MediaEngine {
+export function createNativeMedia(required: { directory: string; installer: ReturnType<typeof createInstaller>; library: MediaLibraryPort }, options: { run?: RunProcess } = {}): MediaEngine & {
+  preflight(plan: RenderPlan): Promise<Map<string, number>>;
+} {
   const run = options.run ?? runProcess;
   const { installer, library, directory } = required;
   return {
     status: installer.status, install: installer.install,
     silence: createSilenceDetector({ run, installer, library }),
+    async preflight(plan) {
+      const signal = AbortSignal.timeout(90_000);
+      const request = { operation: 'render', plan } as const;
+      const { sources } = await prepare({ installer, library, run }, request, signal);
+      return sourceDurations(plan, sources);
+    },
     async run(request, input, options) {
-      const { ffmpeg, ffprobe, source } = await installer.discover(input.signal);
-      if (!ffmpeg || !ffprobe) throw new Refusal('unavailable', 'Both FFmpeg and ffprobe are required.');
-      if (request.operation === 'proxy' && source !== 'package') throw new Refusal('unavailable', 'Proxies need the verified FFmpeg package.');
-      const probe = (path: string) => probeVideo({ run, command: ffprobe, path, signal: input.signal });
-      const ids = request.operation === 'concat' ? request.assetIds : [request.assetId];
-      const sources = await readSources({ ids, library, probe });
-      checkRange(request, sources[0]!.probe);
+      const { ffmpeg, encoder, sources, probe, packagedPoster } = await prepare({ installer, library, run }, request, input.signal);
+      const first = sources[0];
+      if (first) checkRange(request, first.probe);
       if (request.operation === 'probe') {
+        if (!first) throw new Refusal('invalid_input', 'Select a source to probe.');
         input.signal.throwIfAborted();
         options?.committing();
-        await library.updateProbe(request.assetId, sources[0]!.probe);
-        return { assetId: request.assetId, probe: sources[0]!.probe };
+        await library.updateProbe(request.assetId, first.probe);
+        return { assetId: request.assetId, probe: first.probe };
       }
-      const encoder = source === 'package' ? 'videotoolbox' : 'path';
-      return render({ directory, request, input, sources, probe, run, ffmpeg, encoder, library, commit: options?.committing });
+      return render({ directory, request, input, sources, probe, run, ffmpeg, encoder, packagedPoster, library, commit: options?.committing });
     },
   };
+}
+
+async function prepare(tools: { installer: ReturnType<typeof createInstaller>; library: MediaLibraryPort; run: RunProcess },
+  request: JobRequest, signal: AbortSignal) {
+  const { ffmpeg, ffprobe, encoder, source } = await selectTools(tools, request, signal);
+  const probe = (path: string) => probeVideo({ run: tools.run, command: ffprobe, path, signal });
+  const ids = request.operation === 'concat' ? request.assetIds :
+    request.operation === 'render' ? renderAssetIds(request.plan) : [request.assetId];
+  const sources = await readSources({ ids, library: tools.library, probe });
+  const packagedPoster = request.operation === 'poster' && source === 'package';
+  return { ffmpeg, sources, probe, encoder, packagedPoster };
+}
+
+function sourceDurations(plan: RenderPlan, sources: VideoSource[]) {
+  const audio = new Set(plan.audio.flat().flatMap(item => item.kind === 'clip' ? [item.assetId] : []));
+  return new Map(sources.map(({ id, probe }) => {
+    if (probe.durationMs === undefined) throw new Refusal('invalid_input', 'Each clip needs a known duration.');
+    if (audio.has(id) && !probe.audioCodec) throw new Refusal('invalid_input', 'Choose a clip with audio for the Audio track.');
+    return [id, probe.durationMs];
+  }));
 }
 
 async function readSources(input: { ids: string[]; library: MediaLibraryPort; probe(path: string): Promise<Probe> }) {
@@ -59,7 +86,7 @@ function checkRange(request: JobRequest, probe: Probe) {
 
 async function render(required: {
   directory: string; request: Exclude<JobRequest, { operation: 'probe' }>; input: EngineInput; sources: VideoSource[];
-  run: RunProcess; ffmpeg: string; encoder: VideoEncoder; probe(path: string): Promise<Probe>; library: MediaLibraryPort; commit?: () => void;
+  run: RunProcess; ffmpeg: string; encoder: VideoEncoder; packagedPoster: boolean; probe(path: string): Promise<Probe>; library: MediaLibraryPort; commit?: () => void;
 }) {
   const { directory, request, input, sources, run, ffmpeg, probe, library, commit, encoder } = required;
   const poster = request.operation === 'poster';
@@ -67,28 +94,50 @@ async function render(required: {
   const temp = await mkdtemp(join(directory, 'job-'));
   const output = join(temp, poster ? 'draft.png' : 'draft.mp4');
   const sealed = join(temp, poster ? 'result.png' : 'result.mp4');
-  const draft = poster && encoder === 'videotoolbox' ? join(temp, 'frame.tiff') : output;
+  const draft = required.packagedPoster ? join(temp, 'frame.tiff') : output;
   try {
-    const args = renderArgs({ request, sources, output: draft, encoder });
-    const durationMs = request.operation === 'trim' ? request.endMs - request.startMs
-      : sources.reduce((sum, value) => sum + (value.probe.durationMs ?? 0), 0);
-    await runBounded({ run, ffmpeg, args, output: draft, durationMs, input });
+    const { filterScript, sidecar } = await scripts(request, sources, temp);
+    const args = renderArgs({ request, sources, output: draft, encoder, filterScript, packagedPoster: required.packagedPoster });
+    const limit = request.operation === 'render' ? maxRenderBytes : maxMediaBytes;
+    const durationMs = jobDuration(request, sources);
+    await runBounded({ run, ffmpeg, args, output: draft, durationMs, input, limit, cwd: temp });
     if (draft !== output) await encodePoster(draft, output, input.signal);
-    await checkOutputSize(output);
+    await checkOutputSize(output, limit);
     const metadata = poster ? undefined : await probe(output);
     input.signal.throwIfAborted();
     commit?.();
     await rename(output, sealed);
-    const asset = await library.publish({ id: input.jobId, path: sealed, request, sources: sources.map(source => source.id), probe: metadata });
+    const asset = await library.publish({ id: input.jobId, path: sealed, sidecar, request, sources: sources.map(source => source.id), probe: metadata });
     return { assetId: asset.id, probe: asset.probe };
   } finally {
     await rm(temp, { force: true, recursive: true });
   }
 }
 
-async function checkOutputSize(output: string) {
+function jobDuration(request: JobRequest, sources: VideoSource[]) {
+  if (request.operation === 'render') return renderDurationMs(request.plan);
+  if (request.operation === 'trim') return request.endMs - request.startMs;
+  return sources.reduce((sum, value) => sum + (value.probe.durationMs ?? 0), 0);
+}
+
+async function scripts(request: JobRequest, sources: VideoSource[], temp: string) {
+  if (request.operation !== 'render') return {};
+  const { plan } = request;
+  const filterScript = join(temp, 'graph.txt');
+  await writeFile(filterScript, projectFilterGraph({ plan, sources }));
+  if (plan.captions.length === 0) return { filterScript };
+  const sidecar = join(temp, 'captions.srt');
+  await writeFile(sidecar, captions.write('srt', plan.captions));
+  return { filterScript, sidecar };
+}
+
+function sizeError(limit: number) {
+  return new Refusal('invalid_input', 'The render is empty or exceeds the ' + limit / 1024 ** 2 + ' MiB limit.');
+}
+
+async function checkOutputSize(output: string, limit = maxMediaBytes) {
   const { size } = await stat(output);
-  if (!size || size > maxMediaBytes) throw new Refusal('invalid_input', 'The render is empty or exceeds the 64 MiB limit.');
+  if (!size || size > limit) throw sizeError(limit);
 }
 
 async function encodePoster(source: string, output: string, signal: AbortSignal) {
@@ -98,16 +147,16 @@ async function encodePoster(source: string, output: string, signal: AbortSignal)
   signal.throwIfAborted();
 }
 
-async function runBounded(required: { run: RunProcess; ffmpeg: string; args: string[]; output: string; durationMs: number; input: EngineInput }) {
+async function runBounded(required: { cwd: string; limit: number; run: RunProcess; ffmpeg: string; args: string[]; output: string; durationMs: number; input: EngineInput }) {
   const { run, ffmpeg, args, output, durationMs, input } = required;
   const cap = new AbortController();
   const timer = setInterval(() => {
     void stat(output).then(info => {
-      if (info.size > maxMediaBytes) cap.abort(new Refusal('invalid_input', 'The render exceeds the 64 MiB limit.'));
+      if (info.size > required.limit) cap.abort(sizeError(required.limit));
     }, () => { /* FFmpeg may not have opened the output yet. */ });
   }, 250);
   try {
-    await run({ command: ffmpeg, args: ['-progress', 'pipe:1', '-nostats', ...args],
+    await run({ command: ffmpeg, cwd: required.cwd, args: ['-progress', 'pipe:1', '-nostats', ...args],
       signal: AbortSignal.any([cap.signal, input.signal]), timeout: 180_000 },
     { output: streamProgress({ durationMs, progress: input.progress }) });
   } finally {

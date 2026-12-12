@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { asset, project, projectSummary } from '@sanaa/contracts';
+import { asset, project, projectSummary, renderPresetId, type Project } from '@sanaa/contracts';
 import { useT } from '@jini-ai/ui';
 import { z } from 'zod';
 import { field, listResponse } from '../shared/controls.js';
@@ -8,7 +8,7 @@ import { useRead, type Session } from '../shared/hooks.js';
 const projects = z.array(projectSummary);
 const videos = listResponse(asset);
 const exported = z.object({ text: z.string() });
-export function useProjects(session: Session) {
+export function useProjects(session: Session, showJob: (id: string) => void) {
   const { api, invoke, stamp, setNotice } = session;
   const t = useT();
   const [picked, select] = useState<string>();
@@ -30,6 +30,11 @@ export function useProjects(session: Session) {
       const result = exported.safeParse(await invoke('project.export', { id: active.id }));
       if (result.success) saveProjectText(result.data.text, fileStem(active.document.name) + '.otio', 'application/json');
     },
+    async render(data: FormData) {
+      if (!active) return;
+      const result = z.object({ jobId: z.uuid() }).safeParse(await invoke('project.render', renderInput(active, data)));
+      if (result.success) showJob(result.data.jobId);
+    },
     async link(data: FormData) {
       if (!active) return;
       const [track, item] = field(data, 'clip').split(':').map(Number);
@@ -47,4 +52,8 @@ export function saveProjectText(text: string, filename: string, mime: string) {
   const link = Object.assign(document.createElement('a'), { href: url, download: filename });
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function renderInput({ id, revision }: Pick<Project, 'id' | 'revision'>, data: FormData) {
+  return { id, revision, preset: renderPresetId.parse(field(data, 'preset')), burnCaptions: data.has('burnCaptions') };
 }

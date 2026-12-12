@@ -11,3 +11,4 @@ export * from './memory.js';
 export * from './routes.js';
 export * from './modules.js';
 export * from './settings.js';
+export * from './render.js';
