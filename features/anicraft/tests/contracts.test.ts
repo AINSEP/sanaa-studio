@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { engineArtifact, moduleManifest } from '@sanaa/contracts';
+import { z } from 'zod';
+import { anicraftToolContracts, anyCommandInput, exportInput, inspectInput } from '../contracts.js';
+import { anicraftEngineArtifact, anicraftManifest } from '../index.js';
+import { animationAsset, animationWrite } from '../testing/index.js';
+
+const catalog = z.strictObject({
+  engine: z.literal('anicraft-cli'),
+  version: z.literal('0.3.0'),
+  commands: z.array(z.strictObject({ id: z.string().min(1), label: z.string().min(1), params: z.string() })),
+}).parse(JSON.parse(readFileSync(new URL('../catalog/0.3.0.json', import.meta.url), 'utf8')));
+
+test('the verified headless catalog has all 406 commands, sorted and unique', () => {
+  const ids = catalog.commands.map(command => command.id);
+  assert.equal(ids.length, 406);
+  assert.deepEqual(ids, [...new Set(ids)].sort());
+  assert.equal(catalog.version, engineArtifact.parse(anicraftEngineArtifact).version);
+});
+
+test('the manifest lists the three contracts and each fixed command is in the catalog', () => {
+  const { tools } = moduleManifest.parse(anicraftManifest);
+  assert.deepEqual(tools, Object.keys(anicraftToolContracts));
+  assert.deepEqual(Object.values(anicraftToolContracts).map(tool => tool.risk), ['read', 'write', 'write']);
+  const catalogIds = new Set(catalog.commands.map(command => command.id));
+  const fixedIds = [anicraftToolContracts['anim.inspect'].command, ...Object.values(anicraftToolContracts['anim.export'].commands)];
+  for (const id of fixedIds) assert.ok(catalogIds.has(id), id);
+});
+
+test('inspect and export take Library IDs and the parameters for each output format', () => {
+  assert.deepEqual(inspectInput.parse(animationAsset), animationAsset);
+  assert.equal(inspectInput.safeParse({ assetId: '/tmp/source.anicraft' }).success, false);
+  assert.equal(inspectInput.safeParse({ ...animationAsset, frame: 0 }).success, false);
+  for (const options of [
+    { format: 'png', frame: 0, scale: 0.25, background: false },
+    { format: 'gif', from: 0, to: 1, loop: false },
+    { format: 'apng', from: 0, to: 1, loop: 2, background: false },
+    { format: 'webp', loop: true },
+  ]) assert.deepEqual(exportInput.parse({ ...animationWrite, ...options }), { ...animationWrite, ...options });
+});
+
+test('export refuses caller paths, invalid frame ranges and options from a different format', () => {
+  for (const options of [
+    { format: 'png', path: '/tmp/frame.png' },
+    { format: 'png', frame: -1 },
+    { format: 'png', scale: 0 },
+    { format: 'png', from: 0 },
+    { format: 'gif', loop: 2 },
+    { format: 'gif', from: 4, to: 2 },
+    { format: 'apng', loop: 65_536 },
+    { format: 'svg' },
+  ]) assert.equal(exportInput.safeParse({ ...animationWrite, ...options }).success, false, JSON.stringify(options));
+});
+
+function runStep(params: Record<string, unknown>, command = 'text.create') {
+  return anyCommandInput.safeParse({ ...animationWrite, steps: [{ command, params }] });
+}
+
+test('command steps accept all catalog IDs, staged relative paths and literal stage text', () => {
+  for (const { id } of catalog.commands) assert.equal(runStep({}, id).success, true, id);
+  assert.equal(runStep({ text: '/etc/passwd\nhttps://example.com\t../literal' }).success, true);
+  assert.equal(runStep({ path: 'frame.png' }, 'file.export_png').success, true);
+});
+
+test('command steps reject paths in names, links, and hidden characters in text, keys and IDs', () => {
+  for (const params of [
+    { name: '/etc/passwd' },
+    { path: 'in/../source.anicraft' },
+    { path: 'https://example.com/source.anicraft' },
+    { nested: [{ name: '~someone/source.anicraft' }] },
+    { text: 'hidden\u202E' },
+    { text: 'invisible\u034F' },
+    { 'na\tme': 'Layer' },
+  ]) assert.equal(runStep(params).success, false, JSON.stringify(params));
+  assert.equal(runStep({}, 'text.\u200Bcreate').success, false);
+  assert.equal(runStep({}, 'text.create\n').success, false);
+
+  const result = runStep({ nested: [{ name: '/etc/passwd' }] });
+  assert.equal(result.success, false);
+  assert.deepEqual(result.error.issues.map(issue => issue.path), [['steps', 0, 'params', 'nested', 0, 'name']]);
+});
+
+test('command steps bound count, UTF-8 size, nesting and render dimensions', () => {
+  const step = { command: 'text.create', params: { text: '界'.repeat(4000) } };
+  assert.equal(anyCommandInput.safeParse({ ...animationWrite, steps: [] }).success, false);
+  assert.equal(anyCommandInput.safeParse({ ...animationWrite, steps: Array(9).fill(step) }).success, false);
+  assert.equal(anyCommandInput.safeParse({ ...animationWrite, steps: [step, step] }).success, true);
+  assert.equal(anyCommandInput.safeParse({ ...animationWrite, steps: [step, step, step] }).success, false);
+  assert.equal(runStep({ text: '界'.repeat(5500) }).success, false);
+  assert.equal(runStep({ width: 16_385 }).success, false);
+  assert.equal(runStep({ key: Array.from({ length: 8 }).reduce<unknown>(value => [value], true) }).success, false);
+  const cycle: Record<string, unknown> = {};
+  cycle.self = cycle;
+  assert.equal(runStep({ cycle }).success, false);
+  assert.equal(runStep({ value: 1n }).success, false);
+});
