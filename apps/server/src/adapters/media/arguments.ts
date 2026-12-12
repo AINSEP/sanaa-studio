@@ -28,14 +28,17 @@ function concatArgs(sources: VideoSource[], output: string, encoder: VideoEncode
     '-filter_complex', graph, '-map', '[v]', '-map', '[a]', ...encoders(encoder), output];
 }
 
-export function renderArgs(input: { request: Exclude<JobRequest, { operation: 'probe' }>; sources: VideoSource[]; output: string; encoder: VideoEncoder }) {
+export function renderArgs(input: { request: Exclude<JobRequest, { operation: 'probe' }>; sources: VideoSource[]; output: string; encoder: VideoEncoder; filterScript?: string; packagedPoster?: boolean }) {
   const { request, sources, output, encoder } = input;
-  const source = sources[0]!;
+
   if (request.operation === 'concat') return concatArgs(sources, output, encoder);
+  if (request.operation === 'render') return renderTimelineArgs(input);
+  const source = sources[0];
+  if (!source) throw new Refusal('invalid_input', 'This operation needs a source clip.');
   if (request.operation === 'transcode') return transcodeArgs(source.path, output, encoder);
   const inputArgs = [...base, ...safeInput(source.path)];
   if (request.operation === 'proxy') return proxyArgs(inputArgs, output);
-  if (request.operation === 'poster') return posterArgs(inputArgs, seconds(request.atMs), { encoder, output });
+  if (request.operation === 'poster') return posterArgs(inputArgs, seconds(request.atMs), { packagedPoster: input.packagedPoster, output });
   return [...inputArgs, '-ss', seconds(request.startMs), '-t', seconds(request.endMs - request.startMs),
     '-map', '0:v:0', '-map', '0:a:0?', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', ...encoders(encoder), output];
 }
@@ -47,10 +50,10 @@ function proxyArgs(input: string[], output: string) {
     '-movflags', '+faststart', '-f', 'mp4', output];
 }
 
-function posterArgs(input: string[], at: string, { encoder, output }: { encoder: VideoEncoder; output: string }) {
+function posterArgs(input: string[], at: string, { packagedPoster, output }: { packagedPoster?: boolean; output: string }) {
   const frame = [...input, '-ss', at, '-map', '0:v:0', '-frames:v', '1', '-threads', '2'];
   // The dependency-free build has a TIFF encoder but no zlib-backed PNG encoder.
-  if (encoder === 'videotoolbox') frame.push('-vf', "scale=w='min(iw,4096)':h='min(ih,4096)':force_original_aspect_ratio=decrease",
+  if (packagedPoster) frame.push('-vf', "scale=w='min(iw,4096)':h='min(ih,4096)':force_original_aspect_ratio=decrease",
     '-pix_fmt', 'rgb24', '-c:v', 'tiff', '-compression_algo', 'raw');
   return [...frame, '-f', 'image2', output];
 }
@@ -76,4 +79,14 @@ export function streamProgress(required: { durationMs: number; progress(value: n
       if (match && required.durationMs > 0) required.progress(Math.min(0.99, Number(match[1]) / (1000 * required.durationMs)));
     }
   };
+}
+
+function renderTimelineArgs({ sources, output, encoder, filterScript }: Parameters<typeof renderArgs>[0]): string[] {
+  if (!filterScript) throw new Refusal('invalid_input', 'The render filter graph is missing.');
+  const flags = encoder === 'videotoolbox'
+    ? ['-c:v', 'h264_videotoolbox', '-profile:v', 'high', '-b:v', '8M', '-maxrate', '12M', '-bufsize', '24M']
+    : ['-c:v', 'libx264', '-profile:v', 'high', '-preset', 'veryfast', '-crf', '23', '-threads', '2'];
+  return [...base, ...sources.flatMap(source => safeInput(source.path)), '-filter_complex_threads', '2',
+    '-filter_complex_script', filterScript, '-map', '[vout]', '-map', '[aout]', ...flags, '-pix_fmt', 'yuv420p',
+    '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-movflags', '+faststart', '-f', 'mp4', output];
 }

@@ -663,5 +663,14 @@
   "Strips GPS coordinates, place names and camera maker notes when saving edited copies to your Library. Capture date, camera settings and colour profile are kept.": "Strips GPS coordinates, place names and camera maker notes when saving edited copies to your Library. Capture date, camera settings and colour profile are kept.",
   "Studio could not load your privacy settings.": "Studio could not load your privacy settings.",
   "Loading privacy settings…": "Loading privacy settings…",
-  "Manage the command-line runtimes behind Studio chat and what edited photos keep.": "Manage the command-line runtimes behind Studio chat and what edited photos keep."
+  "Manage the command-line runtimes behind Studio chat and what edited photos keep.": "Manage the command-line runtimes behind Studio chat and what edited photos keep.",
+  "render": "Render MP4",
+  "Render MP4": "Render MP4",
+  "Render preset": "Render preset",
+  "Burn captions into video": "Burn captions into video",
+  "Only Audio tracks supply sound. Saved captions also appear as an SRT file in the Library.": "Only Audio tracks supply sound. Saved captions also appear as an SRT file in the Library.",
+  "Widescreen 1080p": "Widescreen 1080p",
+  "Widescreen 720p": "Widescreen 720p",
+  "Vertical 1080p for short-form video": "Vertical 1080p for short-form video",
+  "Square 1080p": "Square 1080p"
 }

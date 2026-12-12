@@ -141,7 +141,8 @@ function AssetCard({ asset, model }: { asset: Asset; model: Model }) {
   </button>;
 }
 
-function AssetPreview({ asset, trashed }: { asset: Asset; trashed: boolean }) {
+export function AssetPreview({ asset, trashed }: { asset: Asset; trashed: boolean }) {
+  if (asset.mime === 'application/x-subrip') return <span className="media-preview"><RemixIcon name="file-text-line" size={26}/></span>;
   const image = asset.mime.startsWith('image/');
   const url = '/api/assets/' + asset.id;
   return <span className="media-preview" data-artboard={asset.provenance?.operation === 'canvas.export.png'}>

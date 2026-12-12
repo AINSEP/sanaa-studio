@@ -5,7 +5,7 @@ import { projectTools } from './tools.js';
 
 const derived = { 'project.list': 'read', 'project.get': 'read', 'project.import': 'write', 'project.export': 'read',
   'project.caption.import': 'write', 'project.caption.update': 'write', 'project.caption.export': 'read',
-  'project.clip.link': 'write' } satisfies Record<string, Risk>;
+  'project.render': 'write', 'project.clip.link': 'write' } satisfies Record<string, Risk>;
 
 export function bindProject(deps: ProjectDeps): { service: ProjectService; tools: ReturnType<typeof projectTools>; derived: typeof derived } {
   const service = createProjects(deps);

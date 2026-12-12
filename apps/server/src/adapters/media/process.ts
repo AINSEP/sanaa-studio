@@ -7,7 +7,7 @@ const bufferedBytes = 262_144;
 const streamedBytes = 16 * 1024 * 1024;
 
 /** Run FFmpeg or ffprobe through the shared program runner, with FFmpeg's owner-facing messages. */
-export function runProcess(required: { command: string; args: string[]; signal: AbortSignal; timeout: number }, options: { output?(chunk: string): void } = {}) {
+export function runProcess(required: { command: string; cwd?: string; args: string[]; signal: AbortSignal; timeout: number }, options: { output?(chunk: string): void } = {}) {
   return runProgram({
     ...required, label: 'FFmpeg', output: options.output, maxStdout: options.output ? streamedBytes : bufferedBytes,
     messages: {

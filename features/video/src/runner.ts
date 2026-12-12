@@ -52,7 +52,7 @@ export function createRunner(deps: VideoDeps) {
 }
 
 function fail(error: unknown, report: VideoDeps['report']): Partial<Job> {
-  if (error instanceof Refusal) return { state: 'failed', message: error.message };
+  if (error instanceof Refusal) return { state: 'failed', code: error.code, message: error.message };
   return { state: 'failed', errorId: report(error), message: 'The video job failed. Check the source media and codec support and try again.' };
 }
 

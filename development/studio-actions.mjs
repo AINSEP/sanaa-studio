@@ -64,7 +64,7 @@ export const parity = {
     'project.list': ['browse saved projects'], 'project.get': ['open project'], 'project.import': ['OTIO file'],
     'project.caption.import': ['replace with SRT', 'replace with WebVTT'],
     'project.caption.export': ['download SRT', 'download WebVTT'], 'project.caption.update': ['save cue list'],
-    'project.export': ['download OTIO'], 'project.clip.link': ['link Library video', 'unlink'],
+    'project.render': ['render MP4'], 'project.export': ['download OTIO'], 'project.clip.link': ['link Library video', 'unlink'],
   },
   modules: {
     'modules.install': ['owner adds a catalog module'], 'modules.uninstall': ['owner removes an installed module and its downloaded engine'],

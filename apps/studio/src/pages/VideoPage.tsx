@@ -10,6 +10,7 @@ import { useVideo } from './video-model.js';
 export function VideoPage({ session, useVideoHook = useVideo }: { session: Session; useVideoHook?: typeof useVideo }) {
   const model = useVideoHook(session);
   const [tab, setTab] = useState<'edit' | 'jobs' | 'project'>('edit');
+  const showJob = (id: string) => { model.select(id); setTab('jobs'); };
   return <Tabs label="Video views" tabs={[
     { id: 'edit', label: 'Edit clips', icon: 'scissors-cut-line' },
     { id: 'project', label: 'Project', icon: 'layout-line' },
@@ -22,7 +23,7 @@ export function VideoPage({ session, useVideoHook = useVideo }: { session: Sessi
         {panels}
       </section>
     </WorkspaceFrame>
-  }>{tab === 'project' ? <ProjectPanel session={session} jobs={model.jobs} canProxy={model.status && model.status.source === 'package'}/> : tab === 'jobs' ? <VideoJobs model={model}/> : <VideoEditor model={model} session={session}/>}</Tabs>;
+  }>{tab === 'project' ? <ProjectPanel showJob={showJob} session={session} jobs={model.jobs} canProxy={model.status && model.status.source === 'package'}/> : tab === 'jobs' ? <VideoJobs model={model}/> : <VideoEditor model={model} session={session}/>}</Tabs>;
 }
 function VideoEditor({ model, session }: { model: ReturnType<typeof useVideo>; session: Session }) {
   const { t, status } = model;

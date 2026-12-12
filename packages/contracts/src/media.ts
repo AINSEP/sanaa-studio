@@ -1,7 +1,8 @@
+import { renderPlan } from './render.js';
 import { z } from 'zod';
-import { id, json, label } from './tools.js';
+import { id, json, label, refusalCode } from './tools.js';
 
-export const acceptedMime = z.enum(['image/png', 'image/jpeg', 'image/webp', 'video/mp4', 'video/quicktime', 'video/webm']);
+export const acceptedMime = z.enum(['image/png', 'image/jpeg', 'image/webp', 'video/mp4', 'video/quicktime', 'video/webm', 'application/x-subrip']);
 export const mediaKind = z.enum(['image', 'video']);
 export type MediaKind = z.infer<typeof mediaKind>;
 const count = z.number().int().nonnegative();
@@ -30,12 +31,13 @@ export const jobRequest = z.discriminatedUnion('operation', [
   z.strictObject({ operation: z.literal('concat'), assetIds: z.array(id).min(2).max(10) }),
   z.strictObject({ operation: z.literal('proxy'), assetId: id }),
   z.strictObject({ operation: z.literal('transcode'), assetId: id }),
+  z.strictObject({ operation: z.literal('render'), plan: renderPlan }),
 ]);
 export type JobRequest = z.infer<typeof jobRequest>;
 export const job = z.strictObject({
   id, request: jobRequest, state: z.enum(['queued', 'running', 'succeeded', 'failed', 'cancelled']),
   progress: z.number().min(0).max(1).nullable(), result: z.object({ assetId: id.optional(), probe: probeMetadata.optional() }).nullable(),
-  message: z.string().nullable(), errorId: z.string().optional(), updatedAt: z.number(),
+  code: refusalCode.optional(), message: z.string().nullable(), errorId: z.string().optional(), updatedAt: z.number(),
 });
 export type Job = z.infer<typeof job>;
 export const ffmpegStatus = z.object({ ready: z.boolean(), missing: z.array(z.enum(['ffmpeg', 'ffprobe'])), installerAvailable: z.boolean(),

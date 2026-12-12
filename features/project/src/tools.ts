@@ -1,4 +1,4 @@
-import { captionCues, captionKind, captionTextLimit, defineTool, exampleId, id, pagination, projectText } from '@sanaa/contracts';
+import { captionCues, captionKind, captionTextLimit, defineTool, exampleId, id, pagination, projectText, renderPresetId } from '@sanaa/contracts';
 import { z } from 'zod';
 import type { ProjectService } from './ports.js';
 
@@ -23,6 +23,10 @@ function captionTools(service: ProjectService['captions']) {
 export function projectTools(service: ProjectService) {
   return [
     ...captionTools(service.captions),
+    defineTool({ id: 'project.render', risk: 'write', description: 'Render a saved project revision to MP4 with audio from Audio tracks only.',
+      usageNotes: 'Use the current revision. Poll video.job.get with the returned jobId. Captions are saved as a separate SRT asset.',
+      input: change.extend({ preset: renderPresetId, burnCaptions: z.boolean().default(false) }),
+      example: { ...captionChange, preset: 'landscape-720p', burnCaptions: false }, run: service.render }),
     defineTool({ id: 'project.list', usageNotes: "For the next page, use the last returned item’s ID as after.", risk: 'read', input: z.strictObject(pagination), example: {}, description: 'List saved video projects.', run: service.list }),
     defineTool({ id: 'project.get', usageNotes: "Use the project ID returned by project.list.", risk: 'read', input: byId, example, description: 'Read a project with its current revision and tracks.', run: service.get }),
     defineTool({ id: 'project.import', usageNotes: "Choose a fresh project ID. Send OTIO document text, not a pathname or URL.", risk: 'write', input: byId.extend({ text: projectText }), example: { ...example, text: blank },

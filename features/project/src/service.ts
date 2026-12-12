@@ -14,6 +14,11 @@ export function createProjects(deps: ProjectDeps): ProjectService {
   };
   return {
     get, list: projects.list, captions: createCaptionService(deps, { get, change }),
+    async render({ id, revision, preset, burnCaptions }) {
+      const project = await get({ id });
+      if (project.revision !== revision) throw changed();
+      return deps.render.start({ project, preset, burnCaptions });
+    },
     async importProject({ id, text }: { id: string; text: string }) {
       const document = removeImportedLinks(format.read(text));
       readCaptions(document);

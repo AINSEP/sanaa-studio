@@ -137,7 +137,8 @@ async function countAssets(repo: Records<Asset>, scope: Scope): Promise<LibraryC
 function addCount(counts: LibraryCounts, asset: Asset) {
   if (asset.trashedAt !== null) { counts.trash++; return; }
   counts.all++;
-  counts[asset.mime.startsWith('image/') ? 'images' : 'videos']++;
+  if (asset.mime.startsWith('image/')) counts.images++;
+  else if (asset.mime.startsWith('video/')) counts.videos++;
 }
 
 type ImportInput = { id: string; uploadId: string; name: string; folderId: string | null };

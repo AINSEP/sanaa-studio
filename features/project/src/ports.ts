@@ -1,4 +1,4 @@
-import type { CaptionCue, CaptionKind, Project, ProjectDocument, ProjectSummary } from '@sanaa/contracts';
+import type { RenderPresetId, CaptionCue, CaptionKind, Project, ProjectDocument, ProjectSummary } from '@sanaa/contracts';
 
 export interface ProjectFormat {
   read(text: string): ProjectDocument;
@@ -22,6 +22,7 @@ export interface CaptionService {
   exportFile(input: { id: string; kind: CaptionKind }): Promise<{ text: string }>;
 }
 export interface ProjectService {
+  render(input: Revision & RenderOptions): Promise<{ jobId: string }>;
   get(input: { id: string }): Promise<Project>;
   list: ProjectRepo['list'];
   captions: CaptionService;
@@ -29,4 +30,8 @@ export interface ProjectService {
   exportProject(input: { id: string }): Promise<{ text: string }>;
   link(input: ClipLink): Promise<Project>;
 }
-export type ProjectDeps = { projects: ProjectRepo; format: ProjectFormat; captionFormat: CaptionFormat; requireVideo(id: string): Promise<void> };
+export type ProjectDeps = { render: ProjectRender; projects: ProjectRepo; format: ProjectFormat; captionFormat: CaptionFormat; requireVideo(id: string): Promise<void> };
+type RenderOptions = { preset: RenderPresetId; burnCaptions: boolean };
+export interface ProjectRender {
+  start(input: { project: Project } & RenderOptions): Promise<{ jobId: string }>;
+}

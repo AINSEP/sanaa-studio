@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { fontBytesLimit, Refusal, type Asset, type Probe } from '@sanaa/contracts';
 import sharp from 'sharp';
 
+export const maxRenderBytes = 512 * 1024 * 1024;
 export const maxMediaBytes = 64 * 1024 * 1024;
 const prefix = (bytes: Buffer, start: number, end: number) => bytes.toString('ascii', start, end);
 function mimeType(bytes: Buffer): Asset['mime'] {
@@ -16,14 +17,14 @@ function mimeType(bytes: Buffer): Asset['mime'] {
   throw new Refusal('invalid_input', 'Choose a PNG, JPEG, WebP, MP4, MOV or WebM file.');
 }
 
-async function inspect(path: string) {
+async function inspect(path: string, limit = maxMediaBytes) {
   const file = await open(path, 'r');
   const header = Buffer.alloc(24);
   try { await file.read(header, 0, header.length, 0); }
   finally { await file.close(); }
   const mime = mimeType(header);
   const { size } = await stat(path);
-  if (size > maxMediaBytes) throw new Refusal('invalid_input', 'The file exceeds the 64 MiB local media limit.');
+  if (size > limit) throw new Refusal('invalid_input', 'The file exceeds the ' + limit / 1024 ** 2 + ' MiB local media limit.');
   return { mime, bytes: size };
 }
 
@@ -38,9 +39,10 @@ async function imageMetadata(path: string): Promise<Probe> {
   }
 }
 
-async function sealFile(required: { path: string; blobs: string; knownProbe?: Probe }) {
+async function sealFile(required: { path: string; blobs: string; knownProbe?: Probe; kind?: 'render' | 'srt' }) {
   const { path, blobs, knownProbe } = required;
-  const metadata = await inspect(path);
+  const metadata = required.kind === 'srt' ? { mime: 'application/x-subrip' as const, bytes: (await stat(path)).size }
+    : await inspect(path, required.kind === 'render' ? maxRenderBytes : maxMediaBytes);
   const probe = knownProbe ?? (metadata.mime.startsWith('image/') ? await imageMetadata(path) : {});
   const digest = createHash('sha256');
   for await (const chunk of createReadStream(path)) digest.update(chunk);
@@ -72,6 +74,8 @@ export async function createMediaFiles(root: string) {
   };
   return {
     seal,
+    sealRender: (path: string, knownProbe?: Probe) => sealFile({ path, blobs, knownProbe, kind: 'render' }),
+    sealSidecar: (path: string) => sealFile({ path, blobs, kind: 'srt' }),
     async stage(bytes: Buffer, { kind = 'media' }: { kind?: 'media' | 'font' } = {}) {
       if (leases.size >= 12) throw new Refusal('busy', 'Too many uploads are staged. Try again shortly.');
       if (kind === 'media') mimeType(bytes);
