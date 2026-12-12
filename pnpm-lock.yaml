@@ -97,6 +97,9 @@ importers:
 
   apps/agent:
     dependencies:
+      '@jini-ai/provider-plugins':
+        specifier: 0.7.16
+        version: 0.7.16(@jini-ai/core@0.7.16)(@jini-ai/protocol@0.7.16)
       '@modelcontextprotocol/sdk':
         specifier: 1.26.0
         version: 1.26.0(@cfworker/json-schema@4.1.8)(zod@4.1.13)
@@ -161,6 +164,9 @@ importers:
       '@jini-ai/platform':
         specifier: 0.7.12
         version: 0.7.12(kysely@0.29.6)
+      '@jini-ai/provider-plugins':
+        specifier: 0.7.16
+        version: 0.7.16(@jini-ai/core@0.7.16)(@jini-ai/protocol@0.7.16)
       '@jini-ai/voice':
         specifier: 0.7.12
         version: 0.7.12(electron@39.2.3)(react@19.2.0)
@@ -206,6 +212,9 @@ importers:
       '@sanaa/project-formats':
         specifier: workspace:*
         version: link:../../packages/project-formats
+      '@sanaa/trace-sqlite':
+        specifier: workspace:*
+        version: link:../../packages/trace-sqlite
       '@sanaa/vector-paper':
         specifier: workspace:*
         version: link:../../packages/vector-paper
@@ -506,6 +515,9 @@ importers:
       '@jini-ai/agent-runtime':
         specifier: 0.7.16
         version: 0.7.16(better-sqlite3@13.0.3)(kysely@0.29.6)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)(typescript@5.9.3)
+      '@jini-ai/core':
+        specifier: 0.7.16
+        version: 0.7.16
       '@jini-ai/daemon':
         specifier: 0.7.16
         version: 0.7.16(better-sqlite3@13.0.3)(express@5.3.0)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)(typescript@5.9.3)
@@ -521,6 +533,9 @@ importers:
       '@sanaa/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@sanaa/trace-sqlite':
+        specifier: workspace:*
+        version: link:../trace-sqlite
       zod:
         specifier: 4.1.13
         version: 4.1.13
@@ -557,6 +572,18 @@ importers:
       zod:
         specifier: 4.1.13
         version: 4.1.13
+
+  packages/trace-sqlite:
+    dependencies:
+      '@jini-ai/core':
+        specifier: 0.7.16
+        version: 0.7.16
+      '@jini-ai/plugins':
+        specifier: 0.7.12
+        version: 0.7.12(kysely@0.29.6)(react@19.2.0)
+      '@jini-ai/provider-plugins':
+        specifier: 0.7.16
+        version: 0.7.16(@jini-ai/core@0.7.16)(@jini-ai/protocol@0.7.16)
 
   packages/vector-paper:
     dependencies:
@@ -1350,8 +1377,25 @@ packages:
       kysely:
         optional: true
 
+  '@jini-ai/plugins@0.7.12':
+    resolution: {integrity: sha512-cKGrGR14esiNPbSe1ssQrpxHCI/zrr8b9iYm24MAOl2z7TIz7zbdXd8uCeXY9wJoQ5HvuDa4nQc1pQAU56bl8w==}
+    peerDependencies:
+      kysely: ^0.29.6
+      react: ^18.3.0 || ^19.0.0
+    peerDependenciesMeta:
+      kysely:
+        optional: true
+      react:
+        optional: true
+
   '@jini-ai/protocol@0.7.16':
     resolution: {integrity: sha512-jOGM0YydurKYjfz3mt4C1HZBLR92WWaCYIZGjAwn2KYhTLHvD+jgzWyun3A9BbOiEZ7lugrCsIxI17WdeVRKTA==}
+
+  '@jini-ai/provider-plugins@0.7.16':
+    resolution: {integrity: sha512-5hzkPwknwEFB16g38FCa+dbAe30QpHGlGtPVtrm/2rg7omeOkYRJAneVSdoMqxKQMYMnB3xIwlJ12tXRpYCkTA==}
+    peerDependencies:
+      '@jini-ai/core': 0.7.16
+      '@jini-ai/protocol': 0.7.16
 
   '@jini-ai/theming@0.7.12':
     resolution: {integrity: sha512-GdUxZWAxjldsFvjf9NLQ767PSeflGQBB/8lXys/NghdeI212MfJAjxc2VUmznFYS/OqMhHp6SFHN6Wq9l7uD1Q==}
@@ -5763,9 +5807,22 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
+  '@jini-ai/plugins@0.7.12(kysely@0.29.6)(react@19.2.0)':
+    dependencies:
+      '@jini-ai/core': 0.7.16
+      semver: 7.8.6
+    optionalDependencies:
+      kysely: 0.29.6
+      react: 19.2.0
+
   '@jini-ai/protocol@0.7.16':
     dependencies:
       zod: 4.6.7
+
+  '@jini-ai/provider-plugins@0.7.16(@jini-ai/core@0.7.16)(@jini-ai/protocol@0.7.16)':
+    dependencies:
+      '@jini-ai/core': 0.7.16
+      '@jini-ai/protocol': 0.7.16
 
   '@jini-ai/theming@0.7.12(react@19.2.0)':
     dependencies:

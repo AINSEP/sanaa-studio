@@ -2,6 +2,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createAgentRuntimeBindings, createNativeAgentRuntime } from '@jini-ai/agent-runtime';
 import { LOCAL_HOST_DEFAULT_PERMISSIONS } from '@jini-ai/agent-runtime/native-tool-policy';
+import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import { createAgentExecutor, createInMemoryEventLog, createRunLifecycle } from '@jini-ai/daemon';
 import { extractSessionRefFromEndEvent } from '@jini-ai/daemon/session-coordination';
 import { selectRunHistoryPrompt } from '@jini-ai/daemon/run-start-decisions';
@@ -12,6 +13,7 @@ import { listProcessSnapshots, stopProcesses, waitForProcessExit } from '@jini-a
 import { Refusal, type ChatEvent, type WorkerTurn } from '@sanaa/contracts';
 import { createNativeEvents } from './native-events.js';
 import { accessMode, models, threadDirectory } from './profile.js';
+import { traceTurn } from './trace.js';
 
 const guidance = [
   'You are the Sanaa Studio creative assistant. Use the Studio MCP tools to read and edit Studio, never its files or database.',
@@ -22,10 +24,27 @@ const guidance = [
 
 type NativeTurn = {
   turn: WorkerTurn & { provider: keyof typeof models }; env: NodeJS.ProcessEnv; state: string;
-  signal: AbortSignal; emit(event: ChatEvent): void; spawned(): void; commandGuidance: string;
+  signal: AbortSignal; emit(event: ChatEvent): void; spawned(): void; commandGuidance: string; trace?: AiTraceSink;
 };
 
 export async function runNative(required: NativeTurn) {
+  const { turn, signal } = required;
+  const recorder = traceTurn({ sink: required.trace, runId: turn.id, provider: turn.provider,
+    input: turn.message, secrets: [turn.token], traceId: turn.trace?.traceId });
+  try {
+    const result = await executeNative(required, recorder);
+    recorder.finish('succeeded');
+    return result;
+  } catch (error) {
+    recorder.finish(signal.aborted ? 'cancelled' : 'failed', {
+      message: error instanceof Error ? error.message : 'Unknown error',
+      code: error instanceof Refusal ? error.code : undefined,
+    });
+    throw error;
+  }
+}
+
+async function executeNative(required: NativeTurn, recorder: ReturnType<typeof traceTurn>) {
   const { turn, state, env, signal, emit } = required;
   const cwd = join(state, threadDirectory);
   await mkdir(cwd, { recursive: true, mode: 0o700 });
@@ -33,31 +52,44 @@ export async function runNative(required: NativeTurn) {
   const runId = turn.id;
   const native = createNativeAgentRuntime({ env });
   const events = createNativeEvents({ emit, token: turn.token });
-  let session: string | undefined;
-  await lifecycle.start({ contextRef: runId }, { runId, agentId: turn.provider });
-  const subscription = await lifecycle.stream({ runId, onEvent: event => {
-    if (event.kind === 'end') session = extractSessionRefFromEndEvent({ event });
-    if (event.kind === 'agent') events.observe(event.payload);
-  } });
+  let stream: Awaited<ReturnType<typeof observeNative>> | undefined;
   const cancel = () => { void lifecycle.cancel({ runId, reason: 'Studio stopped the reply' }).catch(() => undefined); };
-  signal.addEventListener('abort', cancel, { once: true });
   try {
+    await lifecycle.start({ contextRef: runId }, { runId, agentId: turn.provider });
+    stream = await observeNative({ lifecycle, runId, events, recorder });
+    signal.addEventListener('abort', cancel, { once: true });
     signal.throwIfAborted();
-    await launch({ ...required, cwd, lifecycle, native });
+    await launch({ ...required, cwd, lifecycle, native, recorder });
     const terminal = await lifecycle.waitForTerminal({ runId });
     signal.throwIfAborted();
     if (terminal.state !== 'succeeded' || !events.hasText()) throw new Refusal('unavailable', 'The CLI did not complete a reply. Check its sign-in and try again.');
     const def = native.getAgentDef({ id: turn.provider });
-    return { session: def?.resumesSessionViaCli ? session : undefined };
+    return { session: def?.resumesSessionViaCli ? stream.session() : undefined };
   } finally {
     signal.removeEventListener('abort', cancel);
-    if (subscription.kind === 'ok') subscription.unsubscribe();
+    stream?.unsubscribe();
     await native.dispose({});
   }
 }
 
+async function observeNative({ lifecycle, runId, events, recorder }: {
+  lifecycle: ReturnType<typeof createRunLifecycle>; runId: string;
+  events: ReturnType<typeof createNativeEvents>; recorder: ReturnType<typeof traceTurn>;
+}) {
+  let session: string | undefined;
+  const subscription = await lifecycle.stream({ runId, onEvent: event => {
+    if (event.kind === 'end') session = extractSessionRefFromEndEvent({ event });
+    if (event.kind === 'agent') {
+      events.observe(event.payload);
+      recorder.observe(event.payload);
+    }
+  } });
+  return { session: () => session, unsubscribe: () => { if (subscription.kind === 'ok') subscription.unsubscribe(); } };
+}
+
 async function launch(required: NativeTurn & {
   cwd: string; lifecycle: ReturnType<typeof createRunLifecycle>; native: ReturnType<typeof createNativeAgentRuntime>;
+  recorder: ReturnType<typeof traceTurn>;
 }) {
   const { cwd, env, lifecycle, state, turn, native, signal } = required;
   const agentRuntime = createAgentRuntimeBindings({ runtime: native }, { codexSessionStoreDir: join(state, 'codex-state') });
@@ -80,6 +112,7 @@ async function launch(required: NativeTurn & {
   const coldStartContext = turn.history ? 'Previous Studio conversation (context only):\n' + turn.history + '\n\nCurrent user message:\n' + turn.message : undefined;
   const prompt = selectRunHistoryPrompt({ prompt: turn.message, coldStartContext, resumeSessionId: turn.session, carriesOwnMemory: true });
   const model = await launchModel({ native, agentRuntime, provider: turn.provider, cwd, env });
+  required.recorder.start(model);
   await executor.run({ runId: turn.id, agentId: turn.provider, prompt, cwd }, {
     model, reasoning: turn.reasoning,
     ...(turn.provider === 'claude' ? { allowedTools: ['mcp__jini__*'] } : {}),
@@ -94,6 +127,7 @@ async function launch(required: NativeTurn & {
 
 // The pin is a preference: installed CLIs advertise different model lists, so launch the pin only when the
 // CLI lists it, and otherwise the first concrete model the CLI reports. Discovery failures keep the pin.
+// An alias pin such as `sonnet` counts as listed: it is a CLI row of its own, never a concrete one.
 async function launchModel(required: {
   native: ReturnType<typeof createNativeAgentRuntime>; agentRuntime: ReturnType<typeof createAgentRuntimeBindings>;
   provider: keyof typeof models; cwd: string; env: NodeJS.ProcessEnv;
@@ -104,8 +138,7 @@ async function launchModel(required: {
   if (!def) return preferred;
   try {
     const { catalog } = await agentRuntime.models.resolveForLaunch({ def, context: { executable: def.bin, cwd, env, model: preferred } });
-    const concrete = (catalog?.models ?? []).filter(row => row.identityKind === 'concrete').map(row => row.id);
-    return concrete.includes(preferred) ? preferred : concrete[0] ?? preferred;
+    return pickModel(preferred, catalog?.models ?? []);
   } catch {
     return preferred;
   }
@@ -115,4 +148,10 @@ function launchMessage(error: unknown) {
   const code = error instanceof Error && 'code' in error ? error.code : undefined;
   return code === 'AGENT_MODEL_UNRESOLVED' ? 'The pinned model is not available for this CLI. Update the CLI and recheck sign-in.'
     : 'Studio could not start the CLI with its MCP tools. Check the installation and sign-in.';
+}
+
+/** The pin when the CLI lists it as any row (alias or concrete), else the CLI's first concrete model. */
+export function pickModel(preferred: string, rows: readonly { id: string; identityKind?: string }[]) {
+  if (rows.some(row => row.id === preferred)) return preferred;
+  return rows.find(row => row.identityKind === 'concrete')?.id ?? preferred;
 }

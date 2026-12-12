@@ -1,11 +1,11 @@
 import { randomBytes } from 'node:crypto';
-import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
+import { createNoopObservabilityPort, type ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { createErrorCatalog } from '@jini-ai/core/errors/catalog';
 import { createErrorReporter, runOperation } from '@jini-ai/core/errors/reporter';
 import { Refusal, refuse, type Outcome } from '@sanaa/contracts';
 
-export function createErrors() {
-  const observability = createNoopObservabilityPort({});
+export function createErrors(optional: { observability?: ObservabilityPort } = {}) {
+  const observability = optional.observability ?? createNoopObservabilityPort({});
   const logger = { warn: log, error: log };
   const catalog = createErrorCatalog({ sentences: [], scopes: [] });
   const reporter = createErrorReporter({

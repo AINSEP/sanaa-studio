@@ -1,0 +1,22 @@
+{
+  "name": "@sanaa/trace-sqlite",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "kind": "adapter",
+  "scripts": {
+    "test": "node --conditions=@sanaa/source --import tsx --test --test-concurrency=1 tests/*.test.ts"
+  },
+  "dependencies": {
+    "@jini-ai/core": "0.7.16",
+    "@jini-ai/plugins": "0.7.12",
+    "@jini-ai/provider-plugins": "0.7.16"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "@sanaa/source": "./src/index.ts",
+      "import": "./dist/index.js"
+    }
+  }
+}

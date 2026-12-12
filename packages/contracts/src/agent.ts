@@ -37,6 +37,7 @@ export const workerTurn = z.strictObject({
   id, message: chatInput.shape.message, provider: providerId, reasoning: chatEffort.optional(), history: z.string().max(12000),
   endpoint: z.url().refine(url => /^http:\/\/127\.0\.0\.1:\d+\/mcp$/.test(url)),
   token: z.string().regex(/^[0-9a-f]{64}$/), session: z.string().min(1).max(256).optional(),
+  trace: z.strictObject({ traceId: z.string().regex(/^[\w-]{1,64}$/), spanId: z.string().regex(/^[\w-]{1,64}$/) }).optional(),
 });
 export const workerRequest = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('run'), turn: workerTurn }),

@@ -1,0 +1,18 @@
+{
+  "id": "fixture-sqlite-trace",
+  "name": "Fixture SQLite trace",
+  "version": "0.0.0",
+  "sdkRange": "^0.1.0 || ^1.0.0",
+  "engine": 1,
+  "tier": "tier-3",
+  "capabilities": ["providers.register"],
+  "hooks": [],
+  "fields": [],
+  "integrity": {},
+  "contributes": {
+    "providers": [
+      { "contract": "ai_trace", "id": "sqlite_trace", "contractVersion": 1 },
+      { "contract": "observability", "id": "sqlite_trace", "contractVersion": 1 }
+    ]
+  }
+}

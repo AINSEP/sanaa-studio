@@ -1,11 +1,12 @@
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
-import { dirname, resolve } from 'node:path';
+import { dirname, isAbsolute, resolve } from 'node:path';
 import { once } from 'node:events';
 import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { z } from 'zod';
 import { createAgentClient } from '@sanaa/chat-agent';
+import { openSqliteTrace } from '@sanaa/trace-sqlite';
 import { acquireSqliteLock } from './adapters/sql/node-driver.js';
 import { commandGuidance } from './adapters/jini/command-surface.js';
 import { compose } from './composition/index.js';
@@ -23,6 +24,9 @@ const env = z.object({
   SANAA_DEV_MODULES: z.string().max(200).optional(),
   /** An absolute path to photocraft-cli. When set, Sanaa uses only this program for PhotoCraft. */
   SANAA_PHOTOCRAFT_PATH: z.string().min(1).optional(),
+  SANAA_TRACE_PATH: z.string().refine(isAbsolute, 'SANAA_TRACE_PATH must be absolute').optional(),
+  SANAA_TRACE_SCENARIO: z.string().regex(/^[\w.-]{1,64}$/).default('default'),
+  SANAA_TRACE_COMMIT: z.string().regex(/^[\w.-]{1,64}$/).default('unknown'),
 });
 const token = () => randomBytes(32).toString('hex');
 const file = (relative: string) => fileURLToPath(new URL(relative, import.meta.url));
@@ -37,18 +41,44 @@ async function main() {
   const lock = await acquire(root);
   let address = '';
   const entry = resolve(config.SANAA_AGENT_ENTRY ?? file('../../agent/dist/agent.mjs'));
+  const trace = await openTrace(config);
   const agent = createAgentClient({ execPath: process.execPath, entry, cwd: dirname(entry), electron: Boolean(process.versions.electron),
-    state: resolve(root, 'agent-state'), endpoint: () => address + '/mcp', commandGuidance });
+    state: resolve(root, 'agent-state'), endpoint: () => address + '/mcp', commandGuidance, trace: traceSettings(config),
+    observability: trace?.observability });
   try {
-    const host = await compose({ root, parentPid: config.SANAA_DESKTOP_PID ?? process.pid, pid: process.pid,
-      path: config.PATH || config.Path || '', windows: process.platform === 'win32',
-      voiceSource: file('./voice-speech-helper.swift'), mediaPlugin: config.SANAA_MEDIA_PLUGIN ?? file('./ffmpeg-guidance.json'), agent,
-      modules: await moduleCatalog(fromSource ? config.SANAA_DEV_MODULES : undefined, { root, windows: process.platform === 'win32', photocraftPath: config.SANAA_PHOTOCRAFT_PATH }) });
-    await listen({ host, config, root, lock, agent, bound: value => { address = value; } });
+    const host = await composeHost({ config, root, agent, trace });
+    await listen({ host, config, root, lock, agent, trace, bound: value => { address = value; } });
   } catch (error) {
+    await trace?.close().catch(() => undefined);
     await lock();
     throw error;
   }
+}
+
+type Composed = { config: z.output<typeof env>; root: string; agent: ReturnType<typeof createAgentClient>; trace?: Awaited<ReturnType<typeof openTrace>> };
+
+async function composeHost({ config, root, agent, trace }: Composed) {
+  const windows = process.platform === 'win32';
+  return compose({ root, parentPid: config.SANAA_DESKTOP_PID ?? process.pid, pid: process.pid,
+    path: config.PATH || config.Path || '', windows,
+    voiceSource: file('./voice-speech-helper.swift'), mediaPlugin: config.SANAA_MEDIA_PLUGIN ?? file('./ffmpeg-guidance.json'), agent,
+    observability: trace?.observability,
+    modules: await moduleCatalog(fromSource ? config.SANAA_DEV_MODULES : undefined, { root, windows, photocraftPath: config.SANAA_PHOTOCRAFT_PATH }) });
+}
+
+function traceSettings(config: z.output<typeof env>) {
+  return config.SANAA_TRACE_PATH ? { path: config.SANAA_TRACE_PATH, scenario: config.SANAA_TRACE_SCENARIO, commit: config.SANAA_TRACE_COMMIT } : undefined;
+}
+
+async function openTrace(config: z.output<typeof env>) {
+  const settings = traceSettings(config);
+  if (!settings) return undefined;
+  return openSqliteTrace({ settings }, { onFailure: reportTraceFailure });
+}
+
+function reportTraceFailure(error: unknown) {
+  // Never the message: it may hold user content.
+  process.stderr.write(JSON.stringify({ event: 'trace-failure', name: error instanceof Error ? error.name : 'Error' }) + '\n');
 }
 
 async function acquire(root: string) {
@@ -72,7 +102,8 @@ function legacyRunning(pid: number) {
   catch (error) { return (error as NodeJS.ErrnoException).code !== 'ESRCH'; }
 }
 
-async function listen(required: { host: Awaited<ReturnType<typeof compose>>; config: z.output<typeof env>; root: string; lock(): Promise<void>; agent: ReturnType<typeof createAgentClient>; bound(address: string): void }) {
+async function listen(required: { host: Awaited<ReturnType<typeof compose>>; config: z.output<typeof env>; root: string; lock(): Promise<void>; agent: ReturnType<typeof createAgentClient>;
+  trace?: Awaited<ReturnType<typeof openTrace>>; bound(address: string): void }) {
   const { host, config, root, lock, agent } = required;
   const ownerSession = createOwnerSession();
   const mcpToken = token();
@@ -94,7 +125,7 @@ async function listen(required: { host: Awaited<ReturnType<typeof compose>>; con
   const descriptor = resolve(root, 'mcp.json');
   await publish({ descriptor, address, mcpToken });
   announce({ config, address, ownerSession });
-  const stop = () => { void shutdown({ server, host, agent, lock, descriptor }).then(() => process.exit(0), () => process.exit(1)); };
+  const stop = () => { void shutdown({ server, host, agent, lock, descriptor, trace: required.trace }).then(() => process.exit(0), () => process.exit(1)); };
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
   if (process.connected) process.once('disconnect', stop);
@@ -126,10 +157,13 @@ void main().catch(error => {
 
 async function shutdown(input: {
   server: ReturnType<typeof createServer>; host: Awaited<ReturnType<typeof compose>>; agent: ReturnType<typeof createAgentClient>;
-  lock(): Promise<void>; descriptor: string;
+  lock(): Promise<void>; descriptor: string; trace?: Awaited<ReturnType<typeof openTrace>>;
 }) {
   input.server.close();
   input.server.closeAllConnections();
   try { await input.host.close(); }
-  finally { input.agent.stop(); await rm(input.descriptor, { force: true }); await input.lock(); }
+  finally {
+    try { await input.trace?.close(); }
+    finally { input.agent.stop(); await rm(input.descriptor, { force: true }); await input.lock(); }
+  }
 }
