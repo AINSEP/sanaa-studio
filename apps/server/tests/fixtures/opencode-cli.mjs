@@ -22,7 +22,9 @@ async function reply() {
   if (process.env.SUBQ_API_KEY) throw new Error('Fixture unexpectedly inherited an API key.');
   const content = await callTool(url, authorization);
   const sessionID = session ?? 'ses_fixture';
-  emit({ type: 'message.updated', properties: { info: { id: 'msg_fixture', sessionID, role: 'assistant', providerID: 'subq', modelID: model } } });
+  // OpenCode opens each turn with step_start carrying its session, and reports provider and model separately.
+  emit({ type: 'step_start', sessionID, part: { type: 'step-start' } });
+  emit({ type: 'message.updated', properties: { info: { id: 'msg_fixture', sessionID, role: 'assistant', providerID: 'subq', modelID: model.slice('subq/'.length) } } });
   emit({ type: 'text', sessionID, part: { type: 'text', text: (session ? 'Resumed' : 'Started') + ' fixture at ' + content.route + ' with ' + model } });
   emit({ type: 'step_finish', sessionID, part: { type: 'step-finish', reason: 'stop', tokens: { input: 3, output: 7 } } });
 }
