@@ -3,20 +3,40 @@ import { z } from 'zod';
 import { id, json, label, refusalCode } from './tools.js';
 
 export const rasterMime = z.enum(['image/png', 'image/jpeg', 'image/webp']);
+export const figDocuments = {
+  'application/x-figma': 'fig', 'application/x-penpot': 'penpot', 'application/json': 'json',
+} as const;
+export const designDocuments = { 'application/vnd.adobe.indesign-idml-package': 'idml' } as const;
+export const craftInterchange = { ...figDocuments, ...designDocuments, 'application/xml': 'xml' } as const;
+export const pptxMime = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 export const acceptedMime = z.enum([...rasterMime.options, 'video/mp4', 'video/quicktime', 'video/webm',
   'audio/mpeg', 'audio/wav', 'audio/flac', 'audio/ogg', 'audio/mp4', 'audio/aac', 'audio/aiff',
-  'image/svg+xml', 'application/pdf', 'application/vnd.otio+json', 'application/x-craft-project', 'application/x-subrip']);
+  'image/svg+xml', 'image/gif', 'application/pdf', pptxMime,
+  ...Object.keys(craftInterchange) as (keyof typeof craftInterchange)[], 'application/vnd.otio+json', 'application/x-craft-project', 'application/x-subrip']);
 export const craftProjectExtensions = [
-  '.pcraft', '.vectorcraft', '.scraft', '.scraftz', '.fcproj', '.designcraft', '.deckcraft', '.figcraft', '.ecproj', '.sbs', '.mcraft', '.tcraft',
+  '.pcraft', '.vectorcraft', '.scraft', '.scraftz', '.fcproj', '.designcraft', '.deckcraft', '.figcraft', '.ecproj', '.sbs', '.mcraft', '.tcraft', '.anicraft',
 ] as const;
 export const mediaKind = z.enum(['image', 'video', 'audio', 'vector', 'document', 'project']);
 export type MediaKind = z.infer<typeof mediaKind>;
 export function mediaKindOf(mime: z.output<typeof acceptedMime>): MediaKind {
   if (mime === 'image/svg+xml') return 'vector';
-  if (rasterMime.safeParse(mime).success) return 'image';
+  if (mime === 'image/gif' || rasterMime.safeParse(mime).success) return 'image';
   if (mime.startsWith('video/')) return 'video';
   if (mime.startsWith('audio/')) return 'audio';
-  return mime === 'application/vnd.otio+json' || mime === 'application/x-craft-project' ? 'project' : 'document';
+  return projectMime.has(mime) ? 'project' : 'document';
+}
+
+const projectMime = new Set(['application/vnd.otio+json', 'application/x-craft-project',
+  ...Object.keys(figDocuments), ...Object.keys(designDocuments)]);
+
+export function isNativeCraftAsset(asset: Pick<Asset, 'mime' | 'name'> & { provenance?: Asset['provenance'] }, engine: string): boolean {
+  if (asset.mime !== 'application/x-craft-project') return false;
+  const params = asset.provenance?.params;
+  if (params && typeof params === 'object' && !Array.isArray(params)) {
+    if (typeof params.engine === 'string') return params.engine === engine;
+    if (typeof params.format === 'string') return params.format === engine;
+  }
+  return asset.name.toLowerCase().endsWith('.' + engine);
 }
 
 export const maxMediaBytes = 64 * 1024 ** 2;

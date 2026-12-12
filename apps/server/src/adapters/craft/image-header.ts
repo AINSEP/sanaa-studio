@@ -1,6 +1,6 @@
 import { open, type FileHandle } from 'node:fs/promises';
 
-export type ImageFormat = 'png' | 'jpeg' | 'webp';
+export type ImageFormat = 'png' | 'jpeg' | 'webp' | 'gif';
 /** An image's format and stored pixel size, read from its header without decoding pixels. */
 export type ImageHeader = { format: ImageFormat; width: number; height: number };
 
@@ -8,15 +8,20 @@ export type ImageHeader = { format: ImageFormat; width: number; height: number }
 const frames = new Set([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf]);
 const maxSegments = 1024;
 
-/** Read a PNG, JPEG or WebP header. Returns `undefined` for any other or truncated file. */
+/** Read a PNG, JPEG, WebP or GIF header. Returns `undefined` for any other or truncated file. */
 export async function readImageHeader(path: string): Promise<ImageHeader | undefined> {
   const file = await open(path, 'r');
   try {
     const head = await readAt(file, 0, 32);
-    return pngHeader(head) ?? webpHeader(head) ?? await jpegHeader(file, head);
+    return pngHeader(head) ?? webpHeader(head) ?? gifHeader(head) ?? await jpegHeader(file, head);
   } finally {
     await file.close();
   }
+}
+
+function gifHeader(head: Buffer): ImageHeader | undefined {
+  if (head.length < 13 || !/^GIF8[79]a$/.test(head.toString('latin1', 0, 6))) return undefined;
+  return sized('gif', head.readUInt16LE(6), head.readUInt16LE(8));
 }
 
 function pngHeader(head: Buffer): ImageHeader | undefined {
@@ -53,7 +58,7 @@ async function jpegHeader(file: FileHandle, head: Buffer): Promise<ImageHeader |
 /** A frame's size; `undefined` where image data starts without one; or how many bytes to skip to the next marker. */
 function jpegSegment(marker: Buffer): ImageHeader | undefined | number {
   if (marker.length < 4 || marker[0] !== 0xff) return undefined;
-  const code = marker[1]!;
+  const code = marker.readUInt8(1);
   if (code === 0xff) return 1;
   if (standalone(code)) return 2;
   if (code === 0xd9 || code === 0xda) return undefined;

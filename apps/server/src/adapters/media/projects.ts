@@ -20,6 +20,8 @@ export function projectEngine(bytes: Buffer, name?: string) {
 }
 
 function structuredEngine(text: string, extension: string) {
+  if (/^\s*\{\s*"format"\s*:\s*"anicraft"\s*,/.test(text)) return 'anicraft';
+  if (/^\s*\{\s*"format"\s*:\s*"filmcraft\.project"\s*,/.test(text)) return 'filmcraft';
   if (/^\s*\{\s*"format"\s*:\s*"vectorcraft"\s*,/.test(text)) return 'vectorcraft';
   if (/^\s*\{\s*"schema_version"\s*:\s*\d+\s*,\s*"generator"\s*:\s*"FilmCraft\b/.test(text)) return 'filmcraft';
   if (extension === '.fcproj' && /^\s*\{\s*"schema_version"\s*:\s*\d+\s*,\s*"project"\s*:/.test(text)) return 'filmcraft';
@@ -33,12 +35,25 @@ function namedProject(text: string, extension: string) {
 }
 
 function zipEngine(bytes: Buffer, extension: string) {
-  const nameEnd = 30 + bytes.readUInt16LE(26);
-  if (nameEnd > bytes.length) return;
-  const entry = bytes.toString('utf8', 30, nameEnd);
-  if (entry === 'mimetype') return zipMime.get(storedMime(bytes, nameEnd));
+  const entry = zipEntry(bytes, 0);
+  if (!entry) return;
+  const { name, end: nameEnd } = entry;
+  if (name === 'mimetype') return zipMime.get(storedMime(bytes, nameEnd));
   const signature = zipSignatures[extension];
-  return signature?.entry.test(entry) ? signature.engine : undefined;
+  const candidate = extension === '.mcraft' && name === 'resources/' ? archivePackageEntry(bytes, nameEnd) : name;
+  return candidate && signature?.entry.test(candidate) ? signature.engine : undefined;
+}
+
+/** MaterialCraft writes an empty resources/ directory before its package.sbs entry. */
+function archivePackageEntry(bytes: Buffer, nameEnd: number) {
+  if (bytes.readUInt16LE(6) & 9 || bytes.readUInt32LE(18) !== 0) return;
+  return zipEntry(bytes, nameEnd + bytes.readUInt16LE(28))?.name;
+}
+
+function zipEntry(bytes: Buffer, offset: number) {
+  if (bytes.length < offset + 30 || bytes.readUInt32LE(offset) !== 0x04034b50) return;
+  const end = offset + 30 + bytes.readUInt16LE(offset + 26);
+  if (end <= bytes.length) return { name: bytes.toString('utf8', offset + 30, end), end };
 }
 
 function storedMime(bytes: Buffer, nameEnd: number) {

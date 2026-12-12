@@ -58,7 +58,7 @@ function libraryServices(required: Required, live: () => void): ModuleServices['
         throw new Refusal('not_found', message);
       }
       live();
-      return { assetId, name: asset.name, path: ref.path, mime: asset.mime, kind: actual, probe: asset.probe };
+      return { assetId, name: asset.name, path: ref.path, mime: asset.mime, kind: actual, probe: asset.probe, provenance: asset.provenance };
     },
     async publishMany({ outputs, stripMetadata }) {
       live();

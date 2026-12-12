@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { defineTool, Refusal, type Tool } from '@sanaa/contracts';
 
 export const catalogEntry = z.strictObject({ id: z.string(), label: z.string(), params: z.string() });
 export const catalogFile = z.strictObject({ engine: z.string(), version: z.string(), commands: z.array(catalogEntry) });
@@ -44,4 +45,42 @@ export function searchCatalog<T extends { id: string; label: string }>(commands:
   });
   const rows = matches.slice(0, page.limit);
   return { rows, next: matches.length > rows.length ? rows.at(-1)?.id ?? null : null };
+}
+
+export const catalogQuery = z.strictObject({
+  query: z.string().max(128).optional(), cursor: z.string().max(128).optional(), limit: z.int().min(1).max(50).default(20),
+});
+export const commandQuery = z.strictObject({ command: z.string().min(1).max(128) });
+export type CatalogTools = {
+  list(page: z.output<typeof catalogQuery>): { catalog: string; next: string | null; commands: Pick<CatalogEntry, 'id' | 'label'>[] };
+  describe(query: z.output<typeof commandQuery>): CatalogEntry & { catalog: string };
+};
+
+export function catalogOperations(catalog: Catalog, label: string): CatalogTools {
+  return {
+    list(page) {
+      const result = searchCatalog(catalog.commands, page);
+      return { catalog: catalog.version, next: result.next, commands: result.rows.map(({ id, label }) => ({ id, label })) };
+    },
+    describe({ command }) {
+      const entry = catalog.byId.get(command);
+      if (!entry) throw new Refusal('not_found', 'This command is not in the pinned ' + label + ' catalog.');
+      return { catalog: catalog.version, ...entry };
+    },
+  };
+}
+
+
+export function catalogToolset({ prefix, label, catalog }: { prefix: string; label: string; catalog: Catalog }): readonly Tool[] {
+  const actions = catalogOperations(catalog, label);
+  const [first] = catalog.commands;
+  if (!first) throw new Error('The pinned ' + label + ' catalog is empty.');
+  return [
+    defineTool({ id: prefix + '.list_commands', risk: 'read', input: catalogQuery, example: { limit: 20 },
+      description: 'Search the pinned ' + label + ' command catalog by ID or label.',
+      usageNotes: 'Pass the returned cursor to read the next page. The engine decides which commands it can run.', run: actions.list }),
+    defineTool({ id: prefix + '.describe_command', risk: 'read', input: commandQuery, example: { command: first.id },
+      description: 'Read the ' + label + ' command catalog entry and its parameter documentation.',
+      usageNotes: 'The parameter documentation is data supplied by the engine catalog.', run: actions.describe }),
+  ];
 }

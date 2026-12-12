@@ -1,12 +1,14 @@
 import { constants } from 'node:fs';
 import { access, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, isAbsolute } from 'node:path';
-import { Refusal } from '@sanaa/contracts';
+import { dirname, isAbsolute, relative, sep } from 'node:path';
+import { Refusal, type CraftSandboxPolicy } from '@sanaa/contracts';
 import { ProgramFailure } from '../process.js';
 
 /** Where one sandboxed launch may read and write. Every path is absolute and chosen by Sanaa, never by a caller. */
 export type SandboxScope = {
+  /** The host-created job root under Sanaa's work directory. Version checks omit it. */
+  staging?: string;
   /** Folders the program may read, besides its own install folder: the job's folder. */
   readable: readonly string[];
   /** Folders the program may write: a headless job's output and home folders, a typed edit's staging, none for `--version`. */
@@ -22,6 +24,7 @@ export type Launch = { command: string; args: readonly string[] };
  * an engine crash. A new implementation (another platform, an XPC helper) replaces this adapter only.
  */
 export type Sandbox = {
+  ready?(): Promise<void>;
   wrap(launch: Launch, scope: SandboxScope): Promise<Launch>;
   refusal(error: unknown): Refusal | undefined;
 };
@@ -36,10 +39,17 @@ function unavailable(label: string) {
 
 /**
  * The sandbox for this platform. macOS uses Seatbelt through `sandbox-exec`; a job is refused, never run unconfined,
- * when it is missing or refuses to start. Other platforms use the process guards without an OS sandbox.
+ * when it is missing or refuses to start. The staging-only policy also refuses on other platforms.
  */
-export function platformSandbox(options: { platform?: NodeJS.Platform; hidden?: readonly string[]; label?: string } = {}): Sandbox {
-  return (options.platform ?? process.platform) === 'darwin' ? macSandbox({ hidden: options.hidden ?? [], label: options.label }) : unconfined();
+type SandboxOptions = { label?: string; policy?: CraftSandboxPolicy; programFileOnly?: boolean; work?: string };
+
+export function platformSandbox(options: SandboxOptions & { platform?: NodeJS.Platform; hidden?: readonly string[] } = {}): Sandbox {
+  if ((options.platform ?? process.platform) === 'darwin') return macSandbox({ ...options, hidden: options.hidden ?? [] });
+  if (options.policy === 'staging-only') {
+    const ready = async (): Promise<never> => { throw new Refusal('unavailable', (options.label ?? 'The engine') + ' requires the macOS sandbox, which is unavailable on this platform.'); };
+    return { ready, wrap: ready, refusal: () => undefined };
+  }
+  return unconfined();
 }
 
 /** Pass through the launch on platforms where only the process guards are available. */
@@ -52,24 +62,39 @@ export function unconfined(): Sandbox {
  * real paths of the home folder, of `hidden` (Sanaa's data folder, when it is outside home), of the engine's install
  * folder and of the job's folders. `launcher` is replaceable for tests.
  */
-export function macSandbox(options: { hidden: readonly string[]; launcher?: string; home?: string; label?: string }): Sandbox {
+export function macSandbox(options: SandboxOptions & { hidden: readonly string[]; launcher?: string; home?: string }): Sandbox {
   const launcher = options.launcher ?? sandboxExec;
   const message = unavailable(options.label ?? 'The engine');
+  const ready = async () => {
+    try { await access(launcher, constants.X_OK); }
+    catch { throw new Refusal('unavailable', message); }
+  };
   return {
+    ready,
     async wrap(launch, scope) {
-      try { await access(launcher, constants.X_OK); }
-      catch { throw new Refusal('unavailable', message); }
+      await ready();
       const program = await realpath(launch.command);
-      const real = (paths: readonly string[]) => Promise.all(paths.map(path => realpath(path).catch(() => path)));
-      const profile = macProfile({
-        program, home: await realpath(options.home ?? homedir()).catch(() => options.home ?? homedir()), hidden: await real(options.hidden),
-        readable: [...new Set([dirname(program), ...await real(scope.readable)])], writable: await real(scope.writable),
-      });
+      const profile = macProfile(await profilePaths({ program, options, scope }));
       return { command: launcher, args: ['-p', profile, program, ...launch.args] };
     },
     refusal(error) {
       return error instanceof ProgramFailure && /^sandbox-exec:|sandbox_apply|sandbox_init/m.test(error.stderr) ? new Refusal('unavailable', message) : undefined;
     },
+  };
+}
+
+async function profilePaths({ program, options, scope }: {
+  program: string; options: SandboxOptions & { hidden: readonly string[]; home?: string }; scope: SandboxScope;
+}): Promise<ProfilePaths> {
+  const resolve = (path: string) => realpath(path).catch(() => path);
+  const home = options.home ?? homedir();
+  const readable = await Promise.all(scope.readable.map(resolve));
+  if (!options.policy && !options.programFileOnly) readable.unshift(dirname(program));
+  return {
+    program, home: await resolve(home), hidden: await Promise.all(options.hidden.map(resolve)),
+    readable, writable: await Promise.all(scope.writable.map(resolve)),
+    policy: options.policy, programFileOnly: options.programFileOnly,
+    staging: scope.staging && await realpath(scope.staging), work: options.work && await resolve(options.work),
   };
 }
 
@@ -91,7 +116,9 @@ const writeDevices = ['/dev/null', '/dev/zero', '/dev/dtracehelper'];
 const systemReadFiles = ['/', '/var', '/tmp', '/etc', ...writeDevices, '/dev/random', '/dev/urandom', '/private/etc/localtime'];
 
 /** The paths one profile is built from; every one must be absolute. */
-export type ProfilePaths = { program: string; home: string; hidden: readonly string[]; readable: readonly string[]; writable: readonly string[] };
+export type ProfilePaths = SandboxScope & {
+  program: string; home: string; hidden: readonly string[]; policy?: CraftSandboxPolicy; work?: string; programFileOnly?: boolean;
+};
 
 /**
  * Seatbelt denies file reads by default. The engine may read its executable, scoped job and install folders, and
@@ -101,7 +128,7 @@ export type ProfilePaths = { program: string; home: string; hidden: readonly str
 export function macProfile(paths: ProfilePaths) {
   const hidden = [paths.home, ...paths.hidden, ...hiddenRoots];
   const protectedParents = new Set([...hidden, ...ancestors(hidden)].map(volumePath));
-  const readable = paths.readable.filter(path => !protectedParents.has(volumePath(path)));
+  const readable = readFolders(paths, protectedParents);
   const metadata = ancestors([paths.program, ...readable, ...paths.writable, ...systemReadFolders, ...systemReadFiles]);
   return [
     '(version 1)',
@@ -118,6 +145,28 @@ export function macProfile(paths: ProfilePaths) {
     '(deny process-exec*)',
     '(allow process-exec (literal ' + literal(paths.program) + '))',
   ].join('\n');
+}
+
+function readFolders(paths: ProfilePaths, protectedParents: Set<string>): string[] {
+  const install = paths.policy === 'staging-only' && !paths.programFileOnly ? [dirname(paths.program)] : [];
+  const scoped = paths.policy === 'staging-only' ? stagingReads(paths) : paths.readable;
+  return [...new Set([...install, ...scoped])].filter(path => !protectedParents.has(volumePath(path)));
+}
+
+function stagingReads({ staging, work, readable, writable }: ProfilePaths): string[] {
+  if (staging && (!work || !inside(work, staging) || volumePath(work) === volumePath(staging))) {
+    throw new Refusal('unavailable', 'The sandbox staging folder is outside Sanaa’s work directory.');
+  }
+  if ([...readable, ...writable].some(path => !staging || !inside(staging, path))) {
+    throw new Refusal('unavailable', 'The sandbox scope includes a path outside the job’s staging folder.');
+  }
+  return staging ? [staging] : [];
+}
+
+function inside(root: string, path: string): boolean {
+  if (!isAbsolute(root) || !isAbsolute(path)) return false;
+  const offset = relative(volumePath(root), volumePath(path));
+  return !isAbsolute(offset) && offset !== '..' && !offset.startsWith('..' + sep);
 }
 
 function rule(operation: string, ...clauses: string[]) {

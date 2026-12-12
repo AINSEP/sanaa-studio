@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { moduleListing, type ModuleDefinition } from '@sanaa/contracts';
+import { moduleListing, Refusal, type ModuleDefinition } from '@sanaa/contracts';
 import { fixtureModule } from '@sanaa/fixture';
 import { gatedTool, probeModule, probeTool } from '@sanaa/fixture/testing';
 import { modulesMigration } from '../src/adapters/sql/modules.js';
@@ -176,12 +176,13 @@ test('the fixture is only in the development catalog and its code loads only whe
   const ids = (catalog: readonly ModuleDefinition[]) => catalog.map(module => module.manifest.id);
   const engines = { root: join(tmpdir(), 'sanaa-no-engines'), windows: false };
   const production = productionModules(engines);
-  assert.deepEqual(ids(production), ['photocraft']);
+  assert.ok(ids(production).includes('photocraft'));
+  assert.ok(!ids(production).includes('fixture'));
   const namespaces = production.map(module => module.manifest.toolNamespace);
   assert.equal(new Set(namespaces).size, namespaces.length, 'Production modules use distinct tool namespaces.');
-  assert.deepEqual(ids(await moduleCatalog(undefined, engines)), ['photocraft']);
-  assert.deepEqual(ids(await moduleCatalog('', engines)), ['photocraft']);
-  assert.deepEqual(ids(await moduleCatalog('fixture', engines)), ['photocraft', 'fixture']);
+  assert.ok(!ids(await moduleCatalog(undefined, engines)).includes('fixture'));
+  assert.ok(!ids(await moduleCatalog('', engines)).includes('fixture'));
+  assert.ok(ids(await moduleCatalog('fixture', engines)).includes('fixture'));
   await assert.rejects(moduleCatalog('photo-craft', engines), /Unknown development module/);
   const composition = await readFile(new URL('../src/composition/index.ts', import.meta.url), 'utf8');
   const catalog = await readFile(new URL('../src/composition/modules.ts', import.meta.url), 'utf8');
@@ -196,4 +197,22 @@ test('the fixture is only in the development catalog and its code loads only whe
 
 test('the installed-modules migration checksum is pinned to its DDL', () => {
   assert.equal(modulesMigration.checksum, createHash('sha256').update(modulesMigration.sql).digest('hex'));
+});
+
+test('readiness refusal prevents a module from publishing or being saved', () => {
+  const definition: ModuleDefinition = {
+    ...fixtureModule,
+    async checkReady(signal) {
+      assert.equal(signal.aborted, false);
+      throw new Refusal('unavailable', 'The engine could not start its sandbox.');
+    },
+  };
+  return withHost([definition], async host => {
+    const before = state(host);
+    assert.deepEqual(await install(host, 'fixture'), {
+      ok: false, code: 'unavailable', message: 'The engine could not start its sandbox.',
+    });
+    assert.deepEqual(state(host), before);
+    assert.equal(host.modules.catalog().find(item => item.id === 'fixture')?.installed, false);
+  });
 });

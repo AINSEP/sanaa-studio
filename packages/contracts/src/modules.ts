@@ -43,7 +43,7 @@ export type ModuleManifest = z.output<typeof moduleManifest>;
 /** A Library image a module may read. The host checks the asset and file and chooses the path; modules never take paths from callers. */
 export type ModuleImage = { assetId: string; name: string; path: string; mime: string; width: number; height: number };
 /** A Library file resolved from its stored asset and checked by the host. */
-export type ModuleAsset = { assetId: string; name: string; path: string; mime: Asset['mime']; kind: MediaKind; probe: Probe };
+export type ModuleAsset = { assetId: string; name: string; path: string; mime: Asset['mime']; kind: MediaKind; probe: Probe; provenance?: Asset['provenance'] };
 export const modulePublication = z.strictObject({ id, name: label, path: z.string().min(1), provenance });
 export type ModulePublication = z.input<typeof modulePublication>;
 /** A private, empty directory for one job. `dispose` removes it and is safe to call more than once. */
@@ -87,8 +87,12 @@ export type EngineBuild = z.output<typeof engineBuild>;
  * running module code. Its files live in `<data folder>/engines/<id>/<version>/`. A platform without a build cannot
  * install it.
  */
+export const craftSandboxPolicy = z.enum(['staging-only']);
+export type CraftSandboxPolicy = z.output<typeof craftSandboxPolicy>;
+
 export const engineArtifact = z.strictObject({
   id: kebabId, version: z.string().regex(/^\d+\.\d+\.\d+$/), artifacts: z.partialRecord(enginePlatform, engineBuild),
+  sandbox: craftSandboxPolicy.optional(),
 });
 export type EngineArtifact = z.output<typeof engineArtifact>;
 
@@ -155,6 +159,7 @@ export type ModuleInstaller = {
 export type ModuleDefinition = {
   manifest: z.input<typeof moduleManifest>;
   engine?: ModuleEngineDeclaration;
+  checkReady?(signal: AbortSignal): Promise<void>;
   contribute(activation: ModuleActivation): ModuleContribution;
 };
 

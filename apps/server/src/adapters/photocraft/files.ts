@@ -1,7 +1,7 @@
 import { Refusal } from '@sanaa/contracts';
 import { maxPixels, maxSide, type ExportFormat } from '@sanaa/photocraft/contracts';
 import { checkOutputFile, copySource } from '../craft/files.js';
-import { readImageHeader, type ImageHeader } from './image-header.js';
+import { readImageHeader, type ImageHeader } from '../craft/image-header.js';
 
 /** A Library image the engine reads. */
 export type Source = { path: string; mime: string };

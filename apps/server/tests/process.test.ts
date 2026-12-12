@@ -8,7 +8,7 @@ import { pngBytes } from '@sanaa/photocraft/testing';
 import { runProcess } from '../src/adapters/media/process.js';
 import { ProgramFailure, runProgram, type ProgramRequest } from '../src/adapters/process.js';
 import { progressReader, runArgs } from '../src/adapters/photocraft/arguments.js';
-import { readImageHeader } from '../src/adapters/photocraft/image-header.js';
+import { readImageHeader } from '../src/adapters/craft/image-header.js';
 import { gone, jpegBytes, waitForPid, webpBytes } from './fixtures/photocraft.js';
 
 const posixOnly = { skip: process.platform === 'win32' };
@@ -115,7 +115,7 @@ test('FFmpeg keeps its owner-facing refusal on the shared runner', posixOnly, ()
     refusal('invalid_input', 'FFmpeg could not process this clip. Check its format and encoder support.'));
 }));
 
-test('image headers give the format and stored size of PNG, JPEG and WebP files and nothing for other bytes', () => withScripts(async (_script, directory) => {
+test('image headers give the format and stored size of PNG, JPEG, WebP and GIF files', () => withScripts(async (_script, directory) => {
   const header = async (bytes: Buffer) => {
     const path = join(directory, 'image');
     await writeFile(path, bytes);
@@ -124,7 +124,9 @@ test('image headers give the format and stored size of PNG, JPEG and WebP files 
   assert.deepEqual(await header(pngBytes(7, 5)), { format: 'png', width: 7, height: 5 });
   assert.deepEqual(await header(jpegBytes(24, 32)), { format: 'jpeg', width: 24, height: 32 });
   assert.deepEqual(await header(webpBytes(9000, 3)), { format: 'webp', width: 9000, height: 3 });
-  assert.equal(await header(Buffer.from('GIF89a not an image at all, just text bytes')), undefined);
+  const gif = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
+  assert.deepEqual(await header(gif), { format: 'gif', width: 1, height: 1 });
+  assert.equal(await header(gif.subarray(0, 11)), undefined);
   assert.equal(await header(jpegBytes(24, 32).subarray(0, 48)), undefined);
 }));
 

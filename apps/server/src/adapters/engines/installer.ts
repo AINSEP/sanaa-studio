@@ -146,12 +146,12 @@ async function ensureSpace(context: Context, build: EngineBuild) {
 async function checkVersion({ context, staged, build, artifact, signal }: {
   context: Context; staged: string; build: EngineBuild; artifact: CraftRelease; signal: AbortSignal;
 }) {
-  const confinement = createConfinement({ root: context.root, label: build.executable, overrides: context.confinement });
+  const confinement = createConfinement({ root: context.root, label: build.executable, sandbox: artifact.sandbox, overrides: context.confinement });
   const output = await runConfined({
     command: join(staged, build.executable), args: ['--version'], cwd: staged, signal,
     timeout: defaults.versionMs, label: build.executable, maxStdout: 1024 * 1024, refuses: () => false,
     messages: { timeout: 'The downloaded engine did not start in time.', overflow: 'The downloaded engine printed an unexpected version.', refused: 'The downloaded engine did not run.' },
-  }, { readable: [staged], writable: [] }, confinement);
+  }, { readable: artifact.sandbox === 'staging-only' ? [] : [staged], writable: [] }, confinement);
   const { name, version } = parseEngineVersion(releaseVersionOutput(output, artifact.versionOutput));
   if (name !== build.executable.replace(/\.exe$/i, '') || version !== artifact.version) {
     throw new Refusal('invalid_input', 'The downloaded engine is not version ' + artifact.version + ', so it was not installed.');

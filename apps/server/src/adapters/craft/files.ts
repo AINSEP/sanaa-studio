@@ -11,6 +11,7 @@ export async function checkOutputFile(input: { path: string; maxBytes: number; i
   const file = await lstat(input.path);
   if (!file.isFile() || file.size === 0) throw new Error(input.invalid);
   if (file.size > input.maxBytes) throw new Refusal('invalid_input', input.oversized);
+  if (file.nlink !== 1) throw new Error(input.invalid);
   return file;
 }
 

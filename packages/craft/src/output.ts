@@ -1,3 +1,4 @@
+import { Refusal } from '@sanaa/contracts';
 import { hiddenInValues } from './hygiene.js';
 import type { CraftStep } from './ports.js';
 
@@ -36,4 +37,22 @@ function cut(text: string, limit: number) {
     used += size;
   }
   return limit >= encoder.encode(marker).length ? kept + marker : '';
+}
+
+/** A successful transport can still carry an engine's refusal as plain text. */
+export function engineJson<T = unknown>(text: string, schema?: { safeParse(value: unknown): { success: true; data: T } | { success: false } }): T {
+  const message = () => new Refusal('invalid_input', cut(text.trim(), 600) || 'The engine did not return the expected data.');
+  let value: unknown;
+  try { value = JSON.parse(text); }
+  catch { throw message(); }
+  if (!schema) return value as T;
+  const checked = schema.safeParse(value);
+  if (!checked.success) throw message();
+  return checked.data;
+}
+
+
+export function inspectionResult(text: string): { text: string } {
+  const [item] = engineOutput([{ command: 'inspect', params: {} }], [text], { stepBytes: 16 * 1024, totalBytes: 16 * 1024 });
+  return { text: item?.text ?? '' };
 }

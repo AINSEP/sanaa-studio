@@ -4,21 +4,25 @@ import { createDiscovery, type DiscoveryDescriptor, type DiscoveryOptions } from
 
 export type EngineOptions = DiscoveryOptions & { confinement?: Partial<Confinement> };
 export type EngineLaunch = { command: string; confinement: Confinement };
+export type EngineLauncher = (() => Promise<EngineLaunch>) & { limits?: Confinement['limits'] };
 
 /** Bind engine-specific operations to the same verified program and confinement. */
-export function createCraftEngine<T>(options: EngineOptions, descriptor: DiscoveryDescriptor, operations: (launch: () => Promise<EngineLaunch>) => T) {
-  const confinement = createConfinement({ ...options, label: descriptor.label, overrides: options.confinement });
+export function createCraftEngine<T>(options: EngineOptions, descriptor: DiscoveryDescriptor, operations: (launch: EngineLauncher) => T) {
+  const confinement = createConfinement({ ...options, label: descriptor.label, sandbox: descriptor.release.sandbox, overrides: options.confinement });
   const discovery = createDiscovery({ options, descriptor, confinement });
-  const launch = async () => {
+  const launch = Object.assign(async (): Promise<EngineLaunch> => {
     const outcome = await discovery.verify();
     if ('message' in outcome) throw new Refusal('unavailable', outcome.message);
     return { command: outcome.command, confinement };
-  };
+  }, { limits: confinement.limits });
   return {
     ...operations(launch),
+    launch,
     presence: discovery.present,
-    async status(_signal: AbortSignal): Promise<CraftEngineStatus> {
+    async status(signal: AbortSignal): Promise<CraftEngineStatus> {
+      signal.throwIfAborted();
       const outcome = await discovery.verify();
+      signal.throwIfAborted();
       return 'message' in outcome ? { ready: false, message: outcome.message } : outcome.status;
     },
   };

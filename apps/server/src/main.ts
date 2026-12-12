@@ -71,7 +71,7 @@ async function composeHost({ config, root, agent, trace, recovery }: Composed) {
     path: config.PATH || config.Path || '', windows,
     voiceSource: file('./voice-speech-helper.swift'), mediaPlugin: config.SANAA_MEDIA_PLUGIN ?? file('./ffmpeg-guidance.json'), agent,
     observability: trace?.observability, onLocalAccessLocked: recovery,
-    modules: await moduleCatalog(fromSource ? config.SANAA_DEV_MODULES : undefined, { root, windows, photocraftPath: config.SANAA_PHOTOCRAFT_PATH }) });
+    modules: await moduleCatalog(fromSource ? config.SANAA_DEV_MODULES : undefined, { root, windows, paths: { photocraft: config.SANAA_PHOTOCRAFT_PATH } }) });
 }
 
 function traceSettings(config: z.output<typeof env>) {
