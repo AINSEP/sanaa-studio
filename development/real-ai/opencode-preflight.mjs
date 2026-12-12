@@ -46,11 +46,13 @@ function checkModels(binary) {
 }
 
 function checkBypass(binary) {
-  const help = run(binary, ['--help']).stdout ?? '';
-  const flag = /--auto\b/.test(help) ? '--auto' : /--dangerously-skip-permissions\b/.test(help) ? '--dangerously-skip-permissions' : undefined;
-  add('WARN', 'bypass flag', flag
-    ? 'opencode supports ' + flag + ', but Jini 0.7.16 probes for a different flag; a Jini request is filed'
-    : 'no permission-bypass flag found; a Jini request is filed');
+  // Jini probes `run --help`; opencode prints help on stderr.
+  const result = run(binary, ['run', '--help']);
+  const help = (result.stdout ?? '') + (result.stderr ?? '');
+  if (/--dangerously-skip-permissions\b/.test(help)) return add('PASS', 'bypass flag', 'opencode run supports the flag Jini uses');
+  add('WARN', 'bypass flag', /--auto\b/.test(help)
+    ? 'opencode run offers --auto, but Jini looks for --dangerously-skip-permissions, so turns run without the bypass'
+    : 'opencode run lists no permission-bypass flag, so turns run without the bypass');
 }
 
 // Presence only: the value is never read or printed.
