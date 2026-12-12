@@ -1,11 +1,12 @@
 import { Refusal, threadId, type ChatEvent, type ChatInput, type ChatMessage, type Conversation, type ProviderId, type ProviderStatus } from '@sanaa/contracts';
-import type { ChatHistory, ChatProvider, Turn } from './ports.js';
+import type { ChatHistory, ChatProvider, ChatSelection, Turn } from './ports.js';
 import { createRun } from './run.js';
 
 export type Timing = { id: string; provider: ProviderId; stage: 'mcp-ready' | 'first-text'; ms: number };
 type Run = ReturnType<typeof createRun>;
 type Dependencies = {
-  history: ChatHistory; provider: ChatProvider; id(): string; token(): string; now(): number; report(error: unknown): string; timing?(input: Timing): void;
+  history: ChatHistory; provider: ChatProvider; selection?: ChatSelection; id(): string; token(): string; now(): number; report(error: unknown): string;
+  timing?(input: Timing): void;
 };
 
 const HISTORY_ROWS = 24;
@@ -23,7 +24,7 @@ export interface ChatService {
   rename(input: { id: string; title: string }): Promise<Conversation>;
   delete(id: string): Promise<void>;
   inventory(input: { refresh: boolean }): Promise<{ providers: ProviderStatus[]; selected: ProviderId }>;
-  select(provider: ProviderId): { selected: ProviderId };
+  select(provider: ProviderId): Promise<{ selected: ProviderId }>;
   run(id: string): Run | undefined;
   authorized(token: string): Run | undefined;
   close(): Promise<void>;
@@ -33,6 +34,12 @@ export function createChat(deps: Dependencies): ChatService {
   const state: { latest?: Run; pending?: Promise<void>; selected?: ProviderId; closing?: boolean } = {};
   const ensureIdle = () => {
     if (state.pending || state.closing) throw new Refusal('busy', 'Finish the active reply before starting another.');
+  };
+  const restoreSelection = async () => {
+    if (!deps.selection || state.selected !== undefined) return;
+    const saved = await deps.selection.read().catch(() => undefined);
+    // A select() that finished while the read was pending is newer than the stored value.
+    state.selected ??= saved;
   };
   const { history } = deps;
   return {
@@ -54,9 +61,15 @@ export function createChat(deps: Dependencies): ChatService {
     read: id => readHistory(history, id, state.pending ? state.latest : undefined),
     async inventory(input) {
       const providers = await deps.provider.inventory(input);
+      await restoreSelection();
       return { providers, selected: state.selected ?? preferred(providers) };
     },
-    select(provider) { state.selected = provider; return { selected: provider }; },
+    async select(provider) {
+      // Remember the choice only once it is stored, so a failed save never shows a provider a restart would lose.
+      await deps.selection?.save(provider);
+      state.selected = provider;
+      return { selected: provider };
+    },
     run: id => state.latest?.id === id ? state.latest : undefined,
     authorized(token) {
       const run = state.latest;

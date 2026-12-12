@@ -1,55 +1,26 @@
 import assert from 'node:assert/strict';
 import { deferred } from '../../../development/test-support/deferred.js';
 import { randomUUID } from 'node:crypto';
-import { once } from 'node:events';
-import { chmod, copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
-import { createServer } from 'node:http';
-import { delimiter, join, resolve } from 'node:path';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import test from 'node:test';
 import { setImmediate as nextTurn, setTimeout as delay } from 'node:timers/promises';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { build } from 'esbuild';
-import { createAgentClient } from '@sanaa/chat-agent';
 import type { ChatProvider } from '@sanaa/chat';
 import { runChatProviderContractTests } from '@sanaa/chat/testing';
 import { chatMessage, defineTool, empty, failure, Refusal, type ProviderStatus, type WorkerTurn } from '@sanaa/contracts';
 import sharp from 'sharp';
 import { z } from 'zod';
-import { compose } from '../src/composition/index.js';
 import { createApprovals } from '../src/approvals.js';
 import { createErrors } from '../src/errors.js';
 import { createDispatcher } from '../src/tool-operations.js';
-import { localAccessPolicy } from '../src/http/access.js';
-import { route } from '../src/http/router.js';
-import { createOwnerSession } from '../src/http/owner-session.js';
-import { commandGuidance } from '../src/adapters/jini/command-surface.js';
+import { chatCall, fixture, mcpToken, nativeTurn, ownerHeaders, subprocessFixture, type HttpFixture } from './fixtures/chat-host.js';
 
-const ownerSession = createOwnerSession();
-const ownerHeaders = { cookie: ownerSession.desktopCookie() };
-const mcpToken = 'b'.repeat(64);
 const inventory: ProviderStatus[] = [
-  { id: 'claude', installed: true, auth: 'signed-in' },
-  { id: 'codex', installed: false, auth: 'unknown' },
-  { id: 'gemini', installed: true, auth: 'unsupported' },
+  { id: 'claude', installed: true, auth: 'signed-in' }, { id: 'codex', installed: false, auth: 'unknown' },
+  { id: 'opencode', installed: false, auth: 'unknown' }, { id: 'gemini', installed: true, auth: 'unsupported' },
 ];
-
-async function fixture({ provider, root }: { provider: ChatProvider; root: string }) {
-  const host = await compose({ root, path: '', pid: process.pid, parentPid: process.pid, windows: false, agent: provider });
-  await host.settings.setLocalAccess('locked');
-  let address = '';
-  const server = createServer((req, res) => { void route({ access: localAccessPolicy, address, host, ownerSession, mcpToken, studio: root }, req, res); });
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  const bound = server.address();
-  assert.ok(bound && typeof bound !== 'string');
-  address = 'http://127.0.0.1:' + bound.port;
-  const post = (path: string, body: unknown, signal?: AbortSignal) => fetch(address + path, { method: 'POST',
-    headers: { 'content-type': 'application/json', ...ownerHeaders }, body: JSON.stringify(body), signal });
-  return { host, address, post,
-    async close() { server.close(); server.closeAllConnections(); await host.close(); },
-  };
-}
 
 async function mcpRead(turn: Pick<WorkerTurn, 'token'>, required: { address: string; signal: AbortSignal; work(client: Client): Promise<void> }) {
   const mcp = new Client({ name: 'fixture-provider', version: '1' });
@@ -269,35 +240,6 @@ test('bundled agent scopes MCP, resumes the native CLI and terminates its child 
   } finally { await app.close(); }
 });
 
-async function nativeTurn(app: Awaited<ReturnType<typeof subprocessFixture>>) {
-  const response = await app.post('/api/chat', { provider: 'codex', message: 'Reply with the fixture route.' }, AbortSignal.timeout(12_000));
-  assert.equal(response.status, 200);
-  return response.text();
-}
-
-async function subprocessFixture() {
-  const root = await mkdtemp(resolve('.cache/chat-worker-'));
-  const bin = join(root, 'bin');
-  await mkdir(bin);
-  const fake = join(bin, 'codex');
-  await copyFile('apps/server/tests/fixtures/codex-cli.sh', fake);
-  await copyFile('apps/server/tests/fixtures/codex-cli.mjs', fake + '.mjs');
-  await chmod(fake, 0o700);
-  const entry = join(root, 'agent.mjs');
-  await build({ entryPoints: ['apps/agent/src/main.ts'], outfile: entry, bundle: true, format: 'esm', platform: 'node',
-    conditions: ['@sanaa/source'], banner: { js: "import { createRequire as sanaaCreateRequire } from 'node:module'; const require = sanaaCreateRequire(import.meta.url);" } });
-  let address = '';
-  const provider = createAgentClient({ entry, execPath: process.execPath, cwd: root, electron: false, state: join(root, 'agent-state'),
-    path: [bin, process.env.PATH ?? ''].join(delimiter), endpoint: () => address + '/mcp', commandGuidance });
-  const app = await fixture({ provider, root });
-  address = app.address;
-  return { ...app, provider, async close() {
-    await app.close();
-    provider.stop();
-    await rm(root, { recursive: true, force: true });
-  } };
-}
-
 test('disconnecting the dock cancels the provider and revokes its MCP credential', { timeout: 15_000 }, async () => {
   const root = await mkdtemp(resolve('.cache/chat-cancel-'));
   const work = deferred<string>();
@@ -341,13 +283,7 @@ test('SQLite restores independent conversations, manual titles and scoped CLI re
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-type HttpFixture = Awaited<ReturnType<typeof fixture>>;
 const conversationIds = z.object({ id: z.uuid(), title: z.string().nullable() });
-async function chatCall(app: HttpFixture, id: string, input: unknown) {
-  const reply = await app.host.dispatcher.call({ id, input }, 'owner');
-  assert.ok(reply.ok, JSON.stringify(reply));
-  return reply.value;
-}
 async function sendReply(app: HttpFixture, input: object) {
   const response = await app.post('/api/chat', input, AbortSignal.timeout(10_000));
   assert.equal(response.status, 200);

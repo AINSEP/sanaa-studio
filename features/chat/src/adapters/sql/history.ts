@@ -1,4 +1,4 @@
-import { chatMessage, type SqlPort } from '@sanaa/contracts';
+import { chatMessage, type ProviderId, type SqlPort } from '@sanaa/contracts';
 import type { ChatOwnerScope } from '@jini-ai/chat/store';
 import { createSqliteChatStore } from '@jini-ai/chat/store/sqlite';
 import { z } from 'zod';
@@ -9,7 +9,7 @@ const messages = z.array(chatMessage);
 type Storage = { sql: SqlPort; owner: ChatOwnerScope };
 
 export function bindHistory(required: Storage & {
-  kernel: Parameters<typeof createSqliteChatStore>[0]['kernel']; sessionScope: string; clock(): number;
+  kernel: Parameters<typeof createSqliteChatStore>[0]['kernel']; sessionScope(provider: ProviderId): string; clock(): number;
 }): ChatHistory {
   const { kernel, sql, sessionScope, owner, clock } = required;
   const store = createSqliteChatStore({ kernel, scope: owner, clock: { nowMs: clock } });
@@ -28,11 +28,11 @@ export function bindHistory(required: Storage & {
     },
     async session(conversationId, provider) {
       const result = await sql.query({ text: 'SELECT session FROM studio_conversation_sessions WHERE conversation_id = ? AND scope = ? AND provider = ?',
-        args: [conversationId, sessionScope, provider] });
+        args: [conversationId, sessionScope(provider), provider] });
       return sessionRow.optional().parse(result.rows[0])?.session;
     },
     async setSession({ conversationId, provider, session }) {
-      const key = [conversationId, sessionScope, provider];
+      const key = [conversationId, sessionScope(provider), provider];
       if (!session) {
         await sql.query({ text: 'DELETE FROM studio_conversation_sessions WHERE conversation_id = ? AND scope = ? AND provider = ?', args: key });
         return;

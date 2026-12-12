@@ -1,6 +1,6 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createAgentRuntimeBindings, createNativeAgentRuntime } from '@jini-ai/agent-runtime';
+import { createAgentRuntimeBindings, createNativeAgentRuntime, resolveAgentExecutable } from '@jini-ai/agent-runtime';
 import { LOCAL_HOST_DEFAULT_PERMISSIONS } from '@jini-ai/agent-runtime/native-tool-policy';
 import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import { createAgentExecutor, createInMemoryEventLog, createRunLifecycle } from '@jini-ai/daemon';
@@ -11,6 +11,7 @@ import { createProcessControlPort, nodeCommandShell, nodeSpawnPort } from '@jini
 import { backupOriginalOnce, withFileLock, writeFileAtomicAsync, writeJsonFileAtomicAsync } from '@jini-ai/platform/fs';
 import { listProcessSnapshots, stopProcesses, waitForProcessExit } from '@jini-ai/platform/process';
 import { Refusal, type ChatEvent, type WorkerTurn } from '@sanaa/contracts';
+import { ModelUnavailable } from './errors.js';
 import { createNativeEvents } from './native-events.js';
 import { accessMode, models, threadDirectory } from './profile.js';
 import { incidentDetail } from './redaction.js';
@@ -39,7 +40,7 @@ export async function runNative(required: NativeTurn) {
   } catch (error) {
     recorder.finish(signal.aborted ? 'cancelled' : 'failed', {
       message: error instanceof Refusal ? error.message : incidentDetail(error, required.env),
-      code: error instanceof Refusal ? error.code : undefined,
+      code: error instanceof ModelUnavailable ? error.traceCode : error instanceof Refusal ? error.code : undefined,
     });
     throw error;
   }
@@ -52,7 +53,7 @@ async function executeNative(required: NativeTurn, recorder: ReturnType<typeof t
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}, { maxEntriesPerRun: 4096 }) }, { slowRunThresholdMs: null });
   const runId = turn.id;
   const native = createNativeAgentRuntime({ env });
-  const events = createNativeEvents({ emit, token: turn.token });
+  const events = createNativeEvents({ emit, token: turn.token, provider: turn.provider });
   let stream: Awaited<ReturnType<typeof observeNative>> | undefined;
   const cancel = () => { void lifecycle.cancel({ runId, reason: 'Studio stopped the reply' }).catch(() => undefined); };
   try {
@@ -126,9 +127,10 @@ async function launch(required: NativeTurn & {
   });
 }
 
-// The pin is a preference: installed CLIs advertise different model lists, so launch the pin only when the
-// CLI lists it, and otherwise the first concrete model the CLI reports. Discovery failures keep the pin.
+// The pin is a preference for Claude and Codex: installed CLIs advertise different model lists, so launch the pin
+// only when the CLI lists it, and otherwise the first concrete model the CLI reports. Discovery failures keep the pin.
 // An alias pin such as `sonnet` counts as listed: it is a CLI row of its own, never a concrete one.
+// OpenCode has exactly one supported model, so it never falls back: an unlisted or undiscovered pin is refused.
 async function launchModel(required: {
   native: ReturnType<typeof createNativeAgentRuntime>; agentRuntime: ReturnType<typeof createAgentRuntimeBindings>;
   provider: keyof typeof models; cwd: string; env: NodeJS.ProcessEnv;
@@ -136,13 +138,29 @@ async function launchModel(required: {
   const { native, agentRuntime, provider, cwd, env } = required;
   const preferred: string = models[provider];
   const def = native.getAgentDef({ id: provider });
-  if (!def) return preferred;
+  if (!def) return pinnedModel(provider, preferred, []);
+  let rows: readonly { id: string; identityKind?: string }[] = [];
   try {
-    const { catalog } = await agentRuntime.models.resolveForLaunch({ def, context: { executable: def.bin, cwd, env, model: preferred } });
-    return pickModel(preferred, catalog?.models ?? []);
+    const executable = (await resolveAgentExecutable({ def }, { env })) ?? def.bin;
+    const { catalog } = await agentRuntime.models.resolveForLaunch({ def, context: { executable, cwd, env, model: preferred } });
+    rows = catalog?.models ?? [];
   } catch {
+    // Claude and Codex keep their pin when discovery fails; OpenCode refuses instead of launching another model.
+    if (provider === 'opencode') throw modelUnavailable();
     return preferred;
   }
+  return pinnedModel(provider, preferred, rows);
+}
+
+export function pinnedModel(provider: keyof typeof models, preferred: string, rows: readonly { id: string; identityKind?: string }[]) {
+  if (provider !== 'opencode') return pickModel(preferred, rows);
+  if (rows.some(row => row.id === preferred)) return preferred;
+  throw modelUnavailable();
+}
+
+// One fixed sentence, so Studio can translate the refusal. It names the opencode pin in `models`.
+function modelUnavailable() {
+  return new ModelUnavailable('OpenCode cannot launch subq/subq-savant-1.4. Run `opencode auth login` and choose SubQ, then recheck providers in Studio settings.');
 }
 
 function launchMessage(error: unknown) {

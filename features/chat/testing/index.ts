@@ -10,7 +10,7 @@ export function runChatProviderContractTests(required: { name: string; setup(): 
     const { provider, turn, expected, close } = await required.setup();
     try {
       const inventory = providerStatuses.parse(await provider.inventory({ refresh: false }));
-      assert.deepEqual(inventory.map(row => row.id), ['claude', 'codex', 'gemini']);
+      assert.deepEqual(inventory.map(row => row.id), ['claude', 'codex', 'opencode', 'gemini']);
       const events: ChatEvent[] = [];
       const result = await provider.run({ turn, signal: AbortSignal.timeout(10_000), emit: event => events.push(event) });
       assert.equal(result.session, undefined, 'The console does not invent model sessions.');

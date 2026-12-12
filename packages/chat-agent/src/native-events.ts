@@ -1,5 +1,6 @@
 import { chatEvent, type ChatEvent } from '@sanaa/contracts';
 import { z } from 'zod';
+import type { models } from './profile.js';
 
 const payload = z.discriminatedUnion('type', [
   z.object({ type: z.literal('usage'), stopReason: z.string().optional(),
@@ -7,8 +8,10 @@ const payload = z.discriminatedUnion('type', [
   z.object({ type: z.literal('text_delta'), delta: z.string().max(24000) }),
   z.object({ type: z.literal('tool_use'), id: z.string(), name: z.string() }),
   z.object({ type: z.literal('tool_result'), toolUseId: z.string(), isError: z.boolean().optional() }),
+  // The daemon labels its model receipts; any later CLI-reported model arrives as a switch from the launch pin.
+  z.object({ type: z.literal('status'), label: z.enum(['starting_model', 'observed_model', 'model_switch']), model: z.string().min(1).max(160) }),
 ]);
-export function createNativeEvents({ emit, token }: { emit(event: ChatEvent): void; token: string }) {
+export function createNativeEvents({ emit, token, provider }: { emit(event: ChatEvent): void; token: string; provider: keyof typeof models }) {
   const native = new Set<string>();
   let hasText = false;
   function observe(value: unknown) {
@@ -18,12 +21,12 @@ export function createNativeEvents({ emit, token }: { emit(event: ChatEvent): vo
     switch (event.type) {
       case 'usage':
         return publish(usageEvent(event));
+      case 'status':
+        return publish({ kind: 'ext', name: 'model', data: { model: event.model } });
       case 'text_delta':
-        hasText ||= event.delta.trim().length > 0;
-        return publish({ kind: 'text', text: event.delta.replaceAll(token, '[redacted]') });
+        return text(event.delta);
       case 'tool_use':
-        // Studio calls get authoritative rows at the MCP server. Avoid storing native arguments or terminal output.
-        if (event.name.startsWith('mcp__jini__')) return;
+        if (studioTool(event.name, provider)) return;
         native.add(event.id);
         return publish({ kind: 'tool_use', id: event.id, name: event.name, input: null });
       case 'tool_result':
@@ -31,11 +34,21 @@ export function createNativeEvents({ emit, token }: { emit(event: ChatEvent): vo
         return publish({ kind: 'tool_result', toolUseId: event.toolUseId, content: '', isError: event.isError ?? false });
     }
   }
+  function text(delta: string) {
+    hasText ||= delta.trim().length > 0;
+    publish({ kind: 'text', text: delta.replaceAll(token, '[redacted]') });
+  }
   function publish(value: unknown) {
     const result = chatEvent.safeParse(value);
     if (result.success) emit(result.data);
   }
   return { observe, hasText: () => hasText };
+}
+
+// Studio calls get authoritative rows at the MCP server. Avoid storing native arguments or terminal output.
+// OpenCode names MCP tools server_tool, so Studio's tools arrive as jini_*.
+function studioTool(name: string, provider: keyof typeof models) {
+  return name.startsWith('mcp__jini__') || (provider === 'opencode' && name.startsWith('jini_'));
 }
 
 // Keep counts and the one actionable stop reason. Vendor metadata stays in the worker.

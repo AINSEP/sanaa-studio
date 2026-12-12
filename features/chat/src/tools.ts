@@ -19,7 +19,7 @@ export function chatTools(required: {
   return { derived: risk, tools: [
     defineTool({ id: 'chat.providers', risk: 'read', description: 'Check installed chat CLIs and their subscription sign-in status.', keywords: ['CLI', 'login', 'provider', 'setup'],
       input: providerQuery, example: {}, run: chat.inventory }),
-    defineTool({ id: 'chat.provider.select', ownerOnly: true, risk: 'write', description: 'Choose a subscription CLI or the local tool console for future Studio replies.',
+    defineTool({ id: 'chat.provider.select', ownerOnly: true, risk: 'write', description: 'Choose a chat CLI or the local tool console for future Studio replies.',
       input: z.strictObject({ provider: providerId }), example: { provider: 'local' }, run: ({ provider }, ctx) => { owner(ctx); return chat.select(provider); } }),
     defineTool({ id: 'chat.history', ownerOnly: true, risk: 'read', description: 'Read the messages of a local owner’s Studio conversation.',
       input: z.strictObject({ conversationId: id.optional() }), example: {}, run: ({ conversationId }, ctx) => { owner(ctx); return chat.read(conversationId); } }),

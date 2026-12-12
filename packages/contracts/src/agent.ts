@@ -1,12 +1,14 @@
 import { z } from 'zod';
 import { id, refusalCode, toolId } from './tools.js';
 
-export const providerId = z.enum(['claude', 'codex', 'gemini', 'local']);
+export const providerId = z.enum(['claude', 'codex', 'gemini', 'opencode', 'local']);
 export const cliId = providerId.exclude(['local']);
 export const providerStatus = z.strictObject({
   id: cliId, installed: z.boolean(), auth: z.enum(['signed-in', 'signed-out', 'unknown', 'unsupported']),
+  /** The one model Studio would launch for this provider, when it has a pin. */
+  model: z.string().min(1).max(160).optional(),
 });
-export const providerStatuses = z.array(providerStatus).max(3);
+export const providerStatuses = z.array(providerStatus).max(4);
 export const providerQuery = z.strictObject({ refresh: z.boolean().default(false) });
 export const threadId = '7ac47316-04b8-434c-80b4-100aacae9f08';
 
@@ -22,12 +24,15 @@ export const chatInput = z.strictObject({
 });
 export const approvalDecision = z.strictObject({ id, approve: z.boolean() });
 export const approvalCard = z.strictObject({ id, tool: toolId, label: z.string().max(160).optional(), input: z.json(), expiresAt: z.number() });
+/** The model the CLI reported for a turn. It rides Jini's `ext` envelope, so stored and streamed turns both keep it. */
+export const modelEvent = z.strictObject({ kind: z.literal('ext'), name: z.literal('model'), data: z.strictObject({ model: z.string().min(1).max(160) }) });
 export const chatEvent = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('usage'), inputTokens: z.number().int().nonnegative().optional(),
     outputTokens: z.number().int().nonnegative().optional(), stopReason: z.literal('max_tool_turns').optional() }),
   z.strictObject({ kind: z.literal('text'), text: z.string().max(24_000) }),
   z.strictObject({ kind: z.literal('tool_use'), id: z.string().min(1).max(256), name: z.string().min(1).max(160), input: z.json() }),
   z.strictObject({ kind: z.literal('tool_result'), toolUseId: z.string().min(1).max(256), content: z.string().max(4096), isError: z.boolean() }),
+  modelEvent,
 ]);
 export const chatMessage = z.object({
   id: z.string(), role: z.enum(['user', 'assistant']), content: z.string(), agentId: z.string().optional(),

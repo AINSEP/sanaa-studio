@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { settingsDefaults, settingsPatch, studioSettings, type LocalAccessMode, type Migration, type SettingsPatch, type SqlPort, type StudioSettings } from '@sanaa/contracts';
+import { providerId, settingsDefaults, settingsPatch, studioSettings, type LocalAccessMode, type Migration, type ProviderId, type SettingsPatch, type SqlPort, type StudioSettings } from '@sanaa/contracts';
 
 const ddl = 'CREATE TABLE studio_settings (key TEXT PRIMARY KEY NOT NULL, value_json TEXT NOT NULL CHECK (json_valid(value_json)), updated INTEGER NOT NULL)';
 /** No rows are seeded: a missing row means the default in `settingsDefaults`, so code and stored data cannot drift. */
@@ -7,6 +7,8 @@ export const settingsMigration: Migration = { id: '0011_studio_settings', sql: d
 const rows = z.array(z.object({ key: z.string(), value_json: z.string() }));
 // The guard records the last mode applied by Studio. It is updated atomically with the setting.
 const accessGuard = 'localAccess.guard';
+// The chat runtime choice is its own key: it is not a Studio setting the owner edits through settingsPatch.
+const chatProviderKey = 'chat.provider';
 const keys = Object.keys(settingsPatch.shape) as (keyof SettingsPatch)[];
 
 export function createSettingsStore({ sql, now }: { sql: SqlPort; now: () => number }) {
@@ -24,6 +26,16 @@ export function createSettingsStore({ sql, now }: { sql: SqlPort; now: () => num
     async setLocalAccess(mode: LocalAccessMode) {
       const value = JSON.stringify(studioSettings.shape.localAccess.parse(mode));
       await saveSettings(sql, now(), [['localAccess', value], [accessGuard, value]]);
+    },
+    async chatProvider(): Promise<ProviderId | undefined> {
+      const result = await sql.query({ text: 'SELECT key, value_json FROM studio_settings WHERE key = ?', args: [chatProviderKey] });
+      const stored = new Map(rows.parse(result.rows).map(row => [row.key, row.value_json]));
+      const text = stored.get(chatProviderKey);
+      if (text === undefined) return undefined;
+      try { return providerId.safeParse(JSON.parse(text)).data; } catch { return undefined; }
+    },
+    async setChatProvider(provider: ProviderId) {
+      await saveSettings(sql, now(), [[chatProviderKey, JSON.stringify(providerId.parse(provider))]]);
     },
     async write(input: SettingsPatch) {
       const patch = settingsPatch.parse(input);

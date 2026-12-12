@@ -68,7 +68,8 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   const { root } = required;
   const [activity, settings] = [createActivity({ sql: db.port, now: clock }), createSettingsStore({ sql: db.port, now: clock })] as const;
   const approvals = createApprovals(clock);
-  const chat = await slices.chat.mount({ db, root, provider: required.agent ?? offline, approvals, errors, clock });
+  const chat = await slices.chat.mount({ db, root, provider: required.agent ?? offline, approvals, errors, clock,
+    selection: { read: () => settings.chatProvider(), save: provider => settings.setChatProvider(provider) } });
   rollback.push(() => chat.service.close());
   const installer = createInstaller({ path: required.path, windows: required.windows });
   const locations = { root, windows: required.windows, mediaPath: required.path };
@@ -143,7 +144,7 @@ function mountModules(required: { catalog: readonly ModuleDefinition[]; sql: Sql
 }
 
 const offline: ChatProvider = {
-  inventory: async () => ['claude', 'codex', 'gemini'].map(id => ({ id: id as ProviderStatus['id'], installed: false, auth: 'unknown' })),
+  inventory: async () => ['claude', 'codex', 'opencode', 'gemini'].map(id => ({ id: id as ProviderStatus['id'], installed: false, auth: 'unknown' })),
   async run() { throw new Refusal('unavailable', 'The local assistant is unavailable.'); },
 };
 
