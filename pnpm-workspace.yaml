@@ -4,7 +4,7 @@ packages:
   - packages/*
 overrides:
   '@jini-ai/canvas': 0.7.12
-  '@jini-ai/core': 0.7.16
+  '@jini-ai/core': 0.7.17
   '@jini-ai/db': 0.7.12
   '@jini-ai/registry': 0.7.12
   '@jini-ai/diagnostics': 0.7.12
@@ -18,9 +18,9 @@ overrides:
   '@jini-ai/agentic': 0.7.16
   '@jini-ai/desktop-host': 0.7.15
   '@jini-ai/analytics': 0.7.12
-  '@jini-ai/protocol': 0.7.16
-  '@jini-ai/agent-runtime': 0.7.16
-  '@jini-ai/daemon': 0.7.16
+  '@jini-ai/protocol': 0.7.17
+  '@jini-ai/agent-runtime': 0.7.17
+  '@jini-ai/daemon': 0.7.17
   '@jini-ai/server': 0.7.12
   '@jini-ai/http-kit': 0.7.12
   '@jini-ai/infra': 0.7.12
