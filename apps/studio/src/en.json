@@ -720,5 +720,7 @@
   "Remove metadata from other edited files": "Remove metadata from other edited files",
   "If Studio cannot remove metadata from a file, it saves the file and shows a notice.": "If Studio cannot remove metadata from a file, it saves the file and shows a notice.",
   "Inspect, merge, split, compress and export Library PDFs.": "Inspect, merge, split, compress and export Library PDFs.",
-  "PdfCraft": "PdfCraft"
+  "PdfCraft": "PdfCraft",
+  "DesignCraft": "DesignCraft",
+  "Inspect page layouts, export PDFs and convert DesignCraft and InDesign files.": "Inspect page layouts, export PDFs and convert DesignCraft and InDesign files."
 }
