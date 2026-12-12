@@ -16,33 +16,33 @@
   accent-color: var(--primary);
   background: var(--bg);
 }
-.studio-assistant.admin-chat-dock { background: var(--bg); }
-.studio-assistant.admin-chat-dock .sanaa-chat-header {
+.studio-assistant.studio-chat-dock { background: var(--bg); }
+.studio-assistant.studio-chat-dock .sanaa-chat-header {
   min-height: 3rem;
   padding: var(--space-2) var(--space-3);
   background: var(--surface);
   border-bottom: 1px solid var(--border);
   gap: var(--space-1);
 }
-.studio-assistant.admin-chat-dock .jini-assistant-dock-icon-button {
+.studio-assistant.studio-chat-dock .jini-assistant-dock-icon-button {
   width: 1.875rem;
   height: 1.875rem;
   border-radius: var(--r-control);
   border-color: transparent;
   color: var(--muted);
 }
-.studio-assistant.admin-chat-dock .jini-assistant-dock-icon-button:hover {
+.studio-assistant.studio-chat-dock .jini-assistant-dock-icon-button:hover {
   background: var(--surface-3);
   color: var(--fg);
 }
-.studio-assistant.admin-chat-dock .jini-chat-pane .jini-composer {
+.studio-assistant.studio-chat-dock .jini-chat-pane .jini-composer {
   border-color: var(--border-strong);
   border-radius: var(--r-md);
   background: var(--surface);
 }
-.studio-assistant.admin-chat-dock .jini-chat-pane .jini-composer:focus-within { border-color: var(--focus-ring); }
-.studio-assistant.admin-chat-dock .jini-message-user > .jini-message-content { border: 1px solid var(--border); }
-.studio-assistant.admin-chat-dock .jini-chat-pane__controls { padding-inline: var(--space-3); }
+.studio-assistant.studio-chat-dock .jini-chat-pane .jini-composer:focus-within { border-color: var(--focus-ring); }
+.studio-assistant.studio-chat-dock .jini-message-user > .jini-message-content { border: 1px solid var(--border); }
+.studio-assistant.studio-chat-dock .jini-chat-pane__controls { padding-inline: var(--space-3); }
 .studio-assistant .jini-assistant-empty-state .empty {
   background: transparent;
   border: 0;
@@ -74,15 +74,15 @@
   --accent-text: color-mix(in srgb, var(--highlight) 42%, white);
 }
 
-.studio-assistant.admin-chat-dock .jini-chat-pane__heading,
-.studio-assistant.admin-chat-dock .jini-conv-popover,
+.studio-assistant.studio-chat-dock .jini-chat-pane__heading,
+.studio-assistant.studio-chat-dock .jini-conv-popover,
 .jini-runtime-popover { font-family: var(--font-ui); }
-.studio-assistant.admin-chat-dock .jini-conv-heading,
+.studio-assistant.studio-chat-dock .jini-conv-heading,
 .studio-assistant .jini-chat-pane :is(.op-title, .jini-message-agent, .jini-composer-discovery-group-label),
 .jini-runtime-popover .jini-runtime-dropup__item.is-active,
 .jini-runtime-popover .jini-runtime-byok-model strong,
 .chat-approval .jini-approval-item button[aria-pressed="true"] { font-weight: var(--weight-strong); }
-.studio-assistant.admin-chat-dock .jini-conv-title-button {
+.studio-assistant.studio-chat-dock .jini-conv-title-button {
   font-family: var(--font-ui);
   font-weight: var(--weight-strong);
 }

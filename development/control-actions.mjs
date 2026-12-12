@@ -25,10 +25,14 @@ export const controlActions = {
   },
   'ResourcesChip.tsx': { activate: 'diagnostics.memory.get', onMemory: 'transport:memory-route' },
   'assistant-header.tsx': {
+    'settings.show': 'transport:chat-settings', 'settings.close': 'transport:chat-settings', startSelection: 'transport:chat-selection',
+    'cleanup.select': 'transport:chat-selection', 'cleanup.setOpen': 'transport:chat-selection',
+    'confirmation.approve': 'human-decision:chat.conversation.delete', 'confirmation.cancel': 'transport:chat-delete-cancel',
+    remove: 'chat.conversation.delete', 'confirmation.ask': 'human-decision:chat.conversation.delete',
     onClick: 'transport:dock-button-binding', 'model.newChat': 'chat.conversation.create', expand: 'transport:chat-route',
     close: 'transport:dock-visibility',
   },
-  'assistant.tsx': { 'chats.reload': 'chat.conversation.list', 'model.select': 'chat.history' },
+  'assistant.tsx': { 'chats.newChat': 'chat.conversation.create', 'chats.reload': 'chat.conversation.list', 'model.select': 'chat.history' },
   'CanvasPage.tsx': {
     'model.create': 'canvas.document.create', 'model.selectDocument': 'studio.context.set',
     'model.selectBoard': 'studio.context.set', handleCanvasShortcut: 'canvas.shortcuts.list',
@@ -79,6 +83,8 @@ export const controlActions = {
     'model.cancel': 'video.job.cancel',
   },
   'controls.tsx': { submit: 'transport:form-serialization' },
+  'chat-display.ts': { update: 'transport:chat-display-preference' },
+  'chat-cleanup.ts': { deleteSelected: 'chat.conversation.delete', setOpen: 'transport:chat-selection' },
   'chat-providers.tsx': { 'model.rescan': 'chat.providers' },
   'chat-approval.tsx': { respond: 'human-decision:chat.approval.respond' },
   'diagnostics.tsx': {

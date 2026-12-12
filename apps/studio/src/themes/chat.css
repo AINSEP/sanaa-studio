@@ -1,0 +1,106 @@
+/* Capture Studio values before ChatPane defines its own border and danger aliases. */
+.studio-assistant {
+  min-height: 0;
+  --studio-chat-border: var(--border);
+  --studio-chat-strong: var(--border-strong);
+  --studio-chat-danger: var(--danger);
+}
+.studio-assistant .jini-chat-pane {
+  --jini-chat-bg: var(--bg);
+  --jini-chat-panel: var(--surface);
+  --jini-chat-text: var(--fg);
+  --jini-chat-text-strong: var(--fg);
+  --jini-chat-muted: var(--muted);
+  --jini-chat-faint: var(--muted);
+  --jini-chat-border: var(--studio-chat-border);
+  --jini-chat-border-soft: var(--studio-chat-border);
+  --jini-chat-border-strong: var(--studio-chat-strong);
+  --jini-chat-subtle: var(--surface-2);
+  --jini-chat-accent: var(--accent-text);
+  --jini-chat-accent-soft: var(--accent-dim);
+  --jini-chat-danger: var(--studio-chat-danger);
+  --jini-chat-radius: var(--r-control);
+  --jini-chat-radius-lg: var(--r-md);
+  --jini-chat-font-body: var(--font-ui);
+  --jini-chat-font-mono: var(--font-mono);
+  --jini-chat-settings-bg: var(--surface);
+  --jini-chat-settings-fg: var(--fg);
+  --jini-chat-settings-muted: var(--muted);
+  --jini-chat-settings-subtle: var(--surface-2);
+  --jini-chat-settings-accent: var(--accent-text);
+  --jini-chat-settings-border: var(--border);
+  --jini-chat-settings-danger: var(--danger);
+  --jini-chat-settings-selected-bg: var(--accent-dim);
+  --jini-chat-settings-selected-text: var(--selected-text-on-tint);
+  --jini-chat-settings-selected-ring: var(--selected-ring);
+}
+.sanaa-chat-header { position: relative; }
+.sanaa-chat-header .jini-chat-pane__heading { flex: 1; }
+.sanaa-chat-header .jini-chat-pane__title { font-size: var(--text-base); }
+.sanaa-chat-header button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--r-control);
+  color: inherit;
+  background: transparent;
+}
+.sanaa-chat-header button:not(:disabled):hover, .sanaa-chat-header .jini-conv-trigger-open { background: var(--surface-3); }
+.sanaa-chat-header button:disabled { opacity: .5; }
+.sanaa-chat-header .jini-conv-trigger { width: 1.875rem; height: 1.875rem; color: var(--muted); }
+.sanaa-chat-header .jini-conv-title-button, .jini-conv-item-title {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: start;
+}
+.jini-conv-menu {
+  position: absolute;
+  z-index: 5;
+  top: 100%;
+  inset-inline-end: var(--space-2);
+  width: min(23rem, 96%);
+  padding: var(--space-3);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+}
+.jini-conv-head, .jini-conv-item, .jini-conv-selection-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+}
+.jini-conv-search, .jini-conv-rename {
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-control);
+  background: var(--bg);
+  color: var(--fg);
+}
+.jini-conv-list { max-height: min(35vh, 20rem); overflow: auto; margin-block: var(--space-2); }
+.jini-conv-item-active { background: var(--surface-2); border-radius: var(--r-control); }
+.sanaa-chat-header .jini-conv-item-select { flex: 1; min-width: 0; align-items: start; flex-direction: column; }
+.jini-conv-item-meta, .jini-conv-count, .jini-conv-empty { font-size: var(--text-xs); color: var(--muted); }
+.jini-conv-count { margin-inline-start: var(--space-2); }
+.jini-conv-item-check::before {
+  content: '';
+  width: 1rem;
+  height: 1rem;
+  border: 1px solid var(--muted);
+  border-radius: var(--r-control);
+}
+.jini-conv-item-check[aria-checked="true"]::before { content: '✓'; line-height: 1; background: var(--primary); color: var(--primary-ink); }
+.jini-conv-selection-actions { border-top: 1px solid var(--border); padding-top: var(--space-2); }
+.jini-conv-selection-actions [data-variant="danger"] { color: var(--danger); background: var(--danger-bg); }
+.jini-conv-search { display: flex; align-items: center; gap: var(--space-2); }
+.jini-conv-search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--fg); }
+.jini-conv-search input::placeholder { color: var(--muted); }
+.studio-chat-notice button { color: var(--accent-text); background: transparent; border: 0; text-decoration: underline; }

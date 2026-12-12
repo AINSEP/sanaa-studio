@@ -2,6 +2,8 @@ import { chatEvent, type ChatEvent } from '@sanaa/contracts';
 import { z } from 'zod';
 
 const payload = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('usage'), stopReason: z.string().optional(),
+    usage: z.object({ input_tokens: z.number().optional(), output_tokens: z.number().optional() }).optional() }),
   z.object({ type: z.literal('text_delta'), delta: z.string().max(24000) }),
   z.object({ type: z.literal('tool_use'), id: z.string(), name: z.string() }),
   z.object({ type: z.literal('tool_result'), toolUseId: z.string(), isError: z.boolean().optional() }),
@@ -14,6 +16,8 @@ export function createNativeEvents({ emit, token }: { emit(event: ChatEvent): vo
     if (!parsed.success) return;
     const event = parsed.data;
     switch (event.type) {
+      case 'usage':
+        return publish(usageEvent(event));
       case 'text_delta':
         hasText ||= event.delta.trim().length > 0;
         return publish({ kind: 'text', text: event.delta.replaceAll(token, '[redacted]') });
@@ -32,4 +36,10 @@ export function createNativeEvents({ emit, token }: { emit(event: ChatEvent): vo
     if (result.success) emit(result.data);
   }
   return { observe, hasText: () => hasText };
+}
+
+// Keep counts and the one actionable stop reason. Vendor metadata stays in the worker.
+function usageEvent(event: Extract<z.infer<typeof payload>, { type: 'usage' }>) {
+  return { kind: 'usage', inputTokens: event.usage?.input_tokens, outputTokens: event.usage?.output_tokens,
+    stopReason: event.stopReason === 'max_tool_turns' ? event.stopReason : undefined };
 }
