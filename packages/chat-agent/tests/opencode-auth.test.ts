@@ -48,3 +48,12 @@ test('output without a Credentials section leaves the sign-in unverified', () =>
   assert.equal(parseOpencodeAuth(''), 'unknown');
   assert.equal(parseOpencodeAuth('Error: unknown command "auth"\n'), 'unknown');
 });
+
+test('a section ends at its box close, a new box or a plain heading', () => {
+  // OpenCode's own layout: each section opens with ┌ and closes with └ and a count.
+  const afterClose = ['┌  Credentials', '│', '●  Anthropic oauth', '│', '└  1 credentials', 'SubQ is available as a provider'].join('\n');
+  const laterBox = ['┌  Credentials', '●  Anthropic oauth', '┌  Providers', '●  SubQ'].join('\n');
+  const laterHeading = ['Credentials', '  Anthropic', 'Providers', '  SubQ'].join('\n');
+  for (const output of [afterClose, laterBox, laterHeading]) assert.equal(parseOpencodeAuth(output), 'signed-out');
+  assert.equal(parseOpencodeAuth(['┌  Credentials', '│', '●  SubQ oauth', '│', '└  1 credentials'].join('\n')), 'signed-in');
+});

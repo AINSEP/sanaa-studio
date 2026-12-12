@@ -40,7 +40,9 @@ function run(binary, args) {
 
 function checkAuth(binary) {
   const result = run(binary, ['auth', 'list']);
-  const sections = sectionsOf(stripVTControlCharacters((result.stdout ?? '') + '\n' + (result.stderr ?? '')));
+  // Only stdout carries the list; stderr notices that mention SubQ must not count.
+  const sections = sectionsOf(stripVTControlCharacters(result.stdout ?? ''));
+  if (!sections.parsed) return add('FAIL', 'SubQ under Credentials', '`opencode auth list` printed no Credentials section');
   if (sections.credentials.some(isSubQ)) return add('PASS', 'SubQ under Credentials', 'SubQ is signed in');
   if (sections.environment.some(isSubQ)) return add('FAIL', 'SubQ under Credentials', 'SubQ is only in Environment; run `opencode auth login` and choose SubQ');
   add('FAIL', 'SubQ under Credentials', 'SubQ is not listed; run `opencode auth login` and choose SubQ');
@@ -67,13 +69,19 @@ function checkApiKey(env) {
     : 'not set; sign in with `opencode auth login`');
 }
 
+// Same rules as parseOpencodeAuth in packages/chat-agent/src/inventory.ts: a box close or open, or an unindented
+// plain heading, ends a section.
 function sectionsOf(output) {
-  const sections = { credentials: [], environment: [] };
+  const sections = { parsed: false, credentials: [], environment: [] };
   let current;
   for (const line of output.split(/\r?\n/)) {
     const heading = /^\s*[^\w\s]*\s*(Credentials|Environment)\b/i.exec(line);
-    if (heading) { current = heading[1].toLowerCase() === 'credentials' ? sections.credentials : sections.environment; continue; }
-    current?.push(line);
+    if (heading) {
+      const credentials = heading[1].toLowerCase() === 'credentials';
+      sections.parsed ||= credentials;
+      current = credentials ? sections.credentials : sections.environment;
+    } else if (/^\s*[└┌]|^[A-Za-z]/.test(line)) current = undefined;
+    else current?.push(line);
   }
   return sections;
 }

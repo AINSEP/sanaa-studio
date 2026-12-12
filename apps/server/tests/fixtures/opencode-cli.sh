@@ -8,6 +8,8 @@ case "$1" in
       # signed-out owner has SubQ in neither section.
       printf 'Credentials\n'
       if [ ! -f "$signed_out" ]; then printf '  SubQ\n    oauth\n'; fi
+      # A stderr notice that names SubQ must never read as a credential.
+      printf '  SubQ: a newer provider version is available\n' >&2
       if [ -n "${SUBQ_API_KEY:-}" ]; then printf '\nEnvironment\n  SubQ\n    SUBQ_API_KEY\n'; fi
       exit 0
     fi ;;

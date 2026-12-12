@@ -69,7 +69,8 @@ async function subscriptionStatus({ id, binary, args, env }: { id: NativeId; bin
 
 async function opencodeStatus({ binary, env }: { binary: string; env: NodeJS.ProcessEnv }): Promise<Auth> {
   const output = await probeOutput({ binary, args: ['auth', 'list'], env });
-  return output ? parseOpencodeAuth(output.stdout + '\n' + output.stderr) : 'unknown';
+  // stderr carries warnings and update notices, never the list, so it must not count as a section entry.
+  return output ? parseOpencodeAuth(output.stdout) : 'unknown';
 }
 
 /**
@@ -94,12 +95,14 @@ function authSections(output: string) {
     if (heading) {
       inCredentials = heading[1]?.toLowerCase() === 'credentials';
       sections.parsed ||= inCredentials;
-      continue;
-    }
-    if (inCredentials) sections.credentials.push(line);
+    } else if (endsSection(line)) inCredentials = false;
+    else if (inCredentials) sections.credentials.push(line);
   }
   return sections;
 }
+
+/** A box close or open (`└`, `┌`) or an unindented plain heading ends the current section. */
+function endsSection(line: string) { return /^\s*[└┌]|^[A-Za-z]/.test(line); }
 
 function subscriptionFromOutput(id: NativeId, output: string): Auth {
   if (id === 'codex') {
