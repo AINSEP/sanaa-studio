@@ -35,9 +35,9 @@ export function chatTools(required: {
       run: async ({ id }, ctx) => { owner(ctx); await chat.delete(id); return { deleted: true }; } }),
     defineTool({ id: 'chat.send', ownerOnly: true, risk: 'write', description: 'Start a Studio dialogue turn as the owner and return its streaming run ID.',
       input: chatInput, example: { message: 'Find a tool', provider: 'local' }, run: (input, ctx) => { owner(ctx); return chat.start(input); } }),
-    defineTool({ id: 'chat.stop', ownerOnly: true, risk: 'write', description: 'Stop an active Studio chat reply.',
+    defineTool({ id: 'chat.stop', ownerOnly: true, risk: 'write', serialize: false, description: 'Stop an active Studio chat reply.',
       input: z.strictObject({ id }), example: { id: exampleId }, run: ({ id }, ctx) => { owner(ctx); const run = chat.run(id); run?.stop(); return { stopped: Boolean(run) }; } }),
-    defineTool({ id: 'chat.approval.respond', ownerOnly: true, risk: 'write', description: 'Approve once or decline the exact action held for human review.',
+    defineTool({ id: 'chat.approval.respond', ownerOnly: true, risk: 'write', serialize: false, description: 'Approve once or decline the exact action held for human review.',
       input: approvalDecision, example: { id: exampleId, approve: false }, run: (input, ctx) => { owner(ctx); return approve(input); } }),
   ] };
 }

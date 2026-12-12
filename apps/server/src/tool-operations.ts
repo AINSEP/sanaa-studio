@@ -13,7 +13,7 @@ export type Activations = { tokenOf(toolId: string): string | undefined; open(to
 
 export function createDispatcher(required: { registry: ReadonlyMap<string, Tool>; errors: ReturnType<typeof createErrors>; approvals: ReturnType<typeof createApprovals>;
   activations?: Activations; audit?(input: { tool: string; caller: Invocation['caller']; state: string }): Promise<void> }) {
-  let lane: Promise<unknown> = Promise.resolve();
+  const queue = createCallQueue();
   const activation = (tool: Tool) => required.activations?.tokenOf(tool.id);
   // A call queued behind a module uninstall, or behind a reinstall that built new tools, must not run the old tool.
   const signalOf = (token: string | undefined) => token === undefined ? undefined : required.activations?.signalOf(token);
@@ -47,13 +47,35 @@ export function createDispatcher(required: { registry: ReadonlyMap<string, Tool>
       if (!tool) return refuse('not_found', 'Tool not found. Use search_tools to find an available action.');
       if (caller === 'agent' && !agentVisible(tool)) return refuse('unavailable', 'This command is unavailable for this caller.');
       const context = { caller, ...options, activation: activation(tool) };
-      if (tool.risk === 'read') return execute(parsed.data, tool, context);
-      // Serialize domain writes so folder cycle checks, canvas revisions and module lifecycle changes cannot race.
-      const next = lane.then(() => execute(parsed.data, tool, context));
-      lane = next.catch(() => undefined);
-      return next;
+      return queue.run(() => execute(parsed.data, tool, context), tool.risk !== 'read' && tool.serialize !== false);
     },
-    idle: () => lane,
+    idle: queue.idle,
+  };
+}
+
+function createCallQueue() {
+  let lane: Promise<unknown> = Promise.resolve();
+  const unlaned = new Set<Promise<Outcome>>();
+  return {
+    async run(work: () => Promise<Outcome>, serialize: boolean) {
+      if (serialize) {
+        // Serialize domain writes so folder cycle checks, canvas revisions and module lifecycle changes cannot race.
+        const next = lane.then(work);
+        lane = next.catch(() => undefined);
+        return next;
+      }
+      const next = work();
+      unlaned.add(next);
+      try { return await next; }
+      finally { unlaned.delete(next); }
+    },
+    async idle() {
+      let tail: Promise<unknown>;
+      do {
+        tail = lane;
+        await Promise.allSettled([tail, ...unlaned]);
+      } while (tail !== lane || unlaned.size > 0);
+    },
   };
 }
 

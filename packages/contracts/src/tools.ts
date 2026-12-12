@@ -43,10 +43,12 @@ export type Tool = {
   usageNotes?: string;
   ownerOnly?: true;
   risk: Risk;
+  /** Interrupts work that may already be running in the write lane. */
+  serialize?: false;
   approval?: ApprovalPolicy;
   /** A short English catalog key Studio shows on the approval card instead of the tool ID. */
   approvalLabel?: string;
-  /** An input-specific review decision, evaluated inside the dispatcher's write lane. */
+  /** An input-specific review decision, evaluated before tool execution. */
   review?(input: unknown): boolean | Promise<boolean>;
   execute(input: unknown, context: Invocation): Promise<unknown>;
 };
@@ -54,7 +56,7 @@ export type Contributor = { tools: readonly Tool[]; derived: Readonly<Record<str
 const toolExample = z.record(z.string(), json);
 
 export function defineTool<S extends z.ZodType>(required: {
-  id: string; description: string; input: S; example: z.input<S>; risk: Risk; approval?: ApprovalPolicy; approvalLabel?: string;
+  id: string; description: string; input: S; example: z.input<S>; risk: Risk; serialize?: false; approval?: ApprovalPolicy; approvalLabel?: string;
   review?(input: z.output<S>): boolean | Promise<boolean>;
   keywords?: string[]; usageNotes?: string; ownerOnly?: true; run(input: z.output<S>, context: Invocation): unknown;
 }): Tool {

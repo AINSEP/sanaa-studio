@@ -6,17 +6,20 @@ import { chmod, copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { delimiter, join, resolve } from 'node:path';
 import test from 'node:test';
-import { setTimeout as delay } from 'node:timers/promises';
+import { setImmediate as nextTurn, setTimeout as delay } from 'node:timers/promises';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { build } from 'esbuild';
 import { createAgentClient } from '@sanaa/chat-agent';
 import type { ChatProvider } from '@sanaa/chat';
 import { runChatProviderContractTests } from '@sanaa/chat/testing';
-import { chatMessage, failure, Refusal, type ProviderStatus, type WorkerTurn } from '@sanaa/contracts';
+import { chatMessage, defineTool, empty, failure, Refusal, type ProviderStatus, type WorkerTurn } from '@sanaa/contracts';
 import sharp from 'sharp';
 import { z } from 'zod';
 import { compose } from '../src/composition/index.js';
+import { createApprovals } from '../src/approvals.js';
+import { createErrors } from '../src/errors.js';
+import { createDispatcher } from '../src/tool-operations.js';
 import { localAccessPolicy } from '../src/http/access.js';
 import { route } from '../src/http/router.js';
 import { createOwnerSession } from '../src/http/owner-session.js';
@@ -153,6 +156,56 @@ test('stopping a run cancels its delegated approval before owner re-dispatch', {
     assert.ok(trash.ok);
     assert.doesNotMatch(JSON.stringify(trash.value), new RegExp(assetId));
   } finally { await app.close(); await rm(harness.root, { recursive: true, force: true }); }
+});
+
+test('chat.stop aborts a delegated write before the write leaves the lane', { timeout: 15_000 }, async () => {
+  const root = await mkdtemp(resolve('.cache/chat-stop-'));
+  const entered = deferred<AbortSignal>();
+  const finish = deferred<void>();
+  const run = deferred<ChatProvider['run']>();
+  const provider: ChatProvider = { inventory: async () => inventory, run: async input => (await run.promise)(input) };
+  const app = await fixture({ root, provider });
+  const id = 'fixture.long_write';
+  app.host.tools.attach([{ derived: { [id]: 'write' }, tools: [defineTool({ id, risk: 'write', description: 'Hold a write open.',
+    input: empty, example: {}, async run(_, { signal }) {
+      assert.ok(signal);
+      entered.resolve(signal);
+      await finish.promise;
+      return {};
+    } })] }]);
+  run.resolve(async ({ signal }) => { await app.host.dispatcher.call({ id, input: {} }, 'agent', { signal }); return {}; });
+  try {
+    const runId = randomUUID();
+    await chatCall(app, 'chat.send', { runId, message: 'Hold a write', provider: 'claude' });
+    const signal = await entered.promise;
+    const stop = await app.post('/api/tools/call', { id: 'chat.stop', input: { id: runId } }, AbortSignal.timeout(3000));
+    assert.deepEqual(await stop.json(), { ok: true, value: { stopped: true } });
+    assert.equal(signal.aborted, true);
+  } finally {
+    finish.resolve();
+    await app.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('dispatcher idle drains the audit of an unlaned write', async () => {
+  const started = deferred<void>();
+  const finish = deferred<void>();
+  const tool = defineTool({ id: 'fixture.interrupt', description: 'Interrupt a write.', input: empty, example: {},
+    risk: 'write', serialize: false, run: () => ({ stopped: true }) });
+  const dispatcher = createDispatcher({ registry: new Map([[tool.id, tool]]), errors: createErrors(),
+    approvals: createApprovals(() => Date.now()), audit: async () => { started.resolve(); await finish.promise; } });
+  const call = dispatcher.call({ id: tool.id, input: {} }, 'owner');
+  await started.promise;
+  const idle = dispatcher.idle();
+  try {
+    const drained = await Promise.race([idle.then(() => true), nextTurn(false)]);
+    assert.equal(drained, false);
+  } finally {
+    finish.resolve();
+    await idle;
+    assert.deepEqual(await call, { ok: true, value: { stopped: true } });
+  }
 });
 
 async function seed(app: Awaited<ReturnType<typeof fixture>>) {
