@@ -4,8 +4,6 @@ import { voiceRoute } from './voice.js';
 import { streamChat } from './chat.js';
 import type { compose } from '../composition/index.js';
 import { operation } from '../errors.js';
-import { maxDocumentBytes, mediaLimit, mediaSizeRefusal } from '../adapters/media/files.js';
-import { mimeType, signatureBytes } from '../adapters/media/signatures.js';
 import { sameOriginWrite, sameSecret, trustedSite } from './access.js';
 import { assetPathId, availableAssetFile, sendFile, studioFile } from './content.js';
 import { json, readBytes, readJson, sendFailure } from './io.js';
@@ -111,7 +109,11 @@ async function ownerPost(runtime: Runtime, { req, res, path }: Request) {
   const { host } = runtime;
   if (path === '/api/tools/call') return json(res, await host.dispatcher.call(await readJson(req), 'owner'));
   if (path === '/api/tools/agent') return json(res, await host.dispatcher.call(await readJson(req), 'agent'));
-  if (path === '/api/uploads') return json(res, await host.files.stage(await readBytes(req, { max: maxDocumentBytes, prefixBytes: signatureBytes, limit: header => mediaLimit(mimeType(header)), overflow: mediaSizeRefusal })));
+  if (path === '/api/uploads') {
+    const name = new URL(req.url ?? '/', runtime.address).searchParams.get('name') ?? undefined;
+    try { return json(res, await host.files.stage(req.iterator({ destroyOnReturn: false }), { name })); }
+    catch (error) { req.resume(); throw error; }
+  }
   if (path === '/api/uploads/font') return json(res, await host.files.stage(await readBytes(req, fontBytesLimit), { kind: 'font' }));
   if (path === '/api/chat') return streamChat(host, req, res);
   throw new Refusal('not_found', 'Route not found.');

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -23,7 +23,7 @@ async function value(host: Host, id: string, input: unknown) {
 }
 
 /** A host whose PhotoCraft engine writes `output()` as every edited image, as a camera-tagged export would. */
-async function withEngine(output: () => Buffer, work: (host: Host, source: string) => Promise<void>) {
+async function withEngine(output: () => Buffer, work: (host: Host, source: string, root: string) => Promise<void>) {
   const root = await mkdtemp(join(tmpdir(), 'sanaa-location-'));
   const fake = fakePhotoEngine();
   const engine = { ...fake.engine, async run(request: Parameters<typeof fake.engine.run>[0]) {
@@ -35,15 +35,15 @@ async function withEngine(output: () => Buffer, work: (host: Host, source: strin
   try {
     assert.ok((await call(host, 'modules.install', { id: 'photocraft' })).ok);
     const { uploadId } = await host.files.stage(pngBytes(40, 30));
-    await work(host, asset.parse(await value(host, 'asset.import', { id: randomUUID(), uploadId, name: 'Beach.png', folderId: null })).id);
+    await work(host, asset.parse(await value(host, 'asset.import', { id: randomUUID(), uploadId, name: 'Beach.png', folderId: null })).id, root);
   } finally {
     await host.close();
     await rm(root, { recursive: true, force: true });
   }
 }
 
-async function exportJpeg(host: Host, source: string) {
-  const { id } = photoJob.parse(await value(host, 'photo.export', { id: randomUUID(), assetId: source, format: 'jpeg' }));
+async function exportJpeg(host: Host, source: string, stripMetadata?: boolean) {
+  const { id } = photoJob.parse(await value(host, 'photo.export', { id: randomUUID(), assetId: source, format: 'jpeg', stripMetadata }));
   for (let attempt = 0; attempt < 500; attempt++) {
     const job = photoJob.parse(await value(host, 'photo.job.get', { id }));
     if (finalStates.includes(job.state)) return job;
@@ -57,7 +57,7 @@ test('an edited photo is filed without its location by default and unchanged onc
   const located = await locatedJpeg();
   await withEngine(() => located, async (host, source) => {
     assert.deepEqual(await value(host, 'studio.settings.get', {}), { keepLocation: false, stripMetadata: true });
-    const scrubbed = await exportJpeg(host, source);
+    const scrubbed = await exportJpeg(host, source, false);
     assert.equal(scrubbed.state, 'succeeded', scrubbed.message ?? '');
     const clean = await filed(host, scrubbed.resultAssetIds[0] ?? '');
     assert.deepEqual(locationLeaks(clean, 'jpeg'), []);
@@ -65,20 +65,32 @@ test('an edited photo is filed without its location by default and unchanged onc
     assert.ok(clean.includes(Buffer.from(marks.date)), 'the capture date stays');
 
     assert.deepEqual(await value(host, 'studio.settings.set', { keepLocation: true }), { keepLocation: true, stripMetadata: true });
-    const kept = await exportJpeg(host, source);
+    const kept = await exportJpeg(host, source, true);
     assert.equal(kept.state, 'succeeded', kept.message ?? '');
     assert.deepEqual(await filed(host, kept.resultAssetIds[0] ?? ''), located, 'the engine output is filed byte for byte');
   });
 });
 
-test('an edited photo whose location cannot be removed is not filed', async () => {
+test('an unreadable image is refused by Library validation', async () => {
   const located = await locatedJpeg();
   await withEngine(() => located.subarray(0, 40), async (host, source) => {
     const before = (await value(host, 'library.list', { kind: 'image' }) as { items: unknown[] }).items.length;
     const job = await exportJpeg(host, source);
     assert.equal(job.state, 'failed');
-    assert.match(job.message ?? '', /location data/);
+    assert.match(job.message ?? '', /This image could not be read/);
     assert.equal((await value(host, 'library.list', { kind: 'image' }) as { items: unknown[] }).items.length, before);
+  });
+});
+
+test('a valid edited photo is saved with a notice when the scrubber cannot write its copy', async () => {
+  const located = await locatedJpeg();
+  await withEngine(() => located, async (host, source, root) => {
+    await mkdir(join(root, 'work'), { recursive: true });
+    await writeFile(join(root, 'work', 'filing'), '');
+    const job = await exportJpeg(host, source);
+    assert.equal(job.state, 'succeeded', job.message ?? '');
+    assert.deepEqual(job.notices, ['Sanaa could not remove metadata from this image file. It was saved with its metadata.']);
+    assert.deepEqual(await filed(host, job.resultAssetIds[0] ?? ''), located);
   });
 });
 
@@ -92,6 +104,8 @@ test('only the owner reads or changes Studio settings, and only known settings',
     const unknown = await call(host, 'studio.settings.set', { keepLocation: true, uploadEverything: true });
     assert.equal(!unknown.ok && unknown.code, 'invalid_input');
     assert.deepEqual(await value(host, 'studio.settings.get', {}), { keepLocation: false, stripMetadata: true });
+    assert.deepEqual(await value(host, 'studio.settings.set', { stripMetadata: false }), { keepLocation: false, stripMetadata: false });
+    assert.deepEqual(await value(host, 'studio.settings.set', { keepLocation: true }), { keepLocation: true, stripMetadata: false });
     assert.equal(host.registry.has('studio.settings.set'), true);
   });
 });

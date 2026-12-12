@@ -5,7 +5,10 @@ import { id, json, label, refusalCode } from './tools.js';
 export const rasterMime = z.enum(['image/png', 'image/jpeg', 'image/webp']);
 export const acceptedMime = z.enum([...rasterMime.options, 'video/mp4', 'video/quicktime', 'video/webm',
   'audio/mpeg', 'audio/wav', 'audio/flac', 'audio/ogg', 'audio/mp4', 'audio/aac', 'audio/aiff',
-  'image/svg+xml', 'application/pdf', 'application/vnd.otio+json', 'application/x-subrip']);
+  'image/svg+xml', 'application/pdf', 'application/vnd.otio+json', 'application/x-craft-project', 'application/x-subrip']);
+export const craftProjectExtensions = [
+  '.pcraft', '.vectorcraft', '.scraft', '.scraftz', '.fcproj', '.designcraft', '.deckcraft', '.figcraft', '.ecproj', '.sbs', '.mcraft', '.tcraft',
+] as const;
 export const mediaKind = z.enum(['image', 'video', 'audio', 'vector', 'document', 'project']);
 export type MediaKind = z.infer<typeof mediaKind>;
 export function mediaKindOf(mime: z.output<typeof acceptedMime>): MediaKind {
@@ -13,7 +16,13 @@ export function mediaKindOf(mime: z.output<typeof acceptedMime>): MediaKind {
   if (rasterMime.safeParse(mime).success) return 'image';
   if (mime.startsWith('video/')) return 'video';
   if (mime.startsWith('audio/')) return 'audio';
-  return mime === 'application/vnd.otio+json' ? 'project' : 'document';
+  return mime === 'application/vnd.otio+json' || mime === 'application/x-craft-project' ? 'project' : 'document';
+}
+
+export const maxMediaBytes = 64 * 1024 ** 2;
+export const maxDocumentBytes = 256 * 1024 ** 2;
+export function mediaByteLimit(kind: MediaKind) {
+  return kind === 'image' || kind === 'video' ? maxMediaBytes : maxDocumentBytes;
 }
 const count = z.number().int().nonnegative();
 export const libraryCounts = z.object({ all: count, images: count, videos: count, trash: count });
@@ -21,6 +30,7 @@ export type LibraryCounts = z.infer<typeof libraryCounts>;
 export const probeMetadata = z.strictObject({
   width: z.number().int().positive().optional(), height: z.number().int().positive().optional(),
   durationMs: z.number().int().nonnegative().optional(), videoCodec: z.string().optional(), audioCodec: z.string().optional(),
+  sampleRate: z.number().int().positive().optional(), channels: z.number().int().positive().optional(), pages: z.number().int().positive().optional(),
 });
 export type Probe = z.infer<typeof probeMetadata>;
 export const provenance = z.strictObject({ sourceIds: z.array(id), operation: z.string(), params: json });

@@ -1,4 +1,4 @@
-import { outcome } from '@sanaa/contracts';
+import { outcome, rasterMime } from '@sanaa/contracts';
 import { z } from 'zod';
 
 /** `studio.navigate` results and the server's navigation state. The route is checked against the active registry where it is used. */
@@ -26,7 +26,7 @@ export function createApi(fetcher: typeof fetch) {
       const response = await fetcher(assetUrl(id));
       if (!response.ok) throw new Error('The library image is unavailable.');
       const blob = await response.blob();
-      if (!blob.type.startsWith('image/')) throw new Error('The library file is not an image.');
+      if (!rasterMime.safeParse(blob.type).success) throw new Error('The library file is not an image.');
       return new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result));
@@ -37,10 +37,17 @@ export function createApi(fetcher: typeof fetch) {
     invoke: (id: string, input: unknown, approval?: string) => call('/api/tools/call', { id, input, approval }),
     agent: (id: string, input: unknown) => call('/api/tools/agent', { id, input }),
     async stage(file: File, options: { kind?: 'font' } = {}) {
-      const path = options.kind === 'font' ? '/api/uploads/font' : '/api/uploads';
+      const path = options.kind === 'font' ? '/api/uploads/font' : '/api/uploads?' + new URLSearchParams({ name: file.name });
       const response = await request(path, { method: 'POST', body: file });
       const value = await response.json();
-      if (!response.ok) throw new Error('This file could not be staged. Check its format and size.');
+      if (!response.ok) {
+        const failure = outcome.safeParse(value).data;
+        if (failure && !failure.ok) {
+          const message = failure.message + (failure.errorId ? ' (' + failure.errorId + ')' : '');
+          throw Object.assign(new Error(message), { code: failure.code, errorId: failure.errorId });
+        }
+        throw new Error('This file could not be staged. Check its format and size.');
+      }
       return z.object({ uploadId: z.uuid() }).parse(value);
     },
   };

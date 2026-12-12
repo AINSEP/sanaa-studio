@@ -2,12 +2,14 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { inflateSync } from 'node:zlib';
 import test from 'node:test';
+import { setImmediate } from 'node:timers/promises';
 import { z } from 'zod';
 import { moduleManifest, Refusal, type ModuleImage, type ModuleServices } from '@sanaa/contracts';
 import { adjustInput, commandIds, commandParams, cropInput, exportInput, maxSide, resizeInput, runCommandInput, typedCommandInput } from '../contracts.js';
 import { photocraftManifest, photocraftModule, type PhotoEngine } from '../index.js';
 import { trackInspections } from '../src/inspections.js';
 import { adjustPlan, commandPlan, cropPlan, outputName, resizePlan } from '../src/plan.js';
+import { createPhotoRunner } from '../src/runner.js';
 import { fakePhotoEngine, pngBytes, pngSize } from '../testing/index.js';
 import { photoCopy } from '../ui/copy.js';
 import { blocked, editSize, engineReady, inspectedSize, previewFilter, progressData } from '../ui/view-model.js';
@@ -125,4 +127,31 @@ test('the panel view model previews locally and explains why actions are off', (
   const failed = { ...job, state: 'failed' as const, message: 'Edit failed.', errorId: 'ERR-1234' };
   assert.equal(progressData(failed, copy).detail, 'Edit failed. Error reference: ERR-1234');
   assert.equal(progressData({ ...job, state: 'succeeded', progress: 1 }, copy).title, copy.done);
+});
+
+test('the runner forwards the request flag and records output IDs and filing notices', async () => {
+  const notice = 'A filing notice.';
+  const saved: unknown[] = [];
+  const services: ModuleServices = {
+    library: {
+      read: async () => { throw new Error('Unexpected Library read'); },
+      publishMany: async ({ outputs, stripMetadata }) => {
+        saved.push(stripMetadata);
+        return { resultAssetIds: outputs.map(output => output.id), notices: [notice] };
+      },
+    },
+    staging: async () => ({ directory: '/staging', dispose: async () => {} }),
+    report: () => { throw new Error('Unexpected PhotoCraft failure'); },
+  };
+  const engine = { ...fakePhotoEngine().engine, run: async () => ({ width: image.width, height: image.height }) };
+  const { signal } = new AbortController();
+  const runner = createPhotoRunner({ engine, services, signal, clock: Date.now });
+  const plan = adjustPlan(adjustInput.parse({ ...target(), contrast: 10, stripMetadata: false }), image);
+  try {
+    runner.start(plan, image);
+    await setImmediate();
+    assert.deepEqual(saved, [false]);
+    assert.deepEqual(runner.get(plan.id).resultAssetIds, [plan.id]);
+    assert.deepEqual(runner.get(plan.id).notices, [notice]);
+  } finally { await runner.dispose(); }
 });

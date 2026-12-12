@@ -3,8 +3,8 @@ import { i18nKey, kebabId, modulesPrefix, routeContribution, slotContribution } 
 
 /** A catalog sentence is longer than a label; it is still an English dictionary key. */
 const descriptionKey = z.string().trim().min(1).max(240);
-import { id, toolId, type Contributor } from './tools.js';
-import type { Asset, MediaKind, Probe, provenance } from './media.js';
+import { id, label, toolId, type Contributor } from './tools.js';
+import { provenance, type Asset, type MediaKind, type Probe } from './media.js';
 
 /** Host slots a module may contribute to. Activation refuses any other slot ID before it publishes anything. */
 export const knownSlots = ['canvas.inspector'] as const;
@@ -44,7 +44,8 @@ export type ModuleManifest = z.output<typeof moduleManifest>;
 export type ModuleImage = { assetId: string; name: string; path: string; mime: string; width: number; height: number };
 /** A Library file resolved from its stored asset and checked by the host. */
 export type ModuleAsset = { assetId: string; name: string; path: string; mime: Asset['mime']; kind: MediaKind; probe: Probe };
-export type ModulePublication = { id: string; name: string; path: string; provenance: z.input<typeof provenance> };
+export const modulePublication = z.strictObject({ id, name: label, path: z.string().min(1), provenance });
+export type ModulePublication = z.input<typeof modulePublication>;
 /** A private, empty directory for one job. `dispose` removes it and is safe to call more than once. */
 export type ModuleStaging = { directory: string; dispose(): Promise<void> };
 

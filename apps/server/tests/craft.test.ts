@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { Refusal } from '@sanaa/contracts';
+import { maxDocumentBytes, maxMediaBytes, Refusal } from '@sanaa/contracts';
 import { createCatalogs, searchCatalog } from '@sanaa/craft/catalog';
 import { stepIssues } from '@sanaa/craft/hygiene';
 import { CraftFailure, jobFailure } from '@sanaa/craft/job';
@@ -16,7 +16,7 @@ import { createCraftEngine } from '../src/adapters/craft/engine.js';
 import { readCatalog, type HeadlessProtocol } from '../src/adapters/craft/headless.js';
 import { macSandbox, unconfined } from '../src/adapters/craft/sandbox.js';
 import { parseEngineVersion } from '../src/adapters/craft/version.js';
-import { inspectMedia, maxDocumentBytes, maxMediaBytes } from '../src/adapters/media/files.js';
+import { inspectMedia } from '../src/adapters/media/inspect.js';
 import { mimeType } from '../src/adapters/media/signatures.js';
 import { createErrors, operation } from '../src/errors.js';
 
@@ -109,7 +109,8 @@ test('Library signature detection and filing use the limit for each kind', async
     assert.equal(mimeType(Buffer.from('{"OTIO_SCHEMA":"Timeline.1"}')), 'application/vnd.otio+json');
     await writeFile(path, '%PDF-1.7\n');
     await truncate(path, maxMediaBytes + 1);
-    assert.deepEqual(await inspectMedia(path), { mime: 'application/pdf', bytes: maxMediaBytes + 1 });
+    const { mime, bytes } = await inspectMedia(path);
+    assert.deepEqual({ mime, bytes }, { mime: 'application/pdf', bytes: maxMediaBytes + 1 });
     await truncate(path, maxDocumentBytes + 1);
     await assert.rejects(inspectMedia(path), { code: 'invalid_input', message: /256 MiB/ });
     await writeFile(path, Buffer.from('89504e470d0a1a0a', 'hex'));

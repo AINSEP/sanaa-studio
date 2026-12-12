@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { Refusal, type FileRef } from '@sanaa/contracts';
+import { rasterMime, Refusal, type FileRef } from '@sanaa/contracts';
 import type { CanvasRenderer } from '@sanaa/canvas';
 import type { DerivedAsset } from '@sanaa/media-library';
 import type { createMediaFiles } from '../media/files.js';
@@ -36,7 +36,7 @@ function imageResolver(file: (id: string) => Promise<FileRef>) {
     const prior = cache.get(id);
     if (prior) return prior;
     const source = await file(id);
-    if (!source.mime.startsWith('image/')) throw new Refusal('invalid_input', 'Image layers must refer to an image asset.');
+    if (!rasterMime.safeParse(source.mime).success) throw new Refusal('invalid_input', 'Image layers must refer to an image asset.');
     const image = await sharp(source.path, { limitInputPixels: 32_000_000 }).resize(2048, 2048, { fit: 'inside', withoutEnlargement: true }).png().toBuffer();
     const result = 'data:image/png;base64,' + image.toString('base64');
     used += result.length;

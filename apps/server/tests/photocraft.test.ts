@@ -79,6 +79,8 @@ test('Apply saves a new Library image with provenance and leaves the original un
   const started = await queue(host, 'photo.adjust', { assetId: source, brightness: 20, contrast: 0, saturation: -40 });
   const done = await settle(host, started.id);
   assert.equal(done.state, 'succeeded', JSON.stringify(done));
+  assert.deepEqual(done.resultAssetIds, [started.id]);
+  assert.deepEqual(done.notices, []);
   const created = asset.parse(await value(host, 'asset.get', { id: done.resultAssetIds[0] }));
   assert.notEqual(created.id, source);
   assert.equal(created.name, 'Beach-adjusted.png');
@@ -342,4 +344,12 @@ test('crop bounds use the size the engine reports, which is turned for an EXIF-r
   const refused = await call(host, 'photo.crop', { id: randomUUID(), assetId: source, x: 0, y: 0, width: 35, height: 10 });
   assert.ok(!refused.ok && refused.code === 'invalid_input', JSON.stringify(refused));
   assert.equal(fake.runs.length, runs);
+}));
+test('PhotoCraft refuses SVG even when the Library has measured it', () => withPhoto({}, async host => {
+  const { uploadId } = await host.files.stage(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="10"/>'));
+  const svg = asset.parse(await value(host, 'asset.import', { id: randomUUID(), uploadId, name: 'Vector.svg', folderId: null }));
+  assert.deepEqual(svg.probe, { width: 8, height: 10 });
+  assert.deepEqual(await call(host, 'photo.inspect', { assetId: svg.id }), {
+    ok: false, code: 'invalid_input', message: 'Choose a Library image.',
+  });
 }));
