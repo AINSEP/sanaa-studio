@@ -8,7 +8,8 @@ const payload = z.discriminatedUnion('type', [
   z.object({ type: z.literal('text_delta'), delta: z.string().max(24000) }),
   z.object({ type: z.literal('tool_use'), id: z.string(), name: z.string() }),
   z.object({ type: z.literal('tool_result'), toolUseId: z.string(), isError: z.boolean().optional() }),
-  z.object({ type: z.literal('status'), status: z.enum(['starting_model', 'observed_model']), model: z.string().min(1).max(160) }),
+  // The daemon labels its model receipts; any later CLI-reported model arrives as a switch from the launch pin.
+  z.object({ type: z.literal('status'), label: z.enum(['starting_model', 'observed_model', 'model_switch']), model: z.string().min(1).max(160) }),
 ]);
 export function createNativeEvents({ emit, token, provider }: { emit(event: ChatEvent): void; token: string; provider: keyof typeof models }) {
   const native = new Set<string>();
@@ -21,7 +22,7 @@ export function createNativeEvents({ emit, token, provider }: { emit(event: Chat
       case 'usage':
         return publish(usageEvent(event));
       case 'status':
-        return publish({ kind: 'model', model: event.model });
+        return publish({ kind: 'ext', name: 'model', data: { model: event.model } });
       case 'text_delta':
         hasText ||= event.delta.trim().length > 0;
         return publish({ kind: 'text', text: event.delta.replaceAll(token, '[redacted]') });

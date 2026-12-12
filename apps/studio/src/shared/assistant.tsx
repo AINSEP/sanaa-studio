@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { ChatSurfacesProvider, createToolRendererRegistry, JiniChatProvider } from '@jini-ai/chat/react';
 import { ChatPane, type ChatPaneActivity, type ChatPaneComposerHandle, type ChatPaneRunContextInput } from '@jini-ai/chat/react/chat-pane';
 import { useT } from '@jini-ai/ui';
+import { modelEvent } from '@sanaa/contracts';
 import { useComposerVoiceInput } from '@jini-ai/voice/react';
 import { ApprovalCard } from './chat-approval.js';
 import { AssistantVoice } from './assistant-voice.js';
@@ -59,7 +60,7 @@ export function Assistant({ session, inventory, visible, expanded, expand, close
           agents={agents} selection={inventory.selection} onSelectionChange={inventory.select} runContext={runContext}
           onActivityChange={setActivity} onMessagesChange={reply.onMessagesChange} daemonOnline {...display.props}
           toolCallDisplay={reply.state === 'approval' ? 'show' : display.props.toolCallDisplay} disabled={chats.loading}
-          workingDirectoryControlPlacement="none" footer={footer}
+          workingDirectoryControlPlacement="none" footer={footer} renderMessageActions={turnModel}
           emptyState={<div className="jini-assistant-empty-state"><EmptyState icon="sparkling-2-line" title="What are we making?" detail="Ask about your workspace, or start something new."/></div>}/>
           : <div className="jini-chat-pane studio-chat-loading">{header}
             <ChatLoading useTHook={useTHook} chats={chats} visible={visible}/>
@@ -78,6 +79,11 @@ function ChatLoading({ chats, visible, useTHook = useT }: { useTHook?: typeof us
   if (chats.failure) return <div className="studio-chat-notice"><p role="alert">{t(chats.failure)}</p>
     <button type="button" onClick={chats.reload}>{t('Try again')}</button></div>;
   return visible ? <p role="status" className="studio-chat-notice">{t('Loading Studio chat…')}</p> : null;
+}
+/** The model the CLI reported for this turn, shown beside the reply's actions. */
+function turnModel({ events }: { events?: readonly unknown[] }) {
+  const model = events?.map(event => modelEvent.safeParse(event).data?.data.model).findLast(Boolean);
+  return model ? <span className="studio-turn-model">{model}</span> : null;
 }
 function runContext({ selection }: ChatPaneRunContextInput) { return { reasoning: selection.reasoning }; }
 

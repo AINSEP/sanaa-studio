@@ -313,7 +313,7 @@ test('opencode launches the pinned SubQ model with MCP config, a stdin prompt an
   try {
     const first = await nativeTurn(app, 'opencode');
     assert.match(first, /Started fixture at \/library with subq\/subq-savant-1\.4/);
-    assert.match(first, /"kind":"model"[^}]*"model":"subq\/subq-savant-1\.4"/);
+    assert.match(first, /"kind":"ext","name":"model","data":\{"model":"subq\/subq-savant-1\.4"\}/);
     assert.match(await nativeTurn(app, 'opencode'), /Resumed fixture at \/library/);
     await rm(join(app.bin, 'opencode-auth'));
     const listed = z.object({ providers: providerStatuses }).parse(await chatCall(app, 'chat.providers', { refresh: true }));

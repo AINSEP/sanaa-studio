@@ -8,11 +8,15 @@ function collect(provider: 'claude' | 'opencode' = 'claude') {
   return { events, native: createNativeEvents({ emit: event => events.push(event), token: 'secret', provider }) };
 }
 
-test('starting_model and observed_model statuses become model events on the turn', () => {
+test('the daemon model receipts become model events on the turn', () => {
   const { events, native } = collect();
-  native.observe({ type: 'status', status: 'starting_model', model: 'subq/subq-savant-1.4' });
-  native.observe({ type: 'status', status: 'observed_model', model: 'subq/subq-savant-1.4' });
-  assert.deepEqual(events, [{ kind: 'model', model: 'subq/subq-savant-1.4' }, { kind: 'model', model: 'subq/subq-savant-1.4' }]);
+  native.observe({ type: 'status', label: 'starting_model', model: 'subq/subq-savant-1.4' });
+  native.observe({ type: 'status', label: 'model_switch', model: 'subq/subq-savant-1.5', previousModel: 'subq/subq-savant-1.4' });
+  native.observe({ type: 'status', label: 'thinking' });
+  assert.deepEqual(events, [
+    { kind: 'ext', name: 'model', data: { model: 'subq/subq-savant-1.4' } },
+    { kind: 'ext', name: 'model', data: { model: 'subq/subq-savant-1.5' } },
+  ]);
 });
 
 test('opencode drops its native jini_ tool rows the way mcp__jini__ rows are dropped', () => {
