@@ -464,22 +464,34 @@ function processExists(pid: number) {
   }
 }
 
-test('chat returns the original dispatcher incident before opening the stream', async context => {
+test('chat preserves refusals and returns incident IDs for unexpected failures', async context => {
   const harness = await fakeHarness();
   const app = await fixture(harness);
   const incident = { ok: false, code: 'incident', message: 'Chat could not start.', errorId: 'ERR-1234' } as const;
+  const report = context.mock.method(app.host.errors.reporter, 'record');
+  const unavailable = { ok: false, code: 'unavailable', message: 'Provider offline.' } as const;
+  const approval = { ok: false, code: 'approval_required', message: 'Review required.' } as const;
   try {
-    context.mock.method(app.host.dispatcher, 'call', async () => incident);
+    const dispatch = context.mock.method(app.host.dispatcher, 'call', async () => incident);
+    for (const [result, status] of [[incident, 500], [unavailable, 503], [approval, 403]] as const) {
+      dispatch.mock.mockImplementation(async () => result);
+      const response = await app.post('/api/chat', {});
+      assert.equal(response.status, status);
+      assert.deepEqual(await response.json(), result);
+    }
+    assert.equal(report.mock.callCount(), 0);
+    dispatch.mock.mockImplementation(async () => { throw new Error('Unexpected chat failure'); });
     const response = await app.post('/api/chat', {});
     assert.equal(response.status, 500);
-    assert.deepEqual(await response.json(), incident);
-    const unavailable = { ok: false, code: 'unavailable', message: 'Provider offline.' };
-    context.mock.method(app.host.dispatcher, 'call', async () => unavailable);
-    const retry = await app.post('/api/chat', {});
-    assert.equal(retry.status, 503);
-    const body = failure.parse(await retry.json());
+    const body = failure.parse(await response.json());
+    assert.equal(body.code, 'incident');
     assert.match(body.errorId ?? '', /^ERR-/);
-    assert.deepEqual(body, { ...unavailable, errorId: body.errorId });
+    assert.equal(report.mock.callCount(), 0, 'The HTTP response keeps the ID already assigned by the operation.');
+    dispatch.mock.mockImplementation(async () => ({ ok: false, code: 'incident', message: 'Unrecorded failure.' } as const));
+    const unrecorded = await app.post('/api/chat', {});
+    assert.equal(unrecorded.status, 500);
+    assert.match(failure.parse(await unrecorded.json()).errorId ?? '', /^ERR-/);
+    assert.equal(report.mock.callCount(), 1);
   } finally {
     await app.close();
     await rm(harness.root, { recursive: true, force: true });

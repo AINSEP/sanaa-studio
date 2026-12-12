@@ -9,7 +9,8 @@ export const pagination = { limit: pageSize, after: id.optional() };
 export const refusalCode = z.enum(['invalid_input', 'not_found', 'conflict', 'approval_required', 'unavailable', 'busy', 'incident']);
 export const failure = z.strictObject({ ok: z.literal(false), code: refusalCode, message: z.string(), errorId: z.string().optional() });
 export const outcome = z.union([z.strictObject({ ok: z.literal(true), value: z.unknown() }), failure]);
-export type Outcome<T = unknown> = { ok: true; value: T } | z.infer<typeof failure>;
+export type Failure = z.infer<typeof failure>;
+export type Outcome<T = unknown> = { ok: true; value: T } | Failure;
 export const ok = <T>(value: T): Outcome<T> => ({ ok: true, value });
 export const refuse = (code: z.infer<typeof refusalCode>, message: string): Outcome<never> => ({ ok: false, code, message });
 

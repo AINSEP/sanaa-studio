@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { Refusal, type Outcome } from '@sanaa/contracts';
+import { Refusal, type Failure } from '@sanaa/contracts';
 import type { createErrors } from '../errors.js';
 
 export function json(res: ServerResponse, value: unknown, status = 200) {
@@ -30,17 +30,23 @@ export async function readJson(req: IncomingMessage) {
   }
 }
 
-export function sendFailure(res: ServerResponse, failure: Extract<Outcome, { ok: false }>, errors: ReturnType<typeof createErrors>) {
+export function sendFailure(res: ServerResponse, failure: Failure, errors: ReturnType<typeof createErrors>) {
   if (res.headersSent) {
     if (!res.writableEnded) res.end();
     return;
   }
-  const status = statusCode(failure.code);
-  if (status < 500 || failure.errorId) return json(res, failure, status);
+  const status = statusCode[failure.code];
+  if (failure.code !== 'incident' || failure.errorId) return json(res, failure, status);
   const { errorId } = errors.reporter.record({ error: failure, step: 'Handle HTTP request', operation: 'http.request' });
   json(res, { ...failure, errorId }, status);
 }
 
-function statusCode(code: string) {
-  return ({ invalid_input: 400, not_found: 404, unavailable: 503, busy: 429, conflict: 409 })[code] ?? 500;
-}
+const statusCode: Record<Failure['code'], number> = {
+  invalid_input: 400,
+  not_found: 404,
+  conflict: 409,
+  approval_required: 403,
+  unavailable: 503,
+  busy: 429,
+  incident: 500,
+};
