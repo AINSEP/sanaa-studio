@@ -32,7 +32,7 @@ import { brandCanvas } from './bridges/brand-kit-canvas.js';
 import { libraryVideo } from './bridges/library-video.js';
 import { mountMediaPlugin } from './media-plugin.js';
 import { slices } from './manifest.js';
-import { productionModules } from './modules.js';
+import { productionModules, productionPdfEngine } from './modules.js';
 import { moduleServices } from './bridges/module-services.js';
 
 export const migrations = [...slices['media-library'].migrations, ...slices.canvas.migrations, ...slices.video.migrations, ...slices.project.migrations, activityMigration, modulesMigration, settingsMigration,
@@ -53,7 +53,10 @@ export async function compose(required: { root: string; path: string; parentPid:
   const approvals = createApprovals(clock);
   const chat = await slices.chat.mount({ db, root, provider: required.agent ?? offline, approvals, errors, clock });
   const installer = createInstaller({ path: required.path, windows: required.windows });
-  const { files, filing } = await libraryMedia({ root, windows: required.windows, installer, pdfLaunch: required.pdfLaunch });
+  const locations = { root, windows: required.windows, mediaPath: required.path };
+  let pdf: ReturnType<typeof productionPdfEngine> | undefined;
+  const pdfEngine = () => pdf ??= productionPdfEngine(locations);
+  const { files, filing } = await libraryMedia({ root, windows: required.windows, installer, pdfLaunch: required.pdfLaunch ?? pdfEngine().launch });
   const temporary = join(root, 'work');
   await rm(temporary, { force: true, recursive: true });
   const library = slices['media-library'].mount({ sql: db.port, files, clock });
@@ -69,7 +72,7 @@ export async function compose(required: { root: string; path: string; parentPid:
     return errors.reporter.record({ error, step: 'Run video job', operation: 'video.job' }).errorId;
   } });
   const memory = memoryReader({ ...required, now: clock });
-  const { tools, routes, state, modules } = mountModules({ catalog: required.modules ?? productionModules({ root, windows: required.windows, mediaPath: required.path }), sql: db.port, clock, errors, approvals,
+  const { tools, routes, state, modules } = mountModules({ catalog: required.modules ?? productionModules(locations, pdfEngine()), sql: db.port, clock, errors, approvals,
     installer: required.engineInstaller ?? createEngineInstaller({ root }), studio: { memory, activity, approvals, settings, onLocalAccessLocked: required.onLocalAccessLocked }, services: moduleServices({ work: temporary, library, files, errors, settings, clock, filing }) });
   const plugin = await mountMediaPlugin(required.mediaPlugin);
   const project = slices.project.mount(db.port, projectVideo(library.service), projectRender(video, media.preflight));
