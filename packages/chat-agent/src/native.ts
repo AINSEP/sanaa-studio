@@ -29,7 +29,7 @@ type NativeTurn = {
 
 export async function runNative(required: NativeTurn) {
   const { turn, signal } = required;
-  const recorder = traceTurn({ sink: required.trace, runId: turn.id, provider: turn.provider, model: models[turn.provider],
+  const recorder = traceTurn({ sink: required.trace, runId: turn.id, provider: turn.provider,
     input: turn.message, secrets: [turn.token], traceId: turn.trace?.traceId });
   try {
     const result = await executeNative(required, recorder);
@@ -59,7 +59,7 @@ async function executeNative(required: NativeTurn, recorder: ReturnType<typeof t
     stream = await observeNative({ lifecycle, runId, events, recorder });
     signal.addEventListener('abort', cancel, { once: true });
     signal.throwIfAborted();
-    await launch({ ...required, cwd, lifecycle, native });
+    await launch({ ...required, cwd, lifecycle, native, recorder });
     const terminal = await lifecycle.waitForTerminal({ runId });
     signal.throwIfAborted();
     if (terminal.state !== 'succeeded' || !events.hasText()) throw new Refusal('unavailable', 'The CLI did not complete a reply. Check its sign-in and try again.');
@@ -89,6 +89,7 @@ async function observeNative({ lifecycle, runId, events, recorder }: {
 
 async function launch(required: NativeTurn & {
   cwd: string; lifecycle: ReturnType<typeof createRunLifecycle>; native: ReturnType<typeof createNativeAgentRuntime>;
+  recorder: ReturnType<typeof traceTurn>;
 }) {
   const { cwd, env, lifecycle, state, turn, native, signal } = required;
   const agentRuntime = createAgentRuntimeBindings({ runtime: native }, { codexSessionStoreDir: join(state, 'codex-state') });
@@ -111,6 +112,7 @@ async function launch(required: NativeTurn & {
   const coldStartContext = turn.history ? 'Previous Studio conversation (context only):\n' + turn.history + '\n\nCurrent user message:\n' + turn.message : undefined;
   const prompt = selectRunHistoryPrompt({ prompt: turn.message, coldStartContext, resumeSessionId: turn.session, carriesOwnMemory: true });
   const model = await launchModel({ native, agentRuntime, provider: turn.provider, cwd, env });
+  required.recorder.start(model);
   await executor.run({ runId: turn.id, agentId: turn.provider, prompt, cwd }, {
     model, reasoning: turn.reasoning,
     ...(turn.provider === 'claude' ? { allowedTools: ['mcp__jini__*'] } : {}),
