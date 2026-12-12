@@ -17,6 +17,6 @@ test('a concrete pin the CLI lists is launched as is', () => {
 });
 
 test('an unlisted pin falls back to the first concrete model, and an empty list keeps the pin', () => {
-  assert.equal(pickModel('gpt-5.4', rows), 'claude-fable-5-2');
+  assert.equal(pickModel('gpt-retired', rows), 'claude-fable-5-2');
   assert.equal(pickModel('sonnet', []), 'sonnet');
 });
