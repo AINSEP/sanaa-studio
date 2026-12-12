@@ -46,17 +46,24 @@ async function main() {
     state: resolve(root, 'agent-state'), endpoint: () => address + '/mcp', commandGuidance, trace: traceSettings(config),
     observability: trace?.observability });
   try {
-    const host = await compose({ root, parentPid: config.SANAA_DESKTOP_PID ?? process.pid, pid: process.pid,
-      path: config.PATH || config.Path || '', windows: process.platform === 'win32',
-      voiceSource: file('./voice-speech-helper.swift'), mediaPlugin: config.SANAA_MEDIA_PLUGIN ?? file('./ffmpeg-guidance.json'), agent,
-      observability: trace?.observability,
-      modules: await moduleCatalog(fromSource ? config.SANAA_DEV_MODULES : undefined, { root, windows: process.platform === 'win32', photocraftPath: config.SANAA_PHOTOCRAFT_PATH }) });
+    const host = await composeHost({ config, root, agent, trace });
     await listen({ host, config, root, lock, agent, trace, bound: value => { address = value; } });
   } catch (error) {
     await trace?.close().catch(() => undefined);
     await lock();
     throw error;
   }
+}
+
+type Composed = { config: z.output<typeof env>; root: string; agent: ReturnType<typeof createAgentClient>; trace?: Awaited<ReturnType<typeof openTrace>> };
+
+async function composeHost({ config, root, agent, trace }: Composed) {
+  const windows = process.platform === 'win32';
+  return compose({ root, parentPid: config.SANAA_DESKTOP_PID ?? process.pid, pid: process.pid,
+    path: config.PATH || config.Path || '', windows,
+    voiceSource: file('./voice-speech-helper.swift'), mediaPlugin: config.SANAA_MEDIA_PLUGIN ?? file('./ffmpeg-guidance.json'), agent,
+    observability: trace?.observability,
+    modules: await moduleCatalog(fromSource ? config.SANAA_DEV_MODULES : undefined, { root, windows, photocraftPath: config.SANAA_PHOTOCRAFT_PATH }) });
 }
 
 function traceSettings(config: z.output<typeof env>) {
