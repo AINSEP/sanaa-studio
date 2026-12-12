@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { chmod, copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { delimiter, join, resolve } from 'node:path';
+import { build } from 'esbuild';
+import { createAgentClient } from '@sanaa/chat-agent';
+import type { ChatProvider } from '@sanaa/chat';
+import { compose } from '../../src/composition/index.js';
+import { localAccessPolicy } from '../../src/http/access.js';
+import { route } from '../../src/http/router.js';
+import { createOwnerSession } from '../../src/http/owner-session.js';
+import { commandGuidance } from '../../src/adapters/jini/command-surface.js';
+
+const ownerSession = createOwnerSession();
+export const ownerHeaders = { cookie: ownerSession.desktopCookie() };
+export const mcpToken = 'b'.repeat(64);
+
+/** A composed Studio host behind the real HTTP router, with the owner's cookie on every post. */
+export async function fixture({ provider, root }: { provider: ChatProvider; root: string }) {
+  const host = await compose({ root, path: '', pid: process.pid, parentPid: process.pid, windows: false, agent: provider });
+  await host.settings.setLocalAccess('locked');
+  let address = '';
+  const server = createServer((req, res) => { void route({ access: localAccessPolicy, address, host, ownerSession, mcpToken, studio: root }, req, res); });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const bound = server.address();
+  assert.ok(bound && typeof bound !== 'string');
+  address = 'http://127.0.0.1:' + bound.port;
+  const post = (path: string, body: unknown, signal?: AbortSignal) => fetch(address + path, { method: 'POST',
+    headers: { 'content-type': 'application/json', ...ownerHeaders }, body: JSON.stringify(body), signal });
+  return { host, address, post,
+    async close() { server.close(); server.closeAllConnections(); await host.close(); },
+  };
+}
+
+export type HttpFixture = Awaited<ReturnType<typeof fixture>>;
+
+export async function chatCall(app: HttpFixture, id: string, input: unknown) {
+  const reply = await app.host.dispatcher.call({ id, input }, 'owner');
+  assert.ok(reply.ok, JSON.stringify(reply));
+  return reply.value;
+}
+
+export async function nativeTurn(app: Awaited<ReturnType<typeof subprocessFixture>>, provider: 'codex' | 'opencode' = 'codex') {
+  const response = await app.post('/api/chat', { provider, message: 'Reply with the fixture route.' }, AbortSignal.timeout(12_000));
+  assert.equal(response.status, 200);
+  return response.text();
+}
+
+/**
+ * The bundled agent worker driving a scripted CLI from a temp bin folder. For OpenCode the worker also gets a temp
+ * HOME: Jini reads OpenCode's model cache and config from HOME before it asks the CLI, so the real machine's cache
+ * would otherwise decide which models the fake "lists". The worker copies HOME when it first starts, so it stays set
+ * until close.
+ */
+export async function subprocessFixture(cli: 'codex' | 'opencode' = 'codex') {
+  const root = await mkdtemp(resolve('.cache/chat-worker-'));
+  const bin = join(root, 'bin');
+  await mkdir(bin);
+  const fake = join(bin, cli);
+  await copyFile('apps/server/tests/fixtures/' + cli + '-cli.sh', fake);
+  await copyFile('apps/server/tests/fixtures/' + cli + '-cli.mjs', fake + '.mjs');
+  await chmod(fake, 0o700);
+  const home = cli === 'opencode' ? await isolatedHome(root) : undefined;
+  const entry = join(root, 'agent.mjs');
+  await build({ entryPoints: ['apps/agent/src/main.ts'], outfile: entry, bundle: true, format: 'esm', platform: 'node',
+    conditions: ['@sanaa/source'], banner: { js: "import { createRequire as sanaaCreateRequire } from 'node:module'; const require = sanaaCreateRequire(import.meta.url);" } });
+  let address = '';
+  const provider = createAgentClient({ entry, execPath: process.execPath, cwd: root, electron: false, state: join(root, 'agent-state'),
+    path: [bin, process.env.PATH ?? ''].join(delimiter), endpoint: () => address + '/mcp', commandGuidance });
+  const app = await fixture({ provider, root });
+  address = app.address;
+  return { ...app, provider, bin, async close() {
+    await app.close();
+    provider.stop();
+    home?.restore();
+    await rm(root, { recursive: true, force: true });
+  } };
+}
+
+async function isolatedHome(root: string) {
+  const previous = process.env.HOME;
+  const home = join(root, 'home');
+  await mkdir(home);
+  process.env.HOME = home;
+  return { restore() { if (previous === undefined) delete process.env.HOME; else process.env.HOME = previous; } };
+}

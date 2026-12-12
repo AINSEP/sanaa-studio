@@ -14,7 +14,9 @@ case "$1" in
       exit 0
     fi ;;
   models)
-    printf '%s\n' 'subq/subq-savant-1.4' 'example/other-model'
+    # Without SubQ access OpenCode lists other providers' models but not the pinned one.
+    if [ ! -f "$(dirname "$0")/opencode-no-savant" ]; then printf '%s\n' 'subq/subq-savant-1.4'; fi
+    printf '%s\n' 'example/other-model'
     exit 0 ;;
 esac
 for arg in "$@"; do
