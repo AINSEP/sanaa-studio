@@ -22,7 +22,8 @@ export function ProjectTimeline(props: Props) {
   const [duration, onDuration] = useState('');
   const history = useRead({ api: session.api, id: 'project.history.list', schema: projectHistorySummary,
     args: JSON.stringify({ id: current.id }), stamp: session.stamp });
-  const { onIntent, busy } = useTimelineEdits(props);
+  const { onIntent, busy, blocked } = useTimelineEdits(props);
+  const notice = blocked ? t('That timeline edit was skipped. Please try it again.') : busy ? t('Saving timeline edit…') : '';
   const source = clipSource({ assetId, duration, rate: model.rate });
   const onAsset = (id: string) => {
     setAsset(id);
@@ -35,7 +36,10 @@ export function ProjectTimeline(props: Props) {
   };
   const controls = { model, t, disabled: busy, onIntent };
   return <section className="panel project-timeline type-panel" aria-label={t('Timeline')} aria-busy={busy}>
-    <IndexIntro title="Timeline" detail="Drag clips or their edges to edit. Use the ruler to seek the preview."/>
+    <div>
+      <IndexIntro title="Timeline" detail="Drag clips or their edges to edit. Use the ruler to seek the preview."/>
+      <div role="status">{notice && <p>{notice}</p>}</div>
+    </div>
     <EditControls {...controls} undo={!!history?.undo.length} redo={!!history?.redo.length}/>
     <TrackControls {...controls} track={track} onTrack={onTrack}/>
     {track !== undefined && <>
@@ -53,11 +57,17 @@ function clipSource({ assetId, duration, rate }: { assetId: string; duration: st
 
 function useTimelineEdits({ session, onSelect, onSaved, onSeek, current, model }: Props) {
   const [busy, setBusy] = useState(false);
+  const [blocked, setBlocked] = useState(false);
   const pending = useRef(false);
   const save = async (intent: TimelineIntent) => {
     const call = timelineCall(intent, current, model);
-    if (!call || pending.current) return;
+    if (!call) return;
+    if (pending.current) {
+      setBlocked(true);
+      return;
+    }
     pending.current = true;
+    setBlocked(false);
     setBusy(true);
     try {
       const next = project.safeParse(await session.invoke(call.id, call.input)).data;
@@ -73,5 +83,5 @@ function useTimelineEdits({ session, onSelect, onSaved, onSeek, current, model }
     else if (intent.kind === 'seek') onSeek(intent.at);
     else void save(intent);
   };
-  return { onIntent, busy };
+  return { onIntent, busy, blocked };
 }

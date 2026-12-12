@@ -34,7 +34,7 @@ import { slices } from './manifest.js';
 import { productionModules } from './modules.js';
 import { moduleServices } from './bridges/module-services.js';
 
-const migrations = [...slices['media-library'].migrations, ...slices.canvas.migrations, ...slices.video.migrations, ...slices.project.migrations, activityMigration, modulesMigration, settingsMigration,
+export const migrations = [...slices['media-library'].migrations, ...slices.canvas.migrations, ...slices.video.migrations, ...slices.project.migrations, activityMigration, modulesMigration, settingsMigration,
   ...slices.chat.migrations, ...slices.fonts.migrations, ...slices['brand-kit'].migrations].sort((a, b) => a.id.localeCompare(b.id));
 
 /**

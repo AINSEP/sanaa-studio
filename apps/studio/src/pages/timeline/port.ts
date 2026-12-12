@@ -1,15 +1,15 @@
 import type { ReactNode } from 'react';
-import type { ProjectTrack, RationalTime } from '@sanaa/contracts';
+import type { ProjectTrack, RationalTime, TimeFraction } from '@sanaa/contracts';
 
 export type TimelineItem = {
   key: string; track: number; item: number; kind: 'clip' | 'gap';
-  name: string; start: RationalTime; duration: RationalTime; end: RationalTime; assetId?: string;
+  name: string; start: TimeFraction; duration: RationalTime; end: TimeFraction; assetId?: string;
 };
 export type TimelineLane = {
   index: number; kind: ProjectTrack['kind']; name: string; items: readonly TimelineItem[];
 };
 export type TimelineModel = {
-  tracks: readonly TimelineLane[]; duration: RationalTime; rate: number;
+  tracks: readonly TimelineLane[]; duration: TimeFraction; rate: number;
   selected?: string; playhead: RationalTime; captionCount: number;
 };
 export type TimelineSource = { assetId: string; sourceStart: RationalTime; duration: RationalTime };

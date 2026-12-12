@@ -1,4 +1,4 @@
-import type { Project, ProjectTimelineEdit, RationalTime } from '@sanaa/contracts';
+import { compareTime, timeFraction, type Project, type ProjectTimelineEdit, type TimeFraction } from '@sanaa/contracts';
 import { timelineItem, timelineModel } from './model.js';
 import type { TimelineIntent, TimelineModel } from './port.js';
 
@@ -35,14 +35,14 @@ export function selectionAfterEdit(intent: TimelineIntent, previous: TimelineMod
   const moved = destination(intent, previous);
   if (!moved) return;
   const model = timelineModel(next.document, { playhead: previous.playhead });
-  return model.tracks[moved.track]?.items.find(item => item.kind === 'clip' && Math.abs(item.start.value - moved.at.value) <= 1e-6)?.key;
+  return model.tracks[moved.track]?.items.find(item => item.kind === 'clip' && compareTime(item.start, moved.at) === 0)?.key;
 }
 
-function destination(intent: TimelineIntent, model: TimelineModel): { track: number; at: RationalTime } | undefined {
-  if (intent.kind === 'add') return { track: intent.track, at: intent.at };
-  if (intent.kind === 'move') return { track: intent.toTrack, at: intent.at };
+function destination(intent: TimelineIntent, model: TimelineModel): { track: number; at: TimeFraction } | undefined {
+  if (intent.kind === 'add') return { track: intent.track, at: timeFraction(intent.at) };
+  if (intent.kind === 'move') return { track: intent.toTrack, at: timeFraction(intent.at) };
   if (intent.kind !== 'trim' && intent.kind !== 'split') return;
   const clip = timelineItem(model, intent.key);
   if (!clip) return;
-  return { track: clip.track, at: intent.kind === 'trim' && intent.edge === 'end' ? clip.start : intent.at };
+  return { track: clip.track, at: intent.kind === 'trim' && intent.edge === 'end' ? clip.start : timeFraction(intent.at) };
 }

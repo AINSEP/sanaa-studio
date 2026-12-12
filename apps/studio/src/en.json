@@ -64,6 +64,8 @@
   "This panel could not be shown.": "This panel could not be shown.",
   "Timeline editor": "Timeline editor",
   "Timeline track": "Timeline track",
+  "Saving timeline edit…": "Saving timeline edit…",
+  "That timeline edit was skipped. Please try it again.": "That timeline edit was skipped. Please try it again.",
   "Total:": "Total:",
   "Track commands": "Track commands",
   "Undo": "Undo",

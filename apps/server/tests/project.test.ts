@@ -4,7 +4,8 @@ import { resolve } from 'node:path';
 import test from 'node:test';
 import { exampleId, linkedAsset, project, projectHistorySummary, projectTimelineEdits, type Project } from '@sanaa/contracts';
 import { cut } from '../../../features/project/testing/fixture.js';
-import { compose } from '../src/composition/index.js';
+import { openDatabase } from '../src/adapters/sql/database.js';
+import { compose, migrations } from '../src/composition/index.js';
 
 test('project import, reload and export use isolated SQLite and never fetch references', async () => {
   const root = await mkdtemp(resolve('.cache', 'sanaa-project-'));
@@ -129,3 +130,45 @@ test('timeline tools and history use the same SQLite compare-and-swap across res
     await checkHistory(host, current);
   } finally { await host.close(); await rm(root, { force: true, recursive: true }); }
 });
+
+async function seedLegacyProject(root: string, saved: Project) {
+  const index = migrations.findIndex(migration => migration.id === '0012_project_history');
+  assert.ok(index > 0);
+  const db = await openDatabase({ path: resolve(root, 'studio.sqlite'), migrations: migrations.slice(0, index) });
+  try {
+    const { rows } = await db.port.query({ text: "SELECT name FROM pragma_table_info('projects') WHERE name = 'history'" });
+    assert.deepEqual(rows, []);
+    await db.port.query({ text: 'INSERT INTO projects (id, revision, name, payload) VALUES (?, ?, ?, ?)',
+      args: [saved.id, saved.revision, saved.document.name, JSON.stringify(saved)] });
+  } finally { db.close(); }
+}
+
+test('a pre-0012 project upgrades with empty history and supports edit, undo and redo', async () => {
+  const root = await mkdtemp(resolve('.cache', 'sanaa-project-upgrade-'));
+  try {
+    const saved = project.parse({ id: exampleId, revision: 7, document: {
+      name: 'Legacy cut', metadata: {}, globalStart: null, stack: { name: '', metadata: {}, markers: [] }, tracks: [],
+    } });
+    await seedLegacyProject(root, saved);
+    const host = await compose({ root, path: '', parentPid: process.pid, pid: process.pid, windows: false });
+    try { await checkUpgradedProject(host, saved); } finally { await host.close(); }
+  } finally { await rm(root, { force: true, recursive: true }); }
+});
+
+async function checkUpgradedProject(host: Host, saved: Project) {
+  const { id, revision } = saved;
+  const call = (tool: string, input: object = {}) => projectCall(host, tool, { id, ...input });
+  assert.deepEqual(await call('project.get'), saved);
+  const history = projectHistorySummary.parse(await call('project.history.list'));
+  assert.deepEqual(history.undo, []);
+  assert.deepEqual(history.redo, []);
+
+  const edited = project.parse(await call('project.track.add', { revision, kind: 'Video' }));
+  assert.equal(edited.revision, revision + 1);
+  assert.equal(edited.document.tracks[0]?.kind, 'Video');
+  const undone = project.parse(await call('project.history.step', { revision: edited.revision, direction: 'undo' }));
+  assert.deepEqual(undone, { ...saved, revision: revision + 2 });
+  const redone = project.parse(await call('project.history.step', { revision: undone.revision, direction: 'redo' }));
+  assert.deepEqual(redone, { ...edited, revision: revision + 3 });
+  assert.deepEqual(await call('project.get'), redone);
+}

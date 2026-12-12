@@ -332,9 +332,6 @@ importers:
       '@xzdarcy/react-timeline-editor':
         specifier: 1.0.0
         version: 1.0.0(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
-      '@xzdarcy/timeline-engine':
-        specifier: 1.0.0
-        version: 1.0.0
       buffer:
         specifier: 6.0.3
         version: 6.0.3

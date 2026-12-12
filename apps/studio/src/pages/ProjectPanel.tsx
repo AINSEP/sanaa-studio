@@ -7,7 +7,7 @@ import { useProjects } from './project-model.js';
 import { ProjectCaptions } from './ProjectCaptions.js';
 import { ProjectPreview } from './ProjectPreview.js';
 import { ProjectTimeline } from './ProjectTimeline.js';
-import { clipAtPlayhead, previewPosition, snapTime, timelineItem, timelineModel } from './timeline/model.js';
+import { clipAtPlayhead, nearestFrame, previewPosition, timelineItem, timelineModel, timelinePlayhead } from './timeline/model.js';
 
 type Model = ReturnType<typeof useProjects>;
 type PreviewContext = { showJob(id: string): void; session: Session; jobs: Job[]; canProxy?: boolean };
@@ -75,12 +75,11 @@ function useProjectCursor(active: Project, projectModel: Model) {
   const [choice, selectKey] = useState(clips[0]?.key);
   const [playhead, seek] = useState<RationalTime>({ value: 0, rate: projectFrameRate(active.document) });
   const layout = useMemo(() => timelineModel(active.document, { playhead: { value: 0, rate: projectFrameRate(active.document) } }), [active.document]);
-  const model = { ...layout, selected: choice,
-    playhead: { rate: layout.rate, value: Math.min(Math.floor(layout.duration.value), playhead.value) } };
+  const model = { ...layout, selected: choice, playhead: timelinePlayhead(layout, playhead) };
   const select = (key?: string) => {
     selectKey(key);
     const clip = timelineItem(model, key);
-    if (clip) seek(snapTime(model, clip.start.value, { radius: 0 }));
+    if (clip) seek(nearestFrame(clip.start, model.rate));
   };
   const save = (next: Project, key?: string) => {
     projectModel.accept(next);
