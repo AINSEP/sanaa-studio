@@ -177,6 +177,8 @@ test('the fixture is only in the development catalog and its code loads only whe
   const engines = { root: join(tmpdir(), 'sanaa-no-engines'), windows: false };
   const production = productionModules(engines);
   assert.ok(ids(production).includes('photocraft'));
+  assert.ok(ids(production).includes('lightcraft'));
+  assert.ok(ids(production).includes('pdfcraft'));
   assert.ok(!ids(production).includes('fixture'));
   const namespaces = production.map(module => module.manifest.toolNamespace);
   assert.equal(new Set(namespaces).size, namespaces.length, 'Production modules use distinct tool namespaces.');

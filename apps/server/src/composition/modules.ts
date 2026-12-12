@@ -1,11 +1,13 @@
 import { join } from 'node:path';
 import type { ModuleDefinition } from '@sanaa/contracts';
-import { pdfcraftEngineArtifact } from '@sanaa/pdfcraft';
 import { photocraftModule, photocraftRelease } from '@sanaa/photocraft';
-import { createCraftEngine, type EngineLauncher } from '../adapters/craft/engine.js';
-import { pinnedProgram } from '../adapters/craft/pinned.js';
+import type { EngineLauncher } from '../adapters/craft/engine.js';
 import { pdfFiles, type PdfFiles } from '../adapters/pdfcraft/files.js';
 import { createPhotocraftEngine } from '../adapters/photocraft/engine.js';
+import { lightcraftModule, lightcraftRelease } from '@sanaa/lightcraft';
+import { pdfcraftModule, pdfcraftRelease } from '@sanaa/pdfcraft';
+import { createLightcraftEngine } from '../adapters/lightcraft/engine.js';
+import { createPdfcraftEngine } from '../adapters/pdfcraft/engine.js';
 
 /** The data directory, host platform and optional executable overrides by engine ID. */
 export type EngineLocations = { root: string; windows: boolean; paths?: Readonly<Record<string, string | undefined>> };
@@ -16,9 +18,11 @@ export type EngineLocations = { root: string; windows: boolean; paths?: Readonly
  * that program is missing, adding the module reports that it is unavailable and registers nothing. The owner downloads
  * the program from the Modules tab, which is not offered when `SANAA_PHOTOCRAFT_PATH` names their own.
  */
-export function productionModules(locations: EngineLocations): readonly ModuleDefinition[] {
+export function productionModules(locations: EngineLocations, pdf = productionPdfEngine(locations)): readonly ModuleDefinition[] {
   return [
     productionPhotoModule(locations),
+    productionLightModule(locations),
+    pdfcraftModule({ engine: pdf, customEngine: locations.paths?.pdfcraft !== undefined }),
   ];
 }
 
@@ -28,11 +32,19 @@ function productionPhotoModule({ root, windows, paths }: EngineLocations): Modul
   return photocraftModule({ engine, customEngine: override !== undefined });
 }
 
+function productionLightModule({ root, windows, paths }: EngineLocations): ModuleDefinition {
+  const override = paths?.lightcraft;
+  const engine = createLightcraftEngine({ root, platform: windows ? 'win32' : process.platform, override }, lightcraftRelease);
+  return lightcraftModule({ engine, customEngine: override !== undefined });
+}
+
+export function productionPdfEngine({ root, windows, paths }: EngineLocations) {
+  return createPdfcraftEngine({ root, platform: windows ? 'win32' : process.platform, override: paths?.pdfcraft }, pdfcraftRelease);
+}
+
 export function productionPdfFiles({ root, windows }: Pick<EngineLocations, 'root' | 'windows'>, launch?: EngineLauncher): PdfFiles {
-  if (launch) return pdfFiles({ root, launch });
-  const release = { ...pdfcraftEngineArtifact, platforms: ['darwin', 'linux', 'win32'] } as const;
-  const options = { root, platform: windows ? 'win32' as const : process.platform, override: process.env.SANAA_PDFCRAFT_PATH };
-  return createCraftEngine(options, pinnedProgram(release, 'PdfCraft'), launch => pdfFiles({ root, launch }));
+  const bound = launch ?? productionPdfEngine({ root, windows, paths: { pdfcraft: process.env.SANAA_PDFCRAFT_PATH } }).launch;
+  return pdfFiles({ root, launch: bound });
 }
 
 const development: Record<string, () => Promise<ModuleDefinition>> = {
@@ -44,9 +56,9 @@ const development: Record<string, () => Promise<ModuleDefinition>> = {
  * Development modules load only when named, through a literal dynamic import, so a server that does not ask for one
  * never loads its code.
  */
-export async function moduleCatalog(named: string | undefined, locations: EngineLocations): Promise<readonly ModuleDefinition[]> {
+export async function moduleCatalog(named: string | undefined, locations: EngineLocations, pdf?: ReturnType<typeof productionPdfEngine>): Promise<readonly ModuleDefinition[]> {
   const ids = (named ?? '').split(',').map(id => id.trim()).filter(Boolean);
-  return [...productionModules(locations), ...await Promise.all(ids.map(loadDevelopment))];
+  return [...productionModules(locations, pdf), ...await Promise.all(ids.map(loadDevelopment))];
 }
 
 function loadDevelopment(id: string): Promise<ModuleDefinition> {

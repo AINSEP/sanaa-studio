@@ -11,7 +11,7 @@ import { openSqliteTrace } from '@sanaa/trace-sqlite';
 import { acquireSqliteLock } from './adapters/sql/node-driver.js';
 import { commandGuidance } from './adapters/jini/command-surface.js';
 import { compose } from './composition/index.js';
-import { moduleCatalog } from './composition/modules.js';
+import { moduleCatalog, productionPdfEngine } from './composition/modules.js';
 import { createErrors } from './errors.js';
 import { localAccessGuidance } from './studio-tools.js';
 import { route } from './http/router.js';
@@ -27,6 +27,8 @@ const env = z.object({
   SANAA_DEV_MODULES: z.string().max(200).optional(),
   /** An absolute path to photocraft-cli. When set, Sanaa uses only this program for PhotoCraft. */
   SANAA_PHOTOCRAFT_PATH: z.string().min(1).optional(),
+  SANAA_LIGHTCRAFT_PATH: z.string().optional(),
+  SANAA_PDFCRAFT_PATH: z.string().optional(),
   SANAA_TRACE_PATH: z.string().refine(isAbsolute, 'SANAA_TRACE_PATH must be absolute').optional(),
   SANAA_TRACE_SCENARIO: z.string().regex(/^[\w.-]{1,64}$/).default('default'),
   SANAA_TRACE_COMMIT: z.string().regex(/^[\w.-]{1,64}$/).default('unknown'),
@@ -67,11 +69,18 @@ type Composed = { config: z.output<typeof env>; root: string; agent: ReturnType<
 
 async function composeHost({ config, root, agent, trace, recovery }: Composed) {
   const windows = process.platform === 'win32';
+  const locations = { root, windows, paths: {
+    photocraft: config.SANAA_PHOTOCRAFT_PATH,
+    lightcraft: config.SANAA_LIGHTCRAFT_PATH,
+    pdfcraft: config.SANAA_PDFCRAFT_PATH,
+  } };
+  const pdf = productionPdfEngine(locations);
   return compose({ root, parentPid: config.SANAA_DESKTOP_PID ?? process.pid, pid: process.pid,
     path: config.PATH || config.Path || '', windows,
     voiceSource: file('./voice-speech-helper.swift'), mediaPlugin: config.SANAA_MEDIA_PLUGIN ?? file('./ffmpeg-guidance.json'), agent,
     observability: trace?.observability, onLocalAccessLocked: recovery,
-    modules: await moduleCatalog(fromSource ? config.SANAA_DEV_MODULES : undefined, { root, windows, paths: { photocraft: config.SANAA_PHOTOCRAFT_PATH } }) });
+    pdfLaunch: pdf.launch,
+    modules: await moduleCatalog(fromSource ? config.SANAA_DEV_MODULES : undefined, locations, pdf) });
 }
 
 function traceSettings(config: z.output<typeof env>) {

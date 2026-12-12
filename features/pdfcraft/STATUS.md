@@ -1,39 +1,22 @@
 # PdfCraft module
 
-Part 1 defines the optional module, its typed tool inputs, and the pinned release. Part 2 connects it to the Craft harness and Library, and adds the module page.
+PdfCraft 0.23.2 is an optional module for Library PDFs. The **PDF tools** page offers compression, splitting and page export. The assistant can also inspect documents, merge selected files and run catalog steps. Agent writes wait for owner approval. Outputs are new Library items with source asset IDs in input order, operation, normalized parameters and pinned engine version. Split and image export file their results together in the engine’s reported order. The Library applies its metadata settings on filing.
 
-## Release qualification
+## Installation and commands
 
-- The upstream Linux x86-64 archive for 0.23.2 measured 162,220,055 bytes. Its SHA-256 matched `82285d45bd9ca450ac4531328d45bb25f1a6063ce9a8ef3e80ca76578ea4857e` before extraction.
-- The CLI runs headless over stdio with `mcp --automation-read-root <in> --automation-write-root <out>`. It rejects both `--headless` and `--no-gpu`. MCP initialization reported 0.23.2. The catalog records all 237 rows from `tools/call` with `command_list {}`, ordered by ID. The 77 rows with parameter schemas have an MCP tool mapping. A row with `params: null` has no such mapping.
-- The macOS universal CLI ZIP matched its release size and SHA-256. It contains one top folder, `pdfcraft-cli-0.23.2-macos-universal`. Sanaa's ZIP unpacker wrote 215,107,925 bytes of files and kept the nested notices. The Sanaa artifact offers this ZIP on macOS arm64 and x64. The Linux archive supplied the catalog. Sanaa has no Linux or Windows install entry for PdfCraft yet.
-- PdfCraft is available under MIT or Apache-2.0. Both checked releases carry `LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`, `ATTRIBUTION.md`, font license files, and a nested `licenses/` directory. The Linux archive puts the notices under `share/doc/pdfcraft/`.
+- The Modules tab offers the pinned macOS universal release with download size, confirmation, progress, cancellation, Remove and license notices. The installer checks the committed length and SHA-256 before unpacking and keeps the release's license files. Linux and Windows show that the engine is unavailable through Sanaa.
+- Sanaa finds `engines/pdfcraft/0.23.2/pdfcraft-cli` under its data folder. An absolute `SANAA_PDFCRAFT_PATH` takes precedence. A custom path grants read access to the resolved executable. An invalid override makes the engine unavailable. Discovery never looks on `PATH`.
+- `pdf.inspect` reads basic document properties. `pdf.merge` combines Library documents in input order with optional page ranges. `pdf.split` supports the four pinned split modes. `pdf.compress` files a new PDF when the engine writes a smaller copy and returns a refusal when it cannot. `pdf.export` files PNG or JPEG pages.
+- `pdf.run_command` runs ordered headless catalog steps and saves the staged document as a new PDF. `pdf.list_commands` browses the pinned catalog and `pdf.describe_command` returns the pinned parameter schemas. `pdf.job.get` and `pdf.job.cancel` watch and stop work. The Craft path, link, character and size checks run before approval. The exact `text` key is literal text and still goes through character validation.
 
-On Linux, `bin/pdfcraft-cli --version` exited successfully and wrote exactly these four lines to stdout, with a final newline and empty stderr.
+## Sandbox
 
-```text
-pdfcraft-cli 0.23.2
-Discord: https://discord.gg/artcraft  (help and feedback)
-Web:     https://getartcraft.com/apps/pdfcraft
-Source:  https://github.com/storytold/pdfcraft
-```
+- Version checks and PdfCraft launches for jobs and Library filing require the shared Craft macOS Seatbelt policy. Each launch can read the managed install folder or custom executable. Headless sessions also read one job's staging folder. Edits can write to `out/` and `home/`. Inspections can write to `home/`. PdfCraft's own automation roots limit command file access to `in/` for reads and `out/` for writes. Version checks have no writable folder.
+- The Library page probe reads a disposable copy and can write to the probe's `home/`. Metadata cleaning reads and writes within its own filing staging folder. Both use the module's verified launcher.
+- The policy allows the macOS system runtime files required for launch and rendering, including frameworks, dynamic libraries and caches, fonts, color profiles, ICU, locale and time-zone data. It also allows specific device reads and parent metadata needed to resolve allowed paths. Writes outside the folders above are limited to `/dev/null`, `/dev/zero` and `/dev/dtracehelper`. Network access and execution of other programs are denied. Craft applies time, process-tree memory and disk limits and limits active inspections to two.
 
-## Tool contracts
+## Open questions
 
-| Sanaa tool | Risk | PdfCraft registry command |
-| --- | --- | --- |
-| `pdf.inspect` | read | `file.properties` |
-| `pdf.merge` | write | `page.combine` |
-| `pdf.split` | write | `page.split`, which writes multiple PDFs to a staging directory |
-| `pdf.compress` | write | `optimize.reduce` |
-| `pdf.export` | write | `export.image` for PNG, JPEG or TIFF page output |
-| `pdf.ocr` | write | `ocr.recognize` supplies the input reference. Sanaa requires macOS Vision. |
-| `pdf.run_command` | write | Ordered registry steps for the engine's `command_run` or `command_batch` dispatcher |
-
-The typed inputs take Library asset IDs. The harness will supply engine document IDs and staged paths. Command steps cap request size and depth, reject hidden characters, and check string values for paths and links. PdfCraft exempts the exact `text` key because the engine uses it for literal page text and OCR review corrections. The hidden-character check still applies to it.
-
-## OCR and open questions
-
-- The 0.23.2 OCR command schema and tagged implementation expose OCRS, Tesseract, and an automatic mode that combines them. The Linux tarball includes OCRS model files as part of the supplied release. The macOS CLI ZIP has no model files. Catalog generation queried only command metadata and OCR status and made no separate model download. The typed OCR preflight refuses outside macOS and whenever Vision is unavailable. Generic steps refuse the two registry commands that invoke PdfCraft's recognizers.
-- `ocr.correct` (`ocr_review_apply`) can apply reviewed OCR text as a searchable layer. It needs a live, document-bound review handle produced by `ocr_words` and accepts corrections to existing words only. It preserves their boxes. No command in this release accepts a text layer with externally recognized words and positions. A Vision integration needs an upstream import path or a separate way to create a searchable copy before `pdf.ocr` can run.
-- Part 2 needs to qualify the macOS executable and confinement on macOS, replace the local step checks with the shared Craft hygiene policy, and file split and image exports as multiple Library assets. It also needs to decide what to return when `optimize.reduce` declines to write a larger copy.
+- `pdf.ocr` refuses as unavailable. The pinned engine supplies OCRS and Tesseract APIs and lacks an import path for text and coordinates recognized by macOS Vision. Generic recognition commands are refused. The integration downloads no OCR models.
+- The Library supports PNG and JPEG for PDF page exports. A TIFF request returns a refusal with the supported formats.
+- Fake-engine tests cover job routing and sandbox scope. The pinned Mac binary was left unrun. Compatibility with the restricted profile on macOS remains to be verified. Linux and Windows need a supported build and an OS sandbox.

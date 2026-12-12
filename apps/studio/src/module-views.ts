@@ -11,6 +11,8 @@ const production: { panels: PanelViews; pages: PageViews } = {
     'photocraft.adjust': lazy(() => import('@sanaa/photocraft/ui').then(ui => ({ default: ui.AdjustPanel }))),
   },
   pages: {
+    'lightcraft.page': lazy(() => import('@sanaa/lightcraft/ui').then(ui => ({ default: ui.LightcraftPage }))),
+    'pdfcraft.page': lazy(() => import('@sanaa/pdfcraft/ui').then(ui => ({ default: ui.PdfcraftPage }))),
   },
 };
 

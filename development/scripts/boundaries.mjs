@@ -125,8 +125,9 @@ function checkModuleUi(path, node) {
 function checkModuleData(path, node) {
   if (!moduleData.test(path)) return;
   const spec = importSpec(node);
+  if (path.endsWith('/contracts.ts') && spec && ts.isStringLiteral(spec) && spec.text === '@sanaa/craft/hygiene') return;
   if (spec && ts.isStringLiteral(spec) && !['zod', '@sanaa/contracts', './contracts.js', './manifest.js'].includes(spec.text)) {
-    errors.push(path + ' → ' + spec.text + ' · a module manifest or contracts file imports only zod, @sanaa/contracts and its sibling data file');
+    errors.push(path + ' → ' + spec.text + ' · a module manifest or contracts file imports only zod, @sanaa/contracts, pure Craft hygiene and its sibling data file');
   }
 }
 function checkHost({ path, spec, target }) {
