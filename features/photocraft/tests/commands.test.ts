@@ -99,7 +99,7 @@ test('path hygiene applies to filesystem-path parameters, not document paths or 
     ['measurementLog.export', { path: '/etc/measurements.csv' }],
   ] as const) {
     assert.ok(catalog.byId.has(command), command + ' is in the catalog.');
-    refuses([{ command, params }], /absolute path in "path"/);
+    refuses([{ command, params }], new RegExp(`absolute path in "${Object.keys(params)[0]}"`));
   }
 });
 
