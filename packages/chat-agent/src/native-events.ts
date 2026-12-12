@@ -24,12 +24,9 @@ export function createNativeEvents({ emit, token, provider }: { emit(event: Chat
       case 'status':
         return publish({ kind: 'ext', name: 'model', data: { model: event.model } });
       case 'text_delta':
-        hasText ||= event.delta.trim().length > 0;
-        return publish({ kind: 'text', text: event.delta.replaceAll(token, '[redacted]') });
+        return text(event.delta);
       case 'tool_use':
-        // Studio calls get authoritative rows at the MCP server. Avoid storing native arguments or terminal output.
-        if (event.name.startsWith('mcp__jini__')) return;
-        if (provider === 'opencode' && event.name.startsWith('jini_')) return;
+        if (studioTool(event.name, provider)) return;
         native.add(event.id);
         return publish({ kind: 'tool_use', id: event.id, name: event.name, input: null });
       case 'tool_result':
@@ -37,11 +34,21 @@ export function createNativeEvents({ emit, token, provider }: { emit(event: Chat
         return publish({ kind: 'tool_result', toolUseId: event.toolUseId, content: '', isError: event.isError ?? false });
     }
   }
+  function text(delta: string) {
+    hasText ||= delta.trim().length > 0;
+    publish({ kind: 'text', text: delta.replaceAll(token, '[redacted]') });
+  }
   function publish(value: unknown) {
     const result = chatEvent.safeParse(value);
     if (result.success) emit(result.data);
   }
   return { observe, hasText: () => hasText };
+}
+
+// Studio calls get authoritative rows at the MCP server. Avoid storing native arguments or terminal output.
+// OpenCode names MCP tools server_tool, so Studio's tools arrive as jini_*.
+function studioTool(name: string, provider: keyof typeof models) {
+  return name.startsWith('mcp__jini__') || (provider === 'opencode' && name.startsWith('jini_'));
 }
 
 // Keep counts and the one actionable stop reason. Vendor metadata stays in the worker.

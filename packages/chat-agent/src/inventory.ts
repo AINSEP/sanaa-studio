@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { access, constants } from 'node:fs/promises';
 import { delimiter, isAbsolute, join } from 'node:path';
-import { promisify } from 'node:util';
+import { promisify, stripVTControlCharacters } from 'node:util';
 import { createNativeAgentRuntime, resolveAgentExecutable } from '@jini-ai/agent-runtime';
 import type { ProviderStatus } from '@sanaa/contracts';
 import { z } from 'zod';
@@ -72,13 +72,12 @@ async function opencodeStatus({ binary, env }: { binary: string; env: NodeJS.Pro
   return output ? parseOpencodeAuth(output.stdout + '\n' + output.stderr) : 'unknown';
 }
 
-const ansi = /\u001b\[[0-?]*[ -/]*[@-~]/g;
 /**
  * `opencode auth list` groups entries under Credentials and Environment. SubQ under Environment is an API key,
  * which Studio never forwards; only a stored credential counts as signed in.
  */
 export function parseOpencodeAuth(output: string): Auth {
-  const sections = authSections(output.replace(ansi, ''));
+  const sections = authSections(stripVTControlCharacters(output));
   if (sections.credentials.some(isSubQ)) return 'signed-in';
   if (sections.environment.some(isSubQ)) return 'signed-out';
   return 'unknown';

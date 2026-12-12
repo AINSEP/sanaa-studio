@@ -3,6 +3,7 @@
 import { spawnSync } from 'node:child_process';
 import { accessSync, constants } from 'node:fs';
 import { delimiter, isAbsolute, join } from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
 
 const checks = [];
 const add = (state, name, reason) => checks.push({ state, name, reason });
@@ -39,7 +40,7 @@ function run(binary, args) {
 
 function checkAuth(binary) {
   const result = run(binary, ['auth', 'list']);
-  const sections = sectionsOf(stripAnsi((result.stdout ?? '') + '\n' + (result.stderr ?? '')));
+  const sections = sectionsOf(stripVTControlCharacters((result.stdout ?? '') + '\n' + (result.stderr ?? '')));
   if (sections.credentials.some(isSubQ)) return add('PASS', 'SubQ under Credentials', 'SubQ is signed in');
   if (sections.environment.some(isSubQ)) return add('FAIL', 'SubQ under Credentials', 'SubQ is only in Environment; run `opencode auth login` and choose SubQ');
   add('FAIL', 'SubQ under Credentials', 'SubQ is not listed; run `opencode auth login` and choose SubQ');
@@ -65,8 +66,6 @@ function checkApiKey(env) {
     ? 'set, but Studio does not forward it; sign in with `opencode auth login`'
     : 'not set; sign in with `opencode auth login`');
 }
-
-function stripAnsi(text) { return text.replace(/\u001b\[[0-?]*[ -/]*[@-~]/g, ''); }
 
 function sectionsOf(output) {
   const sections = { credentials: [], environment: [] };
