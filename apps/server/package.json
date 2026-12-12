@@ -22,6 +22,8 @@
     "@sanaa/chat-agent": "workspace:*",
     "@sanaa/contracts": "workspace:*",
     "@sanaa/craft": "workspace:*",
+    "@sanaa/deckcraft": "workspace:*",
+    "@sanaa/effectcraft": "workspace:*",
     "@sanaa/ffmpeg": "workspace:*",
     "@sanaa/fixture": "workspace:*",
     "@sanaa/font-engines": "workspace:*",

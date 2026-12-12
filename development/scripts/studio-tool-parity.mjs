@@ -12,8 +12,19 @@ const controls = new Set();
 const routeTools = new Set();
 // Studio views and module UI slices both call tools; module lifecycle tools live beside the server lifecycle.
 const ui = files().filter(file => file.startsWith('apps/studio/src/') || /^features\/[^/]+\/ui\//.test(file));
+const manifests = new Map();
+const craftFactories = new Map([
+  ['jobTools', factoryInputs('packages/craft/src/job.ts', 'jobTools')],
+  ['catalogTools', factoryInputs('packages/craft/src/catalog.ts', 'catalogToolset')],
+]);
+for (const file of files().filter(file => /^features\/[^/]+\/manifest\.ts$/.test(file))) {
+  walk(source(file), node => rememberNamespace(file, node));
+}
 const toolFile = /(?:\/tools|studio-tools|direct-tools|^apps\/server\/src\/modules)\.ts$/;
-for (const file of files().filter(file => toolFile.test(file))) walk(source(file), node => toolDefinition(node, declared));
+for (const file of files().filter(file => toolFile.test(file))) walk(source(file), node => {
+  toolDefinition(node, declared);
+  collectCraftTools(file, node);
+});
 for (const file of ui) walk(source(file), node => collectUi({ file, node }));
 for (const id of invocations) assert.ok(declared.has(id), 'Unknown Studio tool ID: ' + id);
 for (const [surface, actions] of Object.entries(parity)) {
@@ -27,13 +38,46 @@ for (const id of invocations) assert.ok(routeTools.has(id), 'Studio invoke has n
 assert.deepEqual(JSON.parse(readFileSync('development/parity-baseline.json', 'utf8')), [], 'New parity gaps are not accepted.');
 process.stdout.write('Studio parity passed for ' + invocations.size + ' operations and ' + controls.size + ' marked controls.\n');
 
+function rememberNamespace(file, node) {
+  if (!ts.isPropertyAssignment(node) || node.name.getText() !== 'toolNamespace' || !ts.isStringLiteral(node.initializer)) return;
+  manifests.set(file.split('/').slice(0, 2).join('/'), node.initializer.text);
+}
+
+/** Craft factories register tools under the module's manifest namespace when called without a prefix. */
+function collectCraftTools(file, node) {
+  if (!ts.isCallExpression(node) || node.arguments.length || !ts.isPropertyAccessExpression(node.expression)) return;
+  const namespace = manifests.get(file.split('/').slice(0, 2).join('/'));
+  const inputs = craftFactories.get(node.expression.name.text);
+  if (!namespace || !inputs) return;
+  for (const [suffix, schema] of inputs) declared.set(namespace + suffix, schema);
+}
+
+function factoryInputs(file, name) {
+  const schemas = new Map();
+  walk(source(file), node => {
+    if (!ts.isFunctionDeclaration(node) || node.name?.text !== name || !node.body) return;
+    walk(node.body, expression => {
+      const { id, input } = declarationOf(expression);
+      if (id && ts.isBinaryExpression(id) && id.left.getText() === 'prefix' && ts.isStringLiteral(id.right)) {
+        schemas.set(id.right.text, input);
+      }
+    });
+  });
+  return schemas;
+}
+
 function toolDefinition(node, map) {
-  if (!ts.isCallExpression(node) || node.expression.getText() !== 'defineTool') return;
+  const { id, input } = declarationOf(node);
+  if (id && ts.isStringLiteral(id)) map.set(id.text, input);
+}
+
+function declarationOf(node) {
+  if (!ts.isCallExpression(node) || node.expression.getText() !== 'defineTool') return {};
   const options = node.arguments[0];
-  if (!options || !ts.isObjectLiteralExpression(options)) return;
+  if (!options || !ts.isObjectLiteralExpression(options)) return {};
   const entry = options.properties.find(prop => ts.isPropertyAssignment(prop) && prop.name.getText() === 'id');
   const input = options.properties.find(prop => ts.isPropertyAssignment(prop) && prop.name.getText() === 'input');
-  if (entry && ts.isStringLiteral(entry.initializer)) map.set(entry.initializer.text, input?.initializer.getText() ?? '');
+  return { id: entry?.initializer, input: input?.initializer.getText() ?? '' };
 }
 function collectUi({ file, node }) {
   if (ts.isJsxAttribute(node)) checkControl(file, node);

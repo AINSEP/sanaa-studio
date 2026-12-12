@@ -8,7 +8,10 @@ export function spawnServer(required: { exec: string; entry: string; studio: str
   const child = spawn(required.exec, ['--optimize-for-size', required.entry], {
     stdio: ['ignore', 'ignore', 'inherit', 'ipc'], windowsHide: true,
     env: { ELECTRON_RUN_AS_NODE: '1', PATH: required.path, SANAA_DATA_DIR: required.data,
-      SANAA_STUDIO_DIR: required.studio, SANAA_AGENT_ENTRY: required.agent, SANAA_DESKTOP_PID: String(process.pid), ...traceEnvironment() },
+      SANAA_STUDIO_DIR: required.studio, SANAA_AGENT_ENTRY: required.agent, SANAA_DESKTOP_PID: String(process.pid), ...traceEnvironment(),
+      SANAA_EFFECTCRAFT_PATH: process.env.SANAA_EFFECTCRAFT_PATH,
+      SANAA_DECKCRAFT_PATH: process.env.SANAA_DECKCRAFT_PATH,
+    },
   });
   const ready = new Promise<z.output<typeof handoff>>((resolve, reject) => {
     const timeout = setTimeout(() => reject(new Error('The server did not report readiness.')), 15_000);

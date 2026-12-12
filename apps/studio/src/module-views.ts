@@ -15,6 +15,8 @@ const production: { panels: PanelViews; pages: PageViews } = {
     'pdfcraft.page': lazy(() => import('@sanaa/pdfcraft/ui').then(ui => ({ default: ui.PdfcraftPage }))),
     'soundcraft.edit': lazy(() => import('./pages/SoundCraftPage.js')),
     'texturecraft.edit': lazy(() => import('./pages/TextureCraftPage.js')),
+    'effectcraft.page': lazy(() => import('./pages/EffectCraftPage.js').then(page => ({ default: page.EffectCraftPage }))),
+    'deckcraft.page': lazy(() => import('./pages/DeckCraftPage.js').then(page => ({ default: page.DeckCraftPage }))),
   },
 };
 

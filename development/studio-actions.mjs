@@ -84,6 +84,14 @@ export const parity = {
     'sound.mix': ['owner sets source track volume'], 'sound.export': ['owner exports the source as WAV'],
     'texture.generate': ['owner generates a built-in texture project'], 'texture.export': ['owner exports PNG maps'],
   },
+  effectcraft: {
+    'effect.apply': ['apply an effect to the selected video'], 'effect.export': ['export the selected video in a chosen format'],
+    'effect.job.cancel': ['cancel an edit from the module page'],
+  },
+  deckcraft: {
+    'deck.inspect': ['inspect the selected presentation'], 'deck.export': ['export the selected presentation as PDF'],
+    'deck.add_slide': ['add a slide with title and body'], 'deck.job.cancel': ['cancel an edit from the module page'],
+  },
   video: {
     'media.ffmpeg.status': ['check and recheck'], 'media.ffmpeg.install': ['verified install'],
     'video.proxy.create': ['generate preview proxy'], 'video.silence.detect': ['suggest cut ranges without edits'], 'video.probe': ['metadata'], 'video.poster': ['single frame'], 'video.trim': ['range'],
