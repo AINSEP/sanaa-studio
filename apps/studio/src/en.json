@@ -728,5 +728,7 @@
   "DesignCraft": "DesignCraft",
   "Inspect page layouts, export PDFs and convert DesignCraft and InDesign files.": "Inspect page layouts, export PDFs and convert DesignCraft and InDesign files.",
   "FilmCraft": "FilmCraft",
-  "Inspect, trim, join, transcode and export Library video with the optional FilmCraft engine.": "Inspect, trim, join, transcode and export Library video with the optional FilmCraft engine."
+  "Inspect, trim, join, transcode and export Library video with the optional FilmCraft engine.": "Inspect, trim, join, transcode and export Library video with the optional FilmCraft engine.",
+  "FigCraft": "FigCraft",
+  "Inspect, edit, export and convert Library designs with FigCraft.": "Inspect, edit, export and convert Library designs with FigCraft."
 }
