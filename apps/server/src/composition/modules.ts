@@ -8,9 +8,14 @@ import { lightcraftModule, lightcraftRelease } from '@sanaa/lightcraft';
 import { pdfcraftModule, pdfcraftRelease } from '@sanaa/pdfcraft';
 import { createLightcraftEngine } from '../adapters/lightcraft/engine.js';
 import { createPdfcraftEngine } from '../adapters/pdfcraft/engine.js';
+import { soundcraftModule, soundcraftRelease } from '@sanaa/soundcraft';
+import { texturecraftModule, texturecraftRelease } from '@sanaa/texturecraft';
+import { extractAudio } from '../adapters/media/extract-audio.js';
+import { createSoundcraftEngine } from '../adapters/soundcraft/engine.js';
+import { createTexturecraftEngine } from '../adapters/texturecraft/engine.js';
 
 /** The data directory, host platform and optional executable overrides by engine ID. */
-export type EngineLocations = { root: string; windows: boolean; paths?: Readonly<Record<string, string | undefined>> };
+export type EngineLocations = { root: string; windows: boolean; paths?: Readonly<Record<string, string | undefined>>; mediaPath?: string };
 
 /**
  * The production module catalog. Modules are first-party code composed here: nothing is discovered, evaluated or
@@ -23,7 +28,22 @@ export function productionModules(locations: EngineLocations, pdf = productionPd
     productionPhotoModule(locations),
     productionLightModule(locations),
     pdfcraftModule({ engine: pdf, customEngine: locations.paths?.pdfcraft !== undefined }),
+    productionSoundModule(locations),
+    productionTextureModule(locations),
   ];
+}
+
+function productionSoundModule({ root, windows, paths, mediaPath = '' }: EngineLocations): ModuleDefinition {
+  const override = paths?.soundcraft;
+  const extract = extractAudio({ root, windows, path: mediaPath });
+  const engine = createSoundcraftEngine({ root, platform: windows ? 'win32' : process.platform, release: soundcraftRelease, override, extract });
+  return soundcraftModule({ engine, customEngine: override !== undefined });
+}
+
+function productionTextureModule({ root, windows, paths }: EngineLocations): ModuleDefinition {
+  const override = paths?.texturecraft;
+  const engine = createTexturecraftEngine({ root, platform: windows ? 'win32' : process.platform, release: texturecraftRelease, override });
+  return texturecraftModule({ engine, customEngine: override !== undefined });
 }
 
 function productionPhotoModule({ root, windows, paths }: EngineLocations): ModuleDefinition {

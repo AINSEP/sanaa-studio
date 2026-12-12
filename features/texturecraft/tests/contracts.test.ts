@@ -26,7 +26,8 @@ test('the manifest, artifact and typed contracts agree with the catalog', () => 
   const ids = new Set(readCatalog().commands.map(row => row.id));
   assert.equal(moduleManifest.parse(texturecraftManifest).toolNamespace, 'texture');
   assert.equal(engineArtifact.parse(texturecraftEngineArtifact).id, texturecraftManifest.id);
-  assert.deepEqual(texturecraftManifest.tools, Object.keys(textureToolContracts));
+  assert.deepEqual(texturecraftManifest.tools, [...Object.keys(textureToolContracts), 'texture.job.get', 'texture.job.cancel',
+    'texture.list_commands', 'texture.describe_command']);
   for (const [tool, contract] of Object.entries(textureToolContracts)) {
     assert.equal(contract.risk, tool === 'texture.inspect' ? 'read' : 'write');
     if ('command' in contract) assert.ok(ids.has(contract.command), contract.command);

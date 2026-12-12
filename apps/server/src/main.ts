@@ -29,6 +29,8 @@ const env = z.object({
   SANAA_PHOTOCRAFT_PATH: z.string().min(1).optional(),
   SANAA_LIGHTCRAFT_PATH: z.string().optional(),
   SANAA_PDFCRAFT_PATH: z.string().optional(),
+  SANAA_SOUNDCRAFT_PATH: z.string().optional(),
+  SANAA_TEXTURECRAFT_PATH: z.string().optional(),
   SANAA_TRACE_PATH: z.string().refine(isAbsolute, 'SANAA_TRACE_PATH must be absolute').optional(),
   SANAA_TRACE_SCENARIO: z.string().regex(/^[\w.-]{1,64}$/).default('default'),
   SANAA_TRACE_COMMIT: z.string().regex(/^[\w.-]{1,64}$/).default('unknown'),
@@ -69,14 +71,17 @@ type Composed = { config: z.output<typeof env>; root: string; agent: ReturnType<
 
 async function composeHost({ config, root, agent, trace, recovery }: Composed) {
   const windows = process.platform === 'win32';
-  const locations = { root, windows, paths: {
+  const path = config.PATH || config.Path || '';
+  const locations = { root, windows, mediaPath: path, paths: {
     photocraft: config.SANAA_PHOTOCRAFT_PATH,
     lightcraft: config.SANAA_LIGHTCRAFT_PATH,
     pdfcraft: config.SANAA_PDFCRAFT_PATH,
+    soundcraft: config.SANAA_SOUNDCRAFT_PATH,
+    texturecraft: config.SANAA_TEXTURECRAFT_PATH,
   } };
   const pdf = productionPdfEngine(locations);
   return compose({ root, parentPid: config.SANAA_DESKTOP_PID ?? process.pid, pid: process.pid,
-    path: config.PATH || config.Path || '', windows,
+    path, windows,
     voiceSource: file('./voice-speech-helper.swift'), mediaPlugin: config.SANAA_MEDIA_PLUGIN ?? file('./ffmpeg-guidance.json'), agent,
     observability: trace?.observability, onLocalAccessLocked: recovery,
     pdfLaunch: pdf.launch,

@@ -69,7 +69,7 @@ export async function compose(required: { root: string; path: string; parentPid:
     return errors.reporter.record({ error, step: 'Run video job', operation: 'video.job' }).errorId;
   } });
   const memory = memoryReader({ ...required, now: clock });
-  const { tools, routes, state, modules } = mountModules({ catalog: required.modules ?? productionModules({ root, windows: required.windows }), sql: db.port, clock, errors, approvals,
+  const { tools, routes, state, modules } = mountModules({ catalog: required.modules ?? productionModules({ root, windows: required.windows, mediaPath: required.path }), sql: db.port, clock, errors, approvals,
     installer: required.engineInstaller ?? createEngineInstaller({ root }), studio: { memory, activity, approvals, settings, onLocalAccessLocked: required.onLocalAccessLocked }, services: moduleServices({ work: temporary, library, files, errors, settings, clock, filing }) });
   const plugin = await mountMediaPlugin(required.mediaPlugin);
   const project = slices.project.mount(db.port, projectVideo(library.service), projectRender(video, media.preflight));

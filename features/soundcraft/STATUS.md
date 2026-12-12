@@ -1,6 +1,14 @@
 # SoundCraft module
 
-SoundCraft edits Library audio using storytold's DAW. This part defines the catalog, pinned release metadata, manifest and tool inputs. Part 2 will connect them to the Craft harness (C1), Library kinds (C2) and the Modules page. Sanaa will run the pinned engine unmodified as a separate program. For video input, Sanaa extracts the audio with its own FFmpeg and gives SoundCraft only the audio.
+SoundCraft is an optional module for inspecting, trimming, mixing and exporting Library audio. Its Studio page applies track volume and exports WAV from audio or video. Sanaa extracts the first audio stream under Craft confinement and removes the staged video before giving SoundCraft the validated WAV. Audio files are copied into staging.
+
+## In Studio
+
+- The Modules tab offers the pinned 0.21.0 universal macOS ZIP for Apple Silicon and Intel Macs, with its download size, confirmation, progress, cancellation, removal and upstream notices. Sanaa shows the engine as unavailable on Linux and Windows.
+- Sanaa finds `<data folder>/engines/soundcraft/0.21.0/soundcraft-cli` or uses the absolute `SANAA_SOUNDCRAFT_PATH` override. A bad override fails closed. The program must report `soundcraft-cli 0.21.0` with any build suffix separated by whitespace. A missing executable leaves the tools and page inactive.
+- Each job imports one staged source into a fresh session. `sound.inspect` defaults to full session details, including the engine's track and clip IDs. Write jobs initially select the imported track. Typed trim bounces the resulting clip range. Trim, mix and catalog jobs default to WAV. Direct export supports WAV, AIFF and FLAC.
+- Agent writes require approval. Completed edits file a new Library audio asset with the source ID, operation, normalized parameters and engine ID and version. The original stays intact. Read and cancel jobs with `sound.job.get` and `sound.job.cancel`. Browse the pinned catalog with `sound.list_commands` and `sound.describe_command`.
+- The shared Craft hygiene applies path checks to strings under every parameter except `text`, which holds literal content. Hidden characters, links in path parameters, absolute paths and parent traversal are refused. A typed failure preserves its code and message. A 5xx also records an incident ID.
 
 ## Engine 0.21.0
 
@@ -22,8 +30,16 @@ SoundCraft edits Library audio using storytold's DAW. This part defines the cata
 
 Write requests identify the source Library asset and the edit by UUID. Catalog steps limit nesting and UTF-8 size and check parameter names, values and command IDs for hidden characters. The `text` key can hold literal text that quotes paths or links. Names and other parameter keys are checked for absolute paths, parent path segments and links. A Linux headless smoke test imported a generated WAV, inspected the session, trimmed a clip, changed track volume and bounced a 24-bit WAV using the mapped commands.
 
-## Open questions for part 2
+## Sandbox scope
 
-- Apply C1's shared hygiene when it lands. Check sandbox and runtime budgets against native plug-in discovery, session media and rendered audio. Keep typed failure messages and codes, and include the incident ID for a 5xx.
-- Confirm the macOS CLI version and headless catalog on both supported architectures and verify the published archive through the Sanaa installer.
-- Decide which C2 Library kinds will back saved sessions and rendered audio, how staged source tracks and clips are presented to callers, and how output format is chosen when a catalog request omits it.
+The shared Craft harness uses macOS Seatbelt with the staging-only policy for the installer version check, the installed version check and every job. A missing launcher or rejected profile makes the engine unavailable. Job processes receive an empty PATH and a private home and temporary directory.
+
+- The engine can read its executable, its installed release directory and the current job's staging directory. An override grants access to the executable file itself. During version checks there is no job staging.
+- The profile also allows reads of selected macOS runtime files, including system frameworks, dyld and its cache, system Cryptexes, fonts, ColorSync, locale and time-zone data, entropy devices, and the metadata needed to resolve permitted paths.
+- A write job may write to staging's `out/` and `home/`. An inspection may write to `home/`. Every launch can write to `/dev/null`, `/dev/zero` and `/dev/dtracehelper`. A version check has no writable directory.
+- Headless automation uses the job's `in/` and `out/` roots, and the sandbox denies network access. The shared process runner applies the timeout and monitors memory and writable disk space.
+
+## Open questions
+
+- Qualify native startup, sandbox enforcement and representative jobs on both supported Mac architectures. This change verifies wiring and the generated sandbox scope with fake executables and checks the published ZIP and notices without running the real engine.
+- Decide whether a later workflow should save editable SoundCraft sessions alongside bounced audio.

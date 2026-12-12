@@ -31,6 +31,8 @@
     "@sanaa/photocraft": "workspace:*",
     "@sanaa/project": "workspace:*",
     "@sanaa/project-formats": "workspace:*",
+    "@sanaa/soundcraft": "workspace:*",
+    "@sanaa/texturecraft": "workspace:*",
     "@sanaa/trace-sqlite": "workspace:*",
     "@sanaa/vector-paper": "workspace:*",
     "@sanaa/video": "workspace:*",

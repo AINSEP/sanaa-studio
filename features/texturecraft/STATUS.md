@@ -1,6 +1,14 @@
 # TextureCraft module
 
-TextureCraft is an optional Sanaa module for 3D texture painting. This part defines the module manifest, the tool inputs, the release artifact and the engine command catalog. Part 2 supplies the Craft adapter, tool execution and module page after the shared harness and Library kinds land.
+TextureCraft is an optional Sanaa module for 3D texture painting. Its Studio page generates a project on a built-in mesh and exports PNG maps from a Library TextureCraft project.
+
+## In Studio
+
+- The Modules tab offers the pinned 0.7.3 universal macOS ZIP for Apple Silicon and Intel Macs, with its download size, confirmation, progress, cancellation, removal and upstream notices. Sanaa shows the engine as unavailable on Linux and Windows.
+- Sanaa finds `<data folder>/engines/texturecraft/0.7.3/texturecraft-cli` or uses the absolute `SANAA_TEXTURECRAFT_PATH` override. A bad override fails closed. The program must report `texturecraft-cli 0.7.3` with any build suffix separated by whitespace. A missing executable leaves the tools and page inactive.
+- `texture.generate` files an editable `.tcraft` asset under the Library's project kind. It has no Library source because the mesh is built into the engine. `texture.inspect`, `texture.export` and `texture.run_command` work on a staged copy of a Library TextureCraft project.
+- Agent writes require approval. `texture.run_command` saves a new project by default. Choosing PNG, JPEG or WebP exports each raster map as a separate Library image, as `texture.export` does. Each output records source IDs, operation, normalized parameters and engine ID and version. Read and cancel jobs with `texture.job.get` and `texture.job.cancel`. Browse the pinned catalog with `texture.list_commands` and `texture.describe_command`.
+- The shared Craft hygiene applies path checks to strings under every parameter except `text`, used by `resource.text` for literal content. Hidden characters are still refused there. Names and presets keep path checks. A typed failure preserves its code and message. A 5xx also records an incident ID.
 
 ## Pinned engine
 
@@ -21,10 +29,20 @@ TextureCraft is an optional Sanaa module for 3D texture painting. This part defi
 
 A sequential smoke test in the Linux MCP session created a plane at 128 × 128, inspected it, added a fill layer and exported PNG, JPEG and WebP texture maps. Direct `command_run` on `file.exportTextures` returned the expected automation refusal and directed callers to `textures_export`. The latter accepts one set index or `all`, and the input contract uses that subset.
 
-The free-text exception covers `text` because `resource.text` rasterizes it as characters. Hidden characters are still refused there. Names can identify resources and presets, so they retain path checks. This input hygiene complements the future OS sandbox.
+The free-text exception covers `text` because `resource.text` rasterizes it as characters. Hidden characters are still refused there. Names can identify resources and presets, so they retain path checks. The OS sandbox enforces the file boundary.
 
-## Open questions for part 2
+## Sandbox scope
 
-- Qualify the macOS binary's version output, headless MCP and sandbox profile on both supported Mac architectures. Use the guarded MCP file operations and review which catalog commands the engine refuses under automation.
-- Confirm how generated TextureCraft projects and their raster outputs map onto the new Library kinds. Verify that image probes use EXIF-oriented dimensions before applying limits.
-- Use the shared Craft hygiene when it lands, keeping TextureCraft's narrow text exception. Verify that engine failures preserve their message and code and that an incident ID accompanies 5xx failures.
+The shared Craft harness uses macOS Seatbelt with the staging-only policy for the installer version check, the installed version check and every job. A missing launcher or rejected profile makes the engine unavailable. Job processes receive an empty PATH and a private home and temporary directory.
+
+- The engine can read its executable, its installed release directory and the current job's staging directory. An override grants access to the executable file itself. During version checks there is no job staging.
+- The profile also allows reads of selected macOS runtime files, including system frameworks, dyld and its cache, system Cryptexes, fonts, ColorSync, locale and time-zone data, entropy devices, and the metadata needed to resolve permitted paths.
+- A write job may write to staging's `out/` and `home/`. An inspection may write to `home/`. Every launch can write to `/dev/null`, `/dev/zero` and `/dev/dtracehelper`. A version check has no writable directory.
+- Headless automation uses the job's `in/` and `out/` roots, and the sandbox denies network access. The shared process runner applies the timeout and monitors memory and writable disk space.
+
+TextureCraft 0.7.3 can refuse an absolute output path in workspace mode. When it does, Sanaa retries with the same host-chosen name relative to the explicit write root and validates the result in `out/`.
+
+## Open questions
+
+- Qualify native startup, sandbox enforcement and representative jobs on both supported Mac architectures. This change verifies wiring and the generated sandbox scope with fake executables and checks the published ZIP and notices without running the real engine.
+- Qualify representative texture presets, multi-tile projects and CPU-only headless rendering under the Mac sandbox.

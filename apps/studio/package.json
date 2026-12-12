@@ -29,6 +29,7 @@
     "@sanaa/canvas-konva": "workspace:*",
     "@sanaa/canvas-sketch": "workspace:*",
     "@sanaa/contracts": "workspace:*",
+    "@sanaa/craft": "workspace:*",
     "@sanaa/fixture": "workspace:*",
     "@sanaa/photocraft": "workspace:*",
     "@xzdarcy/react-timeline-editor": "1.0.0",
