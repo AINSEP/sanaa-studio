@@ -179,7 +179,7 @@ test('a job runs through the sandbox launcher with a profile naming its own fold
     assert.match(profile, /^\(version 1\)\n\(allow default\)\n\(deny network\*\)/);
     assert.ok(profile.includes('(allow file-write* (subpath "' + join(staging, 'out') + '") (subpath "' + join(staging, 'home') + '")'));
     assert.ok(profile.includes('(deny file-read* (subpath "' + await realpath(tmpdir()) + '") (subpath "/Users") (subpath "/private/var/folders") (subpath "/private/tmp") (subpath "/Volumes"))'), 'Reads under home, here the temporary folder holding the job, and shared roots are denied.');
-    assert.ok(profile.includes('(allow file-read* (subpath "' + bin + '") (subpath "' + staging + '"))'), 'The engine folder and the job stay readable.');
+    assert.ok(profile.includes('(allow file-read* (subpath "' + bin + '") (subpath "' + staging + '") (literal "'), 'The engine folder and the job stay readable.');
     assert.ok(profile.includes('(allow process-exec (literal "' + join(bin, 'photocraft-cli') + '"))'));
   }, { sandbox: macSandbox({ label: 'PhotoCraft', hidden: [], home: tmpdir(), launcher: await launcher('exec') }) });
 });

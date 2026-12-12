@@ -236,7 +236,8 @@ test('a typed edit, inspect and the version check each launch through the sandbo
     const version = await launched(context.root);
     assert.deepEqual([version[0], ...version.slice(2)], ['-p', context.program, '--version']);
     assert.ok(version[1]!.includes('(allow file-write* ' + devices), 'The version check may write nowhere.');
-    assert.ok(version[1]!.includes('(allow file-read* (subpath "' + context.bin + '"))'), 'It reads only its own install folder.');
+    assert.match(version[1] ?? '', /\(deny file-read\*\)/);
+    assert.ok(version[1]?.includes('(allow file-read* (subpath "' + context.bin + '") (literal "' + context.program + '"))'));
 
     assert.deepEqual(await runOf(context), { width: 24, height: 32 });
     const edit = await launched(context.root);
@@ -244,7 +245,7 @@ test('a typed edit, inspect and the version check each launch through the sandbo
     assert.deepEqual(edit.slice(3), await lines(join(context.bin, 'argv.log')), 'The engine gets the same arguments as before.');
     assert.match(edit[1]!, /^\(version 1\)\n\(allow default\)\n\(deny network\*\)/);
     assert.ok(edit[1]!.includes('(allow file-write* (subpath "' + context.staging + '") ' + devices));
-    assert.ok(edit[1]!.includes('(allow file-read* (subpath "' + context.bin + '") (subpath "' + context.staging + '"))'));
+    assert.ok(edit[1]?.includes('(allow file-read* (subpath "' + context.bin + '") (subpath "' + context.staging + '") (literal "'));
     assert.ok(edit[1]!.includes('(allow process-exec (literal "' + context.program + '"))'));
     assert.deepEqual(await readdir(context.staging), ['result.png']);
 
@@ -254,7 +255,7 @@ test('a typed edit, inspect and the version check each launch through the sandbo
     const folder = dirname(inspect[5]!);
     assert.equal(dirname(folder), join(context.root, 'work', 'photocraft'));
     assert.ok(inspect[1]!.includes('(allow file-write* (subpath "' + folder + '") ' + devices));
-    assert.ok(inspect[1]!.includes('(allow file-read* (subpath "' + context.bin + '") (subpath "' + folder + '"))'));
+    assert.ok(inspect[1]?.includes('(allow file-read* (subpath "' + context.bin + '") (subpath "' + folder + '") (literal "'));
   }, { sandbox: await stub('exec') });
 });
 

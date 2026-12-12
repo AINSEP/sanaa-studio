@@ -73,41 +73,64 @@ export function macSandbox(options: { hidden: readonly string[]; launcher?: stri
   };
 }
 
-/** The paths one profile is built from; every one must be absolute. */
 /**
  * Folders whose files no job reads, besides home and Sanaa's data folder: every user's home, other apps' per-user
  * temporary files and caches, the shared temporary folder and mounted volumes. Real paths, as Seatbelt matches them.
  */
-export const hiddenRoots = ['/Users', '/private/var/folders', '/private/tmp', '/Volumes'] as const;
+const hiddenRoots = ['/Users', '/private/var/folders', '/private/tmp', '/Volumes'] as const;
 
+// Apple frameworks and dyld, including the OS libraries mounted from a Cryptex on newer macOS versions.
+const systemReadFolders = [
+  '/System/Library', '/usr/lib', '/private/var/db/dyld', '/System/Cryptexes/OS', '/System/Volumes/Preboot/Cryptexes/OS',
+  // Shared fonts and color profiles, ICU, locale data and time zone data.
+  '/Library/Fonts', '/Library/ColorSync', '/usr/share/icu', '/usr/share/locale', '/usr/share/zoneinfo', '/private/var/db/timezone',
+];
+const writeDevices = ['/dev/null', '/dev/zero', '/dev/dtracehelper'];
+// dyld reads the root folder entry before any program starts, and /var, /tmp and /etc are links into /private
+// that a path must pass through. Each is an exact literal, so nothing below them becomes readable.
+const systemReadFiles = ['/', '/var', '/tmp', '/etc', ...writeDevices, '/dev/random', '/dev/urandom', '/private/etc/localtime'];
+
+/** The paths one profile is built from; every one must be absolute. */
 export type ProfilePaths = { program: string; home: string; hidden: readonly string[]; readable: readonly string[]; writable: readonly string[] };
 
 /**
- * The Seatbelt profile for one engine job. Everything is allowed except:
- * - all network access, local sockets included;
- * - writes anywhere but `writable` and the null, zero and dtrace helper devices;
- * - reads under the home folder, `hidden` and `hiddenRoots`, except `readable` (the job's folder and the engine's install
- *   folder) and the metadata of their parent folders, which the engine needs to resolve its own paths;
- * - starting any program but the engine itself, which re-launches itself for some work. This also keeps it from
- *   asking `open` to start an app outside the sandbox.
- * Later rules win in Seatbelt, so each allow follows the deny it narrows. System fonts and `/Library/ColorSync` lie
- * outside home and stay readable.
+ * Seatbelt denies file reads by default. The engine may read its executable, scoped job and install folders, and
+ * system runtime files. Exact metadata reads let it resolve the parent folders. Later rules win, so the home and
+ * data folders stay private even if they overlap a system read folder, with exceptions for the engine and job.
  */
 export function macProfile(paths: ProfilePaths) {
-  const subpaths = (list: readonly string[]) => list.map(path => '(subpath ' + literal(path) + ')').join(' ');
+  const hidden = [paths.home, ...paths.hidden, ...hiddenRoots];
+  const protectedParents = new Set([...hidden, ...ancestors(hidden)].map(volumePath));
+  const readable = paths.readable.filter(path => !protectedParents.has(volumePath(path)));
+  const metadata = ancestors([paths.program, ...readable, ...paths.writable, ...systemReadFolders, ...systemReadFiles]);
   return [
     '(version 1)',
     '(allow default)',
     '(deny network*)',
     '(deny file-write*)',
     // `--version` has no writable folder, so only the devices are allowed.
-    ['(allow file-write*', subpaths(paths.writable), '(literal "/dev/null") (literal "/dev/zero") (literal "/dev/dtracehelper"))'].filter(Boolean).join(' '),
-    '(deny file-read* ' + subpaths([paths.home, ...paths.hidden, ...hiddenRoots]) + ')',
-    '(allow file-read* ' + subpaths(paths.readable) + ')',
-    '(allow file-read-metadata ' + ancestors([...paths.readable, ...paths.writable]).map(path => '(literal ' + literal(path) + ')').join(' ') + ')',
+    rule('allow file-write*', filters('subpath', paths.writable), filters('literal', writeDevices)),
+    '(deny file-read*)',
+    rule('allow file-read*', filters('subpath', systemReadFolders), filters('literal', systemReadFiles)),
+    rule('deny file-read*', filters('subpath', hidden)),
+    rule('allow file-read*', filters('subpath', readable), filters('literal', [paths.program])),
+    rule('allow file-read-metadata', filters('literal', metadata)),
     '(deny process-exec*)',
     '(allow process-exec (literal ' + literal(paths.program) + '))',
   ].join('\n');
+}
+
+function rule(operation: string, ...clauses: string[]) {
+  return '(' + [operation, ...clauses].filter(Boolean).join(' ') + ')';
+}
+
+function filters(kind: 'subpath' | 'literal', paths: readonly string[]) {
+  return paths.map(path => '(' + kind + ' ' + literal(path) + ')').join(' ');
+}
+
+/** Treat the Data volume's two mount paths alike when ruling out a broad install folder. */
+function volumePath(path: string) {
+  return path.toLowerCase().replace(/^\/system\/volumes\/data(?=\/|$)/, '') || '/';
 }
 
 /** Every parent folder of `paths`, each once, from the nearest up to the root. */
