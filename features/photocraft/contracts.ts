@@ -76,8 +76,9 @@ export type TypedCommandInput = z.output<typeof typedCommandInput>;
 export const maxSteps = 8;
 export const maxStepBytes = 16 * 1024;
 export const maxStepsBytes = 32 * 1024;
+const commandReference = { command: z.string().min(1).max(128) };
 /** Any PhotoCraft command with its own parameters; Sanaa checks their shape and hygiene, PhotoCraft checks their meaning. */
-export const anyCommandStep = z.strictObject({ command: z.string().min(1).max(128), params: z.record(z.string(), z.unknown()) });
+export const anyCommandStep = z.strictObject({ ...commandReference, params: z.record(z.string(), z.unknown()) });
 export type AnyCommandStep = z.output<typeof anyCommandStep>;
 /** Any PhotoCraft commands, run in order on one private copy of the source; `format` defaults to the source's. */
 export const anyCommandInput = z.strictObject({ ...target, steps: z.array(anyCommandStep).min(1).max(maxSteps), format: exportFormat.optional() });
@@ -92,7 +93,7 @@ export const listCommandsInput = z.strictObject({
   cursor: z.string().max(128).optional(),
   limit: z.number().int().min(1).max(50).default(50),
 });
-export const describeCommandInput = z.strictObject({ id: z.string().min(1).max(128) });
+export const describeCommandInput = z.strictObject(commandReference);
 
 export const engineInfo = z.strictObject({ id: z.string(), version: z.string() });
 export const engineStatus = z.union([

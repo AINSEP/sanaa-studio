@@ -208,6 +208,15 @@ test('steps run on an engine version with no committed catalog, which lists the 
   assert.ok(listed.commands.some(command => command.id === 'image.adjustments.invert'));
 }));
 
+test('describe and run name a command the same way', () => withPhoto({}, async host => {
+  const command = 'image.adjustments.invert';
+  const described = await value(host, 'photo.describe_command', { command });
+  assert.equal((described as { id: string }).id, command);
+  const oldField = await call(host, 'photo.describe_command', { id: command });
+  assert.equal(oldField.ok, false);
+  assert.equal(oldField.code, 'invalid_input');
+}));
+
 test('list_commands pages and searches the catalog, and describe_command shows parameter docs for any command', () => withPhoto({ version: '0.24.5' }, async host => {
   const first = commandList.parse(await value(host, 'photo.list_commands', { query: 'blur', limit: 3 }));
   assert.equal(first.commands.length, 3);
@@ -215,13 +224,13 @@ test('list_commands pages and searches the catalog, and describe_command shows p
   assert.ok(first.next);
   const second = commandList.parse(await value(host, 'photo.list_commands', { query: 'blur', limit: 3, cursor: first.next }));
   assert.ok(second.commands.every(row => row.id > first.next!));
-  const blur = await value(host, 'photo.describe_command', { id: 'filter.blur.gaussianBlur' }) as Record<string, unknown>;
+  const blur = await value(host, 'photo.describe_command', { command: 'filter.blur.gaussianBlur' }) as Record<string, unknown>;
   assert.match(String(blur.params), /radius/);
   assert.equal('allowed' in blur, false);
-  const close = await value(host, 'photo.describe_command', { id: 'file.close' }) as { params: string | null; version: string | null };
+  const close = await value(host, 'photo.describe_command', { command: 'file.close' }) as { params: string | null; version: string | null };
   assert.ok(close.params, 'A formerly blocked command is documented like any other.');
   assert.equal(close.version, '0.24.5');
-  const missing = await call(host, 'photo.describe_command', { id: 'no.such.command' });
+  const missing = await call(host, 'photo.describe_command', { command: 'no.such.command' });
   assert.ok(!missing.ok && missing.code === 'not_found');
   assert.match(missing.message, /still sends any ID/);
 }));

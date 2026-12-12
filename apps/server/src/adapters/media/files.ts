@@ -29,8 +29,9 @@ async function inspect(path: string) {
 
 async function imageMetadata(path: string): Promise<Probe> {
   try {
-    const { width, height } = await sharp(path, { limitInputPixels: 32_000_000 }).metadata();
-    if (!width || !height) throw new Refusal('invalid_input', 'This image has no usable dimensions.');
+    const { autoOrient } = await sharp(path, { limitInputPixels: 32_000_000 }).metadata();
+    const { width, height } = autoOrient;
+    if (width <= 0 || height <= 0) throw new Refusal('invalid_input', 'This image has no usable dimensions.');
     return { width, height };
   } catch (error) {
     if (error instanceof Refusal) throw error;
