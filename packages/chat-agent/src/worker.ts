@@ -1,18 +1,31 @@
 import { isAbsolute } from 'node:path';
 import { Refusal, workerRequest, workerReply, type WorkerTurn } from '@sanaa/contracts';
+import { openSqliteTrace } from '@sanaa/trace-sqlite';
 import { z } from 'zod';
 import { runConsole } from './console.js';
 import { baseEnvironment } from './environment.js';
 import { createInventory } from './inventory.js';
 import { runNative } from './native.js';
 
-const config = z.object({ SANAA_AGENT_STATE: z.string().refine(isAbsolute), SANAA_COMMAND_GUIDANCE: z.string().min(1) });
+const config = z.object({
+  SANAA_AGENT_STATE: z.string().refine(isAbsolute), SANAA_COMMAND_GUIDANCE: z.string().min(1),
+  SANAA_TRACE_PATH: z.string().refine(isAbsolute, 'SANAA_TRACE_PATH must be absolute').optional(),
+  SANAA_TRACE_SCENARIO: z.string().regex(/^[\w.-]{1,64}$/).default('default'),
+  SANAA_TRACE_COMMIT: z.string().regex(/^[\w.-]{1,64}$/).default('unknown'),
+});
+type PendingTrace = Promise<Awaited<ReturnType<typeof openSqliteTrace>> | undefined>;
+
 export function startWorker() {
-  const { SANAA_AGENT_STATE: state, SANAA_COMMAND_GUIDANCE: commandGuidance } = config.parse(process.env);
+  const { SANAA_AGENT_STATE: state, SANAA_COMMAND_GUIDANCE: commandGuidance,
+    SANAA_TRACE_PATH: path, SANAA_TRACE_SCENARIO: scenario, SANAA_TRACE_COMMIT: commit } = config.parse(process.env);
+  const trace = path ? memo(() => openSqliteTrace({ settings: { path, scenario, commit } }, { onFailure: reportTraceFailure })
+    .catch(reportTraceFailure)) : undefined;
   const inventory = createInventory(baseEnvironment(process.env));
   let active: { id: string; abort: AbortController; done: Promise<void> } | undefined;
+  let stopping = false;
   const send = (raw: unknown) => { if (process.connected) process.send?.(workerReply.parse(raw)); };
   process.on('message', raw => {
+    if (stopping) return;
     const parsed = workerRequest.safeParse(raw);
     if (!parsed.success) return;
     const request = parsed.data;
@@ -28,19 +41,41 @@ export function startWorker() {
     const { turn } = request;
     if (active) { send({ type: 'failed', id: turn.id, message: 'The assistant is already working on a reply.' }); return; }
     const abort = new AbortController();
-    const done = run({ turn, signal: abort.signal, state, inventory, send, commandGuidance }).finally(() => { active = undefined; });
+    const done = run({ turn, signal: abort.signal, state, inventory, send, commandGuidance, trace: trace?.get() })
+      .finally(() => { active = undefined; });
     active = { id: turn.id, abort, done };
   });
   const stop = () => {
+    if (stopping) return;
+    stopping = true;
     active?.abort.abort();
-    void Promise.resolve(active?.done).finally(() => process.exit(0));
+    void Promise.resolve(active?.done).finally(async () => {
+      await closeTrace(trace?.peek());
+      process.exit(0);
+    });
   };
   process.once('disconnect', stop);
   process.once('SIGTERM', stop);
 }
 
-async function run({ turn, signal, state, inventory, send, commandGuidance }: {
-  turn: WorkerTurn; signal: AbortSignal; state: string; inventory: ReturnType<typeof createInventory>; send(raw: unknown): void; commandGuidance: string;
+function memo(open: () => PendingTrace) {
+  let pending: PendingTrace | undefined;
+  return { get: () => pending ??= open(), peek: () => pending };
+}
+
+function reportTraceFailure(error: unknown) {
+  process.stderr.write(JSON.stringify({ event: 'trace-failure', name: error instanceof Error ? error.name : 'Error' }) + '\n');
+  return undefined;
+}
+
+async function closeTrace(trace: PendingTrace | undefined) {
+  try { await (await trace)?.close(); }
+  catch (error) { reportTraceFailure(error); }
+}
+
+async function run({ turn, signal, state, inventory, send, commandGuidance, trace }: {
+  turn: WorkerTurn; signal: AbortSignal; state: string; inventory: ReturnType<typeof createInventory>; send(raw: unknown): void;
+  commandGuidance: string; trace?: PendingTrace;
 }) {
   const { id, provider } = turn;
   const emit: Parameters<typeof runNative>[0]['emit'] = event => send({ type: 'event', id, event });
@@ -51,7 +86,9 @@ async function run({ turn, signal, state, inventory, send, commandGuidance }: {
       signal.throwIfAborted();
       if (provider === 'gemini') throw new Refusal('unavailable', 'Gemini CLI no longer serves individual subscriptions.');
       requireSignedIn(providers.find(entry => entry.id === provider));
-      const result = await runNative({ turn: { ...turn, provider }, signal, state, env, emit, commandGuidance, spawned: () => send({ type: 'spawned', id }) });
+      const sink = trace ? (await trace)?.aiTrace : undefined;
+      const result = await runNative({ turn: { ...turn, provider }, signal, state, env, emit, commandGuidance,
+        trace: sink, spawned: () => send({ type: 'spawned', id }) });
       return send({ type: 'done', id, session: result.session });
     }
     send({ type: 'done', id });

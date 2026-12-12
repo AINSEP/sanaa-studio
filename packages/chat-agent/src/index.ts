@@ -1,6 +1,8 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import type { AgentRunTrackingOutcome, ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { Refusal, workerReply, workerRequest, type ChatEvent, type ProviderStatus, type WorkerTurn } from '@sanaa/contracts';
+import type { TraceSettings } from '@sanaa/trace-sqlite';
 import { baseEnvironment } from './environment.js';
 import type { z } from 'zod';
 
@@ -9,10 +11,13 @@ export { accessMode, models, threadDirectory } from './profile.js';
 type Pull = z.output<typeof workerRequest>;
 type Reply = z.output<typeof workerReply>;
 type ReplyOf<T> = Extract<Reply, { type: T }>;
-
-export function createAgentClient(required: {
+type AgentRun = { turn: Omit<WorkerTurn, 'endpoint'>; signal: AbortSignal; emit(event: ChatEvent): void; spawned?(): void };
+type ClientOptions = {
   entry: string; execPath: string; electron: boolean; cwd: string; state: string; endpoint(): string; path?: string; commandGuidance: string;
-}) {
+  trace?: TraceSettings; observability?: ObservabilityPort;
+};
+
+export function createAgentClient(required: ClientOptions) {
   let child: ChildProcess | undefined;
   let park: NodeJS.Timeout | undefined;
   let inflight = 0;
@@ -24,11 +29,7 @@ export function createAgentClient(required: {
   };
   function start() {
     if (child?.connected) return child;
-    const worker = spawn(required.execPath, ['--optimize-for-size', required.entry], {
-      stdio: ['ignore', 'ignore', 'ignore', 'ipc'], cwd: required.cwd, windowsHide: true,
-      env: { ...baseEnvironment(process.env), ...(required.path === undefined ? {} : { PATH: required.path }), SANAA_AGENT_STATE: required.state,
-        SANAA_COMMAND_GUIDANCE: required.commandGuidance, ELECTRON_RUN_AS_NODE: required.electron ? '1' : undefined },
-    });
+    const worker = spawnWorker(required);
     worker.on('error', () => { if (child === worker) child = undefined; });
     child = worker;
     return worker;
@@ -47,12 +48,40 @@ export function createAgentClient(required: {
       const id = randomUUID();
       return (await ask({ type: 'inventory', id, payload: { type: 'inventory', id, refresh } })).providers;
     },
-    async run({ turn, signal, emit, spawned }: { turn: Omit<WorkerTurn, 'endpoint'>; signal: AbortSignal; emit(event: ChatEvent): void; spawned?(): void }) {
-      signal.throwIfAborted();
-      const payload = { type: 'run' as const, turn: { ...turn, endpoint: required.endpoint() } };
-      return ask({ type: 'done', id: turn.id, payload, signal, emit, spawned }).then(({ session }) => ({ session }));
+    async run({ turn, signal, emit, spawned }: AgentRun) {
+      const askTurn = (trace?: WorkerTurn['trace']) => {
+        signal.throwIfAborted();
+        const payload = { type: 'run' as const, turn: { ...turn, endpoint: required.endpoint(), ...(trace === undefined ? {} : { trace }) } };
+        return ask({ type: 'done', id: turn.id, payload, signal, emit, spawned }).then(({ session }) => ({ session }));
+      };
+      const { observability } = required;
+      return observability ? trackedRun({ turn, signal, observability, ask: askTurn }) : askTurn();
     },
   };
+}
+
+function spawnWorker({ execPath, entry, cwd, path, state, commandGuidance, electron, trace }: ClientOptions) {
+  return spawn(execPath, ['--optimize-for-size', entry], {
+    stdio: ['ignore', 'ignore', trace ? 'inherit' : 'ignore', 'ipc'], cwd, windowsHide: true,
+    env: { ...baseEnvironment(process.env), ...(path === undefined ? {} : { PATH: path }), SANAA_AGENT_STATE: state,
+      SANAA_TRACE_PATH: trace?.path, SANAA_TRACE_SCENARIO: trace?.scenario, SANAA_TRACE_COMMIT: trace?.commit,
+      SANAA_COMMAND_GUIDANCE: commandGuidance, ELECTRON_RUN_AS_NODE: electron ? '1' : undefined },
+  });
+}
+
+async function trackedRun({ turn, signal, observability, ask }: Pick<AgentRun, 'turn' | 'signal'> & {
+  observability: ObservabilityPort; ask(trace?: WorkerTurn['trace']): Promise<{ session: string | undefined }>;
+}) {
+  const tracker = observability.trackAgentRun({ runId: turn.id }, { agentName: turn.provider });
+  let outcome: AgentRunTrackingOutcome = { status: 'succeeded' };
+  try {
+    return await tracker.run(() => ask(observability.activeTraceIds?.()));
+  } catch (error) {
+    outcome = signal.aborted ? { status: 'canceled' } : { status: 'failed', error };
+    throw error;
+  } finally {
+    tracker.end(outcome);
+  }
 }
 
 type Request<T> = { type: T; id: string; child: ChildProcess; payload: Pull; signal?: AbortSignal; emit?(event: ChatEvent): void; spawned?(): void };

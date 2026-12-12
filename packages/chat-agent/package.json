@@ -10,7 +10,9 @@
     "@jini-ai/platform": "0.7.12",
     "@sanaa/contracts": "workspace:*",
     "@modelcontextprotocol/sdk": "1.26.0",
-    "zod": "4.1.13"
+    "zod": "4.1.13",
+    "@jini-ai/core": "0.7.16",
+    "@sanaa/trace-sqlite": "workspace:*"
   },
   "exports": {
     ".": {

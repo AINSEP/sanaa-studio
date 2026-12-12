@@ -2,6 +2,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createAgentRuntimeBindings, createNativeAgentRuntime } from '@jini-ai/agent-runtime';
 import { LOCAL_HOST_DEFAULT_PERMISSIONS } from '@jini-ai/agent-runtime/native-tool-policy';
+import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import { createAgentExecutor, createInMemoryEventLog, createRunLifecycle } from '@jini-ai/daemon';
 import { extractSessionRefFromEndEvent } from '@jini-ai/daemon/session-coordination';
 import { selectRunHistoryPrompt } from '@jini-ai/daemon/run-start-decisions';
@@ -12,6 +13,7 @@ import { listProcessSnapshots, stopProcesses, waitForProcessExit } from '@jini-a
 import { Refusal, type ChatEvent, type WorkerTurn } from '@sanaa/contracts';
 import { createNativeEvents } from './native-events.js';
 import { accessMode, models, threadDirectory } from './profile.js';
+import { traceTurn } from './trace.js';
 
 const guidance = [
   'You are the Sanaa Studio creative assistant. Use the Studio MCP tools to read and edit Studio, never its files or database.',
@@ -22,10 +24,27 @@ const guidance = [
 
 type NativeTurn = {
   turn: WorkerTurn & { provider: keyof typeof models }; env: NodeJS.ProcessEnv; state: string;
-  signal: AbortSignal; emit(event: ChatEvent): void; spawned(): void; commandGuidance: string;
+  signal: AbortSignal; emit(event: ChatEvent): void; spawned(): void; commandGuidance: string; trace?: AiTraceSink;
 };
 
 export async function runNative(required: NativeTurn) {
+  const { turn, signal } = required;
+  const recorder = traceTurn({ sink: required.trace, runId: turn.id, provider: turn.provider, model: models[turn.provider],
+    input: turn.message, secrets: [turn.token], traceId: turn.trace?.traceId });
+  try {
+    const result = await executeNative(required, recorder);
+    recorder.finish('succeeded');
+    return result;
+  } catch (error) {
+    recorder.finish(signal.aborted ? 'cancelled' : 'failed', {
+      message: error instanceof Error ? error.message : 'Unknown error',
+      code: error instanceof Refusal ? error.code : undefined,
+    });
+    throw error;
+  }
+}
+
+async function executeNative(required: NativeTurn, recorder: ReturnType<typeof traceTurn>) {
   const { turn, state, env, signal, emit } = required;
   const cwd = join(state, threadDirectory);
   await mkdir(cwd, { recursive: true, mode: 0o700 });
@@ -33,27 +52,39 @@ export async function runNative(required: NativeTurn) {
   const runId = turn.id;
   const native = createNativeAgentRuntime({ env });
   const events = createNativeEvents({ emit, token: turn.token });
-  let session: string | undefined;
-  await lifecycle.start({ contextRef: runId }, { runId, agentId: turn.provider });
-  const subscription = await lifecycle.stream({ runId, onEvent: event => {
-    if (event.kind === 'end') session = extractSessionRefFromEndEvent({ event });
-    if (event.kind === 'agent') events.observe(event.payload);
-  } });
+  let stream: Awaited<ReturnType<typeof observeNative>> | undefined;
   const cancel = () => { void lifecycle.cancel({ runId, reason: 'Studio stopped the reply' }).catch(() => undefined); };
-  signal.addEventListener('abort', cancel, { once: true });
   try {
+    await lifecycle.start({ contextRef: runId }, { runId, agentId: turn.provider });
+    stream = await observeNative({ lifecycle, runId, events, recorder });
+    signal.addEventListener('abort', cancel, { once: true });
     signal.throwIfAborted();
     await launch({ ...required, cwd, lifecycle, native });
     const terminal = await lifecycle.waitForTerminal({ runId });
     signal.throwIfAborted();
     if (terminal.state !== 'succeeded' || !events.hasText()) throw new Refusal('unavailable', 'The CLI did not complete a reply. Check its sign-in and try again.');
     const def = native.getAgentDef({ id: turn.provider });
-    return { session: def?.resumesSessionViaCli ? session : undefined };
+    return { session: def?.resumesSessionViaCli ? stream.session() : undefined };
   } finally {
     signal.removeEventListener('abort', cancel);
-    if (subscription.kind === 'ok') subscription.unsubscribe();
+    stream?.unsubscribe();
     await native.dispose({});
   }
+}
+
+async function observeNative({ lifecycle, runId, events, recorder }: {
+  lifecycle: ReturnType<typeof createRunLifecycle>; runId: string;
+  events: ReturnType<typeof createNativeEvents>; recorder: ReturnType<typeof traceTurn>;
+}) {
+  let session: string | undefined;
+  const subscription = await lifecycle.stream({ runId, onEvent: event => {
+    if (event.kind === 'end') session = extractSessionRefFromEndEvent({ event });
+    if (event.kind === 'agent') {
+      events.observe(event.payload);
+      recorder.observe(event.payload);
+    }
+  } });
+  return { session: () => session, unsubscribe: () => { if (subscription.kind === 'ok') subscription.unsubscribe(); } };
 }
 
 async function launch(required: NativeTurn & {

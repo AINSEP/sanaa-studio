@@ -6,6 +6,7 @@ import { mkdir, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { totalmem } from 'node:os';
 import { listProcessUsage, sampleProcessPrivateMemory } from '@jini-ai/platform/process';
+import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { bindCommands, commandHttp } from '../adapters/jini/command-surface.js';
 import { createMediaFiles } from '../adapters/media/files.js';
 import { createInstaller } from '../adapters/media/installer.js';
@@ -43,9 +44,9 @@ const migrations = [...slices['media-library'].migrations, ...slices.canvas.migr
  * `engineInstaller` downloads module engines into `root`; tests pass one that serves small local archives.
  */
 export async function compose(required: { root: string; path: string; parentPid: number; pid: number; windows: boolean; mediaPlugin?: string; agent?: ChatProvider;
-  fontCatalog?: FontCatalog; voiceSource?: string; modules?: readonly ModuleDefinition[]; engineInstaller?: ModuleInstaller }) {
+  fontCatalog?: FontCatalog; voiceSource?: string; modules?: readonly ModuleDefinition[]; engineInstaller?: ModuleInstaller; observability?: ObservabilityPort }) {
   const { root } = required;
-  const errors = createErrors();
+  const errors = createErrors({ observability: required.observability });
   const clock = () => Date.now();
   await mkdir(root, { mode: 0o700, recursive: true });
   const db = await openDatabase({ path: join(root, 'studio.sqlite'), migrations, observability: errors.observability });
