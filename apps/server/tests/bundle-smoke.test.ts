@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { access, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { proxyStudio } from '../../desktop/src/proxy.js';
 import { spawnServer } from '../../desktop/src/server-child.js';
+import { acquireSqliteLock } from '../src/adapters/sql/node-driver.js';
+import { compose } from '../src/composition/index.js';
 
 test('compiled loopback host serves history routes and delegates dock runs to its MCP-only worker', async context => {
   const entry = resolve('apps/server/dist/server.mjs');
@@ -64,11 +68,8 @@ test('compiled host hands Electron its owner session over child IPC for the Stud
 test('startup removes a dead legacy PID after acquiring the SQLite lock', async () => {
   const root = await mkdtemp(resolve('.cache', 'sanaa-stale-'));
   const marker = resolve(root, 'server.pid');
-  const plugin = resolve('content/agent-plugin-overlays/ffmpeg-transcode/jini/guidance.json');
   await writeFile(marker, '2147483647');
-  const child = spawn(process.execPath, ['--conditions=@sanaa/source', '--import', 'tsx', 'apps/server/src/main.ts'], {
-    stdio: ['ignore', 'pipe', 'pipe'], env: { SANAA_MEDIA_PLUGIN: plugin, PATH: process.env.PATH, SANAA_DATA_DIR: root, SANAA_OPEN_BROWSER: '0' },
-  });
+  const child = sourceServer(root);
   const exits = once(child, 'exit');
   try {
     await ready(child);
@@ -79,6 +80,71 @@ test('startup removes a dead legacy PID after acquiring the SQLite lock', async 
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('startup rolls back the listener and data lock when descriptor publication fails', async context => {
+  const root = await mkdtemp(resolve('.cache', 'sanaa-rollback-'));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const descriptor = resolve(root, 'mcp.json');
+  await mkdir(descriptor);
+  const port = await bindPort();
+  // Keep the subprocess alive so process exit cannot close the listener or release the SQLite lock.
+  const child = sourceServer(root, { SANAA_PORT: String(port) }, true);
+  const exits = once(child, 'exit');
+  const deadline = setTimeout(() => child.kill('SIGKILL'), 10_000);
+  try {
+    await startupFailed(child);
+    await access(descriptor + '.tmp'); // Publication reached the rename after the listener bound.
+    await access(descriptor);
+    assert.equal(child.exitCode, null);
+    assert.equal(await bindPort(port), port);
+    const release = acquireSqliteLock(resolve(root, 'server-lock.sqlite'));
+    release();
+  } finally {
+    if (child.connected) child.disconnect();
+    await exits;
+    clearTimeout(deadline);
+  }
+  assert.equal(child.exitCode, 1);
+});
+
+async function startupFailed(child: ReturnType<typeof spawn>) {
+  assert.ok(child.stderr);
+  const stderr = createInterface({ input: child.stderr });
+  for await (const line of stderr) if (line.startsWith('Studio could not start.')) return;
+  throw new Error('The server exited without reporting the startup failure.');
+}
+
+async function bindPort(port = 0) {
+  const server = createServer();
+  server.listen(port, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  server.close();
+  await once(server, 'close');
+  assert.ok(address && typeof address !== 'string');
+  return address.port;
+}
+
+test('failed composition closes its database and upload staging', async context => {
+  const root = await mkdtemp(resolve('.cache', 'sanaa-compose-'));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const close = context.mock.method(DatabaseSync.prototype, 'close');
+  const mediaPlugin = resolve(root, 'missing-plugin.json');
+  await assert.rejects(compose({ root, path: '', parentPid: process.pid, pid: process.pid, windows: false, mediaPlugin }), { code: 'ENOENT', path: mediaPlugin });
+  assert.equal(close.mock.callCount(), 1);
+  const db = close.mock.calls[0]?.this;
+  assert.ok(db instanceof DatabaseSync);
+  assert.equal(db.isOpen, false);
+  await assert.rejects(access(resolve(root, 'uploads')), { code: 'ENOENT' });
+});
+
+function sourceServer(root: string, environment: NodeJS.ProcessEnv = {}, keepAlive = false) {
+  const plugin = resolve('content/agent-plugin-overlays/ffmpeg-transcode/jini/guidance.json');
+  const preload = keepAlive ? ['--import', 'data:text/javascript,' + encodeURIComponent('process.on("message", () => {})')] : [];
+  return spawn(process.execPath, ['--conditions=@sanaa/source', '--import', 'tsx', ...preload, 'apps/server/src/main.ts'], {
+    stdio: ['ignore', 'pipe', 'pipe', ...(keepAlive ? ['ipc' as const] : [])], env: { SANAA_MEDIA_PLUGIN: plugin, PATH: process.env.PATH, SANAA_DATA_DIR: root, SANAA_OPEN_BROWSER: '0', ...environment },
+  });
+}
 
 function ready(child: ReturnType<typeof spawn>) {
   return new Promise<string>((resolve, reject) => {
