@@ -1,0 +1,30 @@
+import { useState, type ChangeEvent } from 'react';
+import type { Asset, ModulePageProps } from '@sanaa/contracts';
+import { PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
+import { CraftAssetPicker, CraftJobStatus, useCraftAssets, useCraftJob } from './CraftPageControls.js';
+
+export default function TextureCraftPage({ host }: ModulePageProps) {
+  const { t } = host;
+  const [selected, setSelected] = useState('');
+  const model = useCraftJob(host, 'texture.job.get');
+  const { items, more } = useCraftAssets(host.read, 'project', model.revision);
+  const projects = items.filter(isTextureProject);
+  const assetId = projects.some(item => item.id === selected) ? selected : '';
+  const select = (event: ChangeEvent<HTMLSelectElement>) => setSelected(event.target.value);
+  const generate = () => model.start(host.invoke('texture.generate', { id: crypto.randomUUID() }));
+  const exportPng = () => model.start(host.invoke('texture.export', { id: crypto.randomUUID(), assetId, format: 'png' }));
+  return <WorkspaceFrame><section className="page">
+    <PageHeader eyebrow="Modules" title="TextureCraft" subtitle="Create a texture project or export its maps to the Library."/>
+    <div className="panel">
+      <button type="button" onClick={generate} disabled={model.busy}>{t('Generate texture project')}</button>
+      <CraftAssetPicker t={t} items={projects} value={assetId} select={select} more={more}/>
+      <button type="button" onClick={exportPng} disabled={model.busy || !assetId}>{t('Export PNG maps')}</button>
+      <CraftJobStatus model={model} t={t}/>
+    </div>
+  </section></WorkspaceFrame>;
+}
+
+function isTextureProject(asset: Asset) {
+  return asset.mime === 'application/x-craft-project' &&
+    (/\.tcraft$/i.test(asset.importReceipt?.name ?? asset.name) || asset.provenance?.operation.startsWith('texture.') === true);
+}

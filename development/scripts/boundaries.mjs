@@ -10,7 +10,7 @@ const adapters = new Set();
 // Optional modules: features with `kind: "module"`. Only the composition files below may import their entries.
 const modules = new Set();
 const moduleEntries = { '': 'apps/server/src/composition/modules.ts', '/ui': 'apps/studio/src/module-views.ts' };
-// A module's manifest and contracts are pure data any app may read: zod, @sanaa/contracts and each other only.
+// A module's manifest and contracts are pure data any app may read: zod, @sanaa/contracts, shared pure Craft hygiene and each other only.
 const moduleDataEntries = ['/manifest', '/contracts'];
 const moduleData = /^features\/[^/]+\/(?:manifest|contracts)\.ts$/;
 const moduleUiImports = new Set(['react', '@sanaa/contracts', '@jini-ai/ui', '../contracts.js', '../manifest.js']);

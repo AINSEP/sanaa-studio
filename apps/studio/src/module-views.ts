@@ -13,6 +13,8 @@ const production: { panels: PanelViews; pages: PageViews } = {
   pages: {
     'lightcraft.page': lazy(() => import('@sanaa/lightcraft/ui').then(ui => ({ default: ui.LightcraftPage }))),
     'pdfcraft.page': lazy(() => import('@sanaa/pdfcraft/ui').then(ui => ({ default: ui.PdfcraftPage }))),
+    'soundcraft.edit': lazy(() => import('./pages/SoundCraftPage.js')),
+    'texturecraft.edit': lazy(() => import('./pages/TextureCraftPage.js')),
   },
 };
 

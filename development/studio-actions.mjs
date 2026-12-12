@@ -81,6 +81,8 @@ export const parity = {
     'photo.adjust': ['owner applies the Adjust sliders to the selected image'], 'photo.crop': ['owner crops the selected image'],
     'photo.resize': ['owner resizes the selected image'], 'photo.export': ['owner exports the selected image as PNG, JPEG or WebP'],
     'photo.job.cancel': ['owner cancels a running photo edit'],
+    'sound.mix': ['owner sets source track volume'], 'sound.export': ['owner exports the source as WAV'],
+    'texture.generate': ['owner generates a built-in texture project'], 'texture.export': ['owner exports PNG maps'],
   },
   video: {
     'media.ffmpeg.status': ['check and recheck'], 'media.ffmpeg.install': ['verified install'],

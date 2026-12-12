@@ -19,11 +19,12 @@ test('the headless command catalog matches the pinned engine and has sorted, uni
   }
 });
 
-test('the manifest declares all five tools and the typed commands are in the catalog', () => {
+test('the manifest declares the typed tools, job operations and pinned catalog tools', () => {
   assert.ok(moduleManifest.safeParse(soundcraftManifest).success);
   assert.ok(engineArtifact.safeParse(soundcraftEngineArtifact).success);
   assert.deepEqual(Object.keys(soundcraftEngineArtifact.artifacts).sort(), ['darwin-arm64', 'darwin-x64']);
-  assert.deepEqual(soundcraftManifest.tools, Object.keys(soundToolContracts));
+  assert.deepEqual(soundcraftManifest.tools, [...Object.keys(soundToolContracts), 'sound.job.get', 'sound.job.cancel',
+    'sound.list_commands', 'sound.describe_command']);
   assert.deepEqual(Object.values(soundToolContracts).map(tool => tool.risk), ['read', 'write', 'write', 'write', 'write']);
   const catalogIds = new Set(catalog.commands.map(row => row.id));
   for (const [toolId, tool] of Object.entries(soundToolContracts)) {

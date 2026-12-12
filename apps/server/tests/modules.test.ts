@@ -179,6 +179,8 @@ test('the fixture is only in the development catalog and its code loads only whe
   assert.ok(ids(production).includes('photocraft'));
   assert.ok(ids(production).includes('lightcraft'));
   assert.ok(ids(production).includes('pdfcraft'));
+  assert.ok(ids(production).includes('soundcraft'));
+  assert.ok(ids(production).includes('texturecraft'));
   assert.ok(!ids(production).includes('fixture'));
   const namespaces = production.map(module => module.manifest.toolNamespace);
   assert.equal(new Set(namespaces).size, namespaces.length, 'Production modules use distinct tool namespaces.');

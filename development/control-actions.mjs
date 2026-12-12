@@ -12,6 +12,11 @@ export const controlActions = {
     'model.add': 'modules.install', 'model.remove': 'modules.uninstall', request: 'human-decision:modules.uninstall',
     'model.install': 'modules.engine.install', requestInstall: 'human-decision:modules.engine.install', 'model.cancel': 'modules.engine.cancel',
   },
+  'SoundCraftPage.tsx': {
+    changeKind: 'transport:asset-kind', changeGain: 'transport:form-draft', mix: 'sound.mix', exportWav: 'sound.export',
+  },
+  'TextureCraftPage.tsx': { generate: 'texture.generate', exportPng: 'texture.export' },
+  'CraftPageControls.tsx': { select: 'transport:asset-selection', more: 'library.list' },
   'FixturePanel.tsx': { inspect: 'fixture.inspect' },
   'AdjustPanel.tsx': {
     slide: 'transport:local-preview', 'model.reset': 'transport:local-preview', 'model.apply': 'photo.adjust', 'model.cancel': 'photo.job.cancel',

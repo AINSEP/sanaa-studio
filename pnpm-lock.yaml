@@ -220,6 +220,12 @@ importers:
       '@sanaa/project-formats':
         specifier: workspace:*
         version: link:../../packages/project-formats
+      '@sanaa/soundcraft':
+        specifier: workspace:*
+        version: link:../../features/soundcraft
+      '@sanaa/texturecraft':
+        specifier: workspace:*
+        version: link:../../features/texturecraft
       '@sanaa/trace-sqlite':
         specifier: workspace:*
         version: link:../../packages/trace-sqlite
@@ -326,6 +332,9 @@ importers:
       '@sanaa/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@sanaa/craft':
+        specifier: workspace:*
+        version: link:../../packages/craft
       '@sanaa/fixture':
         specifier: workspace:*
         version: link:../../features/fixture
@@ -577,6 +586,9 @@ importers:
       '@sanaa/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@sanaa/craft':
+        specifier: workspace:*
+        version: link:../../packages/craft
       zod:
         specifier: 4.1.13
         version: 4.1.13
@@ -586,6 +598,9 @@ importers:
       '@sanaa/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@sanaa/craft':
+        specifier: workspace:*
+        version: link:../../packages/craft
       zod:
         specifier: 4.1.13
         version: 4.1.13
