@@ -16,9 +16,24 @@
 - `design.run_command` takes one to eight catalog steps and targets a new native DesignCraft project. The contracts bound step count, size, depth and path-like strings. DesignCraft validates each command's own parameters. The only path exemption is `text`, which `frame.create` and `text.insert` use for literal story content. Hidden characters are refused there too.
 - The Linux CLI was exercised headlessly with a generated two-page project. It opened and inspected the native file, exported the first page to PDF, and converted native to IDML and back.
 
-## Library and part 2
+## Studio integration
 
-- A project uses `.designcraft`. The generated project is a ZIP with a `mimetype` member of `application/vnd.designcraft+zip`. Use that MIME for the Library kind in C2. The Linux desktop package also maps the extension to `application/x-designcraft`.
-- Part 2 will wire the contracts to the Craft harness, Library and module page. Qualify the macOS binary in the harness sandbox, including reads of linked images and document fonts, output checks and cancellation.
-- Confirm how the adapter stages or reports missing linked assets, and which imported formats the Library can supply. The engine's `file.open` row also describes `.indd` and `.indt` import, which was outside the Linux smoke test.
-- Move the command hygiene checks onto the shared C1 policy when it lands. Part 2 should verify that engine failures retain their typed code and message, with an incident ID for 5xx failures. Check any image probe used on export or preview with EXIF-oriented dimensions.
+- The module reads native DesignCraft and IDML projects. Native outputs use the Library's Craft project type, IDML uses the Library project kind, and PDF uses the existing Library document type.
+- `design.inspect` sends `document.inspect` and returns bounded engine text from a decoded JSON reply. `design.export` uses `file.exportPdf`, including the requested 1-based pages and PDF options. `design.convert` uses `file.saveAs` and forwards the IDML `allowLoss` choice. `design.run_command` opens the staged layout, runs the steps in order, and saves a native copy with `file.saveAs`.
+- The Modules tab offers the pinned macOS universal build (125 MB rounded), with confirmation, progress, cancellation, removal and the release's license and font notices. Sanaa offers no Linux or Windows installs for this engine.
+- Sanaa finds `designcraft-cli` under `<data>/engines/designcraft/<pinned version>/` or at the absolute `SANAA_DESIGNCRAFT_PATH` override. A bad override fails closed. The shared harness checks the pinned executable version and headless identity.
+- The DesignCraft workspace page lets the owner pick a Library design, inspect it, export a PDF and cancel a pending export. The tools also expose catalog search and parameter documentation. Agent writes require owner approval. Completed writes produce fresh Library assets with provenance, and `design.job.get` exposes progress and results. Typed errors keep their code and message, and 5xx errors carry an incident ID.
+
+- Write tools accept a per-job `stripMetadata` override. The shared harness validates staged file types, checks output containment and limits inspections to two at a time.
+
+## Sandbox scope
+
+- Version checks read the engine's install directory and have no writable folders. With a custom path, the sandbox grants read access only to the executable.
+- Document jobs additionally read their staging directory. Sanaa copies just the Library source to `in/` and leaves that folder read-only. Edits write to `out/` and the private `home/` (including `home/tmp/`). Inspection writes are limited to its temporary `home/`. The Library and the source file's original directory are outside the job scope.
+- Seatbelt denies network access and starting other programs. The shared profile allows selected system libraries and dyld caches, OS Cryptexes, shared fonts and color profiles, ICU, locale and time zone data. It grants parent path metadata and access to standard runtime devices. The exact allowlist is in `apps/server/src/adapters/craft/sandbox.ts`. Only null, zero and dtrace helper devices also allow writes. Every launch uses the shared memory watch, disk budget and timeout. A missing sandbox makes the engine unavailable.
+
+## Open questions
+
+- Qualify the real macOS release under Seatbelt, including PDF standards, font behavior and IDML round trips. This wiring was exercised with a fake CLI on Linux.
+- Sanaa stages one Library file per job. Linked images, adjacent Document Fonts and other external resources are outside the sandbox. Confirm how the engine reports those missing resources.
+- InDesign .indd and .indt imports still need Library ingestion and qualification.

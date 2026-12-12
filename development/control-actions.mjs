@@ -23,6 +23,7 @@ export const controlActions = {
   'DeckCraftPage.tsx': { 'model.inspect': 'deck.inspect', 'model.exportPdf': 'deck.export', 'model.add': 'deck.add_slide' },
   'VectorCraftPage.tsx': { convert: 'vector.convert' },
   'MaterialCraftPage.tsx': { generate: 'material.generate', bake: 'material.export' },
+  'CraftDocumentsPage.tsx': { select: 'transport:craft-document-selection', 'model.inspect': 'transport:craft-document-inspect', 'model.exportPdf': 'transport:craft-pdf-export', 'model.cancel': 'transport:craft-job-cancel' },
   'FixturePanel.tsx': { inspect: 'fixture.inspect' },
   'AdjustPanel.tsx': {
     slide: 'transport:local-preview', 'model.reset': 'transport:local-preview', 'model.apply': 'photo.adjust', 'model.cancel': 'photo.job.cancel',

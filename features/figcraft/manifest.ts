@@ -7,7 +7,11 @@ export const figcraftManifest = {
   description: 'Inspect, edit, export and convert Library designs with FigCraft.',
   version: '0.1.0',
   toolNamespace: 'fig',
-  routes: [],
+  routes: [{
+    path: '/modules/figcraft/documents', kind: 'workspace', label: 'FigCraft', viewKey: 'figcraft.documents',
+    sidebar: { group: 'modules', order: 20, icon: 'shapes-line' },
+  }],
   slots: [],
-  tools: ['fig.inspect', 'fig.export', 'fig.convert', 'fig.run_command'] as const,
+  tools: ['fig.inspect', 'fig.export', 'fig.convert', 'fig.run_command',
+    'fig.job.get', 'fig.job.cancel', 'fig.list_commands', 'fig.describe_command'] as const,
 } satisfies ModuleDefinition['manifest'];

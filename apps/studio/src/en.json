@@ -874,5 +874,19 @@
   "Run AniCraft commands": "Run AniCraft commands",
   "GIF": "GIF",
   "APNG": "APNG",
-  "WebP": "WebP"
+  "WebP": "WebP",
+  "Inspect document": "Inspect document",
+  "No compatible documents": "No compatible documents",
+  "Import a compatible document in Library to inspect or export it.": "Import a compatible document in Library to inspect or export it.",
+  "Choose a document": "Choose a document",
+  "Loading documents…": "Loading documents…",
+  "Export PDF": "Export PDF",
+  "Download PDF": "Download PDF",
+  "Exporting PDF…": "Exporting PDF…",
+  "Export a FigCraft document": "Export a FigCraft document",
+  "Convert a FigCraft document": "Convert a FigCraft document",
+  "Run a FigCraft command": "Run a FigCraft command",
+  "Export a DesignCraft document": "Export a DesignCraft document",
+  "Convert a DesignCraft document": "Convert a DesignCraft document",
+  "Run a DesignCraft command": "Run a DesignCraft command"
 }
