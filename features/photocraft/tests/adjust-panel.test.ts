@@ -25,7 +25,8 @@ function fields(children: ReactNode) {
   Children.forEach(children, child => {
     if (!isValidElement<{ name?: string; defaultValue?: unknown; children?: ReactNode }>(child)) return;
     const { name, defaultValue, children: nested } = child.props;
-    if (child.type === 'input' && name) found[name] = defaultValue;
+    if (typeof child.type === 'function') Object.assign(found, fields((child.type as (props: unknown) => ReactNode)(child.props)));
+    else if (child.type === 'input' && name) found[name] = defaultValue;
     else Object.assign(found, fields(nested));
   });
   return found;
