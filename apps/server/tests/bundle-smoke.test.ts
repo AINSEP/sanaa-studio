@@ -142,7 +142,7 @@ test('failed composition closes its database and upload staging', async context 
 test('blank engine paths use the managed engine catalog', async context => {
   const root = await mkdtemp(resolve('.cache', 'sanaa-engine-paths-'));
   context.after(() => rm(root, { recursive: true, force: true }));
-  const engines = ['photocraft', 'lightcraft', 'pdfcraft', 'soundcraft', 'texturecraft', 'vectorcraft', 'materialcraft', 'effectcraft', 'deckcraft', 'filmcraft', 'anicraft'];
+  const engines = ['photocraft', 'lightcraft', 'pdfcraft', 'soundcraft', 'texturecraft', 'vectorcraft', 'materialcraft', 'effectcraft', 'deckcraft', 'filmcraft', 'anicraft', 'figcraft', 'designcraft'];
   const environment = Object.fromEntries(engines.map((id, index) => ['SANAA_' + id.toUpperCase() + '_PATH', index % 2 === 0 ? '' : '  ']));
   const child = sourceServer(root, environment);
   const exits = once(child, 'exit');
