@@ -9,6 +9,8 @@ export const parity = {
     'film.inspect': ['Library video'], 'film.transcode': ['video and output format'], 'film.export': ['project and output format'],
     'anim.inspect': ['Library AniCraft document'], 'anim.export': ['document and output format'],
   },
+  'figcraft.documents': { 'fig.inspect': ['chosen document'], 'fig.export': ['chosen document to PDF'] },
+  'designcraft.documents': { 'design.inspect': ['chosen document'], 'design.export': ['chosen document to PDF'] },
   shell: {
     'studio.navigate': workspacePages, 'studio.context.set': ['each route with selection and visible IDs'],
     'get_page_context': ['active route'], 'diagnostics.memory.get': ['toolbar cadence', 'open Resources cadence'], 'activity.list': ['read history'],

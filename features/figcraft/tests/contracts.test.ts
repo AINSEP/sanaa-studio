@@ -28,7 +28,7 @@ test('the pinned catalog is sorted, unique and describes every command used by t
 
 test('the manifest and schemas expose the FigCraft tools with their declared risks', () => {
   moduleManifest.parse(figcraftManifest);
-  assert.deepEqual(figcraftManifest.tools, Object.keys(figcraftToolContracts));
+  assert.deepEqual(figcraftManifest.tools, [...Object.keys(figcraftToolContracts), 'fig.job.get', 'fig.job.cancel', 'fig.list_commands', 'fig.describe_command']);
   assert.deepEqual(Object.values(figcraftToolContracts).map(contract => contract.risk), ['read', 'write', 'write', 'write']);
   for (const { input } of Object.values(figcraftToolContracts)) {
     assert.equal(z.toJSONSchema(input, { io: 'input' }).type, 'object');
@@ -58,8 +58,8 @@ test('catalog steps allow paths as literal layer text and refuse them in other s
   anyCommandInput.parse(request({ type: 'text', text: '/etc/passwd', name: 'Heading' }));
   anyCommandInput.parse(request({ type: 'text', characters: 'See https://example.org\nRead ../guide.md' }));
   assertRefused(request({ name: '/etc/passwd' }), ['steps', 0, 'params', 'name'], /absolute path/);
-  assertRefused(request({ children: [{ name: '../source' }] }), ['steps', 0, 'params', 'children', 0, 'name'], /parent path/);
-  assertRefused(request({ label: 'https://example.org' }), ['steps', 0, 'params', 'label'], /URL/);
+  assertRefused(request({ children: [{ name: '../source' }] }), ['steps', 0, 'params', 'children', 0, 'name'], /path segment/);
+  assertRefused(request({ label: 'https://example.org' }), ['steps', 0, 'params', 'label'], /link/);
 });
 
 test('catalog steps refuse hidden characters in commands, keys and literal text', () => {

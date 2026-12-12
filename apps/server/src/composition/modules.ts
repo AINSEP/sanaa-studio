@@ -1,5 +1,7 @@
 import { join } from 'node:path';
 import type { ModuleDefinition } from '@sanaa/contracts';
+import { designcraftModule, designcraftRelease } from '@sanaa/designcraft';
+import { figcraftModule, figcraftRelease } from '@sanaa/figcraft';
 import { photocraftModule, photocraftRelease } from '@sanaa/photocraft';
 import { effectcraftModule, effectcraftRelease } from '@sanaa/effectcraft';
 import { deckcraftModule, deckcraftRelease } from '@sanaa/deckcraft';
@@ -7,6 +9,8 @@ import { filmcraftModule, filmcraftRelease } from '@sanaa/filmcraft';
 import { anicraftModule, anicraftRelease } from '@sanaa/anicraft';
 import { createCraftEngine, type EngineLauncher } from '../adapters/craft/engine.js';
 import { pinnedProgram } from '../adapters/craft/pinned.js';
+import { createDesigncraftEngine } from '../adapters/designcraft/engine.js';
+import { createFigcraftEngine } from '../adapters/figcraft/engine.js';
 import { pdfFiles, type PdfFiles } from '../adapters/pdfcraft/files.js';
 import { createPhotocraftEngine } from '../adapters/photocraft/engine.js';
 import { createEffectcraftEngine } from '../adapters/effectcraft/engine.js';
@@ -49,6 +53,8 @@ export function productionModules(locations: EngineLocations, pdf = productionPd
     productionMaterialModule(locations),
     productionFilmModule(locations),
     productionAnimationModule(locations),
+    productionFigcraftModule(locations),
+    productionDesigncraftModule(locations),
   ];
 }
 
@@ -91,6 +97,18 @@ function productionMaterialModule({ root, windows, paths }: EngineLocations): Mo
   const override = paths?.materialcraft;
   const engine = createMaterialcraftEngine({ root, platform: windows ? 'win32' : process.platform, release: materialcraftRelease, override });
   return materialcraftModule({ engine, customEngine: override !== undefined });
+}
+
+function productionFigcraftModule({ root, windows, paths }: EngineLocations): ModuleDefinition {
+  const override = paths?.figcraft;
+  const engine = createFigcraftEngine({ root, platform: windows ? 'win32' : process.platform, override }, figcraftRelease);
+  return figcraftModule({ engine, customEngine: override !== undefined });
+}
+
+function productionDesigncraftModule({ root, windows, paths }: EngineLocations): ModuleDefinition {
+  const override = paths?.designcraft;
+  const engine = createDesigncraftEngine({ root, platform: windows ? 'win32' : process.platform, override }, designcraftRelease);
+  return designcraftModule({ engine, customEngine: override !== undefined });
 }
 
 export function productionPdfFiles({ root, windows }: Pick<EngineLocations, 'root' | 'windows'>, launch?: EngineLauncher): PdfFiles {

@@ -22,7 +22,7 @@ test('the verified release catalog has one sorted row per command', () => {
 
 test('the manifest names every tool and all fixed engine commands are in the catalog', () => {
   const manifest = moduleManifest.parse(designcraftManifest);
-  assert.deepEqual(manifest.tools, Object.keys(designToolContracts));
+  assert.deepEqual(manifest.tools, [...Object.keys(designToolContracts), 'design.job.get', 'design.job.cancel', 'design.list_commands', 'design.describe_command']);
   assert.deepEqual(Object.values(designToolContracts).map(tool => tool.risk), ['read', 'write', 'write', 'write']);
   const ids = new Set(catalog.commands.map(row => row.id));
   for (const [tool, { commands, input }] of Object.entries(designToolContracts)) {

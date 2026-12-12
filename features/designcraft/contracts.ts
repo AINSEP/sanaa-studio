@@ -1,8 +1,9 @@
-import { id, type Risk } from '@sanaa/contracts';
+import { designDocuments, id, isNativeCraftAsset, Refusal, type ModuleAsset, type Risk } from '@sanaa/contracts';
 import { z } from 'zod';
+import { stepIssues } from '@sanaa/craft/hygiene';
 
 /** Writes use a fresh ID for the result. The host stages the Library source and chooses the output path. */
-const target = { id, assetId: id };
+const target = { id, assetId: id, stripMetadata: z.boolean().optional() };
 export const inspectInput = z.strictObject({ assetId: id });
 
 /** file.exportPdf uses 1-based positions. Omitting pages exports the full document. */
@@ -28,29 +29,19 @@ export const convertInput = z.discriminatedUnion('format', [
   z.strictObject({ ...target, format: z.literal('idml'), allowLoss: z.boolean().default(false) }),
 ]);
 
-const maxSteps = 8;
-const maxStepBytes = 16 * 1024;
-const maxStepsBytes = 32 * 1024;
-const maxDepth = 8;
+/** Strings are path-checked except literal story content under text. */
+export const designHygiene = { label: 'DesignCraft', strictStrings: true, caseSensitiveText: true };
 const commandStep = z.strictObject({
   command: z.string().min(1).max(128).regex(/^[A-Za-z][A-Za-z0-9.]*$/),
   params: z.record(z.string(), z.unknown()),
 });
-type CommandStep = z.output<typeof commandStep>;
 
-export const runCommandInput = z.strictObject({
-  ...target,
-  steps: z.array(commandStep).min(1).max(maxSteps, { abort: true }),
-}).superRefine(({ steps }, context) => {
-  const issues = steps.flatMap((step, index) => {
-    const issue = stepIssue(step);
-    return issue ? [{ ...issue, path: ['steps', index, ...issue.path] }] : [];
+export const runCommandInput = z.strictObject({ ...target, steps: z.array(commandStep).min(1).max(8, { abort: true }) })
+  .superRefine(({ steps }, context) => {
+    for (const issue of stepIssues(steps, designHygiene)) {
+      context.addIssue({ code: 'custom', path: ['steps', ...issue.path], message: issue.message });
+    }
   });
-  for (const issue of issues) context.addIssue({ code: 'custom', ...issue });
-  if (issues.length === 0 && jsonBytes(steps) > maxStepsBytes) {
-    context.addIssue({ code: 'custom', path: ['steps'], message: 'The steps exceed 32 KB together.' });
-  }
-});
 
 const open = 'file.open';
 const save = 'file.saveAs';
@@ -62,69 +53,15 @@ export const designToolContracts = {
   'design.run_command': { risk: 'write', input: runCommandInput, commands: { open, save } },
 } satisfies Record<string, { risk: Risk; input: z.ZodType; commands: Record<string, string> }>;
 
-type Parameter = { path: (string | number)[]; depth: number; key: string };
-type StepIssue = { path: Parameter['path']; message: string };
+export type DesignCraftEdit = 'export' | 'convert' | 'run_command';
+export type DesignCraftFormat = z.output<typeof exportInput>['format'] | z.output<typeof convertInput>['format'];
+export type DesignCraftInspect = z.output<typeof inspectInput>;
 
-const hiddenInKeys = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u;
-const hiddenInValues = /(?![\t\n])\p{Cc}|[\p{Cf}\p{Cs}\p{Zl}\p{Zp}\u115F\u1160\u3164\uFFA0]|\u034F|[\u17B4-\u17B5]|[\uFE00-\uFE0F]|[\u{E0100}-\u{E01EF}]/u;
-const absolutePath = /^\s*(?:[/\\]|[A-Za-z]:[/\\]|~[^\s/\\]*(?:[/\\]|$))/;
-const parentSegment = /(?:^|[/\\])\.\.(?:[/\\]|$)/;
-const url = /\b[a-z][a-z0-9+.-]*:\/\/|\b(?:file|https?|ftps?|sftp|smb|afp|nfs|data|blob|javascript|vbscript|jar|mailto|ws|wss):(?=\S)/i;
-/** frame.create and text.insert use text for literal story content. File references use the job's staged paths. */
-const nonPathKeys = new Set(['text']);
-const sizeWords = new Set(['width', 'height', 'size', 'radius', 'distance', 'length', 'spread']);
-const scaleWords = new Set(['scale', 'percent', 'zoom']);
-const encoder = new TextEncoder();
+const sourceExtensions = new Map<string, string>(Object.entries({ ...designDocuments }));
 
-function jsonBytes(value: unknown) {
-  return encoder.encode(JSON.stringify(value)).length;
-}
-
-function stepIssue({ params }: CommandStep): StepIssue | undefined {
-  const path = ['params'];
-  const issue = parameterIssue(params, { path, depth: 1, key: '' });
-  if (issue) return issue;
-  if (jsonBytes(params) > maxStepBytes) return { path, message: 'The step exceeds 16 KB of parameters.' };
-}
-
-function parameterIssue(value: unknown, parameter: Parameter): StepIssue | undefined {
-  const { path, key } = parameter;
-  const problem = (message: string) => ({ path, message });
-  if (hiddenInKeys.test(key) || hiddenInValues.test(key)) return problem('Parameter names cannot contain hidden characters.');
-  if (typeof value === 'string') return stringIssue(value, parameter);
-  if (typeof value === 'number') return numberIssue(value, parameter);
-  if (value === null || typeof value === 'boolean') return undefined;
-  if (typeof value !== 'object' || !isJsonContainer(value)) return problem('Parameters must be JSON values.');
-  return containerIssue(value, parameter);
-}
-
-function containerIssue(value: object, { path, depth, key }: Parameter): StepIssue | undefined {
-  if (depth > maxDepth) return { path, message: 'Parameters cannot nest more than 8 levels.' };
-  for (const [name, child] of Object.entries(value)) {
-    const location = Array.isArray(value)
-      ? { path: [...path, Number(name)], depth: depth + 1, key }
-      : { path: [...path, name], depth: depth + 1, key: name };
-    const issue = parameterIssue(child, location);
-    if (issue) return issue;
-  }
-}
-
-function isJsonContainer(value: object): boolean {
-  const prototype: unknown = Object.getPrototypeOf(value);
-  return Array.isArray(value) || prototype === Object.prototype || prototype === null;
-}
-
-function stringIssue(value: string, { key, path }: Parameter): StepIssue | undefined {
-  if (hiddenInValues.test(value)) return { path, message: 'Parameter text cannot contain hidden characters.' };
-  if (nonPathKeys.has(key)) return undefined;
-  if (absolutePath.test(value) || parentSegment.test(value) || url.test(value)) {
-    return { path, message: 'This parameter cannot contain an absolute path, parent path segment or URL.' };
-  }
-}
-
-function numberIssue(value: number, { key, path }: Parameter): StepIssue | undefined {
-  if (!Number.isFinite(value)) return { path, message: 'Parameter numbers must be finite.' };
-  const words = key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[\s_.-]+/);
-  const limit = words.some(word => sizeWords.has(word)) ? 16_384 : words.some(word => scaleWords.has(word)) ? 2000 : undefined;
-  if (limit !== undefined && Math.abs(value) > limit) return { path, message: 'This parameter cannot exceed ' + limit + ' in magnitude.' };
+export function designSourceExtension(source: ModuleAsset): string {
+  if (isNativeCraftAsset(source, 'designcraft')) return 'designcraft';
+  const extension = sourceExtensions.get(source.mime);
+  if (!extension) throw new Refusal('invalid_input', 'Choose a Library file that DesignCraft can open.');
+  return extension;
 }

@@ -35,6 +35,8 @@ const env = z.object({
   SANAA_MATERIALCRAFT_PATH: z.string().optional(),
   SANAA_FILMCRAFT_PATH: z.string().optional(),
   SANAA_ANICRAFT_PATH: z.string().optional(),
+  SANAA_FIGCRAFT_PATH: z.string().min(1).optional(),
+  SANAA_DESIGNCRAFT_PATH: z.string().min(1).optional(),
   SANAA_TRACE_PATH: z.string().refine(isAbsolute, 'SANAA_TRACE_PATH must be absolute').optional(),
   SANAA_TRACE_SCENARIO: z.string().regex(/^[\w.-]{1,64}$/).default('default'),
   SANAA_TRACE_COMMIT: z.string().regex(/^[\w.-]{1,64}$/).default('unknown'),
@@ -90,6 +92,8 @@ async function composeHost({ config, root, agent, trace, recovery }: Composed) {
     materialcraft: config.SANAA_MATERIALCRAFT_PATH,
     filmcraft: config.SANAA_FILMCRAFT_PATH,
     anicraft: config.SANAA_ANICRAFT_PATH,
+    figcraft: config.SANAA_FIGCRAFT_PATH,
+    designcraft: config.SANAA_DESIGNCRAFT_PATH,
   } };
   const pdf = productionPdfEngine(locations);
   return compose({ root, parentPid: config.SANAA_DESKTOP_PID ?? process.pid, pid: process.pid,
