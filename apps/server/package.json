@@ -13,6 +13,7 @@
     "@jini-ai/http-kit": "0.7.12",
     "@jini-ai/mcp": "0.7.12",
     "@jini-ai/platform": "0.7.12",
+    "@jini-ai/provider-plugins": "0.7.16",
     "@jini-ai/voice": "0.7.12",
     "@modelcontextprotocol/sdk": "1.26.0",
     "@sanaa/brand-kit": "workspace:*",
@@ -28,13 +29,13 @@
     "@sanaa/photocraft": "workspace:*",
     "@sanaa/project": "workspace:*",
     "@sanaa/project-formats": "workspace:*",
+    "@sanaa/trace-sqlite": "workspace:*",
     "@sanaa/vector-paper": "workspace:*",
     "@sanaa/video": "workspace:*",
     "kysely": "0.29.6",
     "sharp": "0.35.5",
     "yauzl": "3.4.0",
-    "zod": "4.1.13",
-    "@sanaa/trace-sqlite": "workspace:*"
+    "zod": "4.1.13"
   },
   "devDependencies": {
     "@types/yauzl": "3.4.0"
