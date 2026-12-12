@@ -1,0 +1,33 @@
+{
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "name": "@sanaa/soundcraft",
+  "kind": "module",
+  "exports": {
+    ".": {
+      "types": "./index.ts",
+      "@sanaa/source": "./index.ts",
+      "import": "./dist/index.js"
+    },
+    "./manifest": {
+      "types": "./manifest.ts",
+      "@sanaa/source": "./manifest.ts",
+      "import": "./dist/manifest.js"
+    },
+    "./contracts": {
+      "types": "./contracts.ts",
+      "@sanaa/source": "./contracts.ts",
+      "import": "./dist/contracts.js"
+    },
+    "./testing": {
+      "types": "./testing/index.ts",
+      "@sanaa/source": "./testing/index.ts",
+      "import": "./dist/testing/index.js"
+    }
+  },
+  "dependencies": {
+    "@sanaa/contracts": "workspace:*",
+    "zod": "4.1.13"
+  }
+}
