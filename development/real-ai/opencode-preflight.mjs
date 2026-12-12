@@ -5,6 +5,12 @@ import { accessSync, constants, statSync } from 'node:fs';
 import { delimiter, isAbsolute, join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 
+// The variables Studio lets reach a CLI: the allowlist in packages/chat-agent/src/environment.ts. API keys such as
+// SUBQ_API_KEY are dropped, so a check run with them would PASS where Studio fails.
+const studioKeys = ['PATH', 'Path', 'HOME', 'USERPROFILE', 'USER', 'LOGNAME', 'SHELL', 'SystemRoot', 'windir', 'ComSpec',
+  'PATHEXT', 'TMPDIR', 'TEMP', 'TMP', 'LANG', 'LC_ALL', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME'];
+const studioEnv = Object.fromEntries(studioKeys.filter(key => Object.hasOwn(process.env, key)).map(key => [key, process.env[key]]));
+
 const checks = [];
 const add = (state, name, reason) => checks.push({ state, name, reason });
 const binary = resolveOpencode(process.env);
@@ -48,7 +54,7 @@ function executable(path) {
 }
 
 function run(binary, args) {
-  return spawnSync(binary, args, { encoding: 'utf8', timeout: 5000 });
+  return spawnSync(binary, args, { encoding: 'utf8', timeout: 5000, env: studioEnv });
 }
 
 function checkAuth(binary) {
@@ -57,13 +63,12 @@ function checkAuth(binary) {
   const sections = sectionsOf(stripVTControlCharacters(result.stdout ?? ''));
   if (!sections.parsed) return add('FAIL', 'SubQ under Credentials', '`opencode auth list` printed no Credentials section');
   if (sections.credentials.some(isSubQ)) return add('PASS', 'SubQ under Credentials', 'SubQ is signed in');
-  if (sections.environment.some(isSubQ)) return add('FAIL', 'SubQ under Credentials', 'SubQ is only in Environment; run `opencode auth login` and choose SubQ');
   add('FAIL', 'SubQ under Credentials', 'SubQ is not listed; run `opencode auth login` and choose SubQ');
 }
 
 function checkModels(binary) {
   const result = run(binary, ['models']);
-  const rows = ((result.stdout ?? '') + '\n' + (result.stderr ?? '')).split(/\r?\n/).map(line => line.trim());
+  const rows = stripVTControlCharacters(result.stdout ?? '').split(/\r?\n/).map(line => line.trim());
   const listed = rows.includes('subq/subq-savant-1.4');
   add(listed ? 'PASS' : 'FAIL', 'subq/subq-savant-1.4 listed', listed ? '`opencode models` lists the pinned model' : 'not listed; sign in and update OpenCode');
 }
@@ -76,8 +81,10 @@ function checkBypass(binary) {
     : 'no permission-bypass flag found; a Jini request is filed');
 }
 
+// Presence only: the value is never read or printed.
 function checkApiKey(env) {
-  add(env.SUBQ_API_KEY ? 'WARN' : 'PASS', 'SUBQ_API_KEY present', env.SUBQ_API_KEY
+  const present = Object.hasOwn(env, 'SUBQ_API_KEY');
+  add(present ? 'WARN' : 'PASS', 'SUBQ_API_KEY present', present
     ? 'set, but Studio does not forward it; sign in with `opencode auth login`'
     : 'not set; sign in with `opencode auth login`');
 }
@@ -85,14 +92,14 @@ function checkApiKey(env) {
 // Same rules as parseOpencodeAuth in packages/chat-agent/src/inventory.ts: a box close or open, or an unindented
 // plain heading, ends a section.
 function sectionsOf(output) {
-  const sections = { parsed: false, credentials: [], environment: [] };
+  const sections = { parsed: false, credentials: [] };
   let current;
   for (const line of output.split(/\r?\n/)) {
     const heading = /^\s*[^\w\s]*\s*(Credentials|Environment)\b/i.exec(line);
     if (heading) {
       const credentials = heading[1].toLowerCase() === 'credentials';
       sections.parsed ||= credentials;
-      current = credentials ? sections.credentials : sections.environment;
+      current = credentials ? sections.credentials : undefined;
     } else if (/^\s*[└┌]|^[A-Za-z]/.test(line)) current = undefined;
     else current?.push(line);
   }
