@@ -172,6 +172,9 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: 1.26.0
         version: 1.26.0(@cfworker/json-schema@4.1.8)(zod@4.1.13)
+      '@sanaa/anicraft':
+        specifier: workspace:*
+        version: link:../../features/anicraft
       '@sanaa/brand-kit':
         specifier: workspace:*
         version: link:../../features/brand-kit
@@ -199,6 +202,9 @@ importers:
       '@sanaa/ffmpeg':
         specifier: workspace:*
         version: link:../../packages/ffmpeg
+      '@sanaa/filmcraft':
+        specifier: workspace:*
+        version: link:../../features/filmcraft
       '@sanaa/fixture':
         specifier: workspace:*
         version: link:../../features/fixture
@@ -399,6 +405,9 @@ importers:
       '@sanaa/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@sanaa/craft':
+        specifier: workspace:*
+        version: link:../../packages/craft
       zod:
         specifier: 4.1.13
         version: 4.1.13
@@ -483,6 +492,9 @@ importers:
       '@sanaa/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@sanaa/craft':
+        specifier: workspace:*
+        version: link:../../packages/craft
       zod:
         specifier: 4.1.13
         version: 4.1.13

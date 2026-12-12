@@ -28,6 +28,7 @@
   },
   "dependencies": {
     "@sanaa/contracts": "workspace:*",
+    "@sanaa/craft": "workspace:*",
     "zod": "4.1.13"
   }
 }

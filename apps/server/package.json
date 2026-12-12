@@ -32,6 +32,8 @@
     "@sanaa/media-library": "workspace:*",
     "@sanaa/pdfcraft": "workspace:*",
     "@sanaa/photocraft": "workspace:*",
+    "@sanaa/filmcraft": "workspace:*",
+    "@sanaa/anicraft": "workspace:*",
     "@sanaa/project": "workspace:*",
     "@sanaa/project-formats": "workspace:*",
     "@sanaa/soundcraft": "workspace:*",

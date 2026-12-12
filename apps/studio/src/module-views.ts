@@ -19,6 +19,8 @@ const production: { panels: PanelViews; pages: PageViews } = {
     'deckcraft.page': lazy(() => import('./pages/DeckCraftPage.js').then(page => ({ default: page.DeckCraftPage }))),
     'vectorcraft.page': lazy(() => import('./pages/VectorCraftPage.js').then(ui => ({ default: ui.VectorCraftPage }))),
     'materialcraft.page': lazy(() => import('./pages/MaterialCraftPage.js').then(ui => ({ default: ui.MaterialCraftPage }))),
+    'filmcraft.overview': lazy(() => import('./pages/CraftPage.js').then(ui => ({ default: ui.FilmCraftPage }))),
+    'anicraft.overview': lazy(() => import('./pages/CraftPage.js').then(ui => ({ default: ui.AniCraftPage }))),
   },
 };
 
