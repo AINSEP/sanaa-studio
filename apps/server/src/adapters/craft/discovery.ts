@@ -1,6 +1,6 @@
 import { constants, statSync, type Stats } from 'node:fs';
 import { access, realpath, stat } from 'node:fs/promises';
-import { dirname, isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join, relative } from 'node:path';
 import { Refusal, type CraftEngineStatus, type CraftRelease } from '@sanaa/contracts';
 import type { ProgramRequest } from '../process.js';
 import { runConfined, type Confinement } from './confined.js';
@@ -23,7 +23,9 @@ type Verified = { command: string; status: Extract<CraftEngineStatus, { ready: t
 type Outcome = Verified | { message: string };
 type Context = { options: DiscoveryOptions; descriptor: DiscoveryDescriptor; confinement: Confinement };
 
-function programPath({ options, descriptor }: Context): { path: string } | { message: string } {
+type Found = { path: string; folder?: string } | { message: string };
+
+function programPath({ options, descriptor }: Context): Found {
   const platform = options.platform ?? process.platform;
   if (!supportsPlatform(descriptor.release, platform)) return { message: unavailablePlatform };
   if (options.override !== undefined) {
@@ -32,8 +34,20 @@ function programPath({ options, descriptor }: Context): { path: string } | { mes
   const { release, executable } = descriptor;
   const name = buildFor(release, platform + '-' + (options.arch ?? process.arch))?.executable
     ?? (platform === 'win32' ? executable + '.exe' : executable);
-  return { path: join(options.root, 'engines', release.id, release.version, name) };
+  const folder = join(options.root, 'engines', release.id, release.version);
+  return { path: join(folder, name), folder };
 }
+
+/** A managed program must resolve inside its own version folder, so a planted link cannot widen what the sandbox reads. */
+async function resolveProgram(found: { path: string; folder?: string }) {
+  const command = await realpath(found.path);
+  if (found.folder === undefined) return command;
+  const inside = relative(await realpath(found.folder), command);
+  if (inside.startsWith('..') || isAbsolute(inside)) throw new Refusal('unavailable', outsideFolder);
+  return command;
+}
+
+const outsideFolder = 'The installed engine file points outside its engine folder. Remove and reinstall the engine.';
 
 /** A cheap presence check and one confined version check per exact executable, shared by concurrent callers. */
 export function createDiscovery(context: Context) {
@@ -44,7 +58,7 @@ export function createDiscovery(context: Context) {
     if ('message' in found) return found;
     try {
       await context.confinement.sandbox.ready?.();
-      const command = await realpath(found.path);
+      const command = await resolveProgram(found);
       const info = await stat(command);
       const problem = fileProblem(info, context);
       if (problem) return { message: problem };
