@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { access, mkdtemp, rm } from 'node:fs/promises';
+import { access, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import test from 'node:test';
@@ -51,6 +51,25 @@ test('compiled host hands Electron its owner session over child IPC for the Stud
     assert.deepEqual(await response.json(), { ok: true, value: [] });
   } finally {
     child.stop();
+    await exits;
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('startup removes a dead legacy PID after acquiring the SQLite lock', async () => {
+  const root = await mkdtemp(resolve('.cache', 'sanaa-stale-'));
+  const marker = resolve(root, 'server.pid');
+  const plugin = resolve('content/agent-plugin-overlays/ffmpeg-transcode/jini/guidance.json');
+  await writeFile(marker, '2147483647');
+  const child = spawn(process.execPath, ['--conditions=@sanaa/source', '--import', 'tsx', 'apps/server/src/main.ts'], {
+    stdio: ['ignore', 'pipe', 'pipe'], env: { SANAA_MEDIA_PLUGIN: plugin, PATH: process.env.PATH, SANAA_DATA_DIR: root, SANAA_OPEN_BROWSER: '0' },
+  });
+  const exits = once(child, 'exit');
+  try {
+    await ready(child);
+    await assert.rejects(access(marker), { code: 'ENOENT' });
+  } finally {
+    child.kill('SIGTERM');
     await exits;
     await rm(root, { recursive: true, force: true });
   }

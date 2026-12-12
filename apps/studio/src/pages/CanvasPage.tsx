@@ -16,14 +16,15 @@ import { useInspectorContext } from './canvas-slots.js';
 import { CanvasCommands, Modes, VectorCommands } from './canvas-controls.js';
 
 /** `inspectorSlots` renders module panels below the built-in inspector; the app supplies it so this page never imports module code. */
-export function CanvasPage({ session, slug, openCanvas, engines, inspectorSlots, useCanvasHook = useCanvas, useTypographyHook = useCanvasTypography }: {
+export function CanvasPage({ session, slug, openCanvas, engines, inspectorSlots, useCanvasHook = useCanvas, useTypographyHook = useCanvasTypography,
+  useInspectorContextHook = useInspectorContext }: {
   session: Session; slug?: string; openCanvas?(slug: string): void; engines: SurfaceOptions; inspectorSlots?(context: CanvasInspectorContext): ReactNode;
-  useCanvasHook?: typeof useCanvas; useTypographyHook?: typeof useCanvasTypography;
+  useCanvasHook?: typeof useCanvas; useTypographyHook?: typeof useCanvasTypography; useInspectorContextHook?: typeof useInspectorContext;
 }) {
   const model = useCanvasHook(session, { slug, openCanvas });
   const { doc, board } = model;
   const typography = useTypographyHook(session, board);
-  const inspector = useInspectorContext({ t: model.t, documentId: doc?.id, selection: model.interaction.selection, layer: model.layer,
+  const inspector = useInspectorContextHook({ t: model.t, documentId: doc?.id, selection: model.interaction.selection, layer: model.layer,
     images: model.images, links: model.links }, session);
   return <WorkspaceFrame><section className="page canvas-page" onKeyDownCapture={event => handleCanvasShortcut(model, event)}>
     <PageHeader eyebrow="Design" title="Canvas" subtitle="Compose artboards with shapes, text and images." actions={<SaveBadge model={model}/>}/>

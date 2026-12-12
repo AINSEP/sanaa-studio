@@ -87,8 +87,8 @@ function withJob(items: ModuleListing[] | undefined, job: EngineJob) {
     : item);
 }
 
-export function ModulesPage({ session, changed }: { session: Pick<Session, 'api' | 'invoke'>; changed(): void }) {
-  const model = useModules(session, changed);
+export function ModulesPage({ session, changed, useModulesHook = useModules }: { useModulesHook?: typeof useModules; session: Pick<Session, 'api' | 'invoke'>; changed(): void }) {
+  const model = useModulesHook(session, changed);
   return <WorkspaceFrame><section className="page studio-modules">
     <PageHeader eyebrow="Studio" title="Modules" subtitle="Add optional tools to Studio. Modules are free, and removing one takes away everything it added."/>
     {model.items?.length === 0 && <EmptyState icon="apps-2-add-line" title="No modules are available" detail="Optional modules appear here when this build includes them."/>}

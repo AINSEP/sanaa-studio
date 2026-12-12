@@ -36,8 +36,8 @@ export function usePrivacySettings(session: Pick<Session, 'api' | 'invoke'>) {
   };
 }
 
-export function PrivacySettings({ model }: { model: ReturnType<typeof usePrivacySettings> }) {
-  const t = useT();
+export function PrivacySettings({ model, useTHook = useT }: { useTHook?: typeof useT; model: ReturnType<typeof usePrivacySettings> }) {
+  const t = useTHook();
   const help = useId();
   const { settings, saving, failed } = model;
   if (failed) return <p role="status">{t('Studio could not load your privacy settings.')}</p>;

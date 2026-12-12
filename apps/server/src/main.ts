@@ -55,11 +55,13 @@ async function acquire(root: string) {
   // The OS releases the SQLite lock when the server dies, even if shutdown never runs.
   const release = acquireSqliteLock(resolve(root, 'server-lock.sqlite'));
   try {
-    const legacyPid = await readFile(resolve(root, 'server.pid'), 'utf8').catch(error => {
+    const marker = resolve(root, 'server.pid');
+    const legacyPid = await readFile(marker, 'utf8').catch(error => {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return '';
       throw error;
     });
     if (legacyRunning(Number(legacyPid))) throw new Error('This data directory is already in use.');
+    await rm(marker, { force: true });
     return async () => release();
   } catch (error) { release(); throw error; }
 }

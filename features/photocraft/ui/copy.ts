@@ -11,6 +11,7 @@ export function photoCopy(t: (key: string) => string) {
     unavailable: t('PhotoCraft is not available on this computer yet.'),
     running: t('Saving a new image…'),
     done: t('Saved as a new Library image. The original is unchanged.'),
+    errorReference: t('Error reference:'),
     failed: t('PhotoCraft could not finish this edit.'),
     cancelled: t('The edit was cancelled.'),
     cancel: t('Cancel edit'),

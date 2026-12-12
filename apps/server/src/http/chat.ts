@@ -3,12 +3,12 @@ import type { Frame } from '@sanaa/chat';
 import { id, Refusal } from '@sanaa/contracts';
 import { z } from 'zod';
 import type { compose } from '../composition/index.js';
-import { readJson } from './io.js';
+import { readJson, sendFailure } from './io.js';
 
 type Host = Awaited<ReturnType<typeof compose>>;
 export async function streamChat(host: Host, req: IncomingMessage, res: ServerResponse) {
   const result = await host.dispatcher.call({ id: 'chat.send', input: await readJson(req) }, 'owner');
-  if (!result.ok) throw new Refusal(result.code === 'incident' ? 'unavailable' : result.code, result.message);
+  if (!result.ok) return sendFailure(res, result, host.errors);
   const started = z.object({ id }).parse(result.value);
   const run = host.chat.run(started.id);
   if (!run) throw new Refusal('not_found', 'The chat run is no longer available.');

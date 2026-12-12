@@ -84,9 +84,9 @@ export function ProviderCard({ model, useTHook = useT }: { model: ReturnType<typ
       <strong>{t('CLI providers')}</strong>
       <button type="button" onClick={() => model.rescan()} disabled={model.checking}>{t('Recheck sign-in')}</button>
     </div>
-    {model.checking ? <p role="status">{t('Checking installed CLIs…')}</p> : <ProviderList rows={model.providers}/>}
+    {model.checking ? <p role="status">{t('Checking installed CLIs…')}</p> : <ProviderList rows={model.providers} useTHook={useTHook}/>}
     {model.failed && <p role="status">{t('Studio could not check CLI sign-in.')}</p>}
-    {!model.checking && !model.providers.some(ready) && <ProviderSetup/>}
+    {!model.checking && !model.providers.some(ready) && <ProviderSetup useTHook={useTHook}/>}
   </section>;
 }
 function ProviderList({ rows, useTHook = useT }: { rows: ProviderStatus[]; useTHook?: typeof useT }) {

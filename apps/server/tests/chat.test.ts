@@ -13,7 +13,7 @@ import { build } from 'esbuild';
 import { createAgentClient } from '@sanaa/chat-agent';
 import type { ChatProvider } from '@sanaa/chat';
 import { runChatProviderContractTests } from '@sanaa/chat/testing';
-import { chatMessage, Refusal, type ProviderStatus, type WorkerTurn } from '@sanaa/contracts';
+import { chatMessage, failure, Refusal, type ProviderStatus, type WorkerTurn } from '@sanaa/contracts';
 import sharp from 'sharp';
 import { z } from 'zod';
 import { compose } from '../src/composition/index.js';
@@ -408,3 +408,25 @@ function processExists(pid: number) {
     throw error;
   }
 }
+
+test('chat returns the original dispatcher incident before opening the stream', async context => {
+  const harness = await fakeHarness();
+  const app = await fixture(harness);
+  const incident = { ok: false, code: 'incident', message: 'Chat could not start.', errorId: 'ERR-1234' } as const;
+  try {
+    context.mock.method(app.host.dispatcher, 'call', async () => incident);
+    const response = await app.post('/api/chat', {});
+    assert.equal(response.status, 500);
+    assert.deepEqual(await response.json(), incident);
+    const unavailable = { ok: false, code: 'unavailable', message: 'Provider offline.' };
+    context.mock.method(app.host.dispatcher, 'call', async () => unavailable);
+    const retry = await app.post('/api/chat', {});
+    assert.equal(retry.status, 503);
+    const body = failure.parse(await retry.json());
+    assert.match(body.errorId ?? '', /^ERR-/);
+    assert.deepEqual(body, { ...unavailable, errorId: body.errorId });
+  } finally {
+    await app.close();
+    await rm(harness.root, { recursive: true, force: true });
+  }
+});
