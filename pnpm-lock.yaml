@@ -34,7 +34,6 @@ overrides:
   '@jini-ai/artifacts': 0.7.12
   '@jini-ai/memory': 0.7.12
   '@jini-ai/sandbox': 0.7.12
-  '@jini-ai/sqlite': 0.7.12
   '@jini-ai/node-adapters': 0.7.12
   '@jini-ai/admin': 0.7.12
   '@jini-ai/plugin-catalog': 0.7.16
@@ -46,7 +45,6 @@ overrides:
   '@jini-ai/commerce': 0.7.12
   '@jini-ai/search': 0.7.12
   '@jini-ai/cookie-consent': 0.7.12
-  '@jini-ai/charts-recharts': 0.7.12
   '@jini-ai/cli': 0.7.12
   '@jini-ai/vibecoding': 0.7.12
   '@jini-ai/provider-plugins': 0.7.16
