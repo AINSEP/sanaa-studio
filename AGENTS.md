@@ -6,6 +6,15 @@ Sanaa ("art" in Swahili) is an AI-native creative and media studio: an image can
 - For any work in this repository, read and follow `AI-Dev-Shop/AGENTS.md` first (skip it for `<<SUBAGENT_DISPATCH>>` and `<<PEER_DISPATCH>>` prompts).
 - Where the owner's rules below conflict with the AI-Dev-Shop pipeline, the owner's rules win.
 
+## Talking to the owner — attention only, no play-by-play (standing rule)
+
+The owner does not want progress narration. Send a message to the owner only when one of these is true:
+- **It needs their action:** an approval, a sign-in, a permission prompt, a merge or publish they must OK.
+- **It needs their decision or opinion:** a choice that is theirs to make (licence, pricing, scope, product behaviour).
+- **Something is on fire:** main or a release is broken, data is at risk, a security problem, or work is blocked with no way forward.
+
+Otherwise stay quiet: no per-commit, per-CI-run or per-heartbeat updates, no "still running", no relaying routine peer reports. Keep the ledger, commit messages and handoff files as the record instead. When something does need them, lead with what you need from them, in a line or two.
+
 ## Owner rules
 - **AI app template.** Build to the owner's private AI app template (desktop path, iron rule, gates). It lives outside this repo; never copy it here. Local agents: its path and the sibling reference apps are listed in `AGENTS.local.md` (gitignored).
 - **Jini first.** Reuse `@jini-ai/*` from the npm registry, all pinned to one version, never a linked checkout. Read Jini's `CAPABILITIES.md` before writing generic code. Never patch Jini; anything it lacks goes upstream to Jini.
