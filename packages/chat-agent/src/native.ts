@@ -125,6 +125,7 @@ async function launch(required: NativeTurn & {
 
 // The pin is a preference: installed CLIs advertise different model lists, so launch the pin only when the
 // CLI lists it, and otherwise the first concrete model the CLI reports. Discovery failures keep the pin.
+// An alias pin such as `sonnet` counts as listed: it is a CLI row of its own, never a concrete one.
 async function launchModel(required: {
   native: ReturnType<typeof createNativeAgentRuntime>; agentRuntime: ReturnType<typeof createAgentRuntimeBindings>;
   provider: keyof typeof models; cwd: string; env: NodeJS.ProcessEnv;
@@ -135,8 +136,7 @@ async function launchModel(required: {
   if (!def) return preferred;
   try {
     const { catalog } = await agentRuntime.models.resolveForLaunch({ def, context: { executable: def.bin, cwd, env, model: preferred } });
-    const concrete = (catalog?.models ?? []).filter(row => row.identityKind === 'concrete').map(row => row.id);
-    return concrete.includes(preferred) ? preferred : concrete[0] ?? preferred;
+    return pickModel(preferred, catalog?.models ?? []);
   } catch {
     return preferred;
   }
@@ -146,4 +146,10 @@ function launchMessage(error: unknown) {
   const code = error instanceof Error && 'code' in error ? error.code : undefined;
   return code === 'AGENT_MODEL_UNRESOLVED' ? 'The pinned model is not available for this CLI. Update the CLI and recheck sign-in.'
     : 'Studio could not start the CLI with its MCP tools. Check the installation and sign-in.';
+}
+
+/** The pin when the CLI lists it as any row (alias or concrete), else the CLI's first concrete model. */
+export function pickModel(preferred: string, rows: readonly { id: string; identityKind?: string }[]) {
+  if (rows.some(row => row.id === preferred)) return preferred;
+  return rows.find(row => row.identityKind === 'concrete')?.id ?? preferred;
 }
