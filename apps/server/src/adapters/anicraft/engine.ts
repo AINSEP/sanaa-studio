@@ -1,0 +1,74 @@
+import { readFile, stat } from 'node:fs/promises';
+import { exportCommands, type AnimationFormat, type AnimationInput, type AnimationInspection } from '@sanaa/anicraft/contracts';
+import { Refusal, type Asset, type CraftRelease, type ModuleAsset } from '@sanaa/contracts';
+import type { DocumentEdit, DocumentWork } from '@sanaa/craft/document';
+import { engineJson, inspectionResult } from '@sanaa/craft/output';
+import { z } from 'zod';
+import { createDocumentEngine, runSteps, type DocumentProgram, type EngineSession } from '../craft/document.js';
+import type { EngineOptions } from '../craft/engine.js';
+import { fileLimit, uploadByteLimit } from '../media/inspect.js';
+
+const protocol: DocumentProgram['protocol'] = {
+  label: 'AniCraft', serverName: 'anicraft',
+  args: ({ input, output }) => ['mcp', '--automation-read-root', input, '--automation-write-root', output],
+  catalog: { name: 'anicraft_commands', arguments: {} },
+  messages: { timeout: 'AniCraft took too long.', overflow: 'AniCraft printed too much output.', refused: 'AniCraft stopped.' },
+};
+const mimes: Record<AnimationFormat, Asset['mime']> = {
+  png: 'image/png', gif: 'image/gif', apng: 'image/png', webp: 'image/webp', anicraft: 'application/x-craft-project',
+};
+const document = z.looseObject({ format: z.literal('anicraft'), version: z.number().int().min(1).max(4), document: z.record(z.string(), z.unknown()) });
+
+export function createAnicraftEngine(options: EngineOptions & { release: CraftRelease }) {
+  return createDocumentEngine<AnimationInput, undefined, AnimationInspection, AnimationFormat>({
+    options, program: { release: options.release, protocol, command: { tool: 'anicraft_run', key: 'command' } },
+    inspect, edit: animate,
+  });
+}
+
+async function inspect({ sources }: DocumentWork<undefined>, session: EngineSession): Promise<AnimationInspection> {
+  const source = requireAnimation(sources[0]);
+  const path = await stageAnimation(session, source);
+  const details = await session.run(async ({ command, redact }) => {
+    await command({ command: 'file.open', params: { path } });
+    const text = await command({ command: 'doc.info', params: {} });
+    return inspectionResult(redact(text)).text;
+  });
+  return { assetId: source.assetId, mime: source.mime, details };
+}
+
+function requireAnimation(source: ModuleAsset | undefined) {
+  if (source?.mime !== 'application/x-craft-project') throw new Refusal('invalid_input', 'Choose an AniCraft document from the Library.');
+  return source;
+}
+
+function stageAnimation(session: EngineSession, source: ModuleAsset) {
+  return session.stage({ source, name: 'source.anicraft', native: 'anicraft' });
+}
+
+async function animate(work: DocumentEdit<AnimationInput, AnimationFormat>, session: EngineSession) {
+  const { plan, sources } = work;
+  const { extension } = plan.input;
+  const source = await stageAnimation(session, requireAnimation(sources[0]));
+  const path = session.output('result.' + extension);
+  const texts = await session.run(async commands => {
+    await commands.command({ command: 'file.open', params: { path: source } });
+    const results = await runSteps({ ...work, steps: plan.steps }, commands);
+    const finish = plan.format === 'anicraft' ? 'file.save_as' : exportCommands[plan.format];
+    await commands.command({ command: finish, params: { ...plan.request, path } });
+    return results;
+  });
+  const file = { path, mime: mimes[plan.format], native: plan.format === 'anicraft' ? 'anicraft' : undefined, extension, key: 'animation' };
+  if (file.native) {
+    await session.validate(file);
+    await validateDocument(path);
+  }
+  return { files: [file], texts: plan.steps.length ? texts : undefined };
+}
+
+async function validateDocument(path: string) {
+  const limit = uploadByteLimit('application/json');
+  if ((await stat(path)).size > limit) throw fileLimit(limit);
+  try { engineJson(await readFile(path, 'utf8'), document); }
+  catch { throw new Refusal('invalid_input', 'AniCraft did not write a valid project document.'); }
+}

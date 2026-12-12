@@ -5,6 +5,10 @@ const workspacePages = builtinRoutes.filter(route => route.kind === 'workspace')
 
 /** Review surface inventory. Domain commits are covered independently from local form drafts and display controls. */
 export const parity = {
+  craft: {
+    'film.inspect': ['Library video'], 'film.transcode': ['video and output format'], 'film.export': ['project and output format'],
+    'anim.inspect': ['Library AniCraft document'], 'anim.export': ['document and output format'],
+  },
   shell: {
     'studio.navigate': workspacePages, 'studio.context.set': ['each route with selection and visible IDs'],
     'get_page_context': ['active route'], 'diagnostics.memory.get': ['toolbar cadence', 'open Resources cadence'], 'activity.list': ['read history'],

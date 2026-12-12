@@ -1,6 +1,6 @@
 # AniCraft module
 
-AniCraft is storytold's 2D animation engine. Sanaa will run the pinned, unmodified CLI as a separate program behind the Craft harness.
+AniCraft is storytold's 2D animation engine. Sanaa runs the pinned, unmodified CLI as a separate program behind the Craft harness.
 
 ## Release qualification
 
@@ -21,9 +21,20 @@ Export frames are zero-based. PNG takes a scene frame. Animated exports take a m
 
 On Linux, `doc.info` and the four typed export commands succeeded through MCP on the built-in sample. GIF accepts a boolean `loop`, while APNG and WebP accept a boolean or a count from 0 to 65,535.
 
-## Open questions for part 2
+## Sanaa integration
 
-- Confirm the proposed `anim` tool namespace.
-- Confirm which exports the new Library kinds can publish and how a command job should file the edited document and any generated files.
-- Qualify the macOS CLI and sandbox, including file staging and budgets. Decide when to offer Linux and Windows installation in Sanaa.
-- Adopt the shared Craft hygiene with AniCraft's `text` exception and retain typed failures and incident IDs when wiring the adapter, tools and module page.
+- Add AniCraft in Modules. Studio lists the pinned macOS universal download size and license notices, asks before downloading, and shows progress, Cancel and Remove. Sanaa offers this release on macOS arm64 and x64. The upstream Linux build is outside Sanaa's installer and sandbox support. Windows is unavailable.
+- Sanaa looks under `<data folder>/engines/anicraft/0.3.0/anicraft-cli`, or uses the absolute `SANAA_ANICRAFT_PATH` if set. An invalid override, wrong version or unavailable sandbox prevents activation. Version checks expect exactly `anicraft-cli 0.3.0`.
+- Import `.anicraft` documents into the Library and use the AniCraft page to inspect or export them. `anim.export` files a PNG frame or an animated GIF, PNG or WebP in the existing Library image kind. `anim.run_command` opens a staged document, applies the steps in order and saves a new editable `.anicraft` item in the existing project kind. It files the edited document only. Other files produced by commands are discarded with staging.
+- Agent writes need owner approval. `anim.list_commands` and `anim.describe_command` use the pinned catalog. Jobs report progress, support cancellation and file new items with source IDs, normalized options and steps, and engine ID and version. The Library original is kept.
+
+## Sandbox scope
+
+- Each launch uses the shared `staging-only` macOS Seatbelt policy, disk budget, process-tree memory watch and timeout. Staged sources must leave at least one byte of the disk budget for writable job files. The sandbox denies network access, including local sockets, and only permits launching the engine itself.
+- **Read.** The executable is readable. For a managed executable, the shared sandbox also permits its resolved install folder. An absolute override grants access to the executable file itself. Inspection and export jobs may also read their own staging folder. The shared system allowlist includes macOS frameworks, dyld and Cryptex libraries, shared fonts and color profiles, ICU, locale and timezone data, and specific standard devices. It permits metadata lookup for parent directories of approved paths. The Library, home, other jobs and other engine installs are outside the read scope. The engine's own automation read root is the staged `in/` folder.
+- **Write.** Inspection writes are limited to `home/`. Edits and exports may write to `out/` and `home/`. The only writable device files are `/dev/null`, `/dev/zero` and `/dev/dtracehelper`. Staged inputs are read-only. Both installer and runtime `--version` checks have no writable folder. AniCraft’s automation write root is `out/`. The inspection sandbox still prevents writes there.
+
+## Open questions
+
+- Qualify the pinned macOS release under Seatbelt, including font fallback, animations and large documents. Sanaa's wiring tests use a fake executable and inspect the sandbox profile. No real engine was run for this integration.
+- Decide whether to support authorizing and staging external animation references. Commands that require programs like FFmpeg cannot start them from this sandbox.

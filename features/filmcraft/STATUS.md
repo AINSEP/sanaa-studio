@@ -1,6 +1,6 @@
 # FilmCraft module
 
-FilmCraft supplements Sanaa's native FFmpeg video tools. Sanaa will run the pinned upstream CLI as a separate, unmodified program. This part defines the manifest, inputs, engine artifact and catalog. Part 2 connects the adapter, tools and module page through the shared Craft harness and Library kinds.
+FilmCraft supplements Sanaa's native FFmpeg video tools. Sanaa runs its pinned upstream CLI as a separate, unmodified program behind the shared Craft harness.
 
 ## Engine and catalog
 
@@ -27,8 +27,21 @@ The typed contracts select four single-file video formats from `file.exportMedia
 
 FilmCraft's only path-check exemption is `text`, which holds literal content in commands such as `script.importText`. It still rejects hidden characters. Every other string is checked for absolute paths, parent segments and URLs. Steps also have JSON byte, nesting and dimension limits.
 
-## Open questions for part 2
+## Sanaa integration
 
-- Qualify macOS headless rendering and export inside the Craft harness. FilmCraft exposes file-oriented commands in headless mode, so test filesystem and network confinement for every invocation, including project media links.
-- Verify codec and container choices, optional encoding fields, range bounds against the loaded sequence and output validation before publishing to the Library.
-- Switch step validation to the shared Craft hygiene when C1 lands. Verify that adapter failures preserve their typed code and message and that server incidents add an incident ID only for 5xx failures.
+- Add FilmCraft in Modules. Studio lists the pinned macOS universal download size and license notices, asks before downloading, and shows progress, Cancel and Remove. Sanaa offers this release on macOS arm64 and x64. The upstream Linux tarball is outside Sanaa's installer and sandbox support. Windows is unavailable.
+- Sanaa looks under `<data folder>/engines/filmcraft/0.21.1/filmcraft-cli`, or uses the absolute `SANAA_FILMCRAFT_PATH` if set. An invalid override, wrong version or unavailable sandbox prevents activation. Version checks expect exactly `filmcraft-cli 0.21.1`.
+- The FilmCraft page inspects or transcodes Library videos and exports Library projects. The assistant can also trim, join in the supplied order, run catalog steps, and follow or cancel a job. Agent writes need owner approval. `film.list_commands` and `film.describe_command` use the pinned catalog. `film.run_command` applies steps to a temporary sequence and files its rendered video.
+- `film.export` opens a self-contained `.fcproj` or imports a supported OpenTimelineIO timeline. For OTIO, every clip must identify an available Library asset in `metadata.sanaa.assetId`. Sanaa stages those files and replaces the referenced paths before sending the project to FilmCraft. A native project with unresolved media is refused. H.264 files use MP4 and ProRes, DNxHR and Motion JPEG use MOV. Software encoding is selected, and a custom trim or export range is checked against the sequence duration.
+- Validated exports go to a new Library video with ordered source IDs, normalized options and steps, and engine ID and version. The Library original is kept. Only the requested export is published. The local Library video limit applies.
+
+## Sandbox scope
+
+- Each launch uses the shared `staging-only` macOS Seatbelt policy, disk budget, process-tree memory watch and timeout. Staged sources must leave at least one byte of the disk budget for writable job files. The sandbox denies network access, including local sockets, and only permits launching the engine itself.
+- **Read.** The executable is readable. For a managed executable, the shared sandbox also permits its resolved install folder. An absolute override grants access to the executable file itself. Inspection and render jobs may also read their own staging folder. The shared system allowlist includes macOS frameworks, dyld and Cryptex libraries, shared fonts and color profiles, ICU, locale and timezone data, and specific standard devices. It permits metadata lookup for parent directories of approved paths. The Library, home, other jobs and other engine installs are outside the read scope.
+- **Write.** Inspection writes are limited to `home/`. Edits and exports may write to `out/` and `home/`. The only writable device files are `/dev/null`, `/dev/zero` and `/dev/dtracehelper`. Staged inputs are read-only. Both installer and runtime `--version` checks have no writable folder. Each session has a fresh home, temporary directory and engine data directory.
+
+## Open questions
+
+- Qualify the pinned macOS release under Seatbelt for codecs, rendering and filesystem behavior. Sanaa's wiring tests use a fake executable and inspect the sandbox profile. No real engine was run for this integration.
+- Evaluate a future Library relink flow for native FilmCraft projects. At present, use a Library-linked OTIO timeline for external clips. Sidecars and any extra files created by catalog steps are discarded with the job.

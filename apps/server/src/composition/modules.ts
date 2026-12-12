@@ -3,6 +3,8 @@ import type { ModuleDefinition } from '@sanaa/contracts';
 import { photocraftModule, photocraftRelease } from '@sanaa/photocraft';
 import { effectcraftModule, effectcraftRelease } from '@sanaa/effectcraft';
 import { deckcraftModule, deckcraftRelease } from '@sanaa/deckcraft';
+import { filmcraftModule, filmcraftRelease } from '@sanaa/filmcraft';
+import { anicraftModule, anicraftRelease } from '@sanaa/anicraft';
 import { createCraftEngine, type EngineLauncher } from '../adapters/craft/engine.js';
 import { pinnedProgram } from '../adapters/craft/pinned.js';
 import { pdfFiles, type PdfFiles } from '../adapters/pdfcraft/files.js';
@@ -22,6 +24,8 @@ import { vectorcraftModule, vectorcraftRelease } from '@sanaa/vectorcraft';
 import { materialcraftModule, materialcraftRelease } from '@sanaa/materialcraft';
 import { createVectorcraftEngine } from '../adapters/vectorcraft/engine.js';
 import { createMaterialcraftEngine } from '../adapters/materialcraft/engine.js';
+import { createFilmcraftEngine } from '../adapters/filmcraft/engine.js';
+import { createAnicraftEngine } from '../adapters/anicraft/engine.js';
 
 /** The data directory, host platform and optional executable overrides by engine ID. */
 export type EngineLocations = { root: string; windows: boolean; paths?: Readonly<Record<string, string | undefined>>; mediaPath?: string };
@@ -43,6 +47,8 @@ export function productionModules(locations: EngineLocations, pdf = productionPd
     productionDeckModule(locations),
     productionVectorModule(locations),
     productionMaterialModule(locations),
+    productionFilmModule(locations),
+    productionAnimationModule(locations),
   ];
 }
 
@@ -122,4 +128,16 @@ function productionDeckModule({ root, windows, paths }: EngineLocations): Module
   const override = paths?.deckcraft;
   const engine = createDeckcraftEngine({ root, platform: windows ? 'win32' : process.platform, release: deckcraftRelease, override });
   return deckcraftModule(engine, override !== undefined);
+}
+
+function productionFilmModule({ root, windows, paths }: EngineLocations): ModuleDefinition {
+  const override = paths?.filmcraft;
+  const engine = createFilmcraftEngine({ root, platform: windows ? 'win32' : process.platform, release: filmcraftRelease, override });
+  return filmcraftModule({ engine, customEngine: override !== undefined });
+}
+
+function productionAnimationModule({ root, windows, paths }: EngineLocations): ModuleDefinition {
+  const override = paths?.anicraft;
+  const engine = createAnicraftEngine({ root, platform: windows ? 'win32' : process.platform, release: anicraftRelease, override });
+  return anicraftModule({ engine, customEngine: override !== undefined });
 }
