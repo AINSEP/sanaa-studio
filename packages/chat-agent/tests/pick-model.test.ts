@@ -3,6 +3,7 @@ import test from 'node:test';
 import { Refusal } from '@sanaa/contracts';
 import { ModelUnavailable } from '../src/errors.js';
 import { pickModel, pinnedModel } from '../src/native.js';
+import { models } from '../src/profile.js';
 
 const rows = [
   { id: 'claude-fable-5-2', identityKind: 'concrete' },
@@ -30,7 +31,7 @@ test('opencode launches its pin when listed and refuses instead of falling back'
     assert.ok(error instanceof ModelUnavailable);
     assert.equal(error.code, 'unavailable');
     assert.equal(error.traceCode, 'AGENT_MODEL_UNRESOLVED');
-    assert.match(error.message, /subq\/subq-savant-1\.4/);
+    assert.ok(error.message.includes(models.opencode), 'The refusal names the opencode pin.');
     assert.match(error.message, /opencode auth login/);
     return true;
   });

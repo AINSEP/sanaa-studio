@@ -146,7 +146,7 @@ async function launchModel(required: {
     rows = catalog?.models ?? [];
   } catch {
     // Claude and Codex keep their pin when discovery fails; OpenCode refuses instead of launching another model.
-    if (provider === 'opencode') throw modelUnavailable(preferred);
+    if (provider === 'opencode') throw modelUnavailable();
     return preferred;
   }
   return pinnedModel(provider, preferred, rows);
@@ -155,11 +155,12 @@ async function launchModel(required: {
 export function pinnedModel(provider: keyof typeof models, preferred: string, rows: readonly { id: string; identityKind?: string }[]) {
   if (provider !== 'opencode') return pickModel(preferred, rows);
   if (rows.some(row => row.id === preferred)) return preferred;
-  throw modelUnavailable(preferred);
+  throw modelUnavailable();
 }
 
-function modelUnavailable(model: string) {
-  return new ModelUnavailable('OpenCode cannot launch ' + model + '. Run `opencode auth login` and choose SubQ, then recheck providers in Studio settings.');
+// One fixed sentence, so Studio can translate the refusal. It names the opencode pin in `models`.
+function modelUnavailable() {
+  return new ModelUnavailable('OpenCode cannot launch subq/subq-savant-1.4. Run `opencode auth login` and choose SubQ, then recheck providers in Studio settings.');
 }
 
 function launchMessage(error: unknown) {

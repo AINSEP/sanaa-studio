@@ -318,6 +318,7 @@ test('opencode launches the pinned SubQ model with MCP config, a stdin prompt an
     await rm(join(app.bin, 'opencode-auth'));
     const listed = z.object({ providers: providerStatuses }).parse(await chatCall(app, 'chat.providers', { refresh: true }));
     assert.equal(listed.providers.find(row => row.id === 'opencode')?.auth, 'signed-out');
+    assert.match(await nativeTurn(app, 'opencode'), /OpenCode is not signed in\. Run `opencode auth login`/);
   } finally { await app.close(); }
 });
 
