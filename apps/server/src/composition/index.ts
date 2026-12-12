@@ -42,7 +42,7 @@ const migrations = [...slices['media-library'].migrations, ...slices.canvas.migr
  * `engineInstaller` downloads module engines into `root`; tests pass one that serves small local archives.
  */
 export async function compose(required: { root: string; path: string; parentPid: number; pid: number; windows: boolean; mediaPlugin?: string; agent?: ChatProvider;
-  fontCatalog?: FontCatalog; voiceSource?: string; modules?: readonly ModuleDefinition[]; engineInstaller?: ModuleInstaller; observability?: ObservabilityPort }) {
+  fontCatalog?: FontCatalog; voiceSource?: string; modules?: readonly ModuleDefinition[]; engineInstaller?: ModuleInstaller; observability?: ObservabilityPort; onLocalAccessLocked?: Parameters<typeof studioTools>[0]['onLocalAccessLocked'] }) {
   const { root } = required;
   const errors = createErrors({ observability: required.observability });
   const clock = () => Date.now();
@@ -67,9 +67,8 @@ export async function compose(required: { root: string; path: string; parentPid:
   const video = await slices.video.mount({ sql: db.port, media, clock, report: error => {
     return errors.reporter.record({ error, step: 'Run video job', operation: 'video.job' }).errorId;
   } });
-  const memory = memoryReader({ ...required, now: clock });
   const { tools, routes, state, modules } = mountModules({ catalog: required.modules ?? productionModules({ root, windows: required.windows }), sql: db.port, clock, errors, approvals,
-    installer: required.engineInstaller ?? createEngineInstaller({ root }), studio: { memory, activity, approvals, settings }, services: moduleServices({ work: temporary, library, files, errors, settings, clock, filing }) });
+    installer: required.engineInstaller ?? createEngineInstaller({ root }), studio: { memory, activity, approvals, settings, onLocalAccessLocked: required.onLocalAccessLocked }, services: moduleServices({ work: temporary, library, files, errors, settings, clock, filing }) });
   const plugin = await mountMediaPlugin(required.mediaPlugin);
   const project = slices.project.mount(db.port, async id => requireVideo((await library.service.available(id)).mime), projectRender(video, media.preflight));
   tools.attach([library, canvas, video, plugin, chat, fonts, brands, project, modules.contributor]);
@@ -78,7 +77,7 @@ export async function compose(required: { root: string; path: string; parentPid:
   const dispatcher = createDispatcher({ registry, errors, approvals, activations: modules.activations, audit: input => input.tool === 'studio.context.set' ? Promise.resolve() : activity.append(input) });
   const commands = bindCommands({ tools, dispatcher, approvals });
   return {
-    commands, tools, routes, mcp: commandHttp(commands), dispatcher, approvals, voice: createVoice(localSpeech(root, required.voiceSource)),
+    commands, tools, routes, settings, mcp: commandHttp(commands), dispatcher, approvals, voice: createVoice(localSpeech(root, required.voiceSource)),
     chat: chat.service, library: library.service, files, registry, errors, navigation: () => state.nav, modules,
     async close() {
       await chat.service.close();

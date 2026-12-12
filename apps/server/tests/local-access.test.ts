@@ -1,0 +1,203 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { connect } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import test, { type TestContext } from 'node:test';
+import { outcome, type LocalAccessMode } from '@sanaa/contracts';
+import { compose } from '../src/composition/index.js';
+import { localAccessPolicy } from '../src/http/access.js';
+import { createOwnerSession } from '../src/http/owner-session.js';
+import { route } from '../src/http/router.js';
+
+const mcpToken = 'a'.repeat(64);
+const bearer = { authorization: 'Bearer ' + mcpToken };
+const read = { id: 'settings.local_access.get', input: {} };
+const change = (localAccess: LocalAccessMode) => ({ id: 'settings.local_access.set', input: { localAccess } });
+
+function hostAt(root: string) {
+  return compose({ root, path: '', parentPid: process.pid, pid: process.pid, windows: false });
+}
+
+async function fixture(context: TestContext) {
+  const root = await mkdtemp(join(tmpdir(), 'sanaa-access-'));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const host = await hostAt(root);
+  let now = 0;
+  const ownerSession = createOwnerSession(() => now);
+  let address = '';
+  const server = createServer((req, res) => {
+    void route({ access: localAccessPolicy, address, host, ownerSession, mcpToken, studio: root }, req, res);
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const bound = server.address();
+  assert.ok(bound && typeof bound !== 'string');
+  address = 'http://127.0.0.1:' + bound.port;
+  return { root, address, port: bound.port, host, cookie: { cookie: ownerSession.desktopCookie() },
+    pairingLink: () => ownerSession.pairingLink(address), expire: () => { now += 120_000; },
+    async close() { server.close(); server.closeAllConnections(); await host.close(); } };
+}
+
+function post(address: string, request: unknown, headers: Record<string, string> = {}) {
+  return fetch(address + '/api/tools/call', { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(request) });
+}
+
+function mcp(address: string, headers: Record<string, string> = {}) {
+  return fetch(address + '/mcp', {
+    method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...headers },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+  });
+}
+
+test('open mode accepts local JSON and MCP requests without origin headers or credentials', async context => {
+  const app = await fixture(context);
+  context.after(app.close);
+  const response = await post(app.address, read);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ok: true, value: { localAccess: 'open' } });
+  assert.equal(response.headers.get('set-cookie'), null);
+  const forwarded = await post(app.address, read, { 'x-forwarded-host': 'example.invalid', 'x-forwarded-proto': 'https' });
+  assert.equal(forwarded.status, 200, 'Forwarded headers do not override Host or the app origin.');
+  assert.equal((await mcp(app.address)).status, 200);
+});
+
+for (const mode of ['open', 'locked'] as const) test(mode + ' rejects foreign sites and non-JSON tool writes', async context => {
+  const app = await fixture(context);
+  context.after(app.close);
+  if (mode === 'locked') await app.host.settings.setLocalAccess(mode);
+  const foreignHeaders: Record<string, string>[] = [
+    { origin: 'https://example.invalid' }, { origin: 'null' }, { origin: '' },
+    { 'sec-fetch-site': 'cross-site' }, { 'sec-fetch-site': 'same-site' }, { 'sec-fetch-site': '' },
+  ];
+  for (const headers of foreignHeaders) {
+    await refusedSite(() => post(app.address, read, { ...app.cookie, ...headers }));
+    await refusedSite(() => mcp(app.address, { ...bearer, ...headers }));
+    await refusedSite(() => fetch(app.address + '/api/uploads/font', { method: 'POST', headers: { ...app.cookie, ...headers } }));
+  }
+  const trusted = await post(app.address, read, { ...app.cookie, origin: app.address, 'sec-fetch-site': 'same-origin' });
+  assert.equal(trusted.status, 200);
+  assert.equal((await post(app.address, read, { ...app.cookie, 'content-type': 'text/plain' })).status, 415);
+  assert.equal((await mcp(app.address, { ...bearer, 'content-type': 'text/plain' })).status, 415);
+  assert.equal((await fetch(app.address + '/api/health', { method: 'OPTIONS', headers: { 'access-control-request-private-network': 'true' } })).headers.get('access-control-allow-private-network'), null);
+});
+
+async function refusedSite(request: () => Promise<Response>) {
+  const reply = await request();
+  assert.equal(reply.status, 403);
+  assert.equal(reply.headers.get('access-control-allow-origin'), null);
+  assert.equal(reply.headers.get('access-control-allow-private-network'), null);
+  await reply.body?.cancel();
+}
+
+test('only a single exact Host is accepted and the server declines upgrades', async context => {
+  const app = await fixture(context);
+  context.after(app.close);
+  const host = new URL(app.address).host;
+  const exact = 'Host: ' + host;
+  assert.match(await raw(app.port, [exact]), /^HTTP\/1\.1 200/);
+  assert.match(await raw(app.port, []), /^HTTP\/1\.1 (400|403)/);
+  assert.match(await raw(app.port, ['Host: localhost:' + app.port, 'X-Forwarded-Host: ' + host]), /^HTTP\/1\.1 403/);
+  assert.match(await raw(app.port, [exact, exact]), /^HTTP\/1\.1 403/);
+  const upgraded = await raw(app.port, [exact, 'Connection: Upgrade', 'Upgrade: websocket', 'Origin: https://example.invalid']);
+  assert.match(upgraded, /^(?:$|HTTP\/1\.1 403)/);
+});
+
+async function raw(port: number, headers: string[]) {
+  const socket = connect(port, '127.0.0.1');
+  const closed = once(socket, 'close');
+  socket.setEncoding('utf8');
+  socket.setTimeout(5000, () => socket.destroy(new Error('Timed out reading the loopback reply.')));
+  let reply = '';
+  socket.on('data', chunk => {
+    reply += String(chunk);
+    if (reply.includes('\r\n')) socket.destroy();
+  });
+  const connection = headers.some(header => header.startsWith('Connection:')) ? [] : ['Connection: close'];
+  socket.write(['GET /api/health HTTP/1.1', ...headers, ...connection, '', ''].join('\r\n'));
+  await closed;
+  return reply;
+}
+
+test('the lock response pairs this browser and only the paired shell can read the token', async context => {
+  const app = await fixture(context);
+  context.after(app.close);
+  assert.equal((await fetch(app.pairingLink(), { redirect: 'manual' })).status, 404);
+  const switched = await post(app.address, change('locked'));
+  assert.deepEqual(await switched.json(), { ok: true, value: { localAccess: 'locked' } });
+  assert.equal(switched.headers.get('set-cookie'), app.cookie.cookie + '; HttpOnly; SameSite=Strict; Path=/');
+  assert.equal((await post(app.address, read)).status, 403);
+  assert.equal((await post(app.address, read, bearer)).status, 403);
+  assert.equal((await mcp(app.address)).status, 401);
+  assert.equal((await mcp(app.address, bearer)).status, 200);
+  const tokenPath = app.address + '/api/local-access/token';
+  assert.equal((await fetch(tokenPath)).status, 403);
+  assert.deepEqual(await (await fetch(tokenPath, { headers: app.cookie })).json(), { token: mcpToken });
+});
+
+test('a locked browser can recover using a single-use expiring link', async context => {
+  const app = await fixture(context);
+  context.after(app.close);
+  await app.host.settings.setLocalAccess('locked');
+  const pair = (link: string) => fetch(link, { redirect: 'manual' });
+  const expired = app.pairingLink();
+  app.expire();
+  assert.equal((await pair(expired)).status, 403);
+  const link = app.pairingLink();
+  const recovery = await pair(link);
+  assert.equal(recovery.status, 303);
+  assert.equal(recovery.headers.get('location'), '/');
+  assert.ok(recovery.headers.get('set-cookie')?.startsWith(app.cookie.cookie + ';'));
+  assert.equal((await pair(link)).status, 403);
+});
+
+test('the agent can lock immediately, and an unlock requires Studio approval', async context => {
+  const app = await fixture(context);
+  context.after(app.close);
+  const dispatch = app.host.dispatcher.call;
+  assert.ok((await dispatch(change('locked'), 'agent', { requireWriteApproval: true })).ok);
+  assert.deepEqual(await dispatch(read, 'agent'), { ok: true, value: { localAccess: 'locked' } });
+  const request = change('open');
+  const denied = await dispatch(request, 'agent');
+  assert.ok(!denied.ok && denied.code === 'approval_required');
+  const [card] = app.host.approvals.list();
+  assert.ok(card);
+  const approval = { ...request, approval: card.id };
+  const replay = await dispatch(approval, 'agent');
+  assert.ok(!replay.ok && replay.code === 'approval_required');
+  assert.equal(await app.host.settings.localAccess(), 'locked');
+  const unpaired = await post(app.address, approval, bearer);
+  assert.equal(unpaired.status, 403);
+  assert.ok(outcome.parse(await (await post(app.address, approval, app.cookie)).json()).ok);
+  assert.equal(await app.host.settings.localAccess(), 'open');
+  assert.equal((await post(app.address, read)).status, 200);
+});
+
+test('an on-disk open setting cannot clear a lock, including after restart', async context => {
+  const app = await fixture(context);
+  try {
+    assert.ok((await app.host.dispatcher.call(change('locked'), 'agent')).ok);
+    updateModeOnDisk(app.root);
+    assert.equal(await app.host.settings.localAccess(), 'locked');
+    assert.equal((await post(app.address, read)).status, 403);
+  } finally { await app.close(); }
+  const host = await hostAt(app.root);
+  try {
+    assert.equal((await host.settings.read()).localAccess, 'locked');
+    const refused = await host.dispatcher.call(change('open'), 'owner');
+    assert.ok(!refused.ok && refused.code === 'approval_required');
+    const [card] = host.approvals.list();
+    assert.ok(card);
+    assert.ok((await host.dispatcher.call({ ...change('open'), approval: card.id }, 'owner')).ok);
+    assert.equal(await host.settings.localAccess(), 'open');
+  } finally { await host.close(); }
+});
+
+function updateModeOnDisk(root: string) {
+  using db = new DatabaseSync(join(root, 'studio.sqlite'));
+  const updated = db.prepare('UPDATE studio_settings SET value_json = ? WHERE key = ?').run(JSON.stringify('open'), 'localAccess');
+  assert.equal(updated.changes, 1);
+}

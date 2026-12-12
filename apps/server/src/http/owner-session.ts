@@ -19,14 +19,17 @@ export function createOwnerSession(now: () => number = Date.now) {
     redeem(code: string | undefined) {
       if (!pending || pending.expiresAt <= now() || !sameSecret(code, pending.code)) return undefined;
       pending = undefined;
-      return cookie + '; HttpOnly; SameSite=Strict; Path=/';
+      return setCookie();
     },
+    setCookie,
     desktopCookie: () => cookie,
     accepts(header: string | undefined) {
       const matches = header?.split(';').map(part => part.trim()).filter(part => part.startsWith(cookiePrefix));
       return matches?.length === 1 && sameSecret(matches[0], cookie);
     },
   };
+
+  function setCookie() { return cookie + '; HttpOnly; SameSite=Strict; Path=/'; }
 }
 
 export type OwnerSession = ReturnType<typeof createOwnerSession>;

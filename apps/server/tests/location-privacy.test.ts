@@ -56,7 +56,7 @@ const filed = async (host: Host, id: string) => readFile(host.library.locate(ass
 test('an edited photo is filed without its location by default and unchanged once the owner keeps location', async () => {
   const located = await locatedJpeg();
   await withEngine(() => located, async (host, source) => {
-    assert.deepEqual(await value(host, 'studio.settings.get', {}), { keepLocation: false, stripMetadata: true });
+    assert.deepEqual(await value(host, 'studio.settings.get', {}), { keepLocation: false, stripMetadata: true, localAccess: 'open' });
     const scrubbed = await exportJpeg(host, source, false);
     assert.equal(scrubbed.state, 'succeeded', scrubbed.message ?? '');
     const clean = await filed(host, scrubbed.resultAssetIds[0] ?? '');
@@ -64,7 +64,7 @@ test('an edited photo is filed without its location by default and unchanged onc
     assert.equal(clean.includes(latitudeBytes('II')) || clean.includes(Buffer.from(marks.place)), false);
     assert.ok(clean.includes(Buffer.from(marks.date)), 'the capture date stays');
 
-    assert.deepEqual(await value(host, 'studio.settings.set', { keepLocation: true }), { keepLocation: true, stripMetadata: true });
+    assert.deepEqual(await value(host, 'studio.settings.set', { keepLocation: true }), { keepLocation: true, stripMetadata: true, localAccess: 'open' });
     const kept = await exportJpeg(host, source, true);
     assert.equal(kept.state, 'succeeded', kept.message ?? '');
     assert.deepEqual(await filed(host, kept.resultAssetIds[0] ?? ''), located, 'the engine output is filed byte for byte');
@@ -103,9 +103,9 @@ test('only the owner reads or changes Studio settings, and only known settings',
     }
     const unknown = await call(host, 'studio.settings.set', { keepLocation: true, uploadEverything: true });
     assert.equal(!unknown.ok && unknown.code, 'invalid_input');
-    assert.deepEqual(await value(host, 'studio.settings.get', {}), { keepLocation: false, stripMetadata: true });
-    assert.deepEqual(await value(host, 'studio.settings.set', { stripMetadata: false }), { keepLocation: false, stripMetadata: false });
-    assert.deepEqual(await value(host, 'studio.settings.set', { keepLocation: true }), { keepLocation: true, stripMetadata: false });
+    assert.deepEqual(await value(host, 'studio.settings.get', {}), { keepLocation: false, stripMetadata: true, localAccess: 'open' });
+    assert.deepEqual(await value(host, 'studio.settings.set', { stripMetadata: false, localAccess: 'open' }), { keepLocation: false, stripMetadata: false, localAccess: 'open' });
+    assert.deepEqual(await value(host, 'studio.settings.set', { keepLocation: true }), { keepLocation: true, stripMetadata: false, localAccess: 'open' });
     assert.equal(host.registry.has('studio.settings.set'), true);
   });
 });

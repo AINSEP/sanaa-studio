@@ -1,6 +1,7 @@
 /** Reviewed view bindings. The second column maps each callback to its tool or designated transport. */
 export const controlActions = {
   'SettingsPage.tsx': { visitAppearance: 'transport:appearance-route', setMode: 'transport:tab-selection' },
+  'LocalAccess.tsx': { requestChange: 'settings.local_access.set' },
   'PrivacySettings.tsx': { 'model.save': 'studio.settings.set' },
   'AppearancePage.tsx': {
     back: 'transport:appearance-carousel', forward: 'transport:appearance-carousel',

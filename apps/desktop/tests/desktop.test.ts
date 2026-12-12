@@ -16,8 +16,11 @@ test('the desktop protocol does not proxy pairing, MCP or cross-site requests', 
   for (const path of ['/mcp', '/api/owner/pair']) {
     assert.equal((await proxyStudio({ ...target, request: new Request('sanaa://studio' + path) })).status, 404);
   }
-  const request = new Request('sanaa://studio/api/tools/call', { headers: { 'sec-fetch-site': 'cross-site' } });
-  assert.equal((await proxyStudio({ ...target, request })).status, 403);
+  const rejected: Record<string, string>[] = [{ 'sec-fetch-site': 'cross-site' }, { 'sec-fetch-site': 'same-site' }, { origin: 'null' }];
+  for (const headers of rejected) {
+    const request = new Request('sanaa://studio/api/tools/call', { headers });
+    assert.equal((await proxyStudio({ ...target, request })).status, 403);
+  }
 });
 test('desktop protocol accepts history routes and refuses other origins', () => {
   assert.equal(studioUrl('sanaa://studio/canvas/cover')?.pathname, '/canvas/cover', 'History paths are supported.');

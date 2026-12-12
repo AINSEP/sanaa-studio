@@ -13,7 +13,7 @@ test('Studio and front-end agent calls cross the same dispatcher with different 
   await api.agent('asset.rename', { id: 'fixture', name: 'Cover' });
   assert.equal(captured.length, 2, 'Studio does not fetch an owner token.');
   assert.equal(captured[0]!.credentials, 'same-origin');
-  assert.equal(captured[0]!.headers.get('x-sanaa-request'), 'studio');
+  assert.equal(captured[0]!.headers.get('content-type'), 'application/json');
   assert.equal(new URL(captured[0]!.url).pathname, '/api/tools/call', 'Studio uses the owner invoke route.');
   assert.equal(new URL(captured[1]!.url).pathname, '/api/tools/agent', 'WebMCP cannot impersonate the owner.');
   assert.deepEqual(await captured[0]!.json(), await captured[1]!.json(), 'Both paths carry the same tool ID and arguments.');

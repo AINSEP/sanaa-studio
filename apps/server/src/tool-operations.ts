@@ -26,7 +26,7 @@ export function createDispatcher(required: { registry: ReadonlyMap<string, Tool>
     const parsed = tool.input.safeParse(call.input);
     if (!parsed.success) return refuse('invalid_input', invalidFields(parsed.error));
     return operation(required.errors, { name: tool.id, work: async () => {
-      required.approvals.decide({ caller, risk: tool.risk, always: reviewed(tool, context), tool: tool.id, label: tool.approvalLabel,
+      required.approvals.decide({ caller, risk: tool.risk, always: await reviewed(tool, context, parsed.data), tool: tool.id, label: tool.approvalLabel,
         input: parsed.data, approval: call.approval, activation: context.activation, onApproval: context.onApproval });
       try {
         const value = await tool.execute(parsed.data, { caller, signal: callSignal(context.signal, signalOf(context.activation)) });
@@ -57,9 +57,10 @@ export function createDispatcher(required: { registry: ReadonlyMap<string, Tool>
   };
 }
 
-/** Every agent write on the external command surface is reviewed; `agent` tools are also reviewed for in-chat agents. */
-function reviewed(tool: Tool, context: DispatchOptions & Invocation) {
+/** Use the tool’s review policy before the external command surface’s default review for writes. */
+function reviewed(tool: Tool, context: DispatchOptions & Invocation, input: unknown) {
   if (tool.approval === 'always' || (tool.approval === 'agent' && context.caller === 'agent')) return true;
+  if (tool.review) return tool.review(input);
   return Boolean(context.requireWriteApproval && tool.risk !== 'read');
 }
 /** The caller's signal and the owning module's signal as one: either aborting stops the tool's work. */

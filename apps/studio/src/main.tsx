@@ -14,6 +14,7 @@ import { UiKitProvider } from '@jini-ai/ui/react-kit';
 import { uiKit } from '@jini-ai/ui-kit/react/ui-binding';
 import { useAppearance } from './themes/use-appearance.js';
 import { AppearancePage } from './pages/AppearancePage.js';
+import { useLocalAccess } from './pages/LocalAccess.js';
 import { SettingsPage } from './pages/SettingsPage.js';
 import { Assistant } from './shared/assistant.js';
 import { useChatInventory } from './shared/chat-providers.js';
@@ -71,29 +72,30 @@ function Studio({ api }: { api: StudioApi }) {
   const t = useT();
   const session = useTools(api);
   const shell = useShell(session);
+  const access = useLocalAccess(session);
   const { nav, dockOpen, expanded } = shell;
   const diagnostics = useStudioDiagnostics(session, nav.page ?? '');
   const inventory = useChatInventory(api, dockOpen || expanded || nav.page === '/settings');
   const appearance = useAppearance();
   useWebMcp(api, nav.registryRevision);
-  return <AppShell {...shell} scheme={appearance.scheme} notice={session.notice && <div className="notice" role="status">{session.notice}</div>}
+  return <AppShell {...shell} localAccess={access?.localAccess} scheme={appearance.scheme} notice={session.notice && <div className="notice" role="status">{session.notice}</div>}
       approvals={<Approvals model={diagnostics} session={session}/>}
       page={<main className="studio-main" hidden={expanded}>
         <Workspace session={session} nav={nav}/>
         {(nav.page === '/memory' || nav.page === '/activity') && <DiagnosticsPage model={diagnostics} page={nav.page}/>}
         {nav.page === '/appearance' && <AppearancePage appearance={appearance}/>}
-        <PreferencePages page={nav.page} session={session} changed={nav.refreshRegistry} inventory={inventory} go={shell.go}/>
+        <PreferencePages access={access} page={nav.page} session={session} changed={nav.refreshRegistry} inventory={inventory} go={shell.go}/>
       </main>}
       assistant={<KitErrorBoundary title={t('The assistant could not be shown.')} incident={{ step: 'Show the assistant dock', operation: 'ui.chat' }}>
         <Assistant session={session} inventory={inventory} visible={dockOpen || expanded} expanded={expanded} expand={shell.expand} close={shell.closeChat}/>
       </KitErrorBoundary>}/>;
 }
 
-function PreferencePages({ page, session, changed, inventory, go }: {
-  page?: string; session: Session; changed(): void; inventory: ReturnType<typeof useChatInventory>; go(path: string): void;
+function PreferencePages({ page, session, changed, inventory, go, access }: {
+  access: ReturnType<typeof useLocalAccess>; page?: string; session: Session; changed(): void; inventory: ReturnType<typeof useChatInventory>; go(path: string): void;
 }) {
   if (page === '/modules') return <ModulesPage session={session} changed={changed}/>;
-  if (page === '/settings') return <SettingsPage inventory={inventory} session={session} openAppearance={() => go('/appearance')}/>;
+  if (page === '/settings') return <SettingsPage access={access} inventory={inventory} session={session} openAppearance={() => go('/appearance')}/>;
   return null;
 }
 

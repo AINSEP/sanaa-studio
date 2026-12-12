@@ -1,10 +1,11 @@
 import { RemixIcon, useT } from '@jini-ai/ui';
 import type { ComponentProps, CSSProperties, MouseEvent, ReactNode, RefObject } from 'react';
-import type { SidebarEntry } from '@sanaa/contracts';
+import type { LocalAccessMode, SidebarEntry } from '@sanaa/contracts';
 import markOnDark from '../favicon.png';
 import markOnLight from '../brand/mark-dark-tile.png';
 import version from '../../package.json' with { type: 'json' };
 import { dockMin, type useDockWidth } from './dock-state.js';
+import { LocalAccessIndicator } from '../pages/LocalAccess.js';
 import { ResourcesChip } from './ResourcesChip.js';
 import type { useNavigation } from './navigation.js';
 
@@ -12,7 +13,7 @@ type Icon = ComponentProps<typeof RemixIcon>['name'];
 /** Sidebar groups render in this order; entries come from the active route registry. */
 const groups = ['workspace', 'modules', 'monitor', 'preferences'] as const;
 type ShellProps = {
-  scheme: 'light' | 'dark'; nav: ReturnType<typeof useNavigation>; go(next: string): void;
+  localAccess?: LocalAccessMode; scheme: 'light' | 'dark'; nav: ReturnType<typeof useNavigation>; go(next: string): void;
   dock: ReturnType<typeof useDockWidth>; dockOpen: boolean; toggleDock(): void; toggleRef: RefObject<HTMLButtonElement | null>;
   page: ReactNode; assistant: ReactNode; notice: ReactNode; approvals: ReactNode;
 };
@@ -61,7 +62,7 @@ function Sidebar({ scheme, nav, go }: Pick<ShellProps, 'scheme' | 'nav' | 'go'>)
   }
 }
 
-function Toolbar({ nav, dockOpen, toggleDock, toggleRef, go, approvals }: ShellProps) {
+function Toolbar({ nav, dockOpen, toggleDock, toggleRef, go, approvals, localAccess }: ShellProps) {
   const t = useT();
   const settings = () => go('/settings');
   const activity = () => go('/activity');
@@ -74,6 +75,7 @@ function Toolbar({ nav, dockOpen, toggleDock, toggleRef, go, approvals }: ShellP
     <div className="studio-toolbar-group">
       <ShellButton label={t('Toggle assistant')} icon="sparkling-2-line" onClick={toggleDock} pressed={dockOpen} buttonRef={toggleRef}
         disabled={nav.page === '/chat'}/>
+      <LocalAccessIndicator mode={localAccess}/>
       <ResourcesChip openMemory={() => go('/memory')}/>
       <ShellButton label={t('Settings')} icon="settings-3-line" onClick={settings} pressed={nav.page === '/settings'}/>
       <ShellButton label={t('Notifications and activity')} icon="notification-3-line" onClick={activity} pressed={nav.page === '/activity'}/>

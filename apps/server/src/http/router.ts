@@ -1,10 +1,11 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { fontBytesLimit, ok, Refusal, refuse } from '@sanaa/contracts';
+import { fontBytesLimit, localAccessSetting, ok, Refusal, refuse, toolCall, type LocalAccessMode } from '@sanaa/contracts';
 import { voiceRoute } from './voice.js';
 import { streamChat } from './chat.js';
 import type { compose } from '../composition/index.js';
 import { operation } from '../errors.js';
-import { sameOriginWrite, sameSecret, trustedSite } from './access.js';
+import { sameSecret } from './access.js';
+import type { LocalAccessPolicy } from '../ports/local-access.js';
 import { assetPathId, availableAssetFile, sendFile, studioFile } from './content.js';
 import { json, readBytes, readJson, sendFailure } from './io.js';
 import { jobEvents } from './job-events.js';
@@ -14,13 +15,13 @@ import { ownerPairPath, type OwnerSession } from './owner-session.js';
 type Request = { req: IncomingMessage; res: ServerResponse; path: string };
 
 type Runtime = {
-  address: string; ownerSession: OwnerSession; mcpToken: string; studio: string;
+  access: LocalAccessPolicy; address: string; ownerSession: OwnerSession; mcpToken: string; studio: string;
   host: Awaited<ReturnType<typeof compose>>;
 };
 
 export async function route(runtime: Runtime, req: IncomingMessage, res: ServerResponse) {
   res.setHeader('x-content-type-options', 'nosniff');
-  if (!trustedSite(req, runtime.address)) return json(res, refuse('unavailable', 'This request must come from the local Studio origin.'), 403);
+  if (!runtime.access.trustedSite(req, runtime.address)) return json(res, refuse('unavailable', 'This request must come from the local Studio origin.'), 403);
   const path = new URL(req.url ?? '/', runtime.address).pathname;
   const label = routeLabel(path);
   const tracker = runtime.host.errors.observability.trackRequest({ method: req.method ?? 'GET', path: label });
@@ -50,27 +51,46 @@ async function api(runtime: Runtime, input: Request) {
   const { req, res, path } = input;
   const method = req.method;
   if (method === 'GET' && path === '/api/health') return json(res, { ready: true });
-  if (method === 'GET' && path === ownerPairPath) return pairOwner(runtime, req, res);
+  const mode = await runtime.host.settings.localAccess();
+  if (method === 'GET' && path === '/api/local-access') {
+    return json(res, { localAccess: mode, canManage: ownerAllowed(runtime, req, mode) });
+  }
+  if (method === 'GET' && path === ownerPairPath && mode === 'locked') return pairOwner(runtime, req, res);
+  if (!ownerAllowed(runtime, req, mode)) {
+    return json(res, refuse('unavailable', 'Local access is locked. Open Studio from the launcher or use its locked-mode pairing link.'), 403);
+  }
   return owner(runtime, input);
+}
+
+function ownerAllowed(runtime: Runtime, req: IncomingMessage, mode: LocalAccessMode) {
+  return mode === 'open' || shellAuthorized(runtime, req);
+}
+
+function shellAuthorized(runtime: Runtime, req: IncomingMessage) {
+  return req.headers.authorization === undefined && runtime.ownerSession.accepts(req.headers.cookie);
 }
 
 function pairOwner(runtime: Runtime, req: IncomingMessage, res: ServerResponse) {
   const code = new URL(req.url ?? '/', runtime.address).searchParams.get('code') ?? undefined;
   const cookie = req.headers.authorization ? undefined : runtime.ownerSession.redeem(code);
   const headers = { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' };
-  if (!cookie) { res.writeHead(403, headers).end('This pairing link is invalid or expired. Restart Studio for a new link.'); return; }
+  if (!cookie) return json(res, refuse('unavailable', 'This pairing link is invalid or expired. Restart Studio for a new link.'), 403);
   res.writeHead(303, { ...headers, 'set-cookie': cookie, location: '/' }).end();
 }
 
 async function owner(runtime: Runtime, input: Request) {
   const { req, res, path } = input;
-  if (req.headers.authorization || !runtime.ownerSession.accepts(req.headers.cookie)) {
-    return json(res, refuse('unavailable', 'Open the Studio pairing link to authorize this request.'), 403);
-  }
-  if (!isRead(req) && !sameOriginWrite(req)) return json(res, refuse('unavailable', 'This action must come from the Studio page.'), 403);
   if (path === '/api/voice') return voiceRoute(runtime.host.voice, input);
   if (req.method === 'POST') return ownerPost(runtime, input);
+  if (req.method === 'GET' && path === '/api/local-access/token') return mcpCredential(runtime, { req, res });
   return ownerRead(runtime, input);
+}
+
+async function mcpCredential(runtime: Runtime, { req, res }: Pick<Request, 'req' | 'res'>) {
+  // Check the cookie directly as well as the mode so a request admitted in open mode cannot read the credential.
+  if (!shellAuthorized(runtime, req)) return json(res, refuse('unavailable', 'The Studio shell cookie is required.'), 403);
+  if (await runtime.host.settings.localAccess() !== 'locked') throw new Refusal('not_found', 'Local access is open.');
+  return json(res, { token: runtime.mcpToken });
 }
 
 async function ownerRead(runtime: Runtime, { req, res, path }: Request) {
@@ -105,25 +125,44 @@ function ownerState(host: Runtime['host'], path: string): (() => unknown) | unde
   if (path === '/api/modules') return host.modules.catalog;
 }
 
-async function ownerPost(runtime: Runtime, { req, res, path }: Request) {
+async function ownerPost(runtime: Runtime, input: Request) {
+  const { req, res, path } = input;
   const { host } = runtime;
-  if (path === '/api/tools/call') return json(res, await host.dispatcher.call(await readJson(req), 'owner'));
-  if (path === '/api/tools/agent') return json(res, await host.dispatcher.call(await readJson(req), 'agent'));
   if (path === '/api/uploads') {
     const name = new URL(req.url ?? '/', runtime.address).searchParams.get('name') ?? undefined;
     try { return json(res, await host.files.stage(req.iterator({ destroyOnReturn: false }), { name })); }
     catch (error) { req.resume(); throw error; }
   }
   if (path === '/api/uploads/font') return json(res, await host.files.stage(await readBytes(req, fontBytesLimit), { kind: 'font' }));
+  if (!runtime.access.acceptsJson(req)) return unsupportedMedia(res);
+  if (path === '/api/tools/call' || path === '/api/tools/agent') return callTool(runtime, input);
   if (path === '/api/chat') return streamChat(host, req, res);
   throw new Refusal('not_found', 'Route not found.');
+}
+
+async function callTool(runtime: Runtime, { req, res, path }: Request) {
+  const caller = path === '/api/tools/call' ? 'owner' : 'agent';
+  const input = await readJson(req);
+  const result = await runtime.host.dispatcher.call(input, caller);
+  const call = toolCall.safeParse(input).data;
+  if (result.ok && caller === 'owner' && call?.id === 'settings.local_access.set' && localAccessSetting.safeParse(result.value).data?.localAccess === 'locked') {
+    res.setHeader('set-cookie', runtime.ownerSession.setCookie());
+  }
+  return json(res, result);
+}
+
+function unsupportedMedia(res: ServerResponse) {
+  return json(res, refuse('invalid_input', 'Send an application/json request.'), 415);
 }
 
 async function mcp(runtime: Runtime, req: IncomingMessage, res: ServerResponse) {
   const bearer = 'Bearer ' + runtime.mcpToken;
   const auth = req.headers.authorization;
   const run = auth?.startsWith('Bearer ') ? runtime.host.chat.authorized(auth.slice(7)) : undefined;
-  if (!run && !sameSecret(auth, bearer)) return json(res, refuse('unavailable', 'An MCP bearer token is required.'), 401);
+  if (!run && !sameSecret(auth, bearer) && await runtime.host.settings.localAccess() === 'locked') {
+    return json(res, refuse('unavailable', 'Local access is locked. Send the current MCP bearer token.'), 401);
+  }
   if (req.method !== 'POST') { res.writeHead(405, { allow: 'POST' }).end(); return; }
+  if (!runtime.access.acceptsJson(req)) return unsupportedMedia(res);
   return serveMcp({ req, res, address: runtime.address, mount: runtime.host.mcp, caller: run ?? { kind: 'external-agent' } });
 }
