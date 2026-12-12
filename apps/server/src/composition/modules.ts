@@ -18,6 +18,10 @@ import { texturecraftModule, texturecraftRelease } from '@sanaa/texturecraft';
 import { extractAudio } from '../adapters/media/extract-audio.js';
 import { createSoundcraftEngine } from '../adapters/soundcraft/engine.js';
 import { createTexturecraftEngine } from '../adapters/texturecraft/engine.js';
+import { vectorcraftModule, vectorcraftRelease } from '@sanaa/vectorcraft';
+import { materialcraftModule, materialcraftRelease } from '@sanaa/materialcraft';
+import { createVectorcraftEngine } from '../adapters/vectorcraft/engine.js';
+import { createMaterialcraftEngine } from '../adapters/materialcraft/engine.js';
 
 /** The data directory, host platform and optional executable overrides by engine ID. */
 export type EngineLocations = { root: string; windows: boolean; paths?: Readonly<Record<string, string | undefined>>; mediaPath?: string };
@@ -37,6 +41,8 @@ export function productionModules(locations: EngineLocations, pdf = productionPd
     productionTextureModule(locations),
     productionEffectModule(locations),
     productionDeckModule(locations),
+    productionVectorModule(locations),
+    productionMaterialModule(locations),
   ];
 }
 
@@ -67,6 +73,18 @@ function productionLightModule({ root, windows, paths }: EngineLocations): Modul
 
 export function productionPdfEngine({ root, windows, paths }: EngineLocations) {
   return createPdfcraftEngine({ root, platform: windows ? 'win32' : process.platform, override: paths?.pdfcraft }, pdfcraftRelease);
+}
+
+function productionVectorModule({ root, windows, paths }: EngineLocations): ModuleDefinition {
+  const override = paths?.vectorcraft;
+  const engine = createVectorcraftEngine({ root, platform: windows ? 'win32' : process.platform, release: vectorcraftRelease, override });
+  return vectorcraftModule({ engine, customEngine: override !== undefined });
+}
+
+function productionMaterialModule({ root, windows, paths }: EngineLocations): ModuleDefinition {
+  const override = paths?.materialcraft;
+  const engine = createMaterialcraftEngine({ root, platform: windows ? 'win32' : process.platform, release: materialcraftRelease, override });
+  return materialcraftModule({ engine, customEngine: override !== undefined });
 }
 
 export function productionPdfFiles({ root, windows }: Pick<EngineLocations, 'root' | 'windows'>, launch?: EngineLauncher): PdfFiles {

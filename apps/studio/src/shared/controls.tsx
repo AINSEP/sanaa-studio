@@ -1,16 +1,16 @@
 import type { FormEvent, ReactNode } from 'react';
 import { useT } from '@jini-ai/ui';
 
-export function Fields({ title, onSubmit, children, button, primary, useTHook = useT }: {
-  title?: string; onSubmit(data: FormData): void; children: ReactNode; button: string; primary?: boolean; useTHook?: typeof useT;
+export function Fields({ title, onSubmit, children, button, primary, disabled, useTHook = useT }: {
+  title?: string; onSubmit(data: FormData): void; children: ReactNode; button: string; primary?: boolean; disabled?: boolean; useTHook?: typeof useT;
 }) {
   const t = useTHook();
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    onSubmit(new FormData(event.currentTarget));
+    if (!disabled) onSubmit(new FormData(event.currentTarget));
   };
   return <form className="fields" onSubmit={submit}>
-    {title && <strong>{t(title)}</strong>}{children}<button type="submit" className={primary ? 'button-primary' : undefined}>{t(button)}</button>
+    {title && <strong>{t(title)}</strong>}{children}<button type="submit" disabled={disabled} className={primary ? 'button-primary' : undefined}>{t(button)}</button>
   </form>;
 }
 export const field = (data: FormData, key: string) => String(data.get(key) ?? '').trim();

@@ -1,4 +1,5 @@
-import type { EngineArtifact, EngineBuild } from '@sanaa/contracts';
+import type { CraftRelease, EngineArtifact, EngineBuild } from '@sanaa/contracts';
+import notices from './release-notices.json' with { type: 'json' };
 
 /** The verified macOS CLI zip contains the executable and notices in one folder. */
 const macos: EngineBuild = {
@@ -15,3 +16,5 @@ export const materialcraftEngineArtifact: EngineArtifact = {
   version: '0.5.0',
   artifacts: { 'darwin-arm64': macos, 'darwin-x64': macos },
 };
+
+export const materialcraftRelease: CraftRelease = { ...materialcraftEngineArtifact, sandbox: 'staging-only', notices, versionOutput: 'build-suffix' };

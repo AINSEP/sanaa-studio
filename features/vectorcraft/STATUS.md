@@ -1,8 +1,8 @@
 # VectorCraft module
 
-VectorCraft is a pinned, separately installed vector illustration engine. This part supplies the manifest, tool input contracts, command catalog and macOS CLI artifact metadata. Part 2 will supply the Craft port adapter, tool execution and module page.
+VectorCraft edits and converts Library artwork with the pinned, separately installed VectorCraft CLI. Its Studio workspace converts Library assets to SVG, PNG or PDF. Its tools also inspect artwork, export with format-specific settings and apply catalog steps.
 
-## Release qualification
+## Release qualification (part 1)
 
 - The Linux x86-64 release printed exactly `vectorcraft-cli 0.25.3` with `--version`. The tarball was 248,772,600 bytes. Its SHA-256 matched the task pin and the upstream `SHA256SUMS.txt` before extraction.
 - The CLI supports headless MCP on stdio. The catalog came from `vectorcraft-cli --safe-mode mcp --headless --automation-read-root <in> --automation-write-root <out>` in private temporary directories. The server identified itself as `vectorcraft` version `0.25.3`, with `Backend: headless.` in its instructions. VectorCraft's help lists its folder flags and headless mode. PhotoCraft's `--no-gpu` flag is absent from that help.
@@ -25,10 +25,22 @@ VectorCraft is a pinned, separately installed vector illustration engine. This p
 
 Sanaa supplies staged source and output paths. The step contract checks Unicode, JSON depth and size, and path-like strings throughout parameters. `text` is the sole path exception because `text.create` uses it for the words drawn on the artboard. Hidden characters are still refused in that field.
 
-## Part 2 questions and checks
+## Installation and execution
 
-- Use the shared Craft hygiene policy once C1 lands. Keep `text` as the VectorCraft exception and retain the path, hidden-character and step-budget tests.
-- Confirm the macOS binary version and qualify headless execution and confinement on macOS. Decide how discovery should present desktop-only commands and what to return when a caller runs one in a headless session.
-- Wire SVG sources and results through C2. Confirm the raster MIME allow-list, the default format for command results, and how to handle conversion and export warnings before publishing an asset.
-- Test that VectorCraft's pixel bounds use the Library probe's EXIF-oriented dimensions.
-- Preserve Craft failures' typed message and code. Cover a 503 with its incident ID and a 422 without one when the harness and tool wiring are present.
+- Modules offers the pinned macOS zip with size, confirmation, progress, cancellation, Remove and license notices. Linux and Windows have no installer entry or supported sandbox for this module.
+- Sanaa looks for `<data folder>/engines/vectorcraft/0.25.3/vectorcraft-cli`. An absolute `SANAA_VECTORCRAFT_PATH` selects a custom installation. A bad override refuses the module or edit without falling back. Sanaa never searches `PATH`. The pinned version and sandbox must pass the readiness check before Studio registers the module’s tools or workspace.
+- The shared harness checks `--version` in confinement and verifies the version again when headless MCP initializes. Jobs use VectorCraft's safe mode and open a staged SVG, PDF, PNG, JPEG or WebP copy. The shared harness checks staged bytes against the Library MIME and enforces the 8192-pixel and 32-megapixel raster limits.
+- Agent writes require approval per call. `vector.list_commands` searches the pinned catalog, including entries requiring a desktop window. The engine decides what can run headless. A successful edit saves a new Library vector, image or document with its source ID, operation, normalized options and steps, and engine ID and version. Command results default to SVG. Export warnings become a job notice for the owner.
+- `vector.describe_command` explains one catalog entry. `vector.job.cancel` cancels queued or running work, with approval on agent requests. `vector.job.get` exposes output IDs, progress, notices and any incident reference. Engine text is bounded, redacted and treated as untrusted data.
+
+## Sandbox scope
+
+Every launch uses the shared `staging-only` macOS Seatbelt policy. A job may read its private staging directory and its managed install directory. The staged input is read-only. Edits write only in `out/` and `home/`, including temporary files in `home/tmp/`. Inspections write only in `home/`. A version check has no writable directory. With a custom executable, read access covers the resolved executable file.
+
+The shared profile allows macOS runtime files, system fonts and color profiles, parent-directory metadata and specific device access. It denies network access and other program launches. The harness applies memory, disk and time budgets and refuses work when the sandbox is unavailable.
+
+## Open questions
+
+- The adapter and profile scope were exercised with a fake executable on Linux. Actual execution of the pinned macOS binary in Seatbelt remains to be qualified.
+- Desktop-only catalog entries stay discoverable. The headless engine reports which entries require a window.
+- SVG export of a raster embeds that image. Image tracing uses a separate VectorCraft command.

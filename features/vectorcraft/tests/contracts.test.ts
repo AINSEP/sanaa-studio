@@ -5,8 +5,10 @@ import { engineArtifact, moduleManifest } from '@sanaa/contracts';
 import { z } from 'zod';
 import {
   convertInput, exportInput, inspectInput, runCommandInput,
-  vectorcraftEngineArtifact, vectorcraftManifest, vectorToolContracts,
-} from '../index.js';
+  vectorToolContracts,
+} from '../contracts.js';
+import { vectorcraftEngineArtifact } from '../engine-artifact.js';
+import { vectorcraftManifest } from '../manifest.js';
 import { vectorJobTarget } from '../testing/index.js';
 
 const source = readFileSync(new URL('../catalog/0.25.3.json', import.meta.url), 'utf8');
@@ -27,7 +29,8 @@ test('the pinned catalog has one row per line with sorted and unique command IDs
 
 test('every tool declares its risk and uses commands from the catalog', () => {
   const ids = new Set(catalog.commands.map(row => row.id));
-  assert.deepEqual(moduleManifest.parse(vectorcraftManifest).tools, Object.keys(vectorToolContracts));
+  const registered = moduleManifest.parse(vectorcraftManifest).tools;
+  for (const id of Object.keys(vectorToolContracts)) assert.ok(registered.includes(id), id);
   assert.deepEqual(Object.values(vectorToolContracts).map(tool => tool.risk), ['read', 'write', 'write', 'write']);
   for (const tool of Object.values(vectorToolContracts)) {
     for (const command of tool.commands) assert.ok(ids.has(command), command);

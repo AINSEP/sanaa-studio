@@ -83,6 +83,9 @@ export const parity = {
     'photo.job.cancel': ['owner cancels a running photo edit'],
     'sound.mix': ['owner sets source track volume'], 'sound.export': ['owner exports the source as WAV'],
     'texture.generate': ['owner generates a built-in texture project'], 'texture.export': ['owner exports PNG maps'],
+    'vector.convert': ['convert a Library asset to SVG, PNG or PDF'],
+    'material.generate': ['generate a package from the chosen template'],
+    'material.export': ['bake the selected Library package to PNG maps'],
   },
   effectcraft: {
     'effect.apply': ['apply an effect to the selected video'], 'effect.export': ['export the selected video in a chosen format'],
