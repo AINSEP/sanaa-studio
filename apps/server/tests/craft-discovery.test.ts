@@ -19,7 +19,7 @@ test('a managed engine file that links outside its version folder is refused bef
     await writeFile(outside, '#!/bin/sh\necho launched > "' + join(root, 'launched') + '"\n');
     await chmod(outside, 0o755);
     await symlink(outside, join(folder, 'effectcraft-cli'));
-    const engine = createEffectcraftEngine({ root, release: effectcraftRelease, confinement: { sandbox: unconfined() } });
+    const engine = createEffectcraftEngine({ root, platform: 'darwin', arch: 'arm64', release: effectcraftRelease, confinement: { sandbox: unconfined() } });
     const status = await engine.status(AbortSignal.timeout(5000));
     assert.deepEqual(status, { ready: false, message: 'The installed engine file points outside its engine folder. Remove and reinstall the engine.' });
     await assert.rejects(engine.launch(), { code: 'unavailable', message: /outside its engine folder/ });
@@ -34,7 +34,7 @@ test('a managed engine file linked to a sibling inside its version folder still 
     await writeFile(join(folder, 'bin', 'real'), '#!/bin/sh\nexit 3\n');
     await chmod(join(folder, 'bin', 'real'), 0o755);
     await symlink(join(folder, 'bin', 'real'), join(folder, 'effectcraft-cli'));
-    const engine = createEffectcraftEngine({ root, release: effectcraftRelease, confinement: { sandbox: unconfined() } });
+    const engine = createEffectcraftEngine({ root, platform: 'darwin', arch: 'arm64', release: effectcraftRelease, confinement: { sandbox: unconfined() } });
     const status = await engine.status(AbortSignal.timeout(10_000));
     assert.equal(status.ready, false);
     assert.doesNotMatch('message' in status ? status.message : '', /outside its engine folder/);
