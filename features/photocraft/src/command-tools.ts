@@ -19,13 +19,13 @@ function typedId(id: string): CommandId | undefined {
 }
 
 /** One command's catalog entry, typed schema, or both; `not_found` when neither has it, though it may still run. */
-function describe(id: string, catalog: Catalog | undefined) {
-  const entry = catalog?.byId.get(id);
-  const typed = typedId(id);
+function describe(command: string, catalog: Catalog | undefined) {
+  const entry = catalog?.byId.get(command);
+  const typed = typedId(command);
   const schema = typed ? z.toJSONSchema(commandParams[typed], { io: 'input' }) : null;
-  if (entry) return { id, label: entry.label, params: entry.params, version: catalog?.version ?? null, typed: schema };
-  if (typed) return { id, label: commandLabels[typed], params: null, version: null, typed: schema };
-  throw new Refusal('not_found', 'Sanaa\'s command list has no PhotoCraft command ' + id + '. Search with photo.list_commands; '
+  if (entry) return { id: command, label: entry.label, params: entry.params, version: catalog?.version ?? null, typed: schema };
+  if (typed) return { id: command, label: commandLabels[typed], params: null, version: null, typed: schema };
+  throw new Refusal('not_found', 'Sanaa\'s command list has no PhotoCraft command ' + command + '. Search with photo.list_commands; '
     + 'photo.run_command still sends any ID to PhotoCraft, which refuses IDs it does not know.');
 }
 
@@ -45,9 +45,9 @@ export function commandTools(engine: PhotoEngine, signalOf: Signal) {
       } }),
     defineTool({ id: 'photo.describe_command', risk: 'read',
       description: 'Describe one PhotoCraft command: its parameters as PhotoCraft documents them.',
-      usageNotes: 'Typed commands also return a JSON Schema for {command, params}; run any other command through steps.',
-      input: describeCommandInput, example: { id: 'filter.blur.gaussianBlur' }, run: async (input, context) => {
-        return describe(input.id, runningCatalog(await engine.status(signalOf(context))));
+      usageNotes: 'Pass a command ID from photo.list_commands as command. Typed commands also return a JSON Schema for {command, params}; run any other command through steps.',
+      input: describeCommandInput, example: { command: 'filter.blur.gaussianBlur' }, run: async (input, context) => {
+        return describe(input.command, runningCatalog(await engine.status(signalOf(context))));
       } }),
   ];
 }
