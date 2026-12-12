@@ -11,7 +11,6 @@
     "@fontsource-variable/jetbrains-mono": "5.3.1",
     "@fontsource-variable/manrope": "5.3.2",
     "@fontsource-variable/space-grotesk": "5.3.1",
-    "@jini-ai/admin": "0.7.12",
     "@jini-ai/agent-runtime": "0.7.16",
     "@jini-ai/agentic": "0.7.16",
     "@jini-ai/chat": "0.7.16",

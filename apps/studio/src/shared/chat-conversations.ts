@@ -9,7 +9,7 @@ const list = z.array(conversation);
 const transcript = z.array(chatMessage);
 
 function checked<T>(schema: z.ZodType<T>, reply: Awaited<ReturnType<StudioApi['invoke']>>) {
-  if (!reply.ok) throw new Error(reply.message);
+  if (!reply.ok) throw Object.assign(new Error(reply.message), reply);
   return schema.parse(reply.value);
 }
 
@@ -39,7 +39,7 @@ export function useConversations({ api, enabled }: { api: StudioApi; enabled: bo
     setLoading(true);
     setFailure('');
     try { await work(); }
-    catch (error) { setFailure(error instanceof Error && !(error instanceof z.ZodError) ? error.message : 'Studio could not load conversations.'); }
+    catch (error) { setFailure(conversationFailure(error)); }
     finally { locked.current = false; setLoading(false); }
   }, []);
   const reload = useCallback(() => operate(async () => {
@@ -52,13 +52,20 @@ export function useConversations({ api, enabled }: { api: StudioApi; enabled: bo
   useEffect(() => {
     if (enabled && !booted.current) { booted.current = true; void reload(); }
   }, [enabled, reload]);
-  return { rows, active, failure, loading, reload, ...conversationActions({ api, active, create, getList, load, operate, setRows, setFailure }) };
+  return { rows, active, failure, loading, reload, ...conversationActions({ api, active, create, getList, load, operate, setRows, setFailure, setActive }) };
 }
 
-function conversationActions({ api, active, create, getList, load, operate, setRows, setFailure }: {
-  api: StudioApi; active?: LoadedChat; create(): Promise<void>; getList(): Promise<Conversation[]>; load(id: string): Promise<void>;
+function conversationActions({ api, active, create, getList, load, operate, setRows, setFailure, setActive }: {
+  setActive(chat: LoadedChat | undefined): void; api: StudioApi; active?: LoadedChat; create(): Promise<void>; getList(): Promise<Conversation[]>; load(id: string): Promise<void>;
   operate(work: () => Promise<void>): Promise<void>; setRows: React.Dispatch<React.SetStateAction<Conversation[]>>; setFailure(message: string): void;
 }) {
+  async function replaceActive() {
+    setActive(undefined);
+    const rest = await getList();
+    setRows(rest);
+    if (rest[0]) await load(rest[0].id);
+    else await create();
+  }
   return {
     select: (id: string) => operate(() => active?.id === id ? Promise.resolve() : load(id)),
     newChat: () => operate(create),
@@ -66,18 +73,34 @@ function conversationActions({ api, active, create, getList, load, operate, setR
       const row = checked(conversation, await api.invoke('chat.conversation.rename', { id, title }));
       setRows(previous => previous.map(item => item.id === row.id ? row : item));
     }),
-    remove: (id: string) => operate(async () => {
-      const reply = await api.invoke('chat.conversation.delete', { id });
-      if (!reply.ok) throw new Error(reply.message);
-      const rest = await getList();
-      setRows(rest);
-      if (active?.id !== id) return;
-      if (rest[0]) await load(rest[0].id);
-      else await create();
-    }),
+    remove: async (ids: readonly string[]) => {
+      const deleted: string[] = [];
+      await operate(async () => {
+        try { await deleteConversations(api, ids, deleted); }
+        finally {
+          setRows(previous => previous.filter(row => !deleted.includes(row.id)));
+          if (active && deleted.includes(active.id)) await replaceActive();
+        }
+      });
+      return deleted;
+    },
     refreshList: async () => {
       try { setRows(await getList()); }
       catch { setFailure('Studio could not load conversations.'); }
     },
   };
+}
+
+// Stop at the first refusal. The caller reconciles completed deletes even if a later call fails.
+export async function deleteConversations(api: StudioApi, ids: readonly string[], deleted: string[]) {
+  for (const id of new Set(ids)) {
+    const reply = await api.invoke('chat.conversation.delete', { id });
+    if (!reply.ok) throw Object.assign(new Error(reply.message), reply);
+    deleted.push(id);
+  }
+}
+
+function conversationFailure(error: unknown) {
+  if (!(error instanceof Error) || error instanceof z.ZodError) return 'Studio could not load conversations.';
+  return 'code' in error ? error.message + ' (' + error.code + ')' : error.message;
 }

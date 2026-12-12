@@ -16,7 +16,7 @@ export const parity = {
   chat: {
     'chat.providers': ['load status', 'refresh login'], 'chat.provider.select': ['select a CLI', 'select local tool console'],
     'chat.conversation.list': ['browse saved conversations'], 'chat.conversation.create': ['new conversation'],
-    'chat.conversation.rename': ['edit title'], 'chat.conversation.delete': ['confirmed delete'],
+    'chat.conversation.rename': ['edit title'], 'chat.conversation.delete': ['confirmed delete', 'confirmed selection by ID'],
     'chat.history': ['load a saved transcript'], 'chat.send': ['stream console', 'stream CLI'],
     'chat.stop': ['cancel streaming reply'], 'chat.approval.respond': ['approve once', 'decline'],
   },

@@ -5,10 +5,8 @@
 @import "@jini-ai/ui/settings-dialog.css";
 @import "@jini-ai/chat/react/styles/reference.css";
 @import "@jini-ai/chat/react/styles/chat-settings.css";
-@import "@jini-ai/admin/themes/default/admin.css";
-@import "@jini-ai/admin/themes/default/chat.css";
-@import "@jini-ai/admin/shell/components/AssistantDock/dock.css";
 @import "./themes/bridge.css";
+@import "./themes/chat.css";
 @import "./themes/appearance-page.css";
 @import "./shell/resources.css";
 
@@ -103,7 +101,7 @@ code, pre, kbd, .mono { font-family: var(--font-mono); }
 }
 .studio-icon-button:not(:disabled):hover { background: var(--surface-3); }
 .studio-icon-button[aria-pressed=true] { color: var(--accent-text); background: var(--accent-dim); }
-.studio-icon-button:disabled, .admin-chat-dock .jini-assistant-dock-icon-button:disabled { opacity: .45; cursor: default; }
+.studio-icon-button:disabled, .studio-chat-dock .jini-assistant-dock-icon-button:disabled { opacity: .45; cursor: default; }
 .studio-shell > .notice { grid-area: notice; }
 .studio-assistant[data-placement="dock"] { grid-area: dock; border-inline-start: 1px solid var(--border); }
 .studio-assistant[data-placement="page"] { grid-area: main; }
@@ -321,7 +319,7 @@ video, progress { max-width: 100%; }
 :root[data-theme="graphite"] .studio-main { border-radius: 0; }
 :root[data-theme="graphite"] .studio-nav-group a[aria-current="page"] { background: var(--nav-active-bg); color: var(--nav-active-fg); }
 .toolbar-caption { color: var(--muted); font-size: var(--text-xs); font-weight: var(--weight-strong); }
-.studio-assistant[data-placement="page"].admin-chat-dock {
+.studio-assistant[data-placement="page"].studio-chat-dock {
   display: grid; grid-template-columns: minmax(0, 1fr); gap: 0;
   min-height: 0; background: var(--surface-2);
 }
@@ -365,8 +363,8 @@ video, progress { max-width: 100%; }
 .media-preview video, .media-preview img { pointer-events: none; }
 .media-shelf .empty { min-height: clamp(14rem, 45vh, 27rem); }
 .workspace-content > .page > .empty { min-height: clamp(16rem, 46vh, 28rem); }
-.studio-assistant[data-placement="dock"].admin-chat-dock { margin: .375rem; border: 1px solid var(--border); border-radius: var(--r-md); min-width: 0; }
-:root[data-theme="ember"] .studio-assistant[data-placement="dock"].admin-chat-dock {
+.studio-assistant[data-placement="dock"].studio-chat-dock { margin: .375rem; border: 1px solid var(--border); border-radius: var(--r-md); min-width: 0; }
+:root[data-theme="ember"] .studio-assistant[data-placement="dock"].studio-chat-dock {
   margin: 0; border: 0; border-inline-start: 1px solid var(--border); border-radius: 0;
 }
 :root[data-theme="ember"] .workspace-content { border-radius: 0; }
@@ -412,7 +410,7 @@ video, progress { max-width: 100%; }
 .folder-list button > :first-child { flex: none; }
 @media (max-width: 1199.98px) {
   .studio-shell[data-dock="true"] { --studio-grid-dock: 0px; --studio-overlay-width: min(var(--studio-dock-width), calc(100dvw - var(--studio-nav-width))); position: relative; }
-  .studio-assistant[data-placement="dock"].admin-chat-dock {
+  .studio-assistant[data-placement="dock"].studio-chat-dock {
     grid-area: auto; position: absolute; z-index: 5; inset: 2.875rem 0 0 auto;
     width: var(--studio-overlay-width); margin: 0; box-shadow: var(--shadow-md);
   }

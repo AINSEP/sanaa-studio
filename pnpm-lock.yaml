@@ -35,7 +35,6 @@ overrides:
   '@jini-ai/memory': 0.7.12
   '@jini-ai/sandbox': 0.7.12
   '@jini-ai/node-adapters': 0.7.12
-  '@jini-ai/admin': 0.7.12
   '@jini-ai/plugin-catalog': 0.7.16
   '@jini-ai/sidecar': 0.7.12
   '@jini-ai/user-management': 0.7.12
@@ -261,9 +260,6 @@ importers:
       '@fontsource-variable/space-grotesk':
         specifier: 5.3.1
         version: 5.3.1
-      '@jini-ai/admin':
-        specifier: 0.7.12
-        version: 0.7.12(@jini-ai/agentic@0.7.16(@jini-ai/core@0.7.16)(react@19.2.0))(@jini-ai/core@0.7.16)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
       '@jini-ai/agent-runtime':
         specifier: 0.7.16
         version: 0.7.16(better-sqlite3@13.0.3)(kysely@0.29.6)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)(typescript@5.9.3)
@@ -1171,21 +1167,6 @@ packages:
   '@isaacs/fs-minipass@4.0.1':
     resolution: {integrity: sha512-wgm9Ehl2jpeqP3zw/7mo3kRHFp5MEDhqAdwy1fTGkHAwnkGOVsgpvQhL8B5n1qlb01jV3n/bI0ZfZp5lWA1k4w==}
     engines: {node: '>=18.0.0'}
-
-  '@jini-ai/admin@0.7.12':
-    resolution: {integrity: sha512-NuT9VVNqTaeEYpcV2bSgcDYYgYnyRMUV2FKGjZQ2bafQtfuZJXc6XGl1HCKbOZU/4BMe2dTFOc3kZPZPyXjOCw==}
-    peerDependencies:
-      '@jini-ai/agentic': 0.7.16
-      '@jini-ai/core': 0.7.16
-      react: ^18.3.0 || ^19.0.0
-      react-dom: ^18.3.0 || ^19.0.0
-    peerDependenciesMeta:
-      '@jini-ai/agentic':
-        optional: true
-      react:
-        optional: true
-      react-dom:
-        optional: true
 
   '@jini-ai/agent-plugins@0.7.16':
     resolution: {integrity: sha512-bc9K1WioR+39cZsPABLINAgWoMVnHLZka0Q7qQpOLxkF8Px1KtMlN7chRZD5/3c5FfgNVn7ZrXg7DiCtxsuwHw==}
@@ -5621,14 +5602,6 @@ snapshots:
   '@isaacs/fs-minipass@4.0.1':
     dependencies:
       minipass: 7.1.3
-
-  '@jini-ai/admin@0.7.12(@jini-ai/agentic@0.7.16(@jini-ai/core@0.7.16)(react@19.2.0))(@jini-ai/core@0.7.16)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)':
-    dependencies:
-      '@jini-ai/core': 0.7.16
-    optionalDependencies:
-      '@jini-ai/agentic': 0.7.16(@jini-ai/core@0.7.16)(react@19.2.0)
-      react: 19.2.0
-      react-dom: 19.2.0(react@19.2.0)
 
   '@jini-ai/agent-plugins@0.7.16(@jini-ai/core@0.7.16)(react@19.2.0)':
     dependencies:

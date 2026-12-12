@@ -33,7 +33,6 @@ overrides:
   '@jini-ai/memory': 0.7.12
   '@jini-ai/sandbox': 0.7.12
   '@jini-ai/node-adapters': 0.7.12
-  '@jini-ai/admin': 0.7.12
   '@jini-ai/plugin-catalog': 0.7.16
   '@jini-ai/sidecar': 0.7.12
   '@jini-ai/user-management': 0.7.12

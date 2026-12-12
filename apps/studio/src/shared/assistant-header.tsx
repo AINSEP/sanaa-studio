@@ -1,8 +1,11 @@
+import { ChatCleanupPanel, ChatCleanupSelectionActions } from '@jini-ai/chat/react/chat-cleanup/ChatCleanupPanel';
+import type { ChatCleanupConfirm } from '@jini-ai/chat/react/chat-cleanup/chat-cleanup.hooks';
 import { useEffect, useRef, useState } from 'react';
 import { ConfirmDialog } from '@jini-ai/ui-kit/react';
-import { ConversationList, ConversationTitle, defaultConversationListHooks } from '@jini-ai/chat/react';
+import { ConversationList, ConversationTitle, ChatSettingsDialog, useChatSettingsDialog } from '@jini-ai/chat/react';
 import { RemixIcon, useT } from '@jini-ai/ui';
 import type { ComponentProps } from 'react';
+import { useStudioCleanup } from './chat-cleanup.js';
 import type { useConversations } from './chat-conversations.js';
 
 export function DockIcon({ label, icon, onClick, disabled }: {
@@ -14,10 +17,11 @@ export function DockIcon({ label, icon, onClick, disabled }: {
 }
 
 type HeaderProps = {
+  sections: ComponentProps<typeof ChatSettingsDialog>['displaySections'];
   model: ReturnType<typeof useConversations>; busy: boolean; expanded: boolean; expand(): void; close(): void;
 };
 
-export function AssistantHeader({ model, busy, expanded, expand, close }: HeaderProps) {
+export function AssistantHeader({ sections, model, busy, expanded, expand, close }: HeaderProps) {
   const t = useT();
   const id = model.active?.id ?? null;
   const title = model.rows.find(row => row.id === id)?.title ?? null;
@@ -30,29 +34,63 @@ export function AssistantHeader({ model, busy, expanded, expand, close }: Header
       </h2>
     </div>
     <DockIcon label={t('New chat')} icon="add-line" onClick={model.newChat} disabled={busy}/>
-    <ChatHistory model={model} busy={busy}/>
+    <ChatHistory sections={sections} model={model} busy={busy}/>
     {!expanded && <DockIcon label={t('Expand chat')} icon="fullscreen-line" onClick={expand}/>}
     <DockIcon label={t(expanded ? 'Leave chat' : 'Close assistant')} icon="close-line" onClick={close}/>
   </header>;
 }
 
-function ChatHistory({ model, busy }: Pick<HeaderProps, 'model' | 'busy'>) {
+type HistoryProps = Pick<HeaderProps, 'model' | 'busy' | 'sections'>;
+
+function ChatHistory({ model, busy, sections }: HistoryProps) {
   const t = useT();
   const saved = model.rows.filter(row => row.title || row.messageCount > 0);
   const select = (id: string) => { if (!busy) void model.select(id); };
   const confirmation = useChatDelete();
-  return <><ConversationList hooks={defaultConversationListHooks} conversations={saved} activeConversationId={model.active?.id ?? null}
-    triggerLabel={t('Chat history')} createDisabled={busy} onSelect={select} onCreate={model.newChat}
-    onDelete={busy ? undefined : model.remove} onRename={busy ? undefined : model.rename} confirmDelete={confirmation.ask}
+  const cleanup = useStudioCleanup(model);
+  const selecting = cleanup.open && !busy;
+  const remove = async (id: string) => { await model.remove([id]); };
+  const editable = !busy && !selecting;
+  return <><ConversationList hooks={cleanup.listHooks} conversations={cleanup.visibleConversations({ conversations: saved })}
+    activeConversationId={model.active?.id ?? null} triggerLabel={t('Chat history')} createDisabled={busy}
+    onSelect={select} onCreate={model.newChat} onDelete={editable ? remove : undefined}
+    onRename={editable ? model.rename : undefined} confirmDelete={() => confirmation.ask()}
+    selectable={selecting} selectedIds={cleanup.selectedIds} onSelectionChange={cleanup.select}
+    selectionActions={<ChatCleanupSelectionActions cleanup={cleanup} confirm={confirmation.ask}/>}
     emptyState={t('No conversations yet.')}/>
-    <ConfirmDialog open={confirmation.open} className="studio-confirm" title={t('Delete conversation?')}
-      consequence={t('The transcript will be removed. This cannot be undone.')} tone="danger"
-      confirmLabel={t('Delete conversation')} cancelLabel={t('Cancel')} agentMayConfirm={false}
-      onConfirm={confirmation.approve} onCancel={confirmation.cancel}/>
+    <ChatSettings sections={sections} editable={editable} cleanup={cleanup} confirm={confirmation.ask}/>
+    <DeleteConfirmation confirmation={confirmation}/>
   </>;
 }
 
+function ChatSettings({ sections, editable, cleanup, confirm }: {
+  sections: HeaderProps['sections']; editable: boolean; cleanup: ReturnType<typeof useStudioCleanup>; confirm: ChatCleanupConfirm;
+}) {
+  const t = useT();
+  const settings = useChatSettingsDialog({});
+  const startSelection = (open: boolean) => {
+    settings.close();
+    cleanup.setOpen(open);
+  };
+  return <>
+    <DockIcon label={t('Chat settings')} icon="settings-3-line" onClick={settings.show}/>
+    <ChatSettingsDialog open={settings.open} onClose={settings.close} displaySections={sections} t={t}
+      permissions={{ enabled: false, canEdit: false, capabilities: [], onChange: () => undefined,
+        unavailableReason: t('Studio manages CLI permissions outside chat settings.') }}
+      displayExtra={editable && <ChatCleanupPanel cleanup={{ ...cleanup, setOpen: startSelection }} confirm={confirm}/>}/>
+  </>;
+}
+
+function DeleteConfirmation({ confirmation }: { confirmation: ReturnType<typeof useChatDelete> }) {
+  const t = useT();
+  return <ConfirmDialog open={confirmation.open} className="studio-confirm" title={confirmation.dialog?.title ?? t('Delete conversation?')}
+      consequence={confirmation.dialog?.body ?? t('The transcript will be removed. This cannot be undone.')} tone="danger"
+      confirmLabel={confirmation.dialog?.confirmLabel ?? t('Delete conversation')} cancelLabel={t('Cancel')} agentMayConfirm={false}
+      onConfirm={confirmation.approve} onCancel={confirmation.cancel}/>;
+}
+
 function useChatDelete() {
+  const [dialog, setDialog] = useState<Parameters<ChatCleanupConfirm>[0]['dialog']>();
   const [open, setOpen] = useState(false);
   const pending = useRef<(confirmed: boolean) => void>(undefined);
   useEffect(() => () => { pending.current?.(false); }, []);
@@ -62,9 +100,10 @@ function useChatDelete() {
     setOpen(false);
   };
   return {
-    open,
-    ask: () => new Promise<boolean>(resolve => {
+    open, dialog,
+    ask: (request?: Parameters<ChatCleanupConfirm>[0]) => new Promise<boolean>(resolve => {
       pending.current?.(false);
+      setDialog(request?.dialog);
       pending.current = resolve;
       setOpen(true);
     }),
