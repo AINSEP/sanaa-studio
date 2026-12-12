@@ -1,4 +1,5 @@
 import { readFileSync, readdirSync } from 'node:fs';
+import { isBuiltin } from 'node:module';
 import { dirname, join, normalize } from 'node:path';
 import ts from 'typescript';
 import { files, source, walk } from './source.mjs';
@@ -131,7 +132,7 @@ function checkModuleData(path, node) {
   }
 }
 function checkHost({ path, spec, target }) {
-  const host = /^(node:|electron$|react$|@jini-ai\/)/.test(spec);
+  const host = [isBuiltin(spec), /^(electron$|react$|@jini-ai\/)/.test(spec)].includes(true);
   if (path.startsWith('packages/') && host && !adapters.has(owner(path))) return 'host access in pure contracts';
   if (isCore(path) && (host || target?.includes('/adapters/'))) return 'host access in feature core';
   if (/(^kysely$|^node:sqlite$|^better-sqlite3$|^@jini-ai\/db)/.test(spec) && !path.includes('/sql/')) return 'database dependency outside SQL';
