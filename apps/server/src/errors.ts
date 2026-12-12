@@ -9,7 +9,7 @@ export function createErrors() {
   const logger = { warn: log, error: log };
   const catalog = createErrorCatalog({ sentences: [], scopes: [] });
   const reporter = createErrorReporter({
-    catalog, logger, observability, versions: { app: '0.1.0', jini: '0.7.7' },
+    catalog, logger, observability, versions: { app: '0.1.0', jini: '0.7.16' },
     clock: { nowMs: () => Date.now() },
     ids: { newId: () => 'ERR-' + randomBytes(8).toString('hex').toUpperCase().match(/.{4}/g)!.join('-') },
   });
