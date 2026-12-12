@@ -1,5 +1,5 @@
-import { addTime, captionTrack, compareTime, frameValue, linkedAsset, projectCaptionData, projectFrameRate,
-  subtractTime, timeFraction, trackTimes, type ProjectDocument, type ProjectItem, type RationalTime } from '@sanaa/contracts';
+import { addTime, captionTrack, compareTime, framesAtOrBefore, frameValue, linkedAsset, projectCaptionData, projectFrameRate,
+  subtractTime, timeFraction, trackTimes, zeroTime, type ProjectDocument, type ProjectItem, type RationalTime, type TimeFraction } from '@sanaa/contracts';
 import type { TimelineItem, TimelineModel } from './port.js';
 
 export function timelineModel(document: ProjectDocument, state: Pick<TimelineModel, 'selected' | 'playhead'>): TimelineModel {
@@ -7,30 +7,26 @@ export function timelineModel(document: ProjectDocument, state: Pick<TimelineMod
   const tracks = document.tracks.map((track, index) => ({
     index, kind: track.kind, name: track.name, items: trackTimes(track.items).map(({ item, start, end }, i): TimelineItem => ({
       key: index + ':' + i, track: index, item: i, name: item.name, kind: item.kind,
-      start: { value: frameValue(start, rate), rate }, duration: item.range.duration, end: { value: frameValue(end, rate), rate },
+      start, duration: item.range.duration, end,
       assetId: item.kind === 'clip' ? linkedAsset(item.metadata) : undefined,
     })),
   }));
-  const duration = { value: Math.max(0, ...tracks.map(track => track.items.at(-1)?.end.value ?? 0)), rate };
+  const duration = tracks.reduce((longest, track) => {
+    const end = track.items.at(-1)?.end ?? zeroTime;
+    return compareTime(end, longest) > 0 ? end : longest;
+  }, zeroTime);
   const captions = captionTrack.safeParse(projectCaptionData(document.metadata));
   return { ...state, tracks, rate, duration, captionCount: captions.data?.cues.length ?? 0,
-    playhead: { value: Math.min(Math.floor(duration.value), frameValue(timeFraction(state.playhead), rate)), rate } };
+    playhead: timelinePlayhead({ duration, rate }, state.playhead) };
 }
 
-export function snapTime(model: TimelineModel, value: number, options: { radius: number; exclude?: string; playhead?: boolean }) {
-  const candidates = model.tracks.flatMap(track => track.items.flatMap(item =>
-    item.kind === 'clip' && item.key !== options.exclude ? [item.start.value, item.end.value] : []));
-  if (options.playhead !== false) candidates.unshift(model.playhead.value);
-  let nearest = Math.max(0, Math.round(value));
-  let distance = options.radius;
-  for (const edge of candidates) {
-    const frame = Math.round(edge);
-    const delta = Math.abs(frame - value);
-    if (Math.abs(frame - edge) > 1e-6 || delta >= distance) continue;
-    distance = delta;
-    nearest = frame;
-  }
-  return { value: nearest, rate: model.rate };
+export function timelinePlayhead({ duration, rate }: Pick<TimelineModel, 'duration' | 'rate'>, at: RationalTime): RationalTime {
+  const value = at.rate === rate ? at.value : frameValue(timeFraction(at), rate);
+  return { value: Math.min(framesAtOrBefore(duration, rate), value), rate };
+}
+
+export function nearestFrame(time: TimeFraction, rate: number): RationalTime {
+  return { value: framesAtOrBefore(addTime(time, timeFraction({ value: 0.5, rate })), rate), rate };
 }
 
 export function timelineItem(model: TimelineModel, key?: string) {
@@ -44,11 +40,11 @@ export function clipAtPlayhead(model: TimelineModel) {
   return clips.find(clip => clip.kind === 'Video')?.item ?? clips[0]?.item;
 }
 
-function contains(item: TimelineItem, at: ReturnType<typeof timeFraction>) {
-  return compareTime(timeFraction(item.start), at) <= 0 && compareTime(at, timeFraction(item.end)) < 0;
+function contains(item: TimelineItem, at: TimeFraction) {
+  return compareTime(item.start, at) <= 0 && compareTime(at, item.end) < 0;
 }
 
-export function previewPosition(input: { item: ProjectItem; start: RationalTime; at: RationalTime }) {
-  const offset = subtractTime(timeFraction(input.at), timeFraction(input.start));
+export function previewPosition(input: { item: ProjectItem; start: TimeFraction; at: RationalTime }) {
+  const offset = subtractTime(timeFraction(input.at), input.start);
   return frameValue(addTime(timeFraction(input.item.range.start), offset), 1000);
 }

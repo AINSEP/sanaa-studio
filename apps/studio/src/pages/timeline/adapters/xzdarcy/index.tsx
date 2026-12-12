@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { Timeline, type TimelineEditor, type TimelineState } from '@xzdarcy/react-timeline-editor';
-import type { TimelineAction, TimelineRow } from '@xzdarcy/timeline-engine';
 import '@xzdarcy/react-timeline-editor/dist/react-timeline-editor.css';
+import { compareTime, framesAtOrBefore, frameValue, subtractTime, timeFraction } from '@sanaa/contracts';
 import { seconds } from '../../../project-timeline.js';
-import { snapTime, timelineItem } from '../../model.js';
+import { timelineItem } from '../../model.js';
 import { timelineSourceType, type TimelineIntent, type TimelineModel, type TimelineView, type TimelineViewProps } from '../../port.js';
+import { snapTime } from './snap.js';
 
 const rowHeight = 40;
 const scaleWidth = 96;
@@ -21,12 +22,13 @@ export const XzdarcyTimeline: TimelineView = props => {
   const [gesture, reset] = useState(0);
   // The widget mutates its rows on drag/resize. Rebuild the copy after every
   // gesture so a refused edit restores the document's positions.
-  const rows = useMemo(() => widgetRows(model.tracks, model.selected), [model.tracks, model.selected, gesture]);
+  const rows = useMemo(() => widgetRows(model), [model.tracks, model.selected, model.rate, gesture]);
+  const lastFrame = framesAtOrBefore(model.duration, model.rate);
   const release = useReleasePoint();
   const handlers = widgetHandlers(props, { scale, release, restore: () => reset(value => value + 1) });
   const seek = (value: number) => {
     const at = snapTime(model, value, { radius: scale / scaleWidth * 6, playhead: false });
-    const frame = Math.min(at.value, Math.floor(model.duration.value));
+    const frame = Math.min(at.value, lastFrame);
     timeline.current?.setTime(frame);
     onSeek({ ...at, value: frame });
     return false;
@@ -38,7 +40,7 @@ export const XzdarcyTimeline: TimelineView = props => {
   useEffect(() => { timeline.current?.setTime(model.playhead.value); }, [model.playhead.value]);
   return <div ref={editor} className="xzdarcy-timeline" aria-label={t('Timeline editor')} tabIndex={0}
     onKeyDown={event => handleShortcut(event, props)}>
-    <ViewControls {...{ model, t, zoom, setZoom, scale, seek }}/>
+    <ViewControls {...{ model, t, zoom, setZoom, scale, seek, lastFrame }}/>
     <div className="timeline-view-grid" onDragOver={event => permitDrop(event, props)}
       onDrop={event => dropSource(event, props, { scale, scroll: scroll.current, timeline: timeline.current })}>
       <div className="timeline-lane-labels">{model.tracks.map(track => <span key={track.index} title={track.name}>
@@ -46,7 +48,7 @@ export const XzdarcyTimeline: TimelineView = props => {
       </span>)}</div>
       <Timeline ref={timeline} editorData={rows} effects={{}} style={{ width: '100%', height: 58 + rowHeight * rows.length }}
         scale={scale} scaleWidth={scaleWidth} rowHeight={rowHeight} startLeft={startLeft} scaleSplitCount={4}
-        minScaleCount={Math.max(6, Math.ceil(model.duration.value / scale) + 2)} autoScroll autoReRender={false}
+        minScaleCount={Math.max(6, Math.ceil(frameValue(model.duration, model.rate) / scale) + 2)} autoScroll autoReRender={false}
         disableDrag={props.disabled} onChange={unchanged} onScroll={position => { scroll.current = position.scrollLeft; }}
         onClickTimeArea={focusSeek} onCursorDrag={seek} onCursorDragEnd={seek} {...handlers}
         getScaleRender={value => seconds(value / model.rate * 1000)}
@@ -55,31 +57,30 @@ export const XzdarcyTimeline: TimelineView = props => {
   </div>;
 };
 
-function ViewControls({ model, t, zoom, setZoom, scale, seek }: Pick<TimelineViewProps, 'model' | 't'> & {
-  zoom: number; setZoom(value: number): void; scale: number; seek(frame: number): void;
+function ViewControls({ model, t, zoom, setZoom, scale, seek, lastFrame }: Pick<TimelineViewProps, 'model' | 't'> & {
+  zoom: number; setZoom(value: number): void; scale: number; seek(frame: number): void; lastFrame: number;
 }) {
   const slide = (event: ChangeEvent<HTMLInputElement>) => seek(event.currentTarget.valueAsNumber);
-  const max = Math.floor(model.duration.value);
   return <div className="timeline-view-toolbar">
     <button type="button" disabled={zoom >= 10} onClick={() => setZoom(zoom + 1)}>{t('Zoom out')}</button>
     <button type="button" disabled={zoom <= -4 || scale <= 1} onClick={() => setZoom(zoom - 1)}>{t('Zoom in')}</button>
-    <input type="range" aria-label={t('Timeline playhead')} min={0} max={max} step={1}
-      value={model.playhead.value} disabled={max === 0} onChange={slide}/>
+    <input type="range" aria-label={t('Timeline playhead')} min={0} max={lastFrame} step={1}
+      value={model.playhead.value} disabled={lastFrame === 0} onChange={slide}/>
     <output>{seconds(model.playhead.value / model.rate * 1000)}</output>
     {model.captionCount > 0 && <span>{model.captionCount} {t('Caption cues')}</span>}
   </div>;
 }
 
-function widgetRows(tracks: TimelineModel['tracks'], selected?: string): TimelineRow[] {
+function widgetRows({ tracks, selected, rate }: Pick<TimelineModel, 'tracks' | 'selected' | 'rate'>): TimelineEditor['editorData'] {
   return tracks.map(track => ({ id: String(track.index), classNames: ['sanaa-lane-' + track.index],
-    actions: track.items.filter(item => item.end.value > item.start.value).map(item => ({
-      id: item.key, effectId: item.kind, start: item.start.value, end: item.end.value,
+    actions: track.items.map(item => ({
+      id: item.key, effectId: item.kind, start: frameValue(item.start, rate), end: frameValue(item.end, rate),
       selected: item.key === selected, movable: item.kind === 'clip', flexible: item.kind === 'clip',
-    })),
+    })).filter(action => action.end > action.start),
   }));
 }
 
-function renderAction(action: TimelineAction, { model, t }: TimelineViewProps) {
+function renderAction(action: Parameters<NonNullable<TimelineEditor['getActionRender']>>[0], { model, t }: TimelineViewProps) {
   const item = model.tracks.flatMap(track => track.items).find(item => item.key === action.id);
   if (!item) return null;
   if (item.kind === 'gap') return <span className="timeline-gap">{item.name || t('Gap')}</span>;
@@ -116,14 +117,14 @@ function widgetHandlers({ model, onIntent, onSeek }: TimelineViewProps, input: {
       const toTrack = release.current ? rowAt(release.current) : Number(row.id);
       if (!clip || toTrack === undefined) return;
       const at = snap(start, action.id);
-      if (clip.track !== toTrack || clip.start.value !== at.value) onIntent({ kind: 'move', key: clip.key, toTrack, at });
+      if (clip.track !== toTrack || compareTime(clip.start, timeFraction(at)) !== 0) onIntent({ kind: 'move', key: clip.key, toTrack, at });
     },
     onActionResizeEnd: ({ action, dir, start, end }) => {
       restore();
       const edge = dir === 'left' ? 'start' : 'end';
       const clip = timelineItem(model, action.id);
       const at = snap(dir === 'left' ? start : end, action.id);
-      if (clip && clip[edge].value !== at.value) onIntent({ kind: 'trim', key: clip.key, edge, at });
+      if (clip && compareTime(clip[edge], timeFraction(at)) !== 0) onIntent({ kind: 'trim', key: clip.key, edge, at });
     },
     onClickAction: event => event.stopPropagation(),
     onClickActionOnly: (_event, { action, time }) => {
@@ -161,7 +162,8 @@ function shortcutIntent(key: string, { key: clip, model, clip: item }: {
   if (key === 'Delete' || key === 'Backspace') return { kind: 'delete', key: clip, mode: 'gap' };
   if (key.toLowerCase() === 's') return { kind: 'split', key: clip, at };
   if (key.toLowerCase() === 't') {
-    const edge = at.value - item.start.value < item.end.value - at.value ? 'start' : 'end';
+    const time = timeFraction(at);
+    const edge = compareTime(subtractTime(time, item.start), subtractTime(item.end, time)) < 0 ? 'start' : 'end';
     return { kind: 'trim', key: clip, edge, at };
   }
 }

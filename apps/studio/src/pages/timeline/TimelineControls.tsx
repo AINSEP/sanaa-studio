@@ -1,5 +1,5 @@
 import type { ChangeEvent, DragEvent } from 'react';
-import type { Asset } from '@sanaa/contracts';
+import { compareTime, timeFraction, type Asset } from '@sanaa/contracts';
 import { timelineItem } from './model.js';
 import { timelineSourceType, type TimelineSource, type TimelineViewProps } from './port.js';
 
@@ -10,7 +10,8 @@ export function EditControls({ model, t, disabled, onIntent, undo, redo }: Contr
   const at = model.playhead;
   const split = () => { if (clip) onIntent({ kind: 'split', key: clip.key, at }); };
   const remove = (mode: 'gap' | 'ripple') => { if (clip) onIntent({ kind: 'delete', key: clip.key, mode }); };
-  const splitEnabled = clip && clip.start.value < at.value && at.value < clip.end.value;
+  const position = timeFraction(at);
+  const splitEnabled = clip && compareTime(clip.start, position) < 0 && compareTime(position, clip.end) < 0;
   return <div className="timeline-view-toolbar" aria-label={t('Clip and history commands')}>
     <button type="button" disabled={disabled || !undo} onClick={() => onIntent({ kind: 'history', direction: 'undo' })}>{t('Undo')}</button>
     <button type="button" disabled={disabled || !redo} onClick={() => onIntent({ kind: 'history', direction: 'redo' })}>{t('Redo')}</button>

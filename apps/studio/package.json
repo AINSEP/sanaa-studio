@@ -32,7 +32,6 @@
     "@sanaa/fixture": "workspace:*",
     "@sanaa/photocraft": "workspace:*",
     "@xzdarcy/react-timeline-editor": "1.0.0",
-    "@xzdarcy/timeline-engine": "1.0.0",
     "buffer": "6.0.3",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
