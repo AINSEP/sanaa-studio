@@ -1,5 +1,5 @@
-import { hiddenInValues } from './command-checks.js';
-import type { AnyEngineStep } from './ports.js';
+import { hiddenInValues } from './hygiene.js';
+import type { CraftStep } from './ports.js';
 
 /** The most UTF-8 bytes kept from one step's text, and from all steps together. */
 export const outputLimits = { stepBytes: 4 * 1024, totalBytes: 16 * 1024 } as const;
@@ -12,10 +12,10 @@ const hidden = new RegExp(hiddenInValues.source, 'gu');
  * keeps at most 4 KB and all steps together at most 16 KB, and a cut text ends with `…[cut]`. The adapter has already
  * redacted the job's own paths. The text can come from the image, so callers must present it as untrusted data.
  */
-export function engineOutput(steps: readonly AnyEngineStep[], texts: readonly string[]) {
-  let left = outputLimits.totalBytes;
+export function engineOutput(steps: readonly CraftStep[], texts: readonly string[], budgets: { stepBytes: number; totalBytes: number } = outputLimits) {
+  let left = budgets.totalBytes;
   return steps.map((step, index) => {
-    const text = cut((texts[index] ?? '').replace(hidden, ''), Math.min(outputLimits.stepBytes, left));
+    const text = cut((texts[index] ?? '').replace(hidden, ''), Math.min(budgets.stepBytes, left));
     left = Math.max(0, left - new TextEncoder().encode(text).length);
     return { command: step.command, text };
   });

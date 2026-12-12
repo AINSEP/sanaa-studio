@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { Refusal, type EngineArtifact, type EngineProgress } from '@sanaa/contracts';
+import { Refusal, type CraftRelease, type EngineProgress } from '@sanaa/contracts';
 import { archiveServer, artifactFor, goodEntries, loopback, probe, program, type ArchiveServer } from '../../../development/test-support/engines.js';
 import { zipArchive, type ZipEntry } from '../../../development/test-support/zip.js';
 import { isDiskFull, writeAll } from '../src/adapters/engines/files.js';
@@ -25,7 +25,7 @@ async function withServer(work: (context: { server: ArchiveServer; root: string 
 const engineFolder = (root: string) => join(root, 'engines', probe.id, probe.version);
 const exists = (path: string) => stat(path).then(() => true, () => false);
 type Watch = { signal?: AbortSignal; progress?(value: EngineProgress): void };
-const run = (installer: ReturnType<typeof testInstaller>, artifact: EngineArtifact, watch: Watch = {}) =>
+const run = (installer: ReturnType<typeof testInstaller>, artifact: CraftRelease, watch: Watch = {}) =>
   installer.install({ artifact, signal: watch.signal ?? new AbortController().signal, progress: value => { watch.progress?.(value); } });
 /** Leftover downloads are cleaned up: the staging folder holds nothing once an install ends. */
 async function assertClean(root: string) {
@@ -157,16 +157,18 @@ test('an install needs room for the archive and its files', () => withServer(asy
   await assertClean(root);
 }));
 
-test('the downloaded engine version is checked through the injected runner', () => withServer(async ({ server, root }) => {
+test('the downloaded version runs from its staged install folder', () => withServer(async ({ server, root }) => {
   const body = zipArchive(goodEntries);
   server.serve('/engine.zip', body);
   const calls: { command: string; args: readonly string[] }[] = [];
-  const installer = testInstaller(root, {
-    run: async request => {
-      calls.push({ command: request.command, args: request.args });
-      return probe.executable + ' ' + probe.version;
+  const installer = testInstaller(root, { confinement: { sandbox: {
+    async wrap(launch) {
+      calls.push(launch);
+      const verifyDirectory = 'if (process.cwd() !== ' + JSON.stringify(dirname(launch.command)) + ') process.exit(1); ';
+      return { command: process.execPath, args: ['-e', verifyDirectory + 'console.log(' + JSON.stringify(probe.executable + ' ' + probe.version) + ')'] };
     },
-  });
+    refusal: () => undefined,
+  } } });
   await run(installer, artifactFor(server, body));
   assert.deepEqual(calls.map(call => call.args), [['--version']]);
   const command = calls[0]?.command ?? '';
@@ -226,3 +228,35 @@ test('a partial write is finished, and a full disk or quota is recognized', asyn
   assert.equal(isDiskFull(failure('EACCES')), false);
   assert.equal(isDiskFull(new Refusal('unavailable', 'x')), false);
 });
+
+test('install version checks are confined and notice files survive replacement and upgrade', { skip: process.platform === 'win32' },
+  () => withServer(async ({ server, root }) => {
+    const launches: { args: readonly string[]; readable: readonly string[]; writable: readonly string[] }[] = [];
+    const installer = testInstaller(root, { confinement: { sandbox: {
+      async wrap(launch, scope) { launches.push({ args: launch.args, ...scope }); return launch; },
+      refusal: () => undefined,
+    } } });
+    const notices = [{ name: 'LICENSE', text: 'The engine license.' }];
+    const first = zipArchive(goodEntries);
+    server.serve('/engine.zip', first);
+    const release = { ...artifactFor(server, first), notices };
+    await run(installer, release);
+    await run(installer, release);
+    const version = '1.2.4';
+    const upgraded = zipArchive(goodEntries.map(entry => entry.name.endsWith('/' + probe.executable)
+      ? { ...entry, data: program(probe.executable + ' ' + version) } : entry));
+    server.serve('/engine.zip', upgraded);
+    await run(installer, { ...artifactFor(server, upgraded), notices, version });
+    for (const value of [probe.version, version]) {
+      const installed = join(root, 'engines', probe.id, value);
+      assert.equal(await readFile(join(installed, 'NOTICES', 'LICENSE'), 'utf8'), notices[0]?.text);
+      assert.equal(await readFile(join(installed, 'NOTICE'), 'utf8'), 'notice');
+    }
+    assert.equal(launches.length, 3);
+    for (const launch of launches) {
+      assert.deepEqual(launch.args, ['--version']);
+      assert.deepEqual(launch.writable, []);
+      assert.equal(launch.readable.length, 1);
+      assert.match(launch.readable[0] ?? '', /\.staging/);
+    }
+  }));

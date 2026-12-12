@@ -50,7 +50,7 @@ test('a correct first execute dispatches, invalid inputs and readonly writes nev
   } };
   const surface = bindCommands({ ...host, dispatcher });
   const reply = await call(surface, 'execute_readonly_delegated_tool', { toolId: 'get_page_context', input: {} });
-  assert.deepEqual(payload(reply), { route: '/library', selectedIds: [], visibleIds: [] });
+  assert.deepEqual(payload(reply), { route: '/library', selectedIds: [], visibleIds: [], installableModules: [] });
   assert.equal(dispatches.length, 1);
   await assertRepair(surface, { toolId: 'canvas.layer.add', input: invalidLayer(host, 'left') }, '/layer/bounds/x');
   await assertRepair(surface, { toolId: 'canvas.layer.add', input: invalidLayer(host, 0.9) }, '/layer/bounds');

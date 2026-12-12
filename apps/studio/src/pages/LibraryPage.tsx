@@ -1,3 +1,4 @@
+import { mediaKindOf } from '@sanaa/contracts';
 import { useRef, type ChangeEvent, type KeyboardEvent } from 'react';
 import type { Asset } from '@sanaa/contracts';
 import { RemixIcon } from '@jini-ai/ui';
@@ -50,7 +51,7 @@ function MediaImport({ model }: { model: Model }) {
     void model.importFile(data);
   };
   return <>
-    <input ref={input} name="file" type="file" hidden onChange={upload} accept="image/png,image/jpeg,image/webp,video/mp4,video/quicktime,video/webm" data-agent-element="library.upload"/>
+    <input ref={input} name="file" type="file" hidden onChange={upload} accept="image/png,image/jpeg,image/webp,image/svg+xml,video/mp4,video/quicktime,video/webm,audio/*,application/pdf,.otio" data-agent-element="library.upload"/>
     <button type="button" className="button-primary icon-text" onClick={browse}><RemixIcon name="add-line" size={17}/>{model.t('Import media')}</button>
   </>;
 }
@@ -142,14 +143,17 @@ function AssetCard({ asset, model }: { asset: Asset; model: Model }) {
 }
 
 export function AssetPreview({ asset, trashed }: { asset: Asset; trashed: boolean }) {
-  if (asset.mime === 'application/x-subrip') return <span className="media-preview"><RemixIcon name="file-text-line" size={26}/></span>;
-  const image = asset.mime.startsWith('image/');
+  const kind = mediaKindOf(asset.mime);
   const url = '/api/assets/' + asset.id;
   return <span className="media-preview" data-artboard={asset.provenance?.operation === 'canvas.export.png'}>
-    <RemixIcon name={image ? 'image-line' : 'film-line'} size={26}/>
-    {!trashed && (image ? <img src={url} alt="" loading="lazy"/> : <video src={url} muted playsInline preload="metadata" aria-hidden="true"/>)}
+    <RemixIcon name={previewIcons[kind]} size={26}/>
+    {!trashed && kind === 'image' && <img src={url} alt="" loading="lazy"/>}
+    {!trashed && kind === 'video' && <video src={url} muted playsInline preload="metadata" aria-hidden="true"/>}
   </span>;
 }
+
+const previewIcons = { image: 'image-line', video: 'film-line', audio: 'music-line',
+  vector: 'shapes-line', document: 'file-text-line', project: 'folder-line' } as const;
 
 function AssetActions({ asset, model }: { asset: Asset; model: Model }) {
   const { t } = model;

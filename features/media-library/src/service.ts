@@ -1,4 +1,4 @@
-import { Refusal, requireFound, type Asset, type Folder, type LibraryCounts, type MediaKind, type Records } from '@sanaa/contracts';
+import { mediaKindOf, Refusal, requireFound, type Asset, type Folder, type LibraryCounts, type MediaKind, type Records } from '@sanaa/contracts';
 import type { DerivedAsset, LibraryDeps } from './ports.js';
 
 type Scope = { query?: string; folderId?: string | null };
@@ -112,7 +112,7 @@ export function createLibrary(deps: LibraryDeps): LibraryService {
     list: input => listMatching({
       ...input, repo: deps.assets, match: asset =>
         (asset.trashedAt !== null) === (input.trash ?? false) && inScope(asset, input)
-        && (!input.kind || asset.mime.startsWith(input.kind + '/')),
+        && (!input.kind || mediaKindOf(asset.mime) === input.kind),
     }),
     counts: scope => countAssets(deps.assets, scope),
   };
@@ -137,8 +137,9 @@ async function countAssets(repo: Records<Asset>, scope: Scope): Promise<LibraryC
 function addCount(counts: LibraryCounts, asset: Asset) {
   if (asset.trashedAt !== null) { counts.trash++; return; }
   counts.all++;
-  if (asset.mime.startsWith('image/')) counts.images++;
-  else if (asset.mime.startsWith('video/')) counts.videos++;
+  const kind = mediaKindOf(asset.mime);
+  if (kind === 'image') counts.images++;
+  else if (kind === 'video') counts.videos++;
 }
 
 type ImportInput = { id: string; uploadId: string; name: string; folderId: string | null };

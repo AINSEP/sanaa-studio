@@ -1,0 +1,52 @@
+{
+  "name": "@sanaa/craft",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    "./ports": {
+      "types": "./src/ports.ts",
+      "@sanaa/source": "./src/ports.ts",
+      "import": "./dist/src/ports.js"
+    },
+    "./output": {
+      "types": "./src/output.ts",
+      "@sanaa/source": "./src/output.ts",
+      "import": "./dist/src/output.js"
+    },
+    "./catalog": {
+      "types": "./src/catalog.ts",
+      "@sanaa/source": "./src/catalog.ts",
+      "import": "./dist/src/catalog.js"
+    },
+    "./hygiene": {
+      "types": "./src/hygiene.ts",
+      "@sanaa/source": "./src/hygiene.ts",
+      "import": "./dist/src/hygiene.js"
+    },
+    "./job": {
+      "types": "./src/job.ts",
+      "@sanaa/source": "./src/job.ts",
+      "import": "./dist/src/job.js"
+    },
+    "./plan": {
+      "types": "./src/plan.ts",
+      "@sanaa/source": "./src/plan.ts",
+      "import": "./dist/src/plan.js"
+    },
+    "./metadata": {
+      "types": "./src/metadata.ts",
+      "@sanaa/source": "./src/metadata.ts",
+      "import": "./dist/src/metadata.js"
+    },
+    "./testing": {
+      "types": "./testing/index.ts",
+      "@sanaa/source": "./testing/index.ts",
+      "import": "./dist/testing/index.js"
+    }
+  },
+  "dependencies": {
+    "@sanaa/contracts": "workspace:*",
+    "zod": "4.1.13"
+  }
+}

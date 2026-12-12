@@ -1,0 +1,116 @@
+import { Refusal } from '@sanaa/contracts';
+import type { CraftStep } from './ports.js';
+
+export const maxStepBytes = 16 * 1024;
+export const maxStepsBytes = 32 * 1024;
+export type HygienePolicy = { label?: string; nonPathKeys?: ReadonlySet<string>; isText?(key: string): boolean; documentPath?(key: string, command: string): boolean };
+
+/** One reason a step is refused; `path` is relative to `steps`. */
+export type StepIssue = { path: (string | number)[]; message: string };
+
+const maxDepth = 8;
+/** Numbers under a key with one of these words are sizes in pixels. */
+const sizeWords = new Set(['width', 'height', 'size', 'radius', 'distance', 'length', 'spread']);
+/** Numbers under a key with one of these words are scales in percent or factors. */
+const scaleWords = new Set(['scale', 'percent', 'zoom']);
+/**
+ * The size ceiling. It does not make a command unavailable: it stops one parameter from asking for a multi-GB buffer in
+ * a few milliseconds, faster than the memory watchdog can stop the engine.
+ */
+export const limits = { size: 16_384, scale: 2000 } as const;
+/** Characters that would let the approval card show other text than what runs, in parameter names. */
+const hiddenInKeys = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u;
+/**
+ * The same in values, apart from tab and line feed, plus invisible fillers and variation selectors. The `u` flag reads a
+ * lone surrogate as its own code point, so `\p{Cs}` catches it; paired surrogates read as one astral character.
+ */
+export const hiddenInValues = /(?![\t\n])\p{Cc}|[\p{Cf}\p{Cs}\p{Zl}\p{Zp}\u115f\u1160\u180e\u3164\uffa0]|\u034f|\u17b4|\u17b5|[\ufe00-\ufe0f]|[\u{E0100}-\u{E01EF}]/u;
+/** An absolute path at the start of a value: `/…`, `~`, `~/…`, `~user/…`, `\\server\…` or a drive such as `C:\…` or `C:/…`. */
+const absolute = /^\s*(?:\/|\\\\|[A-Za-z]:[\\/]|~[^\s/\\]*(?:[/\\]|$))/;
+/** `..` as a whole path segment anywhere in a value. */
+const parent = /(?:^|[\\/])\.\.(?:[\\/]|$)/;
+/** A link anywhere in a value: any `scheme://`, or a scheme that needs no slashes, followed by more than a space. */
+const link = /\b[a-z][a-z0-9+.-]*:\/\/|\b(?:file|https?|ftps?|sftp|smb|afp|nfs|data|blob|javascript|vbscript|jar|mailto|ws|wss):(?=\S)/i;
+
+/**
+ * The checks that need no engine: sizes, depth, characters, and light hygiene that keeps paths and links out of
+ * parameter values other than free text. The OS sandbox is the real boundary; hygiene is a second layer. They run in the tool's input schema, so a bad call is refused before any approval card appears.
+ * Every command ID is allowed; the engine refuses IDs it does not know, and the OS sandbox around it confines the rest.
+ */
+export function stepIssues(steps: readonly CraftStep[], policy: HygienePolicy = {}): StepIssue[] {
+  const issues = steps.flatMap((step, index) => {
+    const problem = stepProblem(step, policy);
+    return problem ? [{ path: [index, ...problem.path], message: where(step, index) + ' ' + problem.message }] : [];
+  });
+  if (bytes(steps) > maxStepsBytes) issues.push({ path: [], message: 'The steps have more than 32 KB of parameters together.' });
+  return issues;
+}
+
+/** The same check for callers preparing a plan outside tool input validation. */
+export function checkSteps(steps: readonly CraftStep[], policy?: HygienePolicy) {
+  const [issue] = stepIssues(steps, policy);
+  if (issue) throw new Refusal('invalid_input', issue.message);
+}
+
+function where(step: CraftStep, index: number) { return 'Step ' + (index + 1) + ' (' + step.command + ')'; }
+function bytes(value: unknown) { return new TextEncoder().encode(JSON.stringify(value)).length; }
+
+function stepProblem(step: CraftStep, policy: HygienePolicy): StepIssue | undefined {
+  if (hiddenInKeys.test(step.command)) return { path: ['command'], message: 'has hidden or control characters in its ID.' };
+  if (bytes(step.params) > maxStepBytes) return { path: ['params'], message: 'has more than 16 KB of parameters.' };
+  return findProblem(step.params, { depth: 1, path: ['params'], key: '', command: step.command }, policy);
+}
+
+type Place = { depth: number; path: (string | number)[]; key: string; command: string };
+
+/** The first reason a parameter value is refused, searching depth-first; `undefined` when it is acceptable. */
+function findProblem(value: unknown, place: Place, policy: HygienePolicy): StepIssue | undefined {
+  if (value === null || typeof value !== 'object') return leafProblem(value, place, policy);
+  if (place.depth > maxDepth) return { path: place.path, message: 'nests parameters more than 8 levels deep.' };
+  for (const [key, item] of children(value)) {
+    // An array's items keep the key they sit under, so `"size": [w, h]` is still a size.
+    const next = { depth: place.depth + 1, path: [...place.path, key], key: typeof key === 'string' ? key : place.key, command: place.command };
+    const problem = (typeof key === 'string' && hiddenInKeys.test(key)
+      ? { path: next.path, message: 'has hidden or control characters in a parameter name.' }
+      : undefined) ?? findProblem(item, next, policy);
+    if (problem) return problem;
+  }
+  return undefined;
+}
+
+function children(value: object): [string | number, unknown][] {
+  return Array.isArray(value) ? value.map((item: unknown, index) => [index, item]) : Object.entries(value);
+}
+
+function leafProblem(value: unknown, place: Place, policy: HygienePolicy) {
+  if (typeof value === 'string') return valueProblem(value, place, policy);
+  return typeof value === 'number' ? numberProblem(value, place) : undefined;
+}
+
+function valueProblem(value: string, place: Place, policy: HygienePolicy): StepIssue | undefined {
+  const problem = (message: string) => ({ path: place.path, message });
+  if (hiddenInValues.test(value)) return problem('has hidden or control characters in a parameter.');
+  if (nonPath(place, policy)) return undefined;
+  if (absolute.test(value)) return problem('passes an absolute path in "' + place.key + '". Sanaa stages the only file a job reads.');
+  if (parent.test(value)) return problem('passes a ".." path segment in "' + place.key + '".');
+  if (link.test(value)) return problem('passes a link in "' + place.key + '". ' + (policy.label ?? 'Craft') + ' jobs have no network.');
+  return undefined;
+}
+
+function nonPath({ key, command }: Place, policy: HygienePolicy) {
+  const name = key.toLowerCase();
+  return name === 'text' || policy.nonPathKeys?.has(name) || policy.isText?.(key) || policy.documentPath?.(name, command);
+}
+
+function numberProblem(value: number, place: Place): StepIssue | undefined {
+  const keyWords = words(place.key);
+  const limit = keyWords.some(word => sizeWords.has(word)) ? limits.size : keyWords.some(word => scaleWords.has(word)) ? limits.scale : undefined;
+  if (limit === undefined || Math.abs(value) <= limit) return undefined;
+  return { path: place.path, message: 'sets "' + place.key + '" to ' + value + '; Sanaa allows at most ' + limit + ' there.' };
+}
+
+/** A key's lowercase words, split at camelCase humps and at `_`, `.`, `-` and spaces: `mapPath` → map, path. */
+export function words(key: string) {
+  return key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .split(/[\s_.-]+/).filter(Boolean).map(word => word.toLowerCase());
+}

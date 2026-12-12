@@ -1,14 +1,17 @@
+import { searchCatalog } from '@sanaa/craft/catalog';
+import { limits, words } from '@sanaa/craft/hygiene';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { Refusal } from '@sanaa/contracts';
 import { anyCommandInput, commandIds, maxSteps, runCommandInput } from '../contracts.js';
-import { allCatalogs, catalogFor, listingFor, searchCatalog } from '../src/catalog.js';
-import { checkSteps, limits, runCommandRequest, words } from '../src/command-checks.js';
-import { engineOutput, outputLimits } from '../src/engine-output.js';
+import { allCatalogs, catalogFor, listingFor } from '../src/catalog.js';
+import { checkSteps, runCommandRequest } from '../src/command-checks.js';
+import { engineOutput, outputLimits } from '@sanaa/craft/output';
 
 type Step = { command: string; params: Record<string, unknown> };
-const catalog = catalogFor('0.24.5')!;
+const catalog = catalogFor('0.24.5');
+assert.ok(catalog);
 const refuses = (steps: Step[], pattern: RegExp) => assert.throws(
   () => checkSteps(steps),
   (error: unknown) => error instanceof Refusal && error.code === 'invalid_input' && pattern.test(error.message),

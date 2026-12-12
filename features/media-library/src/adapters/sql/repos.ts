@@ -1,4 +1,4 @@
-import { asset, folder, type Probe, type SqlPort } from '@sanaa/contracts';
+import { asset, folder, Refusal, type Asset, type Probe, type SqlPort } from '@sanaa/contracts';
 import { z } from 'zod';
 import type { Records } from '@sanaa/contracts';
 
@@ -28,9 +28,32 @@ export function createLibraryRepos(sql: SqlPort) {
   return {
     assets: table({ sql, name: 'library_assets', schema: asset }),
     folders: table({ sql, name: 'library_folders', schema: folder }),
+    insertDerived: (values: readonly Asset[]) => insertDerived(sql, values),
     async patchProbe(id: string, probe: Probe) {
       await sql.query({ text: "UPDATE library_assets SET payload = json_set(payload, '$.probe', json(?)) WHERE id = ?",
         args: [JSON.stringify(probe), id] });
     },
   };
+}
+
+/** Publish all outputs atomically. On retry, only an ID with the same provenance may already exist. */
+async function insertDerived(sql: SqlPort, values: readonly Asset[]) {
+  const ids = values.map(value => value.id);
+  if (new Set(ids).size !== ids.length) throw new Refusal('conflict', 'A job output ID was used more than once.');
+  const payload = JSON.stringify(values.map(value => asset.parse(value)));
+  const { rows } = await sql.query({
+    text: `WITH outputs AS (
+      SELECT json_extract(value, '$.id') AS id, value AS payload FROM json_each(?)
+    )
+    INSERT INTO library_assets (id, payload)
+    SELECT id, payload FROM outputs
+    WHERE NOT EXISTS (
+      SELECT 1 FROM outputs next JOIN library_assets prior ON next.id = prior.id
+      WHERE json_extract(next.payload, '$.provenance') IS NOT json_extract(prior.payload, '$.provenance')
+    )
+    ON CONFLICT (id) DO UPDATE SET payload = library_assets.payload RETURNING id`,
+    args: [payload],
+  });
+  if (rows.length !== ids.length) throw new Refusal('conflict', 'This request ID was already used for a different item.');
+  return ids;
 }

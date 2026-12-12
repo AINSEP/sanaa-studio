@@ -1,31 +1,40 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { createReadStream } from 'node:fs';
+import { constants, createReadStream } from 'node:fs';
 import { copyFile, mkdir, open, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { fontBytesLimit, Refusal, type Asset, type Probe } from '@sanaa/contracts';
+import { fontBytesLimit, mediaKindOf, rasterMime, Refusal, type Asset, type Probe } from '@sanaa/contracts';
 import sharp from 'sharp';
+import { mimeType, signatureBytes } from './signatures.js';
 
 export const maxRenderBytes = 512 * 1024 * 1024;
 export const maxMediaBytes = 64 * 1024 * 1024;
-const prefix = (bytes: Buffer, start: number, end: number) => bytes.toString('ascii', start, end);
-function mimeType(bytes: Buffer): Asset['mime'] {
-  if (bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) return 'image/png';
-  if (bytes.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex'))) return 'image/jpeg';
-  if (prefix(bytes, 0, 4) === 'RIFF' && prefix(bytes, 8, 12) === 'WEBP') return 'image/webp';
-  if (prefix(bytes, 4, 8) === 'ftyp') return prefix(bytes, 8, 12) === 'qt  ' ? 'video/quicktime' : 'video/mp4';
-  if (bytes.subarray(0, 4).equals(Buffer.from('1a45dfa3', 'hex'))) return 'video/webm';
-  throw new Refusal('invalid_input', 'Choose a PNG, JPEG, WebP, MP4, MOV or WebM file.');
+export const maxDocumentBytes = 256 * 1024 * 1024;
+
+export function mediaLimit(mime: Asset['mime']) {
+  const kind = mediaKindOf(mime);
+  return kind === 'image' || kind === 'video' ? maxMediaBytes : maxDocumentBytes;
 }
 
-async function inspect(path: string, limit = maxMediaBytes) {
-  const file = await open(path, 'r');
-  const header = Buffer.alloc(24);
-  try { await file.read(header, 0, header.length, 0); }
-  finally { await file.close(); }
-  const mime = mimeType(header);
-  const { size } = await stat(path);
-  if (size > limit) throw new Refusal('invalid_input', 'The file exceeds the ' + limit / 1024 ** 2 + ' MiB local media limit.');
-  return { mime, bytes: size };
+export function mediaSizeRefusal(limit: number) {
+  return new Refusal('invalid_input', 'The file exceeds the ' + limit / 1024 ** 2 + ' MiB local media limit.');
+}
+
+export async function inspectMedia(path: string, overrideLimit?: number) {
+  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch((error: NodeJS.ErrnoException) => {
+    if (['ELOOP', 'EMLINK', 'EISDIR'].includes(error.code ?? '')) throw new Refusal('invalid_input', 'Choose a regular media file.');
+    throw error;
+  });
+  try {
+    const entry = await file.stat();
+    if (!entry.isFile()) throw new Refusal('invalid_input', 'Choose a regular media file.');
+    const header = Buffer.alloc(signatureBytes);
+    const { bytesRead } = await file.read(header, 0, header.length, 0);
+    const mime = mimeType(header.subarray(0, bytesRead));
+    const { size } = entry;
+    const limit = overrideLimit ?? mediaLimit(mime);
+    if (size > limit) throw mediaSizeRefusal(limit);
+    return { mime, bytes: size };
+  } finally { await file.close(); }
 }
 
 async function imageMetadata(path: string): Promise<Probe> {
@@ -43,8 +52,8 @@ async function imageMetadata(path: string): Promise<Probe> {
 async function sealFile(required: { path: string; blobs: string; knownProbe?: Probe; kind?: 'render' | 'srt' }) {
   const { path, blobs, knownProbe } = required;
   const metadata = required.kind === 'srt' ? { mime: 'application/x-subrip' as const, bytes: (await stat(path)).size }
-    : await inspect(path, required.kind === 'render' ? maxRenderBytes : maxMediaBytes);
-  const probe = knownProbe ?? (metadata.mime.startsWith('image/') ? await imageMetadata(path) : {});
+    : await inspectMedia(path, required.kind === 'render' ? maxRenderBytes : undefined);
+  const probe = knownProbe ?? (rasterMime.safeParse(metadata.mime).success ? await imageMetadata(path) : {});
   const digest = createHash('sha256');
   for await (const chunk of createReadStream(path)) digest.update(chunk);
   const blob = digest.digest('hex');
@@ -79,8 +88,7 @@ export async function createMediaFiles(root: string) {
     sealSidecar: (path: string) => sealFile({ path, blobs, kind: 'srt' }),
     async stage(bytes: Buffer, { kind = 'media' }: { kind?: 'media' | 'font' } = {}) {
       if (leases.size >= 12) throw new Refusal('busy', 'Too many uploads are staged. Try again shortly.');
-      if (kind === 'media') mimeType(bytes);
-      else if (bytes.length < 12 || bytes.length > fontBytesLimit) throw new Refusal('invalid_input', 'Choose a font file under 32 MiB.');
+      validateUpload(bytes, kind);
       const id = randomUUID();
       const path = join(uploads, id);
       await writeFile(path, bytes, { flag: 'wx', mode: 0o600 });
@@ -102,4 +110,13 @@ export async function createMediaFiles(root: string) {
       await rm(uploads, { recursive: true, force: true });
     },
   };
+}
+
+function validateUpload(bytes: Buffer, kind: 'media' | 'font') {
+  if (kind === 'font') {
+    if (bytes.length < 12 || bytes.length > fontBytesLimit) throw new Refusal('invalid_input', 'Choose a font file under 32 MiB.');
+    return;
+  }
+  const limit = mediaLimit(mimeType(bytes));
+  if (bytes.length > limit) throw mediaSizeRefusal(limit);
 }

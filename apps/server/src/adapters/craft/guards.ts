@@ -130,8 +130,8 @@ export function processTreeBytes(text: string, root: number) {
  */
 export async function folderBytes(folders: readonly string[], maxEntries: number) {
   const tally = { bytes: 0, entries: 0, pending: [...folders] };
-  while (tally.pending.length > 0) {
-    if (!await countFolder(tally.pending.pop()!, tally, maxEntries)) return Number.POSITIVE_INFINITY;
+  for (let folder = tally.pending.pop(); folder !== undefined; folder = tally.pending.pop()) {
+    if (!await countFolder(folder, tally, maxEntries)) return Number.POSITIVE_INFINITY;
   }
   return tally.bytes;
 }

@@ -1,3 +1,4 @@
+import { rasterMime } from '@sanaa/contracts';
 import { stat } from 'node:fs/promises';
 import type { ResolveText } from '@sanaa/canvas/engine';
 import { Refusal } from '@sanaa/contracts';
@@ -9,7 +10,7 @@ export function canvasLibrary(required: { root: string; library: ReturnType<type
   const { service } = required.library;
   const file = async (id: string) => {
     const asset = await service.available(id);
-    if (!asset.mime.startsWith('image/')) throw new Refusal('invalid_input', 'Choose a library image asset.');
+    if (!rasterMime.safeParse(asset.mime).success) throw new Refusal('invalid_input', 'Choose a library image asset.');
     const ref = await service.locate(asset);
     if (!await fileExists(ref)) throw new Refusal('not_found', 'The library image file is missing. Relink it to an available image.');
     return ref;

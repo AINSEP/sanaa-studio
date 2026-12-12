@@ -1,3 +1,4 @@
+import { unavailablePlatform } from './adapters/craft/release.js';
 import { randomUUID } from 'node:crypto';
 import { Refusal, type EngineJob, type ModuleEngine, type ModuleEngineDeclaration, type ModuleInstaller } from '@sanaa/contracts';
 
@@ -67,8 +68,11 @@ function describe(state: State, input: { moduleId: string; declaration: ModuleEn
   const build = installer.build(declaration.artifact);
   const jobId = state.latest.get(moduleId);
   const job = jobId === undefined ? undefined : state.jobs.get(jobId);
+  const status = engineState({ declaration, supported: installer.supports(declaration.artifact), build: Boolean(build), running: state.running.has(moduleId), present: () => installer.present(declaration.artifact), added: input.added });
   return {
-    state: engineState({ declaration, build: Boolean(build), running: state.running.has(moduleId), present: () => installer.present(declaration.artifact), added: input.added }),
+    state: status,
+    ...status === 'unavailable_platform' ? { reason: unavailablePlatform } : {},
+    ...declaration.artifact.notices?.length ? { notices: declaration.artifact.notices } : {},
     version: declaration.artifact.version, ...build ? { sizeBytes: build.size, unpackedBytes: build.unpackedSize } : {}, ...job ? { job } : {},
   };
 }
@@ -79,9 +83,10 @@ function start(state: State, moduleId: string, declaration: ModuleEngineDeclarat
   if (current?.controller.signal.aborted) throw new Refusal('busy', 'The previous download is still stopping. Try again in a moment.');
   if (current) return state.get(current.jobId);
   refuseBusy(state, moduleId);
+  if (!state.required.installer.supports(declaration.artifact)) throw new Refusal('unavailable', unavailablePlatform);
   if (declaration.custom) throw new Refusal('unavailable', 'This module uses an engine path set on this computer, so there is nothing to download.');
   const build = state.required.installer.build(declaration.artifact);
-  if (!build) throw new Refusal('unavailable', 'This engine is not available for this computer yet.');
+  if (!build) throw new Refusal('unavailable', unavailablePlatform);
   const job = state.set(undefined, { id: randomUUID(), moduleId, state: 'running', phase: 'downloading', bytes: 0, total: build.size, message: null, errorId: null });
   state.latest.set(moduleId, job.id);
   const controller = new AbortController();
@@ -91,11 +96,12 @@ function start(state: State, moduleId: string, declaration: ModuleEngineDeclarat
   return job;
 }
 
-function engineState(input: { declaration: ModuleEngineDeclaration; build: boolean; running: boolean; present(): boolean; added: boolean }): ModuleEngine['state'] {
+function engineState(input: { declaration: ModuleEngineDeclaration; supported: boolean; build: boolean; running: boolean; present(): boolean; added: boolean }): ModuleEngine['state'] {
+  if (!input.supported) return 'unavailable_platform';
   if (input.declaration.custom) return 'custom';
+  if (!input.build) return 'unavailable_platform';
   if (input.running) return 'installing';
   if (input.present()) return 'ready';
-  if (!input.build) return 'unavailable_platform';
   return input.added ? 'missing' : 'absent';
 }
 

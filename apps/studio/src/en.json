@@ -701,5 +701,11 @@
   "Permission changes apply to the next run.": "Permission changes apply to the next run.",
   "This reply reached its step limit.": "This reply reached its step limit.",
   "Continue in new chat": "Continue in new chat",
-  "Select": "Select"
+  "Select": "Select",
+  "License notices": "License notices",
+  "Install {module}?": "Install {module}?",
+  "Studio will download {size} to install this module.": "Studio will download {size} to install this module.",
+  "Install": "Install",
+  "Remove metadata from other edited files": "Remove metadata from other edited files",
+  "If Studio cannot remove metadata from a file, it saves the file and shows a notice.": "If Studio cannot remove metadata from a file, it saves the file and shows a notice."
 }

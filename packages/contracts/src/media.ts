@@ -2,9 +2,19 @@ import { renderPlan } from './render.js';
 import { z } from 'zod';
 import { id, json, label, refusalCode } from './tools.js';
 
-export const acceptedMime = z.enum(['image/png', 'image/jpeg', 'image/webp', 'video/mp4', 'video/quicktime', 'video/webm', 'application/x-subrip']);
-export const mediaKind = z.enum(['image', 'video']);
+export const rasterMime = z.enum(['image/png', 'image/jpeg', 'image/webp']);
+export const acceptedMime = z.enum([...rasterMime.options, 'video/mp4', 'video/quicktime', 'video/webm',
+  'audio/mpeg', 'audio/wav', 'audio/flac', 'audio/ogg', 'audio/mp4', 'audio/aac', 'audio/aiff',
+  'image/svg+xml', 'application/pdf', 'application/vnd.otio+json', 'application/x-subrip']);
+export const mediaKind = z.enum(['image', 'video', 'audio', 'vector', 'document', 'project']);
 export type MediaKind = z.infer<typeof mediaKind>;
+export function mediaKindOf(mime: z.output<typeof acceptedMime>): MediaKind {
+  if (mime === 'image/svg+xml') return 'vector';
+  if (rasterMime.safeParse(mime).success) return 'image';
+  if (mime.startsWith('video/')) return 'video';
+  if (mime.startsWith('audio/')) return 'audio';
+  return mime === 'application/vnd.otio+json' ? 'project' : 'document';
+}
 const count = z.number().int().nonnegative();
 export const libraryCounts = z.object({ all: count, images: count, videos: count, trash: count });
 export type LibraryCounts = z.infer<typeof libraryCounts>;

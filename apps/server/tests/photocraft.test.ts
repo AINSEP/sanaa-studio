@@ -79,7 +79,7 @@ test('Apply saves a new Library image with provenance and leaves the original un
   const started = await queue(host, 'photo.adjust', { assetId: source, brightness: 20, contrast: 0, saturation: -40 });
   const done = await settle(host, started.id);
   assert.equal(done.state, 'succeeded', JSON.stringify(done));
-  const created = asset.parse(await value(host, 'asset.get', { id: done.resultAssetId }));
+  const created = asset.parse(await value(host, 'asset.get', { id: done.resultAssetIds[0] }));
   assert.notEqual(created.id, source);
   assert.equal(created.name, 'Beach-adjusted.png');
   assert.deepEqual(created.provenance?.sourceIds, [source]);
@@ -99,9 +99,9 @@ test('Apply saves a new Library image with provenance and leaves the original un
 
 test('crop and resize produce the requested size, and out-of-bounds requests are refused before the engine runs', () => withPhoto({}, async (host, { fake, source }) => {
   const cropped = await settle(host, (await queue(host, 'photo.crop', { assetId: source, x: 10, y: 5, width: 30, height: 25 })).id);
-  assert.deepEqual(pngSize(await readFile(await filePath(host, cropped.resultAssetId!))), { width: 30, height: 25 });
+  assert.deepEqual(pngSize(await readFile(await filePath(host, cropped.resultAssetIds[0] ?? ''))), { width: 30, height: 25 });
   const resized = await settle(host, (await queue(host, 'photo.resize', { assetId: source, width: 80, height: 60 })).id);
-  assert.deepEqual(asset.parse(await value(host, 'asset.get', { id: resized.resultAssetId })).probe.width, 80);
+  assert.deepEqual(asset.parse(await value(host, 'asset.get', { id: resized.resultAssetIds[0] })).probe.width, 80);
   const runs = fake.runs.length;
   const count = await imageCount(host);
   for (const [tool, input] of [
@@ -138,7 +138,7 @@ test('steps run in order through runAny, with the steps and engine version in pr
   assert.equal(fake.runs[0]?.mode, 'catalog');
   assert.deepEqual(fake.runs[0]?.steps, steps);
   assert.deepEqual(job.engineOutput, steps.map(step => ({ command: step.command, text: JSON.stringify({ ran: step.command }) })));
-  const created = asset.parse(await value(host, 'asset.get', { id: job.resultAssetId }));
+  const created = asset.parse(await value(host, 'asset.get', { id: job.resultAssetIds[0] }));
   assert.equal(created.provenance?.operation, 'photo.run_command');
   assert.match(JSON.stringify(created.provenance), /filter\.blur\.gaussianBlur/);
   assert.match(JSON.stringify(created.provenance), /0\.24\.5/);
@@ -279,7 +279,7 @@ test('an approval asked before PhotoCraft was removed is refused after it is add
 test('engine refusals and crashes fail the job cleanly and remove staging', async () => {
   await withPhoto({ failure: 'refusal' }, async (host, { root, source }) => {
     const job = await settle(host, (await queue(host, 'photo.adjust', { assetId: source, contrast: 5 })).id);
-    assert.deepEqual([job.state, job.message, job.errorId, job.resultAssetId], ['failed', 'PhotoCraft could not read this image.', null, null]);
+    assert.deepEqual([job.state, job.message, job.errorId, job.resultAssetIds], ['failed', 'PhotoCraft could not read this image.', null, []]);
     assert.deepEqual(await staged(root), []);
   });
   await withPhoto({ failure: 'crash' }, async (host, { root, source }) => {

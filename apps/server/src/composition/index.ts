@@ -3,7 +3,7 @@ import type { FontCatalog } from '@sanaa/fonts';
 import type { ChatProvider } from '@sanaa/chat';
 import { Refusal, type ModuleDefinition, type ModuleInstaller, type ProviderStatus, type SqlPort } from '@sanaa/contracts';
 import { mkdir, rm } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { totalmem } from 'node:os';
 import { listProcessUsage, sampleProcessPrivateMemory } from '@jini-ai/platform/process';
 import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
@@ -11,8 +11,6 @@ import { bindCommands, commandHttp } from '../adapters/jini/command-surface.js';
 import { createMediaFiles } from '../adapters/media/files.js';
 import { createInstaller } from '../adapters/media/installer.js';
 import { createEngineInstaller } from '../adapters/engines/installer.js';
-import { runConfined } from '../adapters/photocraft/confined.js';
-import { photocraftConfinement } from '../adapters/photocraft/engine.js';
 import { createVoice, localSpeech } from '../adapters/voice/local.js';
 import { createNativeMedia } from '../adapters/media/engine.js';
 import { activityMigration, createActivity } from '../adapters/sql/activity.js';
@@ -71,8 +69,7 @@ export async function compose(required: { root: string; path: string; parentPid:
   } });
   const memory = memoryReader({ ...required, now: clock });
   const { tools, routes, state, modules } = mountModules({ catalog: required.modules ?? productionModules({ root, windows: required.windows }), sql: db.port, clock, errors, approvals,
-    installer: required.engineInstaller ?? confinedEngineInstaller(root),
-    studio: { memory, activity, approvals, settings }, services: moduleServices({ work: temporary, library, files, errors, settings }) });
+    installer: required.engineInstaller ?? createEngineInstaller({ root }), studio: { memory, activity, approvals, settings }, services: moduleServices({ work: temporary, library, files, errors, settings, clock }) });
   const plugin = await mountMediaPlugin(required.mediaPlugin);
   const project = slices.project.mount(db.port, async id => requireVideo((await library.service.available(id)).mime), projectRender(video, media.preflight));
   tools.attach([library, canvas, video, plugin, chat, fonts, brands, project, modules.contributor]);
@@ -100,16 +97,9 @@ function memoryReader(required: { parentPid: number; pid: number; windows: boole
     listProcesses: listProcessUsage, sampleMemory: sampleProcessPrivateMemory, totalMemory: totalmem });
 }
 
-/** Module engine installs run in the PhotoCraft OS sandbox and may read only the engine's own folder. */
-function confinedEngineInstaller(root: string) {
-  const photocraft = photocraftConfinement({ root });
-  return createEngineInstaller({ root,
-    run: request => runConfined(request, { readable: [dirname(request.command)], writable: [] }, photocraft) });
-}
-
 /** The live tool surface, the route registry and the module lifecycle that changes both. */
 function mountModules(required: { catalog: readonly ModuleDefinition[]; sql: SqlPort; clock(): number; errors: ReturnType<typeof createErrors>;
-  approvals: ReturnType<typeof createApprovals>; studio: Omit<Parameters<typeof studioTools>[0], 'routes' | 'state' | 'registry'>;
+  approvals: ReturnType<typeof createApprovals>; studio: Omit<Parameters<typeof studioTools>[0], 'routes' | 'state' | 'registry' | 'installable'>;
   services: Parameters<typeof createModules>[0]['services']; installer: ModuleInstaller }) {
   const tools = createToolSurface();
   const routes = createRouteRegistry({ tools });
@@ -117,7 +107,7 @@ function mountModules(required: { catalog: readonly ModuleDefinition[]; sql: Sql
   const engines = createModuleEngines({ installer: required.installer, clock: required.clock,
     report: (error, step) => required.errors.reporter.record({ error, step, operation: 'modules.engine' }).errorId });
   const modules = createModules({ catalog: required.catalog, tools, routes, approvals: required.approvals, engines,
-    store: createModuleStore({ sql: required.sql, now: required.clock }), studio: table => studioTools({ ...required.studio, routes: table, state, registry: tools.tools }),
+    store: createModuleStore({ sql: required.sql, now: required.clock }), studio: (table, installable) => studioTools({ ...required.studio, installable, routes: table, state, registry: tools.tools }),
     services: required.services,
     report: (error, step) => { required.errors.reporter.record({ error, step, operation: 'modules.lifecycle' }); } });
   return { tools, routes, state, modules };

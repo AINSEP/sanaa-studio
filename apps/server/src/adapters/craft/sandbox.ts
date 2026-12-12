@@ -29,22 +29,20 @@ export type Sandbox = {
 /** The macOS sandbox launcher; an absolute path, because the runner's `PATH` is empty. */
 export const sandboxExec = '/usr/bin/sandbox-exec';
 
-const unavailable = 'PhotoCraft runs only inside the macOS sandbox, and this Mac could not start it, so the edit did not run. '
-  + 'Restart Sanaa; if it keeps happening, Sanaa cannot run PhotoCraft commands on this Mac.';
-
-/**
- * The sandbox for this platform. macOS uses Seatbelt through `sandbox-exec`; a job is refused, never run unconfined,
- * when it is missing or refuses to start. Other platforms have no PhotoCraft build today, so they run unconfined (see
- * `unconfined`) until one ships with its own sandbox.
- */
-export function platformSandbox(options: { platform?: NodeJS.Platform; hidden?: readonly string[] } = {}): Sandbox {
-  return (options.platform ?? process.platform) === 'darwin' ? macSandbox({ hidden: options.hidden ?? [] }) : unconfined();
+function unavailable(label: string) {
+  return label + ' runs only inside the macOS sandbox, and this Mac could not start it, so the edit did not run. '
+    + 'Restart Sanaa; if it keeps happening, Sanaa cannot run ' + label + ' commands on this Mac.';
 }
 
 /**
- * No OS sandbox. Linux and Windows have no PhotoCraft build yet; when one ships, give it a sandbox here (for example
- * bubblewrap or Landlock on Linux, an AppContainer on Windows) before it runs agent commands. Tests use it too.
+ * The sandbox for this platform. macOS uses Seatbelt through `sandbox-exec`; a job is refused, never run unconfined,
+ * when it is missing or refuses to start. Other platforms use the process guards without an OS sandbox.
  */
+export function platformSandbox(options: { platform?: NodeJS.Platform; hidden?: readonly string[]; label?: string } = {}): Sandbox {
+  return (options.platform ?? process.platform) === 'darwin' ? macSandbox({ hidden: options.hidden ?? [], label: options.label }) : unconfined();
+}
+
+/** Pass through the launch on platforms where only the process guards are available. */
 export function unconfined(): Sandbox {
   return { wrap: launch => Promise.resolve(launch), refusal: () => undefined };
 }
@@ -54,22 +52,23 @@ export function unconfined(): Sandbox {
  * real paths of the home folder, of `hidden` (Sanaa's data folder, when it is outside home), of the engine's install
  * folder and of the job's folders. `launcher` is replaceable for tests.
  */
-export function macSandbox(options: { hidden: readonly string[]; launcher?: string; home?: string }): Sandbox {
+export function macSandbox(options: { hidden: readonly string[]; launcher?: string; home?: string; label?: string }): Sandbox {
   const launcher = options.launcher ?? sandboxExec;
+  const message = unavailable(options.label ?? 'The engine');
   return {
     async wrap(launch, scope) {
       try { await access(launcher, constants.X_OK); }
-      catch { throw new Refusal('unavailable', unavailable); }
+      catch { throw new Refusal('unavailable', message); }
       const program = await realpath(launch.command);
       const real = (paths: readonly string[]) => Promise.all(paths.map(path => realpath(path).catch(() => path)));
       const profile = macProfile({
-        program, home: await real([options.home ?? homedir()]).then(([home]) => home!), hidden: await real(options.hidden),
-        readable: [dirname(program), ...await real(scope.readable)], writable: await real(scope.writable),
+        program, home: await realpath(options.home ?? homedir()).catch(() => options.home ?? homedir()), hidden: await real(options.hidden),
+        readable: [...new Set([dirname(program), ...await real(scope.readable)])], writable: await real(scope.writable),
       });
       return { command: launcher, args: ['-p', profile, program, ...launch.args] };
     },
     refusal(error) {
-      return error instanceof ProgramFailure && /^sandbox-exec:|sandbox_apply|sandbox_init/m.test(error.stderr) ? new Refusal('unavailable', unavailable) : undefined;
+      return error instanceof ProgramFailure && /^sandbox-exec:|sandbox_apply|sandbox_init/m.test(error.stderr) ? new Refusal('unavailable', message) : undefined;
     },
   };
 }

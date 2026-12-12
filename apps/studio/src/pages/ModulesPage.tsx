@@ -122,6 +122,10 @@ function EngineStatus({ engine }: { engine: Engine }) {
       <progress value={job.bytes} max={job.total || 1} aria-label={t('Engine download')}/>
       <p className="module-meta">{phaseLabel(t, job)}</p>
     </>}
+    {!!engine.notices?.length && <details>
+      <summary>{t('License notices')}</summary>
+      {engine.notices.map(notice => <details key={notice.name}><summary>{notice.name}</summary><pre className="module-notice">{notice.text}</pre></details>)}
+    </details>}
     {job && engine.state !== 'ready' && <JobOutcome job={job}/>}
   </div>;
 }
@@ -138,7 +142,7 @@ type Translate = ReturnType<typeof useT>;
 function engineNote(t: Translate, engine: Engine) {
   if (engine.state === 'ready') return t('Engine {version} installed', { version: engine.version });
   if (engine.state === 'custom') return t('Using a custom engine path set on this computer');
-  if (engine.state === 'unavailable_platform') return t('The engine is not available on this platform yet');
+  if (engine.state === 'unavailable_platform') return engine.reason ?? t('The engine is not available on this platform yet');
   if (engine.state === 'missing') return t('The engine is missing. Install it again to use this module.');
   if (engine.state === 'installing') return t('Installing engine {version}', { version: engine.version });
   return t('Needs its engine program, a free {size} download', { size: megabytes(engine.sizeBytes ?? 0) });
@@ -170,8 +174,17 @@ function ModuleActions({ item, model }: { item: ModuleListing; model: Model }) {
 
 function InstallButton({ item, model }: { item: ModuleListing; model: Model }) {
   const t = useT();
-  return <Button className={item.installed ? undefined : 'button-primary'} agentHandle={'module-install-' + item.id} onPress={() => model.install(item.id)}
-    disabled={model.busy !== undefined}>{t('Install ({size})', { size: megabytes(item.engine?.sizeBytes ?? 0) })}</Button>;
+  const [open, setOpen] = useState(false);
+  const size = megabytes(item.engine?.sizeBytes ?? 0);
+  const requestInstall = () => { setOpen(true); };
+  const confirm = () => { setOpen(false); void model.install(item.id); };
+  return <>
+    <Button className={item.installed ? undefined : 'button-primary'} agentHandle={'module-install-' + item.id} onPress={requestInstall}
+      disabled={model.busy !== undefined}>{t('Install ({size})', { size })}</Button>
+    <ConfirmDialog open={open} className="studio-confirm" title={t('Install {module}?', { module: t(item.label) })}
+      consequence={t('Studio will download {size} to install this module.', { size })} confirmLabel={t('Install')} cancelLabel={t('Cancel')}
+      agentMayConfirm={false} onConfirm={confirm} onCancel={() => setOpen(false)}/>
+  </>;
 }
 
 /** Remove asks first when it also deletes a downloaded engine, and says how much space that frees. */

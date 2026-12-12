@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
-  defineTool, engineJobRequest, exampleId, moduleManifest, moduleRequest, Refusal, type Contributor, type EngineJob, type ModuleDefinition, type ModuleListing,
+  defineTool, engineJobRequest, exampleId, moduleManifest, moduleRequest, Refusal, type Contributor, type EngineJob, type InstallableModule, type ModuleDefinition, type ModuleListing,
   type ModuleManifest, type ModuleServices, type RouteTable,
 } from '@sanaa/contracts';
 import type { createApprovals } from './approvals.js';
@@ -17,7 +17,7 @@ type Required = {
   /** Engine downloads for modules that declare one. */
   engines: ModuleEngines;
   /** The Studio tool batch, rebuilt for each route table so `studio.navigate` and page context name the active pages. */
-  studio(table: RouteTable): Contributor;
+  studio(table: RouteTable, installable: () => readonly InstallableModule[]): Contributor;
   /** The host services one activation may use; they refuse once its signal aborts. */
   services(moduleId: string, signal: AbortSignal): ModuleServices;
   report(error: unknown, step: string): void;
@@ -52,7 +52,7 @@ export function createModules(required: Required) {
      */
     async start() {
       await required.engines.sweep().catch((error: unknown) => { required.report(error, 'Clear unfinished engine downloads'); });
-      [context.live.studio] = required.tools.prepare({ attach: [[required.studio(required.routes.table())]] }).commit();
+      [context.live.studio] = required.tools.prepare({ attach: [[required.studio(required.routes.table(), () => installable(context))]] }).commit();
       for (const id of await required.store.list()) {
         const definition = definitions.get(id);
         if (!definition) continue;
@@ -98,7 +98,8 @@ function createLive() {
   };
 }
 
-function stage({ required, live }: Context, definition: ModuleDefinition): Staged {
+function stage(context: Context, definition: ModuleDefinition): Staged {
+  const { required, live } = context;
   const manifest = moduleManifest.parse(definition.manifest);
   const registry = required.routes.stage([...live.manifests(), manifest]);
   const controller = new AbortController();
@@ -111,7 +112,7 @@ function stage({ required, live }: Context, definition: ModuleDefinition): Stage
       throw new Refusal('conflict', 'The module tools do not match its manifest.');
     }
     if (contribution.tools.some(tool => required.tools.tools.has(tool.id))) throw new Refusal('conflict', 'A module tool ID is already in use.');
-    const change = required.tools.prepare({ detach: live.studio ? [live.studio] : [], attach: [[required.studio(registry.table)], [contribution]] });
+    const change = required.tools.prepare({ detach: live.studio ? [live.studio] : [], attach: [[required.studio(registry.table, () => installable(context))], [contribution]] });
     return { manifest, registry, controller, change, dispose };
   } catch (error) {
     controller.abort();
@@ -176,7 +177,7 @@ async function deactivate(context: Context, id: string) {
   const activation = live.active.get(id);
   if (!activation) return;
   const registry = required.routes.stage(live.manifests(id));
-  const change = required.tools.prepare({ detach: [activation.handle, ...(live.studio ? [live.studio] : [])], attach: [[required.studio(registry.table)]] });
+  const change = required.tools.prepare({ detach: [activation.handle, ...(live.studio ? [live.studio] : [])], attach: [[required.studio(registry.table, () => installable(context))]] });
   await required.store.remove(id);
   live.close(activation);
   required.approvals.revoke(activation.token);
@@ -192,6 +193,13 @@ function catalog({ definitions, live, required, stranded }: Context): ModuleList
     id: manifest.id, label: manifest.label, description: manifest.description, version: manifest.version, installed: live.active.has(manifest.id),
     ...engine ? { engine: required.engines.describe(manifest.id, engine, live.active.has(manifest.id) || stranded.has(manifest.id)) } : {},
   }));
+}
+
+function installable(context: Context): InstallableModule[] {
+  return catalog(context).flatMap(({ id, label, description, engine }) => {
+    if (!engine?.sizeBytes || (engine.state !== 'absent' && engine.state !== 'missing')) return [];
+    return [{ id, name: label, description, downloadBytes: engine.sizeBytes, state: 'install to use' }];
+  });
 }
 
 type EngineActions = { install(id: string): EngineJob; get(id: string): EngineJob; cancel(id: string): EngineJob };

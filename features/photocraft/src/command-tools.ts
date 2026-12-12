@@ -1,7 +1,8 @@
 import { defineTool, Refusal } from '@sanaa/contracts';
 import { z } from 'zod';
 import { commandIds, commandLabels, commandParams, describeCommandInput, listCommandsInput, type CommandId, type EngineStatus } from '../contracts.js';
-import { listingFor, searchCatalog, type Catalog } from './catalog.js';
+import { searchCatalog, type Catalog } from '@sanaa/craft/catalog';
+import { listingFor } from './catalog.js';
 import type { PhotoEngine } from './ports.js';
 
 type Signal = (context: { signal?: AbortSignal }) => AbortSignal;

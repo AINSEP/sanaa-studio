@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import type { EngineArtifact } from '@sanaa/contracts';
+import type { CraftRelease } from '@sanaa/contracts';
 import type { ZipEntry } from './zip.js';
 
 /** A tiny engine: a shell program that prints its name and version, plus notice files, in one top folder. */
 export const probe = { id: 'probe-engine', version: '1.2.3', root: 'probe-engine-1.2.3', executable: 'probe-engine' } as const;
-export const program = (output = probe.executable + ' ' + probe.version + ' (test build)') => '#!/bin/sh\necho "' + output + '"\n';
+export const program = (output = probe.executable + ' ' + probe.version) => '#!/bin/sh\necho "' + output + '"\n';
 export const goodEntries: ZipEntry[] = [
   { name: probe.root + '/' },
   { name: probe.root + '/' + probe.executable, data: program(), mode: 0o100777 },
@@ -41,9 +41,9 @@ export async function archiveServer() {
 export type ArchiveServer = Awaited<ReturnType<typeof archiveServer>>;
 
 /** An artifact whose linux-x64 build is `body`, published at `path` on the test server. */
-export function artifactFor(server: ArchiveServer, body: Buffer, overrides: { path?: string; size?: number; sha256?: string } = {}): EngineArtifact {
+export function artifactFor(server: ArchiveServer, body: Buffer, overrides: { path?: string; size?: number; sha256?: string } = {}): CraftRelease {
   return {
-    id: probe.id, version: probe.version, artifacts: {
+    id: probe.id, version: probe.version, platforms: ['linux'], artifacts: {
       'linux-x64': {
         url: server.url(overrides.path ?? '/engine.zip'), sha256: overrides.sha256 ?? createHash('sha256').update(body).digest('hex'),
         size: overrides.size ?? body.length, unpackedSize: 4096, root: probe.root, executable: probe.executable,

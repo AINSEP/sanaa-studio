@@ -166,7 +166,7 @@ test('studio.navigate and page context follow module workspace routes as modules
   assert.ok((await uninstall(host, 'fixture')).ok);
   assert.doesNotMatch(host.registry.get('studio.navigate')!.description, /Fixture/);
   const context = await owner(host, 'get_page_context', {});
-  assert.deepEqual(context, { ok: true, value: { route: '/library', selectedIds: [], visibleIds: [] } }, 'A removed page is no longer the context.');
+  assert.deepEqual(context, { ok: true, value: { route: '/library', selectedIds: [], visibleIds: [], installableModules: [] } }, 'A removed page is no longer the context.');
   assert.deepEqual(host.navigation(), { route, version: 1 }, 'Navigation keeps its version across tool rebuilds.');
   const after = await navigate();
   assert.ok(!after.ok && after.code === 'invalid_input');
@@ -175,7 +175,10 @@ test('studio.navigate and page context follow module workspace routes as modules
 test('the fixture is only in the development catalog and its code loads only when named', async () => {
   const ids = (catalog: readonly ModuleDefinition[]) => catalog.map(module => module.manifest.id);
   const engines = { root: join(tmpdir(), 'sanaa-no-engines'), windows: false };
-  assert.deepEqual(ids(productionModules(engines)), ['photocraft']);
+  const production = productionModules(engines);
+  assert.deepEqual(ids(production), ['photocraft']);
+  const namespaces = production.map(module => module.manifest.toolNamespace);
+  assert.equal(new Set(namespaces).size, namespaces.length, 'Production modules use distinct tool namespaces.');
   assert.deepEqual(ids(await moduleCatalog(undefined, engines)), ['photocraft']);
   assert.deepEqual(ids(await moduleCatalog('', engines)), ['photocraft']);
   assert.deepEqual(ids(await moduleCatalog('fixture', engines)), ['photocraft', 'fixture']);

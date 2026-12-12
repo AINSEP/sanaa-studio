@@ -1,7 +1,6 @@
-import { constants } from 'node:fs';
-import { copyFile, lstat } from 'node:fs/promises';
 import { Refusal } from '@sanaa/contracts';
 import { maxPixels, maxSide, type ExportFormat } from '@sanaa/photocraft/contracts';
+import { checkOutputFile, copySource } from '../craft/files.js';
 import { readImageHeader, type ImageHeader } from './image-header.js';
 
 /** A Library image the engine reads. */
@@ -21,7 +20,7 @@ export function extension(mime: string) {
 
 /** Copy the Library file (a clone where the file system supports it) and check its header before the engine sees it. */
 export async function stageSource(source: Source, target: string) {
-  await copyFile(source.path, target, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE);
+  await copySource(source.path, target);
   const header = await readImageHeader(target);
   if (!header || sourceTypes['image/' + header.format] !== extension(source.mime)) throw new Refusal('invalid_input', 'This image file does not match its type. Import it again.');
   if (header.width * header.height > maxPixels) throw new Refusal('invalid_input', 'This image is larger than 32 megapixels, which PhotoCraft edits do not support.');
@@ -29,9 +28,8 @@ export async function stageSource(source: Source, target: string) {
 
 /** The engine's output must be a regular, non-empty file in the requested format, within the size limits. */
 export async function checkOutput(path: string, format: ExportFormat): Promise<Size> {
-  const file = await lstat(path);
-  if (!file.isFile() || file.size === 0) throw new Error('PhotoCraft did not write a regular image file.');
-  if (file.size > outputBytes) throw new Refusal('invalid_input', 'The edited image is larger than 256 MB.');
+  await checkOutputFile({ path, maxBytes: outputBytes, invalid: 'PhotoCraft did not write a regular image file.',
+    oversized: 'The edited image is larger than 256 MB.' });
   const header = await readImageHeader(path);
   if (header?.format !== format) throw new Error('PhotoCraft wrote ' + (header?.format ?? 'unknown') + ' bytes for a ' + format + ' export.');
   return withinLimits(header);

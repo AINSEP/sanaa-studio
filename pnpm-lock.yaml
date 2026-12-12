@@ -187,6 +187,9 @@ importers:
       '@sanaa/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@sanaa/craft':
+        specifier: workspace:*
+        version: link:../../packages/craft
       '@sanaa/ffmpeg':
         specifier: workspace:*
         version: link:../../packages/ffmpeg
@@ -427,6 +430,9 @@ importers:
       '@sanaa/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@sanaa/craft':
+        specifier: workspace:*
+        version: link:../../packages/craft
       react:
         specifier: 19.2.0
         version: 19.2.0
@@ -538,6 +544,15 @@ importers:
 
   packages/contracts:
     dependencies:
+      zod:
+        specifier: 4.1.13
+        version: 4.1.13
+
+  packages/craft:
+    dependencies:
+      '@sanaa/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       zod:
         specifier: 4.1.13
         version: 4.1.13

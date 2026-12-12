@@ -9,7 +9,7 @@ export const controlActions = {
   },
   'ModulesPage.tsx': {
     'model.add': 'modules.install', 'model.remove': 'modules.uninstall', request: 'human-decision:modules.uninstall',
-    'model.install': 'modules.engine.install', 'model.cancel': 'modules.engine.cancel',
+    'model.install': 'modules.engine.install', requestInstall: 'human-decision:modules.engine.install', 'model.cancel': 'modules.engine.cancel',
   },
   'FixturePanel.tsx': { inspect: 'fixture.inspect' },
   'AdjustPanel.tsx': {
