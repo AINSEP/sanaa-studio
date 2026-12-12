@@ -440,6 +440,15 @@ importers:
         specifier: 4.1.13
         version: 4.1.13
 
+  features/pdfcraft:
+    dependencies:
+      '@sanaa/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      zod:
+        specifier: 4.1.13
+        version: 4.1.13
+
   features/photocraft:
     dependencies:
       '@jini-ai/ui':
