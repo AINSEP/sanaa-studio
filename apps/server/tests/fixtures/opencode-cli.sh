@@ -4,10 +4,11 @@ signed_out="$(dirname "$0")/opencode-signed-out"
 case "$1" in
   auth)
     if [ "$2" = list ]; then
+      # Like OpenCode, list SubQ under Environment only when SUBQ_API_KEY is visible. Studio strips that key, so a
+      # signed-out owner has SubQ in neither section.
       printf 'Credentials\n'
       if [ ! -f "$signed_out" ]; then printf '  SubQ\n    oauth\n'; fi
-      printf '\nEnvironment\n'
-      if [ -f "$signed_out" ]; then printf '  SubQ\n    SUBQ_API_KEY\n'; fi
+      if [ -n "${SUBQ_API_KEY:-}" ]; then printf '\nEnvironment\n  SubQ\n    SUBQ_API_KEY\n'; fi
       exit 0
     fi ;;
   models)

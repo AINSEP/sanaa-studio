@@ -31,6 +31,20 @@ test('SubQ under Credentials is signed in', () => {
   assert.equal(parseOpencodeAuth(credentials), 'signed-in');
 });
 
-test('no SubQ entry leaves the sign-in unverified', () => {
-  assert.equal(parseOpencodeAuth('Credentials\n  Other\n'), 'unknown');
+// Studio strips SUBQ_API_KEY, so OpenCode lists no Environment section and a signed-out owner has SubQ nowhere.
+const nowhere = [
+  '\u001b[1m┌  Credentials ─────────────────────┐\u001b[0m',
+  '│  Anthropic                        │',
+  '│  oauth                            │',
+  '└───────────────────────────────────┘',
+].join('\n');
+
+test('a readable list without SubQ anywhere is signed out', () => {
+  assert.equal(parseOpencodeAuth(nowhere), 'signed-out');
+  assert.equal(parseOpencodeAuth('Credentials\n  Other\n'), 'signed-out');
+});
+
+test('output without a Credentials section leaves the sign-in unverified', () => {
+  assert.equal(parseOpencodeAuth(''), 'unknown');
+  assert.equal(parseOpencodeAuth('Error: unknown command "auth"\n'), 'unknown');
 });

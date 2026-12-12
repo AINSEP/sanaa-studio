@@ -73,28 +73,30 @@ async function opencodeStatus({ binary, env }: { binary: string; env: NodeJS.Pro
 }
 
 /**
- * `opencode auth list` groups entries under Credentials and Environment. SubQ under Environment is an API key,
- * which Studio never forwards; only a stored credential counts as signed in.
+ * `opencode auth list` always prints a Credentials section and lists Environment entries only for keys it sees.
+ * SubQ under Environment is an API key, which Studio never forwards (its environment drops SUBQ_API_KEY), so inside
+ * Studio a signed-out owner usually has SubQ nowhere. Only a stored credential counts as signed in; output without a
+ * Credentials section cannot be read and stays unknown.
  */
 export function parseOpencodeAuth(output: string): Auth {
   const sections = authSections(stripVTControlCharacters(output));
-  if (sections.credentials.some(isSubQ)) return 'signed-in';
-  if (sections.environment.some(isSubQ)) return 'signed-out';
-  return 'unknown';
+  if (!sections.parsed) return 'unknown';
+  return sections.credentials.some(isSubQ) ? 'signed-in' : 'signed-out';
 }
 
 function isSubQ(line: string) { return /subq/i.test(line); }
 
 function authSections(output: string) {
-  const sections: Record<'credentials' | 'environment', string[]> = { credentials: [], environment: [] };
-  let current: string[] | undefined;
+  const sections = { parsed: false, credentials: [] as string[] };
+  let inCredentials = false;
   for (const line of output.split(/\r?\n/)) {
     const heading = /^\s*[^\w\s]*\s*(Credentials|Environment)\b/i.exec(line);
     if (heading) {
-      current = heading[1]?.toLowerCase() === 'credentials' ? sections.credentials : sections.environment;
+      inCredentials = heading[1]?.toLowerCase() === 'credentials';
+      sections.parsed ||= inCredentials;
       continue;
     }
-    current?.push(line);
+    if (inCredentials) sections.credentials.push(line);
   }
   return sections;
 }
