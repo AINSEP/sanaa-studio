@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineTool, empty, fallbackPath, id, memoryRequest, pageSize, settingsPatch, workspaceList, type InstallableModule, type Risk, type RouteTable, type Tool } from '@sanaa/contracts';
+import { defineTool, empty, fallbackPath, id, localAccessSetting, memoryRequest, pageSize, settingsPatch, workspaceList, type InstallableModule, type Invocation, type Risk, type RouteTable, type Tool } from '@sanaa/contracts';
 import type { createApprovals } from './approvals.js';
 import type { createActivity } from './adapters/sql/activity.js';
 import type { SettingsStore } from './adapters/sql/settings.js';
@@ -26,11 +26,13 @@ const studioRisk = {
   'get_page_context': 'read', 'studio.context.set': 'write', 'studio.navigate': 'write',
   'diagnostics.memory.get': 'read', 'activity.list': 'read', 'studio.approvals.list': 'read',
   'studio.settings.get': 'read', 'studio.settings.set': 'write',
+  'settings.local_access.get': 'read', 'settings.local_access.set': 'write',
 } satisfies Record<string, Risk>;
 
 export function studioTools(required: {
   memory: ReturnType<typeof createMemoryReader>; activity: ReturnType<typeof createActivity>; approvals: ReturnType<typeof createApprovals>;
-  settings: SettingsStore; installable(): readonly InstallableModule[]; routes: RouteTable; state: StudioState; registry: ReadonlyMap<string, Tool>;
+  settings: SettingsStore; onLocalAccessLocked?(caller: Invocation['caller']): void; installable(): readonly InstallableModule[];
+  routes: RouteTable; state: StudioState; registry: ReadonlyMap<string, Tool>;
 }) {
   const { state } = required;
   const route = workspaceRoute(required.routes);
@@ -46,12 +48,39 @@ export function studioTools(required: {
     defineTool({ id: 'diagnostics.memory.get', risk: 'read', description: 'Inspect memory and CPU of Studio-owned processes. RSS is approximate, not private memory.', input: memoryRequest, example: {}, run: required.memory }),
     defineTool({ id: 'activity.list', risk: 'read', description: 'Review recent tool writes and their recorded outcomes.', input: z.strictObject({ limit: pageSize }), example: {}, run: (input, context) => required.activity.list(input.limit, context.caller === 'agent' ? visibleTools(required.registry) : undefined) }),
     defineTool({ id: 'studio.approvals.list', risk: 'read', description: 'List approval references. Only Studio can confirm them.', input: empty, example: {}, run: (_, context) => required.approvals.list().map(entry => context.caller === 'owner' ? entry : { id: entry.id, tool: entry.tool }) }),
+    ...localAccessTools(required),
     // Owner-only: the dispatcher refuses agent calls to them, so an agent can neither read nor change privacy settings.
     defineTool({ id: 'studio.settings.get', ownerOnly: true, risk: 'read', description: "Read the owner's Studio settings.", input: empty, example: {}, run: () => required.settings.read() }),
     defineTool({ id: 'studio.settings.set', ownerOnly: true, risk: 'write', description: "Change some of the owner's Studio settings and return them all.", input: settingsPatch, example: { keepLocation: false }, run: async input => {
       await required.settings.write(input); return required.settings.read();
     } }),
   ] };
+}
+
+export const localAccessGuidance = [
+  '## Local access',
+  'Both modes bind to loopback and reject requests from other web origins. Open mode trusts apps on this machine and needs no credential.',
+  'Locked mode also requires a Studio shell cookie or, for external MCP clients, the current launch token. Choose it when other local apps should need a credential.',
+  'Use Settings → Local access or settings.local_access.set to switch modes. Locking is immediate. The owner must approve reopening in Studio.',
+  'In locked mode the external MCP token is shown in Settings → Local access and saved in mcp.json in the Sanaa data directory.',
+  'MCP returns 401 in locked mode if its bearer token is missing, invalid or from an earlier launch. Refresh the client from the current MCP configuration.',
+].join('\n');
+
+function localAccessTools({ settings, onLocalAccessLocked }: Pick<Parameters<typeof studioTools>[0], 'settings' | 'onLocalAccessLocked'>) {
+  return [
+    defineTool({ id: 'settings.local_access.get', risk: 'read', description: 'Read the current local access mode.', usageNotes: localAccessGuidance,
+      input: empty, example: {}, run: async () => ({ localAccess: await settings.localAccess() }) }),
+    defineTool({ id: 'settings.local_access.set', risk: 'write', description: 'Lock local access or request approval to reopen it.',
+      approvalLabel: 'Open local access', input: localAccessSetting, example: { localAccess: 'locked' },
+      review: async ({ localAccess }) => localAccess === 'open' && await settings.localAccess() === 'locked',
+      async run({ localAccess }, { caller }) {
+        if (localAccess !== await settings.localAccess()) {
+          await settings.setLocalAccess(localAccess);
+          if (localAccess === 'locked') onLocalAccessLocked?.(caller);
+        }
+        return { localAccess };
+      } }),
+  ];
 }
 
 /**

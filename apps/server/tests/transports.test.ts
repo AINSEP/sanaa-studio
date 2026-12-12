@@ -10,18 +10,18 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { asset, libraryCounts, outcome } from '@sanaa/contracts';
 import sharp from 'sharp';
 import { compose } from '../src/composition/index.js';
+import { localAccessPolicy } from '../src/http/access.js';
 import { route } from '../src/http/router.js';
 import { createOwnerSession } from '../src/http/owner-session.js';
 
 const ownerSession = createOwnerSession();
-const ownerHeaders = { cookie: ownerSession.desktopCookie(), 'x-sanaa-request': 'studio' };
-const mcpToken = 'a'.repeat(64);
+const ownerHeaders = { cookie: ownerSession.desktopCookie() };
 
 test('loopback and MCP share authorization, and canvas export writes real library PNG bytes', async () => {
   const root = await mkdtemp(resolve('.cache', 'sanaa-http-'));
   const host = await compose({ root, path: '', parentPid: process.pid, pid: process.pid, windows: false });
   let address = '';
-  const server = createServer((req, res) => { void route({ address, host, ownerSession, mcpToken, studio: root }, req, res); });
+  const server = createServer((req, res) => { void route({ access: localAccessPolicy, address, host, ownerSession, mcpToken: 'a'.repeat(64), studio: root }, req, res); });
   try {
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
@@ -95,12 +95,9 @@ async function uploadMedia({ address, name, body }: { address: string; name: str
 
 async function verifyMcp(input: { address: string; importId: string }) {
   const { address, importId } = input;
-  assert.equal((await fetch(address + '/mcp', { method: 'POST' })).status, 401, 'An unauthenticated MCP request is refused.');
   const mcp = new Client({ name: 'transport-test', version: '0.1.0' });
   try {
-    await mcp.connect(new StreamableHTTPClientTransport(new URL(address + '/mcp'), {
-      requestInit: { headers: { authorization: 'Bearer ' + mcpToken } },
-    }));
+    await mcp.connect(new StreamableHTTPClientTransport(new URL(address + '/mcp')));
     const { tools } = await mcp.listTools();
     assert.deepEqual(tools.map(tool => tool.name), ['search_tools', 'describe_tool', 'execute_delegated_tool', 'execute_readonly_delegated_tool']);
     const rename = await mcp.callTool({ name: 'execute_delegated_tool', arguments: { toolId: 'asset.rename', input: { id: importId, name: 'New name' } } });

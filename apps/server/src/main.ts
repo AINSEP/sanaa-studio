@@ -5,6 +5,7 @@ import { once } from 'node:events';
 import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { z } from 'zod';
+import type { Invocation } from '@sanaa/contracts';
 import { createAgentClient } from '@sanaa/chat-agent';
 import { openSqliteTrace } from '@sanaa/trace-sqlite';
 import { acquireSqliteLock } from './adapters/sql/node-driver.js';
@@ -12,7 +13,9 @@ import { commandGuidance } from './adapters/jini/command-surface.js';
 import { compose } from './composition/index.js';
 import { moduleCatalog } from './composition/modules.js';
 import { createErrors } from './errors.js';
+import { localAccessGuidance } from './studio-tools.js';
 import { route } from './http/router.js';
+import { localAccessPolicy } from './http/access.js';
 import { createOwnerSession, type OwnerSession } from './http/owner-session.js';
 import { openBrowser } from './http/open-browser.js';
 
@@ -40,14 +43,19 @@ async function main() {
   // SQLite migrations already serialize, but two servers must not share staging, jobs, or desktop state.
   const lock = await acquire(root);
   let address = '';
+  const ownerSession = createOwnerSession();
+  const recovery = (caller: Invocation['caller']) => {
+    const link = announcePairing({ config, address, ownerSession });
+    if (caller === 'agent' && link && config.SANAA_OPEN_BROWSER === '1') openBrowser(link);
+  };
   const entry = resolve(config.SANAA_AGENT_ENTRY ?? file('../../agent/dist/agent.mjs'));
   const trace = await openTrace(config);
   const agent = createAgentClient({ execPath: process.execPath, entry, cwd: dirname(entry), electron: Boolean(process.versions.electron),
-    state: resolve(root, 'agent-state'), endpoint: () => address + '/mcp', commandGuidance, trace: traceSettings(config),
+    state: resolve(root, 'agent-state'), endpoint: () => address + '/mcp', commandGuidance: commandGuidance + '\n\n' + localAccessGuidance, trace: traceSettings(config),
     observability: trace?.observability });
   try {
-    const host = await composeHost({ config, root, agent, trace });
-    await listen({ host, config, root, lock, agent, trace, bound: value => { address = value; } });
+    const host = await composeHost({ config, root, agent, trace, recovery });
+    await listen({ host, config, root, lock, agent, trace, ownerSession, bound: value => { address = value; } });
   } catch (error) {
     await trace?.close().catch(() => undefined);
     await lock();
@@ -55,14 +63,14 @@ async function main() {
   }
 }
 
-type Composed = { config: z.output<typeof env>; root: string; agent: ReturnType<typeof createAgentClient>; trace?: Awaited<ReturnType<typeof openTrace>> };
+type Composed = { config: z.output<typeof env>; root: string; agent: ReturnType<typeof createAgentClient>; trace?: Awaited<ReturnType<typeof openTrace>>; recovery(caller: Invocation['caller']): void };
 
-async function composeHost({ config, root, agent, trace }: Composed) {
+async function composeHost({ config, root, agent, trace, recovery }: Composed) {
   const windows = process.platform === 'win32';
   return compose({ root, parentPid: config.SANAA_DESKTOP_PID ?? process.pid, pid: process.pid,
     path: config.PATH || config.Path || '', windows,
     voiceSource: file('./voice-speech-helper.swift'), mediaPlugin: config.SANAA_MEDIA_PLUGIN ?? file('./ffmpeg-guidance.json'), agent,
-    observability: trace?.observability,
+    observability: trace?.observability, onLocalAccessLocked: recovery,
     modules: await moduleCatalog(fromSource ? config.SANAA_DEV_MODULES : undefined, { root, windows, photocraftPath: config.SANAA_PHOTOCRAFT_PATH }) });
 }
 
@@ -103,14 +111,13 @@ function legacyRunning(pid: number) {
 }
 
 async function listen(required: { host: Awaited<ReturnType<typeof compose>>; config: z.output<typeof env>; root: string; lock(): Promise<void>; agent: ReturnType<typeof createAgentClient>;
-  trace?: Awaited<ReturnType<typeof openTrace>>; bound(address: string): void }) {
-  const { host, config, root, lock, agent } = required;
-  const ownerSession = createOwnerSession();
+  trace?: Awaited<ReturnType<typeof openTrace>>; ownerSession: OwnerSession; bound(address: string): void }) {
+  const { host, config, root, lock, agent, ownerSession } = required;
   const mcpToken = token();
   const studio = resolve(config.SANAA_STUDIO_DIR ?? file('../../studio/dist'));
   let address = '';
   const server = createServer({ requestTimeout: 35_000, headersTimeout: 10_000 }, (req, res) => {
-    void route({ host, ownerSession, mcpToken, studio, address }, req, res).catch(error => {
+    void route({ host, ownerSession, mcpToken, studio, address, access: localAccessPolicy }, req, res).catch(error => {
       host.errors.reporter.record({ error, operation: 'http.recover', step: 'Close interrupted request' });
       res.destroy();
     });
@@ -124,22 +131,34 @@ async function listen(required: { host: Awaited<ReturnType<typeof compose>>; con
   required.bound(address);
   const descriptor = resolve(root, 'mcp.json');
   await publish({ descriptor, address, mcpToken });
-  announce({ config, address, ownerSession });
+  announce({ config, address, ownerSession, locked: await host.settings.localAccess() === 'locked' });
   const stop = () => { void shutdown({ server, host, agent, lock, descriptor, trace: required.trace }).then(() => process.exit(0), () => process.exit(1)); };
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
   if (process.connected) process.once('disconnect', stop);
 }
 
-function announce({ config, address, ownerSession }: { config: z.output<typeof env>; address: string; ownerSession: OwnerSession }) {
-  if (config.SANAA_DESKTOP_PID === process.ppid && process.send) {
+type Launch = { config: z.output<typeof env>; address: string; ownerSession: OwnerSession };
+
+function launchFromDesktop(config: Launch['config']) {
+  return config.SANAA_DESKTOP_PID === process.ppid && process.connected;
+}
+
+function announce({ config, address, ownerSession, locked }: Launch & { locked: boolean }) {
+  if (launchFromDesktop(config) && process.send) {
     process.send({ type: 'sanaa.ready', address, cookie: ownerSession.desktopCookie() });
   } else {
-    const link = ownerSession.pairingLink(address);
-    process.stdout.write('SANAA_PAIR ' + link + '\n');
-    if (config.SANAA_OPEN_BROWSER === '1') openBrowser(link);
+    const url = locked ? announcePairing({ config, address, ownerSession }) : address;
+    if (config.SANAA_OPEN_BROWSER === '1' && url) openBrowser(url);
   }
   process.stdout.write('SANAA_READY ' + address + '\n');
+}
+
+function announcePairing({ config, address, ownerSession }: Launch) {
+  if (launchFromDesktop(config)) return undefined;
+  const link = ownerSession.pairingLink(address);
+  process.stdout.write('SANAA_PAIR ' + link + '\n');
+  return link;
 }
 
 async function publish(required: { descriptor: string; address: string; mcpToken: string }) {

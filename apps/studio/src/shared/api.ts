@@ -7,11 +7,7 @@ export const navigationState = navigation.extend({ registryRevision: z.number().
 export const securedCatalog = z.array(z.object({ id: z.string(), description: z.string(), inputSchema: z.unknown(), risk: z.string() }));
 
 export function createApi(fetcher: typeof fetch) {
-  const request = (path: string, input: RequestInit = {}) => {
-    const headers = new Headers(input.headers);
-    headers.set('x-sanaa-request', 'studio');
-    return fetcher(path, { ...input, headers, credentials: 'same-origin' });
-  };
+  const request = (path: string, input: RequestInit = {}) => fetcher(path, { ...input, credentials: 'same-origin' });
   const post = (path: string, input: unknown) => request(path, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input),
   });

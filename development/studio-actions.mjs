@@ -11,6 +11,7 @@ export const parity = {
     'studio.approvals.list': ['review server-held arguments'],
   },
   settings: {
+    'settings.local_access.get': ['inspect the mode'], 'settings.local_access.set': ['lock immediately', 'confirm reopening'],
     'studio.settings.get': ['load privacy settings'], 'studio.settings.set': ['owner turns location removal on or off'],
   },
   chat: {

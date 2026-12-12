@@ -11,8 +11,9 @@ export async function proxyStudio(required: { request: Request; address: string;
   const parsed = studioUrl(request.url);
   if (!parsed || ['/mcp', '/api/owner/pair'].includes(parsed.pathname)) return new Response(null, { status: 404 });
   const inbound = request.headers.get('origin');
-  if (inbound && inbound !== studioOrigin && inbound !== 'null') return new Response(null, { status: 403 });
-  if (request.headers.get('sec-fetch-site') === 'cross-site') return new Response(null, { status: 403 });
+  if (inbound !== null && inbound !== studioOrigin) return new Response(null, { status: 403 });
+  const site = request.headers.get('sec-fetch-site');
+  if (site !== null && site !== 'same-origin' && site !== 'none') return new Response(null, { status: 403 });
   const url = new URL(address);
   url.pathname = parsed.pathname;
   url.search = parsed.search;
@@ -24,7 +25,7 @@ export async function proxyStudio(required: { request: Request; address: string;
 }
 
 function relayHeaders(inbound: Headers, { address, cookie }: { address: string; cookie: string }) {
-  const forward = ['x-sanaa-request', 'content-type', 'content-length', 'range', 'accept'];
+  const forward = ['content-type', 'content-length', 'range', 'accept'];
   const headers = new Headers({ origin: address, cookie });
   for (const name of forward) {
     const value = inbound.get(name);

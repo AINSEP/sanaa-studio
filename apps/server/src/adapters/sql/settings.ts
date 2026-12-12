@@ -1,38 +1,53 @@
 import { z } from 'zod';
-import { settingsDefaults, settingsPatch, studioSettings, type Migration, type SettingsPatch, type SqlPort, type StudioSettings } from '@sanaa/contracts';
+import { settingsDefaults, settingsPatch, studioSettings, type LocalAccessMode, type Migration, type SettingsPatch, type SqlPort, type StudioSettings } from '@sanaa/contracts';
 
 const ddl = 'CREATE TABLE studio_settings (key TEXT PRIMARY KEY NOT NULL, value_json TEXT NOT NULL CHECK (json_valid(value_json)), updated INTEGER NOT NULL)';
 /** No rows are seeded: a missing row means the default in `settingsDefaults`, so code and stored data cannot drift. */
 export const settingsMigration: Migration = { id: '0011_studio_settings', sql: ddl, checksum: 'd507b3be76b6b02062144936930e353407eb4d21e11b503fe64483b4028d01df' };
 const rows = z.array(z.object({ key: z.string(), value_json: z.string() }));
-const keys = Object.keys(settingsDefaults) as (keyof StudioSettings)[];
+// The guard records the last mode applied by Studio. It is updated atomically with the setting.
+const accessGuard = 'localAccess.guard';
+const keys = Object.keys(settingsPatch.shape) as (keyof SettingsPatch)[];
 
-/**
- * The owner's settings, one row per key. Reads go to SQLite every time, with no cache, so a change applies to the very
- * next use. Reads ignore unknown keys and fall back to the default for a value that no longer parses; writes take a
- * checked patch and store all of its keys in one statement, so they land together or not at all.
- */
-export function createSettingsStore(required: { sql: SqlPort; now: () => number }) {
+export function createSettingsStore({ sql, now }: { sql: SqlPort; now: () => number }) {
   return {
     async read(): Promise<StudioSettings> {
-      const result = await required.sql.query({ text: 'SELECT key, value_json FROM studio_settings', args: [] });
+      const result = await sql.query({ text: 'SELECT key, value_json FROM studio_settings', args: [] });
       const stored = new Map(rows.parse(result.rows).map(row => [row.key, row.value_json]));
-      return Object.fromEntries(keys.map(key => [key, storedValue(key, stored.get(key))])) as StudioSettings;
+      const settings = Object.fromEntries(keys.map(key => [key, storedValue(key, stored.get(key))])) as Omit<StudioSettings, 'localAccess'>;
+      return { ...settings, localAccess: accessMode(stored) };
+    },
+    async localAccess() {
+      const result = await sql.query({ text: 'SELECT key, value_json FROM studio_settings WHERE key IN (?, ?)', args: ['localAccess', accessGuard] });
+      return accessMode(new Map(rows.parse(result.rows).map(row => [row.key, row.value_json])));
+    },
+    async setLocalAccess(mode: LocalAccessMode) {
+      const value = JSON.stringify(studioSettings.shape.localAccess.parse(mode));
+      await saveSettings(sql, now(), [['localAccess', value], [accessGuard, value]]);
     },
     async write(input: SettingsPatch) {
-      // Checked here as well as at the tool boundary, so no other caller can store a value that would not read back.
       const patch = settingsPatch.parse(input);
       const entries = keys.flatMap(key => patch[key] === undefined ? [] : [[key, JSON.stringify(patch[key])] as const]);
-      if (!entries.length) return;
-      const now = required.now();
-      await required.sql.query({
-        text: 'INSERT INTO studio_settings (key, value_json, updated) VALUES ' + entries.map(() => '(?, ?, ?)').join(', ')
-          + ' ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated = excluded.updated',
-        args: entries.flatMap(([key, value]) => [key, value, now]),
-      });
+      if (entries.length) await saveSettings(sql, now(), entries);
     },
   };
 }
+
+function accessMode(stored: ReadonlyMap<string, string>): LocalAccessMode {
+  const requested = storedValue('localAccess', stored.get('localAccess'));
+  const applied = storedValue('localAccess', stored.get(accessGuard));
+  // A disk edit can change the setting without changing the mode applied by Studio.
+  return requested === applied ? requested : applied;
+}
+
+async function saveSettings(sql: SqlPort, now: number, entries: readonly (readonly [string, string])[]) {
+  await sql.query({
+    text: 'INSERT INTO studio_settings (key, value_json, updated) VALUES ' + entries.map(() => '(?, ?, ?)').join(', ')
+      + ' ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated = excluded.updated',
+    args: entries.flatMap(([key, value]) => [key, value, now]),
+  });
+}
+
 export type SettingsStore = ReturnType<typeof createSettingsStore>;
 
 function storedValue<K extends keyof StudioSettings>(key: K, text: string | undefined): StudioSettings[K] {

@@ -9,6 +9,7 @@ import { builtinRoutes, createRouteTable, defineTool, empty, registrySnapshot } 
 import { compose } from '../src/composition/index.js';
 import { studioFile } from '../src/http/content.js';
 import { createOwnerSession } from '../src/http/owner-session.js';
+import { localAccessPolicy } from '../src/http/access.js';
 import { route } from '../src/http/router.js';
 import { createToolSurface } from '../src/wiring.js';
 
@@ -21,14 +22,14 @@ async function fixture() {
   const host = await compose({ root, path: '', parentPid: process.pid, pid: process.pid, windows: false });
   const ownerSession = createOwnerSession();
   let address = '';
-  const server = createServer((req, res) => { void route({ address, host, ownerSession, mcpToken, studio: root }, req, res); });
+  const server = createServer((req, res) => { void route({ access: localAccessPolicy, address, host, ownerSession, mcpToken, studio: root }, req, res); });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const bound = server.address();
   assert.ok(bound && typeof bound !== 'string');
   address = 'http://127.0.0.1:' + bound.port;
   return {
-    address, host, root, owner: { cookie: ownerSession.desktopCookie(), 'x-sanaa-request': 'studio' },
+    address, host, root, owner: { cookie: ownerSession.desktopCookie() },
     async close() {
       server.close();
       server.closeAllConnections();
@@ -41,7 +42,8 @@ async function fixture() {
 test('the registry snapshot is an owner route with built-in routes and an empty module set', async () => {
   const app = await fixture();
   try {
-    const refused: Record<string, string>[] = [{}, { 'x-sanaa-request': 'studio' }, { ...app.owner, authorization: 'Bearer ' + mcpToken }, { authorization: 'Bearer ' + mcpToken }];
+    await app.host.settings.setLocalAccess('locked');
+    const refused: Record<string, string>[] = [{}, { ...app.owner, authorization: 'Bearer ' + mcpToken }, { authorization: 'Bearer ' + mcpToken }];
     for (const headers of refused) assert.equal((await fetch(app.address + '/api/registry', { headers })).status, 403, JSON.stringify(Object.keys(headers)));
     const response = await fetch(app.address + '/api/registry', { headers: app.owner });
     assert.equal(response.status, 200);

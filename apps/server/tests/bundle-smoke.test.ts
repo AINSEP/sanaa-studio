@@ -18,11 +18,10 @@ test('compiled loopback host serves history routes and delegates dock runs to it
   });
   const exits = once(child, 'exit');
   try {
-    const { address, link } = await ready(child);
-    const cookie = await pair(link);
+    const address = await ready(child);
     await verifyUi(address);
-    await verifyDiagnosticsInput(address, cookie);
-    await verifyChat(address, cookie);
+    await verifyDiagnosticsInput(address);
+    await verifyChat(address);
   } finally {
     child.kill('SIGTERM');
     const deadline = setTimeout(() => child.kill('SIGKILL'), 5000);
@@ -43,8 +42,14 @@ test('compiled host hands Electron its owner session over child IPC for the Stud
   try {
     const { address, cookie } = await child.ready;
     const request = new Request('sanaa://studio/api/tools/call', { method: 'POST', headers: {
-      'x-sanaa-request': 'studio', 'content-type': 'application/json', cookie: 'sanaa_owner=not-owner',
+      'content-type': 'application/json', cookie: 'sanaa_owner=not-owner',
     }, body: JSON.stringify({ id: 'chat.conversation.list', input: {} }) });
+    const locked = await fetch(address + '/api/tools/call', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id: 'settings.local_access.set', input: { localAccess: 'locked' } }),
+    });
+    assert.equal(locked.status, 200);
+    assert.ok(locked.headers.get('set-cookie')?.startsWith(cookie + ';'));
     const response = await proxyStudio({ request, address, cookie });
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('set-cookie'), null);
@@ -76,18 +81,16 @@ test('startup removes a dead legacy PID after acquiring the SQLite lock', async 
 });
 
 function ready(child: ReturnType<typeof spawn>) {
-  return new Promise<{ address: string; link: string }>((resolve, reject) => {
+  return new Promise<string>((resolve, reject) => {
     const lines = createInterface({ input: child.stdout! });
     let diagnostic = '';
-    let link = '';
     child.stderr!.on('data', data => { diagnostic = (diagnostic + String(data)).slice(-2000); });
     const timer = setTimeout(() => reject(new Error('No readiness response from the compiled server: ' + diagnostic)), 10_000);
     child.once('exit', () => { clearTimeout(timer); lines.close(); reject(new Error(diagnostic || 'Compiled server exited before readiness.')); });
     lines.on('line', line => {
-      if (line.startsWith('SANAA_PAIR ')) link = line.slice(11);
       if (!line.startsWith('SANAA_READY ')) return;
       clearTimeout(timer);
-      resolve({ address: line.slice(12), link });
+      resolve(line.slice(12));
     });
   });
 }
@@ -99,18 +102,10 @@ async function verifyUi(address: string) {
     assert.match(await reply.text(), /<title>Sanaa Studio<\/title>/, 'The built renderer is served.');
   }
 }
-async function pair(link: string) {
-  const response = await fetch(link, { redirect: 'manual' });
-  assert.equal(response.status, 303);
-  const cookie = response.headers.get('set-cookie');
-  assert.ok(cookie);
-  return cookie.split(';', 1)[0]!;
-}
-
-async function verifyChat(address: string, cookie: string) {
+async function verifyChat(address: string) {
   const chat = await fetch(address + '/api/chat', {
     method: 'POST', body: JSON.stringify({ message: 'trim footage' }),
-    headers: { cookie, 'x-sanaa-request': 'studio', 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json' },
   });
   assert.equal(chat.status, 200, 'The dock can start a local run.');
   const reply = await chat.text();
@@ -119,9 +114,9 @@ async function verifyChat(address: string, cookie: string) {
   assert.match(reply, /event: end/, 'The dock run reaches a terminal event.');
 }
 
-async function verifyDiagnosticsInput(address: string, cookie: string) {
+async function verifyDiagnosticsInput(address: string) {
   const response = await fetch(address + '/api/tools/call', {
-    method: 'POST', headers: { cookie, 'x-sanaa-request': 'studio', 'content-type': 'application/json' },
+    method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ id: 'diagnostics.memory.get', input: { panelOpen: 'yes' } }),
   });
   const result = await response.json() as { ok: boolean; code?: string };

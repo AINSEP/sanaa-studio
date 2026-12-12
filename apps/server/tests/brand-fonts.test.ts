@@ -9,11 +9,12 @@ import sharp from 'sharp';
 import { brand, document, fontRecord, outcome, type Outcome } from '@sanaa/contracts';
 import { fixtureCatalog } from '../../../features/fonts/testing/index.js';
 import { compose } from '../src/composition/index.js';
+import { localAccessPolicy } from '../src/http/access.js';
 import { route } from '../src/http/router.js';
 import { createOwnerSession } from '../src/http/owner-session.js';
 
 const ownerSession = createOwnerSession();
-const ownerHeaders = { cookie: ownerSession.desktopCookie(), 'x-sanaa-request': 'studio' };
+const ownerHeaders = { cookie: ownerSession.desktopCookie() };
 const fontBytes = new Uint8Array(await readFile(new URL('../../../features/fonts/tests/fixtures/Abel-Regular.ttf', import.meta.url)));
 
 type Call = (id: string, input: unknown, options?: { approval?: string; agent?: boolean }) => Promise<Outcome>;
@@ -110,8 +111,9 @@ async function checkDeletion(studio: Studio, id: string) {
 async function withStudio(work: (studio: Studio) => Promise<void>) {
   const root = await mkdtemp(resolve('.cache', 'brand-fonts-'));
   const host = await compose({ root, path: '', parentPid: process.pid, pid: process.pid, windows: false, fontCatalog: fixtureCatalog([]) });
+  await host.settings.setLocalAccess('locked');
   let address = '';
-  const server = createServer((req, res) => { void route({ address, host, ownerSession, mcpToken: 'a'.repeat(64), studio: root }, req, res); });
+  const server = createServer((req, res) => { void route({ access: localAccessPolicy, address, host, ownerSession, mcpToken: 'a'.repeat(64), studio: root }, req, res); });
   try {
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');

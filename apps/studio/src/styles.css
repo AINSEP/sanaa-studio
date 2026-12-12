@@ -94,6 +94,7 @@ code, pre, kbd, .mono { font-family: var(--font-mono); }
   grid-area: toolbar; position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between;
   padding-inline: var(--space-4); background: var(--nav-bg); border-bottom: 1px solid var(--border);
 }
+.local-access-indicator { color: var(--muted); font-size: var(--text-2xs); white-space: nowrap; }
 .studio-toolbar-group { display: flex; gap: var(--space-1); align-items: center; }
 .studio-icon-button {
   display: inline-grid; place-items: center; width: 2.25rem; height: 2.25rem; padding: 0;
@@ -185,6 +186,8 @@ video, progress { max-width: 100%; }
 .flyout pre { white-space: pre-wrap; color: var(--muted); }
 .studio-settings { max-width: 58rem; margin-inline-start: 0; }
 .settings-toggle { display: flex; align-items: center; gap: var(--space-2); font-weight: var(--weight-strong); }
+.local-access-settings button, .local-access-settings h3 { margin-top: var(--space-3); }
+.local-access-settings code { overflow-wrap: anywhere; }
 .settings-group p { margin: var(--space-1) 0 0; }
 .studio-modules { max-width: 58rem; margin-inline-start: 0; }
 .module-list { display: grid; gap: var(--space-3); list-style: none; padding: 0; margin: 0; }

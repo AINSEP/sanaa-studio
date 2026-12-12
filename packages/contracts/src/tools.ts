@@ -46,6 +46,8 @@ export type Tool = {
   approval?: ApprovalPolicy;
   /** A short English catalog key Studio shows on the approval card instead of the tool ID. */
   approvalLabel?: string;
+  /** An input-specific review decision, evaluated inside the dispatcher's write lane. */
+  review?(input: unknown): boolean | Promise<boolean>;
   execute(input: unknown, context: Invocation): Promise<unknown>;
 };
 export type Contributor = { tools: readonly Tool[]; derived: Readonly<Record<string, Risk>> };
@@ -53,10 +55,13 @@ const toolExample = z.record(z.string(), json);
 
 export function defineTool<S extends z.ZodType>(required: {
   id: string; description: string; input: S; example: z.input<S>; risk: Risk; approval?: ApprovalPolicy; approvalLabel?: string;
+  review?(input: z.output<S>): boolean | Promise<boolean>;
   keywords?: string[]; usageNotes?: string; ownerOnly?: true; run(input: z.output<S>, context: Invocation): unknown;
 }): Tool {
+  const { review, ...definition } = required;
   return {
-    ...required,
+    ...definition,
+    review: review && (input => review(required.input.parse(input))),
     example: toolExample.parse(required.example),
     keywords: required.keywords ?? required.id.split('.'),
     execute: async (input, context) => required.run(required.input.parse(input), context),
