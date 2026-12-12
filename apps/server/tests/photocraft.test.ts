@@ -171,8 +171,8 @@ test('engine output reaches the job without hidden characters and cut to 4 KB a 
 
 test('steps with a path, a link, too many steps or an oversized value are refused before the engine runs', () => withPhoto({ version: '0.24.5' }, async (host, { fake, source }) => {
   for (const steps of [
-    [{ command: 'filter.distort.displace', params: { mapPath: '/etc/hosts' } }], [{ command: 'layer.import', params: { file: '../outside.png' } }],
-    [{ command: 'filter.blur.gaussianBlur', params: { radius: 2, src: 'https://example.com/x.png' } }],
+    [{ command: 'filter.distort.displace', params: { mapPath: '/etc/hosts' } }], [{ command: 'layer.import', params: { from: '../outside.png' } }],
+    [{ command: 'filter.blur.gaussianBlur', params: { radius: 2, source: 'https://example.com/x.png' } }],
     [{ command: 'image.canvasSize', params: { width: 16_385, height: 10 } }],
     Array.from({ length: 9 }, () => ({ command: 'image.adjustments.invert', params: {} })),
   ]) {
@@ -186,7 +186,7 @@ test('an agent edit with a bad step is refused with its reason before any approv
   const cases: [unknown[], RegExp][] = [
     [[{ command: 'image.canvasSize', params: { width: 100000, height: 100000 } }], /\/steps\/0\/params\/width\. Step 1 \(image\.canvasSize\) sets "width" to 100000; Sanaa allows at most 16384/],
     [[{ command: 'image.adjustments.invert', params: {} }, { command: 'filter.distort.displace', params: { mapPath: '~/map.psd' } }], /\/steps\/1\/params\/mapPath\. Step 2 .* absolute path/],
-    [[{ command: 'layer.import', params: { file: 'file:///etc/hosts' } }], /link/],
+    [[{ command: 'layer.import', params: { from: 'file:///etc/hosts' } }], /link/],
     [[{ command: 'type.create', params: { text: 'a\u202Eb' } }], /hidden/],
   ];
   for (const [steps, pattern] of cases) {

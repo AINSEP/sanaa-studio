@@ -97,25 +97,30 @@ function leafProblem(value: unknown, place: Place) {
 function valueProblem(value: string, place: Place): StepIssue | undefined {
   const problem = (message: string) => ({ path: place.path, message });
   if (hiddenInValues.test(value)) return problem('has hidden or control characters in a parameter.');
-  if (freeText(place.key)) return undefined;
-  if (!filesystemPath(place)) return undefined;
+  if (nonPath(place)) return undefined;
   if (absolute.test(value)) return problem('passes an absolute path in "' + place.key + '". Sanaa stages the only file a job reads.');
   if (parent.test(value)) return problem('passes a ".." path segment in "' + place.key + '".');
   if (link.test(value)) return problem('passes a link in "' + place.key + '". PhotoCraft jobs have no network.');
   return undefined;
 }
 
-/** Keys that always name a file or folder; `path` counts only for commands that document it as one. */
-const filePathKeys = new Set(['file', 'folder', 'dir', 'directory', 'mappath', 'profilepath', 'profilefile', 'src']);
-const filePathCommands = new Set([
-  'actions.load', 'actions.save', 'brush.presets.importAbr', 'brush.presets.importImage',
-  'curves.presets.load', 'curves.presets.save', 'edit.keyboardShortcuts', 'gradient.presets.importGrd',
-  'layer.exportAs', 'plugin.install', 'shape.presets.importCsh', 'style.presets.exportAsl',
-  'style.presets.importAsl', 'swatches.export', 'swatches.import',
+/**
+ * Documented non-filesystem parameters: inline bytes (`data`), font family names, colours, and the free-text keys.
+ * Every other string is a possible path, because the catalog shows files under keys that also take names:
+ * `edit.profileInfo`'s `profile` may be an .icc file, `actions.replace`'s `path` an .atn, contour load an .shc,
+ * quick PNG export and measurement-log export a destination file.
+ */
+const nonPathKeys = new Set([
+  'data', 'family', 'font_family', 'color', 'colors', 'tintcolor', 'highlightcolor', 'shadowcolor', 'foreground', 'background', 'fillrule',
 ]);
-function filesystemPath(place: Place) {
-  const key = place.key.toLowerCase();
-  return key === 'path' ? filePathCommands.has(place.command) : filePathKeys.has(key);
+/** Commands whose `path` parameter names a path inside the document, where a saved path name may start with `/`. */
+const documentPathCommands = new Set(['edit.defineCustomShape', 'filter.render.flame', 'layer.vectorMask.add', 'shape.presets.new']);
+const documentPathPrefixes = ['layer.newAdjustmentLayer.', 'layer.newFillLayer.'];
+
+function nonPath(place: Place) {
+  if (freeText(place.key) || nonPathKeys.has(place.key.toLowerCase())) return true;
+  if (place.key.toLowerCase() !== 'path') return false;
+  return documentPathCommands.has(place.command) || documentPathPrefixes.some(prefix => place.command.startsWith(prefix));
 }
 
 /** Whether `key` holds free text: a key in `freeTextKeys`, or one ending in `Text` such as `altText`. */
