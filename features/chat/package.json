@@ -10,6 +10,11 @@
       "@sanaa/source": "./index.ts",
       "import": "./dist/index.js"
     },
+    "./sql": {
+      "types": "./src/adapters/sql/history.ts",
+      "@sanaa/source": "./src/adapters/sql/history.ts",
+      "import": "./dist/src/adapters/sql/history.js"
+    },
     "./testing": {
       "types": "./testing/index.ts",
       "@sanaa/source": "./testing/index.ts",

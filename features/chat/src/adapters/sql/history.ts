@@ -1,14 +1,18 @@
 import { chatMessage, type SqlPort } from '@sanaa/contracts';
-import type { ChatOwnerScope, ChatStore } from '@jini-ai/chat/store';
+import type { ChatOwnerScope } from '@jini-ai/chat/store';
+import { createSqliteChatStore } from '@jini-ai/chat/store/sqlite';
 import { z } from 'zod';
 import type { ChatHistory } from '../../ports.js';
 
 const sessionRow = z.object({ session: z.string().max(256) });
 const messages = z.array(chatMessage);
-type Storage = { store: ChatStore; sql: SqlPort; sessionScope: string; owner: ChatOwnerScope };
+type Storage = { sql: SqlPort; owner: ChatOwnerScope };
 
-export function bindHistory(required: Storage): ChatHistory {
-  const { store, sql, sessionScope } = required;
+export function bindHistory(required: Storage & {
+  kernel: Parameters<typeof createSqliteChatStore>[0]['kernel']; sessionScope: string; clock(): number;
+}): ChatHistory {
+  const { kernel, sql, sessionScope, owner, clock } = required;
+  const store = createSqliteChatStore({ kernel, scope: owner, clock: { nowMs: clock } });
   return {
     list: store.list,
     get: id => store.get({ id }),

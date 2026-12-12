@@ -8,7 +8,8 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { type Layer } from '@sanaa/contracts';
 import { openDatabase } from '../../../apps/server/src/adapters/sql/database.js';
-import { bindCanvas, createCanvasRepo, migrations } from '../index.js';
+import { bindCanvas, migrations } from '../index.js';
+import { createCanvasRepo } from '../src/adapters/sql/repo.js';
 import { canvasTestDeps, createMemoryCanvas } from '../testing/index.js';
 
 function text(): Layer {

@@ -33,13 +33,18 @@ for (const root of ['features', 'packages', 'apps']) {
 }
 const sources = files();
 const fileSet = new Set(sources);
-const edges = new Map(sources.map(path => [path, []]));
-for (const path of sources) walk(source(path), node => { collect(path, node); checkModuleUi(path, node); checkModuleData(path, node); });
-detectCycles(edges);
-verifyManifest();
-if (errors.length) process.stderr.write(errors.join('\n') + '\n');
-else process.stdout.write('Import boundaries and composition manifest passed.\n');
-process.exitCode = errors.length ? 1 : 0;
+
+if (import.meta.main) run();
+
+function run() {
+  const edges = new Map(sources.map(path => [path, []]));
+  for (const path of sources) walk(source(path), node => { collect(path, node, edges); checkModuleUi(path, node); checkModuleData(path, node); });
+  detectCycles(edges);
+  verifyManifest();
+  if (errors.length) process.stderr.write(errors.join('\n') + '\n');
+  else process.stdout.write('Import boundaries and composition manifest passed.\n');
+  process.exitCode = errors.length ? 1 : 0;
+}
 
 function verifyFeature({ manifest, directory }) {
   const entries = Object.keys(manifest.exports ?? {});
@@ -61,7 +66,7 @@ function typeOnly(node) {
   if (ts.isImportDeclaration(node)) return node.importClause?.isTypeOnly === true;
   return ts.isExportDeclaration(node) && node.isTypeOnly;
 }
-function collect(path, node) {
+function collect(path, node, edges) {
   const spec = importSpec(node);
   if (!spec || !ts.isStringLiteral(spec)) return;
   const target = resolveTarget(path, spec.text);
@@ -81,15 +86,17 @@ function resolveTarget(path, spec) {
 function owner(path) { return path?.split('/').slice(0, 2).join('/'); }
 function moduleUi(path) { return /^features\/[^/]+\/ui\//.test(path); }
 function testPath(path) { return /\/(?:tests|testing)\//.test(path ?? ''); }
-function isCore(path) { return /^features\/[^/]+\/src\/(?!adapters\/)/.test(path); }
-function forbidden({ path, spec, target }) {
+function isCore(path) { return /^features\/[^/]+\/(?:[^/]+\.ts$|src\/(?!adapters\/))/.test(path); }
+function isFeatureMigration(path) { return /^features\/[^/]+\/migrations\//.test(path); }
+export function forbidden({ path, spec, target }) {
   if (spec.startsWith('@xzdarcy/') && path !== 'apps/studio/src/pages/timeline/adapters/xzdarcy/index.tsx') {
     return 'timeline widget imported outside its adapter';
   }
   if (testPath(path)) return undefined;
   if (testPath(target)) return 'production imports testing';
   if (target?.endsWith('/!private')) return 'private package entry';
-  return checkTopology({ path, spec, from: owner(path), to: owner(target) }) ?? checkHost({ path, spec, target });
+  return checkTopology({ path, spec, from: owner(path), to: owner(target) })
+    ?? checkHost({ path, spec, target }) ?? checkDatabase({ path, spec });
 }
 function checkTopology({ path, spec, from, to }) {
   if (from === to || !to) return undefined;
@@ -97,7 +104,7 @@ function checkTopology({ path, spec, from, to }) {
   if (!to.startsWith('features/')) return undefined;
   if (modules.has(to)) return moduleEdge({ path, spec, to });
   if (to === 'features/canvas' && canvasPortEdge({ path, spec })) return undefined;
-  if (!path.startsWith('apps/server/')) return 'feature imported outside server composition';
+  if (!path.startsWith('apps/server/')) return 'feature imported outside apps/server';
   if (spec.startsWith('.')) return 'deep relative feature import';
 }
 /**
@@ -132,10 +139,21 @@ function checkModuleData(path, node) {
   }
 }
 function checkHost({ path, spec, target }) {
-  const host = [isBuiltin(spec), /^(electron$|react$|@jini-ai\/)/.test(spec)].includes(true);
+  const host = isBuiltin(spec) || /^(electron$|react$|@jini-ai\/)/.test(spec);
   if (path.startsWith('packages/') && host && !adapters.has(owner(path))) return 'host access in pure contracts';
   if (isCore(path) && (host || target?.includes('/adapters/'))) return 'host access in feature core';
-  if (/(^kysely$|^node:sqlite$|^better-sqlite3$|^@jini-ai\/db)/.test(spec) && !path.includes('/sql/')) return 'database dependency outside SQL';
+  if (isFeatureMigration(path)) return checkMigration({ host, spec, target });
+}
+function checkMigration({ host, spec, target }) {
+  if ((host && !isDatabase(spec)) || moduleUi(target ?? '') || adapters.has(owner(target))) return 'host or UI access in feature migration';
+  if (/^(?:electron|react|react-dom)(?:\/|$)/.test(spec)) return 'host or UI access in feature migration';
+  if (target?.includes('/adapters/') && !target.includes('/adapters/sql/')) return 'host or UI access in feature migration';
+}
+function isDatabase(spec) {
+  return /^(?:kysely$|node:sqlite$|better-sqlite3$|@jini-ai\/(?:db|[^/]+\/store\/))/.test(spec);
+}
+function checkDatabase({ path, spec }) {
+  if (isDatabase(spec) && !isFeatureMigration(path) && !path.includes('/sql/')) return 'database dependency outside SQL';
 }
 function detectCycles(graph) {
   const active = new Set();

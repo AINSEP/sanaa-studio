@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { bindCanvas, createCanvasRepo, type CanvasDeps, type CanvasEngineRegistry } from '@sanaa/canvas';
+import { bindCanvas, type CanvasDeps, type CanvasEngineRegistry } from '@sanaa/canvas';
+import { createCanvasRepo } from '@sanaa/canvas/sql';
 import type { SqlPort } from '@sanaa/contracts';
 import { createPaperGeometry } from '@sanaa/vector-paper';
 

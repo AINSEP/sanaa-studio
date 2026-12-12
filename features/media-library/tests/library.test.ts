@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { bindLibrary } from '../src/bind.js';
 import test from 'node:test';
-import { createLibraryRepos, migrations } from '../index.js';
+import { migrations } from '../index.js';
+import { createLibraryRepos } from '../src/adapters/sql/repos.js';
 import { createMemoryLibrary, libraryFiles, runLibraryContract } from '../testing/index.js';
 import { testDatabase } from '../../../development/test-support/sql.js';
 

@@ -1,6 +1,6 @@
 import { setInterval } from 'node:timers';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
-import { createCanvasRepo } from '../../index.js';
+import { createCanvasRepo } from '../../src/adapters/sql/repo.js';
 import type { SqlPort } from '@sanaa/contracts';
 
 const [path, id] = process.argv.slice(2);

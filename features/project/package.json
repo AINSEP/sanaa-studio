@@ -6,6 +6,7 @@
   "kind": "feature",
   "exports": {
     ".": { "types": "./index.ts", "@sanaa/source": "./index.ts", "import": "./dist/index.js" },
+    "./sql": { "types": "./src/adapters/sql/repo.ts", "@sanaa/source": "./src/adapters/sql/repo.ts", "import": "./dist/src/adapters/sql/repo.js" },
     "./testing": { "types": "./testing/index.ts", "@sanaa/source": "./testing/index.ts", "import": "./dist/testing/index.js" }
   },
   "dependencies": { "@sanaa/contracts": "workspace:*", "zod": "4.1.13" }

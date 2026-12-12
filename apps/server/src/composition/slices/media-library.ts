@@ -1,4 +1,5 @@
-import { bindLibrary, createLibraryRepos } from '@sanaa/media-library';
+import { bindLibrary } from '@sanaa/media-library';
+import { createLibraryRepos } from '@sanaa/media-library/sql';
 import type { SqlPort } from '@sanaa/contracts';
 import type { EngineLauncher } from '../../adapters/craft/engine.js';
 import { createAudioFiles } from '../../adapters/media/audio.js';
