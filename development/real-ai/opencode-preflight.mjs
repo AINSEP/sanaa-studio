@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 // Reports whether a real OpenCode + SubQ run can work on this machine. It never calls a model.
 import { spawnSync } from 'node:child_process';
-import { accessSync, constants } from 'node:fs';
+import { accessSync, constants, statSync } from 'node:fs';
 import { delimiter, isAbsolute, join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 
 const checks = [];
 const add = (state, name, reason) => checks.push({ state, name, reason });
 const binary = resolveOpencode(process.env);
-add(binary ? 'PASS' : 'FAIL', 'opencode resolvable', binary ?? 'opencode is not on PATH; set OPENCODE_BIN to its executable');
+add(binary ? 'PASS' : 'FAIL', 'opencode resolvable', binary ?? 'neither opencode-cli nor opencode is an executable on PATH');
+checkOverride(process.env, binary);
 if (binary) {
   checkAuth(binary);
   checkModels(binary);
@@ -22,16 +23,28 @@ checkApiKey(process.env);
 for (const check of checks) console.log(check.state.padEnd(4) + ' ' + check.name + ' - ' + check.reason);
 if (checks.some(check => check.state === 'FAIL')) process.exitCode = 1;
 
-// Mirrors Jini's resolver order: an explicit OPENCODE_BIN, then the binary and its fallback name on PATH.
+// Jini's resolver (`resolveAgentExecutable`) is not importable here: it is a dependency of packages/chat-agent only.
+// This follows its PATH order for the OpenCode definition: `opencode-cli`, then `opencode`. Jini also searches a few
+// user toolchain folders, so this can miss a binary Studio would find, never the reverse.
 function resolveOpencode(env) {
-  if (env.OPENCODE_BIN) return env.OPENCODE_BIN;
-  for (const name of ['opencode', 'opencode-cli']) {
+  for (const name of ['opencode-cli', 'opencode']) {
     for (const directory of (env.PATH ?? '').split(delimiter).filter(isAbsolute)) {
       const candidate = join(directory, name);
-      try { accessSync(candidate, constants.X_OK); return candidate; } catch { /* keep looking */ }
+      if (executable(candidate)) return candidate;
     }
   }
   return undefined;
+}
+
+// Studio's CLI environment allowlist drops OPENCODE_BIN, so Studio never launches it; report what it would do.
+function checkOverride(env, binary) {
+  if (!env.OPENCODE_BIN) return;
+  if (!executable(env.OPENCODE_BIN)) return add('FAIL', 'OPENCODE_BIN executable', 'OPENCODE_BIN is set but is not an executable file: ' + env.OPENCODE_BIN);
+  add('WARN', 'OPENCODE_BIN executable', 'Studio ignores OPENCODE_BIN and uses PATH' + (binary ? ' (' + binary + ')' : '; put opencode on PATH'));
+}
+
+function executable(path) {
+  try { accessSync(path, constants.X_OK); return statSync(path).isFile(); } catch { return false; }
 }
 
 function run(binary, args) {
