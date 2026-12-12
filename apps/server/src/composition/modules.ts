@@ -111,9 +111,8 @@ function productionDesigncraftModule({ root, windows, paths }: EngineLocations):
   return designcraftModule({ engine, customEngine: override !== undefined });
 }
 
-export function productionPdfFiles({ root, windows }: Pick<EngineLocations, 'root' | 'windows'>, launch?: EngineLauncher): PdfFiles {
-  const bound = launch ?? productionPdfEngine({ root, windows, paths: { pdfcraft: process.env.SANAA_PDFCRAFT_PATH } }).launch;
-  return pdfFiles({ root, launch: bound });
+export function productionPdfFiles({ root }: Pick<EngineLocations, 'root' | 'windows'>, launch: EngineLauncher): PdfFiles {
+  return pdfFiles({ root, launch });
 }
 
 const development: Record<string, () => Promise<ModuleDefinition>> = {

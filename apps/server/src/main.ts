@@ -18,6 +18,9 @@ import { route } from './http/router.js';
 import { localAccessPolicy } from './http/access.js';
 import { createOwnerSession, type OwnerSession } from './http/owner-session.js';
 import { openBrowser } from './http/open-browser.js';
+import { closeInOrder } from './lifecycle.js';
+
+const enginePath = z.preprocess(value => typeof value === 'string' && value.trim() === '' ? undefined : value, z.string().min(1).optional());
 
 const env = z.object({
   SANAA_DATA_DIR: z.string().min(1).optional(), SANAA_STUDIO_DIR: z.string().min(1).optional(), SANAA_AGENT_ENTRY: z.string().min(1).optional(),
@@ -26,34 +29,57 @@ const env = z.object({
   SANAA_MEDIA_PLUGIN: z.string().min(1).optional(), PATH: z.string().default(''), Path: z.string().optional(),
   SANAA_DEV_MODULES: z.string().max(200).optional(),
   /** An absolute path to photocraft-cli. When set, Sanaa uses only this program for PhotoCraft. */
-  SANAA_PHOTOCRAFT_PATH: z.string().min(1).optional(),
-  SANAA_LIGHTCRAFT_PATH: z.string().optional(),
-  SANAA_PDFCRAFT_PATH: z.string().optional(),
-  SANAA_SOUNDCRAFT_PATH: z.string().optional(),
-  SANAA_TEXTURECRAFT_PATH: z.string().optional(),
-  SANAA_VECTORCRAFT_PATH: z.string().optional(),
-  SANAA_MATERIALCRAFT_PATH: z.string().optional(),
-  SANAA_FILMCRAFT_PATH: z.string().optional(),
-  SANAA_ANICRAFT_PATH: z.string().optional(),
-  SANAA_FIGCRAFT_PATH: z.string().min(1).optional(),
-  SANAA_DESIGNCRAFT_PATH: z.string().min(1).optional(),
+  SANAA_PHOTOCRAFT_PATH: enginePath,
+  SANAA_LIGHTCRAFT_PATH: enginePath,
+  SANAA_PDFCRAFT_PATH: enginePath,
+  SANAA_SOUNDCRAFT_PATH: enginePath,
+  SANAA_TEXTURECRAFT_PATH: enginePath,
+  SANAA_VECTORCRAFT_PATH: enginePath,
+  SANAA_MATERIALCRAFT_PATH: enginePath,
+  SANAA_FILMCRAFT_PATH: enginePath,
+  SANAA_ANICRAFT_PATH: enginePath,
+  SANAA_FIGCRAFT_PATH: enginePath,
+  SANAA_DESIGNCRAFT_PATH: enginePath,
   SANAA_TRACE_PATH: z.string().refine(isAbsolute, 'SANAA_TRACE_PATH must be absolute').optional(),
   SANAA_TRACE_SCENARIO: z.string().regex(/^[\w.-]{1,64}$/).default('default'),
   SANAA_TRACE_COMMIT: z.string().regex(/^[\w.-]{1,64}$/).default('unknown'),
-  SANAA_EFFECTCRAFT_PATH: z.string().optional(),
-  SANAA_DECKCRAFT_PATH: z.string().optional(),
+  SANAA_EFFECTCRAFT_PATH: enginePath,
+  SANAA_DECKCRAFT_PATH: enginePath,
 });
 const token = () => randomBytes(32).toString('hex');
 const file = (relative: string) => fileURLToPath(new URL(relative, import.meta.url));
 // Development modules (SANAA_DEV_MODULES=fixture) load only when the server runs from source, never in a build.
 const fromSource = import.meta.url.endsWith('.ts');
 
+type StartupResources = {
+  trace?: Awaited<ReturnType<typeof openTrace>>;
+  agent?: ReturnType<typeof createAgentClient>;
+  host?: Awaited<ReturnType<typeof compose>>;
+  server?: ReturnType<typeof createServer>;
+  descriptor?: string;
+  closing?: Promise<void>;
+};
+
 async function main() {
   const config = env.parse(process.env);
   const root = resolve(config.SANAA_DATA_DIR ?? '.sanaa');
   await mkdir(root, { recursive: true, mode: 0o700 });
+  const resources: StartupResources = {};
   // SQLite migrations already serialize, but two servers must not share staging, jobs, or desktop state.
   const lock = await acquire(root);
+  try {
+    await start({ config, root, resources });
+    const stop = () => { void shutdown(resources, lock).then(() => process.exit(0), () => process.exit(1)); };
+    process.once('SIGINT', stop);
+    process.once('SIGTERM', stop);
+    if (process.connected) process.once('disconnect', stop);
+  } catch (error) {
+    await shutdown(resources, lock).catch(() => undefined);
+    throw error;
+  }
+}
+
+async function start({ config, root, resources }: { config: z.output<typeof env>; root: string; resources: StartupResources }) {
   let address = '';
   const ownerSession = createOwnerSession();
   const recovery = (caller: Invocation['caller']) => {
@@ -61,18 +87,12 @@ async function main() {
     if (caller === 'agent' && link && config.SANAA_OPEN_BROWSER === '1') openBrowser(link);
   };
   const entry = resolve(config.SANAA_AGENT_ENTRY ?? file('../../agent/dist/agent.mjs'));
-  const trace = await openTrace(config);
-  const agent = createAgentClient({ execPath: process.execPath, entry, cwd: dirname(entry), electron: Boolean(process.versions.electron),
+  const trace = resources.trace = await openTrace(config);
+  const agent = resources.agent = createAgentClient({ execPath: process.execPath, entry, cwd: dirname(entry), electron: Boolean(process.versions.electron),
     state: resolve(root, 'agent-state'), endpoint: () => address + '/mcp', commandGuidance: commandGuidance + '\n\n' + localAccessGuidance, trace: traceSettings(config),
     observability: trace?.observability });
-  try {
-    const host = await composeHost({ config, root, agent, trace, recovery });
-    await listen({ host, config, root, lock, agent, trace, ownerSession, bound: value => { address = value; } });
-  } catch (error) {
-    await trace?.close().catch(() => undefined);
-    await lock();
-    throw error;
-  }
+  const host = resources.host = await composeHost({ config, root, agent, trace, recovery });
+  await listen({ host, config, root, resources, ownerSession, bound: value => { address = value; } });
 }
 
 type Composed = { config: z.output<typeof env>; root: string; agent: ReturnType<typeof createAgentClient>; trace?: Awaited<ReturnType<typeof openTrace>>; recovery(caller: Invocation['caller']): void };
@@ -140,13 +160,13 @@ function legacyRunning(pid: number) {
   catch (error) { return (error as NodeJS.ErrnoException).code !== 'ESRCH'; }
 }
 
-async function listen(required: { host: Awaited<ReturnType<typeof compose>>; config: z.output<typeof env>; root: string; lock(): Promise<void>; agent: ReturnType<typeof createAgentClient>;
-  trace?: Awaited<ReturnType<typeof openTrace>>; ownerSession: OwnerSession; bound(address: string): void }) {
-  const { host, config, root, lock, agent, ownerSession } = required;
+async function listen(required: { host: Awaited<ReturnType<typeof compose>>; config: z.output<typeof env>; root: string; resources: StartupResources; ownerSession: OwnerSession; bound(address: string): void }) {
+  const { host, config, root, resources, ownerSession } = required;
+  const locked = await host.settings.localAccess() === 'locked';
   const mcpToken = token();
   const studio = resolve(config.SANAA_STUDIO_DIR ?? file('../../studio/dist'));
   let address = '';
-  const server = createServer({ requestTimeout: 35_000, headersTimeout: 10_000 }, (req, res) => {
+  const server = resources.server = createServer({ requestTimeout: 35_000, headersTimeout: 10_000 }, (req, res) => {
     void route({ host, ownerSession, mcpToken, studio, address, access: localAccessPolicy }, req, res).catch(error => {
       host.errors.reporter.record({ error, operation: 'http.recover', step: 'Close interrupted request' });
       res.destroy();
@@ -161,11 +181,8 @@ async function listen(required: { host: Awaited<ReturnType<typeof compose>>; con
   required.bound(address);
   const descriptor = resolve(root, 'mcp.json');
   await publish({ descriptor, address, mcpToken });
-  announce({ config, address, ownerSession, locked: await host.settings.localAccess() === 'locked' });
-  const stop = () => { void shutdown({ server, host, agent, lock, descriptor, trace: required.trace }).then(() => process.exit(0), () => process.exit(1)); };
-  process.once('SIGINT', stop);
-  process.once('SIGTERM', stop);
-  if (process.connected) process.once('disconnect', stop);
+  resources.descriptor = descriptor;
+  announce({ config, address, ownerSession, locked });
 }
 
 type Launch = { config: z.output<typeof env>; address: string; ownerSession: OwnerSession };
@@ -204,15 +221,22 @@ void main().catch(error => {
   process.exitCode = 1;
 });
 
-async function shutdown(input: {
-  server: ReturnType<typeof createServer>; host: Awaited<ReturnType<typeof compose>>; agent: ReturnType<typeof createAgentClient>;
-  lock(): Promise<void>; descriptor: string; trace?: Awaited<ReturnType<typeof openTrace>>;
-}) {
-  input.server.close();
-  input.server.closeAllConnections();
-  try { await input.host.close(); }
-  finally {
-    try { await input.trace?.close(); }
-    finally { input.agent.stop(); await rm(input.descriptor, { force: true }); await input.lock(); }
-  }
+function shutdown(resources: StartupResources, lock: () => Promise<void>) {
+  const { server, host, agent, descriptor, trace } = resources;
+  return resources.closing ??= closeInOrder([
+    () => closeServer(server),
+    () => agent?.stop(),
+    () => descriptor ? rm(descriptor, { force: true }) : undefined,
+    () => host?.close(),
+    () => trace?.close(),
+    lock,
+  ]);
+}
+
+async function closeServer(server?: ReturnType<typeof createServer>) {
+  if (!server) return;
+  await new Promise<void>(resolve => {
+    server.close(() => resolve());
+    server.closeAllConnections();
+  });
 }

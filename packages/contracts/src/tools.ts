@@ -9,7 +9,8 @@ export const pagination = { limit: pageSize, after: id.optional() };
 export const refusalCode = z.enum(['invalid_input', 'not_found', 'conflict', 'approval_required', 'unavailable', 'busy', 'incident']);
 export const failure = z.strictObject({ ok: z.literal(false), code: refusalCode, message: z.string(), errorId: z.string().optional() });
 export const outcome = z.union([z.strictObject({ ok: z.literal(true), value: z.unknown() }), failure]);
-export type Outcome<T = unknown> = { ok: true; value: T } | z.infer<typeof failure>;
+export type Failure = z.infer<typeof failure>;
+export type Outcome<T = unknown> = { ok: true; value: T } | Failure;
 export const ok = <T>(value: T): Outcome<T> => ({ ok: true, value });
 export const refuse = (code: z.infer<typeof refusalCode>, message: string): Outcome<never> => ({ ok: false, code, message });
 
@@ -43,10 +44,12 @@ export type Tool = {
   usageNotes?: string;
   ownerOnly?: true;
   risk: Risk;
+  /** Interrupts work that may already be running in the write lane. */
+  serialize?: false;
   approval?: ApprovalPolicy;
   /** A short English catalog key Studio shows on the approval card instead of the tool ID. */
   approvalLabel?: string;
-  /** An input-specific review decision, evaluated inside the dispatcher's write lane. */
+  /** An input-specific review decision, evaluated before tool execution. */
   review?(input: unknown): boolean | Promise<boolean>;
   execute(input: unknown, context: Invocation): Promise<unknown>;
 };
@@ -54,7 +57,7 @@ export type Contributor = { tools: readonly Tool[]; derived: Readonly<Record<str
 const toolExample = z.record(z.string(), json);
 
 export function defineTool<S extends z.ZodType>(required: {
-  id: string; description: string; input: S; example: z.input<S>; risk: Risk; approval?: ApprovalPolicy; approvalLabel?: string;
+  id: string; description: string; input: S; example: z.input<S>; risk: Risk; serialize?: false; approval?: ApprovalPolicy; approvalLabel?: string;
   review?(input: z.output<S>): boolean | Promise<boolean>;
   keywords?: string[]; usageNotes?: string; ownerOnly?: true; run(input: z.output<S>, context: Invocation): unknown;
 }): Tool {

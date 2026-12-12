@@ -12,7 +12,7 @@ export function mountLibrary(required: { sql: SqlPort; files: Awaited<ReturnType
   return { ...bindLibrary({ ...repos, files: required.files, clock: required.clock }), repos };
 }
 
-export async function libraryMedia({ root, windows, installer, pdfLaunch }: { root: string; windows: boolean; installer: Parameters<typeof createAudioFiles>[0]; pdfLaunch?: EngineLauncher }) {
+export async function libraryMedia({ root, windows, installer, pdfLaunch }: { root: string; windows: boolean; installer: Parameters<typeof createAudioFiles>[0]; pdfLaunch: EngineLauncher }) {
   const audio = createAudioFiles(installer);
   const pdf = productionPdfFiles({ root, windows }, pdfLaunch);
   const files = await createMediaFiles(root, { probeAudio: audio.probe, probePdf: pdf.probe });

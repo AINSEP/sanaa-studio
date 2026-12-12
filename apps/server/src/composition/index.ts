@@ -20,6 +20,7 @@ import { createSettingsStore, settingsMigration } from '../adapters/sql/settings
 import { openDatabase } from '../adapters/sql/database.js';
 import { createApprovals } from '../approvals.js';
 import { createErrors } from '../errors.js';
+import { closeInOrder } from '../lifecycle.js';
 import { createMemoryReader } from '../memory.js';
 import { createModules } from '../modules.js';
 import { createModuleEngines } from '../module-engines.js';
@@ -32,7 +33,7 @@ import { brandCanvas } from './bridges/brand-kit-canvas.js';
 import { libraryVideo } from './bridges/library-video.js';
 import { mountMediaPlugin } from './media-plugin.js';
 import { slices } from './manifest.js';
-import { productionModules } from './modules.js';
+import { productionModules, productionPdfEngine } from './modules.js';
 import { moduleServices } from './bridges/module-services.js';
 
 export const migrations = [...slices['media-library'].migrations, ...slices.canvas.migrations, ...slices.video.migrations, ...slices.project.migrations, activityMigration, modulesMigration, settingsMigration,
@@ -42,35 +43,46 @@ export const migrations = [...slices['media-library'].migrations, ...slices.canv
  * `modules` is the module catalog; it defaults to the production catalog. Tests and development pass the fixture here.
  * `engineInstaller` downloads module engines into `root`; tests pass one that serves small local archives.
  */
-export async function compose(required: { root: string; path: string; parentPid: number; pid: number; windows: boolean; mediaPlugin?: string; agent?: ChatProvider; pdfLaunch?: EngineLauncher;
-  fontCatalog?: FontCatalog; voiceSource?: string; modules?: readonly ModuleDefinition[]; engineInstaller?: ModuleInstaller; observability?: ObservabilityPort; onLocalAccessLocked?: Parameters<typeof studioTools>[0]['onLocalAccessLocked'] }) {
+type ComposeOptions = { root: string; path: string; parentPid: number; pid: number; windows: boolean; mediaPlugin?: string; agent?: ChatProvider; pdfLaunch?: EngineLauncher;
+  fontCatalog?: FontCatalog; voiceSource?: string; modules?: readonly ModuleDefinition[]; engineInstaller?: ModuleInstaller; observability?: ObservabilityPort; onLocalAccessLocked?: Parameters<typeof studioTools>[0]['onLocalAccessLocked'] };
+
+export async function compose(required: ComposeOptions) {
   const { root } = required;
   const errors = createErrors({ observability: required.observability });
   const clock = () => Date.now();
   await mkdir(root, { mode: 0o700, recursive: true });
   const db = await openDatabase({ path: join(root, 'studio.sqlite'), migrations, observability: errors.observability });
+  const rollback: Rollback = [() => { db.close(); }];
+  try { return await mountHost({ required, db, errors, clock }, rollback); }
+  catch (error) {
+    await closeInOrder(rollback.reverse()).catch(() => undefined);
+    throw error;
+  }
+}
+
+type HostInput = { required: ComposeOptions; db: Awaited<ReturnType<typeof openDatabase>>; errors: ReturnType<typeof createErrors>; clock(): number };
+type Rollback = (() => void | Promise<void>)[];
+
+async function mountHost(input: HostInput, rollback: Rollback) {
+  const { required, db, errors, clock } = input;
+  const { root } = required;
   const [activity, settings] = [createActivity({ sql: db.port, now: clock }), createSettingsStore({ sql: db.port, now: clock })] as const;
   const approvals = createApprovals(clock);
   const chat = await slices.chat.mount({ db, root, provider: required.agent ?? offline, approvals, errors, clock });
+  rollback.push(() => chat.service.close());
   const installer = createInstaller({ path: required.path, windows: required.windows });
-  const { files, filing } = await libraryMedia({ root, windows: required.windows, installer, pdfLaunch: required.pdfLaunch });
+  const locations = { root, windows: required.windows, mediaPath: required.path };
+  let pdf: ReturnType<typeof productionPdfEngine> | undefined;
+  const pdfEngine = () => pdf ??= productionPdfEngine(locations);
+  const { files, filing } = await libraryMedia({ root, windows: required.windows, installer, pdfLaunch: required.pdfLaunch ?? pdfEngine().launch });
+  rollback.push(() => files.close());
   const temporary = join(root, 'work');
-  await rm(temporary, { force: true, recursive: true });
-  const library = slices['media-library'].mount({ sql: db.port, files, clock });
-  const fonts = slices.fonts.mount({ sql: db.port, root, clock, fetch, catalog: required.fontCatalog,
-    readUpload: files.readFont, releaseUpload: files.release,
-    report: error => { errors.reporter.record({ error, step: 'Clean up font files', operation: 'fonts.cleanup' }); } });
-  const canvasDeps = canvasLibrary({ root: temporary, library, files, outline: fonts.service.outline });
-  const canvas = slices.canvas.mount({ sql: db.port, ...canvasDeps, requireFont: fonts.service.requireFont });
-  const brands = slices['brand-kit'].mount({ sql: db.port, canvas: brandCanvas(canvas),
-    requireLogo: canvasDeps.requireImage, requireFont: fonts.service.requireFont });
-  const media = createNativeMedia({ directory: temporary, installer, library: libraryVideo({ library, files }) });
-  const video = await slices.video.mount({ sql: db.port, media, clock, report: error => {
-    return errors.reporter.record({ error, step: 'Run video job', operation: 'video.job' }).errorId;
-  } });
+  const { library, fonts, canvas, brands, media, video } = await mountMedia(input, { files, installer, temporary });
+  rollback.push(() => video.runner.close());
   const memory = memoryReader({ ...required, now: clock });
-  const { tools, routes, state, modules } = mountModules({ catalog: required.modules ?? productionModules({ root, windows: required.windows, mediaPath: required.path }), sql: db.port, clock, errors, approvals,
+  const { tools, routes, state, modules } = mountModules({ catalog: required.modules ?? productionModules(locations, pdfEngine()), sql: db.port, clock, errors, approvals,
     installer: required.engineInstaller ?? createEngineInstaller({ root }), studio: { memory, activity, approvals, settings, onLocalAccessLocked: required.onLocalAccessLocked }, services: moduleServices({ work: temporary, library, files, errors, settings, clock, filing }) });
+  rollback.push(() => modules.close());
   const plugin = await mountMediaPlugin(required.mediaPlugin);
   const project = slices.project.mount(db.port, projectVideo(library.service), projectRender(video, media.preflight));
   tools.attach([library, canvas, video, plugin, chat, fonts, brands, project, modules.contributor]);
@@ -81,15 +93,31 @@ export async function compose(required: { root: string; path: string; parentPid:
   return {
     commands, tools, routes, settings, mcp: commandHttp(commands), dispatcher, approvals, voice: createVoice(localSpeech(root, required.voiceSource)),
     chat: chat.service, library: library.service, files, registry, errors, navigation: () => state.nav, modules,
-    async close() {
-      await chat.service.close();
-      await dispatcher.idle();
-      await modules.close();
-      await video.runner.close();
-      await files.close();
-      db.close();
-    },
+    close: () => closeInOrder([
+      () => chat.service.close(), dispatcher.idle, () => modules.close(), () => video.runner.close(), () => files.close(), () => { db.close(); },
+    ]),
   };
+}
+
+async function mountMedia(input: HostInput, mediaInput: {
+  files: Awaited<ReturnType<typeof libraryMedia>>['files']; installer: ReturnType<typeof createInstaller>; temporary: string;
+}) {
+  const { required: { root, fontCatalog }, db, errors, clock } = input;
+  const { files, installer, temporary } = mediaInput;
+  await rm(temporary, { force: true, recursive: true });
+  const library = slices['media-library'].mount({ sql: db.port, files, clock });
+  const fonts = slices.fonts.mount({ sql: db.port, root, clock, fetch, catalog: fontCatalog,
+    readUpload: files.readFont, releaseUpload: files.release,
+    report: error => { errors.reporter.record({ error, step: 'Clean up font files', operation: 'fonts.cleanup' }); } });
+  const canvasDeps = canvasLibrary({ root: temporary, library, files, outline: fonts.service.outline });
+  const canvas = slices.canvas.mount({ sql: db.port, ...canvasDeps, requireFont: fonts.service.requireFont });
+  const brands = slices['brand-kit'].mount({ sql: db.port, canvas: brandCanvas(canvas),
+    requireLogo: canvasDeps.requireImage, requireFont: fonts.service.requireFont });
+  const media = createNativeMedia({ directory: temporary, installer, library: libraryVideo({ library, files }) });
+  const video = await slices.video.mount({ sql: db.port, media, clock, report: error => {
+    return errors.reporter.record({ error, step: 'Run video job', operation: 'video.job' }).errorId;
+  } });
+  return { library, fonts, canvas, brands, media, video };
 }
 
 /** Studio's own memory use: the server, its parent and their child processes. */

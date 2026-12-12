@@ -243,7 +243,7 @@ function lifecycleTools(required: LifecycleActions): Contributor {
         input: moduleRequest, example: { id: 'example-module' }, run: input => required.engine.install(input.id) }),
       defineTool({ id: 'modules.engine.job.get', ownerOnly: true, risk: 'read', description: 'Get an engine download job: its phase, bytes and outcome.',
         input: engineJobRequest, example: { id: exampleId }, run: input => required.engine.get(input.id) }),
-      defineTool({ id: 'modules.engine.cancel', ownerOnly: true, risk: 'write', description: 'Cancel a running engine download.',
+      defineTool({ id: 'modules.engine.cancel', ownerOnly: true, risk: 'write', serialize: false, description: 'Cancel a running engine download.',
         input: engineJobRequest, example: { id: exampleId }, run: input => required.engine.cancel(input.id) }),
     ],
   };
