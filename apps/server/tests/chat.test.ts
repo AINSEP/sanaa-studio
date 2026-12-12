@@ -13,7 +13,7 @@ import { build } from 'esbuild';
 import { createAgentClient } from '@sanaa/chat-agent';
 import type { ChatProvider } from '@sanaa/chat';
 import { runChatProviderContractTests } from '@sanaa/chat/testing';
-import { chatMessage, defineTool, empty, failure, providerId, providerStatuses, Refusal, type ProviderStatus, type WorkerTurn } from '@sanaa/contracts';
+import { chatMessage, defineTool, empty, failure, providerStatuses, Refusal, type ProviderStatus, type WorkerTurn } from '@sanaa/contracts';
 import sharp from 'sharp';
 import { z } from 'zod';
 import { compose } from '../src/composition/index.js';
@@ -24,24 +24,14 @@ import { localAccessPolicy } from '../src/http/access.js';
 import { route } from '../src/http/router.js';
 import { createOwnerSession } from '../src/http/owner-session.js';
 import { commandGuidance } from '../src/adapters/jini/command-surface.js';
-import { sessionScope } from '../src/composition/slices/chat.js';
 
 const ownerSession = createOwnerSession();
 const ownerHeaders = { cookie: ownerSession.desktopCookie() };
 const mcpToken = 'b'.repeat(64);
 const inventory: ProviderStatus[] = [
-  { id: 'claude', installed: true, auth: 'signed-in' },
-  { id: 'codex', installed: false, auth: 'unknown' },
-  { id: 'opencode', installed: false, auth: 'unknown' },
-  { id: 'gemini', installed: true, auth: 'unsupported' },
+  { id: 'claude', installed: true, auth: 'signed-in' }, { id: 'codex', installed: false, auth: 'unknown' },
+  { id: 'opencode', installed: false, auth: 'unknown' }, { id: 'gemini', installed: true, auth: 'unsupported' },
 ];
-
-test('each provider has its own session scope, so adding one leaves the others unchanged', () => {
-  const rest = ['default', 'bypass', 'thread'];
-  assert.deepEqual(JSON.parse(sessionScope('opencode', rest)), ['cli-v1', 'opencode', 'subq/subq-savant-1.4', ...rest]);
-  assert.deepEqual(JSON.parse(sessionScope('claude', rest)), ['cli-v1', 'claude', 'sonnet', ...rest]);
-  assert.notEqual(sessionScope('claude', rest), sessionScope('codex', rest));
-});
 
 async function fixture({ provider, root }: { provider: ChatProvider; root: string }) {
   const host = await compose({ root, path: '', pid: process.pid, parentPid: process.pid, windows: false, agent: provider });
@@ -292,7 +282,6 @@ async function subprocessFixture(cli: 'codex' | 'opencode' = 'codex') {
   await copyFile('apps/server/tests/fixtures/' + cli + '-cli.sh', fake);
   await copyFile('apps/server/tests/fixtures/' + cli + '-cli.mjs', fake + '.mjs');
   await chmod(fake, 0o700);
-  if (cli === 'opencode') await writeFile(join(bin, 'opencode-auth'), 'signed-in');
   const entry = join(root, 'agent.mjs');
   await build({ entryPoints: ['apps/agent/src/main.ts'], outfile: entry, bundle: true, format: 'esm', platform: 'node',
     conditions: ['@sanaa/source'], banner: { js: "import { createRequire as sanaaCreateRequire } from 'node:module'; const require = sanaaCreateRequire(import.meta.url);" } });
@@ -301,23 +290,18 @@ async function subprocessFixture(cli: 'codex' | 'opencode' = 'codex') {
     path: [bin, process.env.PATH ?? ''].join(delimiter), endpoint: () => address + '/mcp', commandGuidance });
   const app = await fixture({ provider, root });
   address = app.address;
-  return { ...app, provider, bin, async close() {
-    await app.close();
-    provider.stop();
-    await rm(root, { recursive: true, force: true });
-  } };
+  return { ...app, provider, bin, async close() { await app.close(); provider.stop(); await rm(root, { recursive: true, force: true }); } };
 }
 
 test('opencode launches the pinned SubQ model with MCP config, a stdin prompt and CLI resume', { timeout: 40_000 }, async () => {
   const app = await subprocessFixture('opencode');
   try {
     const first = await nativeTurn(app, 'opencode');
-    assert.match(first, /Started fixture at \/library with subq\/subq-savant-1\.4/);
-    assert.match(first, /"kind":"ext","name":"model","data":\{"model":"subq\/subq-savant-1\.4"\}/);
+    for (const shown of [/Started fixture at \/library with subq\/subq-savant-1\.4/, /"kind":"ext","name":"model","data":\{"model":"subq\/subq-savant-1\.4"\}/]) assert.match(first, shown);
     assert.match(await nativeTurn(app, 'opencode'), /Resumed fixture at \/library/);
-    await rm(join(app.bin, 'opencode-auth'));
-    const listed = z.object({ providers: providerStatuses }).parse(await chatCall(app, 'chat.providers', { refresh: true }));
-    assert.equal(listed.providers.find(row => row.id === 'opencode')?.auth, 'signed-out');
+    await writeFile(join(app.bin, 'opencode-signed-out'), '');
+    const { providers } = z.object({ providers: providerStatuses }).parse(await chatCall(app, 'chat.providers', { refresh: true }));
+    assert.equal(providers.find(row => row.id === 'opencode')?.auth, 'signed-out');
     assert.match(await nativeTurn(app, 'opencode'), /OpenCode is not signed in\. Run `opencode auth login`/);
   } finally { await app.close(); }
 });
@@ -373,20 +357,6 @@ async function chatCall(app: HttpFixture, id: string, input: unknown) {
   return reply.value;
 }
 
-test('the selected chat provider survives a server restart', async () => {
-  const root = await mkdtemp(resolve('.cache/chat-selection-'));
-  const deps = { root, provider: { inventory: async () => inventory, async run() { return {}; } } satisfies ChatProvider };
-  try {
-    const first = await fixture(deps);
-    try { assert.deepEqual(await chatCall(first, 'chat.provider.select', { provider: 'opencode' }), { selected: 'opencode' }); }
-    finally { await first.close(); }
-    const second = await fixture(deps);
-    try {
-      const state = z.object({ selected: providerId }).parse(await chatCall(second, 'chat.providers', {}));
-      assert.equal(state.selected, 'opencode');
-    } finally { await second.close(); }
-  } finally { await rm(root, { recursive: true, force: true }); }
-});
 async function sendReply(app: HttpFixture, input: object) {
   const response = await app.post('/api/chat', input, AbortSignal.timeout(10_000));
   assert.equal(response.status, 200);

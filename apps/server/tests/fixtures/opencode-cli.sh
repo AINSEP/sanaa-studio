@@ -1,13 +1,13 @@
 #!/bin/sh
 # Scripted OpenCode CLI fixture. It never calls any model API.
-state="$(dirname "$0")/opencode-auth"
+signed_out="$(dirname "$0")/opencode-signed-out"
 case "$1" in
   auth)
     if [ "$2" = list ]; then
       printf 'Credentials\n'
-      if [ -f "$state" ]; then printf '  SubQ\n    oauth\n'; fi
+      if [ ! -f "$signed_out" ]; then printf '  SubQ\n    oauth\n'; fi
       printf '\nEnvironment\n'
-      if [ ! -f "$state" ]; then printf '  SubQ\n    SUBQ_API_KEY\n'; fi
+      if [ -f "$signed_out" ]; then printf '  SubQ\n    SUBQ_API_KEY\n'; fi
       exit 0
     fi ;;
   models)
