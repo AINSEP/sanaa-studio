@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ChatEvent, ChatMessage, Conversation } from '@sanaa/contracts';
-import type { ChatHistory, ChatProvider, Turn } from '../src/ports.js';
+import type { ChatHistory, ChatProvider, ChatSelection, Turn } from '../src/ports.js';
 import { createChat } from '../src/service.js';
 
 const conversation: Conversation = { id: 'conversation-1', title: 'Existing', messageCount: 0, updatedAt: 0 };
@@ -29,10 +29,10 @@ function fakeProvider(run: ChatProvider['run']): ChatProvider {
   return { inventory: async () => [], run };
 }
 
-function serviceWith(required: { history: ChatHistory; provider: ChatProvider; report?: (error: unknown) => string }) {
+function serviceWith(required: { history: ChatHistory; provider: ChatProvider; report?: (error: unknown) => string; selection?: ChatSelection }) {
   let next = 0;
   return createChat({
-    history: required.history, provider: required.provider, report: required.report ?? (() => 'ERR-NONE'),
+    history: required.history, provider: required.provider, selection: required.selection, report: required.report ?? (() => 'ERR-NONE'),
     id: () => 'id-' + (next += 1), token: () => 'a'.repeat(64), now: () => 1_000,
   });
 }
@@ -86,4 +86,25 @@ test('history beyond the row or character budget starts with an omission marker 
   const turn = await until(() => captured);
   assert.ok(turn.history.startsWith(MARKER), turn.history.slice(0, 80));
   assert.ok(turn.history.length <= 12_000, String(turn.history.length));
+});
+
+test('a selection made while startup restores the saved one is kept', async () => {
+  let release = (_value: 'claude') => {};
+  const stored = new Promise<'claude'>(resolve => { release = resolve; });
+  const selection: ChatSelection = { read: () => stored, save: async () => {} };
+  const service = serviceWith({ history: fakeHistory().history, provider: fakeProvider(async () => ({})), selection });
+  const startup = service.inventory({ refresh: false });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(await service.select('codex'), { selected: 'codex' });
+  release('claude');
+  assert.equal((await startup).selected, 'codex');
+  assert.equal((await service.inventory({ refresh: false })).selected, 'codex');
+});
+
+test('a selection that fails to save leaves the previous one in place', async () => {
+  const selection: ChatSelection = { read: async () => 'claude', save: async () => { throw new Error('disk full'); } };
+  const service = serviceWith({ history: fakeHistory().history, provider: fakeProvider(async () => ({})), selection });
+  assert.equal((await service.inventory({ refresh: false })).selected, 'claude');
+  await assert.rejects(service.select('codex'), /disk full/);
+  assert.equal((await service.inventory({ refresh: false })).selected, 'claude');
 });

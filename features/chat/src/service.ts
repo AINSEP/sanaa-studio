@@ -37,7 +37,9 @@ export function createChat(deps: Dependencies): ChatService {
   };
   const restoreSelection = async () => {
     if (!deps.selection || state.selected !== undefined) return;
-    state.selected = await deps.selection.read().catch(() => undefined);
+    const saved = await deps.selection.read().catch(() => undefined);
+    // A select() that finished while the read was pending is newer than the stored value.
+    state.selected ??= saved;
   };
   const { history } = deps;
   return {
@@ -63,8 +65,9 @@ export function createChat(deps: Dependencies): ChatService {
       return { providers, selected: state.selected ?? preferred(providers) };
     },
     async select(provider) {
-      state.selected = provider;
+      // Remember the choice only once it is stored, so a failed save never shows a provider a restart would lose.
       await deps.selection?.save(provider);
+      state.selected = provider;
       return { selected: provider };
     },
     run: id => state.latest?.id === id ? state.latest : undefined,
