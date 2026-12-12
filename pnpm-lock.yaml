@@ -413,6 +413,15 @@ importers:
         specifier: 4.1.13
         version: 4.1.13
 
+  features/lightcraft:
+    dependencies:
+      '@sanaa/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      zod:
+        specifier: 4.1.13
+        version: 4.1.13
+
   features/materialcraft:
     dependencies:
       '@sanaa/contracts':
