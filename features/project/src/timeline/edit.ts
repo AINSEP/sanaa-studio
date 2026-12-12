@@ -10,7 +10,7 @@ type Gap = Extract<ProjectItem, { kind: 'gap' }>;
 type TimedItem = ReturnType<typeof trackTimes>[number];
 const node = { name: '', metadata: {}, markers: [] };
 
-function checked(document: ProjectDocument, tracks: ProjectTrack[]) {
+function checked(document: ProjectDocument, tracks: ProjectTrack[]): ProjectDocument {
   const next = { ...document, tracks };
   assertTimelineShape(next);
   return next;
@@ -75,7 +75,7 @@ function checkSource({ start, duration }: ProjectRange, available: ProjectRange 
 export function addClip(input: EditInput & {
   track: number; at: RationalTime; assetId: string; sourceStart: RationalTime; duration: RationalTime;
   media?: { name: string; availableRange: ProjectRange | null };
-}) {
+}): ProjectDocument {
   const { document, track, assetId, media } = input;
   const lane = trackAt(document, track);
   const rate = projectFrameRate(document);
@@ -90,7 +90,7 @@ export function addClip(input: EditInput & {
   return checked(document, setItems(document.tracks, track, items));
 }
 
-export function moveClip({ document, from, to }: EditInput & { from: TimelineTarget; to: { track: number; at: RationalTime } }) {
+export function moveClip({ document, from, to }: EditInput & { from: TimelineTarget; to: { track: number; at: RationalTime } }): ProjectDocument {
   const { clip, items, kind, start } = clipAt(document, from);
   if (trackAt(document, to.track).kind !== kind) throw new Refusal('invalid_input', 'Move clips to a track of the same kind.');
   const rate = projectFrameRate(document);
@@ -132,7 +132,7 @@ function trimItems(input: { items: ProjectItem[]; index: number; edge: 'start' |
   return items.toSpliced(first, gap ? 2 : 1, ...replacement);
 }
 
-export function trimClip(input: EditInput & TimelineTarget & { edge: 'start' | 'end'; at: RationalTime }) {
+export function trimClip(input: EditInput & TimelineTarget & { edge: 'start' | 'end'; at: RationalTime }): ProjectDocument {
   const { document, edge, track, item: index } = input;
   const entry = clipAt(document, input);
   const rate = projectFrameRate(document);
@@ -145,7 +145,7 @@ export function trimClip(input: EditInput & TimelineTarget & { edge: 'start' | '
   return checked(document, setItems(document.tracks, track, items));
 }
 
-export function splitClip(input: EditInput & TimelineTarget & { at: RationalTime }) {
+export function splitClip(input: EditInput & TimelineTarget & { at: RationalTime }): ProjectDocument {
   const { document, track, item } = input;
   const entry = clipAt(document, input);
   const rate = projectFrameRate(document);
@@ -158,19 +158,19 @@ export function splitClip(input: EditInput & TimelineTarget & { at: RationalTime
   return checked(document, setItems(document.tracks, track, entry.items.toSpliced(item, 1, left, right)));
 }
 
-export function deleteClip(input: EditInput & TimelineTarget & { mode: 'ripple' | 'gap' }) {
+export function deleteClip(input: EditInput & TimelineTarget & { mode: 'ripple' | 'gap' }): ProjectDocument {
   const { document, track, item, mode } = input;
   const { items, clip } = clipAt(document, input);
   const next = mode === 'ripple' ? items.toSpliced(item, 1) : items.with(item, makeGap(clip.range.duration));
   return checked(document, setItems(document.tracks, track, next));
 }
 
-export function addTrack({ document, kind, at = document.tracks.length }: EditInput & { kind: ProjectTrack['kind']; at?: number }) {
+export function addTrack({ document, kind, at = document.tracks.length }: EditInput & { kind: ProjectTrack['kind']; at?: number }): ProjectDocument {
   if (at > document.tracks.length) throw new Refusal('invalid_input', 'Choose a track index within the project.');
   return checked(document, document.tracks.toSpliced(at, 0, { ...node, kind, items: [] }));
 }
 
-export function removeTrack({ document, track }: EditInput & { track: number }) {
+export function removeTrack({ document, track }: EditInput & { track: number }): ProjectDocument {
   trackAt(document, track);
   return checked(document, document.tracks.toSpliced(track, 1));
 }

@@ -1,11 +1,13 @@
-import type { ProjectDocument } from '@sanaa/contracts';
+import type { Project, ProjectDocument } from '@sanaa/contracts';
 import type { ProjectDeps, Revision } from '../ports.js';
 import type { RecordProject } from '../history.js';
 import * as edit from './edit.js';
 
 type Input<E extends (input: never) => unknown> = Revision & Omit<Parameters<E>[0], 'document' | 'media'>;
+type Action<E extends (input: never) => unknown> = (input: Input<E>) => Promise<Project>;
+export type TimelineActions = { [K in 'addClip' | 'moveClip' | 'trimClip' | 'splitClip' | 'deleteClip' | 'addTrack' | 'removeTrack']: Action<(typeof edit)[K]> };
 
-export function timelineActions(deps: Pick<ProjectDeps, 'format' | 'requireVideo'>, record: RecordProject) {
+export function timelineActions(deps: Pick<ProjectDeps, 'format' | 'requireVideo'>, record: RecordProject): TimelineActions {
   const apply = <I extends Revision>(input: I, command: Parameters<RecordProject>[1],
     patch: (value: I & { document: ProjectDocument }) => ProjectDocument | Promise<ProjectDocument>) =>
     record(input, command, async document => {

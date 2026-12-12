@@ -74,7 +74,7 @@ export function wholeFrames(time: TimeFraction, rate: number): RationalTime {
   return { value: Number(numerator < 0n ? -nearest : nearest), rate };
 }
 
-export function trackTimes(items: readonly ProjectItem[]) {
+export function trackTimes(items: readonly ProjectItem[]): { item: ProjectItem; start: TimeFraction; end: TimeFraction }[] {
   let end = zeroTime;
   return items.map(item => {
     const start = end;
