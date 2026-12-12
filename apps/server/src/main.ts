@@ -20,6 +20,8 @@ import { createOwnerSession, type OwnerSession } from './http/owner-session.js';
 import { openBrowser } from './http/open-browser.js';
 import { closeInOrder } from './lifecycle.js';
 
+const enginePath = z.preprocess(value => typeof value === 'string' && value.trim() === '' ? undefined : value, z.string().min(1).optional());
+
 const env = z.object({
   SANAA_DATA_DIR: z.string().min(1).optional(), SANAA_STUDIO_DIR: z.string().min(1).optional(), SANAA_AGENT_ENTRY: z.string().min(1).optional(),
   SANAA_OPEN_BROWSER: z.enum(['0', '1']).default('1'),
@@ -27,22 +29,22 @@ const env = z.object({
   SANAA_MEDIA_PLUGIN: z.string().min(1).optional(), PATH: z.string().default(''), Path: z.string().optional(),
   SANAA_DEV_MODULES: z.string().max(200).optional(),
   /** An absolute path to photocraft-cli. When set, Sanaa uses only this program for PhotoCraft. */
-  SANAA_PHOTOCRAFT_PATH: z.string().min(1).optional(),
-  SANAA_LIGHTCRAFT_PATH: z.string().optional(),
-  SANAA_PDFCRAFT_PATH: z.string().optional(),
-  SANAA_SOUNDCRAFT_PATH: z.string().optional(),
-  SANAA_TEXTURECRAFT_PATH: z.string().optional(),
-  SANAA_VECTORCRAFT_PATH: z.string().optional(),
-  SANAA_MATERIALCRAFT_PATH: z.string().optional(),
-  SANAA_FILMCRAFT_PATH: z.string().optional(),
-  SANAA_ANICRAFT_PATH: z.string().optional(),
+  SANAA_PHOTOCRAFT_PATH: enginePath,
+  SANAA_LIGHTCRAFT_PATH: enginePath,
+  SANAA_PDFCRAFT_PATH: enginePath,
+  SANAA_SOUNDCRAFT_PATH: enginePath,
+  SANAA_TEXTURECRAFT_PATH: enginePath,
+  SANAA_VECTORCRAFT_PATH: enginePath,
+  SANAA_MATERIALCRAFT_PATH: enginePath,
+  SANAA_FILMCRAFT_PATH: enginePath,
+  SANAA_ANICRAFT_PATH: enginePath,
   SANAA_FIGCRAFT_PATH: z.string().min(1).optional(),
   SANAA_DESIGNCRAFT_PATH: z.string().min(1).optional(),
   SANAA_TRACE_PATH: z.string().refine(isAbsolute, 'SANAA_TRACE_PATH must be absolute').optional(),
   SANAA_TRACE_SCENARIO: z.string().regex(/^[\w.-]{1,64}$/).default('default'),
   SANAA_TRACE_COMMIT: z.string().regex(/^[\w.-]{1,64}$/).default('unknown'),
-  SANAA_EFFECTCRAFT_PATH: z.string().optional(),
-  SANAA_DECKCRAFT_PATH: z.string().optional(),
+  SANAA_EFFECTCRAFT_PATH: enginePath,
+  SANAA_DECKCRAFT_PATH: enginePath,
 });
 const token = () => randomBytes(32).toString('hex');
 const file = (relative: string) => fileURLToPath(new URL(relative, import.meta.url));

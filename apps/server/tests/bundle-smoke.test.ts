@@ -7,6 +7,7 @@ import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+import { moduleListing } from '@sanaa/contracts';
 import { proxyStudio } from '../../desktop/src/proxy.js';
 import { spawnServer } from '../../desktop/src/server-child.js';
 import { acquireSqliteLock } from '../src/adapters/sql/node-driver.js';
@@ -136,6 +137,28 @@ test('failed composition closes its database and upload staging', async context 
   assert.ok(db instanceof DatabaseSync);
   assert.equal(db.isOpen, false);
   await assert.rejects(access(resolve(root, 'uploads')), { code: 'ENOENT' });
+});
+
+test('blank engine paths use the managed engine catalog', async context => {
+  const root = await mkdtemp(resolve('.cache', 'sanaa-engine-paths-'));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const engines = ['photocraft', 'lightcraft', 'pdfcraft', 'soundcraft', 'texturecraft', 'vectorcraft', 'materialcraft', 'effectcraft', 'deckcraft', 'filmcraft', 'anicraft'];
+  const environment = Object.fromEntries(engines.map((id, index) => ['SANAA_' + id.toUpperCase() + '_PATH', index % 2 === 0 ? '' : '  ']));
+  const child = sourceServer(root, environment);
+  const exits = once(child, 'exit');
+  try {
+    const address = await ready(child);
+    const response = await fetch(address + '/api/modules');
+    const catalog = moduleListing.array().parse(await response.json());
+    for (const id of engines) {
+      const engine = catalog.find(module => module.id === id)?.engine;
+      assert.ok(engine, id);
+      assert.ok(['absent', 'unavailable_platform'].includes(engine.state), id + ': ' + engine.state);
+    }
+  } finally {
+    child.kill('SIGTERM');
+    await exits;
+  }
 });
 
 function sourceServer(root: string, environment: NodeJS.ProcessEnv = {}, keepAlive = false) {
