@@ -6,7 +6,10 @@ export const vectorcraftManifest = {
   description: 'Inspect and edit vector artwork, convert Library images and export SVG, PNG or PDF.',
   version: '0.1.0',
   toolNamespace: 'vector',
-  routes: [],
+  routes: [{
+    path: '/modules/vectorcraft/workspace', kind: 'workspace', label: 'VectorCraft', viewKey: 'vectorcraft.page',
+    sidebar: { group: 'modules', order: 20, icon: 'shape-line' },
+  }],
   slots: [],
-  tools: ['vector.inspect', 'vector.convert', 'vector.export', 'vector.run_command'],
+  tools: ['vector.inspect', 'vector.convert', 'vector.export', 'vector.run_command', 'vector.list_commands', 'vector.job.get', 'vector.job.cancel', 'vector.describe_command'],
 } satisfies ModuleDefinition['manifest'];

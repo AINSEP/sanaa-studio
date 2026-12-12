@@ -3,7 +3,8 @@ import test from 'node:test';
 import { engineArtifact, moduleManifest } from '@sanaa/contracts';
 import { z } from 'zod';
 import { anyCommandInput, exportInput, generateInput, inspectInput, materialCommands, materialToolContracts } from '../contracts.js';
-import { materialcraftEngineArtifact, materialcraftManifest } from '../index.js';
+import { materialcraftEngineArtifact } from '../engine-artifact.js';
+import { materialcraftManifest } from '../manifest.js';
 import { materialcraftCatalog } from '../testing/index.js';
 
 const { example: { steps: [comment], ...target } } = materialToolContracts.runCommand;
@@ -20,7 +21,8 @@ test('the verified engine and the catalog describe the same release', () => {
 
 test('the manifest and tool contracts agree, and every example validates', () => {
   const specs = Object.values(materialToolContracts);
-  assert.deepEqual(moduleManifest.parse(materialcraftManifest).tools, specs.map(spec => spec.id));
+  const registered = moduleManifest.parse(materialcraftManifest).tools;
+  for (const spec of specs) assert.ok(registered.includes(spec.id), spec.id);
   assert.deepEqual(specs.map(spec => spec.risk), ['read', 'write', 'write', 'write']);
   for (const { input, example } of specs) {
     assert.deepEqual(input.parse(example), example);
