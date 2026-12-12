@@ -19,10 +19,10 @@ test('a rotated image is probed at the size the engine edits', async () => {
   const files = await createMediaFiles(root);
   try {
     const path = join(root, 'rotated.jpg');
-    await writeFile(path, await sharp({ create: { width: 1200, height: 800, channels: 3, background: '#123456' } })
+    await writeFile(path, await sharp({ create: { width: 4000, height: 3000, channels: 3, background: '#123456' } })
       .withMetadata({ orientation: 6 }).jpeg().toBuffer());
     const sealed = await files.seal(path);
-    assert.deepEqual(sealed.probe, { width: 800, height: 1200 });
+    assert.deepEqual(sealed.probe, { width: 3000, height: 4000 });
   } finally {
     await files.close();
     await rm(root, { recursive: true, force: true });

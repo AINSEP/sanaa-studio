@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Refusal } from '@sanaa/contracts';
-import { folderBytes, footprintBytes, memoryBudget, processTreeBytes } from '../src/adapters/photocraft/guards.js';
+import { folderBytes, footprintBytes, memoryBudget, processTreeBytes } from '../src/adapters/craft/guards.js';
 import { ProgramFailure } from '../src/adapters/process.js';
-import { literal, macProfile, macSandbox, platformSandbox } from '../src/adapters/photocraft/sandbox.js';
+import { literal, macProfile, macSandbox, platformSandbox } from '../src/adapters/craft/sandbox.js';
 
 const gib = 1024 ** 3;
 
@@ -46,13 +46,13 @@ test('on macOS the engine is wrapped in sandbox-exec with its real path; elsewhe
     const [engine, launcher, link] = [join(root, 'engine'), join(root, 'sandbox-exec'), join(root, 'link')];
     await Promise.all([writeFile(engine, ''), writeFile(launcher, '#!/bin/sh\n', { mode: 0o755 }), mkdir(join(root, 'job'))]);
     await symlink(engine, link);
-    const wrapped = await macSandbox({ hidden: [], home: root, launcher }).wrap({ command: link, args: ['mcp', '--headless'] }, { readable: [join(root, 'job')], writable: [join(root, 'job')] });
+    const wrapped = await macSandbox({ label: 'PhotoCraft', hidden: [], home: root, launcher }).wrap({ command: link, args: ['mcp', '--headless'] }, { readable: [join(root, 'job')], writable: [join(root, 'job')] });
     assert.equal(wrapped.command, launcher);
     assert.equal(wrapped.args[0], '-p');
     assert.match(wrapped.args[1]!, /^\(version 1\)/);
     assert.deepEqual(wrapped.args.slice(2), [await realpath(engine), 'mcp', '--headless']);
     const plain = { command: link, args: ['mcp'] };
-    assert.deepEqual(await platformSandbox({ platform: 'linux' }).wrap(plain, { readable: [], writable: [] }), plain);
+    assert.deepEqual(await platformSandbox({ label: 'PhotoCraft', platform: 'linux' }).wrap(plain, { readable: [], writable: [] }), plain);
     assert.deepEqual(await platformSandbox({ platform: 'win32' }).wrap(plain, { readable: [], writable: [] }), plain);
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -60,15 +60,15 @@ test('on macOS the engine is wrapped in sandbox-exec with its real path; elsewhe
 });
 
 test('a missing sandbox-exec, or one that fails to apply its profile, is an unavailable refusal; other failures pass through', async () => {
-  const missing = macSandbox({ hidden: [], launcher: join(tmpdir(), 'sanaa-no-such-sandbox-exec') });
+  const missing = macSandbox({ label: 'PhotoCraft', hidden: [], launcher: join(tmpdir(), 'sanaa-no-such-sandbox-exec') });
   await assert.rejects(missing.wrap({ command: process.execPath, args: [] }, { readable: [], writable: [] }), (error: unknown) => error instanceof Refusal && error.code === 'unavailable');
-  const sandbox = macSandbox({ hidden: [] });
+  const sandbox = macSandbox({ label: 'PhotoCraft', hidden: [] });
   const refused = sandbox.refusal(new ProgramFailure('PhotoCraft exited with code 65.', 'sandbox-exec: <input string>:1:19: unbound variable: bogus\n'));
   assert.ok(refused instanceof Refusal && refused.code === 'unavailable' && /macOS sandbox/.test(refused.message));
   assert.ok(sandbox.refusal(new ProgramFailure('PhotoCraft exited with code 71.', 'sandbox-exec: execvp() of \'/bin/ls\' failed: Operation not permitted')) instanceof Refusal);
   assert.equal(sandbox.refusal(new ProgramFailure('PhotoCraft exited with code 3.', 'panic: out of range')), undefined);
   assert.equal(sandbox.refusal(new Error('sandbox-exec: not a program failure')), undefined);
-  assert.equal(platformSandbox({ platform: 'linux' }).refusal(new ProgramFailure('x', 'sandbox-exec: y')), undefined);
+  assert.equal(platformSandbox({ label: 'PhotoCraft', platform: 'linux' }).refusal(new ProgramFailure('x', 'sandbox-exec: y')), undefined);
 });
 
 test('the memory budget is a quarter of memory, clamped to 1.5 GB and 4 GB', () => {

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { setImmediate as tick, setTimeout as sleep } from 'node:timers/promises';
-import { Refusal, engineJob, moduleListing, type EngineArtifact, type EngineJob, type ModuleDefinition, type ModuleInstaller } from '@sanaa/contracts';
+import { Refusal, engineJob, moduleListing, type CraftRelease, type EngineJob, type ModuleDefinition, type ModuleInstaller } from '@sanaa/contracts';
 import { fixtureModule } from '@sanaa/fixture';
 import { archiveServer, artifactFor, goodEntries, loopback, probe, type ArchiveServer } from '../../../development/test-support/engines.js';
 import { zipArchive } from '../../../development/test-support/zip.js';
@@ -14,7 +14,7 @@ import { createModuleEngines } from '../src/module-engines.js';
 import { registryDescriptors } from '../src/wiring.js';
 
 type Host = Awaited<ReturnType<typeof compose>>;
-type Setup = { platform?: string; custom?: boolean; artifact?(server: ArchiveServer, body: Buffer): EngineArtifact };
+type Setup = { platform?: string; custom?: boolean; artifact?(server: ArchiveServer, body: Buffer): CraftRelease };
 type Context = { host: Host; server: ArchiveServer; root: string; body: Buffer };
 
 /** The fixture module, declaring the probe engine served by a local test server. Nothing here reaches the internet. */
@@ -58,7 +58,7 @@ async function finished(host: Host, id: string): Promise<EngineJob> {
 const engineFile = (root: string) => join(root, 'engines', probe.id, probe.version, probe.executable);
 const exists = (path: string) => stat(path).then(() => true, () => false);
 
-test('engine tools are owner-only: hidden from the agent catalog and refused on agent dispatch', () => withEngineHost({}, async ({ host }) => {
+test('agents can discover installable engines but only the owner can download them', () => withEngineHost({}, async ({ host, body, root }) => {
   const descriptors = registryDescriptors(host.registry).map(tool => tool.id);
   for (const id of ['modules.engine.install', 'modules.engine.job.get', 'modules.engine.cancel']) {
     assert.ok(host.registry.has(id) && !descriptors.includes(id), id);
@@ -66,6 +66,12 @@ test('engine tools are owner-only: hidden from the agent catalog and refused on 
     assert.ok(!refused.ok && refused.code === 'unavailable', id);
   }
   assert.equal(engineOf(host).state, 'absent');
+  const context = await host.dispatcher.call({ id: 'get_page_context', input: {} }, 'agent');
+  const { id, label, description } = fixtureModule.manifest;
+  assert.ok(context.ok);
+  assert.deepEqual((context.value as { installableModules: unknown }).installableModules,
+    [{ id, name: label, description, downloadBytes: body.length, state: 'install to use' }]);
+  assert.equal(await exists(engineFile(root)), false);
 }));
 
 test('the owner downloads an engine, adds the module, and Remove deletes the engine again', { skip: process.platform === 'win32' }, () => withEngineHost({}, async ({ host, root, body }) => {
@@ -127,8 +133,11 @@ test('an engine path set on this computer is used as is, and a computer without 
     const refused = await owner(host, 'modules.engine.install', { id: 'fixture' });
     assert.ok(!refused.ok && refused.code === 'unavailable');
   });
+  await withEngineHost({ custom: true, platform: 'linux-arm64' }, async ({ host }) => {
+    assert.equal(engineOf(host).state, 'custom');
+  });
   await withEngineHost({ platform: 'win32-x64' }, async ({ host }) => {
-    assert.deepEqual(engineOf(host), { state: 'unavailable_platform', version: probe.version });
+    assert.deepEqual(engineOf(host), { state: 'unavailable_platform', version: probe.version, reason: 'This engine is not available for this computer yet.' });
     const refused = await owner(host, 'modules.engine.install', { id: 'fixture' });
     assert.ok(!refused.ok && refused.code === 'unavailable');
   });
@@ -147,7 +156,7 @@ function deferred() {
   const promise = new Promise<void>(resolve => { settle = resolve; });
   return { promise, settle: () => { settle(); } };
 }
-const slowArtifact: EngineArtifact = {
+const slowArtifact: CraftRelease = {
   id: probe.id, version: probe.version,
   artifacts: { 'linux-x64': { url: 'https://example.invalid/engine.zip', sha256: 'c'.repeat(64), size: 10, unpackedSize: 20, root: probe.root, executable: probe.executable } },
 };
@@ -163,6 +172,7 @@ function slowEngines() {
   const cleanup = deferred();
   const removal = deferred();
   const installer: ModuleInstaller = {
+    supports: () => true,
     build: artifact => artifact.artifacts['linux-x64'],
     present: () => false,
     install: ({ signal }) => new Promise((_, reject) => {

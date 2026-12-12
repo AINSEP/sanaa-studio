@@ -1,3 +1,4 @@
+import { photocraftRelease } from '@sanaa/photocraft';
 import assert from 'node:assert/strict';
 import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -6,10 +7,10 @@ import test from 'node:test';
 import { Refusal } from '@sanaa/contracts';
 import { pngBytes } from '@sanaa/photocraft/testing';
 import type { Step } from '../src/adapters/photocraft/arguments.js';
-import type { Confinement } from '../src/adapters/photocraft/confined.js';
+import type { Confinement } from '../src/adapters/craft/confined.js';
 import { createPhotocraftEngine } from '../src/adapters/photocraft/engine.js';
-import type { GuardLimits, MemoryWatch } from '../src/adapters/photocraft/guards.js';
-import { macSandbox, unconfined } from '../src/adapters/photocraft/sandbox.js';
+import type { GuardLimits, MemoryWatch } from '../src/adapters/craft/guards.js';
+import { macSandbox, unconfined } from '../src/adapters/craft/sandbox.js';
 import { gone, jpegBytes, launcher, pastVersion, waitForPid, webpBytes, writeStandIn, type StandIn } from './fixtures/photocraft.js';
 
 const posixOnly = { skip: process.platform === 'win32' };
@@ -34,7 +35,7 @@ async function withEngine(standIn: StandIn, work: (context: Context) => Promise<
     writeFile(join(bin, 'out.png'), pngBytes(24, 32)), writeFile(join(bin, 'out.jpg'), jpegBytes(24, 32)),
     writeFile(join(bin, 'out.webp'), webpBytes(24, 32)), writeFile(library, pngBytes(40, 30)), mkdir(staging, { recursive: true }),
   ]);
-  const engine = createPhotocraftEngine({ root, windows: false, override: program, work: join(root, 'work'), confinement: { ...open, ...confinement } });
+  const engine = createPhotocraftEngine({ root, release: photocraftRelease, platform: 'darwin', override: program, work: join(root, 'work'), confinement: { ...open, ...confinement } });
   try { await work({ root, bin, program, staging, library, engine }); }
   finally { await rm(root, { recursive: true, force: true }); }
 }
@@ -53,7 +54,7 @@ const runOf = (context: Context, extra: Partial<Parameters<Engine['run']>[0]> = 
 test('discovery uses the data-folder program, never PATH, and explains how to install when it is missing', posixOnly, async () => {
   const root = await mkdtemp(join(tmpdir(), 'sanaa-photocraft-discovery-'));
   try {
-    const engine = createPhotocraftEngine({ root, windows: false, work: join(root, 'work'), confinement: open });
+    const engine = createPhotocraftEngine({ root, release: photocraftRelease, platform: 'darwin', work: join(root, 'work'), confinement: open });
     const missing = engine.presence();
     assert.ok(!missing.ok && /engines\/photocraft\/0\.24\.5\//.test(missing.message) && /SANAA_PHOTOCRAFT_PATH/.test(missing.message));
     const status = await engine.status(signal());
@@ -72,7 +73,7 @@ test('discovery uses the data-folder program, never PATH, and explains how to in
 test('SANAA_PHOTOCRAFT_PATH wins over the data folder and fails closed when it is relative, missing or not a file', posixOnly, () => withEngine({ version: 'photocraft-cli 0.24.9' }, async ({ root, bin, engine }) => {
   await writeStandIn(join(root, 'engines', 'photocraft', '0.24.5', 'photocraft-cli'));
   assert.deepEqual(await engine.status(signal()), { ready: true, engine: { id: 'photocraft-cli', version: '0.24.9' } });
-  const at = (override: string) => createPhotocraftEngine({ root, windows: false, override, work: join(root, 'work'), confinement: open });
+  const at = (override: string) => createPhotocraftEngine({ root, release: photocraftRelease, platform: 'darwin', override, work: join(root, 'work'), confinement: open });
   for (const [override, message] of [['photocraft-cli', /absolute path/], [join(bin, 'missing'), /SANAA_PHOTOCRAFT_PATH/], [bin, /not a file/]] as const) {
     const engine = at(override);
     const present = engine.presence();
@@ -90,7 +91,7 @@ test('only photocraft-cli 0.24.5 up to, not including, 0.25 is accepted', posixO
   };
   for (const [version, accepted] of Object.entries(outputs)) {
     await writeStandIn(program, { version });
-    const status = await createPhotocraftEngine({ root, windows: false, override: program, work: join(root, 'work'), confinement: open }).status(signal());
+    const status = await createPhotocraftEngine({ root, release: photocraftRelease, platform: 'darwin', override: program, work: join(root, 'work'), confinement: open }).status(signal());
     if (accepted) assert.deepEqual(status, { ready: true, engine: { id: 'photocraft-cli', version: accepted } }, version);
     else assert.ok(!status.ready, version);
   }
@@ -226,8 +227,8 @@ test('inspect reads a private copy, reports the engine size, runs at most two at
 /** The arguments the stand-in `sandbox-exec` received for the latest launch: `-p`, the profile, then the engine's own. */
 const launched = async (root: string) => (await readFile(join(root, 'launcher.log'), 'utf8')).split('\0').slice(0, -1);
 const devices = '(literal "/dev/null") (literal "/dev/zero") (literal "/dev/dtracehelper"))';
-const stub = async (kind: 'exec' | 'refuse') => macSandbox({ hidden: [], home: tmpdir(), launcher: await launcher(kind) });
-const missing = () => macSandbox({ hidden: [], launcher: join(tmpdir(), 'sanaa-no-such-sandbox-exec') });
+const stub = async (kind: 'exec' | 'refuse') => macSandbox({ label: 'PhotoCraft', hidden: [], home: tmpdir(), launcher: await launcher(kind) });
+const missing = () => macSandbox({ label: 'PhotoCraft', hidden: [], launcher: join(tmpdir(), 'sanaa-no-such-sandbox-exec') });
 
 test('a typed edit, inspect and the version check each launch through the sandbox with a profile naming only their own folders', posixOnly, async () => {
   await withEngine({}, async context => {

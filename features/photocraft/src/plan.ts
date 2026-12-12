@@ -1,11 +1,12 @@
 import { Refusal, type ModuleImage } from '@sanaa/contracts';
+import { outputName as craftOutputName, type CraftPlan } from '@sanaa/craft/plan';
 import type { z } from 'zod';
 import {
   maxPixels, type adjustInput, type AnyCommandInput, type cropInput, type ExportFormat, type exportInput, type resizeInput, type TypedCommandInput,
 } from '../contracts.js';
 import type { AnyEngineStep, EngineStep } from './ports.js';
 
-type Common = { id: string; assetId: string; operation: string; suffix: string; format: ExportFormat; quality?: number; request: Readonly<Record<string, unknown>> };
+type Common = Omit<CraftPlan<ExportFormat>, 'steps'>;
 /**
  * A validated edit ready to queue: the engine steps, the output format and the normalized request for provenance.
  * `typed` plans run the closed command list; `catalog` plans run any engine commands that passed `checkSteps`.
@@ -80,6 +81,5 @@ function checkSize(size: { width: number; height: number }) {
 
 /** The new asset's name: the source name without its extension, the edit, and the output extension. */
 export function outputName(source: string, plan: Plan) {
-  const base = source.replace(/\.[a-z0-9]{1,5}$/i, '').slice(0, 100) || 'image';
-  return base + '-' + plan.suffix + '.' + (plan.format === 'jpeg' ? 'jpg' : plan.format);
+  return craftOutputName({ source, suffix: plan.suffix, extension: plan.format === 'jpeg' ? 'jpg' : plan.format, fallback: 'image' });
 }

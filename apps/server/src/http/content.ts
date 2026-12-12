@@ -36,6 +36,11 @@ export async function sendFile(req: IncomingMessage, res: ServerResponse, file: 
   }
   const headers: Record<string, string | number> = { 'content-type': file.mime, 'accept-ranges': 'bytes',
     'content-length': file.bytes, 'content-security-policy': csp };
+  // Imported SVG or project data must not open as a same-origin document.
+  if (['image/svg+xml', 'application/pdf', 'application/vnd.otio+json'].includes(file.mime)) {
+    headers['content-disposition'] = 'attachment';
+    headers['x-content-type-options'] = 'nosniff';
+  }
   if (selected) {
     headers['content-range'] = `bytes ${selected.start}-${selected.end}/${file.bytes}`;
     headers['content-length'] = selected.end - selected.start + 1;

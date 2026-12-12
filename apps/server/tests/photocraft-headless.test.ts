@@ -1,3 +1,4 @@
+import { photocraftRelease } from '@sanaa/photocraft';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -6,9 +7,9 @@ import test from 'node:test';
 import { Refusal } from '@sanaa/contracts';
 import { pngBytes } from '@sanaa/photocraft/testing';
 import { createPhotocraftEngine } from '../src/adapters/photocraft/engine.js';
-import type { GuardLimits, MemoryWatch } from '../src/adapters/photocraft/guards.js';
-import type { Confinement } from '../src/adapters/photocraft/headless.js';
-import { macSandbox, unconfined } from '../src/adapters/photocraft/sandbox.js';
+import type { GuardLimits, MemoryWatch } from '../src/adapters/craft/guards.js';
+import type { Confinement } from '../src/adapters/craft/confined.js';
+import { macSandbox, unconfined } from '../src/adapters/craft/sandbox.js';
 import { gone, jpegBytes, launcher, pastVersion, waitForPid, webpBytes, writeStandIn, type McpMode } from './fixtures/photocraft.js';
 
 const posixOnly = { skip: process.platform === 'win32' };
@@ -35,7 +36,7 @@ async function withHeadless(mode: McpMode, work: (context: Context) => Promise<v
     writeFile(join(bin, 'out.webp'), webpBytes(24, 32)), writeFile(library, pngBytes(40, 30)), mkdir(staging, { recursive: true }),
   ]);
   const engine = createPhotocraftEngine({
-    root, windows: false, override: join(bin, 'photocraft-cli'), work: join(root, 'work'),
+    root, release: photocraftRelease, platform: 'darwin', override: join(bin, 'photocraft-cli'), work: join(root, 'work'),
     confinement: { sandbox: unconfined(), memory: quiet, limits: roomy, ...confinement },
   });
   const run = (extra: Partial<Request> = {}) => engine.runAny({
@@ -180,11 +181,11 @@ test('a job runs through the sandbox launcher with a profile naming its own fold
     assert.ok(profile.includes('(deny file-read* (subpath "' + await realpath(tmpdir()) + '") (subpath "/Users") (subpath "/private/var/folders") (subpath "/private/tmp") (subpath "/Volumes"))'), 'Reads under home, here the temporary folder holding the job, and shared roots are denied.');
     assert.ok(profile.includes('(allow file-read* (subpath "' + bin + '") (subpath "' + staging + '"))'), 'The engine folder and the job stay readable.');
     assert.ok(profile.includes('(allow process-exec (literal "' + join(bin, 'photocraft-cli') + '"))'));
-  }, { sandbox: macSandbox({ hidden: [], home: tmpdir(), launcher: await launcher('exec') }) });
+  }, { sandbox: macSandbox({ label: 'PhotoCraft', hidden: [], home: tmpdir(), launcher: await launcher('exec') }) });
 });
 
 test('a job is refused as unavailable, never run unconfined, when the sandbox is missing or refuses to start', posixOnly, async () => {
-  for (const sandbox of [macSandbox({ hidden: [], launcher: join(tmpdir(), 'sanaa-no-such-sandbox-exec') }), macSandbox({ hidden: [], launcher: await launcher('refuse') })]) {
+  for (const sandbox of [macSandbox({ label: 'PhotoCraft', hidden: [], launcher: join(tmpdir(), 'sanaa-no-such-sandbox-exec') }), macSandbox({ label: 'PhotoCraft', hidden: [], launcher: await launcher('refuse') })]) {
     // With `--version` unconfined, the engine is verified and the refusal comes from the job's own launch.
     await withHeadless('ok', async ({ bin, staging, run }) => {
       await assert.rejects(run(), refusal('unavailable', /runs only inside the macOS sandbox/));
@@ -198,7 +199,7 @@ const real = process.env.SANAA_PHOTOCRAFT_PATH;
 test('the real photocraft-cli runs a blur in its sandbox and refuses an ambient profile path', { skip: !real || process.platform === 'win32' }, async () => {
   const root = await mkdtemp(join(tmpdir(), 'sanaa-photocraft-real-'));
   try {
-    const engine = createPhotocraftEngine({ root, windows: false, override: real, work: join(root, 'work') });
+    const engine = createPhotocraftEngine({ root, release: photocraftRelease, platform: 'darwin', override: real, work: join(root, 'work') });
     const status = await engine.status(new AbortController().signal);
     assert.ok(status.ready, JSON.stringify(status));
     const library = join(root, 'library-blob');

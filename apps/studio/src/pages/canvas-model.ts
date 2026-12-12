@@ -1,3 +1,4 @@
+import { rasterMime } from '@sanaa/contracts';
 import { useState } from 'react';
 import { asset, canvasMode, document, type Artboard, type CanvasDocument as Doc, type Layer } from '@sanaa/contracts';
 import { newLayerBounds } from '@sanaa/canvas/engine';
@@ -101,7 +102,7 @@ function newLayer(data: FormData, layers: readonly Layer[]): Layer {
 }
 
 function useImages({ api, stamp }: Pick<Session, 'api' | 'stamp'>) {
-  return useRead({ api, stamp, id: 'library.list', args: '{}', schema: assets })?.items.filter(asset => asset.mime.startsWith('image/')) ?? [];
+  return useRead({ api, stamp, id: 'library.list', args: '{}', schema: assets })?.items.filter(asset => rasterMime.safeParse(asset.mime).success) ?? [];
 }
 function coordinates(doc?: Doc, board?: { id: string }): Target {
   return { documentId: doc?.id, artboardId: board?.id, revision: doc?.revision };

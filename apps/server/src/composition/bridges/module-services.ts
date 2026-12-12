@@ -1,7 +1,8 @@
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Refusal, type ModuleServices } from '@sanaa/contracts';
-import { locationSafeCopy } from '../../adapters/images/filing.js';
+import { mediaKindOf, provenance, Refusal, type ModulePublication, type ModuleServices, type StudioSettings } from '@sanaa/contracts';
+import { privateMetadataCopy } from '../../adapters/craft/metadata.js';
+import { inspectMedia } from '../../adapters/media/files.js';
 import type { createMediaFiles } from '../../adapters/media/files.js';
 import type { SettingsStore } from '../../adapters/sql/settings.js';
 import type { createErrors } from '../../errors.js';
@@ -16,6 +17,7 @@ type Required = {
   errors: ReturnType<typeof createErrors>;
   /** Read at every publish, with no cache, so a change to the owner's privacy setting applies to the next filed image. */
   settings: Pick<SettingsStore, 'read'>;
+  clock(): number;
 };
 
 /**
@@ -45,28 +47,43 @@ export function moduleServices(required: Required) {
 function libraryServices(required: Required, live: () => void): ModuleServices['library'] {
   const { service } = required.library;
   return {
-    async image(assetId) {
+    async read(assetId, kind) {
       live();
       const asset = await service.available(assetId);
-      if (!asset.mime.startsWith('image/')) throw new Refusal('invalid_input', 'Choose a Library image.');
+      const actual = mediaKindOf(asset.mime);
+      if (kind && kind !== actual) throw new Refusal('invalid_input', 'Choose a Library ' + kind + '.');
       const ref = await service.locate(asset);
-      if (!await fileExists(ref)) throw new Refusal('not_found', 'The Library image file is missing. Relink it to an available image.');
-      const { width, height } = asset.probe;
-      if (!width || !height) throw new Refusal('invalid_input', 'This image has no recorded size. Import it again.');
-      return { assetId, name: asset.name, path: ref.path, mime: asset.mime, width, height };
-    },
-    async publish(input) {
-      live();
-      const { keepLocation } = await required.settings.read();
-      const copy = await locationSafeCopy({ path: input.path, directory: join(required.work, 'filing'), keepLocation });
-      try {
-        const sealed = await required.files.seal(copy.path);
-        live();
-        const asset = await service.derived({ id: input.id, name: input.name, ...sealed, provenance: input.provenance });
-        return { id: asset.id };
-      } finally {
-        await copy.dispose();
+      if (!await fileExists(ref)) {
+        const message = kind === 'image' ? 'The Library image file is missing. Relink it to an available image.' : 'The Library asset file is missing.';
+        throw new Refusal('not_found', message);
       }
+      live();
+      return { assetId, name: asset.name, path: ref.path, mime: asset.mime, kind: actual, probe: asset.probe };
+    },
+    async publishMany({ outputs, stripMetadata }) {
+      live();
+      const settings = await required.settings.read();
+      const published = [];
+      for (const output of outputs) {
+        live();
+        published.push(await sealOutput({ required, output, settings: { ...settings, stripMetadata: stripMetadata ?? settings.stripMetadata } }));
+      }
+      live();
+      const resultAssetIds = await required.library.repos.insertDerived(published.map(output => output.asset));
+      return { resultAssetIds, notices: published.flatMap(output => output.notice ? [output.notice] : []) };
     },
   };
+}
+
+async function sealOutput({ required, output, settings }: { required: Required; output: ModulePublication; settings: StudioSettings }) {
+  const { mime } = await inspectMedia(output.path);
+  const copy = await privateMetadataCopy({ path: output.path, directory: join(required.work, 'filing'), mime, settings });
+  try {
+    const sealed = await required.files.seal(copy.path);
+    const asset = { id: output.id, name: output.name, ...sealed, provenance: provenance.parse(output.provenance),
+      createdAt: required.clock(), trashedAt: null, folderId: null };
+    return { asset, notice: copy.notice };
+  } finally {
+    await copy.dispose();
+  }
 }

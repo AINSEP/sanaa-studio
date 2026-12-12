@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import type { ModuleDefinition } from '@sanaa/contracts';
-import { photocraftModule } from '@sanaa/photocraft';
+import { photocraftModule, photocraftRelease } from '@sanaa/photocraft';
 import { createPhotocraftEngine } from '../adapters/photocraft/engine.js';
 
 /** Where production engines are found: Sanaa's data directory, the platform, and `SANAA_PHOTOCRAFT_PATH` when set. */
@@ -13,7 +13,7 @@ export type EngineLocations = { root: string; windows: boolean; photocraftPath?:
  * the program from the Modules tab, which is not offered when `SANAA_PHOTOCRAFT_PATH` names their own.
  */
 export function productionModules(locations: EngineLocations): readonly ModuleDefinition[] {
-  const engine = createPhotocraftEngine({ root: locations.root, windows: locations.windows, override: locations.photocraftPath, work: join(locations.root, 'work') });
+  const engine = createPhotocraftEngine({ root: locations.root, platform: locations.windows ? 'win32' : process.platform, release: photocraftRelease, override: locations.photocraftPath, work: join(locations.root, 'work') });
   return [photocraftModule({ engine, customEngine: locations.photocraftPath !== undefined })];
 }
 

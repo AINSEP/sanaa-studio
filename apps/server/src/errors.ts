@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { createNoopObservabilityPort, type ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { createErrorCatalog } from '@jini-ai/core/errors/catalog';
 import { createErrorReporter, runOperation } from '@jini-ai/core/errors/reporter';
+import { CraftFailure } from '@sanaa/craft/job';
 import { Refusal, refuse, type Outcome } from '@sanaa/contracts';
 
 export function createErrors(optional: { observability?: ObservabilityPort } = {}) {
@@ -31,6 +32,7 @@ export async function operation<T>(errors: ReturnType<typeof createErrors>, requ
       try { return await required.work(); }
       catch (error) {
         if (error instanceof Refusal) return refuse(error.code, error.message);
+        if (error instanceof CraftFailure) return craftOutcome(errors, required.name, error);
         throw error;
       }
     },
@@ -39,4 +41,11 @@ export async function operation<T>(errors: ReturnType<typeof createErrors>, requ
   if (run.ok) return run.value;
   if ('cancelled' in run) return refuse('unavailable', 'The request was cancelled.');
   return { ...refuse('incident', 'The requested action could not be completed. Try again or copy the error reference.'), errorId: run.failure.receipt?.errorId } as Outcome<T>;
+}
+
+function craftOutcome(errors: ReturnType<typeof createErrors>, name: string, error: CraftFailure): Outcome<never> {
+  const outcome = refuse(error.code, error.message);
+  if (error.status < 500) return outcome;
+  const { errorId } = errors.reporter.record({ error, operation: name, step: 'Run Craft engine' });
+  return { ok: false, code: error.code, message: error.message, errorId };
 }

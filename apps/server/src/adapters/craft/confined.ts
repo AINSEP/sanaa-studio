@@ -1,19 +1,26 @@
 import { Refusal } from '@sanaa/contracts';
 import { runProgram, type ProgramRequest } from '../process.js';
-import { folderBytes, type GuardLimits, type MemoryWatch } from './guards.js';
-import type { Launch, Sandbox, SandboxScope } from './sandbox.js';
+import { folderBytes, guardLimits, platformMemoryWatch, type GuardLimits, type MemoryWatch } from './guards.js';
+import { platformSandbox, type Launch, type Sandbox, type SandboxScope } from './sandbox.js';
 
 /** What confines every engine launch: the OS sandbox, the memory watch and the job's budgets. */
-export type Confinement = { sandbox: Sandbox; memory: MemoryWatch; limits: GuardLimits };
+export type Confinement = { sandbox: Sandbox; memory: MemoryWatch; limits: GuardLimits; messages?: BudgetMessages };
 
 /** One launch's runner options, without the program and arguments the sandbox wraps. */
 export type ConfinedOptions = Omit<ProgramRequest, 'command' | 'args'>;
 
-/** The refusal for a launch stopped over its memory or disk budget. */
-export const budgetMessages = {
-  memory: 'This PhotoCraft task needed more memory than Sanaa allows for one job, so it was stopped. Try a smaller image or fewer steps.',
-  disk: 'This PhotoCraft task needed more disk space than Sanaa allows for one job, so it was stopped. Try a smaller image or fewer steps.',
-};
+export type BudgetMessages = { memory: string; disk: string };
+
+export function createConfinement(input: { root: string; platform?: NodeJS.Platform; label: string; overrides?: Partial<Confinement> }): Confinement {
+  return {
+    sandbox: platformSandbox({ hidden: [input.root], platform: input.platform, label: input.label }),
+    memory: platformMemoryWatch(), limits: guardLimits(), ...input.overrides,
+  };
+}
+
+function budgetMessage(kind: keyof BudgetMessages, label: string) {
+  return label + ' exceeded the ' + (kind === 'disk' ? 'disk space' : 'memory') + ' Sanaa allows for one job.';
+}
 
 /**
  * Prepare one confined engine launch: wrap it in `confinement.sandbox` for `scope`, then return a function that runs it
@@ -37,7 +44,7 @@ export async function confine(launch: Launch, scope: SandboxScope, confinement: 
         ...options, ...wrapped, signal: AbortSignal.any([options.signal, stop.signal]),
         started: pid => {
           options.started?.(pid);
-          watch({ pid, folders: scope.writable, confinement, stop, signal: watching.signal });
+          watch({ pid, folders: scope.writable, confinement, stop, label: options.label, signal: watching.signal });
         },
       });
     } catch (error) {
@@ -59,11 +66,11 @@ export async function runConfined(request: ProgramRequest, scope: SandboxScope, 
  * the bytes under `folders`, one walk at a time. Over either budget the whole process group is killed at once, and
  * the launch stops with a refusal naming the budget it outgrew.
  */
-function watch(input: { pid: number; folders: readonly string[]; confinement: Confinement; stop: AbortController; signal: AbortSignal }) {
-  const { pid, folders, confinement: { memory, limits: budget }, stop, signal } = input;
-  const breach = (kind: keyof typeof budgetMessages) => {
+function watch(input: { pid: number; folders: readonly string[]; confinement: Confinement; stop: AbortController; label: string; signal: AbortSignal }) {
+  const { pid, folders, confinement: { memory, limits: budget, messages }, stop, label, signal } = input;
+  const breach = (kind: keyof BudgetMessages) => {
     if (stop.signal.aborted || signal.aborted) return;
-    stop.abort(new Refusal('unavailable', budgetMessages[kind]));
+    stop.abort(new Refusal('unavailable', messages?.[kind] ?? budgetMessage(kind, label)));
     try { process.kill(process.platform === 'win32' ? pid : -pid, 'SIGKILL'); }
     catch { /* The group has already exited. */ }
   };

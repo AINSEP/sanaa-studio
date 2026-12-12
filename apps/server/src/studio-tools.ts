@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineTool, empty, fallbackPath, id, memoryRequest, pageSize, settingsPatch, workspaceList, type Risk, type RouteTable, type Tool } from '@sanaa/contracts';
+import { defineTool, empty, fallbackPath, id, memoryRequest, pageSize, settingsPatch, workspaceList, type InstallableModule, type Risk, type RouteTable, type Tool } from '@sanaa/contracts';
 import type { createApprovals } from './approvals.js';
 import type { createActivity } from './adapters/sql/activity.js';
 import type { SettingsStore } from './adapters/sql/settings.js';
@@ -30,7 +30,7 @@ const studioRisk = {
 
 export function studioTools(required: {
   memory: ReturnType<typeof createMemoryReader>; activity: ReturnType<typeof createActivity>; approvals: ReturnType<typeof createApprovals>;
-  settings: SettingsStore; routes: RouteTable; state: StudioState; registry: ReadonlyMap<string, Tool>;
+  settings: SettingsStore; installable(): readonly InstallableModule[]; routes: RouteTable; state: StudioState; registry: ReadonlyMap<string, Tool>;
 }) {
   const { state } = required;
   const route = workspaceRoute(required.routes);
@@ -38,7 +38,7 @@ export function studioTools(required: {
   // A removed module page can no longer be the current context.
   if (!route.safeParse(state.context.route).success) state.context = createStudioState().context;
   return { derived: studioRisk, tools: [
-    defineTool({ id: 'get_page_context', risk: 'read', description: 'Get the current Studio route, active library folder, canvas document/artboard/layer, video job, brand kit or font, plus visible IDs.', input: empty, example: {}, run: () => state.context }),
+    defineTool({ id: 'get_page_context', risk: 'read', description: 'Get the current Studio route, active library folder, canvas document/artboard/layer, video job, brand kit or font, plus visible IDs and optional modules available to install.', input: empty, example: {}, run: () => ({ ...state.context, installableModules: required.installable() }) }),
     defineTool({ id: 'studio.context.set', usageNotes: "Publish only actual IDs visible or selected in the current Studio view. Omit entity fields that do not apply.", risk: 'write', description: 'Publish the current visible entities and selection in Studio.', input: contextInput, example: createStudioState().context, run: input => { state.context = input; return state.context; } }),
     defineTool({ id: 'studio.navigate', risk: 'write', description: 'Open ' + workspaceList(required.routes) + ' in Studio.', input: z.strictObject({ route }), example: { route: fallbackPath }, run: input => {
       state.nav = { route: input.route, version: state.nav.version + 1 }; return state.nav;

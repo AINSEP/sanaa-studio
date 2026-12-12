@@ -1,0 +1,25 @@
+import { Refusal, type CraftEngineStatus } from '@sanaa/contracts';
+import { createConfinement, type Confinement } from './confined.js';
+import { createDiscovery, type DiscoveryDescriptor, type DiscoveryOptions } from './discovery.js';
+
+export type EngineOptions = DiscoveryOptions & { confinement?: Partial<Confinement> };
+export type EngineLaunch = { command: string; confinement: Confinement };
+
+/** Bind engine-specific operations to the same verified program and confinement. */
+export function createCraftEngine<T>(options: EngineOptions, descriptor: DiscoveryDescriptor, operations: (launch: () => Promise<EngineLaunch>) => T) {
+  const confinement = createConfinement({ ...options, label: descriptor.label, overrides: options.confinement });
+  const discovery = createDiscovery({ options, descriptor, confinement });
+  const launch = async () => {
+    const outcome = await discovery.verify();
+    if ('message' in outcome) throw new Refusal('unavailable', outcome.message);
+    return { command: outcome.command, confinement };
+  };
+  return {
+    ...operations(launch),
+    presence: discovery.present,
+    async status(_signal: AbortSignal): Promise<CraftEngineStatus> {
+      const outcome = await discovery.verify();
+      return 'message' in outcome ? { ready: false, message: outcome.message } : outcome.status;
+    },
+  };
+}

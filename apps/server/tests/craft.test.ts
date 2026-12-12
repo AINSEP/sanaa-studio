@@ -1,0 +1,134 @@
+import assert from 'node:assert/strict';
+import { chmod, mkdir, mkdtemp, rm, truncate, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+import { Refusal } from '@sanaa/contracts';
+import { createCatalogs, searchCatalog } from '@sanaa/craft/catalog';
+import { stepIssues } from '@sanaa/craft/hygiene';
+import { CraftFailure, jobFailure } from '@sanaa/craft/job';
+import { engineOutput } from '@sanaa/craft/output';
+import { catalogEntries, fakeCraftEngine } from '@sanaa/craft/testing';
+import { createConfinement } from '../src/adapters/craft/confined.js';
+import type { DiscoveryDescriptor } from '../src/adapters/craft/discovery.js';
+import { createCraftEngine } from '../src/adapters/craft/engine.js';
+import { readCatalog, type HeadlessProtocol } from '../src/adapters/craft/headless.js';
+import { macSandbox, unconfined } from '../src/adapters/craft/sandbox.js';
+import { parseEngineVersion } from '../src/adapters/craft/version.js';
+import { inspectMedia, maxDocumentBytes, maxMediaBytes } from '../src/adapters/media/files.js';
+import { mimeType } from '../src/adapters/media/signatures.js';
+import { createErrors, operation } from '../src/errors.js';
+
+test('shared hygiene rejects paths in name and preserves real text after checking for hidden characters', () => {
+  const issues = stepIssues([{ command: 'text.add', params: { name: '/etc/passwd', text: '/etc/passwd' } }]);
+  assert.deepEqual(issues.map(issue => issue.path), [[0, 'params', 'name']]);
+  assert.deepEqual(stepIssues([{ command: 'text.add', params: { text: '/etc/passwd' } }]), []);
+  assert.deepEqual(stepIssues([{ command: 'text.add', params: { text: 'hello\u200d' } }]).map(issue => issue.path), [[0, 'params', 'text']]);
+});
+
+test('shared output budgeting preserves characters and applies both byte budgets', () => {
+  const steps = catalogEntries.map(entry => ({ command: entry.id, params: {} }));
+  const output = engineOutput(steps, ['🙂'.repeat(12), '\u200b🙂'.repeat(12), 'text'], { stepBytes: 12, totalBytes: 21 });
+  assert.deepEqual(output.map(value => value.text), ['🙂…[cut]', '…[cut]', '']);
+  assert.ok(Buffer.byteLength(output.map(value => value.text).join('')) <= 21);
+});
+
+test('catalog pages search by all words and a missing version falls back to the newest catalog', () => {
+  const catalogs = createCatalogs('test-craft', [
+    { engine: 'test-craft', version: '1.1.0', commands: [] },
+    { engine: 'test-craft', version: '1.10.0', commands: [...catalogEntries].reverse() },
+  ]);
+  const catalog = catalogs.listingFor('1.99.0');
+  assert.equal(catalog.version, '1.10.0');
+  const first = searchCatalog(catalog.commands, { query: 'edit IMAGE', limit: 1 });
+  assert.equal(first.next, 'edit.crop');
+  const second = searchCatalog(catalog.commands, { query: 'edit image', cursor: first.next ?? undefined, limit: 1 });
+  assert.deepEqual(second, { rows: [catalogEntries[1]], next: null });
+});
+
+test('version output must use name and semver on the first line', () => {
+  assert.deepEqual(parseEngineVersion(' pdfcraft 0.23.2-rc.1\r\nother lines'), { name: 'pdfcraft', version: '0.23.2-rc.1' });
+  for (const value of ['0.23.2', 'pdfcraft version 0.23.2', '\npdfcraft 0.23.2', 'pdfcraft 0.23.2 extra']) {
+    assert.throws(() => parseEngineVersion(value), { message: /"name version"/, code: 'unavailable' });
+  }
+});
+
+test('sandbox failure names the engine and preserves its unavailable code', async () => {
+  const sandbox = macSandbox({ hidden: [], label: 'TestCraft', launcher: join(tmpdir(), 'sanaa-missing-craft-sandbox') });
+  await assert.rejects(sandbox.wrap({ command: process.execPath, args: ['--version'] }, { readable: [], writable: [] }),
+    { message: /TestCraft runs only inside the macOS sandbox/, code: 'unavailable' });
+});
+
+test('typed engine errors keep their code and message in jobs and tool dispatch, with incident IDs for 5xx', async () => {
+  for (const status of [503, 422]) {
+    const code = status === 503 ? 'unavailable' : 'invalid_input';
+    const failure = new CraftFailure(code, 'Specific test engine failure.', status);
+    const { engine } = fakeCraftEngine(async () => { throw failure; });
+    const work = () => engine.runAny({ source: { path: '/in/source', mime: 'image/png' }, output: '/out/result', steps: [],
+      format: 'png', signal: new AbortController().signal, progress: () => undefined });
+    const result = await operation(createErrors(), { name: 'craft.test', work: async () => ({ ok: true, value: await work() }) });
+    assert.ok(!result.ok && result.code === code && result.message === failure.message);
+    assert.equal(Boolean(result.errorId), status === 503);
+    const job = jobFailure(failure, () => 'ERR-TEST', 'Generic error');
+    assert.deepEqual(job, { state: 'failed', code, message: failure.message, errorId: status === 503 ? 'ERR-TEST' : null });
+  }
+});
+
+const protocol: HeadlessProtocol = {
+  label: 'TestCraft', serverName: 'test-server', args: folders => ['custom-catalog-mode', folders.input, folders.output],
+  messages: { timeout: 'Test catalog timed out.', refused: 'Test catalog stopped.', overflow: 'Test catalog printed too much.' },
+  catalog: { name: 'actions', arguments: { full: true } },
+};
+
+test('a headless descriptor supplies launch arguments, identity and the catalog operation', { skip: process.platform === 'win32' }, async () => {
+  const root = await mkdtemp(join(tmpdir(), 'sanaa-craft-protocol-'));
+  const folders = { input: join(root, 'in'), output: join(root, 'out'), home: join(root, 'home') };
+  const command = join(root, 'test-craft');
+  const fixture = fileURLToPath(new URL('./fixtures/craft-catalog.mjs', import.meta.url));
+  try {
+    await Promise.all(Object.values(folders).map(path => mkdir(path)));
+    await writeFile(command, '#!/bin/sh\nexec "' + process.execPath + '" "' + fixture + '" "$@"\n');
+    await chmod(command, 0o755);
+    const confinement = createConfinement({ root, label: protocol.label, overrides: { sandbox: unconfined() } });
+    const setup = { command, folders, protocol, confinement, signal: AbortSignal.timeout(5000) };
+    assert.deepEqual(await readCatalog(setup), { version: '1.2.3', commands: catalogEntries });
+    await assert.rejects(readCatalog({ ...setup, protocol: { ...protocol, serverName: 'other' } }), /TestCraft headless mode did not identify itself/);
+    const errorProtocol = { ...protocol, catalog: { ...protocol.catalog, arguments: { typedStatus: 503 } } };
+    await assert.rejects(readCatalog({ ...setup, protocol: errorProtocol }),
+      { code: 'unavailable', message: 'Engine-specific failure.', status: 503 });
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('Library signature detection and filing use the limit for each kind', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'sanaa-craft-limits-'));
+  const path = join(root, 'output');
+  try {
+    assert.equal(mimeType(Buffer.from('RIFF\0\0\0\0WAVE')), 'audio/wav');
+    assert.equal(mimeType(Buffer.from('<?xml version="1.0"?><svg/>')), 'image/svg+xml');
+    assert.equal(mimeType(Buffer.from('{"OTIO_SCHEMA":"Timeline.1"}')), 'application/vnd.otio+json');
+    await writeFile(path, '%PDF-1.7\n');
+    await truncate(path, maxMediaBytes + 1);
+    assert.deepEqual(await inspectMedia(path), { mime: 'application/pdf', bytes: maxMediaBytes + 1 });
+    await truncate(path, maxDocumentBytes + 1);
+    await assert.rejects(inspectMedia(path), { code: 'invalid_input', message: /256 MiB/ });
+    await writeFile(path, Buffer.from('89504e470d0a1a0a', 'hex'));
+    await truncate(path, maxMediaBytes + 1);
+    await assert.rejects(inspectMedia(path), { code: 'invalid_input', message: /64 MiB/ });
+    assert.throws(() => mimeType(Buffer.from('<html><svg/></html>')), Refusal);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('discovery refuses unsupported platforms even when the owner configured a path', async () => {
+  const release = { id: 'test-craft', version: '1.2.3', artifacts: {} };
+  const descriptor: DiscoveryDescriptor = {
+    release, executable: release.id, label: 'TestCraft', acceptsVersion: version => version,
+    messages: { override: 'override', missing: 'missing', overrideMissing: 'override missing', notFile: 'not a file',
+      notExecutable: 'not executable', launch: 'launch failed', noVersion: 'no version', unsupported: () => 'unsupported',
+      versionRun: protocol.messages },
+  };
+  const options = { root: tmpdir(), override: process.execPath, platform: 'linux' } as const;
+  const engine = createCraftEngine(options, descriptor, launch => ({ launch }));
+  assert.deepEqual(engine.presence(), { ok: false, message: 'This engine is not available for this computer yet.' });
+  await assert.rejects(engine.launch(), { code: 'unavailable', message: /not available for this computer/ });
+});

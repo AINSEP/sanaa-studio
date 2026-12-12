@@ -4,7 +4,7 @@ import { i18nKey, kebabId, modulesPrefix, routeContribution, slotContribution } 
 /** A catalog sentence is longer than a label; it is still an English dictionary key. */
 const descriptionKey = z.string().trim().min(1).max(240);
 import { id, toolId, type Contributor } from './tools.js';
-import type { provenance } from './media.js';
+import type { Asset, MediaKind, Probe, provenance } from './media.js';
 
 /** Host slots a module may contribute to. Activation refuses any other slot ID before it publishes anything. */
 export const knownSlots = ['canvas.inspector'] as const;
@@ -42,6 +42,9 @@ export type ModuleManifest = z.output<typeof moduleManifest>;
 
 /** A Library image a module may read. The host checks the asset and file and chooses the path; modules never take paths from callers. */
 export type ModuleImage = { assetId: string; name: string; path: string; mime: string; width: number; height: number };
+/** A Library file resolved from its stored asset and checked by the host. */
+export type ModuleAsset = { assetId: string; name: string; path: string; mime: Asset['mime']; kind: MediaKind; probe: Probe };
+export type ModulePublication = { id: string; name: string; path: string; provenance: z.input<typeof provenance> };
 /** A private, empty directory for one job. `dispose` removes it and is safe to call more than once. */
 export type ModuleStaging = { directory: string; dispose(): Promise<void> };
 
@@ -51,10 +54,10 @@ export type ModuleStaging = { directory: string; dispose(): Promise<void> };
  */
 export type ModuleServices = {
   library: {
-    /** An available Library image with its stored size. Refuses other kinds, trashed assets and missing files. */
-    image(assetId: string): Promise<ModuleImage>;
-    /** Seal a finished file from staging into the Library as a new asset. The source asset is never changed. */
-    publish(input: { id: string; name: string; path: string; provenance: z.input<typeof provenance> }): Promise<{ id: string }>;
+    /** Refuses trashed assets and missing files. The optional kind narrows the read. */
+    read(assetId: string, kind?: MediaKind): Promise<ModuleAsset>;
+    /** File all the staged outputs in order. Privacy notices accompany the resulting IDs. */
+    publishMany(input: { outputs: readonly ModulePublication[]; stripMetadata?: boolean }): Promise<{ resultAssetIds: readonly string[]; notices: readonly string[] }>;
   };
   staging(): Promise<ModuleStaging>;
   /** Record an unexpected failure for the owner and return its error reference. */
@@ -88,6 +91,17 @@ export const engineArtifact = z.strictObject({
 });
 export type EngineArtifact = z.output<typeof engineArtifact>;
 
+export const engineNotice = z.strictObject({ name: plainName, text: z.string().min(1) });
+/** A pinned engine plus its supported operating systems, optional unpack budgets and distributable notices. */
+export type CraftRelease = EngineArtifact & {
+  platforms?: readonly NodeJS.Platform[];
+  /** A pinned release may already append build information after the version. */
+  versionOutput?: 'build-suffix';
+  limits?: { entries?: number; unpackedBytes?: number };
+  notices?: readonly z.output<typeof engineNotice>[];
+};
+export const defaultCraftPlatforms: readonly NodeJS.Platform[] = ['darwin'];
+
 /** Install phases, in order. */
 export const enginePhase = z.enum(['downloading', 'verifying', 'unpacking', 'checking', 'done']);
 export type EnginePhase = z.output<typeof enginePhase>;
@@ -104,11 +118,11 @@ export type EngineJob = z.output<typeof engineJob>;
  */
 export const moduleEngine = z.strictObject({
   state: z.enum(['absent', 'missing', 'installing', 'ready', 'unavailable_platform', 'custom']), version: z.string(),
-  sizeBytes: z.number().int().positive().optional(), unpackedBytes: z.number().int().positive().optional(), job: engineJob.optional(),
+  sizeBytes: z.number().int().positive().optional(), unpackedBytes: z.number().int().positive().optional(), job: engineJob.optional(), reason: z.string().optional(), notices: z.array(engineNotice).readonly().optional(),
 });
 export type ModuleEngine = z.output<typeof moduleEngine>;
 /** What a module declares about its engine. `custom` is set by composition when the owner configured their own program. */
-export type ModuleEngineDeclaration = { artifact: EngineArtifact; custom?: boolean };
+export type ModuleEngineDeclaration = { artifact: CraftRelease; custom?: boolean };
 /** Progress an installer reports while it works. */
 export type EngineProgress = { phase: EnginePhase; bytes: number; total: number };
 
@@ -119,13 +133,15 @@ export type EngineProgress = { phase: EnginePhase; bytes: number; total: number 
  * an incident.
  */
 export type ModuleInstaller = {
+  /** Whether the release can run on this system, including a custom executable on a supported platform. */
+  supports(artifact: CraftRelease): boolean;
   /** The build for this computer, if there is one. */
-  build(artifact: EngineArtifact): EngineBuild | undefined;
+  build(artifact: CraftRelease): EngineBuild | undefined;
   /** Whether the program is in place: synchronous and cheap, for listings. */
-  present(artifact: EngineArtifact): boolean;
-  install(request: { artifact: EngineArtifact; signal: AbortSignal; progress(update: EngineProgress): void }): Promise<void>;
+  present(artifact: CraftRelease): boolean;
+  install(request: { artifact: CraftRelease; signal: AbortSignal; progress(update: EngineProgress): void }): Promise<void>;
   /** Delete an installed engine's folder. Safe when it is already gone. */
-  remove(artifact: EngineArtifact): Promise<void>;
+  remove(artifact: CraftRelease): Promise<void>;
   /** Delete leftovers from downloads and removals that a previous run did not finish. */
   sweep(): Promise<void>;
 };
@@ -146,6 +162,12 @@ export const moduleListing = z.strictObject({
   id: kebabId, label: i18nKey, description: descriptionKey, version: z.string(), installed: z.boolean(), engine: moduleEngine.optional(),
 });
 export type ModuleListing = z.output<typeof moduleListing>;
+/** Agent-facing metadata only. The owner's Modules page starts the download. */
+export const installableModule = z.strictObject({
+  id: kebabId, name: i18nKey, description: descriptionKey, downloadBytes: z.number().int().positive(),
+  state: z.literal('install to use'),
+});
+export type InstallableModule = z.output<typeof installableModule>;
 export const moduleRequest = z.strictObject({ id: kebabId });
 export const engineJobRequest = z.strictObject({ id });
 

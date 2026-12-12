@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { chmod, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { Sandbox } from '../../src/adapters/photocraft/sandbox.js';
+import type { Sandbox } from '../../src/adapters/craft/sandbox.js';
 
 /** A JPEG made of headers only: SOI, APP0, APP1 and a progressive start-of-frame at byte 44, then EOI. */
 export function jpegBytes(width: number, height: number) {
@@ -161,7 +161,7 @@ export function pastVersion(sandbox: Sandbox): Sandbox {
   return { wrap: (launch, scope) => launch.args[0] === '--version' ? Promise.resolve(launch) : sandbox.wrap(launch, scope), refusal: error => sandbox.refusal(error) };
 }
 
-/** Wait until no process has this pid; init may take a moment to reap an orphan. */
+/** Wait until the process has exited, including a Linux zombie that init has yet to reap. */
 export async function gone(pid: number) {
   for (let attempt = 0; attempt < 200; attempt += 1) {
     try { process.kill(pid, 0); }
@@ -169,6 +169,7 @@ export async function gone(pid: number) {
       if ((error as NodeJS.ErrnoException).code === 'ESRCH') return;
       throw error;
     }
+    if (await linuxZombie(pid)) return;
     await new Promise(resolve => setTimeout(resolve, 10));
   }
   assert.fail('Process ' + pid + ' is still running.');
@@ -182,4 +183,10 @@ export async function waitForPid(path: string) {
     await new Promise(resolve => setTimeout(resolve, 10));
   }
   throw new Error('The program did not start its child.');
+}
+
+async function linuxZombie(pid: number) {
+  if (process.platform !== 'linux') return false;
+  const stat = await readFile('/proc/' + pid + '/stat', 'utf8').catch(() => '');
+  return stat.slice(stat.lastIndexOf(')') + 2).startsWith('Z ');
 }

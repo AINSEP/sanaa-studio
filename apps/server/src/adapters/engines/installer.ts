@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
-import { mkdir, mkdtemp, rename, rm, rmdir, statfs } from 'node:fs/promises';
+import { mkdir, mkdtemp, rename, rm, rmdir, statfs, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { Refusal, type EngineArtifact, type EngineBuild, type EngineProgress, type ModuleInstaller } from '@sanaa/contracts';
-import { runProgram } from '../process.js';
+import { engineNotice, Refusal, type CraftRelease, type EngineBuild, type EngineProgress, type ModuleInstaller } from '@sanaa/contracts';
+import { createConfinement, runConfined, type Confinement } from '../craft/confined.js';
+import { buildFor, supportsPlatform, targetPlatform, unavailablePlatform } from '../craft/release.js';
+import { parseEngineVersion, releaseVersionOutput } from '../craft/version.js';
 import { download, httpsOnly, type DownloadTimeouts, type UrlPolicy } from './download.js';
 import { isDiskFull } from './files.js';
 import { unpack, type UnpackLimits } from './unzip.js';
@@ -17,10 +19,9 @@ export type InstallerOptions = {
   policy?: UrlPolicy;
   timeouts?: DownloadTimeouts;
   limits?: UnpackLimits;
+  confinement?: Partial<Confinement>;
   /** Free bytes on the volume holding `path`; `fs.statfs` unless a test fakes a full disk. */
   freeSpace?(path: string): Promise<number>;
-  /** Runs the downloaded program's version check; production passes the confined runner. */
-  run?: typeof runProgram;
 };
 
 const defaults = {
@@ -30,7 +31,7 @@ const defaults = {
   marginBytes: 64 * 1024 * 1024,
   versionMs: 15_000,
 };
-type Context = Required<Omit<InstallerOptions, 'root'>> & { engines: string; staging: string; trash: string };
+type Context = Required<Omit<InstallerOptions, 'confinement'>> & Pick<InstallerOptions, 'confinement'> & { engines: string; staging: string; trash: string };
 
 /**
  * The production `ModuleInstaller`. A download streams into `engines/.staging/<random>/` on the same volume as its
@@ -42,16 +43,19 @@ type Context = Required<Omit<InstallerOptions, 'root'>> & { engines: string; sta
 export function createEngineInstaller(options: InstallerOptions): ModuleInstaller {
   const engines = join(options.root, 'engines');
   const context: Context = {
-    engines, staging: join(engines, '.staging'), trash: join(engines, '.trash'),
+    root: options.root, confinement: options.confinement, engines, staging: join(engines, '.staging'), trash: join(engines, '.trash'),
     platform: options.platform ?? process.platform + '-' + process.arch, policy: options.policy ?? httpsOnly,
     timeouts: options.timeouts ?? defaults.timeouts, limits: options.limits ?? defaults.limits, freeSpace: options.freeSpace ?? available,
-    run: options.run ?? runProgram,
   };
-  const build = (artifact: EngineArtifact) => (artifact.artifacts as Partial<Record<string, EngineBuild>>)[context.platform];
+  const build = (release: CraftRelease) => buildFor(release, context.platform);
   return {
+    supports: release => supportsPlatform(release, targetPlatform(context.platform)),
     build,
-    present: artifact => present(join(folder(context, artifact), program(artifact))),
-    install: request => install(context, { ...request, build: build(artifact(request)) }),
+    present: artifact => {
+      const current = build(artifact);
+      return current !== undefined && present(join(folder(context, artifact), current.executable), context.platform.startsWith('win32-'));
+    },
+    install: request => install(context, { ...request, build: build(request.artifact) }),
     remove: async artifact => {
       await discard(context, folder(context, artifact));
       await rmdir(dirname(folder(context, artifact))).catch(() => undefined);
@@ -60,15 +64,12 @@ export function createEngineInstaller(options: InstallerOptions): ModuleInstalle
   };
 }
 
-const artifact = (request: { artifact: EngineArtifact }) => request.artifact;
-const folder = (context: Context, value: EngineArtifact) => join(context.engines, value.id, value.version);
-/** Every build of one engine names the same program, so a listing can look for it even on a computer without a build. */
-const program = (value: EngineArtifact) => Object.values(value.artifacts)[0]?.executable ?? value.id;
+const folder = (context: Context, value: CraftRelease) => join(context.engines, value.id, value.version);
 
-function present(path: string) {
+function present(path: string, windows: boolean) {
   try {
     const info = statSync(path);
-    return info.isFile() && (process.platform === 'win32' || (info.mode & 0o111) !== 0);
+    return info.isFile() && (windows || (info.mode & 0o111) !== 0);
   } catch {
     return false;
   }
@@ -82,32 +83,52 @@ async function available(path: string) {
 type InstallRequest = Parameters<ModuleInstaller['install']>[0] & { build: EngineBuild | undefined };
 
 async function install(context: Context, request: InstallRequest) {
-  const { build, signal, progress } = request;
-  if (!build) throw new Refusal('unavailable', 'This engine is not available for this computer yet.');
+  const { build, signal, progress, artifact } = request;
+  if (!build) throw new Refusal('unavailable', unavailablePlatform);
   await mkdir(context.staging, { recursive: true, mode: 0o700 });
-  const work = await mkdtemp(join(context.staging, request.artifact.id + '-'));
+  const work = await mkdtemp(join(context.staging, artifact.id + '-'));
+  const report = (phase: EngineProgress['phase'], bytes = build.size) => { progress({ phase, bytes, total: build.size }); };
   try {
     await ensureSpace(context, build);
     const archive = join(work, 'download.zip');
-    const report = (phase: EngineProgress['phase'], bytes = build.size) => { progress({ phase, bytes, total: build.size }); };
-    report('downloading', 0);
-    const digest = await download({ url: build.url, size: build.size, target: archive, signal, policy: context.policy, timeouts: context.timeouts, progress: bytes => { report('downloading', bytes); } });
-    report('verifying');
-    if (digest !== build.sha256) throw new Refusal('invalid_input', 'The download did not match its published checksum, so it was not installed. Try again.');
-    const unpacked = join(work, 'engine');
-    await mkdir(unpacked, { mode: 0o755 });
+    await downloadRelease({ context, build, archive, signal, report });
+    const staged = join(work, 'engine');
+    await mkdir(staged, { mode: 0o755 });
     report('unpacking');
-    await unpack({ archive, target: unpacked, root: build.root, executable: build.executable, signal, limits: context.limits });
+    await unpack({ archive, target: staged, root: build.root, executable: build.executable, signal,
+      limits: { entries: artifact.limits?.entries ?? context.limits.entries, bytes: artifact.limits?.unpackedBytes ?? context.limits.bytes } });
     await rm(archive, { force: true });
+    await writeNotices(staged, artifact.notices ?? []);
     report('checking');
-    await checkVersion({ command: join(unpacked, build.executable), name: build.executable, version: request.artifact.version }, signal, context.run);
+    await checkVersion({ context, staged, build, artifact, signal });
     signal.throwIfAborted();
-    await replace({ staged: unpacked, target: folder(context, request.artifact), trash: context.trash });
+    await replace({ staged, target: folder(context, artifact), trash: context.trash });
     report('done');
   } catch (error) {
     throw isDiskFull(error) ? noRoom(build) : error;
   } finally {
     await rm(work, { recursive: true, force: true });
+  }
+}
+
+async function downloadRelease(input: {
+  context: Context; build: EngineBuild; archive: string; signal: AbortSignal; report(phase: EngineProgress['phase'], bytes?: number): void;
+}) {
+  const { context, build, archive, signal, report } = input;
+  report('downloading', 0);
+  const digest = await download({ url: build.url, size: build.size, target: archive, signal, policy: context.policy,
+    timeouts: context.timeouts, progress: bytes => { report('downloading', bytes); } });
+  report('verifying');
+  if (digest !== build.sha256) throw new Refusal('invalid_input', 'The download did not match its published checksum, so it was not installed. Try again.');
+}
+
+async function writeNotices(staged: string, notices: NonNullable<CraftRelease['notices']>) {
+  if (!notices.length) return;
+  const directory = join(staged, 'NOTICES');
+  await mkdir(directory, { mode: 0o755 });
+  for (const value of notices) {
+    const { name, text } = engineNotice.parse(value);
+    await writeFile(join(directory, name), text, { flag: 'wx', mode: 0o644 });
   }
 }
 
@@ -121,15 +142,20 @@ async function ensureSpace(context: Context, build: EngineBuild) {
   throw noRoom(build);
 }
 
-/** The staged program must run and print `<name> <version>` as the first word pair of its `--version` output. */
-async function checkVersion(target: { command: string; name: string; version: string }, signal: AbortSignal, run: typeof runProgram) {
-  const output = await run({
-    command: target.command, args: ['--version'], signal, timeout: defaults.versionMs, label: target.name, maxStdout: 4096,
-    cwd: dirname(target.command),
+/** The staged program checks its pinned version under the same guards as a job, with nowhere to write. */
+async function checkVersion({ context, staged, build, artifact, signal }: {
+  context: Context; staged: string; build: EngineBuild; artifact: CraftRelease; signal: AbortSignal;
+}) {
+  const confinement = createConfinement({ root: context.root, label: build.executable, overrides: context.confinement });
+  const output = await runConfined({
+    command: join(staged, build.executable), args: ['--version'], cwd: staged, signal,
+    timeout: defaults.versionMs, label: build.executable, maxStdout: 1024 * 1024, refuses: () => false,
     messages: { timeout: 'The downloaded engine did not start in time.', overflow: 'The downloaded engine printed an unexpected version.', refused: 'The downloaded engine did not run.' },
-  });
-  const [name, version] = output.trim().split(/\s+/);
-  if (name !== target.name || version !== target.version) throw new Refusal('invalid_input', 'The downloaded engine is not version ' + target.version + ', so it was not installed.');
+  }, { readable: [staged], writable: [] }, confinement);
+  const { name, version } = parseEngineVersion(releaseVersionOutput(output, artifact.versionOutput));
+  if (name !== build.executable.replace(/\.exe$/i, '') || version !== artifact.version) {
+    throw new Refusal('invalid_input', 'The downloaded engine is not version ' + artifact.version + ', so it was not installed.');
+  }
 }
 
 /**

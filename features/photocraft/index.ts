@@ -1,10 +1,14 @@
-import { Refusal, type ModuleDefinition } from '@sanaa/contracts';
+import { Refusal, type CraftRelease, type ModuleDefinition } from '@sanaa/contracts';
 import { photocraftEngineArtifact } from './engine-artifact.js';
+import notices from './release-notices.json' with { type: 'json' };
 import { photocraftManifest } from './manifest.js';
 import type { PhotoEngine } from './src/ports.js';
 import { trackInspections } from './src/inspections.js';
 import { createPhotoRunner } from './src/runner.js';
 import { photoTools } from './src/tools.js';
+
+/** License texts from the upstream v0.24.5 tag. */
+export const photocraftRelease: CraftRelease = { ...photocraftEngineArtifact, notices, versionOutput: 'build-suffix' };
 
 export { photocraftEngineArtifact } from './engine-artifact.js';
 export { photocraftManifest } from './manifest.js';
@@ -19,7 +23,7 @@ export type { AnyEngineStep, EngineSource, EngineStep, PhotoEngine } from './src
 export function photocraftModule(options: { engine?: PhotoEngine; clock?(): number; customEngine?: boolean } = {}): ModuleDefinition {
   return {
     manifest: photocraftManifest,
-    engine: { artifact: photocraftEngineArtifact, custom: options.customEngine ?? false },
+    engine: { artifact: photocraftRelease, custom: options.customEngine ?? false },
     contribute({ signal, services }) {
       const { engine } = options;
       if (!engine) throw new Refusal('unavailable', 'PhotoCraft is not available on this computer yet.');

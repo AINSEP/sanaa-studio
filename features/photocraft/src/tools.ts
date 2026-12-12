@@ -98,7 +98,7 @@ async function queueCatalog(deps: Deps, context: { signal?: AbortSignal }, input
   const status = await deps.engine.status(signalOf(context));
   if (!status.ready) throw new Refusal('unavailable', status.message);
   checkSteps(input.steps);
-  const image = await deps.services.library.image(input.assetId);
+  const image = await readImage(deps.services, input.assetId);
   return deps.runner.start(catalogPlan(input, image), image);
 }
 
@@ -106,7 +106,13 @@ async function queueCatalog(deps: Deps, context: { signal?: AbortSignal }, input
 async function ready(engine: PhotoEngine, services: ModuleServices, required: { assetId: string; signal: AbortSignal }) {
   const status = await engine.status(required.signal);
   if (!status.ready) throw new Refusal('unavailable', status.message);
-  return services.library.image(required.assetId);
+  return readImage(services, required.assetId);
 }
 
 function signalOf(context: { signal?: AbortSignal }) { return context.signal ?? new AbortController().signal; }
+
+async function readImage(services: ModuleServices, assetId: string): Promise<ModuleImage> {
+  const { name, path, mime, probe: { width, height } } = await services.library.read(assetId, 'image');
+  if (!width || !height) throw new Refusal('invalid_input', 'This image has no recorded size. Import it again.');
+  return { assetId, name, path, mime, width, height };
+}
