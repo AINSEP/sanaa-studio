@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type SyntheticEvent } from 'react';
 import { useT } from '@jini-ai/ui';
 import { job, type Job, type ProjectItem } from '@sanaa/contracts';
 import { IndexIntro } from '../shared/page-chrome.js';
@@ -6,14 +6,14 @@ import type { Session } from '../shared/hooks.js';
 import { clipBounds, seconds } from './project-timeline.js';
 import { useJobEvents } from './video-model.js';
 
-export function ProjectPreview({ item, assetId, session, jobs, canProxy }: {
-  item: ProjectItem; assetId: string; jobs: Job[]; session: Session; canProxy?: boolean;
+export function ProjectPreview({ item, assetId, session, jobs, canProxy, atMs }: {
+  item: ProjectItem; assetId: string; jobs: Job[]; session: Session; canProxy?: boolean; atMs?: number;
 }) {
   const t = useT();
   const { current, pending, asset, queueing, generate } = useProxy({ session, jobs, assetId });
   return <section className="panel type-panel project-preview">
     <IndexIntro title="Clip preview" detail="Play or scrub a silent 540p proxy without changing the source clip."/>
-    {asset && <ProxyPlayer key={asset} url={session.api.assetUrl(asset)} range={clipBounds(item)}/>}
+    {asset && <ProxyPlayer key={asset} url={session.api.assetUrl(asset)} range={clipBounds(item)} atMs={atMs}/>}
     <ProxyStatus {...{ current, pending, asset, canProxy }}/>
     {!pending && <button type="button" disabled={queueing || !canProxy} onClick={generate}>
       {t(asset ? 'Rebuild proxy' : 'Generate proxy')}
@@ -49,17 +49,22 @@ function useProxy({ session, jobs, assetId }: { session: Session; jobs: Job[]; a
   return { current, pending, asset, queueing, generate };
 }
 
-function ProxyPlayer({ url, range }: { url: string; range: { start: number; end: number } }) {
+function ProxyPlayer({ url, range, atMs }: { url: string; range: { start: number; end: number }; atMs?: number }) {
   const t = useT();
   const ref = useRef<HTMLVideoElement>(null);
   const [position, setPosition] = useState(range.start);
   const [limit, setLimit] = useState(range.start);
   const [playing, setPlaying] = useState(false);
   const [failed, setFailed] = useState(false);
-  const seek = (ms: number) => {
+  const seek = useCallback((ms: number) => {
     if (ref.current) ref.current.currentTime = ms / 1000;
     setPosition(ms);
-  };
+  }, []);
+  useEffect(() => {
+    if (atMs === undefined || limit <= range.start) return;
+    ref.current?.pause();
+    seek(Math.max(range.start, Math.min(limit, atMs)));
+  }, [atMs, limit, range.start, seek]);
   const toggle = () => {
     const video = ref.current;
     if (!video) return;
@@ -67,14 +72,12 @@ function ProxyPlayer({ url, range }: { url: string; range: { start: number; end:
     if (video.currentTime * 1000 >= limit) seek(range.start);
     void video.play().catch(() => setFailed(true));
   };
-  const ready = () => {
-    const video = ref.current!;
+  const ready = ({ currentTarget: video }: SyntheticEvent<HTMLVideoElement>) => {
     const end = Math.floor(Math.min(range.end, video.duration * 1000));
     setLimit(Math.max(range.start, end));
     if (end > range.start) seek(range.start);
   };
-  const tick = () => {
-    const video = ref.current!;
+  const tick = ({ currentTarget: video }: SyntheticEvent<HTMLVideoElement>) => {
     const now = video.currentTime * 1000;
     if (now > limit + 1) {
       video.pause();

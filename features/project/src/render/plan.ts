@@ -1,24 +1,23 @@
-import { Refusal, renderPlan as schema, type ProjectItem, type RenderSegment } from '@sanaa/contracts';
+import { frameValue, projectFrameRate, Refusal, renderPlan as schema, trackTimes, zeroTime, type ProjectItem, type RenderSegment } from '@sanaa/contracts';
 import { readCaptions } from '../caption-service.js';
 import type { ProjectRender } from '../ports.js';
 import { assertRenderable, clipAsset } from '../timeline/shape.js';
 
 function sequence(items: ProjectItem[], rate: number) {
-  let value = 0;
-  const segments = items.map((item): RenderSegment => {
-    const start = { value, rate };
+  const times = trackTimes(items);
+  const segments = times.map(({ item, start: at }): RenderSegment => {
+    const start = { value: frameValue(at, rate), rate };
     const { duration } = item.range;
-    value += duration.value * rate / duration.rate;
     if (item.kind === 'gap') return { kind: 'gap', start, duration };
     return { kind: 'clip', assetId: clipAsset(item), sourceStart: item.range.start, start, duration };
   });
-  return { value, segments };
+  return { value: frameValue(times.at(-1)?.end ?? zeroTime, rate), segments };
 }
 
 export function renderPlan(input: Parameters<ProjectRender['start']>[0], durations?: ReadonlyMap<string, number>) {
   const { project: { document, id, revision }, preset, burnCaptions } = input;
   assertRenderable(document, durations);
-  const fps = document.globalStart?.rate ?? 30;
+  const fps = projectFrameRate(document);
   const picture = sequence(document.tracks.find(track => track.kind === 'Video')?.items ?? [], fps);
   const sound = document.tracks.filter(track => track.kind === 'Audio' && track.items.length > 0)
     .map(track => sequence(track.items, fps));

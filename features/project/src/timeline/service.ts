@@ -1,0 +1,31 @@
+import type { ProjectDocument } from '@sanaa/contracts';
+import type { ProjectDeps, Revision } from '../ports.js';
+import type { RecordProject } from '../history.js';
+import * as edit from './edit.js';
+
+type Input<E extends (input: never) => unknown> = Revision & Omit<Parameters<E>[0], 'document' | 'media'>;
+
+export function timelineActions(deps: Pick<ProjectDeps, 'format' | 'requireVideo'>, record: RecordProject) {
+  const apply = <I extends Revision>(input: I, command: Parameters<RecordProject>[1],
+    patch: (value: I & { document: ProjectDocument }) => ProjectDocument | Promise<ProjectDocument>) =>
+    record(input, command, async document => {
+      const next = await patch({ ...input, document });
+      deps.format.write(next);
+      return next;
+    });
+  return {
+    addClip: (input: Input<typeof edit.addClip>) => apply(input, 'project.clip.add', async value => {
+      const asset = await deps.requireVideo(value.assetId);
+      const media = asset && { name: asset.name.slice(0, 160), availableRange: asset.durationMs === undefined ? null : {
+        start: { value: 0, rate: 1000 }, duration: { value: asset.durationMs, rate: 1000 },
+      } };
+      return edit.addClip({ ...value, media: media || undefined });
+    }),
+    moveClip: (input: Input<typeof edit.moveClip>) => apply(input, 'project.clip.move', edit.moveClip),
+    trimClip: (input: Input<typeof edit.trimClip>) => apply(input, 'project.clip.trim', edit.trimClip),
+    splitClip: (input: Input<typeof edit.splitClip>) => apply(input, 'project.clip.split', edit.splitClip),
+    deleteClip: (input: Input<typeof edit.deleteClip>) => apply(input, 'project.clip.delete', edit.deleteClip),
+    addTrack: (input: Input<typeof edit.addTrack>) => apply(input, 'project.track.add', edit.addTrack),
+    removeTrack: (input: Input<typeof edit.removeTrack>) => apply(input, 'project.track.remove', edit.removeTrack),
+  };
+}

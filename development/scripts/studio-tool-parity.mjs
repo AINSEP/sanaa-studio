@@ -37,20 +37,28 @@ function toolDefinition(node, map) {
 }
 function collectUi({ file, node }) {
   if (ts.isJsxAttribute(node)) checkControl(file, node);
+  if (file.endsWith('/pages/timeline/dispatch.ts')) collectTimelineDispatch(node);
   if (!ts.isCallExpression(node)) return;
   const name = node.expression.getText();
   if (['fetch', 'fetcher', 'window.fetch', 'globalThis.fetch'].includes(name)) assert.ok(file.endsWith('/shared/api.ts'), 'UI fetch bypasses StudioApi: ' + file);
   if (name !== 'invoke' && !name.endsWith('.invoke')) return;
   const id = node.arguments[0];
   if (id && ts.isStringLiteral(id)) invocations.add(id.text);
-  else assert.ok(/\/(hooks|diagnostics|api)\.[a-z]+$/.test(file), 'Dynamic tool call outside approved typed plumbing: ' + file);
+  else assert.ok(timelineInvocation({ file, name, id }) || /\/(hooks|diagnostics|api)\.[a-z]+$/.test(file), 'Dynamic tool call outside approved typed plumbing: ' + file);
+}
+function collectTimelineDispatch(node) {
+  if (ts.isPropertyAssignment(node) && node.name.getText() === 'id' &&
+    ts.isReturnStatement(node.parent.parent) && ts.isStringLiteral(node.initializer)) invocations.add(node.initializer.text);
+}
+function timelineInvocation({ file, name, id }) {
+  return file.endsWith('/pages/ProjectTimeline.tsx') && name === 'session.invoke' && id?.getText() === 'call.id';
 }
 function checkControl(file, node) {
   if (!/^on(?:Click|Press|Submit|Change|Pointer|Drag|Drop|Key|Input)/.test(node.name.getText())) return;
   const binding = node.initializer?.expression;
   assert.ok(binding, 'Unnamed Studio control behavior: ' + file);
   controls.add(file + ':' + node.getStart());
-  const handlers = controlActions[basename(file)] ?? {};
+  const handlers = controlActions[file] ?? controlActions[basename(file)] ?? {};
   const check = name => {
     const mapping = handlers[name];
     assert.ok(mapping, 'Unclassified Studio control action: ' + file + ' ' + name);

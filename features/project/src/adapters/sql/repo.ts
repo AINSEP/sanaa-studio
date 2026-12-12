@@ -1,5 +1,6 @@
-import { project, projectSummary, type SqlPort } from '@sanaa/contracts';
+import { project, projectSummary, Refusal, type SqlPort } from '@sanaa/contracts';
 import { z } from 'zod';
+import { emptyHistory, projectChanged, projectHistory } from '../../history.js';
 import type { ProjectRepo } from '../../ports.js';
 
 const row = z.object({ payload: z.string() });
@@ -18,9 +19,16 @@ export function createProjectRepo(sql: SqlPort): ProjectRepo {
         args: [value.id, value.revision, value.document.name, JSON.stringify(project.parse(value))] });
       return result.affected === 1;
     },
-    async replace(value, previous) {
-      const result = await sql.query({ text: 'UPDATE projects SET revision = ?, name = ?, payload = ? WHERE id = ? AND revision = ?',
-        args: [value.revision, value.document.name, JSON.stringify(project.parse(value)), value.id, previous] });
+    async history(id, expected) {
+      const { rows } = await sql.query({ text: 'SELECT revision, history FROM projects WHERE id = ?', args: [id] });
+      if (!rows[0]) throw new Refusal('not_found', 'The project does not exist.');
+      const { revision, history } = z.object({ revision: z.number().int(), history: z.string().nullable() }).parse(rows[0]);
+      if (expected !== undefined && revision !== expected) throw projectChanged();
+      return history === null ? emptyHistory() : projectHistory.parse(JSON.parse(history));
+    },
+    async commit({ next, expected, history }) {
+      const result = await sql.query({ text: 'UPDATE projects SET revision = ?, name = ?, payload = ?, history = ? WHERE id = ? AND revision = ?',
+        args: [next.revision, next.document.name, JSON.stringify(project.parse(next)), JSON.stringify(history), next.id, expected] });
       return result.affected === 1;
     },
   };

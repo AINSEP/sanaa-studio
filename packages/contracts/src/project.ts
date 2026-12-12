@@ -42,3 +42,14 @@ export function sanaaMetadata(metadata: ProjectMetadata): ProjectMetadata {
 }
 
 export function linkedAsset(metadata: ProjectMetadata) { return id.safeParse(sanaaMetadata(metadata).assetId).data; }
+
+export const projectTimelineEdits = [
+  'project.clip.add', 'project.clip.move', 'project.clip.trim', 'project.clip.split', 'project.clip.delete',
+  'project.track.add', 'project.track.remove',
+] as const;
+export type ProjectTimelineEdit = typeof projectTimelineEdits[number];
+export const projectHistorySummary = z.strictObject({
+  undo: z.array(z.object({ command: z.string(), revision: z.number().int().nonnegative() })),
+  redo: z.array(z.object({ command: z.string(), revision: z.number().int().nonnegative() })),
+  limit: z.number().int().positive(),
+});
