@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { lstat, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { promisify } from 'node:util';
 import { Refusal } from '@sanaa/contracts';
 import { folderBytes, footprintBytes, memoryBudget, processTreeBytes } from '../src/adapters/craft/guards.js';
 import { ProgramFailure } from '../src/adapters/process.js';
@@ -10,23 +12,22 @@ import { literal, macProfile, macSandbox, platformSandbox } from '../src/adapter
 
 const gib = 1024 ** 3;
 
-test('the macOS profile denies the network, writes outside the job, reads under every home, shared temp folders and volumes, and every other program', () => {
+test('the macOS profile allows only scoped file reads, including when the install folder is broad', () => {
+  const home = '/Users/ana';
+  const job = home + '/.sanaa/work/job-1';
   const profile = macProfile({
-    program: '/Apps/PhotoCraft/photocraft-cli', home: '/Users/ana', hidden: ['/Volumes/Data/Sanaa'],
-    readable: ['/Apps/PhotoCraft', '/Users/ana/.sanaa/work/job-1'], writable: ['/Users/ana/.sanaa/work/job-1/out', '/Users/ana/.sanaa/work/job-1/home'],
+    program: home + '/photocraft-cli', home, hidden: [home + '/.sanaa'],
+    readable: ['/', '/Users', home, '/System/Volumes/Data' + home, '/Apps/PhotoCraft', job],
+    writable: [job + '/out', job + '/home'],
   });
-  assert.deepEqual(profile.split('\n'), [
-    '(version 1)',
-    '(allow default)',
-    '(deny network*)',
-    '(deny file-write*)',
-    '(allow file-write* (subpath "/Users/ana/.sanaa/work/job-1/out") (subpath "/Users/ana/.sanaa/work/job-1/home") (literal "/dev/null") (literal "/dev/zero") (literal "/dev/dtracehelper"))',
-    '(deny file-read* (subpath "/Users/ana") (subpath "/Volumes/Data/Sanaa") (subpath "/Users") (subpath "/private/var/folders") (subpath "/private/tmp") (subpath "/Volumes"))',
-    '(allow file-read* (subpath "/Apps/PhotoCraft") (subpath "/Users/ana/.sanaa/work/job-1"))',
-    '(allow file-read-metadata (literal "/Apps") (literal "/") (literal "/Users/ana/.sanaa/work") (literal "/Users/ana/.sanaa") (literal "/Users/ana") (literal "/Users") (literal "/Users/ana/.sanaa/work/job-1"))',
-    '(deny process-exec*)',
-    '(allow process-exec (literal "/Apps/PhotoCraft/photocraft-cli"))',
-  ]);
+  assert.match(profile, /^\(allow default\)\n\(deny network\*\)\n\(deny file-write\*\)/m);
+  assert.match(profile, /^\(deny file-read\*\)\n\(allow file-read\* \(subpath "\/System\/Library"\)/m);
+  assert.match(profile, /^\(deny file-read\* \(subpath "\/Users\/ana"\)/m);
+  const reads = profile.split('\n').filter(line => line.startsWith('(allow file-read*')).join('\n');
+  assert.doesNotMatch(reads, /\(allow file-read\*\)|\(subpath "(?:\/|\/Users|\/Users\/ana|\/System\/Volumes\/Data\/Users\/ana)"\)/);
+  assert.match(reads, /\(subpath "\/Apps\/PhotoCraft"\) \(subpath "\/Users\/ana\/\.sanaa\/work\/job-1"\) \(literal "\/Users\/ana\/photocraft-cli"\)/);
+  assert.match(profile, /^\(allow file-read-metadata \(literal "\/Users\/ana"\)/m);
+  assert.match(profile, /^\(deny process-exec\*\)\n\(allow process-exec \(literal "\/Users\/ana\/photocraft-cli"\)\)$/m);
 });
 
 test('a profile path is an escaped literal: quotes and backslashes cannot end the string, and relative or control-character paths are refused', () => {
@@ -37,6 +38,26 @@ test('a profile path is an escaped literal: quotes and backslashes cannot end th
   assert.ok(profile.includes('(subpath "/j/o\\\\ut")'));
   for (const bad of ['relative/path', '', '/a\nb', '/a\u0000b', '/a\u007fb']) {
     assert.throws(() => literal(bad), /absolute and have no control characters/, JSON.stringify(bad));
+  }
+});
+
+test('Seatbelt starts a native program, lets it read staging and refuses a sibling file', { skip: process.platform !== 'darwin' }, async () => {
+  const root = await mkdtemp(join(tmpdir(), 'sanaa-seatbelt-'));
+  try {
+    const staging = join(root, 'job');
+    const source = join(staging, 'source.txt');
+    const sibling = join(root, 'private.txt');
+    await mkdir(staging);
+    await Promise.all([writeFile(source, 'staged'), writeFile(sibling, 'private')]);
+    const sandbox = macSandbox({ home: root, hidden: [] });
+    const read = async (path: string) => {
+      const launch = await sandbox.wrap({ command: '/bin/cat', args: [path] }, { readable: [staging], writable: [] });
+      return promisify(execFile)(launch.command, [...launch.args], { timeout: 5000 });
+    };
+    assert.equal((await read(source)).stdout, 'staged');
+    await assert.rejects(read(sibling), /Operation not permitted/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
   }
 });
 
