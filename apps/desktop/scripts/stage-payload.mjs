@@ -1,6 +1,7 @@
-import { cp, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { access, cp, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { stageFfmpeg } from './stage-ffmpeg.mjs';
 
 const desktop = fileURLToPath(new URL('../', import.meta.url));
@@ -19,7 +20,19 @@ await cp(join(desktop, 'dist'), join(archive, 'dist'), { recursive: true });
 await writeFile(join(archive, 'package.json'), JSON.stringify({ name: 'sanaa-studio-desktop', private: true, version: '0.1.0', main: 'dist/main.mjs' }));
 await stageFfmpeg({ root: join(apps, '..', 'packages', 'ffmpeg'), destination: join(target, 'ffmpeg'),
   pathOnly: process.argv.includes('--path-only') });
-await stageNative({ name: 'sharp', from: join(apps, 'server'), versions: new Map() });
+const versions = new Map();
+const from = join(apps, 'server');
+await stageNative({ name: 'sharp', from, versions });
+const providers = '@jini-ai/provider-plugins';
+await stageNative({ name: providers, from, versions });
+await checkTraceProvider();
+
+async function checkTraceProvider() {
+  const resolve = createRequire(join(target, 'server.mjs')).resolve;
+  const manifest = resolve(providers + '/observability-sqlite-trace');
+  if (!manifest.startsWith(join(native, providers) + sep)) throw new Error('Missing SQLite trace provider in the desktop payload.');
+  await access(join(dirname(manifest), 'server', 'index.mjs'));
+}
 
 async function stageNative(input) {
   const root = await resolveModule(input);

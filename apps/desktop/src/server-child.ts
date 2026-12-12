@@ -8,7 +8,7 @@ export function spawnServer(required: { exec: string; entry: string; studio: str
   const child = spawn(required.exec, ['--optimize-for-size', required.entry], {
     stdio: ['ignore', 'ignore', 'inherit', 'ipc'], windowsHide: true,
     env: { ELECTRON_RUN_AS_NODE: '1', PATH: required.path, SANAA_DATA_DIR: required.data,
-      SANAA_STUDIO_DIR: required.studio, SANAA_AGENT_ENTRY: required.agent, SANAA_DESKTOP_PID: String(process.pid) },
+      SANAA_STUDIO_DIR: required.studio, SANAA_AGENT_ENTRY: required.agent, SANAA_DESKTOP_PID: String(process.pid), ...traceEnvironment() },
   });
   const ready = new Promise<z.output<typeof handoff>>((resolve, reject) => {
     const timeout = setTimeout(() => reject(new Error('The server did not report readiness.')), 15_000);
@@ -32,4 +32,9 @@ export function spawnServer(required: { exec: string; entry: string; studio: str
     child.once('close', () => clearTimeout(timeout));
   };
   return { ready, child, stop };
+}
+
+function traceEnvironment() {
+  const { SANAA_TRACE_PATH, SANAA_TRACE_SCENARIO, SANAA_TRACE_COMMIT } = process.env;
+  return SANAA_TRACE_PATH ? { SANAA_TRACE_PATH, SANAA_TRACE_SCENARIO, SANAA_TRACE_COMMIT } : {};
 }
