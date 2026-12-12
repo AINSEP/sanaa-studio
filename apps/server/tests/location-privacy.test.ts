@@ -104,7 +104,7 @@ test('only the owner reads or changes Studio settings, and only known settings',
     const unknown = await call(host, 'studio.settings.set', { keepLocation: true, uploadEverything: true });
     assert.equal(!unknown.ok && unknown.code, 'invalid_input');
     assert.deepEqual(await value(host, 'studio.settings.get', {}), { keepLocation: false, stripMetadata: true, localAccess: 'open' });
-    assert.deepEqual(await value(host, 'studio.settings.set', { stripMetadata: false, localAccess: 'open' }), { keepLocation: false, stripMetadata: false, localAccess: 'open' });
+    assert.deepEqual(await value(host, 'studio.settings.set', { stripMetadata: false }), { keepLocation: false, stripMetadata: false, localAccess: 'open' });
     assert.deepEqual(await value(host, 'studio.settings.set', { keepLocation: true }), { keepLocation: true, stripMetadata: false, localAccess: 'open' });
     assert.equal(host.registry.has('studio.settings.set'), true);
   });
