@@ -39,6 +39,7 @@ test('every command ID passes the checks, formerly blocked and unknown ones incl
     assert.ok(catalog.byId.has(id), id + ' is in the catalog.');
     passes([{ command: id, params: {} }]);
   }
+  for (const { id } of catalog.commands) passes([{ command: id, params: {} }]);
   passes([{ command: 'no.such.command', params: {} }]);
   const copy = { command: 'layer.duplicate', params: {} };
   passes([copy, copy, copy, copy, copy]);
@@ -76,6 +77,30 @@ test('free text keeps paths and links: a text layer may say "visit https://examp
   for (const key of ['texture', 'textPath', 'nameFile', 'context']) refuses([{ command: 'layer.properties', params: { [key]: words } }], /link in/);
   refuses([{ command: 'type.create', params: { text: 'safe\u202Eexe' } }], /hidden/);
   refuses([{ command: 'type.create', params: { text: 'ok', font: 'file:///etc/hosts' } }], /link in "font"/);
+});
+
+test('path hygiene applies to filesystem-path parameters, not document paths or profile names', () => {
+  passes([{ command: 'path.set', params: { path: { subpaths: [{ closed: true, op: 'combine', knots: [[0, 0]] }], fillRule: '/document-rule', inverted: false } } }]);
+  passes([{ command: 'shape.create', params: { kind: 'path', path: { subpaths: [] } } }]);
+  passes([{ command: 'layer.vectorMask.edit', params: { layer: randomUUID(), path: { subpaths: [] } } }]);
+  passes([{ command: 'layer.newAdjustmentLayer.brightnessContrast', params: { path: '/Saved path' } }]);
+  passes([{ command: 'image.mode.rgb', params: { profile: 'sRGB IEC61966-2.1' } }]);
+  passes([{ command: 'edit.assignProfile', params: { profile: 'Adobe RGB (1998)' } }]);
+  passes([{ command: 'edit.profileInfo', params: { profile: 'srgb' } }]);
+  passes([{ command: 'actions.replace', params: { data: '/9j/4AAQSkZJRg==' } }]);
+  refuses([{ command: 'actions.load', params: { path: '/etc/actions.atn' } }], /absolute path in "path"/);
+  refuses([{ command: 'layer.exportAs', params: { path: '~/out.png' } }], /absolute path in "path"/);
+  refuses([{ command: 'filter.distort.displace', params: { mapPath: '/etc/hosts' } }], /absolute path in "mapPath"/);
+  for (const [command, params] of [
+    ['edit.profileInfo', { profile: '/etc/profile.icc' }],
+    ['actions.replace', { path: '/etc/actions.atn' }],
+    ['layer.layerStyle.contours.load', { path: '/etc/contours.shc' }],
+    ['layer.quickExportAsPng', { path: '/etc/out.png' }],
+    ['measurementLog.export', { path: '/etc/measurements.csv' }],
+  ] as const) {
+    assert.ok(catalog.byId.has(command), command + ' is in the catalog.');
+    refuses([{ command, params }], new RegExp(`absolute path in "${Object.keys(params)[0]}"`));
+  }
 });
 
 test('steps are refused when too large, too deep, or carrying hidden characters', () => {

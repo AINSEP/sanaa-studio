@@ -7,9 +7,15 @@ export const captionTextLimit = 48 * 1024;
 export const captionCueLimit = 500;
 export const captionTimeLimit = 999 * 3600000;
 const milliseconds = z.number().int().min(0).max(captionTimeLimit);
+const blank = (line: string) => [...line].every(character => character === ' ' || character === '\t');
+const plainCaptionText = (text: string) => {
+  if (text.includes('\r') || text.includes('\0') || text.includes('{\\')) return false;
+  const lines = text.split('\n');
+  return !lines.some((line, index) => index > 0 && index < lines.length - 1 && blank(line));
+};
 export const captionCue = z.strictObject({
   startMs: milliseconds, endMs: milliseconds,
-  text: z.string().trim().min(1).max(1000).refine(text => !/\r|\n[ \t]*\n|\u0000|{\\/.test(text)),
+  text: z.string().trim().min(1).max(1000).refine(plainCaptionText),
 }).refine(cue => cue.endMs > cue.startMs);
 export const captionCues = z.array(captionCue).max(captionCueLimit);
 export const captionTrack = z.strictObject({ version: z.literal(1), cues: captionCues });

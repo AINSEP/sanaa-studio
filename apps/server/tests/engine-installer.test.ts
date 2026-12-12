@@ -157,6 +157,23 @@ test('an install needs room for the archive and its files', () => withServer(asy
   await assertClean(root);
 }));
 
+test('the downloaded engine version is checked through the injected runner', () => withServer(async ({ server, root }) => {
+  const body = zipArchive(goodEntries);
+  server.serve('/engine.zip', body);
+  const calls: { command: string; args: readonly string[] }[] = [];
+  const installer = testInstaller(root, {
+    run: async request => {
+      calls.push({ command: request.command, args: request.args });
+      return probe.executable + ' ' + probe.version;
+    },
+  });
+  await run(installer, artifactFor(server, body));
+  assert.deepEqual(calls.map(call => call.args), [['--version']]);
+  const command = calls[0]?.command ?? '';
+  assert.ok(command.startsWith(join(root, 'engines', '.staging')), command);
+  assert.ok(command.endsWith(join('engine', probe.executable)), command);
+}));
+
 test('a program that does not report the pinned version is not installed', { skip: process.platform === 'win32' }, () => withServer(async ({ server, root }) => {
   const entries = goodEntries.map(entry => entry.name.endsWith(probe.executable) ? { ...entry, data: program(probe.executable + ' 9.9.9') } : entry);
   const body = zipArchive(entries);

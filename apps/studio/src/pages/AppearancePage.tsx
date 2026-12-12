@@ -183,7 +183,7 @@ function readHighlight() {
   if (!context) return '';
   context.fillStyle = color;
   context.fillRect(0, 0, 1, 1);
-  return '#' + [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+  return '#' + Array.from(context.getImageData(0, 0, 1, 1).data.subarray(0, 3), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
 function Typography({ appearance }: { appearance: Appearance }) {

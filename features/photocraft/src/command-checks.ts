@@ -21,7 +21,7 @@ const hiddenInKeys = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u;
  * The same in values, apart from tab and line feed, plus invisible fillers and variation selectors. The `u` flag reads a
  * lone surrogate as its own code point, so `\p{Cs}` catches it; paired surrogates read as one astral character.
  */
-export const hiddenInValues = /(?![\t\n])\p{Cc}|[\p{Cf}\p{Cs}\p{Zl}\p{Zp}͏ᅟᅠ឴឵᠎ㅤﾠ︀-️\u{E0100}-\u{E01EF}]/u;
+export const hiddenInValues = /(?![\t\n])\p{Cc}|[\p{Cf}\p{Cs}\p{Zl}\p{Zp}\u034F\u115F\u1160\u17B4\u17B5\u180E\u3164\uFFA0\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/u;
 /** An absolute path at the start of a value: `/…`, `~`, `~/…`, `~user/…`, `\\server\…` or a drive such as `C:\…` or `C:/…`. */
 const absolute = /^\s*(?:\/|\\\\|[A-Za-z]:[\\/]|~[^\s/\\]*(?:[/\\]|$))/;
 /**
@@ -65,10 +65,10 @@ function bytes(value: unknown) { return new TextEncoder().encode(JSON.stringify(
 function stepProblem(step: AnyCommandStep): StepIssue | undefined {
   if (hiddenInKeys.test(step.command)) return { path: ['command'], message: 'has hidden or control characters in its ID.' };
   if (bytes(step.params) > maxStepBytes) return { path: ['params'], message: 'has more than 16 KB of parameters.' };
-  return findProblem(step.params, { depth: 1, path: ['params'], key: '' });
+  return findProblem(step.params, { depth: 1, path: ['params'], key: '', command: step.command });
 }
 
-type Place = { depth: number; path: (string | number)[]; key: string };
+type Place = { depth: number; path: (string | number)[]; key: string; command: string };
 
 /** The first reason a parameter value is refused, searching depth-first; `undefined` when it is acceptable. */
 function findProblem(value: unknown, place: Place): StepIssue | undefined {
@@ -76,7 +76,7 @@ function findProblem(value: unknown, place: Place): StepIssue | undefined {
   if (place.depth > maxDepth) return { path: place.path, message: 'nests parameters more than 8 levels deep.' };
   for (const [key, item] of children(value)) {
     // An array's items keep the key they sit under, so `"size": [w, h]` is still a size.
-    const next = { depth: place.depth + 1, path: [...place.path, key], key: typeof key === 'string' ? key : place.key };
+    const next = { depth: place.depth + 1, path: [...place.path, key], key: typeof key === 'string' ? key : place.key, command: place.command };
     const problem = (typeof key === 'string' && hiddenInKeys.test(key)
       ? { path: next.path, message: 'has hidden or control characters in a parameter name.' }
       : undefined) ?? findProblem(item, next);
@@ -97,16 +97,35 @@ function leafProblem(value: unknown, place: Place) {
 function valueProblem(value: string, place: Place): StepIssue | undefined {
   const problem = (message: string) => ({ path: place.path, message });
   if (hiddenInValues.test(value)) return problem('has hidden or control characters in a parameter.');
-  if (freeText(place.key)) return undefined;
+  if (nonPath(place)) return undefined;
   if (absolute.test(value)) return problem('passes an absolute path in "' + place.key + '". Sanaa stages the only file a job reads.');
   if (parent.test(value)) return problem('passes a ".." path segment in "' + place.key + '".');
   if (link.test(value)) return problem('passes a link in "' + place.key + '". PhotoCraft jobs have no network.');
   return undefined;
 }
 
+/**
+ * Documented non-filesystem parameters: inline bytes (`data`), font family names, colours, and the free-text keys.
+ * Every other string is a possible path, because the catalog shows files under keys that also take names:
+ * `edit.profileInfo`'s `profile` may be an .icc file, `actions.replace`'s `path` an .atn, contour load an .shc,
+ * quick PNG export and measurement-log export a destination file.
+ */
+const nonPathKeys = new Set([
+  'data', 'family', 'font_family', 'color', 'colors', 'tintcolor', 'highlightcolor', 'shadowcolor', 'foreground', 'background', 'fillrule',
+]);
+/** Commands whose `path` parameter names a path inside the document, where a saved path name may start with `/`. */
+const documentPathCommands = new Set(['edit.defineCustomShape', 'filter.render.flame', 'layer.vectorMask.add', 'shape.presets.new']);
+const documentPathPrefixes = ['layer.newAdjustmentLayer.', 'layer.newFillLayer.'];
+
+function nonPath(place: Place) {
+  if (freeText(place.key) || nonPathKeys.has(place.key.toLowerCase())) return true;
+  if (place.key.toLowerCase() !== 'path') return false;
+  return documentPathCommands.has(place.command) || documentPathPrefixes.some(prefix => place.command.startsWith(prefix));
+}
+
 /** Whether `key` holds free text: a key in `freeTextKeys`, or one ending in `Text` such as `altText`. */
 export function freeText(key: string) {
-  return freeTextKeys.has(key.toLowerCase()) || /Text$/.test(key);
+  return freeTextKeys.has(key.toLowerCase()) || key.endsWith('Text');
 }
 
 function numberProblem(value: number, place: Place): StepIssue | undefined {

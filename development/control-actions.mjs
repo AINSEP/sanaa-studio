@@ -14,8 +14,8 @@ export const controlActions = {
   'FixturePanel.tsx': { inspect: 'fixture.inspect' },
   'AdjustPanel.tsx': {
     slide: 'transport:local-preview', 'model.reset': 'transport:local-preview', 'model.apply': 'photo.adjust', 'model.cancel': 'photo.job.cancel',
-    submit: 'transport:photo-edit-form',
   },
+  'EditForms.tsx': { submit: 'transport:photo-edit-form' },
   'tabs.tsx': { navigate: 'transport:tab-keyboard', select: 'transport:tab-selection' },
   'AppShell.tsx': {
     'dock.start': 'transport:dock-resize', 'dock.move': 'transport:dock-resize', 'dock.finish': 'transport:dock-resize',

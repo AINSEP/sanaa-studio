@@ -1,10 +1,10 @@
-import type { ChangeEvent, FormEvent, ReactNode } from 'react';
+import type { ChangeEvent } from 'react';
 import { ProgressCard, RemixIcon } from '@jini-ai/ui';
-import type { CanvasInspectorPanelProps, SelectedImage } from '@sanaa/contracts';
-import { maxSide } from '../contracts.js';
+import type { CanvasInspectorPanelProps } from '@sanaa/contracts';
 import { photoCopy, type PhotoCopy } from './copy.js';
+import { EditForms } from './EditForms.js';
 import { usePhotoPanel } from './hooks.js';
-import { blocked, changed, previewFilter, progressData, sliderRanges, type Sliders } from './view-model.js';
+import { blocked, changed, editSize, previewFilter, progressData, sliderRanges, type Sliders } from './view-model.js';
 
 type Model = ReturnType<typeof usePhotoPanel>;
 const names = Object.keys(sliderRanges) as (keyof Sliders)[];
@@ -33,8 +33,8 @@ export function AdjustPanel({ context }: CanvasInspectorPanelProps) {
         <button type="button" className="button" disabled={!changed(model.sliders)} onClick={model.reset}>{copy.reset}</button>
       </div>
     </fieldset>
-    {model.job && <JobStatus model={model} copy={copy}/>}
-    {image && <EditForms key={image.assetId} image={image} model={model} copy={copy} disabled={reason !== undefined}/>}
+    {model.job && <JobStatus model={model} job={model.job} copy={copy}/>}
+    {image && <EditForms key={image.assetId} size={editSize(image, model.oriented)} actions={model} copy={copy} disabled={reason !== undefined}/>}
   </div>;
 }
 
@@ -46,8 +46,7 @@ function Slider({ name, text, value, slide }: { name: keyof Sliders; text: strin
   </label>;
 }
 
-function JobStatus({ model, copy }: { model: Model; copy: PhotoCopy }) {
-  const job = model.job!;
+function JobStatus({ model, job, copy }: { model: Model; job: NonNullable<Model['job']>; copy: PhotoCopy }) {
   const live = job.state === 'queued' || job.state === 'running';
   return <div style={{ display: 'grid', gap: '.4rem' }}>
     <ProgressCard data={progressData(job, copy)}/>
@@ -55,34 +54,3 @@ function JobStatus({ model, copy }: { model: Model; copy: PhotoCopy }) {
   </div>;
 }
 
-/** Crop, resize and export as small forms, prefilled from the selected image's size. */
-function EditForms({ image, model, copy, disabled }: { image: SelectedImage; model: Model; copy: PhotoCopy; disabled: boolean }) {
-  return <>
-    <EditForm title={copy.crop} disabled={disabled} submit={model.crop}>
-      <Whole name="x" text={copy.x} start={0}/><Whole name="y" text={copy.y} start={0}/>
-      <Whole name="width" text={copy.width} start={image.width}/><Whole name="height" text={copy.height} start={image.height}/>
-    </EditForm>
-    <EditForm title={copy.resize} disabled={disabled} submit={model.resize}>
-      <Whole name="width" text={copy.width} start={image.width} min={1}/><Whole name="height" text={copy.height} start={image.height} min={1}/>
-    </EditForm>
-    <EditForm title={copy.export} disabled={disabled} submit={model.exportCopy}>
-      <label>{copy.format}<select name="format" defaultValue="png"><option value="png">PNG</option><option value="jpeg">JPEG</option><option value="webp">WebP</option></select></label>
-      <Whole name="quality" text={copy.quality} start={90} min={1} max={100}/>
-    </EditForm>
-  </>;
-}
-
-function EditForm({ title, disabled, submit, children }: { title: string; disabled: boolean; submit: (event: FormEvent<HTMLFormElement>) => void; children: ReactNode }) {
-  return <details>
-    <summary>{title}</summary>
-    <form className="fields" onSubmit={submit}>
-      <fieldset disabled={disabled} style={{ display: 'grid', gap: '.55rem', border: 0, padding: 0, margin: 0 }}>
-        {children}<button type="submit" className="button">{title}</button>
-      </fieldset>
-    </form>
-  </details>;
-}
-
-function Whole({ name, text, start, min = 0, max = maxSide }: { name: string; text: string; start?: number; min?: number; max?: number }) {
-  return <label>{text}<input type="number" name={name} required min={min} max={max} step={1} defaultValue={start}/></label>;
-}

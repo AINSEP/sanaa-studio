@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Refusal } from '@sanaa/contracts';
-import { folderBytes, footprintBytes, memoryBudget } from '../src/adapters/photocraft/guards.js';
+import { folderBytes, footprintBytes, memoryBudget, processTreeBytes } from '../src/adapters/photocraft/guards.js';
 import { ProgramFailure } from '../src/adapters/process.js';
 import { literal, macProfile, macSandbox, platformSandbox } from '../src/adapters/photocraft/sandbox.js';
 
@@ -76,6 +76,12 @@ test('the memory budget is a quarter of memory, clamped to 1.5 GB and 4 GB', () 
   assert.equal(memoryBudget(8 * gib), 2 * gib);
   assert.equal(memoryBudget(12 * gib), 3 * gib);
   assert.equal(memoryBudget(64 * gib), 4 * gib);
+});
+
+test('the process tree total counts the root and every descendant, not unrelated processes', () => {
+  const rows = ['100 1 10', '101 100 20', '102 101 30', '200 1 999'].join('\n');
+  assert.equal(processTreeBytes(rows, 100), (10 + 20 + 30) * 1024);
+  assert.equal(processTreeBytes('', 100), undefined);
 });
 
 test('footprint lines give bytes; summaries and other lines give nothing', () => {

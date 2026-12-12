@@ -3,13 +3,15 @@ import type { FontCatalog } from '@sanaa/fonts';
 import type { ChatProvider } from '@sanaa/chat';
 import { Refusal, type ModuleDefinition, type ModuleInstaller, type ProviderStatus, type SqlPort } from '@sanaa/contracts';
 import { mkdir, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { totalmem } from 'node:os';
 import { listProcessUsage, sampleProcessPrivateMemory } from '@jini-ai/platform/process';
 import { bindCommands, commandHttp } from '../adapters/jini/command-surface.js';
 import { createMediaFiles } from '../adapters/media/files.js';
 import { createInstaller } from '../adapters/media/installer.js';
 import { createEngineInstaller } from '../adapters/engines/installer.js';
+import { runConfined } from '../adapters/photocraft/confined.js';
+import { photocraftConfinement } from '../adapters/photocraft/engine.js';
 import { createVoice, localSpeech } from '../adapters/voice/local.js';
 import { createNativeMedia } from '../adapters/media/engine.js';
 import { activityMigration, createActivity } from '../adapters/sql/activity.js';
@@ -66,10 +68,10 @@ export async function compose(required: { root: string; path: string; parentPid:
   const video = await slices.video.mount({ sql: db.port, media, clock, report: error => {
     return errors.reporter.record({ error, step: 'Run video job', operation: 'video.job' }).errorId;
   } });
-  const memory = createMemoryReader({ rootPid: required.parentPid, serverPid: required.pid, now: clock, windows: required.windows,
-    listProcesses: listProcessUsage, sampleMemory: sampleProcessPrivateMemory, totalMemory: totalmem });
+  const memory = memoryReader({ ...required, now: clock });
   const { tools, routes, state, modules } = mountModules({ catalog: required.modules ?? productionModules({ root, windows: required.windows }), sql: db.port, clock, errors, approvals,
-    installer: required.engineInstaller ?? createEngineInstaller({ root }), studio: { memory, activity, approvals, settings }, services: moduleServices({ work: temporary, library, files, errors, settings }) });
+    installer: required.engineInstaller ?? confinedEngineInstaller(root),
+    studio: { memory, activity, approvals, settings }, services: moduleServices({ work: temporary, library, files, errors, settings }) });
   const plugin = await mountMediaPlugin(required.mediaPlugin);
   const project = slices.project.mount(db.port, async id => requireVideo((await library.service.available(id)).mime), projectRender(video, media.preflight));
   tools.attach([library, canvas, video, plugin, chat, fonts, brands, project, modules.contributor]);
@@ -89,6 +91,19 @@ export async function compose(required: { root: string; path: string; parentPid:
       db.close();
     },
   };
+}
+
+/** Studio's own memory use: the server, its parent and their child processes. */
+function memoryReader(required: { parentPid: number; pid: number; windows: boolean; now(): number }) {
+  return createMemoryReader({ rootPid: required.parentPid, serverPid: required.pid, now: required.now, windows: required.windows,
+    listProcesses: listProcessUsage, sampleMemory: sampleProcessPrivateMemory, totalMemory: totalmem });
+}
+
+/** Module engine installs run in the PhotoCraft OS sandbox and may read only the engine's own folder. */
+function confinedEngineInstaller(root: string) {
+  const photocraft = photocraftConfinement({ root });
+  return createEngineInstaller({ root,
+    run: request => runConfined(request, { readable: [dirname(request.command)], writable: [] }, photocraft) });
 }
 
 /** The live tool surface, the route registry and the module lifecycle that changes both. */
