@@ -5,7 +5,7 @@ import { promisify, stripVTControlCharacters } from 'node:util';
 import { createNativeAgentRuntime, resolveAgentExecutable } from '@jini-ai/agent-runtime';
 import type { ProviderStatus } from '@sanaa/contracts';
 import { z } from 'zod';
-import { loginEnvironment } from './environment.js';
+import { loginEnvironment, opencodeConfiguredEnv } from './environment.js';
 
 const exec = promisify(execFile);
 import { models } from './profile.js';
@@ -36,9 +36,9 @@ async function scan(base: NodeJS.ProcessEnv) {
 
 async function status({ id, runtime, env }: { id: NativeId; runtime: ReturnType<typeof createNativeAgentRuntime>; env: NodeJS.ProcessEnv }): Promise<ProviderStatus> {
   const def = runtime.getAgentDef({ id });
-  // Jini's resolver honours fallback binary names and OPENCODE_BIN; keep the PATH search for a missing definition.
-  const resolved = def ? await resolveAgentExecutable({ def }, { env }) : undefined;
-  const binary = resolved ?? await executable(def?.bin ?? id, env);
+  // Jini reads OPENCODE_BIN from configuredEnv and uses the definition's fallback binary names on PATH.
+  const resolved = def ? resolveAgentExecutable({ def }, { env, configuredEnv: opencodeConfiguredEnv(env) }) : undefined;
+  const binary = resolved ?? (id === 'opencode' ? undefined : await executable(def?.bin ?? id, env));
   if (!binary) return { id, installed: false, auth: 'unknown' };
   const auth = await providerAuth({ id, binary, args: def?.authProbe?.args, env });
   return { id, installed: true, auth, model: models[id] };

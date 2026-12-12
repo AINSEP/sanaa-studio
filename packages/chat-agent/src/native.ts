@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { createAgentRuntimeBindings, createNativeAgentRuntime, resolveAgentExecutable } from '@jini-ai/agent-runtime';
 import { LOCAL_HOST_DEFAULT_PERMISSIONS } from '@jini-ai/agent-runtime/native-tool-policy';
 import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
-import { createAgentExecutor, createInMemoryEventLog, createRunLifecycle } from '@jini-ai/daemon';
+import { createAgentExecutor, createInMemoryEventLog, createRunLifecycle, resolveRunEnv } from '@jini-ai/daemon';
 import { extractSessionRefFromEndEvent } from '@jini-ai/daemon/session-coordination';
 import { selectRunHistoryPrompt } from '@jini-ai/daemon/run-start-decisions';
 import { createAtomicWriterPort, createFileLockPort } from '@jini-ai/node-adapters/fs';
@@ -11,6 +11,7 @@ import { createProcessControlPort, nodeCommandShell, nodeSpawnPort } from '@jini
 import { backupOriginalOnce, withFileLock, writeFileAtomicAsync, writeJsonFileAtomicAsync } from '@jini-ai/platform/fs';
 import { listProcessSnapshots, stopProcesses, waitForProcessExit } from '@jini-ai/platform/process';
 import { Refusal, type ChatEvent, type WorkerTurn } from '@sanaa/contracts';
+import { opencodeConfiguredEnv } from './environment.js';
 import { ModelUnavailable } from './errors.js';
 import { createNativeEvents } from './native-events.js';
 import { accessMode, models, threadDirectory } from './profile.js';
@@ -115,8 +116,12 @@ async function launch(required: NativeTurn & {
   const prompt = selectRunHistoryPrompt({ prompt: turn.message, coldStartContext, resumeSessionId: turn.session, carriesOwnMemory: true });
   const model = await launchModel({ native, agentRuntime, provider: turn.provider, cwd, env });
   required.recorder.start(model);
+  const configuredEnv = opencodeConfiguredEnv(env);
+  // Jini uses the per-run environment as configuredEnv for executable resolution.
+  const runEnv = turn.provider === 'opencode' && configuredEnv.OPENCODE_BIN
+    ? { ...resolveRunEnv({ input: {}, hostEnv: env }), ...configuredEnv } : undefined;
   await executor.run({ runId: turn.id, agentId: turn.provider, prompt, cwd }, {
-    model, reasoning: turn.reasoning,
+    model, reasoning: turn.reasoning, env: runEnv,
     ...(turn.provider === 'claude' ? { allowedTools: ['mcp__jini__*'] } : {}),
     systemPromptOverlay: guidance + ' ' + required.commandGuidance, resumeSessionId: turn.session,
     permissionMode: accessMode, nativeToolAccess: true, nativeCapabilities: LOCAL_HOST_DEFAULT_PERMISSIONS.capabilities, cliParity: true,
@@ -141,7 +146,7 @@ async function launchModel(required: {
   if (!def) return pinnedModel(provider, preferred, []);
   let rows: readonly { id: string; identityKind?: string }[] = [];
   try {
-    const executable = (await resolveAgentExecutable({ def }, { env })) ?? def.bin;
+    const executable = resolveAgentExecutable({ def }, { env, configuredEnv: opencodeConfiguredEnv(env) }) ?? def.bin;
     const { catalog } = await agentRuntime.models.resolveForLaunch({ def, context: { executable, cwd, env, model: preferred } });
     rows = catalog?.models ?? [];
   } catch {
