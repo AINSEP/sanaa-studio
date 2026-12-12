@@ -7,7 +7,7 @@
     "@cfworker/json-schema": "4.1.8",
     "@jini-ai/agent-plugins": "0.7.16",
     "@jini-ai/chat": "0.7.16",
-    "@jini-ai/core": "0.7.16",
+    "@jini-ai/core": "0.7.17",
     "@jini-ai/db": "0.7.12",
     "@jini-ai/diagnostics": "0.7.12",
     "@jini-ai/http-kit": "0.7.12",
