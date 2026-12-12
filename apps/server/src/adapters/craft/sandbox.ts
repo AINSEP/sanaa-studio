@@ -86,7 +86,9 @@ const systemReadFolders = [
   '/Library/Fonts', '/Library/ColorSync', '/usr/share/icu', '/usr/share/locale', '/usr/share/zoneinfo', '/private/var/db/timezone',
 ];
 const writeDevices = ['/dev/null', '/dev/zero', '/dev/dtracehelper'];
-const systemReadFiles = [...writeDevices, '/dev/random', '/dev/urandom', '/private/etc/localtime'];
+// dyld reads the root folder entry before any program starts, and /var, /tmp and /etc are links into /private
+// that a path must pass through. Each is an exact literal, so nothing below them becomes readable.
+const systemReadFiles = ['/', '/var', '/tmp', '/etc', ...writeDevices, '/dev/random', '/dev/urandom', '/private/etc/localtime'];
 
 /** The paths one profile is built from; every one must be absolute. */
 export type ProfilePaths = { program: string; home: string; hidden: readonly string[]; readable: readonly string[]; writable: readonly string[] };
