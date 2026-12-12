@@ -438,7 +438,7 @@ video, progress { max-width: 100%; }
 .timeline-view-grid { display: grid; grid-template-columns: minmax(6rem, 11rem) minmax(0, 1fr); border: 1px solid var(--border); border-radius: var(--r-sm); overflow: hidden; }
 .timeline-lane-labels { display: grid; align-content: start; padding-top: 42px; border-inline-end: 1px solid var(--border); }
 .timeline-lane-labels > span { display: block; line-height: 40px; padding-inline: var(--space-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-bottom: 1px solid var(--border); }
-.timeline-view-grid .timeline-editor { background: var(--surface); color: var(--fg); font-family: inherit; }
+.timeline-view-grid .timeline-editor { background: var(--surface); color: var(--fg); font-family: var(--font-ui); }
 .timeline-view-grid .timeline-editor-time-unit-scale { color: var(--muted); white-space: nowrap; }
 .timeline-view-grid .timeline-editor-edit-row { background: none; border-bottom: 1px solid var(--border); }
 .timeline-view-grid .timeline-editor-action { background: none; }
