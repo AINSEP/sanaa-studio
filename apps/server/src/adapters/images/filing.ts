@@ -9,7 +9,7 @@ import { imageFormat, removeLocation } from './location.js';
 export type FilingCopy = { path: string; dispose(): Promise<void> };
 const unreadable = 'Sanaa could not open this edited image as a regular file, so it was not saved.';
 const tooLarge = 'The file exceeds the 64 MiB local media limit.';
-const unsupported = 'Sanaa can only remove location data from PNG, JPEG and WebP images, so this file was not saved.';
+const unsupported = 'Sanaa can only remove location data from PNG, JPEG, WebP and GIF images, so this file was not saved.';
 
 /**
  * The file to seal into the Library for an edited image. With `keepLocation` (the owner's setting, off by default) it

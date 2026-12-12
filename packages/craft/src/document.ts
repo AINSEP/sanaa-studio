@@ -1,0 +1,201 @@
+import { craftJob, id, Refusal, type Contributor, type CraftEngineStatus, type Invocation,
+  type ModuleActivation, type ModuleAsset, type ModuleDefinition, type ModulePublication, type ModuleServices } from '@sanaa/contracts';
+import { z } from 'zod';
+import { catalogTools, type Catalog, type CatalogTools } from './catalog.js';
+import { checkSteps, type HygienePolicy } from './hygiene.js';
+import { createCraftRunner } from './job.js';
+import { engineOutput } from './output.js';
+import { outputName, publication, type CraftPlan } from './plan.js';
+
+export const documentJob = craftJob.extend({
+  assetId: id.nullable(), engineOutput: z.array(z.strictObject({ command: z.string(), text: z.string() })).nullable(),
+});
+export type DocumentJob = z.output<typeof documentJob>;
+export type DocumentPlan<Input> = CraftPlan<string, string | null> & { sourceIds?: readonly string[]; input: Input };
+export type DocumentWork<Input> = { directory: string; sources: readonly ModuleAsset[]; input: Input; signal: AbortSignal };
+export type DocumentEdit<Plan> = DocumentWork<Plan> & {
+  progress(value: number): void;
+  readLinked: ModuleServices['library']['read'];
+};
+type File = { path: string; key: string; extension: string; suffix?: string; name?: string };
+export type DocumentResult<FileType extends File = File> = { files: readonly FileType[]; texts?: readonly string[]; notices?: readonly string[] };
+type Status = { status(signal: AbortSignal): Promise<CraftEngineStatus> };
+
+export type DocumentEngine<Input, Inspect, Inspection> = Status & {
+  edit(work: DocumentEdit<DocumentPlan<Input>>): Promise<DocumentResult>;
+  inspect(work: DocumentWork<Inspect>): Promise<Inspection>;
+};
+type Config<Input, Inspect, Inspection> = {
+  definition: Pick<ModuleDefinition, 'manifest' | 'engine'>;
+  engine?: DocumentEngine<Input, Inspect, Inspection>;
+  catalog: Catalog;
+  hygiene?: HygienePolicy;
+  source?(source: ModuleAsset): void;
+  tools(runtime: DocumentRuntime<Input, Inspect, Inspection>): Contributor;
+};
+type Active<Input, Inspect, Inspection> = Config<Input, Inspect, Inspection> & { engine: DocumentEngine<Input, Inspect, Inspection> };
+export type DocumentRuntime<Input, Inspect, Inspection> = CatalogTools & {
+  queue(plan: DocumentPlan<Input>, context: Invocation): Promise<DocumentJob>;
+  inspect(input: { assetIds: readonly string[]; input: Inspect }, context: Invocation): Promise<Inspection>;
+  get(request: { id: string }): DocumentJob;
+  cancel(request: { id: string }): DocumentJob;
+  dispose(): Promise<void>;
+};
+
+/** Shared module lifecycle. Each engine supplies its tools, source rules and request-specific work. */
+export function documentModule<Input, Inspect, Inspection>(config: Config<Input, Inspect, Inspection>): ModuleDefinition {
+  const { engine, definition } = config;
+  const missing = () => new Refusal('unavailable', definition.manifest.label + ' is not available.');
+  return {
+    ...definition,
+    async checkReady(signal) {
+      if (!engine) throw missing();
+      await requireReady(engine, signal);
+    },
+    contribute(activation) {
+      if (!engine) throw missing();
+      const runtime = documentRuntime({ ...config, engine }, activation);
+      return { ...config.tools(runtime), dispose: runtime.dispose };
+    },
+  };
+}
+
+/** Job, inspection and catalog operations that engine tools can bind directly. */
+export function documentRuntime<Input, Inspect, Inspection>(config: Active<Input, Inspect, Inspection>, activation: ModuleActivation): DocumentRuntime<Input, Inspect, Inspection> {
+  const { label } = config.definition.manifest;
+  const runner = documentRunner(config, activation);
+  const inspections = inspectionTracker(config, activation);
+  return {
+    ...catalogTools(config.catalog, label),
+    get: request => runner.get(request.id),
+    cancel: request => runner.cancel(request.id),
+    inspect: inspections.run,
+    async queue(plan, context) {
+      const signal = callSignal(activation.signal, context);
+      signal.throwIfAborted();
+      const ids = sourceIds(plan);
+      if (plan.id === plan.assetId || ids.includes(plan.id)) throw new Refusal('invalid_input', 'Choose a fresh ID for the result.');
+      checkSteps(plan.steps, config.hygiene);
+      const sources = await readSources(activation, ids, config.source);
+      signal.throwIfAborted();
+      return runner.start(plan, sources);
+    },
+    async dispose() { await Promise.all([runner.dispose(), inspections.dispose()]); },
+  };
+}
+
+function sourceIds(plan: DocumentPlan<unknown>): readonly string[] {
+  return plan.sourceIds ?? (plan.assetId ? [plan.assetId] : []);
+}
+
+function readSources({ services }: ModuleActivation, ids: readonly string[], check?: (source: ModuleAsset) => void): Promise<ModuleAsset[]> {
+  return Promise.all(ids.map(async id => {
+    const source = await services.library.read(id);
+    check?.(source);
+    return source;
+  }));
+}
+
+function documentRunner<Input, Inspect, Inspection>(config: Active<Input, Inspect, Inspection>, { signal, services }: ModuleActivation) {
+  const { label } = config.definition.manifest;
+  return createCraftRunner<DocumentPlan<Input>, readonly ModuleAsset[], DocumentJob>({
+    services, signal, clock: Date.now,
+    messages: { label, busy: label + ' is busy. Wait for a job to finish.', missing: 'This ' + label + ' job was not found.',
+      failed: label + ' could not finish this job.', report: 'Run a ' + label + ' job' },
+    queued: ({ id, assetId, operation }) => ({
+      id, assetId, operation, state: 'queued', progress: null, engineOutput: null,
+      resultAssetIds: [], notices: [], message: null, errorId: null, updatedAt: 0,
+    }),
+    async edit({ plan, source, signal, staging, progress, commit }) {
+      const links = new Set<string>();
+      const readLinked = linkedReader(services, signal, links);
+      const result = await config.engine.edit({ directory: staging.directory, sources: source, input: plan, signal, progress, readLinked });
+      const engine = await requireReady(config.engine, signal);
+      const sources = [...new Set([...sourceIds(plan), ...links])];
+      const outputs = await publications({ plan, result, engine, name: source[0]?.name ?? label, sources });
+      const texts = result.texts && engineOutput(plan.steps, result.texts);
+      commit();
+      const filed = await services.library.publishMany({ outputs, stripMetadata: plan.stripMetadata });
+      return { ...filed, notices: [...filed.notices, ...result.notices ?? []], engineOutput: texts ?? null };
+    },
+  });
+}
+
+type Ready = Extract<CraftEngineStatus, { ready: true }>['engine'];
+
+function linkedReader(services: ModuleServices, signal: AbortSignal, links: Set<string>): ModuleServices['library']['read'] {
+  return async (assetId, kind) => {
+    signal.throwIfAborted();
+    if (links.size >= 100 && !links.has(assetId)) throw new Refusal('invalid_input', 'Choose a project with at most 100 linked Library assets.');
+    links.add(assetId);
+    return services.library.read(assetId, kind);
+  };
+}
+
+async function publications({ plan, result, engine, name, sources }: {
+  plan: DocumentPlan<unknown>; result: DocumentResult; engine: Ready; name: string; sources: readonly string[];
+}): Promise<ModulePublication[]> {
+  if (!result.files.length || result.files.length > 64) throw new Error('A Craft job must save between 1 and 64 files.');
+  const keys = new Set(result.files.map(file => file.key));
+  if (keys.size !== result.files.length) throw new Error('The engine returned duplicate output keys.');
+  return Promise.all(result.files.map(async (file, index) => {
+    const id = index === 0 ? plan.id : await mapId(plan.id, file.key);
+    if (id === plan.assetId || sources.includes(id)) throw new Refusal('invalid_input', 'Choose a fresh ID for the result.');
+    return publication({ plan: { ...plan, id }, sourceIds: sources, output: file.path, engine,
+      name: file.name ?? outputName({ source: name, suffix: file.suffix ?? plan.suffix, extension: file.extension, fallback: 'document' }) });
+  }));
+}
+
+/** Additional files in a batch keep their IDs when the job is replayed. */
+async function mapId(id: string, key: string): Promise<string> {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(id + '\0' + key));
+  const hex = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
+  return [hex.slice(0, 8), hex.slice(8, 12), '8' + hex.slice(13, 16), '8' + hex.slice(17, 20), hex.slice(20, 32)].join('-');
+}
+
+type InspectRequest<Input> = { assetIds: readonly string[]; input: Input };
+
+function inspectionTracker<Input, Inspect, Inspection>(config: Active<Input, Inspect, Inspection>, activation: ModuleActivation) {
+  const stop = new AbortController();
+  const active = new Set<Promise<Inspection>>();
+  const label = config.definition.manifest.label;
+  return {
+    async run(request: InspectRequest<Inspect>, context: Invocation): Promise<Inspection> {
+      if (active.size >= 2) throw new Refusal('busy', label + ' is busy. Wait for an inspection to finish.');
+      const signal = callSignal(AbortSignal.any([activation.signal, stop.signal]), context);
+      const work = inspect({ config, activation, request, signal });
+      active.add(work);
+      try { return await work; }
+      finally { active.delete(work); }
+    },
+    async dispose() {
+      stop.abort(new Refusal('unavailable', 'This module was removed. Add it again from Modules.'));
+      await Promise.allSettled(active);
+    },
+  };
+}
+
+async function inspect<Input, Inspect, Inspection>({ config, activation, request, signal }: {
+  config: Active<Input, Inspect, Inspection>; activation: ModuleActivation; request: InspectRequest<Inspect>; signal: AbortSignal;
+}): Promise<Inspection> {
+  signal.throwIfAborted();
+  const sources = await readSources(activation, request.assetIds, config.source);
+  signal.throwIfAborted();
+  const stage = await activation.services.staging();
+  try { return await config.engine.inspect({ sources, input: request.input, directory: stage.directory, signal }); }
+  finally {
+    await stage.dispose().catch(error => { activation.services.report(error, 'Remove Craft inspection staging'); });
+  }
+}
+
+function callSignal(signal: AbortSignal, context: Invocation): AbortSignal {
+  return context.signal ? AbortSignal.any([signal, context.signal]) : signal;
+}
+
+export async function requireReady(engine: Status, signal: AbortSignal): Promise<Ready> {
+  signal.throwIfAborted();
+  const status = await engine.status(signal);
+  signal.throwIfAborted();
+  if (!status.ready) throw new Refusal('unavailable', status.message);
+  return status.engine;
+}

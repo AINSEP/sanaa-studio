@@ -294,7 +294,7 @@ test('formats are recognized by signature only', async () => {
   assert.equal(imageFormat(await locatedJpeg()), 'jpeg');
   assert.equal(imageFormat(await locatedPng()), 'png');
   assert.equal(imageFormat(await locatedWebp()), 'webp');
-  assert.equal(imageFormat(Buffer.from('GIF89a')), undefined);
+  assert.equal(imageFormat(Buffer.from('GIF89a')), 'gif');
 });
 
 test('filing scrubs a private copy, never the original, and keeps the original when asked', async () => {

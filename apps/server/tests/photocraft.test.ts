@@ -327,7 +327,7 @@ test('removing PhotoCraft aborts a running edit and waits for its staging to go'
 }));
 
 test('in the production catalog without an engine, adding PhotoCraft reports unavailable and registers nothing', () => withPhoto({}, async host => {
-  assert.deepEqual(host.modules.catalog().map(item => [item.id, item.installed]), [['photocraft', false]]);
+  assert.equal(host.modules.catalog().find(item => item.id === 'photocraft')?.installed, false);
   const tools = [...host.registry.keys()].sort();
   const refused = await call(host, 'modules.install', { id: 'photocraft' });
   assert.ok(!refused.ok && refused.code === 'unavailable', JSON.stringify(refused));

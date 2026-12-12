@@ -1,5 +1,5 @@
-import { Refusal } from '@sanaa/contracts';
-import { runProgram, type ProgramRequest } from '../process.js';
+import { Refusal, type CraftSandboxPolicy } from '@sanaa/contracts';
+import { ProgramFailure, runProgram, type ProgramRequest } from '../process.js';
 import { folderBytes, guardLimits, platformMemoryWatch, type GuardLimits, type MemoryWatch } from './guards.js';
 import { platformSandbox, type Launch, type Sandbox, type SandboxScope } from './sandbox.js';
 
@@ -11,9 +11,15 @@ export type ConfinedOptions = Omit<ProgramRequest, 'command' | 'args'>;
 
 export type BudgetMessages = { memory: string; disk: string };
 
-export function createConfinement(input: { root: string; platform?: NodeJS.Platform; label: string; overrides?: Partial<Confinement> }): Confinement {
+type ConfinementOptions = {
+  root: string; platform?: NodeJS.Platform; label: string; sandbox?: CraftSandboxPolicy;
+  override?: string; overrides?: Partial<Confinement>;
+};
+
+export function createConfinement(input: ConfinementOptions): Confinement {
   return {
-    sandbox: platformSandbox({ hidden: [input.root], platform: input.platform, label: input.label }),
+    sandbox: platformSandbox({ hidden: [input.root], platform: input.platform, label: input.label, policy: input.sandbox,
+      programFileOnly: input.sandbox === 'staging-only' && input.override !== undefined }),
     memory: platformMemoryWatch(), limits: guardLimits(), ...input.overrides,
   };
 }
@@ -41,7 +47,7 @@ export async function confine(launch: Launch, scope: SandboxScope, confinement: 
     const watching = new AbortController();
     try {
       return await runProgram({
-        ...options, ...wrapped, signal: AbortSignal.any([options.signal, stop.signal]),
+        ...options, ...wrapped, refuses: refuses(options, confinement.sandbox), signal: AbortSignal.any([options.signal, stop.signal]),
         started: pid => {
           options.started?.(pid);
           watch({ pid, folders: scope.writable, confinement, stop, label: options.label, signal: watching.signal });
@@ -52,6 +58,13 @@ export async function confine(launch: Launch, scope: SandboxScope, confinement: 
     } finally {
       watching.abort();
     }
+  };
+}
+
+function refuses(options: ConfinedOptions, sandbox: Sandbox): NonNullable<ConfinedOptions['refuses']> {
+  return stderr => {
+    if (sandbox.refusal(new ProgramFailure(options.label + ' could not launch.', stderr))) return false;
+    return options.refuses?.(stderr) ?? true;
   };
 }
 

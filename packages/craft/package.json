@@ -24,6 +24,11 @@
       "@sanaa/source": "./src/hygiene.ts",
       "import": "./dist/src/hygiene.js"
     },
+    "./document": {
+      "types": "./src/document.ts",
+      "@sanaa/source": "./src/document.ts",
+      "import": "./dist/src/document.js"
+    },
     "./job": {
       "types": "./src/job.ts",
       "@sanaa/source": "./src/job.ts",

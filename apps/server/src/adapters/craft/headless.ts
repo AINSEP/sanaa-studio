@@ -2,6 +2,7 @@ import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { Refusal, refusalCode } from '@sanaa/contracts';
 import { CraftFailure } from '@sanaa/craft/job';
+import { engineJson } from '@sanaa/craft/output';
 import type { ProgramInput, ProgramRequest } from '../process.js';
 import { confine, type Confinement } from './confined.js';
 
@@ -12,7 +13,7 @@ export type HeadlessProtocol = {
   messages: ProgramRequest['messages'];
   catalog: { name: string; arguments: object };
 };
-type Setup = { command: string; folders: HeadlessFolders; signal: AbortSignal; confinement: Confinement; protocol: HeadlessProtocol; client?: string };
+type Setup = { command: string; folders: HeadlessFolders; signal: AbortSignal; confinement: Confinement; protocol: HeadlessProtocol; client?: string; readOnly?: boolean; verifyVersion?(version: string): void };
 export type HeadlessCall = { (method: string, params: object, label: string): Promise<unknown>; notify(method: string): void };
 
 /** Whole-job and per-request timeouts, stdout bounds, the longest engine message passed on, and the wait for a clean exit. */
@@ -58,7 +59,7 @@ function trimMessage(message: string, label: string) {
  * macOS lookups through getpwuid or CoreFoundation ignore these and still find the real home folder, but the sandbox
  * denies reading or writing it.
  */
-function homeEnv(home: string) {
+export function homeEnv(home: string) {
   const tmp = join(home, 'tmp');
   return {
     HOME: home, USERPROFILE: home, APPDATA: join(home, 'AppData', 'Roaming'), LOCALAPPDATA: join(home, 'AppData', 'Local'),
@@ -81,7 +82,7 @@ export async function runSession<T>(setup: Setup, body: (call: HeadlessCall, ver
   const channel = createChannel({ label: protocol.label, broken: error => stop.abort(error), send });
   const run = await confine({
     command: setup.command, args: protocol.args(folders),
-  }, { readable: [dirname(folders.input)], writable: [folders.output, folders.home] }, confinement);
+  }, { readable: [dirname(folders.input)], writable: setup.readOnly ? [folders.home] : [folders.output, folders.home] }, confinement);
   // `run` launches synchronously, so stdin is set before `body` sends its first request.
   const program = run({
     signal: AbortSignal.any([signal, stop.signal]), timeout: limits.jobMs, label: protocol.label, maxStdout: limits.stdout,
@@ -109,13 +110,14 @@ export async function runSession<T>(setup: Setup, body: (call: HeadlessCall, ver
   return value;
 }
 
-async function initialize(call: HeadlessCall, { protocol, client = 'sanaa' }: Setup) {
+async function initialize(call: HeadlessCall, { protocol, client = 'sanaa', verifyVersion }: Setup) {
   const parsed = serverInfo.safeParse(await call('initialize', {
     protocolVersion, capabilities: {}, clientInfo: { name: client, version: '1' },
   }, 'Start'));
   if (!parsed.success || parsed.data.serverInfo.name !== protocol.serverName) {
     throw new Error(protocol.label + ' headless mode did not identify itself.');
   }
+  verifyVersion?.(parsed.data.serverInfo.version);
   call.notify('notifications/initialized');
   return parsed.data.serverInfo.version;
 }
@@ -209,6 +211,6 @@ export function readCatalog(setup: Setup) {
   const { protocol } = setup;
   return runSession(setup, async (call, version) => ({
     version,
-    commands: JSON.parse(await callTool(call, { ...protocol.catalog, label: 'List commands' }, protocol)) as unknown,
+    commands: engineJson(await callTool(call, { ...protocol.catalog, label: 'List commands' }, protocol)),
   }));
 }

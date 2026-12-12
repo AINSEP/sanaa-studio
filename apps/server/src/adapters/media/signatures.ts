@@ -1,5 +1,7 @@
-import { Refusal, type Asset } from '@sanaa/contracts';
+import { pptxMime, Refusal, type Asset } from '@sanaa/contracts';
+import { gifHeader } from '../images/gif.js';
 import { projectEngine } from './projects.js';
+import { designSignature } from './design-signatures.js';
 import { svgRoot } from './svg.js';
 
 export const signatureBytes = 64 * 1024;
@@ -10,16 +12,25 @@ const audioBrands = new Set(['M4A ', 'M4B ', 'M4P ']);
 const text = (bytes: Buffer, start: number, end: number) => bytes.toString('latin1', start, end);
 
 export function mimeType(bytes: Buffer, name?: string): Asset['mime'] {
-  const binary = rasterType(bytes) ?? audioType(bytes) ?? movieType(bytes);
+  const binary = rasterType(bytes) ?? audioType(bytes) ?? movieType(bytes) ?? documentType(bytes, name);
   if (binary) return binary;
+  throw new Refusal('invalid_input', 'Choose a supported image (including GIF), video, audio, SVG, PDF, PPTX, Figma, Penpot, IDML, JSON, XML or Craft project file.');
+}
+
+function documentType(bytes: Buffer, name?: string): Asset['mime'] | undefined {
   if (/^%PDF-\d\.\d/.test(text(bytes, 0, 8))) return 'application/pdf';
   if (openTimeline(bytes)) return 'application/vnd.otio+json';
   if (projectEngine(bytes, name)) return 'application/x-craft-project';
   if (svgRoot(bytes)) return 'image/svg+xml';
-  throw new Refusal('invalid_input', 'Choose a supported image, video, audio, SVG, PDF or Craft project file.');
+  const design = designSignature(bytes, name);
+  if (design) return design;
+  if (zipSignature(bytes) && /\.pptx$/i.test(name ?? '')) return pptxMime;
 }
 
+export const zipSignature = (bytes: Buffer) => bytes.length >= 4 && bytes.readUInt32LE(0) === 0x04034b50;
+
 function rasterType(bytes: Buffer) {
+  if (gifHeader(bytes)) return 'image/gif';
   if (bytes.subarray(0, 8).equals(png)) return 'image/png';
   if (bytes.subarray(0, 3).equals(jpeg)) return 'image/jpeg';
   if (text(bytes, 0, 4) === 'RIFF' && text(bytes, 8, 12) === 'WEBP') return 'image/webp';

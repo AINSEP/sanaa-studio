@@ -2,11 +2,13 @@ import { join } from 'node:path';
 import type { ModuleDefinition } from '@sanaa/contracts';
 import { pdfcraftEngineArtifact } from '@sanaa/pdfcraft';
 import { photocraftModule, photocraftRelease } from '@sanaa/photocraft';
-import { createPdfFiles } from '../adapters/filing/pdf.js';
+import { createCraftEngine } from '../adapters/craft/engine.js';
+import { pinnedProgram } from '../adapters/craft/pinned.js';
+import { pdfFiles, type PdfFiles } from '../adapters/pdfcraft/files.js';
 import { createPhotocraftEngine } from '../adapters/photocraft/engine.js';
 
-/** Where production engines are found: Sanaa's data directory, the platform, and `SANAA_PHOTOCRAFT_PATH` when set. */
-export type EngineLocations = { root: string; windows: boolean; photocraftPath?: string };
+/** The data directory, host platform and optional executable overrides by engine ID. */
+export type EngineLocations = { root: string; windows: boolean; paths?: Readonly<Record<string, string | undefined>> };
 
 /**
  * The production module catalog. Modules are first-party code composed here: nothing is discovered, evaluated or
@@ -15,13 +17,21 @@ export type EngineLocations = { root: string; windows: boolean; photocraftPath?:
  * the program from the Modules tab, which is not offered when `SANAA_PHOTOCRAFT_PATH` names their own.
  */
 export function productionModules(locations: EngineLocations): readonly ModuleDefinition[] {
-  const engine = createPhotocraftEngine({ root: locations.root, platform: locations.windows ? 'win32' : process.platform, release: photocraftRelease, override: locations.photocraftPath, work: join(locations.root, 'work') });
-  return [photocraftModule({ engine, customEngine: locations.photocraftPath !== undefined })];
+  return [
+    productionPhotoModule(locations),
+  ];
 }
 
-export function productionPdfFiles({ root, windows }: Pick<EngineLocations, 'root' | 'windows'>) {
-  return createPdfFiles({ root, platform: windows ? 'win32' : process.platform, override: process.env.SANAA_PDFCRAFT_PATH },
-    { ...pdfcraftEngineArtifact, platforms: ['darwin', 'linux', 'win32'] });
+function productionPhotoModule({ root, windows, paths }: EngineLocations): ModuleDefinition {
+  const override = paths?.photocraft;
+  const engine = createPhotocraftEngine({ root, platform: windows ? 'win32' : process.platform, release: photocraftRelease, override, work: join(root, 'work') });
+  return photocraftModule({ engine, customEngine: override !== undefined });
+}
+
+export function productionPdfFiles({ root, windows }: Pick<EngineLocations, 'root' | 'windows'>): PdfFiles {
+  const release = { ...pdfcraftEngineArtifact, platforms: ['darwin', 'linux', 'win32'] } as const;
+  const options = { root, platform: windows ? 'win32' as const : process.platform, override: process.env.SANAA_PDFCRAFT_PATH };
+  return createCraftEngine(options, pinnedProgram(release, 'PdfCraft'), launch => pdfFiles({ root, launch }));
 }
 
 const development: Record<string, () => Promise<ModuleDefinition>> = {
@@ -35,7 +45,11 @@ const development: Record<string, () => Promise<ModuleDefinition>> = {
  */
 export async function moduleCatalog(named: string | undefined, locations: EngineLocations): Promise<readonly ModuleDefinition[]> {
   const ids = (named ?? '').split(',').map(id => id.trim()).filter(Boolean);
-  const unknown = ids.find(id => !Object.hasOwn(development, id));
-  if (unknown) throw new Error('Unknown development module: ' + unknown);
-  return [...productionModules(locations), ...await Promise.all(ids.map(id => development[id]!()))];
+  return [...productionModules(locations), ...await Promise.all(ids.map(loadDevelopment))];
+}
+
+function loadDevelopment(id: string): Promise<ModuleDefinition> {
+  const load = Object.hasOwn(development, id) ? development[id] : undefined;
+  if (!load) throw new Error('Unknown development module: ' + id);
+  return load();
 }

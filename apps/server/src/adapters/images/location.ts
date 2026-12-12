@@ -1,12 +1,14 @@
 import { Refusal } from '@sanaa/contracts';
 import { ContainerFault, startsWith } from './faults.js';
+import { gifHeader, gifLeaks, scrubGif } from './gif.js';
 import { jpegLeaks, scrubJpeg } from './jpeg.js';
 import { pngLeaks, scrubPng } from './png.js';
 import { scrubWebp, webpLeaks } from './webp.js';
 
-export type ImageFormat = 'jpeg' | 'png' | 'webp';
+export type ImageFormat = 'jpeg' | 'png' | 'webp' | 'gif';
 type Handler = { scrub(bytes: Buffer, dropExif: boolean): Buffer; leaks(bytes: Buffer): string[] };
 const handlers: Readonly<Record<ImageFormat, Handler>> = {
+  gif: { scrub: scrubGif, leaks: gifLeaks },
   jpeg: { scrub: scrubJpeg, leaks: jpegLeaks },
   png: { scrub: scrubPng, leaks: pngLeaks },
   webp: { scrub: scrubWebp, leaks: webpLeaks },
@@ -18,6 +20,7 @@ const stuck = 'Sanaa could not remove the location data from this edited image, 
 export function imageFormat(bytes: Buffer): ImageFormat | undefined {
   if (bytes.length >= 8 && bytes.readUInt32BE(0) === 0x89504e47 && bytes.readUInt32BE(4) === 0x0d0a1a0a) return 'png';
   if (bytes[0] === 0xff && bytes[1] === 0xd8) return 'jpeg';
+  if (gifHeader(bytes)) return 'gif';
   return startsWith(bytes, 0, 'RIFF') && startsWith(bytes, 8, 'WEBP') ? 'webp' : undefined;
 }
 

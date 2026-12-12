@@ -7,8 +7,11 @@ import type { PageViews, PanelViews } from './shell/slots.js';
  * development aid: production builds drop that branch, and with it the fixture chunk.
  */
 const production: { panels: PanelViews; pages: PageViews } = {
-  panels: { 'photocraft.adjust': lazy(() => import('@sanaa/photocraft/ui').then(ui => ({ default: ui.AdjustPanel }))) },
-  pages: {},
+  panels: {
+    'photocraft.adjust': lazy(() => import('@sanaa/photocraft/ui').then(ui => ({ default: ui.AdjustPanel }))),
+  },
+  pages: {
+  },
 };
 
 const development: { panels: PanelViews; pages: PageViews } = import.meta.env.DEV ? {

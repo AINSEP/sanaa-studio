@@ -9,11 +9,12 @@ export function jobFailure(error: unknown, report: (error: unknown) => string, f
   if (error instanceof CraftFailure) {
     return { state: 'failed', code: error.code, message: error.message, errorId: error.status >= 500 ? report(error) : null };
   }
-  if (error instanceof Refusal) return { state: 'failed', code: error.code, message: error.message };
+  if (error instanceof Refusal) return { state: 'failed', code: error.code, message: error.message, errorId: null };
   return { state: 'failed', code: 'incident', message: fallback, errorId: report(error) };
 }
 
-type Plan = Pick<CraftJob, 'id' | 'assetId' | 'operation'>;
+type Job = Omit<CraftJob, 'assetId'> & { assetId: string | null };
+type Plan = Pick<Job, 'id' | 'assetId' | 'operation'>;
 type Work<P, S, J> = { job: J; plan: P; source: S; abort: AbortController; committing: boolean };
 type Edit<P, S> = { plan: P; source: S; signal: AbortSignal; staging: ModuleStaging; progress(value: number): void; commit(): void };
 type Setup<P, S, J> = {
@@ -28,7 +29,7 @@ const keepFinished = 64;
 const cancelled = { state: 'cancelled', message: 'The edit was cancelled.' } as const;
 
 /** Run one job at a time and drain active staging on removal. Finished jobs remain readable for a bounded time. */
-export function createCraftRunner<P extends Plan, S, J extends CraftJob>(setup: Setup<P, S, J>) {
+export function createCraftRunner<P extends Plan, S, J extends Job>(setup: Setup<P, S, J>) {
   const store = jobStore<J>(setup.clock, setup.messages.missing);
   const active = new Map<string, Work<P, S, J>>();
   const pending: Work<P, S, J>[] = [];
@@ -75,9 +76,9 @@ export function createCraftRunner<P extends Plan, S, J extends CraftJob>(setup: 
   };
 }
 
-function jobStore<J extends CraftJob>(clock: () => number, missing: string) {
+function jobStore<J extends Job>(clock: () => number, missing: string) {
   const jobs = new Map<string, J>();
-  const set = (job: J, patch: Partial<CraftJob> | Partial<J>) => {
+  const set = (job: J, patch: Partial<Job> | Partial<J>) => {
     const next = { ...job, ...patch, updatedAt: clock() };
     jobs.set(next.id, next);
     if (craftFinalStates.includes(next.state)) prune(jobs);
@@ -91,24 +92,24 @@ function jobStore<J extends CraftJob>(clock: () => number, missing: string) {
   return { jobs, set, get };
 }
 
-function same<J extends CraftJob>(prior: J, plan: Plan) {
+function same<J extends Job>(prior: J, plan: Plan) {
   if (prior.assetId !== plan.assetId || prior.operation !== plan.operation) throw new Refusal('conflict', 'This job ID was already used for a different edit.');
   return prior;
 }
 
-function prune<J extends CraftJob>(jobs: Map<string, J>) {
+function prune<J extends Job>(jobs: Map<string, J>) {
   const finished = [...jobs.values()].filter(job => craftFinalStates.includes(job.state));
   for (const job of finished.slice(0, Math.max(0, finished.length - keepFinished))) jobs.delete(job.id);
 }
 
-async function execute<P extends Plan, S, J extends CraftJob>({ setup, work, set }: {
-  setup: Setup<P, S, J>; work: Work<P, S, J>; set(job: J, patch: Partial<CraftJob> | Partial<J>): J;
+async function execute<P extends Plan, S, J extends Job>({ setup, work, set }: {
+  setup: Setup<P, S, J>; work: Work<P, S, J>; set(job: J, patch: Partial<Job> | Partial<J>): J;
 }) {
   const signal = work.abort.signal;
   if (signal.aborted) { set(work.job, cancelled); return; }
   let job = set(work.job, { state: 'running' });
   let staging: ModuleStaging | undefined;
-  let outcome: Partial<CraftJob> | Partial<J>;
+  let outcome: Partial<Job> | Partial<J>;
   try {
     staging = await setup.services.staging();
     const result = await setup.edit({ plan: work.plan, source: work.source, signal, staging,

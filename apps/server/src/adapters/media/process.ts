@@ -1,4 +1,4 @@
-import { runProgram } from '../process.js';
+import { runProgram, type ProgramRequest } from '../process.js';
 
 export type RunProcess = typeof runProcess;
 
@@ -6,14 +6,21 @@ export type RunProcess = typeof runProcess;
 const bufferedBytes = 262_144;
 const streamedBytes = 16 * 1024 * 1024;
 
+type Request = { command: string; cwd?: string; args: string[]; signal: AbortSignal; timeout: number };
+type Options = { output?(chunk: string): void };
+
 /** Run FFmpeg or ffprobe through the shared program runner, with FFmpeg's owner-facing messages. */
-export function runProcess(required: { command: string; cwd?: string; args: string[]; signal: AbortSignal; timeout: number }, options: { output?(chunk: string): void } = {}) {
-  return runProgram({
+export function runProcess(required: Request, options?: Options): Promise<string> {
+  return runProgram(ffmpegRequest(required, options));
+}
+
+export function ffmpegRequest(required: Request, options: Options = {}): ProgramRequest {
+  return {
     ...required, label: 'FFmpeg', output: options.output, maxStdout: options.output ? streamedBytes : bufferedBytes,
     messages: {
       timeout: 'FFmpeg timed out. Try a shorter clip.',
       overflow: 'The media probe produced too much metadata.',
       refused: 'FFmpeg could not process this clip. Check its format and encoder support.',
     },
-  });
+  };
 }

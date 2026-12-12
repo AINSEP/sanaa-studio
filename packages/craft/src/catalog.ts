@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { Refusal } from '@sanaa/contracts';
 
 export const catalogEntry = z.strictObject({ id: z.string(), label: z.string(), params: z.string() });
 export const catalogFile = z.strictObject({ engine: z.string(), version: z.string(), commands: z.array(catalogEntry) });
@@ -44,4 +45,27 @@ export function searchCatalog<T extends { id: string; label: string }>(commands:
   });
   const rows = matches.slice(0, page.limit);
   return { rows, next: matches.length > rows.length ? rows.at(-1)?.id ?? null : null };
+}
+
+export const catalogQuery = z.strictObject({
+  query: z.string().max(128).optional(), cursor: z.string().max(128).optional(), limit: z.int().min(1).max(50).default(20),
+});
+export const commandQuery = z.strictObject({ command: z.string().min(1).max(128) });
+export type CatalogTools = {
+  list(page: z.output<typeof catalogQuery>): { catalog: string; next: string | null; commands: Pick<CatalogEntry, 'id' | 'label'>[] };
+  describe(query: z.output<typeof commandQuery>): CatalogEntry & { catalog: string };
+};
+
+export function catalogTools(catalog: Catalog, label: string): CatalogTools {
+  return {
+    list(page) {
+      const result = searchCatalog(catalog.commands, page);
+      return { catalog: catalog.version, next: result.next, commands: result.rows.map(({ id, label }) => ({ id, label })) };
+    },
+    describe({ command }) {
+      const entry = catalog.byId.get(command);
+      if (!entry) throw new Refusal('not_found', 'This command is not in the pinned ' + label + ' catalog.');
+      return { catalog: catalog.version, ...entry };
+    },
+  };
 }

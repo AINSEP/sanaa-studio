@@ -1,7 +1,7 @@
 import { chmod, mkdir, open } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { Readable } from 'node:stream';
-import { openPromise, type Entry, type ZipFile } from 'yauzl';
+import { readZip, type ArchiveEntry } from '../zip.js';
 import { Refusal } from '@sanaa/contracts';
 import { writeAll } from './files.js';
 
@@ -51,16 +51,16 @@ function damaged(error: unknown) {
 }
 
 async function unpackEntries(request: UnpackRequest) {
-  const zip = await openPromise(request.archive, { lazyEntries: true, autoClose: false, strictFileNames: true, validateEntrySizes: true, decodeStrings: true });
+  const zip = await readZip(request.archive);
   try {
     if (zip.entryCount > request.limits.entries) throw refuse('it holds too many files');
     const names = new Map<string, Item>();
     let written = 0;
-    for await (const entry of zip.eachEntry()) {
+    for await (const entry of zip.entries()) {
       request.signal.throwIfAborted();
       const item = classify(entry, request.root);
       remember(names, item);
-      written += await place({ zip, entry, item }, request, request.limits.bytes - written);
+      written += await place({ entry, item }, request, request.limits.bytes - written);
     }
     const program = names.get(fold(request.executable));
     if (program?.kind !== 'file' || program.relative !== request.executable) throw refuse('the program is missing');
@@ -70,8 +70,8 @@ async function unpackEntries(request: UnpackRequest) {
 }
 
 /** Check an entry's name, type and flags, and return its path inside the top folder. */
-function classify(entry: Entry, root: string): Item {
-  if (entry.isEncrypted()) throw refuse('it holds encrypted files');
+function classify(entry: ArchiveEntry, root: string): Item {
+  if (entry.encrypted) throw refuse('it holds encrypted files');
   if (entry.compressionMethod !== 0 && entry.compressionMethod !== 8) throw refuse('it uses an unsupported compression method');
   const kind = entry.fileName.endsWith('/') ? 'directory' : 'file';
   const segments = segmentsOf(entry.fileName);
@@ -91,7 +91,7 @@ function segmentsOf(name: string) {
 }
 
 /** The Unix file type in the external attributes, when the archive records one, must agree with the name. */
-function checkType(entry: Entry, kind: Item['kind']) {
+function checkType(entry: ArchiveEntry, kind: Item['kind']) {
   const type = (entry.externalFileAttributes >>> 16) & fileType;
   if (type === 0) return;
   if (type === regularFile && kind === 'file') return;
@@ -119,10 +119,10 @@ function remember(names: Map<string, Item>, item: Item) {
   });
 }
 
-type Placement = { zip: ZipFile; entry: Entry; item: Item };
+type Placement = { entry: ArchiveEntry; item: Item };
 
 /** Create a folder, or stream a file into a new file and return the bytes written. */
-async function place({ zip, entry, item }: Placement, request: UnpackRequest, budget: number) {
+async function place({ entry, item }: Placement, request: UnpackRequest, budget: number) {
   const path = join(request.target, item.relative);
   if (item.kind === 'directory') {
     await mkdir(path, { recursive: true, mode: 0o755 });
@@ -134,7 +134,7 @@ async function place({ zip, entry, item }: Placement, request: UnpackRequest, bu
   let stream: Readable | undefined;
   let bytes = 0;
   try {
-    stream = await zip.openReadStreamPromise(entry);
+    stream = await entry.stream();
     for await (const chunk of stream as AsyncIterable<Buffer>) {
       request.signal.throwIfAborted();
       bytes += chunk.length;

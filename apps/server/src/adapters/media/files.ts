@@ -104,6 +104,13 @@ async function writeUpload(path: string, input: Upload, { kind, name }: UploadOp
     if (input.length > limit) throw fileLimit(limit);
   }
   await writeFile(path, Buffer.isBuffer(input) ? input : mediaChunks(input, name), { flag: 'wx', mode: 0o600 });
+  if (kind !== 'font') await checkUploadedDocument(path, name);
+}
+
+async function checkUploadedDocument(path: string, name?: string) {
+  const file = await openMediaFile(path);
+  try { await inspectHandle(file, { name }); }
+  finally { await file.close(); }
 }
 
 export async function createMediaFiles(root: string, options: MediaOptions = {}) {

@@ -7,7 +7,7 @@ export type EngineLaunch = { command: string; confinement: Confinement };
 
 /** Bind engine-specific operations to the same verified program and confinement. */
 export function createCraftEngine<T>(options: EngineOptions, descriptor: DiscoveryDescriptor, operations: (launch: () => Promise<EngineLaunch>) => T) {
-  const confinement = createConfinement({ ...options, label: descriptor.label, overrides: options.confinement });
+  const confinement = createConfinement({ ...options, label: descriptor.label, sandbox: descriptor.release.sandbox, overrides: options.confinement });
   const discovery = createDiscovery({ options, descriptor, confinement });
   const launch = async () => {
     const outcome = await discovery.verify();
@@ -17,8 +17,10 @@ export function createCraftEngine<T>(options: EngineOptions, descriptor: Discove
   return {
     ...operations(launch),
     presence: discovery.present,
-    async status(_signal: AbortSignal): Promise<CraftEngineStatus> {
+    async status(signal: AbortSignal): Promise<CraftEngineStatus> {
+      signal.throwIfAborted();
       const outcome = await discovery.verify();
+      signal.throwIfAborted();
       return 'message' in outcome ? { ready: false, message: outcome.message } : outcome.status;
     },
   };

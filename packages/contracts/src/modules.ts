@@ -87,8 +87,12 @@ export type EngineBuild = z.output<typeof engineBuild>;
  * running module code. Its files live in `<data folder>/engines/<id>/<version>/`. A platform without a build cannot
  * install it.
  */
+export const craftSandboxPolicy = z.enum(['staging-only']);
+export type CraftSandboxPolicy = z.output<typeof craftSandboxPolicy>;
+
 export const engineArtifact = z.strictObject({
   id: kebabId, version: z.string().regex(/^\d+\.\d+\.\d+$/), artifacts: z.partialRecord(enginePlatform, engineBuild),
+  sandbox: craftSandboxPolicy.optional(),
 });
 export type EngineArtifact = z.output<typeof engineArtifact>;
 
@@ -155,6 +159,7 @@ export type ModuleInstaller = {
 export type ModuleDefinition = {
   manifest: z.input<typeof moduleManifest>;
   engine?: ModuleEngineDeclaration;
+  checkReady?(signal: AbortSignal): Promise<void>;
   contribute(activation: ModuleActivation): ModuleContribution;
 };
 

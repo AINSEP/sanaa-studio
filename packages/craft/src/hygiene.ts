@@ -3,7 +3,7 @@ import type { CraftStep } from './ports.js';
 
 export const maxStepBytes = 16 * 1024;
 export const maxStepsBytes = 32 * 1024;
-export type HygienePolicy = { label?: string; nonPathKeys?: ReadonlySet<string>; isText?(key: string): boolean; documentPath?(key: string, command: string): boolean };
+export type HygienePolicy = { label?: string; strictStrings?: boolean; caseSensitiveText?: boolean; additionalSizeKeys?: ReadonlySet<string>; nonPathKeys?: ReadonlySet<string>; isText?(key: string): boolean; documentPath?(key: string, command: string): boolean };
 
 /** One reason a step is refused; `path` is relative to `steps`. */
 export type StepIssue = { path: (string | number)[]; message: string };
@@ -26,7 +26,7 @@ const hiddenInKeys = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u;
  */
 export const hiddenInValues = /(?![\t\n])\p{Cc}|[\p{Cf}\p{Cs}\p{Zl}\p{Zp}\u115f\u1160\u180e\u3164\uffa0]|\u034f|\u17b4|\u17b5|[\ufe00-\ufe0f]|[\u{E0100}-\u{E01EF}]/u;
 /** An absolute path at the start of a value: `/…`, `~`, `~/…`, `~user/…`, `\\server\…` or a drive such as `C:\…` or `C:/…`. */
-const absolute = /^\s*(?:\/|\\\\|[A-Za-z]:[\\/]|~[^\s/\\]*(?:[/\\]|$))/;
+const absolute = /^\s*(?:[/\\]|[A-Za-z]:(?:\S|$)|~[^\s/\\]*(?:[/\\]|$))/;
 /** `..` as a whole path segment anywhere in a value. */
 const parent = /(?:^|[\\/])\.\.(?:[\\/]|$)/;
 /** A link anywhere in a value: any `scheme://`, or a scheme that needs no slashes, followed by more than a space. */
@@ -42,7 +42,7 @@ export function stepIssues(steps: readonly CraftStep[], policy: HygienePolicy = 
     const problem = stepProblem(step, policy);
     return problem ? [{ path: [index, ...problem.path], message: where(step, index) + ' ' + problem.message }] : [];
   });
-  if (bytes(steps) > maxStepsBytes) issues.push({ path: [], message: 'The steps have more than 32 KB of parameters together.' });
+  if (issues.length === 0 && bytes(steps) > maxStepsBytes) issues.push({ path: [], message: 'The steps have more than 32 KB of parameters together.' });
   return issues;
 }
 
@@ -52,13 +52,32 @@ export function checkSteps(steps: readonly CraftStep[], policy?: HygienePolicy) 
   if (issue) throw new Refusal('invalid_input', issue.message);
 }
 
+function hiddenKey(value: string) {
+  return hiddenInKeys.test(value) || /\p{Default_Ignorable_Code_Point}/u.test(value);
+}
+
+export function fieldProblem(value: string): string | undefined {
+  if (hiddenKey(value)) return 'Contains hidden or control characters.';
+  if (pathLike(value)) return 'Contains a path or URL.';
+}
+
+function pathLike(value: string) {
+  return absolute.test(value) || parent.test(value) || link.test(value);
+}
+
+export function parameterIssues(params: Record<string, unknown>, policy?: HygienePolicy): StepIssue[] {
+  return stepIssues([{ command: 'parameters', params }], policy).map(issue => ({ ...issue, path: issue.path.slice(2) }));
+}
+
 function where(step: CraftStep, index: number) { return 'Step ' + (index + 1) + ' (' + step.command + ')'; }
 function bytes(value: unknown) { return new TextEncoder().encode(JSON.stringify(value)).length; }
 
 function stepProblem(step: CraftStep, policy: HygienePolicy): StepIssue | undefined {
-  if (hiddenInKeys.test(step.command)) return { path: ['command'], message: 'has hidden or control characters in its ID.' };
-  if (bytes(step.params) > maxStepBytes) return { path: ['params'], message: 'has more than 16 KB of parameters.' };
-  return findProblem(step.params, { depth: 1, path: ['params'], key: '', command: step.command }, policy);
+  if (hiddenKey(step.command)) return { path: ['command'], message: 'has hidden or control characters in its ID.' };
+  if (pathLike(step.command)) return { path: ['command'], message: 'passes a path or URL in its ID.' };
+  const issue = findProblem(step.params, { depth: 1, path: ['params'], key: '', command: step.command }, policy);
+  if (issue) return issue;
+  return bytes(step.params) > maxStepBytes ? { path: ['params'], message: 'has more than 16 KB of parameters.' } : undefined;
 }
 
 type Place = { depth: number; path: (string | number)[]; key: string; command: string };
@@ -67,44 +86,60 @@ type Place = { depth: number; path: (string | number)[]; key: string; command: s
 function findProblem(value: unknown, place: Place, policy: HygienePolicy): StepIssue | undefined {
   if (value === null || typeof value !== 'object') return leafProblem(value, place, policy);
   if (place.depth > maxDepth) return { path: place.path, message: 'nests parameters more than 8 levels deep.' };
-  for (const [key, item] of children(value)) {
-    // An array's items keep the key they sit under, so `"size": [w, h]` is still a size.
-    const next = { depth: place.depth + 1, path: [...place.path, key], key: typeof key === 'string' ? key : place.key, command: place.command };
-    const problem = (typeof key === 'string' && hiddenInKeys.test(key)
-      ? { path: next.path, message: 'has hidden or control characters in a parameter name.' }
-      : undefined) ?? findProblem(item, next, policy);
+  const entries = children(value);
+  if (!entries) return invalidJson(place);
+  for (const [key, item] of entries) {
+    const problem = childProblem({ key, item, place }, policy);
     if (problem) return problem;
   }
   return undefined;
 }
 
-function children(value: object): [string | number, unknown][] {
-  return Array.isArray(value) ? value.map((item: unknown, index) => [index, item]) : Object.entries(value);
+function childProblem({ key, item, place }: { key: string | number; item: unknown; place: Place }, policy: HygienePolicy) {
+  const path = [...place.path, key];
+  if (typeof key === 'string' && hiddenKey(key)) return { path, message: 'has hidden or control characters in a parameter name.' };
+  // Array items keep the key they sit under, so `"size": [w, h]` is still a size.
+  return findProblem(item, { ...place, path, key: typeof key === 'string' ? key : place.key, depth: place.depth + 1 }, policy);
+}
+
+function children(value: object): Iterable<[string | number, unknown]> | undefined {
+  if (Array.isArray(value)) return value.entries();
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype === Object.prototype || prototype === null) return Object.entries(value);
 }
 
 function leafProblem(value: unknown, place: Place, policy: HygienePolicy) {
   if (typeof value === 'string') return valueProblem(value, place, policy);
-  return typeof value === 'number' ? numberProblem(value, place) : undefined;
+  if (typeof value === 'number' && Number.isFinite(value)) return numberProblem(value, place, policy);
+  if (value !== null && typeof value !== 'boolean') return invalidJson(place);
 }
+
+function invalidJson(place: Place) { return { path: place.path, message: 'has a parameter that is not a JSON value.' }; }
 
 function valueProblem(value: string, place: Place, policy: HygienePolicy): StepIssue | undefined {
   const problem = (message: string) => ({ path: place.path, message });
-  if (hiddenInValues.test(value)) return problem('has hidden or control characters in a parameter.');
+  if (hiddenInValues.test(value) || (policy.strictStrings && /\p{Default_Ignorable_Code_Point}/u.test(value))) return problem('has hidden or control characters in a parameter.');
   if (nonPath(place, policy)) return undefined;
-  if (absolute.test(value)) return problem('passes an absolute path in "' + place.key + '". Sanaa stages the only file a job reads.');
-  if (parent.test(value)) return problem('passes a ".." path segment in "' + place.key + '".');
-  if (link.test(value)) return problem('passes a link in "' + place.key + '". ' + (policy.label ?? 'Craft') + ' jobs have no network.');
-  return undefined;
+  const reason = pathProblem(value, place.key, policy);
+  return reason ? problem(reason) : undefined;
+}
+
+function pathProblem(value: string, key: string, policy: HygienePolicy): string | undefined {
+  if (policy.strictStrings && /[\t\n]/u.test(value)) return 'has control characters in a parameter.';
+  if (absolute.test(value)) return 'passes an absolute path in "' + key + '". Use a staged relative path.';
+  if (parent.test(value)) return 'passes a ".." path segment in "' + key + '".';
+  if (link.test(value)) return 'passes a link in "' + key + '". ' + (policy.label ?? 'Craft') + ' jobs have no network.';
 }
 
 function nonPath({ key, command }: Place, policy: HygienePolicy) {
   const name = key.toLowerCase();
-  return name === 'text' || policy.nonPathKeys?.has(name) || policy.isText?.(key) || policy.documentPath?.(name, command);
+  const textKey = policy.caseSensitiveText ? key : name;
+  return textKey === 'text' || policy.nonPathKeys?.has(textKey) || policy.isText?.(key) || policy.documentPath?.(name, command);
 }
 
-function numberProblem(value: number, place: Place): StepIssue | undefined {
+function numberProblem(value: number, place: Place, policy: HygienePolicy): StepIssue | undefined {
   const keyWords = words(place.key);
-  const limit = keyWords.some(word => sizeWords.has(word)) ? limits.size : keyWords.some(word => scaleWords.has(word)) ? limits.scale : undefined;
+  const limit = keyWords.some(word => sizeWords.has(word) || policy.additionalSizeKeys?.has(word)) ? limits.size : keyWords.some(word => scaleWords.has(word)) ? limits.scale : undefined;
   if (limit === undefined || Math.abs(value) <= limit) return undefined;
   return { path: place.path, message: 'sets "' + place.key + '" to ' + value + '; Sanaa allows at most ' + limit + ' there.' };
 }

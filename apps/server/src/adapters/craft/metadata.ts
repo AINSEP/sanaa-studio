@@ -20,6 +20,7 @@ export function createPrivateMetadata(cleaners: MetadataCleaners) {
       const media = await inspectHandle(file, { name: input.name ?? input.path });
       const original = { path: input.path, dispose: async () => {} };
       const fallback = { ...original, notice: metadataNotice(media.mime) };
+      if (media.mime === 'image/gif') return await locationSafeCopy(input);
       if (media.kind === 'image') return await locationSafeCopy(input).catch(() => fallback);
       if (!input.stripMetadata) return original;
       const cleaner = cleanerFor(media, cleaners);

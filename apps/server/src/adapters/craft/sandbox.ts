@@ -2,7 +2,7 @@ import { constants } from 'node:fs';
 import { access, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute } from 'node:path';
-import { Refusal } from '@sanaa/contracts';
+import { Refusal, type CraftSandboxPolicy } from '@sanaa/contracts';
 import { ProgramFailure } from '../process.js';
 
 /** Where one sandboxed launch may read and write. Every path is absolute and chosen by Sanaa, never by a caller. */
@@ -22,6 +22,7 @@ export type Launch = { command: string; args: readonly string[] };
  * an engine crash. A new implementation (another platform, an XPC helper) replaces this adapter only.
  */
 export type Sandbox = {
+  ready?(): Promise<void>;
   wrap(launch: Launch, scope: SandboxScope): Promise<Launch>;
   refusal(error: unknown): Refusal | undefined;
 };
@@ -36,10 +37,17 @@ function unavailable(label: string) {
 
 /**
  * The sandbox for this platform. macOS uses Seatbelt through `sandbox-exec`; a job is refused, never run unconfined,
- * when it is missing or refuses to start. Other platforms use the process guards without an OS sandbox.
+ * when it is missing or refuses to start. The staging-only policy also refuses on other platforms.
  */
-export function platformSandbox(options: { platform?: NodeJS.Platform; hidden?: readonly string[]; label?: string } = {}): Sandbox {
-  return (options.platform ?? process.platform) === 'darwin' ? macSandbox({ hidden: options.hidden ?? [], label: options.label }) : unconfined();
+type SandboxOptions = { label?: string; policy?: CraftSandboxPolicy; programFileOnly?: boolean };
+
+export function platformSandbox(options: SandboxOptions & { platform?: NodeJS.Platform; hidden?: readonly string[] } = {}): Sandbox {
+  if ((options.platform ?? process.platform) === 'darwin') return macSandbox({ ...options, hidden: options.hidden ?? [] });
+  if (options.policy === 'staging-only') {
+    const ready = async (): Promise<never> => { throw new Refusal('unavailable', (options.label ?? 'The engine') + ' requires the macOS sandbox, which is unavailable on this platform.'); };
+    return { ready, wrap: ready, refusal: () => undefined };
+  }
+  return unconfined();
 }
 
 /** Pass through the launch on platforms where only the process guards are available. */
@@ -52,18 +60,23 @@ export function unconfined(): Sandbox {
  * real paths of the home folder, of `hidden` (Sanaa's data folder, when it is outside home), of the engine's install
  * folder and of the job's folders. `launcher` is replaceable for tests.
  */
-export function macSandbox(options: { hidden: readonly string[]; launcher?: string; home?: string; label?: string }): Sandbox {
+export function macSandbox(options: SandboxOptions & { hidden: readonly string[]; launcher?: string; home?: string }): Sandbox {
   const launcher = options.launcher ?? sandboxExec;
   const message = unavailable(options.label ?? 'The engine');
+  const ready = async () => {
+    try { await access(launcher, constants.X_OK); }
+    catch { throw new Refusal('unavailable', message); }
+  };
   return {
+    ready,
     async wrap(launch, scope) {
-      try { await access(launcher, constants.X_OK); }
-      catch { throw new Refusal('unavailable', message); }
+      await ready();
       const program = await realpath(launch.command);
       const real = (paths: readonly string[]) => Promise.all(paths.map(path => realpath(path).catch(() => path)));
+      const install = options.programFileOnly ? [] : [dirname(program)];
       const profile = macProfile({
         program, home: await realpath(options.home ?? homedir()).catch(() => options.home ?? homedir()), hidden: await real(options.hidden),
-        readable: [...new Set([dirname(program), ...await real(scope.readable)])], writable: await real(scope.writable),
+        readable: [...new Set([...install, ...await real(scope.readable)])], writable: await real(scope.writable),
       });
       return { command: launcher, args: ['-p', profile, program, ...launch.args] };
     },

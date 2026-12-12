@@ -41,7 +41,7 @@ export function createModules(required: Required) {
   const definitions = new Map(required.catalog.map(definition => [moduleManifest.parse(definition.manifest).id, definition]));
   const context: Context = { required, live: createLive(), definitions, stranded: new Set() };
   const listing = () => catalog(context);
-  const install = async (id: string) => { await installModule(context, id); return listing(); };
+  const install = async (id: string, signal?: AbortSignal) => { await installModule(context, id, signal); return listing(); };
   const uninstall = async (id: string) => { await uninstallModule(context, id); return listing(); };
   return {
     activations: context.live.activations,
@@ -56,7 +56,7 @@ export function createModules(required: Required) {
       for (const id of await required.store.list()) {
         const definition = definitions.get(id);
         if (!definition) continue;
-        try { activate(context, stage(context, definition)); }
+        try { activate(context, await readyStage(context, definition)); }
         catch (error) { context.stranded.add(id); required.report(error, 'Restore the ' + id + ' module'); }
       }
     },
@@ -140,12 +140,19 @@ function activate({ required, live }: Context, staged: Staged) {
   }
 }
 
-async function installModule(context: Context, id: string) {
+async function readyStage(context: Context, definition: ModuleDefinition, signal = new AbortController().signal) {
+  signal.throwIfAborted();
+  await definition.checkReady?.(signal);
+  signal.throwIfAborted();
+  return stage(context, definition);
+}
+
+async function installModule(context: Context, id: string, signal?: AbortSignal) {
   const definition = context.definitions.get(id);
   if (!definition) throw new Refusal('not_found', 'This module is not in the catalog.');
   if (context.live.active.has(id)) return;
   if (definition.engine && context.required.engines.busy(id)) throw new Refusal('busy', 'This engine is still being downloaded or removed. Try again when it has finished.');
-  const staged = stage(context, definition);
+  const staged = await readyStage(context, definition, signal);
   try { await context.required.store.add(id); }
   catch (error) {
     staged.controller.abort();
@@ -221,7 +228,7 @@ function engineActions({ definitions, required }: Context): EngineActions {
   };
 }
 
-type LifecycleActions = { install(id: string): Promise<ModuleListing[]>; uninstall(id: string): Promise<ModuleListing[]>; engine: EngineActions };
+type LifecycleActions = { install(id: string, signal?: AbortSignal): Promise<ModuleListing[]>; uninstall(id: string): Promise<ModuleListing[]>; engine: EngineActions };
 
 /** Owner-only: hidden from the agent catalog and the command surface, and refused on agent dispatch. */
 function lifecycleTools(required: LifecycleActions): Contributor {
@@ -229,7 +236,7 @@ function lifecycleTools(required: LifecycleActions): Contributor {
     derived: { 'modules.install': 'write', 'modules.uninstall': 'write', 'modules.engine.install': 'write', 'modules.engine.job.get': 'read', 'modules.engine.cancel': 'write' },
     tools: [
       defineTool({ id: 'modules.install', ownerOnly: true, risk: 'write', description: 'Add an optional module from the Studio catalog.',
-        input: moduleRequest, example: { id: 'example-module' }, run: input => required.install(input.id) }),
+        input: moduleRequest, example: { id: 'example-module' }, run: (input, context) => required.install(input.id, context.signal) }),
       defineTool({ id: 'modules.uninstall', ownerOnly: true, risk: 'write', description: 'Remove a module, everything it added and the engine it downloaded.',
         input: moduleRequest, example: { id: 'example-module' }, run: input => required.uninstall(input.id) }),
       defineTool({ id: 'modules.engine.install', ownerOnly: true, risk: 'write', description: 'Download and check the engine program a catalog module needs. Returns a job.',

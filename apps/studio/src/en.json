@@ -769,5 +769,10 @@
   "FigCraft": "FigCraft",
   "Inspect, edit, export and convert Library designs with FigCraft.": "Inspect, edit, export and convert Library designs with FigCraft.",
   "AniCraft": "AniCraft",
-  "Inspect, edit and export Library animations.": "Inspect, edit and export Library animations."
+  "Inspect, edit and export Library animations.": "Inspect, edit and export Library animations.",
+  "Saved to Library.": "Saved to Library.",
+  "PNG": "PNG",
+  "H.264": "H.264",
+  "ProRes": "ProRes",
+  "Library asset": "Library asset"
 }
