@@ -14,10 +14,12 @@ export function useProjects(session: Session, showJob: (id: string) => void) {
   const [picked, select] = useState<string>();
   const list = useRead({ api, id: 'project.list', args: '{}', schema: projects, stamp }) ?? [];
   const id = picked ?? list[0]?.id;
-  const active = useRead({ api, id: 'project.get', args: JSON.stringify({ id }), schema: project, stamp, enabled: !!id });
+  const [saved, accept] = useState<Project>();
+  const loaded = useRead({ api, id: 'project.get', args: JSON.stringify({ id }), schema: project, stamp, enabled: !!id });
+  const active = latestProject({ id, saved, loaded });
   const media = useRead({ api, id: 'library.list', args: '{"kind":"video","limit":100}', schema: videos, stamp })?.items ?? [];
   return {
-    list, id, active, media, select, t,
+    list, id, active, media, select, t, accept,
     async pickFile(file: File) {
       if (file.size > 96 * 1024) { setNotice(t('The project file exceeds 96 KiB.')); return; }
       try {
@@ -56,4 +58,8 @@ export function saveProjectText(text: string, filename: string, mime: string) {
 
 export function renderInput({ id, revision }: Pick<Project, 'id' | 'revision'>, data: FormData) {
   return { id, revision, preset: renderPresetId.parse(field(data, 'preset')), burnCaptions: data.has('burnCaptions') };
+}
+
+function latestProject({ id, saved, loaded }: { id?: string; saved?: Project; loaded?: Project }) {
+  return saved && saved.id === id && saved.revision > (loaded?.revision ?? -1) ? saved : loaded;
 }

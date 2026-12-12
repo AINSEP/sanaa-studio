@@ -1,4 +1,6 @@
 import type { RenderPresetId, CaptionCue, CaptionKind, Project, ProjectDocument, ProjectSummary } from '@sanaa/contracts';
+import type { ProjectHistory, historyActions } from './history.js';
+import type { timelineActions } from './timeline/service.js';
 
 export interface ProjectFormat {
   read(text: string): ProjectDocument;
@@ -12,7 +14,8 @@ export interface ProjectRepo {
   get(id: string): Promise<Project | undefined>;
   list(input: { after?: string; limit: number }): Promise<ProjectSummary[]>;
   insert(value: Project): Promise<boolean>;
-  replace(value: Project, previousRevision: number): Promise<boolean>;
+  history(id: string, expected?: number): Promise<ProjectHistory>;
+  commit(input: { next: Project; expected: number; history: ProjectHistory }): Promise<boolean>;
 }
 export type Revision = { id: string; revision: number };
 export type ClipLink = Revision & { track: number; item: number; assetId: string | null };
@@ -26,11 +29,13 @@ export interface ProjectService {
   get(input: { id: string }): Promise<Project>;
   list: ProjectRepo['list'];
   captions: CaptionService;
+  timeline: ReturnType<typeof timelineActions>;
+  history: ReturnType<typeof historyActions>;
   importProject(input: { id: string; text: string }): Promise<Project>;
   exportProject(input: { id: string }): Promise<{ text: string }>;
   link(input: ClipLink): Promise<Project>;
 }
-export type ProjectDeps = { render: ProjectRender; projects: ProjectRepo; format: ProjectFormat; captionFormat: CaptionFormat; requireVideo(id: string): Promise<void> };
+export type ProjectDeps = { render: ProjectRender; projects: ProjectRepo; format: ProjectFormat; captionFormat: CaptionFormat; requireVideo(id: string): Promise<{ name: string; durationMs?: number } | void> };
 type RenderOptions = { preset: RenderPresetId; burnCaptions: boolean };
 export interface ProjectRender {
   start(input: { project: Project } & RenderOptions): Promise<{ jobId: string }>;

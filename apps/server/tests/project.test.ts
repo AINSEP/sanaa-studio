@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import test from 'node:test';
-import { exampleId, linkedAsset, project } from '@sanaa/contracts';
+import { exampleId, linkedAsset, project, projectHistorySummary, projectTimelineEdits, type Project } from '@sanaa/contracts';
 import { cut } from '../../../features/project/testing/fixture.js';
 import { compose } from '../src/composition/index.js';
 
@@ -14,7 +14,9 @@ test('project import, reload and export use isolated SQLite and never fetch refe
     const result = await host.dispatcher.call({ id: 'project.import', input: { id: exampleId, text: JSON.stringify(cut) } }, 'owner');
     assert.ok(result.ok);
     const saved = project.parse(result.value);
-    assert.equal(linkedAsset(saved.document.tracks[0]!.items[1]!.metadata), undefined);
+    const clip = saved.document.tracks[0]?.items[1];
+    assert.ok(clip);
+    assert.equal(linkedAsset(clip.metadata), undefined);
     await host.close();
     host = await compose(input);
     const after = await host.dispatcher.call({ id: 'project.get', input: { id: exampleId } }, 'agent');
@@ -52,5 +54,78 @@ test('caption replacement is explicit, uses revision checks and travels in an OT
     assert.ok(copied.ok);
     const vtt = await call('project.caption.export', { id: copiedId, kind: 'vtt' });
     assert.deepEqual(vtt, { ok: true, value: { text: 'WEBVTT\n\n00:00:01.001 --> 00:00:03.502\nA cue\n' } });
+  } finally { await host.close(); await rm(root, { force: true, recursive: true }); }
+});
+
+const assetId = '27c184c8-e051-4532-9a01-d7f8599f9e34';
+const at = (value: number) => ({ value, rate: 24 });
+type Host = Awaited<ReturnType<typeof compose>>;
+
+async function projectCall(host: Host, id: string, input: object) {
+  const result = await host.dispatcher.call({ id, input }, 'owner');
+  assert.ok(result.ok, JSON.stringify(result));
+  return result.value;
+}
+
+async function timelineEdits(host: Host) {
+  const id = exampleId;
+  const staged = await host.files.stage(Buffer.from('0000ftypisom'));
+  await host.library.import({ ...staged, id: assetId, name: 'Shot.mp4', folderId: null });
+  const original = { ...cut, tracks: { ...cut.tracks, children: [] } };
+  let current = project.parse(await projectCall(host, 'project.import', { id, text: JSON.stringify(original) }));
+  for (const name of [...projectTimelineEdits, 'project.history.list', 'project.history.step']) assert.ok(host.tools.tools.has(name), name);
+  for (const [tool, input] of [
+    ['project.track.add', { kind: 'Video' }],
+    ['project.track.add', { kind: 'Audio' }],
+    ['project.clip.add', { track: 0, at: at(0), assetId, sourceStart: at(24), duration: at(24) }],
+    ['project.clip.move', { from: { track: 0, item: 0 }, to: { track: 0, at: at(24) } }],
+    ['project.clip.trim', { track: 0, item: 1, edge: 'end', at: at(42) }],
+    ['project.clip.split', { track: 0, item: 1, at: at(36) }],
+    ['project.clip.delete', { track: 0, item: 2, mode: 'ripple' }],
+    ['project.track.remove', { track: 1 }],
+  ] as const) {
+    const next = project.parse(await projectCall(host, tool, { ...input, id, revision: current.revision }));
+    assert.equal(next.revision, current.revision + 1);
+    current = next;
+  }
+  return current;
+}
+
+async function checkHistory(host: Host, current: Project) {
+  const id = current.id;
+  const list = async () => projectHistorySummary.parse(await projectCall(host, 'project.history.list', { id }));
+  assert.equal((await list()).undo[0]?.command, 'project.track.remove');
+  const undo = project.parse(await projectCall(host, 'project.history.step', { id, revision: current.revision, direction: 'undo' }));
+  assert.equal(undo.revision, current.revision + 1);
+  assert.equal(undo.document.tracks.length, 2);
+  const redo = project.parse(await projectCall(host, 'project.history.step', { id, revision: undo.revision, direction: 'redo' }));
+  assert.equal(redo.revision, undo.revision + 1);
+  assert.deepEqual(redo.document, current.document);
+  const again = project.parse(await projectCall(host, 'project.history.step', { id, revision: redo.revision, direction: 'undo' }));
+  assert.equal((await list()).redo.length, 1);
+  const results = await Promise.all(['project.caption.update', 'project.track.remove'].map(tool =>
+    host.dispatcher.call({ id: tool, input: tool === 'project.caption.update' ?
+      { id, revision: again.revision, cues: [] } : { id, revision: again.revision, track: 1 } }, 'owner')));
+  assert.equal(results.filter(result => result.ok).length, 1);
+  assert.equal(results.filter(result => !result.ok && result.code === 'conflict').length, 1);
+  assert.equal((await list()).redo.length, 0);
+  const currentState = project.parse(await projectCall(host, 'project.get', { id }));
+  const unavailable = await host.dispatcher.call({ id: 'project.history.step', input: { id, revision: currentState.revision, direction: 'redo' } }, 'owner');
+  assert.ok(!unavailable.ok && unavailable.code === 'not_found');
+  const stale = await host.dispatcher.call({ id: 'project.clip.add', input: {
+    id, revision: 0, track: 0, at: at(0), assetId, sourceStart: at(0), duration: at(12),
+  } }, 'owner');
+  assert.ok(!stale.ok && stale.code === 'conflict');
+}
+
+test('timeline tools and history use the same SQLite compare-and-swap across restarts', async () => {
+  const root = await mkdtemp(resolve('.cache', 'sanaa-timeline-'));
+  const options = { root, path: '', parentPid: process.pid, pid: process.pid, windows: false };
+  let host = await compose(options);
+  try {
+    const current = await timelineEdits(host);
+    await host.close();
+    host = await compose(options);
+    await checkHistory(host, current);
   } finally { await host.close(); await rm(root, { force: true, recursive: true }); }
 });

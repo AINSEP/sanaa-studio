@@ -1,22 +1,32 @@
-import { Refusal, requireFound, sanaaMetadata, type Project, type ProjectDocument, type ProjectMetadata } from '@sanaa/contracts';
+import { Refusal, requireFound, sanaaMetadata, type ProjectDocument, type ProjectMetadata } from '@sanaa/contracts';
 import type { ClipLink as Locator, ProjectDeps, ProjectService } from './ports.js';
 import { createCaptionService, readCaptions } from './caption-service.js';
+import { historyActions, projectChanged, remember, type ChangeProject, type RecordProject } from './history.js';
+import { timelineActions } from './timeline/service.js';
 
 export function createProjects(deps: ProjectDeps): ProjectService {
   const { projects, format, requireVideo } = deps;
   const get = async ({ id }: { id: string }) => requireFound(await projects.get(id), 'The project does not exist.');
-  const change = async (input: Pick<Project, 'id' | 'revision'>, patch: (document: ProjectDocument) => ProjectDocument) => {
+  const change: ChangeProject = async (input, update) => {
     const current = await get(input);
-    if (current.revision !== input.revision) throw changed();
-    const next = { ...current, document: patch(current.document), revision: input.revision + 1 };
-    if (!await projects.replace(next, input.revision)) throw changed();
+    if (current.revision !== input.revision) throw projectChanged();
+    const history = await projects.history(current.id, current.revision);
+    const revision = current.revision + 1;
+    const updated = await update({ document: current.document, history, revision });
+    const next = { ...current, document: updated.document, revision };
+    if (!await projects.commit({ next, expected: input.revision, history: updated.history })) throw projectChanged();
     return next;
   };
+  const record: RecordProject = (input, command, patch) => change(input, async ({ document: before, history, revision }) => {
+    const after = await patch(before);
+    return { document: after, history: remember(history, { command, revision, before, after }) };
+  });
   return {
-    get, list: projects.list, captions: createCaptionService(deps, { get, change }),
+    get, list: projects.list, captions: createCaptionService(deps, { get, record }),
+    timeline: timelineActions(deps, record), history: historyActions(projects, change),
     async render({ id, revision, preset, burnCaptions }) {
       const project = await get({ id });
-      if (project.revision !== revision) throw changed();
+      if (project.revision !== revision) throw projectChanged();
       return deps.render.start({ project, preset, burnCaptions });
     },
     async importProject({ id, text }: { id: string; text: string }) {
@@ -31,13 +41,14 @@ export function createProjects(deps: ProjectDeps): ProjectService {
       return { text: format.write((await get(input)).document) };
     },
     async link(input: Locator) {
-      if (input.assetId) await requireVideo(input.assetId);
-      return change(input, document => linkClip(document, input));
+      return record(input, 'project.clip.link', async document => {
+        if (input.assetId) await requireVideo(input.assetId);
+        return linkClip(document, input);
+      });
     },
   };
 }
 
-function changed() { return new Refusal('conflict', 'The project changed. Reload it and try again.'); }
 
 function linkClip(document: ProjectDocument, input: Locator) {
   const clip = document.tracks[input.track]?.items[input.item];

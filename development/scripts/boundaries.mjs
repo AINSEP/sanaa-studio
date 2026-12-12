@@ -82,6 +82,9 @@ function moduleUi(path) { return /^features\/[^/]+\/ui\//.test(path); }
 function testPath(path) { return /\/(?:tests|testing)\//.test(path ?? ''); }
 function isCore(path) { return /^features\/[^/]+\/src\/(?!adapters\/)/.test(path); }
 function forbidden({ path, spec, target }) {
+  if (spec.startsWith('@xzdarcy/') && path !== 'apps/studio/src/pages/timeline/adapters/xzdarcy/index.tsx') {
+    return 'timeline widget imported outside its adapter';
+  }
   if (testPath(path)) return undefined;
   if (testPath(target)) return 'production imports testing';
   if (target?.endsWith('/!private')) return 'private package entry';

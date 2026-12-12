@@ -1,5 +1,5 @@
-import { useRef, useState, type ChangeEvent } from 'react';
-import { linkedAsset, renderPresets, type Job, type Project, type ProjectItem } from '@sanaa/contracts';
+import { useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { linkedAsset, projectFrameRate, renderPresets, type Job, type Project, type ProjectItem, type RationalTime } from '@sanaa/contracts';
 import { EmptyState, IndexIntro } from '../shared/page-chrome.js';
 import { Fields } from '../shared/controls.js';
 import type { Session } from '../shared/hooks.js';
@@ -7,6 +7,7 @@ import { useProjects } from './project-model.js';
 import { ProjectCaptions } from './ProjectCaptions.js';
 import { ProjectPreview } from './ProjectPreview.js';
 import { ProjectTimeline } from './ProjectTimeline.js';
+import { clipAtPlayhead, previewPosition, snapTime, timelineItem, timelineModel } from './timeline/model.js';
 
 type Model = ReturnType<typeof useProjects>;
 type PreviewContext = { showJob(id: string): void; session: Session; jobs: Job[]; canProxy?: boolean };
@@ -40,21 +41,20 @@ function ProjectToolbar({ model }: { model: Model }) {
 
 function ProjectContents({ model, active, context }: { model: Model; active: Project; context: PreviewContext }) {
   const { t } = model;
-  const [choice, select] = useState<string>();
-  const clips = active.document.tracks.flatMap((lane, track) => lane.items.flatMap((item, index) =>
-    item.kind === 'clip' ? [{ key: track + ':' + index, name: item.name, item, asset: linkedAsset(item.metadata) }] : []));
-  const selected = clips.find(clip => clip.key === choice) ?? clips[0];
+  const edit = useProjectCursor(active, model);
+  const selected = edit.clips.find(clip => clip.key === edit.model.selected) ?? edit.clips[0];
   return <>
     <section className="panel type-panel">
       <div className="section-heading"><h2>{active.document.name || t('Untitled project')}</h2>
         <span className="index-count">{t('Revision')} {active.revision}</span>
       </div>
-      <p>{active.document.tracks.length} {t('Tracks')} · {clips.length} {t('Clips')}</p>
+      <p>{active.document.tracks.length} {t('Tracks')} · {edit.clips.length} {t('Clips')}</p>
     </section>
-    <ProjectTimeline tracks={active.document.tracks} selected={selected?.key} select={select}/>
-    {selected?.asset && <ProjectPreview key={selected.key + ':' + selected.asset}
-      assetId={selected.asset} item={selected.item} {...context}/>}
-    {selected && <ProjectLink {...{ model, active, clips, selected, select }}/>}
+    <ProjectTimeline current={active} session={context.session} media={model.media} model={edit.model}
+      onSelect={edit.select} onSeek={edit.seek} onSaved={edit.save}/>
+    {edit.preview?.asset && <ProjectPreview key={edit.preview.key + ':' + edit.preview.asset}
+      assetId={edit.preview.asset} item={edit.preview.item} atMs={edit.atMs} {...context}/>}
+    {selected && <ProjectLink model={model} active={active} clips={edit.clips} selected={selected} select={edit.select}/>}
     <ProjectCaptions key={active.revision} project={active} session={context.session}/>
     <section className="panel type-panel">
       <Fields button="Render MP4" onSubmit={model.render}>
@@ -67,6 +67,29 @@ function ProjectContents({ model, active, context }: { model: Model; active: Pro
       </Fields>
     </section>
   </>;
+}
+
+function useProjectCursor(active: Project, projectModel: Model) {
+  const clips = useMemo(() => active.document.tracks.flatMap((lane, track) => lane.items.flatMap((item, index) =>
+    item.kind === 'clip' ? [{ key: track + ':' + index, name: item.name, item, asset: linkedAsset(item.metadata) }] : [])), [active.document]);
+  const [choice, selectKey] = useState(clips[0]?.key);
+  const [playhead, seek] = useState<RationalTime>({ value: 0, rate: projectFrameRate(active.document) });
+  const layout = useMemo(() => timelineModel(active.document, { playhead: { value: 0, rate: projectFrameRate(active.document) } }), [active.document]);
+  const model = { ...layout, selected: choice,
+    playhead: { rate: layout.rate, value: Math.min(Math.floor(layout.duration.value), playhead.value) } };
+  const select = (key?: string) => {
+    selectKey(key);
+    const clip = timelineItem(model, key);
+    if (clip) seek(snapTime(model, clip.start.value, { radius: 0 }));
+  };
+  const save = (next: Project, key?: string) => {
+    projectModel.accept(next);
+    selectKey(key);
+  };
+  const position = clipAtPlayhead(model) ?? timelineItem(model, choice);
+  const preview = clips.find(clip => clip.key === position?.key);
+  const atMs = preview && position ? previewPosition({ item: preview.item, start: position.start, at: model.playhead }) : undefined;
+  return { model, clips, preview, atMs, select, seek, save };
 }
 
 type ClipChoice = { key: string; name: string; item: ProjectItem; asset?: string };

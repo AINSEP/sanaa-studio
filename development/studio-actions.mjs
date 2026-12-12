@@ -66,6 +66,11 @@ export const parity = {
     'project.caption.import': ['replace with SRT', 'replace with WebVTT'],
     'project.caption.export': ['download SRT', 'download WebVTT'], 'project.caption.update': ['save cue list'],
     'project.render': ['render MP4'], 'project.export': ['download OTIO'], 'project.clip.link': ['link Library video', 'unlink'],
+    'project.clip.add': ['Library drop', 'add at playhead'], 'project.clip.move': ['clip body drag'],
+    'project.clip.trim': ['clip edge drag', 'trim to playhead'], 'project.clip.split': ['toolbar', 'keyboard'],
+    'project.clip.delete': ['leave gap', 'ripple'], 'project.track.add': ['Video', 'Audio'],
+    'project.track.remove': ['remove selected track'], 'project.history.list': ['load undo and redo availability'],
+    'project.history.step': ['undo', 'redo'],
   },
   modules: {
     'modules.install': ['owner adds a catalog module'], 'modules.uninstall': ['owner removes an installed module and its downloaded engine'],

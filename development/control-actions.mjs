@@ -75,7 +75,11 @@ export const controlActions = {
     setPending: 'transport:caption-import-confirmation', download: 'project.caption.export',
   },
   'ProjectPreview.tsx': { generate: 'video.proxy.create', toggle: 'transport:proxy-playback', seek: 'transport:proxy-scrubbing' },
-  'ProjectTimeline.tsx': { move: 'transport:timeline-playhead', pick: 'transport:timeline-selection' },
+  'TimelineControls.tsx': { onIntent: 'transport:timeline-intent', split: 'project.clip.split',
+    remove: 'project.clip.delete', changeTrack: 'transport:timeline-track', removeTrack: 'project.track.remove',
+    choose: 'transport:timeline-source', changeDuration: 'transport:timeline-source', drag: 'transport:timeline-source-drag', add: 'project.clip.add' },
+  'apps/studio/src/pages/timeline/adapters/xzdarcy/index.tsx': { handleShortcut: 'transport:timeline-shortcut', setZoom: 'transport:timeline-zoom',
+    permitDrop: 'transport:timeline-source-drop', dropSource: 'project.clip.add', focusSeek: 'transport:timeline-playhead', slide: 'transport:timeline-playhead', unchanged: 'transport:timeline-widget-state' },
   'VideoSilence.tsx': { analyze: 'video.silence.detect' },
   'VideoPage.tsx': {
     'model.install': 'media.ffmpeg.install', 'model.refresh': 'media.ffmpeg.status',

@@ -96,6 +96,7 @@ async function link(host: Host, root: string) {
     await call(host, 'project.clip.link', { id, revision: track, track, item: 0, assetId: asset.id });
   }
   await call(host, 'project.caption.update', { id, revision: 2, cues });
+  await call(host, 'project.clip.split', { id, revision: 3, track: 0, item: 0, at: { value: 45, rate: 30 } });
 }
 
 async function verifyMedia(file: string) {
@@ -114,12 +115,12 @@ async function verifyMedia(file: string) {
 }
 
 async function verifyOutput(host: Host) {
-  const input = { id: exampleId, revision: 3, preset };
-  const stale = await host.dispatcher.call({ id: 'project.render', input: { ...input, revision: 2 } }, 'owner');
+  const input = { id: exampleId, revision: 4, preset };
+  const stale = await host.dispatcher.call({ id: 'project.render', input: { ...input, revision: 3 } }, 'owner');
   assert.ok(stale.ok === false && stale.code === 'conflict');
   const { jobId } = await call(host, 'project.render', input) as { jobId: string };
   const result = await poll(host, jobId, 'succeeded');
-  assert.equal(project.parse(await call(host, 'project.get', { id: exampleId })).revision, 3);
+  assert.equal(project.parse(await call(host, 'project.get', { id: exampleId })).revision, 4);
   assert.ok(result.result?.assetId);
   const asset = await host.library.get(result.result.assetId);
   await verifyMedia(host.library.locate(asset).path);

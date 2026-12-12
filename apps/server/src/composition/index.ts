@@ -71,7 +71,7 @@ export async function compose(required: { root: string; path: string; parentPid:
   const { tools, routes, state, modules } = mountModules({ catalog: required.modules ?? productionModules({ root, windows: required.windows }), sql: db.port, clock, errors, approvals,
     installer: required.engineInstaller ?? createEngineInstaller({ root }), studio: { memory, activity, approvals, settings, onLocalAccessLocked: required.onLocalAccessLocked }, services: moduleServices({ work: temporary, library, files, errors, settings, clock, filing }) });
   const plugin = await mountMediaPlugin(required.mediaPlugin);
-  const project = slices.project.mount(db.port, async id => requireVideo((await library.service.available(id)).mime), projectRender(video, media.preflight));
+  const project = slices.project.mount(db.port, projectVideo(library.service), projectRender(video, media.preflight));
   tools.attach([library, canvas, video, plugin, chat, fonts, brands, project, modules.contributor]);
   await modules.start();
   const registry = tools.tools;
@@ -117,6 +117,14 @@ const offline: ChatProvider = {
   inventory: async () => ['claude', 'codex', 'gemini'].map(id => ({ id: id as ProviderStatus['id'], installed: false, auth: 'unknown' })),
   async run() { throw new Refusal('unavailable', 'The local assistant is unavailable.'); },
 };
+
+function projectVideo(library: ReturnType<typeof slices['media-library']['mount']>['service']) {
+  return async (id: string) => {
+    const asset = await library.available(id);
+    requireVideo(asset.mime);
+    return { name: asset.name, durationMs: asset.probe.durationMs };
+  };
+}
 
 function requireVideo(mime: string) {
   if (!mime.startsWith('video/')) throw new Refusal('invalid_input', 'Choose a video from the Library.');

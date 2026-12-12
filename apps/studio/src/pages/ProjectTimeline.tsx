@@ -1,50 +1,77 @@
-import { useId, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useT } from '@jini-ai/ui';
-import type { ProjectTrack } from '@sanaa/contracts';
+import { framesAtOrBefore, project, projectHistorySummary, timeFraction, type Asset, type Project, type RationalTime } from '@sanaa/contracts';
 import { IndexIntro } from '../shared/page-chrome.js';
-import { seconds, timelineLayout } from './project-timeline.js';
+import { useRead, type Session } from '../shared/hooks.js';
+import { EditControls, SourceControls, TrackControls } from './timeline/TimelineControls.js';
+import { selectionAfterEdit, timelineCall } from './timeline/dispatch.js';
+import { TimelineView } from './timeline/view.js';
+import type { TimelineIntent, TimelineModel } from './timeline/port.js';
 
-export function ProjectTimeline({ tracks, selected, select }: {
-  tracks: ProjectTrack[];
-  selected?: string;
-  select: (key: string) => void;
-}) {
+type Props = {
+  current: Project; session: Session; model: TimelineModel; media: Asset[];
+  onSaved(project: Project, key?: string): void; onSelect(key?: string): void; onSeek(at: RationalTime): void;
+};
+
+export function ProjectTimeline(props: Props) {
+  const { current, session, media, model, onSeek } = props;
   const t = useT();
-  const titleId = useId();
-  const [cursor, move] = useState(0);
-  const { lanes, end } = timelineLayout(tracks);
-  const at = Math.min(cursor, end);
-  const pick = ({ key, start }: { key: string; start: number }) => {
-    select(key);
-    move(start);
+  const [pickedTrack, onTrack] = useState(0);
+  const track = model.tracks[pickedTrack]?.index ?? model.tracks[0]?.index;
+  const [assetId, setAsset] = useState('');
+  const [duration, onDuration] = useState('');
+  const history = useRead({ api: session.api, id: 'project.history.list', schema: projectHistorySummary,
+    args: JSON.stringify({ id: current.id }), stamp: session.stamp });
+  const { onIntent, busy } = useTimelineEdits(props);
+  const source = clipSource({ assetId, duration, rate: model.rate });
+  const onAsset = (id: string) => {
+    setAsset(id);
+    const ms = media.find(asset => asset.id === id)?.probe.durationMs;
+    const frames = ms === undefined ? 0 : framesAtOrBefore(timeFraction({ value: ms, rate: 1000 }), model.rate);
+    onDuration(frames > 0 ? String(frames) : '');
   };
-  if (!lanes.length) return null;
-  return <section className="panel project-timeline type-panel" aria-labelledby={titleId}>
-    <div id={titleId}><IndexIntro title="Timeline" detail="Inspect clips and gaps on their tracks. This strip does not change the project."/></div>
-    <div className="project-ruler" aria-hidden="true">
-      {[0, .25, .5, .75, 1].map(step => <span key={step}>{seconds(end * step)}</span>)}
-    </div>
-    <div className="project-lanes">
-      {lanes.map(({ track, items }, lane) => <div className="project-lane" key={lane}>
-        <p>{track.name || t(track.kind === 'Audio' ? 'Audio track' : 'Video track')}</p>
-        <div className="project-strip">
-          {items.map(entry => {
-            const { item, key, start } = entry;
-            const width = ((entry.end - start) / (end || 1) * 100) + '%';
-            const name = item.name || t(item.kind === 'gap' ? 'Gap' : 'Untitled clip');
-            const label = name + ' · ' + seconds(start) + ' – ' + seconds(entry.end);
-            return item.kind === 'gap' ?
-              <span className="project-gap" key={key} style={{ width }} title={label}>{name}</span> :
-              <button key={key} className="project-clip" type="button" style={{ width }} title={label}
-                aria-label={label} aria-pressed={selected === key} onClick={() => pick(entry)}>{name}</button>;
-          })}
-          <span className="project-cursor" style={{ left: (at / (end || 1) * 100) + '%' }}/>
-        </div>
-      </div>)}
-    </div>
-    <label className="project-playhead">{t('Timeline playhead')}<input type="range" min={0} max={Math.ceil(end)} step={1}
-      value={Math.round(at)} disabled={!end} onChange={event => move(event.currentTarget.valueAsNumber)}/>
-      <output>{seconds(at)}</output>
-    </label>
+  const add = () => {
+    if (track !== undefined && source) onIntent({ kind: 'add', track, at: model.playhead, ...source });
+  };
+  const controls = { model, t, disabled: busy, onIntent };
+  return <section className="panel project-timeline type-panel" aria-label={t('Timeline')} aria-busy={busy}>
+    <IndexIntro title="Timeline" detail="Drag clips or their edges to edit. Use the ruler to seek the preview."/>
+    <EditControls {...controls} undo={!!history?.undo.length} redo={!!history?.redo.length}/>
+    <TrackControls {...controls} track={track} onTrack={onTrack}/>
+    {track !== undefined && <>
+      <SourceControls {...{ t, media, assetId, duration, onAsset, onDuration, source, add }} disabled={busy}/>
+      <TimelineView {...controls} source={source} onSeek={onSeek}/>
+    </>}
   </section>;
+}
+
+function clipSource({ assetId, duration, rate }: { assetId: string; duration: string; rate: number }) {
+  const value = Number(duration);
+  if (!assetId || !Number.isSafeInteger(value) || value < 1 || value > 1e12) return;
+  return { assetId, sourceStart: { value: 0, rate }, duration: { value, rate } };
+}
+
+function useTimelineEdits({ session, onSelect, onSaved, onSeek, current, model }: Props) {
+  const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  const save = async (intent: TimelineIntent) => {
+    const call = timelineCall(intent, current, model);
+    if (!call || pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    try {
+      const next = project.safeParse(await session.invoke(call.id, call.input)).data;
+      if (next) onSaved(next, selectionAfterEdit(intent, model, next));
+      else session.refresh();
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  };
+  const onIntent = (intent: TimelineIntent) => {
+    if (intent.kind === 'select') onSelect(intent.key);
+    else if (intent.kind === 'seek') onSeek(intent.at);
+    else void save(intent);
+  };
+  return { onIntent, busy };
 }
