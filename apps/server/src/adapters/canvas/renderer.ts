@@ -32,15 +32,18 @@ export function createSharpRenderer(required: {
 function imageResolver(file: (id: string) => Promise<FileRef>) {
   let used = 0;
   const cache = new Map<string, string>();
+  const account = (result: string) => {
+    used += result.length;
+    if (used > 32 * 1024 * 1024) throw new Refusal('busy', 'The artboard contains too much embedded image data.');
+    return result;
+  };
   return async (id: string) => {
     const prior = cache.get(id);
-    if (prior) return prior;
+    if (prior) return account(prior);
     const source = await file(id);
     if (!rasterMime.safeParse(source.mime).success) throw new Refusal('invalid_input', 'Image layers must refer to an image asset.');
     const image = await sharp(source.path, { limitInputPixels: 32_000_000 }).resize(2048, 2048, { fit: 'inside', withoutEnlargement: true }).png().toBuffer();
-    const result = 'data:image/png;base64,' + image.toString('base64');
-    used += result.length;
-    if (used > 32 * 1024 * 1024) throw new Refusal('busy', 'The artboard contains too much embedded image data.');
+    const result = account('data:image/png;base64,' + image.toString('base64'));
     cache.set(id, result);
     return result;
   };

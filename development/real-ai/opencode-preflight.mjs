@@ -2,7 +2,7 @@
 // Reports whether a real OpenCode + SubQ run can work on this machine. It never calls a model.
 import { spawnSync } from 'node:child_process';
 import { stripVTControlCharacters } from 'node:util';
-import { baseEnvironment, inspectOpencodeExecutable, loginEnvironment } from '../../packages/chat-agent/src/environment.ts';
+import { baseEnvironment, inspectOpencodeExecutable, loginEnvironment, opencodeSkipPermissions } from '../../packages/chat-agent/src/environment.ts';
 
 const studioEnv = await loginEnvironment(baseEnvironment(process.env));
 
@@ -15,11 +15,11 @@ else if (process.env.OPENCODE_BIN) add('WARN', 'OPENCODE_BIN executable', 'Studi
 if (binary) {
   checkAuth(binary);
   checkModels(binary);
-  checkBypass(binary);
+  await checkBypass(binary);
 } else {
   add('FAIL', 'SubQ under Credentials', 'cannot read `opencode auth list` without opencode');
   add('FAIL', 'subq/subq-savant-1.4 listed', 'cannot run `opencode models` without opencode');
-  add('WARN', 'bypass flag', 'cannot inspect `opencode --help` without opencode');
+  add('WARN', 'bypass flag', 'cannot inspect opencode capabilities without opencode');
 }
 checkApiKey(process.env);
 for (const check of checks) console.log(check.state.padEnd(4) + ' ' + check.name + ' - ' + check.reason);
@@ -45,14 +45,12 @@ function checkModels(binary) {
   add(listed ? 'PASS' : 'FAIL', 'subq/subq-savant-1.4 listed', listed ? '`opencode models` lists the pinned model' : 'not listed; sign in and update OpenCode');
 }
 
-function checkBypass(binary) {
-  // Jini probes `run --help`; opencode prints help on stderr.
-  const result = run(binary, ['run', '--help']);
-  const help = (result.stdout ?? '') + (result.stderr ?? '');
-  if (/--dangerously-skip-permissions\b/.test(help)) return add('PASS', 'bypass flag', 'opencode run supports the flag Jini uses');
-  add('WARN', 'bypass flag', /--auto\b/.test(help)
-    ? 'opencode run offers --auto, but Jini looks for --dangerously-skip-permissions, so turns run without the bypass'
-    : 'opencode run lists no permission-bypass flag, so turns run without the bypass');
+async function checkBypass(binary) {
+  const supported = await opencodeSkipPermissions(studioEnv, binary).catch(() => undefined);
+  if (supported === undefined) return add('WARN', 'bypass flag', 'could not inspect opencode capabilities, so turns run without the bypass');
+  add(supported ? 'PASS' : 'WARN', 'bypass flag', supported
+    ? 'opencode supports the permission bypass Studio uses'
+    : 'opencode does not report the permission bypass Studio uses, so turns run without it');
 }
 
 // Presence only: the value is never read or printed.

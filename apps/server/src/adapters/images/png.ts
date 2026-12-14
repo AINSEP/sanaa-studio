@@ -77,7 +77,10 @@ function walk(bytes: Buffer): Chunk[] {
     const chunk = { type: bytes.toString('latin1', at + 4, at + 8), start: at, data: at + 8, end };
     chunks.push(chunk);
     if (chunks.length > limits.pieces) throw new ContainerFault('too many chunks');
-    if (chunk.type === 'IEND') return counted(chunks);
+    if (chunk.type === 'IEND') {
+      if (length !== 0) throw new ContainerFault('IEND with data at ' + at);
+      return counted(chunks);
+    }
     at = end;
   }
 }

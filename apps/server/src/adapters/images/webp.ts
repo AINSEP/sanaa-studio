@@ -94,8 +94,9 @@ function walk(bytes: Buffer): Chunk[] {
   if (total < 12 || total > bytes.length) throw new ContainerFault('RIFF size out of bounds');
   const chunks = chunksIn(bytes, { from: 12, to: total });
   if (!chunks.length) throw new ContainerFault('no image chunk');
-  const at = chunks.findIndex(chunk => chunk.type === 'VP8X');
-  if (at > 0 || (at === 0 && chunks[0]!.end - chunks[0]!.data !== 10)) throw new ContainerFault('VP8X is not a 10-byte first chunk');
+  for (const [at, chunk] of chunks.entries()) {
+    if (chunk.type === 'VP8X' && (at > 0 || chunk.end - chunk.data !== 10)) throw new ContainerFault('VP8X is not a 10-byte first chunk');
+  }
   return counted(bytes, chunks);
 }
 

@@ -1,4 +1,5 @@
 import { Refusal, type Artboard, type Layer } from '@sanaa/contracts';
+import { maxLayerDepth } from './geometry.js';
 
 function escaped(text: string) {
   return text.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[char]!);
@@ -13,7 +14,7 @@ type Paint = { board: Artboard; image: ResolveImage; text?: ResolveText };
 
 async function element(input: Paint & { layer: Layer; depth: number }): Promise<string> {
   const { layer, board, image, depth } = input;
-  if (depth > 25) throw new Refusal('invalid_input', 'This canvas has too many nested groups to export.');
+  if (depth > maxLayerDepth) throw new Refusal('invalid_input', 'This canvas has too many nested groups to export.');
   const { x, y, width, height } = dimensions(board, layer);
   const body = await draw({ ...input, x, y, width, height });
   return `<g transform="rotate(${layer.rotation} ${x + width / 2} ${y + height / 2})">${body}</g>`;

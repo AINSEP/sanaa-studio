@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ChangeEvent } from 'react';
-import { linkedAsset, projectFrameRate, renderPresets, type Job, type Project, type ProjectItem, type RationalTime } from '@sanaa/contracts';
+import { linkedAsset, projectCaptionData, projectFrameRate, renderPresets, type Job, type Project, type ProjectItem, type RationalTime } from '@sanaa/contracts';
 import { EmptyState, IndexIntro } from '../shared/page-chrome.js';
 import { Fields } from '../shared/controls.js';
 import type { Session } from '../shared/hooks.js';
@@ -55,7 +55,7 @@ function ProjectContents({ model, active, context }: { model: Model; active: Pro
     {edit.preview?.asset && <ProjectPreview key={edit.preview.key + ':' + edit.preview.asset}
       assetId={edit.preview.asset} item={edit.preview.item} atMs={edit.atMs} {...context}/>}
     {selected && <ProjectLink model={model} active={active} clips={edit.clips} selected={selected} select={edit.select}/>}
-    <ProjectCaptions key={active.revision} project={active} session={context.session}/>
+    <ProjectCaptions key={JSON.stringify(projectCaptionData(active.document.metadata))} project={active} session={context.session}/>
     <section className="panel type-panel">
       <Fields button="Render MP4" onSubmit={model.render}>
         <label>{t('Render preset')}<select name="preset">
@@ -96,6 +96,7 @@ function ProjectLink({ model, active, clips, selected, select }: {
   model: Model; active: Project; clips: ClipChoice[]; selected: ClipChoice; select: (key: string) => void;
 }) {
   const { t, media, link } = model;
+  const missingAsset = selected.asset && !media.some(asset => asset.id === selected.asset) ? selected.asset : undefined;
   return <section className="panel type-panel">
     <IndexIntro title="Link Library video" detail="Imported media locations stay offline. Choose an existing Library video for the clip."/>
     <Fields button="Save clip link" onSubmit={link} key={active.revision + ':' + selected.key}>
@@ -104,6 +105,7 @@ function ProjectLink({ model, active, clips, selected, select }: {
       </select></label>
       <label>{t('Library video')}<select name="assetId" defaultValue={selected.asset ?? ''}>
         <option value="">{t('Unlinked')}</option>
+        {missingAsset ? <option value={missingAsset}>{t('Linked')}</option> : null}
         {media.map(asset => <option key={asset.id} value={asset.id}>{asset.name}</option>)}
       </select></label>
     </Fields>

@@ -77,7 +77,7 @@ function Studio({ api }: { api: StudioApi }) {
   const diagnostics = useStudioDiagnostics(session, nav.page ?? '');
   const inventory = useChatInventory(api, dockOpen || expanded || nav.page === '/settings');
   const appearance = useAppearance();
-  useWebMcp(api, nav.registryRevision);
+  useWebMcp(api, nav.registryRevision, session.refresh);
   return <AppShell {...shell} localAccess={access?.localAccess} scheme={appearance.scheme} notice={session.notice && <div className="notice" role="status">{session.notice}</div>}
       approvals={<Approvals model={diagnostics} session={session}/>}
       page={<main className="studio-main" hidden={expanded}>

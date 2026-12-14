@@ -5,7 +5,7 @@ import type { CanvasSurface } from '@sanaa/canvas/engine';
 import { createKonvaEngine } from './index.js';
 import { Drawing } from './drawing.js';
 import { useCamera } from './camera.js';
-import { previewChildren, reset, selectedNodes, selectionIds, snapshotPoses, type NodeMap, type Snapshot } from './gesture.js';
+import { previewChildren, reset, selectedNodes, selectedViews, selectionIds, snapshotPoses, type NodeMap, type Snapshot } from './gesture.js';
 import { Marquee, useMarquee } from './marquee.js';
 import { TextEntry } from './text-entry.js';
 import { snap } from './snap.js';
@@ -23,8 +23,8 @@ export function KonvaSurface(props: CanvasSurface) {
   const camera = useCamera({ viewport: props.interaction.viewport, size: { width, height }, board: scene.board,
     commit: viewport => engine.gesture({ kind: 'viewport', viewport }) });
   const edit = useGestures({ engine, scene, nodes: nodes.current, scale: camera.scale, selection: props.interaction.selection });
-  const current = selectedNodes(scene, { ids: props.interaction.selection, nodes: nodes.current });
-  const keepRatio = current.length > 1 || current.some(item => item.view.layer.content.kind === 'group');
+  const current = selectedViews(scene, props.interaction.selection);
+  const keepRatio = current.length > 1 || current.some(view => view.layer.content.kind === 'group');
   useLayoutEffect(() => {
     const items = selectedNodes(scene, { ids: props.interaction.selection, nodes: nodes.current });
     transformer.current?.nodes(items.map(item => item.node));

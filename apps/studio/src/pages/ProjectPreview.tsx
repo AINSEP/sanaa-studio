@@ -4,7 +4,7 @@ import { job, type Job, type ProjectItem } from '@sanaa/contracts';
 import { IndexIntro } from '../shared/page-chrome.js';
 import type { Session } from '../shared/hooks.js';
 import { clipBounds, seconds } from './project-timeline.js';
-import { useJobEvents } from './video-model.js';
+import { reconcileJob, useJobEvents } from './video-model.js';
 
 export function ProjectPreview({ item, assetId, session, jobs, canProxy, atMs }: {
   item: ProjectItem; assetId: string; jobs: Job[]; session: Session; canProxy?: boolean; atMs?: number;
@@ -34,8 +34,9 @@ function ProxyStatus({ current, pending, asset, canProxy }: { current?: Job; pen
 function useProxy({ session, jobs, assetId }: { session: Session; jobs: Job[]; assetId: string }) {
   const [live, setLive] = useState<Job>();
   const [queueing, setQueueing] = useState(false);
-  const saved = jobs.find(item => item.request.operation === 'proxy' && item.request.assetId === assetId);
-  const current = live ?? saved;
+  const proxy = (item: Job) => item.request.operation === 'proxy' && item.request.assetId === assetId;
+  const saved = jobs.find(item => proxy(item) && item.id === live?.id) ?? jobs.find(proxy);
+  const current = reconcileJob(live, saved);
   const pending = current?.state === 'queued' || current?.state === 'running';
   const asset = current?.state === 'succeeded' ? current.result?.assetId : undefined;
   useJobEvents({ api: session.api, selected: pending ? current.id : undefined, setLive, refresh: session.refresh });
@@ -53,18 +54,15 @@ function ProxyPlayer({ url, range, atMs }: { url: string; range: { start: number
   const t = useT();
   const ref = useRef<HTMLVideoElement>(null);
   const [position, setPosition] = useState(range.start);
-  const [limit, setLimit] = useState(range.start);
+  const [duration, setDuration] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [failed, setFailed] = useState(false);
+  const limit = Math.max(range.start, Math.min(range.end, duration));
   const seek = useCallback((ms: number) => {
     if (ref.current) ref.current.currentTime = ms / 1000;
     setPosition(ms);
   }, []);
-  useEffect(() => {
-    if (atMs === undefined || limit <= range.start) return;
-    ref.current?.pause();
-    seek(Math.max(range.start, Math.min(limit, atMs)));
-  }, [atMs, limit, range.start, seek]);
+  usePlayheadClamp({ atMs, limit, range, seek, setPosition, video: ref });
   const toggle = () => {
     const video = ref.current;
     if (!video) return;
@@ -73,9 +71,9 @@ function ProxyPlayer({ url, range, atMs }: { url: string; range: { start: number
     void video.play().catch(() => setFailed(true));
   };
   const ready = ({ currentTarget: video }: SyntheticEvent<HTMLVideoElement>) => {
-    const end = Math.floor(Math.min(range.end, video.duration * 1000));
-    setLimit(Math.max(range.start, end));
-    if (end > range.start) seek(range.start);
+    const loaded = Number.isFinite(video.duration) ? Math.floor(video.duration * 1000) : 0;
+    setDuration(loaded);
+    if (Math.floor(Math.min(range.end, loaded)) > range.start) seek(range.start);
   };
   const tick = ({ currentTarget: video }: SyntheticEvent<HTMLVideoElement>) => {
     const now = video.currentTime * 1000;
@@ -96,4 +94,20 @@ function ProxyPlayer({ url, range, atMs }: { url: string; range: { start: number
       <output>{seconds(position)}</output>
     </div>
   </>;
+}
+
+function usePlayheadClamp({ atMs, limit, range, seek, setPosition, video }: {
+  atMs?: number; limit: number; range: { start: number; end: number }; seek: (ms: number) => void;
+  setPosition: (value: number | ((current: number) => number)) => void; video: { current: HTMLVideoElement | null };
+}) {
+  useEffect(() => {
+    const element = video.current;
+    const now = (element?.currentTime ?? 0) * 1000;
+    const clamped = Math.max(range.start, Math.min(limit, atMs ?? now));
+    if (atMs !== undefined) element?.pause();
+    if (limit > range.start && clamped !== now) {
+      if (now > limit) element?.pause();
+      seek(clamped);
+    } else setPosition(clamped);
+  }, [atMs, limit, range.start, seek, setPosition, video]);
 }

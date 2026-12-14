@@ -225,9 +225,9 @@ function shutdown(resources: StartupResources, lock: () => Promise<void>) {
   const { server, host, agent, descriptor, trace } = resources;
   return resources.closing ??= closeInOrder([
     () => closeServer(server),
+    () => host?.close(),
     () => agent?.stop(),
     () => descriptor ? rm(descriptor, { force: true }) : undefined,
-    () => host?.close(),
     () => trace?.close(),
     lock,
   ]);

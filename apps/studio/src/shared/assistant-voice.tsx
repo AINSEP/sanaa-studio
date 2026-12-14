@@ -30,8 +30,8 @@ function voiceSource({ api, signal, unavailable }: { api: StudioApi; signal: Abo
       if (permission?.state === 'denied') return { available: false };
       const reply = await api.request('/api/voice', { signal });
       if (!reply.ok) return { available: false };
-      const status = await reply.json() as { available?: unknown };
-      return { available: status.available === true };
+      const status = await reply.json().catch(() => undefined) as { available?: unknown } | undefined;
+      return { available: status?.available === true };
     },
     async transcribe({ samples, sampleRate }) {
       if (samples.length > sampleRate * 12) throw new Error(unavailable);
@@ -40,9 +40,28 @@ function voiceSource({ api, signal, unavailable }: { api: StudioApi; signal: Abo
       const reply = await api.request('/api/voice', {
         method: 'POST', headers: { 'content-type': 'audio/wav' }, body: Uint8Array.from(wav), signal,
       });
-      const result = await reply.json() as { text?: unknown; message?: string };
-      if (!reply.ok || typeof result.text !== 'string') throw new Error(result.message ?? unavailable);
+      const result = await readVoiceReply(reply, signal);
+      if (!reply.ok) {
+        if (!result?.message) throw new Error(unavailable);
+        throw new Error(result.message + (result.errorId ? ' (' + result.errorId + ')' : ''));
+      }
+      if (typeof result?.text !== 'string') throw new Error(unavailable);
       return { text: result.text, elapsedMs: 0 };
     },
   });
+}
+
+type VoiceReply = { text?: unknown; message?: string; errorId?: string };
+
+async function readVoiceReply(reply: Response, signal: AbortSignal): Promise<VoiceReply | undefined> {
+  let value: unknown;
+  try { value = await reply.json(); }
+  catch (error) { if (signal.aborted) throw error; return undefined; }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const record = value as Record<string, unknown>;
+  return {
+    text: record.text,
+    message: typeof record.message === 'string' ? record.message : undefined,
+    errorId: typeof record.errorId === 'string' ? record.errorId : undefined,
+  };
 }

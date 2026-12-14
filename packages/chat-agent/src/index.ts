@@ -77,7 +77,8 @@ async function trackedRun({ turn, signal, observability, ask }: Pick<AgentRun, '
   try {
     return await tracker.run(() => ask(observability.activeTraceIds?.()));
   } catch (error) {
-    outcome = signal.aborted ? { status: 'canceled' } : { status: 'failed', error };
+    if (!signal.aborted) outcome = { status: 'failed', error };
+    else outcome = signal.reason instanceof Refusal ? { status: 'failed', error: signal.reason } : { status: 'canceled' };
     throw error;
   } finally {
     tracker.end(outcome);
@@ -87,6 +88,9 @@ async function trackedRun({ turn, signal, observability, ask }: Pick<AgentRun, '
 type Request<T> = { type: T; id: string; child: ChildProcess; payload: Pull; signal?: AbortSignal; emit?(event: ChatEvent): void; spawned?(): void };
 function request<T extends 'inventory' | 'done'>(input: Request<T>) {
   const { child, signal, id, type } = input;
+  const parsed = workerRequest.safeParse(input.payload);
+  if (!parsed.success) return Promise.reject(parsed.error);
+  const payload = parsed.data;
   return new Promise<ReplyOf<T>>((resolve, reject) => {
     const cleanup = () => {
       clearTimeout(timer); signal?.removeEventListener('abort', cancel);
@@ -112,7 +116,8 @@ function request<T extends 'inventory' | 'done'>(input: Request<T>) {
     child.on('message', receive);
     child.once('exit', lost); child.once('error', lost); child.once('disconnect', lost);
     signal?.addEventListener('abort', cancel, { once: true });
-    child.send(workerRequest.parse(input.payload), error => { if (error) lost(); });
+    try { child.send(payload, error => { if (error) lost(); }); }
+    catch (error) { cleanup(); reject(error); return; }
     if (signal?.aborted) cancel();
   });
 }

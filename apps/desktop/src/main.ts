@@ -23,6 +23,12 @@ const reporter = createErrorReporter({ logger: { error: () => undefined, warn: (
   clock: { nowMs: () => Date.now() },
 });
 
+installFatalExceptionHandlers({ logger, bindFatalEvents: ({ uncaught, rejected }) => {
+  process.on('uncaughtException', uncaught);
+  process.on('unhandledRejection', rejected);
+  return () => { process.off('uncaughtException', uncaught); process.off('unhandledRejection', rejected); };
+} }, { reporter, exit: ({ code }) => app.exit(code) });
+
 const environment = z.object({ PATH: z.string().default(''), SANAA_AUTOMATION_PORT: z.string().optional(),
   SANAA_DATA_DIR: z.string().min(1).optional() }).parse(process.env);
 if (environment.SANAA_DATA_DIR) {
@@ -35,11 +41,6 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'sanaa', privileges: { standard:
 for (const [key, value] of automationSwitches({ args: process.argv, customPort: environment.SANAA_AUTOMATION_PORT })) {
   if (!app.commandLine.hasSwitch(key)) app.commandLine.appendSwitch(key, value);
 }
-installFatalExceptionHandlers({ logger, bindFatalEvents: ({ uncaught, rejected }) => {
-  process.on('uncaughtException', uncaught);
-  process.on('unhandledRejection', rejected);
-  return () => { process.off('uncaughtException', uncaught); process.off('unhandledRejection', rejected); };
-} }, { reporter, exit: ({ code }) => app.exit(code) });
 
 let stopping = false;
 let child: ReturnType<typeof spawnServer> | undefined;
@@ -53,10 +54,10 @@ async function boot() {
   const homeBin = join(homedir(), '.local', 'bin');
   child = spawnServer({ ...paths(), exec: process.execPath, data: environment.SANAA_DATA_DIR ?? app.getPath('userData'),
     path: [environment.PATH, homeBin].filter(Boolean).join(delimiter) });
+  const { address, cookie } = await child.ready;
   child.child.once('exit', () => {
     if (!stopping) { dialog.showErrorBox('Sanaa Studio', 'The local server stopped. Reopen Studio to restart it.'); app.quit(); }
   });
-  const { address, cookie } = await child.ready;
   protocol.handle('sanaa', async request => {
     const result = await runOperation({ deps: { reporter, observability }, operation: 'desktop.protocol', scope: 'desktop', step: 'Load Studio resource',
       fallback: { message: 'Studio could not load this resource.', action: 'Reload the window.' },
@@ -88,7 +89,7 @@ else {
 app.on('window-all-closed', () => app.quit());
 app.on('before-quit', event => {
   const owned = child;
-  if (stopping || !owned || owned.child.exitCode !== null) return;
+  if (stopping || !owned || owned.child.exitCode !== null || owned.child.signalCode !== null) return;
   event.preventDefault();
   stopping = true;
   owned.child.once('close', () => app.quit());

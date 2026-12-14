@@ -60,12 +60,17 @@ function posterArgs(input: string[], at: string, { packagedPoster, output }: { p
 
 function transcodeArgs(source: string, output: string, encoder: VideoEncoder) {
   const args = buildVideoTranscodeArgs({ input: source, output, maxOutputBytes: maxMediaBytes + 1 });
-  args.splice(args.indexOf('-fs'), 2); // An early size cutoff can produce a valid but silently truncated file.
-  args[args.indexOf('-vf') + 1] = "scale='trunc(min(1920,iw)/2)*2':-2";
+  const fs = args.indexOf('-fs');
+  if (fs >= 0) args.splice(fs, 2); // An early size cutoff can produce a valid but silently truncated file.
+  const vf = args.indexOf('-vf');
+  if (vf >= 0) args[vf + 1] = "scale='trunc(min(1920,iw)/2)*2':-2";
   if (encoder === 'videotoolbox') {
     const start = args.indexOf('-c:v');
-    args.splice(start, args.indexOf('-vf') - start, ...videoToolbox);
-  } else args.splice(args.indexOf('-preset'), 0, '-threads', '2');
+    if (start >= 0 && vf > start) args.splice(start, vf - start, ...videoToolbox);
+  } else {
+    const preset = args.indexOf('-preset');
+    if (preset >= 0) args.splice(preset, 0, '-threads', '2');
+  }
   return args;
 }
 
@@ -84,7 +89,7 @@ export function streamProgress(required: { durationMs: number; progress(value: n
 function renderTimelineArgs({ sources, output, encoder, filterScript }: Parameters<typeof renderArgs>[0]): string[] {
   if (!filterScript) throw new Refusal('invalid_input', 'The render filter graph is missing.');
   const flags = encoder === 'videotoolbox'
-    ? ['-c:v', 'h264_videotoolbox', '-profile:v', 'high', '-b:v', '8M', '-maxrate', '12M', '-bufsize', '24M']
+    ? ['-c:v', 'h264_videotoolbox', '-allow_sw', '1', '-profile:v', 'high', '-b:v', '8M', '-maxrate', '12M', '-bufsize', '24M']
     : ['-c:v', 'libx264', '-profile:v', 'high', '-preset', 'veryfast', '-crf', '23', '-threads', '2'];
   return [...base, ...sources.flatMap(source => safeInput(source.path)), '-filter_complex_threads', '2',
     '-filter_complex_script', filterScript, '-map', '[vout]', '-map', '[aout]', ...flags, '-pix_fmt', 'yuv420p',

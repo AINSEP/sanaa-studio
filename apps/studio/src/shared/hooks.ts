@@ -11,19 +11,21 @@ export function useTools(api: StudioApi, useTHook = useT) {
   const [notice, setNotice] = useState('');
   const [stamp, setStamp] = useState(0);
   const refresh = useCallback(() => setStamp(value => value + 1), []);
+  const latest = useRef(0);
   const invoke = useCallback(async (id: string, input: unknown, approval?: string) => {
+    const call = ++latest.current;
     try {
       const result = await api.invoke(id, input, approval);
       if (!result.ok) {
         if (result.code === 'approval_required') refresh();
-        setNotice(result.message + (result.errorId ? ' (' + result.errorId + ')' : ''));
+        if (call === latest.current) setNotice(result.message + (result.errorId ? ' (' + result.errorId + ')' : ''));
         return;
       }
-      setNotice('');
+      if (call === latest.current) setNotice('');
       refresh();
       return result.value;
     } catch (error) {
-      setNotice(error instanceof Error ? t('Studio could not reach the local server.') : t('The action did not finish.'));
+      if (call === latest.current) setNotice(error instanceof Error ? t('Studio could not reach the local server.') : t('The action did not finish.'));
     }
   }, [api, refresh, t]);
   return { api, notice, setNotice, stamp, invoke, refresh };

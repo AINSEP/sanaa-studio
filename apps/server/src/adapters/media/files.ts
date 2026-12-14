@@ -157,7 +157,9 @@ function uploadLeases(uploads: string) {
   const leases = new Map<string, { timer: ReturnType<typeof setTimeout>; kind: UploadKind; name?: string }>();
   let staging = 0;
   const release = async (id: string) => {
-    clearTimeout(leases.get(id)?.timer);
+    const lease = leases.get(id);
+    if (!lease) return;
+    clearTimeout(lease.timer);
     leases.delete(id);
     await rm(join(uploads, id), { force: true });
   };
@@ -173,7 +175,7 @@ function uploadLeases(uploads: string) {
         leases.set(id, { timer, kind, name });
         return { uploadId: id };
       } catch (error) {
-        await release(id).catch(() => undefined);
+        await rm(join(uploads, id), { force: true }).catch(() => undefined);
         throw error;
       } finally { staging--; }
     },

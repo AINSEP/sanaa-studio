@@ -1,6 +1,6 @@
 import { homedir, userInfo } from 'node:os';
 import { delimiter, isAbsolute } from 'node:path';
-import { inspectAgentExecutableResolution, opencodeAgentDef } from '@jini-ai/agent-runtime';
+import { createAgentRuntimeState, ensureAgentCapabilities, inspectAgentExecutableResolution, opencodeAgentDef } from '@jini-ai/agent-runtime';
 import { readLoginShellEnvironment } from '@jini-ai/platform/child-environment';
 import { z } from 'zod';
 
@@ -22,8 +22,10 @@ export async function loginEnvironment(base: NodeJS.ProcessEnv): Promise<NodeJS.
   const raw = await readLoginShellEnvironment({ baseEnv: base, excludedPrefixes: ['SANAA_', 'JINI_'], excludedKeys: [] }).catch(() => base);
   // Project through an allowlist after shell startup so profile-injected API keys never reach the CLI.
   const filtered = launchKeys.parse(raw);
+  const launch = launchKeys.parse(base);
   const paths = new Set([base.PATH, base.Path, filtered.PATH, filtered.Path].filter(Boolean).join(delimiter).split(delimiter).filter(Boolean));
-  const env = { ...launchKeys.parse(base), ...filtered, PATH: [...paths].join(delimiter) };
+  const env = { ...launch, ...filtered, PATH: [...paths].join(delimiter) };
+  if (launch.OPENCODE_BIN !== undefined) env.OPENCODE_BIN = launch.OPENCODE_BIN;
   if (env.OPENCODE_BIN !== undefined) {
     env.OPENCODE_BIN = inspectOpencodeExecutable(env).configuredOverridePath ?? undefined;
   }
@@ -37,4 +39,10 @@ export function opencodeConfiguredEnv(env: NodeJS.ProcessEnv): Record<string, st
 
 export function inspectOpencodeExecutable(env: NodeJS.ProcessEnv) {
   return inspectAgentExecutableResolution({ def: opencodeAgentDef }, { env, configuredEnv: opencodeConfiguredEnv(env) });
+}
+
+export async function opencodeSkipPermissions(env: NodeJS.ProcessEnv, binary: string): Promise<boolean> {
+  const state = createAgentRuntimeState({});
+  await ensureAgentCapabilities({ def: opencodeAgentDef, launchPath: binary, env }, { state });
+  return state.capabilities.get(opencodeAgentDef.id)?.skipPermissions === true;
 }

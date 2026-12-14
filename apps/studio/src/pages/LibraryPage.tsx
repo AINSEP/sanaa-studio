@@ -110,7 +110,8 @@ function AssetGrid({ model }: { model: Model }) {
   const selected = assets?.items.find(asset => asset.id === model.selected);
   return <div className="library-results">
     {!assets ? <p className="panel muted" role="status">{t('Loading media…')}</p> : <MediaResults model={model}/>}
-    {assets?.next && <button type="button" onClick={() => model.nextPage(assets.next)}>{t('Next page')}</button>}
+    {model.after && <button type="button" onClick={() => model.page(undefined)}>{t('First page')}</button>}
+    {assets?.next && <button type="button" onClick={() => model.page(assets.next)}>{t('Next page')}</button>}
     {selected && <AssetActions key={selected.id + selected.name} asset={selected} model={model}/>}
   </div>;
 }

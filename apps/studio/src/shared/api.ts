@@ -35,7 +35,11 @@ export function createApi(fetcher: typeof fetch) {
     async stage(file: File, options: { kind?: 'font' } = {}) {
       const path = options.kind === 'font' ? '/api/uploads/font' : '/api/uploads?' + new URLSearchParams({ name: file.name });
       const response = await request(path, { method: 'POST', body: file });
-      const value = await response.json();
+      const text = await response.text();
+      let value: unknown;
+      if (text) {
+        try { value = JSON.parse(text); } catch { value = undefined; }
+      }
       if (!response.ok) {
         const failure = outcome.safeParse(value).data;
         if (failure && !failure.ok) {
@@ -44,7 +48,9 @@ export function createApi(fetcher: typeof fetch) {
         }
         throw new Error('This file could not be staged. Check its format and size.');
       }
-      return z.object({ uploadId: z.uuid() }).parse(value);
+      const staged = z.object({ uploadId: z.uuid() }).safeParse(value);
+      if (!staged.success) throw new Error('The upload response was not understood.');
+      return staged.data;
     },
   };
 }

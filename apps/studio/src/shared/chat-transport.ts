@@ -78,7 +78,8 @@ function settle({ options: { refresh, t }, input, handlers, state }: {
   // The published fetch adapter also calls onDone after onError and on bare EOF.
   return { ...handlers, onError: error => { state.failure ??= error; }, onDone(events) {
     refresh();
-    if (state.terminal === 'canceled') handlers.onTerminal?.({ status: 'canceled', events });
+    const canceled = state.terminal === 'canceled' || (!state.terminal && input.cancelSignal?.aborted);
+    if (canceled) handlers.onTerminal?.({ status: 'canceled', events });
     if (state.terminal || input.signal.aborted || input.cancelSignal?.aborted) {
       handlers.onDone(events);
     } else {

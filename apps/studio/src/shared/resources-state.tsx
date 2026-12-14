@@ -10,6 +10,8 @@ function resourcePolling(api: StudioApi, browser: Window): {
   retry(): void;
 } {
   let paused = false;
+  let failures = 0;
+  let pending = false;
   const unavailable = { pollIntervalMs: 60_000 };
   const fetchSnapshot = async (input: { panelOpen: boolean }) => {
     const result = await api.invoke('diagnostics.memory.get', input);
@@ -22,15 +24,22 @@ function resourcePolling(api: StudioApi, browser: Window): {
       clearTimer: ({ id }) => { if (id) browser.clearTimeout(id); },
       getBridge: () => ({
         async getResources(input) {
-          if (paused) return unavailable;
+          if (paused || pending) return unavailable;
+          pending = true;
           const memory = await fetchSnapshot(input).catch(() => undefined);
-          // Do not retry a failed API on a timer or a visibility change. Opening the dialog can retry.
-          paused = !memory;
-          return memory ? { memory, pollIntervalMs: memory.pollIntervalMs } : unavailable;
+          pending = false;
+          if (memory) {
+            failures = 0;
+            return { memory, pollIntervalMs: memory.pollIntervalMs };
+          }
+          // Retry once after a failed refresh; pause after a repeated failure. Opening the dialog can retry.
+          failures += 1;
+          paused = failures > 1;
+          return unavailable;
         },
       }),
     },
-    retry: () => { paused = false; },
+    retry: () => { paused = false; failures = 0; },
   };
 }
 

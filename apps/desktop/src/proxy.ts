@@ -1,7 +1,12 @@
 export const studioOrigin = 'sanaa://studio';
 
 export function studioUrl(input: string) {
-  const target = new URL(input);
+  let target: URL;
+  try {
+    target = new URL(input);
+  } catch {
+    return undefined;
+  }
   if (target.protocol !== 'sanaa:' || target.hostname !== 'studio' || target.username || target.password || target.port) return undefined;
   return target;
 }
