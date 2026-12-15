@@ -5,7 +5,7 @@ import { once } from 'node:events';
 import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { z } from 'zod';
-import type { Invocation } from '@sanaa/contracts';
+import { craftEnginePaths, type CraftEnginePathVariable, type Invocation } from '@sanaa/contracts';
 import { createAgentClient } from '@sanaa/chat-agent';
 import { openSqliteTrace } from '@sanaa/trace-sqlite';
 import { acquireSqliteLock } from './adapters/sql/node-driver.js';
@@ -21,6 +21,8 @@ import { openBrowser } from './http/open-browser.js';
 import { closeInOrder } from './lifecycle.js';
 
 const enginePath = z.preprocess(value => typeof value === 'string' && value.trim() === '' ? undefined : value, z.string().min(1).optional());
+const enginePathFields = Object.fromEntries(craftEnginePaths.map(([, variable]) => [variable, enginePath] as const)) as
+  Record<CraftEnginePathVariable, typeof enginePath>;
 
 const env = z.object({
   SANAA_DATA_DIR: z.string().min(1).optional(), SANAA_STUDIO_DIR: z.string().min(1).optional(), SANAA_AGENT_ENTRY: z.string().min(1).optional(),
@@ -28,23 +30,11 @@ const env = z.object({
   SANAA_PORT: z.coerce.number().int().min(0).max(65535).default(0), SANAA_DESKTOP_PID: z.coerce.number().int().positive().optional(),
   SANAA_MEDIA_PLUGIN: z.string().min(1).optional(), PATH: z.string().default(''), Path: z.string().optional(),
   SANAA_DEV_MODULES: z.string().max(200).optional(),
-  /** An absolute path to photocraft-cli. When set, Sanaa uses only this program for PhotoCraft. */
-  SANAA_PHOTOCRAFT_PATH: enginePath,
-  SANAA_LIGHTCRAFT_PATH: enginePath,
-  SANAA_PDFCRAFT_PATH: enginePath,
-  SANAA_SOUNDCRAFT_PATH: enginePath,
-  SANAA_TEXTURECRAFT_PATH: enginePath,
-  SANAA_VECTORCRAFT_PATH: enginePath,
-  SANAA_MATERIALCRAFT_PATH: enginePath,
-  SANAA_FILMCRAFT_PATH: enginePath,
-  SANAA_ANICRAFT_PATH: enginePath,
-  SANAA_FIGCRAFT_PATH: enginePath,
-  SANAA_DESIGNCRAFT_PATH: enginePath,
+  /** An absolute path to the engine executable. When set, Sanaa uses only this program for that engine. */
+  ...enginePathFields,
   SANAA_TRACE_PATH: z.string().refine(isAbsolute, 'SANAA_TRACE_PATH must be absolute').optional(),
   SANAA_TRACE_SCENARIO: z.string().regex(/^[\w.-]{1,64}$/).default('default'),
   SANAA_TRACE_COMMIT: z.string().regex(/^[\w.-]{1,64}$/).default('unknown'),
-  SANAA_EFFECTCRAFT_PATH: enginePath,
-  SANAA_DECKCRAFT_PATH: enginePath,
 });
 const token = () => randomBytes(32).toString('hex');
 const file = (relative: string) => fileURLToPath(new URL(relative, import.meta.url));
@@ -100,21 +90,7 @@ type Composed = { config: z.output<typeof env>; root: string; agent: ReturnType<
 async function composeHost({ config, root, agent, trace, recovery }: Composed) {
   const windows = process.platform === 'win32';
   const path = config.PATH || config.Path || '';
-  const locations = { root, windows, mediaPath: path, paths: {
-    photocraft: config.SANAA_PHOTOCRAFT_PATH,
-    lightcraft: config.SANAA_LIGHTCRAFT_PATH,
-    pdfcraft: config.SANAA_PDFCRAFT_PATH,
-    soundcraft: config.SANAA_SOUNDCRAFT_PATH,
-    texturecraft: config.SANAA_TEXTURECRAFT_PATH,
-    effectcraft: config.SANAA_EFFECTCRAFT_PATH,
-    deckcraft: config.SANAA_DECKCRAFT_PATH,
-    vectorcraft: config.SANAA_VECTORCRAFT_PATH,
-    materialcraft: config.SANAA_MATERIALCRAFT_PATH,
-    filmcraft: config.SANAA_FILMCRAFT_PATH,
-    anicraft: config.SANAA_ANICRAFT_PATH,
-    figcraft: config.SANAA_FIGCRAFT_PATH,
-    designcraft: config.SANAA_DESIGNCRAFT_PATH,
-  } };
+  const locations = { root, windows, mediaPath: path, paths: Object.fromEntries(craftEnginePaths.map(([engine, variable]) => [engine, config[variable]] as const)) };
   const pdf = productionPdfEngine(locations);
   return compose({ root, parentPid: config.SANAA_DESKTOP_PID ?? process.pid, pid: process.pid,
     path, windows,

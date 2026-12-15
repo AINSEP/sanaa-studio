@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { craftEnginePaths } from '@sanaa/contracts';
 import { automationSwitches } from '../src/automation.js';
 import { proxyStudio, studioUrl } from '../src/proxy.js';
+import { serverEnvironment } from '../src/server-child.js';
 
 test('automation is opt-in, binds to loopback and supports an alternate port', () => {
   assert.deepEqual(automationSwitches({ args: [] }), []);
@@ -26,4 +28,14 @@ test('desktop protocol accepts history routes and refuses other origins', () => 
   assert.equal(studioUrl('sanaa://studio/canvas/cover')?.pathname, '/canvas/cover', 'History paths are supported.');
   assert.equal(studioUrl('sanaa://other/canvas'), undefined, 'Other authorities cannot proxy the server.');
   assert.equal(studioUrl('https://studio/canvas'), undefined, 'External navigation is not allowed.');
+});
+
+test('the desktop forwards every Craft engine override to the server it starts', () => {
+  const launch = { path: '', data: '/data', studio: '/studio', agent: '/agent' };
+  const parent = Object.fromEntries(craftEnginePaths.map(([, variable], index) => [variable, '/engines/' + index]));
+  const forwarded = serverEnvironment(launch, parent);
+  for (const [, variable] of craftEnginePaths) assert.equal(forwarded[variable], parent[variable], variable);
+  for (const [, variable] of craftEnginePaths) delete parent[variable];
+  const empty = serverEnvironment(launch, parent);
+  for (const [, variable] of craftEnginePaths) assert.equal(variable in empty, false, 'Unset overrides stay absent: ' + variable);
 });
