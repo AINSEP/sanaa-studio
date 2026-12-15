@@ -18,7 +18,7 @@ export type SlotId = typeof knownSlots[number];
  */
 export const moduleManifest = z.strictObject({
   id: kebabId, label: i18nKey, description: descriptionKey, version: z.string().regex(/^\d+\.\d+\.\d+$/), toolNamespace: z.string().regex(/^[a-z][a-z_]*$/).max(40),
-  routes: z.array(routeContribution).max(8), slots: z.array(slotContribution).max(8), tools: z.array(toolId).max(64),
+  routes: z.array(routeContribution), slots: z.array(slotContribution), tools: z.array(toolId),
 }).superRefine((manifest, context) => {
   for (const [path, message] of namespaceIssues(manifest)) context.addIssue({ code: 'custom', path, message });
 });
