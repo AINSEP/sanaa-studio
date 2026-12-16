@@ -11,6 +11,7 @@ import { delimiter, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { automationSwitches } from './automation.js';
+import { quitThroughServer } from './lifecycle.js';
 import { proxyStudio, studioOrigin, studioUrl } from './proxy.js';
 import { spawnServer } from './server-child.js';
 
@@ -86,11 +87,5 @@ else {
   });
 }
 app.on('window-all-closed', () => app.quit());
-app.on('before-quit', event => {
-  const owned = child;
-  if (stopping || !owned || owned.child.exitCode !== null) return;
-  event.preventDefault();
-  stopping = true;
-  owned.child.once('close', () => app.quit());
-  owned.stop();
-});
+app.on('before-quit', event => quitThroughServer({ event, server: child, stopping,
+  beginStop: () => { stopping = true; }, quit: () => app.quit() }));

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { automationSwitches } from '../src/automation.js';
+import { quitThroughServer, type OwnedServer } from '../src/lifecycle.js';
 import { proxyStudio, studioUrl } from '../src/proxy.js';
 
 test('automation is opt-in, binds to loopback and supports an alternate port', () => {
@@ -26,4 +27,50 @@ test('desktop protocol accepts history routes and refuses other origins', () => 
   assert.equal(studioUrl('sanaa://studio/canvas/cover')?.pathname, '/canvas/cover', 'History paths are supported.');
   assert.equal(studioUrl('sanaa://other/canvas'), undefined, 'Other authorities cannot proxy the server.');
   assert.equal(studioUrl('https://studio/canvas'), undefined, 'External navigation is not allowed.');
+});
+
+function server(exitCode: number | null, signalCode: string | null) {
+  const listeners: (() => void)[] = [];
+  const calls = { stop: 0 };
+  const owned: OwnedServer = {
+    child: { exitCode, signalCode, once: (_event, listener) => listeners.push(listener) },
+    stop: () => { calls.stop += 1; },
+  };
+  return { owned, calls, close: () => listeners.forEach(listener => listener()) };
+}
+
+test('quitting does not wait on a server that a signal already killed', () => {
+  const killed = server(null, 'SIGKILL');
+  let prevented = 0;
+  let stops = 0;
+  let quits = 0;
+  quitThroughServer({ event: { preventDefault: () => { prevented += 1; } }, server: killed.owned, stopping: false,
+    beginStop: () => { stops += 1; }, quit: () => { quits += 1; } });
+  assert.equal(prevented, 0, 'A child killed by a signal has no pending close event, so quit must proceed.');
+  assert.equal(killed.calls.stop, 0);
+  assert.equal(quits, 0);
+});
+
+test('quitting stops a live server first and quits once it closes', () => {
+  const live = server(null, null);
+  let prevented = 0;
+  let stopping = false;
+  let quits = 0;
+  quitThroughServer({ event: { preventDefault: () => { prevented += 1; } }, server: live.owned, stopping,
+    beginStop: () => { stopping = true; }, quit: () => { quits += 1; } });
+  assert.equal(prevented, 1);
+  assert.equal(stopping, true);
+  assert.equal(live.calls.stop, 1);
+  assert.equal(quits, 0, 'Quit waits for the server to close.');
+  live.close();
+  assert.equal(quits, 1);
+});
+
+test('a quit already in progress is not repeated', () => {
+  const live = server(null, null);
+  let prevented = 0;
+  quitThroughServer({ event: { preventDefault: () => { prevented += 1; } }, server: live.owned, stopping: true,
+    beginStop: () => { throw new Error('must not restart shutdown'); }, quit: () => { throw new Error('must not quit twice'); } });
+  assert.equal(prevented, 0);
+  assert.equal(live.calls.stop, 0);
 });
