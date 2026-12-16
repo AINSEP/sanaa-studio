@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rename, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import sharp from 'sharp';
@@ -37,6 +37,36 @@ test('missing library bytes leave the canvas open and layer relink can be undone
     }, 'Relink updates the asset reference.');
     await value(host, 'canvas.history.undo', { documentId: target.documentId, revision: 2 });
     assert.deepEqual(canvasMediaLinks.parse(await value(host, 'canvas.media.links', target)), missing, 'Undo restores the earlier missing link.');
+  } finally {
+    await host.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('SVG export saves the painted artboard as a vector Library asset', async () => {
+  const root = await mkdtemp(join('.cache', 'canvas-svg-'));
+  const host = await compose({ root, path: '', pid: process.pid, parentPid: process.pid, windows: false });
+  try {
+    const documentId = randomUUID(), artboardId = randomUUID();
+    const target = { documentId, artboardId };
+    await value(host, 'canvas.document.create', { id: documentId, artboardId, name: 'Vector', pageId: randomUUID() });
+    await value(host, 'canvas.layer.add', { ...target, revision: 0, layer: {
+      id: randomUUID(), name: 'Visible', parentId: null, bounds: { x: 0.1, y: 0.1, width: 0.5, height: 0.5 }, rotation: 0,
+      content: { kind: 'shape', shape: 'rectangle', color: '#112233' },
+    } });
+    await value(host, 'canvas.layer.add', { ...target, revision: 1, layer: {
+      id: randomUUID(), name: 'Hidden', parentId: null, bounds: { x: 0.2, y: 0.2, width: 0.2, height: 0.2 }, rotation: 0, hidden: true,
+      content: { kind: 'shape', shape: 'ellipse', color: '#445566' },
+    } });
+    const id = randomUUID();
+    const exported = asset.parse(await value(host, 'canvas.export.svg', { ...target, id }));
+    assert.equal(exported.mime, 'image/svg+xml', 'The Library stores the export as a vector asset.');
+    assert.equal(exported.name, 'Vector.svg', 'The asset is named after the document.');
+    const svg = await readFile(host.library.locate(exported).path, 'utf8');
+    assert.match(svg, /^<svg[^>]*width="1280" height="720"/, 'The SVG root keeps the artboard width and height.');
+    assert.ok(svg.includes('#112233'), 'Visible artwork is painted.');
+    assert.ok(!svg.includes('#445566'), 'Hidden layers are absent from the output.');
+    assert.equal(asset.parse(await value(host, 'canvas.export.svg', { ...target, id })).id, id, 'Reusing the result ID returns the same asset.');
   } finally {
     await host.close();
     await rm(root, { recursive: true, force: true });
