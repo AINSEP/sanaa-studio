@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineTool, empty, exampleId as sample, id, jobRequest, pagination, Refusal } from '@sanaa/contracts';
+import { defineTool, empty, exampleId as sample, id, jobRequest, pagination, Refusal, transcodePresetId } from '@sanaa/contracts';
 import type { VideoDeps } from './ports.js';
 import type { createRunner } from './runner.js';
 
@@ -18,7 +18,7 @@ function jobTools(runner: ReturnType<typeof createRunner>) {
     defineTool({ id: 'video.concat', usageNotes: "Use available Library video IDs in playback order and a fresh job ID. Poll that ID with video.job.get.", risk: 'write', description: 'Join two to ten library clips in input order. Creates a web-safe MP4 asset.', input: jobId.extend({ assetIds: z.array(id).min(2).max(10) }), example: { id: sample, assetIds: [sample, sample] }, run: ({ id, ...input }) => runner.start({ id, request: { operation: 'concat', ...input } }) }),
     defineTool({ id: 'video.proxy.create', usageNotes: "Use an available Library video assetId and a fresh job ID. Keep the ID on retry of the same job and poll it with video.job.get.", risk: 'write', description: 'Queue a silent H.264 MP4 proxy up to 540p for native timeline preview.', input: source, example,
       run: ({ id, ...input }) => runner.start({ id, request: { operation: 'proxy', ...input } }) }),
-    defineTool({ id: 'video.transcode', usageNotes: "Use an available Library video assetId and a fresh job ID. Keep the ID on retry of the same job and poll it with video.job.get.", risk: 'write', description: 'Convert a library video to H.264/AAC MP4 with fast start for the web.', input: source, example, run: ({ id, ...input }) => runner.start({ id, request: jobRequest.parse({ operation: 'transcode', ...input }) }) }),
+    defineTool({ id: 'video.transcode', usageNotes: "Use an available Library video assetId and a fresh job ID. Keep the ID on retry of the same job and poll it with video.job.get.", risk: 'write', description: 'Convert a library video to H.264/AAC MP4 with fast start, optionally fitted to a YouTube, vertical or square export preset.', input: source.extend({ preset: transcodePresetId.optional() }), example, run: ({ id, ...input }) => runner.start({ id, request: jobRequest.parse({ operation: 'transcode', ...input }) }) }),
   ];
 }
 
