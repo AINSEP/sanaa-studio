@@ -48,6 +48,15 @@ export type CanvasPose = z.infer<typeof pose>;
 export type CanvasInk = z.infer<typeof canvasInk>;
 export type VectorPath = z.infer<typeof vectorPath>;
 
+export const canvasResizePreset = z.enum(['instagram-square', 'instagram-portrait', 'story', 'youtube', 'custom']);
+export type CanvasResizePreset = z.infer<typeof canvasResizePreset>;
+export const canvasResizeSizes: Record<Exclude<CanvasResizePreset, 'custom'>, { width: number; height: number }> = {
+  'instagram-square': { width: 1080, height: 1080 },
+  'instagram-portrait': { width: 1080, height: 1350 },
+  story: { width: 1080, height: 1920 },
+  youtube: { width: 1920, height: 1080 },
+};
+
 export const canvasMediaLinks = z.array(z.object({ layerId: id, assetId: id, state: z.enum(['available', 'missing']) }));
 export type CanvasMediaLinks = z.infer<typeof canvasMediaLinks>;
 

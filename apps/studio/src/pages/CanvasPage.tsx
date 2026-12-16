@@ -53,12 +53,25 @@ function CanvasToolbar({ model }: { model: CanvasModel }) {
         {boards.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select></label>}
       {board && <span className="index-count">{board.width} × {board.height}</span>}
+      {board && <details className="canvas-resize"><summary className="icon-text"><RemixIcon name="aspect-ratio-line" size={15}/>{t('Resize copy')}</summary>
+        <div className="canvas-commands">
+          {resizePresets.map(item => <Button key={item.preset} variant="ghost" agentHandle={'canvas-resize-' + item.preset}
+            onPress={() => model.resizeCopy(item.preset)}>{t(item.label)}</Button>)}
+        </div>
+      </details>}
       <details className="canvas-new"><summary className="icon-text"><RemixIcon name="add-line" size={15}/>{t('New canvas')}</summary><CreateForm model={model}/></details>
       {board && <Button className="button-primary" agentHandle="canvas-export-png" onPress={model.exportPng}>{t('Export PNG to Library')}</Button>}
       {board && <Button agentHandle="canvas-export-svg" onPress={model.exportSvg}>{t('Export SVG to Library')}</Button>}
     </div>
   </section>;
 }
+
+const resizePresets = [
+  { preset: 'instagram-square', label: 'Instagram square' },
+  { preset: 'instagram-portrait', label: 'Instagram portrait' },
+  { preset: 'story', label: 'Story' },
+  { preset: 'youtube', label: 'YouTube' },
+] as const;
 
 function CreateForm({ model }: { model: CanvasModel }) {
   const { t } = model;
