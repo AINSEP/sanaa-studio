@@ -7,12 +7,15 @@ import version from '../../package.json' with { type: 'json' };
 import { dockMin, type useDockWidth } from './dock-state.js';
 import { LocalAccessIndicator } from '../pages/LocalAccess.js';
 import { ResourcesChip } from './ResourcesChip.js';
+import { ModulesMenu } from './ModulesMenu.js';
+import type { Session } from '../shared/hooks.js';
 import type { useNavigation } from './navigation.js';
 
 type Icon = ComponentProps<typeof RemixIcon>['name'];
 /** Sidebar groups render in this order; entries come from the active route registry. */
 const groups = ['workspace', 'modules', 'monitor', 'preferences'] as const;
 type ShellProps = {
+  session: Pick<Session, 'api' | 'invoke'>;
   localAccess?: LocalAccessMode; scheme: 'light' | 'dark'; nav: ReturnType<typeof useNavigation>; go(next: string): void;
   dock: ReturnType<typeof useDockWidth>; dockOpen: boolean; toggleDock(): void; toggleRef: RefObject<HTMLButtonElement | null>;
   page: ReactNode; assistant: ReactNode; notice: ReactNode; approvals: ReactNode;
@@ -23,7 +26,7 @@ export function AppShell(props: ShellProps) {
   const t = useT();
   return <div className="studio-shell" data-dock={dockOpen}
     data-chat-page={nav.page === '/chat'} style={{ '--studio-dock-width': dock.width + 'px' } as CSSProperties}>
-    <Sidebar scheme={props.scheme} nav={nav} go={props.go}/>
+    <Sidebar scheme={props.scheme} nav={nav} go={props.go} session={props.session}/>
     <Toolbar {...props}/>
     {notice}
     {page}
@@ -35,7 +38,7 @@ export function AppShell(props: ShellProps) {
   </div>;
 }
 
-function Sidebar({ scheme, nav, go }: Pick<ShellProps, 'scheme' | 'nav' | 'go'>) {
+function Sidebar({ scheme, nav, go, session }: Pick<ShellProps, 'scheme' | 'nav' | 'go' | 'session'>) {
   const t = useT();
   const activate = (event: MouseEvent<HTMLAnchorElement>, path: string) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -55,6 +58,7 @@ function Sidebar({ scheme, nav, go }: Pick<ShellProps, 'scheme' | 'nav' | 'go'>)
   </aside>;
 
   function link({ path, label, icon }: SidebarEntry) {
+    if (path === '/modules') return <ModulesMenu key={path} session={session} changed={nav.refreshRegistry} go={go} current={nav.page === path}/>;
     return <a key={path} href={path} aria-label={t(label)} title={t(label)}
         aria-current={nav.page === path ? 'page' : undefined} data-agent-element={'nav-' + path.slice(1).replaceAll('/', '-')} onClick={event => activate(event, path)}>
         <RemixIcon name={icon as Icon} size={19}/>

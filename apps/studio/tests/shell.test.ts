@@ -1,11 +1,18 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { createElement, type ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { I18nProvider } from '@jini-ai/ui';
 import { checkThemePackage, effectiveTokens, requiredTokens, resolveToken } from '@jini-ai/theming';
 import { dockMax, dockMin, dockWantsEscape, dockWidth } from '../src/shell/dock-state.js';
 import { themeIds } from '../src/themes/preference.js';
-import { builtinRoutes, createRouteTable } from '@sanaa/contracts';
+import { builtinRoutes, createRouteTable, type ModuleListing } from '@sanaa/contracts';
 import { resolveRoute } from '../src/shell/navigation.js';
+import { createApi } from '../src/shared/api.js';
+import { dictionaries } from '../src/i18n.js';
+import { useModules } from '../src/pages/ModulesPage.js';
+import { ModulesMenu, ModulesMenuPanel, menuKey } from '../src/shell/ModulesMenu.js';
 
 const table = createRouteTable(builtinRoutes);
 const resolve = (path: string, ready = true) => resolveRoute({ table, path, ready });
@@ -60,4 +67,63 @@ for (const id of themeIds) test(id + ' passes the published Jini theme validator
     assert.notEqual(resolveToken(scheme, '--primary'), resolveToken(scheme, '--highlight'));
   }
   assert.notEqual(resolveToken(light, '--bg'), resolveToken(dark, '--bg'));
+});
+
+const session = { api: createApi(fetch), invoke: async () => undefined };
+const noAction = () => undefined;
+const render = (children: ReactNode) => renderToStaticMarkup(createElement(I18nProvider, { dictionaries, initialLocale: 'en', children }));
+const listing = (id: string, extra: Partial<ModuleListing> = {}): ModuleListing => ({
+  id, label: 'Fixture module', description: 'A fixture.', version: '1.0.0', installed: false, ...extra,
+});
+const fakeModules = (items?: ModuleListing[]): typeof useModules => () => ({
+  items, busy: undefined, add: async () => undefined, remove: async () => undefined, install: async () => undefined, cancel: async () => undefined,
+});
+const panel = (items?: ModuleListing[]) => render(createElement(ModulesMenuPanel, { session, changed: noAction, visit: noAction, useModulesHook: fakeModules(items) }));
+
+test('the Modules rail icon is a menu button that starts closed', () => {
+  const html = render(createElement(ModulesMenu, { session, changed: noAction, go: noAction, current: true, useModulesHook: fakeModules([]) }));
+  assert.match(html, /data-agent-element="nav-modules"/);
+  assert.match(html, /aria-haspopup="menu"/);
+  assert.match(html, /aria-expanded="false"/);
+  assert.match(html, /aria-current="page"/);
+  assert.doesNotMatch(html, /role="menu"/);
+});
+
+test('the Modules popover lists every catalog module with its state, download size and focused page link', () => {
+  const html = panel([
+    listing('photo-tools', { installed: true, engine: { state: 'ready', version: '1.0.0', sizeBytes: 48_000_000 } }),
+    listing('vector-tools', { engine: { state: 'missing', version: '1.0.0', sizeBytes: 12_345_678 } }),
+    listing('pdf-tools'),
+  ]);
+  for (const id of ['photo-tools', 'vector-tools', 'pdf-tools']) assert.match(html, new RegExp('href="/modules#' + id + '"'));
+  assert.match(html, /data-state="added"/);
+  assert.match(html, /data-state="engine-missing"/);
+  assert.match(html, /data-state="not-added"/);
+  assert.match(html, />Added</);
+  assert.match(html, />Engine missing</);
+  assert.match(html, />Not added</);
+  assert.match(html, />48 MB</);
+  assert.match(html, />12 MB</);
+  assert.match(html, /href="\/modules" class="studio-modules-manage"[^>]*>Manage modules</);
+});
+
+test('the Modules popover still renders with zero modules and while the catalog loads', () => {
+  const empty = panel([]);
+  assert.match(empty, /No modules are available/);
+  assert.doesNotMatch(empty, /studio-modules-entry/);
+  assert.match(empty, /studio-modules-manage/);
+  assert.match(panel(), /Loading modules…/);
+});
+
+test('menu keys wrap focus, jump to the ends and close on Escape or Tab', () => {
+  assert.equal(menuKey('ArrowDown', -1, 3), 0);
+  assert.equal(menuKey('ArrowDown', 2, 3), 0);
+  assert.equal(menuKey('ArrowUp', -1, 3), 2);
+  assert.equal(menuKey('ArrowUp', 0, 3), 2);
+  assert.equal(menuKey('Home', 2, 3), 0);
+  assert.equal(menuKey('End', 0, 3), 2);
+  assert.equal(menuKey('Escape', 1, 3), 'close');
+  assert.equal(menuKey('Tab', 1, 3), 'close');
+  assert.equal(menuKey('Enter', 1, 3), undefined);
+  assert.equal(menuKey('ArrowDown', -1, 0), undefined);
 });

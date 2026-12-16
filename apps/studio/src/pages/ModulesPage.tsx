@@ -89,6 +89,7 @@ function withJob(items: ModuleListing[] | undefined, job: EngineJob) {
 
 export function ModulesPage({ session, changed, useModulesHook = useModules }: { useModulesHook?: typeof useModules; session: Pick<Session, 'api' | 'invoke'>; changed(): void }) {
   const model = useModulesHook(session, changed);
+  useHashFocus(model.items);
   return <WorkspaceFrame><section className="page studio-modules">
     <PageHeader eyebrow="Studio" title="Modules" subtitle="Add optional tools to Studio. Modules are free, and removing one takes away everything it added."/>
     {model.items?.length === 0 && <EmptyState icon="apps-2-add-line" title="No modules are available" detail="Optional modules appear here when this build includes them."/>}
@@ -99,7 +100,7 @@ export function ModulesPage({ session, changed, useModulesHook = useModules }: {
 function ModuleRow({ item, model }: { item: ModuleListing; model: Model }) {
   const t = useT();
   const engine = item.engine;
-  return <li className="panel module-row" data-agent-element={'module-' + item.id}>
+  return <li className="panel module-row" id={item.id} tabIndex={-1} data-agent-element={'module-' + item.id}>
     <div className="module-copy">
       <h2>{t(item.label)}</h2>
       <p>{t(item.description)}</p>
@@ -111,6 +112,20 @@ function ModuleRow({ item, model }: { item: ModuleListing; model: Model }) {
 }
 
 type Engine = NonNullable<ModuleListing['engine']>;
+
+/** The shell's Modules menu links to `/modules#<id>`; focus that row once the catalog has loaded, and on later hash changes. */
+function useHashFocus(items?: ModuleListing[]) {
+  useEffect(() => {
+    if (!items) return;
+    const focus = () => {
+      const id = location.hash.slice(1);
+      if (id) document.getElementById(id)?.focus();
+    };
+    focus();
+    window.addEventListener('hashchange', focus);
+    return () => window.removeEventListener('hashchange', focus);
+  }, [items]);
+}
 
 /** The engine's state in words, its download progress, and why the last download stopped. */
 function EngineStatus({ engine }: { engine: Engine }) {

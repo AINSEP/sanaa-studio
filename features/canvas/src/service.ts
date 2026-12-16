@@ -59,6 +59,10 @@ export function createCanvas(deps: CanvasDeps) {
       const doc = await get(input.documentId);
       return deps.renderer.exportPng({ id: input.id, name: doc.name.slice(0, 150) + '.png', artboard: requireBoard(doc, input.artboardId), documentId: doc.id, revision: doc.revision });
     },
+    async exportSvg(input: BoardRef & { id: string }): Promise<Asset> {
+      const doc = await get(input.documentId);
+      return deps.renderer.exportSvg({ id: input.id, name: doc.name.slice(0, 150) + '.svg', artboard: requireBoard(doc, input.artboardId), documentId: doc.id, revision: doc.revision });
+    },
   };
 }
 

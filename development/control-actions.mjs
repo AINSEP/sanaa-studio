@@ -13,6 +13,10 @@ export const controlActions = {
     'model.add': 'modules.install', 'model.remove': 'modules.uninstall', request: 'human-decision:modules.uninstall',
     'model.install': 'modules.engine.install', requestInstall: 'human-decision:modules.engine.install', 'model.cancel': 'modules.engine.cancel',
   },
+  'ModulesMenu.tsx': {
+    close: 'transport:modules-menu', openMenu: 'transport:modules-menu',
+    triggerKey: 'transport:modules-menu', menuKeys: 'transport:modules-menu', visit: 'transport:modules-route',
+  },
   'SoundCraftPage.tsx': {
     changeKind: 'transport:asset-kind', changeGain: 'transport:form-draft', mix: 'sound.mix', exportWav: 'sound.export',
   },
@@ -51,7 +55,7 @@ export const controlActions = {
   'CanvasPage.tsx': {
     'model.create': 'canvas.document.create', 'model.selectDocument': 'studio.context.set',
     'model.selectBoard': 'studio.context.set', handleCanvasShortcut: 'canvas.shortcuts.list',
-    'model.exportPng': 'canvas.export.png', 'model.selectLayer': 'canvas.interaction.set',
+    'model.exportPng': 'canvas.export.png', 'model.exportSvg': 'canvas.export.svg', 'model.selectLayer': 'canvas.interaction.set',
     'model.addBoard': 'canvas.artboard.add', 'model.resizeCopy': 'canvas.artboard.resize_copy', setKind: 'canvas.layer.add', 'model.addLayer': 'canvas.layer.add',
     'model.move': 'canvas.layer.transform', 'model.order': 'canvas.layer.order', 'model.setFont': 'canvas.layer.set_font', 'model.applyBrand': 'brand.apply_to_canvas',
   },
