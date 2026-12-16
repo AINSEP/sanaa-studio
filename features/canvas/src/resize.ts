@@ -9,8 +9,10 @@ function targetSize(input: { preset: CanvasResizePreset; width?: number; height?
   return { width: input.width, height: input.height };
 }
 
+type Placement = { start: number; length: number; source: number; target: number; offset: number; scale: number };
+
 /** Scale the layer box, centre it in the target and keep boxes flush with a source edge pinned to that edge. */
-function place(start: number, length: number, source: number, target: number, offset: number, scale: number) {
+function place({ start, length, source, target, offset, scale }: Placement) {
   const scaled = length * scale;
   if (start <= 1) return 0;
   if (start + length >= source - 1) return Math.max(0, target - scaled);
@@ -22,8 +24,8 @@ function scaleLayer(layer: Layer, source: Artboard, target: Size) {
   const offset = { x: (target.width - source.width * scale) / 2, y: (target.height - source.height * scale) / 2 };
   const box = { x: layer.bounds.x * source.width, y: layer.bounds.y * source.height,
     width: layer.bounds.width * source.width, height: layer.bounds.height * source.height };
-  const x = place(box.x, box.width, source.width, target.width, offset.x, scale);
-  const y = place(box.y, box.height, source.height, target.height, offset.y, scale);
+  const x = place({ start: box.x, length: box.width, source: source.width, target: target.width, offset: offset.x, scale });
+  const y = place({ start: box.y, length: box.height, source: source.height, target: target.height, offset: offset.y, scale });
   const width = Math.min(1, box.width * scale / target.width);
   const height = Math.min(1, box.height * scale / target.height);
   layer.bounds = { x: Math.min(Math.max(0, x / target.width), 1 - width), y: Math.min(Math.max(0, y / target.height), 1 - height), width, height };
