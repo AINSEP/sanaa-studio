@@ -39,6 +39,7 @@ test('the desktop forwards every Craft engine override to the server it starts',
   for (const [, variable] of craftEnginePaths) delete parent[variable];
   const empty = serverEnvironment(launch, parent);
   for (const [, variable] of craftEnginePaths) assert.equal(variable in empty, false, 'Unset overrides stay absent: ' + variable);
+});
 
 function server(exitCode: number | null, signalCode: string | null) {
   const listeners: (() => void)[] = [];
