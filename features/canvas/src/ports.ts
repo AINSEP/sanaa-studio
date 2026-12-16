@@ -2,8 +2,10 @@ import type { Artboard, Asset, Bounds, CanvasDocument, CanvasInk, CanvasInteract
 
 import type { StoredHistory } from './history.js';
 
+export type CanvasExport = { id: string; name: string; artboard: Artboard; documentId: string; revision: number };
 export interface CanvasRenderer {
-  exportPng(input: { id: string; name: string; artboard: Artboard; documentId: string; revision: number }): Promise<Asset>;
+  exportPng(input: CanvasExport): Promise<Asset>;
+  exportSvg(input: CanvasExport): Promise<Asset>;
 }
 export interface CanvasRepo extends Records<CanvasDocument> {
   commit(input: { next: CanvasDocument; expected: number; history: StoredHistory }): Promise<boolean>;

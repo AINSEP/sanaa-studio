@@ -55,6 +55,7 @@ function CanvasToolbar({ model }: { model: CanvasModel }) {
       {board && <span className="index-count">{board.width} × {board.height}</span>}
       <details className="canvas-new"><summary className="icon-text"><RemixIcon name="add-line" size={15}/>{t('New canvas')}</summary><CreateForm model={model}/></details>
       {board && <Button className="button-primary" agentHandle="canvas-export-png" onPress={model.exportPng}>{t('Export PNG to Library')}</Button>}
+      {board && <Button agentHandle="canvas-export-svg" onPress={model.exportSvg}>{t('Export SVG to Library')}</Button>}
     </div>
   </section>;
 }
