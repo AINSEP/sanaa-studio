@@ -8,6 +8,7 @@ import { directEdits, engineEdits, interactionEdits, vectorEdits } from './direc
 
 import { boardCommands } from './board-commands.js';
 import { clipboardActions } from './clipboard.js';
+import { resizeActions } from './resize.js';
 
 function createDocument(input: { id: string; name: string; pageId: string; artboardId: string; mode?: CanvasMode }, engine: string): CanvasDocument {
   const base = input.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'canvas';
@@ -40,6 +41,7 @@ export function createCanvas(deps: CanvasDeps) {
   return {
     get, layers, applyStyle: applyStyle({ edit, selection: interactions.getInteraction, requireFont: deps.requireFont }),
     setFont: changeFont({ edit, requireFont: deps.requireFont }), ...boardCommands(deps, edit), ...clipboardActions({ board, edit, nextId: deps.nextId }), addBoard: createBoards(mutate),
+    ...resizeActions({ mutate, nextId: deps.nextId }),
     ...directEdits(edit), ...vectorEdits(deps, edit), ...interactions, ...engineEdits(deps, mutate),
     list: (input: { after?: string; limit: number }): Promise<CanvasDocument[]> => deps.documents.list(input),
     async find(input: BoardRef & { query: string }): Promise<Layer[]> {

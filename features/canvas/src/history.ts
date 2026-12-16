@@ -5,7 +5,7 @@ import type { CanvasRepo } from './ports.js';
 
 export const historyLimit = 50;
 const budget = 12_000_000;
-const command = z.enum(['legacy', 'artboard.add', 'engine.set', 'layer.add', 'layer.transform', 'layer.order',
+const command = z.enum(['legacy', 'artboard.add', 'artboard.resize_copy', 'engine.set', 'layer.add', 'layer.transform', 'layer.order',
   'layer.set_font', 'layer.style', 'layers.pose', 'ink.edit', 'svg.import', 'path.boolean', 'layer.flags', 'layer.text',
   'layers.delete', 'layers.nudge', 'layers.paste', 'layers.duplicate', 'layers.arrange', 'media.relink', 'batch']);
 export type CanvasCommand = z.infer<typeof command>;

@@ -1,9 +1,11 @@
 import { z } from 'zod';
-import { exampleId as sample, id } from '@sanaa/contracts';
+import { canvasResizePreset, exampleId as sample, id } from '@sanaa/contracts';
 export const doc = z.strictObject({ documentId: id });
 export const board = doc.extend({ artboardId: id });
 export const revision = z.number().int().nonnegative();
 export const edit = board.extend({ revision });
+const artboardSide = z.number().int().min(16).max(4096);
+export const resizeInput = edit.extend({ preset: canvasResizePreset, width: artboardSide.optional(), height: artboardSide.optional() });
 export const target = { documentId: sample, artboardId: sample };
 export const change = { ...target, revision: 0 };
 export const layerTarget = { ...change, id: sample };

@@ -52,7 +52,7 @@ export const controlActions = {
     'model.create': 'canvas.document.create', 'model.selectDocument': 'studio.context.set',
     'model.selectBoard': 'studio.context.set', handleCanvasShortcut: 'canvas.shortcuts.list',
     'model.exportPng': 'canvas.export.png', 'model.selectLayer': 'canvas.interaction.set',
-    'model.addBoard': 'canvas.artboard.add', setKind: 'canvas.layer.add', 'model.addLayer': 'canvas.layer.add',
+    'model.addBoard': 'canvas.artboard.add', 'model.resizeCopy': 'canvas.artboard.resize_copy', setKind: 'canvas.layer.add', 'model.addLayer': 'canvas.layer.add',
     'model.move': 'canvas.layer.transform', 'model.order': 'canvas.layer.order', 'model.setFont': 'canvas.layer.set_font', 'model.applyBrand': 'brand.apply_to_canvas',
   },
   'canvas-basics-controls.tsx': {

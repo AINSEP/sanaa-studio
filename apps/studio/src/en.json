@@ -335,6 +335,8 @@
   "Inspect, create and export procedural materials.": "Inspect, create and export procedural materials.",
   "Inspect video": "Inspect video",
   "Inspect, trim, mix and export Library audio.": "Inspect, trim, mix and export Library audio.",
+  "Instagram portrait": "Instagram portrait",
+  "Instagram square": "Instagram square",
   "Install family": "Install family",
   "Install FFmpeg": "Install FFmpeg",
   "Install Google Fonts or import a local font. Installed fonts are available offline.": "Install Google Fonts or import a local font. Installed fonts are available offline.",
@@ -510,6 +512,7 @@
   "Resize": "Resize",
   "Resize a photo": "Resize a photo",
   "Resize assistant": "Resize assistant",
+  "Resize copy": "Resize copy",
   "Restore asset": "Restore asset",
   "Restore items you want to keep.": "Restore items you want to keep.",
   "Review agent request": "Review agent request",
@@ -571,6 +574,7 @@
   "Start with a blank artboard": "Start with a blank artboard",
   "Status": "Status",
   "Stop": "Stop",
+  "Story": "Story",
   "Studio": "Studio",
   "Studio actions": "Studio actions",
   "Studio closed before this reply finished.": "Studio closed before this reply finished.",
@@ -893,5 +897,6 @@
   "Run a FigCraft command": "Run a FigCraft command",
   "Export a DesignCraft document": "Export a DesignCraft document",
   "Convert a DesignCraft document": "Convert a DesignCraft document",
-  "Run a DesignCraft command": "Run a DesignCraft command"
+  "Run a DesignCraft command": "Run a DesignCraft command",
+  "YouTube": "YouTube"
 }
