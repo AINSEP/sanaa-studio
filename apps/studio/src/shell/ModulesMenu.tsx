@@ -7,6 +7,8 @@ import type { Session } from '../shared/hooks.js';
 const menuId = 'studio-modules-menu';
 type Translate = ReturnType<typeof useT>;
 type ModuleState = 'added' | 'engine-missing' | 'not-added';
+type MenuPosition = { top: number; left: number; maxHeight: number };
+type ElementRef<T> = { current: T | null };
 
 /**
  * The row a menu key moves focus to, `'close'` when the menu should close, or undefined for keys the menu leaves alone.
@@ -31,38 +33,22 @@ export function ModulesMenu({ session, changed, go, current, useModulesHook = us
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
-  const [position, setPosition] = useState<{ top: number; left: number; maxHeight: number }>();
   const trigger = useRef<HTMLButtonElement>(null);
   const popover = useRef<HTMLDivElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
   const focusLast = useRef(false);
+  const { position, place } = useMenuPlacement(open, trigger);
   const close = useCallback((restore: boolean) => {
     setOpen(false);
-    setPosition(undefined);
     if (restore) trigger.current?.focus();
-  }, []);
-  const place = useCallback(() => {
-    const rect = trigger.current?.getBoundingClientRect();
-    if (rect) setPosition({ top: rect.top, left: rect.right + 8, maxHeight: Math.max(160, innerHeight - rect.top - 8) });
   }, []);
   const openMenu = (last: boolean) => {
     focusLast.current = last;
     place();
     setOpen(true);
   };
-  useOutsideClose(open, trigger, popover, () => close(true));
-  useEffect(() => {
-    if (!open) return;
-    window.addEventListener('resize', place);
-    window.addEventListener('scroll', place, true);
-    return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true); };
-  }, [open, place]);
-  useEffect(() => {
-    if (!open) return;
-    const items = popover.current?.querySelectorAll<HTMLElement>('[role="menuitem"]');
-    if (!items?.length) return;
-    (focusLast.current ? items[items.length - 1] : items[0])?.focus();
-    focusLast.current = false;
-  }, [open]);
+  useOutsideClose(open, menu, () => close(true));
+  useMenuFocus(open, popover, focusLast);
   const triggerKey = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.key === 'Escape' && open) { event.preventDefault(); close(true); return; }
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
@@ -73,11 +59,10 @@ export function ModulesMenu({ session, changed, go, current, useModulesHook = us
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     setOpen(false);
-    setPosition(undefined);
     go('/modules');
     if (id) location.hash = id;
   };
-  return <div className="studio-modules-menu">
+  return <div ref={menu} className="studio-modules-menu">
     <button ref={trigger} type="button" className="studio-modules-trigger" data-agent-element="nav-modules"
       aria-label={t('Modules')} title={t('Modules')} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined}
       aria-current={current ? 'page' : undefined}
@@ -91,17 +76,40 @@ export function ModulesMenu({ session, changed, go, current, useModulesHook = us
   </div>;
 }
 
-function useOutsideClose(open: boolean, trigger: { current: HTMLButtonElement | null }, popover: { current: HTMLDivElement | null }, close: () => void) {
+function useMenuPlacement(open: boolean, anchor: ElementRef<HTMLButtonElement>) {
+  const [position, setPosition] = useState<MenuPosition>();
+  const place = useCallback(() => {
+    const rect = anchor.current?.getBoundingClientRect();
+    if (rect) setPosition({ top: rect.top, left: rect.right + 8, maxHeight: Math.max(160, innerHeight - rect.top - 8) });
+  }, [anchor]);
+  useEffect(() => {
+    if (!open) { setPosition(undefined); return; }
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true); };
+  }, [open, place]);
+  return { position, place };
+}
+
+function useMenuFocus(open: boolean, popover: ElementRef<HTMLDivElement>, focusLast: ElementRef<boolean>) {
+  useEffect(() => {
+    if (!open) return;
+    const items = popover.current?.querySelectorAll<HTMLElement>('[role="menuitem"]');
+    if (!items?.length) return;
+    (focusLast.current ? items[items.length - 1] : items[0])?.focus();
+    focusLast.current = false;
+  }, [open, popover, focusLast]);
+}
+
+function useOutsideClose(open: boolean, root: ElementRef<HTMLDivElement>, close: () => void) {
   useEffect(() => {
     if (!open) return;
     const down = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (trigger.current?.contains(target) || popover.current?.contains(target)) return;
-      close();
+      if (!root.current?.contains(event.target as Node)) close();
     };
     document.addEventListener('pointerdown', down, true);
     return () => document.removeEventListener('pointerdown', down, true);
-  }, [open, trigger, popover, close]);
+  }, [open, root, close]);
 }
 
 function menuKeys(event: KeyboardEvent<HTMLDivElement>, root: HTMLDivElement | null, close: (restore: boolean) => void) {
