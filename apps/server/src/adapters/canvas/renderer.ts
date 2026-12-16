@@ -1,8 +1,8 @@
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { rasterMime, Refusal, type FileRef } from '@sanaa/contracts';
-import type { CanvasRenderer } from '@sanaa/canvas';
+import type { CanvasExport, CanvasRenderer } from '@sanaa/canvas';
 import type { DerivedAsset } from '@sanaa/media-library';
 import type { createMediaFiles } from '../media/files.js';
 import { renderSvg, type ResolveText } from '@sanaa/canvas/engine';
@@ -11,22 +11,34 @@ export function createSharpRenderer(required: {
   root: string; file(id: string): Promise<FileRef>; derived(asset: DerivedAsset): ReturnType<CanvasRenderer['exportPng']>;
   outline: ResolveText; seal: Awaited<ReturnType<typeof createMediaFiles>>['seal'];
 }): CanvasRenderer {
+  const paint = (input: CanvasExport) => renderSvg({ board: input.artboard, image: imageResolver(required.file), text: textResolver(required.outline) });
+  const provenance = (input: CanvasExport, operation: 'canvas.export.png' | 'canvas.export.svg') => ({
+    sourceIds: input.artboard.layers.flatMap(layer => layer.content.kind === 'image' ? [layer.content.assetId] : []),
+    operation, params: { documentId: input.documentId, artboardId: input.artboard.id, revision: input.revision },
+  });
   return {
     async exportPng(input) {
-      await mkdir(required.root, { recursive: true, mode: 0o700 });
-      const directory = await mkdtemp(join(required.root, 'canvas-'));
-      const path = join(directory, 'artboard.png');
-      try {
-        const svg = await renderSvg({ board: input.artboard, image: imageResolver(required.file), text: textResolver(required.outline) });
-        await sharp(Buffer.from(svg)).png().toFile(path);
-        return await required.derived({ id: input.id, name: input.name, ...await required.seal(path),
-          provenance: { sourceIds: input.artboard.layers.flatMap(layer => layer.content.kind === 'image' ? [layer.content.assetId] : []),
-            operation: 'canvas.export.png', params: { documentId: input.documentId, artboardId: input.artboard.id, revision: input.revision } } });
-      } finally {
-        await rm(directory, { recursive: true, force: true });
-      }
+      return inDirectory(required.root, async directory => {
+        const path = join(directory, 'artboard.png');
+        await sharp(Buffer.from(await paint(input))).png().toFile(path);
+        return required.derived({ id: input.id, name: input.name, ...await required.seal(path), provenance: provenance(input, 'canvas.export.png') });
+      });
+    },
+    async exportSvg(input) {
+      return inDirectory(required.root, async directory => {
+        const path = join(directory, 'artboard.svg');
+        await writeFile(path, await paint(input), { mode: 0o600 });
+        return required.derived({ id: input.id, name: input.name, ...await required.seal(path), provenance: provenance(input, 'canvas.export.svg') });
+      });
     },
   };
+}
+
+async function inDirectory<T>(root: string, run: (directory: string) => Promise<T>) {
+  await mkdir(root, { recursive: true, mode: 0o700 });
+  const directory = await mkdtemp(join(root, 'canvas-'));
+  try { return await run(directory); }
+  finally { await rm(directory, { recursive: true, force: true }); }
 }
 
 function imageResolver(file: (id: string) => Promise<FileRef>) {
@@ -51,7 +63,7 @@ function textResolver(outline: ResolveText): ResolveText {
   return async input => {
     const result = await outline(input);
     used += result?.length ?? 0;
-    // Bound the size of the accumulated SVG before handing it to the rasterizer.
+    // Bound the size of the accumulated SVG before rasterizing or saving it.
     if (used > 12 * 1024 * 1024) throw new Refusal('busy', 'The artboard contains too much outlined text. Split it into smaller artboards.');
     return result;
   };

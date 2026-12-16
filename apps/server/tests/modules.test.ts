@@ -62,6 +62,24 @@ test('installing and removing the fixture publishes and detaches its page, sideb
   assert.ok(!gone.ok && gone.code === 'not_found');
 }));
 
+test('a module manifest with 300 tools and more than 8 routes and slots activates every contribution', () => {
+  const suffix = (index: number) => String.fromCharCode(97 + Math.floor(index / 26), 97 + index % 26);
+  const tools = Array.from({ length: 300 }, (_, index) => probeTool('probe.tool_' + suffix(index)));
+  const routes = Array.from({ length: 9 }, (_, index) => ({ path: '/modules/probe/page-' + suffix(index), kind: 'workspace' as const,
+    label: 'Probe page ' + suffix(index), viewKey: 'probe.page-' + suffix(index), sidebar: { group: 'modules' as const, order: index, icon: 'flask-line' } }));
+  const slots = Array.from({ length: 9 }, (_, index) => ({ slotId: 'canvas.inspector', id: 'probe.panel-' + suffix(index), order: index, viewKey: 'probe.panel-' + suffix(index) }));
+  return withHost([probeModule({ tools, routes, slots })], async host => {
+    const added = await install(host, 'probe');
+    assert.ok(added.ok, JSON.stringify(added));
+    for (const tool of tools) assert.ok(host.registry.has(tool.id), tool.id);
+    assert.equal([...host.registry.keys()].filter(id => id.startsWith('probe.tool_')).length, 300);
+    const snapshot = host.routes.snapshot();
+    assert.equal(snapshot.routes.filter(route => route.path.startsWith('/modules/probe/')).length, 9);
+    assert.equal(snapshot.slots.filter(slot => slot.id.startsWith('probe.panel-')).length, 9);
+    assert.deepEqual(await owner(host, 'probe.tool_aa', {}), { ok: true, value: 'probe.tool_aa' });
+  });
+});
+
 test('the owner module catalog lists available modules with their installed state', () => withHost([fixtureModule], async host => {
   assert.deepEqual(host.modules.catalog(), [{ id: 'fixture', label: 'Fixture module',
     description: 'A development module that proves pages, inspector panels and tools can be added and removed.', version: '0.1.0', installed: false }]);

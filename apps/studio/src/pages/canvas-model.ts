@@ -70,6 +70,7 @@ function inspectorEdits({ invoke, save, change, layer, board }: { invoke: Sessio
       y: Number(field(data, 'y')), anchor: field(data, 'anchor'), rotation: Number(field(data, 'rotation')) })),
     order: (data: FormData) => save(invoke('canvas.layer.order', { ...change, id: layer?.id, index: Number(field(data, 'order')) })),
     exportPng: () => invoke('canvas.export.png', { documentId: change.documentId, artboardId: change.artboardId, id: crypto.randomUUID() }),
+    exportSvg: () => invoke('canvas.export.svg', { documentId: change.documentId, artboardId: change.artboardId, id: crypto.randomUUID() }),
   };
 }
 
