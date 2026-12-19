@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { createNoopObservabilityPort, type ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { createErrorCatalog } from '@jini-ai/core/errors/catalog';
+import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import { createErrorReporter, runOperation } from '@jini-ai/core/errors/reporter';
 import { redactSecrets } from '@jini-ai/core/redaction';
 import { CraftFailure } from '@sanaa/craft/job';
@@ -14,7 +15,7 @@ export function createErrors(optional: { observability?: ObservabilityPort } = {
   const reporter = createErrorReporter({
     catalog, logger, observability, versions: { app: '0.1.0', jini: '0.7.24' },
     clock: { nowMs: () => Date.now() },
-    ids: { newId: () => 'ERR-' + randomBytes(8).toString('hex').toUpperCase().match(/.{4}/g)!.join('-') },
+    ids: { newId: () => mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') }) },
   });
   return { reporter, observability };
 }

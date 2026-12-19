@@ -460,7 +460,7 @@ test('chat preserves refusals and returns incident IDs for unexpected failures',
     assert.equal(response.status, 500);
     const body = failure.parse(await response.json());
     assert.equal(body.code, 'incident');
-    assert.match(body.errorId ?? '', /^ERR-/);
+    assert.match(body.errorId ?? '', /^ERR-(?:[A-F0-9]{4}-){3}[A-F0-9]{4}$/);
     assert.equal(report.mock.callCount(), 0, 'The HTTP response keeps the ID already assigned by the operation.');
     dispatch.mock.mockImplementation(async () => ({ ok: false, code: 'incident', message: 'Unrecorded failure.' } as const));
     const unrecorded = await app.post('/api/chat', {});
