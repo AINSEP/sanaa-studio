@@ -7,7 +7,7 @@ const dimensions = (board: Artboard, layer: Layer) => ({
   x: layer.bounds.x * board.width, y: layer.bounds.y * board.height,
   width: layer.bounds.width * board.width, height: layer.bounds.height * board.height,
 });
-export type ResolveImage = (id: string) => Promise<string>;
+type ResolveImage = (id: string) => Promise<string>;
 export type ResolveText = (input: { id: string; text: string }) => Promise<string | null>;
 type Paint = { board: Artboard; image: ResolveImage; text?: ResolveText };
 

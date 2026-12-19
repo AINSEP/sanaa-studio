@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { Migration, SqlPort } from '@sanaa/contracts';
 
@@ -21,6 +21,3 @@ export function createActivity(required: { sql: SqlPort; now: () => number }) {
     },
   };
 }
-
-// Kept separate from migration startup checks so the pinned value cannot silently track changed DDL.
-export function activityChecksum() { return createHash('sha256').update(ddl).digest('hex'); }

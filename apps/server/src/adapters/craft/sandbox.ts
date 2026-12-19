@@ -30,7 +30,7 @@ export type Sandbox = {
 };
 
 /** The macOS sandbox launcher; an absolute path, because the runner's `PATH` is empty. */
-export const sandboxExec = '/usr/bin/sandbox-exec';
+const sandboxExec = '/usr/bin/sandbox-exec';
 
 function unavailable(label: string) {
   return label + ' runs only inside the macOS sandbox, and this Mac could not start it, so the edit did not run. '

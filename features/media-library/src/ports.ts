@@ -1,6 +1,6 @@
 import type { Asset, Clock, FileRef, Folder, Probe, Records } from '@sanaa/contracts';
 
-export type ImportedFile = Pick<Asset, 'blob' | 'mime' | 'bytes' | 'probe'> & { provenance?: Asset['provenance'] };
+type ImportedFile = Pick<Asset, 'blob' | 'mime' | 'bytes' | 'probe'> & { provenance?: Asset['provenance'] };
 
 export interface LibraryFiles {
   accept(uploadId: string): Promise<ImportedFile>;

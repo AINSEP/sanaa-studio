@@ -9,7 +9,7 @@ export function sameSecret(supplied: string | undefined, expected: string) {
   return candidate.length === reference.length && timingSafeEqual(candidate, reference);
 }
 
-export function trustedSite(req: IncomingMessage, address: string) {
+function trustedSite(req: IncomingMessage, address: string) {
   const { host, origin, 'sec-fetch-site': site } = req.headersDistinct;
   if (host?.length !== 1 || host[0] !== new URL(address).host) return false;
   if (origin && (origin.length !== 1 || origin[0] !== address)) return false;

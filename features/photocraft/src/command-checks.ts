@@ -16,7 +16,7 @@ const policy = {
     && (documentPathCommands.has(command) || documentPathPrefixes.some(prefix => command.startsWith(prefix))),
 };
 
-export const stepIssues = (steps: readonly AnyCommandStep[]) => craftStepIssues(steps, policy);
+const stepIssues = (steps: readonly AnyCommandStep[]) => craftStepIssues(steps, policy);
 export const checkSteps = (steps: readonly AnyCommandStep[]) => checkCraftSteps(steps, policy);
 
 /** Catalog steps carry the stateless checks before the owner sees an approval card. */
