@@ -2,6 +2,7 @@ import { buildVideoTranscodeArgs } from '@jini-ai/agent-plugins/ffmpeg-transcode
 import { Refusal, transcodePresets, type JobRequest, type TranscodePresetId } from '@sanaa/contracts';
 import type { VideoSource } from '@sanaa/video';
 import { maxMediaBytes } from './files.js';
+import { audioMime, safeAudio } from './audio.js';
 import { safeInput } from './probe.js';
 
 const seconds = (ms: number) => (ms / 1000).toFixed(3);
@@ -91,7 +92,11 @@ function renderTimelineArgs({ sources, output, encoder, filterScript }: Paramete
   const flags = encoder === 'videotoolbox'
     ? ['-c:v', 'h264_videotoolbox', '-profile:v', 'high', '-b:v', '8M', '-maxrate', '12M', '-bufsize', '24M']
     : ['-c:v', 'libx264', '-profile:v', 'high', '-preset', 'veryfast', '-crf', '23', '-threads', '2'];
-  return [...base, ...sources.flatMap(source => safeInput(source.path)), '-filter_complex_threads', '2',
+  return [...base, ...sources.flatMap(timelineInput), '-filter_complex_threads', '2',
     '-filter_complex_script', filterScript, '-map', '[vout]', '-map', '[aout]', ...flags, '-pix_fmt', 'yuv420p',
     '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-movflags', '+faststart', '-f', 'mp4', output];
+}
+
+function timelineInput({ mime, path }: VideoSource) {
+  return mime && audioMime(mime) ? safeAudio(mime, path) : safeInput(path);
 }

@@ -72,7 +72,8 @@ export function createCanvas(deps: CanvasDeps) {
       return await deps.documents.insert(doc) ? doc : get(doc.id);
     },
     ...historyActions(deps.documents, get),
-    mediaLinks: (input: BoardRef) => mediaLinks(deps, board(input)),
+    mediaLinks: async (input: BoardRef) => mediaLinks(deps, await board(input)),
+    boardMediaLinks: (artboard: Artboard) => mediaLinks(deps, artboard),
     async preview(input: BoardRef & { maxSize: number }) {
       const data = await deps.renderer.previewPng({ artboard: await board(input), maxSize: input.maxSize });
       return { content: [{ type: 'image', mimeType: 'image/png', data }] };
@@ -88,8 +89,8 @@ export function createCanvas(deps: CanvasDeps) {
   };
 }
 
-async function mediaLinks(deps: CanvasDeps, board: Promise<Artboard>) {
-  const images = (await board).layers.flatMap(layer => layer.content.kind === 'image'
+async function mediaLinks(deps: CanvasDeps, board: Artboard) {
+  const images = board.layers.flatMap(layer => layer.content.kind === 'image'
     ? [{ layerId: layer.id, assetId: layer.content.assetId }] : []);
   const available = new Map([...new Set(images.map(link => link.assetId))].map(id => [id, deps.imageAvailable(id)]));
   return Promise.all(images.map(async link => ({ ...link, state: await available.get(link.assetId) ? 'available' as const : 'missing' as const })));

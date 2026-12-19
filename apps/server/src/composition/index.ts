@@ -1,3 +1,5 @@
+import { projectLibrary } from './bridges/project-library.js';
+import { mediaReferences } from './bridges/media-references.js';
 import { bindMediaCache } from '@sanaa/media-library';
 import { createMediaCache } from '../adapters/media/cache.js';
 import type { EngineLauncher } from '../adapters/craft/engine.js';
@@ -88,8 +90,8 @@ async function mountHost(input: HostInput, rollback: Rollback) {
     installer: required.engineInstaller ?? createEngineInstaller({ root }), studio: { memory, activity, approvals, settings, onLocalAccessLocked: required.onLocalAccessLocked }, services: moduleServices({ work: temporary, library, files, errors, settings, clock, filing }) });
   rollback.push(() => modules.close());
   const plugin = await mountMediaPlugin(required.mediaPlugin);
-  const project = slices.project.mount(db.port, projectVideo(library.service), projectRender(video, media.preflight));
-  tools.attach([library, bindMediaCache(cache), canvas, video, plugin, chat, fonts, brands, project, modules.contributor]);
+  const project = slices.project.mount(db.port, projectLibrary(library.service), projectRender(video, media.preflight));
+  tools.attach([library, bindMediaCache(cache), canvas, video, plugin, chat, fonts, brands, project, mediaReferences({ canvas: canvas.service, project: project.service }), modules.contributor]);
   await modules.start();
   const registry = tools.tools;
   const dispatcher = createDispatcher({ registry, errors, approvals, activations: modules.activations, audit: input => input.tool === 'studio.context.set' ? Promise.resolve() : activity.append(input) }, queue);
@@ -152,14 +154,3 @@ const offline: ChatProvider = {
   async run() { throw new Refusal('unavailable', 'The local assistant is unavailable.'); },
 };
 
-function projectVideo(library: ReturnType<typeof slices['media-library']['mount']>['service']) {
-  return async (id: string) => {
-    const asset = await library.available(id);
-    requireVideo(asset.mime);
-    return { name: asset.name, durationMs: asset.probe.durationMs };
-  };
-}
-
-function requireVideo(mime: string) {
-  if (!mime.startsWith('video/')) throw new Refusal('invalid_input', 'Choose a video from the Library.');
-}

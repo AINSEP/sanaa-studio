@@ -1,3 +1,4 @@
+import { audioMime, probeAudio } from './audio.js';
 import { mkdir, mkdtemp, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
@@ -15,7 +16,7 @@ import type { MediaWorkspace } from './cache.js';
 import { runProcess, type RunProcess } from './process.js';
 
 export type MediaLibraryPort = {
-  source(id: string): Promise<{ id: string; path: string }>;
+  source(id: string, kind?: 'video' | 'audio'): Promise<Omit<VideoSource, 'probe'>>;
   updateProbe(id: string, probe: Probe): Promise<void>;
   publish(input: { id: string; path: string; request: JobRequest; sources: string[]; sidecar?: string; probe?: Probe }): Promise<Asset>;
 };
@@ -58,7 +59,11 @@ async function prepare(tools: { installer: ReturnType<typeof createInstaller>; l
   const probe = (path: string) => probeVideo({ run: tools.run, command: ffprobe, path, signal });
   const ids = request.operation === 'concat' ? request.assetIds :
     request.operation === 'render' ? renderAssetIds(request.plan) : [request.assetId];
-  const sources = await readSources({ ids, library: tools.library, probe });
+  const picture = new Set(request.operation === 'render' ? request.plan.video.flatMap(item => item.kind === 'clip' ? [item.assetId] : []) : ids);
+  const audioProbe = (source: Omit<VideoSource, 'probe'>) => source.mime && audioMime(source.mime)
+    ? probeAudio({ ...source, mime: source.mime, run: tools.run, command: ffprobe, signal })
+    : probe(source.path);
+  const sources = await readSources({ ids, library: tools.library, probe: audioProbe, picture });
   const packagedPoster = request.operation === 'poster' && source === 'package';
   return { ffmpeg, sources, probe, encoder, packagedPoster };
 }
@@ -72,11 +77,11 @@ function sourceDurations(plan: RenderPlan, sources: VideoSource[]) {
   }));
 }
 
-async function readSources(input: { ids: string[]; library: MediaLibraryPort; probe(path: string): Promise<Probe> }) {
+async function readSources(input: { ids: string[]; library: MediaLibraryPort; probe(source: Omit<VideoSource, 'probe'>): Promise<Probe>; picture: ReadonlySet<string> }) {
   const sources: VideoSource[] = [];
   for (const id of input.ids) {
-    const source = await input.library.source(id);
-    sources.push({ ...source, probe: await input.probe(source.path) });
+    const source = await input.library.source(id, input.picture.has(id) ? 'video' : 'audio');
+    sources.push({ ...source, probe: await input.probe(source) });
   }
   return sources;
 }
