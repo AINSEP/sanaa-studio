@@ -4,11 +4,12 @@ import { Button } from '@jini-ai/ui-kit/react';
 
 type ViewModule<Props> = { default: ComponentType<Props> };
 
-export function lazyView<Props extends object>(load: () => Promise<ViewModule<Props>>, loading = 'Loading page') {
+export function lazyView<Props extends object>(name: string, load: () => Promise<ViewModule<Props>>, loading = 'Loading page') {
   const View = lazy(async () => {
     try {
       return await load();
-    } catch {
+    } catch (error) {
+      console.error('Studio could not load ' + name, error instanceof Error ? error.message : String(error));
       return { default: ViewLoadFailure };
     }
   });

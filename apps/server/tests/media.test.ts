@@ -89,12 +89,12 @@ test('a rotated image is probed at the size the engine edits', async () => {
   }
 });
 
-test('the native engine processes real tiny local clips when the required tools are installed', async context => {
+test('the native engine processes real tiny local clips', async () => {
   const directory = await mkdtemp(resolve('.cache', 'sanaa-media-'));
   try {
     const installer = createInstaller({ path: process.env.PATH ?? '', windows: process.platform === 'win32' });
     const binaries = await installer.discover();
-    if (!binaries.ffmpeg || !binaries.ffprobe) { context.skip('FFmpeg and ffprobe are unavailable.'); return; }
+    assert.ok(binaries.ffmpeg && binaries.ffprobe, 'The native media suite requires FFmpeg and ffprobe on PATH.');
     const source = join(directory, 'source.mp4');
     await exec(binaries.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=blue:s=64x48:r=12',
       '-t', '0.5', '-c:v', 'mpeg4', '-threads', '1', source], { timeout: 10_000 });

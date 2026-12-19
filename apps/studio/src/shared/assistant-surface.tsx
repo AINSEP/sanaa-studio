@@ -3,7 +3,7 @@ import { useT } from '@jini-ai/ui';
 import type { Assistant } from './assistant.js';
 import { lazyView } from './lazy-view.js';
 
-const AssistantView = lazyView(() => import('./assistant.js').then(view => ({ default: view.Assistant })), 'Loading Studio chat…');
+const AssistantView = lazyView('Assistant', () => import('./assistant.js').then(view => ({ default: view.Assistant })), 'Loading Studio chat…');
 
 export function AssistantSurface(props: ComponentProps<typeof Assistant>) {
   const t = useT();
