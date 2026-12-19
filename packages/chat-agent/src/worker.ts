@@ -7,6 +7,7 @@ import { runConsole } from './console.js';
 import { baseEnvironment } from './environment.js';
 import { createInventory } from './inventory.js';
 import { runNative } from './native.js';
+import { createWorkerTrace, type PendingTrace } from './worker-trace.js';
 
 const config = z.object({
   SANAA_AGENT_STATE: z.string().refine(isAbsolute), SANAA_COMMAND_GUIDANCE: z.string().min(1),
@@ -14,13 +15,12 @@ const config = z.object({
   SANAA_TRACE_SCENARIO: z.string().regex(/^[\w.-]{1,64}$/).default('default'),
   SANAA_TRACE_COMMIT: z.string().regex(/^[\w.-]{1,64}$/).default('unknown'),
 });
-type PendingTrace = Promise<Awaited<ReturnType<typeof openSqliteTrace>> | undefined>;
 
 export function startWorker() {
   const { SANAA_AGENT_STATE: state, SANAA_COMMAND_GUIDANCE: commandGuidance,
     SANAA_TRACE_PATH: path, SANAA_TRACE_SCENARIO: scenario, SANAA_TRACE_COMMIT: commit } = config.parse(process.env);
-  const trace = path ? memo(() => openSqliteTrace({ settings: { path, scenario, commit } }, { onFailure: reportTraceFailure })
-    .catch(reportTraceFailure)) : undefined;
+  const trace = path ? createWorkerTrace(
+    () => openSqliteTrace({ settings: { path, scenario, commit } }, { onFailure: reportTraceFailure }), reportTraceFailure) : undefined;
   const inventory = createInventory(baseEnvironment(process.env));
   let active: { id: string; abort: AbortController; done: Promise<void> } | undefined;
   let stopping = false;
@@ -51,7 +51,7 @@ export function startWorker() {
     stopping = true;
     active?.abort.abort();
     void Promise.resolve(active?.done).finally(async () => {
-      await closeTrace(trace?.peek());
+      await trace?.close();
       process.exit(0);
     });
   };
@@ -59,19 +59,8 @@ export function startWorker() {
   process.once('SIGTERM', stop);
 }
 
-function memo(open: () => PendingTrace) {
-  let pending: PendingTrace | undefined;
-  return { get: () => pending ??= open(), peek: () => pending };
-}
-
 function reportTraceFailure(error: unknown) {
   process.stderr.write(JSON.stringify({ event: 'trace-failure', name: error instanceof Error ? error.name : 'Error' }) + '\n');
-  return undefined;
-}
-
-async function closeTrace(trace: PendingTrace | undefined) {
-  try { await (await trace)?.close(); }
-  catch (error) { reportTraceFailure(error); }
 }
 
 async function run({ turn, signal, state, inventory, send, commandGuidance, trace }: {
