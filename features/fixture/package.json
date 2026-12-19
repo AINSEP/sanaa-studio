@@ -24,7 +24,7 @@
   "dependencies": {
     "@sanaa/contracts": "workspace:*",
     "react": "19.2.0",
-    "zod": "4.1.13"
+    "zod": "4.6.6"
   },
   "devDependencies": {
     "@types/react": "19.2.7"

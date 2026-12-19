@@ -11,7 +11,7 @@
     "@sanaa/contracts": "workspace:*",
     "@jini-ai/desktop-host": "0.7.20",
     "@jini-ai/core": "0.7.28",
-    "zod": "4.1.13"
+    "zod": "4.6.6"
   },
   "devDependencies": {
     "electron": "39.2.3",

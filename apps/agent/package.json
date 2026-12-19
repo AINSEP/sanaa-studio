@@ -8,6 +8,6 @@
     "@modelcontextprotocol/sdk": "1.32.2",
     "@sanaa/chat-agent": "workspace:*",
     "@sanaa/contracts": "workspace:*",
-    "zod": "4.1.13"
+    "zod": "4.6.6"
   }
 }
