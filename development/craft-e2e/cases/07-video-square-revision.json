@@ -1,0 +1,29 @@
+{
+  "id": "07-video-square-revision",
+  "intent": "Render a trimmed timeline in widescreen, then reframe it as a square.",
+  "engines": [
+    "project",
+    "video"
+  ],
+  "fixtures": [
+    "motion.mp4"
+  ],
+  "turns": [
+    "Import the motion clip and place it in a widescreen project. Use only the first two seconds and render a 720p MP4.",
+    "Make a 1080 by 1080 square version of that same edit. Keep the clip centered and preserve its timing. Export this as a second MP4."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "mp4",
+      "operation": "video.render",
+      "count": 2,
+      "checks": [
+        "One 1280×720 MP4 and one 1080×1080 MP4, both about two seconds long."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "Both renders refer to the same project and interval.",
+    "No image distortion or unexpected crop removes the principal pattern."
+  ]
+}

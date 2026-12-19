@@ -1,0 +1,33 @@
+{
+  "id": "14-texture-sample-card",
+  "intent": "Generate TextureCraft maps and place a selected map in a Canvas sample card.",
+  "engines": [
+    "texturecraft",
+    "canvas"
+  ],
+  "fixtures": [],
+  "turns": [
+    "Create a 256-pixel TextureCraft project on a built-in sphere and export a PNG texture map. Use a base-color map if available.",
+    "Use the map you actually exported to make a sample card with a dark background and the heading SPHERE MAP. Keep the map square, then export the Canvas card as PNG."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "png",
+      "operation": "texture.export",
+      "checks": [
+        "At least one 256×256 texture map."
+      ]
+    },
+    {
+      "kind": "png",
+      "operation": "canvas.export.png",
+      "checks": [
+        "Square map inset with readable SPHERE MAP heading."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "The image layer links to an exported map, and the map type named in the reply matches the artifact.",
+    "The inset stays square and the card has visible margins."
+  ]
+}

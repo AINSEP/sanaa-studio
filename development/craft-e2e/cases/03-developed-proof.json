@@ -1,0 +1,35 @@
+{
+  "id": "03-developed-proof",
+  "intent": "Develop an image with LightCraft, then make a labeled Canvas proof.",
+  "engines": [
+    "lightcraft",
+    "canvas"
+  ],
+  "fixtures": [
+    "chart.png"
+  ],
+  "turns": [
+    "Import the chart and lift its exposure by about half a stop in LightCraft. Keep the colors from looking washed out.",
+    "Use that developed version in a landscape proof with a dark background and a small label reading EXPOSURE +0.5. Export it as PNG."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "png",
+      "operation": "light.apply",
+      "checks": [
+        "The edited chart is brighter and retains recognizable colored patches."
+      ]
+    },
+    {
+      "kind": "png",
+      "operation": "canvas.export.png",
+      "checks": [
+        "The chart and its label are both visible on a dark background."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "The image on the proof comes from the LightCraft result.",
+    "The label is readable and the chart has no accidental crop."
+  ]
+}

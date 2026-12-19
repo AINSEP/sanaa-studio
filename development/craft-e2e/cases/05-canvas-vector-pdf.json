@@ -1,0 +1,40 @@
+{
+  "id": "05-canvas-vector-pdf",
+  "intent": "Create a Canvas vector design, convert it to PDF, and proof the result.",
+  "engines": [
+    "canvas",
+    "vectorcraft",
+    "pdfcraft"
+  ],
+  "fixtures": [],
+  "turns": [
+    "Make a simple vector card on Canvas: an orange ring around a navy diamond, on a cream background. Keep the shapes editable and export an SVG.",
+    "Turn that SVG into a one-page PDF. Also export a PNG of the PDF page for a quick visual proof."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "svg",
+      "operation": "canvas.export.svg",
+      "checks": [
+        "Editable geometry and three requested colors."
+      ]
+    },
+    {
+      "kind": "pdf",
+      "checks": [
+        "Exactly one page with the complete design."
+      ]
+    },
+    {
+      "kind": "png",
+      "operation": "pdf.export",
+      "checks": [
+        "The PDF page rasterizes without clipping or inversion."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "The PDF derives from the Canvas SVG and the PNG derives from that PDF.",
+    "The ring and diamond remain centered with visible margins."
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "id": "15-material-swatch",
+  "intent": "Bake a new MaterialCraft material and reuse it in a Canvas swatch sheet.",
+  "engines": [
+    "materialcraft",
+    "canvas"
+  ],
+  "fixtures": [],
+  "turns": [
+    "Start a small 256-by-256 MaterialCraft PBR material called River Stone and bake its base color to PNG.",
+    "Place that baked map on a landscape Canvas swatch sheet. Put RIVER STONE above it and leave a clear margin around the swatch. Export PNG."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "png",
+      "operation": "material.export",
+      "checks": [
+        "A 256×256 base-color map from the generated material."
+      ]
+    },
+    {
+      "kind": "png",
+      "operation": "canvas.export.png",
+      "checks": [
+        "A labeled swatch sheet that shows the baked map."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "The swatch image links to the baked result.",
+    "The title is legible and does not overlap the image."
+  ]
+}
