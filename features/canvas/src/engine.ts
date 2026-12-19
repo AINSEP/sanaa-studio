@@ -1,5 +1,5 @@
 import { effectiveFlags } from './layer-state.js';
-import { canvasInk, canvasViewport, pose, Refusal, type Artboard, type Layer } from '@sanaa/contracts';
+import { bounds, vectorPath, canvasInk, canvasViewport, pose, Refusal, type Artboard, type Layer } from '@sanaa/contracts';
 import type { CanvasEngine, CanvasFrame, CanvasIntent, CanvasLayerView, CanvasPoint, CanvasScene } from './ports.js';
 
 export function rotate(point: CanvasPoint, degrees: number): CanvasPoint {
@@ -77,6 +77,11 @@ export function createProjectedEngine(required: { onIntent(intent: CanvasIntent)
 }
 
 function validGesture(intent: CanvasIntent, known: (id: string) => boolean) {
+  if (intent.kind === 'pen') return bounds.safeParse(intent.path.bounds).success && vectorPath.safeParse(intent.path.content).success;
+  return validEditGesture(intent, known);
+}
+
+function validEditGesture(intent: Exclude<CanvasIntent, { kind: 'pen' }>, known: (id: string) => boolean) {
   switch (intent.kind) {
     case 'marquee': return Object.values(intent.box).every(Number.isFinite);
     case 'text': return known(intent.id) && intent.text.length <= 1000;

@@ -246,6 +246,7 @@ video, progress { max-width: 100%; }
   overflow: hidden; touch-action: none;
   background: radial-gradient(circle, color-mix(in srgb, var(--muted) 32%, transparent) 1px, transparent 1px) 0 0 / 18px 18px, var(--bg);
 }
+[data-canvas-pen] canvas { cursor: crosshair; }
 .canvas-viewport textarea { z-index: 1; }
 .canvas-inspector {
   min-width: 0; gap: 0; padding: 0;

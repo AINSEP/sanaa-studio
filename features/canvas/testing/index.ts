@@ -36,7 +36,7 @@ export { runVectorContract } from './vector.js';
 
 export function canvasTestDeps(documents: CanvasRepo, optional: { vector?: VectorGeometry } = {}): CanvasDeps {
   return { documents, nextId: randomUUID,
-    vector: optional.vector ?? { importSvg: () => [], combine: () => null },
+    vector: optional.vector ?? { importSvg: () => ({ layers: [], skipped: [] }), combine: () => null },
     engines: { defaults: { design: 'design', photo: 'design', sketch: 'sketch' },
       options: [{ id: 'design', label: 'Design', modes: ['design', 'photo', 'sketch'] }, { id: 'sketch', label: 'Sketch', modes: ['sketch'] }] },
     requireFont: async () => undefined, requireImage: async () => undefined, imageAvailable: async () => true, renderer: {

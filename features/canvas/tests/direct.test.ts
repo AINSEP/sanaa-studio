@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { createPaperGeometry } from '@sanaa/vector-paper';
+import { buildPenPath } from '../engine.js';
 import { bindCanvas, migrations } from '../index.js';
 import { createCanvasRepo } from '../src/adapters/sql/repo.js';
 import { canvasTestDeps, createMemoryCanvas } from '../testing/index.js';
@@ -79,4 +80,31 @@ test('ink becomes path geometry, erases atomically and can be restored', async (
   assert.deepEqual(await service.layers(target), [layer], 'The image or underlying artwork is unchanged.');
   await service.undo({ documentId: target.documentId, revision: 3 });
   assert.deepEqual(await service.layers(target), paths, 'Undo restores the erased stroke.');
+});
+
+test('finishing a pen path through layer.add records one undoable edit', async () => {
+  const service = bindCanvas(canvasTestDeps(createMemoryCanvas())).service;
+  const { target, doc } = await fixture(service);
+  const board = doc.pages[0]!.artboards[0]!;
+  const path = buildPenPath([{ point: { x: 10, y: 20 } }, { point: { x: 50, y: 30 } }], { ...board, closed: false })!;
+  const layer = { ...path, id: randomUUID(), parentId: null, rotation: 0, name: 'Pen path' };
+  const next = await service.add({ ...target, revision: 0, layer });
+  assert.equal(next.revision, 1);
+  assert.deepEqual(await service.layers(target), [layer]);
+  await service.undo({ documentId: target.documentId, revision: 1 });
+  assert.deepEqual(await service.layers(target), []);
+});
+
+test('SVG tool receipts include skipped elements and committed group membership', async () => {
+  const service = bindCanvas(canvasTestDeps(createMemoryCanvas(), { vector: createPaperGeometry() })).service;
+  const { target } = await fixture(service);
+  const result = await service.importSvg({ ...target, revision: 0, name: 'Logo',
+    svg: '<svg viewBox="0 0 20 20" onload="alert(1)"><g><rect width="10" height="10"/></g><script/></svg>' });
+  assert.deepEqual(result.skipped, ['svg@onload', 'script']);
+  assert.equal(result.document.revision, 1);
+  const [group, child] = await service.layers(target);
+  assert.equal(group?.content.kind, 'group');
+  assert.equal(child?.parentId, group!.id);
+  await service.undo({ documentId: target.documentId, revision: 1 });
+  assert.deepEqual(await service.layers(target), []);
 });

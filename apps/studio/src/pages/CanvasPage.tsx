@@ -81,18 +81,21 @@ function CreateForm({ model }: { model: CanvasModel }) {
 
 function CanvasWorkspace({ model, engines, typography }: { model: CanvasModel; engines: SurfaceOptions; typography: Typography }) {
   const { doc, board, interaction, api, t } = model;
+  const [penTarget, setPenTarget] = useState<string>();
   if (!doc || !board || !model.registry) return null;
   const mode = doc.mode ?? 'design';
   const key = doc.engine ?? model.registry.defaults[mode];
   const Editor = engines[key];
+  const target = doc.id + board.id + key;
+  const pen = key === 'konva' && penTarget === target;
   return <div className="panel canvas-space">
     <div className="canvas-stage-tools">
-      <CanvasCommands model={model} mode={mode} engine={key}/>
+      <CanvasCommands model={model} mode={mode} engine={key} pen={pen} togglePen={() => setPenTarget(pen ? undefined : target)}/>
       <div className="canvas-tool-row canvas-tool-row-edit"><EditButtons model={model}/><ShortcutList model={model}/></div>
     </div>
-    {Editor ? <CanvasStage key={doc.id + board.id + key} Editor={Editor} loading={t('Loading canvas editor…')}
+    {Editor ? <CanvasStage key={target} Editor={Editor} loading={t('Loading canvas editor…')}
       dropSvg={model.dropSvg} label={t('Artboard viewport')} svgError={t('Pick an SVG file under 96 KB.')}
-      surface={{ document: doc, artboardId: board.id, interaction, outlines: typography.outlines,
+      surface={{ document: doc, artboardId: board.id, interaction, pen, outlines: typography.outlines,
         missingMedia: new Set(model.links.filter(link => link.state === 'missing').map(link => link.layerId)),
         missingMediaLabel: t('Missing media'), textEditorLabel: t('Edit layer text'), assetUrl: api.assetUrl, assetData: api.assetData, onIntent: model.gesture }}/>
       : <p role="status">{t('This canvas engine is unavailable.')}</p>}

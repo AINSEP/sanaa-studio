@@ -352,6 +352,8 @@
   "Import media": "Import media",
   "Import OTIO": "Import OTIO",
   "Import SVG": "Import SVG",
+  "Pen": "Pen",
+  "Click or drag to add points. Alt-drag for independent handles. Click the first point to close, or press Enter or Escape to finish.": "Click or drag to add points. Alt-drag for independent handles. Click the first point to close, or press Enter or Escape to finish.",
   "Import video in the Library to queue an edit.": "Import video in the Library to queue an edit.",
   "Imported from a local folder.": "Imported from a local folder.",
   "Imported media locations stay offline. Choose an existing Library video for the clip.": "Imported media locations stay offline. Choose an existing Library video for the clip.",

@@ -39,7 +39,7 @@ export const layerResize = z.strictObject({
 // Stored resize copies can extend past the artboard. Add and pose inputs still use bounded coordinates.
 const layerBounds = z.strictObject({ x: z.number(), y: z.number(), width: z.number().positive(), height: z.number().positive() });
 export const layer = z.strictObject({
-  id, name: label, parentId: id.nullable(), bounds: layerBounds, rotation, content: layerContent,
+  id, name: label, parentId: id.nullable(), bounds: layerBounds, rotation, content: layerContent, opacity: fraction.optional(),
   locked: z.boolean().optional(), hidden: z.boolean().optional(), resize: layerResize.optional(),
 });
 export type LayerResize = z.infer<typeof layerResize>;
