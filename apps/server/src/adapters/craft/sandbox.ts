@@ -43,13 +43,13 @@ function unavailable(label: string) {
  * The sandbox for this platform. macOS uses Seatbelt through `sandbox-exec`; a job is refused, never run unconfined,
  * when it is missing or refuses to start. The staging-only policy also refuses on other platforms.
  */
-type SandboxOptions = { label?: string; policy?: CraftSandboxPolicy; programFileOnly?: boolean; work?: string };
+type SandboxOptions = { label?: string; policy?: CraftSandboxPolicy; programFileOnly?: boolean; work?: string; install?: string };
 
 export function platformSandbox(options: SandboxOptions & { platform?: NodeJS.Platform; hidden?: readonly string[]; probeProcess?: ProbeProcess } = {}): Sandbox {
   const platform = options.platform ?? process.platform;
   if (platform === 'darwin') return macSandbox({ ...options, hidden: options.hidden ?? [] });
+  if (platform === 'linux') return linuxSandbox(options);
   if (options.policy === 'staging-only') {
-    if (platform === 'linux') return linuxSandbox(options);
     const ready = async (): Promise<never> => { throw new Refusal('unavailable', (options.label ?? 'The engine') + ' requires the macOS sandbox, which is unavailable on this platform.'); };
     return { ready, wrap: ready, refusal: () => undefined };
   }

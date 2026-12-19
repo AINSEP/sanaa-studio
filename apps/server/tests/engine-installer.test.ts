@@ -12,7 +12,7 @@ import { isDiskFull, writeAll } from '../src/adapters/engines/files.js';
 import { createEngineInstaller, replace, type InstallerOptions } from '../src/adapters/engines/installer.js';
 
 const testInstaller = (root: string, options: Partial<InstallerOptions> = {}) => createEngineInstaller({
-  root, platform: 'linux-x64', policy: loopback, timeouts: { connectMs: 2000, idleMs: 2000 }, freeSpace: async () => 2 ** 40, ...options,
+  root, confinement: { sandbox: unconfined() }, platform: 'linux-x64', policy: loopback, timeouts: { connectMs: 2000, idleMs: 2000 }, freeSpace: async () => 2 ** 40, ...options,
 });
 
 async function withServer(work: (context: { server: ArchiveServer; root: string }) => Promise<void>) {
@@ -298,9 +298,9 @@ test('a partial write is finished, and a full disk or quota is recognized', asyn
 
 test('install version checks are confined and notice files survive replacement and upgrade', { skip: process.platform === 'win32' },
   () => withServer(async ({ server, root }) => {
-    const launches: { args: readonly string[]; readable: readonly string[]; writable: readonly string[] }[] = [];
+    const launches: { command: string; args: readonly string[]; readable: readonly string[]; writable: readonly string[] }[] = [];
     const installer = testInstaller(root, { confinement: { sandbox: {
-      async wrap(launch, scope) { launches.push({ args: launch.args, ...scope }); return launch; },
+      async wrap(launch, scope) { launches.push({ ...launch, ...scope }); return launch; },
       refusal: () => undefined,
     } } });
     const notices = [{ name: 'LICENSE', text: 'The engine license.' }];
@@ -323,7 +323,7 @@ test('install version checks are confined and notice files survive replacement a
     for (const launch of launches) {
       assert.deepEqual(launch.args, ['--version']);
       assert.deepEqual(launch.writable, []);
-      assert.equal(launch.readable.length, 1);
-      assert.match(launch.readable[0] ?? '', /\.staging/);
+      assert.match(launch.command, /\.staging/);
+      assert.deepEqual(launch.readable, process.platform === 'linux' ? [] : [dirname(launch.command)]);
     }
   }));
