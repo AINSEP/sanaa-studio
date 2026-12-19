@@ -11,6 +11,7 @@ import { localAccessPolicy } from '../../src/http/access.js';
 import { route } from '../../src/http/router.js';
 import { createOwnerSession } from '../../src/http/owner-session.js';
 import { commandGuidance } from '../../src/adapters/jini/command-surface.js';
+import { buildSupervisor } from '../../../agent/supervisor.mjs';
 
 const ownerSession = createOwnerSession();
 export const ownerHeaders = { cookie: ownerSession.desktopCookie() };
@@ -74,6 +75,7 @@ export async function subprocessFixture(cli: FixtureCli = 'codex') {
   const entry = join(root, 'agent.mjs');
   await build({ entryPoints: ['apps/agent/src/main.ts'], outfile: entry, bundle: true, format: 'esm', platform: 'node',
     conditions: ['@sanaa/source'], banner: { js: "import { createRequire as sanaaCreateRequire } from 'node:module'; const require = sanaaCreateRequire(import.meta.url);" } });
+  await buildSupervisor(root);
   let address = '';
   const provider = createAgentClient({ entry, execPath: process.execPath, cwd: root, electron: false, state: join(root, 'agent-state'),
     path: [bin, process.env.PATH ?? ''].join(delimiter), endpoint: () => address + '/mcp', commandGuidance });

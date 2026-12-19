@@ -18,6 +18,7 @@ await cp(join(apps, 'server', 'dist', 'server.mjs'), join(target, 'server.mjs'))
 await cp(join(apps, 'server', 'dist', 'voice-speech-helper.swift'), join(target, 'voice-speech-helper.swift'));
 await cp(join(apps, 'server', 'dist', 'ffmpeg-guidance.json'), join(target, 'ffmpeg-guidance.json'));
 await cp(join(apps, 'agent', 'dist', 'agent.mjs'), join(target, 'agent.mjs'));
+await cp(join(apps, 'agent', 'dist', 'supervisor.js'), join(target, 'supervisor.js'));
 await cp(join(apps, 'studio', 'dist'), join(target, 'studio'), { recursive: true });
 await cp(join(desktop, 'dist'), join(archive, 'dist'), { recursive: true });
 await writeFile(join(archive, 'package.json'), JSON.stringify({ name: 'sanaa-studio-desktop', private: true, version: '0.1.0', main: 'dist/main.mjs' }));
