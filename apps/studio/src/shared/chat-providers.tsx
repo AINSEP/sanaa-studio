@@ -3,7 +3,7 @@ import { useT } from '@jini-ai/ui';
 import type { ChatPaneAgent, ChatPaneAgentSelection } from '@jini-ai/chat/react/chat-pane';
 import { chatEffort, providerId, providerStatuses, type ProviderStatus } from '@sanaa/contracts';
 import { providerFor } from './chat-transport.js';
-import { readPreference, savePreference } from './preferences.js';
+import { parsePreferenceJson, readPreference, savePreference } from './preferences.js';
 import { z } from 'zod';
 import type { StudioApi } from './api.js';
 
@@ -53,8 +53,7 @@ export function useChatInventory(api: StudioApi, enabled: boolean) {
 
 function restoreSelection(server: string): ChatPaneAgentSelection {
   const choice = z.object({ agentId: pickerAgent, reasoning: chatEffort.optional() });
-  let saved: z.output<typeof choice> | undefined;
-  try { saved = choice.safeParse(JSON.parse(readPreference('chat.runtime', 'null'))).data; } catch { saved = undefined; }
+  const saved = choice.safeParse(parsePreferenceJson({ s: readPreference('chat.runtime', 'null') })).data;
   // The server keeps the last selection, so it wins over this browser session's copy.
   const restored = pickerAgent.safeParse(server === 'gemini' ? 'gemini-cli' : server);
   if (!restored.success) return saved ?? { agentId: 'local' };
