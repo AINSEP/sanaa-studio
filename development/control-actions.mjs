@@ -36,7 +36,7 @@ export const controlActions = {
   },
   'LightcraftPage.tsx': { 'model.submit': 'light.apply' },
   'PdfcraftPage.tsx': { 'model.submit': 'transport:pdf-edit-form' },
-  'EditForms.tsx': { submit: 'transport:photo-edit-form' },
+  'EditForms.tsx': { submit: 'transport:photo-edit-form', onChange: 'transport:photo-edit-form' },
   'tabs.tsx': { navigate: 'transport:tab-keyboard', select: 'transport:tab-selection' },
   'AppShell.tsx': {
     'dock.start': 'transport:dock-resize', 'dock.move': 'transport:dock-resize', 'dock.finish': 'transport:dock-resize',

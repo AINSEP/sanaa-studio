@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import type { CanvasInspectorContext } from '@sanaa/contracts';
+import type { EditDraft } from './EditForms.js';
 import type { PhotoJob } from '../contracts.js';
 import { engineReady, inspectedSize, neutral, parseJob, whole, type Sliders } from './view-model.js';
 
@@ -31,15 +32,15 @@ function useJob(followJob: CanvasInspectorContext['followJob']) {
 
 /** The EXIF-oriented size PhotoCraft reports for this image; undefined until it answers or when it refuses. */
 function useOrientedSize(read: CanvasInspectorContext['read'], assetId: string | undefined) {
-  const [size, setSize] = useState<{ width: number; height: number }>();
+  const [inspection, setInspection] = useState<{ assetId: string; size: ReturnType<typeof inspectedSize> }>();
   useEffect(() => {
     let live = true;
-    setSize(undefined);
+    setInspection(undefined);
     if (!assetId) return;
-    void read('photo.inspect', { assetId }).then(value => { if (live) setSize(inspectedSize(value)); });
+    void read('photo.inspect', { assetId }).then(value => { if (live) setInspection({ assetId, size: inspectedSize(value) }); });
     return () => { live = false; };
   }, [read, assetId]);
-  return size;
+  return inspection?.assetId === assetId ? inspection?.size : undefined;
 }
 
 /** Slider state for the local preview. It resets when another image is selected. */
@@ -54,9 +55,31 @@ function useSliders(assetId: string | undefined) {
   return { sliders, slide, reset };
 }
 
+type AssetDraft = { assetId: string | undefined; values: EditDraft };
+
+export function draftForAsset(draft: AssetDraft, assetId: string | undefined): AssetDraft {
+  return draft.assetId === assetId ? draft : { assetId, values: {} };
+}
+
+function useEditDraft(assetId: string | undefined) {
+  const [stored, setDraft] = useState<AssetDraft>({ assetId, values: {} });
+  const [cropError, setCropError] = useState(false);
+  const draft = draftForAsset(stored, assetId);
+  if (draft !== stored) {
+    setDraft(draft);
+    setCropError(false);
+  }
+  const change = (kind: keyof EditDraft, name: 'x' | 'y' | 'width' | 'height', value: string) => {
+    if (kind === 'crop') setCropError(false);
+    setDraft(current => ({ assetId, values: { ...current.values, [kind]: { ...current.values[kind], [name]: value } } }));
+  };
+  return { values: draft.values, change, cropError, setCropError };
+}
+
 /** Everything the Adjust panel does. Each edit runs as the owner and saves a new Library image. */
 export function usePhotoPanel(context: CanvasInspectorContext) {
   const assetId = context.selectedImage?.assetId;
+  const draft = useEditDraft(assetId);
   const ready = useEngineReady(context.read);
   const { job, track } = useJob(context.followJob);
   const { sliders, slide, reset } = useSliders(assetId);
@@ -76,7 +99,7 @@ export function usePhotoPanel(context: CanvasInspectorContext) {
     void context.invoke('photo.export', { ...target(), format: data.get('format'), quality: whole(data, 'quality') }).then(track);
   };
   const cancel = () => { if (job) void context.invoke('photo.job.cancel', { id: job.id }).then(track); };
-  return { ready, job, sliders, slide, reset, apply, crop, resize, exportCopy, cancel, oriented };
+  return { ready, job, sliders, slide, reset, apply, crop, resize, exportCopy, cancel, oriented, draft };
 }
 
 function submitted(event: FormEvent<HTMLFormElement>) {
