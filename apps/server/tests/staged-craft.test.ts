@@ -168,7 +168,7 @@ function discovery(entry: Engine) {
     const wrong = await status();
     assert.ok(!wrong.ready && wrong.message.includes('1.2.3'));
     await writeCraftFake({ program, name: release.id, version: release.version });
-    for (const options of [{ override: release.id + '-cli' }, { override: join(root, 'missing') }, { platform: 'linux' as const }, { unavailable: true }]) {
+    for (const options of [{ override: release.id + '-cli' }, { override: join(root, 'missing') }, { platform: 'win32' as const }, { unavailable: true }]) {
       assert.equal((await status(options)).ready, false);
     }
     assert.equal(wraps.length, 1, 'A bad override or a missing sandbox cannot start the program');

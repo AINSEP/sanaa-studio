@@ -238,7 +238,7 @@ async function unavailable({ engine, release }: Suite) {
     assert.match(JSON.stringify(await relative.status(new AbortController().signal)), /must be an absolute path/);
     const unconfined = engine({ ...fault, confinement: { sandbox: unavailableSandbox } });
     assert.match(JSON.stringify(await unconfined.status(new AbortController().signal)), /macOS sandbox/);
-    const unsupported = engine({ ...fault, platform: 'linux', override: defaultProgram });
+    const unsupported = engine({ ...fault, platform: 'win32', override: defaultProgram });
     assert.equal((await unsupported.status(new AbortController().signal)).ready, false);
     await assert.rejects(readFile(join(root, 'log')), { code: 'ENOENT' });
   } finally { await host.close(); await rm(root, { recursive: true, force: true }); }
@@ -261,10 +261,10 @@ async function wrongVersion({ engine, release }: Suite) {
 async function installerListing(release: CraftRelease) {
   assert.equal(release.sandbox, 'staging-only');
   const root = tmpdir();
-  for (const platform of ['darwin-arm64', 'darwin-x64', 'linux-x64', 'win32-x64']) {
+  for (const platform of ['darwin-arm64', 'darwin-x64', 'linux-x64', 'win32-x64'] as const) {
     const installer = createEngineInstaller({ root, platform });
-    assert.equal(installer.supports(release), platform.startsWith('darwin'));
-    assert.deepEqual(installer.build(release), platform.startsWith('darwin') ? release.artifacts['darwin-arm64'] : undefined);
+    assert.equal(installer.supports(release), platform !== 'win32-x64');
+    assert.deepEqual(installer.build(release), release.artifacts[platform]);
   }
 }
 

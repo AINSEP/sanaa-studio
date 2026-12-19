@@ -73,13 +73,13 @@ export const enginePlatform = z.enum(['darwin-arm64', 'darwin-x64', 'linux-arm64
 export type EnginePlatform = z.output<typeof enginePlatform>;
 const plainName = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/).refine(name => !name.includes('..'));
 /**
- * One downloadable engine build. `size` and `sha256` pin the exact archive bytes. The zip holds one top folder, `root`,
+ * One downloadable engine build. `size` and `sha256` pin the exact archive bytes. The archive holds one top folder, `root`,
  * whose contents are placed flat in the engine folder; `executable` is the program in it. `unpackedSize` is what the
  * files take once unpacked, for the free-space check.
  */
 export const engineBuild = z.strictObject({
   url: z.url(), sha256: z.string().regex(/^[0-9a-f]{64}$/), size: z.number().int().positive().max(2 ** 31),
-  unpackedSize: z.number().int().positive().max(2 ** 31), root: plainName, executable: plainName,
+  unpackedSize: z.number().int().positive().max(2 ** 31), root: plainName, executable: z.string().max(1024).refine(path => path.split('/').every(part => plainName.safeParse(part).success)),
 });
 export type EngineBuild = z.output<typeof engineBuild>;
 /**
@@ -133,7 +133,7 @@ export type EngineProgress = { phase: EnginePhase; bytes: number; total: number 
 
 /**
  * Downloads, checks and removes engine programs under `<data folder>/engines/`. The adapter owns every third-party
- * detail (the network, the zip reader). `install` must leave nothing behind when it fails or `signal` aborts, and must
+ * detail (the network, the archive reader). `install` must leave nothing behind when it fails or `signal` aborts, and must
  * never replace a working install with a broken one. A `Refusal` is a problem the owner can act on; any other throw is
  * an incident.
  */

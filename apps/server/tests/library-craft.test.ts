@@ -336,7 +336,7 @@ async function checkWorkspacePaths(log: string) {
   }
 }
 
-test('production lists both pinned releases and offers no install on Linux or Windows', { skip: process.platform === 'darwin' }, async () => {
+test('production lists both pinned releases on Linux x64 and reports unavailable without a native pin', { skip: process.platform === 'darwin' }, async () => {
   const root = await mkdtemp(join(tmpdir(), 'sanaa-craft-catalog-'));
   try {
     const host = await compose({ root, path: '', parentPid: process.pid, pid: process.pid, windows: process.platform === 'win32' });
@@ -344,7 +344,8 @@ test('production lists both pinned releases and offers no install on Linux or Wi
       const listings = host.modules.catalog().map(listing => moduleListing.parse(listing));
       for (const variant of variants) {
         const found = listings.find(item => item.id === variant.release.id);
-        assert.equal(found?.engine?.state, 'unavailable_platform');
+        const available = process.platform === 'linux' && process.arch === 'x64';
+        assert.equal(found?.engine?.state, available ? 'absent' : 'unavailable_platform');
         assert.equal(found?.engine?.version, variant.release.version);
         assert.ok(found?.engine?.notices?.some(notice => notice.name === 'LICENSE-MIT'));
       }

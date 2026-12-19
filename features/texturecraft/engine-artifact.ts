@@ -9,9 +9,18 @@ const macos: EngineBuild = {
   executable: 'texturecraft-cli',
 };
 
+const linux: EngineBuild = {
+  url: 'https://github.com/storytold/texturecraft/releases/download/v0.7.3/texturecraft-0.7.3-linux-x86_64.tar.gz',
+  sha256: 'f60e0afed85e8a9a8eac5d8f880f1e0762c04ea36733cc2bd65ff2beac1e2d4e',
+  size: 71_245_679,
+  unpackedSize: 151_052_198,
+  root: 'texturecraft-0.7.3-linux-x86_64',
+  executable: 'bin/texturecraft-cli',
+};
+
 /** The pinned, separately installed upstream program. Sanaa offers the macOS universal CLI. */
 export const texturecraftEngineArtifact: EngineArtifact = {
   id: 'texturecraft',
   version: '0.7.3',
-  artifacts: { 'darwin-arm64': macos, 'darwin-x64': macos },
+  artifacts: { 'darwin-arm64': macos, 'darwin-x64': macos, 'linux-x64': linux },
 };
