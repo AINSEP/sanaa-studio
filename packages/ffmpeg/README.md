@@ -28,6 +28,31 @@ verify that the final signing workflow preserves those bytes or pin the signed
 helper bytes before sealing the app. Browser/server builds can run without the
 package.
 
+## Publish the macOS release
+
+After merging the workflow, run **FFmpeg release** from the Actions tab on
+`main`. The workflow builds arm64 and x64 from the pinned source and verifies
+the LGPL configure flags on both executables. It publishes
+`ffmpeg-9.1-sanaa.1` once both builds succeed. Each target's `.tar.gz` contains
+`ffmpeg`, `ffprobe`, the package descriptor, checksum manifest, `SOURCE.md`,
+the LGPL license text and a `NOTICE` with the configure command and a link to
+the exact corresponding source. The same release hosts the hash-checked
+`ffmpeg-9.1.tar.xz` used to build both archives.
+
+For the follow-up pin, download both archives from the published release.
+Compare their SHA-256 values with the **Publish archives and exact corresponding
+source** job log, then set each entry in
+`apps/server/src/adapters/media/release-pin.ts` to `state: 'published'` with
+its archive URL and SHA-256. Until those pins land, Studio reports that the
+release is pending. For a new FFmpeg build, use a new release tag and update
+the workflow, packaging script and installer URLs together. Never replace
+assets already pinned in Studio.
+
+When a pin is available, **Install FFmpeg** downloads the matching archive into
+Studio's data directory. Studio checks the archive SHA-256 before extracting,
+then checks both executable hashes, versions and LGPL build configuration before
+making the installation available.
+
 ## TODO Windows and Linux
 
 Choose a specific [BtbN release](https://github.com/BtbN/FFmpeg-Builds/releases)

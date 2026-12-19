@@ -2,6 +2,7 @@ import { cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/pro
 import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isLgplBuildconf } from '../lgpl.mjs';
 import { run } from './commands.mjs';
 import { sha256, verifiedSource } from './source.mjs';
 
@@ -38,7 +39,7 @@ async function verifyBinaries(source) {
   const [encoder, probe] = await Promise.all(['ffmpeg', 'ffprobe'].map(name =>
     run(join(source, name), ['-buildconf'], { capture: true })));
   for (const value of [encoder, probe]) {
-    if (/--enable-(?:gpl|nonfree)(?![\w-])/.test(value) || !configure.every(flag => value.split(/\s+/).includes(flag))) {
+    if (!isLgplBuildconf(value) || !configure.every(flag => value.split(/\s+/).includes(flag))) {
       throw new Error('FFmpeg binaries do not report the intended LGPL configuration.');
     }
   }
