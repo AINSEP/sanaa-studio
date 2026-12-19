@@ -110,15 +110,17 @@ async function render(required: {
   const metadata = poster ? undefined : await probe(output);
   input.signal.throwIfAborted();
   commit?.();
-  if (request.operation === 'proxy' && request.cacheOnly) {
-    if (!required.proxies) throw new Refusal('unavailable', 'The media cache is unavailable.');
-    await required.proxies.store(input.jobId, output);
-    return { previewId: input.jobId, probe: metadata };
-  }
+  if (request.operation === 'proxy' && request.cacheOnly) return storeCachedProxy(required.proxies, input.jobId, output, metadata);
   const sealed = join(temp, poster ? 'result.png' : 'result.mp4');
   await rename(output, sealed);
   const asset = await library.publish({ id: input.jobId, path: sealed, sidecar, request, sources: sources.map(source => source.id), probe: metadata });
   return { assetId: asset.id, probe: asset.probe };
+}
+
+async function storeCachedProxy(proxies: ReturnType<typeof createMediaCache>['proxies'] | undefined, jobId: string, output: string, probe?: Probe) {
+  if (!proxies) throw new Refusal('unavailable', 'The media cache is unavailable.');
+  await proxies.store(jobId, output);
+  return { previewId: jobId, probe };
 }
 
 function cacheKind(operation: JobRequest['operation']) {

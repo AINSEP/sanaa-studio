@@ -36,11 +36,10 @@ function useProxy({ session, jobs, assetId }: { session: Session; jobs: Job[]; a
   const [queueing, setQueueing] = useState(false);
   const saved = jobs.find(item => item.request.operation === 'proxy' && item.request.assetId === assetId);
   const current = live ?? saved;
-  const pending = current?.state === 'queued' || current?.state === 'running';
-  const result = current?.state === 'succeeded' ? current.result : undefined;
+  const { pending, result } = proxyState(current);
   const cached = useCachedProxy(session, result?.previewId);
   const url = result?.assetId ? session.api.assetUrl(result.assetId) : cached;
-  useJobEvents({ api: session.api, selected: pending ? current.id : undefined, setLive, refresh: session.refresh });
+  useJobEvents({ api: session.api, selected: pending ? current?.id : undefined, setLive, refresh: session.refresh });
   const generate = async () => {
     setQueueing(true);
     try {
@@ -49,6 +48,12 @@ function useProxy({ session, jobs, assetId }: { session: Session; jobs: Job[]; a
     } finally { setQueueing(false); }
   };
   return { current, pending, url, queueing, generate };
+}
+
+function proxyState(current?: Job) {
+  const pending = current?.state === 'queued' || current?.state === 'running';
+  const result = current?.state === 'succeeded' ? current.result : undefined;
+  return { pending, result };
 }
 
 function useCachedProxy({ api, stamp }: Session, id?: string) {
