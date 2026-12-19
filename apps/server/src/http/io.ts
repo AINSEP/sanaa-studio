@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { readBoundedBody } from '@jini-ai/http-kit/node-bridge';
 import { Refusal, type Failure } from '@sanaa/contracts';
 import type { createErrors } from '../errors.js';
 
@@ -7,18 +8,11 @@ export function json(res: ServerResponse, value: unknown, status = 200) {
   res.end(JSON.stringify(value));
 }
 export async function readBytes(req: IncomingMessage, limit: number): Promise<Buffer> {
-  const chunks: Buffer[] = [];
-  let bytes = 0;
-  for await (const value of req.iterator({ destroyOnReturn: false })) {
-    const chunk = Buffer.isBuffer(value) ? value : Buffer.from(value);
-    bytes += chunk.length;
-    if (bytes > limit) {
-      req.resume();
-      throw new Refusal('invalid_input', 'The request is too large.');
-    }
-    chunks.push(chunk);
-  }
-  return Buffer.concat(chunks, bytes);
+  const body = await readBoundedBody({ incoming: req }, { maxBytes: limit });
+  if (body.ok) return Buffer.from(body.bytes.buffer, body.bytes.byteOffset, body.bytes.byteLength);
+  if (body.reason !== 'too-large') throw req.errored ?? new Error('The request body was interrupted.');
+  req.resume();
+  throw new Refusal('invalid_input', 'The request is too large.');
 }
 
 export async function readJson(req: IncomingMessage) {

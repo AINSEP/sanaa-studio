@@ -3,6 +3,7 @@ import { stat } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
+import { parseRangeHeader } from '@jini-ai/http-kit/range';
 import { acceptedMime, id, isModulePath, mediaKindOf, Refusal, type FileRef, type RouteTable } from '@sanaa/contracts';
 
 const types: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
@@ -17,15 +18,6 @@ function download(mime: string): boolean {
   return kind === 'document' || kind === 'project';
 }
 
-function range(header: string | undefined, size: number) {
-  if (!header) return undefined;
-  const match = /^bytes=(\d*)-(\d*)$/.exec(header);
-  if (!match || (!match[1] && !match[2])) return null;
-  const start = match[1] ? Number(match[1]) : Math.max(0, size - Number(match[2]));
-  const end = match[1] && match[2] ? Math.min(size - 1, Number(match[2])) : size - 1;
-  return start <= end && start < size ? { start, end } : null;
-}
-
 export async function availableAssetFile(file: FileRef): Promise<FileRef> {
   try {
     const entry = await stat(file.path);
@@ -36,12 +28,7 @@ export async function availableAssetFile(file: FileRef): Promise<FileRef> {
   throw new Refusal('not_found', 'The library asset file is missing.');
 }
 
-export async function sendFile(req: IncomingMessage, res: ServerResponse, file: FileRef) {
-  const selected = range(req.headers.range, file.bytes);
-  if (selected === null) {
-    res.writeHead(416, { 'content-range': `bytes */${file.bytes}` }).end();
-    return;
-  }
+function fileHeaders(file: FileRef, selected: { start: number; end: number } | undefined) {
   const headers: Record<string, string | number> = { 'content-type': file.mime, 'accept-ranges': 'bytes',
     'content-length': file.bytes, 'content-security-policy': file.mime === 'image/svg+xml' ? svgCsp : csp,
     'x-content-type-options': 'nosniff' };
@@ -50,6 +37,17 @@ export async function sendFile(req: IncomingMessage, res: ServerResponse, file: 
     headers['content-range'] = `bytes ${selected.start}-${selected.end}/${file.bytes}`;
     headers['content-length'] = selected.end - selected.start + 1;
   }
+  return headers;
+}
+
+export async function sendFile(req: IncomingMessage, res: ServerResponse, file: FileRef) {
+  const parsed = parseRangeHeader({ header: req.headers.range, totalLength: file.bytes });
+  if (parsed.kind === 'unsatisfiable') {
+    res.writeHead(416, { 'content-range': `bytes */${file.bytes}` }).end();
+    return;
+  }
+  const selected = parsed.kind === 'range' ? parsed : undefined;
+  const headers = fileHeaders(file, selected);
   res.writeHead(selected ? 206 : 200, headers);
   if (req.method === 'HEAD') { res.end(); return; }
   try { await pipeline(createReadStream(file.path, selected), res); }
