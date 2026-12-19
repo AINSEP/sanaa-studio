@@ -16,8 +16,8 @@ export const megabytes = (bytes: number) => Math.round(bytes / 1_000_000) + ' MB
 
 /**
  * The owner's module catalog. Add and Remove run the owner-only lifecycle tools, then refresh the route registry at once.
- * A module with an engine program downloads it first: Install starts an engine job, follows it through the job event
- * stream, and adds the module once the engine is in place. Leaving the page stops following, not the download.
+ * Install follows the server's download and activation job through the job event stream. The job keeps running
+ * when the owner leaves the page.
  */
 export function useModules(session: Pick<Session, 'api' | 'invoke'>, changed: () => void) {
   const { api, invoke } = session;
@@ -32,8 +32,8 @@ export function useModules(session: Pick<Session, 'api' | 'invoke'>, changed: ()
     changed();
   };
   const follow = useEngineJobs({ api, setItems, finish: async job => {
-    if (job.state === 'succeeded') await settle(job.moduleId, invoke('modules.install', { id: job.moduleId }));
-    else setItems(await load().catch(() => undefined));
+    setItems(await load().catch(() => undefined));
+    if (job.state === 'succeeded') changed();
   } });
   useEffect(() => {
     let active = true;
@@ -89,6 +89,7 @@ function withJob(items: ModuleListing[] | undefined, job: EngineJob) {
 
 export function ModulesPage({ session, changed, useModulesHook = useModules }: { useModulesHook?: typeof useModules; session: Pick<Session, 'api' | 'invoke'>; changed(): void }) {
   const model = useModulesHook(session, changed);
+  useHashFocus(model.items);
   return <WorkspaceFrame><section className="page studio-modules">
     <PageHeader eyebrow="Studio" title="Modules" subtitle="Add optional tools to Studio. Modules are free, and removing one takes away everything it added."/>
     {model.items?.length === 0 && <EmptyState icon="apps-2-add-line" title="No modules are available" detail="Optional modules appear here when this build includes them."/>}
@@ -99,12 +100,12 @@ export function ModulesPage({ session, changed, useModulesHook = useModules }: {
 function ModuleRow({ item, model }: { item: ModuleListing; model: Model }) {
   const t = useT();
   const engine = item.engine;
-  return <li className="panel module-row" data-agent-element={'module-' + item.id}>
+  return <li className="panel module-row" id={item.id} tabIndex={-1} data-agent-element={'module-' + item.id}>
     <div className="module-copy">
       <h2>{t(item.label)}</h2>
       <p>{t(item.description)}</p>
       <p className="module-meta">{t('Version')} {item.version} · {t('Free')} · {item.installed ? t('Installed') : t('Not installed')}</p>
-      {engine && <EngineStatus engine={engine}/>}
+      {engine && <EngineStatus engine={engine} installed={item.installed}/>}
     </div>
     <ModuleActions item={item} model={model}/>
   </li>;
@@ -112,8 +113,22 @@ function ModuleRow({ item, model }: { item: ModuleListing; model: Model }) {
 
 type Engine = NonNullable<ModuleListing['engine']>;
 
+/** The shell's Modules menu links to `/modules#<id>`; focus that row once the catalog has loaded, and on later hash changes. */
+function useHashFocus(items?: ModuleListing[]) {
+  useEffect(() => {
+    if (!items) return;
+    const focus = () => {
+      const id = location.hash.slice(1);
+      if (id) document.getElementById(id)?.focus();
+    };
+    focus();
+    window.addEventListener('hashchange', focus);
+    return () => window.removeEventListener('hashchange', focus);
+  }, [items]);
+}
+
 /** The engine's state in words, its download progress, and why the last download stopped. */
-function EngineStatus({ engine }: { engine: Engine }) {
+function EngineStatus({ engine, installed }: { engine: Engine; installed: boolean }) {
   const t = useT();
   const job = engine.job;
   return <div className="module-engine">
@@ -126,13 +141,13 @@ function EngineStatus({ engine }: { engine: Engine }) {
       <summary>{t('License notices')}</summary>
       {engine.notices.map(notice => <details key={notice.name}><summary>{notice.name}</summary><pre className="module-notice">{notice.text}</pre></details>)}
     </details>}
-    {job && engine.state !== 'ready' && <JobOutcome job={job}/>}
+    {job && (engine.state !== 'ready' || !installed) && <JobOutcome job={job}/>}
   </div>;
 }
 
 function JobOutcome({ job }: { job: EngineJob }) {
   const t = useT();
-  if (job.state === 'cancelled') return <p className="module-meta">{t('The download was cancelled.')}</p>;
+  if (job.state === 'cancelled') return <p className="module-meta">{job.message ?? t('The download was cancelled.')}</p>;
   if (job.state !== 'failed') return null;
   return <p className="module-error" role="alert">{job.message ?? t('The engine could not be installed.')}{job.errorId ? ' (' + job.errorId + ')' : ''}</p>;
 }
@@ -153,6 +168,7 @@ function phaseLabel(t: Translate, job: EngineJob) {
   if (job.phase === 'verifying') return t('Checking the download');
   if (job.phase === 'unpacking') return t('Unpacking');
   if (job.phase === 'checking') return t('Checking the engine runs');
+  if (job.phase === 'activating') return t('Enabling module');
   return t('Finishing');
 }
 

@@ -11,10 +11,19 @@ const macos: EngineBuild = {
   executable: 'vectorcraft-cli',
 };
 
+const linux: EngineBuild = {
+  url: 'https://github.com/storytold/vectorcraft/releases/download/v0.25.3/vectorcraft-0.25.3-linux-x86_64.tar.gz',
+  sha256: 'e7c331b266273792843144bbbda589ad95cdbcb79c210ff33d5e10ff353995f1',
+  size: 248_772_600,
+  unpackedSize: 529_864_179,
+  root: 'vectorcraft-0.25.3-linux-x86_64',
+  executable: 'bin/vectorcraft-cli',
+};
+
 export const vectorcraftEngineArtifact: EngineArtifact = {
   id: 'vectorcraft',
   version: '0.25.3',
-  artifacts: { 'darwin-arm64': macos, 'darwin-x64': macos },
+  artifacts: { 'darwin-arm64': macos, 'darwin-x64': macos, 'linux-x64': linux },
 };
 
 export const vectorcraftRelease: CraftRelease = { ...vectorcraftEngineArtifact, sandbox: 'staging-only', notices };

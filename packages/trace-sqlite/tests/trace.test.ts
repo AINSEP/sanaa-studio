@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -62,6 +62,15 @@ test('refuses an entry whose bytes do not match the manifest digest before impor
   const plugin = await writePlugin({ entry: changed, digestOf: source });
   await assert.rejects(openSqliteTrace({ settings: settings(plugin.directory) }, { manifestPath: plugin.manifestPath }), isTraceError('trace_plugin_digest'));
   assert.equal(fixtureState(), undefined);
+});
+
+test('rejects an array in place of the manifest integrity map', async t => {
+  const plugin = await writePlugin();
+  t.after(() => rm(plugin.directory, { recursive: true, force: true }));
+  const manifest = { id: 'fixture/trace', tier: 'tier-3', capabilities: [], integrity: [] };
+  await writeFile(plugin.manifestPath, JSON.stringify(manifest));
+  await assert.rejects(openSqliteTrace({ settings: settings(plugin.directory) }, { manifestPath: plugin.manifestPath }),
+    isTraceError('trace_plugin_invalid'));
 });
 
 test('maps a missing manifest to trace_plugin_missing', async () => {

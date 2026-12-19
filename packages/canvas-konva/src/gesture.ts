@@ -4,7 +4,7 @@ import { rotate, type CanvasLayerView, type CanvasPoint, type CanvasScene } from
 
 export type NodeMap = Map<string, Konva.Group>;
 export type Snapshot = { view: CanvasLayerView; node: Konva.Group };
-export type Geometry = { center: CanvasPoint; sx: number; sy: number; angle: number };
+type Geometry = { center: CanvasPoint; sx: number; sy: number; angle: number };
 
 export function selectionIds(input: { id?: string; ids: readonly string[]; toggle: boolean }) {
   const { id, ids, toggle } = input;
@@ -45,7 +45,7 @@ function pose(view: CanvasLayerView, options: { scene: CanvasScene; geometry: Ge
   return { id: view.layer.id, bounds: next.data, rotation: ((angle % 360) + 540) % 360 - 180 };
 }
 
-export function nodeGeometry({ view, node }: Snapshot): Geometry {
+function nodeGeometry({ view, node }: Snapshot): Geometry {
   return { center: node.position(), sx: node.scaleX(), sy: node.scaleY(), angle: node.rotation() - view.rotation };
 }
 

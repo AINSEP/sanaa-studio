@@ -2,7 +2,7 @@ import { Refusal, threadId, type ChatEvent, type ChatInput, type ChatMessage, ty
 import type { ChatHistory, ChatProvider, ChatSelection, Turn } from './ports.js';
 import { createRun } from './run.js';
 
-export type Timing = { id: string; provider: ProviderId; stage: 'mcp-ready' | 'first-text'; ms: number };
+type Timing = { id: string; provider: ProviderId; stage: 'mcp-ready' | 'first-text'; ms: number };
 type Run = ReturnType<typeof createRun>;
 type Dependencies = {
   history: ChatHistory; provider: ChatProvider; selection?: ChatSelection; id(): string; token(): string; now(): number; report(error: unknown): string;

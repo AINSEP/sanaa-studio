@@ -3,6 +3,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
+import { randomUUID } from 'node:crypto';
+import sharp from 'sharp';
 import { defineTool, empty, exampleId } from '@sanaa/contracts';
 import { z } from 'zod';
 import { bindCommands, commandSurfaceTesting } from '../src/adapters/jini/command-surface.js';
@@ -25,6 +27,40 @@ async function withHost(work: (host: Host) => Promise<void>) {
 
 function call(surface: Surface, name: string, input: unknown = {}) { return surface.call({ name, input }, { context }); }
 function payload(result: Awaited<ReturnType<typeof call>>): unknown { return JSON.parse(content.parse(result.content)[0]!.text); }
+
+test('studio.ids.new returns distinct fresh UUIDs through the read-only agent surface', () => withHost(async host => {
+  const seen = new Set<string>();
+  for (const count of [1, 3, 20]) {
+    const reply = await call(host.commands, 'execute_readonly_delegated_tool', { toolId: 'studio.ids.new', input: { count } });
+    const { ids } = z.object({ ids: z.array(z.uuidv4()).length(count) }).parse(payload(reply));
+    const previous = seen.size;
+    for (const id of ids) seen.add(id);
+    assert.equal(seen.size, previous + count);
+  }
+}));
+
+test('studio.ids.new refuses counts outside 1 to 20 and non-integers', () => withHost(async host => {
+  for (const count of [-1, 0, 21, 1.5, 'two', null]) {
+    const reply = await call(host.commands, 'execute_readonly_delegated_tool', { toolId: 'studio.ids.new', input: { count } });
+    assert.equal(reply.isError, true, String(count));
+  }
+}));
+
+test('canvas artboard preview reaches the read-only command surface as a downscaled PNG', () => withHost(async host => {
+  const documentId = randomUUID(), artboardId = randomUUID();
+  const input = { documentId, artboardId };
+  const created = await host.dispatcher.call({ id: 'canvas.document.create',
+    input: { id: documentId, artboardId, pageId: randomUUID(), name: 'Preview' } }, 'owner');
+  assert.ok(created.ok);
+  const counts = await host.library.counts({});
+  const reply = await call(host.commands, 'execute_readonly_delegated_tool', { toolId: 'canvas.artboard.preview', input });
+  assert.notEqual(reply.isError, true);
+  const image = z.tuple([z.object({ type: z.literal('image'), mimeType: z.literal('image/png'), data: z.string() })])
+    .parse(reply.content)[0];
+  const png = await sharp(Buffer.from(image.data, 'base64')).metadata();
+  assert.deepEqual([png.format, png.width, png.height], ['png', 512, 288]);
+  assert.deepEqual(await host.library.counts({}), counts);
+}));
 
 test('the Sanaa surface conforms and reports every quarantined command', () => withHost(async host => {
   const { assertCommandSurface } = await commandSurfaceTesting();
@@ -50,7 +86,11 @@ test('a correct first execute dispatches, invalid inputs and readonly writes nev
   } };
   const surface = bindCommands({ ...host, dispatcher });
   const reply = await call(surface, 'execute_readonly_delegated_tool', { toolId: 'get_page_context', input: {} });
-  assert.deepEqual(payload(reply), { route: '/library', selectedIds: [], visibleIds: [], installableModules: [] });
+  // Installable modules depend on the host platform's engine pins, so the expected list comes from the real host.
+  const direct = await host.dispatcher.call({ id: 'get_page_context', input: {} }, 'agent');
+  assert.ok(direct.ok);
+  const { installableModules } = direct.value as { installableModules: unknown };
+  assert.deepEqual(payload(reply), { route: '/library', selectedIds: [], visibleIds: [], installableModules });
   assert.equal(dispatches.length, 1);
   await assertRepair(surface, { toolId: 'canvas.layer.add', input: invalidLayer(host, 'left') }, '/layer/bounds/x');
   await assertRepair(surface, { toolId: 'canvas.layer.add', input: invalidLayer(host, 0.9) }, '/layer/bounds');
@@ -81,8 +121,12 @@ async function assertRepair(surface: Surface, input: { toolId: string; input: ob
 test('search projects keyword hits and a new registry revision without exposing owner-only commands', () => withHost(async host => {
   const hits = z.array(z.object({ id: z.string(), inputSignature: z.string() }));
   const search = async (query: string) => hits.parse(payload(await call(host.commands, 'search_tools', { query })));
-  for (const [query, id] of [['typefaces', 'fonts.search'], ['active brand voice', 'brand.get'], ['find footage', 'library.find']]) {
-    const results = await search(query!);
+  for (const [query, id] of [
+    ['typefaces', 'fonts.search'], ['active brand voice', 'brand.get'], ['find footage', 'library.find'],
+    ['Make a story version of my poster', 'canvas.artboard.resize_copy'],
+    ['Delete an empty artboard', 'canvas.artboard.delete'],
+  ] as const) {
+    const results = await search(query);
     assert.ok(results.some(hit => hit.id === id));
     assert.ok(results.every(hit => Buffer.byteLength(hit.inputSignature) <= 300));
   }

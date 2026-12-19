@@ -33,7 +33,7 @@ Local only: no paid cloud services. AI runs on the user's machine. Outside servi
    - Resize: one design becomes target sizes (Instagram, TikTok, YouTube and more). Pinned-edge and scale rules come first; then the AI proposes layouts using the canvas locator tools, and the user accepts or undoes each one.
 7. **Vector tools.**
    - Phase 2b ships path layers, simple SVG import and Paper.js boolean operations.
-   - Next, SVG export and richer import, then a pen tool with Bézier handles.
+   - Artboards export as SVG. Next, richer import, then a pen tool with Bézier handles.
    - Then components and auto layout.
 
 ## Later or undecided

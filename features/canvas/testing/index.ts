@@ -26,6 +26,7 @@ export function createMemoryCanvas(): CanvasRepo {
 }
 const second = exampleId.slice(0, -1) + '2';
 const third = exampleId.slice(0, -1) + '3';
+const fourth = exampleId.slice(0, -1) + '4';
 const layer: Layer = { id: exampleId, name: 'Heading', parentId: null,
   bounds: { x: 0.1, y: 0.1, width: 0.4, height: 0.2 }, rotation: 0,
   content: { kind: 'text', text: 'Open canvas', color: '#ffffff' } };
@@ -35,13 +36,20 @@ export { runVectorContract } from './vector.js';
 
 export function canvasTestDeps(documents: CanvasRepo, optional: { vector?: VectorGeometry } = {}): CanvasDeps {
   return { documents, nextId: randomUUID,
-    vector: optional.vector ?? { importSvg: () => [], combine: () => null },
+    vector: optional.vector ?? { importSvg: () => ({ layers: [], skipped: [] }), combine: () => null },
     engines: { defaults: { design: 'design', photo: 'design', sketch: 'sketch' },
       options: [{ id: 'design', label: 'Design', modes: ['design', 'photo', 'sketch'] }, { id: 'sketch', label: 'Sketch', modes: ['sketch'] }] },
-    requireFont: async () => undefined, requireImage: async () => undefined, imageAvailable: async () => true, renderer: { async exportPng(input) {
-      return { id: input.id, name: input.name, folderId: null, createdAt: 0, mime: 'image/png', bytes: 1, trashedAt: null,
-        blob: 'a'.repeat(64), probe: {}, provenance: { operation: 'canvas.export.png', sourceIds: [], params: { revision: input.revision } } };
-    } },
+    requireFont: async () => undefined, requireImage: async () => undefined, imageAvailable: async () => true, renderer: {
+      previewPng: async () => '',
+      async exportPng(input) {
+        return { id: input.id, name: input.name, folderId: null, createdAt: 0, mime: 'image/png', bytes: 1, trashedAt: null,
+          blob: 'a'.repeat(64), probe: {}, provenance: { operation: 'canvas.export.png', sourceIds: [], params: { revision: input.revision } } };
+      },
+      async exportSvg(input) {
+        return { id: input.id, name: input.name, folderId: null, createdAt: 0, mime: 'image/svg+xml', bytes: 1, trashedAt: null,
+          blob: 'b'.repeat(64), probe: {}, provenance: { operation: 'canvas.export.svg', sourceIds: [], params: { revision: input.revision } } };
+      },
+    },
   };
 }
 
@@ -60,6 +68,9 @@ export async function runCanvasContract(documents: CanvasRepo) {
   assert.deepEqual(located[0]?.bounds, { x: 0.3, y: 0.4, width: 0.4, height: 0.2 }, 'The locator returns normalized top-left bounds.');
   const asset = await service.exportPng({ ...target, id: third });
   assert.equal(asset.id, third, 'The render port receives the stable output ID.');
+  const vector = await service.exportSvg({ ...target, id: fourth });
+  assert.equal(vector.id, fourth, 'The SVG render port receives the stable output ID.');
+  assert.equal(vector.mime, 'image/svg+xml', 'SVG export returns a vector library asset.');
   const undone = await service.undo({ documentId: initial.id, revision: 2 });
   assert.equal(undone.revision, 3, 'Undo is a new edit, not a rollback of the version number.');
   assert.deepEqual(undone.pages[0]?.artboards[0]?.layers[0]?.bounds, layer.bounds, 'Undo restores the preceding layer geometry.');

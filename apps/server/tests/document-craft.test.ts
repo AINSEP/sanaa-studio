@@ -56,7 +56,7 @@ for (const craft of cases) {
   test(craft.name + ' surfaces plain inspection refusals', posix, () => withEngineHost(craft, plainRefusal));
 }
 
-test('production includes both releases and offers no Linux download', async () => {
+test('production pins both releases for macOS and Linux x64', async () => {
   const root = await mkdtemp(join(tmpdir(), 'sanaa-document-modules-'));
   try {
     const modules = productionModules({ root, windows: false });
@@ -66,7 +66,7 @@ test('production includes both releases and offers no Linux download', async () 
       assert.ok(craft.release.notices?.some(notice => notice.name === 'LICENSE-MIT'));
       assert.ok(craft.release.notices?.some(notice => notice.name.startsWith('OFL-')));
       assert.ok(craft.release.artifacts['darwin-arm64']?.size);
-      assert.equal(craft.release.artifacts['linux-x64'], undefined);
+      assert.equal(craft.release.artifacts['linux-x64']?.executable, 'bin/' + craft.release.id + '-cli');
       assert.equal(craft.release.artifacts['win32-x64'], undefined);
     }
   } finally { await rm(root, { recursive: true, force: true }); }

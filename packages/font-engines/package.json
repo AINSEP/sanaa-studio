@@ -14,7 +14,7 @@
   "dependencies": {
     "@sanaa/contracts": "workspace:*",
     "fontkit": "2.0.4",
-    "zod": "4.1.13"
+    "zod": "4.6.6"
   },
   "devDependencies": {
     "@types/fontkit": "2.0.9"

@@ -58,7 +58,9 @@ async function settle(steps: readonly (() => Promise<void> | undefined)[]): Prom
   for (const step of steps) {
     try {
       await step();
-    } catch {}
+    } catch {
+      // A failing disposer must not prevent cleanup of the remaining resources.
+    }
   }
 }
 

@@ -229,15 +229,36 @@ runChatProviderContractTests({ name: 'Separate worker adapter', async setup() {
     turn: { id: randomUUID(), provider: 'local', message: 'trim footage', history: '', token: mcpToken }, close: app.close };
 } });
 
-test('bundled agent scopes MCP, resumes the native CLI and terminates its child on Stop', { timeout: 40_000 }, async () => {
+test('Codex refuses a turn that would require personal MCP consent', { timeout: 40_000 }, async () => {
   const app = await subprocessFixture();
   try {
-    const first = await nativeTurn(app);
+    const reply = await nativeTurn(app);
+    assert.match(reply, /Codex CLI cannot be restricted to Studio MCP tools/);
+    assert.doesNotMatch(reply, /Started fixture|Resumed fixture/);
+  } finally { await app.close(); }
+});
+
+test('bundled agent scopes MCP, resumes the native CLI and terminates its child on Stop', { timeout: 40_000 }, async () => {
+  const app = await subprocessFixture('claude');
+  try {
+    const first = await nativeTurn(app, 'claude');
     assert.match(first, /"name":"get_page_context"/);
     assert.match(first, /Started fixture at \/library/);
-    assert.match(await nativeTurn(app), /Resumed fixture at \/library/);
+    assert.match(await nativeTurn(app, 'claude'), /Resumed fixture at \/library/);
     await verifyNativeStop(app);
   } finally { await app.close(); }
+});
+
+test('bundled agent completes a tool-only turn and surfaces a reported authentication failure', { timeout: 40_000 }, async context => {
+  const app = await subprocessFixture('claude');
+  context.after(() => app.close());
+  const toolOnly = await nativeTurn(app, 'claude', 'Run the fixture tool only.');
+  assert.match(toolOnly, /"name":"get_page_context"/);
+  assert.match(toolOnly, /event: text\ndata: \{"delta":"Done — no summary was written\."\}/);
+  assert.match(toolOnly, /event: end\ndata: \{"status":"succeeded"\}/);
+  const failed = await nativeTurn(app, 'claude', 'Report a fixture auth error.');
+  assert.match(failed, /event: error[\s\S]*The CLI reported an authentication problem\. Sign in and try again\./);
+  assert.doesNotMatch(failed, /HTTP 401 Unauthorized/);
 });
 
 test('disconnecting the dock cancels the provider and revokes its MCP credential', { timeout: 15_000 }, async () => {
@@ -383,7 +404,7 @@ async function stopReply(app: HttpFixture, conversationId: string) {
 
 async function verifyNativeStop(app: HttpFixture) {
   const runId = randomUUID();
-  const reply = await app.post('/api/chat', { provider: 'codex', message: 'wait for fixture stop', runId }, AbortSignal.timeout(15_000));
+  const reply = await app.post('/api/chat', { provider: 'claude', message: 'wait for fixture stop', runId }, AbortSignal.timeout(15_000));
   assert.equal(reply.status, 200);
   const { wire, pid } = await stopNativeReply({ reply, app, runId });
   assert.ok(pid, wire);
@@ -439,7 +460,7 @@ test('chat preserves refusals and returns incident IDs for unexpected failures',
     assert.equal(response.status, 500);
     const body = failure.parse(await response.json());
     assert.equal(body.code, 'incident');
-    assert.match(body.errorId ?? '', /^ERR-/);
+    assert.match(body.errorId ?? '', /^ERR-(?:[A-F0-9]{4}-){3}[A-F0-9]{4}$/);
     assert.equal(report.mock.callCount(), 0, 'The HTTP response keeps the ID already assigned by the operation.');
     dispatch.mock.mockImplementation(async () => ({ ok: false, code: 'incident', message: 'Unrecorded failure.' } as const));
     const unrecorded = await app.post('/api/chat', {});

@@ -1,6 +1,6 @@
 import { rasterMime } from '@sanaa/contracts';
 import { useState } from 'react';
-import { asset, canvasMode, document, type Artboard, type CanvasDocument as Doc, type Layer } from '@sanaa/contracts';
+import { asset, canvasMode, document, type Artboard, type CanvasDocument as Doc, type CanvasResizePreset, type Layer } from '@sanaa/contracts';
 import { newLayerBounds } from '@sanaa/canvas/engine';
 import { useT } from '@jini-ai/ui';
 import { z } from 'zod';
@@ -62,6 +62,7 @@ export function useCanvas(session: Session, options: CanvasOptions = {}) {
 function inspectorEdits({ invoke, save, change, layer, board }: { invoke: Session['invoke']; save: ReturnType<typeof useCanvasSave>['save']; change: Target; layer?: Layer; board?: Artboard }) {
   return {
     addBoard: (data: FormData) => save(invoke('canvas.artboard.add', boardInput(data, change))),
+    resizeCopy: (preset: CanvasResizePreset) => save(invoke('canvas.artboard.resize_copy', { ...change, preset })),
     addLayer: (data: FormData) => save(invoke('canvas.layer.add', { ...change, layer: newLayer(data, board?.layers ?? []) })),
     setFont: (data: FormData) => save(invoke('canvas.layer.set_font', { ...change, id: layer?.id, fontId: field(data, 'fontId') || null })),
     applyBrand: (data: FormData) => save(invoke('brand.apply_to_canvas', { ...change, brandId: field(data, 'brandId'),
@@ -70,6 +71,7 @@ function inspectorEdits({ invoke, save, change, layer, board }: { invoke: Sessio
       y: Number(field(data, 'y')), anchor: field(data, 'anchor'), rotation: Number(field(data, 'rotation')) })),
     order: (data: FormData) => save(invoke('canvas.layer.order', { ...change, id: layer?.id, index: Number(field(data, 'order')) })),
     exportPng: () => invoke('canvas.export.png', { documentId: change.documentId, artboardId: change.artboardId, id: crypto.randomUUID() }),
+    exportSvg: () => invoke('canvas.export.svg', { documentId: change.documentId, artboardId: change.artboardId, id: crypto.randomUUID() }),
   };
 }
 

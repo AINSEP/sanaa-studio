@@ -3,16 +3,17 @@ import { fileURLToPath } from 'node:url';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { once } from 'node:events';
 import { randomBytes } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm } from 'node:fs/promises';
 import { z } from 'zod';
-import type { Invocation } from '@sanaa/contracts';
+import { craftEnginePaths, type CraftEnginePathVariable, type Invocation } from '@sanaa/contracts';
 import { createAgentClient } from '@sanaa/chat-agent';
 import { openSqliteTrace } from '@sanaa/trace-sqlite';
 import { acquireSqliteLock } from './adapters/sql/node-driver.js';
+import { publishMcpDescriptor } from './adapters/jini/mcp-descriptor.js';
 import { commandGuidance } from './adapters/jini/command-surface.js';
 import { compose } from './composition/index.js';
 import { moduleCatalog, productionPdfEngine } from './composition/modules.js';
-import { createErrors } from './errors.js';
+import { reportStartupFailure, DataDirectoryError } from './errors.js';
 import { localAccessGuidance } from './studio-tools.js';
 import { route } from './http/router.js';
 import { localAccessPolicy } from './http/access.js';
@@ -21,6 +22,8 @@ import { openBrowser } from './http/open-browser.js';
 import { closeInOrder } from './lifecycle.js';
 
 const enginePath = z.preprocess(value => typeof value === 'string' && value.trim() === '' ? undefined : value, z.string().min(1).optional());
+const enginePathFields = Object.fromEntries(craftEnginePaths.map(([, variable]) => [variable, enginePath] as const)) as
+  Record<CraftEnginePathVariable, typeof enginePath>;
 
 const env = z.object({
   SANAA_DATA_DIR: z.string().min(1).optional(), SANAA_STUDIO_DIR: z.string().min(1).optional(), SANAA_AGENT_ENTRY: z.string().min(1).optional(),
@@ -28,23 +31,11 @@ const env = z.object({
   SANAA_PORT: z.coerce.number().int().min(0).max(65535).default(0), SANAA_DESKTOP_PID: z.coerce.number().int().positive().optional(),
   SANAA_MEDIA_PLUGIN: z.string().min(1).optional(), PATH: z.string().default(''), Path: z.string().optional(),
   SANAA_DEV_MODULES: z.string().max(200).optional(),
-  /** An absolute path to photocraft-cli. When set, Sanaa uses only this program for PhotoCraft. */
-  SANAA_PHOTOCRAFT_PATH: enginePath,
-  SANAA_LIGHTCRAFT_PATH: enginePath,
-  SANAA_PDFCRAFT_PATH: enginePath,
-  SANAA_SOUNDCRAFT_PATH: enginePath,
-  SANAA_TEXTURECRAFT_PATH: enginePath,
-  SANAA_VECTORCRAFT_PATH: enginePath,
-  SANAA_MATERIALCRAFT_PATH: enginePath,
-  SANAA_FILMCRAFT_PATH: enginePath,
-  SANAA_ANICRAFT_PATH: enginePath,
-  SANAA_FIGCRAFT_PATH: enginePath,
-  SANAA_DESIGNCRAFT_PATH: enginePath,
+  /** An absolute path to the engine executable. When set, Sanaa uses only this program for that engine. */
+  ...enginePathFields,
   SANAA_TRACE_PATH: z.string().refine(isAbsolute, 'SANAA_TRACE_PATH must be absolute').optional(),
   SANAA_TRACE_SCENARIO: z.string().regex(/^[\w.-]{1,64}$/).default('default'),
   SANAA_TRACE_COMMIT: z.string().regex(/^[\w.-]{1,64}$/).default('unknown'),
-  SANAA_EFFECTCRAFT_PATH: enginePath,
-  SANAA_DECKCRAFT_PATH: enginePath,
 });
 const token = () => randomBytes(32).toString('hex');
 const file = (relative: string) => fileURLToPath(new URL(relative, import.meta.url));
@@ -63,10 +54,8 @@ type StartupResources = {
 async function main() {
   const config = env.parse(process.env);
   const root = resolve(config.SANAA_DATA_DIR ?? '.sanaa');
-  await mkdir(root, { recursive: true, mode: 0o700 });
   const resources: StartupResources = {};
-  // SQLite migrations already serialize, but two servers must not share staging, jobs, or desktop state.
-  const lock = await acquire(root);
+  const lock = await prepareDataDirectory(root);
   try {
     await start({ config, root, resources });
     const stop = () => { void shutdown(resources, lock).then(() => process.exit(0), () => process.exit(1)); };
@@ -76,6 +65,16 @@ async function main() {
   } catch (error) {
     await shutdown(resources, lock).catch(() => undefined);
     throw error;
+  }
+}
+
+async function prepareDataDirectory(root: string) {
+  // SQLite migrations already serialize, but two servers must not share staging, jobs, or desktop state.
+  try {
+    await mkdir(root, { recursive: true, mode: 0o700 });
+    return await acquire(root);
+  } catch (error) {
+    throw new DataDirectoryError({ cause: error });
   }
 }
 
@@ -100,25 +99,13 @@ type Composed = { config: z.output<typeof env>; root: string; agent: ReturnType<
 async function composeHost({ config, root, agent, trace, recovery }: Composed) {
   const windows = process.platform === 'win32';
   const path = config.PATH || config.Path || '';
-  const locations = { root, windows, mediaPath: path, paths: {
-    photocraft: config.SANAA_PHOTOCRAFT_PATH,
-    lightcraft: config.SANAA_LIGHTCRAFT_PATH,
-    pdfcraft: config.SANAA_PDFCRAFT_PATH,
-    soundcraft: config.SANAA_SOUNDCRAFT_PATH,
-    texturecraft: config.SANAA_TEXTURECRAFT_PATH,
-    effectcraft: config.SANAA_EFFECTCRAFT_PATH,
-    deckcraft: config.SANAA_DECKCRAFT_PATH,
-    vectorcraft: config.SANAA_VECTORCRAFT_PATH,
-    materialcraft: config.SANAA_MATERIALCRAFT_PATH,
-    filmcraft: config.SANAA_FILMCRAFT_PATH,
-    anicraft: config.SANAA_ANICRAFT_PATH,
-    figcraft: config.SANAA_FIGCRAFT_PATH,
-    designcraft: config.SANAA_DESIGNCRAFT_PATH,
-  } };
+  const locations = { root, windows, mediaPath: path, paths: Object.fromEntries(craftEnginePaths.map(([engine, variable]) => [engine, config[variable]] as const)) };
   const pdf = productionPdfEngine(locations);
+  const mediaPlugin = config.SANAA_MEDIA_PLUGIN ?? file(fromSource
+    ? '../../../content/agent-plugin-overlays/ffmpeg-transcode/jini/guidance.json' : './ffmpeg-guidance.json');
   return compose({ root, parentPid: config.SANAA_DESKTOP_PID ?? process.pid, pid: process.pid,
     path, windows,
-    voiceSource: file('./voice-speech-helper.swift'), mediaPlugin: config.SANAA_MEDIA_PLUGIN ?? file('./ffmpeg-guidance.json'), agent,
+    voiceSource: file('./voice-speech-helper.swift'), mediaPlugin, agent,
     observability: trace?.observability, onLocalAccessLocked: recovery,
     pdfLaunch: pdf.launch,
     modules: await moduleCatalog(fromSource ? config.SANAA_DEV_MODULES : undefined, locations, pdf) });
@@ -180,7 +167,7 @@ async function listen(required: { host: Awaited<ReturnType<typeof compose>>; con
   address = 'http://127.0.0.1:' + bound.port;
   required.bound(address);
   const descriptor = resolve(root, 'mcp.json');
-  await publish({ descriptor, address, mcpToken });
+  await publishMcpDescriptor({ descriptor, address, mcpToken });
   resources.descriptor = descriptor;
   announce({ config, address, ownerSession, locked });
 }
@@ -208,16 +195,8 @@ function announcePairing({ config, address, ownerSession }: Launch) {
   return link;
 }
 
-async function publish(required: { descriptor: string; address: string; mcpToken: string }) {
-  const temporary = required.descriptor + '.tmp';
-  await writeFile(temporary, JSON.stringify({ url: required.address + '/mcp', headers: { Authorization: 'Bearer ' + required.mcpToken } }), { mode: 0o600 });
-  await rename(temporary, required.descriptor);
-}
-
 void main().catch(error => {
-  const errors = createErrors();
-  const { errorId } = errors.reporter.record({ error, step: 'Start Studio', operation: 'server.start' });
-  process.stderr.write('Studio could not start. Check that the data directory is writable and unused. ' + errorId + '\n');
+  reportStartupFailure(error);
   process.exitCode = 1;
 });
 

@@ -70,11 +70,11 @@ export function agentVisible(tool: Pick<Tool, 'ownerOnly' | 'risk'>) {
 }
 
 /** One agent-visible tool as the published catalog describes it. */
-export type ToolDescriptor = Pick<Tool, 'id' | 'description' | 'example' | 'risk' | 'usageNotes'> & { inputSchema: Record<string, unknown> };
+export type ToolDescriptor = Pick<Tool, 'id' | 'description' | 'example' | 'risk' | 'usageNotes' | 'keywords'> & { inputSchema: Record<string, unknown> };
 
 export function registryDescriptors(registry: ReadonlyMap<string, Tool>): ToolDescriptor[] {
-  return [...registry.values()].filter(agentVisible).map(({ id, description, input, example, risk, usageNotes }) => ({
-    id, description, inputSchema: z.toJSONSchema(input, { io: 'input' }), example, risk, usageNotes,
+  return [...registry.values()].filter(agentVisible).map(({ id, description, input, example, risk, usageNotes, keywords }) => ({
+    id, description, inputSchema: z.toJSONSchema(input, { io: 'input' }), example, risk, usageNotes, keywords,
   }));
 }
 

@@ -148,20 +148,26 @@ function consumeGaps(gaps: Gap[], needed: TimeFraction, rate: number): Gap[] {
   return kept;
 }
 
-function trimItems(input: { items: ProjectItem[]; index: number; edge: 'start' | 'end'; delta: TimeFraction; clip: Clip; rate: number }) {
-  const { items, index, edge, delta, clip, rate } = input;
-  const step = edge === 'start' ? -1 : 1;
-  const neighbor = index + step;
+type TrimItems = { items: ProjectItem[]; index: number; edge: 'start' | 'end'; delta: TimeFraction; clip: Clip; rate: number };
+
+function trimItems(input: TrimItems) {
+  return compare(input.delta, zeroTime) >= 0 ? shrinkClip(input) : extendClip(input);
+}
+
+function shrinkClip({ items, index, edge, delta, clip, rate }: TrimItems) {
+  const neighbor = index + (edge === 'start' ? -1 : 1);
   const adjacent = items[neighbor];
   const gap = adjacent?.kind === 'gap' ? adjacent : undefined;
-  if (compare(delta, zeroTime) >= 0) {
-    const remaining = add(delta, gap ? timeFraction(gap.range.duration) : zeroTime);
-    const pieces = gapPart(remaining, rate, gap);
-    const replacement = edge === 'start' ? [...pieces, clip] : [clip, ...pieces];
-    const first = gap ? Math.min(neighbor, index) : index;
-    return items.toSpliced(first, gap ? 2 : 1, ...replacement);
-  }
-  const gaps = edgeGaps(items, neighbor, step);
+  const remaining = add(delta, gap ? timeFraction(gap.range.duration) : zeroTime);
+  const pieces = gapPart(remaining, rate, gap);
+  const replacement = edge === 'start' ? [...pieces, clip] : [clip, ...pieces];
+  const first = gap ? Math.min(neighbor, index) : index;
+  return items.toSpliced(first, gap ? 2 : 1, ...replacement);
+}
+
+function extendClip({ items, index, edge, delta, clip, rate }: TrimItems) {
+  const step = edge === 'start' ? -1 : 1;
+  const gaps = edgeGaps(items, index + step, step);
   const available = gaps.reduce((total, entry) => add(total, timeFraction(entry.range.duration)), zeroTime);
   const remaining = add(delta, available);
   if (compare(remaining, zeroTime) < 0) throw new Refusal('invalid_input', 'There is not enough adjacent gap to extend the clip.');

@@ -75,13 +75,15 @@ export function projectTools(service: ProjectService) {
       input: change.extend({ preset: renderPresetId, burnCaptions: z.boolean().default(false) }),
       example: { ...atRevision, preset: 'landscape-720p', burnCaptions: false }, run: service.render }),
     defineTool({ id: 'project.list', usageNotes: "For the next page, use the last returned item’s ID as after.", risk: 'read', input: z.strictObject(pagination), example: {}, description: 'List saved video projects.', run: service.list }),
+    defineTool({ id: 'project.media.links', risk: 'read', input: byId, example,
+      description: 'Check which Video and Audio track clips have available Library media.', run: async input => service.mediaLinks(await service.get(input)) }),
     defineTool({ id: 'project.get', usageNotes: "Use the project ID returned by project.list.", risk: 'read', input: byId, example, description: 'Read a project with its current revision and tracks.', run: service.get }),
     defineTool({ id: 'project.import', usageNotes: "Choose a fresh project ID. Send OTIO document text, not a pathname or URL.", risk: 'write', input: byId.extend({ text: projectText }), example: { ...example, text: blank },
       description: 'Import a supported OpenTimelineIO document without opening its media references.', run: service.importProject }),
     defineTool({ id: 'project.export', usageNotes: "Use the project ID returned by project.list.", risk: 'read', input: byId, example, description: 'Write the project as OpenTimelineIO text.', run: service.exportProject }),
-    defineTool({ id: 'project.clip.link', usageNotes: "Use the current revision and zero-based track and item indexes from project.get. Link a Library video ID or use null to unlink.", risk: 'write', input: byId.extend({ revision: z.number().int().nonnegative(),
+    defineTool({ id: 'project.clip.link', usageNotes: "Use the current revision and zero-based track and item indexes from project.get. Link a compatible Library asset ID or use null to unlink.", risk: 'write', input: byId.extend({ revision: z.number().int().nonnegative(),
       track: z.number().int().nonnegative(), item: z.number().int().nonnegative(), assetId: id.nullable() }),
       example: { ...example, revision: 0, track: 0, item: 0, assetId: null },
-      description: 'Link a project clip to an existing Library video. Pass null to unlink. Track and item indexes start at zero.', run: service.link }),
+      description: 'Link a clip to compatible Library media on a Video or Audio track. Pass null to unlink. Track and item indexes start at zero.', run: service.link }),
   ];
 }

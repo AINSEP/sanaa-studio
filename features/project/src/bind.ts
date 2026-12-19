@@ -3,7 +3,7 @@ import type { ProjectDeps, ProjectService } from './ports.js';
 import { createProjects } from './service.js';
 import { projectTools } from './tools.js';
 
-const derived = { 'project.list': 'read', 'project.get': 'read', 'project.import': 'write', 'project.export': 'read',
+const derived = { 'project.list': 'read', 'project.get': 'read', 'project.media.links': 'read', 'project.import': 'write', 'project.export': 'read',
   'project.caption.import': 'write', 'project.caption.update': 'write', 'project.caption.export': 'read',
   'project.render': 'write', 'project.clip.link': 'write',
   'project.clip.add': 'write', 'project.clip.move': 'write', 'project.clip.trim': 'write', 'project.clip.split': 'write',

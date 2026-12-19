@@ -10,8 +10,17 @@ const macos: EngineBuild = {
   executable: 'designcraft-cli',
 };
 
+const linux: EngineBuild = {
+  url: 'https://github.com/storytold/designcraft/releases/download/v0.22.0/designcraft-0.22.0-linux-x86_64.tar.gz',
+  sha256: 'cef3956cbbd4df1087bc845200e59e5c478666a40b1829d4b96592e007fd9ba6',
+  size: 138_845_703,
+  unpackedSize: 279_163_350,
+  root: 'designcraft-0.22.0-linux-x86_64',
+  executable: 'bin/designcraft-cli',
+};
+
 export const designcraftEngineArtifact: EngineArtifact = {
   id: 'designcraft',
   version: '0.22.0',
-  artifacts: { 'darwin-arm64': macos, 'darwin-x64': macos },
+  artifacts: { 'darwin-arm64': macos, 'darwin-x64': macos, 'linux-x64': linux },
 };

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { transcodePresets } from '@sanaa/contracts';
 import { EmptyState, IndexIntro, MetricCards, PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
 import { Tabs } from '../shared/tabs.js';
 import { Fields, SelectEntity } from '../shared/controls.js';
@@ -63,7 +64,14 @@ function VideoForms({ model }: { model: ReturnType<typeof useVideo> }) {
         <SelectEntity name="first" label="First clip" values={assets}/>
         <SelectEntity name="second" label="Second clip" values={assets}/>
       </Fields>
-      <Fields title="Web-safe MP4" button="Queue transcode" onSubmit={model.transcode}><SelectEntity name="assetId" label="Source clip" values={assets}/></Fields>
+      <Fields title="Web-safe MP4" button="Queue transcode" onSubmit={model.transcode}>
+        <SelectEntity name="assetId" label="Source clip" values={assets}/>
+        <label>{t('Export preset')}<select name="preset">
+          <option value="">{t('Keep original size')}</option>
+          {Object.entries(transcodePresets).map(([id, preset]) =>
+            <option key={id} value={id}>{t(preset.description)} · {preset.width} × {preset.height}</option>)}
+        </select></label>
+      </Fields>
     </>}
   </div>{current && <div className="panel video-recent"><JobDetails model={model}/></div>}</>;
 }

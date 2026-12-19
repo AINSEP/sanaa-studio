@@ -1,8 +1,9 @@
 import type { Risk } from '@sanaa/contracts';
 export const canvasRisk = {
   'canvas.document.list': 'read', 'canvas.state.get': 'read', 'canvas.layers.list': 'read', 'canvas.layer.find': 'read',
-  'canvas.document.create': 'write', 'canvas.artboard.add': 'write', 'canvas.layer.add': 'write',
-  'canvas.layer.set_font': 'write', 'canvas.undo': 'write', 'canvas.layer.transform': 'write', 'canvas.layer.order': 'write', 'canvas.export.png': 'write',
+  'canvas.document.create': 'write', 'canvas.artboard.add': 'write', 'canvas.artboard.resize_copy': 'write', 'canvas.layer.add': 'write',
+  'canvas.artboard.delete': 'write', 'canvas.artboard.preview': 'read', 'canvas.layer.resize_rules.set': 'write',
+  'canvas.layer.set_font': 'write', 'canvas.undo': 'write', 'canvas.layer.transform': 'write', 'canvas.layer.order': 'write', 'canvas.export.png': 'write', 'canvas.export.svg': 'write',
   'canvas.engine.list': 'read', 'canvas.engine.set': 'write', 'canvas.hit_test': 'read',
   'canvas.interaction.get': 'read', 'canvas.interaction.set': 'write', 'canvas.layers.pose': 'write', 'canvas.ink.edit': 'write',
   'canvas.svg.import': 'write', 'canvas.path.union': 'write', 'canvas.path.subtract': 'write', 'canvas.path.intersect': 'write',

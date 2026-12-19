@@ -22,7 +22,7 @@ test('the headless command catalog matches the pinned engine and has sorted, uni
 test('the manifest declares the typed tools, job operations and pinned catalog tools', () => {
   assert.ok(moduleManifest.safeParse(soundcraftManifest).success);
   assert.ok(engineArtifact.safeParse(soundcraftEngineArtifact).success);
-  assert.deepEqual(Object.keys(soundcraftEngineArtifact.artifacts).sort(), ['darwin-arm64', 'darwin-x64']);
+  assert.deepEqual(Object.keys(soundcraftEngineArtifact.artifacts).sort(), ['darwin-arm64', 'darwin-x64', 'linux-x64']);
   assert.deepEqual(soundcraftManifest.tools, [...Object.keys(soundToolContracts), 'sound.job.get', 'sound.job.cancel',
     'sound.list_commands', 'sound.describe_command']);
   assert.deepEqual(Object.values(soundToolContracts).map(tool => tool.risk), ['read', 'write', 'write', 'write', 'write']);

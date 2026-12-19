@@ -124,3 +124,14 @@ test('history keeps the latest edit and bounds older snapshots by count and UTF-
   const trimmed = remember(history, latest);
   assert.deepEqual(trimmed, { past: [latest], future: [] });
 });
+
+test('extending a clip consumes adjoining gaps from the clip outward', () => {
+  const document = fixture();
+  const track = document.tracks[0];
+  const gap = track?.items[0];
+  assert.ok(track && gap?.kind === 'gap');
+  track.items.splice(1, 0, { ...gap, range: { ...gap.range, duration: at(3) } });
+  const result = edit.trimClip({ document, track: 0, item: 2, edge: 'start', at: at(8) });
+  assert.deepEqual(segments(result), [['gap', 8], ['clip', 55]]);
+  assert.deepEqual(result.tracks[0]?.items[1]?.range.start, at(17));
+});

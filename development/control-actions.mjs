@@ -1,8 +1,10 @@
 /** Reviewed view bindings. The second column maps each callback to its tool or designated transport. */
 export const controlActions = {
   'CraftPage.tsx': { switchSource: 'human-decision:transport:choose-craft-source', inspectAsset: 'film.inspect', exportAsset: 'film.transcode', loadMore: 'library.list' },
+  'lazy-view.tsx': { 'window.location.reload': 'transport:reload-studio-chunk' },
   'SettingsPage.tsx': { visitAppearance: 'transport:appearance-route', setMode: 'transport:tab-selection' },
   'LocalAccess.tsx': { requestChange: 'settings.local_access.set' },
+  'StorageSettings.tsx': { clear: 'media.cache.clear' },
   'PrivacySettings.tsx': { 'model.save': 'studio.settings.set' },
   'AppearancePage.tsx': {
     back: 'transport:appearance-carousel', forward: 'transport:appearance-carousel',
@@ -12,6 +14,10 @@ export const controlActions = {
   'ModulesPage.tsx': {
     'model.add': 'modules.install', 'model.remove': 'modules.uninstall', request: 'human-decision:modules.uninstall',
     'model.install': 'modules.engine.install', requestInstall: 'human-decision:modules.engine.install', 'model.cancel': 'modules.engine.cancel',
+  },
+  'ModulesMenu.tsx': {
+    close: 'transport:modules-menu', openMenu: 'transport:modules-menu',
+    triggerKey: 'transport:modules-menu', menuKeys: 'transport:modules-menu', visit: 'transport:modules-route',
   },
   'SoundCraftPage.tsx': {
     changeKind: 'transport:asset-kind', changeGain: 'transport:form-draft', mix: 'sound.mix', exportWav: 'sound.export',
@@ -38,6 +44,11 @@ export const controlActions = {
     'nav.back': 'transport:history', 'nav.forward': 'transport:history', toggleDock: 'transport:dock-visibility',
     settings: 'transport:settings-route', activity: 'activity.list', onClick: 'transport:button-binding',
   },
+  'CommandPalette.tsx': { openFromToolbar: 'transport:command-palette' },
+  'PaletteDialog.tsx': {
+    close: 'transport:command-palette', onKeyDown: 'transport:command-palette-keyboard',
+    changeQuery: 'transport:command-palette-search', choose: 'transport:command-palette-dispatch',
+  },
   'ResourcesChip.tsx': { activate: 'diagnostics.memory.get', onMemory: 'transport:memory-route' },
   'assistant-header.tsx': {
     'settings.show': 'transport:chat-settings', 'settings.close': 'transport:chat-settings', startSelection: 'transport:chat-selection',
@@ -51,8 +62,8 @@ export const controlActions = {
   'CanvasPage.tsx': {
     'model.create': 'canvas.document.create', 'model.selectDocument': 'studio.context.set',
     'model.selectBoard': 'studio.context.set', handleCanvasShortcut: 'canvas.shortcuts.list',
-    'model.exportPng': 'canvas.export.png', 'model.selectLayer': 'canvas.interaction.set',
-    'model.addBoard': 'canvas.artboard.add', setKind: 'canvas.layer.add', 'model.addLayer': 'canvas.layer.add',
+    'model.exportPng': 'canvas.export.png', 'model.exportSvg': 'canvas.export.svg', 'model.selectLayer': 'canvas.interaction.set',
+    'model.addBoard': 'canvas.artboard.add', 'model.resizeCopy': 'canvas.artboard.resize_copy', setKind: 'canvas.layer.add', 'model.addLayer': 'canvas.layer.add',
     'model.move': 'canvas.layer.transform', 'model.order': 'canvas.layer.order', 'model.setFont': 'canvas.layer.set_font', 'model.applyBrand': 'brand.apply_to_canvas',
   },
   'canvas-basics-controls.tsx': {
@@ -70,10 +81,11 @@ export const controlActions = {
     zoomIn: 'canvas.interaction.set', zoomOut: 'canvas.interaction.set', 'model.sketchTool': 'canvas.interaction.set',
     'model.importSvg': 'canvas.svg.import', 'model.union': 'canvas.path.union',
     'model.subtract': 'canvas.path.subtract', 'model.intersect': 'canvas.path.intersect',
+    togglePen: 'transport:pen-mode',
   },
   'LibraryPage.tsx': {
     'model.importFile': 'asset.import', browse: 'transport:file-picker', upload: 'asset.import', 'model.setQuery': 'library.find',
-    'model.nextPage': 'library.list', pick: 'library.list', closeOnEscape: 'transport:folder-popover',
+    'model.page': 'library.list', pick: 'library.list', closeOnEscape: 'transport:folder-popover',
     'model.createFolder': 'folder.create', 'model.renameFolder': 'folder.rename', 'model.moveFolder': 'folder.move',
     'model.select': 'studio.context.set', 'model.restore': 'asset.restore', 'model.rename': 'asset.rename',
     'model.move': 'asset.move', 'model.discard': 'asset.trash', field: 'transport:form-serialization',
@@ -82,7 +94,7 @@ export const controlActions = {
     'model.toggle': 'brand.set_active', 'model.remove': 'brand.delete', 'model.save': 'brand.update' },
   'FontsPage.tsx': { 'model.importLocal': 'fonts.install', 'model.find': 'fonts.search', 'model.browse': 'fonts.search',
     'Math.max': 'transport:pagination', 'model.install': 'fonts.install', 'model.remove': 'fonts.remove', 'model.page': 'fonts.list' },
-  'ProjectPanel.tsx': { browse: 'transport:project-file-picker', upload: 'project.import', select: 'project.get', exportFile: 'project.export', link: 'project.clip.link', 'model.render': 'project.render' },
+  'ProjectPanel.tsx': { browse: 'transport:project-file-picker', upload: 'project.import', select: 'project.get', exportFile: 'project.export', link: 'media.relink', 'model.render': 'project.render' },
   'ProjectCaptions.tsx': {
     save: 'project.caption.update', update: 'transport:caption-draft', add: 'transport:caption-draft', remove: 'transport:caption-draft',
     browse: 'transport:caption-file-picker', choose: 'transport:caption-file-picker', replace: 'project.caption.import',

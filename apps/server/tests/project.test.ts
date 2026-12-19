@@ -172,3 +172,48 @@ async function checkUpgradedProject(host: Host, saved: Project) {
   assert.deepEqual(redone, { ...edited, revision: revision + 3 });
   assert.deepEqual(await call('project.get'), redone);
 }
+
+test('missing video and audio clips relink to Library assets and undo restores the missing reference', async () => {
+  const root = await mkdtemp(resolve('.cache', 'sanaa-relink-'));
+  const host = await compose({ root, path: '', parentPid: process.pid, pid: process.pid, windows: false });
+  try {
+    await checkRelinking(host);
+  } finally { await host.close(); await rm(root, { force: true, recursive: true }); }
+});
+
+async function checkRelinking(host: Host) {
+  const call = (tool: string, input: object) => projectCall(host, tool, input);
+  const [picture, sound] = cut.tracks.children;
+  assert.ok(picture && sound);
+  const fixture = { ...cut, tracks: { ...cut.tracks, children: [picture, { ...sound, children: picture.children }] } };
+  const id = exampleId;
+  const initial = project.parse(await call('project.import', { id, text: JSON.stringify(fixture) }));
+  const video = { collection: 'project', id, revision: 0, track: 0, item: 1 };
+  const audio = { ...video, track: 1 };
+  const list = () => call('media.missing.list', {});
+  const missing = (locator: object, kind: string, oldId: string | null = null) => ({
+    ...locator, name: 'First shot', mediaKind: kind, assetId: oldId,
+  });
+  assert.deepEqual(await list(), { items: [missing(video, 'video'), missing(audio, 'audio')], next: undefined });
+
+  const stagedVideo = await host.files.stage(Buffer.from('0000ftypisom'));
+  const stagedAudio = await host.files.stage(Buffer.from('ID3\x04\0\0\0\0\0\0'));
+  const soundId = 'fd04332b-b676-4a25-bd71-1a46fd6e67af';
+  await host.library.import({ ...stagedVideo, id: assetId, name: 'Shot.mp4', folderId: null });
+  await host.library.import({ ...stagedAudio, id: soundId, name: 'Sound.mp3', folderId: null });
+  const wrongKind = await host.dispatcher.call({ id: 'media.relink', input: { ...video, assetId: soundId } }, 'owner');
+  assert.ok(!wrongKind.ok && wrongKind.code === 'invalid_input');
+
+  const updated = project.parse(await call('media.relink', { ...video, assetId }));
+  assert.equal(linkedAsset(updated.document.tracks[0]!.items[1]!.metadata), assetId);
+  assert.deepEqual(await list(), { items: [missing({ ...audio, revision: 1 }, 'audio')], next: undefined });
+  const withSound = project.parse(await call('media.relink', { ...audio, revision: 1, assetId: soundId }));
+  assert.equal(linkedAsset(withSound.document.tracks[1]!.items[1]!.metadata), soundId);
+  const videoAsset = await host.library.get(assetId);
+  await rm(host.library.locate(videoAsset).path);
+  assert.deepEqual(await list(), { items: [missing({ ...video, revision: 2 }, 'video', assetId)], next: undefined });
+  const undoneSound = project.parse(await call('project.history.step', { id, revision: 2, direction: 'undo' }));
+  assert.deepEqual(undoneSound.document, updated.document);
+  const undoneVideo = project.parse(await call('project.history.step', { id, revision: 3, direction: 'undo' }));
+  assert.deepEqual(undoneVideo.document, initial.document);
+}

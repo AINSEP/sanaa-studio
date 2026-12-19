@@ -13,22 +13,19 @@ import { I18nProvider, KitErrorBoundary, useT } from '@jini-ai/ui';
 import { UiKitProvider } from '@jini-ai/ui/react-kit';
 import { uiKit } from '@jini-ai/ui-kit/react/ui-binding';
 import { useAppearance } from './themes/use-appearance.js';
-import { AppearancePage } from './pages/AppearancePage.js';
 import { useLocalAccess } from './pages/LocalAccess.js';
-import { SettingsPage } from './pages/SettingsPage.js';
-import { Assistant } from './shared/assistant.js';
+import { AssistantSurface } from './shared/assistant-surface.js';
+import { lazyView } from './shared/lazy-view.js';
 import { useChatInventory } from './shared/chat-providers.js';
 import { useWebMcp } from './shared/web-mcp.js';
+import { useToolCatalog } from './shared/tool-catalog.js';
+import { CommandPalette } from './command-palette/CommandPalette.js';
 import { createApi, type StudioApi } from './shared/api.js';
 import { Approvals, DiagnosticsPage, useStudioDiagnostics } from './shared/diagnostics.js';
 import { ResourcesProvider } from './shared/resources-state.js';
 import { useHostReads, useTools, type Session } from './shared/hooks.js';
 import { canvasEngines } from './canvas-engines.js';
-import { CanvasPage } from './pages/CanvasPage.js';
 import { LibraryPage } from './pages/LibraryPage.js';
-import { BrandPage } from './pages/BrandPage.js';
-import { FontsPage } from './pages/FontsPage.js';
-import { VideoPage } from './pages/VideoPage.js';
 import { ModulesPage } from './pages/ModulesPage.js';
 import { AppShell } from './shell/AppShell.js';
 import { useDockEscape, useDockWidth } from './shell/dock-state.js';
@@ -37,6 +34,13 @@ import { ModulePageView, SlotHost } from './shell/slots.js';
 import { moduleViews } from './module-views.js';
 import { readDockPreference, saveDockPreference } from './shared/preferences.js';
 import { dictionaries } from './i18n.js';
+
+const AppearancePage = lazyView(() => import('./pages/AppearancePage.js').then(page => ({ default: page.AppearancePage })));
+const SettingsPage = lazyView(() => import('./pages/SettingsPage.js').then(page => ({ default: page.SettingsPage })));
+const CanvasPage = lazyView(() => import('./pages/CanvasPage.js').then(page => ({ default: page.CanvasPage })));
+const BrandPage = lazyView(() => import('./pages/BrandPage.js').then(page => ({ default: page.BrandPage })));
+const FontsPage = lazyView(() => import('./pages/FontsPage.js').then(page => ({ default: page.FontsPage })));
+const VideoPage = lazyView(() => import('./pages/VideoPage.js').then(page => ({ default: page.VideoPage })));
 
 /** App-owned page views keyed by built-in route path. Module pages resolve by `viewKey` through the lazy literal map in module-views. */
 type PageProps = { session: Session; slug?: string; openCanvas(slug: string): void; slots: readonly SlotContribution[] };
@@ -77,8 +81,10 @@ function Studio({ api }: { api: StudioApi }) {
   const diagnostics = useStudioDiagnostics(session, nav.page ?? '');
   const inventory = useChatInventory(api, dockOpen || expanded || nav.page === '/settings');
   const appearance = useAppearance();
-  useWebMcp(api, nav.registryRevision, session.refresh);
-  return <AppShell {...shell} localAccess={access?.localAccess} scheme={appearance.scheme} notice={session.notice && <div className="notice" role="status">{session.notice}</div>}
+  const tools = useToolCatalog(api, nav.registryRevision);
+  useWebMcp(api, tools, session.refresh);
+  return <AppShell {...shell} session={session} localAccess={access?.localAccess} scheme={appearance.scheme} notice={session.notice && <div className="notice" role="status">{session.notice}</div>}
+      palette={<CommandPalette table={nav.table} tools={tools} session={session} go={shell.go}/>}
       approvals={<Approvals model={diagnostics} session={session}/>}
       page={<main className="studio-main" hidden={expanded}>
         <Workspace session={session} nav={nav}/>
@@ -87,7 +93,7 @@ function Studio({ api }: { api: StudioApi }) {
         <PreferencePages access={access} page={nav.page} session={session} changed={nav.refreshRegistry} inventory={inventory} go={shell.go}/>
       </main>}
       assistant={<KitErrorBoundary title={t('The assistant could not be shown.')} incident={{ step: 'Show the assistant dock', operation: 'ui.chat' }}>
-        <Assistant session={session} inventory={inventory} visible={dockOpen || expanded} expanded={expanded} expand={shell.expand} close={shell.closeChat}/>
+        <AssistantSurface session={session} inventory={inventory} visible={dockOpen || expanded} expanded={expanded} expand={shell.expand} close={shell.closeChat}/>
       </KitErrorBoundary>}/>;
 }
 

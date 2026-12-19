@@ -102,13 +102,18 @@ export function directEdits(mutate: Edit) {
 
 export function vectorEdits(deps: CanvasDeps, mutate: Edit) {
   return {
-    importSvg(input: Change & { svg: string; name: string }) {
-      return mutate(input, board => {
-        const paths = deps.vector.importSvg({ svg: input.svg, artboard: board });
-        appendLayers(board, paths.map((path, index) => ({
-          ...path, id: deps.nextId(), name: (index + 1) + '. ' + input.name.slice(0, 150), parentId: null, rotation: 0,
+    async importSvg(input: Change & { svg: string; name: string }) {
+      let skipped: readonly string[] = [];
+      const document = await mutate(input, board => {
+        const result = deps.vector.importSvg({ svg: input.svg, artboard: board });
+        skipped = result.skipped;
+        const ids = result.layers.map(() => deps.nextId());
+        appendLayers(board, result.layers.map(({ parent, ...layer }, index) => ({
+          ...layer, id: ids[index]!, name: (index + 1) + '. ' + input.name.slice(0, 150),
+          parentId: parent === null ? null : ids[parent]!,
         })));
       }, 'svg.import');
+      return { document, skipped };
     },
     boolean(input: Change & { left: string; right: string; id: string }, options: { operation: VectorOperation }) {
       return mutate(input, board => {

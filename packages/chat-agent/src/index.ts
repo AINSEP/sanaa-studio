@@ -1,8 +1,9 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import type { AgentRunTrackingOutcome, ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { Refusal, workerReply, workerRequest, type ChatEvent, type ProviderStatus, type WorkerTurn } from '@sanaa/contracts';
 import type { TraceSettings } from '@sanaa/trace-sqlite';
+import { spawnAgentProcess } from './process.js';
 import { baseEnvironment } from './environment.js';
 import type { z } from 'zod';
 
@@ -61,7 +62,7 @@ export function createAgentClient(required: ClientOptions) {
 }
 
 function spawnWorker({ execPath, entry, cwd, path, state, commandGuidance, electron, trace }: ClientOptions) {
-  return spawn(execPath, ['--optimize-for-size', entry], {
+  return spawnAgentProcess({ command: execPath, args: ['--optimize-for-size', entry] }, {
     stdio: ['ignore', 'ignore', trace ? 'inherit' : 'ignore', 'ipc'], cwd, windowsHide: true,
     env: { ...baseEnvironment(process.env), ...(path === undefined ? {} : { PATH: path }), SANAA_AGENT_STATE: state,
       SANAA_TRACE_PATH: trace?.path, SANAA_TRACE_SCENARIO: trace?.scenario, SANAA_TRACE_COMMIT: trace?.commit,

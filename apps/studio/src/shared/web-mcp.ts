@@ -1,26 +1,24 @@
 import { useEffect } from 'react';
 import { getAgentModelContext } from '@jini-ai/agentic/dom';
-import { securedCatalog, type StudioApi } from './api.js';
+import type { CatalogTool, StudioApi } from './api.js';
 
 /**
  * Publish the server tool catalog to the page's model context. A new registry revision aborts the previous
  * registrations and loads the catalog again, so attached or detached tool batches show up without a reload.
  */
-export function useWebMcp(api: StudioApi, revision: number | undefined, refresh: () => void) {
+export function useWebMcp(api: StudioApi, tools: readonly CatalogTool[], refresh: () => void) {
   useEffect(() => {
-    if (revision === undefined) return;
+    if (!tools.length) return;
     const candidate = (value: object) => Reflect.get(value, 'modelContext');
     const model = getAgentModelContext({ host: { candidates: () => [candidate(document), candidate(navigator)] } });
     if (!model) return;
     const abort = new AbortController();
-    void registerTools({ api, refresh, signal: abort.signal, model }).catch(() => abort.abort());
+    void registerTools({ api, refresh, signal: abort.signal, model, tools }).catch(() => abort.abort());
     return () => { abort.abort(); };
-  }, [api, refresh, revision]);
+  }, [api, refresh, tools]);
 }
-async function registerTools(required: { api: StudioApi; refresh: () => void; signal: AbortSignal; model: NonNullable<ReturnType<typeof getAgentModelContext>> }) {
-  const response = await required.api.request('/api/tools/catalog', { signal: required.signal });
-  const tools = securedCatalog.parse(await response.json());
-  for (const tool of tools) {
+async function registerTools(required: { api: StudioApi; refresh: () => void; tools: readonly CatalogTool[]; signal: AbortSignal; model: NonNullable<ReturnType<typeof getAgentModelContext>> }) {
+  for (const tool of required.tools) {
     await required.model.registerTool({ tool: {
       name: tool.id, description: tool.description, inputSchema: tool.inputSchema,
       execute: async args => {

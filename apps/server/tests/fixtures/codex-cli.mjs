@@ -18,6 +18,10 @@ async function reply() {
   const session = 'a13b9415-dcb9-4d76-a87b-6e318e9cde73';
   emit({ type: 'thread.started', thread_id: session });
   emit({ type: 'turn.started' });
+  if (userPrompt.includes('fixture auth error')) {
+    emit({ type: 'turn.failed', error: { message: 'HTTP 401 Unauthorized from the fixture provider.' } });
+    return;
+  }
   const response = await fetch(url, {
     method: 'POST', headers: { authorization, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'execute_readonly_delegated_tool', arguments: { toolId: 'get_page_context', input: {} } } }),
@@ -26,7 +30,12 @@ async function reply() {
   const resumed = args.includes('resume') && args.includes(session);
   if (process.env.OPENAI_API_KEY) throw new Error('Fixture unexpectedly inherited an API key.');
   if (!userPrompt.includes('fixture')) throw new Error('CLI did not receive prompt on stdin.');
-  emit({ type: 'item.completed', item: { id: 'text-1', type: 'agent_message', text: (resumed ? 'Resumed' : 'Started') + ' fixture at ' + content.route } });
+  if (userPrompt.includes('fixture tool only')) {
+    emit({ type: 'item.completed', item: { id: 'tool-1', type: 'mcp_tool_call', server: 'jini',
+      tool: 'execute_readonly_delegated_tool', status: 'completed', result: { content: [{ type: 'text', text: JSON.stringify(content) }] } } });
+  } else {
+    emit({ type: 'item.completed', item: { id: 'text-1', type: 'agent_message', text: (resumed ? 'Resumed' : 'Started') + ' fixture at ' + content.route } });
+  }
   if (userPrompt.includes('wait for fixture stop')) {
     emit({ type: 'item.completed', item: { id: 'text-2', type: 'agent_message', text: 'Waiting in fixture process ' + process.pid } });
     await new Promise(resolve => setInterval(resolve, 60_000));

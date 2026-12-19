@@ -1,7 +1,8 @@
 import { buildVideoTranscodeArgs } from '@jini-ai/agent-plugins/ffmpeg-transcode/adapter';
-import { Refusal, type JobRequest } from '@sanaa/contracts';
+import { Refusal, transcodePresets, type JobRequest, type TranscodePresetId } from '@sanaa/contracts';
 import type { VideoSource } from '@sanaa/video';
 import { maxMediaBytes } from './files.js';
+import { audioMime, safeAudio } from './audio.js';
 import { safeInput } from './probe.js';
 
 const seconds = (ms: number) => (ms / 1000).toFixed(3);
@@ -35,7 +36,7 @@ export function renderArgs(input: { request: Exclude<JobRequest, { operation: 'p
   if (request.operation === 'render') return renderTimelineArgs(input);
   const source = sources[0];
   if (!source) throw new Refusal('invalid_input', 'This operation needs a source clip.');
-  if (request.operation === 'transcode') return transcodeArgs(source.path, output, encoder);
+  if (request.operation === 'transcode') return transcodeArgs({ source: source.path, output, encoder, preset: request.preset });
   const inputArgs = [...base, ...safeInput(source.path)];
   if (request.operation === 'proxy') return proxyArgs(inputArgs, output);
   if (request.operation === 'poster') return posterArgs(inputArgs, seconds(request.atMs), { packagedPoster: input.packagedPoster, output });
@@ -58,12 +59,22 @@ function posterArgs(input: string[], at: string, { packagedPoster, output }: { p
   return [...frame, '-f', 'image2', output];
 }
 
-function transcodeArgs(source: string, output: string, encoder: VideoEncoder) {
+function presetFilter(preset: TranscodePresetId) {
+  const { width, height } = transcodePresets[preset];
+  return `scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1`;
+}
+
+function transcodeArgs({ source, output, encoder, preset }: { source: string; output: string; encoder: VideoEncoder; preset?: TranscodePresetId }) {
   const args = buildVideoTranscodeArgs({ input: source, output, maxOutputBytes: maxMediaBytes + 1 });
-  const fs = args.indexOf('-fs');
-  if (fs >= 0) args.splice(fs, 2); // An early size cutoff can produce a valid but silently truncated file.
+  const sizeFlag = args.indexOf('-fs');
+  if (sizeFlag >= 0) args.splice(sizeFlag, 2); // Avoid producing a valid but silently truncated file.
   const vf = args.indexOf('-vf');
-  if (vf >= 0) args[vf + 1] = "scale='trunc(min(1920,iw)/2)*2':-2";
+  if (vf >= 0) args[vf + 1] = preset ? presetFilter(preset) : "scale='trunc(min(1920,iw)/2)*2':-2";
+  applyEncoder(args, encoder, vf);
+  return args;
+}
+
+function applyEncoder(args: string[], encoder: VideoEncoder, vf: number) {
   if (encoder === 'videotoolbox') {
     const start = args.indexOf('-c:v');
     if (start >= 0 && vf > start) args.splice(start, vf - start, ...videoToolbox);
@@ -71,7 +82,6 @@ function transcodeArgs(source: string, output: string, encoder: VideoEncoder) {
     const preset = args.indexOf('-preset');
     if (preset >= 0) args.splice(preset, 0, '-threads', '2');
   }
-  return args;
 }
 
 export function streamProgress(required: { durationMs: number; progress(value: number): void }) {
@@ -91,7 +101,11 @@ function renderTimelineArgs({ sources, output, encoder, filterScript }: Paramete
   const flags = encoder === 'videotoolbox'
     ? ['-c:v', 'h264_videotoolbox', '-allow_sw', '1', '-profile:v', 'high', '-b:v', '8M', '-maxrate', '12M', '-bufsize', '24M']
     : ['-c:v', 'libx264', '-profile:v', 'high', '-preset', 'veryfast', '-crf', '23', '-threads', '2'];
-  return [...base, ...sources.flatMap(source => safeInput(source.path)), '-filter_complex_threads', '2',
+  return [...base, ...sources.flatMap(timelineInput), '-filter_complex_threads', '2',
     '-filter_complex_script', filterScript, '-map', '[vout]', '-map', '[aout]', ...flags, '-pix_fmt', 'yuv420p',
     '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-movflags', '+faststart', '-f', 'mp4', output];
+}
+
+function timelineInput({ mime, path }: VideoSource) {
+  return mime && audioMime(mime) ? safeAudio(mime, path) : safeInput(path);
 }

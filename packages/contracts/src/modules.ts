@@ -18,7 +18,7 @@ export type SlotId = typeof knownSlots[number];
  */
 export const moduleManifest = z.strictObject({
   id: kebabId, label: i18nKey, description: descriptionKey, version: z.string().regex(/^\d+\.\d+\.\d+$/), toolNamespace: z.string().regex(/^[a-z][a-z_]*$/).max(40),
-  routes: z.array(routeContribution).max(8), slots: z.array(slotContribution).max(8), tools: z.array(toolId).max(64),
+  routes: z.array(routeContribution), slots: z.array(slotContribution), tools: z.array(toolId),
 }).superRefine((manifest, context) => {
   for (const [path, message] of namespaceIssues(manifest)) context.addIssue({ code: 'custom', path, message });
 });
@@ -73,13 +73,13 @@ export const enginePlatform = z.enum(['darwin-arm64', 'darwin-x64', 'linux-arm64
 export type EnginePlatform = z.output<typeof enginePlatform>;
 const plainName = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/).refine(name => !name.includes('..'));
 /**
- * One downloadable engine build. `size` and `sha256` pin the exact archive bytes. The zip holds one top folder, `root`,
+ * One downloadable engine build. `size` and `sha256` pin the exact archive bytes. The archive holds one top folder, `root`,
  * whose contents are placed flat in the engine folder; `executable` is the program in it. `unpackedSize` is what the
  * files take once unpacked, for the free-space check.
  */
 export const engineBuild = z.strictObject({
   url: z.url(), sha256: z.string().regex(/^[0-9a-f]{64}$/), size: z.number().int().positive().max(2 ** 31),
-  unpackedSize: z.number().int().positive().max(2 ** 31), root: plainName, executable: plainName,
+  unpackedSize: z.number().int().positive().max(2 ** 31), root: plainName, executable: z.string().max(1024).refine(path => path.split('/').every(part => plainName.safeParse(part).success)),
 });
 export type EngineBuild = z.output<typeof engineBuild>;
 /**
@@ -108,7 +108,7 @@ export type CraftRelease = EngineArtifact & {
 export const defaultCraftPlatforms: readonly NodeJS.Platform[] = ['darwin'];
 
 /** Install phases, in order. */
-export const enginePhase = z.enum(['downloading', 'verifying', 'unpacking', 'checking', 'done']);
+export const enginePhase = z.enum(['downloading', 'verifying', 'unpacking', 'checking', 'activating', 'done']);
 export type EnginePhase = z.output<typeof enginePhase>;
 /** One engine download. `bytes` of `total` are downloaded; the later phases keep both at the full size. */
 export const engineJob = z.strictObject({
@@ -133,7 +133,7 @@ export type EngineProgress = { phase: EnginePhase; bytes: number; total: number 
 
 /**
  * Downloads, checks and removes engine programs under `<data folder>/engines/`. The adapter owns every third-party
- * detail (the network, the zip reader). `install` must leave nothing behind when it fails or `signal` aborts, and must
+ * detail (the network, the archive reader). `install` must leave nothing behind when it fails or `signal` aborts, and must
  * never replace a working install with a broken one. A `Refusal` is a problem the owner can act on; any other throw is
  * an incident.
  */

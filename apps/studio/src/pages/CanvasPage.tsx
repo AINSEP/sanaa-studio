@@ -53,11 +53,25 @@ function CanvasToolbar({ model }: { model: CanvasModel }) {
         {boards.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select></label>}
       {board && <span className="index-count">{board.width} × {board.height}</span>}
+      {board && <details className="canvas-resize"><summary className="icon-text"><RemixIcon name="aspect-ratio-line" size={15}/>{t('Resize copy')}</summary>
+        <div className="canvas-commands">
+          {resizePresets.map(item => <Button key={item.preset} variant="ghost" agentHandle={'canvas-resize-' + item.preset}
+            onPress={() => model.resizeCopy(item.preset)}>{t(item.label)}</Button>)}
+        </div>
+      </details>}
       <details className="canvas-new"><summary className="icon-text"><RemixIcon name="add-line" size={15}/>{t('New canvas')}</summary><CreateForm model={model}/></details>
       {board && <Button className="button-primary" agentHandle="canvas-export-png" onPress={model.exportPng}>{t('Export PNG to Library')}</Button>}
+      {board && <Button agentHandle="canvas-export-svg" onPress={model.exportSvg}>{t('Export SVG to Library')}</Button>}
     </div>
   </section>;
 }
+
+const resizePresets = [
+  { preset: 'instagram-square', label: 'Instagram square' },
+  { preset: 'instagram-portrait', label: 'Instagram portrait' },
+  { preset: 'story', label: 'Story' },
+  { preset: 'youtube', label: 'YouTube' },
+] as const;
 
 function CreateForm({ model }: { model: CanvasModel }) {
   const { t } = model;
@@ -67,18 +81,21 @@ function CreateForm({ model }: { model: CanvasModel }) {
 
 function CanvasWorkspace({ model, engines, typography }: { model: CanvasModel; engines: SurfaceOptions; typography: Typography }) {
   const { doc, board, interaction, api, t } = model;
+  const [penTarget, setPenTarget] = useState<string>();
   if (!doc || !board || !model.registry) return null;
   const mode = doc.mode ?? 'design';
   const key = doc.engine ?? model.registry.defaults[mode];
   const Editor = engines[key];
+  const target = doc.id + board.id + key;
+  const pen = key === 'konva' && penTarget === target;
   return <div className="panel canvas-space">
     <div className="canvas-stage-tools">
-      <CanvasCommands model={model} mode={mode} engine={key}/>
+      <CanvasCommands model={model} mode={mode} engine={key} pen={pen} togglePen={() => setPenTarget(pen ? undefined : target)}/>
       <div className="canvas-tool-row canvas-tool-row-edit"><EditButtons model={model}/><ShortcutList model={model}/></div>
     </div>
-    {Editor ? <CanvasStage key={doc.id + board.id + key} Editor={Editor} loading={t('Loading canvas editor…')}
+    {Editor ? <CanvasStage key={target} Editor={Editor} loading={t('Loading canvas editor…')}
       dropSvg={model.dropSvg} label={t('Artboard viewport')} svgError={t('Pick an SVG file under 96 KB.')}
-      surface={{ document: doc, artboardId: board.id, interaction, outlines: typography.outlines,
+      surface={{ document: doc, artboardId: board.id, interaction, pen, outlines: typography.outlines,
         missingMedia: new Set(model.links.filter(link => link.state === 'missing').map(link => link.layerId)),
         missingMediaLabel: t('Missing media'), textEditorLabel: t('Edit layer text'), assetUrl: api.assetUrl, assetData: api.assetData, onIntent: model.gesture }}/>
       : <p role="status">{t('This canvas engine is unavailable.')}</p>}

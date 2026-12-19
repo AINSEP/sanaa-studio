@@ -7,7 +7,7 @@ type Input<E extends (input: never) => unknown> = Revision & Omit<Parameters<E>[
 type Action<E extends (input: never) => unknown> = (input: Input<E>) => Promise<Project>;
 export type TimelineActions = { [K in 'addClip' | 'moveClip' | 'trimClip' | 'splitClip' | 'deleteClip' | 'addTrack' | 'removeTrack']: Action<(typeof edit)[K]> };
 
-export function timelineActions(deps: Pick<ProjectDeps, 'format' | 'requireVideo'>, record: RecordProject): TimelineActions {
+export function timelineActions(deps: Pick<ProjectDeps, 'format' | 'media'>, record: RecordProject): TimelineActions {
   const apply = <I extends Revision>(input: I, command: Parameters<RecordProject>[1],
     patch: (value: I & { document: ProjectDocument }) => ProjectDocument | Promise<ProjectDocument>) =>
     record(input, command, async document => {
@@ -17,7 +17,7 @@ export function timelineActions(deps: Pick<ProjectDeps, 'format' | 'requireVideo
     });
   return {
     addClip: (input: Input<typeof edit.addClip>) => apply(input, 'project.clip.add', async value => {
-      const asset = await deps.requireVideo(value.assetId);
+      const asset = await deps.media.requireAsset(value.assetId, 'video');
       const media = asset && { name: asset.name.slice(0, 160), availableRange: asset.durationMs === undefined ? null : {
         start: { value: 0, rate: 1000 }, duration: { value: asset.durationMs, rate: 1000 },
       } };

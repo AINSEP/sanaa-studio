@@ -100,6 +100,7 @@ async function verifyMcp(input: { address: string; importId: string }) {
     await mcp.connect(new StreamableHTTPClientTransport(new URL(address + '/mcp')));
     const { tools } = await mcp.listTools();
     assert.deepEqual(tools.map(tool => tool.name), ['search_tools', 'describe_tool', 'execute_delegated_tool', 'execute_readonly_delegated_tool']);
+    await verifyMcpRead(mcp, address, importId);
     const rename = await mcp.callTool({ name: 'execute_delegated_tool', arguments: { toolId: 'asset.rename', input: { id: importId, name: 'New name' } } });
     assert.equal(rename.isError, true, 'Even ordinary external writes require owner review.');
     assert.match(JSON.stringify(rename.content), /review approval/);
@@ -112,6 +113,14 @@ async function verifyMcp(input: { address: string; importId: string }) {
     assert.equal((await approvedCall(address, { id: input.id, input: input.input, approval: ticket })).ok, true, 'The owner can approve once.');
     assert.equal((await call(address, 'asset.restore', { id: importId })).ok, true, 'The source remains recoverable.');
   } finally { await mcp.close(); }
+}
+
+async function verifyMcpRead(mcp: Client, address: string, id: string) {
+  const result = await mcp.callTool({ name: 'execute_readonly_delegated_tool', arguments: { toolId: 'asset.get', input: { id } } });
+  const expected = await call(address, 'asset.get', { id });
+  assert.ok(expected.ok, 'The owner can read the imported asset.');
+  assert.deepEqual(result.content, [{ type: 'text', text: JSON.stringify(expected.value) }],
+    'The read-only MCP client receives the same asset as the HTTP tool.');
 }
 
 async function exportCanvas(input: { address: string; importId: string }) {
@@ -127,15 +136,24 @@ async function exportCanvas(input: { address: string; importId: string }) {
   assert.equal(selected.ok, true, 'The live editor has a selection and a non-default camera.');
   const exported = await call(address, 'canvas.export.png', { documentId, artboardId, id: outputId });
   assert.equal(exported.ok, true, 'Sharp produces a derived library asset.');
-  const file = await fetch(address + '/api/assets/' + outputId, { headers: ownerHeaders });
+  const url = address + '/api/assets/' + outputId;
+  const file = await fetch(url, { headers: ownerHeaders });
   const png = Buffer.from(await file.arrayBuffer());
   const { data, info } = await sharp(png).extract({ width: 1, height: 1, left: 100, top: 100 }).raw().toBuffer({ resolveWithObject: true });
   assert.equal(info.channels, 4, 'Canvas export preserves transparency.');
   assert.deepEqual([...data], [79, 70, 229, 255], 'The real rendered PNG contains the imported swatch.');
   await assertCanvasExportIsViewIndependent({ address, documentId, artboardId, png });
-  const partial = await fetch(address + '/api/assets/' + outputId, { headers: { ...ownerHeaders, range: 'bytes=0-7' } });
+  const partial = await fetch(url, { headers: { ...ownerHeaders, range: 'bytes=0-7' } });
   assert.equal(partial.status, 206, 'Local media can be streamed as a bounded range.');
   assert.equal(Buffer.from(await partial.arrayBuffer()).toString('hex'), '89504e470d0a1a0a', 'The file starts with the PNG signature.');
+  for (const range of ['bytes=invalid', 'bytes=0-7,16-23']) {
+    const full = await fetch(url, { headers: { ...ownerHeaders, range } });
+    assert.equal(full.status, 200, 'Ignored ranges serve the full file.');
+    assert.deepEqual(Buffer.from(await full.arrayBuffer()), png);
+  }
+  const outOfBounds = await fetch(url, { headers: { ...ownerHeaders, range: `bytes=${png.length}-` } });
+  assert.equal(outOfBounds.status, 416);
+  assert.equal(outOfBounds.headers.get('content-range'), `bytes */${png.length}`);
 }
 
 async function assertCanvasExportIsViewIndependent({ address, documentId, artboardId, png }: {

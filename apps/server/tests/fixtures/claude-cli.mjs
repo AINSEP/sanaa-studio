@@ -1,0 +1,72 @@
+// Scripted stream-json fixture. Only the Studio test host receives requests.
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createInterface } from 'node:readline';
+
+const args = process.argv.slice(2);
+const session = 'a13b9415-dcb9-4d76-a87b-6e318e9cde73';
+const model = 'claude-sonnet-5-5';
+const lines = createInterface({ input: process.stdin });
+for await (const line of lines) {
+  const frame = JSON.parse(line);
+  assert.ok(args.includes('--strict-mcp-config'));
+  assert.equal(option('--setting-sources'), '');
+  if (frame.type === 'control_request') {
+    const models = [{ value: 'sonnet', resolvedModel: model, displayName: 'Sonnet' }];
+    emit({ type: 'control_response', response: { subtype: 'success', request_id: frame.request_id, response: { models } } });
+  } else {
+    await reply(JSON.stringify(frame.message.content));
+  }
+  break;
+}
+
+function option(flag) {
+  assert.ok(args.includes(flag), flag);
+  return args[args.indexOf(flag) + 1];
+}
+function emit(frame) { process.stdout.write(JSON.stringify(frame) + '\n'); }
+
+async function reply(prompt) {
+  assert.match(prompt, /fixture/);
+  assert.equal(option('--allowedTools'), 'mcp__jini__*');
+  assert.equal(process.env.ENABLE_TOOL_SEARCH, 'false');
+  assert.equal(process.env.ENABLE_CLAUDEAI_MCP_SERVERS, 'false');
+  assert.ok(!args.includes('bypassPermissions'));
+  assert.ok(JSON.parse(option('--settings')).disableAllHooks);
+  const denied = args.slice(args.indexOf('--disallowedTools') + 1, args.indexOf('--allowedTools'));
+  for (const tool of ['Bash', 'Read', 'Write', 'WebFetch', 'REPL']) assert.ok(denied.includes(tool), tool);
+  const { mcpServers } = JSON.parse(await readFile(option('--mcp-config'), 'utf8'));
+  assert.deepEqual(Object.keys(mcpServers), ['jini']);
+  if (prompt.includes('fixture auth error')) {
+    process.stderr.write('HTTP 401 Unauthorized from the fixture provider.\n');
+    process.exit(1);
+  }
+  emit({ type: 'system', subtype: 'init', session_id: session, model, mcp_servers: [{ name: 'jini', status: 'connected' }] });
+  if (prompt.includes('fixture tool only')) return toolOnly(mcpServers.jini);
+  const route = await readRoute(mcpServers.jini);
+  const resumed = args.includes('--resume') && option('--resume') === session;
+  const text = (resumed ? 'Resumed' : 'Started') + ' fixture at ' + route;
+  emit({ type: 'assistant', message: { id: 'msg-1', model, content: [{ type: 'text', text }] } });
+  if (prompt.includes('wait for fixture stop')) {
+    const waiting = 'Waiting in fixture process ' + process.pid;
+    emit({ type: 'assistant', message: { id: 'msg-2', model, content: [{ type: 'text', text: waiting }] } });
+    await new Promise(resolve => setInterval(resolve, 60_000));
+  }
+  emit({ type: 'result', subtype: 'success', session_id: session, stop_reason: 'end_turn', usage: { input_tokens: 3, output_tokens: 7 } });
+}
+
+async function toolOnly(server) {
+  const name = 'mcp__jini__execute_readonly_delegated_tool';
+  emit({ type: 'assistant', message: { id: 'msg-1', model, content: [{ type: 'tool_use', id: 'toolu_fixture_1', name, input: { toolId: 'get_page_context', input: {} } }] } });
+  const route = await readRoute(server);
+  emit({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_fixture_1', content: route }] } });
+  emit({ type: 'result', subtype: 'success', session_id: session, stop_reason: 'end_turn', usage: { input_tokens: 3, output_tokens: 2 } });
+}
+
+async function readRoute({ url, headers }) {
+  const response = await fetch(url, {
+    method: 'POST', headers: { ...headers, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'execute_readonly_delegated_tool', arguments: { toolId: 'get_page_context', input: {} } } }),
+  });
+  return JSON.parse((await response.json()).result.content[0].text).route;
+}

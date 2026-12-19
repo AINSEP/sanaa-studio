@@ -50,6 +50,7 @@ export type LibraryCounts = z.infer<typeof libraryCounts>;
 export const probeMetadata = z.strictObject({
   width: z.number().int().positive().optional(), height: z.number().int().positive().optional(),
   durationMs: z.number().int().nonnegative().optional(), videoCodec: z.string().optional(), audioCodec: z.string().optional(),
+  frameRate: z.number().positive().optional(), probeError: z.string().optional(),
   sampleRate: z.number().int().positive().optional(), channels: z.number().int().positive().optional(), pages: z.number().int().positive().optional(),
 });
 export type Probe = z.infer<typeof probeMetadata>;
@@ -64,19 +65,26 @@ export const folder = z.strictObject({ id, name: label, parentId: id.nullable() 
 export type Asset = z.infer<typeof asset>;
 export type Folder = z.infer<typeof folder>;
 
+export const transcodePresets = {
+  'youtube-1080p': { width: 1920, height: 1080, description: 'YouTube 1080p' },
+  'vertical-1080': { width: 1080, height: 1920, description: 'Vertical 1080p for TikTok, Reels and Shorts' },
+  'square-1080': { width: 1080, height: 1080, description: 'Square 1080p for Instagram' },
+} as const;
+export type TranscodePresetId = keyof typeof transcodePresets;
+export const transcodePresetId = z.enum(Object.keys(transcodePresets) as TranscodePresetId[]);
 export const jobRequest = z.discriminatedUnion('operation', [
   z.strictObject({ operation: z.literal('probe'), assetId: id }),
   z.strictObject({ operation: z.literal('poster'), assetId: id, atMs: z.number().int().nonnegative() }),
   z.strictObject({ operation: z.literal('trim'), assetId: id, startMs: z.number().int().nonnegative(), endMs: z.number().int().positive() }),
   z.strictObject({ operation: z.literal('concat'), assetIds: z.array(id).min(2).max(10) }),
-  z.strictObject({ operation: z.literal('proxy'), assetId: id }),
-  z.strictObject({ operation: z.literal('transcode'), assetId: id }),
+  z.strictObject({ operation: z.literal('proxy'), assetId: id, cacheOnly: z.literal(true).optional() }),
+  z.strictObject({ operation: z.literal('transcode'), assetId: id, preset: transcodePresetId.optional() }),
   z.strictObject({ operation: z.literal('render'), plan: renderPlan }),
 ]);
 export type JobRequest = z.infer<typeof jobRequest>;
 export const job = z.strictObject({
   id, request: jobRequest, state: z.enum(['queued', 'running', 'succeeded', 'failed', 'cancelled']),
-  progress: z.number().min(0).max(1).nullable(), result: z.object({ assetId: id.optional(), probe: probeMetadata.optional() }).nullable(),
+  progress: z.number().min(0).max(1).nullable(), result: z.object({ assetId: id.optional(), previewId: id.optional(), probe: probeMetadata.optional() }).nullable(),
   code: refusalCode.optional(), message: z.string().nullable(), errorId: z.string().optional(), updatedAt: z.number(),
 });
 export type Job = z.infer<typeof job>;

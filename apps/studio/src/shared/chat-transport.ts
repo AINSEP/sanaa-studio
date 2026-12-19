@@ -78,14 +78,18 @@ function settle({ options: { refresh, t }, input, handlers, state }: {
   // The published fetch adapter also calls onDone after onError and on bare EOF.
   return { ...handlers, onError: error => { state.failure ??= error; }, onDone(events) {
     refresh();
-    const canceled = state.terminal === 'canceled' || (!state.terminal && input.cancelSignal?.aborted);
+    const canceled = state.terminal ? state.terminal === 'canceled' : input.cancelSignal?.aborted;
     if (canceled) handlers.onTerminal?.({ status: 'canceled', events });
-    if (state.terminal || input.signal.aborted || input.cancelSignal?.aborted) {
+    if (streamEnded(state, input)) {
       handlers.onDone(events);
     } else {
       handlers.onError(new Error(t(state.failure?.message ?? 'The assistant stream ended unexpectedly.')));
     }
   } };
+}
+
+function streamEnded(state: StreamState, input: StartRunInput) {
+  return state.terminal || input.signal.aborted || input.cancelSignal?.aborted;
 }
 
 export function providerFor(agentId?: string) {

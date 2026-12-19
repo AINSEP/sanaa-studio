@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { asset, project, projectSummary, renderPresetId, type Project } from '@sanaa/contracts';
+import { asset, project, projectMediaLink, projectSummary, renderPresetId, type Project } from '@sanaa/contracts';
 import { useT } from '@jini-ai/ui';
 import { z } from 'zod';
 import { field, listResponse } from '../shared/controls.js';
 import { useRead, type Session } from '../shared/hooks.js';
 
 const projects = z.array(projectSummary);
-const videos = listResponse(asset);
+const assets = listResponse(asset);
+const mediaLinks = z.array(projectMediaLink);
 const exported = z.object({ text: z.string() });
 export function useProjects(session: Session, showJob: (id: string) => void) {
   const { api, invoke, stamp, setNotice } = session;
@@ -17,9 +18,11 @@ export function useProjects(session: Session, showJob: (id: string) => void) {
   const [saved, accept] = useState<Project>();
   const loaded = useRead({ api, id: 'project.get', args: JSON.stringify({ id }), schema: project, stamp, enabled: !!id });
   const active = latestProject({ id, saved, loaded });
-  const media = useRead({ api, id: 'library.list', args: '{"kind":"video","limit":100}', schema: videos, stamp })?.items ?? [];
+  const media = useRead({ api, id: 'library.list', args: '{"kind":"video","limit":100}', schema: assets, stamp })?.items ?? [];
+  const audio = useRead({ api, id: 'library.list', args: '{"kind":"audio","limit":100}', schema: assets, stamp })?.items ?? [];
+  const links = useRead({ api, id: 'project.media.links', args: JSON.stringify({ id }), schema: mediaLinks, stamp, enabled: !!id });
   return {
-    list, id, active, media, select, t, accept,
+    list, id, active, media, audio, links, select, t, accept,
     async pickFile(file: File) {
       if (file.size > 96 * 1024) { setNotice(t('The project file exceeds 96 KiB.')); return; }
       try {
@@ -40,7 +43,11 @@ export function useProjects(session: Session, showJob: (id: string) => void) {
     async link(data: FormData) {
       if (!active) return;
       const [track, item] = field(data, 'clip').split(':').map(Number);
-      await invoke('project.clip.link', { id: active.id, revision: active.revision, track, item, assetId: field(data, 'assetId') || null });
+      const assetId = field(data, 'assetId') || null;
+      const locator = { id: active.id, revision: active.revision, track, item, assetId };
+      const result = assetId ? await invoke('media.relink', { collection: 'project', ...locator }) : await invoke('project.clip.link', locator);
+      const updated = project.safeParse(result).data;
+      if (updated) accept(updated);
     },
   };
 }

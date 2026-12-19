@@ -1,6 +1,8 @@
 import { app, BrowserWindow, dialog, protocol, type WebContents } from 'electron';
 import { installFatalExceptionHandlers } from '@jini-ai/desktop-host';
 import { createAppWindow } from '@jini-ai/desktop-host/electron/windows';
+import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
+import { routeQuitSignals } from '@jini-ai/desktop-host/shutdown';
 import { createErrorCatalog } from '@jini-ai/core/errors/catalog';
 import { createErrorReporter, runOperation } from '@jini-ai/core/errors/reporter';
 import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
@@ -11,6 +13,7 @@ import { delimiter, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { automationSwitches } from './automation.js';
+import { quitThroughServer } from './lifecycle.js';
 import { proxyStudio, studioOrigin, studioUrl } from './proxy.js';
 import { spawnServer } from './server-child.js';
 
@@ -19,7 +22,7 @@ const logger = { error: log, warn: log, info: log };
 const observability = createNoopObservabilityPort({});
 const reporter = createErrorReporter({ logger: { error: () => undefined, warn: () => undefined }, observability,
   versions: { app: '0.1.0', jini: '0.7.7' }, catalog: createErrorCatalog({ sentences: [], scopes: [] }),
-  ids: { newId: () => 'ERR-' + randomBytes(8).toString('hex').toUpperCase().match(/.{4}/g)!.join('-') },
+  ids: { newId: () => mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') }) },
   clock: { nowMs: () => Date.now() },
 });
 
@@ -51,6 +54,8 @@ function paths() {
 }
 
 async function boot() {
+  routeQuitSignals({ processLike: { on: ({ signal, listener }) => process.on(signal, listener) },
+    quit: () => app.quit(), forceExit: () => app.exit(1), deadlineMs: 10_000 });
   const homeBin = join(homedir(), '.local', 'bin');
   child = spawnServer({ ...paths(), exec: process.execPath, data: environment.SANAA_DATA_DIR ?? app.getPath('userData'),
     path: [environment.PATH, homeBin].filter(Boolean).join(delimiter) });
@@ -87,11 +92,5 @@ else {
   });
 }
 app.on('window-all-closed', () => app.quit());
-app.on('before-quit', event => {
-  const owned = child;
-  if (stopping || !owned || owned.child.exitCode !== null || owned.child.signalCode !== null) return;
-  event.preventDefault();
-  stopping = true;
-  owned.child.once('close', () => app.quit());
-  owned.stop();
-});
+app.on('before-quit', event => quitThroughServer({ event, server: child, stopping,
+  beginStop: () => { stopping = true; }, quit: () => app.quit() }));

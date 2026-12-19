@@ -17,3 +17,24 @@ export const craftJob = z.strictObject({
 });
 export type CraftJob = z.output<typeof craftJob>;
 export const craftFinalStates: readonly CraftJob['state'][] = ['succeeded', 'failed', 'cancelled'];
+
+/**
+ * Every engine executable override as [engine ID, environment variable]. The server reads these variables and the
+ * desktop app forwards them to the server it starts, so both sides share this one list.
+ */
+export const craftEnginePaths = [
+  ['photocraft', 'SANAA_PHOTOCRAFT_PATH'],
+  ['lightcraft', 'SANAA_LIGHTCRAFT_PATH'],
+  ['pdfcraft', 'SANAA_PDFCRAFT_PATH'],
+  ['soundcraft', 'SANAA_SOUNDCRAFT_PATH'],
+  ['texturecraft', 'SANAA_TEXTURECRAFT_PATH'],
+  ['vectorcraft', 'SANAA_VECTORCRAFT_PATH'],
+  ['materialcraft', 'SANAA_MATERIALCRAFT_PATH'],
+  ['filmcraft', 'SANAA_FILMCRAFT_PATH'],
+  ['anicraft', 'SANAA_ANICRAFT_PATH'],
+  ['figcraft', 'SANAA_FIGCRAFT_PATH'],
+  ['designcraft', 'SANAA_DESIGNCRAFT_PATH'],
+  ['effectcraft', 'SANAA_EFFECTCRAFT_PATH'],
+  ['deckcraft', 'SANAA_DECKCRAFT_PATH'],
+] as const;
+export type CraftEnginePathVariable = (typeof craftEnginePaths)[number][1];

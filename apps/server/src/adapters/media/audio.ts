@@ -3,7 +3,7 @@ import { maxDocumentBytes, probeMetadata, Refusal, type Asset, type Probe } from
 import { z } from 'zod';
 import type { MetadataCleaner } from '../craft/metadata.js';
 import type { createInstaller } from './installer.js';
-import { runProcess } from './process.js';
+import { runProcess, type RunProcess } from './process.js';
 
 const formats = {
   'audio/wav': ['wav', 'wav'],
@@ -20,40 +20,35 @@ const ffprobeResult = z.object({ streams: z.array(z.object({
   channels: z.number().int().positive().optional(),
 })), format: z.object({ duration: z.coerce.number().nonnegative().optional().catch(undefined) }).optional() });
 
-const safeAudio = (mime: keyof typeof formats, path: string) =>
+export const safeAudio = (mime: keyof typeof formats, path: string) =>
   ['-protocol_whitelist', 'file', '-f', formats[mime][0], '-i', path];
 
-function audioMime(mime: Asset['mime']): mime is keyof typeof formats { return Object.hasOwn(formats, mime); }
+export function audioMime(mime: Asset['mime']): mime is keyof typeof formats { return Object.hasOwn(formats, mime); }
 
-export function createAudioFiles(installer: Pick<ReturnType<typeof createInstaller>, 'discover'>) {
-  return {
-    probe: (input: { path: string; mime: Asset['mime'] }) => probeAudio({ ...input, installer }).catch(() => undefined),
-    clean: (async ({ source, output, mime }) => {
-      if (!audioMime(mime)) throw new Error('Expected an audio file.');
-      const { ffmpeg } = await installer.discover();
-      if (!ffmpeg) throw new Refusal('unavailable', 'FFmpeg is unavailable.');
-      await runProcess({ command: ffmpeg, args: cleanAudioArgs({ source, output, mime }), timeout: 120_000, signal: AbortSignal.timeout(120_000) });
-      if ((await lstat(output)).size >= maxDocumentBytes) throw new Refusal('invalid_input', 'The cleaned audio exceeds the Library audio size limit.');
-      return output;
-    }) satisfies MetadataCleaner,
+export function createAudioCleaner(installer: Pick<ReturnType<typeof createInstaller>, 'discover'>): MetadataCleaner {
+  return async ({ source, output, mime }) => {
+    if (!audioMime(mime)) throw new Error('Expected an audio file.');
+    const { ffmpeg } = await installer.discover();
+    if (!ffmpeg) throw new Refusal('unavailable', 'FFmpeg is unavailable.');
+    await runProcess({ command: ffmpeg, args: cleanAudioArgs({ source, output, mime }), timeout: 120_000, signal: AbortSignal.timeout(120_000) });
+    if ((await lstat(output)).size >= maxDocumentBytes) throw new Refusal('invalid_input', 'The cleaned audio exceeds the Library audio size limit.');
+    return output;
   };
 }
 
-async function probeAudio(input: { path: string; mime: Asset['mime']; installer: Pick<ReturnType<typeof createInstaller>, 'discover'> }): Promise<Probe> {
-  if (!audioMime(input.mime)) return {};
-  const signal = AbortSignal.timeout(15_000);
-  const { ffprobe } = await input.installer.discover(signal);
-  if (!ffprobe) return {};
-  const raw = await runProcess({ command: ffprobe, timeout: 15_000, signal, args: [
+export async function probeAudio(input: { run: RunProcess; command: string; path: string; mime: Asset['mime']; signal: AbortSignal }): Promise<Probe> {
+  if (!audioMime(input.mime)) throw new Refusal('invalid_input', 'This audio format is unsupported.');
+  const raw = await input.run({ command: input.command, timeout: 15_000, signal: input.signal, args: [
     '-v', 'error', '-select_streams', 'a:0', '-show_entries', 'format=duration:stream=codec_name,sample_rate,channels', '-of', 'json',
     ...safeAudio(input.mime, input.path),
   ] });
   const data = ffprobeResult.parse(JSON.parse(raw));
   const stream = data.streams[0];
+  if (!stream) throw new Refusal('invalid_input', 'This asset does not contain an audio track.');
   const duration = data.format?.duration;
   return probeMetadata.parse({
     durationMs: duration === undefined ? undefined : Math.round(duration * 1000),
-    audioCodec: stream?.codec_name, sampleRate: stream?.sample_rate, channels: stream?.channels,
+    audioCodec: stream.codec_name, sampleRate: stream.sample_rate, channels: stream.channels,
   });
 }
 

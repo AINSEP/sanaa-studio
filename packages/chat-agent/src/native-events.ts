@@ -1,4 +1,6 @@
-import { chatEvent, type ChatEvent } from '@sanaa/contracts';
+import { randomUUID } from 'node:crypto';
+import { classifyAgentServiceFailure } from '@jini-ai/agent-runtime';
+import { chatEvent, Refusal, type ChatEvent } from '@sanaa/contracts';
 import { z } from 'zod';
 import type { models } from './profile.js';
 
@@ -7,34 +9,48 @@ const textLimit = 24_000;
 const payload = z.discriminatedUnion('type', [
   z.object({ type: z.literal('usage'), stopReason: z.string().optional(),
     usage: z.object({ input_tokens: z.number().optional(), output_tokens: z.number().optional() }).optional() }),
-  z.object({ type: z.literal('text_delta'), delta: z.string() }),
-  z.object({ type: z.literal('tool_use'), id: z.string(), name: z.string() }),
+  z.object({ type: z.literal('text_delta'), delta: z.string().max(textLimit) }),
+  z.object({ type: z.literal('tool_use'), id: z.string().nullish(), name: z.string() }),
   z.object({ type: z.literal('tool_result'), toolUseId: z.string(), isError: z.boolean().optional() }),
   // The daemon labels its model receipts; any later CLI-reported model arrives as a switch from the launch pin.
   z.object({ type: z.literal('status'), label: z.enum(['starting_model', 'observed_model', 'model_switch']), model: z.string().min(1).max(160) }),
 ]);
+
+type NativeExit = { state: string; code?: number | null; signal?: string | null; authFailed?: boolean };
+
 export function createNativeEvents({ emit, token, provider }: { emit(event: ChatEvent): void; token: string; provider: keyof typeof models }) {
   const native = new Set<string>();
   let hasText = false;
+  let hasToolActivity = false;
+  let stopReason: string | undefined;
   function observe(value: unknown) {
     const parsed = payload.safeParse(value);
     if (!parsed.success) return;
     const event = parsed.data;
     switch (event.type) {
       case 'usage':
+        stopReason = event.stopReason ?? stopReason;
         return publish(usageEvent(event));
       case 'status':
         return publish({ kind: 'ext', name: 'model', data: { model: event.model } });
       case 'text_delta':
         return text(event.delta);
       case 'tool_use':
-        if (studioTool(event.name, provider)) return;
-        native.add(event.id);
-        return publish({ kind: 'tool_use', id: event.id, name: event.name, input: null });
+        hasToolActivity = true;
+        return toolUse(event);
       case 'tool_result':
+        hasToolActivity = true;
         if (!native.delete(event.toolUseId)) return;
-        return publish({ kind: 'tool_result', toolUseId: event.toolUseId, content: '', isError: event.isError ?? false });
+        return publish({ kind: 'tool_result', toolUseId: event.toolUseId, content: '', isError: event.isError === true });
     }
+  }
+  function toolUse(event: Extract<z.infer<typeof payload>, { type: 'tool_use' }>) {
+    if (studioTool(event.name, provider)) return;
+    // A missing input or unusable correlation ID must never hide a native call.
+    const id = event.id && event.id.length <= 256 ? event.id : randomUUID();
+    const name = event.name.replaceAll(token, '[redacted]').slice(0, 160) || 'native tool';
+    native.add(id);
+    publish({ kind: 'tool_use', id, name, input: null });
   }
   function text(delta: string) {
     hasText ||= delta.trim().length > 0;
@@ -45,7 +61,45 @@ export function createNativeEvents({ emit, token, provider }: { emit(event: Chat
     const result = chatEvent.safeParse(value);
     if (result.success) emit(result.data);
   }
-  return { observe, hasText: () => hasText };
+  function finish(exit: NativeExit) {
+    const closing = closingText(exit, { reason: stopMessage(stopReason), hasText, hasToolActivity });
+    if (closing) publish({ kind: 'text', text: closing });
+  }
+  return { observe, finish, hasText: () => hasText };
+}
+
+// A normally finished turn with tool activity but no text is a success; anything else without text is a failure.
+function closingText(exit: NativeExit, turn: { reason?: string; hasText: boolean; hasToolActivity: boolean }) {
+  const { reason, hasText, hasToolActivity } = turn;
+  if (exit.state !== 'succeeded') throw new Refusal('unavailable', failureMessage(exit, { reason, hasOutput: hasText || hasToolActivity }));
+  if (hasText) return undefined;
+  if (reason || !hasToolActivity) throw new Refusal('unavailable', reason ?? 'The CLI finished without a reply.');
+  return 'Done — no summary was written.';
+}
+
+export const cliSignInMessage = 'The CLI reported an authentication problem. Sign in and try again.';
+
+export function cliAuthFailure(message: string, code?: unknown) {
+  return code === 'AUTH_REQUIRED' || code === 'AGENT_AUTH_REQUIRED' || classifyAgentServiceFailure({ text: message }) === 'AGENT_AUTH_REQUIRED';
+}
+
+function failureMessage({ state, code, signal, authFailed }: NativeExit, { reason, hasOutput }: { reason?: string; hasOutput: boolean }) {
+  if (state === 'cancelled') return 'The CLI reply was cancelled.';
+  if (authFailed) return cliSignInMessage;
+  if (signal) return `The CLI was stopped by ${signal}.`;
+  if (code != null && code !== 0) return `The CLI exited with code ${code}.`;
+  return reason ?? (hasOutput ? 'The CLI did not complete the reply.' : 'The CLI finished without a reply.');
+}
+
+function stopMessage(reason?: string) {
+  switch (reason) {
+    case 'max_tool_turns': return 'The CLI reached its tool step limit.';
+    case 'max_tokens':
+    case 'length': return 'The CLI reached its output limit.';
+    case 'refusal': return 'The CLI reported that the model refused the reply.';
+    case 'error': return 'The CLI reported an error.';
+    default: return undefined;
+  }
 }
 
 // Studio calls get authoritative rows at the MCP server. Avoid storing native arguments or terminal output.
@@ -54,7 +108,7 @@ function studioTool(name: string, provider: keyof typeof models) {
   return name.startsWith('mcp__jini__') || (provider === 'opencode' && name.startsWith('jini_'));
 }
 
-// Native frames can exceed the outgoing text cap. Keep every code unit and split only between surrogate pairs.
+// Redaction can expand a frame past the outgoing cap. Split only between surrogate pairs.
 function textChunks(value: string) {
   const chunks: string[] = [];
   for (let start = 0; start < value.length;) {

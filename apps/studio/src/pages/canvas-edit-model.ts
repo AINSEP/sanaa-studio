@@ -5,7 +5,7 @@ import { field } from '../shared/controls.js';
 import { useRead, type Session } from '../shared/hooks.js';
 
 export type Target = { documentId?: string; artboardId?: string; revision?: number };
-export const defaultInteraction: CanvasInteraction = { selection: [], viewport: { x: 0, y: 0, zoom: 1 }, sketchTool: 'draw' };
+const defaultInteraction: CanvasInteraction = { selection: [], viewport: { x: 0, y: 0, zoom: 1 }, sketchTool: 'draw' };
 
 export function useInteraction(session: Session, target: Target) {
   const { api, stamp, invoke } = session;
@@ -48,23 +48,31 @@ export function canvasEdits(input: EditInput) {
         case 'marquee': return input.marquee(intent);
         case 'text': return commit(invoke('canvas.layer.text', { ...target, id: intent.id, text: intent.text }));
         case 'viewport': return setInteraction({ viewport: intent.viewport });
+        case 'pen': return addPenPath(input, intent.path, commit);
         case 'ink': return commit(invoke('canvas.ink.edit', { ...target, strokes: intent.strokes, remove: intent.remove }));
         default: return commit(invoke('canvas.layers.pose', { ...target, poses: intent.poses }));
       }
     },
-    ...svgInput(input, commit),
+    ...svgInput(input),
     ...vectorEdits(input, commit),
   };
 }
 
-function svgInput(input: EditInput, commit: (result: Promise<unknown>) => Promise<boolean>) {
+function addPenPath(input: EditInput, path: Extract<CanvasIntent, { kind: 'pen' }>['path'], commit: (request: Promise<unknown>) => Promise<boolean>) {
+  return commit(input.session.invoke('canvas.layer.add', { ...input.target,
+    layer: { ...path, id: crypto.randomUUID(), parentId: null, rotation: 0, name: 'Pen path' } }));
+}
+
+function svgInput(input: EditInput) {
   const { session: { invoke, setNotice }, target } = input;
   async function importFile(file: FormDataEntryValue | null, message: string) {
     if (!(file instanceof File) || !/\.svg$/i.test(file.name) || file.size > 96_000) {
       setNotice(message);
       return;
     }
-    await commit(invoke('canvas.svg.import', { ...target, name: file.name.slice(0, 160), svg: await file.text() }));
+    const svg = await file.text();
+    await input.save(invoke('canvas.svg.import', { ...target, name: file.name.slice(0, 160), svg }).then(result =>
+      result && typeof result === 'object' && 'document' in result ? result.document : undefined));
   }
   return { importSvg: (data: FormData) => importFile(data.get('svg'), field(data, 'svgError')), dropSvg: importFile };
 }

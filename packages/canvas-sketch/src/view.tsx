@@ -65,7 +65,7 @@ function useProjection(input: { props: CanvasSurface; api?: ExcalidrawImperative
 }
 
 function useSketchEvents(input: { props: CanvasSurface; engine: ReturnType<typeof createSketchEngine>; api?: ExcalidrawImperativeAPI; frame: ReturnType<ReturnType<typeof createSketchEngine>['render']>; base: readonly ExcalidrawElement[] }) {
-  const { props, api, frame, base } = input;
+  const { props, frame } = input;
   const cameraTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const busy = useRef(false);
   const latest = useRef(input);

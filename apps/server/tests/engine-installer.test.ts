@@ -3,9 +3,11 @@ import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
+import { gzipSync } from 'node:zlib';
 import { Refusal, type CraftRelease, type EngineProgress } from '@sanaa/contracts';
 import { archiveServer, artifactFor, goodEntries, loopback, probe, program, type ArchiveServer } from '../../../development/test-support/engines.js';
 import { zipArchive, type ZipEntry } from '../../../development/test-support/zip.js';
+import { unconfined } from '../src/adapters/craft/sandbox.js';
 import { isDiskFull, writeAll } from '../src/adapters/engines/files.js';
 import { createEngineInstaller, replace, type InstallerOptions } from '../src/adapters/engines/installer.js';
 
@@ -60,6 +62,71 @@ test('an engine is downloaded through a redirect, checked, unpacked flat with sa
   assert.equal(installer.present(artifact), false);
   assert.equal(await exists(join(root, 'engines', probe.id)), false);
   await installer.remove(artifact);
+}));
+
+type TarEntry = { name: string; data?: string; type?: string; link?: string };
+
+function tarRecord({ name, data = '', type = '0', link = '' }: TarEntry) {
+  const body = Buffer.from(data);
+  const header = Buffer.alloc(512);
+  header.write(name, 0, 100);
+  header.write('0000644', 100);
+  header.write(body.length.toString(8).padStart(11, '0'), 124);
+  header.fill(32, 148, 156);
+  header.write(type, 156);
+  header.write(link, 157, 100);
+  header.write('ustar', 257);
+  const checksum = header.reduce((sum, byte) => sum + byte, 0);
+  header.write(checksum.toString(8).padStart(6, '0') + '\0 ', 148);
+  return Buffer.concat([header, body, Buffer.alloc((512 - body.length % 512) % 512)]);
+}
+
+const tarExecutable = 'bin/' + probe.executable;
+const tarPath = '/engine.tar.gz';
+
+function serveTar(server: ArchiveServer, extra: TarEntry[] = [], sha256?: string): CraftRelease {
+  const entries = [{ name: probe.root + '/', type: '5' }, { name: probe.root + '/' + tarExecutable, data: program() }, ...extra];
+  const body = gzipSync(Buffer.concat([...entries.map(tarRecord), Buffer.alloc(1024)]));
+  server.serve(tarPath, body);
+  const artifact = artifactFor(server, body, { path: tarPath, sha256 });
+  const build = artifact.artifacts['linux-x64'];
+  assert.ok(build);
+  return { ...artifact, artifacts: { 'linux-x64': { ...build, executable: tarExecutable } } };
+}
+
+test('a verified tar.gz installs its nested executable with execute permissions', { skip: process.platform === 'win32' }, () => withServer(async ({ server, root }) => {
+  const name = probe.root + '/licenses/' + 'a'.repeat(100) + '.txt';
+  const artifact = serveTar(server, [
+    { name: '././@LongLink', type: 'L', data: name + '\0' },
+    { name: name.slice(0, 100), data: 'notice' },
+  ]);
+  const installer = testInstaller(root, { confinement: { sandbox: unconfined() } });
+  await run(installer, artifact);
+  assert.equal(installer.present(artifact), true);
+  assert.equal((await stat(join(engineFolder(root), tarExecutable))).mode & 0o777, 0o755);
+  assert.equal(await readFile(join(engineFolder(root), name.slice(probe.root.length + 1)), 'utf8'), 'notice');
+}));
+
+const unsafeTar: TarEntry[] = [
+  { name: probe.root + '/../escaped', data: 'unsafe' },
+  { name: '/escaped', data: 'unsafe' },
+  { name: probe.root + '/link', type: '2', link: '../../escaped' },
+  { name: probe.root + '/link', type: '1', link: '../escaped' },
+];
+
+for (const entry of unsafeTar) {
+  test('a tar.gz refuses unsafe entry ' + entry.name + ' (type ' + (entry.type ?? '0') + ')', () => withServer(async ({ server, root }) => {
+    await refused(run(testInstaller(root), serveTar(server, [entry])), 'invalid_input', /not safe to unpack/);
+    await assertClean(root);
+  }));
+}
+
+test('a tar.gz with the wrong checksum is refused before unpacking', () => withServer(async ({ server, root }) => {
+  const artifact = serveTar(server, [{ name: probe.root + '/../escaped' }], 'a'.repeat(64));
+  const phases: string[] = [];
+  await refused(run(testInstaller(root), artifact, { progress: value => { phases.push(value.phase); } }), 'invalid_input', /published checksum/);
+  assert.equal(phases.includes('unpacking'), false);
+  await assertClean(root);
 }));
 
 const unsafe: [string, ZipEntry[], { entries: number; bytes: number }?][] = [
