@@ -1,0 +1,51 @@
+name: Craft modules
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 03 * * *'
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || (github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number)) || github.ref_name }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  craft-modules:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - name: Install Linux prerequisites and authorize Bubblewrap user namespaces
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap ffmpeg zip unzip
+          if [[ $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0) == 1 ]]; then
+            sudo apparmor_parser -r <<'PROFILE'
+          abi <abi/4.0>,
+          include <tunables/global>
+          profile bwrap /usr/bin/bwrap flags=(unconfined) {
+            userns,
+          }
+          PROFILE
+          fi
+          node development/scripts/craft-launcher.mjs
+      - name: Install macOS prerequisites
+        if: runner.os == 'macOS'
+        run: brew install ffmpeg
+      - name: Install and run all 13 Craft engines
+        run: node --conditions=@sanaa/source --import tsx --test apps/server/tests/craft-modules.e2e.test.ts
