@@ -10,17 +10,17 @@ export type Confinement = { sandbox: Sandbox; memory: MemoryWatch; limits: Guard
 /** One launch's runner options, without the program and arguments the sandbox wraps. */
 export type ConfinedOptions = Omit<ProgramRequest, 'command' | 'args'>;
 
-export type BudgetMessages = { memory: string; disk: string };
+type BudgetMessages = { memory: string; disk: string };
 
 type ConfinementOptions = {
   root: string; platform?: NodeJS.Platform; label: string; sandbox?: CraftSandboxPolicy;
-  override?: string; overrides?: Partial<Confinement>;
+  install?: string; override?: string; overrides?: Partial<Confinement>;
 };
 
 export function createConfinement(input: ConfinementOptions): Confinement {
   return {
     sandbox: platformSandbox({ hidden: [input.root], platform: input.platform, label: input.label, policy: input.sandbox, work: join(input.root, 'work'),
-      programFileOnly: input.sandbox === 'staging-only' && input.override !== undefined }),
+      install: input.override === undefined ? input.install : undefined, programFileOnly: input.sandbox === 'staging-only' && input.override !== undefined }),
     memory: platformMemoryWatch(), limits: guardLimits(), ...input.overrides,
   };
 }

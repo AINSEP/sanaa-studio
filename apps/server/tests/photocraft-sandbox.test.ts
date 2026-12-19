@@ -61,7 +61,7 @@ test('Seatbelt starts a native program, lets it read staging and refuses a sibli
   }
 });
 
-test('on macOS the engine is wrapped in sandbox-exec with its real path; elsewhere it runs as it is', async () => {
+test('macOS resolves the engine path and Linux refuses a failed probe even without a policy', async () => {
   const root = await mkdtemp(join(tmpdir(), 'sanaa-sandbox-'));
   try {
     const [engine, launcher, link] = [join(root, 'engine'), join(root, 'sandbox-exec'), join(root, 'link')];
@@ -73,7 +73,10 @@ test('on macOS the engine is wrapped in sandbox-exec with its real path; elsewhe
     assert.match(wrapped.args[1]!, /^\(version 1\)/);
     assert.deepEqual(wrapped.args.slice(2), [await realpath(engine), 'mcp', '--headless']);
     const plain = { command: link, args: ['mcp'] };
-    assert.deepEqual(await platformSandbox({ label: 'PhotoCraft', platform: 'linux' }).wrap(plain, { readable: [], writable: [] }), plain);
+    const linux = platformSandbox({ label: 'PhotoCraft', platform: 'linux', probeProcess: async () => '' });
+    await assert.rejects(linux.wrap(plain, { readable: [], writable: [] }), {
+      code: 'unavailable', message: 'PhotoCraft requires a Linux sandbox. Bubblewrap probe: the probe did not confirm filesystem isolation.',
+    });
     assert.deepEqual(await platformSandbox({ platform: 'win32' }).wrap(plain, { readable: [], writable: [] }), plain);
   } finally {
     await rm(root, { recursive: true, force: true });

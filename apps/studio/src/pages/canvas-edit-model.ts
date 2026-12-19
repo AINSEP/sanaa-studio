@@ -5,7 +5,7 @@ import { field } from '../shared/controls.js';
 import { useRead, type Session } from '../shared/hooks.js';
 
 export type Target = { documentId?: string; artboardId?: string; revision?: number };
-export const defaultInteraction: CanvasInteraction = { selection: [], viewport: { x: 0, y: 0, zoom: 1 }, sketchTool: 'draw' };
+const defaultInteraction: CanvasInteraction = { selection: [], viewport: { x: 0, y: 0, zoom: 1 }, sketchTool: 'draw' };
 
 export function useInteraction(session: Session, target: Target) {
   const { api, stamp, invoke } = session;

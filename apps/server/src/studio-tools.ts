@@ -8,15 +8,15 @@ import type { createMemoryReader } from './memory.js';
 import { agentVisible } from './wiring.js';
 
 /** Workspace routes only: shell pages such as Settings or Memory are never agent-navigable. */
-export function workspaceRoute(routes: RouteTable) {
+function workspaceRoute(routes: RouteTable) {
   const [first, ...rest] = routes.workspace.map(route => route.path);
   if (!first) throw new Error('The route registry has no workspace pages.');
   return z.enum([first, ...rest]);
 }
-export const studioContext = (routes: RouteTable) => z.strictObject({ route: workspaceRoute(routes), selectedIds: z.array(id).max(20), visibleIds: z.array(id).max(100),
+const studioContext = (routes: RouteTable) => z.strictObject({ route: workspaceRoute(routes), selectedIds: z.array(id).max(20), visibleIds: z.array(id).max(100),
   folderId: id.nullable().optional(), documentId: id.optional(), artboardId: id.optional(), layerId: id.optional(), jobId: id.optional(), brandId: id.optional(), fontId: id.optional() });
 /** The last route an agent opened. Studio polls it and follows a rising version. */
-export type StudioNavigation = { route: string; version: number };
+type StudioNavigation = { route: string; version: number };
 type StudioContext = z.output<ReturnType<typeof studioContext>>;
 /** Page context and navigation outlive the tool batch, which is rebuilt whenever module routes change. */
 export type StudioState = { context: StudioContext; nav: StudioNavigation };

@@ -29,7 +29,7 @@ export function createRouteRegistry(required: { tools: { revision(): number } })
 export type RouteRegistry = ReturnType<typeof createRouteRegistry>;
 
 /** Validate the registry for a set of active modules. A collision, duplicate contribution or unknown slot rejects the whole set. */
-export function stageRegistry(modules: readonly ModuleManifest[]): StagedRegistry {
+function stageRegistry(modules: readonly ModuleManifest[]): StagedRegistry {
   const ids = modules.map(module => module.id);
   if (!distinct(ids)) throw new Refusal('conflict', 'This module is already active.');
   if (!distinct(modules.map(module => module.toolNamespace))) throw new Refusal('conflict', 'Another module already owns this tool namespace.');

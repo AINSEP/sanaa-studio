@@ -1,6 +1,6 @@
 import { open, type FileHandle } from 'node:fs/promises';
 
-export type ImageFormat = 'png' | 'jpeg' | 'webp' | 'gif';
+type ImageFormat = 'png' | 'jpeg' | 'webp' | 'gif';
 /** An image's format and stored pixel size, read from its header without decoding pixels. */
 export type ImageHeader = { format: ImageFormat; width: number; height: number };
 

@@ -13,7 +13,7 @@ import { createConfinement } from '../src/adapters/craft/confined.js';
 import { documentSession } from '../src/adapters/craft/document.js';
 import { createPrivateMetadata } from '../src/adapters/craft/metadata.js';
 import { pinnedVersion } from '../src/adapters/craft/pinned.js';
-import { macProfile, macSandbox, type SandboxScope } from '../src/adapters/craft/sandbox.js';
+import { macProfile, macSandbox, platformSandbox, type SandboxScope } from '../src/adapters/craft/sandbox.js';
 import { productionPdfFiles } from '../src/composition/modules.js';
 import { createMediaFiles } from '../src/adapters/media/files.js';
 import { checkZipDocument } from '../src/adapters/media/zip-documents.js';
@@ -34,9 +34,10 @@ test('release policy parses and version checks accept only the configured build 
   pinnedVersion({ ...release, versionOutput: 'build-suffix' }, 'TestCraft')('1.2.3 (abcdef build)');
   assert.throws(() => pinnedVersion(release, 'TestCraft')('1.2.3 (abcdef build)'), { code: 'unavailable' });
   assert.throws(() => pinnedVersion({ ...release, versionOutput: 'build-suffix' }, 'TestCraft')('1.2.4 (abcdef build)'), { code: 'unavailable' });
-  const launcher = createConfinement({ root: tmpdir(), label: 'TestCraft', platform: 'linux', sandbox: release.sandbox });
+  const launcher = createConfinement({ root: tmpdir(), label: 'TestCraft', platform: 'linux', sandbox: release.sandbox,
+    overrides: { sandbox: platformSandbox({ label: 'TestCraft', platform: 'linux', policy: release.sandbox, probeProcess: async () => '' }) } });
   await assert.rejects(launcher.sandbox.wrap({ command: process.execPath, args: ['--version'] }, { readable: [], writable: [] }),
-    { code: 'unavailable', message: /TestCraft.*macOS sandbox/ });
+    { code: 'unavailable', message: 'TestCraft requires a Linux sandbox. Bubblewrap probe: the probe did not confirm filesystem isolation.' });
 });
 
 test('Seatbelt retains exact system paths and keeps a custom program’s siblings outside its job and version scopes', async context => {

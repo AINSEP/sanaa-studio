@@ -3,7 +3,7 @@ import type { Asset, Clock, FFmpegStatus, Job, JobRequest, Probe, Records, Silen
 export type EngineInput = { jobId: string; signal: AbortSignal; progress(value: number): void };
 export interface MediaEngine {
   status(): Promise<FFmpegStatus>;
-  install(): Promise<FFmpegStatus>;
+  install(signal?: AbortSignal): Promise<FFmpegStatus>;
   silence(assetId: string): Promise<SilenceResult>;
   run(request: JobRequest, input: EngineInput, options?: { committing(): void }): Promise<NonNullable<Job['result']>>;
 }
