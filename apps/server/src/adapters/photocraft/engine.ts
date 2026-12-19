@@ -85,7 +85,7 @@ async function inspectImage(input: { command: string; work: string; request: Ins
         overflow: 'PhotoCraft described this image in more detail than Sanaa reads.',
         refused: 'PhotoCraft could not read this image. Choose a valid PNG, JPEG or WebP image.',
       },
-    }, { readable: [directory], writable: [directory] }, confinement);
+    }, { staging: directory, readable: [directory], writable: [directory] }, confinement);
     const parsed = info.safeParse(parseJson(output));
     if (!parsed.success) throw new Error('PhotoCraft info did not report a size.');
     return { width: parsed.data.width, height: parsed.data.height };
