@@ -58,14 +58,15 @@ function union(boxes: Bounds[]) {
 function pathLayer(node: ParsedNode, matrix: Matrix, convert: Convert) {
   const { paint, tag, a } = node;
   if (!paint.fill && !paint.stroke) return;
-  if (tag === 'circle' && scalar(a.r) <= 0) throw invalidSvg();
-  if (tag === 'ellipse' && Math.min(scalar(a.rx), scalar(a.ry)) <= 0) throw invalidSvg();
   const d = shape(tag, a);
   if (!d || d.length > 32_768) throw invalidSvg();
-  const [x, y, u, v] = matrix;
-  const scale = Math.sqrt(Math.abs(x*v-y*u));
-  const strokeWidth = paint.stroke ? (paint.strokeWidth ?? 1) * scale : undefined;
+  const strokeWidth = scaledStroke(paint, matrix);
   return { ...convert({ d, matrix, paint: { ...paint, strokeWidth } }), rotation: 0 };
+}
+
+function scaledStroke(paint: ParsedNode['paint'], [a, b, c, d]: Matrix) {
+  // A path layer has one stroke width, so use the geometric mean under a nonuniform transform.
+  return paint.stroke ? (paint.strokeWidth ?? 1) * Math.sqrt(Math.abs(a*d-b*c)) : undefined;
 }
 
 type TextBox = { text: string; size: number; x: number; y: number };

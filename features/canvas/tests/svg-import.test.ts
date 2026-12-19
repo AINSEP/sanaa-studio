@@ -51,10 +51,11 @@ test('active SVG subtrees and reference attributes are reported and stripped', (
   const { layers, skipped } = importSvg(`<script>alert(1)</script>
     <foreignObject><rect width="8" height="8"/></foreignObject>
     <image href="https://example.invalid/pixel"/>
+    <rect width="5" height="5" style="fill:url(https://example.invalid/paint)"/>
     <rect x="20" y="30" width="5" height="5" onload="alert(2)"/>
     <text x="20" y="50"><tspan>nested</tspan></text>`);
   assert.deepEqual(layers.map(layer => layer.content.kind), ['path']);
-  assert.deepEqual(skipped, ['script', 'foreignObject', 'rect', 'image@href', 'image', 'rect@onload', 'tspan', 'text']);
+  assert.deepEqual(skipped, ['script', 'foreignObject', 'rect', 'image@href', 'image', 'rect@fill', 'rect@onload', 'tspan', 'rect', 'text']);
 });
 
 test('SVG limits count skipped elements and count input bytes', () => {

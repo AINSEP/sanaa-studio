@@ -40,11 +40,17 @@ export function shape(tag: string, a: Record<string, string>) {
   switch (tag) {
     case 'path': return a.d ?? '';
     case 'rect': return roundedRect(a);
-    case 'circle': return ellipse({ x: n('cx'), y: n('cy'), rx: n('r'), ry: n('r') });
-    case 'ellipse': return ellipse({ x: n('cx'), y: n('cy'), rx: n('rx'), ry: n('ry') });
+    case 'circle': return readEllipse(a, 'r', 'r');
+    case 'ellipse': return readEllipse(a, 'rx', 'ry');
     case 'line': return `M${n('x1')} ${n('y1')}L${n('x2')} ${n('y2')}`;
     default: return pointPath(a.points, tag === 'polygon');
   }
+}
+
+function readEllipse(a: Attributes, rxKey: string, ryKey: string) {
+  const rx = scalar(a[rxKey]), ry = scalar(a[ryKey]);
+  if (Math.min(rx, ry) <= 0) throw fail();
+  return ellipse({ x: scalar(a.cx), y: scalar(a.cy), rx, ry });
 }
 
 function pointPath(raw: string | undefined, closed: boolean) {
@@ -84,8 +90,7 @@ function attributes(raw: Attributes) {
   return result;
 }
 
-function node(tag: string, raw: Attributes, parent?: ParsedNode): ParsedNode {
-  const a = attributes(raw);
+function node(tag: string, a: Attributes, parent?: ParsedNode): ParsedNode {
   const opacity = a.opacity?.endsWith('%') ? scalar(a.opacity.slice(0, -1)) / 100 : scalar(a.opacity, 1);
   return { tag, a, paint: readPaint(a, parent?.paint ?? { fill: '#000000' }),
     matrix: multiply(parent?.matrix ?? identity, readTransform(a.transform)),
@@ -95,6 +100,15 @@ function node(tag: string, raw: Attributes, parent?: ParsedNode): ParsedNode {
 function reportAttributes(tag: string, a: Attributes, skipped: string[]) {
   for (const key of Object.keys(a)) {
     if (/^on/i.test(key) || /(^|:)href$/i.test(key)) skipped.push(tag + '@' + key);
+  }
+}
+
+function stripPaintReferences(tag: string, a: Attributes, skipped: string[]) {
+  for (const key of ['fill', 'stroke']) {
+    if (/url\s*\(/i.test(a[key] ?? '')) {
+      a[key] = 'none';
+      skipped.push(tag + '@' + key);
+    }
   }
 }
 
@@ -118,7 +132,9 @@ function open(state: ImportState, tag: { name: string; attributes: Attributes })
     stack.push(null);
     return;
   }
-  const next = node(name, raw, parent ?? undefined);
+  const a = attributes(raw);
+  stripPaintReferences(name, a, skipped);
+  const next = node(name, a, parent ?? undefined);
   if (parent) parent.children.push(next);
   else state.root = next;
   stack.push(next);

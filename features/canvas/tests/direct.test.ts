@@ -94,3 +94,17 @@ test('finishing a pen path through layer.add records one undoable edit', async (
   await service.undo({ documentId: target.documentId, revision: 1 });
   assert.deepEqual(await service.layers(target), []);
 });
+
+test('SVG tool receipts include skipped elements and committed group membership', async () => {
+  const service = bindCanvas(canvasTestDeps(createMemoryCanvas(), { vector: createPaperGeometry() })).service;
+  const { target } = await fixture(service);
+  const result = await service.importSvg({ ...target, revision: 0, name: 'Logo',
+    svg: '<svg viewBox="0 0 20 20" onload="alert(1)"><g><rect width="10" height="10"/></g><script/></svg>' });
+  assert.deepEqual(result.skipped, ['svg@onload', 'script']);
+  assert.equal(result.document.revision, 1);
+  const [group, child] = await service.layers(target);
+  assert.equal(group?.content.kind, 'group');
+  assert.equal(child?.parentId, group!.id);
+  await service.undo({ documentId: target.documentId, revision: 1 });
+  assert.deepEqual(await service.layers(target), []);
+});
