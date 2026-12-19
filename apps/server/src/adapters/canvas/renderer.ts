@@ -60,7 +60,8 @@ function imageResolver(file: (id: string) => Promise<FileRef>) {
     if (prior) return account(prior);
     const source = await file(id);
     if (!rasterMime.safeParse(source.mime).success) throw new Refusal('invalid_input', 'Image layers must refer to an image asset.');
-    const image = await sharp(source.path, { limitInputPixels: 32_000_000 }).resize(2048, 2048, { fit: 'inside', withoutEnlargement: true }).png().toBuffer();
+    const image = await sharp(source.path, { limitInputPixels: 32_000_000 })
+      .autoOrient().resize(2048, 2048, { fit: 'inside', withoutEnlargement: true }).png().toBuffer();
     const result = account('data:image/png;base64,' + image.toString('base64'));
     cache.set(id, result);
     return result;
