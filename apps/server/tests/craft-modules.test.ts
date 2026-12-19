@@ -280,7 +280,7 @@ test('EffectCraft lists effects and passes normalized rendering options to its p
   assert.match(calls, /"command":"renderQueue.add","params":\{"resolution":"half","audio":"off","format":"hevc","output":/);
 }));
 
-test('The Modules catalog offers the pinned download and notices on Mac, and reports unavailable on Linux and Windows', async () => {
+test('The Modules catalog offers the pinned download and notices on macOS and Linux x64, and reports unavailable on Windows', async () => {
   const root = await mkdtemp(join(tmpdir(), 'sanaa-craft-install-'));
   try {
     for (const platform of ['darwin-arm64', 'linux-x64', 'win32-x64'] as const) {
@@ -289,7 +289,7 @@ test('The Modules catalog offers the pinned download and notices on Mac, and rep
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-async function checkCatalog(root: string, platform: string) {
+async function checkCatalog(root: string, platform: 'darwin-arm64' | 'linux-x64' | 'win32-x64') {
   const host = await compose({ root, path: '', parentPid: process.pid, pid: process.pid, windows: false,
     engineInstaller: createEngineInstaller({ root, platform }) });
   try {
@@ -299,8 +299,9 @@ async function checkCatalog(root: string, platform: string) {
       assert.equal(engine.version, entry.release.version);
       assert.ok(engine.notices?.some(notice => notice.name === 'LICENSE-MIT'));
       assert.ok(engine.notices?.some(notice => notice.name === 'NOTICE'));
-      assert.equal(engine.state, platform === 'darwin-arm64' ? 'absent' : 'unavailable_platform');
-      assert.equal(engine.sizeBytes, platform === 'darwin-arm64' ? entry.release.artifacts['darwin-arm64']?.size : undefined);
+      const build = entry.release.artifacts[platform];
+      assert.equal(engine.state, platform === 'win32-x64' ? 'unavailable_platform' : 'absent');
+      assert.equal(engine.sizeBytes, build?.size);
     }
   } finally { await host.close(); }
 }
