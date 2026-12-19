@@ -49,25 +49,21 @@ export function Assistant({ session, inventory, visible, expanded, expand, close
     {expanded && <PageHeader eyebrow="Assistant" title="Chat" subtitle="Work through ideas or use Studio tools in a conversation."/>}
     <AssistantHeader sections={display.sections} model={chats} busy={busy} expanded={expanded} expand={expand} close={close}/>
   </div>;
-  // Keep the same host element in both placements. Changing its type would remount the chat.
-  return <div id="studio-assistant" className="studio-chat-dock studio-assistant" hidden={!visible}
-    data-placement={expanded ? 'page' : 'dock'} role={expanded ? 'main' : 'complementary'} aria-label={t('Assistant')}>
-    <ChatSurfacesProvider surfaces={chatSurfaces}>
-      <JiniChatProvider transport={transport} toolRendererRegistry={registry} i18n={{ t, locale: 'en' }}>
-        {chats.active ? <ChatPane key={chats.active.id} header={header} transport={transport} conversationId={chats.active.id}
-          composerHandle={voice.composerHandle} leadingAccessory={visible ? <AssistantVoice api={api} onTranscript={voice.insertTranscript}/> : null}
-          title={t('Assistant')} placeholder={t('Ask Studio to help…')} initialMessages={chats.active.messages}
-          agents={agents} selection={inventory.selection} onSelectionChange={inventory.select} runContext={runContext}
-          onActivityChange={setActivity} onMessagesChange={reply.onMessagesChange} daemonOnline {...display.props}
-          toolCallDisplay={reply.state === 'approval' ? 'show' : display.props.toolCallDisplay} disabled={chats.loading}
-          workingDirectoryControlPlacement="none" footer={footer} renderMessageActions={turnModel}
-          emptyState={<div className="jini-assistant-empty-state"><EmptyState icon="sparkling-2-line" title="What are we making?" detail="Ask about your workspace, or start something new."/></div>}/>
-          : <div className="jini-chat-pane studio-chat-loading">{header}
-            <ChatLoading useTHook={useTHook} chats={chats} visible={visible}/>
-          </div>}
-      </JiniChatProvider>
-    </ChatSurfacesProvider>
-  </div>;
+  return <ChatSurfacesProvider surfaces={chatSurfaces}>
+    <JiniChatProvider transport={transport} toolRendererRegistry={registry} i18n={{ t, locale: 'en' }}>
+      {chats.active ? <ChatPane key={chats.active.id} header={header} transport={transport} conversationId={chats.active.id}
+        composerHandle={voice.composerHandle} leadingAccessory={visible ? <AssistantVoice api={api} onTranscript={voice.insertTranscript}/> : null}
+        title={t('Assistant')} placeholder={t('Ask Studio to help…')} initialMessages={chats.active.messages}
+        agents={agents} selection={inventory.selection} onSelectionChange={inventory.select} runContext={runContext}
+        onActivityChange={setActivity} onMessagesChange={reply.onMessagesChange} daemonOnline {...display.props}
+        toolCallDisplay={reply.state === 'approval' ? 'show' : display.props.toolCallDisplay} disabled={chats.loading}
+        workingDirectoryControlPlacement="none" footer={footer} renderMessageActions={turnModel}
+        emptyState={<div className="jini-assistant-empty-state"><EmptyState icon="sparkling-2-line" title="What are we making?" detail="Ask about your workspace, or start something new."/></div>}/>
+        : <div className="jini-chat-pane studio-chat-loading">{header}
+          <ChatLoading useTHook={useTHook} chats={chats} visible={visible}/>
+        </div>}
+    </JiniChatProvider>
+  </ChatSurfacesProvider>;
 }
 
 function chatBusy(loading: boolean, activity: ChatPaneActivity) {

@@ -15,7 +15,7 @@
     "@jini-ai/platform": "0.7.12",
     "@jini-ai/provider-plugins": "0.7.28",
     "@jini-ai/voice": "0.7.20",
-    "@modelcontextprotocol/sdk": "1.26.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@sanaa/brand-kit": "workspace:*",
     "@sanaa/canvas": "workspace:*",
     "@sanaa/chat": "workspace:*",
