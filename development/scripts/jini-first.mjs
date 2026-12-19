@@ -1,7 +1,9 @@
 // Jini first: Sanaa keeps product glue; generic code belongs in Jini (AGENTS.md, "Jini first").
 // Compares this branch (plus uncommitted and untracked files) with its base and fails when the change adds
 // generic code that Jini already ships, or a generic piece Jini lacks, without a recorded gap spec.
-// A file is allowed when its added lines carry `jini-gap: <one-line spec for Jini>`; the spec then goes to Jini.
+// A comment never lets a finding through: an agent will add one and build the copy anyway (seen in the blind trial).
+// The only pass for a real gap is an entry in development/jini-gaps.json **on the base branch**, and a PR that changes
+// that file fails unless the owner or the Jini steward labels it `jini-gap-approved`.
 // In CI the pull request body must also hold a `Jini check:` line.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -11,7 +13,7 @@ const skip = /(^|\/)(tests?|fixtures|dist|node_modules)\//;
 // Each rule names what Jini offers (or that Jini lacks it). `path` matches new files, `line` matches added code lines,
 // `dep` matches dependency names added to a package.json.
 export const rules = [
-  { id: 'csv-spreadsheet', jini: 'Jini lacks CSV import: send a gap spec (file-processor reads PDF, Word and Excel: createFileReader)',
+  { id: 'csv-spreadsheet', jini: '@jini-ai/file-processor createFileReader (its base reader parses CSV; read/xlsx for Excel). Missing a delimiter or option? Ask Jini to add it',
     path: /csv|xlsx|spreadsheet|tabular/i, dep: /^(papaparse|csv-parse|csv-parser|fast-csv|xlsx|exceljs|d3-dsv)$/,
     line: /text\/csv|\.csv\b|split\((['"`])\\?[,;\t]\1\)/ },
   { id: 'scheduler', jini: '@jini-ai/daemon/scheduler, @jini-ai/infra/events/outbox createNodeOutboxScheduler, @jini-ai/sidecar/supervisor/node createNodeSupervisorScheduler',
@@ -20,7 +22,7 @@ export const rules = [
   { id: 'voice', jini: '@jini-ai/voice/react PushToTalkMicButton, usePushToTalk, useComposerVoiceInput',
     path: /voice|push-?to-?talk|microphone|\bmic\b|dictat|speech/i, dep: /^(recordrtc|mic-recorder.*|react-media-recorder|vosk.*)$/,
     line: /getUserMedia|\bMediaRecorder\b|SpeechRecognition|createMediaStreamSource/ },
-  { id: 'chat-notify-connector', jini: '@jini-ai/connectors/tools find_connector and connect_connector; @jini-ai/integrations/webhooks startWebhookDeliveryWorker',
+  { id: 'chat-notify-connector', jini: '@jini-ai/integrations/webhooks: outbound delivery with retries and signing (startWebhookDeliveryWorker); @jini-ai/connectors/tools for connected apps',
     path: /slack|discord|teams|webhook|notif|mailer|email/i, dep: /^(@slack\/.+|nodemailer|twilio|discord\.js|@sendgrid\/.+|resend|postmark)$/,
     line: /hooks\.slack\.com|slack\.com\/api|discord(app)?\.com\/api\/webhooks|\bxox[abp]-|smtp:\/\// },
   { id: 'oauth', jini: '@jini-ai/oauth createPkcePair; @jini-ai/connectors/mcp for connector sign-in',
@@ -39,7 +41,8 @@ export const rules = [
   { id: 'retry', jini: '@jini-ai/infra/events/outbox retries', dep: /^(p-retry|async-retry|retry|exponential-backoff)$/ },
 ];
 
-const git = args => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+const gapsFile = 'development/jini-gaps.json';
+const git = args => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
 
 export function changes(base) {
   const from = git(['merge-base', base, 'HEAD']).trim();
@@ -59,11 +62,11 @@ export function changes(base) {
 }
 
 const comment = /^\s*(\/\/|\/?\*|#)/;
-export function findings({ added, created }) {
+export function findings({ added, created }, approved = new Set()) {
   const found = [];
   for (const [path, lines] of added) {
     if (!scope.test(path) || skip.test(path)) continue;
-    const gap = lines.some(line => /jini-gap:\s*\S{3,}/.test(line));
+    const gap = approved.has(path);
     const isPackage = path.endsWith('package.json');
     for (const rule of rules) {
       const hits = [];
@@ -80,28 +83,39 @@ export function findings({ added, created }) {
   return found;
 }
 
-function prBody() {
+function pullRequest() {
   const event = process.env.GITHUB_EVENT_PATH;
   if (!event || !existsSync(event)) return undefined;
-  return JSON.parse(readFileSync(event, 'utf8')).pull_request?.body ?? undefined;
+  return JSON.parse(readFileSync(event, 'utf8')).pull_request ?? undefined;
+}
+
+// Approved gaps: { "<path>": "<Jini issue or spec>" }, read from the base branch, never from the change itself.
+function approvedGaps(base) {
+  try { return new Set(Object.keys(JSON.parse(git(['show', `${base}:${gapsFile}`])))); } catch { return new Set(); }
 }
 
 function run() {
   const base = process.env.JINI_FIRST_BASE ?? (process.env.GITHUB_BASE_REF ? `origin/${process.env.GITHUB_BASE_REF}` : 'origin/main');
-  const found = findings(changes(base));
+  const change = changes(base);
+  const found = findings(change, approvedGaps(base));
   const errors = found.filter(item => !item.gap);
+  const pull = pullRequest();
+  const labels = (pull?.labels ?? []).map(label => label.name);
+  const gapEdit = change.added.has(gapsFile) && !labels.includes('jini-gap-approved');
+  if (gapEdit) process.stdout.write(`FAIL ${gapsFile} changed without the jini-gap-approved label (the owner or the Jini steward adds it).\n`);
   for (const item of found) {
-    process.stdout.write(`${item.gap ? 'gap noted' : 'FAIL'} ${item.path} [${item.rule.id}]\n  ${item.hits.join('\n  ')}\n  Jini: ${item.rule.jini}\n`);
+    process.stdout.write(`${item.gap ? 'approved gap' : 'FAIL'} ${item.path} [${item.rule.id}]\n  ${item.hits.join('\n  ')}\n  Jini: ${item.rule.jini}\n`);
   }
-  const body = prBody();
+  const body = pull === undefined ? undefined : pull.body ?? '';
   const missingLine = body !== undefined && !/^\s*\**Jini check:\**\s*\S/im.test(body);
   if (missingLine) process.stdout.write('FAIL pull request body has no "Jini check:" line (what Jini offers for this change, or the gap spec sent).\n');
-  if (errors.length || missingLine) {
-    process.stdout.write(`\nJini first: ${errors.length} generic piece(s) added in Sanaa. Wire the Jini entry point named above through a Sanaa port, `
-      + 'or, if Jini lacks it, do not build it here: add `jini-gap: <one-line spec>` in the file and send the spec to Jini.\n'
+  if (errors.length || missingLine || gapEdit) {
+    process.stdout.write(`\nJini first: ${errors.length} generic piece(s) added in Sanaa. Wire the Jini entry point named above through a Sanaa port. `
+      + 'If Jini lacks it or misses an option, do not build it here, not even with a comment: take it out, send Jini a one-line spec, '
+      + 'and wait for Jini to ship it (or for the owner to approve a development/jini-gaps.json entry).\n'
       + 'Before writing generic code, read Jini CAPABILITIES.md ("Looking for X?").\n');
     process.exitCode = 1;
-  } else process.stdout.write(`Jini first passed (${found.length} gap(s) noted, compared with ${base}).\n`);
+  } else process.stdout.write(`Jini first passed (${found.length} approved gap(s), compared with ${base}).\n`);
 }
 
 if (import.meta.main) run();
