@@ -229,13 +229,22 @@ runChatProviderContractTests({ name: 'Separate worker adapter', async setup() {
     turn: { id: randomUUID(), provider: 'local', message: 'trim footage', history: '', token: mcpToken }, close: app.close };
 } });
 
-test('bundled agent scopes MCP, resumes the native CLI and terminates its child on Stop', { timeout: 40_000 }, async () => {
+test('Codex refuses a turn that would require personal MCP consent', { timeout: 40_000 }, async () => {
   const app = await subprocessFixture();
   try {
-    const first = await nativeTurn(app);
+    const reply = await nativeTurn(app);
+    assert.match(reply, /Codex CLI cannot be restricted to Studio MCP tools/);
+    assert.doesNotMatch(reply, /Started fixture|Resumed fixture/);
+  } finally { await app.close(); }
+});
+
+test('bundled agent scopes MCP, resumes the native CLI and terminates its child on Stop', { timeout: 40_000 }, async () => {
+  const app = await subprocessFixture('claude');
+  try {
+    const first = await nativeTurn(app, 'claude');
     assert.match(first, /"name":"get_page_context"/);
     assert.match(first, /Started fixture at \/library/);
-    assert.match(await nativeTurn(app), /Resumed fixture at \/library/);
+    assert.match(await nativeTurn(app, 'claude'), /Resumed fixture at \/library/);
     await verifyNativeStop(app);
   } finally { await app.close(); }
 });
@@ -383,7 +392,7 @@ async function stopReply(app: HttpFixture, conversationId: string) {
 
 async function verifyNativeStop(app: HttpFixture) {
   const runId = randomUUID();
-  const reply = await app.post('/api/chat', { provider: 'codex', message: 'wait for fixture stop', runId }, AbortSignal.timeout(15_000));
+  const reply = await app.post('/api/chat', { provider: 'claude', message: 'wait for fixture stop', runId }, AbortSignal.timeout(15_000));
   assert.equal(reply.status, 200);
   const { wire, pid } = await stopNativeReply({ reply, app, runId });
   assert.ok(pid, wire);

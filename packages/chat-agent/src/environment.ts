@@ -9,7 +9,7 @@ const launchKeys = z.object({
   USER: z.string().optional(), LOGNAME: z.string().optional(), SHELL: z.string().optional(), SystemRoot: z.string().optional(),
   windir: z.string().optional(), ComSpec: z.string().optional(), PATHEXT: z.string().optional(), TMPDIR: z.string().optional(),
   TEMP: z.string().optional(), TMP: z.string().optional(), LANG: z.string().optional(), LC_ALL: z.string().optional(),
-  CLAUDE_CONFIG_DIR: z.string().optional(), CODEX_HOME: z.string().optional(), OPENCODE_BIN: z.string().optional(),
+  OPENCODE_BIN: z.string().optional(),
 });
 
 export function baseEnvironment(env: NodeJS.ProcessEnv) {
@@ -20,8 +20,8 @@ export function baseEnvironment(env: NodeJS.ProcessEnv) {
 
 export async function loginEnvironment(base: NodeJS.ProcessEnv): Promise<NodeJS.ProcessEnv> {
   const raw = await readLoginShellEnvironment({ baseEnv: base, excludedPrefixes: ['SANAA_', 'JINI_'], excludedKeys: [] }).catch(() => base);
-  // Project through an allowlist after shell startup so profile-injected API keys never reach the CLI.
-  const filtered = launchKeys.parse(raw);
+  // Login profiles may locate executables, but cannot redirect the home or supply CLI settings.
+  const filtered = launchKeys.pick({ PATH: true, Path: true, OPENCODE_BIN: true }).parse(raw);
   const paths = new Set([base.PATH, base.Path, filtered.PATH, filtered.Path].filter(Boolean).join(delimiter).split(delimiter).filter(Boolean));
   const env = { ...launchKeys.parse(base), ...filtered, PATH: [...paths].join(delimiter) };
   if (env.OPENCODE_BIN !== undefined) {

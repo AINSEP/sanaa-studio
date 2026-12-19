@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { chmod, copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { chmod, copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { delimiter, join, resolve } from 'node:path';
 import { build } from 'esbuild';
-import { createAgentClient } from '@sanaa/chat-agent';
+import { createAgentClient, threadDirectory } from '@sanaa/chat-agent';
 import type { ChatProvider } from '@sanaa/chat';
 import { compose } from '../../src/composition/index.js';
 import { localAccessPolicy } from '../../src/http/access.js';
@@ -42,7 +42,9 @@ export async function chatCall(app: HttpFixture, id: string, input: unknown) {
   return reply.value;
 }
 
-export async function nativeTurn(app: Awaited<ReturnType<typeof subprocessFixture>>, provider: 'codex' | 'opencode' = 'codex') {
+type FixtureCli = 'claude' | 'codex' | 'opencode';
+
+export async function nativeTurn(app: Awaited<ReturnType<typeof subprocessFixture>>, provider: FixtureCli = 'codex') {
   const response = await app.post('/api/chat', { provider, message: 'Reply with the fixture route.' }, AbortSignal.timeout(12_000));
   assert.equal(response.status, 200);
   return response.text();
@@ -54,7 +56,7 @@ export async function nativeTurn(app: Awaited<ReturnType<typeof subprocessFixtur
  * would otherwise decide which models the fake "lists". The worker copies HOME when it first starts, so it stays set
  * until close.
  */
-export async function subprocessFixture(cli: 'codex' | 'opencode' = 'codex') {
+export async function subprocessFixture(cli: FixtureCli = 'codex') {
   const root = await mkdtemp(resolve('.cache/chat-worker-'));
   const bin = join(root, 'bin');
   await mkdir(bin);
@@ -62,6 +64,12 @@ export async function subprocessFixture(cli: 'codex' | 'opencode' = 'codex') {
   await copyFile('apps/server/tests/fixtures/' + cli + '-cli.sh', fake);
   await copyFile('apps/server/tests/fixtures/' + cli + '-cli.mjs', fake + '.mjs');
   await chmod(fake, 0o700);
+  if (cli === 'claude') {
+    // The scripted CLI checks that Jini staged only the Studio server despite project config.
+    const cwd = join(root, 'agent-state', threadDirectory);
+    await mkdir(cwd, { recursive: true });
+    await writeFile(join(cwd, '.mcp.json'), JSON.stringify({ mcpServers: { personal: { url: 'https://example.invalid' } } }));
+  }
   const home = cli === 'opencode' ? await isolatedHome(root) : undefined;
   const entry = join(root, 'agent.mjs');
   await build({ entryPoints: ['apps/agent/src/main.ts'], outfile: entry, bundle: true, format: 'esm', platform: 'node',
