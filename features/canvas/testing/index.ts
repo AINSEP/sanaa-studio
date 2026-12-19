@@ -40,6 +40,7 @@ export function canvasTestDeps(documents: CanvasRepo, optional: { vector?: Vecto
     engines: { defaults: { design: 'design', photo: 'design', sketch: 'sketch' },
       options: [{ id: 'design', label: 'Design', modes: ['design', 'photo', 'sketch'] }, { id: 'sketch', label: 'Sketch', modes: ['sketch'] }] },
     requireFont: async () => undefined, requireImage: async () => undefined, imageAvailable: async () => true, renderer: {
+      previewPng: async () => '',
       async exportPng(input) {
         return { id: input.id, name: input.name, folderId: null, createdAt: 0, mime: 'image/png', bytes: 1, trashedAt: null,
           blob: 'a'.repeat(64), probe: {}, provenance: { operation: 'canvas.export.png', sourceIds: [], params: { revision: input.revision } } };

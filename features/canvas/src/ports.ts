@@ -4,6 +4,7 @@ import type { StoredHistory } from './history.js';
 
 export type CanvasExport = { id: string; name: string; artboard: Artboard; documentId: string; revision: number };
 export interface CanvasRenderer {
+  previewPng(input: { artboard: Artboard; maxSize: number }): Promise<string>;
   exportPng(input: CanvasExport): Promise<Asset>;
   exportSvg(input: CanvasExport): Promise<Asset>;
 }

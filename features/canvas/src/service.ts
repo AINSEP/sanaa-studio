@@ -73,6 +73,10 @@ export function createCanvas(deps: CanvasDeps) {
     },
     ...historyActions(deps.documents, get),
     mediaLinks: (input: BoardRef) => mediaLinks(deps, board(input)),
+    async preview(input: BoardRef & { maxSize: number }) {
+      const data = await deps.renderer.previewPng({ artboard: await board(input), maxSize: input.maxSize });
+      return { content: [{ type: 'image', mimeType: 'image/png', data }] };
+    },
     async exportPng(input: BoardRef & { id: string }): Promise<Asset> {
       const doc = await get(input.documentId);
       return deps.renderer.exportPng({ id: input.id, name: doc.name.slice(0, 150) + '.png', artboard: requireBoard(doc, input.artboardId), documentId: doc.id, revision: doc.revision });

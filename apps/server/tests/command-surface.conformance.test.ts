@@ -3,6 +3,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
+import { randomUUID } from 'node:crypto';
+import sharp from 'sharp';
 import { defineTool, empty, exampleId } from '@sanaa/contracts';
 import { z } from 'zod';
 import { bindCommands, commandSurfaceTesting } from '../src/adapters/jini/command-surface.js';
@@ -42,6 +44,22 @@ test('studio.ids.new refuses counts outside 1 to 20 and non-integers', () => wit
     const reply = await call(host.commands, 'execute_readonly_delegated_tool', { toolId: 'studio.ids.new', input: { count } });
     assert.equal(reply.isError, true, String(count));
   }
+}));
+
+test('canvas artboard preview reaches the read-only command surface as a downscaled PNG', () => withHost(async host => {
+  const documentId = randomUUID(), artboardId = randomUUID();
+  const input = { documentId, artboardId };
+  const created = await host.dispatcher.call({ id: 'canvas.document.create',
+    input: { id: documentId, artboardId, pageId: randomUUID(), name: 'Preview' } }, 'owner');
+  assert.ok(created.ok);
+  const counts = await host.library.counts({});
+  const reply = await call(host.commands, 'execute_readonly_delegated_tool', { toolId: 'canvas.artboard.preview', input });
+  assert.notEqual(reply.isError, true);
+  const image = z.tuple([z.object({ type: z.literal('image'), mimeType: z.literal('image/png'), data: z.string() })])
+    .parse(reply.content)[0];
+  const png = await sharp(Buffer.from(image.data, 'base64')).metadata();
+  assert.deepEqual([png.format, png.width, png.height], ['png', 512, 288]);
+  assert.deepEqual(await host.library.counts({}), counts);
 }));
 
 test('the Sanaa surface conforms and reports every quarantined command', () => withHost(async host => {
