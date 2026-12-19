@@ -1,10 +1,11 @@
 import { decodeSseStream } from '@jini-ai/core/primitives';
-import { Refusal } from '@sanaa/contracts';
+import { Refusal, type ModuleViewHost } from '@sanaa/contracts';
 import { z } from 'zod';
 import type { StudioApi } from './api.js';
 
 const jobEvent = z.looseObject({ id: z.string(), state: z.enum(['queued', 'running', 'succeeded', 'failed', 'cancelled']) });
 type JobEvent = z.output<typeof jobEvent>;
+const live = (state: string) => state === 'queued' || state === 'running';
 type StreamInput = { api: StudioApi; id: string; tool?: string; signal: AbortSignal; onUpdate(value: JobEvent): void };
 class BodyReadFailure extends Error {}
 const reconnectStartMs = 250;
@@ -13,14 +14,14 @@ const reconnectMaxMs = 30_000;
 /**
  * Follow one job through Studio's job event stream, reconnecting when the server closes a stream before the job ends.
  * `tool` names a module's read-only `*.job.get` tool; video jobs need none. Resolves `true` once the job reached a final
- * state, and `false` when the server refused the stream or the signal aborted.
+ * state, resolves `false` on cancellation, and rejects with a coded failure on refusal or invalid job data.
  */
 export async function streamJob(input: StreamInput) {
   const path = jobPath(input);
   let delay = 0;
   while (!input.signal.aborted) {
     const result = await followConnection(path, input);
-    if (input.signal.aborted || result === 'refused') return false;
+    if (input.signal.aborted) return false;
     if (result === 'terminal') return true;
     delay = nextDelay(result === 'progress' ? 0 : delay);
     await pause(delay, input.signal);
@@ -35,7 +36,9 @@ async function followConnection(path: string, input: StreamInput) {
   } catch {
     return 'disconnected';
   }
-  if (!response.ok || !response.body) return 'refused';
+  if (input.signal.aborted) return 'disconnected';
+  if (response.status === 404) throw new Refusal('not_found', 'This job is no longer available. Start a new job if needed.');
+  if (!response.ok || !response.body) throw new Refusal('unavailable', 'Studio could not open job updates. Refresh to check the job status.');
   try {
     return await followBody(response.body, input);
   } catch (error) {
@@ -59,7 +62,7 @@ async function followBody(body: ReadableStream<Uint8Array>, input: StreamInput) 
     const value = parseEvent(packet.data, input.id);
     progress = true;
     input.onUpdate(value);
-    if (value.state !== 'queued' && value.state !== 'running') return 'terminal';
+    if (!live(value.state)) return 'terminal';
   }
   return progress ? 'progress' : 'empty';
 }
@@ -108,15 +111,21 @@ async function* bodyChunks(body: ReadableStream<Uint8Array>, signal: AbortSignal
   }
 }
 
-/**
- * A module view's `followJob`: streams updates to `onUpdate`, refreshes Studio once when the job ends, and returns an
- * unsubscribe function. A dropped connection also refreshes, so Studio's own reads catch up.
- */
-export function jobFollower(api: StudioApi, refresh: () => void) {
-  return (tool: string, id: string, onUpdate: (job: unknown) => void) => {
+/** Follow a module job and retain its fields if Studio can no longer read its status. */
+export function jobFollower(api: StudioApi, refresh: () => void): ModuleViewHost['followJob'] {
+  return (tool, job, onUpdate) => {
     const abort = new AbortController();
-    void streamJob({ api, id, tool, signal: abort.signal, onUpdate: value => { if (!abort.signal.aborted) onUpdate(value); } })
-      .then(ended => { if (ended) refresh(); }, () => { if (!abort.signal.aborted) refresh(); });
+    const signal = abort.signal;
+    const id = typeof job === 'string' ? job : job.id;
+    let last = typeof job === 'string' ? undefined : job;
+    void streamJob({ api, id, tool, signal, onUpdate: value => { last = value; onUpdate(value); } })
+      .then(ended => { if (ended && !signal.aborted) refresh(); }, (error: unknown) => {
+        if (signal.aborted) return;
+        refresh();
+        if (error instanceof Refusal && (!last || live(last.state))) {
+          onUpdate({ ...last, id, state: 'failed', code: error.code, message: error.message });
+        }
+      });
     return () => { abort.abort(); };
   };
 }

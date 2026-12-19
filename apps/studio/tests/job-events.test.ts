@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
 import test from 'node:test';
 import { createApi } from '../src/shared/api.js';
-import { streamJob } from '../src/shared/job-events.js';
+import { jobFollower, streamJob } from '../src/shared/job-events.js';
 
 const id = 'job-1';
 const terminal = { id, state: 'succeeded' };
@@ -11,12 +11,14 @@ const noUpdate = () => assert.fail('Unexpected job update');
 
 test('stops quietly when the job event fetch is aborted', async () => {
   const abort = new AbortController();
+  let requestSignal: AbortSignal | null | undefined;
   const api = createApi(async (_path, init) => {
-    assert.equal(init?.signal, abort.signal);
+    requestSignal = init?.signal;
     abort.abort();
     throw abort.signal.reason;
   });
   assert.equal(await streamJob({ api, id, signal: abort.signal, onUpdate: noUpdate }), false);
+  assert.equal(requestSignal, abort.signal);
 });
 
 test('stops quietly and releases the reader when aborted during a body read', async () => {
@@ -82,5 +84,33 @@ test('surfaces malformed job events as coded failures without reconnecting', asy
       code: 'invalid_input', message: 'Studio received an invalid job update. Refresh to check the job status.',
     });
     assert.equal(requests, attempt + 1);
+  }
+});
+
+test('refreshes once and reports a coded failure when a module job disappears', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const initial = { id, state: 'queued', progress: null };
+  const running = { ...initial, state: 'running', progress: 0.5 };
+  for (const streamed of [false, true]) {
+    const requests: string[] = [];
+    let refreshed = 0;
+    const updates: unknown[] = [];
+    const api = createApi(async path => {
+      requests.push(String(path));
+      return requests.length === 1 && streamed ? events(JSON.stringify(running)) : new Response(null, { status: 404 });
+    });
+    const stop = jobFollower(api, () => { refreshed++; })('photo.job.get', initial, update => updates.push(update));
+    await setImmediate();
+    t.mock.timers.tick(250);
+    await setImmediate();
+    assert.deepEqual(updates, [...streamed ? [running] : [], {
+      ...streamed ? running : initial,
+      state: 'failed', code: 'not_found', message: 'This job is no longer available. Start a new job if needed.',
+    }]);
+    t.mock.timers.tick(30_000);
+    await setImmediate();
+    assert.deepEqual(requests, Array<string>(streamed ? 2 : 1).fill('/api/job-events/job-1?tool=photo.job.get'));
+    assert.equal(refreshed, 1);
+    stop();
   }
 });
