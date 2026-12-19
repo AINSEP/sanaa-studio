@@ -3,3 +3,4 @@ export type { DerivedAsset, LibraryDeps, LibraryFiles } from './src/ports.js';
 export { migrations } from './migrations/0001-library.js';
 
 export type { LibraryService } from './src/service.js';
+export { bindMediaCache, type MediaCache } from './src/cache.js';

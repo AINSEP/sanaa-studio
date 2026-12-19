@@ -1,3 +1,5 @@
+import { bindMediaCache } from '@sanaa/media-library';
+import { createMediaCache } from '../adapters/media/cache.js';
 import type { EngineLauncher } from '../adapters/craft/engine.js';
 import { projectRender } from './bridges/project-render.js';
 import type { FontCatalog } from '@sanaa/fonts';
@@ -78,7 +80,7 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   const { files, filing } = await libraryMedia({ root, windows: required.windows, installer, pdfLaunch: required.pdfLaunch ?? pdfEngine().launch });
   rollback.push(() => files.close());
   const temporary = join(root, 'work');
-  const { library, fonts, canvas, brands, media, video } = await mountMedia(input, { files, installer, temporary });
+  const { library, fonts, canvas, brands, media, video, cache } = await mountMedia(input, { files, installer, temporary });
   rollback.push(() => video.runner.close());
   const memory = memoryReader({ ...required, now: clock });
   const queue = createCallQueue();
@@ -87,7 +89,7 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   rollback.push(() => modules.close());
   const plugin = await mountMediaPlugin(required.mediaPlugin);
   const project = slices.project.mount(db.port, projectVideo(library.service), projectRender(video, media.preflight));
-  tools.attach([library, canvas, video, plugin, chat, fonts, brands, project, modules.contributor]);
+  tools.attach([library, bindMediaCache(cache), canvas, video, plugin, chat, fonts, brands, project, modules.contributor]);
   await modules.start();
   const registry = tools.tools;
   const dispatcher = createDispatcher({ registry, errors, approvals, activations: modules.activations, audit: input => input.tool === 'studio.context.set' ? Promise.resolve() : activity.append(input) }, queue);
@@ -115,11 +117,12 @@ async function mountMedia(input: HostInput, mediaInput: {
   const canvas = slices.canvas.mount({ sql: db.port, ...canvasDeps, requireFont: fonts.service.requireFont });
   const brands = slices['brand-kit'].mount({ sql: db.port, canvas: brandCanvas(canvas),
     requireLogo: canvasDeps.requireImage, requireFont: fonts.service.requireFont });
-  const media = createNativeMedia({ directory: temporary, installer, library: libraryVideo({ library, files }) });
+  const cache = createMediaCache(join(root, 'media-cache'));
+  const media = createNativeMedia({ workspace: cache.workspace, directory: temporary, installer, library: libraryVideo({ library, files }) });
   const video = await slices.video.mount({ sql: db.port, media, clock, report: error => {
     return errors.reporter.record({ error, step: 'Run video job', operation: 'video.job' }).errorId;
   } });
-  return { library, fonts, canvas, brands, media, video };
+  return { library, fonts, canvas, brands, media, video, cache };
 }
 
 /** Studio's own memory use: the server, its parent and their child processes. */

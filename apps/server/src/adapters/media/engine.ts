@@ -11,6 +11,7 @@ import { maxMediaBytes, maxRenderBytes } from './files.js';
 import type { createInstaller } from './installer.js';
 import { createSilenceDetector } from './silence.js';
 import { probeVideo } from './probe.js';
+import type { MediaWorkspace } from './cache.js';
 import { runProcess, type RunProcess } from './process.js';
 
 export type MediaLibraryPort = {
@@ -19,11 +20,12 @@ export type MediaLibraryPort = {
   publish(input: { id: string; path: string; request: JobRequest; sources: string[]; sidecar?: string; probe?: Probe }): Promise<Asset>;
 };
 
-export function createNativeMedia(required: { directory: string; installer: ReturnType<typeof createInstaller>; library: MediaLibraryPort }, options: { run?: RunProcess } = {}): MediaEngine & {
+export function createNativeMedia(required: { directory: string; installer: ReturnType<typeof createInstaller>; library: MediaLibraryPort; workspace?: MediaWorkspace }, options: { run?: RunProcess } = {}): MediaEngine & {
   preflight(plan: RenderPlan): Promise<Map<string, number>>;
 } {
   const run = options.run ?? runProcess;
   const { installer, library, directory } = required;
+  const workspace: MediaWorkspace = required.workspace ?? ((_kind, work) => temporaryWorkspace(directory, work));
   return {
     status: installer.status, install: installer.install,
     silence: createSilenceDetector({ run, installer, library }),
@@ -44,7 +46,8 @@ export function createNativeMedia(required: { directory: string; installer: Retu
         await library.updateProbe(request.assetId, first.probe);
         return { assetId: request.assetId, probe: first.probe };
       }
-      return render({ directory, request, input, sources, probe, run, ffmpeg, encoder, packagedPoster, library, commit: options?.committing });
+      return workspace(cacheKind(request.operation), temp =>
+        render({ temp, request, input, sources, probe, run, ffmpeg, encoder, packagedPoster, library, commit: options?.committing }));
     },
   };
 }
@@ -85,33 +88,40 @@ function checkRange(request: JobRequest, probe: Probe) {
 }
 
 async function render(required: {
-  directory: string; request: Exclude<JobRequest, { operation: 'probe' }>; input: EngineInput; sources: VideoSource[];
+  temp: string; request: Exclude<JobRequest, { operation: 'probe' }>; input: EngineInput; sources: VideoSource[];
   run: RunProcess; ffmpeg: string; encoder: VideoEncoder; packagedPoster: boolean; probe(path: string): Promise<Probe>; library: MediaLibraryPort; commit?: () => void;
 }) {
-  const { directory, request, input, sources, run, ffmpeg, probe, library, commit, encoder } = required;
+  const { temp, request, input, sources, run, ffmpeg, probe, library, commit, encoder } = required;
   const poster = request.operation === 'poster';
-  await mkdir(directory, { mode: 0o700, recursive: true });
-  const temp = await mkdtemp(join(directory, 'job-'));
   const output = join(temp, poster ? 'draft.png' : 'draft.mp4');
   const sealed = join(temp, poster ? 'result.png' : 'result.mp4');
   const draft = required.packagedPoster ? join(temp, 'frame.tiff') : output;
-  try {
-    const { filterScript, sidecar } = await scripts(request, sources, temp);
-    const args = renderArgs({ request, sources, output: draft, encoder, filterScript, packagedPoster: required.packagedPoster });
-    const limit = request.operation === 'render' ? maxRenderBytes : maxMediaBytes;
-    const durationMs = jobDuration(request, sources);
-    await runBounded({ run, ffmpeg, args, output: draft, durationMs, input, limit, cwd: temp });
-    if (draft !== output) await encodePoster(draft, output, input.signal);
-    await checkOutputSize(output, limit);
-    const metadata = poster ? undefined : await probe(output);
-    input.signal.throwIfAborted();
-    commit?.();
-    await rename(output, sealed);
-    const asset = await library.publish({ id: input.jobId, path: sealed, sidecar, request, sources: sources.map(source => source.id), probe: metadata });
-    return { assetId: asset.id, probe: asset.probe };
-  } finally {
-    await rm(temp, { force: true, recursive: true });
-  }
+  const { filterScript, sidecar } = await scripts(request, sources, temp);
+  const args = renderArgs({ request, sources, output: draft, encoder, filterScript, packagedPoster: required.packagedPoster });
+  const limit = request.operation === 'render' ? maxRenderBytes : maxMediaBytes;
+  const durationMs = jobDuration(request, sources);
+  await runBounded({ run, ffmpeg, args, output: draft, durationMs, input, limit, cwd: temp });
+  if (draft !== output) await encodePoster(draft, output, input.signal);
+  await checkOutputSize(output, limit);
+  const metadata = poster ? undefined : await probe(output);
+  input.signal.throwIfAborted();
+  commit?.();
+  await rename(output, sealed);
+  const asset = await library.publish({ id: input.jobId, path: sealed, sidecar, request, sources: sources.map(source => source.id), probe: metadata });
+  return { assetId: asset.id, probe: asset.probe };
+}
+
+function cacheKind(operation: JobRequest['operation']) {
+  if (operation === 'proxy') return 'proxies';
+  if (operation === 'poster') return 'thumbnails';
+  return 'transcodes';
+}
+
+async function temporaryWorkspace<T>(directory: string, work: (path: string) => Promise<T>) {
+  await mkdir(directory, { mode: 0o700, recursive: true });
+  const temp = await mkdtemp(join(directory, 'job-'));
+  try { return await work(temp); }
+  finally { await rm(temp, { force: true, recursive: true }); }
 }
 
 function jobDuration(request: JobRequest, sources: VideoSource[]) {
