@@ -50,6 +50,7 @@ export type LibraryCounts = z.infer<typeof libraryCounts>;
 export const probeMetadata = z.strictObject({
   width: z.number().int().positive().optional(), height: z.number().int().positive().optional(),
   durationMs: z.number().int().nonnegative().optional(), videoCodec: z.string().optional(), audioCodec: z.string().optional(),
+  frameRate: z.number().positive().optional(), probeError: z.string().optional(),
   sampleRate: z.number().int().positive().optional(), channels: z.number().int().positive().optional(), pages: z.number().int().positive().optional(),
 });
 export type Probe = z.infer<typeof probeMetadata>;
