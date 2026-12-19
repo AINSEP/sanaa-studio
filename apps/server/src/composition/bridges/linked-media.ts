@@ -1,8 +1,14 @@
 import { stat } from 'node:fs/promises';
-import { mediaKindOf, rasterMime, Refusal, type Asset } from '@sanaa/contracts';
+import { mediaKindOf, rasterMime, Refusal, type Asset, type FileRef } from '@sanaa/contracts';
 import type { LibraryService } from '@sanaa/media-library';
 
 type Kind = 'image' | 'video' | 'audio';
+
+// Declared so the emitted .d.ts names Sanaa types, not zod's internal paths.
+export type LinkedMedia = {
+  requireAsset(id: string, kind: Kind): Promise<{ asset: Asset; file: FileRef }>;
+  available(id: string, kind: Kind): Promise<boolean>;
+};
 
 function compatible(asset: Asset, kind: Kind) {
   if (kind === 'image') return rasterMime.safeParse(asset.mime).success;
@@ -11,7 +17,7 @@ function compatible(asset: Asset, kind: Kind) {
   return actual === kind || (kind === 'audio' && actual === 'video' && (!asset.probe.videoCodec || !!asset.probe.audioCodec));
 }
 
-export function linkedMedia(service: LibraryService) {
+export function linkedMedia(service: LibraryService): LinkedMedia {
   async function requireAsset(id: string, kind: Kind) {
     const asset = await service.available(id);
     if (!compatible(asset, kind)) throw new Refusal('invalid_input', 'Choose a compatible Library ' + kind + ' asset.');
