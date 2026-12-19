@@ -336,19 +336,21 @@ async function checkWorkspacePaths(log: string) {
   }
 }
 
+function checkListing(listings: Array<ReturnType<typeof moduleListing.parse>>, release: { id: string; version: string }) {
+  const engine = listings.find(item => item.id === release.id)?.engine;
+  const available = process.platform === 'linux' && process.arch === 'x64';
+  assert.equal(engine?.state, available ? 'absent' : 'unavailable_platform');
+  assert.equal(engine?.version, release.version);
+  assert.ok(engine?.notices?.some(notice => notice.name === 'LICENSE-MIT'));
+}
+
 test('production lists both pinned releases on Linux x64 and reports unavailable without a native pin', { skip: process.platform === 'darwin' }, async () => {
   const root = await mkdtemp(join(tmpdir(), 'sanaa-craft-catalog-'));
   try {
     const host = await compose({ root, path: '', parentPid: process.pid, pid: process.pid, windows: process.platform === 'win32' });
     try {
       const listings = host.modules.catalog().map(listing => moduleListing.parse(listing));
-      for (const variant of variants) {
-        const found = listings.find(item => item.id === variant.release.id);
-        const available = process.platform === 'linux' && process.arch === 'x64';
-        assert.equal(found?.engine?.state, available ? 'absent' : 'unavailable_platform');
-        assert.equal(found?.engine?.version, variant.release.version);
-        assert.ok(found?.engine?.notices?.some(notice => notice.name === 'LICENSE-MIT'));
-      }
+      for (const variant of variants) checkListing(listings, variant.release);
     } finally { await host.close(); }
   } finally { await rm(root, { recursive: true, force: true }); }
 });
