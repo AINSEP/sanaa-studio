@@ -12,6 +12,8 @@ const defaultAppearance = { theme: 'ember', scheme: 'dark', accent: null, font: 
 test('appearance starts in Ember dark, validates saved values and resolves system independently', () => {
   assert.deepEqual(parseAppearance(), defaultAppearance);
   assert.deepEqual(parseAppearance('not JSON'), defaultAppearance);
+  assert.deepEqual(parseAppearance(null), defaultAppearance);
+  assert.deepEqual(parseAppearance('false'), defaultAppearance);
   assert.deepEqual(parseAppearance('{"theme":"paper","scheme":"unsupported","accent":"red","font":4}'),
     { ...defaultAppearance, theme: 'paper', scheme: 'light' });
   assert.deepEqual(parseAppearance('{"theme":"weird","scheme":"cyan","accent":"#123","font":"unknown"}'), defaultAppearance);

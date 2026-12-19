@@ -76,3 +76,8 @@ test('worker replies without a failure code still map to unavailable', async () 
   await assert.rejects(run('legacy', fixture('legacy-worker.mjs')), error => error instanceof Refusal &&
     error.code === 'unavailable' && error.message === 'Legacy worker failed.');
 });
+
+test('a worker that exits before replying reports unavailable', async () => {
+  await assert.rejects(run('missing', join(root, 'missing-agent.mjs')), error => error instanceof Refusal &&
+    error.code === 'unavailable' && error.message === 'The local assistant stopped. Try again.');
+});

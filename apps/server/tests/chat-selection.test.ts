@@ -3,8 +3,9 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import test from 'node:test';
 import type { ChatProvider } from '@sanaa/chat';
-import { providerId, type ProviderStatus } from '@sanaa/contracts';
+import { providerId, type ProviderStatus, type SqlPort } from '@sanaa/contracts';
 import { z } from 'zod';
+import { createSettingsStore } from '../src/adapters/sql/settings.js';
 import { compose } from '../src/composition/index.js';
 import { sessionScope } from '../src/composition/slices/chat.js';
 
@@ -37,4 +38,14 @@ test('the selected chat provider survives a server restart', async () => {
     try { assert.equal(z.object({ selected: providerId }).parse(await call(second, 'chat.providers', {})).selected, 'opencode'); }
     finally { await second.close(); }
   } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('settings fall back when the stored value is missing, malformed or unsupported', async () => {
+  for (const value_json of [undefined, '{', '"unsupported"']) {
+    const rows = value_json === undefined ? [] : [{ key: 'chat.provider', value_json }, { key: 'localAccess', value_json }];
+    const sql = { query: async () => ({ rows, affected: 0 }) } satisfies SqlPort;
+    const store = createSettingsStore({ sql, now: Date.now });
+    assert.equal(await store.chatProvider(), undefined);
+    assert.equal((await store.read()).localAccess, 'open');
+  }
 });

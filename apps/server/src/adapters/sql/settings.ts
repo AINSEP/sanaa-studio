@@ -1,3 +1,4 @@
+import { parseJsonOrUndef } from '@jini-ai/core/contracts/storage';
 import { z } from 'zod';
 import { providerId, settingsDefaults, settingsPatch, studioSettings, type LocalAccessMode, type Migration, type ProviderId, type SettingsPatch, type SqlPort, type StudioSettings } from '@sanaa/contracts';
 
@@ -30,9 +31,7 @@ export function createSettingsStore({ sql, now }: { sql: SqlPort; now: () => num
     async chatProvider(): Promise<ProviderId | undefined> {
       const result = await sql.query({ text: 'SELECT key, value_json FROM studio_settings WHERE key = ?', args: [chatProviderKey] });
       const stored = new Map(rows.parse(result.rows).map(row => [row.key, row.value_json]));
-      const text = stored.get(chatProviderKey);
-      if (text === undefined) return undefined;
-      try { return providerId.safeParse(JSON.parse(text)).data; } catch { return undefined; }
+      return providerId.safeParse(parseJsonOrUndef({ s: stored.get(chatProviderKey) })).data;
     },
     async setChatProvider(provider: ProviderId) {
       await saveSettings(sql, now(), [[chatProviderKey, JSON.stringify(providerId.parse(provider))]]);
@@ -63,11 +62,6 @@ async function saveSettings(sql: SqlPort, now: number, entries: readonly (readon
 export type SettingsStore = ReturnType<typeof createSettingsStore>;
 
 function storedValue<K extends keyof StudioSettings>(key: K, text: string | undefined): StudioSettings[K] {
-  if (text === undefined) return settingsDefaults[key];
-  try {
-    const parsed = studioSettings.shape[key].safeParse(JSON.parse(text));
-    return parsed.success ? parsed.data as StudioSettings[K] : settingsDefaults[key];
-  } catch {
-    return settingsDefaults[key];
-  }
+  const parsed = studioSettings.shape[key].safeParse(parseJsonOrUndef({ s: text }));
+  return parsed.success ? parsed.data as StudioSettings[K] : settingsDefaults[key];
 }

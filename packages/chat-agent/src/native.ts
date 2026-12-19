@@ -1,3 +1,4 @@
+import { spawnAgentProcess } from './process.js';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createAgentRuntimeBindings, createNativeAgentRuntime, resolveAgentExecutable } from '@jini-ai/agent-runtime';
@@ -6,7 +7,7 @@ import { createAgentExecutor, createInMemoryEventLog, createRunLifecycle, resolv
 import { extractSessionRefFromEndEvent } from '@jini-ai/daemon/session-coordination';
 import { selectRunHistoryPrompt } from '@jini-ai/daemon/run-start-decisions';
 import { createAtomicWriterPort, createFileLockPort } from '@jini-ai/node-adapters/fs';
-import { createProcessControlPort, nodeCommandShell, nodeSpawnPort } from '@jini-ai/node-adapters/process';
+import { createProcessControlPort, nodeCommandShell } from '@jini-ai/node-adapters/process';
 import { backupOriginalOnce, withFileLock, writeFileAtomicAsync, writeJsonFileAtomicAsync } from '@jini-ai/platform/fs';
 import { listProcessSnapshots, stopProcesses, waitForProcessExit } from '@jini-ai/platform/process';
 import { Refusal, type ChatEvent, type WorkerTurn } from '@sanaa/contracts';
@@ -113,7 +114,7 @@ async function launch(required: NativeTurn & {
   const executor = createAgentExecutor({ lifecycle, hostEnv: env, agentRuntime, runtime: {
     spawn(args, options) {
       signal.throwIfAborted();
-      const child = nodeSpawnPort(args, options);
+      const child = spawnAgentProcess(args, options);
       child.once('spawn', required.spawned);
       return child;
     },

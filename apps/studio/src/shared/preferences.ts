@@ -1,3 +1,5 @@
+export { parseJsonOrUndef as parsePreferenceJson } from '@jini-ai/core/contracts/storage';
+
 export function readPreference(key: string, fallback: string) {
   try { return sessionStorage.getItem('sanaa.' + key) ?? fallback; }
   catch { return fallback; }

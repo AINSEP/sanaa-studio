@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { PLUGIN_PROVIDER_CAPABILITY } from '@jini-ai/core/contracts/plugin-sdk';
+import { isNonArrayRecord } from '@jini-ai/core/records';
 import { buildCapabilityScopedSdk, createPluginContributionCapture, createPluginContributionRegistry, createPluginProviderHost } from '@jini-ai/plugins/host';
 import { readDefinedPlugin } from '@jini-ai/plugins/runtime/plugin-export';
 import { TraceUnavailableError } from './errors.js';
@@ -64,14 +65,13 @@ async function readManifest(path: string): Promise<TraceManifest> {
   return parsed;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-}
-
 function isManifest(value: unknown): value is TraceManifest {
-  if (!isRecord(value) || typeof value.id !== 'string' || value.tier !== 'tier-3') return false;
-  const integrity = value.integrity;
-  return Array.isArray(value.capabilities) && isRecord(integrity) && Object.values(integrity).every(entry => typeof entry === 'string');
+  const candidate = { value };
+  if (!isNonArrayRecord(candidate)) return false;
+  const { id, tier, capabilities, integrity } = candidate.value;
+  const digests = { value: integrity };
+  return typeof id === 'string' && tier === 'tier-3' && Array.isArray(capabilities)
+    && isNonArrayRecord(digests) && Object.values(digests.value).every(entry => typeof entry === 'string');
 }
 
 async function verifyEntry(required: { manifestPath: string; manifest: TraceManifest }): Promise<string> {

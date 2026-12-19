@@ -3,12 +3,13 @@ import { fileURLToPath } from 'node:url';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { once } from 'node:events';
 import { randomBytes } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm } from 'node:fs/promises';
 import { z } from 'zod';
 import { craftEnginePaths, type CraftEnginePathVariable, type Invocation } from '@sanaa/contracts';
 import { createAgentClient } from '@sanaa/chat-agent';
 import { openSqliteTrace } from '@sanaa/trace-sqlite';
 import { acquireSqliteLock } from './adapters/sql/node-driver.js';
+import { publishMcpDescriptor } from './adapters/jini/mcp-descriptor.js';
 import { commandGuidance } from './adapters/jini/command-surface.js';
 import { compose } from './composition/index.js';
 import { moduleCatalog, productionPdfEngine } from './composition/modules.js';
@@ -166,7 +167,7 @@ async function listen(required: { host: Awaited<ReturnType<typeof compose>>; con
   address = 'http://127.0.0.1:' + bound.port;
   required.bound(address);
   const descriptor = resolve(root, 'mcp.json');
-  await publish({ descriptor, address, mcpToken });
+  await publishMcpDescriptor({ descriptor, address, mcpToken });
   resources.descriptor = descriptor;
   announce({ config, address, ownerSession, locked });
 }
@@ -192,12 +193,6 @@ function announcePairing({ config, address, ownerSession }: Launch) {
   const link = ownerSession.pairingLink(address);
   process.stdout.write('SANAA_PAIR ' + link + '\n');
   return link;
-}
-
-async function publish(required: { descriptor: string; address: string; mcpToken: string }) {
-  const temporary = required.descriptor + '.tmp';
-  await writeFile(temporary, JSON.stringify({ url: required.address + '/mcp', headers: { Authorization: 'Bearer ' + required.mcpToken } }), { mode: 0o600 });
-  await rename(temporary, required.descriptor);
 }
 
 void main().catch(error => {

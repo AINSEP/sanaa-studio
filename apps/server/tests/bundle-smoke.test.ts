@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -24,6 +24,7 @@ test('compiled loopback host serves history routes and delegates dock runs to it
   const exits = once(child, 'exit');
   try {
     const address = await ready(child);
+    if (process.platform !== 'win32') assert.equal((await stat(resolve(root, 'mcp.json'))).mode & 0o777, 0o600);
     await verifyUi(address);
     await verifyDiagnosticsInput(address);
     await verifyChat(address);
@@ -129,7 +130,7 @@ test('startup rolls back the listener and data lock when descriptor publication 
   const deadline = setTimeout(() => child.kill('SIGKILL'), 10_000);
   try {
     await startupFailed(child);
-    await access(descriptor + '.tmp'); // Publication reached the rename after the listener bound.
+    assert.deepEqual((await readdir(root)).filter(name => name.startsWith('mcp.json')), ['mcp.json']);
     await access(descriptor);
     assert.equal(child.exitCode, null);
     assert.equal(await bindPort(port), port);
