@@ -75,6 +75,8 @@ export function projectTools(service: ProjectService) {
       input: change.extend({ preset: renderPresetId, burnCaptions: z.boolean().default(false) }),
       example: { ...atRevision, preset: 'landscape-720p', burnCaptions: false }, run: service.render }),
     defineTool({ id: 'project.list', usageNotes: "For the next page, use the last returned item’s ID as after.", risk: 'read', input: z.strictObject(pagination), example: {}, description: 'List saved video projects.', run: service.list }),
+    defineTool({ id: 'project.media.links', risk: 'read', input: byId, example,
+      description: 'Check which Video and Audio track clips have available Library media.', run: async input => service.mediaLinks(await service.get(input)) }),
     defineTool({ id: 'project.get', usageNotes: "Use the project ID returned by project.list.", risk: 'read', input: byId, example, description: 'Read a project with its current revision and tracks.', run: service.get }),
     defineTool({ id: 'project.import', usageNotes: "Choose a fresh project ID. Send OTIO document text, not a pathname or URL.", risk: 'write', input: byId.extend({ text: projectText }), example: { ...example, text: blank },
       description: 'Import a supported OpenTimelineIO document without opening its media references.', run: service.importProject }),

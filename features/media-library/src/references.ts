@@ -1,4 +1,4 @@
-import { defineTool, exampleId, id, pageSize } from '@sanaa/contracts';
+import { defineTool, type Risk, exampleId, id, pageSize } from '@sanaa/contracts';
 import { z } from 'zod';
 
 const collection = z.enum(['canvas', 'project']);
@@ -22,7 +22,7 @@ export type MediaReferences = {
 };
 
 export function bindMediaReferences(ports: MediaReferences) {
-  return { derived: {}, tools: [
+  return { derived: { 'media.missing.list': 'read', 'media.relink': 'write' } satisfies Record<string, Risk>, tools: [
     defineTool({ id: 'media.missing.list', risk: 'read', input: search, example: { limit: 20 },
       description: 'List missing Library links in Canvas documents and Video and Audio tracks across saved projects.',
       usageNotes: 'Pass next as cursor until it is absent. A page may have no missing links.',

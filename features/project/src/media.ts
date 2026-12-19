@@ -1,11 +1,11 @@
-import { linkedAsset, type Project, type ProjectTrack } from '@sanaa/contracts';
+import { linkedAsset, type Project, type ProjectMediaLink, type ProjectTrack } from '@sanaa/contracts';
 import type { ProjectMedia, ProjectMediaKind } from './ports.js';
 
 export function projectMediaKind(kind: ProjectTrack['kind']): ProjectMediaKind {
   return kind === 'Video' ? 'video' : 'audio';
 }
 
-export function projectMediaLinks(project: Project, media: ProjectMedia) {
+export function projectMediaLinks(project: Project, media: ProjectMedia): Promise<ProjectMediaLink[]> {
   const available = new Map<string, Promise<boolean>>();
   const links = project.document.tracks.flatMap((lane, track) => lane.items.flatMap((clip, item) =>
     clip.kind === 'clip' ? [{ track, item, name: clip.name, assetId: linkedAsset(clip.metadata) ?? null,
