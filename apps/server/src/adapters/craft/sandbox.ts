@@ -1,9 +1,11 @@
 import { constants } from 'node:fs';
 import { access, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, isAbsolute, relative, sep } from 'node:path';
+import { dirname, isAbsolute } from 'node:path';
 import { Refusal, type CraftSandboxPolicy } from '@sanaa/contracts';
 import { ProgramFailure } from '../process.js';
+import { linuxSandbox, type ProbeProcess } from './linux-probe.js';
+import { checkStagingScope } from './staging-scope.js';
 
 /** Where one sandboxed launch may read and write. Every path is absolute and chosen by Sanaa, never by a caller. */
 export type SandboxScope = {
@@ -43,9 +45,11 @@ function unavailable(label: string) {
  */
 type SandboxOptions = { label?: string; policy?: CraftSandboxPolicy; programFileOnly?: boolean; work?: string };
 
-export function platformSandbox(options: SandboxOptions & { platform?: NodeJS.Platform; hidden?: readonly string[] } = {}): Sandbox {
-  if ((options.platform ?? process.platform) === 'darwin') return macSandbox({ ...options, hidden: options.hidden ?? [] });
+export function platformSandbox(options: SandboxOptions & { platform?: NodeJS.Platform; hidden?: readonly string[]; probeProcess?: ProbeProcess } = {}): Sandbox {
+  const platform = options.platform ?? process.platform;
+  if (platform === 'darwin') return macSandbox({ ...options, hidden: options.hidden ?? [] });
   if (options.policy === 'staging-only') {
+    if (platform === 'linux') return linuxSandbox(options);
     const ready = async (): Promise<never> => { throw new Refusal('unavailable', (options.label ?? 'The engine') + ' requires the macOS sandbox, which is unavailable on this platform.'); };
     return { ready, wrap: ready, refusal: () => undefined };
   }
@@ -153,20 +157,9 @@ function readFolders(paths: ProfilePaths, protectedParents: Set<string>): string
   return [...new Set([...install, ...scoped])].filter(path => !protectedParents.has(volumePath(path)));
 }
 
-function stagingReads({ staging, work, readable, writable }: ProfilePaths): string[] {
-  if (staging && (!work || !inside(work, staging) || volumePath(work) === volumePath(staging))) {
-    throw new Refusal('unavailable', 'The sandbox staging folder is outside Sanaa’s work directory.');
-  }
-  if ([...readable, ...writable].some(path => !staging || !inside(staging, path))) {
-    throw new Refusal('unavailable', 'The sandbox scope includes a path outside the job’s staging folder.');
-  }
-  return staging ? [staging] : [];
-}
-
-function inside(root: string, path: string): boolean {
-  if (!isAbsolute(root) || !isAbsolute(path)) return false;
-  const offset = relative(volumePath(root), volumePath(path));
-  return !isAbsolute(offset) && offset !== '..' && !offset.startsWith('..' + sep);
+function stagingReads(paths: ProfilePaths): string[] {
+  checkStagingScope(paths, volumePath);
+  return paths.staging ? [paths.staging] : [];
 }
 
 function rule(operation: string, ...clauses: string[]) {
