@@ -88,3 +88,25 @@ test('the horizontal Tabs key handler selects and moves focus together', () => {
     else Reflect.deleteProperty(globalThis, 'Element');
   }
 });
+
+test('theme imports refuse duplicate font filenames and files outside the fonts folder', async () => {
+  const base = [file('manifest.json', JSON.stringify(manifest)), file('theme.css', await paperCss())];
+  const font = file('custom.woff2', 'content', 'Workshop/fonts/custom.woff2');
+  await assert.rejects(importThemeFolder([...base, font, font]), {
+    message: 'Every WOFF2 file needs a unique filename.',
+  });
+  await assert.rejects(importThemeFolder([...base, file('custom.woff2', 'content')]), {
+    message: 'Place the WOFF2 files in the fonts folder.',
+  });
+});
+
+test('theme imports refuse oversized manifests before parsing and enforce the font count', async () => {
+  const css = file('theme.css', await paperCss());
+  await assert.rejects(importThemeFolder([file('manifest.json', ' '.repeat(1024 * 1024)), css]), {
+    message: 'The design system files are too large.',
+  });
+  const fonts = Array.from({ length: 9 }, (_, index) => file(index + '.woff2', 'content', 'Workshop/fonts/' + index + '.woff2'));
+  await assert.rejects(importThemeFolder([file('manifest.json', JSON.stringify(manifest)), css, ...fonts]), {
+    message: 'Use up to eight WOFF2 files, at most 300 KB each.',
+  });
+});
