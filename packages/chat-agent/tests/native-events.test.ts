@@ -41,3 +41,30 @@ test('opencode drops its native jini_ tool rows the way mcp__jini__ rows are dro
   claude.native.observe({ type: 'tool_use', id: 'tool-2', name: 'jini_get_page_context' });
   assert.deepEqual(claude.events, [{ kind: 'tool_use', id: 'tool-2', name: 'jini_get_page_context', input: null }]);
 });
+
+test('a successful Studio tool call without assistant text gets a neutral completion', () => {
+  const { events, native } = collect('opencode');
+  native.observe({ type: 'tool_use', id: 'tool-1', name: 'jini_get_page_context' });
+  native.observe({ type: 'tool_result', toolUseId: 'tool-1', isError: false });
+  native.finish({ state: 'succeeded', code: 0 });
+  assert.deepEqual(events, [{ kind: 'text', text: 'Done — no summary was written.' }]);
+});
+
+test('usage and whitespace alone do not make a reply', () => {
+  const { native } = collect();
+  native.observe({ type: 'usage', usage: { input_tokens: 42 } });
+  native.observe({ type: 'text_delta', delta: '  ' });
+  assert.throws(() => native.finish({ state: 'succeeded', code: 0 }), { message: 'The CLI finished without a reply.' });
+});
+
+test('a nonzero CLI exit stays a failure after tool activity', () => {
+  const { native } = collect();
+  native.observe({ type: 'tool_result', toolUseId: 'tool-1' });
+  assert.throws(() => native.finish({ state: 'failed', code: 2 }), { message: 'The CLI exited with code 2.' });
+});
+
+test('an empty reply reports a known finish limit', () => {
+  const { native } = collect();
+  native.observe({ type: 'usage', stopReason: 'max_tool_turns' });
+  assert.throws(() => native.finish({ state: 'succeeded', code: 0 }), { message: 'The CLI reached its tool step limit.' });
+});

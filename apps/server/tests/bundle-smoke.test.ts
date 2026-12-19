@@ -66,7 +66,7 @@ test('compiled host hands Electron its owner session over child IPC for the Stud
   }
 });
 
-test('startup removes a dead legacy PID after acquiring the SQLite lock', async () => {
+test('startup from source loads the default guidance and removes a dead legacy PID', async () => {
   const root = await mkdtemp(resolve('.cache', 'sanaa-stale-'));
   const marker = resolve(root, 'server.pid');
   await writeFile(marker, '2147483647');
@@ -81,6 +81,41 @@ test('startup removes a dead legacy PID after acquiring the SQLite lock', async 
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('startup reports a missing guidance file with its reference and redacts credentials', async context => {
+  const root = await mkdtemp(resolve('.cache', 'sanaa-guidance-'));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const secret = 'fixture-sensitive-value';
+  const stderr = await failedSourceStartup(root, {
+    SANAA_MEDIA_PLUGIN: resolve(root, secret, 'missing-guidance.json'), FIXTURE_TOKEN: secret,
+  });
+  assert.match(stderr, /^Studio could not start\. ERR-[\dA-F-]+ ENOENT:.*missing-guidance\.json/m);
+  assert.ok(!stderr.includes(secret));
+  assert.doesNotMatch(stderr, /^\s+at /m);
+});
+
+test('startup gives data directory guidance when its directory cannot be created', async context => {
+  const root = await mkdtemp(resolve('.cache', 'sanaa-data-path-'));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const file = resolve(root, 'not-a-directory');
+  await writeFile(file, '');
+  const stderr = await failedSourceStartup(file);
+  assert.match(stderr, /^Studio could not start\. Check that the data directory is writable and unused\. ERR-[\dA-F-]+ EEXIST:/m);
+});
+
+async function failedSourceStartup(root: string, environment?: NodeJS.ProcessEnv) {
+  const child = sourceServer(root, environment);
+  const closed = once(child, 'close');
+  const deadline = setTimeout(() => child.kill('SIGKILL'), 10_000);
+  assert.ok(child.stderr);
+  let stderr = '';
+  child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk; });
+  try {
+    const [code] = await closed;
+    assert.equal(code, 1, stderr);
+    return stderr;
+  } finally { clearTimeout(deadline); }
+}
 
 test('startup rolls back the listener and data lock when descriptor publication fails', async context => {
   const root = await mkdtemp(resolve('.cache', 'sanaa-rollback-'));
@@ -162,10 +197,9 @@ test('blank engine paths use the managed engine catalog', async context => {
 });
 
 function sourceServer(root: string, environment: NodeJS.ProcessEnv = {}, keepAlive = false) {
-  const plugin = resolve('content/agent-plugin-overlays/ffmpeg-transcode/jini/guidance.json');
   const preload = keepAlive ? ['--import', 'data:text/javascript,' + encodeURIComponent('process.on("message", () => {})')] : [];
   return spawn(process.execPath, ['--conditions=@sanaa/source', '--import', 'tsx', ...preload, 'apps/server/src/main.ts'], {
-    stdio: ['ignore', 'pipe', 'pipe', ...(keepAlive ? ['ipc' as const] : [])], env: { SANAA_MEDIA_PLUGIN: plugin, PATH: process.env.PATH, SANAA_DATA_DIR: root, SANAA_OPEN_BROWSER: '0', ...environment },
+    stdio: ['ignore', 'pipe', 'pipe', ...(keepAlive ? ['ipc' as const] : [])], env: { PATH: process.env.PATH, SANAA_DATA_DIR: root, SANAA_OPEN_BROWSER: '0', ...environment },
   });
 }
 
