@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { artboard, canvasMode, canvasResizePreset, exampleId as sample, id, label } from '@sanaa/contracts';
+import { artboard, bounds, canvasMode, canvasResizePreset, exampleId as sample, id, label, layer } from '@sanaa/contracts';
+export const newLayer = layer.extend({ bounds });
 export const doc = z.strictObject({ documentId: id });
 export const board = doc.extend({ artboardId: id });
 export const previewInput = board.extend({ maxSize: z.number().int().min(64).max(1024).default(512) });

@@ -26,14 +26,23 @@ export const canvasInteraction = z.strictObject({ selection: z.array(id).max(150
 export const canvasInk = pose.extend({ points: inkPoints });
 export const layerContent = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('image'), assetId: id }),
-  z.strictObject({ kind: z.literal('text'), text: z.string().max(1000), color, fontId: id.optional() }),
+  z.strictObject({ kind: z.literal('text'), text: z.string().max(1000), color, fontId: id.optional(), fontSize: z.number().positive().optional() }),
   z.strictObject({ kind: z.literal('shape'), shape: z.enum(['rectangle', 'ellipse']), color }),
   z.strictObject({ kind: z.literal('group') }),
   vectorPath,
 ]);
-export const layer = z.strictObject({
-  id, name: label, parentId: id.nullable(), bounds, rotation, content: layerContent, locked: z.boolean().optional(), hidden: z.boolean().optional(),
+const resizePin = z.enum(['left', 'right', 'top', 'bottom', 'centerX', 'centerY']);
+export const layerResize = z.strictObject({
+  pin: z.array(resizePin).max(resizePin.options.length),
+  scale: z.enum(['fit', 'fill', 'none', 'stretch']),
 });
+// Stored resize copies can extend past the artboard. Add and pose inputs still use bounded coordinates.
+const layerBounds = z.strictObject({ x: z.number(), y: z.number(), width: z.number().positive(), height: z.number().positive() });
+export const layer = z.strictObject({
+  id, name: label, parentId: id.nullable(), bounds: layerBounds, rotation, content: layerContent,
+  locked: z.boolean().optional(), hidden: z.boolean().optional(), resize: layerResize.optional(),
+});
+export type LayerResize = z.infer<typeof layerResize>;
 export const artboard = z.strictObject({ id, name: label, width: z.number().int().min(16).max(4096), height: z.number().int().min(16).max(4096), layers: z.array(layer).max(150) });
 export const canvasPage = z.strictObject({ id, name: label, artboards: z.array(artboard).max(12) });
 export const document = z.strictObject({ id, slug: z.string(), name: label, revision: z.number().int(), mode: canvasMode.optional(), engine: engineId.optional(), pages: z.array(canvasPage).max(12) });
