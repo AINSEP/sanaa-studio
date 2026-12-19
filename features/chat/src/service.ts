@@ -1,6 +1,7 @@
-import { Refusal, threadId, type ChatEvent, type ChatInput, type ChatMessage, type Conversation, type ProviderId, type ProviderStatus } from '@sanaa/contracts';
+import { Refusal, threadId, type ChatInput, type ChatMessage, type Conversation, type ProviderId, type ProviderStatus } from '@sanaa/contracts';
 import type { ChatHistory, ChatProvider, ChatSelection, Turn } from './ports.js';
-import { createRun } from './run.js';
+import { HISTORY_ROWS, promptHistory } from './prompt-history.js';
+import { createRun, type RunFailure } from './run.js';
 
 type Timing = { id: string; provider: ProviderId; stage: 'mcp-ready' | 'first-text'; ms: number };
 type Run = ReturnType<typeof createRun>;
@@ -8,13 +9,6 @@ type Dependencies = {
   history: ChatHistory; provider: ChatProvider; selection?: ChatSelection; id(): string; token(): string; now(): number; report(error: unknown): string;
   timing?(input: Timing): void;
 };
-
-const HISTORY_ROWS = 24;
-const HISTORY_CHARS = 12_000;
-const LINE_CHARS = 1500;
-const TOOL_INPUT_CHARS = 120;
-const TOOL_RESULT_CHARS = 200;
-const OMITTED = '…[earlier context omitted]';
 
 export interface ChatService {
   start(input: ChatInput): Promise<{ id: string }>;
@@ -103,7 +97,7 @@ async function execute(job: Execution) {
   const { deps, run, input } = job;
   const timer = setTimeout(run.expire, 5 * 60_000);
   const id = input.conversationId ?? threadId;
-  let message: string | undefined;
+  let failure: RunFailure | undefined;
   let saved = false;
   try {
     const { turn, title } = await savePrompt(job, id, () => { saved = true; });
@@ -114,12 +108,12 @@ async function execute(job: Execution) {
       throw new Refusal('unavailable', 'The assistant did not return a reply. Try again.');
     }
   } catch (error) {
-    message = run.isStopped() ? undefined : publicError(deps, error, run.signal);
+    failure = run.isStopped() ? undefined : publicError(deps, error, run.signal);
   } finally {
     clearTimeout(timer);
     run.revoke();
-    if (saved) message = await saveTerminal(job, { id, failure: message });
-    run.finish(message);
+    if (saved) failure = await saveTerminal(job, { id, failure });
+    run.finish(failure);
   }
 }
 async function savePrompt({ deps, run, input }: Execution, id: string, persisted: () => void): Promise<{ turn: Turn; title?: string }> {
@@ -135,57 +129,6 @@ async function savePrompt({ deps, run, input }: Execution, id: string, persisted
   const turn: Turn = { id: run.id, provider: input.provider, message: saved.content, history: promptHistory(recent, user.id),
     token: run.token, reasoning: input.reasoning };
   return { turn, title: conversation.title ? undefined : saved.content.replace(/\s+/g, ' ').slice(0, 50) };
-}
-function promptHistory(messages: ChatMessage[], current: string) {
-  const kept = messages.filter(row => row.id !== current && row.agentId !== 'local');
-  const rows = kept.slice(-HISTORY_ROWS);
-  const projected = rows.map(projectRow).filter(line => line.text);
-  const budget = HISTORY_CHARS - OMITTED.length - 1;
-  const fitted = fitLines(projected.map(line => line.text), budget);
-  const clipped = kept.length > rows.length || projected.some(line => line.clipped) || fitted.clipped;
-  return clipped ? OMITTED + '\n' + fitted.text : fitted.text;
-}
-function projectRow(row: ChatMessage) {
-  const parts: string[] = [];
-  let clipped = false;
-  if (row.content.trim()) {
-    const content = clip(row.content, LINE_CHARS);
-    parts.push(content.text);
-    clipped = content.clipped;
-  }
-  if (row.runStatus && row.runStatus !== 'succeeded') parts.push('[run ' + (row.runStatus === 'canceled' ? 'stopped' : row.runStatus) + ']');
-  for (const event of row.events ?? []) {
-    const line = projectEvent(event);
-    if (line.text) parts.push(line.text);
-    clipped ||= line.clipped;
-  }
-  return { text: parts.length ? row.role + ': ' + parts.join(' ') : '', clipped };
-}
-function projectEvent(event: ChatEvent) {
-  if (event.kind === 'tool_use') {
-    const input = clip(JSON.stringify(event.input), TOOL_INPUT_CHARS);
-    return { text: 'tool_use ' + event.name + ' [' + event.id + '] ' + input.text, clipped: input.clipped };
-  }
-  if (event.kind === 'tool_result') {
-    const content = clip(event.content, TOOL_RESULT_CHARS);
-    return { text: 'tool_result [' + event.toolUseId + '] ' + (event.isError ? 'failed' : 'ok') + ' ' + content.text, clipped: content.clipped };
-  }
-  return { text: '', clipped: false };
-}
-function clip(text: string, limit: number) {
-  return text.length > limit ? { text: text.slice(0, limit) + '…', clipped: true } : { text, clipped: false };
-}
-function fitLines(lines: string[], budget: number) {
-  const kept: string[] = [];
-  let size = 0;
-  for (let index = lines.length - 1; index >= 0; index -= 1) {
-    const line = lines[index] ?? '';
-    const next = size + (kept.length ? 1 : 0) + line.length;
-    if (next > budget) return kept.length ? { text: kept.reverse().join('\n'), clipped: true } : { text: line.slice(0, budget), clipped: true };
-    kept.push(line);
-    size = next;
-  }
-  return { text: kept.reverse().join('\n'), clipped: false };
 }
 async function converse({ deps, run }: Execution, turn: Turn, conversationId: string) {
   const request = (input: Turn) => deps.provider.run({ turn: input, signal: run.signal, emit: run.emit, spawned: run.spawned });
@@ -203,20 +146,20 @@ function failedRow(row: ChatMessage, failure: string): ChatMessage {
   const text = (row.content.trim() ? '\n\n' : '') + failure;
   return { ...row, runStatus: 'failed', content: row.content + text, events: [...row.events ?? [], { kind: 'text', text }] };
 }
-async function saveTerminal({ deps, run }: Execution, { id, failure }: { id: string; failure?: string }) {
+async function saveTerminal({ deps, run }: Execution, { id, failure }: { id: string; failure?: RunFailure }): Promise<RunFailure | undefined> {
   const content = run.events.map(event => event.kind === 'text' ? event.text : '').join('');
   const row: ChatMessage = { ...run.assistant, content, events: run.events, runStatus: run.isStopped() ? 'canceled' : 'succeeded' };
   try {
-    await deps.history.save(id, failure ? failedRow(row, failure) : row);
+    await deps.history.save(id, failure ? failedRow(row, failure.message) : row);
     return failure;
   } catch (error) {
     const errorId = deps.report(error);
-    return 'Studio could not save this reply. Reference ' + errorId + '.';
+    return { code: 'incident', errorId, message: 'Studio could not save this reply. Reference ' + errorId + '.' };
   }
 }
-function publicError(deps: Dependencies, error: unknown, signal: AbortSignal) {
+function publicError(deps: Dependencies, error: unknown, signal: AbortSignal): RunFailure {
   const failure = signal.aborted ? signal.reason : error;
-  if (failure instanceof Refusal) return failure.message;
+  if (failure instanceof Refusal) return { code: failure.code, message: failure.message };
   const errorId = deps.report(failure);
-  return 'The assistant could not complete this reply. Try again. Reference ' + errorId + '.';
+  return { code: 'incident', errorId, message: 'The assistant could not complete this reply. Try again. Reference ' + errorId + '.' };
 }

@@ -1,7 +1,7 @@
 import type { ChatTransport, RunHandlers, StartRunInput } from '@jini-ai/chat';
 import { createFetchSseTransport, mapJsonChatSseFrame } from '@jini-ai/chat/transports/fetch-sse';
 import { decodeSseStream } from '@jini-ai/core/primitives';
-import { chatEffort, chatEvent, chatInput, id, outcome, providerId } from '@sanaa/contracts';
+import { chatEffort, chatEvent, chatInput, failure, id, outcome, providerId } from '@sanaa/contracts';
 import type { useT } from '@jini-ai/ui';
 import type { StudioApi } from './api.js';
 
@@ -28,6 +28,14 @@ export function makeChatTransport(options: Options): ChatTransport {
   };
 }
 
+const streamFailure = failure.omit({ ok: true });
+
+class ChatStreamError extends Error {
+  constructor(message: string, readonly code: string, readonly errorId?: string) {
+    super(message + ' (' + code + ')');
+  }
+}
+
 type StreamState = { terminal?: 'succeeded' | 'canceled'; failure?: Error };
 
 function createTransfer({ options: { api, t }, runId, state }: { options: Options; runId: string; state: StreamState }) {
@@ -41,7 +49,7 @@ function createTransfer({ options: { api, t }, runId, state }: { options: Option
         userMessageId: id.safeParse(input.userMessageId).data, assistantMessageId: id.safeParse(input.assistantMessageId).data })),
     }),
     maxHistoryMessages: 0, maxHistoryMessageChars: 1000,
-    frameMapper: ({ frame }) => mapFrame({ frame, state, streamError: t('The assistant stream ended unexpectedly.') }),
+    frameMapper: ({ frame }) => mapFrame({ frame, state, t }),
     copy: {
       noUserMessage: t('Enter a message.'), missingBody: t('The assistant reply was empty.'),
       requestFailed: ({ status }) => status === 429 ? t('Finish the active reply before starting another.') : t('The assistant could not reach the local server.'),
@@ -60,11 +68,16 @@ async function request({ api, t, url }: Pick<Options, 'api' | 't'> & { url: stri
   return response;
 }
 
-function mapFrame({ frame, state, streamError }: {
-  frame: Parameters<typeof mapJsonChatSseFrame>[0]['frame']; state: StreamState; streamError: string;
+function mapFrame({ frame, state, t }: {
+  frame: Parameters<typeof mapJsonChatSseFrame>[0]['frame']; state: StreamState; t: Options['t'];
 }) {
+  const streamError = t('The assistant stream ended unexpectedly.');
   try {
     if (frame.event === 'tool') return { event: chatEvent.parse(JSON.parse(frame.data)) };
+    if (frame.event === 'error' && frame.data) {
+      const refusal = streamFailure.safeParse(JSON.parse(frame.data)).data;
+      if (refusal) return { error: new ChatStreamError(t(refusal.message), refusal.code, refusal.errorId), done: true };
+    }
     if (frame.event === 'end') state.terminal = JSON.parse(frame.data).status === 'canceled' ? 'canceled' : 'succeeded';
     return mapJsonChatSseFrame({ frame, directiveEventName: 'studio', streamError });
   } catch {
@@ -83,7 +96,8 @@ function settle({ options: { refresh, t }, input, handlers, state }: {
     if (streamEnded(state, input)) {
       handlers.onDone(events);
     } else {
-      handlers.onError(new Error(t(state.failure?.message ?? 'The assistant stream ended unexpectedly.')));
+      handlers.onError(state.failure instanceof ChatStreamError ? state.failure
+        : new Error(t(state.failure?.message ?? 'The assistant stream ended unexpectedly.')));
     }
   } };
 }

@@ -56,22 +56,64 @@ test('a raw provider failure keeps its incident id in the saved reply', async ()
   assert.match(failed.content, /could not complete this reply/);
 });
 
-test('history carries tool use ids, failed results and unmatched tool uses', async () => {
-  const events: ChatEvent[] = [
+async function projectedHistory(events: ChatEvent[], content = '') {
+  const row: ChatMessage = { id: 'old', role: 'assistant', content, agentId: 'claude', runStatus: 'succeeded', events };
+  const { history } = fakeHistory({ recent: async () => [row] });
+  let captured: Turn | undefined;
+  const provider = fakeProvider(async ({ turn, emit }) => { captured = turn; emit({ kind: 'text', text: 'ok' }); return {}; });
+  await serviceWith({ history, provider }).start({ message: 'Next', provider: 'local' });
+  return (await until(() => captured)).history;
+}
+
+test('history keeps distinct success and failure bodies with their tool IDs and marks unmatched calls', async () => {
+  const history = await projectedHistory([
     { kind: 'tool_use', id: 'tool-1', name: 'search', input: { query: 'canvas' } },
     { kind: 'tool_result', toolUseId: 'tool-1', content: 'engine exploded', isError: true },
     { kind: 'tool_use', id: 'tool-2', name: 'read', input: { path: '/library' } },
-  ];
-  const rows: ChatMessage[] = [{ id: 'old', role: 'assistant', content: 'Earlier work', agentId: 'claude', runStatus: 'succeeded', events }];
-  const { history } = fakeHistory({ recent: async () => rows });
-  let captured: Turn | undefined;
-  const provider = fakeProvider(async ({ turn, emit }) => { captured = turn; emit({ kind: 'text', text: 'ok' }); return {}; });
-  const service = serviceWith({ history, provider });
-  await service.start({ message: 'Next', provider: 'local' });
-  const turn = await until(() => captured);
-  assert.match(turn.history, /tool-1/);
-  assert.match(turn.history, /tool-2/);
-  assert.match(turn.history, /failed/);
+    { kind: 'tool_result', toolUseId: 'tool-2', content: 'found the cover', isError: false },
+    { kind: 'tool_use', id: 'tool-3', name: 'read', input: { path: '/pending' } },
+  ], 'Earlier work');
+  assert.equal(history, 'assistant: Earlier work tool_use search [tool-1] {"query":"canvas"} tool_result [tool-1] failed engine exploded ' +
+    'tool_use read [tool-2] {"path":"/library"} tool_result [tool-2] ok found the cover ' +
+    'tool_use read [tool-3] {"path":"/pending"} [partial tool interaction]');
+});
+
+test('oversized history fits recent correlated pairs before newer unmatched calls', async () => {
+  const calls: ChatEvent[] = Array.from({ length: 60 }, (_, index) =>
+    ({ kind: 'tool_use', id: 'tool-' + index, name: 'read', input: { index } }));
+  const results: ChatEvent[] = Array.from({ length: 60 }, (_, index) =>
+    ({ kind: 'tool_result', toolUseId: 'tool-' + index, content: 'result ' + index + ' ' + 'x'.repeat(185), isError: false }));
+  const unmatched: ChatEvent[] = Array.from({ length: 60 }, (_, index) =>
+    ({ kind: 'tool_use', id: 'unfinished-' + index, name: 'read', input: { index } }));
+  const history = await projectedHistory([...calls, ...results, ...unmatched]);
+  assert.ok(history.startsWith(MARKER + '\nassistant: '));
+  assert.ok(history.length <= 12_000);
+  assert.ok(history.includes('tool_use read [tool-59] {"index":59} tool_result [tool-59] ok result 59 ' + 'x'.repeat(185)));
+  assert.doesNotMatch(history, /\[tool-0\]/);
+  const callIds = [...history.matchAll(/tool_use read \[(tool-\d+)\]/g)].map(match => match[1]);
+  const resultIds = [...history.matchAll(/tool_result \[(tool-\d+)\] ok/g)].map(match => match[1]);
+  assert.deepEqual(callIds, resultIds);
+});
+
+test('history preserves whole emoji at assistant text, tool input and result limits', async () => {
+  const history = await projectedHistory([
+    { kind: 'tool_use', id: 'cut', name: 'read', input: 'b'.repeat(118) + '😀tail' },
+    { kind: 'tool_result', toolUseId: 'cut', content: 'c'.repeat(199) + '😀tail', isError: false },
+    { kind: 'tool_use', id: 'kept', name: 'read', input: 'b'.repeat(117) + '😀tail' },
+    { kind: 'tool_result', toolUseId: 'kept', content: 'c'.repeat(198) + '😀tail', isError: false },
+  ], 'a'.repeat(1499) + '😀tail');
+  assert.equal(history, MARKER + '\nassistant: ' + 'a'.repeat(1499) + '… tool_use read [cut] "' + 'b'.repeat(118) +
+    '… tool_result [cut] ok ' + 'c'.repeat(199) + '… tool_use read [kept] "' + 'b'.repeat(117) +
+    '😀… tool_result [kept] ok ' + 'c'.repeat(198) + '😀…');
+});
+
+test('the final history cut preserves whole emoji and marks a partial tool interaction', async () => {
+  const partial = ' [partial tool interaction]';
+  const prefix = MARKER + '\nassistant: tool_result [';
+  const id = 'x'.repeat(12_000 - prefix.length - partial.length - 2);
+  const history = await projectedHistory([{ kind: 'tool_result', toolUseId: id + '😀tail', content: 'Done', isError: false }]);
+  assert.equal(history, prefix + id + '…' + partial);
+  assert.equal(history.length, 11_999);
 });
 
 test('history beyond the row or character budget starts with an omission marker and stays bounded', async () => {
