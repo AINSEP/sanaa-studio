@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import type { Asset, Layer } from '@sanaa/contracts';
+import { ZodError } from 'zod';
 import { bindCanvas, migrations } from '../index.js';
 import { createCanvasRepo } from '../src/adapters/sql/repo.js';
 import { renderSvg } from '../src/svg.js';
@@ -14,6 +15,44 @@ test('canvas SQL repository satisfies the document contract', async () => {
   const db = await testDatabase(migrations);
   try { await runCanvasContract(createCanvasRepo(db.port)); }
   finally { db.close(); }
+});
+
+test('canvas.document.create sizes the first artboard from a preset, custom dimensions or the default', async () => {
+  const { service, tools } = bindCanvas(canvasTestDeps(createMemoryCanvas()));
+  const create = tools.find(tool => tool.id === 'canvas.document.create')!;
+  const sizes = [
+    [{}, [1280, 720]],
+    [{ preset: 'instagram-square' }, [1080, 1080]],
+    [{ preset: 'instagram-portrait' }, [1080, 1350]],
+    [{ preset: 'story' }, [1080, 1920]],
+    [{ preset: 'youtube' }, [1920, 1080]],
+    [{ width: 16, height: 4096 }, [16, 4096]],
+  ] as const;
+  for (const [size, expected] of sizes) {
+    const id = randomUUID();
+    const pageId = randomUUID(), artboardId = randomUUID();
+    const result = await create.execute({ id, name: 'Poster', pageId, artboardId, ...size }, { caller: 'agent' });
+    const saved = await service.get(id);
+    const board = saved.pages[0]?.artboards[0];
+    assert.deepEqual(result, saved);
+    assert.equal(board?.id, artboardId);
+    assert.deepEqual([board?.width, board?.height], expected);
+    assert.equal(saved.revision, 0);
+  }
+});
+
+test('canvas.document.create refuses incomplete, conflicting and invalid sizes before saving', async () => {
+  const { service, tools } = bindCanvas(canvasTestDeps(createMemoryCanvas()));
+  const create = tools.find(tool => tool.id === 'canvas.document.create')!;
+  const input = { id: randomUUID(), name: 'Poster', pageId: randomUUID(), artboardId: randomUUID() };
+  const execute = (size: object) => create.execute({ ...input, ...size }, { caller: 'agent' });
+  await assert.rejects(execute({ width: 1080 }), { code: 'invalid_input', message: /both width and height/ });
+  await assert.rejects(execute({ preset: 'story', width: 1080, height: 1920 }), { code: 'invalid_input', message: /either an artboard preset or custom/ });
+  await assert.rejects(execute({ width: 15, height: 4096 }), ZodError);
+  await assert.rejects(execute({ width: 16, height: 4097 }), ZodError);
+  await assert.rejects(execute({ width: 1080.5, height: 1920 }), ZodError);
+  await assert.rejects(execute({ preset: 'poster' }), ZodError);
+  assert.deepEqual(await service.list({ limit: 10 }), []);
 });
 
 const near = (actual: number, expected: number) => assert.ok(Math.abs(actual - expected) < 1e-9, actual + ' is not ' + expected);
@@ -49,6 +88,38 @@ test('resize copy scales and pins layers, keeps the source and undoes in one ste
 
   const undone = await service.undo({ documentId: created.id, revision: 4 });
   assert.equal(undone.pages[0]!.artboards.length, 2, 'One undo removes the copy.');
+});
+
+test('canvas.artboard.delete checks revisions, preserves one artboard and supports undo and redo', async () => {
+  const db = await testDatabase(migrations);
+  try {
+    const { service, tools, derived } = bindCanvas(canvasTestDeps(createCanvasRepo(db.port)));
+    const toolId = 'canvas.artboard.delete';
+    const remove = tools.find(tool => tool.id === toolId)!;
+    assert.equal(remove.risk, 'write');
+    assert.equal(derived[toolId], 'write');
+    const documentId = randomUUID(), artboardId = randomUUID(), pageId = randomUUID();
+    const target = { documentId, artboardId };
+    await service.create({ ...target, id: documentId, name: 'Poster', pageId });
+    await service.add({ ...target, revision: 0, layer: { id: randomUUID(), parentId: null, name: 'Title', rotation: 0,
+      bounds: { x: 0.2, y: 0.2, width: 0.5, height: 0.2 }, content: { kind: 'text', text: 'Poster title', color: '#ffffff' } } });
+    const storyId = randomUUID();
+    const before = await service.addBoard({ documentId, revision: 1, pageId: randomUUID(), newPageName: 'Story',
+      artboard: { id: storyId, name: 'Story', width: 1080, height: 1920 } });
+
+    const execute = (id: string, revision: number) => remove.execute({ documentId, artboardId: id, revision }, { caller: 'agent' });
+    await assert.rejects(execute(artboardId, 1), { code: 'conflict', message: /current revision/ });
+    await assert.rejects(execute(randomUUID(), 2), { code: 'not_found', message: /Artboard not found/ });
+    assert.deepEqual(await service.get(documentId), before);
+
+    const after = { ...before, revision: 3, pages: [{ ...before.pages[0]!, artboards: [] }, before.pages[1]!] };
+    assert.deepEqual(await execute(artboardId, 2), after, 'The only artboard on one page can be removed when another page has one.');
+    assert.deepEqual((await service.historyList({ documentId })).undo[0], { command: 'artboard.delete', revision: 3 });
+    await assert.rejects(execute(storyId, 3), { code: 'conflict', message: /last artboard/ });
+    assert.deepEqual(await service.get(documentId), after);
+    assert.deepEqual(await service.undo({ documentId, revision: 3 }), { ...before, revision: 4 });
+    assert.deepEqual(await service.redo({ documentId, revision: 4 }), { ...after, revision: 5 });
+  } finally { db.close(); }
 });
 
 test('SVG export paints the artboard once per result ID and leaves hidden layers out', async () => {

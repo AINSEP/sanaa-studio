@@ -99,8 +99,12 @@ async function assertRepair(surface: Surface, input: { toolId: string; input: ob
 test('search projects keyword hits and a new registry revision without exposing owner-only commands', () => withHost(async host => {
   const hits = z.array(z.object({ id: z.string(), inputSignature: z.string() }));
   const search = async (query: string) => hits.parse(payload(await call(host.commands, 'search_tools', { query })));
-  for (const [query, id] of [['typefaces', 'fonts.search'], ['active brand voice', 'brand.get'], ['find footage', 'library.find']]) {
-    const results = await search(query!);
+  for (const [query, id] of [
+    ['typefaces', 'fonts.search'], ['active brand voice', 'brand.get'], ['find footage', 'library.find'],
+    ['Make a story version of my poster', 'canvas.artboard.resize_copy'],
+    ['Delete an empty artboard', 'canvas.artboard.delete'],
+  ] as const) {
+    const results = await search(query);
     assert.ok(results.some(hit => hit.id === id));
     assert.ok(results.every(hit => Buffer.byteLength(hit.inputSignature) <= 300));
   }
