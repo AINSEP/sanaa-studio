@@ -108,7 +108,7 @@ export type CraftRelease = EngineArtifact & {
 export const defaultCraftPlatforms: readonly NodeJS.Platform[] = ['darwin'];
 
 /** Install phases, in order. */
-export const enginePhase = z.enum(['downloading', 'verifying', 'unpacking', 'checking', 'done']);
+export const enginePhase = z.enum(['downloading', 'verifying', 'unpacking', 'checking', 'activating', 'done']);
 export type EnginePhase = z.output<typeof enginePhase>;
 /** One engine download. `bytes` of `total` are downloaded; the later phases keep both at the full size. */
 export const engineJob = z.strictObject({

@@ -16,8 +16,8 @@ export const megabytes = (bytes: number) => Math.round(bytes / 1_000_000) + ' MB
 
 /**
  * The owner's module catalog. Add and Remove run the owner-only lifecycle tools, then refresh the route registry at once.
- * A module with an engine program downloads it first: Install starts an engine job, follows it through the job event
- * stream, and adds the module once the engine is in place. Leaving the page stops following, not the download.
+ * Install follows the server's download and activation job through the job event stream. The job keeps running
+ * when the owner leaves the page.
  */
 export function useModules(session: Pick<Session, 'api' | 'invoke'>, changed: () => void) {
   const { api, invoke } = session;
@@ -32,8 +32,8 @@ export function useModules(session: Pick<Session, 'api' | 'invoke'>, changed: ()
     changed();
   };
   const follow = useEngineJobs({ api, setItems, finish: async job => {
-    if (job.state === 'succeeded') await settle(job.moduleId, invoke('modules.install', { id: job.moduleId }));
-    else setItems(await load().catch(() => undefined));
+    setItems(await load().catch(() => undefined));
+    if (job.state === 'succeeded') changed();
   } });
   useEffect(() => {
     let active = true;
@@ -105,7 +105,7 @@ function ModuleRow({ item, model }: { item: ModuleListing; model: Model }) {
       <h2>{t(item.label)}</h2>
       <p>{t(item.description)}</p>
       <p className="module-meta">{t('Version')} {item.version} · {t('Free')} · {item.installed ? t('Installed') : t('Not installed')}</p>
-      {engine && <EngineStatus engine={engine}/>}
+      {engine && <EngineStatus engine={engine} installed={item.installed}/>}
     </div>
     <ModuleActions item={item} model={model}/>
   </li>;
@@ -128,7 +128,7 @@ function useHashFocus(items?: ModuleListing[]) {
 }
 
 /** The engine's state in words, its download progress, and why the last download stopped. */
-function EngineStatus({ engine }: { engine: Engine }) {
+function EngineStatus({ engine, installed }: { engine: Engine; installed: boolean }) {
   const t = useT();
   const job = engine.job;
   return <div className="module-engine">
@@ -141,13 +141,13 @@ function EngineStatus({ engine }: { engine: Engine }) {
       <summary>{t('License notices')}</summary>
       {engine.notices.map(notice => <details key={notice.name}><summary>{notice.name}</summary><pre className="module-notice">{notice.text}</pre></details>)}
     </details>}
-    {job && engine.state !== 'ready' && <JobOutcome job={job}/>}
+    {job && (engine.state !== 'ready' || !installed) && <JobOutcome job={job}/>}
   </div>;
 }
 
 function JobOutcome({ job }: { job: EngineJob }) {
   const t = useT();
-  if (job.state === 'cancelled') return <p className="module-meta">{t('The download was cancelled.')}</p>;
+  if (job.state === 'cancelled') return <p className="module-meta">{job.message ?? t('The download was cancelled.')}</p>;
   if (job.state !== 'failed') return null;
   return <p className="module-error" role="alert">{job.message ?? t('The engine could not be installed.')}{job.errorId ? ' (' + job.errorId + ')' : ''}</p>;
 }
@@ -168,6 +168,7 @@ function phaseLabel(t: Translate, job: EngineJob) {
   if (job.phase === 'verifying') return t('Checking the download');
   if (job.phase === 'unpacking') return t('Unpacking');
   if (job.phase === 'checking') return t('Checking the engine runs');
+  if (job.phase === 'activating') return t('Enabling module');
   return t('Finishing');
 }
 
