@@ -10,7 +10,13 @@ export function openTraceDatabase(required: { path: string }) {
   // A fresh run names a trace folder that does not exist yet; without it every trace write fails quietly.
   mkdirSync(dirname(required.path), { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(required.path, { timeout: 5000 });
-  db.exec('PRAGMA journal_mode = WAL');
+  try {
+    db.exec('PRAGMA journal_mode = WAL');
+  } catch (error) {
+    try { db.close(); }
+    catch { /* Preserve the WAL setup error if the driver also fails to close. */ }
+    throw error;
+  }
   return {
     exec: ({ sql }: { sql: string }) => { db.exec(sql); },
     run: ({ sql, params = [] }: Statement) => Number(db.prepare(sql).run(...params).changes),

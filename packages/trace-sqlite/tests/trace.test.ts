@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { TraceUnavailableError } from '../src/errors.js';
@@ -90,4 +91,22 @@ test('commits a successful transaction and rolls back a throwing one', async () 
     } }), /rollback/);
     assert.deepEqual(db.query({ sql: 'SELECT value FROM entries ORDER BY id' }).map(row => row.value), ['kept']);
   } finally { db.close(); }
+});
+
+test('closes the SQLite handle once when WAL setup fails and preserves the setup error', t => {
+  const setupError = Object.assign(new Error('WAL setup failed'), { code: 'ERR_SQLITE_ERROR' });
+  const closeDatabase = DatabaseSync.prototype.close;
+  const exec = t.mock.method(DatabaseSync.prototype, 'exec', (_sql: string) => { throw setupError; });
+  const close = t.mock.method(DatabaseSync.prototype, 'close', function (this: DatabaseSync) {
+    closeDatabase.call(this);
+    throw new Error('Driver reported a close failure');
+  });
+
+  assert.throws(() => openTraceDatabase({ path: ':memory:' }), error => error === setupError);
+  assert.deepEqual(exec.mock.calls.map(call => call.arguments), [['PRAGMA journal_mode = WAL']]);
+  assert.equal(close.mock.callCount(), 1);
+  const handle = close.mock.calls[0]?.this;
+  assert.ok(handle instanceof DatabaseSync);
+  assert.equal(handle, exec.mock.calls[0]?.this);
+  assert.equal(handle.isOpen, false);
 });
