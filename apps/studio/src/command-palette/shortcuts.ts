@@ -1,6 +1,6 @@
 import { canvasShortcuts, canvasShortcutTools } from '@sanaa/contracts';
 
-export const paletteToolId = 'studio.command_palette.open';
+const paletteToolId = 'studio.command_palette.open';
 export const workspaceNavigationToolId = 'studio.navigate';
 export const shellNavigationToolId = 'studio.shell.navigate';
 

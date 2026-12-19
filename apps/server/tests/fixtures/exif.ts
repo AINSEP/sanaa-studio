@@ -23,7 +23,7 @@ const writer = (order: Order) => ({
   u32: (b: Buffer, at: number, v: number) => order === 'II' ? b.writeUInt32LE(v, at) : b.writeUInt32BE(v, at),
 });
 
-export function rationals(order: Order, values: readonly (readonly [number, number])[]) {
+function rationals(order: Order, values: readonly (readonly [number, number])[]) {
   const out = Buffer.alloc(values.length * 8);
   values.forEach(([top, bottom], index) => { writer(order).u32(out, index * 8, top); writer(order).u32(out, index * 8 + 4, bottom); });
   return out;

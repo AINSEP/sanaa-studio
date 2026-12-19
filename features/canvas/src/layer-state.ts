@@ -1,6 +1,6 @@
 import { Refusal, requireFound, type Artboard, type Layer } from '@sanaa/contracts';
 
-export function ancestors(board: Artboard, layer: Layer) {
+function ancestors(board: Artboard, layer: Layer) {
   const chain: Layer[] = [];
   const seen = new Set([layer.id]);
   let parent = layer.parentId;

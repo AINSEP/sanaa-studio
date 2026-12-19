@@ -19,7 +19,7 @@ export const binaryNames = ['ffmpeg', 'ffprobe'] as const;
 export type Binary = typeof binaryNames[number];
 export const nativeFilename = (name: Binary, windows: boolean) => name + (windows ? '.exe' : '');
 
-export function verifyBuildconf(buildconf: string) {
+function verifyBuildconf(buildconf: string) {
   if (!isLgplBuildconf(buildconf)) {
     throw new Refusal('unavailable', 'The packaged FFmpeg configuration must use LGPL-only options.');
   }

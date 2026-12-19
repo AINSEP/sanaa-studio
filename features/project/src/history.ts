@@ -5,7 +5,7 @@ import type { ProjectRepo, Revision } from './ports.js';
 const limit = 50;
 const budget = 4_000_000;
 const command = z.enum([...projectTimelineEdits, 'project.clip.link', 'project.caption.import', 'project.caption.update']);
-export type ProjectCommand = z.infer<typeof command>;
+type ProjectCommand = z.infer<typeof command>;
 const entry = z.strictObject({ command, revision: z.number().int().nonnegative(), before: projectDocument, after: projectDocument });
 export const projectHistory = z.strictObject({ past: z.array(entry).max(limit), future: z.array(entry).max(limit) });
 export type ProjectHistory = z.infer<typeof projectHistory>;
@@ -25,7 +25,7 @@ export function remember(history: ProjectHistory, latest: z.infer<typeof entry>)
   return { past: past.reverse(), future: [] };
 }
 
-export function stepHistory(history: ProjectHistory, direction: HistoryDirection) {
+function stepHistory(history: ProjectHistory, direction: HistoryDirection) {
   const undoing = direction === 'undo';
   const from = undoing ? history.past : history.future;
   const edit = from.at(-1);

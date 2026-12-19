@@ -5,7 +5,7 @@ import type { CanvasPoint } from '@sanaa/canvas/engine';
 type Size = { width: number; height: number };
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
-export function projection(input: { view: CanvasViewport; size: Size; board: Size }) {
+function projection(input: { view: CanvasViewport; size: Size; board: Size }) {
   const { view, size, board } = input;
   const fit = Math.min(Math.max(1, size.width - 38) / board.width, Math.max(1, size.height - 38) / board.height);
   const scale = fit * view.zoom;

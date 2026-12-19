@@ -1,6 +1,6 @@
 import type { ProjectItem, RationalTime } from '@sanaa/contracts';
 
-export function milliseconds(time: RationalTime) {
+function milliseconds(time: RationalTime) {
   return time.value / time.rate * 1000;
 }
 
