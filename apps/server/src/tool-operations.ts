@@ -12,8 +12,7 @@ type DispatchOptions = { signal?: AbortSignal; requireWriteApproval?: boolean; o
 export type Activations = { tokenOf(toolId: string): string | undefined; open(token: string): boolean; signalOf(token: string): AbortSignal | undefined };
 
 export function createDispatcher(required: { registry: ReadonlyMap<string, Tool>; errors: ReturnType<typeof createErrors>; approvals: ReturnType<typeof createApprovals>;
-  activations?: Activations; audit?(input: { tool: string; caller: Invocation['caller']; state: string }): Promise<void> }) {
-  const queue = createCallQueue();
+  activations?: Activations; audit?(input: { tool: string; caller: Invocation['caller']; state: string }): Promise<void> }, queue = createCallQueue()) {
   const activation = (tool: Tool) => required.activations?.tokenOf(tool.id);
   // A call queued behind a module uninstall, or behind a reinstall that built new tools, must not run the old tool.
   const signalOf = (token: string | undefined) => token === undefined ? undefined : required.activations?.signalOf(token);
@@ -47,23 +46,24 @@ export function createDispatcher(required: { registry: ReadonlyMap<string, Tool>
       if (!tool) return refuse('not_found', 'Tool not found. Use search_tools to find an available action.');
       if (caller === 'agent' && !agentVisible(tool)) return refuse('unavailable', 'This command is unavailable for this caller.');
       const context = { caller, ...options, activation: activation(tool) };
-      return queue.run(() => execute(parsed.data, tool, context), tool.risk !== 'read' && tool.serialize !== false);
+      const work = () => execute(parsed.data, tool, context);
+      return tool.risk !== 'read' && tool.serialize !== false ? queue.serialize(work) : queue.run(work);
     },
     idle: queue.idle,
   };
 }
 
-function createCallQueue() {
+export function createCallQueue() {
   let lane: Promise<unknown> = Promise.resolve();
   const unlaned = new Set<Promise<Outcome>>();
   return {
-    async run(work: () => Promise<Outcome>, serialize: boolean) {
-      if (serialize) {
-        // Serialize domain writes so folder cycle checks, canvas revisions and module lifecycle changes cannot race.
-        const next = lane.then(work);
-        lane = next.catch(() => undefined);
-        return next;
-      }
+    /** Serialize domain writes so folder cycle checks, canvas revisions and module lifecycle changes cannot race. */
+    serialize<T>(work: () => Promise<T>): Promise<T> {
+      const next = lane.then(work);
+      lane = next.catch(() => undefined);
+      return next;
+    },
+    async run(work: () => Promise<Outcome>) {
       const next = work();
       unlaned.add(next);
       try { return await next; }

@@ -726,6 +726,7 @@
   "Checking the download": "Checking the download",
   "Unpacking": "Unpacking",
   "Checking the engine runs": "Checking the engine runs",
+  "Enabling module": "Enabling module",
   "Finishing": "Finishing",
   "Install ({size})": "Install ({size})",
   "Remove {module}?": "Remove {module}?",

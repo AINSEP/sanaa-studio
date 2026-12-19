@@ -14,8 +14,10 @@ import { svgDimensions, svgRoot } from './svg.js';
 export { maxMediaBytes };
 export const maxRenderBytes = 512 * 1024 ** 2;
 type SealOptions = { name?: string; knownProbe?: Probe; kind?: 'render' | 'srt' };
-type AudioProbe = (input: { path: string; mime: Asset['mime'] }) => Promise<Probe | undefined>;
-type MediaOptions = { probeAudio?: AudioProbe; probePdf?(path: string): Promise<Probe | undefined> };
+type MediaOptions = {
+  probeMedia?(input: { path: string; mime: Asset['mime']; kind: 'audio' | 'video' }): Promise<Probe>;
+  probePdf?(path: string): Promise<Probe | undefined>;
+};
 
 async function imageMetadata(path: string): Promise<Probe> {
   try {
@@ -33,7 +35,7 @@ async function probeFile(input: { media: Awaited<ReturnType<typeof inspectHandle
   const { media, path } = input;
   if (media.kind === 'image') return imageMetadata(path);
   if (media.kind === 'vector') return svgDimensions(svgRoot(media.header));
-  if (media.kind === 'audio') return await input.probeAudio?.({ path, mime: media.mime }) ?? {};
+  if (media.kind === 'audio' || media.kind === 'video') return await input.probeMedia?.({ path, mime: media.mime, kind: media.kind }) ?? {};
   if (media.mime === 'application/pdf') return await input.probePdf?.(path) ?? {};
   return {};
 }
