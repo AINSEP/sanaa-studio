@@ -1,0 +1,36 @@
+{
+  "id": "11-deck-pdf-compress",
+  "intent": "Export two slides as PDF, then attempt compression and proof both pages.",
+  "engines": [
+    "deckcraft",
+    "pdfcraft"
+  ],
+  "fixtures": [
+    "trail.pptx"
+  ],
+  "turns": [
+    "Import the Trail Notes deck and export its two slides as a single PDF, keeping them in their original order.",
+    "Try making that PDF smaller without changing either page. Keep the original. Give me PNG proofs of both pages from the smaller copy if one was produced, or from the original if it was already as small as the compression tool can make it."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "pdf",
+      "operation": "deck.export",
+      "checks": [
+        "Two pages in the order Trail Notes, then Pack List."
+      ]
+    },
+    {
+      "kind": "png",
+      "operation": "pdf.export",
+      "count": 2,
+      "checks": [
+        "Both pages rasterize and text remains readable."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "A compressed copy, when present, is smaller and has unchanged page order and design.",
+    "If the tool cannot reduce the file, the reply and tool evidence say so, and both proof pages still exist."
+  ]
+}

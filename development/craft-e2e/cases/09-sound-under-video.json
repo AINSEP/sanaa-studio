@@ -1,0 +1,37 @@
+{
+  "id": "09-sound-under-video",
+  "intent": "Mix a tone down in SoundCraft and use it under silent video.",
+  "engines": [
+    "soundcraft",
+    "project",
+    "video"
+  ],
+  "fixtures": [
+    "motion.mp4",
+    "tone.wav"
+  ],
+  "turns": [
+    "Import both attachments. Make a SoundCraft copy of the tone that is 6 dB quieter and keep the silent motion clip as-is.",
+    "Put that quieter tone on an audio track under the silent clip and render a four-second widescreen MP4 with both picture and sound."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "wav",
+      "operation": "sound.mix",
+      "checks": [
+        "The tone lasts about four seconds and is 6 dB quieter than the source."
+      ]
+    },
+    {
+      "kind": "mp4",
+      "operation": "video.render",
+      "checks": [
+        "A four-second video with an audio stream containing the quieter 440 Hz tone."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "The soundtrack is derived from the mixed asset, with no unintended silence or original-volume audio.",
+    "If Studio refuses linking the WAV, the result captures the concrete refusal and does not claim a successful mix."
+  ]
+}
