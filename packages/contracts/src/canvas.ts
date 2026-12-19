@@ -60,6 +60,13 @@ export const canvasResizeSizes: Record<Exclude<CanvasResizePreset, 'custom'>, { 
 export const canvasMediaLinks = z.array(z.object({ layerId: id, assetId: id, state: z.enum(['available', 'missing']) }));
 export type CanvasMediaLinks = z.infer<typeof canvasMediaLinks>;
 
+export const canvasShortcutTools = {
+  delete: 'canvas.layers.delete', left: 'canvas.layers.nudge', right: 'canvas.layers.nudge',
+  up: 'canvas.layers.nudge', down: 'canvas.layers.nudge', clear: 'canvas.interaction.set',
+  selectAll: 'canvas.interaction.select_all', copy: 'canvas.layers.copy', paste: 'canvas.layers.paste',
+  duplicate: 'canvas.layers.duplicate', undo: 'canvas.history.undo', redo: 'canvas.history.redo',
+} as const;
+
 const chords = [
   { key: 'Backspace', action: 'delete' }, { key: 'Delete', action: 'delete' },
   { key: 'ArrowLeft', action: 'left' }, { key: 'ArrowRight', action: 'right' },

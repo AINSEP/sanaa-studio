@@ -19,6 +19,8 @@ import { SettingsPage } from './pages/SettingsPage.js';
 import { Assistant } from './shared/assistant.js';
 import { useChatInventory } from './shared/chat-providers.js';
 import { useWebMcp } from './shared/web-mcp.js';
+import { useToolCatalog } from './shared/tool-catalog.js';
+import { CommandPalette } from './command-palette/CommandPalette.js';
 import { createApi, type StudioApi } from './shared/api.js';
 import { Approvals, DiagnosticsPage, useStudioDiagnostics } from './shared/diagnostics.js';
 import { ResourcesProvider } from './shared/resources-state.js';
@@ -77,8 +79,10 @@ function Studio({ api }: { api: StudioApi }) {
   const diagnostics = useStudioDiagnostics(session, nav.page ?? '');
   const inventory = useChatInventory(api, dockOpen || expanded || nav.page === '/settings');
   const appearance = useAppearance();
-  useWebMcp(api, nav.registryRevision);
+  const tools = useToolCatalog(api, nav.registryRevision);
+  useWebMcp(api, tools);
   return <AppShell {...shell} session={session} localAccess={access?.localAccess} scheme={appearance.scheme} notice={session.notice && <div className="notice" role="status">{session.notice}</div>}
+      palette={<CommandPalette table={nav.table} tools={tools} session={session} go={shell.go}/>}
       approvals={<Approvals model={diagnostics} session={session}/>}
       page={<main className="studio-main" hidden={expanded}>
         <Workspace session={session} nav={nav}/>

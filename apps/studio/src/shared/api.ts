@@ -4,7 +4,11 @@ import { z } from 'zod';
 /** `studio.navigate` results and the server's navigation state. The route is checked against the active registry where it is used. */
 export const navigation = z.object({ route: z.string(), version: z.number() });
 export const navigationState = navigation.extend({ registryRevision: z.number().int().nonnegative() });
-export const securedCatalog = z.array(z.object({ id: z.string(), description: z.string(), inputSchema: z.unknown(), risk: z.string() }));
+const securedCatalog = z.array(z.object({
+  id: z.string(), description: z.string(), inputSchema: z.unknown(), risk: z.string(),
+  keywords: z.array(z.string()).default([]), page: z.string().optional(),
+}));
+export type CatalogTool = z.output<typeof securedCatalog>[number];
 
 export function createApi(fetcher: typeof fetch) {
   const request = (path: string, input: RequestInit = {}) => fetcher(path, { ...input, credentials: 'same-origin' });
@@ -17,6 +21,10 @@ export function createApi(fetcher: typeof fetch) {
   };
   return {
     request,
+    async toolCatalog(signal: AbortSignal) {
+      const response = await request('/api/tools/catalog', { signal });
+      return securedCatalog.parse(await response.json());
+    },
     assetUrl,
     async assetData(id: string) {
       const response = await fetcher(assetUrl(id));

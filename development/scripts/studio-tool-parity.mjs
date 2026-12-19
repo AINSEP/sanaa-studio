@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
+import { canvasShortcutTools } from '@sanaa/contracts';
 import { files, source, walk } from './source.mjs';
 import { basename } from 'node:path';
 import { controlActions } from '../control-actions.mjs';
@@ -88,7 +89,12 @@ function collectUi({ file, node }) {
   if (name !== 'invoke' && !name.endsWith('.invoke')) return;
   const id = node.arguments[0];
   if (id && ts.isStringLiteral(id)) invocations.add(id.text);
+  else if (canvasShortcutInvocation(file, id)) invocations.add(canvasShortcutTools[id.name.text]);
   else assert.ok(timelineInvocation({ file, name, id }) || /\/(hooks|diagnostics|api)\.[a-z]+$/.test(file), 'Dynamic tool call outside approved typed plumbing: ' + file);
+}
+function canvasShortcutInvocation(file, id) {
+  return file.endsWith('/pages/canvas-basics-model.ts') && id && ts.isPropertyAccessExpression(id)
+    && id.expression.getText() === 'canvasShortcutTools' && Object.hasOwn(canvasShortcutTools, id.name.text);
 }
 function collectTimelineDispatch(node) {
   if (ts.isPropertyAssignment(node) && node.name.getText() === 'id' &&

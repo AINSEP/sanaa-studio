@@ -48,6 +48,7 @@ export function createModules(required: Required) {
   return {
     activations: context.live.activations,
     catalog: listing,
+    toolPages: () => moduleToolPages(context.live.manifests()),
     /**
      * Clear leftover engine downloads, attach the Studio batch, then restore installed modules. A module that no longer
      * validates, or whose engine is gone, stays recorded but inactive, and the Modules tab offers to reinstall it.
@@ -76,6 +77,17 @@ export function createModules(required: Required) {
     },
     contributor: lifecycleTools({ install, uninstall, engine: engineActions(context) }),
   };
+}
+
+/** The module's first directly openable workspace, or Canvas for an inspector-only module. */
+function moduleToolPages(manifests: readonly ModuleManifest[]) {
+  const pages = new Map<string, string>();
+  for (const manifest of manifests) {
+    const route = manifest.routes.find(page => page.kind === 'workspace' && !page.params?.some(param => !param.optional));
+    const page = route?.path ?? (manifest.slots.some(slot => slot.slotId === 'canvas.inspector') ? '/canvas' : undefined);
+    if (page) for (const tool of manifest.tools) pages.set(tool, page);
+  }
+  return pages;
 }
 
 /** The active modules, which tool belongs to which activation, and the Studio batch handle. */

@@ -42,6 +42,11 @@ export const controlActions = {
     'nav.back': 'transport:history', 'nav.forward': 'transport:history', toggleDock: 'transport:dock-visibility',
     settings: 'transport:settings-route', activity: 'activity.list', onClick: 'transport:button-binding',
   },
+  'CommandPalette.tsx': { openFromToolbar: 'transport:command-palette' },
+  'PaletteDialog.tsx': {
+    close: 'transport:command-palette', onKeyDown: 'transport:command-palette-keyboard',
+    changeQuery: 'transport:command-palette-search', choose: 'transport:command-palette-dispatch',
+  },
   'ResourcesChip.tsx': { activate: 'diagnostics.memory.get', onMemory: 'transport:memory-route' },
   'assistant-header.tsx': {
     'settings.show': 'transport:chat-settings', 'settings.close': 'transport:chat-settings', startSelection: 'transport:chat-selection',
