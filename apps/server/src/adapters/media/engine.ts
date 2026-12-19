@@ -12,7 +12,7 @@ import { maxMediaBytes, maxRenderBytes } from './files.js';
 import type { createInstaller } from './installer.js';
 import { createSilenceDetector } from './silence.js';
 import { probeVideo } from './probe.js';
-import type { MediaWorkspace } from './cache.js';
+import type { createMediaCache, MediaWorkspace } from './cache.js';
 import { runProcess, type RunProcess } from './process.js';
 
 export type MediaLibraryPort = {
@@ -21,12 +21,12 @@ export type MediaLibraryPort = {
   publish(input: { id: string; path: string; request: JobRequest; sources: string[]; sidecar?: string; probe?: Probe }): Promise<Asset>;
 };
 
-export function createNativeMedia(required: { directory: string; installer: ReturnType<typeof createInstaller>; library: MediaLibraryPort; workspace?: MediaWorkspace }, options: { run?: RunProcess } = {}): MediaEngine & {
+export function createNativeMedia(required: { directory: string; installer: ReturnType<typeof createInstaller>; library: MediaLibraryPort; cache?: ReturnType<typeof createMediaCache> }, options: { run?: RunProcess } = {}): MediaEngine & {
   preflight(plan: RenderPlan): Promise<Map<string, number>>;
 } {
   const run = options.run ?? runProcess;
   const { installer, library, directory } = required;
-  const workspace: MediaWorkspace = required.workspace ?? ((_kind, work) => temporaryWorkspace(directory, work));
+  const workspace: MediaWorkspace = required.cache?.workspace ?? ((_kind, work) => temporaryWorkspace(directory, work));
   return {
     status: installer.status, install: installer.install,
     silence: createSilenceDetector({ run, installer, library }),
@@ -48,7 +48,7 @@ export function createNativeMedia(required: { directory: string; installer: Retu
         return { assetId: request.assetId, probe: first.probe };
       }
       return workspace(cacheKind(request.operation), temp =>
-        render({ temp, request, input, sources, probe, run, ffmpeg, encoder, packagedPoster, library, commit: options?.committing }));
+        render({ temp, request, input, sources, probe, run, ffmpeg, encoder, packagedPoster, library, proxies: required.cache?.proxies, commit: options?.committing }));
     },
   };
 }
@@ -94,12 +94,11 @@ function checkRange(request: JobRequest, probe: Probe) {
 
 async function render(required: {
   temp: string; request: Exclude<JobRequest, { operation: 'probe' }>; input: EngineInput; sources: VideoSource[];
-  run: RunProcess; ffmpeg: string; encoder: VideoEncoder; packagedPoster: boolean; probe(path: string): Promise<Probe>; library: MediaLibraryPort; commit?: () => void;
+  run: RunProcess; ffmpeg: string; encoder: VideoEncoder; packagedPoster: boolean; probe(path: string): Promise<Probe>; library: MediaLibraryPort; proxies?: ReturnType<typeof createMediaCache>['proxies']; commit?: () => void;
 }) {
   const { temp, request, input, sources, run, ffmpeg, probe, library, commit, encoder } = required;
   const poster = request.operation === 'poster';
   const output = join(temp, poster ? 'draft.png' : 'draft.mp4');
-  const sealed = join(temp, poster ? 'result.png' : 'result.mp4');
   const draft = required.packagedPoster ? join(temp, 'frame.tiff') : output;
   const { filterScript, sidecar } = await scripts(request, sources, temp);
   const args = renderArgs({ request, sources, output: draft, encoder, filterScript, packagedPoster: required.packagedPoster });
@@ -111,6 +110,12 @@ async function render(required: {
   const metadata = poster ? undefined : await probe(output);
   input.signal.throwIfAborted();
   commit?.();
+  if (request.operation === 'proxy' && request.cacheOnly) {
+    if (!required.proxies) throw new Refusal('unavailable', 'The media cache is unavailable.');
+    await required.proxies.store(input.jobId, output);
+    return { previewId: input.jobId, probe: metadata };
+  }
+  const sealed = join(temp, poster ? 'result.png' : 'result.mp4');
   await rename(output, sealed);
   const asset = await library.publish({ id: input.jobId, path: sealed, sidecar, request, sources: sources.map(source => source.id), probe: metadata });
   return { assetId: asset.id, probe: asset.probe };

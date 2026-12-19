@@ -98,7 +98,7 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   const commands = bindCommands({ tools, dispatcher, approvals });
   return {
     commands, tools, routes, settings, mcp: commandHttp(commands), dispatcher, approvals, voice: createVoice(localSpeech(root, required.voiceSource)),
-    chat: chat.service, library: library.service, files, registry, errors, navigation: () => state.nav, modules,
+    chat: chat.service, library: library.service, proxies: cache.proxies, files, registry, errors, navigation: () => state.nav, modules,
     close: () => closeInOrder([
       () => chat.service.close(), () => modules.close(dispatcher.idle), () => video.runner.close(), () => files.close(), () => { db.close(); },
     ]),
@@ -120,7 +120,7 @@ async function mountMedia(input: HostInput, mediaInput: {
   const brands = slices['brand-kit'].mount({ sql: db.port, canvas: brandCanvas(canvas),
     requireLogo: canvasDeps.requireImage, requireFont: fonts.service.requireFont });
   const cache = createMediaCache(join(root, 'media-cache'));
-  const media = createNativeMedia({ workspace: cache.workspace, directory: temporary, installer, library: libraryVideo({ library, files }) });
+  const media = createNativeMedia({ cache, directory: temporary, installer, library: libraryVideo({ library, files }) });
   const video = await slices.video.mount({ sql: db.port, media, clock, report: error => {
     return errors.reporter.record({ error, step: 'Run video job', operation: 'video.job' }).errorId;
   } });

@@ -77,14 +77,14 @@ export const jobRequest = z.discriminatedUnion('operation', [
   z.strictObject({ operation: z.literal('poster'), assetId: id, atMs: z.number().int().nonnegative() }),
   z.strictObject({ operation: z.literal('trim'), assetId: id, startMs: z.number().int().nonnegative(), endMs: z.number().int().positive() }),
   z.strictObject({ operation: z.literal('concat'), assetIds: z.array(id).min(2).max(10) }),
-  z.strictObject({ operation: z.literal('proxy'), assetId: id }),
+  z.strictObject({ operation: z.literal('proxy'), assetId: id, cacheOnly: z.literal(true).optional() }),
   z.strictObject({ operation: z.literal('transcode'), assetId: id, preset: transcodePresetId.optional() }),
   z.strictObject({ operation: z.literal('render'), plan: renderPlan }),
 ]);
 export type JobRequest = z.infer<typeof jobRequest>;
 export const job = z.strictObject({
   id, request: jobRequest, state: z.enum(['queued', 'running', 'succeeded', 'failed', 'cancelled']),
-  progress: z.number().min(0).max(1).nullable(), result: z.object({ assetId: id.optional(), probe: probeMetadata.optional() }).nullable(),
+  progress: z.number().min(0).max(1).nullable(), result: z.object({ assetId: id.optional(), previewId: id.optional(), probe: probeMetadata.optional() }).nullable(),
   code: refusalCode.optional(), message: z.string().nullable(), errorId: z.string().optional(), updatedAt: z.number(),
 });
 export type Job = z.infer<typeof job>;
