@@ -1,13 +1,12 @@
-import { execFile } from 'node:child_process';
 import { access, constants } from 'node:fs/promises';
 import { delimiter, isAbsolute, join } from 'node:path';
-import { promisify, stripVTControlCharacters } from 'node:util';
+import { stripVTControlCharacters } from 'node:util';
 import { createNativeAgentRuntime, resolveAgentExecutable } from '@jini-ai/agent-runtime';
 import type { ProviderStatus } from '@sanaa/contracts';
 import { z } from 'zod';
 import { loginEnvironment, opencodeConfiguredEnv } from './environment.js';
 
-const exec = promisify(execFile);
+import { execFileBuffered } from './process.js';
 import { models } from './profile.js';
 type NativeId = keyof typeof models;
 const enabled = ['claude', 'codex', 'opencode'] as const;
@@ -51,14 +50,8 @@ async function providerAuth({ id, binary, args, env }: { id: NativeId; binary: s
 }
 
 async function probeOutput({ binary, args, env }: { binary: string; args: readonly string[]; env: NodeJS.ProcessEnv }) {
-  try {
-    const { stdout, stderr } = await exec(binary, [...args], { env, timeout: 5000, maxBuffer: 64_000, windowsHide: true });
-    return { stdout, stderr };
-  } catch (error) {
-    const output = z.object({ stdout: z.string().optional(), stderr: z.string().optional(), code: z.unknown() }).safeParse(error);
-    if (!output.success || typeof output.data.code !== 'number') return undefined;
-    return { stdout: output.data.stdout ?? '', stderr: output.data.stderr ?? '' };
-  }
+  const { ok, code, stdout, stderr } = await execFileBuffered(binary, args, { env, timeout: 5000, maxBuffer: 64_000, windowsHide: true });
+  return ok || typeof code === 'number' ? { stdout, stderr } : undefined;
 }
 
 async function subscriptionStatus({ id, binary, args, env }: { id: NativeId; binary: string; args: readonly string[]; env: NodeJS.ProcessEnv }): Promise<Auth> {
