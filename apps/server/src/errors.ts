@@ -2,8 +2,10 @@ import { randomBytes } from 'node:crypto';
 import { createNoopObservabilityPort, type ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { createErrorCatalog } from '@jini-ai/core/errors/catalog';
 import { createErrorReporter, runOperation } from '@jini-ai/core/errors/reporter';
+import { redactSecrets } from '@jini-ai/core/redaction';
 import { CraftFailure } from '@sanaa/craft/job';
 import { Refusal, refuse, type Outcome } from '@sanaa/contracts';
+import { z } from 'zod';
 
 export function createErrors(optional: { observability?: ObservabilityPort } = {}) {
   const observability = optional.observability ?? createNoopObservabilityPort({});
@@ -20,6 +22,30 @@ export function createErrors(optional: { observability?: ObservabilityPort } = {
 function log(required: { message: string }, options?: { meta?: Record<string, unknown> }) {
   // Error details belong to the reporter, not to the process console or response body.
   process.stderr.write(JSON.stringify({ event: 'incident', reference: options?.meta?.errorId, recorded: Boolean(required.message) }) + '\n');
+}
+
+export class DataDirectoryError extends Error {
+  constructor(options: { cause: unknown }) {
+    super('Check that the data directory is writable and unused.', options);
+  }
+}
+
+export function reportStartupFailure(error: unknown) {
+  const dataDirectory = error instanceof DataDirectoryError ? error : undefined;
+  const cause = dataDirectory ? dataDirectory.cause : error;
+  const { errorId } = createErrors().reporter.record({ error: cause, step: 'Start Studio', operation: 'server.start' });
+  const headline = dataDirectory ? 'Studio could not start. ' + dataDirectory.message : 'Studio could not start.';
+  process.stderr.write(headline + ' ' + errorId + ' ' + startupDetail(cause) + '\n');
+}
+
+function startupDetail(error: unknown) {
+  const input = error instanceof z.ZodError ? z.prettifyError(error) : error instanceof Error ? error.message : 'Unknown startup error.';
+  const exactSecrets = Object.entries(process.env)
+    .filter(([key]) => /password|passwd|passphrase|secret|token|credential|auth|cookie|api_?key|private_?key|dsn|database_url/i.test(key))
+    .map(([, value]) => value);
+  // Redact before taking the first line so multiline credentials are matched in full.
+  const [line] = redactSecrets({ input }, { exactSecrets }).split(/\r\n?|\n/, 1);
+  return line?.trim().slice(0, 500) || 'Unknown startup error.';
 }
 
 export async function operation<T>(errors: ReturnType<typeof createErrors>, required: {

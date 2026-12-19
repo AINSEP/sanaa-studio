@@ -12,7 +12,7 @@ import { acquireSqliteLock } from './adapters/sql/node-driver.js';
 import { commandGuidance } from './adapters/jini/command-surface.js';
 import { compose } from './composition/index.js';
 import { moduleCatalog, productionPdfEngine } from './composition/modules.js';
-import { createErrors } from './errors.js';
+import { reportStartupFailure, DataDirectoryError } from './errors.js';
 import { localAccessGuidance } from './studio-tools.js';
 import { route } from './http/router.js';
 import { localAccessPolicy } from './http/access.js';
@@ -53,10 +53,8 @@ type StartupResources = {
 async function main() {
   const config = env.parse(process.env);
   const root = resolve(config.SANAA_DATA_DIR ?? '.sanaa');
-  await mkdir(root, { recursive: true, mode: 0o700 });
   const resources: StartupResources = {};
-  // SQLite migrations already serialize, but two servers must not share staging, jobs, or desktop state.
-  const lock = await acquire(root);
+  const lock = await prepareDataDirectory(root);
   try {
     await start({ config, root, resources });
     const stop = () => { void shutdown(resources, lock).then(() => process.exit(0), () => process.exit(1)); };
@@ -66,6 +64,16 @@ async function main() {
   } catch (error) {
     await shutdown(resources, lock).catch(() => undefined);
     throw error;
+  }
+}
+
+async function prepareDataDirectory(root: string) {
+  // SQLite migrations already serialize, but two servers must not share staging, jobs, or desktop state.
+  try {
+    await mkdir(root, { recursive: true, mode: 0o700 });
+    return await acquire(root);
+  } catch (error) {
+    throw new DataDirectoryError({ cause: error });
   }
 }
 
@@ -92,9 +100,11 @@ async function composeHost({ config, root, agent, trace, recovery }: Composed) {
   const path = config.PATH || config.Path || '';
   const locations = { root, windows, mediaPath: path, paths: Object.fromEntries(craftEnginePaths.map(([engine, variable]) => [engine, config[variable]] as const)) };
   const pdf = productionPdfEngine(locations);
+  const mediaPlugin = config.SANAA_MEDIA_PLUGIN ?? file(fromSource
+    ? '../../../content/agent-plugin-overlays/ffmpeg-transcode/jini/guidance.json' : './ffmpeg-guidance.json');
   return compose({ root, parentPid: config.SANAA_DESKTOP_PID ?? process.pid, pid: process.pid,
     path, windows,
-    voiceSource: file('./voice-speech-helper.swift'), mediaPlugin: config.SANAA_MEDIA_PLUGIN ?? file('./ffmpeg-guidance.json'), agent,
+    voiceSource: file('./voice-speech-helper.swift'), mediaPlugin, agent,
     observability: trace?.observability, onLocalAccessLocked: recovery,
     pdfLaunch: pdf.launch,
     modules: await moduleCatalog(fromSource ? config.SANAA_DEV_MODULES : undefined, locations, pdf) });
@@ -191,9 +201,7 @@ async function publish(required: { descriptor: string; address: string; mcpToken
 }
 
 void main().catch(error => {
-  const errors = createErrors();
-  const { errorId } = errors.reporter.record({ error, step: 'Start Studio', operation: 'server.start' });
-  process.stderr.write('Studio could not start. Check that the data directory is writable and unused. ' + errorId + '\n');
+  reportStartupFailure(error);
   process.exitCode = 1;
 });
 
