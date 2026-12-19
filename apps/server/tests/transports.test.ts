@@ -100,6 +100,7 @@ async function verifyMcp(input: { address: string; importId: string }) {
     await mcp.connect(new StreamableHTTPClientTransport(new URL(address + '/mcp')));
     const { tools } = await mcp.listTools();
     assert.deepEqual(tools.map(tool => tool.name), ['search_tools', 'describe_tool', 'execute_delegated_tool', 'execute_readonly_delegated_tool']);
+    await verifyMcpRead(mcp, address, importId);
     const rename = await mcp.callTool({ name: 'execute_delegated_tool', arguments: { toolId: 'asset.rename', input: { id: importId, name: 'New name' } } });
     assert.equal(rename.isError, true, 'Even ordinary external writes require owner review.');
     assert.match(JSON.stringify(rename.content), /review approval/);
@@ -112,6 +113,14 @@ async function verifyMcp(input: { address: string; importId: string }) {
     assert.equal((await approvedCall(address, { id: input.id, input: input.input, approval: ticket })).ok, true, 'The owner can approve once.');
     assert.equal((await call(address, 'asset.restore', { id: importId })).ok, true, 'The source remains recoverable.');
   } finally { await mcp.close(); }
+}
+
+async function verifyMcpRead(mcp: Client, address: string, id: string) {
+  const result = await mcp.callTool({ name: 'execute_readonly_delegated_tool', arguments: { toolId: 'asset.get', input: { id } } });
+  const expected = await call(address, 'asset.get', { id });
+  assert.ok(expected.ok, 'The owner can read the imported asset.');
+  assert.deepEqual(result.content, [{ type: 'text', text: JSON.stringify(expected.value) }],
+    'The read-only MCP client receives the same asset as the HTTP tool.');
 }
 
 async function exportCanvas(input: { address: string; importId: string }) {
