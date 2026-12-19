@@ -23,7 +23,9 @@ export async function loginEnvironment(base: NodeJS.ProcessEnv): Promise<NodeJS.
   // Login profiles may locate executables, but cannot redirect the home or supply CLI settings.
   const filtered = launchKeys.pick({ PATH: true, Path: true, OPENCODE_BIN: true }).parse(raw);
   const paths = new Set([base.PATH, base.Path, filtered.PATH, filtered.Path].filter(Boolean).join(delimiter).split(delimiter).filter(Boolean));
-  const env = { ...launchKeys.parse(base), ...filtered, PATH: [...paths].join(delimiter) };
+  const launch = launchKeys.parse(base);
+  const env = { ...launch, ...filtered, PATH: [...paths].join(delimiter) };
+  if (launch.OPENCODE_BIN !== undefined) env.OPENCODE_BIN = launch.OPENCODE_BIN;
   if (env.OPENCODE_BIN !== undefined) {
     env.OPENCODE_BIN = inspectOpencodeExecutable(env).configuredOverridePath ?? undefined;
   }

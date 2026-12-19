@@ -1,12 +1,12 @@
 import { isAbsolute } from 'node:path';
-import { Refusal, workerRequest, workerReply, type WorkerTurn } from '@sanaa/contracts';
+import { Refusal, workerReply, workerRequest, type WorkerTurn } from '@sanaa/contracts';
 import { openSqliteTrace } from '@sanaa/trace-sqlite';
 import { z } from 'zod';
+import { classifyFailure } from './failure.js';
 import { runConsole } from './console.js';
 import { baseEnvironment } from './environment.js';
 import { createInventory } from './inventory.js';
 import { runNative } from './native.js';
-import { incidentDetail } from './redaction.js';
 
 const config = z.object({
   SANAA_AGENT_STATE: z.string().refine(isAbsolute), SANAA_COMMAND_GUIDANCE: z.string().min(1),
@@ -98,16 +98,6 @@ async function run({ turn, signal, state, inventory, send, commandGuidance, trac
   } catch (error) {
     send({ type: 'failed', id, ...classifyFailure(error, { env }) });
   }
-}
-
-function classifyFailure(error: unknown, { env, message = 'The local assistant did not complete the request.' }: {
-  env?: NodeJS.ProcessEnv; message?: string;
-}) {
-  if (error instanceof Refusal) return { code: error.code, message: error.message };
-  if (error instanceof z.ZodError || error instanceof SyntaxError) {
-    return { code: 'invalid_input', message: 'Check the command format. Use /describe TOOL or /invoke followed by a JSON object with id and input.' };
-  }
-  return { code: 'incident', message, detail: incidentDetail(error, env) };
 }
 
 function requireSignedIn(status: Awaited<ReturnType<ReturnType<typeof createInventory>>>['providers'][number] | undefined, provider: WorkerTurn['provider']) {

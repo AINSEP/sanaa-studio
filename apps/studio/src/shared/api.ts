@@ -42,20 +42,25 @@ export function createApi(fetcher: typeof fetch) {
     agent: (id: string, input: unknown) => call('/api/tools/agent', { id, input }),
     async stage(file: File, options: { kind?: 'font' } = {}) {
       const path = options.kind === 'font' ? '/api/uploads/font' : '/api/uploads?' + new URLSearchParams({ name: file.name });
-      const response = await request(path, { method: 'POST', body: file });
-      const value = await response.json();
-      if (!response.ok) {
-        const failure = outcome.safeParse(value).data;
-        if (failure && !failure.ok) {
-          const message = failure.message + (failure.errorId ? ' (' + failure.errorId + ')' : '');
-          throw Object.assign(new Error(message), { code: failure.code, errorId: failure.errorId });
-        }
-        throw new Error('This file could not be staged. Check its format and size.');
-      }
-      return z.object({ uploadId: z.uuid() }).parse(value);
+      return readStagedUpload(await request(path, { method: 'POST', body: file }));
     },
   };
 }
 export type StudioApi = ReturnType<typeof createApi>;
+
+async function readStagedUpload(response: Response) {
+  const value: unknown = await response.json().catch(() => undefined);
+  if (!response.ok) throw uploadFailure(value);
+  const staged = z.object({ uploadId: z.uuid() }).safeParse(value);
+  if (!staged.success) throw new Error('The upload response was not understood.');
+  return staged.data;
+}
+
+function uploadFailure(value: unknown) {
+  const failure = outcome.safeParse(value).data;
+  if (!failure || failure.ok) return new Error('This file could not be staged. Check its format and size.');
+  const message = failure.message + (failure.errorId ? ' (' + failure.errorId + ')' : '');
+  return Object.assign(new Error(message), { code: failure.code, errorId: failure.errorId });
+}
 
 function assetUrl(id: string) { return '/api/assets/' + encodeURIComponent(id); }

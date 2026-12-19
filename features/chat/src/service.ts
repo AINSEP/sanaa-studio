@@ -58,7 +58,7 @@ export function createChat(deps: Dependencies): ChatService {
       return row;
     },
     async delete(id) { ensureIdle(); await history.delete(id); },
-    read: id => readHistory(history, id, state.pending ? state.latest : undefined),
+    read: id => readHistory(history, id, () => (state.pending ? state.latest : undefined)),
     async inventory(input) {
       const providers = await deps.provider.inventory(input);
       await restoreSelection();
@@ -90,10 +90,11 @@ function prepareRun(deps: Dependencies, input: ChatInput) {
   return createRun({ id, token: deps.token(), assistant, now: deps.now,
     timing: (stage, ms) => deps.timing?.({ id, provider: input.provider, stage, ms }) });
 }
-async function readHistory(history: ChatHistory, id = threadId, active?: Run): Promise<ChatMessage[]> {
+async function readHistory(history: ChatHistory, id = threadId, active: () => Run | undefined = () => undefined): Promise<ChatMessage[]> {
   if (id !== threadId && !await history.get(id)) throw missing();
   const messages = await history.messages(id);
-  return messages.map(row => row.runStatus === 'running' && row.runId !== active?.id
+  const current = active()?.id;
+  return messages.map(row => row.runStatus === 'running' && row.runId !== current
     ? failedRow(row, 'Studio closed before this reply finished.') : row);
 }
 
@@ -105,8 +106,8 @@ async function execute(job: Execution) {
   let message: string | undefined;
   let saved = false;
   try {
-    const turn = await savePrompt(job, id);
-    saved = true;
+    const { turn, title } = await savePrompt(job, id, () => { saved = true; });
+    if (title) await deps.history.rename({ id, title }, 'generated');
     await converse(job, { ...turn, session: await deps.history.session(id, turn.provider) }, id);
     run.signal.throwIfAborted();
     if (!run.events.some(event => event.kind === 'text' && event.text.trim())) {
@@ -121,7 +122,7 @@ async function execute(job: Execution) {
     run.finish(message);
   }
 }
-async function savePrompt({ deps, run, input }: Execution, id: string): Promise<Turn> {
+async function savePrompt({ deps, run, input }: Execution, id: string, persisted: () => void): Promise<{ turn: Turn; title?: string }> {
   const { history } = deps;
   const conversation = await history.get(id) ?? (input.conversationId ? null : await history.create(id));
   if (!conversation) throw missing();
@@ -130,9 +131,10 @@ async function savePrompt({ deps, run, input }: Execution, id: string): Promise<
   const recent = await history.recent(id, HISTORY_ROWS + 1);
   const saved = await history.save(id, user);
   await history.save(id, run.assistant);
-  if (!conversation.title) await history.rename({ id, title: saved.content.replace(/\s+/g, ' ').slice(0, 50) }, 'generated');
-  return { id: run.id, provider: input.provider, message: saved.content, history: promptHistory(recent, user.id),
+  persisted();
+  const turn: Turn = { id: run.id, provider: input.provider, message: saved.content, history: promptHistory(recent, user.id),
     token: run.token, reasoning: input.reasoning };
+  return { turn, title: conversation.title ? undefined : saved.content.replace(/\s+/g, ' ').slice(0, 50) };
 }
 function promptHistory(messages: ChatMessage[], current: string) {
   const kept = messages.filter(row => row.id !== current && row.agentId !== 'local');

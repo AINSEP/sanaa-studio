@@ -85,7 +85,7 @@ export const controlActions = {
   },
   'LibraryPage.tsx': {
     'model.importFile': 'asset.import', browse: 'transport:file-picker', upload: 'asset.import', 'model.setQuery': 'library.find',
-    'model.nextPage': 'library.list', pick: 'library.list', closeOnEscape: 'transport:folder-popover',
+    'model.page': 'library.list', pick: 'library.list', closeOnEscape: 'transport:folder-popover',
     'model.createFolder': 'folder.create', 'model.renameFolder': 'folder.rename', 'model.moveFolder': 'folder.move',
     'model.select': 'studio.context.set', 'model.restore': 'asset.restore', 'model.rename': 'asset.rename',
     'model.move': 'asset.move', 'model.discard': 'asset.trash', field: 'transport:form-serialization',

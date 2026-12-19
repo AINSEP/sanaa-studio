@@ -43,9 +43,9 @@ function aligned(layers: Layer[], input: { axis: Axis; mode: Mode }) {
 
 function distributed(layers: Layer[], axis: Axis) {
   const sorted = [...layers].sort((a, b) => a.bounds[axis] - b.bounds[axis]);
-  const last = sorted.at(-1)!.bounds;
   let cursor = sorted[0]!.bounds[axis];
-  const space = last[axis] + last[size(axis)] - cursor;
+  const extent = Math.max(...layers.map(layer => layer.bounds[axis] + layer.bounds[size(axis)]));
+  const space = extent - cursor;
   const gap = (space - sorted.reduce((sum, layer) => sum + layer.bounds[size(axis)], 0)) / (sorted.length - 1);
   return sorted.map(layer => {
     const point = cursor;

@@ -24,14 +24,14 @@ function convert(ink: NativeInk, board: Artboard) {
     round(limit((x - box.x) / box.width)), round(limit((y - box.y) / box.height)),
   ]);
   const degrees = ink.angle * 180 / Math.PI;
-  return canvasInk.safeParse({ id: ink.id, bounds: box.bounds, points, rotation: (degrees + 540) % 360 - 180 }).data;
+  return canvasInk.safeParse({ id: ink.id, bounds: box.bounds, points, rotation: ((degrees % 360) + 540) % 360 - 180 }).data;
 }
 
 function changes(before: NativeInk, after: NativeInk, board: Artboard) {
   const { x, y, width, height, angle } = before;
   const candidate = rectangle(after, board).bounds;
   if ([x - after.x, y - after.y, width - after.width, height - after.height, angle - after.angle].every(value => close(value, 0))) return undefined;
-  return pose.safeParse({ id: after.id, bounds: candidate, rotation: (after.angle * 180 / Math.PI + 540) % 360 - 180 }).data;
+  return pose.safeParse({ id: after.id, bounds: candidate, rotation: (((after.angle * 180 / Math.PI) % 360) + 540) % 360 - 180 }).data;
 }
 
 function inside(ink: NativeInk, board: Artboard) {
