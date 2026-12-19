@@ -39,7 +39,7 @@ export const parity = {
   canvas: {
     'canvas.document.list': ['select a document'], 'canvas.document.create': ['default size', 'named preset', 'custom pixel dimensions'],
     'canvas.artboard.add': ['existing page', 'new page'], 'canvas.artboard.resize_copy': ['preset', 'custom size'], 'canvas.layer.add': ['shape', 'text', 'text with a font-library ID', 'image', 'group'],
-    'canvas.artboard.delete': ['remove an artboard by ID'],
+    'canvas.artboard.delete': ['remove an artboard by ID'], 'canvas.artboard.preview': ['default preview size', 'custom maximum size'],
     'canvas.layer.set_font': ['installed font', 'reset to default'],
     'canvas.layer.transform': ['move', 'rotate', 'named anchor'], 'canvas.layer.order': ['stack position', 'drop layer on same-parent layer'],
     'canvas.engine.list': ['available engines and mode defaults'], 'canvas.engine.set': ['change mode', 'change engine'],

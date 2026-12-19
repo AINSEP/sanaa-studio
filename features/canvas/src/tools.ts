@@ -5,7 +5,7 @@ import type { createCanvas } from './service.js';
 
 import { editorTools } from './editor/tools.js';
 import { directTools } from './direct-tools.js';
-import { board, change, createInput, doc, edit, layerTarget, resizeInput, revision, target } from './tool-inputs.js';
+import { board, change, createInput, doc, edit, layerTarget, previewInput, resizeInput, revision, target } from './tool-inputs.js';
 
 const xy = z.number().min(0).max(1);
 const resizePresets = canvasResizePreset.options.join(', ');
@@ -44,6 +44,12 @@ export function canvasTools(service: ReturnType<typeof createCanvas>) {
     defineTool({ id: 'canvas.state.get', usageNotes: "Use documentId from canvas.document.list or get_page_context. The result supplies current page and artboard IDs and the revision.", risk: 'read', description: 'Read current ordered layers, page IDs, artboard IDs and revision for edits.', input: doc, example: { documentId: sample }, run: input => service.get(input.documentId) }),
     defineTool({ id: 'canvas.layers.list', usageNotes: "Use a document and artboard pair from canvas.state.get or the current Canvas page context.", risk: 'read', description: 'List top-left normalized unrotated bounds, IDs and z-order for all layers on an artboard.', input: board, example: target, run: service.layers }),
     defineTool({ id: 'canvas.layer.find', usageNotes: "Use a document and artboard pair from canvas.state.get or the current Canvas page context.", risk: 'read', description: 'Find layer IDs and top-left normalized unrotated bounds by name or text.', input: board.extend({ query: label }), example: { ...target, query: 'Title' }, run: service.find }),
+    defineTool({
+      id: 'canvas.artboard.preview', risk: 'read',
+      description: 'View a canvas artboard as a PNG preview without saving it to the Library.',
+      usageNotes: 'Use the document and artboard IDs from canvas.state.get or get_page_context. Set maxSize to cap the long edge in pixels. The default is 512.',
+      input: previewInput, example: target, run: service.preview,
+    }),
     defineTool({ id: 'canvas.export.png', usageNotes: "Use a real document and artboard pair. Get a PNG asset ID from studio.ids.new and reuse that ID only for the same export.", risk: 'write', description: 'Export a canvas artboard as a new PNG library asset. Supply a stable result ID.', input: board.extend({ id }), example: { ...target, id: sample }, run: service.exportPng }),
     defineTool({ id: 'canvas.export.svg', usageNotes: "Use a real document and artboard pair. Get an SVG asset ID from studio.ids.new and reuse that ID only for the same export.", risk: 'write', description: 'Export a canvas artboard as a new SVG library asset. Supply a stable result ID.', input: board.extend({ id }), example: { ...target, id: sample }, run: service.exportSvg }),
     defineTool({ id: 'canvas.undo', usageNotes: "Use the current document ID and revision from canvas.state.get. Read canvas.history.list to check which step is available.", risk: 'write', description: 'Restore the preceding canvas state. The current revision is required to avoid undoing someone else’s later edit.', input: doc.extend({ revision }), example: { documentId: sample, revision: 0 }, run: service.undo }),

@@ -122,6 +122,30 @@ test('canvas.artboard.delete checks revisions, preserves one artboard and suppor
   } finally { db.close(); }
 });
 
+test('canvas.artboard.preview uses the requested artboard and size without editing the canvas', async () => {
+  const deps = canvasTestDeps(createMemoryCanvas());
+  const renders: Array<Parameters<CanvasRenderer['previewPng']>[0]> = [];
+  const renderer: CanvasRenderer = {
+    ...deps.renderer,
+    async previewPng(input) { renders.push(input); return 'cG5n'; },
+    async exportPng() { assert.fail('A preview must not export a Library asset.'); },
+  };
+  const { service, tools } = bindCanvas({ ...deps, renderer });
+  const documentId = randomUUID(), artboardId = randomUUID();
+  const before = await service.create({ id: documentId, artboardId, name: 'Poster', pageId: randomUUID() });
+  const tool = tools.find(item => item.id === 'canvas.artboard.preview')!;
+  const preview = (options: object) => tool.execute({ documentId, artboardId, ...options }, { caller: 'agent' });
+  assert.equal(tool.risk, 'read');
+  assert.deepEqual(await preview({}), { content: [{ type: 'image', mimeType: 'image/png', data: 'cG5n' }] });
+  await preview({ maxSize: 64 });
+  await preview({ maxSize: 1024 });
+  assert.deepEqual(renders, [512, 64, 1024].map(maxSize => ({ artboard: before.pages[0]!.artboards[0], maxSize })));
+  for (const maxSize of [63, 1025, 64.5]) await assert.rejects(preview({ maxSize }), ZodError);
+  await assert.rejects(preview({ artboardId: randomUUID() }), { code: 'not_found' });
+  assert.equal(renders.length, 3);
+  assert.deepEqual(await service.get(documentId), before);
+});
+
 test('SVG export paints the artboard once per result ID and leaves hidden layers out', async () => {
   const deps = canvasTestDeps(createMemoryCanvas());
   const saved = new Map<string, Asset>();

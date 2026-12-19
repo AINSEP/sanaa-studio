@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { artboard, canvasMode, canvasResizePreset, exampleId as sample, id, label } from '@sanaa/contracts';
 export const doc = z.strictObject({ documentId: id });
 export const board = doc.extend({ artboardId: id });
+export const previewInput = board.extend({ maxSize: z.number().int().min(64).max(1024).default(512) });
 export const revision = z.number().int().nonnegative();
 export const edit = board.extend({ revision });
 const dimensions = artboard.pick({ width: true, height: true }).partial();
