@@ -83,6 +83,21 @@ for (const fixture of [
   assert.equal(dones, 0);
 });
 
+test('the dock receives the stream refusal code with actionable text exactly once', async () => {
+  const { makeChatTransport } = await import('../src/shared/chat-transport.js');
+  const message = 'The assistant did not return a reply. Try again.';
+  const api = createApi(async () => new Response('event: error\ndata: ' + JSON.stringify({ code: 'unavailable', message }) + '\n\n'));
+  const settled = deferred<void>();
+  const errors: Error[] = [];
+  const transport = makeChatTransport({ api, refresh: settled.resolve, t: key => key });
+  await transport.startRun({ history: [{ id: 'user', role: 'user', content: 'Hello' }], signal: AbortSignal.timeout(5000) }, {
+    onEvent: () => undefined, onError: error => errors.push(error), onDone: () => assert.fail('Unexpected completion'),
+  });
+  await settled.promise;
+  assert.deepEqual(errors.map(error => ({ code: Reflect.get(error, 'code'), message: error.message })),
+    [{ code: 'unavailable', message: message + ' (unavailable)' }]);
+});
+
 test('runtime discovery rejects a send without posting to the server', async () => {
   const { makeChatTransport } = await import('../src/shared/chat-transport.js');
   const api = createApi(async () => assert.fail('No chat request while discovering runtimes'));

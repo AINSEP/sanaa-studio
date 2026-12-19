@@ -313,6 +313,27 @@ async function sendReply(app: HttpFixture, input: object) {
   return text;
 }
 
+test('an empty assistant reply streams its unavailable code and saves actionable text', async context => {
+  const root = await mkdtemp(resolve('.cache/chat-empty-'));
+  const provider: ChatProvider = { inventory: async () => inventory, run: async () => ({}) };
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const app = await fixture({ root, provider });
+  try {
+    const wire = await sendReply(app, { provider: 'local', message: 'Start a chat turn' });
+    const message = 'The assistant did not return a reply. Try again.';
+    assert.deepEqual(readStreamFailure(wire), { code: 'unavailable', message });
+    const reply = (await app.host.chat.read()).at(-1);
+    assert.equal(reply?.runStatus, 'failed');
+    assert.equal(reply?.content, message);
+  } finally { await app.close(); }
+});
+
+function readStreamFailure(wire: string) {
+  const payload = /^event: error\ndata: (.+)$/m.exec(wire)?.[1];
+  assert.ok(payload, wire);
+  return failure.omit({ ok: true }).parse(JSON.parse(payload));
+}
+
 test('the owner sees a reference for unexpected chat failures in the stream and saved reply', async () => {
   const root = await mkdtemp(resolve('.cache/chat-incident-'));
   const provider: ChatProvider = { inventory: async () => inventory, async run() { throw new Error('TypeError: worker setup failed'); } };
@@ -322,6 +343,10 @@ test('the owner sees a reference for unexpected chat failures in the stream and 
       const wire = await sendReply(app, { provider: 'local', message: 'Start a chat turn' });
       const message = wire.match(/The assistant could not complete this reply\. Try again\. Reference ERR-[A-F0-9-]+\./)?.[0];
       assert.ok(message);
+      const streamed = readStreamFailure(wire);
+      assert.equal(streamed.code, 'incident');
+      assert.equal(streamed.message, message);
+      assert.equal(streamed.errorId, /ERR-[A-F0-9-]+/.exec(message)?.[0]);
       assert.doesNotMatch(wire, /worker setup failed/);
       const reply = (await app.host.chat.read()).at(-1);
       assert.equal(reply?.runStatus, 'failed');

@@ -1,7 +1,7 @@
 import { Refusal, threadId, type ChatInput, type ChatMessage, type Conversation, type ProviderId, type ProviderStatus } from '@sanaa/contracts';
 import type { ChatHistory, ChatProvider, ChatSelection, Turn } from './ports.js';
 import { HISTORY_ROWS, promptHistory } from './prompt-history.js';
-import { createRun } from './run.js';
+import { createRun, type RunFailure } from './run.js';
 
 type Timing = { id: string; provider: ProviderId; stage: 'mcp-ready' | 'first-text'; ms: number };
 type Run = ReturnType<typeof createRun>;
@@ -97,7 +97,7 @@ async function execute(job: Execution) {
   const { deps, run, input } = job;
   const timer = setTimeout(run.expire, 5 * 60_000);
   const id = input.conversationId ?? threadId;
-  let message: string | undefined;
+  let failure: RunFailure | undefined;
   let saved = false;
   try {
     const { turn, title } = await savePrompt(job, id, () => { saved = true; });
@@ -108,12 +108,12 @@ async function execute(job: Execution) {
       throw new Refusal('unavailable', 'The assistant did not return a reply. Try again.');
     }
   } catch (error) {
-    message = run.isStopped() ? undefined : publicError(deps, error, run.signal);
+    failure = run.isStopped() ? undefined : publicError(deps, error, run.signal);
   } finally {
     clearTimeout(timer);
     run.revoke();
-    if (saved) message = await saveTerminal(job, { id, failure: message });
-    run.finish(message);
+    if (saved) failure = await saveTerminal(job, { id, failure });
+    run.finish(failure);
   }
 }
 async function savePrompt({ deps, run, input }: Execution, id: string, persisted: () => void): Promise<{ turn: Turn; title?: string }> {
@@ -146,20 +146,20 @@ function failedRow(row: ChatMessage, failure: string): ChatMessage {
   const text = (row.content.trim() ? '\n\n' : '') + failure;
   return { ...row, runStatus: 'failed', content: row.content + text, events: [...row.events ?? [], { kind: 'text', text }] };
 }
-async function saveTerminal({ deps, run }: Execution, { id, failure }: { id: string; failure?: string }) {
+async function saveTerminal({ deps, run }: Execution, { id, failure }: { id: string; failure?: RunFailure }): Promise<RunFailure | undefined> {
   const content = run.events.map(event => event.kind === 'text' ? event.text : '').join('');
   const row: ChatMessage = { ...run.assistant, content, events: run.events, runStatus: run.isStopped() ? 'canceled' : 'succeeded' };
   try {
-    await deps.history.save(id, failure ? failedRow(row, failure) : row);
+    await deps.history.save(id, failure ? failedRow(row, failure.message) : row);
     return failure;
   } catch (error) {
     const errorId = deps.report(error);
-    return 'Studio could not save this reply. Reference ' + errorId + '.';
+    return { code: 'incident', errorId, message: 'Studio could not save this reply. Reference ' + errorId + '.' };
   }
 }
-function publicError(deps: Dependencies, error: unknown, signal: AbortSignal) {
+function publicError(deps: Dependencies, error: unknown, signal: AbortSignal): RunFailure {
   const failure = signal.aborted ? signal.reason : error;
-  if (failure instanceof Refusal) return failure.message;
+  if (failure instanceof Refusal) return { code: failure.code, message: failure.message };
   const errorId = deps.report(failure);
-  return 'The assistant could not complete this reply. Try again. Reference ' + errorId + '.';
+  return { code: 'incident', errorId, message: 'The assistant could not complete this reply. Try again. Reference ' + errorId + '.' };
 }
