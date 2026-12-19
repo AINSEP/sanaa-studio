@@ -87,10 +87,14 @@ function collectUi({ file, node }) {
   const name = node.expression.getText();
   if (['fetch', 'fetcher', 'window.fetch', 'globalThis.fetch'].includes(name)) assert.ok(file.endsWith('/shared/api.ts'), 'UI fetch bypasses StudioApi: ' + file);
   if (name !== 'invoke' && !name.endsWith('.invoke')) return;
-  const id = node.arguments[0];
-  if (id && ts.isStringLiteral(id)) invocations.add(id.text);
-  else if (canvasShortcutInvocation(file, id)) invocations.add(canvasShortcutTools[id.name.text]);
-  else assert.ok(timelineInvocation({ file, name, id }) || /\/(hooks|diagnostics|api)\.[a-z]+$/.test(file), 'Dynamic tool call outside approved typed plumbing: ' + file);
+  const argument = node.arguments[0];
+  const id = invocationId(file, argument);
+  if (id) invocations.add(id);
+  else assert.ok(timelineInvocation({ file, name, id: argument }) || /\/(hooks|diagnostics|api)\.[a-z]+$/.test(file), 'Dynamic tool call outside approved typed plumbing: ' + file);
+}
+function invocationId(file, argument) {
+  if (argument && ts.isStringLiteral(argument)) return argument.text;
+  if (canvasShortcutInvocation(file, argument)) return canvasShortcutTools[argument.name.text];
 }
 function canvasShortcutInvocation(file, id) {
   return file.endsWith('/pages/canvas-basics-model.ts') && id && ts.isPropertyAccessExpression(id)
