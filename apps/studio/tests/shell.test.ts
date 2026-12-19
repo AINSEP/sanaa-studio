@@ -12,6 +12,7 @@ import { resolveRoute } from '../src/shell/navigation.js';
 import { createApi } from '../src/shared/api.js';
 import { dictionaries } from '../src/i18n.js';
 import { refreshModuleCatalog, type ModuleCatalog } from '../src/modules/catalog.js';
+import { createModuleMenuFocus } from '../src/modules/menu-focus.js';
 import { createModuleHashFocus } from '../src/modules/hash-focus.js';
 import { ModulesPage, useModules } from '../src/pages/ModulesPage.js';
 import { ModulesMenu, ModulesMenuPanel, menuKey } from '../src/shell/ModulesMenu.js';
@@ -194,4 +195,40 @@ test('a module link waits for its row and download progress leaves focus on Canc
   assert.equal(active, 'vector-tools');
   focusRow('#photo-tools');
   assert.equal(active, 'photo-tools');
+});
+
+test('delayed ArrowDown and ArrowUp focus opposite module rows and honor intervening focus', () => {
+  const origin = null;
+  let focused = 'trigger';
+  const element = (id: string) => ({ focus: () => { focused = id; } });
+  const manage = element('manage');
+  let rows: ReturnType<typeof element>[] = [];
+  const entries = (modulesOnly: boolean) => modulesOnly ? rows : [...rows, manage];
+
+  for (const [last, expected] of [[false, 'photo-tools'], [true, 'vector-tools']] as const) {
+    rows = [];
+    focused = 'trigger';
+    const request = createModuleMenuFocus({ last, origin, entries });
+    request.settle('loading', origin);
+    assert.equal(focused, 'trigger');
+    rows = [element('photo-tools'), element('vector-tools')];
+    request.settle('ready', origin);
+    assert.equal(focused, expected);
+    manage.focus();
+    request.settle('ready', origin);
+    assert.equal(focused, 'manage');
+  }
+
+  const changedFocus = createModuleMenuFocus({ last: false, origin, entries });
+  changedFocus.settle('loading', origin);
+  changedFocus.cancel();
+  manage.focus();
+  changedFocus.settle('ready', origin);
+  assert.equal(focused, 'manage');
+
+  rows = [];
+  focused = 'trigger';
+  const empty = createModuleMenuFocus({ last: false, origin, entries });
+  empty.settle('ready', origin);
+  assert.equal(focused, 'manage');
 });

@@ -3,6 +3,8 @@ import type { ModuleListing } from '@sanaa/contracts';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { megabytes, useModules } from '../pages/ModulesPage.js';
 import { CatalogFeedback } from '../modules/CatalogFeedback.js';
+import { createModuleMenuFocus } from '../modules/menu-focus.js';
+import type { CatalogStatus } from '../modules/catalog.js';
 import type { Session } from '../shared/hooks.js';
 
 const menuId = 'studio-modules-menu';
@@ -37,20 +39,20 @@ export function ModulesMenu({ session, changed, go, current, useModulesHook = us
   const trigger = useRef<HTMLButtonElement>(null);
   const popover = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  const focusLast = useRef(false);
+  const { beginFocus, cancelFocus, catalogStatus } = useInitialMenuFocus(popover);
   const { position, place } = useMenuPlacement(open, trigger);
   const close = useCallback((restore: boolean) => {
     setOpen(false);
     if (restore) trigger.current?.focus();
   }, []);
   const openMenu = (last: boolean) => {
-    focusLast.current = last;
+    beginFocus(last);
     place();
     setOpen(true);
   };
   useOutsideClose(open, menu, () => close(true));
-  useMenuFocus(open, popover, focusLast);
   const triggerKey = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === 'Tab' && open) { close(false); return; }
     if (event.key === 'Escape' && open) { event.preventDefault(); close(true); return; }
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
     event.preventDefault();
@@ -67,14 +69,26 @@ export function ModulesMenu({ session, changed, go, current, useModulesHook = us
     <button ref={trigger} type="button" className="studio-modules-trigger" data-agent-element="nav-modules"
       aria-label={t('Modules')} title={t('Modules')} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined}
       aria-current={current ? 'page' : undefined}
-      onClick={() => { if (open) close(true); else openMenu(false); }} onKeyDown={triggerKey}>
+      onClick={() => { if (open) close(true); else openMenu(false); }} onKeyDown={triggerKey} onBlur={cancelFocus}>
       <RemixIcon name="apps-2-add-line" size={19}/>
     </button>
-    {open && <div ref={popover} id={menuId} role="menu" aria-label={t('Modules')} className="studio-modules-popover"
+    {open && <div ref={popover} id={menuId} role="menu" aria-label={t('Modules')} className="studio-modules-popover" onFocusCapture={cancelFocus}
       style={position && { top: position.top, left: position.left, maxHeight: position.maxHeight }} onKeyDown={event => menuKeys(event, popover.current, close)}>
-      <ModulesMenuPanel session={session} changed={changed} visit={visit} useModulesHook={useModulesHook}/>
+      <ModulesMenuPanel session={session} changed={changed} visit={visit} useModulesHook={useModulesHook} onCatalogStatus={catalogStatus}/>
     </div>}
   </div>;
+}
+
+function useInitialMenuFocus(popover: ElementRef<HTMLDivElement>) {
+  const [initialFocus, setInitialFocus] = useState<ReturnType<typeof createModuleMenuFocus>>();
+  const beginFocus = (last: boolean) => setInitialFocus(createModuleMenuFocus({
+    last, origin: document.activeElement,
+    entries: modulesOnly => popover.current?.querySelectorAll<HTMLElement>(modulesOnly ? '.studio-modules-entry' : '[role="menuitem"]') ?? [],
+  }));
+  const catalogStatus = useCallback((status: CatalogStatus) => {
+    initialFocus?.settle(status, document.activeElement);
+  }, [initialFocus]);
+  return { beginFocus, cancelFocus: initialFocus?.cancel, catalogStatus };
 }
 
 function useMenuPlacement(open: boolean, anchor: ElementRef<HTMLButtonElement>) {
@@ -90,16 +104,6 @@ function useMenuPlacement(open: boolean, anchor: ElementRef<HTMLButtonElement>) 
     return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true); };
   }, [open, place]);
   return { position, place };
-}
-
-function useMenuFocus(open: boolean, popover: ElementRef<HTMLDivElement>, focusLast: ElementRef<boolean>) {
-  useEffect(() => {
-    if (!open) return;
-    const items = popover.current?.querySelectorAll<HTMLElement>('[role="menuitem"]');
-    if (!items?.length) return;
-    (focusLast.current ? items[items.length - 1] : items[0])?.focus();
-    focusLast.current = false;
-  }, [open, popover, focusLast]);
 }
 
 function useOutsideClose(open: boolean, root: ElementRef<HTMLDivElement>, close: () => void) {
@@ -134,12 +138,14 @@ function menuKeys(event: KeyboardEvent<HTMLDivElement>, root: HTMLDivElement | n
 }
 
 /** The popover body. It mounts only while the menu is open, so the catalog is fetched when the owner first looks. */
-export function ModulesMenuPanel({ session, changed, visit, useModulesHook = useModules }: {
+export function ModulesMenuPanel({ session, changed, visit, onCatalogStatus, useModulesHook = useModules }: {
   session: Pick<Session, 'api' | 'invoke'>; changed(): void;
   visit(event: MouseEvent<HTMLAnchorElement>, id?: string): void; useModulesHook?: typeof useModules;
+  onCatalogStatus?(status: CatalogStatus): void;
 }) {
   const t = useT();
   const { items, status, retry } = useModulesHook(session, changed);
+  useEffect(() => { onCatalogStatus?.(status); }, [onCatalogStatus, status]);
   return <>
     <CatalogFeedback status={status} retry={retry} menu/>
     {status === 'ready' && items?.length === 0 && <p className="studio-modules-note" role="none">{t('No modules are available')}</p>}
