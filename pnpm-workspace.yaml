@@ -36,7 +36,7 @@ overrides:
   '@jini-ai/plugin-catalog': 0.7.29
   '@jini-ai/sidecar': 0.7.30
   '@jini-ai/user-management': 0.7.30
-  '@jini-ai/devops': 0.7.12
+  '@jini-ai/devops': 0.7.30
   '@jini-ai/cms': 0.7.24
   '@jini-ai/cms-forms': 0.7.12
   '@jini-ai/commerce': 0.7.20
@@ -44,7 +44,7 @@ overrides:
   '@jini-ai/cookie-consent': 0.7.20
   '@jini-ai/cli': 0.7.12
   '@jini-ai/vibecoding': 0.7.30
-  '@jini-ai/provider-plugins': 0.7.28
+  '@jini-ai/provider-plugins': 0.7.29
   '@excalidraw/excalidraw>nanoid': 3.3.19
   '@excalidraw/mermaid-to-excalidraw>nanoid': 5.1.16
   lodash-es: 4.18.1
