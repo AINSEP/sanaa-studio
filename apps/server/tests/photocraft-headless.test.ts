@@ -65,7 +65,10 @@ test('a headless job confines PhotoCraft to its staging, runs each step in order
   assert.equal(launch?.cwd, join(staging, 'home'), 'The root is already a real path, and home/ is gone after the job.');
   const home = join(staging, 'home');
   const tmp = join(home, 'tmp');
+  // Node forwards its coverage directory even through an explicit child environment.
+  const coverage = process.env.NODE_V8_COVERAGE;
   const expected = {
+    ...(coverage === undefined ? {} : { NODE_V8_COVERAGE: coverage }),
     PATH: '', LANG: 'C', LC_ALL: 'C', HOME: home, USERPROFILE: home, APPDATA: join(home, 'AppData', 'Roaming'),
     LOCALAPPDATA: join(home, 'AppData', 'Local'), TMPDIR: tmp, TEMP: tmp, TMP: tmp, XDG_CONFIG_HOME: join(home, '.config'),
     XDG_DATA_HOME: join(home, '.local', 'share'), XDG_CACHE_HOME: join(home, '.cache'), XDG_STATE_HOME: join(home, '.local', 'state'),
