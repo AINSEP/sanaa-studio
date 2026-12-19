@@ -16,7 +16,7 @@ type Target = Pick<Common, 'id' | 'assetId' | 'stripMetadata'>;
 
 const formats: Readonly<Record<string, ExportFormat>> = { 'image/png': 'png', 'image/jpeg': 'jpeg', 'image/webp': 'webp' };
 /** Edits keep the source format when the Library can store it, and fall back to PNG. */
-export const sameFormat = (image: ModuleImage) => formats[image.mime] ?? 'png';
+const sameFormat = (image: ModuleImage) => formats[image.mime] ?? 'png';
 
 function plan(target: Target, required: Omit<Common, keyof Target | 'request'> & { steps: readonly EngineStep[]; request: object }): Plan {
   return { ...target, mode: 'typed', ...required, request: { ...required.request } };

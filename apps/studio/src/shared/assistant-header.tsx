@@ -8,7 +8,7 @@ import type { ComponentProps } from 'react';
 import { useStudioCleanup } from './chat-cleanup.js';
 import type { useConversations } from './chat-conversations.js';
 
-export function DockIcon({ label, icon, onClick, disabled }: {
+function DockIcon({ label, icon, onClick, disabled }: {
   label: string; icon: ComponentProps<typeof RemixIcon>['name']; onClick(): void; disabled?: boolean;
 }) {
   return <button type="button" className="jini-assistant-dock-icon-button" aria-label={label} title={label} onClick={onClick} disabled={disabled}>

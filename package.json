@@ -10,6 +10,8 @@
   "scripts": {
     "check": "pnpm lint && pnpm boundaries && pnpm typecheck && pnpm gate-tests && pnpm metrics",
     "check:quick": "pnpm lint:ox && pnpm typecheck",
+    "deadcode": "knip --no-exit-code",
+    "dupes": "jscpd --min-tokens 50 --reporters console --ignore \"**/dist/**,**/node_modules/**,**/*.json\" apps features packages",
     "lint": "pnpm lint:ox && node development/scripts/lint.mjs",
     "lint:ox": "oxlint -c .oxlintrc.json",
     "boundaries": "node development/scripts/boundaries.mjs",
@@ -38,6 +40,8 @@
     "esbuild": "0.25.12",
     "eslint": "9.39.1",
     "eslint-plugin-sonarjs": "3.0.5",
+    "jscpd": "5.4.4",
+    "knip": "6.57.0",
     "oxlint": "1.95.0",
     "tsrs": "7.1.0-rc.2",
     "tsx": "4.20.6",

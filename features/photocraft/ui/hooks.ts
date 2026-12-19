@@ -4,7 +4,7 @@ import type { PhotoJob } from '../contracts.js';
 import { engineReady, inspectedSize, neutral, parseJob, whole, type Sliders } from './view-model.js';
 
 /** Whether the engine is ready, read once per mount without refreshing Studio; `undefined` while checking. */
-export function useEngineReady(read: CanvasInspectorContext['read']) {
+function useEngineReady(read: CanvasInspectorContext['read']) {
   const [ready, setReady] = useState<boolean>();
   useEffect(() => {
     let live = true;
@@ -15,7 +15,7 @@ export function useEngineReady(read: CanvasInspectorContext['read']) {
 }
 
 /** The latest edit job, followed through Studio's job events until it ends or the panel unmounts. */
-export function useJob(followJob: CanvasInspectorContext['followJob']) {
+function useJob(followJob: CanvasInspectorContext['followJob']) {
   const [job, setJob] = useState<PhotoJob>();
   const stop = useRef<() => void>(undefined);
   useEffect(() => () => stop.current?.(), []);
@@ -30,7 +30,7 @@ export function useJob(followJob: CanvasInspectorContext['followJob']) {
 }
 
 /** The EXIF-oriented size PhotoCraft reports for this image; undefined until it answers or when it refuses. */
-export function useOrientedSize(read: CanvasInspectorContext['read'], assetId: string | undefined) {
+function useOrientedSize(read: CanvasInspectorContext['read'], assetId: string | undefined) {
   const [size, setSize] = useState<{ width: number; height: number }>();
   useEffect(() => {
     let live = true;
@@ -43,7 +43,7 @@ export function useOrientedSize(read: CanvasInspectorContext['read'], assetId: s
 }
 
 /** Slider state for the local preview. It resets when another image is selected. */
-export function useSliders(assetId: string | undefined) {
+function useSliders(assetId: string | undefined) {
   const [sliders, setSliders] = useState<Sliders>(neutral);
   useEffect(() => { setSliders(neutral); }, [assetId]);
   const slide = useCallback((event: ChangeEvent<HTMLInputElement>) => {

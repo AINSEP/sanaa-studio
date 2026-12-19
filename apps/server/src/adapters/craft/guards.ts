@@ -41,7 +41,7 @@ export function platformMemoryWatch(options: { platform?: NodeJS.Platform; tickM
 }
 
 /** Physical footprint streamed by one `footprint --sample` helper, falling back to `fallback` if it stops early. */
-export function footprintWatch(tickMs: number, fallback: MemoryWatch, executable = '/usr/bin/footprint'): MemoryWatch {
+function footprintWatch(tickMs: number, fallback: MemoryWatch, executable = '/usr/bin/footprint'): MemoryWatch {
   return (pid, report, signal) => {
     if (signal.aborted) return;
     const args = ['--sample', String(tickMs / 1000), '-f', 'bytes', '--noCategories', '-p', String(pid)];
@@ -75,7 +75,7 @@ export function footprintBytes(line: string) {
 }
 
 /** Resident size of the process tree from `/bin/ps`, polled every `tickMs`. */
-export function residentWatch(tickMs: number, executable = '/bin/ps'): MemoryWatch {
+function residentWatch(tickMs: number, executable = '/bin/ps'): MemoryWatch {
   return (pid, report, signal) => {
     let busy = false;
     const timer = setInterval(() => {
