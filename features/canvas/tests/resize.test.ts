@@ -13,10 +13,10 @@ function layer(content: Layer['content'] = shape): Layer {
   return { id: randomUUID(), parentId: null, name: 'Artwork', bounds, rotation: 0, content };
 }
 
-async function setup({ name = 'Poster', width = 200 } = {}) {
+async function setup({ width = 200 } = {}) {
   const canvas = bindCanvas(canvasTestDeps(createMemoryCanvas()));
   const target = { documentId: randomUUID(), artboardId: randomUUID() };
-  await canvas.service.create({ ...target, id: target.documentId, pageId: randomUUID(), name, width, height: 100 });
+  await canvas.service.create({ ...target, id: target.documentId, pageId: randomUUID(), name: 'Poster', width, height: 100 });
   return { ...canvas, target };
 }
 
@@ -120,4 +120,19 @@ test('resize copy preserves grouped and nested spacing across aspect changes and
   expectPixels(copy!, 4, [0, 20, 10, 10]);
   expectPixels(copy!, 5, [0, 120, 10, 10]);
   assert.deepEqual(await service.undo({ ...target, revision: revision + 1 }), { ...before, revision: revision + 2 });
+});
+
+test('resize copy retains distinct preset suffixes without splitting a long emoji name', async () => {
+  const { service, target } = await setup();
+  const pageId = (await service.get(target.documentId)).pages[0]!.id;
+  const emoji = '👩‍🎨';
+  const artboard = { id: randomUUID(), name: emoji.repeat(32), width: 100, height: 100 };
+  assert.equal(artboard.name.length, 160);
+  await service.addBoard({ documentId: target.documentId, pageId, revision: 0, artboard });
+  const source = { ...target, artboardId: artboard.id };
+  await service.resizeCopy({ ...source, preset: 'instagram-square', revision: 1 });
+  const result = await service.resizeCopy({ ...source, preset: 'story', revision: 2 });
+  assert.deepEqual(result.pages[0]!.artboards.slice(1).map(board => board.name), [
+    artboard.name, emoji.repeat(28) + ' · instagram-square', emoji.repeat(30) + ' · story',
+  ]);
 });

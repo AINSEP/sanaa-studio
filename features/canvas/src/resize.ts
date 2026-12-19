@@ -130,6 +130,17 @@ export function setResizeRules(edit: Edit) {
   }, 'layer.resize_rules.set');
 }
 
+function resizeCopyName(name: string, preset: CanvasResizePreset) {
+  const suffix = ' · ' + preset;
+  const budget = 160 - suffix.length;
+  let stem = '';
+  for (const { segment } of new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(name)) {
+    if (stem.length + segment.length > budget) break;
+    stem += segment;
+  }
+  return stem + suffix;
+}
+
 export function resizeActions(deps: { mutate: ReturnType<typeof createMutator>; nextId(): string }) {
   return {
     resizeCopy(input: Change & { preset: CanvasResizePreset; width?: number; height?: number }) {
@@ -141,7 +152,7 @@ export function resizeActions(deps: { mutate: ReturnType<typeof createMutator>; 
         const target = targetSize(input);
         const layers = structuredClone(source.layers);
         for (const layer of layers) scaleLayer(layer, { source, target });
-        page.artboards.push({ id: deps.nextId(), name: (source.name + ' · ' + input.preset).slice(0, 160), width: target.width, height: target.height, layers });
+        page.artboards.push({ id: deps.nextId(), name: resizeCopyName(source.name, input.preset), width: target.width, height: target.height, layers });
       }, 'artboard.resize_copy');
     },
   };
