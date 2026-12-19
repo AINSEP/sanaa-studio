@@ -687,6 +687,7 @@
   "This clip has no audio track.": "This clip has no audio track.",
   "This conversation is no longer available.": "This conversation is no longer available.",
   "This file could not be imported.": "This file could not be imported.",
+  "Enter whole pixel offsets and positive crop dimensions that fit inside the image, up to 8,192 pixels per side and 32 million pixels total.": "Enter whole pixel offsets and positive crop dimensions that fit inside the image, up to 8,192 pixels per side and 32 million pixels total.",
   "This image is missing from the Library. Relink it before editing.": "This image is missing from the Library. Relink it before editing.",
   "This preview needs the verified FFmpeg package.": "This preview needs the verified FFmpeg package.",
   "This reply is no longer connected.": "This reply is no longer connected.",

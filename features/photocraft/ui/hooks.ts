@@ -63,12 +63,17 @@ export function draftForAsset(draft: AssetDraft, assetId: string | undefined): A
 
 function useEditDraft(assetId: string | undefined) {
   const [stored, setDraft] = useState<AssetDraft>({ assetId, values: {} });
+  const [cropError, setCropError] = useState(false);
   const draft = draftForAsset(stored, assetId);
-  if (draft !== stored) setDraft(draft);
+  if (draft !== stored) {
+    setDraft(draft);
+    setCropError(false);
+  }
   const change = (kind: keyof EditDraft, name: 'x' | 'y' | 'width' | 'height', value: string) => {
+    if (kind === 'crop') setCropError(false);
     setDraft(current => ({ assetId, values: { ...current.values, [kind]: { ...current.values[kind], [name]: value } } }));
   };
-  return { values: draft.values, change };
+  return { values: draft.values, change, cropError, setCropError };
 }
 
 /** Everything the Adjust panel does. Each edit runs as the owner and saves a new Library image. */
