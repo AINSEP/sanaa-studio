@@ -79,6 +79,7 @@ export const controlActions = {
     zoomIn: 'canvas.interaction.set', zoomOut: 'canvas.interaction.set', 'model.sketchTool': 'canvas.interaction.set',
     'model.importSvg': 'canvas.svg.import', 'model.union': 'canvas.path.union',
     'model.subtract': 'canvas.path.subtract', 'model.intersect': 'canvas.path.intersect',
+    togglePen: 'transport:pen-mode',
   },
   'LibraryPage.tsx': {
     'model.importFile': 'asset.import', browse: 'transport:file-picker', upload: 'asset.import', 'model.setQuery': 'library.find',
