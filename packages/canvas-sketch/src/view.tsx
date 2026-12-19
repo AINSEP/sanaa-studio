@@ -15,7 +15,7 @@ const never = CaptureUpdateAction.NEVER;
 const same = (a: number, b: number) => Math.abs(a - b) < 0.0001;
 
 function fitZoom(props: CanvasSurface, board: { width: number; height: number }) {
-  return Math.min((props.width - 38) / board.width, (props.height - 38) / board.height);
+  return Math.min(Math.max(1, props.width - 38) / board.width, Math.max(1, props.height - 38) / board.height);
 }
 
 function camera(props: CanvasSurface, board: { width: number; height: number }) {
@@ -65,7 +65,7 @@ function useProjection(input: { props: CanvasSurface; api?: ExcalidrawImperative
 }
 
 function useSketchEvents(input: { props: CanvasSurface; engine: ReturnType<typeof createSketchEngine>; api?: ExcalidrawImperativeAPI; frame: ReturnType<ReturnType<typeof createSketchEngine>['render']>; base: readonly ExcalidrawElement[] }) {
-  const { props, api, frame, base } = input;
+  const { props, frame } = input;
   const cameraTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const busy = useRef(false);
   const latest = useRef(input);

@@ -68,3 +68,13 @@ test('an empty reply reports a known finish limit', () => {
   native.observe({ type: 'usage', stopReason: 'max_tool_turns' });
   assert.throws(() => native.finish({ state: 'succeeded', code: 0 }), { message: 'The CLI reached its tool step limit.' });
 });
+
+test('redacting a full text frame preserves the trailing text and its surrogate pair', () => {
+  const { events, native } = collect();
+  const prefix = 'a'.repeat(23_989);
+  native.observe({ type: 'text_delta', delta: prefix + 'secret😀end' });
+  assert.deepEqual(events, [
+    { kind: 'text', text: prefix + '[redacted]' },
+    { kind: 'text', text: '😀end' },
+  ]);
+});

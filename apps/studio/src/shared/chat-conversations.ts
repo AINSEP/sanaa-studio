@@ -19,6 +19,7 @@ export function useConversations({ api, enabled }: { api: StudioApi; enabled: bo
   const [loading, setLoading] = useState(true);
   const [failure, setFailure] = useState('');
   const locked = useRef(false);
+  const generation = useRef(0);
   const booted = useRef(false);
   const activate = useCallback((chat: LoadedChat) => {
     setActive(chat);
@@ -36,12 +37,14 @@ export function useConversations({ api, enabled }: { api: StudioApi; enabled: bo
   const operate = useCallback(async (work: () => Promise<void>) => {
     if (locked.current) return;
     locked.current = true;
+    generation.current += 1;
     setLoading(true);
     setFailure('');
     try { await work(); }
     catch (error) { setFailure(conversationFailure(error)); }
-    finally { locked.current = false; setLoading(false); }
+    finally { generation.current += 1; locked.current = false; setLoading(false); }
   }, []);
+  const refreshList = useConversationRefresh({ generation, getList, locked, setFailure, setRows });
   const reload = useCallback(() => operate(async () => {
     const saved = await getList();
     setRows(saved);
@@ -52,12 +55,28 @@ export function useConversations({ api, enabled }: { api: StudioApi; enabled: bo
   useEffect(() => {
     if (enabled && !booted.current) { booted.current = true; void reload(); }
   }, [enabled, reload]);
-  return { rows, active, failure, loading, reload, ...conversationActions({ api, active, create, getList, load, operate, setRows, setFailure, setActive }) };
+  return { rows, active, failure, loading, reload, refreshList, ...conversationActions({ api, active, create, getList, load, operate, setRows, setActive }) };
 }
 
-function conversationActions({ api, active, create, getList, load, operate, setRows, setFailure, setActive }: {
+function useConversationRefresh({ generation, getList, locked, setFailure, setRows }: {
+  generation: React.RefObject<number>; getList(): Promise<Conversation[]>; locked: React.RefObject<boolean>;
+  setFailure(value: string): void; setRows(rows: Conversation[]): void;
+}) {
+  return useCallback(async () => {
+    const request = ++generation.current;
+    const current = () => request === generation.current && !locked.current;
+    try {
+      const next = await getList();
+      if (current()) setRows(next);
+    } catch {
+      if (current()) setFailure('Studio could not load conversations.');
+    }
+  }, [generation, getList, locked, setFailure, setRows]);
+}
+
+function conversationActions({ api, active, create, getList, load, operate, setRows, setActive }: {
   setActive(chat: LoadedChat | undefined): void; api: StudioApi; active?: LoadedChat; create(): Promise<void>; getList(): Promise<Conversation[]>; load(id: string): Promise<void>;
-  operate(work: () => Promise<void>): Promise<void>; setRows: React.Dispatch<React.SetStateAction<Conversation[]>>; setFailure(message: string): void;
+  operate(work: () => Promise<void>): Promise<void>; setRows: React.Dispatch<React.SetStateAction<Conversation[]>>;
 }) {
   async function replaceActive() {
     setActive(undefined);
@@ -83,10 +102,6 @@ function conversationActions({ api, active, create, getList, load, operate, setR
         }
       });
       return deleted;
-    },
-    refreshList: async () => {
-      try { setRows(await getList()); }
-      catch { setFailure('Studio could not load conversations.'); }
     },
   };
 }

@@ -58,8 +58,8 @@ const posix = process.platform !== 'win32';
  * kill. The promise settles only after the program has exited, so callers may remove its files right away.
  */
 export function runProgram(request: ProgramRequest) {
-  request.signal.throwIfAborted();
   return new Promise<string>((resolve, reject) => {
+    if (request.signal.aborted) { reject(request.signal.reason); return; }
     const child = launch(request);
     const state = { stopped: false, settled: false, exited: false, leftover: false, fault: undefined as unknown, timers: [] as NodeJS.Timeout[] };
     const later = (ms: number, action: () => void) => { state.timers.push(setTimeout(action, ms)); };
@@ -85,8 +85,9 @@ export function runProgram(request: ProgramRequest) {
       // The group outlives its leader, so this still reaches members that ignored SIGTERM or kept the pipes open.
       if (state.stopped || state.leftover) signalGroup(child, 'SIGKILL');
       const failure = state.stopped ? state.fault : exitFailure({ request, code, signal, stderr: stderr.toString('utf8') });
-      if (failure === undefined && !state.stopped) resolve(stdout.text());
-      else reject(failure);
+      if (failure === undefined && !state.stopped) {
+        try { resolve(stdout.text()); } catch (error) { reject(error); }
+      } else reject(failure);
     };
     child.stdout.on('data', stdout.push);
     child.stderr.on('data', (chunk: Buffer) => { stderr = tail(stderr, chunk); });
@@ -100,8 +101,7 @@ export function runProgram(request: ProgramRequest) {
       else stop(error);
     });
     child.once('close', finish);
-    if (request.input) request.input(programInput(child));
-    if (child.pid !== undefined) request.started?.(child.pid);
+    announce(request, child, stop);
     if (request.signal.aborted) abort();
   });
 }
@@ -125,8 +125,18 @@ function programInput(child: ChildProcess): ProgramInput {
   };
 }
 
+/** Hands the launch to its callbacks; one that throws stops the program with that same failure instead of leaking it. */
+function announce(request: ProgramRequest, child: ChildProcess, stop: (error: unknown) => void) {
+  try {
+    if (request.input) request.input(programInput(child));
+    if (child.pid !== undefined) request.started?.(child.pid);
+  } catch (error) {
+    stop(error);
+  }
+}
+
 /** Count stdout bytes against the cap whether the caller streams or buffers it, decoding UTF-8 across chunk edges. */
-function collectStdout(request: ProgramRequest, overflow: (error: Refusal) => void) {
+function collectStdout(request: ProgramRequest, overflow: (error: unknown) => void) {
   const decoder = new StringDecoder('utf8');
   let bytes = 0;
   let text = '';
@@ -137,7 +147,7 @@ function collectStdout(request: ProgramRequest, overflow: (error: Refusal) => vo
       bytes += chunk.length;
       if (bytes > request.maxStdout) { full = true; overflow(new Refusal('invalid_input', request.messages.overflow)); return; }
       const value = decoder.write(chunk);
-      if (request.output) { if (value) request.output(value); } else text += value;
+      if (request.output) { if (value) try { request.output(value); } catch (error) { overflow(error); } } else text += value;
     },
     text() {
       const rest = decoder.end();

@@ -13,7 +13,7 @@ export function selectionIds(input: { id?: string; ids: readonly string[]; toggl
   return ids.includes(id) ? ids.filter(value => value !== id) : [...ids, id];
 }
 
-function parentIn(view: CanvasLayerView, scene: CanvasScene, selected: ReadonlySet<string>): string | undefined {
+export function parentIn(view: CanvasLayerView, scene: CanvasScene, selected: ReadonlySet<string>): string | undefined {
   let id = view.layer.parentId;
   while (id) {
     if (selected.has(id)) return id;
@@ -21,11 +21,15 @@ function parentIn(view: CanvasLayerView, scene: CanvasScene, selected: ReadonlyS
   }
 }
 
+export function selectedViews(scene: CanvasScene, ids: readonly string[]) {
+  const selected = new Set(ids);
+  return scene.layers.filter(view => !view.locked && selected.has(view.layer.id) && !parentIn(view, scene, selected));
+}
+
 export function selectedNodes(scene: CanvasScene, options: { ids: readonly string[]; nodes: NodeMap }) {
-  const selected = new Set(options.ids);
-  return scene.layers.flatMap(view => {
+  return selectedViews(scene, options.ids).flatMap(view => {
     const node = options.nodes.get(view.layer.id);
-    return node && !view.locked && selected.has(view.layer.id) && !parentIn(view, scene, selected) ? [{ view, node }] : [];
+    return node ? [{ view, node }] : [];
   });
 }
 
@@ -38,7 +42,7 @@ function pose(view: CanvasLayerView, options: { scene: CanvasScene; geometry: Ge
   });
   if (!next.success) return undefined;
   const angle = view.layer.rotation + g.angle;
-  return { id: view.layer.id, bounds: next.data, rotation: ((angle + 540) % 360) - 180 };
+  return { id: view.layer.id, bounds: next.data, rotation: ((angle % 360) + 540) % 360 - 180 };
 }
 
 function nodeGeometry({ view, node }: Snapshot): Geometry {
@@ -88,7 +92,7 @@ export function snapshotPoses(scene: CanvasScene, snapshots: readonly Snapshot[]
 function resolvePlacement(view: CanvasLayerView, options: { geometry?: Geometry; positions: Map<string, Placement>; scene: CanvasScene }) {
   const { geometry, positions, scene } = options;
   const parent = positions.get(view.layer.parentId ?? '');
-  if (!geometry) return { placement: { world: view.center, stored: center(scene, view.layer.bounds), turn: view.rotation } };
+  if (!geometry) return { placement: { world: view.center, stored: center(scene, view.layer.bounds), turn: (parent?.turn ?? 0) + view.rotation } };
   const world = geometry.center;
   const next = pose(view, { scene, geometry, placement: unproject(world, parent) });
   if (!next) return undefined;

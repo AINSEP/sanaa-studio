@@ -67,10 +67,12 @@
 
 .jini-btn, .jini-dialog :is(button, input, select, textarea),
 .studio-assistant :is(button, input, select, textarea) { font-family: var(--jini-font-sans); }
-:root:root[data-accent-override][data-color-scheme="light"] {
+:root:root[data-accent-override][data-color-scheme="light"],
+:root:root[data-theme="custom"][data-accent-override][data-color-scheme="light"] {
   --accent-text: color-mix(in srgb, var(--highlight) 42%, black);
 }
-:root:root[data-accent-override][data-color-scheme="dark"] {
+:root:root[data-accent-override][data-color-scheme="dark"],
+:root:root[data-theme="custom"][data-accent-override][data-color-scheme="dark"] {
   --accent-text: color-mix(in srgb, var(--highlight) 42%, white);
 }
 
