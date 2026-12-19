@@ -6,6 +6,7 @@ import { routeQuitSignals } from '@jini-ai/desktop-host/shutdown';
 import { createErrorCatalog } from '@jini-ai/core/errors/catalog';
 import { createErrorReporter, runOperation } from '@jini-ai/core/errors/reporter';
 import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
+import jiniCore from '@jini-ai/core/package.json' with { type: 'json' };
 import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -21,7 +22,7 @@ const log = ({ message }: { message: string }) => process.stderr.write(message +
 const logger = { error: log, warn: log, info: log };
 const observability = createNoopObservabilityPort({});
 const reporter = createErrorReporter({ logger: { error: () => undefined, warn: () => undefined }, observability,
-  versions: { app: '0.1.0', jini: '0.7.7' }, catalog: createErrorCatalog({ sentences: [], scopes: [] }),
+  versions: { app: '0.1.0', jini: jiniCore.version }, catalog: createErrorCatalog({ sentences: [], scopes: [] }),
   ids: { newId: () => mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') }) },
   clock: { nowMs: () => Date.now() },
 });
