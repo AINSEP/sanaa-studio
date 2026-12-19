@@ -53,8 +53,8 @@ test('a checksum mismatch prevents launching either binary and does not shadow P
   assert.equal(status.installerAvailable, false);
 }));
 
-test('a checksum-matching pair with a GPL or nonfree buildconf is refused', async () => fixture(async ({ root }) => {
-  for (const flag of ['--enable-gpl', '--enable-nonfree']) {
+test('a checksum-matching pair with a GPL, nonfree or version3 buildconf is refused', async () => fixture(async ({ root }) => {
+  for (const flag of ['--enable-gpl', '--enable-nonfree', '--enable-version3', '--enable-gpl=yes']) {
     await assert.rejects(verifyDistribution({
       root, target, windows: false, run: runner(flag), signal: AbortSignal.timeout(5000),
     }), /LGPL-only/);

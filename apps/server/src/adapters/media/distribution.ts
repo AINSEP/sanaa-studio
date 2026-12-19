@@ -3,6 +3,7 @@ import { constants, createReadStream } from 'node:fs';
 import { access, lstat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Refusal } from '@sanaa/contracts';
+import { isLgplBuildconf } from '@sanaa/ffmpeg/lgpl';
 import { z } from 'zod';
 import type { RunProcess } from './process.js';
 
@@ -17,11 +18,9 @@ const descriptor = z.object({ ffmpeg: z.object({ version: release }) });
 export const binaryNames = ['ffmpeg', 'ffprobe'] as const;
 export type Binary = typeof binaryNames[number];
 export const nativeFilename = (name: Binary, windows: boolean) => name + (windows ? '.exe' : '');
-const disallowed = /(?:^|\s)--enable-(?:gpl|nonfree|version3)(?=\s|=|$)/;
 
 export function verifyBuildconf(buildconf: string) {
-  const flags = buildconf.split(/\s+/);
-  if (disallowed.test(buildconf) || !flags.includes('--disable-gpl') || !flags.includes('--disable-nonfree')) {
+  if (!isLgplBuildconf(buildconf)) {
     throw new Refusal('unavailable', 'The packaged FFmpeg configuration must use LGPL-only options.');
   }
 }
