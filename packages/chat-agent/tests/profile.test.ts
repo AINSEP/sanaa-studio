@@ -49,5 +49,6 @@ test('the chat environment drops CLI configuration overrides', () => {
   const overrides = { CLAUDE_CONFIG_DIR: 'other', CODEX_HOME: 'other', OPENCODE_CONFIG_CONTENT: '{}',
     CLAUDE_CODE_DISABLE_AUTO_MEMORY: '0', ENABLE_CLAUDEAI_MCP_SERVERS: 'true', NODE_OPTIONS: 'other' };
   const env = baseEnvironment(overrides);
-  for (const key of Object.keys(overrides)) assert.equal(env[key], undefined);
+  const values: Record<string, string | undefined> = env;
+  for (const key of Object.keys(overrides)) assert.equal(values[key], undefined);
 });
