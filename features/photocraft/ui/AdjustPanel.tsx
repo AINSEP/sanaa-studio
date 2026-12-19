@@ -34,7 +34,7 @@ export function AdjustPanel({ context }: CanvasInspectorPanelProps) {
       </div>
     </fieldset>
     {model.job && <JobStatus model={model} job={model.job} copy={copy}/>}
-    {image && <EditForms key={image.assetId} size={editSize(image, model.oriented)} actions={model} copy={copy} disabled={reason !== undefined}/>}
+    {image && <EditForms key={image.assetId} size={editSize(image, model.oriented)} actions={model} draft={model.draft} copy={copy} disabled={reason !== undefined}/>}
   </div>;
 }
 

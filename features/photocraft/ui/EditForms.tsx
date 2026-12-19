@@ -1,4 +1,4 @@
-import type { FormEvent, ReactNode } from 'react';
+import type { ChangeEvent, FormEvent, ReactNode } from 'react';
 import { maxSide } from '../contracts.js';
 import type { PhotoCopy } from './copy.js';
 
@@ -9,20 +9,24 @@ export type EditActions = {
   exportCopy(event: FormEvent<HTMLFormElement>): void;
 };
 
-/**
- * Crop, resize and export as small forms, prefilled from the engine-oriented size when it is known. Crop and resize
- * are keyed by that size, so when the inspection answers after they mounted, they mount again with the oriented
- * defaults instead of submitting the stored probe an untouched form still holds.
- */
-export function EditForms({ size, actions, copy, disabled }: { size: { width?: number; height?: number }; actions: EditActions; copy: PhotoCopy; disabled: boolean }) {
-  const oriented = (size.width ?? '?') + 'x' + (size.height ?? '?');
+type EditKind = 'crop' | 'resize';
+type EditField = 'x' | 'y' | 'width' | 'height';
+type EditValues = Partial<Record<EditField, string>>;
+export type EditDraft = Partial<Record<EditKind, EditValues>>;
+type DraftControls = { values: EditDraft; change(kind: EditKind, name: EditField, value: string): void };
+type Size = { width?: number; height?: number };
+
+/** Crop and resize keep their edited fields while inspection refreshes the untouched defaults. */
+export function EditForms({ size, actions, copy, disabled, draft }: { size: Size; actions: EditActions; copy: PhotoCopy; disabled: boolean; draft: DraftControls }) {
+  const crop = editFields('crop', draft);
+  const resize = editFields('resize', draft);
   return <>
-    <EditForm key={'crop:' + oriented} title={copy.crop} disabled={disabled} submit={actions.crop}>
-      <Whole name="x" text={copy.x} start={0}/><Whole name="y" text={copy.y} start={0}/>
-      <Whole name="width" text={copy.width} start={size.width}/><Whole name="height" text={copy.height} start={size.height}/>
+    <EditForm title={copy.crop} disabled={disabled} submit={actions.crop}>
+      <Whole {...crop('x', 0)} text={copy.x}/><Whole {...crop('y', 0)} text={copy.y}/>
+      <Whole {...crop('width', size.width)} text={copy.width}/><Whole {...crop('height', size.height)} text={copy.height}/>
     </EditForm>
-    <EditForm key={'resize:' + oriented} title={copy.resize} disabled={disabled} submit={actions.resize}>
-      <Whole name="width" text={copy.width} start={size.width} min={1}/><Whole name="height" text={copy.height} start={size.height} min={1}/>
+    <EditForm title={copy.resize} disabled={disabled} submit={actions.resize}>
+      <Whole {...resize('width', size.width)} text={copy.width} min={1}/><Whole {...resize('height', size.height)} text={copy.height} min={1}/>
     </EditForm>
     <EditForm title={copy.export} disabled={disabled} submit={actions.exportCopy}>
       <label>{copy.format}<select name="format" defaultValue="png"><option value="png">PNG</option><option value="jpeg">JPEG</option><option value="webp">WebP</option></select></label>
@@ -42,6 +46,19 @@ function EditForm({ title, disabled, submit, children }: { title: string; disabl
   </details>;
 }
 
-function Whole({ name, text, start, min = 0, max = maxSide }: { name: string; text: string; start?: number; min?: number; max?: number }) {
-  return <label>{text}<input type="number" name={name} required min={min} max={max} step={1} defaultValue={start}/></label>;
+function editFields(kind: EditKind, draft: DraftControls) {
+  return (name: EditField, start?: number) => ({
+    name,
+    value: draft.values[kind]?.[name] ?? start ?? '',
+    onChange: (event: ChangeEvent<HTMLInputElement>) => draft.change(kind, name, event.currentTarget.value),
+  });
+}
+
+type WholeProps = {
+  name: string; text: string; start?: number; min?: number; max?: number;
+  value?: number | string; onChange?: (event: ChangeEvent<HTMLInputElement>) => void;
+};
+
+function Whole({ name, text, start, min = 0, max = maxSide, value, onChange }: WholeProps) {
+  return <label>{text}<input type="number" name={name} required min={min} max={max} step={1} defaultValue={start} value={value} onChange={onChange}/></label>;
 }
