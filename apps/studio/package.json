@@ -34,11 +34,8 @@
     "@sanaa/photocraft": "workspace:*",
     "@xzdarcy/react-timeline-editor": "1.0.0",
     "buffer": "6.0.3",
-    "class-variance-authority": "0.7.1",
-    "clsx": "2.1.1",
     "react": "19.2.0",
     "react-dom": "19.2.0",
-    "tailwind-merge": "2.6.1",
     "zod": "4.6.6",
     "@sanaa/lightcraft": "workspace:*",
     "@sanaa/pdfcraft": "workspace:*"

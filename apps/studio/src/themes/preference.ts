@@ -5,7 +5,7 @@ import { fontChoices, type FontId } from './fonts.js';
 
 export const themeIds = ['ember', 'paper', 'graphite'] as const;
 export const schemePreferences = ['light', 'dark', 'system'] as const;
-export type ThemeId = typeof themeIds[number] | 'custom';
+type ThemeId = typeof themeIds[number] | 'custom';
 export type SchemePreference = typeof schemePreferences[number];
 export type AppearancePreference = { theme: ThemeId; scheme: SchemePreference; accent: string | null; font: FontId };
 export const appearanceKey = 'sanaa.appearance';

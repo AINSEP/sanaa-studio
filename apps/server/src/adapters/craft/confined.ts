@@ -10,7 +10,7 @@ export type Confinement = { sandbox: Sandbox; memory: MemoryWatch; limits: Guard
 /** One launch's runner options, without the program and arguments the sandbox wraps. */
 export type ConfinedOptions = Omit<ProgramRequest, 'command' | 'args'>;
 
-export type BudgetMessages = { memory: string; disk: string };
+type BudgetMessages = { memory: string; disk: string };
 
 type ConfinementOptions = {
   root: string; platform?: NodeJS.Platform; label: string; sandbox?: CraftSandboxPolicy;

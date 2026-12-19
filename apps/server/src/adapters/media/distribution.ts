@@ -19,7 +19,7 @@ export type Binary = typeof binaryNames[number];
 export const nativeFilename = (name: Binary, windows: boolean) => name + (windows ? '.exe' : '');
 const disallowed = /(?:^|\s)--enable-(?:gpl|nonfree|version3)(?=\s|=|$)/;
 
-export function verifyBuildconf(buildconf: string) {
+function verifyBuildconf(buildconf: string) {
   const flags = buildconf.split(/\s+/);
   if (disallowed.test(buildconf) || !flags.includes('--disable-gpl') || !flags.includes('--disable-nonfree')) {
     throw new Refusal('unavailable', 'The packaged FFmpeg configuration must use LGPL-only options.');

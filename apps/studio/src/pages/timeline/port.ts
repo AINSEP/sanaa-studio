@@ -5,7 +5,7 @@ export type TimelineItem = {
   key: string; track: number; item: number; kind: 'clip' | 'gap';
   name: string; start: TimeFraction; duration: RationalTime; end: TimeFraction; assetId?: string;
 };
-export type TimelineLane = {
+type TimelineLane = {
   index: number; kind: ProjectTrack['kind']; name: string; items: readonly TimelineItem[];
 };
 export type TimelineModel = {
