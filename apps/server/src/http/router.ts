@@ -121,8 +121,13 @@ function jobTool(host: Runtime['host'], named: string | null) {
 function ownerState(host: Runtime['host'], path: string): (() => unknown) | undefined {
   if (path === '/api/navigation') return () => ({ ...host.navigation(), registryRevision: host.routes.revision() });
   if (path === '/api/registry') return host.routes.snapshot;
-  if (path === '/api/tools/catalog') return host.tools.catalog;
+  if (path === '/api/tools/catalog') return () => toolCatalog(host);
   if (path === '/api/modules') return host.modules.catalog;
+}
+
+function toolCatalog(host: Runtime['host']) {
+  const pages = host.modules.toolPages();
+  return host.tools.catalog().map(tool => ({ ...tool, page: pages.get(tool.id) }));
 }
 
 async function ownerPost(runtime: Runtime, input: Request) {

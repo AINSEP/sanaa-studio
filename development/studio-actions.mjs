@@ -12,7 +12,9 @@ export const parity = {
   'figcraft.documents': { 'fig.inspect': ['chosen document'], 'fig.export': ['chosen document to PDF'] },
   'designcraft.documents': { 'design.inspect': ['chosen document'], 'design.export': ['chosen document to PDF'] },
   shell: {
-    'studio.navigate': workspacePages, 'studio.context.set': ['each route with selection and visible IDs'],
+    'studio.navigate': workspacePages,
+    'studio.shell.navigate': builtinRoutes.filter(route => route.kind === 'shell').map(route => route.path.slice(1)),
+    'studio.context.set': ['each route with selection and visible IDs'],
     'get_page_context': ['active route'], 'diagnostics.memory.get': ['toolbar cadence', 'open Resources cadence'], 'activity.list': ['read history'],
     'studio.approvals.list': ['review server-held arguments'],
   },

@@ -18,7 +18,7 @@ type ShellProps = {
   session: Pick<Session, 'api' | 'invoke'>;
   localAccess?: LocalAccessMode; scheme: 'light' | 'dark'; nav: ReturnType<typeof useNavigation>; go(next: string): void;
   dock: ReturnType<typeof useDockWidth>; dockOpen: boolean; toggleDock(): void; toggleRef: RefObject<HTMLButtonElement | null>;
-  page: ReactNode; assistant: ReactNode; notice: ReactNode; approvals: ReactNode;
+  palette?: ReactNode; page: ReactNode; assistant: ReactNode; notice: ReactNode; approvals: ReactNode;
 };
 
 export function AppShell(props: ShellProps) {
@@ -66,7 +66,7 @@ function Sidebar({ scheme, nav, go, session }: Pick<ShellProps, 'scheme' | 'nav'
   }
 }
 
-function Toolbar({ nav, dockOpen, toggleDock, toggleRef, go, approvals, localAccess }: ShellProps) {
+function Toolbar({ nav, dockOpen, toggleDock, toggleRef, go, approvals, localAccess, palette }: ShellProps) {
   const t = useT();
   const settings = () => go('/settings');
   const activity = () => go('/activity');
@@ -77,6 +77,7 @@ function Toolbar({ nav, dockOpen, toggleDock, toggleRef, go, approvals, localAcc
     </div>
     <span className="toolbar-caption">{t('Sanaa Studio')}</span>
     <div className="studio-toolbar-group">
+      {palette}
       <ShellButton label={t('Toggle assistant')} icon="sparkling-2-line" onClick={toggleDock} pressed={dockOpen} buttonRef={toggleRef}
         disabled={nav.page === '/chat'}/>
       <LocalAccessIndicator mode={localAccess}/>

@@ -24,7 +24,7 @@ export function createStudioState(): StudioState {
   return { context: { route: fallbackPath, selectedIds: [], visibleIds: [] }, nav: { route: fallbackPath, version: 0 } };
 }
 const studioRisk = {
-  'get_page_context': 'read', 'studio.ids.new': 'read', 'studio.context.set': 'write', 'studio.navigate': 'write',
+  'get_page_context': 'read', 'studio.ids.new': 'read', 'studio.context.set': 'write', 'studio.navigate': 'write', 'studio.shell.navigate': 'read',
   'diagnostics.memory.get': 'read', 'activity.list': 'read', 'studio.approvals.list': 'read',
   'studio.settings.get': 'read', 'studio.settings.set': 'write',
   'settings.local_access.get': 'read', 'settings.local_access.set': 'write',
@@ -53,6 +53,7 @@ export function studioTools(required: {
     defineTool({ id: 'diagnostics.memory.get', risk: 'read', description: 'Inspect memory and CPU of Studio-owned processes. RSS is approximate, not private memory.', input: memoryRequest, example: {}, run: required.memory }),
     defineTool({ id: 'activity.list', risk: 'read', description: 'Review recent tool writes and their recorded outcomes.', input: z.strictObject({ limit: pageSize }), example: {}, run: (input, context) => required.activity.list(input.limit, context.caller === 'agent' ? visibleTools(required.registry) : undefined) }),
     defineTool({ id: 'studio.approvals.list', risk: 'read', description: 'List approval references. Only Studio can confirm them.', input: empty, example: {}, run: (_, context) => required.approvals.list().map(entry => context.caller === 'owner' ? entry : { id: entry.id, tool: entry.tool }) }),
+    shellNavigation(required.routes),
     ...localAccessTools(required),
     // Owner-only: the dispatcher refuses agent calls to them, so an agent can neither read nor change privacy settings.
     defineTool({ id: 'studio.settings.get', ownerOnly: true, risk: 'read', description: "Read the owner's Studio settings.", input: empty, example: {}, run: () => required.settings.read() }),
@@ -60,6 +61,12 @@ export function studioTools(required: {
       await required.settings.write(input); return required.settings.read();
     } }),
   ] };
+}
+
+function shellNavigation(routes: RouteTable) {
+  const paths = routes.routes.filter(route => route.kind === 'shell').map(route => route.path);
+  return defineTool({ id: 'studio.shell.navigate', ownerOnly: true, risk: 'read', description: 'Resolve a Studio shell page for local navigation.',
+    input: z.strictObject({ route: z.enum(paths) }), example: { route: '/settings' }, run: input => input });
 }
 
 export const localAccessGuidance = [
