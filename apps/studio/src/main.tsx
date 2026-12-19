@@ -35,12 +35,12 @@ import { moduleViews } from './module-views.js';
 import { readDockPreference, saveDockPreference } from './shared/preferences.js';
 import { dictionaries } from './i18n.js';
 
-const AppearancePage = lazyView(() => import('./pages/AppearancePage.js').then(page => ({ default: page.AppearancePage })));
-const SettingsPage = lazyView(() => import('./pages/SettingsPage.js').then(page => ({ default: page.SettingsPage })));
-const CanvasPage = lazyView(() => import('./pages/CanvasPage.js').then(page => ({ default: page.CanvasPage })));
-const BrandPage = lazyView(() => import('./pages/BrandPage.js').then(page => ({ default: page.BrandPage })));
-const FontsPage = lazyView(() => import('./pages/FontsPage.js').then(page => ({ default: page.FontsPage })));
-const VideoPage = lazyView(() => import('./pages/VideoPage.js').then(page => ({ default: page.VideoPage })));
+const AppearancePage = lazyView('AppearancePage', () => import('./pages/AppearancePage.js').then(page => ({ default: page.AppearancePage })));
+const SettingsPage = lazyView('SettingsPage', () => import('./pages/SettingsPage.js').then(page => ({ default: page.SettingsPage })));
+const CanvasPage = lazyView('CanvasPage', () => import('./pages/CanvasPage.js').then(page => ({ default: page.CanvasPage })));
+const BrandPage = lazyView('BrandPage', () => import('./pages/BrandPage.js').then(page => ({ default: page.BrandPage })));
+const FontsPage = lazyView('FontsPage', () => import('./pages/FontsPage.js').then(page => ({ default: page.FontsPage })));
+const VideoPage = lazyView('VideoPage', () => import('./pages/VideoPage.js').then(page => ({ default: page.VideoPage })));
 
 /** App-owned page views keyed by built-in route path. Module pages resolve by `viewKey` through the lazy literal map in module-views. */
 type PageProps = { session: Session; slug?: string; openCanvas(slug: string): void; slots: readonly SlotContribution[] };

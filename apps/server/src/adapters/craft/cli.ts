@@ -50,7 +50,7 @@ export async function runStagedCli<T>(input: {
     await mkdir(temporary, { mode: 0o700 });
     const request = input.request(source);
     await runConfined({ ...request, env: { ...request.env, TMPDIR: temporary }, cwd: temporary },
-      { readable: [staging], writable: [staging] }, input.confinement);
+      { staging, readable: [staging], writable: [staging] }, input.confinement);
     request.signal.throwIfAborted();
     return await input.validate();
   } finally {

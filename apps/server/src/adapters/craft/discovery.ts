@@ -116,11 +116,11 @@ function launchProblem(error: unknown, context: Context) {
   return code === 'EACCES' ? context.descriptor.messages.notExecutable : context.descriptor.messages.launch;
 }
 
-async function verifyProgram(command: string, { descriptor, confinement }: Context): Promise<Outcome> {
+async function verifyProgram(command: string, { descriptor, confinement, options }: Context): Promise<Outcome> {
   const output = await runConfined({
     command, args: ['--version'], signal: AbortSignal.timeout(16_000), timeout: 15_000, label: descriptor.label,
     maxStdout: descriptor.versionStdout ?? 1024 * 1024, refuses: () => false, cwd: dirname(command), messages: descriptor.messages.versionRun,
-  }, { readable: descriptor.release.sandbox === 'staging-only' ? [] : [dirname(command)], writable: [] }, confinement);
+  }, { readable: descriptor.release.sandbox === 'staging-only' || (options.platform ?? process.platform) === 'linux' ? [] : [dirname(command)], writable: [] }, confinement);
   const parsed = parseReported(output, descriptor);
   if ('message' in parsed) return parsed;
   const version = descriptor.acceptsVersion(parsed.version);

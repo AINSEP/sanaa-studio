@@ -3,6 +3,7 @@ import { constants, createReadStream } from 'node:fs';
 import { access, lstat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Refusal } from '@sanaa/contracts';
+import { isLgplBuildconf } from '@sanaa/ffmpeg/lgpl';
 import { z } from 'zod';
 import type { RunProcess } from './process.js';
 
@@ -17,11 +18,9 @@ const descriptor = z.object({ ffmpeg: z.object({ version: release }) });
 export const binaryNames = ['ffmpeg', 'ffprobe'] as const;
 export type Binary = typeof binaryNames[number];
 export const nativeFilename = (name: Binary, windows: boolean) => name + (windows ? '.exe' : '');
-const disallowed = /(?:^|\s)--enable-(?:gpl|nonfree|version3)(?=\s|=|$)/;
 
 function verifyBuildconf(buildconf: string) {
-  const flags = buildconf.split(/\s+/);
-  if (disallowed.test(buildconf) || !flags.includes('--disable-gpl') || !flags.includes('--disable-nonfree')) {
+  if (!isLgplBuildconf(buildconf)) {
     throw new Refusal('unavailable', 'The packaged FFmpeg configuration must use LGPL-only options.');
   }
 }
@@ -47,10 +46,16 @@ export async function verifyDistribution(required: {
     throw new Refusal('unavailable', 'The packaged FFmpeg binaries were not built for this platform and pinned release.');
   }
   verifyBuildconf(artifacts.configure);
-  const [ffmpeg, ffprobe] = await Promise.all(binaryNames.map(name =>
-    verifiedFile({ file: join(root, 'bin', target, nativeFilename(name, windows)), expected: artifacts[name], signal })));
-  await Promise.all(binaryNames.map((name, index) => checkBinary({ run, name, command: [ffmpeg, ffprobe][index]!,
+  const file = (name: Binary) => verifiedFile({
+    file: join(root, 'bin', target, nativeFilename(name, windows)), expected: artifacts[name], signal,
+  });
+  const [ffmpeg, ffprobe] = await Promise.all([file('ffmpeg'), file('ffprobe')]);
+  const commands = { ffmpeg, ffprobe };
+  const checks = await Promise.allSettled(binaryNames.map(name => checkBinary({ run, name, command: commands[name],
     version: manifest.version, configure: artifacts.configure, signal })));
+  for (const check of checks) {
+    if (check.status === 'rejected') throw check.reason;
+  }
   return { ffmpeg, ffprobe, version: manifest.version, source: 'package' as const };
 }
 

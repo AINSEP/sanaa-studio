@@ -196,7 +196,9 @@ test('a job is refused as unavailable, never run unconfined, when the sandbox is
 });
 
 const real = process.env.SANAA_PHOTOCRAFT_PATH;
-test('the real photocraft-cli runs a blur in its sandbox and refuses an ambient profile path', { skip: !real || process.platform === 'win32' }, async () => {
+const realSkip = process.platform !== 'darwin' ? 'Requires macOS Seatbelt (sandbox-exec).' :
+  !real && 'Requires SANAA_PHOTOCRAFT_PATH for the native macOS PhotoCraft CLI.';
+test('the real photocraft-cli runs a blur in its sandbox and refuses an ambient profile path', { skip: realSkip }, async () => {
   const root = await mkdtemp(join(tmpdir(), 'sanaa-photocraft-real-'));
   try {
     const engine = createPhotocraftEngine({ root, release: photocraftRelease, platform: 'darwin', override: real, work: join(root, 'work') });

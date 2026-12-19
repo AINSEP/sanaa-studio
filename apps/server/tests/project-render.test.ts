@@ -63,12 +63,19 @@ async function poll(host: Host, id: string, state: string) {
   throw new Error('Timed out waiting for ' + state);
 }
 
-async function generate(host: Host, root: string, sound: boolean) {
-  const name = sound ? 'sound.wav' : 'picture.mp4';
+const pictureSource = ['-f', 'lavfi', '-i', 'testsrc=size=160x120:rate=30'];
+const soundSource = ['-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000'];
+const pictureCodec = ['-c:v', 'mpeg4', '-pix_fmt', 'yuv420p', '-threads', '1'];
+const fixtures = {
+  picture: { name: 'picture.mp4', args: [...pictureSource, ...pictureCodec] },
+  wav: { name: 'sound.wav', args: [...soundSource, '-c:a', 'pcm_s16le'] },
+  'video-with-audio': { name: 'sound.mp4', args: [...pictureSource, ...soundSource, ...pictureCodec, '-c:a', 'aac'] },
+};
+
+async function generate(host: Host, root: string, kind: keyof typeof fixtures) {
+  const { name, args } = fixtures[kind];
   const file = join(root, name);
-  const source = sound ? ['-i', 'sine=frequency=440:sample_rate=48000', '-c:a', 'pcm_s16le'] :
-    ['-i', 'testsrc=size=160x120:rate=30', '-c:v', 'mpeg4', '-pix_fmt', 'yuv420p', '-threads', '1'];
-  await run('ffmpeg', ['-v', 'error', '-f', 'lavfi', ...source, '-t', '5', file]);
+  await run('ffmpeg', ['-v', 'error', ...args, '-t', '5', file]);
   const staged = await host.files.stage(await readFile(file), { name });
   return host.library.import({ ...staged, id: randomUUID(), name, folderId: null });
 }
@@ -86,13 +93,13 @@ function timeline() {
   return JSON.stringify({ ...cut, global_start_time: null, tracks: { ...cut.tracks, children: [track, audio] } });
 }
 
-async function link(host: Host, root: string) {
+async function link(host: Host, root: string, sound: 'wav' | 'video-with-audio' = 'wav') {
   const id = exampleId;
   await call(host, 'project.import', { id, text: timeline() });
   const refused = await host.dispatcher.call({ id: 'project.render', input: { id, revision: 0, preset } }, 'owner');
   assert.ok(refused.ok === false && refused.code === 'invalid_input');
   for (const track of [0, 1]) {
-    const asset = await generate(host, root, track === 1);
+    const asset = await generate(host, root, track === 1 ? sound : 'picture');
     await call(host, 'project.clip.link', { id, revision: track, track, item: 0, assetId: asset.id });
   }
   await call(host, 'project.caption.update', { id, revision: 2, cues });
@@ -170,9 +177,9 @@ async function cancelLongRender(host: Host) {
   assert.deepEqual(await host.library.counts({}), before);
 }
 
-test('project.render exports real MP4 and SRT, rejects unlinked media and cancels without filing assets', async context => {
-  const encoders = await run('ffmpeg', ['-encoders']).catch(() => undefined);
-  if (!encoders?.stdout.split(/\s+/).includes('libx264')) return context.skip('No PATH H.264 encoder');
+test('project.render exports real MP4 and SRT, rejects unlinked media and cancels without filing assets', async () => {
+  const { stdout } = await run('ffmpeg', ['-encoders']);
+  assert.ok(stdout.split(/\s+/).includes('libx264'), 'The render suite requires FFmpeg with libx264 on PATH.');
   const root = await mkdtemp(resolve('.cache', 'sanaa-render-'));
   const host = await compose({ root, path, windows, parentPid: process.pid, pid: process.pid });
   try {
@@ -181,6 +188,26 @@ test('project.render exports real MP4 and SRT, rejects unlinked media and cancel
     await verifyBurn(host);
     await cancelLongRender(host);
   } finally { await host.close(); await rm(root, { recursive: true, force: true }); }
+});
+
+test('project.render uses audio from an MP4 linked to the sound track', async context => {
+  const root = await mkdtemp(resolve('.cache', 'sanaa-render-video-audio-'));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const host = await compose({ root, path, windows, parentPid: process.pid, pid: process.pid });
+  try {
+    await link(host, root, 'video-with-audio');
+    const { jobId } = await call(host, 'project.render', { id: exampleId, revision: 4, preset }) as { jobId: string };
+    const result = await poll(host, jobId, 'succeeded');
+    assert.ok(result.result?.assetId);
+    const asset = await host.library.get(result.result.assetId);
+    const file = host.library.locate(asset).path;
+    await verifyMedia(file);
+    const { stdout } = await run('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=duration', '-of', 'json', file]);
+    const { streams } = JSON.parse(stdout);
+    assert.equal(streams.length, 1);
+    const audioDuration = Number(streams[0].duration);
+    assert.ok(Math.abs(audioDuration - 4) <= 1 / 30, 'Expected 4 seconds of audio, got ' + audioDuration);
+  } finally { await host.close(); }
 });
 
 test('only project render sealing accepts MP4 output above the ordinary media limit', async () => {

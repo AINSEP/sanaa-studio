@@ -8,6 +8,7 @@ import { Refusal, engineJob, moduleListing, type CraftRelease, type EngineJob, t
 import { fixtureModule } from '@sanaa/fixture';
 import { archiveServer, artifactFor, goodEntries, loopback, probe, type ArchiveServer } from '../../../development/test-support/engines.js';
 import { zipArchive } from '../../../development/test-support/zip.js';
+import { unconfined } from '../src/adapters/craft/sandbox.js';
 import { createEngineInstaller } from '../src/adapters/engines/installer.js';
 import { compose } from '../src/composition/index.js';
 import { createModuleEngines } from '../src/module-engines.js';
@@ -26,7 +27,7 @@ async function withEngineHost(setup: Setup, work: (context: Context) => Promise<
   const artifact = setup.artifact?.(server, body) ?? artifactFor(server, body);
   const definition: ModuleDefinition = { ...fixtureModule, checkReady: setup.checkReady, engine: { artifact, custom: setup.custom ?? false } };
   const engineInstaller: ModuleInstaller = createEngineInstaller({
-    root, platform: setup.platform ?? 'linux-x64', policy: loopback, timeouts: { connectMs: 2000, idleMs: 5000 }, freeSpace: () => Promise.resolve(2 ** 40),
+    root, confinement: { sandbox: unconfined() }, platform: setup.platform ?? 'linux-x64', policy: loopback, timeouts: { connectMs: 2000, idleMs: 5000 }, freeSpace: () => Promise.resolve(2 ** 40),
   });
   const host = await compose({ root, path: '', parentPid: process.pid, pid: process.pid, windows: false, modules: [definition], engineInstaller });
   try { await work({ host, server, root, body }); }

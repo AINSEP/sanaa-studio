@@ -20,7 +20,7 @@ function deferred<Value>() {
 test('a lazy view starts loading on render and forwards props to the loaded view', async () => {
   const module = deferred<{ default: (props: { name: string }) => ReactNode }>();
   let requests = 0;
-  const View = lazyView(() => { requests++; return module.promise; }, 'Loading Studio chat…');
+  const View = lazyView('Assistant', () => { requests++; return module.promise; }, 'Loading Studio chat…');
   const view = createElement(View, { name: 'Studio conversation' });
   assert.equal(requests, 0);
   assert.match(render(view), /role="status">Loading Studio chat…<\/p>/);
@@ -31,9 +31,10 @@ test('a lazy view starts loading on render and forwards props to the loaded view
   assert.equal(requests, 1);
 });
 
-test('a rejected import replaces the loading status with an alert and a retry button', async () => {
+test('a rejected import replaces the loading status with an alert and a retry button and logs the view failure once', async context => {
   const module = deferred<never>();
-  const View = lazyView(() => module.promise);
+  const log = context.mock.method(console, 'error', () => undefined);
+  const View = lazyView('TimelineView', () => module.promise);
   const view = createElement(View);
   assert.match(render(view), /role="status">Loading page<\/p>/);
   module.reject(new Error('The chunk is unavailable'));
@@ -43,4 +44,8 @@ test('a rejected import replaces the loading status with an alert and a retry bu
   assert.match(html, /This part of Studio could not load\./);
   assert.match(html, /<button[^>]*type="button"[^>]*>Reload Studio to retry<\/button>/);
   assert.doesNotMatch(html, /role="status"/);
+  assert.equal(render(view), html);
+  assert.deepEqual(log.mock.calls.map(call => call.arguments), [
+    ['Studio could not load TimelineView', 'The chunk is unavailable'],
+  ]);
 });
