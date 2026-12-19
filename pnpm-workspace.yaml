@@ -58,3 +58,5 @@ onlyBuiltDependencies:
   - electron
   - esbuild
   - sharp
+minimumReleaseAgeExclude:
+  - '@jini-ai/*'
