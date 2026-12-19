@@ -2,6 +2,7 @@ import { RemixIcon, useT } from '@jini-ai/ui';
 import type { ModuleListing } from '@sanaa/contracts';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { megabytes, useModules } from '../pages/ModulesPage.js';
+import { CatalogFeedback } from '../modules/CatalogFeedback.js';
 import type { Session } from '../shared/hooks.js';
 
 const menuId = 'studio-modules-menu';
@@ -138,10 +139,10 @@ export function ModulesMenuPanel({ session, changed, visit, useModulesHook = use
   visit(event: MouseEvent<HTMLAnchorElement>, id?: string): void; useModulesHook?: typeof useModules;
 }) {
   const t = useT();
-  const { items } = useModulesHook(session, changed);
+  const { items, status, retry } = useModulesHook(session, changed);
   return <>
-    {items === undefined && <p className="studio-modules-note" role="none">{t('Loading modules…')}</p>}
-    {items?.length === 0 && <p className="studio-modules-note" role="none">{t('No modules are available')}</p>}
+    <CatalogFeedback status={status} retry={retry} menu/>
+    {status === 'ready' && items?.length === 0 && <p className="studio-modules-note" role="none">{t('No modules are available')}</p>}
     {items?.map(item => <ModuleEntry key={item.id} item={item} visit={visit}/>)}
     <a role="menuitem" tabIndex={-1} href="/modules" className="studio-modules-manage" onClick={event => visit(event)}>{t('Manage modules')}</a>
   </>;
