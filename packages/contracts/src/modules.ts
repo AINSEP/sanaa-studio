@@ -190,7 +190,7 @@ export type ModuleViewHost = {
    * receives each new job state until it is final; Studio refreshes once when it ends. Returns an unsubscribe function,
    * and the host also stops following when the view unmounts.
    */
-  followJob(tool: string, id: string, onUpdate: (job: unknown) => void): () => void;
+  followJob(tool: string, job: string | { id: string; state: string }, onUpdate: (job: unknown) => void): () => void;
 };
 
 /** The selected canvas image when exactly one image layer is selected. `missing` is true when its Library asset is gone. */

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ChangeEvent } from 'react';
+import { useCallback, useEffect, useEffectEvent, useState, type ChangeEvent } from 'react';
 import { asset, craftFinalStates, type Asset, type MediaKind, type ModuleViewHost } from '@sanaa/contracts';
 import { documentJob } from '@sanaa/craft/document';
 import { z } from 'zod';
@@ -28,10 +28,11 @@ export function useCraftJob(host: ModuleViewHost, statusTool: string) {
   const [job, setJob] = useState<ReturnType<typeof jobResult.parse>>();
   const [pending, setPending] = useState(false);
   const id = job?.id;
+  const currentJob = useEffectEvent(() => job);
   const active = job !== undefined && !craftFinalStates.includes(job.state);
   useEffect(() => {
     if (!id || !active) return;
-    return host.followJob(statusTool, id, value => {
+    return host.followJob(statusTool, currentJob() ?? id, value => {
       const result = jobResult.safeParse(value).data;
       if (result) setJob(result);
     });

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ChangeEvent } from 'react';
+import { useEffect, useEffectEvent, useState, type ChangeEvent } from 'react';
 import { asset, craftFinalStates, craftJob, type Asset, type CraftJob, type MediaKind, type ModuleViewHost } from '@sanaa/contracts';
 import './craft-pages.css';
 import { z } from 'zod';
@@ -49,8 +49,9 @@ export function useCraftJob(host: ModuleViewHost, tool: string) {
   const [starting, setStarting] = useState(false);
   const { followJob } = host;
   const id = job?.id;
+  const currentJob = useEffectEvent(() => job);
   const running = job !== undefined && !craftFinalStates.includes(job.state);
-  useEffect(() => id && running ? followJob(tool, id, update) : undefined, [id, running, tool, followJob]);
+  useEffect(() => id && running ? followJob(tool, currentJob() ?? id, update) : undefined, [id, running, tool, followJob]);
   function update(value: unknown) {
     const parsed = craftJob.loose().safeParse(value);
     if (parsed.success) setJob(parsed.data);

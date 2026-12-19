@@ -25,7 +25,7 @@ function useJob(followJob: CanvasInspectorContext['followJob']) {
     if (!started) return;
     stop.current?.();
     setJob(started);
-    stop.current = followJob('photo.job.get', started.id, update => { const next = parseJob(update); if (next) setJob(next); });
+    stop.current = followJob('photo.job.get', started, update => { const next = parseJob(update); if (next) setJob(next); });
   }, [followJob]);
   return { job, track };
 }

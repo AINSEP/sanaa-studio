@@ -79,7 +79,7 @@ export function useCraftActions(actions: DocumentActions, follow: ModuleViewHost
       if (!queued) return;
       setJob(queued);
       stop.current?.();
-      stop.current = follow(actions.jobTool, queued.id, update => {
+      stop.current = follow(actions.jobTool, queued, update => {
         const parsed = jobValue.safeParse(update).data;
         if (parsed) setJob(current => current?.id === parsed.id ? parsed : current);
       });
