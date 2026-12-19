@@ -6,7 +6,7 @@ import type { createMediaFiles } from '../../adapters/media/files.js';
 import type { SettingsStore } from '../../adapters/sql/settings.js';
 import type { createErrors } from '../../errors.js';
 import type { mountLibrary } from '../slices/media-library.js';
-import { fileExists } from './canvas-library.js';
+import { fileExists } from './linked-media.js';
 
 type Required = {
   /** Studio's work directory, emptied at every start, so staging left by a crash never outlives the next launch. */

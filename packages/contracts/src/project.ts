@@ -53,3 +53,9 @@ export const projectHistorySummary = z.strictObject({
   redo: z.array(z.object({ command: z.string(), revision: z.number().int().nonnegative() })),
   limit: z.number().int().positive(),
 });
+
+export const projectMediaLink = z.strictObject({
+  track: z.int().nonnegative(), item: z.int().nonnegative(), name: projectName, assetId: id.nullable(),
+  mediaKind: z.enum(['video', 'audio']), state: z.enum(['available', 'missing']),
+});
+export type ProjectMediaLink = z.infer<typeof projectMediaLink>;

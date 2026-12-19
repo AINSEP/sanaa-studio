@@ -95,6 +95,10 @@ async function mcpCredential(runtime: Runtime, { req, res }: Pick<Request, 'req'
 
 async function ownerRead(runtime: Runtime, { req, res, path }: Request) {
   const { host } = runtime;
+  if (path.startsWith('/api/video-previews/') && isRead(req)) {
+    res.setHeader('cache-control', 'no-store');
+    return host.proxies.read(assetPathId(path), file => sendFile(req, res, file));
+  }
   if (path.startsWith('/api/assets/') && isRead(req)) {
     const asset = await host.library.available(assetPathId(path));
     return sendFile(req, res, await availableAssetFile(host.library.locate(asset)));

@@ -4,6 +4,7 @@ export const controlActions = {
   'lazy-view.tsx': { 'window.location.reload': 'transport:reload-studio-chunk' },
   'SettingsPage.tsx': { visitAppearance: 'transport:appearance-route', setMode: 'transport:tab-selection' },
   'LocalAccess.tsx': { requestChange: 'settings.local_access.set' },
+  'StorageSettings.tsx': { clear: 'media.cache.clear' },
   'PrivacySettings.tsx': { 'model.save': 'studio.settings.set' },
   'AppearancePage.tsx': {
     back: 'transport:appearance-carousel', forward: 'transport:appearance-carousel',
@@ -93,7 +94,7 @@ export const controlActions = {
     'model.toggle': 'brand.set_active', 'model.remove': 'brand.delete', 'model.save': 'brand.update' },
   'FontsPage.tsx': { 'model.importLocal': 'fonts.install', 'model.find': 'fonts.search', 'model.browse': 'fonts.search',
     'Math.max': 'transport:pagination', 'model.install': 'fonts.install', 'model.remove': 'fonts.remove', 'model.page': 'fonts.list' },
-  'ProjectPanel.tsx': { browse: 'transport:project-file-picker', upload: 'project.import', select: 'project.get', exportFile: 'project.export', link: 'project.clip.link', 'model.render': 'project.render' },
+  'ProjectPanel.tsx': { browse: 'transport:project-file-picker', upload: 'project.import', select: 'project.get', exportFile: 'project.export', link: 'media.relink', 'model.render': 'project.render' },
   'ProjectCaptions.tsx': {
     save: 'project.caption.update', update: 'transport:caption-draft', add: 'transport:caption-draft', remove: 'transport:caption-draft',
     browse: 'transport:caption-file-picker', choose: 'transport:caption-file-picker', replace: 'project.caption.import',

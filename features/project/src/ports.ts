@@ -1,4 +1,5 @@
 import type { RenderPresetId, CaptionCue, CaptionKind, Project, ProjectDocument, ProjectSummary } from '@sanaa/contracts';
+import type { projectMediaLinks } from './media.js';
 import type { ProjectHistory, historyActions } from './history.js';
 import type { timelineActions } from './timeline/service.js';
 
@@ -33,9 +34,15 @@ export interface ProjectService {
   history: ReturnType<typeof historyActions>;
   importProject(input: { id: string; text: string }): Promise<Project>;
   exportProject(input: { id: string }): Promise<{ text: string }>;
+  mediaLinks(project: Project): ReturnType<typeof projectMediaLinks>;
   link(input: ClipLink): Promise<Project>;
 }
-export type ProjectDeps = { render: ProjectRender; projects: ProjectRepo; format: ProjectFormat; captionFormat: CaptionFormat; requireVideo(id: string): Promise<{ name: string; durationMs?: number } | void> };
+export type ProjectMediaKind = 'video' | 'audio';
+export interface ProjectMedia {
+  available(id: string, kind: ProjectMediaKind): Promise<boolean>;
+  requireAsset(id: string, kind: ProjectMediaKind): Promise<{ name: string; durationMs?: number }>;
+}
+export type ProjectDeps = { render: ProjectRender; projects: ProjectRepo; format: ProjectFormat; captionFormat: CaptionFormat; media: ProjectMedia };
 type RenderOptions = { preset: RenderPresetId; burnCaptions: boolean };
 export interface ProjectRender {
   start(input: { project: Project } & RenderOptions): Promise<{ jobId: string }>;

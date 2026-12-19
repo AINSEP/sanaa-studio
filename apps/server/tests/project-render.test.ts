@@ -64,12 +64,12 @@ async function poll(host: Host, id: string, state: string) {
 }
 
 async function generate(host: Host, root: string, sound: boolean) {
-  const name = sound ? 'sound.mp4' : 'picture.mp4';
+  const name = sound ? 'sound.wav' : 'picture.mp4';
   const file = join(root, name);
-  const audio = sound ? ['-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000', '-c:a', 'aac'] : [];
-  await run('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=160x120:rate=30', ...audio,
-    '-t', '5', '-c:v', 'mpeg4', '-pix_fmt', 'yuv420p', '-threads', '1', file]);
-  const staged = await host.files.stage(await readFile(file));
+  const source = sound ? ['-i', 'sine=frequency=440:sample_rate=48000', '-c:a', 'pcm_s16le'] :
+    ['-i', 'testsrc=size=160x120:rate=30', '-c:v', 'mpeg4', '-pix_fmt', 'yuv420p', '-threads', '1'];
+  await run('ffmpeg', ['-v', 'error', '-f', 'lavfi', ...source, '-t', '5', file]);
+  const staged = await host.files.stage(await readFile(file), { name });
   return host.library.import({ ...staged, id: randomUUID(), name, folderId: null });
 }
 
@@ -129,7 +129,7 @@ async function verifyOutput(host: Host) {
   const sidecar = await host.library.get(params.sidecarAssetId);
   assert.equal(sidecar.mime, 'application/x-subrip');
   assert.deepEqual(captions.read('srt', await readFile(host.library.locate(sidecar).path, 'utf8')), cues);
-  assert.deepEqual(await host.library.counts({}), { all: 4, videos: 3, images: 0, trash: 0 });
+  assert.deepEqual(await host.library.counts({}), { all: 4, videos: 2, images: 0, trash: 0 });
 }
 
 async function gapProject(host: Host, frames: number) {

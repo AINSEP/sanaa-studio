@@ -10,13 +10,13 @@ export function ProjectPreview({ item, assetId, session, jobs, canProxy, atMs }:
   item: ProjectItem; assetId: string; jobs: Job[]; session: Session; canProxy?: boolean; atMs?: number;
 }) {
   const t = useT();
-  const { current, pending, asset, queueing, generate } = useProxy({ session, jobs, assetId });
+  const { current, pending, url, queueing, generate } = useProxy({ session, jobs, assetId });
   return <section className="panel type-panel project-preview">
     <IndexIntro title="Clip preview" detail="Play or scrub a silent 540p proxy without changing the source clip."/>
-    {asset && <ProxyPlayer key={asset} url={session.api.assetUrl(asset)} range={clipBounds(item)} atMs={atMs}/>}
-    <ProxyStatus {...{ current, pending, asset, canProxy }}/>
+    {url && <ProxyPlayer key={url} url={url} range={clipBounds(item)} atMs={atMs}/>}
+    <ProxyStatus {...{ current, pending, canProxy, asset: url }}/>
     {!pending && <button type="button" disabled={queueing || !canProxy} onClick={generate}>
-      {t(asset ? 'Rebuild proxy' : 'Generate proxy')}
+      {t(url ? 'Rebuild proxy' : 'Generate proxy')}
     </button>}
   </section>;
 }
@@ -36,17 +36,38 @@ function useProxy({ session, jobs, assetId }: { session: Session; jobs: Job[]; a
   const [queueing, setQueueing] = useState(false);
   const saved = jobs.find(item => item.request.operation === 'proxy' && item.request.assetId === assetId);
   const current = live ?? saved;
-  const pending = current?.state === 'queued' || current?.state === 'running';
-  const asset = current?.state === 'succeeded' ? current.result?.assetId : undefined;
-  useJobEvents({ api: session.api, selected: pending ? current.id : undefined, setLive, refresh: session.refresh });
+  const { pending, result } = proxyState(current);
+  const cached = useCachedProxy(session, result?.previewId);
+  const url = result?.assetId ? session.api.assetUrl(result.assetId) : cached;
+  useJobEvents({ api: session.api, selected: pending ? current?.id : undefined, setLive, refresh: session.refresh });
   const generate = async () => {
     setQueueing(true);
     try {
-      const started = job.safeParse(await session.invoke('video.proxy.create', { id: crypto.randomUUID(), assetId }));
+      const started = job.safeParse(await session.invoke('video.proxy.create', { id: crypto.randomUUID(), assetId, cacheOnly: true }));
       if (started.success) setLive(started.data);
     } finally { setQueueing(false); }
   };
-  return { current, pending, asset, queueing, generate };
+  return { current, pending, url, queueing, generate };
+}
+
+function proxyState(current?: Job) {
+  const pending = current?.state === 'queued' || current?.state === 'running';
+  const result = current?.state === 'succeeded' ? current.result : undefined;
+  return { pending, result };
+}
+
+function useCachedProxy({ api, stamp }: Session, id?: string) {
+  const url = id ? '/api/video-previews/' + encodeURIComponent(id) : undefined;
+  const [loaded, setLoaded] = useState<string>();
+  useEffect(() => {
+    if (!url) return;
+    const controller = new AbortController();
+    void api.request(url, { method: 'HEAD', signal: controller.signal }).then(response => {
+      if (!controller.signal.aborted) setLoaded(response.ok ? url : undefined);
+    }).catch(() => { if (!controller.signal.aborted) setLoaded(undefined); });
+    return () => controller.abort();
+  }, [api, stamp, url]);
+  return loaded === url ? loaded : undefined;
 }
 
 function ProxyPlayer({ url, range, atMs }: { url: string; range: { start: number; end: number }; atMs?: number }) {

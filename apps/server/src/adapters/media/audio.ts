@@ -19,10 +19,10 @@ const ffprobeResult = z.object({ streams: z.array(z.object({
   channels: z.number().int().positive().optional(),
 })), format: z.object({ duration: z.coerce.number().nonnegative().optional().catch(undefined) }).optional() });
 
-const safeAudio = (mime: keyof typeof formats, path: string) =>
+export const safeAudio = (mime: keyof typeof formats, path: string) =>
   ['-protocol_whitelist', 'file', '-f', formats[mime][0], '-i', path];
 
-function audioMime(mime: Asset['mime']): mime is keyof typeof formats { return Object.hasOwn(formats, mime); }
+export function audioMime(mime: Asset['mime']): mime is keyof typeof formats { return Object.hasOwn(formats, mime); }
 
 export function createAudioCleaner(installer: Pick<ReturnType<typeof createInstaller>, 'discover'>): MetadataCleaner {
   return async ({ source, output, mime }) => {

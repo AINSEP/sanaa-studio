@@ -1,16 +1,16 @@
 import { randomUUID } from 'node:crypto';
-import { Refusal } from '@sanaa/contracts';
+import { linkedMedia } from './linked-media.js';
 import type { MediaLibraryPort } from '../../adapters/media/engine.js';
 import type { createMediaFiles } from '../../adapters/media/files.js';
 import type { mountLibrary } from '../slices/media-library.js';
 
 export function libraryVideo(required: { library: ReturnType<typeof mountLibrary>; files: Awaited<ReturnType<typeof createMediaFiles>> }): MediaLibraryPort {
   const { service, repos } = required.library;
+  const media = linkedMedia(service);
   return {
-    async source(id) {
-      const asset = await service.available(id);
-      if (!asset.mime.startsWith('video/')) throw new Refusal('invalid_input', 'Select a video library asset.');
-      return { id, path: service.locate(asset).path };
+    async source(id, kind = 'video') {
+      const { asset, file } = await media.requireAsset(id, kind);
+      return { id, path: file.path, mime: asset.mime };
     },
     async updateProbe(id, probe) {
       // A separate patch statement avoids overwriting a rename or move while the job runs.

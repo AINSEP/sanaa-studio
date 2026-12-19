@@ -2,10 +2,11 @@ import { Refusal, requireFound, sanaaMetadata, type ProjectDocument, type Projec
 import type { ClipLink as Locator, ProjectDeps, ProjectService } from './ports.js';
 import { createCaptionService, readCaptions } from './caption-service.js';
 import { historyActions, projectChanged, remember, type ChangeProject, type RecordProject } from './history.js';
+import { projectMediaKind, projectMediaLinks } from './media.js';
 import { timelineActions } from './timeline/service.js';
 
 export function createProjects(deps: ProjectDeps): ProjectService {
-  const { projects, format, requireVideo } = deps;
+  const { projects, format, media } = deps;
   const get = async ({ id }: { id: string }) => requireFound(await projects.get(id), 'The project does not exist.');
   const change: ChangeProject = async (input, update) => {
     const current = await get(input);
@@ -40,9 +41,11 @@ export function createProjects(deps: ProjectDeps): ProjectService {
     async exportProject(input: { id: string }) {
       return { text: format.write((await get(input)).document) };
     },
+    mediaLinks: project => projectMediaLinks(project, media),
     async link(input: Locator) {
       return record(input, 'project.clip.link', async document => {
-        if (input.assetId) await requireVideo(input.assetId);
+        const track = requireFound(document.tracks[input.track], 'The project clip does not exist.');
+        if (input.assetId) await media.requireAsset(input.assetId, projectMediaKind(track.kind));
         return linkClip(document, input);
       });
     },
