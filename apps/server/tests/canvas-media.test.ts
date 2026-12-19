@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import sharp from 'sharp';
 import { asset, canvasMediaLinks, document } from '@sanaa/contracts';
 import { compose } from '../src/composition/index.js';
@@ -91,3 +91,40 @@ async function importImage(host: Host, background: string) {
   const { uploadId } = await host.files.stage(bytes);
   return asset.parse(await value(host, 'asset.import', { id: randomUUID(), uploadId, name: 'Photo', folderId: null }));
 }
+
+async function exportBoard(context: TestContext) {
+  const root = await mkdtemp(join('.cache', 'canvas-svg-'));
+  const host = await compose({ root, path: '', pid: process.pid, parentPid: process.pid, windows: false }).catch(async error => {
+    await rm(root, { recursive: true, force: true });
+    throw error;
+  });
+  context.after(async () => {
+    try { await host.close(); }
+    finally { await rm(root, { recursive: true, force: true }); }
+  });
+  const target = { documentId: randomUUID(), artboardId: randomUUID() };
+  await value(host, 'canvas.document.create', { id: target.documentId, artboardId: target.artboardId, name: 'Vector', pageId: randomUUID() });
+  return { host, target };
+}
+
+test('SVG export embeds portrait pixels rotated by the JPEG EXIF orientation', async context => {
+  const { host, target } = await exportBoard(context);
+  const bytes = await sharp(Buffer.from([255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255, 0, 0, 0, 255, 255, 0]), {
+    raw: { width: 3, height: 2, channels: 3 },
+  }).jpeg({ chromaSubsampling: '4:4:4' }).withMetadata({ orientation: 6 }).toBuffer();
+  const { uploadId } = await host.files.stage(bytes);
+  const source = asset.parse(await value(host, 'asset.import', { id: randomUUID(), uploadId, name: 'Portrait', folderId: null }));
+  assert.deepEqual([source.probe.width, source.probe.height], [2, 3]);
+  await value(host, 'canvas.layer.add', { ...target, revision: 0, layer: {
+    id: randomUUID(), name: 'Portrait', parentId: null, bounds: { x: 0, y: 0, width: 0.25, height: 2 / 3 }, rotation: 0,
+    content: { kind: 'image', assetId: source.id },
+  } });
+  const exported = asset.parse(await value(host, 'canvas.export.svg', { ...target, id: randomUUID() }));
+  const svg = await readFile(host.library.locate(exported).path, 'utf8');
+  const embedded = /href="data:image\/png;base64,([^"]+)"/.exec(svg)?.[1];
+  assert.ok(embedded, 'The SVG includes the embedded PNG.');
+  const actual = await sharp(Buffer.from(embedded, 'base64')).raw().toBuffer({ resolveWithObject: true });
+  const expected = await sharp(bytes).rotate(90).raw().toBuffer();
+  assert.deepEqual([actual.info.width, actual.info.height], [2, 3]);
+  assert.deepEqual(actual.data, expected);
+});
