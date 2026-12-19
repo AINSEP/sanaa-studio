@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
+import { promisify } from 'node:util';
 import type { JobRequest, TranscodePresetId } from '@sanaa/contracts';
 import type { VideoSource } from '@sanaa/video';
 import { renderArgs } from '../src/adapters/media/arguments.js';
@@ -29,13 +34,62 @@ test('transcode without a preset keeps the existing arguments', () => {
 
 test('each export preset fits the frame and pads instead of cropping', () => {
   const expected: Record<TranscodePresetId, string> = {
-    'youtube-1080p': 'scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1',
-    'vertical-1080': 'scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1',
-    'square-1080': 'scale=1080:1080:force_original_aspect_ratio=decrease,pad=1080:1080:(ow-iw)/2:(oh-ih)/2,setsar=1',
+    'youtube-1080p': "scale='max(2,2*round(min(1920,1080*dar)/2))':'max(2,2*round(min(1080,1920/dar)/2))',pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1",
+    'vertical-1080': "scale='max(2,2*round(min(1080,1920*dar)/2))':'max(2,2*round(min(1920,1080/dar)/2))',pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1",
+    'square-1080': "scale='max(2,2*round(min(1080,1080*dar)/2))':'max(2,2*round(min(1080,1080/dar)/2))',pad=1080:1080:(ow-iw)/2:(oh-ih)/2,setsar=1",
   };
   for (const [preset, filter] of Object.entries(expected) as [TranscodePresetId, string][]) {
     const result = transcode(preset);
     assert.equal(result.filter, filter, preset);
     assert.deepEqual(result.args.filter((_, index) => index !== result.args.indexOf('-vf') + 1), today.filter((_, index) => index !== today.indexOf('-vf') + 1), preset + ' changes only the filter');
+  }
+});
+
+const exec = promisify(execFile);
+const ffmpeg = ['-hide_banner', '-loglevel', 'error', '-nostdin'];
+
+type PresetFrame = { width: number; height: number; left: number; top: number; contentWidth: number; contentHeight: number };
+
+const presetFrames: Record<TranscodePresetId, PresetFrame> = {
+  'youtube-1080p': { width: 1920, height: 1080, left: 240, top: 0, contentWidth: 1440, contentHeight: 1080 },
+  // YUV 4:2:0 aligns the top edge to an even row, so the bottom bar is two rows taller.
+  'vertical-1080': { width: 1080, height: 1920, left: 0, top: 554, contentWidth: 1080, contentHeight: 810 },
+  'square-1080': { width: 1080, height: 1080, left: 0, top: 134, contentWidth: 1080, contentHeight: 810 },
+};
+
+async function assertPresetFrame(file: string, frame: PresetFrame) {
+  const { width, height, left, top, contentWidth, contentHeight } = frame;
+  const { stdout: metadata } = await exec('ffprobe', ['-v', 'error', '-select_streams', 'v:0',
+    '-show_entries', 'stream=width,height,sample_aspect_ratio', '-of', 'json', file], { timeout: 10_000 });
+  assert.deepEqual(JSON.parse(metadata).streams, [{ width, height, sample_aspect_ratio: '1:1' }], file);
+
+  const { stdout: pixels } = await exec('ffmpeg', [...ffmpeg, '-i', file, '-frames:v', '1',
+    '-threads', '1', '-pix_fmt', 'gray', '-f', 'rawvideo', 'pipe:1'],
+  { encoding: 'buffer', maxBuffer: width * height, timeout: 10_000 });
+  const expected = Buffer.alloc(width * height);
+  for (let row = top; row < top + contentHeight; row++) {
+    const start = row * width + left;
+    expected.fill(255, start, start + contentWidth);
+  }
+  // Threshold the decoded luma to tolerate lossy H.264 encoding while checking every pixel.
+  const decoded = pixels.map(value => value >= 128 ? 255 : 0);
+  assert.equal(Buffer.compare(decoded, expected), 0, file + ' has the expected white content bounds and black padding');
+}
+
+test('all export presets preserve 4:3 anamorphic content with square samples and black padding', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'sanaa-presets-'));
+  try {
+    const source = join(directory, 'source.mp4');
+    await exec('ffmpeg', [...ffmpeg, '-f', 'lavfi', '-i', 'color=white:s=720x576', '-vf', 'setsar=16/15',
+      '-frames:v', '1', '-c:v', 'mpeg4', '-threads', '1', source], { timeout: 10_000 });
+    for (const [preset, expected] of Object.entries(presetFrames) as [TranscodePresetId, PresetFrame][]) {
+      const output = join(directory, preset + '.mp4');
+      const args = renderArgs({ request: { operation: 'transcode', assetId: 'source', preset },
+        sources: [{ id: 'source', path: source, probe: {} }], output, encoder: 'path' });
+      await exec('ffmpeg', args, { timeout: 10_000 });
+      await assertPresetFrame(output, expected);
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
   }
 });

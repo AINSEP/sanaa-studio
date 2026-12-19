@@ -61,7 +61,10 @@ function posterArgs(input: string[], at: string, { packagedPoster, output }: { p
 
 function presetFilter(preset: TranscodePresetId) {
   const { width, height } = transcodePresets[preset];
-  return `scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1`;
+  // Fit the display aspect ratio before resetting SAR. YUV 4:2:0 needs even dimensions.
+  const fitWidth = `max(2,2*round(min(${width},${height}*dar)/2))`;
+  const fitHeight = `max(2,2*round(min(${height},${width}/dar)/2))`;
+  return `scale='${fitWidth}':'${fitHeight}',pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1`;
 }
 
 function transcodeArgs({ source, output, encoder, preset }: { source: string; output: string; encoder: VideoEncoder; preset?: TranscodePresetId }) {
