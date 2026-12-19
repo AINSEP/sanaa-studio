@@ -1,7 +1,8 @@
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { lstat, readdir } from 'node:fs/promises';
 import { totalmem } from 'node:os';
 import { join } from 'node:path';
+import type { Readable } from 'node:stream';
 
 /**
  * Watches one running process's memory until `signal` aborts, calling `report` with its size in bytes about every
@@ -29,9 +30,11 @@ export function guardLimits(): GuardLimits {
  * which counts compressed memory) and the whole process tree's resident size are watched; elsewhere the tree's
  * resident size is. A breach of either stops the job. Neither needs a native addon.
  */
-export function platformMemoryWatch(options: { platform?: NodeJS.Platform; tickMs?: number } = {}): MemoryWatch {
+export function platformMemoryWatch(options: {
+  platform?: NodeJS.Platform; tickMs?: number; startCensus?: StartCensus;
+} = {}): MemoryWatch {
   const tickMs = options.tickMs ?? 250;
-  const tree = residentWatch(tickMs);
+  const tree = residentWatch(tickMs, options.startCensus);
   if ((options.platform ?? process.platform) !== 'darwin') return tree;
   const footprint = footprintWatch(tickMs, () => undefined);
   return (pid, report, signal) => {
@@ -74,26 +77,59 @@ export function footprintBytes(line: string) {
   return match ? Number(match[1]) : undefined;
 }
 
+type StartCensus = () => Pick<ChildProcess, 'once' | 'kill'> & { stdout: Readable };
+
+const censusDeadlineMs = 1000;
+
+const startProcessCensus: StartCensus = () => spawn('/bin/ps', ['-axo', 'pid=,ppid=,rss='], {
+  stdio: ['ignore', 'pipe', 'ignore'], env: { PATH: '', LANG: 'C', LC_ALL: 'C' },
+});
+
 /** Resident size of the process tree from `/bin/ps`, polled every `tickMs`. */
-function residentWatch(tickMs: number, executable = '/bin/ps'): MemoryWatch {
+function residentWatch(tickMs: number, startCensus = startProcessCensus): MemoryWatch {
   return (pid, report, signal) => {
-    let busy = false;
+    if (signal.aborted) return;
+    let stopSample: (() => void) | undefined;
     const timer = setInterval(() => {
-      if (busy) return;
-      busy = true;
-      const ps = spawn(executable, ['-axo', 'pid=,ppid=,rss='], { stdio: ['ignore', 'pipe', 'ignore'], env: { PATH: '', LANG: 'C', LC_ALL: 'C' } });
-      let text = '';
-      ps.stdout.setEncoding('utf8').on('data', (chunk: string) => { text = (text + chunk).slice(-1_000_000); });
-      const done = () => {
-        busy = false;
+      if (stopSample) return;
+      stopSample = sampleCensus(startCensus(), text => {
+        stopSample = undefined;
+        if (text === undefined || signal.aborted) return;
         const bytes = processTreeBytes(text, pid);
-        if (bytes !== undefined && !signal.aborted) report(bytes);
-      };
-      ps.once('error', done);
-      ps.once('close', done);
+        if (bytes !== undefined) report(bytes);
+      });
     }, tickMs);
-    signal.addEventListener('abort', () => clearInterval(timer), { once: true });
+    signal.addEventListener('abort', () => {
+      clearInterval(timer);
+      stopSample?.();
+    }, { once: true });
   };
+}
+
+/** Keep the sample active until the helper closes, including after a stop request. */
+function sampleCensus(ps: ReturnType<StartCensus>, done: (text?: string) => void) {
+  let text = '';
+  let stopped = false;
+  let settled = false;
+  const stop = () => {
+    if (stopped || settled) return;
+    stopped = true;
+    clearTimeout(deadline);
+    ps.kill('SIGKILL');
+    ps.stdout.destroy();
+  };
+  const finish = (code: number | null) => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(deadline);
+    done(code === 0 && !stopped ? text : undefined);
+  };
+  const deadline = setTimeout(stop, censusDeadlineMs);
+  ps.stdout.setEncoding('utf8').on('data', (chunk: string) => { text = (text + chunk).slice(-1_000_000); });
+  // A spawn error may be followed by close; an error during kill still leaves close responsible for reaping.
+  ps.once('error', () => { if (!stopped) finish(null); });
+  ps.once('close', finish);
+  return stop;
 }
 
 /** `ps -o pid=,ppid=,rss=` lines as process rows; malformed lines are ignored. */
