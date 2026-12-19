@@ -15,6 +15,7 @@
     "lint": "pnpm lint:ox && node development/scripts/lint.mjs",
     "lint:ox": "oxlint -c .oxlintrc.json",
     "boundaries": "node development/scripts/boundaries.mjs",
+    "jini-first": "node development/scripts/jini-first.mjs",
     "typecheck": "tsrs --noEmit",
     "gate-tests": "pnpm parity && pnpm i18n-check && pnpm test",
     "test": "node --conditions=@sanaa/source --import tsx --test --test-concurrency=1 features/*/tests/*.test.ts apps/server/tests/*.test.ts apps/desktop/tests/*.test.ts apps/studio/tests/*.test.ts packages/chat-agent/tests/*.test.ts packages/trace-sqlite/tests/*.test.ts development/scripts/boundaries.test.mjs",

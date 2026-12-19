@@ -20,6 +20,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Jini first compares the change with its base branch.
+          fetch-depth: 0
+      - name: Jini first (generic code belongs in Jini)
+        run: node development/scripts/jini-first.mjs
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
