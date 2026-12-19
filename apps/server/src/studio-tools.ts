@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { defineTool, empty, fallbackPath, id, localAccessSetting, memoryRequest, pageSize, settingsPatch, workspaceList, type InstallableModule, type Invocation, type Risk, type RouteTable, type Tool } from '@sanaa/contracts';
 import type { createApprovals } from './approvals.js';
@@ -23,7 +24,7 @@ export function createStudioState(): StudioState {
   return { context: { route: fallbackPath, selectedIds: [], visibleIds: [] }, nav: { route: fallbackPath, version: 0 } };
 }
 const studioRisk = {
-  'get_page_context': 'read', 'studio.context.set': 'write', 'studio.navigate': 'write',
+  'get_page_context': 'read', 'studio.ids.new': 'read', 'studio.context.set': 'write', 'studio.navigate': 'write',
   'diagnostics.memory.get': 'read', 'activity.list': 'read', 'studio.approvals.list': 'read',
   'studio.settings.get': 'read', 'studio.settings.set': 'write',
   'settings.local_access.get': 'read', 'settings.local_access.set': 'write',
@@ -40,6 +41,10 @@ export function studioTools(required: {
   // A removed module page can no longer be the current context.
   if (!route.safeParse(state.context.route).success) state.context = createStudioState().context;
   return { derived: studioRisk, tools: [
+    defineTool({ id: 'studio.ids.new', risk: 'read', description: 'Generate 1 to 20 fresh UUIDs.',
+      usageNotes: 'Use one ID per new object, request or result. Reuse it when retrying the same operation. Look up existing IDs in Studio.',
+      keywords: ['uuid', 'ids', 'request', 'result'], input: z.strictObject({ count: z.number().int().min(1).max(20) }), example: { count: 3 },
+      run: ({ count }) => ({ ids: Array.from({ length: count }, () => randomUUID()) }) }),
     defineTool({ id: 'get_page_context', risk: 'read', description: 'Get the current Studio route, active library folder, canvas document/artboard/layer, video job, brand kit or font, plus visible IDs and optional modules available to install.', input: empty, example: {}, run: () => ({ ...state.context, installableModules: required.installable() }) }),
     defineTool({ id: 'studio.context.set', usageNotes: "Publish only actual IDs visible or selected in the current Studio view. Omit entity fields that do not apply.", risk: 'write', description: 'Publish the current visible entities and selection in Studio.', input: contextInput, example: createStudioState().context, run: input => { state.context = input; return state.context; } }),
     defineTool({ id: 'studio.navigate', risk: 'write', description: 'Open ' + workspaceList(required.routes) + ' in Studio.', input: z.strictObject({ route }), example: { route: fallbackPath }, run: input => {

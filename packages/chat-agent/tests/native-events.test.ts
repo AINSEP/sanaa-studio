@@ -8,6 +8,20 @@ function collect(provider: 'claude' | 'opencode' = 'claude') {
   return { events, native: createNativeEvents({ emit: event => events.push(event), token: 'secret', provider }) };
 }
 
+test('native calls show their names even without inputs or IDs and never echo arguments', () => {
+  const { events, native } = collect();
+  native.observe({ type: 'tool_use', name: 'Bash' });
+  native.observe({ type: 'tool_use', name: 'Read', id: 'read-1', input: { path: 'private' } });
+  native.observe({ type: 'tool_result', toolUseId: 'read-1', content: 'private' });
+  const first = events[0];
+  assert.ok(first?.kind === 'tool_use' && first.id);
+  assert.deepEqual(events, [
+    { kind: 'tool_use', id: first.id, name: 'Bash', input: null },
+    { kind: 'tool_use', id: 'read-1', name: 'Read', input: null },
+    { kind: 'tool_result', toolUseId: 'read-1', content: '', isError: false },
+  ]);
+});
+
 test('the daemon model receipts become model events on the turn', () => {
   const { events, native } = collect();
   native.observe({ type: 'status', label: 'starting_model', model: 'subq/subq-savant-1.4' });
