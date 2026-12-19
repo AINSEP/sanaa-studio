@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, protocol, type WebContents } from 'electron';
 import { installFatalExceptionHandlers } from '@jini-ai/desktop-host';
 import { createAppWindow } from '@jini-ai/desktop-host/electron/windows';
+import { routeQuitSignals } from '@jini-ai/desktop-host/shutdown';
 import { createErrorCatalog } from '@jini-ai/core/errors/catalog';
 import { createErrorReporter, runOperation } from '@jini-ai/core/errors/reporter';
 import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
@@ -51,6 +52,8 @@ function paths() {
 }
 
 async function boot() {
+  routeQuitSignals({ processLike: { on: ({ signal, listener }) => process.on(signal, listener) },
+    quit: () => app.quit(), forceExit: () => app.exit(1), deadlineMs: 10_000 });
   const homeBin = join(homedir(), '.local', 'bin');
   child = spawnServer({ ...paths(), exec: process.execPath, data: environment.SANAA_DATA_DIR ?? app.getPath('userData'),
     path: [environment.PATH, homeBin].filter(Boolean).join(delimiter) });
