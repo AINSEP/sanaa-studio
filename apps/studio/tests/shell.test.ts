@@ -12,6 +12,7 @@ import { resolveRoute } from '../src/shell/navigation.js';
 import { createApi } from '../src/shared/api.js';
 import { dictionaries } from '../src/i18n.js';
 import { refreshModuleCatalog, type ModuleCatalog } from '../src/modules/catalog.js';
+import { createModuleHashFocus } from '../src/modules/hash-focus.js';
 import { ModulesPage, useModules } from '../src/pages/ModulesPage.js';
 import { ModulesMenu, ModulesMenuPanel, menuKey } from '../src/shell/ModulesMenu.js';
 
@@ -171,3 +172,26 @@ function assertCatalogError(html: string) {
   assert.match(html, />Retry<\/button>/);
   assert.doesNotMatch(html, /No modules are available|Loading modules…/);
 }
+
+test('a module link waits for its row and download progress leaves focus on Cancel', () => {
+  let active = 'outside';
+  const element = (id: string) => ({ focus: () => { active = id; } });
+  const rows = new Map<string, ReturnType<typeof element>>();
+  const focusRow = createModuleHashFocus(id => rows.get(id) ?? null);
+  focusRow('#photo-tools');
+  assert.equal(active, 'outside');
+
+  rows.set('photo-tools', element('photo-tools'));
+  focusRow('#photo-tools');
+  assert.equal(active, 'photo-tools');
+  element('cancel').focus();
+  focusRow('#photo-tools');
+  focusRow('#photo-tools');
+  assert.equal(active, 'cancel');
+
+  rows.set('vector-tools', element('vector-tools'));
+  focusRow('#vector-tools');
+  assert.equal(active, 'vector-tools');
+  focusRow('#photo-tools');
+  assert.equal(active, 'photo-tools');
+});

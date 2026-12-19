@@ -9,6 +9,7 @@ import { EmptyState, PageHeader, WorkspaceFrame } from '../shared/page-chrome.js
 
 import { useModuleCatalog } from '../modules/catalog.js';
 import { CatalogFeedback } from '../modules/CatalogFeedback.js';
+import { createModuleHashFocus } from '../modules/hash-focus.js';
 
 const listings = z.array(moduleListing);
 const engineJobTool = 'modules.engine.job.get';
@@ -114,16 +115,13 @@ type Engine = NonNullable<ModuleListing['engine']>;
 
 /** The shell's Modules menu links to `/modules#<id>`; focus that row once the catalog has loaded, and on later hash changes. */
 function useHashFocus(items?: ModuleListing[]) {
+  const [focusRow] = useState(() => createModuleHashFocus(id => document.getElementById(id)));
+  useEffect(() => { focusRow(location.hash); }, [items, focusRow]);
   useEffect(() => {
-    if (!items) return;
-    const focus = () => {
-      const id = location.hash.slice(1);
-      if (id) document.getElementById(id)?.focus();
-    };
-    focus();
+    const focus = () => focusRow(location.hash);
     window.addEventListener('hashchange', focus);
     return () => window.removeEventListener('hashchange', focus);
-  }, [items]);
+  }, [focusRow]);
 }
 
 /** The engine's state in words, its download progress, and why the last download stopped. */
