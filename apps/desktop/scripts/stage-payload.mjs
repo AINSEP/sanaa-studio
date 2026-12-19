@@ -11,6 +11,9 @@ const native = join(target, 'node_modules');
 const archive = join(desktop, 'out', 'application');
 await mkdir(target, { recursive: true });
 await mkdir(archive, { recursive: true });
+if (process.platform === 'linux' && process.arch === 'x64') {
+  await cp(join(apps, 'server', 'dist', 'sanaa-lockdown'), join(target, 'sanaa-lockdown'));
+}
 await cp(join(apps, 'server', 'dist', 'server.mjs'), join(target, 'server.mjs'));
 await cp(join(apps, 'server', 'dist', 'voice-speech-helper.swift'), join(target, 'voice-speech-helper.swift'));
 await cp(join(apps, 'server', 'dist', 'ffmpeg-guidance.json'), join(target, 'ffmpeg-guidance.json'));

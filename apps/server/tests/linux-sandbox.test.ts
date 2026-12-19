@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, realpath, rm, symlink } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { Refusal } from '@sanaa/contracts';
 import { macProfile, platformSandbox } from '../src/adapters/craft/sandbox.js';
 import { checkStagingScope, resolveStagingScope } from '../src/adapters/craft/staging-scope.js';
@@ -78,21 +79,59 @@ test('a probe that fails to hide the host filesystem cannot authorize an engine 
   });
 });
 
-test('Linux can run the isolated probe but still refuses the requested engine launch', async () => {
+const helper = fileURLToPath(new URL('../dist/sanaa-lockdown', import.meta.url));
+const base = [
+  '--unshare-all', '--unshare-user', '--new-session', '--die-with-parent',
+  '--cap-drop', 'ALL', '--cap-add', 'CAP_SYS_ADMIN', '--cap-add', 'CAP_SETPCAP',
+  ...['/lib/x86_64-linux-gnu', '/usr/lib/x86_64-linux-gnu', '/lib64/ld-linux-x86-64.so.2',
+    '/usr/lib/locale', '/usr/share/locale', '/usr/share/fonts', '/etc/fonts', '/usr/share/zoneinfo', '/etc/localtime']
+    .flatMap(path => ['--ro-bind-try', path, path]),
+  '--ro-bind', helper, '/sanaa-lockdown',
+];
+const start = ['--remount-ro', '/', '--', '/sanaa-lockdown'];
+
+test('Linux probes the real lockdown path and wraps a version check without writable mounts', async () => {
   const calls: ProgramRequest[] = [];
   const sandbox = platformSandbox({ platform: 'linux', policy: 'staging-only', probeProcess: async request => {
     calls.push(request);
     return 'sanaa-probe-confined';
   } });
-  await assert.rejects(sandbox.wrap({ command: '/engine', args: ['--version'] }, { readable: [], writable: [] }), {
-    code: 'unavailable', message: 'The engine requires a Linux sandbox. Bubblewrap probe: the isolation probe passed, but Linux engine confinement is pending.',
-  });
+  const version = await sandbox.wrap({ command: process.execPath, args: ['--version'] }, { readable: [], writable: [] });
   assert.deepEqual(calls.map(({ command, args }) => ({ command, args })), [{
-    command: '/usr/bin/bwrap',
-    args: ['--unshare-all', '--new-session', '--die-with-parent',
-      '--ro-bind-try', '/usr', '/usr', '--ro-bind-try', '/bin', '/bin', '--ro-bind-try', '/lib', '/lib',
-      '--ro-bind-try', '/lib64', '/lib64', '--', '/bin/sh', '-c', 'if [ ! -e /dev/null ]; then printf %s sanaa-probe-confined; fi'],
+    command: '/usr/bin/bwrap', args: [...base, ...start, '--', '/sanaa-lockdown', '--probe'],
   }]);
+  assert.deepEqual(version, { command: '/usr/bin/bwrap', args: [
+    ...base, '--ro-bind', await realpath(process.execPath), '/engine/program', ...start, '--', '/engine/program', '--version',
+  ] });
+});
+
+test('Linux binds the managed install and job read-only and seals each writable overlay', async context => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'sanaa-managed-')));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const staging = join(root, 'work', 'job');
+  const writable = [join(staging, 'home'), join(staging, 'out')];
+  await Promise.all(writable.map(path => mkdir(path, { recursive: true })));
+  const install = join(root, 'install');
+  await mkdir(install);
+  const command = join(install, 'cli');
+  await writeFile(command, 'fixture');
+  const sandbox = platformSandbox({ platform: 'linux', install, work: join(root, 'work'), probeProcess: async () => 'sanaa-probe-confined' });
+  const job = { staging, writable, readable: [staging] };
+  assert.deepEqual(await sandbox.wrap({ command, args: ['mcp'] }, job), {
+    command: '/usr/bin/bwrap', args: [...base, '--ro-bind', install, '/engine', '--ro-bind', staging, staging,
+      ...writable.flatMap(path => ['--bind', path, path]), ...start, ...writable, '--', '/engine/cli', 'mcp'],
+  });
+  await assert.rejects(sandbox.wrap({ command: process.execPath, args: [] }, job), { code: 'unavailable', message: 'Invalid engine installation.' });
+});
+
+test('launcher failures remain unavailable while engine crashes retain their identity', () => {
+  const sandbox = platformSandbox({ platform: 'linux' });
+  for (const reason of ['bwrap: permission denied', 'sanaa-lockdown: mount_setattr', 'sanaa-lockdown: seccomp']) {
+    const refusal = sandbox.refusal(new ProgramFailure('exit 125', reason));
+    assert.equal(refusal?.code, 'unavailable');
+    assert.equal(refusal?.message, 'The engine requires a Linux sandbox. Bubblewrap probe: ' + reason);
+  }
+  assert.equal(sandbox.refusal(new ProgramFailure('exit 1', 'engine panic')), undefined);
 });
 
 test('Seatbelt still emits the same profile for a managed staged job', () => {
