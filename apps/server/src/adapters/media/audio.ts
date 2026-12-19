@@ -1,3 +1,4 @@
+import { lstat } from 'node:fs/promises';
 import { maxDocumentBytes, probeMetadata, Refusal, type Asset, type Probe } from '@sanaa/contracts';
 import { z } from 'zod';
 import type { MetadataCleaner } from '../craft/metadata.js';
@@ -30,6 +31,7 @@ export function createAudioCleaner(installer: Pick<ReturnType<typeof createInsta
     const { ffmpeg } = await installer.discover();
     if (!ffmpeg) throw new Refusal('unavailable', 'FFmpeg is unavailable.');
     await runProcess({ command: ffmpeg, args: cleanAudioArgs({ source, output, mime }), timeout: 120_000, signal: AbortSignal.timeout(120_000) });
+    if ((await lstat(output)).size >= maxDocumentBytes) throw new Refusal('invalid_input', 'The cleaned audio exceeds the Library audio size limit.');
     return output;
   };
 }

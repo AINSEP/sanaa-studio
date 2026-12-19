@@ -104,7 +104,7 @@ function newLayer(data: FormData, layers: readonly Layer[]): Layer {
 }
 
 function useImages({ api, stamp }: Pick<Session, 'api' | 'stamp'>) {
-  return useRead({ api, stamp, id: 'library.list', args: '{}', schema: assets })?.items.filter(asset => rasterMime.safeParse(asset.mime).success) ?? [];
+  return useRead({ api, stamp, id: 'library.list', args: '{"kind":"image","limit":100}', schema: assets })?.items.filter(asset => rasterMime.safeParse(asset.mime).success) ?? [];
 }
 function coordinates(doc?: Doc, board?: { id: string }): Target {
   return { documentId: doc?.id, artboardId: board?.id, revision: doc?.revision };

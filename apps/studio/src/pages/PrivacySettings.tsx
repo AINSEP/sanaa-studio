@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useT } from '@jini-ai/ui';
 import { studioSettings, type SettingsPatch, type StudioSettings } from '@sanaa/contracts';
 import type { Session } from '../shared/hooks.js';
@@ -8,28 +8,39 @@ import type { Session } from '../shared/hooks.js';
  * page loads them, disables both controls while a change is saving, and goes back to the
  * last saved value if the change fails. The session's notice shows the failure.
  */
-export function usePrivacySettings(session: Pick<Session, 'api' | 'invoke'>) {
-  const { api, invoke } = session;
+export function usePrivacySettings(session: Pick<Session, 'api' | 'invoke'> & { stamp?: number }) {
+  const { api, invoke, stamp } = session;
   const [settings, setSettings] = useState<StudioSettings>();
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
+  const savingRef = useRef(false);
+  const readRef = useRef(0);
+  const saveGeneration = useRef(0);
   useEffect(() => {
     let active = true;
+    const read = ++readRef.current;
+    if (savingRef.current) return;
     void api.invoke('studio.settings.get', {}).then(result => {
-      if (!active) return;
+      if (!active || read !== readRef.current || savingRef.current) return;
       const loaded = studioSettings.safeParse(result.ok ? result.value : undefined).data;
       setSettings(loaded);
       setFailed(!loaded);
-    }).catch(() => { if (active) setFailed(true); });
+    }).catch(() => { if (active && read === readRef.current && !savingRef.current) setFailed(true); });
     return () => { active = false; };
-  }, [api]);
+  }, [api, stamp]);
   return {
     settings, saving, failed,
     async save(patch: SettingsPatch) {
+      const generation = ++saveGeneration.current;
       const saved = settings;
+      savingRef.current = true;
+      readRef.current++;
       setSaving(true);
       setSettings(current => current && { ...current, ...patch });
-      setSettings(await savePrivacyPatch({ patch, saved, invoke }));
+      const next = await savePrivacyPatch({ patch, saved, invoke });
+      if (generation !== saveGeneration.current) return;
+      setSettings(next);
+      savingRef.current = false;
       setSaving(false);
     },
   };

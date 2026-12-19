@@ -20,7 +20,7 @@ export function useCanvasTypography(session: Session, board?: Artboard) {
       if (active) setDrawn({ requests, outlines });
     });
     return () => { active = false; };
-  }, [api, requests, stamp]);
+  }, [api, requests, (fonts?.items ?? []).map(f => f.id).sort().join(',')]);
   return { fonts: fonts?.items ?? [], brand: active, outlines: drawn?.requests === requests ? drawn.outlines : none };
 }
 

@@ -1,11 +1,15 @@
-import { useLayoutEffect, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { applyAppearance } from './appearance-runtime.js';
 import { customKey, packLocalTheme } from './custom-package.js';
 import { importThemeFolder } from './theme-folder.js';
 import { appearanceKey, readAppearance, resolvedScheme, systemSchemeQuery, type AppearancePreference } from './preference.js';
 
+type AppearanceState = ReturnType<typeof readAppearance>;
+
 export function useAppearance() {
   const [state, updateState] = useState(readAppearance);
+  const latest = useRef(state);
+  const installGeneration = useRef(0);
   const { preference, custom } = state;
   const [media] = useState(() => matchMedia(systemSchemeQuery));
   const [systemDark, setSystemDark] = useState(() => media.matches);
@@ -16,24 +20,29 @@ export function useAppearance() {
   }, [media]);
   useLayoutEffect(() => applyAppearance(preference, systemDark, custom), [preference, systemDark, custom]);
 
+  function commit(next: AppearanceState) {
+    latest.current = next;
+    updateState(next);
+    savePreference(next.preference);
+  }
   function change(changes: Partial<AppearancePreference>) {
-    const next = { ...preference, ...changes };
-    updateState({ preference: next, custom });
-    savePreference(next);
+    const current = latest.current;
+    commit({ preference: { ...current.preference, ...changes }, custom: current.custom });
   }
   async function install(files: readonly File[]) {
+    const generation = ++installGeneration.current;
     const nextPackage = await importThemeFolder(files);
+    if (generation !== installGeneration.current) return;
     try { localStorage.setItem(customKey, JSON.stringify(packLocalTheme(nextPackage))); }
     catch { throw new Error('This browser could not save the design system. Free some local storage and try again.'); }
-    const next = { ...preference, theme: 'custom' as const };
-    updateState({ custom: nextPackage, preference: next });
-    savePreference(next);
+    commit({ preference: { ...latest.current.preference, theme: 'custom' as const }, custom: nextPackage });
   }
   const remove = () => {
+    installGeneration.current += 1;
     localStorage.removeItem(customKey);
-    const next = preference.theme === 'custom' ? { ...preference, theme: 'ember' as const } : preference;
-    updateState({ preference: next, custom: undefined });
-    savePreference(next);
+    const current = latest.current;
+    const next = current.preference.theme === 'custom' ? { ...current.preference, theme: 'ember' as const } : current.preference;
+    commit({ preference: next, custom: undefined });
   };
   return { ...state, scheme: resolvedScheme(preference.scheme, systemDark), change, install, remove };
 }

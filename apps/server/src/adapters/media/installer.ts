@@ -1,5 +1,5 @@
 import { constants } from 'node:fs';
-import { access } from 'node:fs/promises';
+import { access, stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { delimiter, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -89,8 +89,11 @@ function unavailable(release: FFmpegRelease | undefined) {
 async function executable(dirs: string[], filename: string) {
   for (const directory of dirs) {
     const candidate = join(directory, filename);
-    try { await access(candidate, constants.X_OK); return candidate; }
-    catch { /* An absent or non-executable candidate does not shadow the next absolute PATH entry. */ }
+    try {
+      if (!(await stat(candidate)).isFile()) continue;
+      await access(candidate, constants.X_OK);
+      return candidate;
+    } catch { /* An absent, non-file or non-executable candidate does not shadow the next absolute PATH entry. */ }
   }
   return undefined;
 }

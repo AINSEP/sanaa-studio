@@ -14,21 +14,23 @@ type TracePorts = { aiTrace: AiTraceSink; observability: ObservabilityPort };
 export async function openSqliteTrace(required: { settings: TraceSettings },
   optional: { onFailure?(error: unknown): void; manifestPath?: string } = {}): Promise<TracePorts & { close(): Promise<void> }> {
   const host = await loadTracePlugin({}, optional.manifestPath === undefined ? {} : { manifestPath: optional.manifestPath });
-  const { path, scenario, commit } = required.settings;
-  const input = { path, app: 'sanaa', scenario, commit, capture: 'full' };
-  const factoryOptions = { open: openTraceDatabase, exactSecrets: [], onFailure: ({ error }: { error: unknown }) => optional.onFailure?.(error) };
-  const ai = await host.initialize({ contract: 'ai_trace', id: 'sqlite_trace', input }, { factoryOptions });
-  const observability = await host.initialize({ contract: 'observability', id: 'sqlite_trace', input }, { factoryOptions });
-  if (!ai || !observability) {
-    await settle([() => ai?.dispose({}), () => observability?.dispose({}), () => host.dispose({})]);
-    throw new TraceUnavailableError({ code: 'trace_provider_missing', message: 'The SQLite trace plugin did not provide both trace providers.' });
+  let ai: TraceLease | undefined;
+  let observability: TraceLease | undefined;
+  try {
+    const { path, scenario, commit } = required.settings;
+    const input = { path, app: 'sanaa', scenario, commit, capture: 'full' };
+    const factoryOptions = { open: openTraceDatabase, exactSecrets: [], onFailure: ({ error }: { error: unknown }) => optional.onFailure?.(error) };
+    ai = await host.initialize({ contract: 'ai_trace', id: 'sqlite_trace', input }, { factoryOptions });
+    observability = await host.initialize({ contract: 'observability', id: 'sqlite_trace', input }, { factoryOptions });
+    const leases = ai && observability ? { ai, observability } : undefined;
+    if (!leases) throw missingProviders();
+    const ports = portsOf(leases);
+    if (!ports) throw missingProviders();
+    return { aiTrace: ports.aiTrace, observability: ports.observability, close: () => closeTrace({ ...leases, host }) };
+  } catch (error) {
+    await releaseBoot({ ai, observability, host });
+    throw error;
   }
-  const ports = portsOf({ ai, observability });
-  if (!ports) {
-    await settle([() => ai.dispose({}), () => observability.dispose({}), () => host.dispose({})]);
-    throw new TraceUnavailableError({ code: 'trace_provider_missing', message: 'The SQLite trace plugin did not provide both trace providers.' });
-  }
-  return { aiTrace: ports.aiTrace, observability: ports.observability, close: () => closeTrace({ ai, observability, host }) };
 }
 
 function portsOf(required: { ai: TraceLease; observability: TraceLease }): TracePorts | undefined {
@@ -54,9 +56,20 @@ function isObservabilityPort(value: unknown): value is ObservabilityPort {
 /** Best-effort release after a failed boot: one provider that cannot dispose must not block the others. */
 async function settle(steps: readonly (() => Promise<void> | undefined)[]): Promise<void> {
   for (const step of steps) {
-    const pending = step();
-    if (pending) await pending.catch(() => undefined);
+    try {
+      await step();
+    } catch {
+      // A failing disposer must not prevent cleanup of the remaining resources.
+    }
   }
+}
+
+function releaseBoot(required: { ai?: TraceLease; observability?: TraceLease; host: TraceHost }): Promise<void> {
+  return settle([() => required.ai?.dispose({}), () => required.observability?.dispose({}), () => required.host.dispose({})]);
+}
+
+function missingProviders(): TraceUnavailableError {
+  return new TraceUnavailableError({ code: 'trace_provider_missing', message: 'The SQLite trace plugin did not provide both trace providers.' });
 }
 
 async function closeTrace(required: { ai: TraceLease; observability: TraceLease; host: TraceHost }): Promise<void> {

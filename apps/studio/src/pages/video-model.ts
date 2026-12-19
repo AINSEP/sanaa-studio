@@ -16,7 +16,7 @@ export function useVideo(session: Session, useTHook = useT) {
   const status = useRead({ api, stamp, id: 'media.ffmpeg.status', args: '{}', schema: ffmpegStatus });
   const assets = useRead({ api, stamp, id: 'library.list', args: '{"kind":"video"}', schema: list })?.items.filter(asset => asset.mime.startsWith('video/')) ?? [];
   const jobs = useRead({ api, stamp, id: 'video.jobs.list', args: '{}', schema: jobsSchema }) ?? [];
-  const current = live?.id === selected ? live : jobs.find(item => item.id === selected);
+  const current = reconcileJob(live?.id === selected ? live : undefined, jobs.find(item => item.id === selected));
   usePageContext({ api, route: '/video', selected: selected ? [selected] : [], scope: { jobId: selected }, visible: [...assets, ...jobs].map(value => value.id) });
   useJobEvents({ api, selected, setLive, refresh: session.refresh });
   const start = async (call: Promise<unknown>) => {
@@ -48,7 +48,20 @@ export function useJobEvents(required: { api: Session['api']; selected?: string;
     return () => { abort.abort(); };
   }, [api, selected, setLive, refresh]);
 }
+const unfinished = (value: Job) => value.state === 'queued' || value.state === 'running';
+
+/**
+ * Reconcile a streamed job with the same job from a refreshed listing. A stream can end without a final event
+ * (an error or a cancellation), so a finished listing row replaces a stale streamed running copy. A streamed
+ * final event, or a different (newer) ID, is kept.
+ */
+export function reconcileJob(live: Job | undefined, saved: Job | undefined): Job | undefined {
+  if (!live || !saved || live.id !== saved.id) return live ?? saved;
+  return unfinished(live) && !unfinished(saved) ? saved : live;
+}
+
 async function follow(input: { api: Session['api']; selected: string; setLive(value: Job): void; refresh(): void; signal: AbortSignal }) {
-  const ended = await streamJob({ api: input.api, id: input.selected, signal: input.signal, onUpdate: value => input.setLive(job.parse(value)) });
-  if (ended) input.refresh();
+  const update = (value: unknown) => { if (!input.signal.aborted) input.setLive(job.parse(value)); };
+  const ended = await streamJob({ api: input.api, id: input.selected, signal: input.signal, onUpdate: update });
+  if (ended || !input.signal.aborted) input.refresh();
 }

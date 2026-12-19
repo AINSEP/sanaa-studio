@@ -1,4 +1,7 @@
 import { bounds, Refusal, type Artboard, type Bounds } from '@sanaa/contracts';
+import { ancestors } from './layer-state.js';
+
+export const maxLayerDepth = 25;
 
 const points = { 'top-left': [0, 0], 'top-right': [1, 0], centre: [0.5, 0.5], 'bottom-left': [0, 1], 'bottom-right': [1, 1] } as const;
 export const anchorHelp = 'Coordinates are 0–1 fractions from the artboard top-left. With an anchor, left = x minus anchorX × width and top = y minus anchorY × height. Named anchors are top-left (0,0), top-right (1,0), centre (0.5,0.5), bottom-left (0,1), bottom-right (1,1). Out-of-range bounds are refused.';
@@ -13,6 +16,7 @@ export function checkParent(input: { artboard: Artboard; parentId: string | null
   if (input.parentId === null) return;
   const parent = input.artboard.layers.find(layer => layer.id === input.parentId);
   if (parent?.content.kind !== 'group') throw new Refusal('invalid_input', 'Choose an existing group as the parent.');
+  if (ancestors(input.artboard, parent).length + 1 > maxLayerDepth) throw new Refusal('invalid_input', 'This canvas has too many nested groups.');
 }
 
 export function moveIndex<T>(items: T[], from: number, to: number) {
