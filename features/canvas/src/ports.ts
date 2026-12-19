@@ -52,7 +52,7 @@ export type CanvasSurface = CanvasFrame & {
 
 export type VectorOperation = 'union' | 'subtract' | 'intersect';
 export interface VectorGeometry {
-  importSvg(input: { svg: string; artboard: Pick<Artboard, 'width' | 'height'> }): readonly Pick<Layer, 'bounds' | 'content'>[];
+  importSvg(input: { svg: string; artboard: Pick<Artboard, 'width' | 'height'> }): { layers: readonly (Pick<Layer, 'bounds' | 'content' | 'rotation' | 'opacity'> & { parent: number | null })[]; skipped: readonly string[] };
   combine(input: { operation: VectorOperation; artboard: Pick<Artboard, 'width' | 'height'>; left: Layer; right: Layer }): Pick<Layer, 'bounds' | 'content'> | null;
 }
 

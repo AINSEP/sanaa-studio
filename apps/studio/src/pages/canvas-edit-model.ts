@@ -52,19 +52,21 @@ export function canvasEdits(input: EditInput) {
         default: return commit(invoke('canvas.layers.pose', { ...target, poses: intent.poses }));
       }
     },
-    ...svgInput(input, commit),
+    ...svgInput(input),
     ...vectorEdits(input, commit),
   };
 }
 
-function svgInput(input: EditInput, commit: (result: Promise<unknown>) => Promise<boolean>) {
+function svgInput(input: EditInput) {
   const { session: { invoke, setNotice }, target } = input;
   async function importFile(file: FormDataEntryValue | null, message: string) {
     if (!(file instanceof File) || !/\.svg$/i.test(file.name) || file.size > 96_000) {
       setNotice(message);
       return;
     }
-    await commit(invoke('canvas.svg.import', { ...target, name: file.name.slice(0, 160), svg: await file.text() }));
+    const svg = await file.text();
+    await input.save(invoke('canvas.svg.import', { ...target, name: file.name.slice(0, 160), svg }).then(result =>
+      result && typeof result === 'object' && 'document' in result ? result.document : undefined));
   }
   return { importSvg: (data: FormData) => importFile(data.get('svg'), field(data, 'svgError')), dropSvg: importFile };
 }

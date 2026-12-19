@@ -32,7 +32,7 @@ export const layerContent = z.discriminatedUnion('kind', [
   vectorPath,
 ]);
 export const layer = z.strictObject({
-  id, name: label, parentId: id.nullable(), bounds, rotation, content: layerContent, locked: z.boolean().optional(), hidden: z.boolean().optional(),
+  id, name: label, parentId: id.nullable(), bounds, rotation, content: layerContent, opacity: fraction.optional(), locked: z.boolean().optional(), hidden: z.boolean().optional(),
 });
 export const artboard = z.strictObject({ id, name: label, width: z.number().int().min(16).max(4096), height: z.number().int().min(16).max(4096), layers: z.array(layer).max(150) });
 export const canvasPage = z.strictObject({ id, name: label, artboards: z.array(artboard).max(12) });

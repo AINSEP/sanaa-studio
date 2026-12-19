@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type Konva from 'konva';
+import type { Layer as CanvasLayer } from '@sanaa/contracts';
 import { Group, Layer, Line, Rect, Stage, Transformer } from 'react-konva';
 import type { CanvasSurface } from '@sanaa/canvas/engine';
 import { createKonvaEngine } from './index.js';
@@ -65,7 +66,7 @@ function SceneArt({ scene, nodes, start, editText, surface, editing }: {
     <Rect width={width} height={height} fill="white" listening={false}/>
     <Group clipWidth={width} clipHeight={height}>
       {scene.layers.map(view => <Group key={view.layer.id} id={view.layer.id} {...view.center} rotation={view.rotation}
-        listening={!view.locked} ref={node => { if (node) nodes.set(view.layer.id, node); else nodes.delete(view.layer.id); }}
+        opacity={layerOpacity(view.layer, scene.board.layers)} listening={!view.locked} ref={node => { if (node) nodes.set(view.layer.id, node); else nodes.delete(view.layer.id); }}
         onMouseDown={event => start(view.layer.id, event)} onTouchStart={event => start(view.layer.id, event)}
         onDblClick={() => beginText(view)} onDblTap={() => beginText(view)}>
         <Drawing view={view} assetUrl={surface.assetUrl} outline={surface.outlines?.[view.layer.id]}
@@ -73,6 +74,11 @@ function SceneArt({ scene, nodes, start, editText, surface, editing }: {
       </Group>)}
     </Group>
   </>;
+}
+
+function layerOpacity(layer: CanvasLayer, layers: readonly CanvasLayer[]): number {
+  const parent = layers.find(item => item.id === layer.parentId);
+  return (layer.opacity ?? 1) * (parent ? layerOpacity(parent, layers) : 1);
 }
 
 function Guides({ guides, board, scale }: { guides: ReturnType<typeof snap>['guides']; board: { width: number; height: number }; scale: number }) {

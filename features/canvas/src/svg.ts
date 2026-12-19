@@ -12,11 +12,11 @@ export type ResolveText = (input: { id: string; text: string }) => Promise<strin
 type Paint = { board: Artboard; image: ResolveImage; text?: ResolveText };
 
 async function element(input: Paint & { layer: Layer; depth: number }): Promise<string> {
-  const { layer, board, image, depth } = input;
+  const { layer, board, depth } = input;
   if (depth > 25) throw new Refusal('invalid_input', 'This canvas has too many nested groups to export.');
   const { x, y, width, height } = dimensions(board, layer);
   const body = await draw({ ...input, x, y, width, height });
-  return `<g transform="rotate(${layer.rotation} ${x + width / 2} ${y + height / 2})">${body}</g>`;
+  return `<g ${layer.opacity === undefined ? '' : `opacity="${layer.opacity}" `}transform="rotate(${layer.rotation} ${x + width / 2} ${y + height / 2})">${body}</g>`;
 }
 
 async function draw(input: Paint & { layer: Layer; depth: number; x: number; y: number; width: number; height: number }) {
