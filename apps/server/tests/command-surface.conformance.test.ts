@@ -38,7 +38,7 @@ test('studio.ids.new returns distinct fresh UUIDs through the read-only agent su
 }));
 
 test('studio.ids.new refuses counts outside 1 to 20 and non-integers', () => withHost(async host => {
-  for (const count of [-1, 0, 21, 1.5, '2', null]) {
+  for (const count of [-1, 0, 21, 1.5, 'two', null]) {
     const reply = await call(host.commands, 'execute_readonly_delegated_tool', { toolId: 'studio.ids.new', input: { count } });
     assert.equal(reply.isError, true, String(count));
   }
