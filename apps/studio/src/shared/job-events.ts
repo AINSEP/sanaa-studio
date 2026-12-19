@@ -84,7 +84,7 @@ export function jobFollower(api: StudioApi, refresh: () => void) {
   return (tool: string, id: string, onUpdate: (job: unknown) => void) => {
     const abort = new AbortController();
     void streamJob({ api, id, tool, signal: abort.signal, onUpdate: value => { if (!abort.signal.aborted) onUpdate(value); } })
-      .then(ended => { if (ended) refresh(); }, () => { if (!abort.signal.aborted) refresh(); });
+      .then(ended => { if (ended && !abort.signal.aborted) refresh(); }, () => { if (!abort.signal.aborted) refresh(); });
     return () => { abort.abort(); };
   };
 }

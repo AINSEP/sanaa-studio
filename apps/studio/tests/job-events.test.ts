@@ -38,7 +38,7 @@ test('a refused job stream ends without publishing an update or reconnecting', a
   assert.deepEqual(calls, ['/api/job-events/video']);
 });
 
-test('unsubscribing during an update suppresses later frames and refresh', async () => {
+test('unsubscribing during an update aborts the connection without refreshing', async () => {
   const disconnected = deferred<void>();
   const updates: unknown[] = [];
   const api = createApi(async (_url, init) => {
@@ -71,4 +71,27 @@ test('a dropped connection refreshes Studio so its regular reads can catch up', 
   jobFollower(api, refreshed.resolve)('demo.job.get', 'job', value => updates.push(value));
   await refreshed.promise;
   assert.deepEqual(updates, []);
+});
+
+test('a terminal response that arrives after unsubscribe cannot update or refresh Studio', async () => {
+  const request = deferred<Response>();
+  const api = createApi(() => request.promise);
+  const updates: unknown[] = [];
+  let refreshes = 0;
+  const stop = jobFollower(api, () => { refreshes++; })('demo.job.get', 'job', value => updates.push(value));
+  stop();
+  request.resolve(new Response(frame({ state: 'succeeded' })));
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.deepEqual(updates, []);
+  assert.equal(refreshes, 0);
+});
+
+test('a subscribed module receives the terminal job then refreshes Studio exactly once', async () => {
+  const refreshed = deferred<void>();
+  const terminal = { state: 'succeeded', progress: 100 };
+  const actions: unknown[] = [];
+  const api = createApi(async () => new Response(frame(terminal)));
+  jobFollower(api, () => { actions.push('refresh'); refreshed.resolve(); })('demo.job.get', 'job', update => actions.push(update));
+  await refreshed.promise;
+  assert.deepEqual(actions, [terminal, 'refresh']);
 });
