@@ -36,7 +36,7 @@ test('release policy parses and version checks accept only the configured build 
   assert.throws(() => pinnedVersion({ ...release, versionOutput: 'build-suffix' }, 'TestCraft')('1.2.4 (abcdef build)'), { code: 'unavailable' });
   const launcher = createConfinement({ root: tmpdir(), label: 'TestCraft', platform: 'linux', sandbox: release.sandbox });
   await assert.rejects(launcher.sandbox.wrap({ command: process.execPath, args: ['--version'] }, { readable: [], writable: [] }),
-    { code: 'unavailable', message: /TestCraft.*macOS sandbox/ });
+    { code: 'unavailable', message: /TestCraft requires a Linux sandbox\. Bubblewrap probe: .+/ });
 });
 
 test('Seatbelt retains exact system paths and keeps a custom program’s siblings outside its job and version scopes', async context => {
