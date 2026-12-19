@@ -8,6 +8,7 @@ import { asset, canvasMediaLinks, document } from '@sanaa/contracts';
 import { compose } from '../src/composition/index.js';
 
 type Host = Awaited<ReturnType<typeof compose>>;
+type BoardTarget = { documentId: string; artboardId: string };
 const call = (host: Host, id: string, input: unknown) => host.dispatcher.call({ id, input }, 'owner');
 
 async function value(host: Host, id: string, input: unknown) {
@@ -127,4 +128,24 @@ test('SVG export embeds portrait pixels rotated by the JPEG EXIF orientation', a
   const expected = await sharp(bytes).rotate(90).raw().toBuffer();
   assert.deepEqual([actual.info.width, actual.info.height], [2, 3]);
   assert.deepEqual(actual.data, expected);
+});
+
+async function addLabel(host: Host, target: BoardTarget, text: string) {
+  await value(host, 'canvas.layer.add', { ...target, revision: 0, layer: {
+    id: randomUUID(), name: 'Label', parentId: null, bounds: { x: 0.25, y: 0.25, width: 0.5, height: 0.5 }, rotation: 0,
+    content: { kind: 'text', text, color: '#112233', fontSize: 20 },
+  } });
+}
+
+test('SVG export refuses forbidden XML characters before publishing a Library asset', async context => {
+  const { host, target } = await exportBoard(context);
+  await addLabel(host, target, 'One\u000bTwo');
+  const id = randomUUID();
+  assert.deepEqual(await call(host, 'canvas.export.svg', { ...target, id }), {
+    ok: false, code: 'invalid_input',
+    message: 'Canvas text contains a character that SVG cannot represent. Remove it and try again.',
+  });
+  assert.deepEqual(await call(host, 'asset.get', { id }), {
+    ok: false, code: 'not_found', message: 'Asset not found.',
+  });
 });

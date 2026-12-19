@@ -58,7 +58,13 @@ export async function renderLayerSvg(input: Paint & { layer: Layer }) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${box.width}" height="${box.height}" viewBox="${box.x} ${box.y} ${box.width} ${box.height}">${body}</svg>`;
 }
 
+// XML 1.0 Char excludes forbidden controls, lone surrogates and U+FFFE/U+FFFF.
+const invalidXmlText = /[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/u;
+
 async function drawLayerText(content: Extract<Layer['content'], { kind: 'text' }>, box: { x: number; y: number; height: number; text?: ResolveText }) {
+  if (invalidXmlText.test(content.text)) {
+    throw new Refusal('invalid_input', 'Canvas text contains a character that SVG cannot represent. Remove it and try again.');
+  }
   const size = content.fontSize ?? box.height * 0.8;
   const x = box.x, y = box.y + size;
   const outline = content.fontId && box.text ? await box.text({ id: content.fontId, text: content.text }) : null;
