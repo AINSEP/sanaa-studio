@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { access, mkdtemp, rename, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { env, has, run } from './commands.mjs';
 
@@ -36,10 +37,18 @@ async function verifySignature({ candidate, sourceUrl, work }) {
   if (!has('gpg')) { console.log('Pinned SHA-256 verified. GPG is not installed.'); return; }
   const key = join(work, 'release.asc'), signature = join(work, 'ffmpeg.tar.xz.asc');
   await Promise.all([download('https://ffmpeg.org/ffmpeg-devel.asc', key), download(sourceUrl + '.asc', signature)]);
-  const gpg = ['--batch', '--no-tty', '--no-options', '--homedir', work];
-  const environment = { ...env, GNUPGHOME: work };
-  await run('gpg', [...gpg, '--import', key], { environment });
-  const result = await run('gpg', [...gpg, '--status-fd=1', '--verify', signature, candidate], { capture: true, environment });
+  // gpg-agent puts its socket in the home folder, and macOS caps socket paths at 104 bytes; a folder in the checkout is too deep.
+  const home = await mkdtemp(join(tmpdir(), 'sanaa-gpg-'));
+  let result;
+  try {
+    const gpg = ['--batch', '--no-tty', '--no-options', '--homedir', home];
+    const environment = { ...env, GNUPGHOME: home };
+    await run('gpg', [...gpg, '--import', key], { environment });
+    result = await run('gpg', [...gpg, '--status-fd=1', '--verify', signature, candidate], { capture: true, environment });
+  } finally {
+    await run('gpgconf', ['--homedir', home, '--kill', 'gpg-agent'], { environment: { ...env, GNUPGHOME: home } }).catch(() => {});
+    await rm(home, { recursive: true, force: true });
+  }
   const valid = result.split('\n').find(line => line.startsWith('[GNUPG:] VALIDSIG '))?.split(' ') ?? [];
   if (valid[2] !== fingerprint && valid.at(-1) !== fingerprint) throw new Error('FFmpeg release signature does not match the pinned signing key.');
   console.log('Pinned SHA-256 and FFmpeg release signature verified.');
