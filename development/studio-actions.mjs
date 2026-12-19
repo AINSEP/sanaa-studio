@@ -19,6 +19,7 @@ export const parity = {
     'studio.approvals.list': ['review server-held arguments'],
   },
   settings: {
+    'media.cache.status': ['read cache sizes'], 'media.cache.clear': ['clear all cache kinds'],
     'settings.local_access.get': ['inspect the mode'], 'settings.local_access.set': ['lock immediately', 'confirm reopening'],
     'studio.settings.get': ['load privacy settings'], 'studio.settings.set': ['owner turns location removal on or off'],
   },
@@ -76,7 +77,8 @@ export const parity = {
     'project.list': ['browse saved projects'], 'project.get': ['open project'], 'project.import': ['OTIO file'],
     'project.caption.import': ['replace with SRT', 'replace with WebVTT'],
     'project.caption.export': ['download SRT', 'download WebVTT'], 'project.caption.update': ['save cue list'],
-    'project.render': ['render MP4'], 'project.export': ['download OTIO'], 'project.clip.link': ['link Library video', 'unlink'],
+    'project.render': ['render MP4'], 'project.export': ['download OTIO'], 'project.clip.link': ['unlink clip'],
+    'project.media.links': ['check clip availability'], 'media.relink': ['relink Video or Audio clip'],
     'project.clip.add': ['Library drop', 'add at playhead'], 'project.clip.move': ['clip body drag'],
     'project.clip.trim': ['clip edge drag', 'trim to playhead'], 'project.clip.split': ['toolbar', 'keyboard'],
     'project.clip.delete': ['leave gap', 'ripple'], 'project.track.add': ['Video', 'Audio'],
