@@ -1,4 +1,4 @@
-import { Refusal, requireFound, type Artboard, type Asset, type CanvasDocument, type CanvasMode, type Layer } from '@sanaa/contracts';
+import { canvasResizeSizes, Refusal, requireFound, type Artboard, type Asset, type CanvasDocument, type Layer } from '@sanaa/contracts';
 import type { CanvasDeps } from './ports.js';
 
 import { createMutator, requireBoard, type BoardRef, type Edit } from './edit.js';
@@ -9,11 +9,19 @@ import { directEdits, engineEdits, interactionEdits, vectorEdits } from './direc
 import { boardCommands } from './board-commands.js';
 import { clipboardActions } from './clipboard.js';
 import { resizeActions } from './resize.js';
+import type { CreateDocumentInput } from './tool-inputs.js';
 
-function createDocument(input: { id: string; name: string; pageId: string; artboardId: string; mode?: CanvasMode }, engine: string): CanvasDocument {
+function firstArtboardSize({ preset, width, height }: CreateDocumentInput) {
+  if (width === undefined && height === undefined) return preset ? canvasResizeSizes[preset] : { width: 1280, height: 720 };
+  if (preset) throw new Refusal('invalid_input', 'Choose either an artboard preset or custom width and height.');
+  if (width === undefined || height === undefined) throw new Refusal('invalid_input', 'A custom artboard size needs both width and height.');
+  return { width, height };
+}
+
+function createDocument(input: CreateDocumentInput, engine: string): CanvasDocument {
   const base = input.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'canvas';
   return { id: input.id, name: input.name, slug: base + '-' + input.id, revision: 0, mode: input.mode ?? 'design', engine,
-    pages: [{ id: input.pageId, name: 'Page 1', artboards: [{ id: input.artboardId, name: 'Artboard 1', width: 1280, height: 720, layers: [] }] }],
+    pages: [{ id: input.pageId, name: 'Page 1', artboards: [{ id: input.artboardId, name: 'Artboard 1', ...firstArtboardSize(input), layers: [] }] }],
   } satisfies CanvasDocument;
 }
 
@@ -49,7 +57,7 @@ export function createCanvas(deps: CanvasDeps) {
       return (await layers(input)).filter(layer => layer.name.toLocaleLowerCase().includes(query)
         || (layer.content.kind === 'text' && layer.content.text.toLocaleLowerCase().includes(query)));
     },
-    async create(input: Parameters<typeof createDocument>[0]): Promise<CanvasDocument> {
+    async create(input: CreateDocumentInput): Promise<CanvasDocument> {
       const doc = createDocument(input, deps.engines.defaults[input.mode ?? 'design']);
       return await deps.documents.insert(doc) ? doc : get(doc.id);
     },

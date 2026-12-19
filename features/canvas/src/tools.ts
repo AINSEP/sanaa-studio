@@ -1,11 +1,11 @@
 import { z } from 'zod';
-import { anchor, artboard, canvasMode, defineTool, exampleId as sample, id, label, layer, pagination } from '@sanaa/contracts';
+import { anchor, artboard, defineTool, exampleId as sample, id, label, layer, pagination } from '@sanaa/contracts';
 import { anchorHelp } from './geometry.js';
 import type { createCanvas } from './service.js';
 
 import { editorTools } from './editor/tools.js';
 import { directTools } from './direct-tools.js';
-import { board, change, doc, edit, layerTarget, resizeInput, revision, target } from './tool-inputs.js';
+import { board, change, createInput, doc, edit, layerTarget, resizeInput, revision, target } from './tool-inputs.js';
 
 const xy = z.number().min(0).max(1);
 
@@ -22,7 +22,12 @@ function edits(service: ReturnType<typeof createCanvas>) {
 export function canvasTools(service: ReturnType<typeof createCanvas>) {
   return [
     defineTool({ id: 'canvas.document.list', usageNotes: "For the next page, use the last returned item’s ID as after.", risk: 'read', description: 'List canvas documents, page and artboard IDs.', input: z.strictObject(pagination), example: {}, run: service.list }),
-    defineTool({ id: 'canvas.document.create', usageNotes: "Call studio.ids.new with count 3 for the document, first page and first artboard. Keep all three IDs on retry. The new document starts at revision 0.", risk: 'write', description: 'Create a canvas with an initial page and artboard. Supply stable request IDs.', input: z.strictObject({ id, name: label, pageId: id, artboardId: id, mode: canvasMode.optional() }), example: { id: sample, name: 'Cover', pageId: sample, artboardId: sample }, run: service.create }),
+    defineTool({
+      id: 'canvas.document.create', risk: 'write',
+      description: 'Create a canvas with an initial page and artboard sized by a named preset or custom pixel dimensions. The default is 1280×720.',
+      usageNotes: 'Match the first artboard size to the request. Use story for a story, instagram-square for a square post, or supply both width and height in pixels for a custom poster or other format. Call studio.ids.new with count 3 for the document, first page and first artboard, and keep all three IDs on retry. The new document starts at revision 0.',
+      input: createInput, example: { id: sample, name: 'Story', pageId: sample, artboardId: sample, preset: 'story' }, run: service.create,
+    }),
     defineTool({ id: 'canvas.state.get', usageNotes: "Use documentId from canvas.document.list or get_page_context. The result supplies current page and artboard IDs and the revision.", risk: 'read', description: 'Read current ordered layers, page IDs, artboard IDs and revision for edits.', input: doc, example: { documentId: sample }, run: input => service.get(input.documentId) }),
     defineTool({ id: 'canvas.layers.list', usageNotes: "Use a document and artboard pair from canvas.state.get or the current Canvas page context.", risk: 'read', description: 'List top-left normalized unrotated bounds, IDs and z-order for all layers on an artboard.', input: board, example: target, run: service.layers }),
     defineTool({ id: 'canvas.layer.find', usageNotes: "Use a document and artboard pair from canvas.state.get or the current Canvas page context.", risk: 'read', description: 'Find layer IDs and top-left normalized unrotated bounds by name or text.', input: board.extend({ query: label }), example: { ...target, query: 'Title' }, run: service.find }),
