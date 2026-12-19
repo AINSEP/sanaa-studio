@@ -1,4 +1,4 @@
-import { outcome, rasterMime } from '@sanaa/contracts';
+import { failure, outcome, rasterMime } from '@sanaa/contracts';
 import { z } from 'zod';
 
 /** `studio.navigate` results and the server's navigation state. The route is checked against the active registry where it is used. */
@@ -50,17 +50,23 @@ export type StudioApi = ReturnType<typeof createApi>;
 
 async function readStagedUpload(response: Response) {
   const value: unknown = await response.json().catch(() => undefined);
-  if (!response.ok) throw uploadFailure(value);
+  if (!response.ok) throw studioResponseFailure(value) ?? Object.assign(
+    new Error(`The upload request failed (HTTP ${response.status}). Try uploading again.`),
+    { code: 'upload_http_error', status: response.status },
+  );
   const staged = z.object({ uploadId: z.uuid() }).safeParse(value);
-  if (!staged.success) throw new Error('The upload response was not understood.');
+  if (!staged.success) throw Object.assign(
+    new Error('Studio could not confirm the upload. Try uploading again.'),
+    { code: 'upload_invalid_response' },
+  );
   return staged.data;
 }
 
-function uploadFailure(value: unknown) {
-  const failure = outcome.safeParse(value).data;
-  if (!failure || failure.ok) return new Error('This file could not be staged. Check its format and size.');
-  const message = failure.message + (failure.errorId ? ' (' + failure.errorId + ')' : '');
-  return Object.assign(new Error(message), { code: failure.code, errorId: failure.errorId });
+export function studioResponseFailure(value: unknown) {
+  const refusal = failure.safeParse(value).data;
+  if (!refusal) return undefined;
+  const message = refusal.message + (refusal.errorId ? ' (' + refusal.errorId + ')' : '');
+  return Object.assign(new Error(message), { code: refusal.code, errorId: refusal.errorId });
 }
 
 function assetUrl(id: string) { return '/api/assets/' + encodeURIComponent(id); }
