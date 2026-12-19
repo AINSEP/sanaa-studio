@@ -10,25 +10,25 @@ import { existsSync, readFileSync } from 'node:fs';
 
 const scope = /^(apps|features|packages)\/.+\.(ts|tsx|mts|mjs|js|jsx|json)$/;
 const skip = /(^|\/)(tests?|fixtures|dist|node_modules)\//;
-// Each rule names what Jini offers (or that Jini lacks it). `path` matches new files, `line` matches added code lines,
-// `dep` matches dependency names added to a package.json.
+// Each rule names what Jini offers. `path` matches new files, `line` matches added code lines, `dep` matches dependency
+// names added to a package.json; `uses` is the Jini import that shows a file wires Jini instead of copying it.
 export const rules = [
   { id: 'csv-spreadsheet', jini: '@jini-ai/file-processor createFileReader (its base reader parses CSV; read/xlsx for Excel). Missing a delimiter or option? Ask Jini to add it',
     path: /csv|xlsx|spreadsheet|tabular/i, dep: /^(papaparse|csv-parse|csv-parser|fast-csv|xlsx|exceljs|d3-dsv)$/,
-    line: /text\/csv|\.csv\b|split\((['"`])\\?[,;\t]\1\)/ },
+    line: /split\((['"`])\\?[,;\t|]\1\)/, uses: /@jini-ai\/file-processor/ },
   { id: 'scheduler', jini: '@jini-ai/daemon/scheduler, @jini-ai/infra/events/outbox createNodeOutboxScheduler, @jini-ai/sidecar/supervisor/node createNodeSupervisorScheduler',
     path: /cron|schedul|recurr|routine/i, dep: /^(node-cron|cron|node-schedule|croner|bree|agenda|toad-scheduler|later)$/,
-    line: /\bsetInterval\(|\bcron\b|\bRRULE\b/i },
+    line: /\bsetInterval\(|\bcron\b|\bRRULE\b/i, uses: /@jini-ai\/(daemon|infra|sidecar|core)/ },
   { id: 'voice', jini: '@jini-ai/voice/react PushToTalkMicButton, usePushToTalk, useComposerVoiceInput',
     path: /voice|push-?to-?talk|microphone|\bmic\b|dictat|speech/i, dep: /^(recordrtc|mic-recorder.*|react-media-recorder|vosk.*)$/,
-    line: /getUserMedia|\bMediaRecorder\b|SpeechRecognition|createMediaStreamSource/ },
+    line: /getUserMedia|\bMediaRecorder\b|SpeechRecognition|createMediaStreamSource/, uses: /@jini-ai\/voice/ },
   { id: 'chat-notify-connector', jini: '@jini-ai/integrations/webhooks: outbound delivery with retries and signing (startWebhookDeliveryWorker); @jini-ai/connectors/tools for connected apps',
     path: /slack|discord|teams|webhook|notif|mailer|email/i, dep: /^(@slack\/.+|nodemailer|twilio|discord\.js|@sendgrid\/.+|resend|postmark)$/,
-    line: /hooks\.slack\.com|slack\.com\/api|discord(app)?\.com\/api\/webhooks|\bxox[abp]-|smtp:\/\// },
+    line: /hooks\.slack\.com|slack\.com\/api|discord(app)?\.com\/api\/webhooks|\bxox[abp]-|smtp:\/\//, uses: /@jini-ai\/(integrations|connectors)/ },
   { id: 'oauth', jini: '@jini-ai/oauth createPkcePair; @jini-ai/connectors/mcp for connector sign-in',
-    path: /oauth|pkce/i, dep: /^(openid-client|simple-oauth2|oauth4webapi|passport.*)$/, line: /code_verifier|code_challenge|authorization_code/ },
-  { id: 'sse', jini: '@jini-ai/http-kit createSseChannel', path: /\bsse\b|event-?stream/i, line: /text\/event-stream/ },
-  { id: 'undo', jini: '@jini-ai/core CommandHistoryRecorder', path: /undo|redo/i, line: /\b(undoStack|redoStack)\b/ },
+    path: /oauth|pkce/i, dep: /^(openid-client|simple-oauth2|oauth4webapi|passport.*)$/, line: /code_verifier|code_challenge|authorization_code/, uses: /@jini-ai\/(oauth|connectors)/ },
+  { id: 'sse', jini: '@jini-ai/http-kit createSseChannel', path: /\bsse\b|event-?stream/i, line: /text\/event-stream/, uses: /@jini-ai\/http-kit/ },
+  { id: 'undo', jini: '@jini-ai/core CommandHistoryRecorder', path: /undo|redo/i, line: /\b(undoStack|redoStack)\b/, uses: /@jini-ai\/core/ },
   { id: 'charts', jini: '@jini-ai/ui charts, @jini-ai/agent-plugins/charts-recharts or charts-echarts',
     dep: /^(recharts|echarts|chart\.js|d3|plotly\.js|apexcharts|victory)$/ },
   { id: 'documents', jini: '@jini-ai/file-processor createFileReader, @jini-ai/file-processor/write/pdf pdfExporter',
@@ -36,7 +36,7 @@ export const rules = [
   { id: 'search', jini: '@jini-ai/search createSearchService', dep: /^(lunr|flexsearch|minisearch|fuse\.js|elasticlunr)$/ },
   { id: 'calendar', jini: '@jini-ai/agent-plugins/calendar', path: /calendar/i, dep: /^(rrule|ical\.js|ical-generator|node-ical)$/ },
   { id: 'process', jini: '@jini-ai/node-adapters/process createSpawnPort (Sanaa\'s own runner is apps/server/src/adapters/process.ts)',
-    line: /from ['"](node:)?child_process['"]|require\(['"](node:)?child_process['"]\)/ },
+    line: /from ['"](node:)?child_process['"]|require\(['"](node:)?child_process['"]\)/, uses: /@jini-ai\/node-adapters/ },
   { id: 'sqlite', jini: '@jini-ai/db', dep: /^(better-sqlite3|sqlite3|sql\.js|kysely|drizzle-orm|knex)$/ },
   { id: 'retry', jini: '@jini-ai/infra/events/outbox retries', dep: /^(p-retry|async-retry|retry|exponential-backoff)$/ },
 ];
@@ -69,13 +69,15 @@ export function findings({ added, created }, approved = new Set()) {
     const gap = approved.has(path);
     const isPackage = path.endsWith('package.json');
     for (const rule of rules) {
+      // A file that imports the Jini entry point for this rule is wiring Jini, not copying it (dependency hits still count).
+      const wired = rule.uses && lines.some(line => /\bfrom\s+['"]|import\(/.test(line) && rule.uses.test(line));
       const hits = [];
-      if (rule.path && created.has(path) && rule.path.test(path.replace(/^.*?\/src\//, ''))) hits.push('new file name');
+      if (rule.path && !wired && created.has(path) && rule.path.test(path.replace(/^.*?\/src\//, ''))) hits.push('new file name');
       for (const line of lines) {
         if (isPackage) {
           const dep = /^\s*"([^"]+)":\s*"/.exec(line)?.[1];
           if (dep && rule.dep?.test(dep)) hits.push(`dependency ${dep}`);
-        } else if (rule.line && !comment.test(line) && rule.line.test(line)) hits.push(line.trim().slice(0, 100));
+        } else if (rule.line && !wired && !comment.test(line) && rule.line.test(line)) hits.push(line.trim().slice(0, 100));
       }
       if (hits.length) found.push({ path, rule, hits: [...new Set(hits)].slice(0, 3), gap });
     }
