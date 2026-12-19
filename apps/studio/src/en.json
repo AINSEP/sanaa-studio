@@ -912,5 +912,10 @@
   "Export a DesignCraft document": "Export a DesignCraft document",
   "Convert a DesignCraft document": "Convert a DesignCraft document",
   "Run a DesignCraft command": "Run a DesignCraft command",
-  "YouTube": "YouTube"
+  "YouTube": "YouTube",
+  "Export preset": "Export preset",
+  "Keep original size": "Keep original size",
+  "YouTube 1080p": "YouTube 1080p",
+  "Vertical 1080p for TikTok, Reels and Shorts": "Vertical 1080p for TikTok, Reels and Shorts",
+  "Square 1080p for Instagram": "Square 1080p for Instagram"
 }

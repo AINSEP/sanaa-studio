@@ -29,7 +29,10 @@ export function useVideo(session: Session, useTHook = useT) {
     probe: (data: FormData) => start(invoke('video.probe', source(data))),
     poster: (data: FormData) => start(invoke('video.poster', { ...source(data), atMs: Number(field(data, 'at')) })),
     trim: (data: FormData) => start(invoke('video.trim', { ...source(data), startMs: Number(field(data, 'start')), endMs: Number(field(data, 'end')) })),
-    transcode: (data: FormData) => start(invoke('video.transcode', source(data))),
+    transcode: (data: FormData) => {
+      const preset = field(data, 'preset');
+      return start(invoke('video.transcode', { ...source(data), ...(preset ? { preset } : {}) }));
+    },
     concat: (data: FormData) => start(invoke('video.concat', { id: crypto.randomUUID(), assetIds: [field(data, 'first'), field(data, 'second')] })),
     cancel: () => invoke('video.job.cancel', { id: selected }),
   };

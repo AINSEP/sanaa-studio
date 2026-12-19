@@ -65,13 +65,20 @@ export const folder = z.strictObject({ id, name: label, parentId: id.nullable() 
 export type Asset = z.infer<typeof asset>;
 export type Folder = z.infer<typeof folder>;
 
+export const transcodePresets = {
+  'youtube-1080p': { width: 1920, height: 1080, description: 'YouTube 1080p' },
+  'vertical-1080': { width: 1080, height: 1920, description: 'Vertical 1080p for TikTok, Reels and Shorts' },
+  'square-1080': { width: 1080, height: 1080, description: 'Square 1080p for Instagram' },
+} as const;
+export type TranscodePresetId = keyof typeof transcodePresets;
+export const transcodePresetId = z.enum(Object.keys(transcodePresets) as TranscodePresetId[]);
 export const jobRequest = z.discriminatedUnion('operation', [
   z.strictObject({ operation: z.literal('probe'), assetId: id }),
   z.strictObject({ operation: z.literal('poster'), assetId: id, atMs: z.number().int().nonnegative() }),
   z.strictObject({ operation: z.literal('trim'), assetId: id, startMs: z.number().int().nonnegative(), endMs: z.number().int().positive() }),
   z.strictObject({ operation: z.literal('concat'), assetIds: z.array(id).min(2).max(10) }),
   z.strictObject({ operation: z.literal('proxy'), assetId: id }),
-  z.strictObject({ operation: z.literal('transcode'), assetId: id }),
+  z.strictObject({ operation: z.literal('transcode'), assetId: id, preset: transcodePresetId.optional() }),
   z.strictObject({ operation: z.literal('render'), plan: renderPlan }),
 ]);
 export type JobRequest = z.infer<typeof jobRequest>;

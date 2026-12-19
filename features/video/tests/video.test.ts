@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { exampleId, job } from '@sanaa/contracts';
+import { exampleId, job, jobRequest } from '@sanaa/contracts';
 import { bindVideo } from '../src/bind.js';
 import { deferred } from '../../../development/test-support/deferred.js';
 import test from 'node:test';
@@ -31,4 +31,13 @@ test('failed video jobs persist the reference returned by the reporter', async (
   assert.equal(saved.state, 'failed');
   assert.equal(saved.errorId, 'ERR-1234');
   assert.doesNotMatch(saved.message ?? '', /private codec detail/);
+});
+
+test('the transcode request accepts export presets and rejects unknown ones', () => {
+  for (const preset of ['youtube-1080p', 'vertical-1080', 'square-1080'] as const) {
+    assert.deepEqual(jobRequest.parse({ operation: 'transcode', assetId: exampleId, preset }),
+      { operation: 'transcode', assetId: exampleId, preset });
+  }
+  assert.deepEqual(jobRequest.parse({ operation: 'transcode', assetId: exampleId }), { operation: 'transcode', assetId: exampleId });
+  assert.equal(jobRequest.safeParse({ operation: 'transcode', assetId: exampleId, preset: 'tiktok-720p' }).success, false);
 });

@@ -1,5 +1,5 @@
 import { buildVideoTranscodeArgs } from '@jini-ai/agent-plugins/ffmpeg-transcode/adapter';
-import { Refusal, type JobRequest } from '@sanaa/contracts';
+import { Refusal, transcodePresets, type JobRequest, type TranscodePresetId } from '@sanaa/contracts';
 import type { VideoSource } from '@sanaa/video';
 import { maxMediaBytes } from './files.js';
 import { safeInput } from './probe.js';
@@ -35,7 +35,7 @@ export function renderArgs(input: { request: Exclude<JobRequest, { operation: 'p
   if (request.operation === 'render') return renderTimelineArgs(input);
   const source = sources[0];
   if (!source) throw new Refusal('invalid_input', 'This operation needs a source clip.');
-  if (request.operation === 'transcode') return transcodeArgs(source.path, output, encoder);
+  if (request.operation === 'transcode') return transcodeArgs({ source: source.path, output, encoder, preset: request.preset });
   const inputArgs = [...base, ...safeInput(source.path)];
   if (request.operation === 'proxy') return proxyArgs(inputArgs, output);
   if (request.operation === 'poster') return posterArgs(inputArgs, seconds(request.atMs), { packagedPoster: input.packagedPoster, output });
@@ -58,10 +58,15 @@ function posterArgs(input: string[], at: string, { packagedPoster, output }: { p
   return [...frame, '-f', 'image2', output];
 }
 
-function transcodeArgs(source: string, output: string, encoder: VideoEncoder) {
+function presetFilter(preset: TranscodePresetId) {
+  const { width, height } = transcodePresets[preset];
+  return `scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1`;
+}
+
+function transcodeArgs({ source, output, encoder, preset }: { source: string; output: string; encoder: VideoEncoder; preset?: TranscodePresetId }) {
   const args = buildVideoTranscodeArgs({ input: source, output, maxOutputBytes: maxMediaBytes + 1 });
   args.splice(args.indexOf('-fs'), 2); // An early size cutoff can produce a valid but silently truncated file.
-  args[args.indexOf('-vf') + 1] = "scale='trunc(min(1920,iw)/2)*2':-2";
+  args[args.indexOf('-vf') + 1] = preset ? presetFilter(preset) : "scale='trunc(min(1920,iw)/2)*2':-2";
   if (encoder === 'videotoolbox') {
     const start = args.indexOf('-c:v');
     args.splice(start, args.indexOf('-vf') - start, ...videoToolbox);
