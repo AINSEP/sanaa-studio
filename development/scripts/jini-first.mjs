@@ -43,18 +43,24 @@ export const rules = [
 
 const gapsFile = 'development/jini-gaps.json';
 const git = args => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+const listed = text => text.split('\n').filter(Boolean);
+
+// Added lines per file from a `git diff --unified=0`.
+function addedLines(diff) {
+  const added = new Map();
+  let file = '';
+  for (const text of diff.split('\n')) {
+    if (text.startsWith('+++ ')) file = text.startsWith('+++ b/') ? text.slice(6) : '';
+    else if (file && text.startsWith('+')) added.set(file, [...(added.get(file) ?? []), text.slice(1)]);
+  }
+  return added;
+}
 
 export function changes(base) {
   const from = git(['merge-base', base, 'HEAD']).trim();
-  const added = new Map();
-  const created = new Set(git(['diff', '--name-only', '--diff-filter=A', from]).split('\n').filter(Boolean));
-  let file = '';
-  for (const text of git(['diff', '--unified=0', '--no-color', from]).split('\n')) {
-    if (text.startsWith('+++ ')) { file = text.startsWith('+++ b/') ? text.slice(6) : ''; continue; }
-    if (file && text.startsWith('+')) added.set(file, [...(added.get(file) ?? []), text.slice(1)]);
-  }
-  for (const path of git(['ls-files', '--others', '--exclude-standard']).split('\n').filter(Boolean)) {
-    if (!existsSync(path)) continue;
+  const added = addedLines(git(['diff', '--unified=0', '--no-color', from]));
+  const created = new Set(listed(git(['diff', '--name-only', '--diff-filter=A', from])));
+  for (const path of listed(git(['ls-files', '--others', '--exclude-standard'])).filter(existsSync)) {
     created.add(path);
     added.set(path, readFileSync(path, 'utf8').split('\n'));
   }
@@ -62,24 +68,31 @@ export function changes(base) {
 }
 
 const comment = /^\s*(\/\/|\/?\*|#)/;
+const importLine = /\bfrom\s+['"]|import\(/;
+const dependencyName = line => /^\s*"([^"]+)":\s*"/.exec(line)?.[1];
+
+function dependencyHits(rule, lines) {
+  if (!rule.dep) return [];
+  return lines.map(dependencyName).filter(dep => dep && rule.dep.test(dep)).map(dep => `dependency ${dep}`);
+}
+
+// A file that imports the Jini entry point for this rule is wiring Jini, not copying it.
+function codeHits(rule, file) {
+  if (rule.uses && file.lines.some(line => importLine.test(line) && rule.uses.test(line))) return [];
+  const hits = rule.path && file.isNew && rule.path.test(file.path.replace(/^.*?\/src\//, '')) ? ['new file name'] : [];
+  if (!rule.line) return hits;
+  return [...hits, ...file.lines.filter(line => !comment.test(line) && rule.line.test(line)).map(line => line.trim().slice(0, 100))];
+}
+
+const inScope = path => scope.test(path) && !skip.test(path);
+
 export function findings({ added, created }, approved = new Set()) {
   const found = [];
-  for (const [path, lines] of added) {
-    if (!scope.test(path) || skip.test(path)) continue;
-    const gap = approved.has(path);
-    const isPackage = path.endsWith('package.json');
+  for (const [path, lines] of [...added].filter(([path]) => inScope(path))) {
+    const file = { path, lines, isNew: created.has(path) };
     for (const rule of rules) {
-      // A file that imports the Jini entry point for this rule is wiring Jini, not copying it (dependency hits still count).
-      const wired = rule.uses && lines.some(line => /\bfrom\s+['"]|import\(/.test(line) && rule.uses.test(line));
-      const hits = [];
-      if (rule.path && !wired && created.has(path) && rule.path.test(path.replace(/^.*?\/src\//, ''))) hits.push('new file name');
-      for (const line of lines) {
-        if (isPackage) {
-          const dep = /^\s*"([^"]+)":\s*"/.exec(line)?.[1];
-          if (dep && rule.dep?.test(dep)) hits.push(`dependency ${dep}`);
-        } else if (rule.line && !wired && !comment.test(line) && rule.line.test(line)) hits.push(line.trim().slice(0, 100));
-      }
-      if (hits.length) found.push({ path, rule, hits: [...new Set(hits)].slice(0, 3), gap });
+      const hits = path.endsWith('package.json') ? dependencyHits(rule, lines) : codeHits(rule, file);
+      if (hits.length) found.push({ path, rule, hits: [...new Set(hits)].slice(0, 3), gap: approved.has(path) });
     }
   }
   return found;
@@ -96,28 +109,42 @@ function approvedGaps(base) {
   try { return new Set(Object.keys(JSON.parse(git(['show', `${base}:${gapsFile}`])))); } catch { return new Set(); }
 }
 
+function baseRef() {
+  if (process.env.JINI_FIRST_BASE) return process.env.JINI_FIRST_BASE;
+  return process.env.GITHUB_BASE_REF ? `origin/${process.env.GITHUB_BASE_REF}` : 'origin/main';
+}
+
+const say = text => process.stdout.write(`${text}\n`);
+
+// Pull-request checks: a gap-list edit needs the label, and the body needs a `Jini check:` line. Outside CI there is no PR.
+function pullRequestProblems(change) {
+  const pull = pullRequest();
+  if (pull === undefined) return 0;
+  const labels = (pull.labels ?? []).map(label => label.name);
+  let problems = 0;
+  if (change.added.has(gapsFile) && !labels.includes('jini-gap-approved')) {
+    say(`FAIL ${gapsFile} changed without the jini-gap-approved label (the owner or the Jini steward adds it).`);
+    problems += 1;
+  }
+  if (!/^\s*\**Jini check:\**\s*\S/im.test(pull.body ?? '')) {
+    say('FAIL pull request body has no "Jini check:" line (what Jini offers for this change, or the gap spec sent).');
+    problems += 1;
+  }
+  return problems;
+}
+
 function run() {
-  const base = process.env.JINI_FIRST_BASE ?? (process.env.GITHUB_BASE_REF ? `origin/${process.env.GITHUB_BASE_REF}` : 'origin/main');
+  const base = baseRef();
   const change = changes(base);
   const found = findings(change, approvedGaps(base));
-  const errors = found.filter(item => !item.gap);
-  const pull = pullRequest();
-  const labels = (pull?.labels ?? []).map(label => label.name);
-  const gapEdit = change.added.has(gapsFile) && !labels.includes('jini-gap-approved');
-  if (gapEdit) process.stdout.write(`FAIL ${gapsFile} changed without the jini-gap-approved label (the owner or the Jini steward adds it).\n`);
-  for (const item of found) {
-    process.stdout.write(`${item.gap ? 'approved gap' : 'FAIL'} ${item.path} [${item.rule.id}]\n  ${item.hits.join('\n  ')}\n  Jini: ${item.rule.jini}\n`);
-  }
-  const body = pull === undefined ? undefined : pull.body ?? '';
-  const missingLine = body !== undefined && !/^\s*\**Jini check:\**\s*\S/im.test(body);
-  if (missingLine) process.stdout.write('FAIL pull request body has no "Jini check:" line (what Jini offers for this change, or the gap spec sent).\n');
-  if (errors.length || missingLine || gapEdit) {
-    process.stdout.write(`\nJini first: ${errors.length} generic piece(s) added in Sanaa. Wire the Jini entry point named above through a Sanaa port. `
-      + 'If Jini lacks it or misses an option, do not build it here, not even with a comment: take it out, send Jini a one-line spec, '
-      + 'and wait for Jini to ship it (or for the owner to approve a development/jini-gaps.json entry).\n'
-      + 'Before writing generic code, read Jini CAPABILITIES.md ("Looking for X?").\n');
-    process.exitCode = 1;
-  } else process.stdout.write(`Jini first passed (${found.length} approved gap(s), compared with ${base}).\n`);
+  for (const item of found) say(`${item.gap ? 'approved gap' : 'FAIL'} ${item.path} [${item.rule.id}]\n  ${item.hits.join('\n  ')}\n  Jini: ${item.rule.jini}`);
+  const errors = found.filter(item => !item.gap).length;
+  if (errors + pullRequestProblems(change) === 0) return say(`Jini first passed (${found.length} approved gap(s), compared with ${base}).`);
+  say(`\nJini first: ${errors} generic piece(s) added in Sanaa. Wire the Jini entry point named above through a Sanaa port. `
+    + 'If Jini lacks it or misses an option, do not build it here, not even with a comment: take it out, send Jini a one-line spec, '
+    + 'and wait for Jini to ship it (or for the owner to approve a development/jini-gaps.json entry).\n'
+    + 'Before writing generic code, read Jini CAPABILITIES.md ("Looking for X?").');
+  process.exitCode = 1;
 }
 
 if (import.meta.main) run();
