@@ -32,7 +32,7 @@ test('opencode launches its pin when listed and refuses instead of falling back'
     assert.equal(error.code, 'unavailable');
     assert.equal(error.traceCode, 'AGENT_MODEL_UNRESOLVED');
     assert.ok(error.message.includes(models.opencode), 'The refusal names the opencode pin.');
-    assert.match(error.message, /opencode auth login/);
+    assert.match(error.message, /Check that the CLI lists this model/);
     return true;
   });
 });

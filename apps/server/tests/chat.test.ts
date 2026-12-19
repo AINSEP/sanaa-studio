@@ -249,6 +249,18 @@ test('bundled agent scopes MCP, resumes the native CLI and terminates its child 
   } finally { await app.close(); }
 });
 
+test('bundled agent completes a tool-only turn and surfaces a reported authentication failure', { timeout: 40_000 }, async context => {
+  const app = await subprocessFixture('claude');
+  context.after(() => app.close());
+  const toolOnly = await nativeTurn(app, 'claude', 'Run the fixture tool only.');
+  assert.match(toolOnly, /"name":"get_page_context"/);
+  assert.match(toolOnly, /event: text\ndata: \{"delta":"Done — no summary was written\."\}/);
+  assert.match(toolOnly, /event: end\ndata: \{"status":"succeeded"\}/);
+  const failed = await nativeTurn(app, 'claude', 'Report a fixture auth error.');
+  assert.match(failed, /event: error[\s\S]*The CLI reported an authentication problem\. Sign in and try again\./);
+  assert.doesNotMatch(failed, /HTTP 401 Unauthorized/);
+});
+
 test('disconnecting the dock cancels the provider and revokes its MCP credential', { timeout: 15_000 }, async () => {
   const root = await mkdtemp(resolve('.cache/chat-cancel-'));
   const work = deferred<string>();

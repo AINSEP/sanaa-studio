@@ -12,7 +12,7 @@ import { listProcessSnapshots, stopProcesses, waitForProcessExit } from '@jini-a
 import { Refusal, type ChatEvent, type WorkerTurn } from '@sanaa/contracts';
 import { opencodeConfiguredEnv } from './environment.js';
 import { ModelUnavailable } from './errors.js';
-import { createNativeEvents } from './native-events.js';
+import { cliAuthFailure, cliSignInMessage, createNativeEvents } from './native-events.js';
 import { chatToolOptions, models, threadDirectory } from './profile.js';
 import { incidentDetail } from './redaction.js';
 import { traceTurn } from './trace.js';
@@ -64,7 +64,7 @@ async function executeNative(required: NativeTurn, recorder: ReturnType<typeof t
     await launch({ ...required, cwd, lifecycle, native, recorder });
     const terminal = await lifecycle.waitForTerminal({ runId });
     signal.throwIfAborted();
-    if (terminal.state !== 'succeeded' || !events.hasText()) throw new Refusal('unavailable', 'The CLI did not complete a reply. Check its sign-in and try again.');
+    events.finish({ state: terminal.state, ...stream.exit() });
     const def = native.getAgentDef({ id: turn.provider });
     return { session: def?.resumesSessionViaCli ? stream.session() : undefined };
   } finally {
@@ -79,14 +79,29 @@ async function observeNative({ lifecycle, runId, events, recorder }: {
   events: ReturnType<typeof createNativeEvents>; recorder: ReturnType<typeof traceTurn>;
 }) {
   let session: string | undefined;
+  let exit: { code: number | null; signal?: string | null } | undefined;
+  let authFailed = false;
+  let stderr = '';
   const subscription = await lifecycle.stream({ runId, onEvent: event => {
-    if (event.kind === 'end') session = extractSessionRefFromEndEvent({ event });
-    if (event.kind === 'agent') {
-      events.observe(event.payload);
-      recorder.observe(event.payload);
+    switch (event.kind) {
+      case 'end':
+        session = extractSessionRefFromEndEvent({ event });
+        exit = event.payload;
+        break;
+      case 'agent':
+        events.observe(event.payload);
+        recorder.observe(event.payload);
+        break;
+      case 'error':
+        authFailed ||= cliAuthFailure(event.payload.message, event.payload.error?.code);
+        break;
+      case 'stderr':
+        stderr = (stderr + event.payload.chunk).slice(-8192);
+        break;
     }
   } });
-  return { session: () => session, unsubscribe: () => { if (subscription.kind === 'ok') subscription.unsubscribe(); } };
+  return { session: () => session, exit: () => ({ ...exit, authFailed: authFailed || cliAuthFailure(stderr) }),
+    unsubscribe: () => { if (subscription.kind === 'ok') subscription.unsubscribe(); } };
 }
 
 async function launch(required: NativeTurn & {
@@ -174,13 +189,14 @@ export function pinnedModel(provider: keyof typeof models, preferred: string, ro
 
 // One fixed sentence, so Studio can translate the refusal. It names the opencode pin in `models`.
 function modelUnavailable() {
-  return new ModelUnavailable('OpenCode cannot launch subq/subq-savant-1.4. Run `opencode auth login` and choose SubQ, then recheck providers in Studio settings.');
+  return new ModelUnavailable('OpenCode cannot launch subq/subq-savant-1.4. Check that the CLI lists this model.');
 }
 
 function launchMessage(error: unknown) {
   const code = error instanceof Error && 'code' in error ? error.code : undefined;
-  return code === 'AGENT_MODEL_UNRESOLVED' ? 'The pinned model is not available for this CLI. Update the CLI and recheck sign-in.'
-    : 'Studio could not start the CLI with its MCP tools. Check the installation and sign-in.';
+  if (error instanceof Error && cliAuthFailure(error.message, code)) return cliSignInMessage;
+  return code === 'AGENT_MODEL_UNRESOLVED' ? 'The pinned model is not available for this CLI.'
+    : 'Studio could not start the CLI with its MCP tools.';
 }
 
 /** The pin when the CLI lists it as any row (alias or concrete), else the CLI's first concrete model. */

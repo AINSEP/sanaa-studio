@@ -44,8 +44,8 @@ export async function chatCall(app: HttpFixture, id: string, input: unknown) {
 
 type FixtureCli = 'claude' | 'codex' | 'opencode';
 
-export async function nativeTurn(app: Awaited<ReturnType<typeof subprocessFixture>>, provider: FixtureCli = 'codex') {
-  const response = await app.post('/api/chat', { provider, message: 'Reply with the fixture route.' }, AbortSignal.timeout(12_000));
+export async function nativeTurn(app: Awaited<ReturnType<typeof subprocessFixture>>, provider: FixtureCli = 'codex', message = 'Reply with the fixture route.') {
+  const response = await app.post('/api/chat', { provider, message }, AbortSignal.timeout(12_000));
   assert.equal(response.status, 200);
   return response.text();
 }

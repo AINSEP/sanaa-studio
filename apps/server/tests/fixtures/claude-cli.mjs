@@ -37,7 +37,12 @@ async function reply(prompt) {
   for (const tool of ['Bash', 'Read', 'Write', 'WebFetch', 'REPL']) assert.ok(denied.includes(tool), tool);
   const { mcpServers } = JSON.parse(await readFile(option('--mcp-config'), 'utf8'));
   assert.deepEqual(Object.keys(mcpServers), ['jini']);
+  if (prompt.includes('fixture auth error')) {
+    process.stderr.write('HTTP 401 Unauthorized from the fixture provider.\n');
+    process.exit(1);
+  }
   emit({ type: 'system', subtype: 'init', session_id: session, model, mcp_servers: [{ name: 'jini', status: 'connected' }] });
+  if (prompt.includes('fixture tool only')) return toolOnly(mcpServers.jini);
   const route = await readRoute(mcpServers.jini);
   const resumed = args.includes('--resume') && option('--resume') === session;
   const text = (resumed ? 'Resumed' : 'Started') + ' fixture at ' + route;
@@ -48,6 +53,14 @@ async function reply(prompt) {
     await new Promise(resolve => setInterval(resolve, 60_000));
   }
   emit({ type: 'result', subtype: 'success', session_id: session, stop_reason: 'end_turn', usage: { input_tokens: 3, output_tokens: 7 } });
+}
+
+async function toolOnly(server) {
+  const name = 'mcp__jini__execute_readonly_delegated_tool';
+  emit({ type: 'assistant', message: { id: 'msg-1', model, content: [{ type: 'tool_use', id: 'toolu_fixture_1', name, input: { toolId: 'get_page_context', input: {} } }] } });
+  const route = await readRoute(server);
+  emit({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_fixture_1', content: route }] } });
+  emit({ type: 'result', subtype: 'success', session_id: session, stop_reason: 'end_turn', usage: { input_tokens: 3, output_tokens: 2 } });
 }
 
 async function readRoute({ url, headers }) {
