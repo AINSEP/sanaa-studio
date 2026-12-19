@@ -48,6 +48,7 @@ export function canvasEdits(input: EditInput) {
         case 'marquee': return input.marquee(intent);
         case 'text': return commit(invoke('canvas.layer.text', { ...target, id: intent.id, text: intent.text }));
         case 'viewport': return setInteraction({ viewport: intent.viewport });
+        case 'pen': return addPenPath(input, intent.path, commit);
         case 'ink': return commit(invoke('canvas.ink.edit', { ...target, strokes: intent.strokes, remove: intent.remove }));
         default: return commit(invoke('canvas.layers.pose', { ...target, poses: intent.poses }));
       }
@@ -55,6 +56,11 @@ export function canvasEdits(input: EditInput) {
     ...svgInput(input),
     ...vectorEdits(input, commit),
   };
+}
+
+function addPenPath(input: EditInput, path: Extract<CanvasIntent, { kind: 'pen' }>['path'], commit: (request: Promise<unknown>) => Promise<boolean>) {
+  return commit(input.session.invoke('canvas.layer.add', { ...input.target,
+    layer: { ...path, id: crypto.randomUUID(), parentId: null, rotation: 0, name: 'Pen path' } }));
 }
 
 function svgInput(input: EditInput) {

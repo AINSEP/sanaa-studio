@@ -1,5 +1,6 @@
 import type { Artboard, Asset, Bounds, CanvasDocument, CanvasInk, CanvasInteraction, CanvasMode, CanvasPose, CanvasViewport, Layer, Records } from '@sanaa/contracts';
 
+import type { PenPath } from './pen.js';
 import type { StoredHistory } from './history.js';
 
 export type CanvasExport = { id: string; name: string; artboard: Artboard; documentId: string; revision: number };
@@ -15,6 +16,7 @@ export interface CanvasRepo extends Records<CanvasDocument> {
 export type CanvasDeps = { documents: CanvasRepo; renderer: CanvasRenderer; vector: VectorGeometry; engines: CanvasEngineRegistry; nextId(): string; requireImage(id: string): Promise<void>; imageAvailable(id: string): Promise<boolean>; requireFont(id: string): Promise<void> };
 
 export type CanvasIntent =
+  | { kind: 'pen'; path: PenPath }
   | { kind: 'move' | 'resize' | 'rotate'; poses: readonly CanvasPose[] }
   | { kind: 'select'; ids: readonly string[] }
   | { kind: 'marquee'; box: Bounds; additive: boolean }
@@ -39,6 +41,7 @@ export interface CanvasEngine {
 
 export type CanvasSurface = CanvasFrame & {
   interaction: CanvasInteraction;
+  pen?: boolean;
   width: number;
   height: number;
   assetUrl(id: string): string;

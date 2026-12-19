@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type Konva from 'konva';
 import type { Layer as CanvasLayer } from '@sanaa/contracts';
 import { Group, Layer, Line, Rect, Stage, Transformer } from 'react-konva';
@@ -10,6 +10,7 @@ import { previewChildren, reset, selectedNodes, selectionIds, snapshotPoses, typ
 import { Marquee, useMarquee } from './marquee.js';
 import { TextEntry } from './text-entry.js';
 import { snap } from './snap.js';
+import { PenPreview, usePen } from './pen.js';
 
 type KonvaEvent = Konva.KonvaEventObject<MouseEvent | TouchEvent>;
 const move = (node: Konva.Node) => node.getStage()?.getPointerPosition();
@@ -32,23 +33,30 @@ export function KonvaSurface(props: CanvasSurface) {
     transformer.current?.getLayer()?.batchDraw();
   }, [scene, props.interaction.selection]);
   const [editing, editText] = useState<string>();
-  const text = scene.layers.find(view => !view.locked && view.layer.id === editing);
+  const text = props.pen ? undefined : scene.layers.find(view => !view.locked && view.layer.id === editing);
   const commit = (intent: Parameters<typeof engine.gesture>[0]) => void engine.gesture(intent);
   const marquee = useMarquee(camera, commit);
-  const events = pointerEvents({ edit, camera, marquee });
+  const pen = usePen({ board: scene.board, camera, commit });
+  const { reset: resetPen } = pen;
+  useEffect(() => { if (!props.pen) resetPen(); }, [props.pen, resetPen]);
+  const activePen = props.pen ? pen : undefined;
+  const events = pointerEvents({ edit, camera, marquee, pen: activePen });
   return <>
-    <Stage width={width} height={height} onWheel={events.wheel} onMouseDown={events.start} onMouseMove={events.move}
-      onMouseUp={events.end} onMouseLeave={events.end} onTouchStart={events.start} onTouchMove={events.move} onTouchEnd={events.end}>
-      <Layer><Group x={camera.x} y={camera.y} scaleX={camera.scale} scaleY={camera.scale}>
-        <SceneArt scene={scene} nodes={nodes.current} start={edit.start} editText={editText} surface={props} editing={editing}/>
-        <Transformer ref={transformer} flipEnabled={false} keepRatio={keepRatio} rotateAnchorOffset={25}
-          enabledAnchors={keepRatio ? ['top-left', 'top-right', 'bottom-left', 'bottom-right'] : undefined}
-          boundBoxFunc={(old, next) => dimension(Math.max(width, old.width), next.width) && dimension(Math.max(height, old.height), next.height) ? next : old}
-          onTransform={edit.preview} onTransformEnd={edit.transform}/>
-        <Guides guides={edit.guides} board={scene.board} scale={camera.scale}/>
-      </Group></Layer>
-      {marquee.draft && <Layer listening={false}><Marquee box={marquee.draft}/></Layer>}
-    </Stage>
+    <div data-canvas-pen={activePen?.tabIndex} tabIndex={activePen?.tabIndex} onKeyDown={activePen?.key}>
+      <Stage width={width} height={height} onWheel={events.wheel} onMouseDown={events.start} onMouseMove={events.move}
+        onMouseUp={events.end} onMouseLeave={events.end} onTouchStart={events.start} onTouchMove={events.move} onTouchEnd={events.end} onTouchCancel={events.end}>
+        <Layer><Group x={camera.x} y={camera.y} scaleX={camera.scale} scaleY={camera.scale}>
+          <SceneArt scene={scene} nodes={nodes.current} start={edit.start} editText={editText} surface={props} editing={editing}/>
+          <Transformer visible={!props.pen} listening={!props.pen} ref={transformer} flipEnabled={false} keepRatio={keepRatio} rotateAnchorOffset={25}
+            enabledAnchors={keepRatio ? ['top-left', 'top-right', 'bottom-left', 'bottom-right'] : undefined}
+            boundBoxFunc={(old, next) => dimension(Math.max(width, old.width), next.width) && dimension(Math.max(height, old.height), next.height) ? next : old}
+            onTransform={edit.preview} onTransformEnd={edit.transform}/>
+          {activePen && <PenPreview anchors={activePen.anchors} scale={camera.scale}/>}
+          <Guides guides={edit.guides} board={scene.board} scale={camera.scale}/>
+        </Group></Layer>
+        {marquee.draft && <Layer listening={false}><Marquee box={marquee.draft}/></Layer>}
+      </Stage>
+    </div>
     {text && <TextEntry key={text.layer.id} label={props.textEditorLabel ?? 'Edit layer text'} view={text}
       camera={camera} close={() => editText(undefined)} commit={commit}/>}
   </>;
@@ -59,14 +67,14 @@ function SceneArt({ scene, nodes, start, editText, surface, editing }: {
   editText(id: string): void; surface: CanvasSurface; editing?: string;
 }) {
   function beginText(view: SurfaceGestures['scene']['layers'][number]) {
-    if (!view.locked && view.layer.content.kind === 'text') editText(view.layer.id);
+    if (!surface.pen && !view.locked && view.layer.content.kind === 'text') editText(view.layer.id);
   }
   const { width, height } = scene.board;
   return <>
     <Rect width={width} height={height} fill="white" listening={false}/>
     <Group clipWidth={width} clipHeight={height}>
       {scene.layers.map(view => <Group key={view.layer.id} id={view.layer.id} {...view.center} rotation={view.rotation}
-        opacity={layerOpacity(view.layer, scene.board.layers)} listening={!view.locked} ref={node => { if (node) nodes.set(view.layer.id, node); else nodes.delete(view.layer.id); }}
+        opacity={layerOpacity(view.layer, scene.board.layers)} listening={!surface.pen && !view.locked} ref={node => { if (node) nodes.set(view.layer.id, node); else nodes.delete(view.layer.id); }}
         onMouseDown={event => start(view.layer.id, event)} onTouchStart={event => start(view.layer.id, event)}
         onDblClick={() => beginText(view)} onDblTap={() => beginText(view)}>
         <Drawing view={view} assetUrl={surface.assetUrl} outline={surface.outlines?.[view.layer.id]}
@@ -86,26 +94,35 @@ function Guides({ guides, board, scale }: { guides: ReturnType<typeof snap>['gui
     points={guide.axis === 'x' ? [guide.at, 0, guide.at, board.height] : [0, guide.at, board.width, guide.at]}/>);
 }
 
-function pointerEvents({ edit, camera, marquee }: { edit: ReturnType<typeof useGestures>; camera: ReturnType<typeof useCamera>; marquee: ReturnType<typeof useMarquee> }) {
+type PointerTools = { edit: ReturnType<typeof useGestures>; camera: ReturnType<typeof useCamera>;
+  marquee: ReturnType<typeof useMarquee>; pen?: ReturnType<typeof usePen> };
+
+function startPointer(event: KonvaEvent, tools: PointerTools) {
+  const point = move(event.target);
+  if (!point) return;
+  const button = 'button' in event.evt ? event.evt.button : 0;
+  if (button === 1) {
+    event.evt.preventDefault();
+    tools.camera.begin(point);
+    return;
+  }
+  if (button !== 0) return;
+  if (tools.pen) tools.pen.start(point);
+  else if (event.target === event.target.getStage()) tools.marquee.begin(point, 'shiftKey' in event.evt && event.evt.shiftKey);
+}
+
+function pointerEvents(tools: PointerTools) {
+  const { edit, camera, marquee, pen } = tools;
   return {
-    start(event: KonvaEvent) {
-      const point = move(event.target);
-      if (!point) return;
-      if ('button' in event.evt && event.evt.button === 1) {
-        event.evt.preventDefault();
-        camera.begin(point);
-      } else if (event.target === event.target.getStage() && (!('button' in event.evt) || event.evt.button === 0)) {
-        marquee.begin(point, 'shiftKey' in event.evt && event.evt.shiftKey);
-      }
-    },
+    start: (event: KonvaEvent) => startPointer(event, tools),
     move(event: KonvaEvent) {
       const point = move(event.target);
       if (!point) return;
       camera.move(point);
-      edit.drag(point);
-      marquee.move(point);
+      if (pen) pen.move(point, 'altKey' in event.evt && event.evt.altKey);
+      else { edit.drag(point); marquee.move(point); }
     },
-    end() { camera.end(); edit.drop(); marquee.end(); },
+    end() { camera.end(); edit.drop(); marquee.end(); pen?.end(); },
     wheel(event: Konva.KonvaEventObject<WheelEvent>) {
       event.evt.preventDefault();
       const point = move(event.target);

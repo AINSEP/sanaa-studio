@@ -16,7 +16,7 @@ function ModeOptions({ t }: { t: Model['t'] }) {
   return <>{Object.entries(labels).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</>;
 }
 
-export function CanvasCommands({ model, mode, engine }: { model: Model; mode: CanvasMode; engine: string }) {
+export function CanvasCommands({ model, mode, engine, pen, togglePen }: { model: Model; mode: CanvasMode; engine: string; pen?: boolean; togglePen?(): void }) {
   const { t, interaction: { viewport } } = model;
   const options = model.registry?.options.filter(item => item.modes.includes(mode)) ?? [];
   const zoomIn = () => model.camera({ ...viewport, zoom: Math.min(8, viewport.zoom * 1.25) });
@@ -29,6 +29,8 @@ export function CanvasCommands({ model, mode, engine }: { model: Model; mode: Ca
     <button type="button" aria-label={t('Zoom out')} onClick={zoomOut}>−</button>
     <button type="button" onClick={() => model.camera({ x: 0, y: 0, zoom: 1 })}>{t('Fit artboard')}</button>
     <button type="button" aria-label={t('Zoom in')} onClick={zoomIn}>+</button>
+    {engine === 'konva' && <button type="button" aria-pressed={pen ?? false} onClick={togglePen}
+      title={t('Click or drag to add points. Alt-drag for independent handles. Click the first point to close, or press Enter or Escape to finish.')}>{t('Pen')}</button>}
     {engine === 'excalidraw' && <SketchTools model={model}/>}
   </div>;
 }
