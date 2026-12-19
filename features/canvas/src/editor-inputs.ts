@@ -1,5 +1,6 @@
-import { id, layer, pose, rotation, anchor } from '@sanaa/contracts';
+import { id, pose, rotation, anchor } from '@sanaa/contracts';
 import { z } from 'zod';
+import { newLayer } from './tool-inputs.js';
 
 export const ids = z.array(id).min(1).max(150);
 export const textInput = z.strictObject({ id, text: z.string().max(1000) });
@@ -13,7 +14,7 @@ export const transformInput = z.strictObject({ id, x: xy, y: xy, anchor, rotatio
 export const poseInput = z.strictObject({ poses: z.array(pose).min(1).max(150) });
 
 export const batchEdit = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('add'), layer }),
+  z.strictObject({ kind: z.literal('add'), layer: newLayer }),
   transformInput.extend({ kind: z.literal('transform') }),
   poseInput.extend({ kind: z.literal('pose') }),
   textInput.extend({ kind: z.literal('text') }),

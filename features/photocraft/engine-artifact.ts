@@ -14,9 +14,18 @@ const macos: EngineBuild = {
   executable: 'photocraft-cli',
 };
 
-/** Plain data: the PhotoCraft engine the Modules tab can download. Linux and Windows have no build yet. */
+const linux: EngineBuild = {
+  url: 'https://github.com/storytold/photocraft/releases/download/v0.24.5/photocraft-0.24.5-linux-x86_64.tar.gz',
+  sha256: 'b7697f9eda3fd40eaf834f32eea0e249a0d0161e0e507ae8d7bee46bd7dc7815',
+  size: 208_173_237,
+  unpackedSize: 445_536_824,
+  root: 'photocraft-0.24.5-linux-x86_64',
+  executable: 'bin/photocraft-cli',
+};
+
+/** Plain data: the PhotoCraft engine the Modules tab can download. */
 export const photocraftEngineArtifact: EngineArtifact = {
   id: 'photocraft',
   version: '0.24.5',
-  artifacts: { 'darwin-arm64': macos, 'darwin-x64': macos },
+  artifacts: { 'darwin-arm64': macos, 'darwin-x64': macos, 'linux-x64': linux },
 };

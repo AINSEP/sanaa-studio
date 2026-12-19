@@ -30,7 +30,7 @@ test('the pinned catalog is sorted and unique and describes each typed command',
 
 test('the verified install build is for both macOS architectures', () => {
   const { artifacts } = engineArtifact.parse(pdfcraftEngineArtifact);
-  assert.deepEqual(Object.keys(artifacts).sort(), ['darwin-arm64', 'darwin-x64']);
+  assert.deepEqual(Object.keys(artifacts).sort(), ['darwin-arm64', 'darwin-x64', 'linux-x64']);
   assert.deepEqual(artifacts['darwin-arm64'], artifacts['darwin-x64']);
   assert.equal(artifacts['darwin-arm64']?.executable, 'pdfcraft-cli');
 });

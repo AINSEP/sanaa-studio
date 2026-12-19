@@ -3,6 +3,10 @@ on:
   workflow_dispatch:
   push:
     tags: ['desktop-v*']
+# CI waste rule 1: a newer build of the same ref replaces the older one, except on main.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref_name }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 permissions:
   contents: read
 defaults:

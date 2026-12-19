@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
 import { mkdir, mkdtemp, rename, rm, rmdir, statfs, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { engineNotice, Refusal, type CraftRelease, type EngineBuild, type EngineProgress, type ModuleInstaller } from '@sanaa/contracts';
 import { createConfinement, runConfined, type Confinement } from '../craft/confined.js';
 import { buildFor, supportsPlatform, targetPlatform, unavailablePlatform } from '../craft/release.js';
 import { parseEngineVersion, releaseVersionOutput } from '../craft/version.js';
 import { download, httpsOnly, type DownloadTimeouts, type UrlPolicy } from './download.js';
 import { isDiskFull } from './files.js';
-import { unpack, type UnpackLimits } from './unzip.js';
+import { unpack, type UnpackLimits } from './unpack.js';
 
 export type InstallerOptions = {
   /** Sanaa's data folder; engines live in `engines/<id>/<version>/` under it. */
@@ -35,7 +35,7 @@ type Context = Required<Omit<InstallerOptions, 'confinement'>> & Pick<InstallerO
 
 /**
  * The production `ModuleInstaller`. A download streams into `engines/.staging/<random>/` on the same volume as its
- * target, must have the pinned length and SHA-256 before anything is unpacked, is unpacked by `unzip.ts`, and its
+ * target, must have the pinned length and SHA-256 before anything is unpacked, is unpacked in staging, and its
  * program must report the pinned version. Only then is the staged folder renamed into place; a previous folder there
  * is moved to `engines/.trash/` first and deleted after. Removal also goes through `.trash/`, and `sweep` clears both
  * at startup, so an interrupted install or removal never leaves a half-written engine where Sanaa looks for it.
@@ -90,12 +90,13 @@ async function install(context: Context, request: InstallRequest) {
   const report = (phase: EngineProgress['phase'], bytes = build.size) => { progress({ phase, bytes, total: build.size }); };
   try {
     await ensureSpace(context, build);
-    const archive = join(work, 'download.zip');
+    const archive = join(work, 'download');
     await downloadRelease({ context, build, archive, signal, report });
     const staged = join(work, 'engine');
     await mkdir(staged, { mode: 0o755 });
     report('unpacking');
-    await unpack({ archive, target: staged, root: build.root, executable: build.executable, signal,
+    const format = new URL(build.url).pathname.endsWith('.tar.gz') ? 'tar.gz' : 'zip';
+    await unpack({ archive, format, target: staged, root: build.root, executable: build.executable, signal,
       limits: { entries: artifact.limits?.entries ?? context.limits.entries, bytes: artifact.limits?.unpackedBytes ?? context.limits.bytes } });
     await rm(archive, { force: true });
     await writeNotices(staged, artifact.notices ?? []);
@@ -153,7 +154,7 @@ async function checkVersion({ context, staged, build, artifact, signal }: {
     messages: { timeout: 'The downloaded engine did not start in time.', overflow: 'The downloaded engine printed an unexpected version.', refused: 'The downloaded engine did not run.' },
   }, { readable: artifact.sandbox === 'staging-only' ? [] : [staged], writable: [] }, confinement);
   const { name, version } = parseEngineVersion(releaseVersionOutput(output, artifact.versionOutput));
-  if (name !== build.executable.replace(/\.exe$/i, '') || version !== artifact.version) {
+  if (name !== basename(build.executable).replace(/\.exe$/i, '') || version !== artifact.version) {
     throw new Refusal('invalid_input', 'The downloaded engine is not version ' + artifact.version + ', so it was not installed.');
   }
 }

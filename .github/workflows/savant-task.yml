@@ -13,6 +13,11 @@ on:
       branch: { required: true }
       mode: { description: "new or fix", default: "new" }
 
+# CI waste rule 1: a re-dispatch for the same target branch replaces the older run, never for main.
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.branch }}
+  cancel-in-progress: ${{ inputs.branch != 'main' }}
+
 permissions:
   contents: write
 

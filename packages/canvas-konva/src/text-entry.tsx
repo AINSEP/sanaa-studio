@@ -9,7 +9,8 @@ export function TextEntry({ view, camera, label, close, commit }: {
   const { layer, center, width, height, rotation } = view;
   const done = useRef(false);
   if (layer.content.kind !== 'text') return null;
-  const initial = layer.content.text;
+  const { text: initial, fontSize } = layer.content;
+  const editorFontSize = fontSize === undefined ? height * camera.scale * 0.64 : fontSize * camera.scale * 0.8;
   function finish(text: string, cancel = false) {
     if (done.current) return;
     done.current = true;
@@ -26,6 +27,6 @@ export function TextEntry({ view, camera, label, close, commit }: {
       position: 'absolute', left: camera.x + (center.x - width / 2) * camera.scale,
       top: camera.y + (center.y - height / 2) * camera.scale, width: Math.max(64, width * camera.scale),
       height: Math.max(38, height * camera.scale), transform: 'rotate(' + rotation + 'deg)',
-      resize: 'none', background: '#fff', color: '#231b36', fontSize: Math.max(14, height * camera.scale * 0.64),
+      resize: 'none', background: '#fff', color: '#231b36', fontSize: Math.max(14, editorFontSize),
     }}/>;
 }

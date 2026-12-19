@@ -8,7 +8,7 @@ import { directEdits, engineEdits, interactionEdits, vectorEdits } from './direc
 
 import { boardCommands } from './board-commands.js';
 import { clipboardActions } from './clipboard.js';
-import { resizeActions } from './resize.js';
+import { resizeActions, setResizeRules } from './resize.js';
 import type { CreateDocumentInput } from './tool-inputs.js';
 
 function firstArtboardSize({ preset, width, height }: CreateDocumentInput) {
@@ -59,7 +59,7 @@ export function createCanvas(deps: CanvasDeps) {
     get, layers, applyStyle: applyStyle({ edit, selection: interactions.getInteraction, requireFont: deps.requireFont }),
     setFont: changeFont({ edit, requireFont: deps.requireFont }), ...boardCommands(deps, edit), ...clipboardActions({ board, edit, nextId: deps.nextId }), addBoard: createBoards(mutate),
     deleteBoard: (input: Change) => deleteBoard(mutate, input),
-    ...resizeActions({ mutate, nextId: deps.nextId }),
+    ...resizeActions({ mutate, nextId: deps.nextId }), setResizeRules: setResizeRules(edit),
     ...directEdits(edit), ...vectorEdits(deps, edit), ...interactions, ...engineEdits(deps, mutate),
     list: (input: { after?: string; limit: number }): Promise<CanvasDocument[]> => deps.documents.list(input),
     async find(input: BoardRef & { query: string }): Promise<Layer[]> {
