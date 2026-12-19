@@ -46,10 +46,16 @@ export async function verifyDistribution(required: {
     throw new Refusal('unavailable', 'The packaged FFmpeg binaries were not built for this platform and pinned release.');
   }
   verifyBuildconf(artifacts.configure);
-  const [ffmpeg, ffprobe] = await Promise.all(binaryNames.map(name =>
-    verifiedFile({ file: join(root, 'bin', target, nativeFilename(name, windows)), expected: artifacts[name], signal })));
-  await Promise.all(binaryNames.map((name, index) => checkBinary({ run, name, command: [ffmpeg, ffprobe][index]!,
+  const file = (name: Binary) => verifiedFile({
+    file: join(root, 'bin', target, nativeFilename(name, windows)), expected: artifacts[name], signal,
+  });
+  const [ffmpeg, ffprobe] = await Promise.all([file('ffmpeg'), file('ffprobe')]);
+  const commands = { ffmpeg, ffprobe };
+  const checks = await Promise.allSettled(binaryNames.map(name => checkBinary({ run, name, command: commands[name],
     version: manifest.version, configure: artifacts.configure, signal })));
+  for (const check of checks) {
+    if (check.status === 'rejected') throw check.reason;
+  }
   return { ffmpeg, ffprobe, version: manifest.version, source: 'package' as const };
 }
 
