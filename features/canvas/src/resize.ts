@@ -1,7 +1,7 @@
 import { canvasResizeSizes, Refusal, type Artboard, type CanvasResizePreset, type Layer, type LayerResize } from '@sanaa/contracts';
 import { requireBoard, type Change, type createMutator, type Edit } from './edit.js';
 import { layerBox } from './engine.js';
-import { editable } from './layer-state.js';
+import { ancestors, editable } from './layer-state.js';
 
 type Size = { width: number; height: number };
 
@@ -81,14 +81,44 @@ function ruleBounds(box: Box, sizes: { source: Size; target: Size }, rules: Laye
   return { x: x.start, y: y.start, width: x.length, height: y.length };
 }
 
-function scaleLayer(layer: Layer, source: Artboard, target: Size) {
+type ResizeSizes = { source: Artboard; target: Size };
+
+function independentBounds(layer: Layer, box: Box, { source, target }: ResizeSizes) {
+  if (layer.resize) return ruleBounds(box, { source, target }, layer.resize);
+  if (isFullBleed(layer, box, source)) return coverBounds(box, target);
+  return legacyBounds(box, source, target);
+}
+
+function groupAnchor(source: Artboard, layer: Layer) {
+  const groups = ancestors(source, layer).filter(parent => parent.content.kind === 'group');
+  return groups.find(parent => parent.resize) ?? groups.at(-1);
+}
+
+function groupedBounds(layer: Layer, group: Layer, sizes: ResizeSizes) {
+  const before = group.bounds;
+  const after = independentBounds(group, layerBox(sizes.source, group), sizes);
+  const scaleX = after.width / before.width;
+  const scaleY = after.height / before.height;
+  // Descendants share artboard coordinates, so apply the group's affine map to each box.
+  return {
+    x: after.x + (layer.bounds.x - before.x) * scaleX,
+    y: after.y + (layer.bounds.y - before.y) * scaleY,
+    width: layer.bounds.width * scaleX,
+    height: layer.bounds.height * scaleY,
+  };
+}
+
+function scaleLayer(layer: Layer, sizes: ResizeSizes) {
+  const { source, target } = sizes;
   const box = layerBox(source, layer);
-  if (layer.resize) layer.bounds = ruleBounds(box, { source, target }, layer.resize);
-  else if (isFullBleed(layer, box, source)) layer.bounds = coverBounds(box, target);
-  else layer.bounds = legacyBounds(box, source, target);
+  const group = layer.resize ? undefined : groupAnchor(source, layer);
+  layer.bounds = group ? groupedBounds(layer, group, sizes) : independentBounds(layer, box, sizes);
   const { content } = layer;
   if (content.kind === 'text' && (layer.resize || content.fontSize !== undefined)) {
-    content.fontSize = (content.fontSize ?? box.height * 0.8) * fitScale(source, target);
+    const fontScale = group
+      ? Math.min(layer.bounds.width * target.width / box.width, layer.bounds.height * target.height / box.height)
+      : fitScale(source, target);
+    content.fontSize = (content.fontSize ?? box.height * 0.8) * fontScale;
   }
 }
 
@@ -110,7 +140,7 @@ export function resizeActions(deps: { mutate: ReturnType<typeof createMutator>; 
         if (page.artboards.length >= 12) throw new Refusal('conflict', 'This page has reached its artboard limit.');
         const target = targetSize(input);
         const layers = structuredClone(source.layers);
-        for (const layer of layers) scaleLayer(layer, source, target);
+        for (const layer of layers) scaleLayer(layer, { source, target });
         page.artboards.push({ id: deps.nextId(), name: (source.name + ' · ' + input.preset).slice(0, 160), width: target.width, height: target.height, layers });
       }, 'artboard.resize_copy');
     },

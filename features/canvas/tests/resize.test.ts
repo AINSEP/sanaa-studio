@@ -13,10 +13,10 @@ function layer(content: Layer['content'] = shape): Layer {
   return { id: randomUUID(), parentId: null, name: 'Artwork', bounds, rotation: 0, content };
 }
 
-async function setup() {
+async function setup({ name = 'Poster', width = 200 } = {}) {
   const canvas = bindCanvas(canvasTestDeps(createMemoryCanvas()));
   const target = { documentId: randomUUID(), artboardId: randomUUID() };
-  await canvas.service.create({ ...target, id: target.documentId, pageId: randomUUID(), name: 'Poster', width: 200, height: 100 });
+  await canvas.service.create({ ...target, id: target.documentId, pageId: randomUUID(), name, width, height: 100 });
   return { ...canvas, target };
 }
 
@@ -94,4 +94,30 @@ test('resize rules are editable and a stretched text copy scales type uniformly 
   assert.deepEqual(await service.undo({ ...target, revision: 3 }), { ...before, revision: 4 });
   await execute(4, null);
   assert.equal((await service.layers(target))[0]!.resize, undefined);
+});
+
+test('resize copy preserves grouped and nested spacing across aspect changes and undo removes only the copy', async () => {
+  const { service, target } = await setup({ width: 100 });
+  const outer = { ...layer({ kind: 'group' }), bounds: { x: 0, y: 0, width: 0.1, height: 0.3 } };
+  const inner = { ...layer({ kind: 'group' }), parentId: outer.id, bounds: { x: 0, y: 0.1, width: 0.1, height: 0.2 } };
+  const top = { ...layer(), parentId: outer.id, bounds: { x: 0, y: 0, width: 0.1, height: 0.1 } };
+  const middle = { ...layer(), parentId: inner.id, bounds: { ...top.bounds, y: 0.1 } };
+  const bottom = { ...layer(), parentId: inner.id, bounds: { ...top.bounds, y: 0.2 } };
+  const pinned = { ...layer(), parentId: inner.id, bounds: { ...top.bounds, y: 0.2 }, resize: { scale: 'fit', pin: ['bottom'] } satisfies LayerResize };
+  const artwork = [outer, top, inner, middle, bottom, pinned];
+  for (const [revision, item] of artwork.entries()) await service.add({ ...target, revision, layer: item });
+
+  const before = await service.get(target.documentId);
+  const revision = artwork.length;
+  const result = await service.resizeCopy({ ...target, ...custom, revision });
+  const [source, copy] = result.pages[0]!.artboards;
+  assert.deepEqual(source, before.pages[0]!.artboards[0]);
+  assert.deepEqual(copy!.layers.map(item => item.parentId), artwork.map(item => item.parentId));
+  expectPixels(copy!, 0, [0, 0, 10, 30]);
+  expectPixels(copy!, 1, [0, 0, 10, 10]);
+  expectPixels(copy!, 2, [0, 10, 10, 20]);
+  expectPixels(copy!, 3, [0, 10, 10, 10]);
+  expectPixels(copy!, 4, [0, 20, 10, 10]);
+  expectPixels(copy!, 5, [0, 120, 10, 10]);
+  assert.deepEqual(await service.undo({ ...target, revision: revision + 1 }), { ...before, revision: revision + 2 });
 });
