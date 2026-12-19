@@ -26,6 +26,24 @@ async function withHost(work: (host: Host) => Promise<void>) {
 function call(surface: Surface, name: string, input: unknown = {}) { return surface.call({ name, input }, { context }); }
 function payload(result: Awaited<ReturnType<typeof call>>): unknown { return JSON.parse(content.parse(result.content)[0]!.text); }
 
+test('studio.ids.new returns distinct fresh UUIDs through the read-only agent surface', () => withHost(async host => {
+  const seen = new Set<string>();
+  for (const count of [1, 3, 20]) {
+    const reply = await call(host.commands, 'execute_readonly_delegated_tool', { toolId: 'studio.ids.new', input: { count } });
+    const { ids } = z.object({ ids: z.array(z.uuidv4()).length(count) }).parse(payload(reply));
+    const previous = seen.size;
+    for (const id of ids) seen.add(id);
+    assert.equal(seen.size, previous + count);
+  }
+}));
+
+test('studio.ids.new refuses counts outside 1 to 20 and non-integers', () => withHost(async host => {
+  for (const count of [-1, 0, 21, 1.5, '2', null]) {
+    const reply = await call(host.commands, 'execute_readonly_delegated_tool', { toolId: 'studio.ids.new', input: { count } });
+    assert.equal(reply.isError, true, String(count));
+  }
+}));
+
 test('the Sanaa surface conforms and reports every quarantined command', () => withHost(async host => {
   const { assertCommandSurface } = await commandSurfaceTesting();
   await assertCommandSurface(host.commands);
