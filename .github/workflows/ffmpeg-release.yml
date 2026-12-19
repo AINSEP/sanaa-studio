@@ -36,6 +36,8 @@ jobs:
           if-no-files-found: error
   publish:
     needs: build
+    # Only main publishes a release; other branches run the build to check it.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
