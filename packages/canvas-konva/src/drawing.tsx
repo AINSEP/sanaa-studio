@@ -30,7 +30,7 @@ export function Drawing({ view, assetUrl, outline, missing, missingLabel = 'Miss
   const box = { x, y, width, height };
   switch (content.kind) {
     case 'image': return <Photo key={content.assetId + (missing ? ':missing' : '')} url={missing ? undefined : assetUrl(content.assetId)} box={box} label={missingLabel}/>;
-    case 'text': return editing ? null : <Typography {...box} text={content.text} color={content.color} outline={outline}/>;
+    case 'text': return editing ? null : <Typography {...box} text={content.text} color={content.color} fontSize={content.fontSize} outline={outline}/>;
     case 'path': return <VectorDrawing box={box} content={content}/>;
     case 'shape': return <ShapeDrawing box={box} content={content}/>;
     case 'group': return <Rect {...box} fill="transparent"/>;
@@ -52,10 +52,10 @@ function ShapeDrawing({ box, content }: { box: Box; content: Kind<'shape'> }) {
     : <Rect {...box} fill={content.color}/>;
 }
 
-function Typography({ text, color, outline, ...box }: {
-  x: number; y: number; width: number; height: number; text: string; color: string; outline?: string | null;
+function Typography({ text, color, fontSize, outline, ...box }: {
+  x: number; y: number; width: number; height: number; text: string; color: string; fontSize?: number; outline?: string | null;
 }) {
-  const size = box.height * 0.8;
+  const size = fontSize ?? box.height * 0.8;
   if (outline == null) return <Text {...box} text={text} fontSize={size} fill={color}/>;
   return <Group>
     <Rect {...box} fill="transparent"/>

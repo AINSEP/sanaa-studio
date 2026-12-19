@@ -31,7 +31,7 @@ test('the manifest and tool contracts agree, and each fixed command is in the ca
 
 test('the engine artifact offers the pinned CLI on both Mac architectures', () => {
   const artifact = engineArtifact.parse(deckcraftEngineArtifact);
-  assert.deepEqual(Object.keys(artifact.artifacts).sort(), ['darwin-arm64', 'darwin-x64']);
+  assert.deepEqual(Object.keys(artifact.artifacts).sort(), ['darwin-arm64', 'darwin-x64', 'linux-x64']);
   assert.deepEqual(artifact.artifacts['darwin-arm64'], artifact.artifacts['darwin-x64']);
   assert.equal(artifact.artifacts['darwin-arm64']?.executable, catalog.engine);
 });

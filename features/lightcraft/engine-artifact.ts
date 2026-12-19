@@ -10,8 +10,17 @@ const macos: EngineBuild = {
   executable: 'lightcraft-cli',
 };
 
+const linux: EngineBuild = {
+  url: 'https://github.com/storytold/lightcraft/releases/download/v0.22.0/lightcraft-0.22.0-linux-x86_64.tar.gz',
+  sha256: '103b3178047be768d29f88616308604a3474c305575bd42f922103939f15246c',
+  size: 132_750_801,
+  unpackedSize: 277_313_994,
+  root: 'lightcraft-0.22.0-linux-x86_64',
+  executable: 'bin/lightcraft-cli',
+};
+
 export const lightcraftEngineArtifact: EngineArtifact = {
   id: 'lightcraft',
   version: '0.22.0',
-  artifacts: { 'darwin-arm64': macos, 'darwin-x64': macos },
+  artifacts: { 'darwin-arm64': macos, 'darwin-x64': macos, 'linux-x64': linux },
 };

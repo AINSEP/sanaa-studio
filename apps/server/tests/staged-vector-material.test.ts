@@ -272,7 +272,8 @@ test('production catalog lists notices, refuses Add when missing, and publishes 
       const listing = host.modules.catalog().map(row => moduleListing.parse(row)).find(row => row.id === config.release.id);
       assert.ok(listing?.engine);
       assert.ok(listing.engine.notices?.some(notice => notice.name === 'LICENSE-MIT'));
-      assert.equal(listing.engine.state, process.platform === 'darwin' ? 'absent' : 'unavailable_platform');
+      const available = process.platform === 'darwin' || (process.platform === 'linux' && process.arch === 'x64');
+      assert.equal(listing.engine.state, available ? 'absent' : 'unavailable_platform');
       const outcome = await call(host, 'modules.install', { id: config.release.id });
       assert.ok(!outcome.ok && outcome.code === 'unavailable');
       assert.ok(!host.registry.has(config.ns + '.run_command'));

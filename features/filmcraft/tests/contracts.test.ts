@@ -28,7 +28,7 @@ test('the pinned engine catalog has every command in ID order', () => {
 test('the manifest and schemas agree on the tools and all built-in command plans exist', () => {
   assert.deepEqual(moduleManifest.parse(filmcraftManifest).tools.slice(0, 6), Object.keys(filmToolContracts));
   const artifact = engineArtifact.parse(filmcraftEngineArtifact);
-  assert.deepEqual(Object.keys(artifact.artifacts).sort(), ['darwin-arm64', 'darwin-x64']);
+  assert.deepEqual(Object.keys(artifact.artifacts).sort(), ['darwin-arm64', 'darwin-x64', 'linux-x64']);
   const ids = new Set(filmcraftCatalog.commands.map(command => command.id));
   for (const [tool, { commands, risk, input }] of Object.entries(filmToolContracts)) {
     assert.equal(risk, tool === 'film.inspect' ? 'read' : 'write');
