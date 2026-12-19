@@ -90,6 +90,38 @@ test('resize copy scales and pins layers, keeps the source and undoes in one ste
   assert.equal(undone.pages[0]!.artboards.length, 2, 'One undo removes the copy.');
 });
 
+test('canvas.artboard.delete checks revisions, preserves one artboard and supports undo and redo', async () => {
+  const db = await testDatabase(migrations);
+  try {
+    const { service, tools, derived } = bindCanvas(canvasTestDeps(createCanvasRepo(db.port)));
+    const toolId = 'canvas.artboard.delete';
+    const remove = tools.find(tool => tool.id === toolId)!;
+    assert.equal(remove.risk, 'write');
+    assert.equal(derived[toolId], 'write');
+    const documentId = randomUUID(), artboardId = randomUUID(), pageId = randomUUID();
+    const target = { documentId, artboardId };
+    await service.create({ ...target, id: documentId, name: 'Poster', pageId });
+    await service.add({ ...target, revision: 0, layer: { id: randomUUID(), parentId: null, name: 'Title', rotation: 0,
+      bounds: { x: 0.2, y: 0.2, width: 0.5, height: 0.2 }, content: { kind: 'text', text: 'Poster title', color: '#ffffff' } } });
+    const storyId = randomUUID();
+    const before = await service.addBoard({ documentId, revision: 1, pageId: randomUUID(), newPageName: 'Story',
+      artboard: { id: storyId, name: 'Story', width: 1080, height: 1920 } });
+
+    const execute = (id: string, revision: number) => remove.execute({ documentId, artboardId: id, revision }, { caller: 'agent' });
+    await assert.rejects(execute(artboardId, 1), { code: 'conflict', message: /current revision/ });
+    await assert.rejects(execute(randomUUID(), 2), { code: 'not_found', message: /Artboard not found/ });
+    assert.deepEqual(await service.get(documentId), before);
+
+    const after = { ...before, revision: 3, pages: [{ ...before.pages[0]!, artboards: [] }, before.pages[1]!] };
+    assert.deepEqual(await execute(artboardId, 2), after, 'The only artboard on one page can be removed when another page has one.');
+    assert.deepEqual((await service.historyList({ documentId })).undo[0], { command: 'artboard.delete', revision: 3 });
+    await assert.rejects(execute(storyId, 3), { code: 'conflict', message: /last artboard/ });
+    assert.deepEqual(await service.get(documentId), after);
+    assert.deepEqual(await service.undo({ documentId, revision: 3 }), { ...before, revision: 4 });
+    assert.deepEqual(await service.redo({ documentId, revision: 4 }), { ...after, revision: 5 });
+  } finally { db.close(); }
+});
+
 test('SVG export paints the artboard once per result ID and leaves hidden layers out', async () => {
   const deps = canvasTestDeps(createMemoryCanvas());
   const saved = new Map<string, Asset>();

@@ -1,7 +1,7 @@
 import { canvasResizeSizes, Refusal, requireFound, type Artboard, type Asset, type CanvasDocument, type Layer } from '@sanaa/contracts';
 import type { CanvasDeps } from './ports.js';
 
-import { createMutator, requireBoard, type BoardRef, type Edit } from './edit.js';
+import { createMutator, requireBoard, type BoardRef, type Change, type Edit } from './edit.js';
 import { applyStyle, changeFont } from './typography.js';
 import { historyActions } from './history.js';
 import { directEdits, engineEdits, interactionEdits, vectorEdits } from './direct.js';
@@ -39,6 +39,15 @@ function createBoards(mutate: ReturnType<typeof createMutator>) {
   }, 'artboard.add');
 }
 
+function deleteBoard(mutate: ReturnType<typeof createMutator>, input: Change) {
+  return mutate(input, doc => {
+    const page = requireFound(doc.pages.find(page => page.artboards.some(board => board.id === input.artboardId)), 'Artboard not found.');
+    const artboardCount = doc.pages.reduce((total, page) => total + page.artboards.length, 0);
+    if (artboardCount <= 1) throw new Refusal('conflict', 'Cannot delete the last artboard in a canvas document.');
+    page.artboards = page.artboards.filter(board => board.id !== input.artboardId);
+  }, 'artboard.delete');
+}
+
 export function createCanvas(deps: CanvasDeps) {
   const get = async (id: string): Promise<CanvasDocument> => requireFound(await deps.documents.get(id), 'Canvas document not found.');
   const board = async (input: BoardRef) => requireBoard(await get(input.documentId), input.artboardId);
@@ -49,6 +58,7 @@ export function createCanvas(deps: CanvasDeps) {
   return {
     get, layers, applyStyle: applyStyle({ edit, selection: interactions.getInteraction, requireFont: deps.requireFont }),
     setFont: changeFont({ edit, requireFont: deps.requireFont }), ...boardCommands(deps, edit), ...clipboardActions({ board, edit, nextId: deps.nextId }), addBoard: createBoards(mutate),
+    deleteBoard: (input: Change) => deleteBoard(mutate, input),
     ...resizeActions({ mutate, nextId: deps.nextId }),
     ...directEdits(edit), ...vectorEdits(deps, edit), ...interactions, ...engineEdits(deps, mutate),
     list: (input: { after?: string; limit: number }): Promise<CanvasDocument[]> => deps.documents.list(input),

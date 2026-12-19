@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { anchor, artboard, defineTool, exampleId as sample, id, label, layer, pagination } from '@sanaa/contracts';
+import { anchor, artboard, canvasResizePreset, defineTool, exampleId as sample, id, label, layer, pagination } from '@sanaa/contracts';
 import { anchorHelp } from './geometry.js';
 import type { createCanvas } from './service.js';
 
@@ -8,12 +8,25 @@ import { directTools } from './direct-tools.js';
 import { board, change, createInput, doc, edit, layerTarget, resizeInput, revision, target } from './tool-inputs.js';
 
 const xy = z.number().min(0).max(1);
+const resizePresets = canvasResizePreset.options.join(', ');
 
 function edits(service: ReturnType<typeof createCanvas>) {
   return [
     defineTool({ id: 'canvas.layer.set_font', usageNotes: "Read the current revision and target text layer ID. Use a font ID from fonts.list or null for the default.", risk: 'write', description: 'Use an installed font on a text layer, or send null for the default font. Read fonts.list and the current canvas revision.', input: edit.extend({ id, fontId: id.nullable() }), example: { ...layerTarget, fontId: null }, run: service.setFont }),
     defineTool({ id: 'canvas.artboard.add', usageNotes: "Read the current document revision. Use studio.ids.new for the artboard and any new page. Reuse the page ID for an existing page.", risk: 'write', description: 'Add an artboard to an existing page or create a page with that artboard.', input: doc.extend({ revision, pageId: id, newPageName: label.optional(), artboard: artboard.omit({ layers: true }) }), example: { documentId: sample, revision: 0, pageId: sample, artboard: { id: sample, name: 'Cover', width: 1280, height: 720 } }, run: service.addBoard }),
-    defineTool({ id: 'canvas.artboard.resize_copy', usageNotes: "Read the current document revision. Use a source artboard ID and a preset; custom also needs width and height. The copy is added to the source page.", risk: 'write', description: 'Copy an artboard to a preset size. Layers scale uniformly, stay centred and keep edge-flush layers pinned.', input: resizeInput, example: { ...change, preset: 'story' }, run: service.resizeCopy }),
+    defineTool({
+      id: 'canvas.artboard.resize_copy', risk: 'write',
+      description: `Make a resized copy of an existing design for a story, square post, banner, or poster. Presets are ${resizePresets}. Layers scale uniformly, stay centred and keep edge-flush layers pinned.`,
+      usageNotes: `Use this to make a version of a design at another size, such as a story version of a poster. Read the source artboard ID and current document revision with canvas.state.get. Choose from ${resizePresets}. For custom, supply width and height in pixels. The copy is added to the source page.`,
+      keywords: ['canvas', 'artboard', 'resize', 'resized copy', 'story version', 'square post', 'banner', 'poster'],
+      input: resizeInput, example: { ...change, preset: 'story' }, run: service.resizeCopy,
+    }),
+    defineTool({
+      id: 'canvas.artboard.delete', risk: 'write',
+      description: 'Delete an artboard and its layers in one undoable edit. At least one artboard must remain in the document.',
+      usageNotes: 'Use this to remove an unwanted or empty artboard. Read the target artboard ID and the latest document revision with canvas.state.get.',
+      input: edit, example: change, run: service.deleteBoard,
+    }),
     defineTool({ id: 'canvas.layer.add', usageNotes: "Use the current artboard and document revision. Get layer.id from studio.ids.new. Use null or a real group ID for parentId and real Library or font IDs for linked content.", risk: 'write', description: 'Add an image, text, shape, path or group. Supply artboard-relative bounds and an optional group parent. ' + anchorHelp, input: edit.extend({ layer }), example: { ...change, layer: { id: sample, parentId: null, name: 'Title', bounds: { x: 0.1, y: 0.1, width: 0.7, height: 0.2 }, rotation: 0, content: { kind: 'text', text: 'Title', color: '#ffffff' } } }, run: service.add }),
     defineTool({ id: 'canvas.layer.transform', usageNotes: "Read the latest revision with canvas.state.get. Resolve all target layer IDs on the same artboard with canvas.layers.list or canvas.layer.find.", risk: 'write', description: 'Move the layer by its anchor and optionally set clockwise rotation in degrees. ' + anchorHelp, input: edit.extend({ id, x: xy, y: xy, anchor, rotation: z.number().min(-360).max(360).optional() }), example: { ...layerTarget, x: 0.5, y: 0.5, anchor: 'centre' }, run: service.transform }),
     defineTool({ id: 'canvas.layer.order', usageNotes: "Read the latest revision with canvas.state.get. Resolve all target layer IDs on the same artboard with canvas.layers.list or canvas.layer.find.", risk: 'write', description: 'Move a layer to a zero-based index in the artboard stack. Index zero paints first.', input: edit.extend({ id, index: z.number().int().min(0).max(149) }), example: { ...layerTarget, index: 0 }, run: service.order }),
