@@ -41,7 +41,7 @@ test('a profile path is an escaped literal: quotes and backslashes cannot end th
   }
 });
 
-test('Seatbelt starts a native program, lets it read staging and refuses a sibling file', { skip: process.platform !== 'darwin' }, async () => {
+test('Seatbelt starts a native program, lets it read staging and refuses a sibling file', { skip: process.platform !== 'darwin' && 'Requires macOS Seatbelt (sandbox-exec).' }, async () => {
   const root = await mkdtemp(join(tmpdir(), 'sanaa-seatbelt-'));
   try {
     const staging = join(root, 'job');
