@@ -149,3 +149,18 @@ test('SVG export refuses forbidden XML characters before publishing a Library as
     ok: false, code: 'not_found', message: 'Asset not found.',
   });
 });
+
+test('SVG fallback text preserves repeated spaces and positions each line', async context => {
+  const { host, target } = await exportBoard(context);
+  await addLabel(host, target, 'One  & two\r\n\r\nThree\nFour');
+  const exported = asset.parse(await value(host, 'canvas.export.svg', { ...target, id: randomUUID() }));
+  const svg = await readFile(host.library.locate(exported).path, 'utf8');
+  const labels = svg.match(/<text\b[^>]*>.*?<\/text>/g);
+  const style = 'xml:space="preserve" font-family="sans-serif" font-size="20" fill="#112233"';
+  assert.deepEqual(labels, [
+    '<text x="320" y="200" ' + style + '>One  &amp; two</text>',
+    '<text x="320" y="224" ' + style + '></text>',
+    '<text x="320" y="248" ' + style + '>Three</text>',
+    '<text x="320" y="272" ' + style + '>Four</text>',
+  ]);
+});

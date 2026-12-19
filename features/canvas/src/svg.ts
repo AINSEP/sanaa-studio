@@ -69,5 +69,11 @@ async function drawLayerText(content: Extract<Layer['content'], { kind: 'text' }
   const x = box.x, y = box.y + size;
   const outline = content.fontId && box.text ? await box.text({ id: content.fontId, text: content.text }) : null;
   if (outline !== null) return `<path d="${escaped(outline)}" transform="translate(${x} ${y}) scale(${size})" fill="${content.color}"/>`;
-  return `<text x="${x}" y="${y}" font-family="sans-serif" font-size="${size}" fill="${content.color}">${escaped(content.text)}</text>`;
+  const lines = content.text.split(/\r\n?|\n/);
+  const lineHeight = size * 1.2;
+  const style = `xml:space="preserve" font-family="sans-serif" font-size="${size}" fill="${content.color}"`;
+  return lines.map((line, index) => {
+    const baseline = y + lineHeight * index;
+    return `<text x="${x}" y="${baseline}" ${style}>${escaped(line)}</text>`;
+  }).join('');
 }
