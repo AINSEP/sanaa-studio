@@ -5,7 +5,7 @@
   "name": "@sanaa/agent",
   "dependencies": {
     "@jini-ai/provider-plugins": "0.7.28",
-    "@modelcontextprotocol/sdk": "1.26.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@sanaa/chat-agent": "workspace:*",
     "@sanaa/contracts": "workspace:*",
     "zod": "4.1.13"
