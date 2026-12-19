@@ -1,11 +1,11 @@
-import type { VectorGeometry } from '@sanaa/canvas';
-import { bounds, type Bounds } from '@sanaa/contracts';
+import { bounds, type Artboard, type Bounds, type Layer } from '@sanaa/contracts';
 import { parseSvg, shape, type ParsedNode } from './svg.js';
 import { invalidSvg, multiply, scalar, type Matrix } from './svg-transform.js';
 
-type Input = Parameters<VectorGeometry['importSvg']>[0];
-type Result = ReturnType<VectorGeometry['importSvg']>;
-type Entry = Result['layers'][number];
+// The shape of the canvas port's importSvg. Only index.ts may import @sanaa/canvas, and it checks this against the port.
+type Input = { svg: string; artboard: Pick<Artboard, 'width' | 'height'> };
+type Entry = Pick<Layer, 'bounds' | 'content' | 'rotation' | 'opacity'> & { parent: number | null };
+type Result = { layers: readonly Entry[]; skipped: readonly string[] };
 type Convert = (input: { d: string; matrix: Matrix; paint: ParsedNode['paint'] }) => Pick<Entry, 'bounds' | 'content'>;
 type Context = { artboard: Input['artboard']; viewport: Matrix; skipped: string[]; layers: Entry[]; path: Convert };
 
