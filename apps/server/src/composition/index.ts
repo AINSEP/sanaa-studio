@@ -75,7 +75,7 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   const chat = await slices.chat.mount({ db, root, provider: required.agent ?? offline, approvals, errors, clock,
     selection: { read: () => settings.chatProvider(), save: provider => settings.setChatProvider(provider) } });
   rollback.push(() => chat.service.close());
-  const installer = createInstaller({ path: required.path, windows: required.windows });
+  const installer = createInstaller({ root, path: required.path, windows: required.windows });
   const locations = { root, windows: required.windows, mediaPath: required.path };
   let pdf: ReturnType<typeof productionPdfEngine> | undefined;
   const pdfEngine = () => pdf ??= productionPdfEngine(locations);
