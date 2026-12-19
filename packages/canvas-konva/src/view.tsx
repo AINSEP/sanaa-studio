@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type Konva from 'konva';
 import type { Layer as CanvasLayer } from '@sanaa/contracts';
 import { Group, Layer, Line, Rect, Stage, Transformer } from 'react-konva';
@@ -42,7 +42,7 @@ export function KonvaSurface(props: CanvasSurface) {
   const activePen = props.pen ? pen : undefined;
   const events = pointerEvents({ edit, camera, marquee, pen: activePen });
   return <>
-    <div data-canvas-pen={activePen?.tabIndex} tabIndex={activePen?.tabIndex} onKeyDown={activePen?.key}>
+    <PenViewport pen={activePen}>
       <Stage width={width} height={height} onWheel={events.wheel} onMouseDown={events.start} onMouseMove={events.move}
         onMouseUp={events.end} onMouseLeave={events.end} onTouchStart={events.start} onTouchMove={events.move} onTouchEnd={events.end} onTouchCancel={events.end}>
         <Layer><Group x={camera.x} y={camera.y} scaleX={camera.scale} scaleY={camera.scale}>
@@ -56,10 +56,14 @@ export function KonvaSurface(props: CanvasSurface) {
         </Group></Layer>
         {marquee.draft && <Layer listening={false}><Marquee box={marquee.draft}/></Layer>}
       </Stage>
-    </div>
+    </PenViewport>
     {text && <TextEntry key={text.layer.id} label={props.textEditorLabel ?? 'Edit layer text'} view={text}
       camera={camera} close={() => editText(undefined)} commit={commit}/>}
   </>;
+}
+
+function PenViewport({ pen, children }: { pen?: ReturnType<typeof usePen>; children: ReactNode }) {
+  return <div data-canvas-pen={pen?.tabIndex} tabIndex={pen?.tabIndex} onKeyDown={pen?.key}>{children}</div>;
 }
 
 function SceneArt({ scene, nodes, start, editText, surface, editing }: {
