@@ -29,3 +29,7 @@ AGENTS.local.md
 
 # Browser-test output
 .playwright-mcp/
+
+# Generated Codex Cloud engine overrides
+/development/craft-e2e/cloud/engines.env
+/development/craft-e2e/cloud/.engines.*
