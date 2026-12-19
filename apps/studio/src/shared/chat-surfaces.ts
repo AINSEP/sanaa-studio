@@ -2,7 +2,12 @@ import type { ChatSurfaces } from '@jini-ai/chat/react';
 import { getAgentModelContext } from '@jini-ai/agentic/dom';
 import { buildA2uiCatalogFromRegistry } from '@jini-ai/ui/a2ui';
 import { DEFAULT_INTERACTIVE_UI_REGISTRY } from '@jini-ai/ui/interactive-ui';
-import { McpUiHost } from '@jini-ai/ui/mcp-ui';
+import { lazyView } from './lazy-view.js';
+
+const McpUiHost = lazyView(
+  () => import('@jini-ai/ui/mcp-ui').then(ui => ({ default: ui.McpUiHost })),
+  'Loading interactive tool output…',
+);
 
 export const chatSurfaces = {
   page: { getModelContext: getAgentModelContext },

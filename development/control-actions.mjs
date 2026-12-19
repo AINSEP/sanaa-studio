@@ -1,6 +1,7 @@
 /** Reviewed view bindings. The second column maps each callback to its tool or designated transport. */
 export const controlActions = {
   'CraftPage.tsx': { switchSource: 'human-decision:transport:choose-craft-source', inspectAsset: 'film.inspect', exportAsset: 'film.transcode', loadMore: 'library.list' },
+  'lazy-view.tsx': { 'window.location.reload': 'transport:reload-studio-chunk' },
   'SettingsPage.tsx': { visitAppearance: 'transport:appearance-route', setMode: 'transport:tab-selection' },
   'LocalAccess.tsx': { requestChange: 'settings.local_access.set' },
   'PrivacySettings.tsx': { 'model.save': 'studio.settings.set' },
