@@ -13,10 +13,9 @@ import { spawnServer } from '../../desktop/src/server-child.js';
 import { acquireSqliteLock } from '../src/adapters/sql/node-driver.js';
 import { compose } from '../src/composition/index.js';
 
-test('compiled loopback host serves history routes and delegates dock runs to its MCP-only worker', async context => {
+test('compiled loopback host serves history routes and delegates dock runs to its MCP-only worker', async () => {
   const entry = resolve('apps/server/dist/server.mjs');
-  const installed = await access(entry).then(() => true, () => false);
-  if (!installed) { context.skip('Run the serial build before the compiled smoke check.'); return; }
+  await access(entry);
   const root = await mkdtemp(resolve('.cache', 'sanaa-bundle-'));
   const child = spawn(process.execPath, ['--optimize-for-size', entry], {
     stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: process.env.PATH, SANAA_DATA_DIR: root, SANAA_OPEN_BROWSER: '0' },
@@ -37,10 +36,9 @@ test('compiled loopback host serves history routes and delegates dock runs to it
   }
 });
 
-test('compiled host hands Electron its owner session over child IPC for the Studio proxy', async context => {
+test('compiled host hands Electron its owner session over child IPC for the Studio proxy', async () => {
   const entry = resolve('apps/server/dist/server.mjs');
-  const installed = await access(entry).then(() => true, () => false);
-  if (!installed) { context.skip('Run the serial build before the compiled smoke check.'); return; }
+  await access(entry);
   const root = await mkdtemp(resolve('.cache', 'sanaa-proxy-'));
   const child = spawnServer({ exec: process.execPath, entry, studio: resolve('apps/studio/dist'), agent: resolve('apps/agent/dist/agent.mjs'),
     data: root, path: process.env.PATH ?? '' });
