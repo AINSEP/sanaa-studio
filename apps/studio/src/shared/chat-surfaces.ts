@@ -5,6 +5,7 @@ import { DEFAULT_INTERACTIVE_UI_REGISTRY } from '@jini-ai/ui/interactive-ui';
 import { lazyView } from './lazy-view.js';
 
 const McpUiHost = lazyView(
+  'McpUiHost',
   () => import('@jini-ai/ui/mcp-ui').then(ui => ({ default: ui.McpUiHost })),
   'Loading interactive tool output…',
 );
