@@ -68,10 +68,11 @@ test('a correct first execute dispatches, invalid inputs and readonly writes nev
   } };
   const surface = bindCommands({ ...host, dispatcher });
   const reply = await call(surface, 'execute_readonly_delegated_tool', { toolId: 'get_page_context', input: {} });
-  // Which modules are installable depends on the engine pins for the host platform, so only the shape is fixed here.
-  const { installableModules, ...context } = payload(reply) as Record<string, unknown>;
-  assert.deepEqual(context, { route: '/library', selectedIds: [], visibleIds: [] });
-  assert.ok(Array.isArray(installableModules), 'get_page_context lists installable modules');
+  // Installable modules depend on the host platform's engine pins, so the expected list comes from the real host.
+  const direct = await host.dispatcher.call({ id: 'get_page_context', input: {} }, 'agent');
+  assert.ok(direct.ok);
+  const { installableModules } = direct.value as { installableModules: unknown };
+  assert.deepEqual(payload(reply), { route: '/library', selectedIds: [], visibleIds: [], installableModules });
   assert.equal(dispatches.length, 1);
   await assertRepair(surface, { toolId: 'canvas.layer.add', input: invalidLayer(host, 'left') }, '/layer/bounds/x');
   await assertRepair(surface, { toolId: 'canvas.layer.add', input: invalidLayer(host, 0.9) }, '/layer/bounds');
