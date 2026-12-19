@@ -1,11 +1,11 @@
 import { z } from 'zod';
-import { anchor, artboard, canvasResizePreset, defineTool, exampleId as sample, id, label, layer, pagination } from '@sanaa/contracts';
+import { anchor, artboard, canvasResizePreset, defineTool, exampleId as sample, id, label, layerResize, pagination } from '@sanaa/contracts';
 import { anchorHelp } from './geometry.js';
 import type { createCanvas } from './service.js';
 
 import { editorTools } from './editor/tools.js';
 import { directTools } from './direct-tools.js';
-import { board, change, createInput, doc, edit, layerTarget, previewInput, resizeInput, revision, target } from './tool-inputs.js';
+import { board, change, createInput, doc, edit, layerTarget, newLayer, previewInput, resizeInput, revision, target } from './tool-inputs.js';
 
 const xy = z.number().min(0).max(1);
 const resizePresets = canvasResizePreset.options.join(', ');
@@ -16,7 +16,7 @@ function edits(service: ReturnType<typeof createCanvas>) {
     defineTool({ id: 'canvas.artboard.add', usageNotes: "Read the current document revision. Use studio.ids.new for the artboard and any new page. Reuse the page ID for an existing page.", risk: 'write', description: 'Add an artboard to an existing page or create a page with that artboard.', input: doc.extend({ revision, pageId: id, newPageName: label.optional(), artboard: artboard.omit({ layers: true }) }), example: { documentId: sample, revision: 0, pageId: sample, artboard: { id: sample, name: 'Cover', width: 1280, height: 720 } }, run: service.addBoard }),
     defineTool({
       id: 'canvas.artboard.resize_copy', risk: 'write',
-      description: `Make a resized copy of an existing design for a story, square post, banner, or poster. Presets are ${resizePresets}. Layers scale uniformly, stay centred and keep edge-flush layers pinned.`,
+      description: `Make a resized copy of an existing design for a story, square post, banner, or poster. Presets are ${resizePresets}. Uses each layer’s resize rules when set, fills full-bleed backgrounds, and otherwise scales layers uniformly with edge-flush pinning.`,
       usageNotes: `Use this to make a version of a design at another size, such as a story version of a poster. Read the source artboard ID and current document revision with canvas.state.get. Choose from ${resizePresets}. For custom, supply width and height in pixels. The copy is added to the source page.`,
       keywords: ['canvas', 'artboard', 'resize', 'resized copy', 'story version', 'square post', 'banner', 'poster'],
       input: resizeInput, example: { ...change, preset: 'story' }, run: service.resizeCopy,
@@ -27,7 +27,14 @@ function edits(service: ReturnType<typeof createCanvas>) {
       usageNotes: 'Use this to remove an unwanted or empty artboard. Read the target artboard ID and the latest document revision with canvas.state.get.',
       input: edit, example: change, run: service.deleteBoard,
     }),
-    defineTool({ id: 'canvas.layer.add', usageNotes: "Use the current artboard and document revision. Get layer.id from studio.ids.new. Use null or a real group ID for parentId and real Library or font IDs for linked content.", risk: 'write', description: 'Add an image, text, shape, path or group. Supply artboard-relative bounds and an optional group parent. ' + anchorHelp, input: edit.extend({ layer }), example: { ...change, layer: { id: sample, parentId: null, name: 'Title', bounds: { x: 0.1, y: 0.1, width: 0.7, height: 0.2 }, rotation: 0, content: { kind: 'text', text: 'Title', color: '#ffffff' } } }, run: service.add }),
+    defineTool({ id: 'canvas.layer.add', usageNotes: "Use the current artboard and document revision. Get layer.id from studio.ids.new. Use null or a real group ID for parentId and real Library or font IDs for linked content.", risk: 'write', description: 'Add an image, text, shape, path or group. Supply artboard-relative bounds and an optional group parent. ' + anchorHelp, input: edit.extend({ layer: newLayer }), example: { ...change, layer: { id: sample, parentId: null, name: 'Title', bounds: { x: 0.1, y: 0.1, width: 0.7, height: 0.2 }, rotation: 0, content: { kind: 'text', text: 'Title', color: '#ffffff' } } }, run: service.add }),
+    defineTool({
+      id: 'canvas.layer.resize_rules.set', risk: 'write',
+      description: 'Set a layer’s pin and scale rules for future resize copies. Send null to restore automatic resizing.',
+      usageNotes: 'Read the layer ID and current revision. Use pin as a list of edges or center axes, or an empty list for no pins. Edge gaps scale with the artboard fit factor. Opposite edge pins stretch that axis.',
+      input: edit.extend({ id, resize: layerResize.nullable() }), example: { ...layerTarget, resize: { pin: ['left', 'top'], scale: 'fit' } },
+      run: service.setResizeRules,
+    }),
     defineTool({ id: 'canvas.layer.transform', usageNotes: "Read the latest revision with canvas.state.get. Resolve all target layer IDs on the same artboard with canvas.layers.list or canvas.layer.find.", risk: 'write', description: 'Move the layer by its anchor and optionally set clockwise rotation in degrees. ' + anchorHelp, input: edit.extend({ id, x: xy, y: xy, anchor, rotation: z.number().min(-360).max(360).optional() }), example: { ...layerTarget, x: 0.5, y: 0.5, anchor: 'centre' }, run: service.transform }),
     defineTool({ id: 'canvas.layer.order', usageNotes: "Read the latest revision with canvas.state.get. Resolve all target layer IDs on the same artboard with canvas.layers.list or canvas.layer.find.", risk: 'write', description: 'Move a layer to a zero-based index in the artboard stack. Index zero paints first.', input: edit.extend({ id, index: z.number().int().min(0).max(149) }), example: { ...layerTarget, index: 0 }, run: service.order }),
   ];
