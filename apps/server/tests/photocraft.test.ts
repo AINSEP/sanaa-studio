@@ -260,7 +260,7 @@ test('an approval asked before PhotoCraft was removed is refused after it is add
   const input = { id: randomUUID(), assetId: source, width: 20, height: 20 };
   const activation = host.modules.activations.tokenOf('photo.resize');
   assert.ok(activation);
-  assert.throws(() => host.approvals.decide({ caller: 'agent', risk: 'write', always: true,
+  await assert.rejects(host.approvals.decide({ caller: 'agent', risk: 'write', always: true,
     tool: 'photo.resize', activation, input }), { code: 'approval_required' });
   const [card] = host.approvals.list();
   assert.ok((await call(host, 'modules.uninstall', { id: 'photocraft' })).ok);

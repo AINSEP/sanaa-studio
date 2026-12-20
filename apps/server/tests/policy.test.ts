@@ -61,3 +61,28 @@ test('a secret tool runs for the agent and redacts its nested credential', async
   assert.deepEqual(await dispatcher.call(call, 'owner'), { ok: true, value: { provider: 'fixture', auth: { token: 'fixture-opaque-value' } } });
   assert.deepEqual(await dispatcher.call(call, 'agent'), { ok: true, value: { provider: 'fixture', auth: { token: '[REDACTED:labeled_secret]' } } });
 });
+
+test('a chat reply buffered at the deadline permits one action and rejects replay', async () => {
+  let now = 0;
+  let runs = 0;
+  let card: import('../src/approvals.js').Approval | undefined;
+  const approvals = createApprovals(() => now);
+  const action = defineTool({ id: 'test.spend', risk: 'spend', description: 'Spend once.', input: z.strictObject({}),
+    example: {}, run: () => { runs++; return { runs }; } });
+  const dispatcher = createDispatcher({ approvals, errors: createErrors(), registry: new Map([[action.id, action]]) });
+  const call = { id: action.id, input: {} };
+  assert.deepEqual(await dispatcher.call(call, 'agent', { onApproval: entry => { card = entry; } }),
+    { ok: false, code: 'approval_required', message: 'Ask the owner to review approval ' + card?.id + ' in Studio.' });
+  assert.ok(card);
+  now = card.expiresAt;
+  const reply = { id: card.id, approve: true };
+  assert.deepEqual(await approvals.respond(reply), { accepted: true });
+  await assert.rejects(async () => approvals.respond(reply), { code: 'not_found' });
+  assert.equal(await approvals.wait(card, new AbortController().signal), true);
+  const reviewed = { ...call, approval: card.id };
+  assert.deepEqual(await dispatcher.call(reviewed, 'owner'), { ok: true, value: { runs: 1 } });
+  await assert.rejects(async () => approvals.respond(reply), { code: 'not_found' });
+  assert.deepEqual(await dispatcher.call(reviewed, 'owner'),
+    { ok: false, code: 'approval_required', message: 'This approval is missing, expired, or belongs to different inputs.' });
+  assert.equal(runs, 1);
+});

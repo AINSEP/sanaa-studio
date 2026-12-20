@@ -25,7 +25,7 @@ export function createDispatcher(required: { registry: ReadonlyMap<string, Tool>
     const parsed = tool.input.safeParse(call.input);
     if (!parsed.success) return refuse('invalid_input', invalidFields(parsed.error));
     return operation(required.errors, { name: tool.id, work: async () => {
-      required.approvals.decide({ caller, risk: tool.risk, always: await reviewed(tool, context, parsed.data), tool: tool.id, label: tool.approvalLabel,
+      await required.approvals.decide({ caller, risk: tool.risk, always: await reviewed(tool, context, parsed.data), tool: tool.id, label: tool.approvalLabel,
         input: parsed.data, approval: call.approval, activation: context.activation, onApproval: context.onApproval });
       try {
         const raw = await tool.execute(parsed.data, { caller, signal: callSignal(context.signal, signalOf(context.activation)) });
