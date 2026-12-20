@@ -1,9 +1,7 @@
-import { createReadStream } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { open, stat } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname, join } from 'node:path';
-import { pipeline } from 'node:stream/promises';
-import { parseRangeHeader } from '@jini-ai/http-kit/range';
+import { sendFileResponse } from '@jini-ai/http-kit/node-bridge';
 import { acceptedMime, id, isModulePath, mediaKindOf, Refusal, type FileRef, type RouteTable } from '@sanaa/contracts';
 
 const types: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
@@ -28,30 +26,21 @@ export async function availableAssetFile(file: FileRef): Promise<FileRef> {
   throw new Refusal('not_found', 'The library asset file is missing.');
 }
 
-function fileHeaders(file: FileRef, selected: { start: number; end: number } | undefined) {
-  const headers: Record<string, string | number> = { 'content-type': file.mime, 'accept-ranges': 'bytes',
-    'content-length': file.bytes, 'content-security-policy': file.mime === 'image/svg+xml' ? svgCsp : csp,
-    'x-content-type-options': 'nosniff' };
-  if (download(file.mime)) headers['content-disposition'] = 'attachment';
-  if (selected) {
-    headers['content-range'] = `bytes ${selected.start}-${selected.end}/${file.bytes}`;
-    headers['content-length'] = selected.end - selected.start + 1;
+export async function sendFile(req: IncomingMessage, res: ServerResponse, file: FileRef): Promise<void> {
+  const handle = await open(file.path, 'r');
+  try {
+    await sendFileResponse({
+      request: req,
+      response: res,
+      file: handle,
+      admittedByteLength: file.bytes,
+      contentType: file.mime,
+      contentSecurityPolicy: file.mime === 'image/svg+xml' ? svgCsp : csp,
+      disposition: download(file.mime) ? 'attachment' : undefined,
+    }, { rangeRefusalHeaders: {} });
+  } catch (error) {
+    if (!req.destroyed && !res.destroyed) throw error;
   }
-  return headers;
-}
-
-export async function sendFile(req: IncomingMessage, res: ServerResponse, file: FileRef) {
-  const parsed = parseRangeHeader({ header: req.headers.range, totalLength: file.bytes });
-  if (parsed.kind === 'unsatisfiable') {
-    res.writeHead(416, { 'content-range': `bytes */${file.bytes}` }).end();
-    return;
-  }
-  const selected = parsed.kind === 'range' ? parsed : undefined;
-  const headers = fileHeaders(file, selected);
-  res.writeHead(selected ? 206 : 200, headers);
-  if (req.method === 'HEAD') { res.end(); return; }
-  try { await pipeline(createReadStream(file.path, selected), res); }
-  catch (error) { if (!req.destroyed && !res.destroyed) throw error; }
 }
 
 /**
