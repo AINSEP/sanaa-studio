@@ -17,10 +17,13 @@ export function useWebMcp(api: StudioApi, tools: readonly CatalogTool[], refresh
     return () => { abort.abort(); };
   }, [api, refresh, tools]);
 }
-async function registerTools(required: { api: StudioApi; refresh: () => void; tools: readonly CatalogTool[]; signal: AbortSignal; model: NonNullable<ReturnType<typeof getAgentModelContext>> }) {
+export async function registerTools(required: { api: StudioApi; refresh: () => void; tools: readonly CatalogTool[]; signal: AbortSignal; model: NonNullable<ReturnType<typeof getAgentModelContext>> }) {
   for (const tool of required.tools) {
     await required.model.registerTool({ tool: {
       name: tool.id, description: tool.description, inputSchema: tool.inputSchema,
+      ...(tool.purpose !== undefined && { purpose: tool.purpose }),
+      ...(tool.usageNotes !== undefined && { usageNotes: tool.usageNotes }),
+      ...(tool.keywords.length > 0 && { keywords: tool.keywords.join(' ') }),
       execute: async args => {
         const result = await required.api.agent(tool.id, args);
         if (result.ok ? tool.risk !== 'read' : result.code === 'approval_required') required.refresh();
