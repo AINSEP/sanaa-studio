@@ -1,9 +1,9 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { lstat, readdir } from 'node:fs/promises';
 import { totalmem } from 'node:os';
-import { join } from 'node:path';
 import type { Readable } from 'node:stream';
 import { aggregateProcessMemory, selectProcessTree } from '@jini-ai/diagnostics';
+
+export { folderBytes } from '@jini-ai/platform/sandbox';
 
 /**
  * Watches one running process's memory until `signal` aborts, calling `report` with its size in bytes about every
@@ -156,29 +156,4 @@ export function processTreeBytes(text: string, root: number) {
   if (tree.length === 0) return undefined;
   const processes = tree.map(({ pid, rss }) => ({ id: pid, kind: 'craft', rssBytes: rss * 1024 }));
   return aggregateProcessMemory({ processes })[0]?.rssBytes;
-}
-
-/**
- * Bytes of files under `folders`, counted without following links. The walk stops early and returns `Infinity` once
- * it has seen more than `maxEntries` entries, so a job that makes huge numbers of tiny files is stopped too.
- */
-export async function folderBytes(folders: readonly string[], maxEntries: number) {
-  const tally = { bytes: 0, entries: 0, pending: [...folders] };
-  for (let folder = tally.pending.pop(); folder !== undefined; folder = tally.pending.pop()) {
-    if (!await countFolder(folder, tally, maxEntries)) return Number.POSITIVE_INFINITY;
-  }
-  return tally.bytes;
-}
-
-/** Add one folder's files to `tally` and queue its subfolders; false once the walk is past `maxEntries`. */
-async function countFolder(folder: string, tally: { bytes: number; entries: number; pending: string[] }, maxEntries: number) {
-  const names = await readdir(folder).catch(() => [] as string[]);
-  for (const name of names) {
-    if (++tally.entries > maxEntries) return false;
-    const path = join(folder, name);
-    const stat = await lstat(path).catch(() => undefined);
-    if (stat?.isDirectory()) tally.pending.push(path);
-    else if (stat) tally.bytes += stat.size;
-  }
-  return true;
 }
