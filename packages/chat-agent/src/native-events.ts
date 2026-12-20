@@ -26,6 +26,7 @@ export function createNativeEvents({ emit, token, provider }: { emit(event: Chat
   let hasText = false;
   let hasToolActivity = false;
   let stopReason: string | undefined;
+  const publish = (value: unknown) => publishChatEvent(emit, value);
   function observe(value: unknown) {
     const parsed = payload.safeParse(value);
     if (!parsed.success) return;
@@ -63,16 +64,17 @@ export function createNativeEvents({ emit, token, provider }: { emit(event: Chat
     if (!redacted) return;
     for (const chunk of textChunks(redacted)) publish({ kind: 'text', text: chunk });
   }
-  function publish(value: unknown) {
-    const result = chatEvent.safeParse(value);
-    if (result.success) emit(result.data);
-  }
   function finish(exit: NativeExit) {
     send(redactor.flush());
     const closing = closingText(exit, { reason: stopMessage(stopReason), hasText, hasToolActivity });
     if (closing) publish({ kind: 'text', text: closing });
   }
   return { observe, finish, hasText: () => hasText };
+}
+
+function publishChatEvent(emit: (event: ChatEvent) => void, value: unknown) {
+  const result = chatEvent.safeParse(value);
+  if (result.success) emit(result.data);
 }
 
 // A normally finished turn with tool activity but no text is a success; anything else without text is a failure.
