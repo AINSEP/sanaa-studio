@@ -160,6 +160,14 @@ test('Library uploads validate new signatures and refuse damaged PPTX and JSON a
   await assert.rejects(files.stage(Buffer.from('not XML'), { name: 'bad.xml' }), { code: 'invalid_input' });
 });
 
+test('ZIP validation reads only the checked prefix of a borrowed file', async context => {
+  const path = join(await directory(context), 'appended.pptx');
+  await writeFile(path, Buffer.concat([presentation, Buffer.alloc(64 * 1024)]));
+  const file = await open(path, 'r');
+  context.after(() => file.close());
+  await checkZipDocument(file, { bytes: presentation.length, mime: pptxMime });
+});
+
 test('a ZIP file read error retains its I/O code', async context => {
   const path = join(await directory(context), 'closed.pptx');
   await writeFile(path, presentation);

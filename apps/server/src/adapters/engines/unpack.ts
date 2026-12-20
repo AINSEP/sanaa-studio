@@ -1,6 +1,6 @@
 import { chmod, mkdir, open } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { readZip, type ArchiveEntry } from '../zip.js';
+import { ArchiveReadFailure, readZip, type ArchiveEntry } from '../zip.js';
 import { Refusal } from '@sanaa/contracts';
 import { writeAll } from './files.js';
 import { tarEntries, type EngineEntry } from './tar.js';
@@ -45,6 +45,7 @@ export async function unpack(request: UnpackRequest) {
  * `code`) and Sanaa's own refusals pass through unchanged.
  */
 function damaged(error: unknown) {
+  if (error instanceof ArchiveReadFailure && error.cause !== undefined) return error.cause;
   if (error instanceof Refusal || !(error instanceof Error)) return error;
   const code = (error as NodeJS.ErrnoException).code;
   if (code !== undefined && !code.startsWith('Z_')) return error;
@@ -82,7 +83,7 @@ async function* archiveEntries(request: UnpackRequest): AsyncGenerator<EngineEnt
       yield { name: entry.fileName, kind, stream: entry.stream };
     }
   } finally {
-    zip.close();
+    await zip.close();
   }
 }
 
