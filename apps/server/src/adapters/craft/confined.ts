@@ -1,7 +1,8 @@
 import { join } from 'node:path';
+import { confine as confineProgram, SandboxUnavailable, type Sandbox as ProgramSandbox } from '@jini-ai/platform/sandbox';
 import { Refusal, type CraftSandboxPolicy } from '@sanaa/contracts';
-import { ProgramFailure, runProgram, type ProgramRequest } from '../process.js';
-import { folderBytes, guardLimits, platformMemoryWatch, type GuardLimits, type MemoryWatch } from './guards.js';
+import { runProgram, type ProgramRequest } from '../process.js';
+import { guardLimits, platformMemoryWatch, type GuardLimits, type MemoryWatch } from './guards.js';
 import { platformSandbox, type Launch, type Sandbox, type SandboxScope } from './sandbox.js';
 
 /** What confines every engine launch: the OS sandbox, the memory watch and the job's budgets. */
@@ -29,74 +30,44 @@ function budgetMessage(kind: keyof BudgetMessages, label: string) {
   return label + ' exceeded the ' + (kind === 'disk' ? 'disk space' : 'memory') + ' Sanaa allows for one job.';
 }
 
-/**
- * Prepare one confined engine launch: wrap it in `confinement.sandbox` for `scope`, then return a function that runs it
- * through `runProgram` (argument array, no shell, empty `PATH`, own process group, timeout, SIGTERM then SIGKILL). A
- * sandbox that is missing refuses here as `unavailable`, before anything starts; the program never runs unconfined.
- * While it runs, the memory watch follows its process, and the files under `scope.writable` are walked every tick
- * without following links. Over either budget the whole process group is killed and the launch rejects with an
- * `unavailable` refusal naming the budget. A launch the sandbox refused to start rejects as `unavailable` too, so it
- * is never mistaken for an engine crash or refusal.
- *
- * It has two steps so a caller that talks to the program over stdin (headless mode) gets its writer as soon as the
- * returned function is called, with no wait in between.
- */
-export async function confine(launch: Launch, scope: SandboxScope, confinement: Confinement) {
-  const wrapped = await confinement.sandbox.wrap(launch, scope);
-  return async (options: ConfinedOptions): Promise<string> => {
-    const stop = new AbortController();
-    const watching = new AbortController();
+/** Prepare the sandbox before the caller starts the program and receives its stdin writer. */
+export async function confine(
+  { label, ...launch }: Launch & { label: string },
+  scope: SandboxScope,
+  confinement: Confinement,
+): Promise<(options: ConfinedOptions) => Promise<string>> {
+  const run = await confineProgram(launch, scope, {
+    ...confinement,
+    sandbox: programSandbox(confinement.sandbox),
+    messages: confinement.messages ?? { memory: budgetMessage('memory', label), disk: budgetMessage('disk', label) },
+    runner: runProgram,
+    hardKillOnBreach: true,
+  });
+
+  return async options => {
     try {
-      return await runProgram({
-        ...options, ...wrapped, refuses: refuses(options, confinement.sandbox), signal: AbortSignal.any([options.signal, stop.signal]),
-        started: pid => {
-          options.started?.(pid);
-          watch({ pid, folders: scope.writable, confinement, stop, label: options.label, signal: watching.signal });
-        },
-      });
+      return await run(options);
     } catch (error) {
-      throw confinement.sandbox.refusal(error) ?? error;
-    } finally {
-      watching.abort();
+      if (error instanceof SandboxUnavailable) {
+        throw error.cause ?? new Refusal('unavailable', error.message);
+      }
+      throw error;
     }
   };
 }
 
-function refuses(options: ConfinedOptions, sandbox: Sandbox): NonNullable<ConfinedOptions['refuses']> {
-  return stderr => {
-    if (sandbox.refusal(new ProgramFailure(options.label + ' could not launch.', stderr))) return false;
-    return options.refuses?.(stderr) ?? true;
+function programSandbox(sandbox: Sandbox): ProgramSandbox {
+  return {
+    wrap: (launch, scope) => sandbox.wrap(launch, scope),
+    refusal(error) {
+      const refusal = sandbox.refusal(error);
+      return refusal && Object.assign(new SandboxUnavailable(refusal.message), { cause: refusal });
+    },
   };
 }
 
 /** `confine` and run in one call, for launches that need nothing between the two. */
 export async function runConfined(request: ProgramRequest, scope: SandboxScope, confinement: Confinement) {
   const { command, args, ...options } = request;
-  return (await confine({ command, args }, scope, confinement))(options);
-}
-
-/**
- * Check the running launch against its budgets until `signal` aborts: memory as the watch reports it, and every tick
- * the bytes under `folders`, one walk at a time. Over either budget the whole process group is killed at once, and
- * the launch stops with a refusal naming the budget it outgrew.
- */
-function watch(input: { pid: number; folders: readonly string[]; confinement: Confinement; stop: AbortController; label: string; signal: AbortSignal }) {
-  const { pid, folders, confinement: { memory, limits: budget, messages }, stop, label, signal } = input;
-  const breach = (kind: keyof BudgetMessages) => {
-    if (stop.signal.aborted || signal.aborted) return;
-    stop.abort(new Refusal('unavailable', messages?.[kind] ?? budgetMessage(kind, label)));
-    try { process.kill(process.platform === 'win32' ? pid : -pid, 'SIGKILL'); }
-    catch { /* The group has already exited. */ }
-  };
-  memory(pid, bytes => { if (bytes > budget.memoryBytes) breach('memory'); }, signal);
-  if (folders.length === 0) return;
-  let walking = false;
-  const timer = setInterval(() => {
-    if (walking) return;
-    walking = true;
-    folderBytes(folders, budget.diskEntries)
-      .then(bytes => { if (bytes > budget.diskBytes) breach('disk'); }, () => undefined)
-      .finally(() => { walking = false; });
-  }, budget.tickMs);
-  signal.addEventListener('abort', () => clearInterval(timer), { once: true });
+  return (await confine({ command, args, label: options.label }, scope, confinement))(options);
 }

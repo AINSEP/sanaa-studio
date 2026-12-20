@@ -81,7 +81,7 @@ export async function runSession<T>(setup: Setup, body: (call: HeadlessCall, ver
   const send = (message: object) => stdin?.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n');
   const channel = createChannel({ label: protocol.label, broken: error => stop.abort(error), send });
   const run = await confine({
-    command: setup.command, args: protocol.args(folders),
+    command: setup.command, args: protocol.args(folders), label: protocol.label,
   }, { staging: dirname(folders.input), readable: [dirname(folders.input)], writable: setup.readOnly ? [folders.home] : [folders.output, folders.home] }, confinement);
   // `run` launches synchronously, so stdin is set before `body` sends its first request.
   const program = run({
