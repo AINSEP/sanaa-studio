@@ -86,3 +86,19 @@ test('a chat reply buffered at the deadline permits one action and rejects repla
     { ok: false, code: 'approval_required', message: 'This approval is missing, expired, or belongs to different inputs.' });
   assert.equal(runs, 1);
 });
+
+test('an owner can accept either listed card from chat while an agent cannot answer', async () => {
+  const approvals = createApprovals(() => 0);
+  const review = { caller: 'agent', risk: 'spend', tool: 'test.spend' } as const;
+  await assert.rejects(approvals.decide({ ...review, input: { amount: 1 } }), { code: 'approval_required' });
+  await assert.rejects(approvals.decide({ ...review, input: { amount: 2 } }), { code: 'approval_required' });
+  const [first, second] = approvals.list();
+  assert.ok(first && second);
+  const reply = { id: second.id, approve: true };
+  await assert.rejects(approvals.respond(reply, 'agent'),
+    { code: 'approval_self_response', message: 'Only the owner can answer an approval card.' });
+  assert.deepEqual(await approvals.respond(reply, 'owner'), { accepted: true });
+  await assert.rejects(approvals.respond(reply, 'owner'), { code: 'not_found' });
+  await approvals.decide({ ...review, caller: 'owner', input: second.input, approval: second.id });
+  assert.deepEqual(approvals.list(), [first]);
+});

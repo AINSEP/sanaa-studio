@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { APPROVAL_SELF_RESPONSE, createApprovalProposalStore } from '@jini-ai/core';
 import {
   confirm, createApprovalScopes, createPendingApprovalStore, execute, ForbiddenError, InMemoryTokenStore, plan,
   PlanStaleError, TokenAlreadyRedeemedError, TokenExpiredError, type ApprovalActivation, type GatewayDeps, type GatedMutationHooks, type PendingApprovalCard,
@@ -10,11 +11,11 @@ import { z } from 'zod';
 export type Approval = { id: string; tool: string; label?: string; input: z.output<typeof json>; expiresAt: number };
 type Review = { caller: Invocation['caller']; risk: Risk; always?: boolean; tool: string; label?: string; input: unknown; approval?: string; activation?: string; onApproval?(entry: Approval): void };
 type Details = { input: Approval['input']; label?: string; inChat: boolean };
+type Reply = { id: string; approve: boolean };
 type Approvals = {
-  agentSelfApproval: boolean;
   list(): Approval[];
   decide(review: Review): Promise<void>;
-  respond(input: { id: string; approve: boolean }): { accepted: true };
+  respond(input: Reply, caller?: Invocation['caller']): Promise<{ accepted: true }>;
   revoke(activation: string): void;
   wait(entry: Approval, signal: AbortSignal): Promise<boolean>;
 };
@@ -52,9 +53,16 @@ export function createApprovals(now: () => number, options: { agentSelfApproval?
   const activations = createApprovalScopes({ ids });
   // Chat redispatch requires a positive reply. Non-chat cards can also be confirmed by retrying the tool.
   const approvedChat = new Set<string>();
+  const replies = createApprovalReplies(agentSelfApproval, ({ id, approve }) => {
+    const entry = cards.list(owner).find(entry => entry.planId === id);
+    if (!entry || !cards.reply({ ...select(id), reply: approve })) throw missingCard();
+    if (!approve) cards.dismiss(select(id));
+    else if (details(entry).inChat) approvedChat.add(id);
+  });
   const list = () => {
     const pending = cards.list(owner);
     const live = new Set(pending.map(entry => entry.planId));
+    replies.prune(live);
     for (const id of approvedChat) if (!live.has(id)) approvedChat.delete(id);
     return pending;
   };
@@ -63,7 +71,6 @@ export function createApprovals(now: () => number, options: { agentSelfApproval?
     return { deps: gatewayDeps(clock, cards), principalId: ownerPrincipalId, principalKind: 'user' as const, hooks: reviewHooks(review, activation) };
   };
   return {
-    agentSelfApproval,
     list: () => list().filter(entry => !details(entry).inChat).map(card),
     async decide(review) {
       const pending = list();
@@ -72,23 +79,63 @@ export function createApprovals(now: () => number, options: { agentSelfApproval?
         if (!canConfirm(entry, { review, agentSelfApproval, approvedChat })) throw missingApproval();
         await redeem(gateway(review), entry);
         approvedChat.delete(entry.planId);
+        replies.remove(entry.planId);
       } else if (needsApproval(review)) {
         const issued = await plan(gateway(review));
         const entry = cards.list(owner).find(entry => entry.planId === issued.planId);
         if (!entry) throw missingApproval();
+        replies.add(entry.planId);
         review.onApproval?.(card(entry));
         throw new Refusal('approval_required', 'Ask the owner to review approval ' + issued.planId + ' in Studio.');
       }
     },
-    respond({ id, approve }) {
-      const entry = list().find(entry => entry.planId === id);
-      if (!entry || !cards.reply({ ...select(id), reply: approve })) throw missingCard();
-      if (!approve) cards.dismiss(select(id));
-      else if (details(entry).inChat) approvedChat.add(id);
-      return { accepted: true };
-    },
-    revoke(activation) { activations.revoke(scope(activation)); },
+    respond(input, caller = 'owner') { list(); return replies.respond(input, caller); },
+    revoke(activation) { activations.revoke(scope(activation)); list(); },
     wait(entry, signal) { return waitForOwner(cards, { entry, signal }); },
+  };
+}
+
+function createApprovalReplies(allowAgentSelfApproval: boolean, accept: (reply: Reply) => void) {
+  const missing = missingCard().message;
+  const store = createApprovalProposalStore<string>({
+    responseTool: 'chat.approval.respond', messages: { missing, closed: missing, pending: 'Review pending approvals before requesting more.' },
+    ids, scheduler,
+  }, { allowConcurrentProposals: true, allowAgentSelfApproval });
+  const pending = new Map<string, { id: string; lifetime: AbortController }>();
+  const remove = (id: string) => {
+    pending.get(id)?.lifetime.abort();
+    pending.delete(id);
+  };
+  return {
+    add(id: string) {
+      const lifetime = new AbortController();
+      const proposal = store.propose({ description: id, signal: lifetime.signal, execute: async () => undefined }, {
+        humanOnly: true,
+        // The reply settles the gateway card. It never executes the tool itself.
+        decide: answer => {
+          pending.delete(id);
+          if (answer.confirmed) accept({ id, approve: true });
+          else if (answer.reason === 'declined') accept({ id, approve: false });
+        },
+      });
+      pending.set(id, { id: proposal.approvalId, lifetime });
+    },
+    remove,
+    prune(live: ReadonlySet<string>) {
+      for (const id of pending.keys()) if (!live.has(id)) remove(id);
+    },
+    async respond({ id, approve }: Reply, caller: Invocation['caller']): Promise<{ accepted: true }> {
+      try {
+        await store.respond({ approvalId: pending.get(id)?.id ?? '', approved: approve }, { source: caller === 'owner' ? 'human' : undefined });
+        return { accepted: true };
+      } catch (error) {
+        if (error instanceof Error && 'code' in error && error.code === APPROVAL_SELF_RESPONSE.code) {
+          throw new Refusal('approval_self_response', 'Only the owner can answer an approval card.');
+        }
+        if (error instanceof Error && error.message === missing) throw missingCard();
+        throw error;
+      }
+    },
   };
 }
 

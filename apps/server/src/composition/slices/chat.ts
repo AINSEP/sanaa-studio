@@ -25,5 +25,5 @@ export async function mountChat(required: {
   const service = createChat({ history, provider, selection, now: clock, id: randomUUID, token: () => randomBytes(32).toString('hex'),
     timing: sample => { process.stderr.write(JSON.stringify({ event: 'chat.cli.timing', ...sample }) + '\n'); },
     report: error => errors.reporter.record({ error, step: 'Run local chat', operation: 'chat.run' }).errorId });
-  return { ...chatTools({ chat: service, approve: approvals.respond, agentSelfApproval: approvals.agentSelfApproval }), service };
+  return { ...chatTools({ chat: service, approve: approvals.respond }), service };
 }
