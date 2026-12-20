@@ -54,7 +54,18 @@ const size = async (job: ReturnType<Engine['runAny']>) => { const { width, heigh
 /** What the stand-in answers for one step, with the job's folders redacted. */
 const answered = (command: string) => JSON.stringify({ ran: command, root: '<job>/in', home: '<job>/home' });
 
-test('a headless job confines PhotoCraft to its staging, runs each step in order, exports document 0 and returns redacted step text', posixOnly, () => withHeadless('ok', async ({ bin, staging, run }) => {
+test('a headless job confines PhotoCraft to its staging, runs each step in order, exports document 0 and returns redacted step text', posixOnly, context => {
+  // Node automatically propagates this runner variable even when spawn receives a clean env.
+  // Coverage is already active here, and the external shell stand-in has no JavaScript to measure.
+  const coverageDirectory = process.env.NODE_V8_COVERAGE;
+  delete process.env.NODE_V8_COVERAGE;
+  context.after(() => {
+    if (coverageDirectory !== undefined) process.env.NODE_V8_COVERAGE = coverageDirectory;
+  });
+  return withHeadless('ok', verifyHeadlessJob);
+});
+
+async function verifyHeadlessJob({ bin, staging, run }: Context) {
   const progress: number[] = [];
   assert.deepEqual(await run({ progress: value => progress.push(value) }), { width: 24, height: 32, output: steps.map(step => answered(step.command)) });
   const [launch, ...messages] = await records(bin);
@@ -81,7 +92,7 @@ test('a headless job confines PhotoCraft to its staging, runs each step in order
   ]);
   assert.deepEqual(progress, [1 / 3, 2 / 3]);
   assert.deepEqual(await readdir(staging), ['result.png'], 'Only the result is left; in/, out/ and home/ are removed.');
-}));
+}
 
 test('any command ID reaches the engine, and one it refuses is an invalid_input refusal with its message', posixOnly, () => withHeadless('ok', async ({ bin, staging, run }) => {
   const formerlyBlocked = [{ command: 'file.close', params: {} }, { command: 'prefs.set', params: { path: 'x', value: 1 } }];
