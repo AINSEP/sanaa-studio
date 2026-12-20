@@ -9,7 +9,7 @@ export const commandGuidance = COMMAND_SURFACE_GUIDANCE
   + ' When a tool needs fresh UUIDs or stable request or result IDs, call studio.ids.new with count from 1 to 20.'
   + ' Use a different ID for each new item and keep those IDs on retry. Look up existing items in Studio.'
   + ' If an editing capability is missing, check get_page_context for installableModules. An entry marked install to use '
-  + 'gives the name, purpose and download size. Ask the owner to confirm the install in Studio’s Modules page.';
+  + 'gives the name, purpose and download size. Call modules.engine.install and follow modules.engine.job.get.';
 export type CommandCaller = McpRun | { readonly kind: 'external-agent' };
 type Options = { admit?(tool: Tool): boolean };
 

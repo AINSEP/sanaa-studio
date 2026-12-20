@@ -257,22 +257,21 @@ function engineActions(context: Context): EngineActions {
 
 type LifecycleActions = { install(id: string, signal?: AbortSignal): Promise<ModuleListing[]>; uninstall(id: string): Promise<ModuleListing[]>; engine: EngineActions };
 
-/** Owner-only: hidden from the agent catalog and the command surface, and refused on agent dispatch. */
 function lifecycleTools(required: LifecycleActions): Contributor {
   return {
-    derived: { 'modules.install': 'write', 'modules.uninstall': 'write', 'modules.engine.install': 'write', 'modules.engine.job.get': 'read', 'modules.engine.cancel': 'write' },
+    derived: { 'modules.install': 'write', 'modules.uninstall': 'irreversible', 'modules.engine.install': 'write', 'modules.engine.job.get': 'read', 'modules.engine.cancel': 'write' },
     tools: [
-      defineTool({ id: 'modules.install', ownerOnly: true, risk: 'write', description: 'Add an optional module from the Studio catalog.',
+      defineTool({ id: 'modules.install', risk: 'write', description: 'Add an optional module from the Studio catalog.',
         usageNotes: 'Use modules.engine.install to download an engine and enable its module in one operation.',
         input: moduleRequest, example: { id: 'example-module' }, run: (input, context) => required.install(input.id, context.signal) }),
-      defineTool({ id: 'modules.uninstall', ownerOnly: true, risk: 'write', description: 'Remove a module, everything it added and the engine it downloaded.',
+      defineTool({ id: 'modules.uninstall', risk: 'irreversible', description: 'Remove a module, everything it added and the engine it downloaded.',
         input: moduleRequest, example: { id: 'example-module' }, run: input => required.uninstall(input.id) }),
-      defineTool({ id: 'modules.engine.install', ownerOnly: true, risk: 'write', description: 'Install a catalog module and download its engine if needed. Returns a job.',
+      defineTool({ id: 'modules.engine.install', risk: 'write', description: 'Install a catalog module and download its engine if needed. Returns a job.',
         usageNotes: 'Check modules.engine.job.get with the returned job ID. A succeeded job means the module is enabled and its tools are available.',
         input: moduleRequest, example: { id: 'example-module' }, run: input => required.engine.install(input.id) }),
-      defineTool({ id: 'modules.engine.job.get', ownerOnly: true, risk: 'read', description: 'Get the progress and outcome of a module engine installation.',
+      defineTool({ id: 'modules.engine.job.get', risk: 'read', description: 'Get the progress and outcome of a module engine installation.',
         input: engineJobRequest, example: { id: exampleId }, run: input => required.engine.get(input.id) }),
-      defineTool({ id: 'modules.engine.cancel', ownerOnly: true, risk: 'write', serialize: false, description: 'Cancel a running module engine installation.',
+      defineTool({ id: 'modules.engine.cancel', risk: 'write', serialize: false, description: 'Cancel a running module engine installation.',
         input: engineJobRequest, example: { id: exampleId }, run: input => required.engine.cancel(input.id) }),
     ],
   };

@@ -96,8 +96,7 @@ function localAccessTools({ settings, onLocalAccessLocked }: Pick<Parameters<typ
 }
 
 /**
- * The tool IDs whose activity the agent may read: those it can call itself. Owner-only actions (settings, chat, module
- * installs) and tools no longer installed stay in the owner's own history but never reach the agent.
+ * The tool IDs whose activity the agent may read: those it can call itself. Owner-only session actions (settings and chat) and tools no longer installed stay in the owner's own history but never reach the agent.
  */
 function visibleTools(registry: ReadonlyMap<string, Tool>) {
   return [...registry.values()].filter(agentVisible).map(tool => tool.id);
