@@ -151,9 +151,9 @@ for (const entry of cases) {
     await value(host, entry.ns + '.run_command', { id, assetId: source.id, steps: [{ command: 'test.wait', params: {} }] });
     await waitForCommand(context.log, 'test.wait');
     const tool = entry.ns + '.job.cancel';
-    const asked = await ask(host, tool, { id });
-    assert.ok(!asked.ok && asked.code === 'approval_required');
-    await value(host, tool, { id });
+    const cancelled = await ask(host, tool, { id });
+    assert.ok(cancelled.ok, JSON.stringify(cancelled));
+    assert.deepEqual(host.approvals.list(), []);
     const job = await settle(host, entry, id);
     assert.equal(job.state, 'cancelled');
     assert.deepEqual(job.resultAssetIds, []);
