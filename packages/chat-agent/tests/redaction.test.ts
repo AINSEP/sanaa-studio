@@ -15,3 +15,9 @@ test('a long environment value is redacted even inside a word, and a glued sk- k
   assert.doesNotMatch(detail, /longsecretvalue42/);
   assert.doesNotMatch(detail, /sk-abcdefghijklmnop1234/);
 });
+
+test('six- and seven-character secrets are masked inside a diagnostic word', () => {
+  const env = { SHORT_SECRET: 'zQ9kTm', OTHER_SECRET: 'uH4wPrL' };
+  const detail = incidentDetail(new Error('prefixzQ9kTmsuffix prefixuH4wPrLsuffix'), env);
+  assert.match(detail, /prefix\[REDACTED:exact_secret\]suffix prefix\[REDACTED:exact_secret\]suffix/);
+});
