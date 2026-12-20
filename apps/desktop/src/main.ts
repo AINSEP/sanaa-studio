@@ -4,7 +4,7 @@ import { createAppWindow } from '@jini-ai/desktop-host/electron/windows';
 import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import { routeQuitSignals } from '@jini-ai/desktop-host/shutdown';
 import { createErrorCatalog } from '@jini-ai/core/errors/catalog';
-import { createErrorReporter, runOperation } from '@jini-ai/core/errors/reporter';
+import { createErrorReporter } from '@jini-ai/core/errors/reporter';
 import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
 import jiniCore from '@jini-ai/core/package.json' with { type: 'json' };
 import { randomBytes } from 'node:crypto';
@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { automationSwitches } from './automation.js';
 import { quitThroughServer } from './lifecycle.js';
-import { proxyStudio, studioOrigin, studioUrl } from './proxy.js';
+import { createStudioProtocol, studioOrigin, studioUrl } from './proxy.js';
 import { spawnServer } from './server-child.js';
 
 const log = ({ message }: { message: string }) => process.stderr.write(message + '\n');
@@ -41,7 +41,11 @@ if (environment.SANAA_DATA_DIR) {
   app.setPath('userData', profile);
   app.setPath('sessionData', profile);
 }
-protocol.registerSchemesAsPrivileged([{ scheme: 'sanaa', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
+const studioProtocol = createStudioProtocol({
+  registerSchemesAsPrivileged: ({ schemes }) => protocol.registerSchemesAsPrivileged(schemes),
+  handle: ({ scheme, handler }) => protocol.handle(scheme, request => handler({ request })),
+});
+studioProtocol.registerPrivileges();
 for (const [key, value] of automationSwitches({ args: process.argv, customPort: environment.SANAA_AUTOMATION_PORT })) {
   if (!app.commandLine.hasSwitch(key)) app.commandLine.appendSwitch(key, value);
 }
@@ -64,12 +68,9 @@ async function boot() {
   child.child.once('exit', () => {
     if (!stopping) { dialog.showErrorBox('Sanaa Studio', 'The local server stopped. Reopen Studio to restart it.'); app.quit(); }
   });
-  protocol.handle('sanaa', async request => {
-    const result = await runOperation({ deps: { reporter, observability }, operation: 'desktop.protocol', scope: 'desktop', step: 'Load Studio resource',
-      fallback: { message: 'Studio could not load this resource.', action: 'Reload the window.' },
-      work: () => proxyStudio({ request, address, cookie }) });
-    return result.ok ? result.value : new Response('Studio could not load this resource.', { status: 502 });
-  });
+  studioProtocol.install({ address, cookie, report: error => {
+    reporter.record({ error, operation: 'desktop.protocol', step: 'Load Studio resource' });
+  } });
   createAppWindow({
     url: studioOrigin + '/library', title: 'Sanaa Studio', preloadPath: fileURLToPath(new URL('./preload.cjs', import.meta.url)),
     ports: { createBrowserWindow: options => new BrowserWindow(options), installNavigationPolicy: ({ contents }) => guard(contents) },
