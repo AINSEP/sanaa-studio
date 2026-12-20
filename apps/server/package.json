@@ -13,6 +13,7 @@
     "@jini-ai/http-kit": "0.7.34",
     "@jini-ai/mcp": "0.7.34",
     "@jini-ai/platform": "0.7.34",
+    "@jini-ai/plugins": "0.7.34",
     "@jini-ai/provider-plugins": "0.7.34",
     "@jini-ai/voice": "0.7.34",
     "@modelcontextprotocol/sdk": "1.32.2",

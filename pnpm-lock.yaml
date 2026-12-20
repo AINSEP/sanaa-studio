@@ -168,6 +168,9 @@ importers:
       '@jini-ai/platform':
         specifier: 0.7.34
         version: 0.7.34(kysely@0.29.6)
+      '@jini-ai/plugins':
+        specifier: 0.7.34
+        version: 0.7.34(kysely@0.29.6)(react@19.2.0)
       '@jini-ai/provider-plugins':
         specifier: 0.7.34
         version: 0.7.34(@jini-ai/core@0.7.34)(@jini-ai/protocol@0.7.34)
