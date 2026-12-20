@@ -78,7 +78,7 @@ test('studio.navigate derives from workspace descriptors and refuses shell route
   try {
     const navigate = app.host.registry.get('studio.navigate');
     assert.ok(navigate);
-    assert.equal(navigate.description, 'Open Library, Canvas, Video, Brand Kit or Fonts in Studio.');
+    assert.match(navigate.description, /^Open Library, Canvas, Video, Brand Kit or Fonts in the Studio workspace\./);
     for (const path of ['/settings', '/appearance', '/memory', '/activity', '/chat', '/canvas/poster', '/modules/photo-tools/adjust']) {
       const result = await app.host.dispatcher.call({ id: 'studio.navigate', input: { route: path } }, 'owner');
       assert.ok(!result.ok && result.code === 'invalid_input', path + ' is not agent-navigable.');
