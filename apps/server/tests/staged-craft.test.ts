@@ -98,7 +98,7 @@ for (const entry of engines) {
     withFake(entry, context => approval(context, entry)));
   test(ns + ' rejects a mismatched MCP version even when --version reports the pin', posixOnly, () =>
     withFake(entry, context => mismatchedSession(context, entry)));
-  test(ns + ' registers the shared catalog tools and requires approval for an agent cancellation', posixOnly, () =>
+  test(ns + ' registers the shared catalog tools and lets the agent cancel a running job', posixOnly, () =>
     withFake(entry, context => sharedTools(context, entry)));
   test(ns + ' preserves typed 422 and 503 failures and reports only the 503 as an incident', posixOnly, () =>
     withFake(entry, async ({ host, source }) => {
@@ -135,8 +135,8 @@ async function sharedTools({ host, source }: Context, { ns, command, release }: 
   const id = randomUUID();
   await value(host, ns + '.run_command', { id, assetId: source, steps: [{ command, params: { testHold: true } }] });
   const asked = await host.dispatcher.call({ id: ns + '.job.cancel', input: { id } }, 'agent');
-  assert.ok(!asked.ok && asked.code === 'approval_required');
-  await value(host, ns + '.job.cancel', { id });
+  assert.ok(asked.ok);
+  assert.deepEqual(host.approvals.list(), []);
   assert.equal((await finished(host, ns, id)).state, 'cancelled');
 }
 

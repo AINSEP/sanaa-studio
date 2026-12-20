@@ -155,7 +155,7 @@ async function assertSharedTools({ namespace, command, release }: Suite, { host 
   assert.match(JSON.stringify(entry), /"params":/);
   const cancel = host.registry.get(namespace + '.job.cancel');
   assert.equal(cancel?.risk, 'write');
-  assert.equal(cancel?.approval, 'agent');
+  assert.equal(cancel?.approval, undefined);
 }
 
 async function assertFailures({ host, namespace, source }: { host: Host; namespace: string; source: string }) {

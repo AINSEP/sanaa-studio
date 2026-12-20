@@ -145,8 +145,8 @@ for (const config of configurations) {
       while (profiles.length < 2) await wait(10, undefined, { signal: deadline });
       const cancel = config.ns + '.job.cancel';
       const asked = await ask(host, cancel, { id: input.id });
-      assert.ok(!asked.ok && asked.code === 'approval_required');
-      await value(host, cancel, { id: input.id });
+      assert.ok(asked.ok);
+      assert.deepEqual(host.approvals.list(), []);
       const job = await settle(host, config, input.id);
       assert.equal(job.state, 'cancelled');
       assert.deepEqual(job.resultAssetIds, []);
