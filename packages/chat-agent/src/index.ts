@@ -1,5 +1,6 @@
 import type { ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { createRequire } from 'node:module';
 import type { AgentRunTrackingOutcome, ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { Refusal, workerReply, workerRequest, type ChatEvent, type ProviderStatus, type WorkerTurn } from '@sanaa/contracts';
 import type { TraceSettings } from '@sanaa/trace-sqlite';
@@ -66,7 +67,8 @@ function spawnWorker({ execPath, entry, cwd, path, state, commandGuidance, elect
     stdio: ['ignore', 'ignore', trace ? 'inherit' : 'ignore', 'ipc'], cwd, windowsHide: true,
     env: { ...baseEnvironment(process.env), ...(path === undefined ? {} : { PATH: path }), SANAA_AGENT_STATE: state,
       SANAA_TRACE_PATH: trace?.path, SANAA_TRACE_SCENARIO: trace?.scenario, SANAA_TRACE_COMMIT: trace?.commit,
-      SANAA_COMMAND_GUIDANCE: commandGuidance, ELECTRON_RUN_AS_NODE: electron ? '1' : undefined },
+      SANAA_COMMAND_GUIDANCE: commandGuidance, ELECTRON_RUN_AS_NODE: electron ? '1' : undefined,
+      SANAA_AGENT_SUPERVISOR: createRequire(import.meta.url).resolve('@jini-ai/platform/process/supervisor') },
   });
 }
 

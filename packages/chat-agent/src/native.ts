@@ -123,7 +123,7 @@ async function launch(required: NativeTurn & {
     fileLock: createFileLockPort({ withFileLock }),
     writer: createAtomicWriterPort({ backupOriginalOnce, writeFileAtomicAsync, writeJsonFileAtomicAsync }),
     commandShell: nodeCommandShell({ env }),
-  } }, { mcpJsonInjection: {
+  } }, { processSupervisor: { supervisorPath: process.env.SANAA_AGENT_SUPERVISOR }, mcpJsonInjection: {
     command: process.execPath, daemonUrl: new URL(turn.endpoint).origin, httpPolicy: 'required',
     toolApprovalOwner: 'host', probeOnFailure: false,
     prepareHttp: async () => ({ url: turn.endpoint, token: turn.token, close: async () => undefined }),

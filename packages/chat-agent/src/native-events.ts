@@ -26,7 +26,6 @@ export function createNativeEvents({ emit, token, provider }: { emit(event: Chat
   let hasText = false;
   let hasToolActivity = false;
   let stopReason: string | undefined;
-  const publish = (value: unknown) => publishChatEvent(emit, value);
   function observe(value: unknown) {
     const parsed = payload.safeParse(value);
     if (!parsed.success) return;
@@ -64,6 +63,7 @@ export function createNativeEvents({ emit, token, provider }: { emit(event: Chat
     if (!redacted) return;
     for (const chunk of textChunks(redacted)) publish({ kind: 'text', text: chunk });
   }
+  const publish = (value: unknown) => publishEvent(emit, value);
   function finish(exit: NativeExit) {
     send(redactor.flush());
     const closing = closingText(exit, { reason: stopMessage(stopReason), hasText, hasToolActivity });
@@ -72,7 +72,7 @@ export function createNativeEvents({ emit, token, provider }: { emit(event: Chat
   return { observe, finish, hasText: () => hasText };
 }
 
-function publishChatEvent(emit: (event: ChatEvent) => void, value: unknown) {
+function publishEvent(emit: (event: ChatEvent) => void, value: unknown) {
   const result = chatEvent.safeParse(value);
   if (result.success) emit(result.data);
 }
