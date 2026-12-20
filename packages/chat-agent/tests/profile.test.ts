@@ -38,10 +38,10 @@ test('Claude isolates the Studio bridge and denies native tools on start and res
   }
 });
 
-test('Jini requires extra grants for Codex and OpenCode', () => {
+test('Jini isolates Codex and still requires extra grants for OpenCode', () => {
   const codex = planRun({ def: codexAgentDef, policy: chatToolOptions('codex') });
   const opencode = planRun({ def: opencodeAgentDef, policy: chatToolOptions('opencode') });
-  assert.ok(codex.verdict === 'ASK' && codex.keys.includes('userMcp'));
+  assert.deepEqual(codex, { verdict: 'RUN', loadsOwn: false, bridged: true });
   assert.ok(opencode.verdict === 'ASK' && opencode.keys.includes('shell'));
 });
 
