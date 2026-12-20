@@ -154,24 +154,20 @@ test('a locked browser can recover using a single-use expiring link', async cont
   assert.equal((await pair(link)).status, 403);
 });
 
-test('only the owner can change local access, and reopening requires approval', async context => {
+test('the agent can lock and reopen local access, and reopening shows the owner an approval card', async context => {
   const app = await fixture(context);
   context.after(app.close);
   const dispatch = app.host.dispatcher.call;
-  const lock = await dispatch(change('locked'), 'agent');
-  assert.ok(!lock.ok && lock.code === 'local_access_owner');
-  assert.ok((await dispatch(change('locked'), 'owner')).ok);
+  assert.ok((await dispatch(change('locked'), 'agent')).ok);
   assert.deepEqual(await dispatch(read, 'agent'), { ok: true, value: { localAccess: 'locked' } });
   const request = change('open');
-  const denied = await dispatch(request, 'agent');
-  assert.ok(!denied.ok && denied.code === 'local_access_owner');
-  const requested = await dispatch(request, 'owner');
+  const requested = await dispatch(request, 'agent');
   assert.ok(!requested.ok && requested.code === 'approval_required');
   const [card] = app.host.approvals.list();
   assert.ok(card);
   const approval = { ...request, approval: card.id };
   const replay = await dispatch(approval, 'agent');
-  assert.ok(!replay.ok && replay.code === 'local_access_owner');
+  assert.ok(!replay.ok && replay.code === 'approval_required');
   assert.equal(await app.host.settings.localAccess(), 'locked');
   const unpaired = await post(app.address, approval, bearer);
   assert.equal(unpaired.status, 403);

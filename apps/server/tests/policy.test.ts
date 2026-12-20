@@ -29,6 +29,17 @@ test('caller identity and one-time approvals are enforced at dispatch', async ()
   assert.equal((await dispatcher.call({ ...call, approval: ticket }, 'owner')).ok, false, 'The same approval cannot be replayed.');
 });
 
+test('the test-host self-approval switch lets the agent run its own reviewed action once', async () => {
+  const approvals = createApprovals(() => 10, { agentSelfApproval: true });
+  const trash = defineTool({ id: 'test.trash', risk: 'irreversible', description: 'Trash test data.', input: z.object({ id: z.uuid() }), example: { id: exampleId }, run: () => true });
+  const dispatcher = createDispatcher({ approvals, errors: createErrors(), registry: new Map([[trash.id, trash]]) });
+  const call = { id: trash.id, input: { id: exampleId } };
+  assert.equal((await dispatcher.call(call, 'agent')).ok, false, 'The card is still raised.');
+  const ticket = approvals.list().find(ticket => ticket.tool === trash.id)!.id;
+  assert.equal((await dispatcher.call({ ...call, approval: ticket }, 'agent')).ok, true, 'The agent answers its own card.');
+  assert.equal((await dispatcher.call({ ...call, approval: ticket }, 'agent')).ok, false, 'The approval still runs once.');
+});
+
 test('a returned tool failure stays a failure for the agent and write audit', async () => {
   const failure = { ok: false, code: 'conflict', message: 'Revision changed.' };
   const tool = defineTool({ id: 'test.write', risk: 'write', description: 'Write test data.', input: empty, example: {}, run: () => failure });

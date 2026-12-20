@@ -42,7 +42,6 @@ const statusCode: Record<Failure['code'], number> = {
   conflict: 409,
   approval_required: 403,
   approval_self_response: 403,
-  local_access_owner: 403,
   unavailable: 503,
   busy: 429,
   incident: 500,

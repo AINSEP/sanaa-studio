@@ -48,7 +48,7 @@ export const migrations = [...slices['media-library'].migrations, ...slices.canv
  * `engineInstaller` downloads module engines into `root`; tests pass one that serves small local archives.
  */
 type ComposeOptions = { root: string; path: string; parentPid: number; pid: number; windows: boolean; mediaPlugin?: string; agent?: ChatProvider; pdfLaunch?: EngineLauncher;
-  fontCatalog?: FontCatalog; voiceSource?: string; modules?: readonly ModuleDefinition[]; engineInstaller?: ModuleInstaller; observability?: ObservabilityPort; onLocalAccessLocked?: Parameters<typeof studioTools>[0]['onLocalAccessLocked'] };
+  fontCatalog?: FontCatalog; voiceSource?: string; modules?: readonly ModuleDefinition[]; engineInstaller?: ModuleInstaller; observability?: ObservabilityPort; agentSelfApproval?: boolean; onLocalAccessLocked?: Parameters<typeof studioTools>[0]['onLocalAccessLocked'] };
 
 export async function compose(required: ComposeOptions) {
   const { root } = required;
@@ -71,7 +71,7 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   const { required, db, errors, clock } = input;
   const { root } = required;
   const [activity, settings] = [createActivity({ sql: db.port, now: clock }), createSettingsStore({ sql: db.port, now: clock })] as const;
-  const approvals = createApprovals(clock);
+  const approvals = createApprovals(clock, { agentSelfApproval: required.agentSelfApproval });
   const chat = await slices.chat.mount({ db, root, provider: required.agent ?? offline, approvals, errors, clock,
     selection: { read: () => settings.chatProvider(), save: provider => settings.setChatProvider(provider) } });
   rollback.push(() => chat.service.close());

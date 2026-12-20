@@ -10,8 +10,10 @@ const risk = {
 
 export function chatTools(required: {
   chat: ReturnType<typeof createChat>; approve(input: z.output<typeof approvalDecision>): unknown;
+  /** Test hosts only: the agent may answer its own approval cards. */
+  agentSelfApproval?: boolean;
 }) {
-  const { chat, approve } = required;
+  const { chat, approve, agentSelfApproval } = required;
   return { derived: risk, tools: [
     defineTool({ id: 'chat.providers', risk: 'read', description: 'Check installed chat CLIs and their subscription sign-in status.', keywords: ['CLI', 'login', 'provider', 'setup'],
       input: providerQuery, example: {}, run: chat.inventory }),
@@ -35,7 +37,7 @@ export function chatTools(required: {
       input: z.strictObject({ id }), example: { id: exampleId }, run: ({ id }) => { const run = chat.run(id); run?.stop(); return { stopped: Boolean(run) }; } }),
     defineTool({ id: 'chat.approval.respond', risk: 'write', serialize: false, description: 'Approve once or decline the exact action held for human review.',
       input: approvalDecision, example: { id: exampleId, approve: false }, run: (input, { caller }) => {
-        if (caller === 'agent') throw new Refusal('approval_self_response', 'Only the owner can answer an approval card.');
+        if (caller === 'agent' && !agentSelfApproval) throw new Refusal('approval_self_response', 'Only the owner can answer an approval card.');
         return approve(input);
       } }),
   ] };

@@ -94,18 +94,17 @@ test('a valid edited photo is saved with a notice when the scrubber cannot write
   });
 });
 
-test('agents read and change known settings with local access reserved to the owner', async () => {
+test('agents read and change known settings, including local access', async () => {
   await withEngine(() => Buffer.alloc(0), async host => {
     assert.deepEqual(await ask(host, 'studio.settings.get', {}), {
       ok: true, value: { keepLocation: false, stripMetadata: true, localAccess: 'open' },
     });
-    const denied = await ask(host, 'studio.settings.set', { localAccess: 'locked' });
-    assert.ok(!denied.ok && denied.code === 'local_access_owner');
     const unknown = await call(host, 'studio.settings.set', { keepLocation: true, uploadEverything: true });
     assert.equal(!unknown.ok && unknown.code, 'invalid_input');
     assert.deepEqual(await value(host, 'studio.settings.get', {}), { keepLocation: false, stripMetadata: true, localAccess: 'open' });
     assert.deepEqual(await ask(host, 'studio.settings.set', { stripMetadata: false }), { ok: true, value: { keepLocation: false, stripMetadata: false, localAccess: 'open' } });
     assert.deepEqual(await value(host, 'studio.settings.set', { keepLocation: true }), { keepLocation: true, stripMetadata: false, localAccess: 'open' });
+    assert.deepEqual(await ask(host, 'studio.settings.set', { localAccess: 'locked' }), { ok: true, value: { keepLocation: true, stripMetadata: false, localAccess: 'locked' } });
     assert.equal(host.registry.has('studio.settings.set'), true);
   });
 });

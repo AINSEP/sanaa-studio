@@ -8,18 +8,21 @@ type Pending = Approval & { reply?: (approved: boolean) => void; inChat: boolean
 /** `activation` tags an approval with the module activation that owns the tool, so uninstalling it revokes the approval. */
 type Review = { caller: Invocation['caller']; risk: Risk; always?: boolean; tool: string; label?: string; input: unknown; approval?: string; activation?: string; onApproval?(entry: Approval): void };
 
-export function createApprovals(now: () => number) {
+/** `agentSelfApproval` is the test-host switch that lets the agent answer its own cards; it is off in normal use. */
+export function createApprovals(now: () => number, options: { agentSelfApproval?: boolean } = {}) {
+  const agentSelfApproval = options.agentSelfApproval === true;
   const pending = new Map<string, Pending>();
   const list = () => {
     for (const [key, entry] of pending) if (entry.expiresAt <= now()) pending.delete(key);
     return [...pending.values()];
   };
   return {
+    agentSelfApproval,
     list: () => list().filter(entry => !entry.inChat).map(card),
     decide(required: Review) {
       if (required.approval) {
         const entry = list().find(entry => entry.id === required.approval);
-        if (!matches(entry, required)) throw new Refusal('approval_required', 'This approval is missing, expired, or belongs to different inputs.');
+        if (!matches(entry, required, agentSelfApproval)) throw new Refusal('approval_required', 'This approval is missing, expired, or belongs to different inputs.');
         pending.delete(entry!.id);
         return;
       }
@@ -73,7 +76,7 @@ function card({ id, tool, label, input, expiresAt }: Pending): Approval { return
 function needsApproval(input: { caller: Invocation['caller']; risk: Risk; always?: boolean }) {
   return input.always || input.risk === 'spend' || (input.caller === 'agent' && input.risk === 'irreversible');
 }
-function matches(entry: Pending | undefined, required: Review) {
-  return required.caller === 'owner' && entry?.tool === required.tool && entry.activation === required.activation && (!entry.inChat || entry.approved)
+function matches(entry: Pending | undefined, required: Review, agentSelfApproval: boolean) {
+  return (required.caller === 'owner' || agentSelfApproval) && entry?.tool === required.tool && entry.activation === required.activation && (!entry.inChat || entry.approved)
     && JSON.stringify(entry.input) === JSON.stringify(required.input);
 }
