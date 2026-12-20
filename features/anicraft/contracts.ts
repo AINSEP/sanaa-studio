@@ -42,7 +42,7 @@ const anyCommandStep = z.strictObject({
 });
 export type AnyCommandStep = z.output<typeof anyCommandStep>;
 
-/** AniCraft checks parameter semantics. Sanaa checks shape and hygiene before approval. */
+/** AniCraft checks parameter semantics. Sanaa checks shape and hygiene before launch. */
 export const anyCommandInput = z.strictObject({
   ...target,
   steps: z.array(anyCommandStep).min(1).max(maxSteps),

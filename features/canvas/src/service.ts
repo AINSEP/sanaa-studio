@@ -1,3 +1,4 @@
+import { studioLimits } from '@sanaa/contracts';
 import { canvasResizeSizes, Refusal, requireFound, type Artboard, type Asset, type CanvasDocument, type Layer } from '@sanaa/contracts';
 import type { CanvasDeps } from './ports.js';
 
@@ -30,10 +31,10 @@ function createBoards(mutate: ReturnType<typeof createMutator>) {
     const existing = doc.pages.find(page => page.id === input.pageId);
     const page = existing ?? { id: input.pageId, name: input.newPageName ?? 'Page', artboards: [] };
     if (!existing) {
-      if (doc.pages.length >= 12) throw new Refusal('conflict', 'This document has reached its page limit.');
+      if (doc.pages.length >= studioLimits.canvasPages) throw new Refusal('conflict', 'This document has reached its page limit.');
       doc.pages.push(page);
     }
-    if (page.artboards.length >= 12) throw new Refusal('conflict', 'This page has reached its artboard limit.');
+    if (page.artboards.length >= studioLimits.canvasArtboards) throw new Refusal('conflict', 'This page has reached its artboard limit.');
     if (doc.pages.some(page => page.artboards.some(board => board.id === input.artboard.id))) throw new Refusal('conflict', 'That artboard already exists.');
     page.artboards.push({ ...input.artboard, layers: [] });
   }, 'artboard.add');

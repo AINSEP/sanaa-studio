@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { Refusal, type Asset, type CraftRelease } from '@sanaa/contracts';
 import type { DocumentEdit, DocumentWork } from '@sanaa/craft/document';
 import { engineJson, inspectionResult } from '@sanaa/craft/output';
@@ -40,11 +41,11 @@ async function edit(work: Edit, session: EngineSession) {
   const { plan, sources } = work;
   const { path: source, name } = await stage(sources, session);
   const path = session.output('result.' + plan.format);
-  const texts = await script({ work, source, path }, session);
+  const { texts, notices } = await script({ work, source, path }, session);
   const mime = outputMimes[plan.format];
   const native = plan.format === 'designcraft' ? 'designcraft' : undefined;
   const output = outputName({ source: name.replace(/\.designcraft$/iu, ''), suffix: plan.suffix, extension: plan.format, fallback: 'document' });
-  return { files: [{ path, mime, native, key: 'result', extension: plan.format, name: output }], texts };
+  return { files: [{ path, mime, native, key: 'result', extension: plan.format, name: output }], texts, notices };
 }
 
 async function stage(sources: DocumentWork<unknown>['sources'], session: EngineSession) {
@@ -61,7 +62,21 @@ function script({ work, source, path }: { work: Edit; source: string; path: stri
     engineJson(commands.redact(await commands.command({ command: 'file.open', params: { path: source } })));
     const texts = plan.input === 'run_command' ? await runSteps({ steps: plan.steps, signal, progress }, commands) : undefined;
     const command = plan.input === 'export' ? 'file.exportPdf' : 'file.saveAs';
-    engineJson(commands.redact(await commands.command({ command, params: { ...plan.request, path } })));
-    return texts;
+    const idml = plan.format === 'idml';
+    const notices = idml ? await idmlNotices(commands) : [];
+    const params = { ...plan.request, path, ...(idml ? { allowLoss: true } : {}) };
+    engineJson(commands.redact(await commands.command({ command, params })));
+    return { texts, notices };
   });
+}
+
+const losses = z.object({ editorialNotes: z.int().nonnegative(), endnotes: z.int().nonnegative() });
+
+async function idmlNotices(commands: Parameters<Parameters<EngineSession['run']>[0]>[0]) {
+  const text = await commands.command({ command: 'file.idmlLosses', params: {} });
+  const { editorialNotes, endnotes } = engineJson(commands.redact(text), losses);
+  const notices: string[] = [];
+  if (editorialNotes) notices.push('IDML discarded editorial notes: ' + editorialNotes + '.');
+  if (endnotes) notices.push('IDML converted endnotes to plain text: ' + endnotes + '.');
+  return notices;
 }

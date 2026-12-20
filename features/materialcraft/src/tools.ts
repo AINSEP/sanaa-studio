@@ -7,7 +7,7 @@ import catalog from '../catalog/0.5.0.json' with { type: 'json' };
 
 export const materialCatalog = createCatalogs('materialcraft-cli', [catalog]).listingFor(catalog.version);
 type Work = DocumentRuntime<MaterialEdit, MaterialInspect, { text: string }>;
-const editNotes = 'Files new Library assets. Agent writes require approval. Follow the returned job with material.job.get.';
+const editNotes = 'Files new Library assets. Follow the returned job with material.job.get.';
 
 export function materialTools(runtime: Work) {
   const tools = [
@@ -27,13 +27,13 @@ function writes(runtime: Work) {
   return [
     defineTool({
       ...materialToolContracts.generate, id: 'material.generate', input: materialToolContracts.generate.input,
-      approval: 'agent', approvalLabel: 'Generate a material', usageNotes: editNotes,
+      usageNotes: editNotes,
       description: 'Create an editable MaterialCraft package from an empty, PBR or Atomics graph template.',
       run: ({ id, stripMetadata, ...settings }, context) => runtime.queue(plan('material.generate', { id, assetId: null, stripMetadata }, { kind: 'generate', settings }), context),
     }),
     defineTool({
       ...materialToolContracts.export, id: 'material.export', input: materialToolContracts.export.input,
-      approval: 'agent', approvalLabel: 'Bake material maps', usageNotes: editNotes + ' The Library accepts PNG, JPEG and WebP maps.',
+      usageNotes: editNotes + ' The Library accepts PNG, JPEG and WebP maps.',
       description: 'Bake the requested graph outputs from a MaterialCraft package to Library images.',
       run: ({ id, assetId, stripMetadata, format = 'png', ...options }, context) => {
         if (format !== 'png' && format !== 'jpg' && format !== 'webp') {
@@ -44,7 +44,7 @@ function writes(runtime: Work) {
     }),
     defineTool({
       ...materialToolContracts.runCommand, id: 'material.run_command', input: materialToolContracts.runCommand.input,
-      approval: 'agent', approvalLabel: 'Run MaterialCraft commands', usageNotes: editNotes + ' Use material.list_commands to find IDs and parameters.',
+      usageNotes: editNotes + ' Use material.list_commands to find IDs and parameters.',
       description: 'Apply up to eight catalog steps to a MaterialCraft package and save a new editable copy.',
       run: ({ id, assetId, stripMetadata, steps }, context) => runtime.queue(plan('material.run_command', { id, assetId, stripMetadata }, { kind: 'edit', steps }), context),
     }),

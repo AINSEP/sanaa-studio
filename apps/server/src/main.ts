@@ -33,6 +33,8 @@ const env = z.object({
   SANAA_DEV_MODULES: z.string().max(200).optional(),
   /** An absolute path to the engine executable. When set, Sanaa uses only this program for that engine. */
   ...enginePathFields,
+  /** Test hosts only: `1` lets the agent answer its own approval cards. Off by default, so normal use waits for the owner. */
+  SANAA_TEST_AGENT_SELF_APPROVAL: z.enum(['0', '1']).default('0'),
   SANAA_TRACE_PATH: z.string().refine(isAbsolute, 'SANAA_TRACE_PATH must be absolute').optional(),
   SANAA_TRACE_SCENARIO: z.string().regex(/^[\w.-]{1,64}$/).default('default'),
   SANAA_TRACE_COMMIT: z.string().regex(/^[\w.-]{1,64}$/).default('unknown'),
@@ -106,7 +108,7 @@ async function composeHost({ config, root, agent, trace, recovery }: Composed) {
   return compose({ root, parentPid: config.SANAA_DESKTOP_PID ?? process.pid, pid: process.pid,
     path, windows,
     voiceSource: file('./voice-speech-helper.swift'), mediaPlugin, agent,
-    observability: trace?.observability, onLocalAccessLocked: recovery,
+    observability: trace?.observability, onLocalAccessLocked: recovery, agentSelfApproval: config.SANAA_TEST_AGENT_SELF_APPROVAL === '1',
     pdfLaunch: pdf.launch,
     modules: await moduleCatalog(fromSource ? config.SANAA_DEV_MODULES : undefined, locations, pdf) });
 }

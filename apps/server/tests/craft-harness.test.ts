@@ -260,7 +260,7 @@ test('source-free reads and shared factories carry the engine contracts and exis
   try {
     assert.equal(await jobs.read(null, caller), 'available');
     const [get, cancel] = jobs.jobTools();
-    assert.deepEqual([get?.id, get?.risk, cancel?.id, cancel?.approval], ['probe.job.get', 'read', 'probe.job.cancel', 'agent']);
+    assert.deepEqual([get?.id, get?.risk, cancel?.id, cancel?.approval], ['probe.job.get', 'read', 'probe.job.cancel', undefined]);
     const [list, describe] = jobs.catalogTools();
     assert.deepEqual([list?.id, describe?.id, describe?.example.command], ['probe.list_commands', 'probe.describe_command', 'probe.inspect']);
     assert.deepEqual(await list?.execute({}, caller), { catalog: '1.2.3', next: null, commands: [{ id: 'probe.inspect', label: 'Inspect' }] });

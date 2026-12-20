@@ -1,9 +1,10 @@
+import { studioLimits } from '@sanaa/contracts';
 import { Refusal } from '@sanaa/contracts';
 import { hiddenInValues } from './hygiene.js';
 import type { CraftStep } from './ports.js';
 
 /** The most UTF-8 bytes kept from one step's text, and from all steps together. */
-export const outputLimits = { stepBytes: 4 * 1024, totalBytes: 16 * 1024 } as const;
+export const outputLimits = { stepBytes: studioLimits.craftStepOutputBytes, totalBytes: studioLimits.craftOutputBytes } as const;
 
 /** The characters the parameter check refuses, removed from every match instead. */
 const hidden = new RegExp(hiddenInValues.source, 'gu');

@@ -1,3 +1,4 @@
+import { studioLimits } from '@sanaa/contracts';
 import { brandFields, defineTool, exampleId as sample, id, label, pagination } from '@sanaa/contracts';
 import { z } from 'zod';
 import type { createBrands } from './service.js';
@@ -20,7 +21,7 @@ export function brandTools(service: ReturnType<typeof createBrands>) {
     defineTool({ id: 'brand.set_active', usageNotes: "Use a brand ID from brand.list or null to clear the active brand.", risk: 'write', description: 'Set the active brand for this workspace, or send null to clear it.',
       input: z.strictObject({ id: id.nullable() }), example: { id: sample }, run: service.setActive }),
     defineTool({ id: 'brand.apply_to_canvas', usageNotes: "Read the current Canvas revision and target layer IDs. Use the active brand or a real brand ID. Use a color name and font ID from that kit if overriding defaults.", risk: 'write', description: 'Apply a brand color and font to selected canvas layers as one undoable edit. Defaults to the active brand, current selection, first color and first font. Send null to leave color or font unchanged. Images and groups are not styled.',
-      input: z.strictObject({ brandId: id.optional(), documentId: id, artboardId: id, revision, layerIds: z.array(id).min(1).max(150).optional(),
+      input: z.strictObject({ brandId: id.optional(), documentId: id, artboardId: id, revision, layerIds: z.array(id).min(1).max(studioLimits.canvasLayers).optional(),
         colorName: label.nullable().optional(), fontId: id.nullable().optional() }), example: { documentId: sample, artboardId: sample, revision: 0 }, run: service.apply }),
   ];
 }

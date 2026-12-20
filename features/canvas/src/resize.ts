@@ -1,3 +1,4 @@
+import { studioLimits } from '@sanaa/contracts';
 import { canvasResizeSizes, Refusal, type Artboard, type CanvasResizePreset, type Layer, type LayerResize } from '@sanaa/contracts';
 import { requireBoard, type Change, type createMutator, type Edit } from './edit.js';
 import { layerBox } from './engine.js';
@@ -148,7 +149,7 @@ export function resizeActions(deps: { mutate: ReturnType<typeof createMutator>; 
         const source = requireBoard(doc, input.artboardId);
         const page = doc.pages.find(item => item.artboards.includes(source));
         if (!page) throw new Refusal('not_found', 'Artboard not found.');
-        if (page.artboards.length >= 12) throw new Refusal('conflict', 'This page has reached its artboard limit.');
+        if (page.artboards.length >= studioLimits.canvasArtboards) throw new Refusal('conflict', 'This page has reached its artboard limit.');
         const target = targetSize(input);
         const layers = structuredClone(source.layers);
         for (const layer of layers) scaleLayer(layer, { source, target });

@@ -1,3 +1,4 @@
+import { studioLimits } from './studio-limits.js';
 import { renderPlan } from './render.js';
 import { z } from 'zod';
 import { id, json, label, refusalCode } from './tools.js';
@@ -39,8 +40,8 @@ export function isNativeCraftAsset(asset: Pick<Asset, 'mime' | 'name'> & { prove
   return asset.name.toLowerCase().endsWith('.' + engine);
 }
 
-export const maxMediaBytes = 64 * 1024 ** 2;
-export const maxDocumentBytes = 256 * 1024 ** 2;
+export const maxMediaBytes = studioLimits.mediaBytes;
+export const maxDocumentBytes = studioLimits.documentBytes;
 export function mediaByteLimit(kind: MediaKind) {
   return kind === 'image' || kind === 'video' ? maxMediaBytes : maxDocumentBytes;
 }
@@ -76,7 +77,7 @@ export const jobRequest = z.discriminatedUnion('operation', [
   z.strictObject({ operation: z.literal('probe'), assetId: id }),
   z.strictObject({ operation: z.literal('poster'), assetId: id, atMs: z.number().int().nonnegative() }),
   z.strictObject({ operation: z.literal('trim'), assetId: id, startMs: z.number().int().nonnegative(), endMs: z.number().int().positive() }),
-  z.strictObject({ operation: z.literal('concat'), assetIds: z.array(id).min(2).max(10) }),
+  z.strictObject({ operation: z.literal('concat'), assetIds: z.array(id).min(2).max(studioLimits.concatClips) }),
   z.strictObject({ operation: z.literal('proxy'), assetId: id, cacheOnly: z.literal(true).optional() }),
   z.strictObject({ operation: z.literal('transcode'), assetId: id, preset: transcodePresetId.optional() }),
   z.strictObject({ operation: z.literal('render'), plan: renderPlan }),

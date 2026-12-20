@@ -1,7 +1,8 @@
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { exampleId, type ProjectTrack } from '@sanaa/contracts';
+import { exampleId, studioLimits, type ProjectTrack } from '@sanaa/contracts';
 import { otio } from '../../../packages/project-formats/src/otio.js';
 import { renderPlan } from '../src/render/plan.js';
 import { cut } from '../testing/fixture.js';
@@ -62,10 +63,21 @@ test('render limits apply across tracks and count each linked asset once', () =>
   const [video] = input.project.document.tracks;
   const item = video?.items[1];
   assert.ok(video && item);
-  video.items = Array.from({ length: 101 }, () => ({ ...item, metadata: { sanaa: { assetId: randomUUID() } } }));
-  assert.throws(() => renderPlan(input), { code: 'invalid_input', message: /100 distinct/ });
-  video.items = Array.from({ length: 500 }, () => item);
-  assert.throws(() => renderPlan(input), { code: 'invalid_input', message: /500 segments/ });
+  video.items = Array.from({ length: studioLimits.renderInputs + 1 }, () => ({ ...item, metadata: { sanaa: { assetId: randomUUID() } } }));
+  assert.throws(() => renderPlan(input), { code: 'invalid_input', message: new RegExp(studioLimits.renderInputs + ' distinct') });
+  video.items = Array.from({ length: studioLimits.renderSegments }, () => item);
+  assert.throws(() => renderPlan(input), { code: 'invalid_input', message: new RegExp(studioLimits.renderSegments + ' segments') });
   input.project.document.tracks = [video];
-  assert.equal(renderPlan(input).video.length, 500);
+  assert.equal(renderPlan(input).video.length, studioLimits.renderSegments);
+});
+
+test('the host can raise the concat budget without changing existing input validation', () => {
+  const code = [
+    "import { jobRequest } from '@sanaa/contracts';",
+    "const input = { operation: 'concat', assetIds: Array(65).fill('00000000-0000-4000-8000-000000000001') };",
+    "process.stdout.write(JSON.stringify(jobRequest.parse(input).assetIds.length));",
+  ].join(' ');
+  const result = execFileSync(process.execPath, ['--conditions=@sanaa/source', '--import', 'tsx', '--input-type=module', '-e', code],
+    { env: { ...process.env, SANAA_LIMIT_CONCAT_CLIPS: '65' }, encoding: 'utf8' });
+  assert.equal(result, '65');
 });

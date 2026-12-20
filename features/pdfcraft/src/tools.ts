@@ -28,15 +28,15 @@ export function pdfTools(runtime: Runtime): Contributor {
 
 function documentTools(runtime: Runtime) {
   return [
-    defineTool({ id: 'pdf.merge', risk: 'write', approval: 'agent', approvalLabel: 'Merge PDF files',
+    defineTool({ id: 'pdf.merge', risk: 'write',
       input: mergeInput, example: { id: target.id, sources: [{ assetId: exampleId }, { assetId: second }] },
       description: 'Combine Library PDFs in order, optionally selecting a page range from each.',
       usageNotes: jobNotes, run: (input, context) => runtime.queue(mergePlan(input), context) }),
-    defineTool({ id: 'pdf.split', risk: 'write', approval: 'agent', approvalLabel: 'Split a PDF',
+    defineTool({ id: 'pdf.split', risk: 'write',
       input: splitInput, example: { ...target, every: 2 }, description: 'Split a Library PDF by page count, starting pages, bookmarks or file size.',
       usageNotes: jobNotes, run: ({ id, assetId, stripMetadata, ...params }, context) =>
         runtime.queue(plan({ id, assetId, stripMetadata }, 'split', { command: 'page.split', params }), context) }),
-    defineTool({ id: 'pdf.compress', risk: 'write', approval: 'agent', approvalLabel: 'Compress a PDF',
+    defineTool({ id: 'pdf.compress', risk: 'write',
       input: compressInput, example: target, description: 'Save a smaller copy of a Library PDF when compression reduces its size.',
       usageNotes: jobNotes, run: (input, context) =>
         runtime.queue(plan(input, 'compress', { command: 'optimize.reduce', params: {} }), context) }),
@@ -45,13 +45,13 @@ function documentTools(runtime: Runtime) {
 
 function moreTools(runtime: Runtime) {
   return [
-    defineTool({ id: 'pdf.export', risk: 'write', approval: 'agent', approvalLabel: 'Export PDF pages',
+    defineTool({ id: 'pdf.export', risk: 'write',
       input: exportInput, example: { ...target, format: 'png', pages: [1] }, description: 'Export Library PDF pages as PNG or JPEG images.',
       usageNotes: jobNotes, run: (input, context) => runtime.queue(exportPlan(input), context) }),
-    defineTool({ id: 'pdf.ocr', risk: 'write', approval: 'agent', approvalLabel: 'Recognize text in a PDF',
+    defineTool({ id: 'pdf.ocr', risk: 'write',
       input: ocrInput, example: target, description: 'Create a searchable PDF using macOS Vision when supported. Currently unavailable with this PdfCraft release.',
       run: () => { throw new Refusal('unavailable', 'This PdfCraft release cannot import macOS Vision results into a searchable PDF.'); } }),
-    defineTool({ id: 'pdf.run_command', risk: 'write', approval: 'agent', approvalLabel: 'Run a PdfCraft command',
+    defineTool({ id: 'pdf.run_command', risk: 'write',
       input: anyCommandInput, example: { ...target, steps: [{ command: 'file.properties', params: {} }] },
       description: 'Run PdfCraft catalog commands in order and save the staged document as a new Library PDF.',
       usageNotes: jobNotes + ' Use pdf.describe_command for parameters. Omit doc to use the staged PDF. Only the exact text key accepts literal paths or links.',

@@ -16,9 +16,9 @@ const order = z.number().int().min(0).max(10_000);
 const staticPath = z.string().max(200).regex(/^(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)+$/);
 const paramFormats: Record<z.output<typeof routeParamKind>, RegExp> = { slug: /^[a-z0-9-]{1,240}$/ };
 
-export const routeParam = z.strictObject({ name: z.string().regex(/^[a-z][a-zA-Z0-9]{0,31}$/), kind: routeParamKind, optional: z.literal(true).optional() });
-export const sidebarPlacement = z.strictObject({ group: sidebarGroup, order, icon });
-export const routeDescriptor = z.strictObject({
+export const routeParam = z.object({ name: z.string().regex(/^[a-z][a-zA-Z0-9]{0,31}$/), kind: routeParamKind, optional: z.literal(true).optional() });
+export const sidebarPlacement = z.object({ group: sidebarGroup, order, icon });
+export const routeDescriptor = z.object({
   path: staticPath, kind: routeKind, label: i18nKey,
   params: z.array(routeParam).max(3).optional(), sidebar: sidebarPlacement.optional(), viewKey: namespacedId.optional(),
 }).superRefine((route, context) => {
@@ -34,7 +34,7 @@ export type RouteDescriptor = z.output<typeof routeDescriptor>;
 /** Contribution shapes a module manifest may declare. They stay plain JSON so a host loader can read them without running module code. */
 export const routeContribution = routeDescriptor;
 export const sidebarEntry = z.strictObject({ path: staticPath, label: i18nKey, icon, group: sidebarGroup, order });
-export const slotContribution = z.strictObject({ slotId: namespacedId, id: namespacedId, order, viewKey: namespacedId, label: i18nKey.optional() });
+export const slotContribution = z.object({ slotId: namespacedId, id: namespacedId, order, viewKey: namespacedId, label: i18nKey.optional() });
 export type SidebarEntry = z.output<typeof sidebarEntry>;
 export type SlotContribution = z.output<typeof slotContribution>;
 

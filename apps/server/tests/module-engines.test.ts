@@ -59,12 +59,10 @@ async function finished(host: Host, id: string, phase?: EngineJob['phase']): Pro
 const engineFile = (root: string) => join(root, 'engines', probe.id, probe.version, probe.executable);
 const exists = (path: string) => stat(path).then(() => true, () => false);
 
-test('agents can discover installable engines but only the owner can download them', () => withEngineHost({}, async ({ host, body, root }) => {
+test('agents can discover the engine install, progress and cancellation tools', () => withEngineHost({}, async ({ host, body, root }) => {
   const descriptors = registryDescriptors(host.registry).map(tool => tool.id);
   for (const id of ['modules.engine.install', 'modules.engine.job.get', 'modules.engine.cancel']) {
-    assert.ok(host.registry.has(id) && !descriptors.includes(id), id);
-    const refused = await host.dispatcher.call({ id, input: { id: id === 'modules.engine.install' ? 'fixture' : '00000000-0000-4000-8000-000000000001' } }, 'agent');
-    assert.ok(!refused.ok && refused.code === 'unavailable', id);
+    assert.ok(descriptors.includes(id), id);
   }
   assert.equal(engineOf(host).state, 'absent');
   const context = await host.dispatcher.call({ id: 'get_page_context', input: {} }, 'agent');
@@ -75,10 +73,12 @@ test('agents can discover installable engines but only the owner can download th
   assert.equal(await exists(engineFile(root)), false);
 }));
 
-test('one owner engine install enables the module and Remove deletes its engine', { skip: process.platform === 'win32' }, () => withEngineHost({}, async ({ host, root, body }) => {
+test('one agent engine install enables the module and Remove deletes its engine', { skip: process.platform === 'win32' }, () => withEngineHost({}, async ({ host, root, body }) => {
   assert.deepEqual(engineOf(host), { state: 'absent', version: probe.version, sizeBytes: body.length, unpackedBytes: 4096 });
   assert.equal(host.registry.has('fixture.inspect'), false);
-  const job = await startDownload(host);
+  const started = await host.dispatcher.call({ id: 'modules.engine.install', input: { id: 'fixture' } }, 'agent');
+  assert.ok(started.ok);
+  const job = engineJob.parse(started.value);
   assert.equal(job.state, 'running');
   assert.equal(job.moduleId, 'fixture');
   const done = await finished(host, job.id);

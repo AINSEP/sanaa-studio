@@ -50,7 +50,7 @@ export function useRead<T>(required: { api: StudioApi; id: string; args: string;
 }
 
 export function usePageContext(required: { api: StudioApi; route: BuiltinWorkspacePath | ModulePath; selected: string[]; visible: string[]; scope?: Record<string, string | null | undefined> }) {
-  const serialized = JSON.stringify({ route: required.route, selectedIds: required.selected.slice(0, 20), visibleIds: required.visible.slice(0, 100), ...required.scope });
+  const serialized = JSON.stringify({ route: required.route, selectedIds: required.selected, visibleIds: required.visible, ...required.scope });
   const { api } = required;
   useEffect(() => {
     const invoke = api.invoke;

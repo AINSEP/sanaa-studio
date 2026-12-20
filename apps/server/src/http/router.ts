@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { fontBytesLimit, localAccessSetting, ok, Refusal, refuse, toolCall, type LocalAccessMode } from '@sanaa/contracts';
+import { fontBytesLimit, ok, Refusal, refuse, toolCall, type LocalAccessMode } from '@sanaa/contracts';
 import { voiceRoute } from './voice.js';
 import { streamChat } from './chat.js';
 import type { compose } from '../composition/index.js';
@@ -157,10 +157,15 @@ async function callTool(runtime: Runtime, { req, res, path }: Request) {
   const input = await readJson(req);
   const result = await runtime.host.dispatcher.call(input, caller);
   const call = toolCall.safeParse(input).data;
-  if (result.ok && caller === 'owner' && call?.id === 'settings.local_access.set' && localAccessSetting.safeParse(result.value).data?.localAccess === 'locked') {
+  if (result.ok && caller === 'owner' && isLockRequest(call)) {
     res.setHeader('set-cookie', runtime.ownerSession.setCookie());
   }
   return json(res, result);
+}
+
+function isLockRequest(call: ReturnType<typeof toolCall.parse> | undefined) {
+  if (call?.id !== 'settings.local_access.set' && call?.id !== 'studio.settings.set') return false;
+  return typeof call.input === 'object' && call.input !== null && 'localAccess' in call.input && call.input.localAccess === 'locked';
 }
 
 function unsupportedMedia(res: ServerResponse) {

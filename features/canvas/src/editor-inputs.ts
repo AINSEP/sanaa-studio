@@ -1,17 +1,18 @@
+import { studioLimits } from '@sanaa/contracts';
 import { id, pose, rotation, anchor } from '@sanaa/contracts';
 import { z } from 'zod';
 import { newLayer } from './tool-inputs.js';
 
-export const ids = z.array(id).min(1).max(150);
+export const ids = z.array(id).min(1).max(studioLimits.canvasLayers);
 export const textInput = z.strictObject({ id, text: z.string().max(1000) });
-const orderInput = z.strictObject({ id, index: z.number().int().min(0).max(149) });
+const orderInput = z.strictObject({ id, index: z.number().int().min(0).max(studioLimits.canvasLayers - 1) });
 export const flagsInput = z.strictObject({ id, hidden: z.boolean().optional(), locked: z.boolean().optional() });
 export const relinkInput = z.strictObject({ id, assetId: id });
 export const arrangeMode = z.enum(['left', 'center', 'right', 'top', 'middle', 'bottom', 'distribute-horizontal', 'distribute-vertical']);
 export const arrangeInput = z.strictObject({ ids, mode: arrangeMode });
 const xy = z.number().min(0).max(1);
 const transformInput = z.strictObject({ id, x: xy, y: xy, anchor, rotation: rotation.optional() });
-const poseInput = z.strictObject({ poses: z.array(pose).min(1).max(150) });
+const poseInput = z.strictObject({ poses: z.array(pose).min(1).max(studioLimits.canvasLayers) });
 
 export const batchEdit = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('add'), layer: newLayer }),

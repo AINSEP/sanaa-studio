@@ -26,6 +26,12 @@ test('the package manifest requires an LGPL release, target-specific SHA-256 dig
   assert.equal(distribution.safeParse({ ...manifest, version: 'snapshot' }).success, false);
 });
 
+test('the package manifest accepts additive build metadata', () => {
+  const augmented = { ...manifest, metadata: { producer: 'fixture' },
+    artifacts: { [target]: { ...manifest.artifacts[target], purpose: 'FFmpeg distribution' } } };
+  assert.deepEqual(distribution.parse(augmented), manifest);
+});
+
 async function fixture(work: (paths: { root: string; bin: string; path: string }) => Promise<void>) {
   const root = await mkdtemp(resolve('.cache', 'sanaa-install-'));
   const bin = join(root, 'bin', target), path = join(root, 'path');

@@ -7,7 +7,7 @@ import { concatInput, exportInput, inspectInput, runCommandInput, transcodeInput
 type FilmPlan = DocumentPlan<FilmInput, FilmFormat>;
 type Runtime = DocumentRuntime<FilmInput, undefined, FilmInspection, FilmFormat>;
 const target = { assetId: exampleId, id: '00000000-0000-4000-8000-000000000002' };
-const edit = { risk: 'write', approval: 'agent', usageNotes: 'Creates a new Library video. Follow the job with film.job.get.' } as const;
+const edit = { risk: 'write', usageNotes: 'Creates a new Library video. Follow the job with film.job.get.' } as const;
 
 export function filmTools(runtime: Runtime): Contributor {
   const tools = [
@@ -15,10 +15,10 @@ export function filmTools(runtime: Runtime): Contributor {
       description: 'Inspect the media properties of a Library video.',
       run: (input, context) => runtime.inspect({ assetIds: [input.assetId], input: undefined }, context) }),
     ...videoTools(runtime),
-    defineTool({ ...edit, id: 'film.export', approvalLabel: 'Export a FilmCraft sequence', input: exportInput,
+    defineTool({ ...edit, id: 'film.export', input: exportInput,
       example: { ...target, format: 'h264' }, description: 'Export a self-contained FilmCraft project or an OpenTimelineIO project with Library-linked clips.',
       run: (input, context) => runtime.queue(planFor(input, 'film.export', 'project'), context) }),
-    defineTool({ ...edit, id: 'film.run_command', approvalLabel: 'Run FilmCraft commands', input: runCommandInput,
+    defineTool({ ...edit, id: 'film.run_command', input: runCommandInput,
       example: { ...target, steps: [{ command: 'sequence.settings', params: { name: 'Edit' } }] },
       description: 'Run up to eight catalog commands on a temporary sequence and export a new video.',
       run: (input, context) => runtime.queue(planFor(input, 'film.run_command', 'video'), context) }),
@@ -29,14 +29,14 @@ export function filmTools(runtime: Runtime): Contributor {
 
 function videoTools(runtime: Runtime) {
   return [
-    defineTool({ ...edit, id: 'film.trim', approvalLabel: 'Trim a video with FilmCraft', input: trimInput,
+    defineTool({ ...edit, id: 'film.trim', input: trimInput,
       example: { ...target, startSeconds: 0, endSeconds: 1 }, description: 'Export a time range from a Library video.',
       run: (input, context) => runtime.queue(planFor(input, 'film.trim', 'video'), context) }),
-    defineTool({ ...edit, id: 'film.concat', approvalLabel: 'Join videos with FilmCraft', input: concatInput,
+    defineTool({ ...edit, id: 'film.concat', input: concatInput,
       example: { id: target.id, assetIds: [exampleId, '00000000-0000-4000-8000-000000000003'] },
       description: 'Join Library videos in the requested order and export the sequence.',
       run: (input, context) => runtime.queue(planFor(input, 'film.concat', 'video'), context) }),
-    defineTool({ ...edit, id: 'film.transcode', approvalLabel: 'Transcode a video with FilmCraft', input: transcodeInput,
+    defineTool({ ...edit, id: 'film.transcode', input: transcodeInput,
       example: { ...target, format: 'h264' }, description: 'Encode a Library video as H.264, ProRes, DNxHR or Motion JPEG.',
       run: (input, context) => runtime.queue(planFor(input, 'film.transcode', 'video'), context) }),
   ];

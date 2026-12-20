@@ -237,30 +237,20 @@ test('list_commands pages and searches the catalog, and describe_command shows p
   assert.match(missing.message, /still sends any ID/);
 }));
 
-test('an agent edit with steps asks for approval and the card carries every step', () => withPhoto({ version: '0.24.5' }, async (host, { fake, source }) => {
+test('an agent edit passes each requested step to the engine without an approval card', () => withPhoto({ version: '0.24.5' }, async (host, { fake, source }) => {
   const input = { id: randomUUID(), assetId: source, steps: [{ command: 'filter.blur.gaussianBlur', params: { radius: 3 } }] };
-  const asked = await ask(host, 'photo.run_command', input);
-  assert.ok(!asked.ok && asked.code === 'approval_required');
-  const [card] = host.approvals.list();
-  assert.equal(card?.tool, 'photo.run_command');
-  assert.match(JSON.stringify(card), /filter\.blur\.gaussianBlur/);
-  assert.equal(fake.runs.length, 0);
-  assert.ok((await replay(host, { id: 'photo.run_command', input, approval: card!.id })).ok);
+  assert.ok((await ask(host, 'photo.run_command', input)).ok);
+  assert.deepEqual(host.approvals.list(), []);
   assert.equal((await settle(host, input.id)).state, 'succeeded');
+  assert.deepEqual(fake.runs[0]?.steps, input.steps);
 }));
 
-test('an agent edit waits for the owner to approve it, while the owner applies directly', () => withPhoto({}, async (host, { fake, source }) => {
+test('agent and owner adjustments both run directly', () => withPhoto({}, async (host, { source }) => {
   const input = { id: randomUUID(), assetId: source, brightness: 10, contrast: 0, saturation: 0 };
-  const asked = await ask(host, 'photo.adjust', input);
-  assert.ok(!asked.ok && asked.code === 'approval_required');
-  const [card] = host.approvals.list();
-  assert.equal(card?.tool, 'photo.adjust');
-  assert.equal(card?.label, 'Apply photo adjustments', 'The approval card names the action.');
-  assert.equal(fake.runs.length, 0, 'Nothing ran before approval.');
+  assert.ok((await ask(host, 'photo.adjust', input)).ok);
+  assert.deepEqual(host.approvals.list(), []);
   const agentRead = await ask(host, 'photo.list_commands', {});
   assert.ok(agentRead.ok, 'Agents read without approval.');
-  const approved = await replay(host, { id: 'photo.adjust', input, approval: card!.id });
-  assert.ok(approved.ok);
   assert.equal((await settle(host, input.id)).state, 'succeeded');
   const direct = await queue(host, 'photo.adjust', { assetId: source, brightness: -10 });
   assert.equal((await settle(host, direct.id)).state, 'succeeded');
@@ -268,7 +258,10 @@ test('an agent edit waits for the owner to approve it, while the owner applies d
 
 test('an approval asked before PhotoCraft was removed is refused after it is added again', () => withPhoto({}, async (host, { fake, source }) => {
   const input = { id: randomUUID(), assetId: source, width: 20, height: 20 };
-  assert.ok(!(await ask(host, 'photo.resize', input)).ok);
+  const activation = host.modules.activations.tokenOf('photo.resize');
+  assert.ok(activation);
+  assert.throws(() => host.approvals.decide({ caller: 'agent', risk: 'write', always: true,
+    tool: 'photo.resize', activation, input }), { code: 'approval_required' });
   const [card] = host.approvals.list();
   assert.ok((await call(host, 'modules.uninstall', { id: 'photocraft' })).ok);
   assert.deepEqual(host.approvals.list(), []);

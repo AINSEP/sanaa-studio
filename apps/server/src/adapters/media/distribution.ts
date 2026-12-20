@@ -9,8 +9,8 @@ import type { RunProcess } from './process.js';
 
 const sha = z.string().regex(/^[a-f0-9]{64}$/);
 const release = z.string().regex(/^\d+\.\d+(?:\.\d+)?$/);
-const artifact = z.strictObject({ ffmpeg: sha, ffprobe: sha, configure: z.string().startsWith('./configure ').max(8192) });
-export const distribution = z.strictObject({
+const artifact = z.object({ ffmpeg: sha, ffprobe: sha, configure: z.string().startsWith('./configure ').max(8192) });
+export const distribution = z.object({
   version: release, license: z.literal('LGPL'),
   artifacts: z.record(z.string().regex(/^(?:darwin|win32|linux)-(?:x64|arm64)$/), artifact),
 });
