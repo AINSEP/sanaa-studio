@@ -158,7 +158,7 @@ test('the agent can lock immediately, and an unlock requires Studio approval', a
   const app = await fixture(context);
   context.after(app.close);
   const dispatch = app.host.dispatcher.call;
-  assert.ok((await dispatch(change('locked'), 'agent', { requireWriteApproval: true })).ok);
+  assert.ok((await dispatch(change('locked'), 'agent')).ok);
   assert.deepEqual(await dispatch(read, 'agent'), { ok: true, value: { localAccess: 'locked' } });
   const request = change('open');
   const denied = await dispatch(request, 'agent');

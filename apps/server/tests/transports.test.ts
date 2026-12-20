@@ -101,9 +101,7 @@ async function verifyMcp(input: { address: string; importId: string }) {
     const { tools } = await mcp.listTools();
     assert.deepEqual(tools.map(tool => tool.name), ['search_tools', 'describe_tool', 'execute_delegated_tool', 'execute_readonly_delegated_tool']);
     await verifyMcpRead(mcp, address, importId);
-    const rename = await mcp.callTool({ name: 'execute_delegated_tool', arguments: { toolId: 'asset.rename', input: { id: importId, name: 'New name' } } });
-    assert.equal(rename.isError, true, 'Even ordinary external writes require owner review.');
-    assert.match(JSON.stringify(rename.content), /review approval/);
+    await verifyMcpRename(mcp, address, importId);
     const input = { id: 'asset.trash', input: { id: importId } };
     const response = await mcp.callTool({ name: 'execute_delegated_tool', arguments: { toolId: input.id, input: input.input } });
     assert.equal(response.isError, true, 'MCP cannot trash the asset without owner confirmation.');
@@ -113,6 +111,15 @@ async function verifyMcp(input: { address: string; importId: string }) {
     assert.equal((await approvedCall(address, { id: input.id, input: input.input, approval: ticket })).ok, true, 'The owner can approve once.');
     assert.equal((await call(address, 'asset.restore', { id: importId })).ok, true, 'The source remains recoverable.');
   } finally { await mcp.close(); }
+}
+
+async function verifyMcpRename(mcp: Client, address: string, id: string) {
+  const rename = await mcp.callTool({ name: 'execute_delegated_tool', arguments: { toolId: 'asset.rename', input: { id, name: 'New name' } } });
+  assert.equal(rename.isError ?? false, false);
+  const result = await call(address, 'asset.get', { id });
+  assert.ok(result.ok);
+  assert.equal(asset.parse(result.value).name, 'New name');
+  assert.deepEqual(await call(address, 'studio.approvals.list', {}), { ok: true, value: [] });
 }
 
 async function verifyMcpRead(mcp: Client, address: string, id: string) {

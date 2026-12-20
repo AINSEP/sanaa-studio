@@ -24,7 +24,7 @@ export function bindCommands(host: McpOperations & { tools: ToolSurface }, optio
     },
     async dispatch({ toolId: id, input, signal }, caller) {
       const result = 'emit' in caller ? await chatMcp(host, caller, { id, input, signal })
-        : await host.dispatcher.call({ id, input }, 'agent', { signal, requireWriteApproval: true });
+        : await host.dispatcher.call({ id, input }, 'agent', { signal });
       if (!result.ok) throw new CommandRefusal({ code: result.code, message: result.message,
         userAction: result.errorId && 'Share error reference ' + result.errorId + ' if the issue persists.' });
       return result.value;

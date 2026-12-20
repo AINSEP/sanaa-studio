@@ -4,7 +4,7 @@ import { operation, type createErrors } from './errors.js';
 import { agentVisible } from './wiring.js';
 import type { ZodError } from 'zod';
 
-type DispatchOptions = { signal?: AbortSignal; requireWriteApproval?: boolean; onApproval?(entry: Approval): void };
+type DispatchOptions = { signal?: AbortSignal; onApproval?(entry: Approval): void };
 /**
  * Which module activation owns a tool, whether that activation still accepts calls, and the signal that aborts when it
  * is uninstalled. Built-in tools have none.
@@ -79,11 +79,10 @@ export function createCallQueue() {
   };
 }
 
-/** Use the tool’s review policy before the external command surface’s default review for writes. */
+/** Use the tool’s declared or input-specific review policy. */
 function reviewed(tool: Tool, context: DispatchOptions & Invocation, input: unknown) {
   if (tool.approval === 'always' || (tool.approval === 'agent' && context.caller === 'agent')) return true;
-  if (tool.review) return tool.review(input);
-  return Boolean(context.requireWriteApproval && tool.risk !== 'read');
+  return tool.review?.(input) ?? false;
 }
 /** The caller's signal and the owning module's signal as one: either aborting stops the tool's work. */
 function callSignal(...signals: (AbortSignal | undefined)[]) {
