@@ -1,7 +1,5 @@
-import { access, constants } from 'node:fs/promises';
-import { delimiter, isAbsolute, join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
-import { createNativeAgentRuntime, resolveAgentExecutable } from '@jini-ai/agent-runtime';
+import { createNativeAgentRuntime, resolveAgentExecutable, resolveOnPath } from '@jini-ai/agent-runtime';
 import type { ProviderStatus } from '@sanaa/contracts';
 import { z } from 'zod';
 import { loginEnvironment, opencodeConfiguredEnv } from './environment.js';
@@ -29,7 +27,7 @@ async function scan(base: NodeJS.ProcessEnv) {
   const runtime = createNativeAgentRuntime({ env });
   try {
     const providers = await Promise.all(enabled.map(id => status({ id, runtime, env })));
-    return { providers: [...providers, await legacyGemini(env)], env };
+    return { providers: [...providers, legacyGemini(env)], env };
   } finally { await runtime.dispose({}); }
 }
 
@@ -37,7 +35,7 @@ async function status({ id, runtime, env }: { id: NativeId; runtime: ReturnType<
   const def = runtime.getAgentDef({ id });
   // Jini reads OPENCODE_BIN from configuredEnv and uses the definition's fallback binary names on PATH.
   const resolved = def ? resolveAgentExecutable({ def }, { env, configuredEnv: opencodeConfiguredEnv(env) }) : undefined;
-  const binary = resolved ?? (id === 'opencode' ? undefined : await executable(def?.bin ?? id, env));
+  const binary = resolved ?? (id === 'opencode' ? undefined : resolveOnPath({ bin: def?.bin ?? id }, { env, pathOnly: true }));
   if (!binary) return { id, installed: false, auth: 'unknown' };
   const auth = await providerAuth({ id, binary, args: def?.authProbe?.args, env });
   return { id, installed: true, auth, model: models[id] };
@@ -108,16 +106,6 @@ function subscriptionFromOutput(id: NativeId, output: string): Auth {
   } catch { return 'unknown'; }
 }
 
-async function legacyGemini(env: NodeJS.ProcessEnv): Promise<ProviderStatus> {
-  return { id: 'gemini', installed: Boolean(await executable('gemini', env)), auth: 'unsupported' };
-}
-async function executable(name: string, env: NodeJS.ProcessEnv) {
-  const names = process.platform === 'win32' ? [name + '.exe', name + '.cmd', name + '.bat'] : [name];
-  const paths = (env.PATH ?? '').split(delimiter).map(path => path.replace(/^"|"$/g, '')).filter(isAbsolute);
-  for (const path of paths) {
-    for (const file of names) {
-      const candidate = join(path, file);
-      if (await access(candidate, constants.X_OK).then(() => true, () => false)) return candidate;
-    }
-  }
+function legacyGemini(env: NodeJS.ProcessEnv): ProviderStatus {
+  return { id: 'gemini', installed: Boolean(resolveOnPath({ bin: 'gemini' }, { env, pathOnly: true })), auth: 'unsupported' };
 }
