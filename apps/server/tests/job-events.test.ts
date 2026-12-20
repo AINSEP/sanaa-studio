@@ -43,6 +43,7 @@ test('a stalled job-event reader cannot grow the queue or trigger further polls'
   for (let poll = 0; poll < 10; poll++) await advance(500);
   await stream;
   res.emit('drain');
+  await advance(500);
   deepEqual(frames, [frame({ ...running, progress: 1 })]);
   equal(reads, 10);
   equal(end.mock.callCount(), 1);

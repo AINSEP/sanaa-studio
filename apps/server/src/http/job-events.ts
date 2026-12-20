@@ -1,6 +1,6 @@
 import { addAbortListener } from 'node:events';
 import type { ServerResponse } from 'node:http';
-import { setTimeout as wait } from 'node:timers/promises';
+import timers from 'node:timers/promises';
 import { id, Refusal, type Outcome } from '@sanaa/contracts';
 import { z } from 'zod';
 import { jobEventChannel } from '../adapters/jini/job-event-channel.js';
@@ -93,7 +93,7 @@ async function stream(channel: JobEventChannel, follow: { first: Outcome; read: 
     if (next !== previous) channel.send(next);
     previous = next;
     if (!['queued', 'running'].includes(value.state)) return;
-    await wait(500, undefined, { signal });
+    await timers.setTimeout(500, undefined, { signal });
     outcome = await follow.read();
   }
 }
