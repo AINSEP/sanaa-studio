@@ -125,6 +125,21 @@ test('the job-event deadline interrupts a pending poll and closes the open respo
   deepEqual(frames, [frame(running)]);
 });
 
+test('time spent on the initial lookup counts toward the open stream lifetime', { timeout: 2000 }, async t => {
+  const { res, frames, destroy, advance } = transport(t);
+  const lookup = deferred<Outcome>();
+  const stream = jobEvents(res, { id, get: () => lookup.promise });
+  await advance(10_000);
+  lookup.resolve(ok(running));
+  await setImmediate();
+  deepEqual(frames, [frame(running)]);
+  await advance(49_999);
+  equal(destroy.mock.callCount(), 0);
+  await advance(1);
+  await stream;
+  equal(destroy.mock.callCount(), 1);
+});
+
 test('the job-event deadline closes a stalled response with a final event queued', { timeout: 2000 }, async t => {
   const { res, frames, destroy, advance } = transport(t, false);
   const stream = jobEvents(res, { id, get: async () => ok(res.headersSent ? { id, state: 'completed' } : running) });
