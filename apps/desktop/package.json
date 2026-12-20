@@ -9,8 +9,8 @@
   },
   "dependencies": {
     "@sanaa/contracts": "workspace:*",
-    "@jini-ai/desktop-host": "0.7.31",
-    "@jini-ai/core": "0.7.32",
+    "@jini-ai/desktop-host": "0.7.33",
+    "@jini-ai/core": "0.7.33",
     "zod": "4.6.6"
   },
   "devDependencies": {
