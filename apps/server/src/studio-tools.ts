@@ -13,7 +13,7 @@ function workspaceRoute(routes: RouteTable) {
   if (!first) throw new Error('The route registry has no workspace pages.');
   return z.enum([first, ...rest]);
 }
-const studioContext = (routes: RouteTable) => z.strictObject({ route: workspaceRoute(routes), selectedIds: z.array(id).max(20), visibleIds: z.array(id).max(100),
+const studioContext = (routes: RouteTable) => z.strictObject({ route: workspaceRoute(routes), selectedIds: z.array(id), visibleIds: z.array(id),
   folderId: id.nullable().optional(), documentId: id.optional(), artboardId: id.optional(), layerId: id.optional(), jobId: id.optional(), brandId: id.optional(), fontId: id.optional() });
 /** The last route an agent opened. Studio polls it and follows a rising version. */
 type StudioNavigation = { route: string; version: number };
