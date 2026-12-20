@@ -1,4 +1,5 @@
 // Deliberately scripted CLI wire fixture. It never calls any model API.
+import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -12,6 +13,7 @@ function emit(value) { show(JSON.stringify(value)); }
 async function reply() {
   const userPrompt = await readPrompt();
   const config = await readFile(join(process.env.CODEX_HOME, 'config.toml'), 'utf8');
+  assertStudioOnly(config);
   const stanza = config.split('[mcp_servers.jini]')[1];
   const url = JSON.parse(stanza.match(/\burl = ("[^"]*")/)[1]);
   const authorization = JSON.parse(stanza.match(/Authorization = ("[^"]*")/)[1]);
@@ -42,6 +44,14 @@ async function reply() {
   }
   emit({ type: 'turn.completed', usage: { input_tokens: 3, output_tokens: 7 } });
 }
+function assertStudioOnly(config) {
+  assert.deepEqual([...config.matchAll(/^\[mcp_servers\.([\w-]+)\]$/gm)].map(match => match[1]), ['jini']);
+  assert.ok(args.includes('sandbox_mode="read-only"'));
+  for (const feature of ['shell_tool', 'unified_exec', 'plugins', 'apps', 'skill_mcp_dependency_install']) {
+    assert.ok(args.includes('features.' + feature + '=false'), feature);
+  }
+}
+
 async function readPrompt() {
   let prompt = '';
   for await (const chunk of process.stdin) prompt += chunk;
