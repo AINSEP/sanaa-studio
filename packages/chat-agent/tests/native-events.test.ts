@@ -78,3 +78,11 @@ test('redacting a full text frame preserves the trailing text and its surrogate 
     { kind: 'text', text: '😀end' },
   ]);
 });
+
+test('a credential split across text deltas is redacted', () => {
+  const { events, native } = collect();
+  native.observe({ type: 'text_delta', delta: 'key: sec' });
+  native.observe({ type: 'text_delta', delta: 'ret done' });
+  native.finish({ state: 'succeeded', code: 0 });
+  assert.equal(events.map(event => event.kind === 'text' ? event.text : '').join(''), 'key: [redacted] done');
+});
