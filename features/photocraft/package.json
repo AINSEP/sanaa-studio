@@ -32,7 +32,7 @@
     }
   },
   "dependencies": {
-    "@jini-ai/ui": "0.7.39",
+    "@jini-ai/ui": "0.7.40",
     "@sanaa/contracts": "workspace:*",
     "@sanaa/craft": "workspace:*",
     "react": "19.2.0",
