@@ -6,6 +6,7 @@ export const navigation = z.object({ route: z.string(), version: z.number() });
 export const navigationState = navigation.extend({ registryRevision: z.number().int().nonnegative() });
 const securedCatalog = z.array(z.object({
   id: z.string(), description: z.string(), inputSchema: z.unknown(), risk: z.string(),
+  purpose: z.string().optional(), usageNotes: z.string().optional(),
   keywords: z.array(z.string()).default([]), page: z.string().optional(),
 }));
 export type CatalogTool = z.output<typeof securedCatalog>[number];
