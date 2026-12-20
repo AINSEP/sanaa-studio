@@ -219,7 +219,9 @@ async function respond({ app, id, approve }: { app: Awaited<ReturnType<typeof fi
   const denied = await fetch(app.address + '/api/tools/agent', {
     method: 'POST', headers: { ...ownerHeaders, 'content-type': 'application/json' }, body: JSON.stringify({ id: 'chat.approval.respond', input: { id, approve: true } }),
   });
-  assert.equal((await denied.json()).ok, false, 'Agent identity cannot decide any approval.');
+  assert.deepEqual(await denied.json(), {
+    ok: false, code: 'approval_self_response', message: 'Only the owner can answer an approval card.',
+  });
   assert.equal((await (await app.post('/api/tools/call', request)).json()).ok, true);
   assert.equal((await (await app.post('/api/tools/call', request)).json()).ok, false, 'A decision cannot be reused.');
 }
