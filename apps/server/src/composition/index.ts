@@ -135,7 +135,7 @@ function memoryReader(required: { parentPid: number; pid: number; windows: boole
 
 /** The live tool surface, the route registry and the module lifecycle that changes both. */
 function mountModules(required: { catalog: readonly ModuleDefinition[]; sql: SqlPort; clock(): number; errors: ReturnType<typeof createErrors>;
-  approvals: ReturnType<typeof createApprovals>; studio: Omit<Parameters<typeof studioTools>[0], 'routes' | 'state' | 'registry' | 'installable'>;
+  approvals: ReturnType<typeof createApprovals>; studio: Omit<Parameters<typeof studioTools>[0], 'routes' | 'state' | 'installable'>;
   services: Parameters<typeof createModules>[0]['services']; installer: ModuleInstaller; serialize: ReturnType<typeof createCallQueue>['serialize'] }) {
   const tools = createToolSurface();
   const routes = createRouteRegistry({ tools });
@@ -143,7 +143,7 @@ function mountModules(required: { catalog: readonly ModuleDefinition[]; sql: Sql
   const engines = createModuleEngines({ installer: required.installer, clock: required.clock,
     report: (error, step) => required.errors.reporter.record({ error, step, operation: 'modules.engine' }).errorId });
   const modules = createModules({ catalog: required.catalog, tools, routes, approvals: required.approvals, engines, serialize: required.serialize,
-    store: createModuleStore({ sql: required.sql, now: required.clock }), studio: (table, installable) => studioTools({ ...required.studio, installable, routes: table, state, registry: tools.tools }),
+    store: createModuleStore({ sql: required.sql, now: required.clock }), studio: (table, installable) => studioTools({ ...required.studio, installable, routes: table, state }),
     services: required.services,
     report: (error, step) => { required.errors.reporter.record({ error, step, operation: 'modules.lifecycle' }); } });
   return { tools, routes, state, modules };

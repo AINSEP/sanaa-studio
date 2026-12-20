@@ -25,8 +25,7 @@ export function createSettingsStore({ sql, now }: { sql: SqlPort; now: () => num
       return accessMode(new Map(rows.parse(result.rows).map(row => [row.key, row.value_json])));
     },
     async setLocalAccess(mode: LocalAccessMode) {
-      const value = JSON.stringify(studioSettings.shape.localAccess.parse(mode));
-      await saveSettings(sql, now(), [['localAccess', value], [accessGuard, value]]);
+      await saveSettings(sql, now(), localAccessEntries(mode));
     },
     async chatProvider(): Promise<ProviderId | undefined> {
       const result = await sql.query({ text: 'SELECT key, value_json FROM studio_settings WHERE key = ?', args: [chatProviderKey] });
@@ -36,12 +35,18 @@ export function createSettingsStore({ sql, now }: { sql: SqlPort; now: () => num
     async setChatProvider(provider: ProviderId) {
       await saveSettings(sql, now(), [[chatProviderKey, JSON.stringify(providerId.parse(provider))]]);
     },
-    async write(input: SettingsPatch) {
+    async write(input: SettingsPatch, mode?: LocalAccessMode) {
       const patch = settingsPatch.parse(input);
-      const entries = keys.flatMap(key => patch[key] === undefined ? [] : [[key, JSON.stringify(patch[key])] as const]);
+      const entries: (readonly [string, string])[] = keys.flatMap(key => patch[key] === undefined ? [] : [[key, JSON.stringify(patch[key])] as const]);
+      if (mode !== undefined) entries.push(...localAccessEntries(mode));
       if (entries.length) await saveSettings(sql, now(), entries);
     },
   };
+}
+
+function localAccessEntries(mode: LocalAccessMode) {
+  const value = JSON.stringify(studioSettings.shape.localAccess.parse(mode));
+  return [['localAccess', value], [accessGuard, value]] as const;
 }
 
 function accessMode(stored: ReadonlyMap<string, string>): LocalAccessMode {

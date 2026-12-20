@@ -1,3 +1,4 @@
+import { studioLimits } from './studio-limits.js';
 import { z } from 'zod';
 import { id, label } from './tools.js';
 
@@ -22,7 +23,7 @@ export const pose = z.strictObject({ id, bounds, rotation });
 export const canvasViewport = z.strictObject({ x: z.number().min(-32).max(32), y: z.number().min(-32).max(32),
   zoom: z.number().min(0.25).max(8) });
 export const sketchTool = z.enum(['select', 'draw', 'pan', 'erase']);
-export const canvasInteraction = z.strictObject({ selection: z.array(id).max(150), viewport: canvasViewport, sketchTool });
+export const canvasInteraction = z.strictObject({ selection: z.array(id).max(studioLimits.canvasLayers), viewport: canvasViewport, sketchTool });
 export const canvasInk = pose.extend({ points: inkPoints });
 export const layerContent = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('image'), assetId: id }),
@@ -43,9 +44,9 @@ export const layer = z.strictObject({
   locked: z.boolean().optional(), hidden: z.boolean().optional(), resize: layerResize.optional(),
 });
 export type LayerResize = z.infer<typeof layerResize>;
-export const artboard = z.strictObject({ id, name: label, width: z.number().int().min(16).max(4096), height: z.number().int().min(16).max(4096), layers: z.array(layer).max(150) });
-export const canvasPage = z.strictObject({ id, name: label, artboards: z.array(artboard).max(12) });
-export const document = z.strictObject({ id, slug: z.string(), name: label, revision: z.number().int(), mode: canvasMode.optional(), engine: engineId.optional(), pages: z.array(canvasPage).max(12) });
+export const artboard = z.strictObject({ id, name: label, width: z.number().int().min(16).max(4096), height: z.number().int().min(16).max(4096), layers: z.array(layer).max(studioLimits.canvasLayers) });
+export const canvasPage = z.strictObject({ id, name: label, artboards: z.array(artboard).max(studioLimits.canvasArtboards) });
+export const document = z.strictObject({ id, slug: z.string(), name: label, revision: z.number().int(), mode: canvasMode.optional(), engine: engineId.optional(), pages: z.array(canvasPage).max(studioLimits.canvasPages) });
 export type Bounds = z.infer<typeof bounds>;
 export type Layer = z.infer<typeof layer>;
 export type Artboard = z.infer<typeof artboard>;

@@ -17,7 +17,6 @@ export function createApprovals(now: () => number) {
   return {
     list: () => list().filter(entry => !entry.inChat).map(card),
     decide(required: Review) {
-      if (required.caller === 'agent' && required.risk === 'secret') throw new Refusal('unavailable', 'Only the owner can use this tool.');
       if (required.approval) {
         const entry = list().find(entry => entry.id === required.approval);
         if (!matches(entry, required)) throw new Refusal('approval_required', 'This approval is missing, expired, or belongs to different inputs.');

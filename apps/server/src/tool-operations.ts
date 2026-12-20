@@ -1,10 +1,10 @@
-import { failure, ok, refuse, toolCall, type Invocation, type Outcome, type Tool } from '@sanaa/contracts';
+import { failure, ok, refuse, Refusal, toolCall, type Failure, type Invocation, type Outcome, type Tool } from '@sanaa/contracts';
 import { createApprovals, type Approval } from './approvals.js';
 import { operation, type createErrors } from './errors.js';
-import { agentVisible } from './wiring.js';
+import { redactValue } from '@jini-ai/core/redaction';
 import type { ZodError } from 'zod';
 
-type DispatchOptions = { signal?: AbortSignal; onApproval?(entry: Approval): void };
+type DispatchOptions = { agentResult?: boolean; signal?: AbortSignal; onApproval?(entry: Approval): void };
 /**
  * Which module activation owns a tool, whether that activation still accepts calls, and the signal that aborts when it
  * is uninstalled. Built-in tools have none.
@@ -28,13 +28,13 @@ export function createDispatcher(required: { registry: ReadonlyMap<string, Tool>
       required.approvals.decide({ caller, risk: tool.risk, always: await reviewed(tool, context, parsed.data), tool: tool.id, label: tool.approvalLabel,
         input: parsed.data, approval: call.approval, activation: context.activation, onApproval: context.onApproval });
       try {
-        const value = await tool.execute(parsed.data, { caller, signal: callSignal(context.signal, signalOf(context.activation)) });
-        const result = failure.safeParse(value);
+        const raw = await tool.execute(parsed.data, { caller, signal: callSignal(context.signal, signalOf(context.activation)) });
+        const result = failure.safeParse(raw);
         if (tool.risk !== 'read') await audit(required, { tool: tool.id, caller, state: result.success ? 'failed' : 'completed' });
-        return result.success ? result.data : ok(value);
+        return result.success ? publicFailure(tool, context, result.data) : ok(secretResult(tool, context, raw));
       } catch (error) {
         if (tool.risk !== 'read') await audit(required, { tool: tool.id, caller, state: 'failed' });
-        throw error;
+        return toolError(tool, context, error);
       }
     } });
   };
@@ -44,7 +44,6 @@ export function createDispatcher(required: { registry: ReadonlyMap<string, Tool>
       if (!parsed.success) return refuse('invalid_input', 'Send a tool ID and its input object.');
       const tool = required.registry.get(parsed.data.id);
       if (!tool) return refuse('not_found', 'Tool not found. Use search_tools to find an available action.');
-      if (caller === 'agent' && !agentVisible(tool)) return refuse('unavailable', 'This command is unavailable for this caller.');
       const context = { caller, ...options, activation: activation(tool) };
       const work = () => execute(parsed.data, tool, context);
       return tool.risk !== 'read' && tool.serialize !== false ? queue.serialize(work) : queue.run(work);
@@ -79,10 +78,33 @@ export function createCallQueue() {
   };
 }
 
+const secretRefusal = 'The credential operation could not be completed.';
+
+function protectsSecret(tool: Tool, context: DispatchOptions & Invocation) {
+  return tool.risk === 'secret' && (context.caller === 'agent' || context.agentResult);
+}
+
+function publicFailure(tool: Tool, context: DispatchOptions & Invocation, result: Failure) {
+  return protectsSecret(tool, context) ? refuse(result.code, secretRefusal) : result;
+}
+
+function toolError(tool: Tool, context: DispatchOptions & Invocation, error: unknown) {
+  if (protectsSecret(tool, context) && error instanceof Refusal) return refuse(error.code, secretRefusal);
+  throw error;
+}
+
+function secretResult(tool: Tool, context: DispatchOptions & Invocation, value: unknown) {
+  if (!protectsSecret(tool, context)) return value;
+  if (tool.secretValues) return redactValue({ value }, { exactSecrets: tool.secretValues(value) });
+  // Legacy secret tools without a credential declaration treat the entire payload as sensitive.
+  const masked = redactValue({ value: { token: 'undisclosed credential' } }) as { token?: unknown } | string;
+  return typeof masked === 'string' ? masked : masked.token;
+}
+
 /** Use the tool’s declared or input-specific review policy. */
 function reviewed(tool: Tool, context: DispatchOptions & Invocation, input: unknown) {
   if (tool.approval === 'always' || (tool.approval === 'agent' && context.caller === 'agent')) return true;
-  return tool.review?.(input) ?? false;
+  return tool.review?.(input, context) ?? false;
 }
 /** The caller's signal and the owning module's signal as one: either aborting stops the tool's work. */
 function callSignal(...signals: (AbortSignal | undefined)[]) {

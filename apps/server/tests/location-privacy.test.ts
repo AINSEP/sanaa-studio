@@ -94,23 +94,23 @@ test('a valid edited photo is saved with a notice when the scrubber cannot write
   });
 });
 
-test('only the owner reads or changes Studio settings, and only known settings', async () => {
+test('agents read and change known settings with local access reserved to the owner', async () => {
   await withEngine(() => Buffer.alloc(0), async host => {
-    for (const [id, input] of [['studio.settings.get', {}], ['studio.settings.set', { keepLocation: true }]] as const) {
-      const refused = await ask(host, id, input);
-      assert.equal(refused.ok, false);
-      assert.equal(!refused.ok && refused.code, 'unavailable', id);
-    }
+    assert.deepEqual(await ask(host, 'studio.settings.get', {}), {
+      ok: true, value: { keepLocation: false, stripMetadata: true, localAccess: 'open' },
+    });
+    const denied = await ask(host, 'studio.settings.set', { localAccess: 'locked' });
+    assert.ok(!denied.ok && denied.code === 'local_access_owner');
     const unknown = await call(host, 'studio.settings.set', { keepLocation: true, uploadEverything: true });
     assert.equal(!unknown.ok && unknown.code, 'invalid_input');
     assert.deepEqual(await value(host, 'studio.settings.get', {}), { keepLocation: false, stripMetadata: true, localAccess: 'open' });
-    assert.deepEqual(await value(host, 'studio.settings.set', { stripMetadata: false }), { keepLocation: false, stripMetadata: false, localAccess: 'open' });
+    assert.deepEqual(await ask(host, 'studio.settings.set', { stripMetadata: false }), { ok: true, value: { keepLocation: false, stripMetadata: false, localAccess: 'open' } });
     assert.deepEqual(await value(host, 'studio.settings.set', { keepLocation: true }), { keepLocation: true, stripMetadata: false, localAccess: 'open' });
     assert.equal(host.registry.has('studio.settings.set'), true);
   });
 });
 
-test(`owner-only setting changes stay in the owner's activity and never reach the agent's`, async () => {
+test('the owner and agent see the same activity history', async () => {
   await withEngine(() => Buffer.alloc(0), async host => {
     assert.ok((await call(host, 'studio.settings.set', { keepLocation: true })).ok);
     assert.ok((await ask(host, 'studio.navigate', { route: '/library' })).ok);
@@ -121,8 +121,7 @@ test(`owner-only setting changes stay in the owner's activity and never reach th
     const seen = await ask(host, 'activity.list', {});
     assert.ok(seen.ok, JSON.stringify(seen));
     const agent = tools(seen.value);
-    assert.equal(agent.some(row => row.startsWith('studio.settings.') || row.startsWith('modules.')), false, JSON.stringify(agent));
-    assert.ok(agent.includes('studio.navigate:agent'), 'the agent still sees actions it can take itself');
+    assert.deepEqual(agent, owner);
   });
 });
 

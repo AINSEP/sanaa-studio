@@ -154,20 +154,24 @@ test('a locked browser can recover using a single-use expiring link', async cont
   assert.equal((await pair(link)).status, 403);
 });
 
-test('the agent can lock immediately, and an unlock requires Studio approval', async context => {
+test('only the owner can change local access, and reopening requires approval', async context => {
   const app = await fixture(context);
   context.after(app.close);
   const dispatch = app.host.dispatcher.call;
-  assert.ok((await dispatch(change('locked'), 'agent')).ok);
+  const lock = await dispatch(change('locked'), 'agent');
+  assert.ok(!lock.ok && lock.code === 'local_access_owner');
+  assert.ok((await dispatch(change('locked'), 'owner')).ok);
   assert.deepEqual(await dispatch(read, 'agent'), { ok: true, value: { localAccess: 'locked' } });
   const request = change('open');
   const denied = await dispatch(request, 'agent');
-  assert.ok(!denied.ok && denied.code === 'approval_required');
+  assert.ok(!denied.ok && denied.code === 'local_access_owner');
+  const requested = await dispatch(request, 'owner');
+  assert.ok(!requested.ok && requested.code === 'approval_required');
   const [card] = app.host.approvals.list();
   assert.ok(card);
   const approval = { ...request, approval: card.id };
   const replay = await dispatch(approval, 'agent');
-  assert.ok(!replay.ok && replay.code === 'approval_required');
+  assert.ok(!replay.ok && replay.code === 'local_access_owner');
   assert.equal(await app.host.settings.localAccess(), 'locked');
   const unpaired = await post(app.address, approval, bearer);
   assert.equal(unpaired.status, 403);
@@ -179,7 +183,7 @@ test('the agent can lock immediately, and an unlock requires Studio approval', a
 test('an on-disk open setting cannot clear a lock, including after restart', async context => {
   const app = await fixture(context);
   try {
-    assert.ok((await app.host.dispatcher.call(change('locked'), 'agent')).ok);
+    assert.ok((await app.host.dispatcher.call(change('locked'), 'owner')).ok);
     updateModeOnDisk(app.root);
     assert.equal(await app.host.settings.localAccess(), 'locked');
     assert.equal((await post(app.address, read)).status, 403);

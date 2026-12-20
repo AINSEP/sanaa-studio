@@ -104,7 +104,8 @@ async function chatRoundTrip(harness: Awaited<ReturnType<typeof fakeHarness>>) {
     const trashed = await app.host.dispatcher.call({ id: 'library.trash.list', input: {} }, 'owner');
     assert.ok(trashed.ok);
     assert.match(JSON.stringify(trashed.value), new RegExp(assetId));
-    assert.equal((await app.host.dispatcher.call({ id: 'chat.history', input: {} }, 'agent')).ok, false, 'MCP cannot read the owner transcript.');
+    const history = { id: 'chat.history', input: {} };
+    assert.deepEqual(await app.host.dispatcher.call(history, 'agent'), await app.host.dispatcher.call(history, 'owner'));
   } finally { await app.close(); }
 }
 
@@ -365,7 +366,10 @@ async function seedConversations(deps: Parameters<typeof fixture>[0]) {
     const initial = z.array(conversationIds).parse(await chatCall(app, 'chat.conversation.list', {}));
     assert.deepEqual(initial.find(row => row.id === first)?.title, 'One idea');
     await chatCall(app, 'chat.conversation.rename', { id: first, title: 'Project notes' });
-    assert.equal((await app.host.dispatcher.call({ id: 'chat.conversation.list', input: {} }, 'agent')).ok, false);
+    const list = { id: 'chat.conversation.list', input: {} };
+    assert.deepEqual(await app.host.dispatcher.call(list, 'agent'), await app.host.dispatcher.call(list, 'owner'));
+    const removal = await app.host.dispatcher.call({ id: 'chat.conversation.delete', input: { id: other } }, 'agent');
+    assert.ok(!removal.ok && removal.code === 'approval_required');
     return { first, other };
   } finally { await app.close(); }
 }

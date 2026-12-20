@@ -40,3 +40,13 @@ test('a returned tool failure stays a failure for the agent and write audit', as
   assert.deepEqual(await dispatcher.call({ id: tool.id, input: {} }, 'agent'), failure);
   assert.deepEqual(states, ['failed']);
 });
+
+test('a secret tool runs for the agent and redacts its nested credential', async () => {
+  const tool = defineTool({ id: 'test.credential', risk: 'secret', description: 'Read fixture credential metadata.',
+    input: empty, example: {}, secretValues: () => ['fixture-opaque-value'],
+    run: () => ({ provider: 'fixture', auth: { token: 'fixture-opaque-value' } }) });
+  const dispatcher = createDispatcher({ registry: new Map([[tool.id, tool]]), errors: createErrors(), approvals: createApprovals(() => 10) });
+  const call = { id: tool.id, input: {} };
+  assert.deepEqual(await dispatcher.call(call, 'owner'), { ok: true, value: { provider: 'fixture', auth: { token: 'fixture-opaque-value' } } });
+  assert.deepEqual(await dispatcher.call(call, 'agent'), { ok: true, value: { provider: 'fixture', auth: { token: '[REDACTED:labeled_secret]' } } });
+});

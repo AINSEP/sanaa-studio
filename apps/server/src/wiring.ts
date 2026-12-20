@@ -65,15 +65,11 @@ export function createToolSurface() {
   };
 }
 
-export function agentVisible(tool: Pick<Tool, 'ownerOnly' | 'risk'>) {
-  return !tool.ownerOnly && tool.risk !== 'secret';
-}
-
-/** One agent-visible tool as the published catalog describes it. */
+/** One tool as the published catalog describes it. */
 export type ToolDescriptor = Pick<Tool, 'id' | 'description' | 'example' | 'risk' | 'usageNotes' | 'keywords'> & { inputSchema: Record<string, unknown> };
 
 export function registryDescriptors(registry: ReadonlyMap<string, Tool>): ToolDescriptor[] {
-  return [...registry.values()].filter(agentVisible).map(({ id, description, input, example, risk, usageNotes, keywords }) => ({
+  return [...registry.values()].map(({ id, description, input, example, risk, usageNotes, keywords }) => ({
     id, description, inputSchema: z.toJSONSchema(input, { io: 'input' }), example, risk, usageNotes, keywords,
   }));
 }

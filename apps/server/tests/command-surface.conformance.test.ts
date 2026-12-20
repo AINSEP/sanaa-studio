@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
-import { defineTool, empty, exampleId } from '@sanaa/contracts';
+import { defineTool, empty, exampleId, studioLimits } from '@sanaa/contracts';
 import { z } from 'zod';
 import { bindCommands, commandSurfaceTesting } from '../src/adapters/jini/command-surface.js';
 import { compose } from '../src/composition/index.js';
@@ -30,7 +30,7 @@ function payload(result: Awaited<ReturnType<typeof call>>): unknown { return JSO
 
 test('studio.ids.new returns distinct fresh UUIDs through the read-only agent surface', () => withHost(async host => {
   const seen = new Set<string>();
-  for (const count of [1, 3, 20]) {
+  for (const count of [1, 3, 21]) {
     const reply = await call(host.commands, 'execute_readonly_delegated_tool', { toolId: 'studio.ids.new', input: { count } });
     const { ids } = z.object({ ids: z.array(z.uuidv4()).length(count) }).parse(payload(reply));
     const previous = seen.size;
@@ -39,8 +39,8 @@ test('studio.ids.new returns distinct fresh UUIDs through the read-only agent su
   }
 }));
 
-test('studio.ids.new refuses counts outside 1 to 20 and non-integers', () => withHost(async host => {
-  for (const count of [-1, 0, 21, 1.5, 'two', null]) {
+test('studio.ids.new refuses counts outside the host budget and non-integers', () => withHost(async host => {
+  for (const count of [-1, 0, studioLimits.uuidBatch + 1, 1.5, 'two', null]) {
     const reply = await call(host.commands, 'execute_readonly_delegated_tool', { toolId: 'studio.ids.new', input: { count } });
     assert.equal(reply.isError, true, String(count));
   }
@@ -65,10 +65,9 @@ test('canvas artboard preview reaches the read-only command surface as a downsca
 test('the Sanaa surface conforms and reports every quarantined command', () => withHost(async host => {
   const { assertCommandSurface } = await commandSurfaceTesting();
   await assertCommandSurface(host.commands);
-  const audit = bindCommands(host, { admit: () => true });
   const quarantined: string[] = [];
   for (const [id, tool] of host.registry) {
-    const reply = await call(audit, 'describe_tool', { id });
+    const reply = await call(host.commands, 'describe_tool', { id });
     const descriptor = description.safeParse(reply.isError ? {} : payload(reply));
     if (!descriptor.success || !descriptor.data.inputSchema || !descriptor.data.inputExample) {
       quarantined.push(id + ' — ' + (descriptor.data?.unavailableReason ?? 'No schema or example'));
@@ -118,7 +117,7 @@ async function assertRepair(surface: Surface, input: { toolId: string; input: ob
   assert.ok(recovery.issues.some(issue => issue.path === path));
 }
 
-test('search projects keyword hits and a new registry revision without exposing owner-only commands', () => withHost(async host => {
+test('search projects keyword hits and a new registry revision and exposes approval responses with an owner check', () => withHost(async host => {
   const hits = z.array(z.object({ id: z.string(), inputSignature: z.string() }));
   const search = async (query: string) => hits.parse(payload(await call(host.commands, 'search_tools', { query })));
   for (const [query, id] of [
@@ -130,10 +129,11 @@ test('search projects keyword hits and a new registry revision without exposing 
     assert.ok(results.some(hit => hit.id === id));
     assert.ok(results.every(hit => Buffer.byteLength(hit.inputSignature) <= 300));
   }
-  const hidden = 'chat.approval.respond';
-  assert.ok(!(await search(hidden)).some(hit => hit.id === hidden));
-  assert.deepEqual(await call(host.commands, 'describe_tool', { id: hidden }), await call(host.commands, 'describe_tool', { id: 'test.unknown' }));
-  assert.equal((await call(host.commands, 'execute_delegated_tool', { toolId: hidden })).isError, true);
+  const tool = 'chat.approval.respond';
+  assert.ok((await search(tool)).some(hit => hit.id === tool));
+  assert.ok(description.parse(payload(await call(host.commands, 'describe_tool', { id: tool }))).inputSchema);
+  const denied = await host.dispatcher.call({ id: tool, input: { id: exampleId, approve: true } }, 'agent');
+  assert.deepEqual(denied, { ok: false, code: 'approval_self_response', message: 'Only the owner can answer an approval card.' });
   const handle = host.tools.attach([{ derived: { 'test.module': 'read' }, tools: [defineTool({ id: 'test.module', description: 'A fixture module.',
     input: empty, example: {}, keywords: ['persimmon'], risk: 'read', run: () => 'installed' })] }]);
   assert.ok((await search('persimmon')).some(hit => hit.id === 'test.module'));

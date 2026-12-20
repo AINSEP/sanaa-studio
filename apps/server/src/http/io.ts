@@ -1,3 +1,4 @@
+import { studioLimits } from '@sanaa/contracts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { readBoundedBody } from '@jini-ai/http-kit/node-bridge';
 import { Refusal, type Failure } from '@sanaa/contracts';
@@ -16,7 +17,7 @@ export async function readBytes(req: IncomingMessage, limit: number): Promise<Bu
 }
 
 export async function readJson(req: IncomingMessage) {
-  const bytes = await readBytes(req, 256 * 1024);
+  const bytes = await readBytes(req, studioLimits.jsonRequestBytes);
   try { return JSON.parse(bytes.toString('utf8')) as unknown; }
   catch (error) {
     if (error instanceof SyntaxError) throw new Refusal('invalid_input', 'Send a valid JSON request body.');
@@ -40,6 +41,8 @@ const statusCode: Record<Failure['code'], number> = {
   not_found: 404,
   conflict: 409,
   approval_required: 403,
+  approval_self_response: 403,
+  local_access_owner: 403,
   unavailable: 503,
   busy: 429,
   incident: 500,

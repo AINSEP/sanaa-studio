@@ -1,3 +1,4 @@
+import { studioLimits } from '@sanaa/contracts';
 import { z } from 'zod';
 import { anchor, artboard, canvasResizePreset, defineTool, exampleId as sample, id, label, layerResize, pagination } from '@sanaa/contracts';
 import { anchorHelp } from './geometry.js';
@@ -22,7 +23,7 @@ function edits(service: ReturnType<typeof createCanvas>) {
       input: resizeInput, example: { ...change, preset: 'story' }, run: service.resizeCopy,
     }),
     defineTool({
-      id: 'canvas.artboard.delete', risk: 'write',
+      id: 'canvas.artboard.delete', risk: 'write', approval: 'agent',
       description: 'Delete an artboard and its layers in one undoable edit. At least one artboard must remain in the document.',
       usageNotes: 'Use this to remove an unwanted or empty artboard. Read the target artboard ID and the latest document revision with canvas.state.get.',
       input: edit, example: change, run: service.deleteBoard,
@@ -36,7 +37,7 @@ function edits(service: ReturnType<typeof createCanvas>) {
       run: service.setResizeRules,
     }),
     defineTool({ id: 'canvas.layer.transform', usageNotes: "Read the latest revision with canvas.state.get. Resolve all target layer IDs on the same artboard with canvas.layers.list or canvas.layer.find.", risk: 'write', description: 'Move the layer by its anchor and optionally set clockwise rotation in degrees. ' + anchorHelp, input: edit.extend({ id, x: xy, y: xy, anchor, rotation: z.number().min(-360).max(360).optional() }), example: { ...layerTarget, x: 0.5, y: 0.5, anchor: 'centre' }, run: service.transform }),
-    defineTool({ id: 'canvas.layer.order', usageNotes: "Read the latest revision with canvas.state.get. Resolve all target layer IDs on the same artboard with canvas.layers.list or canvas.layer.find.", risk: 'write', description: 'Move a layer to a zero-based index in the artboard stack. Index zero paints first.', input: edit.extend({ id, index: z.number().int().min(0).max(149) }), example: { ...layerTarget, index: 0 }, run: service.order }),
+    defineTool({ id: 'canvas.layer.order', usageNotes: "Read the latest revision with canvas.state.get. Resolve all target layer IDs on the same artboard with canvas.layers.list or canvas.layer.find.", risk: 'write', description: 'Move a layer to a zero-based index in the artboard stack. Index zero paints first.', input: edit.extend({ id, index: z.number().int().min(0).max(studioLimits.canvasLayers - 1) }), example: { ...layerTarget, index: 0 }, run: service.order }),
   ];
 }
 export function canvasTools(service: ReturnType<typeof createCanvas>) {

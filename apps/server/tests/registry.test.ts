@@ -90,15 +90,15 @@ test('studio.navigate derives from workspace descriptors and refuses shell route
   } finally { await app.close(); }
 });
 
-test('shell navigation resolves owner routes without publishing them to the agent or workspace poll', async () => {
+test('shell navigation resolves shell routes without changing the workspace poll', async () => {
   const app = await fixture();
   try {
     const id = 'studio.shell.navigate';
     const input = { route: '/settings' };
     assert.deepEqual(await app.host.dispatcher.call({ id, input }, 'owner'), { ok: true, value: input });
-    assert.equal((await app.host.dispatcher.call({ id, input }, 'agent')).ok, false);
+    assert.deepEqual(await app.host.dispatcher.call({ id, input }, 'agent'), { ok: true, value: input });
     assert.equal((await app.host.dispatcher.call({ id, input: { route: '/library' } }, 'owner')).ok, false);
-    assert.equal(app.host.tools.catalog().some(tool => tool.id === id), false);
+    assert.equal(app.host.tools.catalog().some(tool => tool.id === id), true);
     assert.deepEqual(app.host.navigation(), { route: '/library', version: 0 });
   } finally { await app.close(); }
 });

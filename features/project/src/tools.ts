@@ -43,7 +43,7 @@ function clipTools(timeline: ProjectService['timeline']) {
     defineTool({ id: 'project.clip.split', risk: 'write', usageNotes: editNotes,
       input: change.extend({ ...locator.shape, at: position }), example: { ...atRevision, ...target, at: frame },
       description: 'Split a clip at a whole frame strictly inside its timeline range.', run: timeline.splitClip }),
-    defineTool({ id: 'project.clip.delete', risk: 'write', usageNotes: editNotes,
+    defineTool({ id: 'project.clip.delete', risk: 'write', approval: 'agent', usageNotes: editNotes,
       input: change.extend({ ...locator.shape, mode: z.enum(['ripple', 'gap']) }), example: { ...atRevision, ...target, mode: 'gap' },
       description: 'Remove a clip and either leave a gap or close the space on its track.', run: timeline.deleteClip }),
   ];
@@ -54,7 +54,7 @@ function trackAndHistoryTools({ timeline, history }: ProjectService) {
     defineTool({ id: 'project.track.add', risk: 'write', usageNotes: editNotes,
       input: change.extend({ kind: projectTrack.shape.kind, at: index.optional() }), example: { ...atRevision, kind: 'Audio' },
       description: 'Append a Video or Audio track, or insert it at a zero-based track index.', run: timeline.addTrack }),
-    defineTool({ id: 'project.track.remove', risk: 'write', usageNotes: editNotes,
+    defineTool({ id: 'project.track.remove', risk: 'write', approval: 'agent', usageNotes: editNotes,
       input: change.extend({ track: index }), example: { ...atRevision, track: 0 },
       description: 'Remove a track and all its contents. This edit can be undone.', run: timeline.removeTrack }),
     defineTool({ id: 'project.history.list', risk: 'read', input: byId, example,
