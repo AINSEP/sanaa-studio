@@ -9,7 +9,6 @@ import { Refusal } from '@sanaa/contracts';
 import { build } from 'esbuild';
 import { createErrors, operation } from '../../../apps/server/src/errors.js';
 import { createAgentClient } from '../src/index.js';
-import { buildSupervisor } from '../../../apps/agent/supervisor.mjs';
 
 let root: string;
 const envValue = 'fixture env value';
@@ -24,7 +23,6 @@ before(async () => {
       builder.onResolve({ filter: /^\.\/console\.js$/ }, () => ({ path: fixture('failing-console.ts') }));
     } }],
   });
-  await buildSupervisor(root);
 });
 after(async () => { if (root) await rm(root, { recursive: true, force: true }); });
 
