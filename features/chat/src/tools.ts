@@ -1,4 +1,4 @@
-import { approvalDecision, chatInput, chatTitle, defineTool, empty, exampleId, id, providerId, providerQuery, Refusal, type Risk } from '@sanaa/contracts';
+import { approvalDecision, chatInput, chatTitle, defineTool, empty, exampleId, id, providerId, providerQuery, type Invocation, type Risk } from '@sanaa/contracts';
 import { z } from 'zod';
 import type { createChat } from './service.js';
 
@@ -9,11 +9,9 @@ const risk = {
 } satisfies Record<string, Risk>;
 
 export function chatTools(required: {
-  chat: ReturnType<typeof createChat>; approve(input: z.output<typeof approvalDecision>): unknown;
-  /** Test hosts only: the agent may answer its own approval cards. */
-  agentSelfApproval?: boolean;
+  chat: ReturnType<typeof createChat>; approve(input: z.output<typeof approvalDecision>, caller: Invocation['caller']): unknown;
 }) {
-  const { chat, approve, agentSelfApproval } = required;
+  const { chat, approve } = required;
   return { derived: risk, tools: [
     defineTool({ id: 'chat.providers', risk: 'read', description: 'Check installed assistant CLIs, their sign-in status, and which chat provider is currently selected.\nUse when: Verifying which AI CLIs (claude, codex, gemini, opencode) are installed and signed in, or seeing which provider Studio will use next.\nDon\'t use when: Switching the active chat provider — use chat.provider.select instead.\nArguments: refresh (optional boolean, default false; set true to re-probe CLI login status instead of using cached results).\nReturns: Object with providers (array of { id, installed, auth, optional model }) and selected (active providerId, falling back to the first signed-in CLI or "local").\nSide effects: None; read-only provider inventory check.\nFails when: invalid_input if refresh is not a boolean.\nExample requests: "which AI assistants are installed and signed in?"; "refresh my chat CLI login status".', keywords: ['assistant cli', 'chat login', 'ai providers', 'provider setup', 'check sign in'],
       input: providerQuery, example: {}, run: chat.inventory }),
@@ -35,10 +33,7 @@ export function chatTools(required: {
       input: chatInput, example: { message: 'Find a tool', provider: 'local' }, run: chat.start }),
     defineTool({ id: 'chat.stop', risk: 'write', serialize: false, description: 'Stop a currently streaming Studio chat reply by its run ID.\nUse when: Interrupting a long-running or unwanted assistant turn returned by chat.send.\nDon\'t use when: Deleting a conversation (use chat.conversation.delete instead) or declining a tool approval (use chat.approval.respond instead).\nArguments: id (UUID of the active chat run from chat.send).\nReturns: Object with stopped (true if the ID matched the latest run and stop was signalled, false otherwise).\nSide effects: Aborts the active run\'s signal and saves the partial reply as canceled; executes outside the serialized write lane.\nFails when: invalid_input if id is not a UUID.\nExample requests: "stop the assistant reply"; "cancel the streaming chat turn".', keywords: ['stop chat', 'cancel reply', 'abort assistant', 'halt stream'],
       input: z.strictObject({ id }), example: { id: exampleId }, run: ({ id }) => { const run = chat.run(id); run?.stop(); return { stopped: Boolean(run) }; } }),
-    defineTool({ id: 'chat.approval.respond', risk: 'write', serialize: false, description: 'Approve once or decline a pending tool action held for owner review.\nUse when: Confirming or rejecting a specific approval card presented during chat or listed by studio.approvals.list.\nDon\'t use when: Listing pending approval cards (use studio.approvals.list instead) or cancelling the entire chat run (use chat.stop instead).\nArguments: id (UUID of the pending approval) and approve (boolean; true approves once, false declines).\nReturns: Object with { accepted: true }.\nSide effects: Resolves a waiting chat approval (letting the tool run once or fail declined) or removes a declined non-chat pending approval; runs outside the write lane.\nFails when: approval_self_response if an agent answers a card (allowed only when the test self-approval switch is on); not_found if the approval ID has expired or is no longer pending (or approving a non-chat card directly); invalid_input if id or approve is invalid.\nExample requests: "approve this pending tool action"; "decline the requested edit".', keywords: ['approve action', 'decline request', 'confirm tool', 'review approval'],
-      input: approvalDecision, example: { id: exampleId, approve: false }, run: (input, { caller }) => {
-        if (caller === 'agent' && !agentSelfApproval) throw new Refusal('approval_self_response', 'Only the owner can answer an approval card.');
-        return approve(input);
-      } }),
+    defineTool({ id: 'chat.approval.respond', risk: 'write', serialize: false, description: 'Approve once or decline a pending tool action held for owner review.\nUse when: Confirming or rejecting a specific approval card presented during chat or listed by studio.approvals.list.\nDon\'t use when: Listing pending approval cards (use studio.approvals.list instead) or cancelling the entire chat run (use chat.stop instead).\nArguments: id (UUID of the pending approval) and approve (boolean; true approves once, false declines).\nReturns: Object with { accepted: true }.\nSide effects: Resolves a waiting chat approval (letting the tool run once or fail declined) or records a non-chat approval for the reviewed tool retry. Declining removes the card. Runs outside the write lane.\nFails when: approval_self_response if an agent answers a card (allowed only when the test self-approval switch is on); not_found if the approval ID has expired or is no longer pending; invalid_input if id or approve is invalid.\nExample requests: "approve this pending tool action"; "decline the requested edit".', keywords: ['approve action', 'decline request', 'confirm tool', 'review approval'],
+      input: approvalDecision, example: { id: exampleId, approve: false }, run: (input, { caller }) => approve(input, caller) }),
   ] };
 }
