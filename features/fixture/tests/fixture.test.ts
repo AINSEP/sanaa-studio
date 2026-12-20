@@ -28,3 +28,10 @@ test('the module contract rejects pages, panels and tools outside the module nam
   assert.equal(bad({ routes: [{ path: '/modules/fixture/overview', kind: 'workspace', label: 'Overview', viewKey: 'fixture.page',
     sidebar: { group: 'workspace', order: 1, icon: 'flask-line' } }] }), false);
 });
+
+test('module manifest ignores new fields on a module and its contributions', () => {
+  const manifest = { ...fixtureManifest, purpose: 'A fixture',
+    routes: fixtureManifest.routes.map(route => ({ ...route, metadata: {}, sidebar: { ...route.sidebar, priority: 1 } })),
+    slots: fixtureManifest.slots.map(slot => ({ ...slot, metadata: {} })) };
+  assert.deepEqual(moduleManifest.parse(manifest), fixtureManifest);
+});

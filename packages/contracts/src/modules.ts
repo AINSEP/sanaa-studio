@@ -16,7 +16,7 @@ export type SlotId = typeof knownSlots[number];
  * because tool IDs take no hyphens or digits (`photo-craft` may own `photo.*`); activation refuses a namespace another
  * active module already owns.
  */
-export const moduleManifest = z.strictObject({
+export const moduleManifest = z.object({
   id: kebabId, label: i18nKey, description: descriptionKey, version: z.string().regex(/^\d+\.\d+\.\d+$/), toolNamespace: z.string().regex(/^[a-z][a-z_]*$/).max(40),
   routes: z.array(routeContribution), slots: z.array(slotContribution), tools: z.array(toolId),
 }).superRefine((manifest, context) => {
