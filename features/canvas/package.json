@@ -27,6 +27,7 @@
     }
   },
   "dependencies": {
+    "@sanaa/command-history": "workspace:*",
     "@sanaa/contracts": "workspace:*",
     "zod": "4.6.6"
   }
