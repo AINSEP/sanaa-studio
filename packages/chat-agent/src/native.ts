@@ -2,6 +2,7 @@ import { spawnAgentProcess } from './process.js';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createAgentRuntimeBindings, createNativeAgentRuntime, resolveAgentExecutable } from '@jini-ai/agent-runtime';
+import { selectCatalogLaunchModel, type CatalogLaunchSelection } from '@jini-ai/agent-runtime/model-discovery';
 import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import { createAgentExecutor, createInMemoryEventLog, createRunLifecycle, resolveRunEnv } from '@jini-ai/daemon';
 import { extractSessionRefFromEndEvent } from '@jini-ai/daemon/session-coordination';
@@ -167,25 +168,29 @@ async function launchModel(required: {
   if (plan.verdict !== 'RUN' || plan.loadsOwn || !plan.bridged) {
     throw new Refusal('unavailable', def.name + ' cannot be restricted to Studio MCP tools. Choose another provider.');
   }
-  let rows: readonly { id: string; identityKind?: string }[] = [];
   try {
     const executable = resolveAgentExecutable({ def }, { env, configuredEnv: opencodeConfiguredEnv(env) }) ?? def.bin;
-    const { catalog } = await agentRuntime.models.resolveForLaunch({ def, context: {
+    const { model } = await agentRuntime.models.resolveForLaunch({ def, context: {
       executable, cwd, env, model: preferred, settingSources: policy.settingSources, settings: policy.settings,
-    } });
-    rows = catalog?.models ?? [];
+    } }, { catalogSelection: catalogSelection(provider) });
+    return model;
   } catch {
     // Claude and Codex keep their pin when discovery fails; OpenCode refuses instead of launching another model.
     if (provider === 'opencode') throw modelUnavailable();
     return preferred;
   }
-  return pinnedModel(provider, preferred, rows);
+}
+
+function catalogSelection(provider: keyof typeof models): CatalogLaunchSelection {
+  return provider === 'opencode' ? 'require-listed' : 'prefer-listed';
 }
 
 export function pinnedModel(provider: keyof typeof models, preferred: string, rows: readonly { id: string; identityKind?: string }[]) {
-  if (provider !== 'opencode') return pickModel(preferred, rows);
-  if (rows.some(row => row.id === preferred)) return preferred;
-  throw modelUnavailable();
+  try {
+    return selectCatalogLaunchModel({ preferred, models: rows }, { catalogSelection: catalogSelection(provider) });
+  } catch {
+    throw modelUnavailable();
+  }
 }
 
 // One fixed sentence, so Studio can translate the refusal. It names the opencode pin in `models`.
@@ -202,6 +207,5 @@ function launchMessage(error: unknown) {
 
 /** The pin when the CLI lists it as any row (alias or concrete), else the CLI's first concrete model. */
 export function pickModel(preferred: string, rows: readonly { id: string; identityKind?: string }[]) {
-  if (rows.some(row => row.id === preferred)) return preferred;
-  return rows.find(row => row.identityKind === 'concrete')?.id ?? preferred;
+  return selectCatalogLaunchModel({ preferred, models: rows });
 }
