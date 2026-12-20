@@ -1,15 +1,15 @@
 import { stripVTControlCharacters } from 'node:util';
-import { createNativeAgentRuntime, resolveAgentExecutable, resolveOnPath } from '@jini-ai/agent-runtime';
+import { createNativeAgentRuntime, resolveAgentExecutable, resolveOnPath, type AuthOnlyDiscoveryOptions } from '@jini-ai/agent-runtime';
 import type { ProviderStatus } from '@sanaa/contracts';
 import { z } from 'zod';
 import { loginEnvironment, opencodeConfiguredEnv } from './environment.js';
 
-import { execFileBuffered } from './process.js';
 import { models } from './profile.js';
 type NativeId = keyof typeof models;
 const enabled = ['claude', 'codex', 'opencode'] as const;
 const claudeLogin = z.object({ loggedIn: z.boolean(), authMethod: z.string().optional() });
 type Auth = ProviderStatus['auth'];
+const providerAuth = { ok: 'signed-in', missing: 'signed-out', unknown: 'unknown' } as const;
 
 export function createInventory(base: NodeJS.ProcessEnv) {
   let last: Awaited<ReturnType<typeof scan>> | undefined;
@@ -37,32 +37,35 @@ async function status({ id, runtime, env }: { id: NativeId; runtime: ReturnType<
   const resolved = def ? resolveAgentExecutable({ def }, { env, configuredEnv: opencodeConfiguredEnv(env) }) : undefined;
   const binary = resolved ?? (id === 'opencode' ? undefined : resolveOnPath({ bin: def?.bin ?? id }, { env, pathOnly: true }));
   if (!binary) return { id, installed: false, auth: 'unknown' };
-  const auth = await providerAuth({ id, binary, args: def?.authProbe?.args, env });
+  const [agent] = await runtime.detectAgents({ agentIds: [id] }, {
+    env,
+    discoveryPolicy: {
+      admitAgent: () => true,
+      allowProbe: ({ stage }) => stage === 'auth',
+      missingVersion: () => 'allow-invocable',
+    },
+    modelContextByAgent: { [id]: { executable: binary, cwd: process.cwd(), env } },
+    authOnly,
+  });
+  const auth = providerAuth[agent?.authStatus ?? 'unknown'];
   return { id, installed: true, auth, model: models[id] };
 }
 
-async function providerAuth({ id, binary, args, env }: { id: NativeId; binary: string; args?: readonly string[]; env: NodeJS.ProcessEnv }): Promise<Auth> {
-  if (id === 'opencode') return opencodeStatus({ binary, env });
-  // Use the published probe argv but distinguish subscription auth from a locally configured API key.
-  return args ? subscriptionStatus({ id, binary, args, env }) : 'unknown';
-}
-
-async function probeOutput({ binary, args, env }: { binary: string; args: readonly string[]; env: NodeJS.ProcessEnv }) {
-  const { ok, code, stdout, stderr } = await execFileBuffered(binary, args, { env, timeout: 5000, maxBuffer: 64_000, windowsHide: true });
-  return ok || typeof code === 'number' ? { stdout, stderr } : undefined;
-}
-
-async function subscriptionStatus({ id, binary, args, env }: { id: NativeId; binary: string; args: readonly string[]; env: NodeJS.ProcessEnv }): Promise<Auth> {
-  const output = await probeOutput({ binary, args, env });
-  if (!output) return 'unknown';
-  return subscriptionFromOutput(id, id === 'claude' ? output.stdout : output.stdout + '\n' + output.stderr);
-}
-
-async function opencodeStatus({ binary, env }: { binary: string; env: NodeJS.ProcessEnv }): Promise<Auth> {
-  const output = await probeOutput({ binary, args: ['auth', 'list'], env });
-  // stderr carries warnings and update notices, never the list, so it must not count as a section entry.
-  return output ? parseOpencodeAuth(output.stdout) : 'unknown';
-}
+const authOnly: AuthOnlyDiscoveryOptions = {
+  argsByAgent: { opencode: ['auth', 'list'] },
+  timeoutMs: 5000,
+  maxBuffer: 64_000,
+  unknownOnNoExitCode: true,
+  direct: true,
+  killSignal: 'SIGTERM',
+  classify({ agentId, stdout, stderr }) {
+    const output = stdout.trim();
+    // OpenCode's stderr contains warnings and update notices, never credentials.
+    const auth = agentId === 'opencode' ? parseOpencodeAuth(output) :
+      subscriptionFromOutput(agentId, agentId === 'claude' ? output : output + '\n' + stderr.trim());
+    return { status: auth === 'signed-in' ? 'ok' : auth === 'signed-out' ? 'missing' : 'unknown' };
+  },
+};
 
 /**
  * `opencode auth list` always prints a Credentials section and lists Environment entries only for keys it sees.
@@ -95,7 +98,7 @@ function authSections(output: string) {
 /** A box close or open (`└`, `┌`) or an unindented plain heading ends the current section. */
 function endsSection(line: string) { return /^\s*[└┌]|^[A-Za-z]/.test(line); }
 
-function subscriptionFromOutput(id: NativeId, output: string): Auth {
+function subscriptionFromOutput(id: string, output: string): Auth {
   if (id === 'codex') {
     if (/logged in using chatgpt/i.test(output)) return 'signed-in';
     return /not logged in|logged in using (?:an )?api key/i.test(output) ? 'signed-out' : 'unknown';
