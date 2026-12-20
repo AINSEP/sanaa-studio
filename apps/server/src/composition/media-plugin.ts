@@ -4,7 +4,7 @@ import { defineTool, Refusal, type Risk } from '@sanaa/contracts';
 import { z } from 'zod';
 
 const base = z.object({ extensions: z.object({ jini: z.object({ id: z.string(), summary: z.string() }) }) });
-const overlay = z.strictObject({ id: z.string(), extends: z.string(), capabilities: z.array(z.string()), guidance: z.array(z.string()) });
+const overlay = z.object({ id: z.string(), extends: z.string(), capabilities: z.array(z.string()), guidance: z.array(z.string()) });
 const request = z.strictObject({ id: z.string().min(1).max(100) });
 const pluginRisk = { load_agent_plugin: 'read' } satisfies Record<string, Risk>;
 
