@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
-import { moduleManifest, type Invocation, type ModuleServices } from '@sanaa/contracts';
+import { engineArtifact, moduleManifest, type Invocation, type ModuleServices } from '@sanaa/contracts';
 import { fixtureManifest, fixtureModule } from '../index.js';
 
 test('the fixture manifest is plain JSON that satisfies the module contract', () => {
@@ -34,4 +34,12 @@ test('module manifest ignores new fields on a module and its contributions', () 
     routes: fixtureManifest.routes.map(route => ({ ...route, metadata: {}, sidebar: { ...route.sidebar, priority: 1 } })),
     slots: fixtureManifest.slots.map(slot => ({ ...slot, metadata: {} })) };
   assert.deepEqual(moduleManifest.parse(manifest), fixtureManifest);
+});
+
+test('engine manifests accept new metadata without changing the verified build fields', () => {
+  const build = { url: 'https://example.com/engine.zip', sha256: 'a'.repeat(64), size: 5, unpackedSize: 10,
+    root: 'engine', executable: 'bin/engine' };
+  const manifest = { id: 'fixture', version: '1.0.0', artifacts: { 'linux-x64': build } };
+  const augmented = { ...manifest, purpose: 'Fixture', artifacts: { 'linux-x64': { ...build, metadata: {} } } };
+  assert.deepEqual(engineArtifact.parse(augmented), manifest);
 });
