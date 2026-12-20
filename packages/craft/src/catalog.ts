@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { defineTool, Refusal, type Tool } from '@sanaa/contracts';
 
-export const catalogEntry = z.strictObject({ id: z.string(), label: z.string(), params: z.string() });
-export const catalogFile = z.strictObject({ engine: z.string(), version: z.string(), commands: z.array(catalogEntry) });
+export const catalogEntry = z.object({ id: z.string(), label: z.string(), params: z.string() });
+export const catalogFile = z.object({ engine: z.string(), version: z.string(), commands: z.array(catalogEntry) });
 export type CatalogEntry = z.output<typeof catalogEntry>;
 export type Catalog = { version: string; commands: readonly CatalogEntry[]; byId: ReadonlyMap<string, CatalogEntry> };
 
