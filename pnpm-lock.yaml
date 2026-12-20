@@ -46,7 +46,7 @@ overrides:
   '@jini-ai/cookie-consent': 0.7.20
   '@jini-ai/cli': 0.7.12
   '@jini-ai/vibecoding': 0.7.33
-  '@jini-ai/provider-plugins': 0.7.31
+  '@jini-ai/provider-plugins': 0.7.33
   '@excalidraw/excalidraw>nanoid': 3.3.19
   '@excalidraw/mermaid-to-excalidraw>nanoid': 5.1.16
   lodash-es: 4.18.1
@@ -111,8 +111,8 @@ importers:
   apps/agent:
     dependencies:
       '@jini-ai/provider-plugins':
-        specifier: 0.7.31
-        version: 0.7.31(@jini-ai/core@0.7.33)(@jini-ai/protocol@0.7.33)
+        specifier: 0.7.33
+        version: 0.7.33(@jini-ai/core@0.7.33)(@jini-ai/protocol@0.7.33)
       '@sanaa/chat-agent':
         specifier: workspace:*
         version: link:../../packages/chat-agent
@@ -169,8 +169,8 @@ importers:
         specifier: 0.7.33
         version: 0.7.33(kysely@0.29.6)
       '@jini-ai/provider-plugins':
-        specifier: 0.7.31
-        version: 0.7.31(@jini-ai/core@0.7.33)(@jini-ai/protocol@0.7.33)
+        specifier: 0.7.33
+        version: 0.7.33(@jini-ai/core@0.7.33)(@jini-ai/protocol@0.7.33)
       '@jini-ai/voice':
         specifier: 0.7.33
         version: 0.7.33(react@19.2.0)
@@ -798,8 +798,8 @@ importers:
         specifier: 0.7.33
         version: 0.7.33(kysely@0.29.6)(react@19.2.0)
       '@jini-ai/provider-plugins':
-        specifier: 0.7.31
-        version: 0.7.31(@jini-ai/core@0.7.33)(@jini-ai/protocol@0.7.33)
+        specifier: 0.7.33
+        version: 0.7.33(@jini-ai/core@0.7.33)(@jini-ai/protocol@0.7.33)
 
   packages/vector-paper:
     dependencies:
@@ -1645,8 +1645,8 @@ packages:
   '@jini-ai/protocol@0.7.33':
     resolution: {integrity: sha512-gSR5Nv+8Ky42I/zxTNC45qNUKZO5JL2kOmlRaKLw+KNMS+eDvJYxd6w3CmQl5e8AvD/R0Q0bDP+WJWsUpaWi3g==}
 
-  '@jini-ai/provider-plugins@0.7.31':
-    resolution: {integrity: sha512-0xJKzBT3JSkhXOCvxt5UqV6g4hbFqy57LBu/ipdKjEpzFfkudh9sxCifOdwRpEDQbjr+YcokZ/TUFwmLj2DLGg==}
+  '@jini-ai/provider-plugins@0.7.33':
+    resolution: {integrity: sha512-BLg2bR7CVGYzvWiaMEUDXro9rKuewthfAdHys2rBw5IL1a/o5P0h6hELGXnDHTl74du1dJ2egYtUdWkPro3+jw==}
     peerDependencies:
       '@jini-ai/core': 0.7.33
       '@jini-ai/protocol': 0.7.33
@@ -6471,7 +6471,7 @@ snapshots:
     dependencies:
       zod: 4.6.6
 
-  '@jini-ai/provider-plugins@0.7.31(@jini-ai/core@0.7.33)(@jini-ai/protocol@0.7.33)':
+  '@jini-ai/provider-plugins@0.7.33(@jini-ai/core@0.7.33)(@jini-ai/protocol@0.7.33)':
     dependencies:
       '@jini-ai/core': 0.7.33
       '@jini-ai/protocol': 0.7.33

@@ -10,7 +10,7 @@
   "dependencies": {
     "@jini-ai/core": "0.7.33",
     "@jini-ai/plugins": "0.7.33",
-    "@jini-ai/provider-plugins": "0.7.31"
+    "@jini-ai/provider-plugins": "0.7.33"
   },
   "exports": {
     ".": {

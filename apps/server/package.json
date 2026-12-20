@@ -13,7 +13,7 @@
     "@jini-ai/http-kit": "0.7.33",
     "@jini-ai/mcp": "0.7.33",
     "@jini-ai/platform": "0.7.33",
-    "@jini-ai/provider-plugins": "0.7.31",
+    "@jini-ai/provider-plugins": "0.7.33",
     "@jini-ai/voice": "0.7.33",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@sanaa/brand-kit": "workspace:*",
