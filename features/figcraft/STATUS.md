@@ -17,7 +17,7 @@ FigCraft 0.20.0 is the pinned UI design engine. Sanaa runs the upstream CLI as a
 | `fig.inspect` | read | A Library asset ID and optional layer, scope and tree controls from `inspect.designContext`. |
 | `fig.export` | write | A Library asset ID, a fresh result ID, a format and optional rendering controls from `file.export`. |
 | `fig.convert` | write | A Library asset ID, a fresh result ID and an output format. The catalog documents opening a file, saving `.figcraft` and exporting interchange and rendered formats. The CLI has a dedicated `convert` subcommand with additional `.json` output. It accepts `--strict` for `.figcraft`, `.fig` and `.penpot`. |
-| `fig.run_command` | write | A Library asset ID, a fresh result ID and up to eight `{command, params}` steps. The schema checks paths, hidden characters, size and nesting before approval. `text` and `characters` are literal layer content in `node.create` or `node.set`. FigCraft checks the meaning of each command and parameter. |
+| `fig.run_command` | write | A Library asset ID, a fresh result ID and up to eight `{command, params}` steps. The schema checks paths, hidden characters, size and nesting before engine launch. `text` and `characters` are literal layer content in `node.create` or `node.set`. FigCraft checks the meaning of each command and parameter. |
 
 ## Studio integration
 
@@ -25,7 +25,7 @@ FigCraft 0.20.0 is the pinned UI design engine. Sanaa runs the upstream CLI as a
 - `fig.inspect` sends `inspect.designContext` and returns bounded engine text from a decoded JSON reply. `fig.export` uses `file.export`. `fig.convert` uses the CLI's `convert` subcommand with explicit input/output roots and forwards `--strict` when requested. `fig.run_command` opens the staged design, runs the steps in order, and saves a native copy with `file.saveAs`.
 - The Modules tab offers the pinned macOS universal build (107 MB rounded), with confirmation, progress, cancellation, removal and the release's license and font notices. Sanaa offers no Linux or Windows installs for this engine.
 - Sanaa finds `figcraft-cli` under `<data>/engines/figcraft/<pinned version>/` or at the absolute `SANAA_FIGCRAFT_PATH` override. A bad override fails closed. The shared harness checks the pinned executable version and headless identity.
-- The FigCraft workspace page lets the owner pick a Library design, inspect it, export a PDF and cancel a pending export. The tools also expose catalog search and parameter documentation. Agent writes require owner approval. Completed writes produce fresh Library assets with provenance, and `fig.job.get` exposes progress and results. Typed errors keep their code and message, and 5xx errors carry an incident ID.
+- The FigCraft workspace page lets the owner pick a Library design, inspect it, export a PDF and cancel a pending export. The tools also expose catalog search and parameter documentation. Completed writes produce fresh Library assets with provenance, and `fig.job.get` exposes progress and results. Typed errors keep their code and message, and 5xx errors carry an incident ID.
 
 - Write tools accept a per-job `stripMetadata` override. The shared harness validates staged file types, checks output containment and limits inspections to two at a time.
 

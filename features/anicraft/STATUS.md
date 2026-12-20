@@ -26,7 +26,7 @@ On Linux, `doc.info` and the four typed export commands succeeded through MCP on
 - Add AniCraft in Modules. Studio lists the pinned macOS universal download size and license notices, asks before downloading, and shows progress, Cancel and Remove. Sanaa offers this release on macOS arm64 and x64. The upstream Linux build is outside Sanaa's installer and sandbox support. Windows is unavailable.
 - Sanaa looks under `<data folder>/engines/anicraft/0.3.0/anicraft-cli`, or uses the absolute `SANAA_ANICRAFT_PATH` if set. An invalid override, wrong version or unavailable sandbox prevents activation. Version checks expect exactly `anicraft-cli 0.3.0`.
 - Import `.anicraft` documents into the Library and use the AniCraft page to inspect or export them. `anim.export` files a PNG frame or an animated GIF, PNG or WebP in the existing Library image kind. `anim.run_command` opens a staged document, applies the steps in order and saves a new editable `.anicraft` item in the existing project kind. It files the edited document only. Other files produced by commands are discarded with staging.
-- Agent writes need owner approval. `anim.list_commands` and `anim.describe_command` use the pinned catalog. Jobs report progress, support cancellation and file new items with source IDs, normalized options and steps, and engine ID and version. The Library original is kept.
+- `anim.list_commands` and `anim.describe_command` use the pinned catalog. Jobs report progress, support cancellation and file new items with source IDs, normalized options and steps, and engine ID and version. The Library original is kept.
 
 ## Sandbox scope
 
