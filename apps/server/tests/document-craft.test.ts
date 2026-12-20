@@ -235,6 +235,10 @@ async function resultFor(fixture: Fixture, target: { id: string; assetId: string
   assert.equal(job.state, 'succeeded', JSON.stringify(job));
   const item = asset.parse(await value(host, 'asset.get', { id: target.id }));
   assert.ok(item.name.endsWith('.' + target.format));
+  if (target.format === 'idml') assert.deepEqual(job.notices, [
+    'Sanaa could not remove metadata from this project file. It was saved with its metadata.',
+    'IDML discarded editorial notes: 2.', 'IDML converted endnotes to plain text: 1.',
+  ]);
   assert.deepEqual(item.provenance?.sourceIds, [target.assetId]);
 }
 

@@ -49,10 +49,10 @@ test('PDF export takes 1-based page lists or ranges and known PDF standards', ()
   }
 });
 
-test('conversion takes a target format and only IDML allows an explicit lossy conversion', () => {
+test('conversion takes a target format without requiring an IDML loss opt-in', () => {
   assert.ok(convertInput.safeParse({ ...designcraftTarget, format: 'designcraft' }).success);
   const idml = { ...designcraftTarget, format: 'idml' };
-  assert.deepEqual(convertInput.parse(idml), { ...idml, allowLoss: false });
+  assert.deepEqual(convertInput.parse(idml), idml);
   assert.ok(convertInput.safeParse({ ...idml, allowLoss: true }).success);
   assert.equal(convertInput.safeParse({ ...idml, format: 'designcraft', allowLoss: true }).success, false);
   assert.equal(convertInput.safeParse({ ...idml, format: 'png' }).success, false);

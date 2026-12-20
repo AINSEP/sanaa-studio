@@ -12,14 +12,14 @@
 
 - `design.inspect` reads a Library asset via the catalog's `file.open` and `document.inspect`.
 - `design.export` writes a PDF via `file.exportPdf`. Its page selections use 1-based positions. The host supplies the output path.
-- `design.convert` uses `file.open` and `file.saveAs` to convert to native DesignCraft or IDML. For IDML, the caller must opt in to losing features that IDML cannot represent.
+- `design.convert` uses `file.open` and `file.saveAs` to convert to native DesignCraft or IDML. IDML exports report omitted editorial notes and flattened endnotes in the job notices.
 - `design.run_command` takes one to eight catalog steps and targets a new native DesignCraft project. The contracts bound step count, size, depth and path-like strings. DesignCraft validates each command's own parameters. The only path exemption is `text`, which `frame.create` and `text.insert` use for literal story content. Hidden characters are refused there too.
 - The Linux CLI was exercised headlessly with a generated two-page project. It opened and inspected the native file, exported the first page to PDF, and converted native to IDML and back.
 
 ## Studio integration
 
 - The module reads native DesignCraft and IDML projects. Native outputs use the Library's Craft project type, IDML uses the Library project kind, and PDF uses the existing Library document type.
-- `design.inspect` sends `document.inspect` and returns bounded engine text from a decoded JSON reply. `design.export` uses `file.exportPdf`, including the requested 1-based pages and PDF options. `design.convert` uses `file.saveAs` and forwards the IDML `allowLoss` choice. `design.run_command` opens the staged layout, runs the steps in order, and saves a native copy with `file.saveAs`.
+- `design.inspect` sends `document.inspect` and returns bounded engine text from a decoded JSON reply. `design.export` uses `file.exportPdf`, including the requested 1-based pages and PDF options. `design.convert` uses `file.saveAs` and reports IDML format losses. `design.run_command` opens the staged layout, runs the steps in order, and saves a native copy with `file.saveAs`.
 - The Modules tab offers the pinned macOS universal build (125 MB rounded), with confirmation, progress, cancellation, removal and the release's license and font notices. Sanaa offers no Linux or Windows installs for this engine.
 - Sanaa finds `designcraft-cli` under `<data>/engines/designcraft/<pinned version>/` or at the absolute `SANAA_DESIGNCRAFT_PATH` override. A bad override fails closed. The shared harness checks the pinned executable version and headless identity.
 - The DesignCraft workspace page lets the owner pick a Library design, inspect it, export a PDF and cancel a pending export. The tools also expose catalog search and parameter documentation. Completed writes produce fresh Library assets with provenance, and `design.job.get` exposes progress and results. Typed errors keep their code and message, and 5xx errors carry an incident ID.
