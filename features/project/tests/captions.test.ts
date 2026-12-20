@@ -32,3 +32,9 @@ test('VTT supports note blocks, cue IDs and short time but rejects settings and 
     valid.replace('00:02.003', '00:61.003'), 'WEBVTT\n\n' + 'λ'.repeat(25000),
   ]) assert.throws(() => captions.read('vtt', text));
 });
+
+test('lenient WebVTT keeps literal brackets and validates NUL after dropping notes', () => {
+  const source = 'WEBVTT\n\nNOTE hidden\0note\n\n00:01.000 --> 00:02.000\n<<>';
+  assert.deepEqual(captions.read('vtt', source), [{ startMs: 1000, endMs: 2000, text: '<<>' }]);
+  assert.throws(() => captions.read('vtt', source.replace('<<>', 'cue\0text')), { code: 'invalid_input' });
+});
