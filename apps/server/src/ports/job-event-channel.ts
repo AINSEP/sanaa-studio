@@ -1,4 +1,5 @@
 export type JobEventChannel = {
+  readonly preOpenSignal: AbortSignal;
   send(data: string): void;
   open(): void;
   end(): void;
