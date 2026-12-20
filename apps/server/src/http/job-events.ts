@@ -18,41 +18,33 @@ export async function jobEvents(res: ServerResponse, required: { id: string | un
   if (res.destroyed) return;
 
   const channel = jobEventChannel(res);
-  const lifetime = jobEventLifetime(res, channel);
-  const { signal } = lifetime;
+  const stop = new AbortController();
+  const signal = AbortSignal.any([channel.preOpenSignal, stop.signal]);
+  const response = jobEventResponse(res, stop);
   const read = () => readJob(() => required.get(parsed.data, signal), signal);
   try {
-    await followJob(channel, read, signal).catch(error => {
+    await followJob(channel, read, { signal, stop }).catch(error => {
       if (!signal.aborted) throw error;
-      if (signal.reason === lifetime.deadline && !res.headersSent) throw lifetime.deadline;
+      if (channel.preOpenSignal.aborted) throw new Refusal('unavailable', 'Job lookup timed out. Try again.');
     });
-    if (res.headersSent) await lifetime.done;
+    if (res.headersSent) await response.done;
   } finally {
-    lifetime.dispose();
+    response.dispose();
     channel.abandon();
   }
 }
 
-function jobEventLifetime(res: ServerResponse, channel: JobEventChannel) {
-  const stop = new AbortController();
-  const deadline = new Refusal('unavailable', 'Job lookup timed out. Try again.');
+function jobEventResponse(res: ServerResponse, stop: AbortController) {
   let finished!: () => void;
   const done = new Promise<void>(resolve => { finished = resolve; });
-  const timer = setTimeout(() => {
-    stop.abort(deadline);
-    if (res.headersSent && !res.writableFinished) res.destroy();
-    finished();
-  }, 60_000);
-  timer.unref();
   res.once('finish', finished);
-  res.once('close', finished);
-  channel.onClose(() => stop.abort());
+  const onClose = () => { stop.abort(); finished(); };
+  res.once('close', onClose);
   return {
-    deadline, signal: stop.signal, done,
+    done,
     dispose() {
-      clearTimeout(timer);
       res.off('finish', finished);
-      res.off('close', finished);
+      res.off('close', onClose);
     },
   };
 }
@@ -76,9 +68,10 @@ async function readJob(read: ReadJob, signal: AbortSignal): Promise<Outcome> {
   }
 }
 
-async function followJob(channel: JobEventChannel, read: ReadJob, signal: AbortSignal) {
+async function followJob(channel: JobEventChannel, read: ReadJob, { signal, stop }: { signal: AbortSignal; stop: AbortController }) {
   const first = await read();
   if (!first.ok) throw new Refusal('not_found', 'Job not found.');
+  channel.onClose(() => stop.abort());
   channel.open();
   await stream(channel, { first, read }, signal);
   channel.end();
