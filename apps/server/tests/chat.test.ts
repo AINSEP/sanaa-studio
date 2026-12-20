@@ -230,13 +230,13 @@ runChatProviderContractTests({ name: 'Separate worker adapter', async setup() {
     turn: { id: randomUUID(), provider: 'local', message: 'trim footage', history: '', token: mcpToken }, close: app.close };
 } });
 
-test('Codex refuses a turn that would require personal MCP consent', { timeout: 40_000 }, async () => {
+test('Codex completes a turn with only Studio MCP tools even when personal MCP is configured', { timeout: 40_000 }, async context => {
   const app = await subprocessFixture();
-  try {
-    const reply = await nativeTurn(app);
-    assert.match(reply, /Codex CLI cannot be restricted to Studio MCP tools/);
-    assert.doesNotMatch(reply, /Started fixture|Resumed fixture/);
-  } finally { await app.close(); }
+  context.after(() => app.close());
+  const reply = await nativeTurn(app);
+  assert.match(reply, /"name":"get_page_context"/);
+  assert.match(reply, /event: text\ndata: \{"delta":"Started fixture at \/library"\}/);
+  assert.match(reply, /event: end\ndata: \{"status":"succeeded"\}/);
 });
 
 test('bundled agent scopes MCP, resumes the native CLI and terminates its child on Stop', { timeout: 40_000 }, async () => {

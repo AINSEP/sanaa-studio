@@ -1,8 +1,9 @@
 import { spawnAgentProcess } from './process.js';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createAgentRuntimeBindings, createNativeAgentRuntime, resolveAgentExecutable } from '@jini-ai/agent-runtime';
-import { selectCatalogLaunchModel, type CatalogLaunchSelection } from '@jini-ai/agent-runtime/model-discovery';
+import { createAgentRuntimeBindings, createNativeAgentRuntime, getRuntimeModelDiscoveryDeps, resolveAgentExecutable } from '@jini-ai/agent-runtime';
+import { resolveModelForLaunch, selectCatalogLaunchModel, type CatalogLaunchSelection } from '@jini-ai/agent-runtime/model-discovery';
+import type { ModelDiscoveryDeps } from '@jini-ai/core/contracts/agents';
 import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import { createAgentExecutor, createInMemoryEventLog, createRunLifecycle, resolveRunEnv } from '@jini-ai/daemon';
 import { extractSessionRefFromEndEvent } from '@jini-ai/daemon/session-coordination';
@@ -111,7 +112,7 @@ async function launch(required: NativeTurn & {
   recorder: ReturnType<typeof traceTurn>;
 }) {
   const { cwd, env, lifecycle, state, turn, native, signal } = required;
-  const agentRuntime = createAgentRuntimeBindings({ runtime: native }, { codexSessionStoreDir: join(state, 'codex-state') });
+  const agentRuntime = bindChatAgentRuntime(native, join(state, 'codex-state'));
   const executor = createAgentExecutor({ lifecycle, hostEnv: env, agentRuntime, runtime: {
     spawn(args, options) {
       signal.throwIfAborted();
@@ -142,6 +143,22 @@ async function launch(required: NativeTurn & {
     // The CLI may print credentials, local paths or prompt fragments in launch diagnostics.
     throw new Refusal('unavailable', launchMessage(error));
   });
+}
+
+function bindChatAgentRuntime(runtime: ReturnType<typeof createNativeAgentRuntime>, codexSessionStoreDir: string): ReturnType<typeof createAgentRuntimeBindings> {
+  const bindings = createAgentRuntimeBindings({ runtime }, { codexSessionStoreDir });
+  const discovery = getRuntimeModelDiscoveryDeps({ state: runtime.state });
+  const deps: ModelDiscoveryDeps = {
+    ...discovery,
+    process: {
+      // Node can add its own variables to a supplied spawn env. Keep the launch context stable across discovery and validation.
+      run: input => discovery.process.run({ ...input, context: { ...input.context, env: { ...input.context.env } } }),
+    },
+  };
+  return {
+    ...bindings,
+    models: { ...bindings.models, resolveForLaunch: (required, options) => resolveModelForLaunch({ ...required, deps }, options) },
+  };
 }
 
 function chatRunEnvironment(provider: keyof typeof models, env: NodeJS.ProcessEnv) {
