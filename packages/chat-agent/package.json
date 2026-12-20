@@ -4,14 +4,14 @@
   "version": "0.1.0",
   "name": "@sanaa/chat-agent",
   "dependencies": {
-    "@jini-ai/agent-runtime": "0.7.34",
-    "@jini-ai/daemon": "0.7.34",
+    "@jini-ai/agent-runtime": "0.7.35",
+    "@jini-ai/daemon": "0.7.35",
     "@jini-ai/node-adapters": "0.7.12",
-    "@jini-ai/platform": "0.7.34",
+    "@jini-ai/platform": "0.7.35",
     "@sanaa/contracts": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.2",
     "zod": "4.6.6",
-    "@jini-ai/core": "0.7.34",
+    "@jini-ai/core": "0.7.35",
     "@sanaa/trace-sqlite": "workspace:*"
   },
   "exports": {

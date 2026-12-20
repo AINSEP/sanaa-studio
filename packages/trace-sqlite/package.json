@@ -8,9 +8,9 @@
     "test": "node --conditions=@sanaa/source --import tsx --test --test-concurrency=1 tests/*.test.ts"
   },
   "dependencies": {
-    "@jini-ai/core": "0.7.34",
-    "@jini-ai/plugins": "0.7.34",
-    "@jini-ai/provider-plugins": "0.7.34"
+    "@jini-ai/core": "0.7.35",
+    "@jini-ai/plugins": "0.7.35",
+    "@jini-ai/provider-plugins": "0.7.35"
   },
   "exports": {
     ".": {
