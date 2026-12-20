@@ -3,48 +3,48 @@ packages:
   - features/*
   - packages/*
 overrides:
-  '@jini-ai/canvas': 0.7.37
-  '@jini-ai/core': 0.7.37
-  '@jini-ai/db': 0.7.37
-  '@jini-ai/registry': 0.7.37
-  '@jini-ai/diagnostics': 0.7.37
-  '@jini-ai/platform': 0.7.37
-  '@jini-ai/agent-plugins': 0.7.37
-  '@jini-ai/ui': 0.7.37
-  '@jini-ai/theming': 0.7.37
-  '@jini-ai/ui-kit': 0.7.37
-  '@jini-ai/chat': 0.7.37
-  '@jini-ai/voice': 0.7.37
-  '@jini-ai/agentic': 0.7.37
-  '@jini-ai/desktop-host': 0.7.37
+  '@jini-ai/canvas': 0.7.38
+  '@jini-ai/core': 0.7.38
+  '@jini-ai/db': 0.7.38
+  '@jini-ai/registry': 0.7.38
+  '@jini-ai/diagnostics': 0.7.38
+  '@jini-ai/platform': 0.7.38
+  '@jini-ai/agent-plugins': 0.7.38
+  '@jini-ai/ui': 0.7.38
+  '@jini-ai/theming': 0.7.38
+  '@jini-ai/ui-kit': 0.7.38
+  '@jini-ai/chat': 0.7.38
+  '@jini-ai/voice': 0.7.38
+  '@jini-ai/agentic': 0.7.38
+  '@jini-ai/desktop-host': 0.7.38
   '@jini-ai/analytics': 0.7.12
-  '@jini-ai/protocol': 0.7.37
-  '@jini-ai/agent-runtime': 0.7.37
-  '@jini-ai/daemon': 0.7.37
-  '@jini-ai/server': 0.7.37
-  '@jini-ai/http-kit': 0.7.37
+  '@jini-ai/protocol': 0.7.38
+  '@jini-ai/agent-runtime': 0.7.38
+  '@jini-ai/daemon': 0.7.38
+  '@jini-ai/server': 0.7.38
+  '@jini-ai/http-kit': 0.7.38
   '@jini-ai/infra': 0.7.12
-  '@jini-ai/plugins': 0.7.37
-  '@jini-ai/mcp': 0.7.37
-  '@jini-ai/oauth': 0.7.37
-  '@jini-ai/integrations': 0.7.37
-  '@jini-ai/capability-providers': 0.7.37
+  '@jini-ai/plugins': 0.7.38
+  '@jini-ai/mcp': 0.7.38
+  '@jini-ai/oauth': 0.7.38
+  '@jini-ai/integrations': 0.7.38
+  '@jini-ai/capability-providers': 0.7.38
   '@jini-ai/artifacts': 0.7.12
-  '@jini-ai/memory': 0.7.37
-  '@jini-ai/sandbox': 0.7.37
+  '@jini-ai/memory': 0.7.38
+  '@jini-ai/sandbox': 0.7.38
   '@jini-ai/node-adapters': 0.7.12
-  '@jini-ai/plugin-catalog': 0.7.37
-  '@jini-ai/sidecar': 0.7.37
-  '@jini-ai/user-management': 0.7.37
-  '@jini-ai/devops': 0.7.37
-  '@jini-ai/cms': 0.7.37
+  '@jini-ai/plugin-catalog': 0.7.38
+  '@jini-ai/sidecar': 0.7.38
+  '@jini-ai/user-management': 0.7.38
+  '@jini-ai/devops': 0.7.38
+  '@jini-ai/cms': 0.7.38
   '@jini-ai/cms-forms': 0.7.12
   '@jini-ai/commerce': 0.7.20
   '@jini-ai/search': 0.7.12
   '@jini-ai/cookie-consent': 0.7.20
   '@jini-ai/cli': 0.7.12
-  '@jini-ai/vibecoding': 0.7.37
-  '@jini-ai/provider-plugins': 0.7.37
+  '@jini-ai/vibecoding': 0.7.38
+  '@jini-ai/provider-plugins': 0.7.38
   '@excalidraw/excalidraw>nanoid': 3.3.19
   '@excalidraw/mermaid-to-excalidraw>nanoid': 5.1.16
   lodash-es: 4.18.1
