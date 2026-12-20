@@ -13,6 +13,9 @@ import { spawnServer } from '../../desktop/src/server-child.js';
 import { acquireSqliteLock } from '../src/adapters/sql/node-driver.js';
 import { compose } from '../src/composition/index.js';
 
+// Loading unbundled TypeScript on a cold worker needs a wider fixture watchdog.
+const sourceStartupLimit = 30_000;
+
 test('compiled loopback host serves history routes and delegates dock runs to its MCP-only worker', async () => {
   const entry = resolve('apps/server/dist/server.mjs');
   await access(entry);
@@ -72,7 +75,7 @@ test('startup from source loads the default guidance and removes a dead legacy P
   const child = sourceServer(root);
   const exits = once(child, 'exit');
   try {
-    await ready(child);
+    await ready(child, sourceStartupLimit);
     await assert.rejects(access(marker), { code: 'ENOENT' });
   } finally {
     child.kill('SIGTERM');
@@ -105,7 +108,7 @@ test('startup gives data directory guidance when its directory cannot be created
 async function failedSourceStartup(root: string, environment?: NodeJS.ProcessEnv) {
   const child = sourceServer(root, environment);
   const closed = once(child, 'close');
-  const deadline = setTimeout(() => child.kill('SIGKILL'), 10_000);
+  const deadline = setTimeout(() => child.kill('SIGKILL'), sourceStartupLimit);
   assert.ok(child.stderr);
   let stderr = '';
   child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk; });
@@ -125,7 +128,7 @@ test('startup rolls back the listener and data lock when descriptor publication 
   // Keep the subprocess alive so process exit cannot close the listener or release the SQLite lock.
   const child = sourceServer(root, { SANAA_PORT: String(port) }, true);
   const exits = once(child, 'exit');
-  const deadline = setTimeout(() => child.kill('SIGKILL'), 10_000);
+  const deadline = setTimeout(() => child.kill('SIGKILL'), sourceStartupLimit);
   try {
     await startupFailed(child);
     assert.deepEqual((await readdir(root)).filter(name => name.startsWith('mcp.json')), ['mcp.json']);
@@ -181,7 +184,7 @@ test('blank engine paths use the managed engine catalog', async context => {
   const child = sourceServer(root, environment);
   const exits = once(child, 'exit');
   try {
-    const address = await ready(child);
+    const address = await ready(child, sourceStartupLimit);
     const response = await fetch(address + '/api/modules');
     const catalog = moduleListing.array().parse(await response.json());
     for (const id of engines) {
@@ -202,13 +205,13 @@ function sourceServer(root: string, environment: NodeJS.ProcessEnv = {}, keepAli
   });
 }
 
-function ready(child: ReturnType<typeof spawn>) {
+function ready(child: ReturnType<typeof spawn>, limit = 10_000) {
   return new Promise<string>((resolve, reject) => {
     const lines = createInterface({ input: child.stdout! });
     let diagnostic = '';
     child.stderr!.on('data', data => { diagnostic = (diagnostic + String(data)).slice(-2000); });
-    const timer = setTimeout(() => reject(new Error('No readiness response from the compiled server: ' + diagnostic)), 10_000);
-    child.once('exit', () => { clearTimeout(timer); lines.close(); reject(new Error(diagnostic || 'Compiled server exited before readiness.')); });
+    const timer = setTimeout(() => reject(new Error('No readiness response from the server: ' + diagnostic)), limit);
+    child.once('exit', () => { clearTimeout(timer); lines.close(); reject(new Error(diagnostic || 'Server exited before readiness.')); });
     lines.on('line', line => {
       if (!line.startsWith('SANAA_READY ')) return;
       clearTimeout(timer);

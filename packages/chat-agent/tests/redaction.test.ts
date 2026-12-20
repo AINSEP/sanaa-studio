@@ -3,9 +3,9 @@ import test from 'node:test';
 import { incidentDetail } from '../src/redaction.js';
 
 test('short environment values are redacted only as whole words, keeping the diagnostic readable', () => {
-  const env = { ELECTRON_RUN_AS_NODE: '1', LANG: 'C', USER: 'la', SHORT_SECRET: 'pw9' };
+  const env = { ELECTRON_RUN_AS_NODE: '1', LANG: 'C', USER: 'la', SHORT_SECRET: 'pw9', NUMERIC_SECRET: '401' };
   const detail = incidentDetail(new Error('HTTP 401 from endpoint at line 12, Cannot read relative x; secret pw9 used'), env);
-  assert.match(detail, /HTTP 401 from endpoint at line 12, Cannot read relative x/);
+  assert.match(detail, /HTTP \[REDACTED:exact_secret\] from endpoint at line 12, Cannot read relative x/);
   assert.doesNotMatch(detail, /pw9/);
 });
 
