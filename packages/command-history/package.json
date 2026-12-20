@@ -1,0 +1,15 @@
+{
+  "name": "@sanaa/command-history",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "kind": "adapter",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "@sanaa/source": "./src/index.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "dependencies": { "@jini-ai/core": "0.7.39" }
+}

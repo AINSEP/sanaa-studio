@@ -431,6 +431,9 @@ importers:
 
   features/canvas:
     dependencies:
+      '@sanaa/command-history':
+        specifier: workspace:*
+        version: link:../../packages/command-history
       '@sanaa/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -621,6 +624,9 @@ importers:
 
   features/project:
     dependencies:
+      '@sanaa/command-history':
+        specifier: workspace:*
+        version: link:../../packages/command-history
       '@sanaa/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -752,6 +758,12 @@ importers:
       zod:
         specifier: 4.6.6
         version: 4.6.6
+
+  packages/command-history:
+    dependencies:
+      '@jini-ai/core':
+        specifier: 0.7.39
+        version: 0.7.39
 
   packages/contracts:
     dependencies:

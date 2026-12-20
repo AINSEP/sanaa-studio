@@ -1,3 +1,4 @@
+import { appendHistory } from '@sanaa/command-history';
 import { projectDocument, projectTimelineEdits, Refusal, type Project, type ProjectDocument } from '@sanaa/contracts';
 import { z } from 'zod';
 import type { ProjectRepo, Revision } from './ports.js';
@@ -14,15 +15,13 @@ export type HistoryDirection = 'undo' | 'redo';
 export const emptyHistory = (): ProjectHistory => ({ past: [], future: [] });
 
 export function remember(history: ProjectHistory, latest: z.infer<typeof entry>): ProjectHistory {
-  const past = [latest];
   const encoder = new TextEncoder();
-  let bytes = encoder.encode(JSON.stringify({ past, future: [] })).length;
-  for (const previous of history.past.slice(1 - limit).reverse()) {
-    bytes += 1 + encoder.encode(JSON.stringify(previous)).length;
-    if (bytes > budget) break;
-    past.push(previous);
-  }
-  return { past: past.reverse(), future: [] };
+  const emptySize = JSON.stringify(emptyHistory()).length;
+  return appendHistory(history, latest, {
+    entryLimit: limit, byteLimit: budget,
+    measureEntry: value => encoder.encode(JSON.stringify(value)).length,
+    stackOverhead: count => emptySize + count - 1,
+  });
 }
 
 function stepHistory(history: ProjectHistory, direction: HistoryDirection) {
