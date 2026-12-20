@@ -3,6 +3,7 @@ import { lstat, readdir } from 'node:fs/promises';
 import { totalmem } from 'node:os';
 import { join } from 'node:path';
 import type { Readable } from 'node:stream';
+import { aggregateProcessMemory, selectProcessTree } from '@jini-ai/diagnostics';
 
 /**
  * Watches one running process's memory until `signal` aborts, calling `report` with its size in bytes about every
@@ -80,6 +81,7 @@ export function footprintBytes(line: string) {
 type StartCensus = () => Pick<ChildProcess, 'once' | 'kill'> & { stdout: Readable };
 
 const censusDeadlineMs = 1000;
+const censusTextLimit = 1_000_000;
 
 const startProcessCensus: StartCensus = () => spawn('/bin/ps', ['-axo', 'pid=,ppid=,rss='], {
   stdio: ['ignore', 'pipe', 'ignore'], env: { PATH: '', LANG: 'C', LC_ALL: 'C' },
@@ -109,6 +111,7 @@ function residentWatch(tickMs: number, startCensus = startProcessCensus): Memory
 /** Keep the sample active until the helper closes, including after a stop request. */
 function sampleCensus(ps: ReturnType<StartCensus>, done: (text?: string) => void) {
   let text = '';
+  let truncated = false;
   let stopped = false;
   let settled = false;
   const stop = () => {
@@ -122,10 +125,14 @@ function sampleCensus(ps: ReturnType<StartCensus>, done: (text?: string) => void
     if (settled) return;
     settled = true;
     clearTimeout(deadline);
-    done(code === 0 && !stopped ? text : undefined);
+    done(code === 0 && !stopped && !truncated ? text : undefined);
   };
   const deadline = setTimeout(stop, censusDeadlineMs);
-  ps.stdout.setEncoding('utf8').on('data', (chunk: string) => { text = (text + chunk).slice(-1_000_000); });
+  ps.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+    if (truncated) return;
+    truncated = text.length + chunk.length > censusTextLimit;
+    if (!truncated) text += chunk;
+  });
   // A spawn error may be followed by close; an error during kill still leaves close responsible for reaping.
   ps.once('error', () => { if (!stopped) finish(null); });
   ps.once('close', finish);
@@ -145,19 +152,10 @@ function processRows(text: string) {
 
 /** The RSS in bytes of `root` and every descendant it owns, or undefined when `root` is not listed. */
 export function processTreeBytes(text: string, root: number) {
-  const rows = processRows(text);
-  if (!rows.some(row => row.pid === root)) return undefined;
-  const owned = new Set([root]);
-  for (let grew = true; grew;) {
-    grew = false;
-    for (const row of rows) {
-      if (owned.has(row.ppid) && !owned.has(row.pid)) {
-        owned.add(row.pid);
-        grew = true;
-      }
-    }
-  }
-  return rows.filter(row => owned.has(row.pid)).reduce((sum, row) => sum + row.rss * 1024, 0);
+  const tree = selectProcessTree({ rows: processRows(text), rootPid: root });
+  if (tree.length === 0) return undefined;
+  const processes = tree.map(({ pid, rss }) => ({ id: pid, kind: 'craft', rssBytes: rss * 1024 }));
+  return aggregateProcessMemory({ processes })[0]?.rssBytes;
 }
 
 /**

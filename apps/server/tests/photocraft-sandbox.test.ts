@@ -181,6 +181,16 @@ test('a failed census and its late close cannot publish data or release the next
   assert.deepEqual(reports, [20 * 1024]);
 });
 
+test('an oversized census is discarded even when the retained rows would include the root', context => {
+  const { samples, reports, tick } = censusFixture(context);
+  tick(250);
+  const { child } = samples[0]!;
+  child.stdout.write('200 1 1\n'.repeat(130_000));
+  child.stdout.write('100 1 10\n');
+  child.emit('close', 0);
+  assert.deepEqual(reports, []);
+});
+
 test('footprint lines give bytes; summaries and other lines give nothing', () => {
   assert.equal(footprintBytes('photocraft-cli [4321]: 64-bit    Footprint: 62611456 B (16384 bytes per page)'), 62_611_456);
   assert.equal(footprintBytes('Summary Footprint: 99 B'), undefined);
