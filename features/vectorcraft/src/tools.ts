@@ -8,7 +8,7 @@ import { convertInput, exportInput, inspectInput, runCommandInput, type VectorEd
 export const vectorCatalog = createCatalogs('vectorcraft-cli', [catalog]).listingFor(catalog.version);
 const target = { id: '00000000-0000-4000-8000-000000000002', assetId: exampleId };
 type Work = DocumentRuntime<VectorEdit, VectorInspect, { text: string }>;
-const editNotes = 'Files a new Library asset. Agent writes require approval. Follow the returned job with vector.job.get.';
+const editNotes = 'Files a new Library asset. Follow the returned job with vector.job.get.';
 
 export function vectorTools(runtime: Work) {
   const tools = [
@@ -28,20 +28,20 @@ function writes(runtime: Work) {
   return [
     defineTool({
       id: 'vector.convert', risk: 'write', input: convertInput, example: { ...target, format: 'svg' },
-      approval: 'agent', approvalLabel: 'Convert artwork', usageNotes: editNotes + ' SVG conversion of a raster embeds the raster.',
+      usageNotes: editNotes + ' SVG conversion of a raster embeds the raster.',
       description: 'Convert an SVG, PDF or raster Library asset to SVG, PNG or PDF.',
       run: ({ id, assetId, stripMetadata, ...options }, context) => runtime.queue(plan('vector.convert', { id, assetId, stripMetadata }, { options, steps: [] }), context),
     }),
     defineTool({
       id: 'vector.export', risk: 'write', input: exportInput, example: { ...target, format: 'png', scale: 2 },
-      approval: 'agent', approvalLabel: 'Export artwork', usageNotes: editNotes,
+      usageNotes: editNotes,
       description: 'Export a new SVG, PNG or PDF asset with format-specific settings.',
       run: ({ id, assetId, stripMetadata, ...options }, context) => runtime.queue(plan('vector.export', { id, assetId, stripMetadata }, { options, steps: [] }), context),
     }),
     defineTool({
       id: 'vector.run_command', risk: 'write', input: runCommandInput,
       example: { ...target, steps: [{ command: 'shape.rectangle', params: { x: 0, y: 0, width: 100, height: 60 } }] },
-      approval: 'agent', approvalLabel: 'Run VectorCraft commands', usageNotes: editNotes + ' Use vector.list_commands to find IDs and parameters. The default result is SVG.',
+      usageNotes: editNotes + ' Use vector.list_commands to find IDs and parameters. The default result is SVG.',
       description: 'Run up to eight VectorCraft catalog steps and export the active artwork to the Library.',
       run: ({ id, assetId, stripMetadata, format = 'svg', steps }, context) => runtime.queue(plan('vector.run_command', { id, assetId, stripMetadata }, { options: { format }, steps }), context),
     }),

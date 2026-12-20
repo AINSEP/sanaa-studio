@@ -94,7 +94,7 @@ for (const entry of engines) {
   const edit = ns + '.run_command';
   test(ns + ' refuses a missing engine without registering tools or routes', posixOnly, () => missing(entry));
   test(ns + ' checks the pinned version, fails closed on a bad override and requires its sandbox', posixOnly, () => discovery(entry));
-  test(ns + ' refuses ambient input before approval or launch, then approves and files a staged copy', posixOnly, () =>
+  test(ns + ' refuses ambient input and files a staged copy for a valid agent edit', posixOnly, () =>
     withFake(entry, context => approval(context, entry)));
   test(ns + ' rejects a mismatched MCP version even when --version reports the pin', posixOnly, () =>
     withFake(entry, context => mismatchedSession(context, entry)));
@@ -186,14 +186,10 @@ async function approval({ host, source, wraps, program }: Context, entry: Engine
   assert.ok(!bad.ok && bad.code === 'invalid_input');
   assert.deepEqual(host.approvals.list(), []);
   const steps = [{ command, params: {} }];
-  const asked = await agent({ ...target, steps });
-  assert.ok(!asked.ok && asked.code === 'approval_required');
   assert.deepEqual(wraps.map(({ launch }) => launch.args), [['--version']]);
-  const [card] = host.approvals.list();
-  assert.ok(card);
-  assert.deepEqual(card.input, { ...target, steps });
-  const approved = await host.dispatcher.call({ id: edit, input: { ...target, steps }, approval: card.id }, 'owner');
-  assert.ok(approved.ok, JSON.stringify(approved));
+  const started = await agent({ ...target, steps });
+  assert.ok(started.ok, JSON.stringify(started));
+  assert.deepEqual(host.approvals.list(), []);
   assert.deepEqual((await finished(host, ns, id)).resultAssetIds, [id]);
   const derived = asset.parse(await value(host, 'asset.get', { id }));
   assert.deepEqual(derived.provenance, { sourceIds: [source], operation: edit, params: {

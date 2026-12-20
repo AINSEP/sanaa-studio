@@ -19,7 +19,7 @@ const policy = {
 const stepIssues = (steps: readonly AnyCommandStep[]) => craftStepIssues(steps, policy);
 export const checkSteps = (steps: readonly AnyCommandStep[]) => checkCraftSteps(steps, policy);
 
-/** Catalog steps carry the stateless checks before the owner sees an approval card. */
+/** Catalog steps carry the stateless checks before the engine launches. */
 export const runCommandRequest = z.union([typedCommandInput, anyCommandInput.superRefine((input, context) => {
   for (const issue of stepIssues(input.steps)) context.addIssue({ code: 'custom', path: ['steps', ...issue.path], message: issue.message });
 })]);

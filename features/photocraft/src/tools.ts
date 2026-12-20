@@ -11,13 +11,11 @@ import type { createPhotoRunner } from './runner.js';
 type Deps = { engine: PhotoEngine; services: ModuleServices; runner: ReturnType<typeof createPhotoRunner> };
 const otherId = '00000000-0000-4000-8000-000000000002';
 const target = { id: otherId, assetId: exampleId };
-const editNotes = 'Creates a new Library image and never changes the source. Returns a queued job; follow it with photo.job.get. '
-  + 'Agent requests wait for the owner to approve them.';
+const editNotes = 'Creates a new Library image and never changes the source. Returns a queued job; follow it with photo.job.get.';
 
 /**
  * PhotoCraft's tools. Writes validate against the source image, check that the engine is ready, queue a job and return
- * it at once; the engine runs outside the dispatcher's write lane. Agents need the owner's approval for every write,
- * while the owner's own Apply click in Studio runs directly.
+ * it at once; the engine runs outside the dispatcher's write lane.
  */
 export function photoTools(deps: Deps): Contributor {
   return {
@@ -56,23 +54,23 @@ function editTools(deps: Deps) {
     return deps.runner.start(build(image), image);
   };
   return [
-    defineTool({ id: 'photo.adjust', risk: 'write', approval: 'agent', approvalLabel: 'Apply photo adjustments', usageNotes: editNotes,
+    defineTool({ id: 'photo.adjust', risk: 'write', usageNotes: editNotes,
       description: 'Apply brightness, contrast and saturation to a Library image as one edit.',
       input: adjustInput, example: { ...target, brightness: 10, contrast: 5, saturation: -20 },
       run: (input, context) => queue(context, { assetId: input.assetId }, image => adjustPlan(input, image)) }),
-    defineTool({ id: 'photo.crop', risk: 'write', approval: 'agent', approvalLabel: 'Crop a photo', usageNotes: editNotes,
+    defineTool({ id: 'photo.crop', risk: 'write', usageNotes: editNotes,
       description: 'Crop a Library image to a rectangle in its source pixel coordinates.',
       input: cropInput, example: { ...target, x: 0, y: 0, width: 640, height: 480 },
       run: (input, context) => queue(context, { assetId: input.assetId, measured: true }, image => cropPlan(input, image)) }),
-    defineTool({ id: 'photo.resize', risk: 'write', approval: 'agent', approvalLabel: 'Resize a photo', usageNotes: editNotes,
+    defineTool({ id: 'photo.resize', risk: 'write', usageNotes: editNotes,
       description: 'Resize a Library image to exact pixel dimensions, up to 8192 pixels a side.',
       input: resizeInput, example: { ...target, width: 1280, height: 720 },
       run: (input, context) => queue(context, { assetId: input.assetId }, image => resizePlan(input, image)) }),
-    defineTool({ id: 'photo.export', risk: 'write', approval: 'agent', approvalLabel: 'Export a photo', usageNotes: editNotes,
+    defineTool({ id: 'photo.export', risk: 'write', usageNotes: editNotes,
       description: 'Save a Library image as a new PNG, JPEG or WebP image.',
       input: exportInput, example: { ...target, format: 'webp', quality: 85 },
       run: (input, context) => queue(context, { assetId: input.assetId }, () => exportPlan(input)) }),
-    defineTool({ id: 'photo.run_command', risk: 'write', approval: 'agent', approvalLabel: 'Run a PhotoCraft command', usageNotes: editNotes + runNotes,
+    defineTool({ id: 'photo.run_command', risk: 'write', usageNotes: editNotes + runNotes,
       description: 'Run one typed PhotoCraft command, or up to 8 of any PhotoCraft commands in order, on a Library image.',
       input: runCommandRequest, example: { ...target, command: 'image.adjustments.exposure', params: { exposure: 0.5 } },
       run: (input, context) => 'steps' in input
@@ -83,7 +81,7 @@ function editTools(deps: Deps) {
 
 const runNotes = ' Typed commands take {command, params} with the schema photo.describe_command shows. Any other PhotoCraft command'
   + ' goes in steps: [{command, params}, …] (1 to 8), with params exactly as photo.describe_command documents them; an ID missing'
-  + ' from photo.list_commands is still sent, and PhotoCraft refuses IDs and parameters it does not know. Refused before approval:'
+  + ' from photo.list_commands is still sent, and PhotoCraft refuses IDs and parameters it does not know. Input validation rejects:'
   + ' text values that are absolute paths (/…, ~…, C:\\…), contain a .. segment or a link (http:, file:, …), except under free-text'
   + ' keys (text, contents, string, name, label, title, caption, comment, description, *Text); sizes (width, height,'
   + ' radius…) over 16384 and scales or percents over 2000; hidden characters; steps over 16 KB (32 KB together). A job runs in a'

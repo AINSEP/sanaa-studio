@@ -92,19 +92,15 @@ function commandRequest(assetId: string, command: string, params: object) {
 for (const config of configurations) {
   const { id, version } = config.release;
   const tool = config.ns + '.run_command';
-  test(id + ' refuses dirty steps before approval, then saves an approved copy', { skip: process.platform === 'win32' }, () =>
+  test(id + ' refuses dirty steps and saves a staged copy for a valid agent edit', { skip: process.platform === 'win32' }, () =>
     withHost(config, async ({ host, assetId, profiles, program, root }) => {
       const rejected = await ask(host, tool, commandRequest(assetId, config.step, { nested: [{ name: '/etc/passwd' }] }));
       assert.ok(!rejected.ok && rejected.code === 'invalid_input');
       assert.deepEqual(host.approvals.list(), []);
       const input = commandRequest(assetId, config.step, { text: 'Literal /etc/passwd and https://example.com' });
-      const asked = await ask(host, tool, input);
-      assert.ok(!asked.ok && asked.code === 'approval_required');
-      const [card] = host.approvals.list();
-      assert.ok(card && card.tool === tool);
-      assert.match(JSON.stringify(card), new RegExp(config.step.replaceAll('.', '\\.')));
-      assert.equal(profiles.length, 1, 'Only the install-time version check ran.');
-      assert.ok((await host.dispatcher.call({ id: tool, input, approval: card.id }, 'owner')).ok);
+      assert.equal(profiles.length, 1, 'Only the install-time version check ran before the valid request.');
+      assert.ok((await ask(host, tool, input)).ok);
+      assert.deepEqual(host.approvals.list(), []);
       const job = await settle(host, config, input.id);
       assert.equal(job.state, 'succeeded', JSON.stringify(job));
       assert.deepEqual(job.resultAssetIds, [input.id]);

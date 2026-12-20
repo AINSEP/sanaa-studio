@@ -23,16 +23,16 @@ export function lightTools(runtime: Runtime): Contributor {
 
 function writeTools(runtime: Runtime) {
   return [
-    defineTool({ id: 'light.apply', risk: 'write', approval: 'agent', approvalLabel: 'Apply photo adjustments',
+    defineTool({ id: 'light.apply', risk: 'write', 
       input: applyInput, example: { ...target, values }, description: 'Develop a Library photo with LightCraft controls.',
       usageNotes: jobNotes, run: ({ id, assetId, values: controls, stripMetadata }, context) => runtime.queue({
         id, assetId, operation: 'light.apply', suffix: 'developed', format: 'png', input: null, stripMetadata,
         steps: [{ command: 'develop.set', params: { values: controls } }], request: { values: controls },
       }, context) }),
-    defineTool({ id: 'light.export', risk: 'write', approval: 'agent', approvalLabel: 'Export a photo',
+    defineTool({ id: 'light.export', risk: 'write', 
       input: exportInput, example: { ...target, format: 'png', longEdge: 800 }, description: 'Export a Library photo as PNG, JPEG or WebP.',
       usageNotes: jobNotes, run: (input, context) => runtime.queue(exportPlan(input), context) }),
-    defineTool({ id: 'light.run_command', risk: 'write', approval: 'agent', approvalLabel: 'Run a LightCraft command',
+    defineTool({ id: 'light.run_command', risk: 'write', 
       input: anyCommandInput, example: { ...target, steps: [{ command: 'develop.set', params: { values } }] },
       description: 'Run LightCraft catalog commands in order and render a new Library image.',
       usageNotes: jobNotes + ' Use light.describe_command for parameters. Only the exact text key accepts literal paths or links.',

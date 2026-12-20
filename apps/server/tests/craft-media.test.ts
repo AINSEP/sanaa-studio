@@ -94,7 +94,7 @@ async function finish(host: Host, namespace: string, id: string) {
 const local = { skip: process.platform === 'win32' };
 for (const suite of [film, anim]) {
   const { release } = suite;
-  test(release.id + ' validates inputs before approval and saves approved typed output as a new Library asset', local, () => withFake(suite, fixture => approval(suite, fixture)));
+  test(release.id + ' validates inputs before launch and saves an agent’s typed output as a new Library asset', local, () => withFake(suite, fixture => approval(suite, fixture)));
   test(release.id + ' confines version, inspection and command steps; typed failures get incident IDs only for 5xx', local,
     () => withFake(suite, fixture => confinementAndErrors(suite, fixture)));
   test(release.id + ' fails closed on missing, unsupported and wrongly configured engines', local, () => unavailable(suite));
@@ -113,13 +113,10 @@ async function approval(suite: Suite, { host, source, events, root }: Fixture) {
     steps: [{ command: suite.command, params: { nested: [{ path: '/Library/private.file' }] } }] } }, 'agent');
   assert.ok(!blocked.ok && blocked.code === 'invalid_input', JSON.stringify(blocked));
   assert.equal(host.approvals.list().length, 0);
-  const asked = await host.dispatcher.call({ id: suite.write, input }, 'agent');
-  assert.ok(!asked.ok && asked.code === 'approval_required', JSON.stringify(asked));
-  const [card] = host.approvals.list();
-  assert.ok(card);
-  assert.equal(card.tool, suite.write);
-  assert.equal((await events()).length, size, 'No engine process or command before approval.');
-  assert.ok((await host.dispatcher.call({ id: suite.write, input, approval: card.id }, 'owner')).ok);
+  assert.equal((await events()).length, size, 'Invalid inputs do not launch an engine command.');
+  const started = await host.dispatcher.call({ id: suite.write, input }, 'agent');
+  assert.ok(started.ok, JSON.stringify(started));
+  assert.deepEqual(host.approvals.list(), []);
   const saved = await finish(host, ns, input.id);
   assert.equal(saved.state, 'succeeded', JSON.stringify(saved));
   const output = asset.parse(await value(host, 'asset.get', { id: input.id }));

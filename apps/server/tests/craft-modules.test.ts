@@ -103,17 +103,14 @@ async function settle(host: Host, entry: Case, id: string) {
 }
 
 for (const entry of cases) {
-  test(entry.slug + ' checks approval and files a staged copy under the strict sandbox profile', posix, () => withCraft(entry, async (host, context) => {
+  test(entry.slug + ' runs an agent edit and files a staged copy under the strict sandbox profile', posix, () => withCraft(entry, async (host, context) => {
     const source = await importAsset(host, entry.source);
     const input = { id: randomUUID(), assetId: source.id, ...entry.input, stripMetadata: false };
     assert.ok(host.routes.table().routes.some(route => route.path === '/modules/' + entry.slug + '/overview'));
-    const requested = await ask(host, entry.edit, input);
-    assert.ok(!requested.ok && requested.code === 'approval_required');
     assert.deepEqual(context.launches.map(launch => launch.args), [['--version']]);
-    const [approval] = host.approvals.list();
-    assert.ok(approval);
-    const replay = await host.dispatcher.call({ id: entry.edit, input, approval: approval.id }, 'owner');
-    assert.ok(replay.ok);
+    const started = await ask(host, entry.edit, input);
+    assert.ok(started.ok);
+    assert.deepEqual(host.approvals.list(), []);
     const result = await settle(host, entry, input.id);
     assert.equal(result.state, 'succeeded', JSON.stringify(result));
     assert.deepEqual(result.notices, []);
