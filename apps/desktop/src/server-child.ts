@@ -1,4 +1,5 @@
 import { createNodeSidecarLauncher } from '@jini-ai/desktop-host';
+import { createChildExitSignal } from '@jini-ai/sidecar/supervisor/node';
 import { EventEmitter } from 'node:events';
 import { craftEnginePaths } from '@sanaa/contracts';
 import { z } from 'zod';
@@ -36,8 +37,9 @@ export function spawnServer(required: ServerLaunch): {
     server.process.onExit({ listener: result => child.reportExit(result) });
     return server.ready;
   });
-  const closed = launch.then(server => server.closed, () => undefined);
-  void closed.then(result => child.emit('close', result?.code ?? null, result?.signal ?? null));
+  void launch.then(server => {
+    createChildExitSignal({ child: server }).onExit({ listener: ({ code, signal }) => { child.emit('close', code, signal); } });
+  }, () => { child.emit('close', null, null); });
   return {
     ready, child,
     stop: () => { void launch.then(server => server.shutdown({}, { gracefulTimeoutMs: 7000 }), () => undefined); },

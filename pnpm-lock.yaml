@@ -125,6 +125,9 @@ importers:
       '@jini-ai/desktop-host':
         specifier: 0.7.34
         version: 0.7.34(kysely@0.29.6)
+      '@jini-ai/sidecar':
+        specifier: 0.7.34
+        version: 0.7.34(kysely@0.29.6)
       '@sanaa/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -1653,6 +1656,9 @@ packages:
     peerDependencies:
       '@jini-ai/core': 0.7.34
       '@jini-ai/protocol': 0.7.34
+
+  '@jini-ai/sidecar@0.7.34':
+    resolution: {integrity: sha512-ACZIdvH6fcp1Gh39FGlvHTwHmbPrQhQHSivuGOCsAodcdN2+liFhFxCqx/mplqF7rtb1PQ4977iNw3WDcNuaXw==}
 
   '@jini-ai/theming@0.7.34':
     resolution: {integrity: sha512-JI6SZ5VcApwS4wNh7138atiUG0wI+x8hOqPeZx8oiGiyLR79VTXJsDipUu2NOoxUW0tgz8TwJEAVBrP/W6uo4A==}
@@ -6478,6 +6484,14 @@ snapshots:
     dependencies:
       '@jini-ai/core': 0.7.34
       '@jini-ai/protocol': 0.7.34
+
+  '@jini-ai/sidecar@0.7.34(kysely@0.29.6)':
+    dependencies:
+      '@jini-ai/core': 0.7.34
+      '@jini-ai/platform': 0.7.34(kysely@0.29.6)
+    transitivePeerDependencies:
+      - kysely
+      - supports-color
 
   '@jini-ai/theming@0.7.34(react@19.2.0)':
     dependencies:
