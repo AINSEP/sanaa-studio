@@ -7,6 +7,7 @@ import { runConsole } from './console.js';
 import { baseEnvironment } from './environment.js';
 import { createInventory } from './inventory.js';
 import { runNative } from './native.js';
+import { createNativeExecutors, type NativeExecutors } from './native-executor.js';
 import { createWorkerTrace, type PendingTrace } from './worker-trace.js';
 
 const config = z.object({
@@ -22,6 +23,8 @@ export function startWorker() {
   const trace = path ? createWorkerTrace(
     () => openSqliteTrace({ settings: { path, scenario, commit } }, { onFailure: reportTraceFailure }), reportTraceFailure) : undefined;
   const inventory = createInventory(baseEnvironment(process.env));
+  // Created once so Jini's live chats keep each conversation's CLI running between turns.
+  const executors = createNativeExecutors({ state });
   let active: { id: string; abort: AbortController; done: Promise<void> } | undefined;
   let stopping = false;
   const send = (raw: unknown) => { if (process.connected) process.send?.(workerReply.parse(raw)); };
@@ -42,7 +45,7 @@ export function startWorker() {
     const { turn } = request;
     if (active) { send({ type: 'failed', id: turn.id, code: 'busy', message: 'The assistant is already working on a reply.' }); return; }
     const abort = new AbortController();
-    const done = run({ turn, signal: abort.signal, state, inventory, send, commandGuidance, trace: trace?.get() })
+    const done = run({ turn, signal: abort.signal, state, inventory, executors, send, commandGuidance, trace: trace?.get() })
       .finally(() => { active = undefined; });
     active = { id: turn.id, abort, done };
   });
@@ -51,6 +54,7 @@ export function startWorker() {
     stopping = true;
     active?.abort.abort();
     void Promise.resolve(active?.done).finally(async () => {
+      await executors.close().catch(() => undefined);
       await trace?.close();
       process.exit(0);
     });
@@ -63,8 +67,9 @@ function reportTraceFailure(error: unknown) {
   process.stderr.write(JSON.stringify({ event: 'trace-failure', name: error instanceof Error ? error.name : 'Error' }) + '\n');
 }
 
-async function run({ turn, signal, state, inventory, send, commandGuidance, trace }: {
-  turn: WorkerTurn; signal: AbortSignal; state: string; inventory: ReturnType<typeof createInventory>; send(raw: unknown): void;
+async function run({ turn, signal, state, inventory, executors, send, commandGuidance, trace }: {
+  turn: WorkerTurn; signal: AbortSignal; state: string; inventory: ReturnType<typeof createInventory>; executors: NativeExecutors;
+  send(raw: unknown): void;
   commandGuidance: string; trace?: PendingTrace;
 }) {
   const { id, provider } = turn;
@@ -79,7 +84,7 @@ async function run({ turn, signal, state, inventory, send, commandGuidance, trac
       if (provider === 'gemini') throw new Refusal('unavailable', 'Gemini CLI no longer serves individual subscriptions.');
       requireSignedIn(providers.find(entry => entry.id === provider), provider);
       const sink = trace ? (await trace)?.aiTrace : undefined;
-      const result = await runNative({ turn: { ...turn, provider }, signal, state, env, emit, commandGuidance,
+      const result = await runNative({ turn: { ...turn, provider }, signal, state, env, emit, commandGuidance, executors,
         trace: sink, spawned: () => send({ type: 'spawned', id }) });
       return send({ type: 'done', id, session: result.session });
     }
