@@ -130,6 +130,21 @@ test('history beyond the row or character budget starts with an omission marker 
   assert.ok(turn.history.length <= 12_000, String(turn.history.length));
 });
 
+test('the page snapshot reaches the turn while the saved message and title stay plain', async () => {
+  const page = { route: '/fonts', selectedIds: [] };
+  const renamed: unknown[] = [];
+  const { history, saved } = fakeHistory({ get: async () => ({ ...conversation, title: null }),
+    rename: async input => { renamed.push(input.title); return conversation; } });
+  let captured: Turn | undefined;
+  const provider = fakeProvider(async ({ turn, emit }) => { captured = turn; emit({ kind: 'text', text: 'ok' }); return {}; });
+  await serviceWith({ history, provider }).start({ message: 'Bigger', provider: 'local', page });
+  const turn = await until(() => captured);
+  assert.deepEqual(turn.page, page);
+  assert.equal(turn.message, 'Bigger');
+  assert.equal(saved.find(row => row.role === 'user')?.content, 'Bigger');
+  assert.deepEqual(renamed, ['Bigger']);
+});
+
 test('a selection made while startup restores the saved one is kept', async () => {
   let release = (_value: 'claude') => {};
   const stored = new Promise<'claude'>(resolve => { release = resolve; });
