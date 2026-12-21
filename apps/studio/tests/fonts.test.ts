@@ -44,3 +44,19 @@ test('the tab count and the catalog include fonts installed on other pages', () 
   assert.match(html, />2</);
   assert.match(html, /<button type="button" disabled="">Installed<\/button>/);
 });
+
+async function importFont(failure: Error) {
+  const { session, notices } = fontSession({ stage: async () => { throw failure; } });
+  const hook = runHook(() => useFonts(session, t));
+  const data = new FormData();
+  data.set('font', new File(['x'], 'type.ttf'));
+  await hook.current.importLocal(data);
+  hook.unmount();
+  return notices;
+}
+
+test('a failed font upload shows why it failed, not the file rule', async () => {
+  const refusal = Object.assign(new Error('The disk is full. Free space and try again.'), { code: 'io_error' });
+  assert.deepEqual(await importFont(refusal), [refusal.message]);
+  assert.deepEqual(await importFont(new TypeError('Failed to fetch')), ['Studio could not reach the local server.']);
+});

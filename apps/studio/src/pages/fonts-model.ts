@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useT } from '@jini-ai/ui';
 import { catalogResult, fontBytesLimit, fontList, type FontRecord } from '@sanaa/contracts';
 import { field } from '../shared/controls.js';
-import { usePageContext, useRead, type Session } from '../shared/hooks.js';
+import { invokeFailureNotice, usePageContext, useRead, type Session } from '../shared/hooks.js';
 
 export function useFonts(session: Session, useTHook = useT) {
   const t = useTHook();
@@ -24,7 +24,7 @@ export function useFonts(session: Session, useTHook = useT) {
     find: (data: FormData) => { setQuery(field(data, 'query')); browse(0); },
     install: (key: string) => run(() => invoke('fonts.install', { id: crypto.randomUUID(), key })),
     remove: (id: string) => run(() => invoke('fonts.remove', { id })),
-    importLocal: (data: FormData) => run(() => importFile({ session, file: data.get('font'), message: t('Choose a TTF or OTF file under 32 MiB.') })),
+    importLocal: (data: FormData) => run(() => importFile({ session, file: data.get('font'), t })),
   };
 }
 
@@ -52,13 +52,16 @@ async function readAllFonts(api: Session['api']) {
   return fonts;
 }
 
-async function importFile({ session, file, message }: { session: Session; file: FormDataEntryValue | null; message: string }) {
+async function importFile({ session, file, t }: { session: Session; file: FormDataEntryValue | null; t: (key: string) => string }) {
   if (!(file instanceof File) || file.size > fontBytesLimit || !/\.(ttf|otf)$/i.test(file.name)) {
-    session.setNotice(message);
+    session.setNotice(t('Choose a TTF or OTF file under 32 MiB.'));
     return;
   }
-  const staged = await session.api.stage(file, { kind: 'font' }).catch(() => undefined);
-  if (!staged) { session.setNotice(message); return; }
+  const staged = await session.api.stage(file, { kind: 'font' }).catch(error => {
+    // A coded error carries what the server or upload check said; anything else never reached the server.
+    session.setNotice(error instanceof Error && 'code' in error ? error.message : invokeFailureNotice(error, t));
+  });
+  if (!staged) return;
   const { invoke } = session;
   await invoke('fonts.install', { id: crypto.randomUUID(), ...staged });
 }
