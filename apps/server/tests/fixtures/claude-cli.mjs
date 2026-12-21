@@ -41,7 +41,8 @@ async function reply(prompt) {
   const denied = args.slice(args.indexOf('--disallowedTools') + 1, args.indexOf('--allowedTools'));
   for (const tool of ['Bash', 'Read', 'Write', 'WebFetch', 'REPL']) assert.ok(denied.includes(tool), tool);
   const { mcpServers } = JSON.parse(await readFile(option('--mcp-config'), 'utf8'));
-  assert.deepEqual(Object.keys(mcpServers), ['jini']);
+  // Jini merges the chat folder's own .mcp.json into the staged file only when personal settings are on.
+  assert.deepEqual(Object.keys(mcpServers).sort(), personal ? ['jini', 'personal'] : ['jini']);
   if (prompt.includes('fixture auth error')) {
     process.stderr.write('HTTP 401 Unauthorized from the fixture provider.\n');
     process.exit(1);
