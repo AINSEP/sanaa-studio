@@ -329,6 +329,25 @@ test('SQLite restores independent conversations, manual titles and scoped CLI re
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
+test('a cold start after a restart gives the CLI the earlier tool calls and results', { timeout: 15_000 }, async context => {
+  const root = await mkdtemp(resolve('.cache/chat-tool-history-'));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const histories: string[] = [];
+  const provider: ChatProvider = { inventory: async () => inventory, async run({ turn, emit }) {
+    histories.push(turn.history);
+    emit({ kind: 'tool_use', id: 'tool-1', name: 'library.search', input: { query: 'cover' } });
+    emit({ kind: 'tool_result', toolUseId: 'tool-1', content: 'cover.png', isError: false });
+    emit({ kind: 'text', text: 'Found the cover.' });
+    return {};
+  } };
+  for (const message of ['Find the cover', 'Use it']) {
+    const app = await fixture({ root, provider });
+    try { await sendReply(app, { provider: 'claude', message }); } finally { await app.close(); }
+  }
+  assert.deepEqual(histories, ['', 'user: Find the cover\nassistant: Found the cover. ' +
+    'tool_use library.search [tool-1] {"query":"cover"} tool_result [tool-1] ok cover.png']);
+});
+
 const conversationIds = z.object({ id: z.uuid(), title: z.string().nullable() });
 async function sendReply(app: HttpFixture, input: object) {
   const response = await app.post('/api/chat', input, AbortSignal.timeout(10_000));
