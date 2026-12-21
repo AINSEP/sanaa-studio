@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -120,6 +120,8 @@ test('the page fallback serves registered routes and well-formed module pages, a
     const removed = await studioFile({ root: app.root, path: '/modules/photo-tools/other', routes });
     assert.equal(removed.path, join(app.root, 'index.html'), 'A removed module page reaches Studio, which falls back to the Library.');
     await assert.rejects(studioFile({ root: app.root, path: '/modules/photo-tools', routes }), /Page not found/);
+    await mkdir(join(app.root, 'assets', 'excalidraw'), { recursive: true });
+    assert.equal((await fetch(app.address + '/assets/excalidraw')).status, 404, 'A folder is not a file.');
   } finally { await app.close(); }
 });
 

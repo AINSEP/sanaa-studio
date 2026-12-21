@@ -53,8 +53,11 @@ export async function studioFile(input: { root: string; path: string; routes: Pi
   const relative = isPage ? 'index.html' : input.path.slice(1);
   if (!isPage && !staticAsset(relative)) throw new Refusal('not_found', 'Page not found.');
   const path = join(input.root, relative);
-  try { const info = await stat(path); return { path, bytes: info.size, mime: types[extname(path)] ?? 'application/octet-stream' }; }
-  catch (error) {
+  try {
+    const info = await stat(path);
+    if (!info.isFile()) throw new Refusal('not_found', 'Page not found.');
+    return { path, bytes: info.size, mime: types[extname(path)] ?? 'application/octet-stream' };
+  } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new Refusal('not_found', 'Studio files are missing. Build the studio before starting it.');
     throw error;
   }
