@@ -150,3 +150,14 @@ test('a selection that fails to save leaves the previous one in place', async ()
   await assert.rejects(service.select('codex'), /disk full/);
   assert.equal((await service.inventory({ refresh: false })).selected, 'claude');
 });
+
+test('closing does not wait for a provider check that is still running, and starts no new one', async () => {
+  let checks = 0;
+  const provider: ChatProvider = { ...fakeProvider(async () => ({})), inventory: () => { checks += 1; return new Promise(() => {}); } };
+  const service = serviceWith({ history: fakeHistory().history, provider });
+  const running = assert.rejects(service.inventory({ refresh: false }), /Studio is closing/);
+  await service.close();
+  await running;
+  await assert.rejects(service.inventory({ refresh: false }), /Studio is closing/);
+  assert.equal(checks, 1);
+});

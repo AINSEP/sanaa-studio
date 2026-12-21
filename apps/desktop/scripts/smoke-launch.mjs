@@ -10,8 +10,9 @@ import { fileURLToPath } from 'node:url';
 
 const release = fileURLToPath(new URL('../release/', import.meta.url));
 const port = '9333';
-// One deadline for opening and rendering; quitting gets 15 s more.
+// One deadline for opening and rendering. The app gives its server 7 s to stop before ending it.
 const startMs = 60_000;
+const quitMs = 15_000;
 const requestMs = 5_000;
 const deadline = Date.now() + startMs;
 
@@ -21,15 +22,18 @@ let appPid;
 const running = runProgram({
   command: await packagedApp(), args: process.platform === 'linux' ? ['--no-sandbox'] : [],
   env: { ...process.env, SANAA_DATA_DIR: data, SANAA_AUTOMATION_PORT: port },
-  signal: stop.signal, started: pid => { appPid = pid; }, timeout: startMs + 15_000, label: 'Sanaa Studio', maxStdout: 16 * 1024 * 1024,
+  signal: stop.signal, started: pid => { appPid = pid; }, timeout: startMs + quitMs, label: 'Sanaa Studio', maxStdout: 16 * 1024 * 1024,
   output: text => process.stdout.write(text), refuses: () => false,
   messages: { timeout: 'The app did not quit.', overflow: 'The app printed too much.', refused: 'The app refused to start.' },
 });
 try {
   // The app only closes by itself this early when it failed, so whichever ends first decides.
   await Promise.race([useStudio(), running.then(() => { throw new Error('The app closed before Studio opened.'); })]);
-  await running;
-  console.log('The app quit cleanly.');
+  const quitting = Date.now();
+  await Promise.all([running, quitApp()]);
+  console.log('The app quit cleanly in ' + (Date.now() - quitting) + ' ms.');
+  // The local trace is on by default, and stays empty without a word when its database driver is missing.
+  await access(join(data, 'traces', 'sanaa.sqlite'));
 } catch (error) {
   console.error('What the app printed:\n' + await appErrors());
   throw error;
@@ -49,8 +53,12 @@ async function appErrors() {
 async function useStudio() {
   const page = await studioPage();
   console.log('Studio opened:', JSON.stringify(await checkStudio(page.webSocketDebuggerUrl)));
+}
+
+async function quitApp() {
   const { webSocketDebuggerUrl } = await devtools('/json/version');
-  await command(webSocketDebuggerUrl, 'Browser.close', {});
+  // The app often drops this connection instead of answering. Whether it exits in time is the real check.
+  await command(webSocketDebuggerUrl, 'Browser.close', {}).catch(() => undefined);
 }
 
 async function packagedApp() {
@@ -110,7 +118,6 @@ function command(url, method, params) {
       resolve(message);
     };
     socket.onerror = () => reject(new Error('Lost the connection to the app during ' + method));
-    // Browser.close may drop the connection before its reply arrives.
     socket.onclose = () => { clearTimeout(timer); resolve({}); };
   });
 }
