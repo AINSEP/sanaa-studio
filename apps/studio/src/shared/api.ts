@@ -71,6 +71,11 @@ function unusableReply(response: Response) {
   return Object.assign(new Error('Studio received an invalid reply from the local server.'), { code: 'tool_invalid_response' });
 }
 
+/** True when the server answered but its reply was no use, as opposed to no reply at all. */
+export function isUnusableReply(error: unknown) {
+  return error instanceof Error && 'code' in error && (error.code === 'tool_http_error' || error.code === 'tool_invalid_response');
+}
+
 async function readStagedUpload(response: Response) {
   const value: unknown = await response.json().catch(() => undefined);
   if (!response.ok) throw studioResponseFailure(value) ?? Object.assign(

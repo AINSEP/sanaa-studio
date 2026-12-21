@@ -3,6 +3,7 @@ import test from 'node:test';
 import { voiceCaptureFailureCopy } from '@jini-ai/voice';
 import { createApi } from '../src/shared/api.js';
 import { createStudioSpeechBridge } from '../src/shared/assistant-speech.js';
+import { conversationFailure } from '../src/shared/chat-conversations.js';
 import { invokeFailureNotice } from '../src/shared/hooks.js';
 
 const file = new File(['image'], 'image.png');
@@ -122,4 +123,12 @@ test('the failed-action notice says the server was unreachable only when no repl
   }
   assert.equal(invokeFailureNotice(new TypeError('fetch failed'), t), 'Studio could not reach the local server.');
   assert.equal(invokeFailureNotice('stopped', t), 'The action did not finish.');
+});
+
+test('the conversation list keeps its own message when a reply is unusable, and shows a refusal with its code', async () => {
+  for (const reply of [gatewayPage, () => Response.json({})]) {
+    const error: unknown = await createApi(async () => reply()).invoke('chat.conversation.list', {}).catch((thrown: unknown) => thrown);
+    assert.equal(conversationFailure(error), 'Studio could not load conversations.');
+  }
+  assert.equal(conversationFailure(Object.assign(new Error('Chat is busy.'), { code: 'chat_busy' })), 'Chat is busy. (chat_busy)');
 });
