@@ -6,7 +6,7 @@ import '@fontsource-variable/jetbrains-mono';
 import '@fontsource-variable/geist';
 import '@fontsource-variable/geist-mono';
 import './styles.css';
-import { Component, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { SlotContribution } from '@sanaa/contracts';
 import { createRoot } from 'react-dom/client';
 import { I18nProvider, KitErrorBoundary, useT } from '@jini-ai/ui';
@@ -24,6 +24,7 @@ import { createApi, type StudioApi } from './shared/api.js';
 import { Approvals, DiagnosticsPage, useStudioDiagnostics } from './shared/diagnostics.js';
 import { ResourcesProvider } from './shared/resources-state.js';
 import { useHostReads, useTools, type Session } from './shared/hooks.js';
+import { showPageSnapshot } from './shared/page-snapshot.js';
 import { canvasEngines } from './canvas-engines.js';
 import { LibraryPage } from './pages/LibraryPage.js';
 import { ModulesPage } from './pages/ModulesPage.js';
@@ -113,6 +114,7 @@ function Workspace({ session, nav }: { session: Session; nav: ReturnType<typeof 
   const openCanvas = (slug: string) => nav.open('/canvas/' + slug);
   const { read, followJob } = useHostReads(session.api, session.refresh);
   const calls = useMemo(() => ({ invoke: session.invoke, read, followJob }), [session.invoke, read, followJob]);
+  useEffect(() => showPageSnapshot(page === nav.page), [page, nav.page]);
   return <div hidden={page !== nav.page}><KitErrorBoundary key={page} title={t('This workspace page could not be shown.')}
     incident={{ step: 'Show workspace page', operation: 'ui.page' }}>
     {Page && <Page session={session} slug={nav.slug} openCanvas={openCanvas} slots={nav.slots}/>}

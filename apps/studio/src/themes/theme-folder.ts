@@ -49,7 +49,7 @@ async function readFonts(files: readonly FolderFile[], root: string | undefined)
     if (location === 'misplaced') throw new Error('Place the WOFF2 files in the fonts folder.');
     if (location === 'root') fonts.push(file);
   }
-  if (fonts.length > maxPackageFonts || fonts.some(file => file.size > maxPackageFontBytes)) throw new Error('Use up to eight WOFF2 files, at most 300 KB each.');
+  if (fonts.length > maxPackageFonts || fonts.some(file => file.size > maxPackageFontBytes)) throw new Error('Use up to 128 WOFF2 files, at most 8 MB each.');
   const pairs = await Promise.all(fonts.map(async file => [
     'fonts/' + file.name, new Uint8Array(await file.arrayBuffer()),
   ] as const));

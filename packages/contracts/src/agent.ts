@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { id, refusalCode, toolId } from './tools.js';
+import { id, Refusal, refusalCode, toolId } from './tools.js';
 
 export const providerId = z.enum(['claude', 'codex', 'gemini', 'opencode', 'local']);
 export const cliId = providerId.exclude(['local']);
@@ -19,10 +19,19 @@ export const chatEffort = z.enum(['low', 'medium', 'high']);
 export const conversation = z.object({ id, title: z.string().nullable(), messageCount: z.number(), updatedAt: z.number() });
 export type Conversation = z.output<typeof conversation>;
 
+export const pageSnapshotSelectionLimit = 100;
+/** Where the owner was when they sent a message: the page path and IDs only, never titles or other user text. */
+export const pageSnapshot = z.strictObject({
+  route: z.string().max(200).regex(/^(?:\/[a-z0-9-]+)+$/),
+  selectedIds: z.array(id).max(pageSnapshotSelectionLimit),
+  folderId: id.nullable().optional(), documentId: id.optional(), artboardId: id.optional(), layerId: id.optional(),
+  jobId: id.optional(), brandId: id.optional(), fontId: id.optional(),
+});
+
 export const chatInput = z.strictObject({
   message: z.string().trim().min(1).max(8000), provider: providerId.default('local'),
   conversationId: id.optional(), runId: id.optional(), reasoning: chatEffort.optional(),
-  userMessageId: id.optional(), assistantMessageId: id.optional(),
+  userMessageId: id.optional(), assistantMessageId: id.optional(), page: pageSnapshot.optional(),
 });
 export const approvalDecision = z.strictObject({ id, approve: z.boolean() });
 export const approvalCard = z.strictObject({ id, tool: toolId, label: z.string().max(160).optional(), input: z.json(), expiresAt: z.number() });
@@ -44,6 +53,7 @@ export const chatMessage = z.object({
 
 export const workerTurn = z.strictObject({
   id, message: chatInput.shape.message, provider: providerId, reasoning: chatEffort.optional(), history: z.string().max(12000),
+  page: pageSnapshot.optional(),
   /** The Studio conversation; Jini keeps one live CLI per conversation. Absent runs one-shot. */
   conversationId: id.optional(),
   endpoint: z.url().refine(url => /^http:\/\/127\.0\.0\.1:\d+\/mcp$/.test(url)),
@@ -63,9 +73,17 @@ export const workerReply = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('done'), id, session: workerTurn.shape.session }),
   z.strictObject({ type: z.literal('inventory'), id, providers: providerStatuses }),
   z.strictObject({ type: z.literal('failed'), id, message: z.string().max(250),
-    code: refusalCode.optional(), detail: z.string().max(500).optional() }),
+    code: refusalCode.optional(), detail: z.string().max(500).optional(),
+    /** Set only for a `SessionLost`, so the host can tell it from a failure the saved session survives. */
+    sessionLost: z.literal(true).optional() }),
 ]);
+
+/** The CLI no longer has the session this turn tried to resume, and nothing ran. Every other failure leaves that session usable. */
+export class SessionLost extends Refusal {
+  constructor(message: string) { super('unavailable', message); }
+}
 export type ChatInput = z.output<typeof chatInput>;
+export type PageSnapshot = z.output<typeof pageSnapshot>;
 export type ChatEvent = z.output<typeof chatEvent>;
 export type ChatMessage = z.output<typeof chatMessage>;
 export type ProviderId = z.output<typeof providerId>;

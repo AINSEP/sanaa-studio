@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { ChatEvent } from '@sanaa/contracts';
-import { createNativeEvents } from '../src/native-events.js';
+import { SessionLost, type ChatEvent } from '@sanaa/contracts';
+import { cliSessionLost, createNativeEvents } from '../src/native-events.js';
 
 function collect(provider: 'claude' | 'opencode' = 'claude') {
   const events: ChatEvent[] = [];
@@ -61,6 +61,23 @@ test('a nonzero CLI exit stays a failure after tool activity', () => {
   const { native } = collect();
   native.observe({ type: 'tool_result', toolUseId: 'tool-1' });
   assert.throws(() => native.finish({ state: 'failed', code: 2 }), { message: 'The CLI exited with code 2.' });
+});
+
+test('only a CLI that names a missing session reports it as lost', () => {
+  for (const text of ['No conversation found with session ID: a13b9415-dcb9-4d76-a87b-6e318e9cde73',
+    'no rollout found for thread id a13b9415-dcb9-4d76-a87b-6e318e9cde73',
+    'Codex app-server refused thread/resume.', 'Error: Session not found']) assert.ok(cliSessionLost(text), text);
+  for (const text of ['HTTP 401 Unauthorized', 'connect ECONNRESET', 'spawn claude ENOENT', '429 Too Many Requests',
+    'The pinned model is not available for this CLI.']) assert.equal(cliSessionLost(text), false, text);
+});
+
+test('a lost session is reported only when the turn did nothing', () => {
+  const lost = { state: 'failed', code: 1, sessionLost: true };
+  assert.throws(() => collect().native.finish(lost), error => error instanceof SessionLost && error.message === 'The CLI exited with code 1.');
+  assert.throws(() => collect().native.finish({ state: 'failed', code: 1 }), error => !(error instanceof SessionLost));
+  const { native } = collect();
+  native.observe({ type: 'text_delta', delta: 'Partial reply' });
+  assert.throws(() => native.finish(lost), error => !(error instanceof SessionLost));
 });
 
 test('an empty reply reports a known finish limit', () => {

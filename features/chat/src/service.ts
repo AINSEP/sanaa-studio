@@ -1,4 +1,4 @@
-import { chatRunMs, Refusal, threadId, type ChatInput, type ChatMessage, type Conversation, type ProviderId, type ProviderStatus } from '@sanaa/contracts';
+import { chatRunMs, Refusal, SessionLost, threadId, type ChatInput, type ChatMessage, type Conversation, type ProviderId, type ProviderStatus } from '@sanaa/contracts';
 import type { ChatHistory, ChatProvider, ChatSelection, Turn } from './ports.js';
 import { HISTORY_ROWS, promptHistory } from './prompt-history.js';
 import { createRun, type RunFailure } from './run.js';
@@ -127,16 +127,17 @@ async function savePrompt({ deps, run, input }: Execution, id: string, persisted
   await history.save(id, run.assistant);
   persisted();
   const turn: Turn = { id: run.id, provider: input.provider, message: saved.content, history: promptHistory(recent, user.id),
-    token: run.token, reasoning: input.reasoning, conversationId: id };
+    token: run.token, reasoning: input.reasoning, page: input.page, conversationId: id };
   return { turn, title: conversation.title ? undefined : saved.content.replace(/\s+/g, ' ').slice(0, 50) };
 }
 async function converse({ deps, run }: Execution, turn: Turn, conversationId: string) {
   const request = (input: Turn) => deps.provider.run({ turn: input, signal: run.signal, emit: run.emit, spawned: run.spawned });
   const key = { conversationId, provider: turn.provider };
   const result = await request(turn).catch(async error => {
-    // A failed resumed turn with any observed activity is never replayed.
-    if (!turn.session || run.signal.aborted) throw error;
+    // A sign-in, network or model failure says nothing about the saved session, so the next message still resumes it.
+    if (!turn.session || run.signal.aborted || !(error instanceof SessionLost)) throw error;
     await deps.history.setSession(key);
+    // A failed resumed turn with any observed activity is never replayed.
     if (run.events.length) throw error;
     return request({ ...turn, session: undefined });
   });

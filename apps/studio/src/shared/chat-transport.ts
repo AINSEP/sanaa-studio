@@ -4,6 +4,7 @@ import { decodeSseStream } from '@jini-ai/core/primitives';
 import { chatEffort, chatEvent, chatInput, failure, id, outcome, providerId } from '@sanaa/contracts';
 import type { useT } from '@jini-ai/ui';
 import type { StudioApi } from './api.js';
+import { parsePageSnapshot } from './page-snapshot.js';
 
 type Options = { api: StudioApi; refresh(): void; blocked?(): string | undefined; t: ReturnType<typeof useT> };
 
@@ -46,6 +47,7 @@ function createTransfer({ options: { api, t }, runId, state }: { options: Option
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify(chatInput.parse({ message, runId, provider: providerFor(input.agentId),
         conversationId: id.safeParse(input.conversationId).data, reasoning: chatEffort.safeParse(input.context?.reasoning).data,
+        page: parsePageSnapshot(input.context?.page),
         userMessageId: id.safeParse(input.userMessageId).data, assistantMessageId: id.safeParse(input.assistantMessageId).data })),
     }),
     maxHistoryMessages: 0, maxHistoryMessageChars: 1000,

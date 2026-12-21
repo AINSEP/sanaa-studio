@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, before } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { Refusal } from '@sanaa/contracts';
+import { Refusal, SessionLost } from '@sanaa/contracts';
 import { build } from 'esbuild';
 import { createErrors, operation } from '../../../apps/server/src/errors.js';
 import { createAgentClient } from '../src/index.js';
@@ -40,6 +40,11 @@ test('worker refusals preserve their code and message across IPC', async () => {
     assert.equal(error.message, 'This command needs an input.');
     return true;
   });
+});
+
+test('a lost CLI session stays distinct from other refusals across IPC', async () => {
+  await assert.rejects(run('session'), error => error instanceof SessionLost && error.message === 'The CLI exited with code 1.');
+  await assert.rejects(run('refusal'), error => !(error instanceof SessionLost));
 });
 
 test('worker parse errors keep the command format message', async () => {
