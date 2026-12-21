@@ -12,14 +12,16 @@ const release = fileURLToPath(new URL('../release/', import.meta.url));
 const port = '9333';
 // One deadline for opening and rendering; quitting gets 15 s more.
 const startMs = 60_000;
+const requestMs = 5_000;
 const deadline = Date.now() + startMs;
 
 const data = await mkdtemp(join(tmpdir(), 'sanaa-smoke-'));
 const stop = new AbortController();
+let appPid;
 const running = runProgram({
   command: await packagedApp(), args: process.platform === 'linux' ? ['--no-sandbox'] : [],
   env: { ...process.env, SANAA_DATA_DIR: data, SANAA_AUTOMATION_PORT: port },
-  signal: stop.signal, timeout: startMs + 15_000, label: 'Sanaa Studio', maxStdout: 16 * 1024 * 1024,
+  signal: stop.signal, started: pid => { appPid = pid; }, timeout: startMs + 15_000, label: 'Sanaa Studio', maxStdout: 16 * 1024 * 1024,
   output: text => process.stdout.write(text), refuses: () => false,
   messages: { timeout: 'The app did not quit.', overflow: 'The app printed too much.', refused: 'The app refused to start.' },
 });
@@ -29,12 +31,19 @@ try {
   await running;
   console.log('The app quit cleanly.');
 } catch (error) {
-  if (error instanceof ProgramFailure) console.error(error.stderr);
+  console.error('What the app printed:\n' + await appErrors());
   throw error;
 } finally {
   stop.abort(new Error('The launch check ended.'));
   await running.catch(() => undefined);
   await rm(data, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+}
+
+// runProgram reports the app's error output only when the app exits without being stopped by it, so end the app directly.
+async function appErrors() {
+  try { process.kill(appPid, 'SIGKILL'); } catch { /* It has already exited. */ }
+  return running.then(() => 'Nothing: it closed without an error.',
+    error => error instanceof ProgramFailure ? error.stderr : String(error));
 }
 
 async function useStudio() {
@@ -58,7 +67,8 @@ async function packagedApp() {
 }
 
 async function devtools(path) {
-  const response = await fetch('http://127.0.0.1:' + port + path);
+  // An app stuck behind an error box accepts the connection and never answers.
+  const response = await fetch('http://127.0.0.1:' + port + path, { signal: AbortSignal.timeout(requestMs) });
   return response.json();
 }
 
@@ -80,7 +90,8 @@ async function checkStudio(url) {
   }))()`;
   let seen;
   for (; Date.now() < deadline; await wait(500)) {
-    const reply = await command(url, 'Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    const reply = await command(url, 'Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })
+      .catch(error => ({ result: { result: { value: String(error) } } }));
     seen = reply.result?.result?.value;
     if (seen?.edition === 'desktop' && seen.rendered && seen.health === 200 && seen.catalog === 200) return seen;
   }
@@ -90,6 +101,7 @@ async function checkStudio(url) {
 function command(url, method, params) {
   return new Promise((resolve, reject) => {
     const socket = new WebSocket(url);
+    const timer = setTimeout(() => { reject(new Error('No answer to ' + method)); socket.close(); }, requestMs);
     socket.onopen = () => socket.send(JSON.stringify({ id: 1, method, params }));
     socket.onmessage = ({ data }) => {
       const message = JSON.parse(data);
@@ -99,6 +111,6 @@ function command(url, method, params) {
     };
     socket.onerror = () => reject(new Error('Lost the connection to the app during ' + method));
     // Browser.close may drop the connection before its reply arrives.
-    socket.onclose = () => resolve({});
+    socket.onclose = () => { clearTimeout(timer); resolve({}); };
   });
 }
