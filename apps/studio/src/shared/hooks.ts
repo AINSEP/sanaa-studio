@@ -27,10 +27,18 @@ export function useTools(api: StudioApi, useTHook = useT) {
       refresh();
       return result.value;
     } catch (error) {
-      report(error instanceof Error ? t('Studio could not reach the local server.') : t('The action did not finish.'));
+      report(invokeFailureNotice(error, t));
     }
   }, [api, refresh, t]);
   return { api, notice, setNotice, stamp, invoke, refresh };
+}
+
+/** The notice for a tool call that threw. A coded reply error means the server answered; other Errors mean it did not. */
+export function invokeFailureNotice(error: unknown, t: (key: string) => string) {
+  if (!(error instanceof Error)) return t('The action did not finish.');
+  const code = 'code' in error ? error.code : undefined;
+  if (code === 'tool_http_error' || code === 'tool_invalid_response') return t('The local server sent a reply Studio could not use.');
+  return t('Studio could not reach the local server.');
 }
 
 export function useRead<T>(required: { api: StudioApi; id: string; args: string; schema: z.ZodType<T>; stamp: number; enabled?: boolean }) {

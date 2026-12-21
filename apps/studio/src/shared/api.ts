@@ -18,13 +18,18 @@ export function createApi(fetcher: typeof fetch) {
   });
   const call = async (path: string, input: { id: string; input: unknown; approval?: string }) => {
     const response = await post(path, input);
-    return outcome.parse(await response.json());
+    const reply = outcome.safeParse(await readReply(response));
+    if (reply.success) return reply.data;
+    throw unusableReply(response);
   };
   return {
     request,
     async toolCatalog(signal: AbortSignal) {
       const response = await request('/api/tools/catalog', { signal });
-      return securedCatalog.parse(await response.json());
+      const body = await readReply(response, signal);
+      const catalog = securedCatalog.safeParse(body);
+      if (response.ok && catalog.success) return catalog.data;
+      throw (response.ok ? undefined : studioResponseFailure(body)) ?? unusableReply(response);
     },
     assetUrl,
     async assetData(id: string) {
@@ -48,6 +53,23 @@ export function createApi(fetcher: typeof fetch) {
   };
 }
 export type StudioApi = ReturnType<typeof createApi>;
+
+/** A tool route's body, or `undefined` when it cannot be read as JSON. An aborted read still rejects. */
+async function readReply(response: Response, signal?: AbortSignal): Promise<unknown> {
+  return response.json().catch(() => {
+    signal?.throwIfAborted();
+    return undefined;
+  });
+}
+
+/** The server replied, but not with anything a tool route's caller can use. */
+function unusableReply(response: Response) {
+  if (!response.ok) return Object.assign(
+    new Error(`The tool request failed (HTTP ${response.status}).`),
+    { code: 'tool_http_error', status: response.status },
+  );
+  return Object.assign(new Error('Studio received an invalid reply from the local server.'), { code: 'tool_invalid_response' });
+}
 
 async function readStagedUpload(response: Response) {
   const value: unknown = await response.json().catch(() => undefined);

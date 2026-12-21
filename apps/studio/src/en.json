@@ -658,6 +658,7 @@
   "The caption file exceeds 48 KiB.": "The caption file exceeds 48 KiB.",
   "The catalog is offline. You can still import and use local fonts.": "The catalog is offline. You can still import and use local fonts.",
   "The CLI did not complete the reply.": "The CLI did not complete the reply.",
+  "The local server sent a reply Studio could not use.": "The local server sent a reply Studio could not use.",
   "The CLI finished without a reply.": "The CLI finished without a reply.",
   "The CLI reached its output limit.": "The CLI reached its output limit.",
   "The CLI reached its tool step limit.": "The CLI reached its tool step limit.",
