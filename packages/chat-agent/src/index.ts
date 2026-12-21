@@ -67,6 +67,7 @@ function spawnWorker({ execPath, entry, cwd, path, state, commandGuidance, elect
     stdio: ['ignore', 'ignore', trace ? 'inherit' : 'ignore', 'ipc'], cwd, windowsHide: true,
     env: { ...baseEnvironment(process.env), ...(path === undefined ? {} : { PATH: path }), SANAA_AGENT_STATE: state,
       SANAA_TRACE_PATH: trace?.path, SANAA_TRACE_SCENARIO: trace?.scenario, SANAA_TRACE_COMMIT: trace?.commit,
+      SANAA_TRACE_LOCAL: trace?.local ? '1' : undefined,
       SANAA_COMMAND_GUIDANCE: commandGuidance, ELECTRON_RUN_AS_NODE: electron ? '1' : undefined,
       SANAA_AGENT_SUPERVISOR: createRequire(import.meta.url).resolve('@jini-ai/platform/process/supervisor') },
   });
