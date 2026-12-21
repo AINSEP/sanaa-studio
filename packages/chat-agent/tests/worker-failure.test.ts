@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { access, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, before } from 'node:test';
@@ -85,4 +85,9 @@ test('worker replies without a failure code still map to unavailable', async () 
 test('a worker that exits before replying reports unavailable', async () => {
   await assert.rejects(run('missing', join(root, 'missing-agent.mjs')), error => error instanceof Refusal &&
     error.code === 'unavailable' && error.message === 'The local assistant stopped. Try again.');
+});
+
+test('stop waits until the worker has finished closing and exited', async () => {
+  await assert.rejects(run('slow', fixture('slow-worker.mjs')), /Slow worker replied\./);
+  await access(join(root, 'worker-finished'));
 });

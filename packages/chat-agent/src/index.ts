@@ -23,11 +23,14 @@ export function createAgentClient(required: ClientOptions) {
   let child: ChildProcess | undefined;
   let park: NodeJS.Timeout | undefined;
   let inflight = 0;
+  let leaving = Promise.resolve();
+  /** Resolves once the worker has closed its live chats and exited, so its files are no longer in use. */
   const stop = () => {
     clearTimeout(park);
     const worker = child;
     child = undefined;
-    if (worker?.connected) disconnect(worker);
+    if (worker) leaving = disconnect(worker);
+    return leaving;
   };
   function start() {
     if (child?.connected) return child;
@@ -41,7 +44,7 @@ export function createAgentClient(required: ClientOptions) {
     inflight++;
     try { return await request({ ...args, child: start() }); }
     finally {
-      if (--inflight === 0 && child?.connected) { park = setTimeout(stop, 15 * 60_000); park.unref(); }
+      if (--inflight === 0 && child?.connected) { park = setTimeout(() => void stop(), 15 * 60_000); park.unref(); }
     }
   }
   return {
@@ -114,7 +117,7 @@ function request<T extends 'inventory' | 'done'>(input: Request<T>) {
       else resolve(reply as ReplyOf<T>);
     };
     const timer = setTimeout(() => {
-      if (type === 'done' && child.connected) { cancel(); disconnect(child); }
+      if (type === 'done' && child.connected) { cancel(); void disconnect(child); }
       lost();
     }, type === 'done' ? 320_000 : 20_000);
     child.on('message', receive);
@@ -135,9 +138,13 @@ function workerFailure({ reply, type, signal }: { reply: Reply; type: string; si
   if (reply.type !== type) return { error: new Refusal('unavailable', 'The assistant returned an unexpected reply.') };
 }
 
+/** The wait stays under the desktop app's 7 second limit for a server shutdown. */
 function disconnect(child: ChildProcess) {
-  child.disconnect();
-  const deadline = setTimeout(() => child.kill('SIGTERM'), 7000);
-  deadline.unref();
-  child.once('exit', () => clearTimeout(deadline));
+  return new Promise<void>(resolve => {
+    if (child.exitCode !== null || child.signalCode !== null) { resolve(); return; }
+    const deadline = setTimeout(() => { child.kill('SIGTERM'); resolve(); }, 5000);
+    deadline.unref();
+    child.once('exit', () => { clearTimeout(deadline); resolve(); });
+    if (child.connected) child.disconnect();
+  });
 }
