@@ -14,7 +14,8 @@ export function useLocalAccess({ api, stamp }: Pick<Session, 'api' | 'stamp'>) {
     const stop = new AbortController();
     const refresh = async () => {
       const latest = await readAccess(api, stop.signal);
-      if (!stop.signal.aborted) setStatus(latest);
+      // One failed poll says nothing new; keep the last answer so the page and its token stay put.
+      if (!stop.signal.aborted) setStatus(previous => latest ?? previous);
     };
     void refresh();
     const timer = setInterval(refresh, 2000);
