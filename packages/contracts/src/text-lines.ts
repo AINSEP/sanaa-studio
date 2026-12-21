@@ -23,29 +23,36 @@ function advance(glyph: string) {
 }
 const measure = (glyphs: string[]) => glyphs.reduce((sum, glyph) => sum + advance(glyph), 0);
 
-function wrapLine(line: string, limit: number) {
-  const lines: string[] = [];
-  let current = '', used = 0;
+/** Collects the lines of one paragraph and tracks how much of the last one is used. */
+function lineWriter(limit: number) {
+  const lines = [''];
+  let used = 0;
+  const full = (size: number) => lines.at(-1) !== '' && used + size > limit;
   function wrap() {
-    lines.push(current);
-    current = '';
+    lines.push('');
     used = 0;
   }
+  function add(text: string, size: number) {
+    lines[lines.length - 1] += text;
+    used += size;
+  }
+  return { lines, full, wrap, add };
+}
+
+function wrapLine(line: string, limit: number) {
+  const { lines, full, wrap, add } = lineWriter(limit);
   for (const [, gap = '', word = ''] of line.matchAll(/( *)([^ -]*-*)/g)) {
     const glyphs = split(word), space = measure(split(gap));
-    if (current && word && used + space + measure(glyphs) > limit) wrap();
-    else {
-      current += gap;
-      used += space;
-    }
+    if (word && full(space + measure(glyphs))) wrap();
+    else add(gap, space);
     // A word that is wider than the whole box breaks between letters.
     for (const glyph of glyphs) {
-      if (current && used + advance(glyph) > limit) wrap();
-      current += glyph;
-      used += advance(glyph);
+      const size = advance(glyph);
+      if (full(size)) wrap();
+      add(glyph, size);
     }
   }
-  return [...lines, current];
+  return lines;
 }
 
 /** Break text into the lines that fit a box. `width` is the box width as a multiple of the font size. */
