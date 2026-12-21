@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { chatMessage, conversation, type ChatMessage, type Conversation } from '@sanaa/contracts';
 import { z } from 'zod';
 import { readPreference, savePreference } from './preferences.js';
-import type { StudioApi } from './api.js';
+import { isUnusableReply, type StudioApi } from './api.js';
 
 type LoadedChat = { id: string; messages: ChatMessage[] };
 const list = z.array(conversation);
@@ -115,7 +115,7 @@ export async function deleteConversations(api: StudioApi, ids: readonly string[]
   }
 }
 
-function conversationFailure(error: unknown) {
-  if (!(error instanceof Error) || error instanceof z.ZodError) return 'Studio could not load conversations.';
+export function conversationFailure(error: unknown) {
+  if (!(error instanceof Error) || error instanceof z.ZodError || isUnusableReply(error)) return 'Studio could not load conversations.';
   return 'code' in error ? error.message + ' (' + error.code + ')' : error.message;
 }

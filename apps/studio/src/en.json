@@ -764,6 +764,7 @@
   "Using a custom engine path set on this computer": "Using a custom engine path set on this computer",
   "The engine is not available on this platform yet": "The engine is not available on this platform yet",
   "The engine is missing. Install it again to use this module.": "The engine is missing. Install it again to use this module.",
+  "The local server sent a reply Studio could not use.": "The local server sent a reply Studio could not use.",
   "Installing engine {version}": "Installing engine {version}",
   "Needs its engine program, a free {size} download": "Needs its engine program, a free {size} download",
   "Downloading {done} of {total}": "Downloading {done} of {total}",
