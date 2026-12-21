@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { exampleId, linkedAsset, type Project, type ProjectDocument } from '@sanaa/contracts';
+import { exactTime, exampleId, linkedAsset, timeFraction, trackTimes, type Project, type ProjectDocument } from '@sanaa/contracts';
 import { otio } from '../../../packages/project-formats/src/otio.js';
 import { emptyHistory, remember } from '../src/history.js';
 import { renderPlan } from '../src/render/plan.js';
@@ -110,6 +110,36 @@ test('whole-frame rescaling uses exact decimal ratios and enforces the tolerance
   assert.deepEqual(rescale(at(30000, ntsc), 30), at(30030, 30));
   assert.deepEqual(rescale(at(2.0000005), 24), at(2));
   assert.throws(() => rescale(at(2.000002), 24), invalid);
+});
+
+test('edits stay exact when the clip and project use different frame rates', () => {
+  // The unchanged OTIO file: a 24 fps project, a 12-frame gap and a 60-frame clip at 30000/1001 fps, 2.002 s long.
+  const document = otio.read(JSON.stringify(cut));
+  const ntsc = 30000 / 1001;
+  const input = { document, track: 0, item: 1 };
+  const ranges = (result: ProjectDocument) => {
+    segments(result);
+    return result.tracks[0]?.items.map(item => item.kind === 'clip' ? [item.range.start, item.range.duration] : item.range.duration);
+  };
+  const split = edit.splitClip({ ...input, at: at(36) });
+  assert.deepEqual(ranges(split), [at(12), [at(30, ntsc), at(24)], [at(2001, 1000), at(501, 500)]]);
+  assert.deepEqual(trackTimes(split.tracks[0]?.items ?? []).at(-1)?.end, timeFraction(at(1251, 500)));
+  assert.deepEqual(ranges(edit.trimClip({ ...input, edge: 'start', at: at(18) })), [at(18), [at(1251, 1000), at(219, 125)]]);
+  assert.deepEqual(ranges(edit.trimClip({ ...input, edge: 'end', at: at(48) })), [at(12), [at(30, ntsc), at(36)], at(251, 500)]);
+  assert.deepEqual(ranges(edit.moveClip({ document, from: { track: 0, item: 1 }, to: { track: 0, at: at(24) } })),
+    [at(12), at(12), [at(30, ntsc), at(60, ntsc)]]);
+  assert.deepEqual(ranges(edit.addClip({ document, track: 0, at: at(62), assetId: id, sourceStart: at(0), duration: at(6) })),
+    [at(12), [at(30, ntsc), at(60, ntsc)], at(61, 750), [at(0), at(6)]]);
+});
+
+test('derived times use whole frames when they can and refuse what the format cannot hold exactly', () => {
+  const ntsc = 30000 / 1001;
+  const frame = { numerator: 1001n, denominator: 30000n };
+  assert.deepEqual(timeFraction(at(1, ntsc)), frame);
+  assert.deepEqual(exactTime(frame, { project: 24, own: ntsc }), at(1, ntsc));
+  assert.deepEqual(exactTime(timeFraction(at(1, 2)), { project: 24, own: ntsc }), at(12));
+  assert.throws(() => exactTime({ numerator: 3_000_000_001n, denominator: 7_000_000_000n }, { project: 24, own: 24 }),
+    /cannot be combined exactly/);
 });
 
 test('history keeps the latest edit and bounds older snapshots by count and UTF-8 bytes', () => {
