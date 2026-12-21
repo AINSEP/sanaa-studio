@@ -121,6 +121,6 @@ export const controlActions = {
   'chat-providers.tsx': { 'model.rescan': 'chat.providers' },
   'chat-approval.tsx': { respond: 'human-decision:chat.approval.respond' },
   'diagnostics.tsx': {
-    approve: 'human-decision:studio.approvals.list', 'session.invoke': 'human-decision:chat.approval.respond',
+    approve: 'human-decision:studio.approvals.list', decline: 'human-decision:chat.approval.respond',
   },
 };
