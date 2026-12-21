@@ -83,7 +83,7 @@ export async function subprocessFixture(cli: FixtureCli = 'codex', { personal = 
   if (!personal) await chatCall(app, 'studio.settings.set', { personalCliTools: false });
   return { ...app, provider, bin, async close() {
     await app.close();
-    provider.stop();
+    await provider.stop();
     home?.restore();
     await rm(root, { recursive: true, force: true });
   } };
