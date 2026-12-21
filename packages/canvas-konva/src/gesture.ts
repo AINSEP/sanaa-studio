@@ -1,6 +1,6 @@
 import type Konva from 'konva';
 import { bounds, type CanvasPose } from '@sanaa/contracts';
-import { rotate, type CanvasLayerView, type CanvasPoint, type CanvasScene } from '@sanaa/canvas/engine';
+import { fitTogether, rotate, type CanvasLayerView, type CanvasPoint, type CanvasScene } from '@sanaa/canvas/engine';
 
 export type NodeMap = Map<string, Konva.Group>;
 export type Snapshot = { view: CanvasLayerView; node: Konva.Group };
@@ -36,13 +36,9 @@ export function selectedNodes(scene: CanvasScene, options: { ids: readonly strin
 function pose(view: CanvasLayerView, options: { scene: CanvasScene; geometry: Geometry; placement: CanvasPoint }) {
   const { geometry: g, scene: { board }, placement } = options;
   const width = view.layer.bounds.width * g.sx, height = view.layer.bounds.height * g.sy;
-  const next = bounds.safeParse({ width, height,
-    x: Math.max(0, Math.min(1 - width, placement.x / board.width - width / 2)),
-    y: Math.max(0, Math.min(1 - height, placement.y / board.height - height / 2)),
-  });
-  if (!next.success) return undefined;
   const angle = view.layer.rotation + g.angle;
-  return { id: view.layer.id, bounds: next.data, rotation: ((angle % 360) + 540) % 360 - 180 };
+  return { id: view.layer.id, rotation: ((angle % 360) + 540) % 360 - 180,
+    bounds: { width, height, x: placement.x / board.width - width / 2, y: placement.y / board.height - height / 2 } };
 }
 
 function nodeGeometry({ view, node }: Snapshot): Geometry {
@@ -69,24 +65,25 @@ function worldGeometry(scene: CanvasScene, snapshots: readonly Snapshot[]) {
   const ids = new Set(roots.keys());
   return scene.layers.map(view => {
     const direct = roots.get(view.layer.id);
-    if (direct) return { view, geometry: nodeGeometry(direct), direct: true };
+    if (direct) return { view, geometry: nodeGeometry(direct), direct: true, frame: view.ancestorRotation };
     const parent = roots.get(parentIn(view, scene, ids) ?? '');
     const geometry = parent ? childGeometry(view, parent.view, nodeGeometry(parent)) : undefined;
-    return { view, geometry, direct: false };
+    return { view, geometry, direct: false, frame: parent?.view.ancestorRotation ?? 0 };
   });
 }
 
 export function snapshotPoses(scene: CanvasScene, snapshots: readonly Snapshot[]): CanvasPose[] {
   const positions = new Map<string, Placement>();
-  const result: CanvasPose[] = [];
+  const moved: { pose: CanvasPose; turn: number }[] = [];
   // Parents precede children. Convert each proposed world center back into stored coordinates after its parent moves.
-  for (const { view, geometry } of worldGeometry(scene, snapshots)) {
+  for (const { view, geometry, frame } of worldGeometry(scene, snapshots)) {
     const next = resolvePlacement(view, { geometry, positions, scene });
-    if (!next) return [];
     positions.set(view.layer.id, next.placement);
-    if (next.pose) result.push(next.pose);
+    if (next.pose) moved.push({ pose: next.pose, turn: frame });
   }
-  return result;
+  const boxes = fitTogether(scene.board, moved.map(({ pose, turn }) => ({ bounds: pose.bounds, turn })));
+  if (!boxes.every(box => bounds.safeParse(box).success)) return [];
+  return moved.map(({ pose }, index) => ({ ...pose, bounds: boxes[index]! }));
 }
 
 function resolvePlacement(view: CanvasLayerView, options: { geometry?: Geometry; positions: Map<string, Placement>; scene: CanvasScene }) {
@@ -95,7 +92,6 @@ function resolvePlacement(view: CanvasLayerView, options: { geometry?: Geometry;
   if (!geometry) return { placement: { world: view.center, stored: center(scene, view.layer.bounds), turn: (parent?.turn ?? 0) + view.rotation } };
   const world = geometry.center;
   const next = pose(view, { scene, geometry, placement: unproject(world, parent) });
-  if (!next) return undefined;
   return { pose: next, placement: { world, stored: center(scene, next.bounds), turn: (parent?.turn ?? 0) + next.rotation } };
 }
 

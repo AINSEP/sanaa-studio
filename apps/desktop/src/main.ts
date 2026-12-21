@@ -1,13 +1,7 @@
 import { app, BrowserWindow, dialog, protocol, type WebContents } from 'electron';
 import { installFatalExceptionHandlers } from '@jini-ai/desktop-host';
 import { createAppWindow } from '@jini-ai/desktop-host/electron/windows';
-import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import { routeQuitSignals } from '@jini-ai/desktop-host/shutdown';
-import { createErrorCatalog } from '@jini-ai/core/errors/catalog';
-import { createErrorReporter } from '@jini-ai/core/errors/reporter';
-import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
-import jiniCore from '@jini-ai/core/package.json' with { type: 'json' };
-import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
@@ -15,17 +9,11 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { automationSwitches } from './automation.js';
 import { quitThroughServer } from './lifecycle.js';
+import { createDesktopReporter } from './reporter.js';
 import { createStudioProtocol, studioOrigin, studioUrl } from './proxy.js';
 import { spawnServer } from './server-child.js';
 
-const log = ({ message }: { message: string }) => process.stderr.write(message + '\n');
-const logger = { error: log, warn: log, info: log };
-const observability = createNoopObservabilityPort({});
-const reporter = createErrorReporter({ logger: { error: () => undefined, warn: () => undefined }, observability,
-  versions: { app: '0.1.0', jini: jiniCore.version }, catalog: createErrorCatalog({ sentences: [], scopes: [] }),
-  ids: { newId: () => mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') }) },
-  clock: { nowMs: () => Date.now() },
-});
+const { logger, reporter } = createDesktopReporter({ logPath: join(app.getPath('logs'), 'main.log') });
 
 installFatalExceptionHandlers({ logger, bindFatalEvents: ({ uncaught, rejected }) => {
   process.on('uncaughtException', uncaught);

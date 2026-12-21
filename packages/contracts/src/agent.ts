@@ -12,6 +12,8 @@ export const providerStatuses = z.array(providerStatus).max(4);
 export const providerQuery = z.strictObject({ refresh: z.boolean().default(false) });
 export const threadId = '7ac47316-04b8-434c-80b4-100aacae9f08';
 
+/** The longest one chat reply may run. A tool call inside it, approval wait included, may take that long. */
+export const chatRunMs = 5 * 60_000;
 export const chatTitle = z.string().trim().min(1).max(50);
 export const chatEffort = z.enum(['low', 'medium', 'high']);
 export const conversation = z.object({ id, title: z.string().nullable(), messageCount: z.number(), updatedAt: z.number() });
