@@ -1,16 +1,38 @@
 import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
+import { openDefaultLocalTrace } from '@jini-ai/provider-plugins/observability-sqlite-trace/default';
+import { dirname, join } from 'node:path';
 import { TraceUnavailableError } from './errors.js';
 import { loadTracePlugin } from './load.js';
 import { openTraceDatabase } from './sql/open.js';
 
-export type TraceSettings = { path: string; scenario: string; commit: string };
+/** `local` is the default-on trace in the data directory; without it the path is an explicit dev/test trace. */
+export type TraceSettings = { path: string; scenario: string; commit: string; local?: boolean };
 
 type TraceLease = { readonly port: unknown; dispose(required: Record<string, never>): Promise<void> };
 type TraceHost = { dispose(required: Record<string, never>): Promise<void> };
 type TracePorts = { aiTrace: AiTraceSink; observability: ObservabilityPort };
 
-/** Opens the dev/test trace file and both plugin providers; tracing is optional and off unless a path is set. */
+/** Where the default-on trace lives inside a data directory. */
+export function localTracePath(dataDir: string): string {
+  return join(dataDir, 'traces', 'sanaa.sqlite');
+}
+
+/**
+ * Opens the trace either setting names. The default-on local trace (owner decision 2026-12-20) uses Jini's helper with
+ * its 7-day, 50 MB retention and never stops startup: without a working SQLite driver it returns undefined after
+ * Jini's one warning. An explicit dev/test trace still fails loudly.
+ */
+export async function openTrace(required: { settings: TraceSettings },
+  optional: { onFailure?(error: unknown): void } = {}): Promise<(TracePorts & { close(): Promise<void> }) | undefined> {
+  const { settings } = required;
+  if (!settings.local) return openSqliteTrace({ settings }, optional);
+  const trace = openDefaultLocalTrace({ appName: 'sanaa', dataDir: dirname(settings.path) }, { path: settings.path });
+  // Jini's helper reports its own write failures, once, as an OBSERVABILITY_SQLITE_UNAVAILABLE warning.
+  return trace && { aiTrace: trace.aiTraceSink, observability: trace.observability, close: () => trace.close() };
+}
+
+/** Opens the dev/test trace file and both plugin providers through the plugin host, tagged with scenario and commit. */
 export async function openSqliteTrace(required: { settings: TraceSettings },
   optional: { onFailure?(error: unknown): void; manifestPath?: string } = {}): Promise<TracePorts & { close(): Promise<void> }> {
   const host = await loadTracePlugin({}, optional.manifestPath === undefined ? {} : { manifestPath: optional.manifestPath });

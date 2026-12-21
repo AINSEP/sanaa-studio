@@ -1,6 +1,6 @@
 import { isAbsolute } from 'node:path';
 import { Refusal, workerReply, workerRequest, type WorkerTurn } from '@sanaa/contracts';
-import { openSqliteTrace } from '@sanaa/trace-sqlite';
+import { openTrace } from '@sanaa/trace-sqlite';
 import { z } from 'zod';
 import { classifyFailure } from './failure.js';
 import { runConsole } from './console.js';
@@ -15,13 +15,18 @@ const config = z.object({
   SANAA_TRACE_PATH: z.string().refine(isAbsolute, 'SANAA_TRACE_PATH must be absolute').optional(),
   SANAA_TRACE_SCENARIO: z.string().regex(/^[\w.-]{1,64}$/).default('default'),
   SANAA_TRACE_COMMIT: z.string().regex(/^[\w.-]{1,64}$/).default('unknown'),
+  SANAA_TRACE_LOCAL: z.literal('1').optional(),
 });
 
 export function startWorker() {
   const { SANAA_AGENT_STATE: state, SANAA_COMMAND_GUIDANCE: commandGuidance,
-    SANAA_TRACE_PATH: path, SANAA_TRACE_SCENARIO: scenario, SANAA_TRACE_COMMIT: commit } = config.parse(process.env);
-  const trace = path ? createWorkerTrace(
-    () => openSqliteTrace({ settings: { path, scenario, commit } }, { onFailure: reportTraceFailure }), reportTraceFailure) : undefined;
+    SANAA_TRACE_PATH: path, SANAA_TRACE_SCENARIO: scenario, SANAA_TRACE_COMMIT: commit, SANAA_TRACE_LOCAL: local } = config.parse(process.env);
+  const settings = path ? { path, scenario, commit, local: local === '1' } : undefined;
+  const trace = settings ? createWorkerTrace(async () => {
+    const lease = await openTrace({ settings }, { onFailure: reportTraceFailure });
+    if (!lease) throw new Error('The local trace is unavailable.');
+    return lease;
+  }, reportTraceFailure) : undefined;
   const inventory = createInventory(baseEnvironment(process.env));
   // Created once so Jini's live chats keep each conversation's CLI running between turns.
   const executors = createNativeExecutors({ state });

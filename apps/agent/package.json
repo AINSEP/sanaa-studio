@@ -5,6 +5,7 @@
   "name": "@sanaa/agent",
   "dependencies": {
     "@jini-ai/provider-plugins": "0.7.42",
-    "@sanaa/chat-agent": "workspace:*"
+    "@sanaa/chat-agent": "workspace:*",
+    "better-sqlite3": "13.0.3"
   }
 }

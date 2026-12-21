@@ -45,6 +45,7 @@
     "@sanaa/vector-paper": "workspace:*",
     "@sanaa/vectorcraft": "workspace:*",
     "@sanaa/video": "workspace:*",
+    "better-sqlite3": "13.0.3",
     "kysely": "0.29.6",
     "saxes": "6.0.0",
     "sharp": "0.35.5",
