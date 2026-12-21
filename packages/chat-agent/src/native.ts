@@ -7,10 +7,10 @@ import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import { isTerminalRunState, resolveRunEnv } from '@jini-ai/daemon';
 import { extractSessionRefFromEndEvent } from '@jini-ai/daemon/session-coordination';
 import { selectRunHistoryPrompt } from '@jini-ai/daemon/run-start-decisions';
-import { Refusal, type ChatEvent, type WorkerTurn } from '@sanaa/contracts';
+import { Refusal, SessionLost, type ChatEvent, type WorkerTurn } from '@sanaa/contracts';
 import { opencodeConfiguredEnv } from './environment.js';
 import { ModelUnavailable } from './errors.js';
-import { cliAuthFailure, cliSignInMessage, createNativeEvents } from './native-events.js';
+import { cliAuthFailure, cliSessionLost, cliSignInMessage, createNativeEvents } from './native-events.js';
 import type { NativeExecutor, NativeExecutors } from './native-executor.js';
 import { chatToolOptions, models, threadDirectory } from './profile.js';
 import { incidentDetail } from './redaction.js';
@@ -70,7 +70,8 @@ async function executeNative(required: NativeTurn, recorder: ReturnType<typeof t
     await launch({ ...required, cwd, service, recorder, runId });
     const terminal = await lifecycle.waitForTerminal({ runId });
     signal.throwIfAborted();
-    events.finish({ state: terminal.state, ...stream.exit() });
+    const exit = stream.exit();
+    events.finish({ state: terminal.state, ...exit, sessionLost: Boolean(turn.session) && exit.sessionLost });
     const def = native.getAgentDef({ id: turn.provider });
     return { session: def?.resumesSessionViaCli ? stream.session() : undefined };
   } finally {
@@ -96,6 +97,7 @@ async function observeNative({ lifecycle, runId, events, recorder }: {
   let session: string | undefined;
   let exit: { code: number | null; signal?: string | null } | undefined;
   let authFailed = false;
+  let sessionLost = false;
   let stderr = '';
   const subscription = await lifecycle.stream({ runId, onEvent: event => {
     switch (event.kind) {
@@ -109,13 +111,15 @@ async function observeNative({ lifecycle, runId, events, recorder }: {
         break;
       case 'error':
         authFailed ||= cliAuthFailure(event.payload.message, event.payload.error?.code);
+        sessionLost ||= cliSessionLost(event.payload.message);
         break;
       case 'stderr':
         stderr = (stderr + event.payload.chunk).slice(-8192);
         break;
     }
   } });
-  return { session: () => session, exit: () => ({ ...exit, authFailed: authFailed || cliAuthFailure(stderr) }),
+  return { session: () => session, exit: () => ({ ...exit, authFailed: authFailed || cliAuthFailure(stderr),
+    sessionLost: sessionLost || cliSessionLost(stderr) }),
     unsubscribe: () => { if (subscription.kind === 'ok') subscription.unsubscribe(); } };
 }
 
@@ -137,7 +141,8 @@ async function launch(required: NativeTurn & { cwd: string; service: NativeExecu
   }).catch(error => {
     signal.throwIfAborted();
     // The CLI may print credentials, local paths or prompt fragments in launch diagnostics.
-    throw new Refusal('unavailable', launchMessage(error));
+    const lost = turn.session && error instanceof Error && cliSessionLost(error.message);
+    throw lost ? new SessionLost(launchMessage(error)) : new Refusal('unavailable', launchMessage(error));
   });
 }
 

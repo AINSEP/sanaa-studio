@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { id, refusalCode, toolId } from './tools.js';
+import { id, Refusal, refusalCode, toolId } from './tools.js';
 
 export const providerId = z.enum(['claude', 'codex', 'gemini', 'opencode', 'local']);
 export const cliId = providerId.exclude(['local']);
@@ -61,8 +61,15 @@ export const workerReply = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('done'), id, session: workerTurn.shape.session }),
   z.strictObject({ type: z.literal('inventory'), id, providers: providerStatuses }),
   z.strictObject({ type: z.literal('failed'), id, message: z.string().max(250),
-    code: refusalCode.optional(), detail: z.string().max(500).optional() }),
+    code: refusalCode.optional(), detail: z.string().max(500).optional(),
+    /** Set only for a `SessionLost`, so the host can tell it from a failure the saved session survives. */
+    sessionLost: z.literal(true).optional() }),
 ]);
+
+/** The CLI no longer has the session this turn tried to resume, and nothing ran. Every other failure leaves that session usable. */
+export class SessionLost extends Refusal {
+  constructor(message: string) { super('unavailable', message); }
+}
 export type ChatInput = z.output<typeof chatInput>;
 export type ChatEvent = z.output<typeof chatEvent>;
 export type ChatMessage = z.output<typeof chatMessage>;

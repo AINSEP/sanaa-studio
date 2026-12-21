@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { classifyAgentServiceFailure } from '@jini-ai/agent-runtime';
 import { createStreamingRedactor } from '@jini-ai/core/redaction';
-import { chatEvent, Refusal, type ChatEvent } from '@sanaa/contracts';
+import { chatEvent, Refusal, SessionLost, type ChatEvent } from '@sanaa/contracts';
 import { z } from 'zod';
 import type { models } from './profile.js';
 
@@ -17,7 +17,7 @@ const payload = z.discriminatedUnion('type', [
   z.object({ type: z.literal('status'), label: z.enum(['starting_model', 'observed_model', 'model_switch']), model: z.string().min(1).max(160) }),
 ]);
 
-type NativeExit = { state: string; code?: number | null; signal?: string | null; authFailed?: boolean };
+type NativeExit = { state: string; code?: number | null; signal?: string | null; authFailed?: boolean; sessionLost?: boolean };
 
 export function createNativeEvents({ emit, token, provider }: { emit(event: ChatEvent): void; token: string; provider: keyof typeof models }) {
   const native = new Set<string>();
@@ -80,7 +80,11 @@ function publishEvent(emit: (event: ChatEvent) => void, value: unknown) {
 // A normally finished turn with tool activity but no text is a success; anything else without text is a failure.
 function closingText(exit: NativeExit, turn: { reason?: string; hasText: boolean; hasToolActivity: boolean }) {
   const { reason, hasText, hasToolActivity } = turn;
-  if (exit.state !== 'succeeded') throw new Refusal('unavailable', failureMessage(exit, { reason, hasOutput: hasText || hasToolActivity }));
+  if (exit.state !== 'succeeded') {
+    const hasOutput = hasText || hasToolActivity;
+    const message = failureMessage(exit, { reason, hasOutput });
+    throw exit.sessionLost && !hasOutput ? new SessionLost(message) : new Refusal('unavailable', message);
+  }
   if (hasText) return undefined;
   if (reason || !hasToolActivity) throw new Refusal('unavailable', reason ?? 'The CLI finished without a reply.');
   return 'Done — no summary was written.';
@@ -90,6 +94,14 @@ export const cliSignInMessage = 'The CLI reported an authentication problem. Sig
 
 export function cliAuthFailure(message: string, code?: unknown) {
   return code === 'AUTH_REQUIRED' || code === 'AGENT_AUTH_REQUIRED' || classifyAgentServiceFailure({ text: message }) === 'AGENT_AUTH_REQUIRED';
+}
+
+// Jini classifies sign-in, rate-limit and upstream failures, but not a resume id the CLI no longer knows.
+// In order: Claude Code, `codex exec`, Codex app-server through Jini, OpenCode.
+const lostSession = /no conversation found with session id|no rollout found for (?:thread|conversation) id|refused thread\/resume|session not found/i;
+
+export function cliSessionLost(message: string) {
+  return lostSession.test(message);
 }
 
 function failureMessage({ state, code, signal, authFailed }: NativeExit, { reason, hasOutput }: { reason?: string; hasOutput: boolean }) {

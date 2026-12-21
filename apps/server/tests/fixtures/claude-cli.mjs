@@ -47,6 +47,11 @@ async function reply(prompt) {
     process.stderr.write('HTTP 401 Unauthorized from the fixture provider.\n');
     process.exit(1);
   }
+  // The real CLI's wording for a resume id it no longer has.
+  if (prompt.includes('fixture lost session') && args.includes('--resume')) {
+    process.stderr.write('No conversation found with session ID: ' + option('--resume') + '\n');
+    process.exit(1);
+  }
   emit({ type: 'system', subtype: 'init', session_id: session, model, mcp_servers: [{ name: 'jini', status: 'connected' }] });
   if (prompt.includes('fixture tool only')) return toolOnly(mcpServers.jini);
   const route = await readRoute(mcpServers.jini);

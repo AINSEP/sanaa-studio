@@ -275,6 +275,17 @@ test('bundled agent completes a tool-only turn and surfaces a reported authentic
   assert.doesNotMatch(failed, /HTTP 401 Unauthorized/);
 });
 
+test('a session the CLI lost is dropped and a sign-in failure keeps the saved one', { timeout: 40_000 }, async context => {
+  const app = await subprocessFixture('claude', { personal: false });
+  context.after(() => app.close());
+  assert.match(await nativeTurn(app, 'claude'), /Started fixture/);
+  const lost = await nativeTurn(app, 'claude', 'Report a fixture lost session.');
+  // A new session starts with this message or, when the CLI already reported activity, with the next one.
+  assert.match(lost + await nativeTurn(app, 'claude'), /Started fixture/);
+  assert.match(await nativeTurn(app, 'claude', 'Report a fixture auth error.'), /event: error/);
+  assert.match(await nativeTurn(app, 'claude'), /Resumed fixture/);
+});
+
 test('disconnecting the dock cancels the provider and revokes its MCP credential', { timeout: 15_000 }, async () => {
   const root = await mkdtemp(resolve('.cache/chat-cancel-'));
   const work = deferred<string>();

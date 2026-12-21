@@ -1,8 +1,9 @@
-import { Refusal, type WorkerTurn } from '@sanaa/contracts';
+import { Refusal, SessionLost, type WorkerTurn } from '@sanaa/contracts';
 import { z } from 'zod';
 
 export function runConsole({ message }: WorkerTurn) {
   if (message === 'refusal') throw new Refusal('invalid_input', 'This command needs an input.');
+  if (message === 'session') throw new SessionLost('The CLI exited with code 1.');
   if (message === 'syntax') return JSON.parse('{');
   if (message === 'schema') return z.number().parse(message);
   if (message === 'redaction') {
