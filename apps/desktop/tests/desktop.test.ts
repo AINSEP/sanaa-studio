@@ -94,7 +94,7 @@ test('a quit already in progress is not repeated', () => {
 test('an error ID shown to the owner is written to the desktop log with its error', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'sanaa-desktop-log-'));
   try {
-    const logPath = join(directory, 'main.log');
+    const logPath = join(directory, 'not-made-yet', 'main.log');
     const { reporter } = createDesktopReporter({ logPath });
     const { errorId } = reporter.record({ error: new Error('the server did not answer'), operation: 'desktop.start', step: 'Open Studio' });
     const written = await readFile(logPath, 'utf8');
