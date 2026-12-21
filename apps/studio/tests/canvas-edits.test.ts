@@ -11,12 +11,12 @@ function editor(result?: unknown) {
   const changes: unknown[] = [];
   const saved: unknown[] = [];
   const model = canvasEdits({
-    target, interaction: { selection: ['a', 'b'], viewport: { x: 0, y: 0, zoom: 1 }, sketchTool: 'draw' },
+    interaction: { selection: ['a', 'b'], viewport: { x: 0, y: 0, zoom: 1 }, sketchTool: 'draw' },
     session: { api: createApi(fetch), stamp: 0, notice: '', refresh: () => undefined,
       setNotice: value => { notices.push(String(value)); },
       async invoke(id, input) { calls.push({ id, input }); return result; },
     },
-    async save(request) { const value = await request; saved.push(value); return value; },
+    async save(write) { const value = await write(target); saved.push(value); return value; },
     async setInteraction(value) { changes.push(value); return true; },
     marquee: async () => assert.fail('Unexpected marquee'),
   });
