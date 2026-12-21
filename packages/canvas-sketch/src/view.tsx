@@ -7,7 +7,7 @@ import { canvasViewport } from '@sanaa/contracts';
 import type { CanvasSurface } from '@sanaa/canvas/engine';
 import { createSketchEngine } from './index.js';
 import { paintFiles, project } from './projection.js';
-import { sketchIntent } from './gestures.js';
+import { createSketchSync } from './sync.js';
 
 const { Excalidraw } = realSketchEditorEngine;
 const tools = { select: 'selection', draw: 'freedraw', pan: 'hand', erase: 'eraser' } as const;
@@ -35,8 +35,27 @@ function readCamera(props: CanvasSurface, board: { width: number; height: number
   return canvasViewport.safeParse({ zoom, x, y }).data;
 }
 
-function useProjection(input: { props: CanvasSurface; api?: ExcalidrawImperativeAPI; frame: ReturnType<ReturnType<typeof createSketchEngine>['render']> }) {
-  const { props, api, frame } = input;
+type Engine = ReturnType<typeof createSketchEngine>;
+type Frame = ReturnType<Engine['render']>;
+type Sync = ReturnType<typeof createSketchSync>;
+
+function editing(state: AppState) {
+  return !!state.newElement || state.selectedElementsAreBeingDragged || state.isResizing || state.isRotating;
+}
+
+function useSync(input: { engine: Engine; api?: ExcalidrawImperativeAPI; frame: Frame }) {
+  const latest = useRef(input);
+  latest.current = input;
+  const { api } = input;
+  return useMemo(() => api && createSketchSync({
+    scene: { read: () => api.getSceneElementsIncludingDeleted(), editing: () => editing(api.getAppState()),
+      write: elements => api.updateScene({ elements, captureUpdate: never }) },
+    frame: () => latest.current.frame, send: intent => latest.current.engine.gesture(intent), newId: () => crypto.randomUUID(),
+  }), [api]);
+}
+
+function useProjection(input: { props: CanvasSurface; api?: ExcalidrawImperativeAPI; frame: Frame; sync?: Sync }) {
+  const { props, api, frame, sync } = input;
   // Only reproject scene elements on authoritative edits, not on selection or pan.
   const mediaKey = [...props.missingMedia ?? []].sort().join(',');
   const missing = useMemo(() => new Set(mediaKey.split(',').filter(Boolean)), [mediaKey]);
@@ -45,10 +64,10 @@ function useProjection(input: { props: CanvasSurface; api?: ExcalidrawImperative
   useEffect(() => {
     if (!api) return;
     let active = true;
-    api.updateScene({ elements: base, captureUpdate: never });
+    sync?.project(base);
     void paintFiles({ frame, api, active: () => active, outlines: props.outlines, asset: props.assetData, missing, missingLabel: props.missingMediaLabel });
     return () => { active = false; };
-  }, [api, base]);
+  }, [api, sync, base]);
   useEffect(() => {
     if (!api) return;
     api.setActiveTool({ type: tools[props.interaction.sketchTool], locked: true });
@@ -64,25 +83,18 @@ function useProjection(input: { props: CanvasSurface; api?: ExcalidrawImperative
   return base;
 }
 
-function useSketchEvents(input: { props: CanvasSurface; engine: ReturnType<typeof createSketchEngine>; api?: ExcalidrawImperativeAPI; frame: ReturnType<ReturnType<typeof createSketchEngine>['render']>; base: readonly ExcalidrawElement[] }) {
+function useSketchEvents(input: { props: CanvasSurface; engine: Engine; api?: ExcalidrawImperativeAPI; frame: Frame; sync?: Sync; base: readonly ExcalidrawElement[] }) {
   const { props, frame } = input;
   const cameraTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const busy = useRef(false);
   const latest = useRef(input);
   latest.current = input;
   useEffect(() => () => clearTimeout(cameraTimer.current), []);
   function apply() {
+    input.sync?.release();
     requestAnimationFrame(() => {
-      const { api, props, frame, base, engine } = latest.current;
-      if (!api || busy.current) return;
-      const intent = sketchIntent({ base, actual: api.getSceneElementsIncludingDeleted(), board: frame.board, layers: frame.layers, newId: () => crypto.randomUUID() });
-      if (intent) {
-        busy.current = true;
-        void engine.gesture(intent).then(ok => {
-          busy.current = false;
-          if (!ok) api.updateScene({ elements: latest.current.base, captureUpdate: never });
-        });
-      }
+      const { api, sync, props, base, engine } = latest.current;
+      if (!api) return;
+      void sync?.commit();
       const ids = Object.keys(api.getAppState().selectedElementIds).filter(id => base.some(el => el.id === id && !el.locked));
       if (ids.join() !== props.interaction.selection.join()) void engine.gesture({ kind: 'select', ids });
     });
@@ -108,8 +120,9 @@ function SketchSurface(props: CanvasSurface) {
   const [api, setApi] = useState<ExcalidrawImperativeAPI>();
   const engine = useMemo(() => createSketchEngine({ onIntent: props.onIntent }), [props.onIntent]);
   const frame = engine.render(props);
-  const base = useProjection({ props, api, frame });
-  const events = useSketchEvents({ props, api, frame, base, engine });
+  const sync = useSync({ engine, api, frame });
+  const base = useProjection({ props, api, frame, sync });
+  const events = useSketchEvents({ props, api, frame, base, engine, sync });
   return <div className="sanaa-sketch" style={{ width: props.width, height: props.height }} onContextMenuCapture={block} onDropCapture={block}
     onKeyDownCapture={event => {
       if (event.key === 'Tab') return;

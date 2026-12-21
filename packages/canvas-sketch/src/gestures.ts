@@ -55,7 +55,7 @@ function measure(input: { base: NativeInk; actual: NativeInk; board: Artboard; v
   return { next, rotated, resized };
 }
 
-type SketchEdit = { base: readonly ExcalidrawElement[]; actual: readonly ExcalidrawElement[]; board: Artboard; layers: readonly CanvasLayerView[]; newId(): string };
+type SketchEdit = { base: readonly ExcalidrawElement[]; actual: readonly ExcalidrawElement[]; board: Artboard; layers: readonly CanvasLayerView[]; newId(native: string): string };
 
 /** Translate a finished native edit. Vendor elements and native history never enter the document. */
 export function sketchIntent(input: SketchEdit): CanvasIntent | undefined {
@@ -72,9 +72,9 @@ export function sketchIntent(input: SketchEdit): CanvasIntent | undefined {
   return poseIntent(changed, input.board);
 }
 
-function newStrokes(input: { current: NativeInk[]; old: Map<string, NativeInk>; board: Artboard; newId(): string }) {
+function newStrokes(input: { current: NativeInk[]; old: Map<string, NativeInk>; board: Artboard; newId(native: string): string }) {
   return input.current.filter(el => !input.old.has(el.id) && inside(el, input.board))
-    .map(el => convert({ ...el, id: input.newId() }, input.board)).filter((ink): ink is CanvasInk => !!ink);
+    .map(el => convert({ ...el, id: input.newId(el.id) }, input.board)).filter((ink): ink is CanvasInk => !!ink);
 }
 
 function poseIntent(changed: ReturnType<typeof measure>[], board: Artboard): CanvasIntent | undefined {
