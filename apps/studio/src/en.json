@@ -728,7 +728,7 @@
   "Use bundled font families or list your WOFF2 files in the manifest.": "Use bundled font families or list your WOFF2 files in the manifest.",
   "Use Local CLI": "Use Local CLI",
   "Use named palette colors to keep designs consistent.": "Use named palette colors to keep designs consistent.",
-  "Use up to eight WOFF2 files, at most 300 KB each.": "Use up to eight WOFF2 files, at most 300 KB each.",
+  "Use up to 128 WOFF2 files, at most 8 MB each.": "Use up to 128 WOFF2 files, at most 8 MB each.",
   "Used for highlighted controls, links, and selections.": "Used for highlighted controls, links, and selections.",
   "Vector": "Vector",
   "Verified package": "Verified package",

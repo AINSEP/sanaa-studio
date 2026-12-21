@@ -132,3 +132,38 @@ test('the conversation list keeps its own message when a reply is unusable, and 
   }
   assert.equal(conversationFailure(Object.assign(new Error('Chat is busy.'), { code: 'chat_busy' })), 'Chat is busy. (chat_busy)');
 });
+
+test('staging preserves the upload bytes and routes font files separately from media', async () => {
+  const uploadId = '11111111-1111-4111-8111-111111111111';
+  const file = new File(['original bytes'], 'Poster #1.png');
+  const requests: unknown[] = [];
+  const api = createApi(async (url, init) => {
+    requests.push({ url, ...init });
+    return Response.json({ uploadId, internal: 'ignored' });
+  });
+  assert.deepEqual(await api.stage(file), { uploadId });
+  assert.deepEqual(await api.stage(file, { kind: 'font' }), { uploadId });
+  const request = { method: 'POST', body: file, credentials: 'same-origin' };
+  assert.deepEqual(requests, [
+    { url: '/api/uploads?name=Poster+%231.png', ...request },
+    { url: '/api/uploads/font', ...request },
+  ]);
+});
+
+test('staging reports the HTTP status for a JSON error that is not a Studio envelope', async () => {
+  const api = createApi(async () => Response.json({ message: 'Proxy unavailable' }, { status: 502 }));
+  await assert.rejects(api.stage(new File(['content'], 'draft.png')), {
+    code: 'upload_http_error', status: 502,
+    message: 'The upload request failed (HTTP 502). Try uploading again.',
+  });
+});
+
+test('asset previews refuse unavailable or non-raster responses before reading bytes', async () => {
+  const responses = [new Response(null, { status: 404 }), new Response('<svg/>', { headers: { 'content-type': 'image/svg+xml' } })];
+  const api = createApi(async url => {
+    assert.equal(url, '/api/assets/client%2Flogo');
+    return responses.shift() ?? assert.fail('Unexpected asset request');
+  });
+  await assert.rejects(api.assetData('client/logo'), { message: 'The library image is unavailable.' });
+  await assert.rejects(api.assetData('client/logo'), { message: 'The library file is not an image.' });
+});
