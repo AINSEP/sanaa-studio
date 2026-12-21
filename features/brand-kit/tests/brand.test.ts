@@ -31,3 +31,14 @@ test('service validates selected IDs and forwards only requested style tokens', 
   await service.apply({ ...target, colorName: null });
   assert.deepEqual(calls, [{ ...target, color: undefined, fontId: exampleId }], 'Explicitly omitting color leaves only the brand font.');
 });
+
+test('create refuses a used brand ID with different fields and returns the brand on an identical retry', async () => {
+  const { service } = bindBrands({ brands: memoryBrandRepo(), requireLogo: async () => {}, requireFont: async () => {},
+    canvas: { async apply() { throw new Error('unused'); } } });
+  const kit = { id: exampleId, name: 'Test', voice: 'Direct', fonts: [], logos: [], palette: [{ name: 'Green', color: '#009900' }] };
+  const created = await service.create(kit);
+  assert.deepEqual(await service.create(kit), created);
+  await assert.rejects(service.create({ ...kit, voice: 'Playful' }), { code: 'conflict' });
+  await assert.rejects(service.create({ ...kit, logos: [crypto.randomUUID()] }), { code: 'conflict' });
+  assert.deepEqual(await service.get({ id: exampleId }), created);
+});

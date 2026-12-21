@@ -133,7 +133,6 @@ test('the conversation list keeps its own message when a reply is unusable, and 
   assert.equal(conversationFailure(Object.assign(new Error('Chat is busy.'), { code: 'chat_busy' })), 'Chat is busy. (chat_busy)');
 });
 
-
 test('staging preserves the upload bytes and routes font files separately from media', async () => {
   const uploadId = '11111111-1111-4111-8111-111111111111';
   const file = new File(['original bytes'], 'Poster #1.png');
