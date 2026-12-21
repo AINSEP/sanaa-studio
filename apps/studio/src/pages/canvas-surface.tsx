@@ -24,7 +24,8 @@ export function CanvasStage({ Editor, surface, loading, dropSvg, svgError, label
   }
   return <div className="canvas-viewport" ref={host} tabIndex={surface.pen ? -1 : 0} aria-label={label} onPointerDown={focusStage} onDragOver={enableFileDrop} onDropCapture={drop}>
     <Suspense fallback={<p role="status">{loading}</p>}>
-      {size.width > 40 && size.height > 40 && <Editor {...size} {...surface}/>}
+      {/* A fresh editor for each artboard: a stroke that is still unsaved must never be sent to the next one. */}
+      {size.width > 40 && size.height > 40 && <Editor key={surface.artboardId} {...size} {...surface}/>}
     </Suspense>
   </div>;
 }

@@ -1,4 +1,4 @@
-import { Refusal, type Artboard, type Layer } from '@sanaa/contracts';
+import { Refusal, textLineHeight, wrapText, type Artboard, type Layer } from '@sanaa/contracts';
 import { maxLayerDepth } from './geometry.js';
 
 function escaped(text: string) {
@@ -25,7 +25,7 @@ async function draw(input: Paint & { layer: Layer; depth: number; x: number; y: 
   const attrs = `x="${x}" y="${y}" width="${width}" height="${height}"`;
   switch (layer.content.kind) {
     case 'image': return `<image ${attrs} href="${await image(layer.content.assetId)}" preserveAspectRatio="none"/>`;
-    case 'text': return drawLayerText(layer.content, { x, y, height, text });
+    case 'text': return drawLayerText(layer.content, { x, y, width, height, text });
     case 'shape': return layer.content.shape === 'rectangle' ? `<rect ${attrs} fill="${layer.content.color}"/>`
       : `<ellipse cx="${x + width / 2}" cy="${y + height / 2}" rx="${width / 2}" ry="${height / 2}" fill="${layer.content.color}"/>`;
     case 'path': return drawPath(layer.content, attrs);
@@ -61,7 +61,7 @@ export async function renderLayerSvg(input: Paint & { layer: Layer }) {
 // XML 1.0 Char excludes forbidden controls, lone surrogates and U+FFFE/U+FFFF.
 const invalidXmlText = /[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/u;
 
-async function drawLayerText(content: Extract<Layer['content'], { kind: 'text' }>, box: { x: number; y: number; height: number; text?: ResolveText }) {
+async function drawLayerText(content: Extract<Layer['content'], { kind: 'text' }>, box: { x: number; y: number; width: number; height: number; text?: ResolveText }) {
   if (invalidXmlText.test(content.text)) {
     throw new Refusal('invalid_input', 'Canvas text contains a character that SVG cannot represent. Remove it and try again.');
   }
@@ -69,11 +69,9 @@ async function drawLayerText(content: Extract<Layer['content'], { kind: 'text' }
   const x = box.x, y = box.y + size;
   const outline = content.fontId && box.text ? await box.text({ id: content.fontId, text: content.text }) : null;
   if (outline !== null) return `<path d="${escaped(outline)}" transform="translate(${x} ${y}) scale(${size})" fill="${content.color}"/>`;
-  const lines = content.text.split(/\r\n?|\n/);
-  const lineHeight = size * 1.2;
   const style = `xml:space="preserve" font-family="sans-serif" font-size="${size}" fill="${content.color}"`;
-  return lines.map((line, index) => {
-    const baseline = y + lineHeight * index;
+  return wrapText(content.text, box.width / size).map((line, index) => {
+    const baseline = y + size * textLineHeight * index;
     return `<text x="${x}" y="${baseline}" ${style}>${escaped(line)}</text>`;
   }).join('');
 }

@@ -90,6 +90,14 @@ export function runFontEngineContract(engine: FontEngine, font: { name: string; 
   assert.match(outline, /^M/, 'The engine produces a vector outline.');
   assert.notEqual(outline, engine.outline({ bytes: font.bytes, text: 'V' }), 'Repeated glyphs advance rather than overpaint.');
   assert.equal(outline, engine.outline({ bytes: font.bytes, text: 'VV' }), 'Repeated shaping is deterministic.');
+  const first = engine.outline({ bytes: font.bytes, text: 'V' }), both = engine.outline({ bytes: font.bytes, text: 'V\nV' });
+  const numbers = (path: string) => (path.match(/-?\d[\d.e-]*/g) ?? []).map(Number);
+  const second = numbers(both.slice(first.length));
+  assert.ok(both.startsWith(first), 'The first line stays where it was.');
+  assert.equal(second.length, numbers(first).length, 'The second line draws the same glyph.');
+  assert.ok(numbers(first).every((value, index) => Math.abs(second[index]! - value - (index % 2 ? 1.2 : 0)) < 0.0001),
+    'A new line starts at the left edge, 1.2 times the font size lower.');
+  assert.equal(engine.outline({ bytes: font.bytes, text: 'V\r\nV' }), both, 'A Windows line break counts once.');
   assert.equal(engine.outline({ bytes: font.bytes, text: ' ' }), '', 'Whitespace does not draw a visible glyph.');
   assert.throws(() => engine.inspect(new Uint8Array(32)), { code: 'invalid_input' }, 'Invalid font bytes produce a typed refusal.');
 }
