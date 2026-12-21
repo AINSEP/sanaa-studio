@@ -25,6 +25,10 @@ test('a turn without a snapshot keeps the message unchanged', () => {
   assert.equal(withPageContext('  Hi\n', undefined), '  Hi\n');
 });
 
+test('a CLI slash command is sent alone, because later text would become its arguments', () => {
+  assert.equal(withPageContext('/compact', page), '/compact');
+});
+
 /** Runs one turn against a stand-in executor and returns the prompt the CLI was handed. */
 async function launchedPrompt(t: TestContext, extra: Partial<Omit<WorkerTurn, 'provider'>>) {
   const state = await mkdtemp(join(tmpdir(), 'sanaa-prompt-'));
