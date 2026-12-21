@@ -12,7 +12,8 @@ const locator = z.strictObject({ track: index, item: index });
 const position = rationalTime.refine(time => time.value >= 0);
 const frame = { value: 12, rate: 24 };
 const target = { track: 0, item: 0 };
-const editNotes = 'Read project.get for its revision and zero-based track and item indices. Timeline positions are project-relative whole frames.';
+const editNotes = 'Read project.get for its revision and zero-based track and item indices. Timeline positions are project-relative whole frames. ' +
+  'When clips use another frame rate, returned ranges can have other rates; value / rate is always seconds.';
 function captionTools(service: ProjectService['captions']) {
   return [
     defineTool({ id: 'project.caption.import', usageNotes: "Use the current revision from project.get. File import replaces the full caption track and requires replace: true.", risk: 'write', keywords: ['import subtitles', 'upload srt', 'import vtt', 'replace captions'],

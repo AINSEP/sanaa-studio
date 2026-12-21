@@ -47,5 +47,8 @@ jobs:
       - name: Install macOS prerequisites
         if: runner.os == 'macOS'
         run: brew install ffmpeg
+      - name: Run the sandbox tests that need macOS
+        if: runner.os == 'macOS'
+        run: node --conditions=@sanaa/source --import tsx --test apps/server/tests/photocraft-sandbox.test.ts apps/server/tests/photocraft-headless.test.ts
       - name: Install and run all 13 Craft engines
         run: node --conditions=@sanaa/source --import tsx --test apps/server/tests/craft-modules.e2e.test.ts

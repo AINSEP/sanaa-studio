@@ -1,11 +1,14 @@
 import { chatMessage, type ProviderId, type SqlPort } from '@sanaa/contracts';
 import type { ChatOwnerScope } from '@jini-ai/chat/store';
 import { createSqliteChatStore } from '@jini-ai/chat/store/sqlite';
+import { parseJsonOrUndef } from '@jini-ai/core/contracts/storage';
 import { z } from 'zod';
 import type { ChatHistory } from '../../ports.js';
 
 const sessionRow = z.object({ session: z.string().max(256) });
 const messages = z.array(chatMessage);
+// Context for the CLI only: events Studio cannot read must not stop the next message.
+const storedEvents = chatMessage.shape.events.catch(undefined);
 type Storage = { sql: SqlPort; owner: ChatOwnerScope };
 
 export function bindHistory(required: Storage & {
@@ -43,17 +46,19 @@ export function bindHistory(required: Storage & {
   };
 }
 
-// Jini's history projection starts at the oldest row. CLI cold-start needs an indexed tail without tool payloads.
+// Jini's history projection starts at the oldest row. CLI cold-start needs an indexed tail, with the tool calls
+// that `promptHistory` cuts to size.
 async function recent({ sql, owner }: Storage, { id, limit }: { id: string; limit: number }) {
   const result = await sql.query({
-    text: 'SELECT m.id, m.role, m.content, m.agent_id AS agentId, m.created_at AS createdAt, m.run_status AS runStatus ' +
+    text: 'SELECT m.id, m.role, m.content, m.agent_id AS agentId, m.created_at AS createdAt, m.run_status AS runStatus, m.events_json AS events ' +
       'FROM ai_chat_messages m JOIN ai_chats c ON c.id = m.conversation_id ' +
       'WHERE c.id = ? AND c.scope_id = ? AND c.owner_kind = ? AND c.owner_id = ? ORDER BY m.position DESC LIMIT ?',
     args: [id, owner.scopeId, owner.ownerKind, owner.ownerId, limit],
   });
-  const row = z.object({ runStatus: z.string().nullable(), agentId: z.string().nullable() }).passthrough();
+  const row = z.object({ runStatus: z.string().nullable(), agentId: z.string().nullable(), events: z.string().nullable() }).passthrough();
   return result.rows.reverse().map(input => {
-    const { runStatus, agentId, ...rest } = row.parse(input);
-    return chatMessage.parse({ ...rest, runStatus: runStatus ?? undefined, agentId: agentId ?? undefined });
+    const { runStatus, agentId, events, ...rest } = row.parse(input);
+    return chatMessage.parse({ ...rest, runStatus: runStatus ?? undefined, agentId: agentId ?? undefined,
+      events: storedEvents.parse(parseJsonOrUndef({ s: events })) });
   });
 }

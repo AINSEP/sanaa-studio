@@ -2,7 +2,7 @@ import type { ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import type { AgentRunTrackingOutcome, ObservabilityPort } from '@jini-ai/core/contracts/observability';
-import { Refusal, workerReply, workerRequest, type ChatEvent, type ProviderStatus, type WorkerTurn } from '@sanaa/contracts';
+import { Refusal, SessionLost, workerReply, workerRequest, type ChatEvent, type ProviderStatus, type WorkerTurn } from '@sanaa/contracts';
 import type { TraceSettings } from '@sanaa/trace-sqlite';
 import { spawnAgentProcess } from './process.js';
 import { baseEnvironment } from './environment.js';
@@ -131,6 +131,7 @@ function request<T extends 'inventory' | 'done'>(input: Request<T>) {
 
 function workerFailure({ reply, type, signal }: { reply: Reply; type: string; signal?: AbortSignal }) {
   if (signal?.aborted) return { error: signal.reason as unknown };
+  if (reply.type === 'failed' && reply.sessionLost) return { error: new SessionLost(reply.message) };
   if (reply.type === 'failed') return { error: reply.code === 'incident'
     ? new Error(reply.detail ?? reply.message)
     : new Refusal(reply.code ?? 'unavailable', reply.message) };

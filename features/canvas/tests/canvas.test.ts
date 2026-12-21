@@ -146,6 +146,16 @@ test('canvas.artboard.preview uses the requested artboard and size without editi
   assert.deepEqual(await service.get(documentId), before);
 });
 
+test('SVG export breaks text where its box ends, as the canvas does', async () => {
+  // The box is 50 px wide, which is 5000 thousandths of the 10 px type.
+  // "Hello big" is 3890 wide and " world" adds 2667. Each M is 833, so six fit (4998).
+  const layer: Layer = { id: randomUUID(), parentId: null, name: 'Copy', bounds: { x: 0.1, y: 0.1, width: 0.5, height: 0.6 }, rotation: 0,
+    content: { kind: 'text', text: 'Hello big world\nMMMMMMM', color: '#112233', fontSize: 10 } };
+  const svg = await renderSvg({ board: { id: randomUUID(), name: 'Poster', width: 100, height: 100, layers: [layer] }, image: async () => '' });
+  const lines = [...svg.matchAll(/<text x="([^"]+)" y="([^"]+)"[^>]*>(.*?)<\/text>/g)].map(match => match.slice(1));
+  assert.deepEqual(lines, [['10', '20', 'Hello big'], ['10', '32', 'world'], ['10', '44', 'MMMMMM'], ['10', '56', 'M']]);
+});
+
 test('SVG export paints the artboard once per result ID and leaves hidden layers out', async () => {
   const deps = canvasTestDeps(createMemoryCanvas());
   const saved = new Map<string, Asset>();
