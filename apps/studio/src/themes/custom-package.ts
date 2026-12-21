@@ -1,5 +1,5 @@
 import {
-  checkThemePackage, effectiveTokens, maxManifestBytes, maxPackageFontBytes, maxPackageFonts, maxThemeCssBytes,
+  checkThemePackage, effectiveTokens, maxManifestBytes, maxPackageFontBytes, maxPackageFonts, maxThemeCssBytes, resolveToken,
   type CheckedPackage, type PackageResult, type ThemePackageUpload,
 } from '@jini-ai/theming';
 import { fontChoices } from './fonts.js';
@@ -14,7 +14,7 @@ export function validateLocalTheme(input: Parameters<typeof checkThemePackage>[0
   const result = checkThemePackage(input, localThemePolicy);
   if (!result.ok) return result;
   const theme = result.value;
-  const families = new Set([...systemFamilies, ...monoFamilies, ...fontChoices.map(item => item.family), ...theme.fonts.map(font => font.family)]);
+  const families = new Set([...systemFamilies, ...monoFamilies, ...fontChoices.flatMap(item => item.family || []), ...theme.fonts.map(font => font.family)]);
   if (!isLocalTypography(theme.css, families)) return { ok: false, error: 'Use bundled font families or list your WOFF2 files in the manifest.' };
   return result;
 }
@@ -23,7 +23,8 @@ function isLocalTypography(css: string, families: Set<string>) {
   return (['light', 'dark'] as const).every(scheme => {
     const values = effectiveTokens([css], scheme, localThemePolicy);
     return roles.every(role => {
-      const family = values.get(role);
+      // A role may point at another token, so compare what it resolves to.
+      const family = values.has(role) ? resolveToken(values, role) : undefined;
       return family === undefined || family.split(',').every(item => families.has(item.trim().replace(/^['"]|['"]$/g, '')));
     });
   });
