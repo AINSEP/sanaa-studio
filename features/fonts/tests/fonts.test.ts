@@ -6,6 +6,8 @@ import { bindFonts, migrations, type CatalogPackage } from '../index.js';
 import { createFontRepo } from '../src/adapters/sql/repo.js';
 import { fixtureCatalog, memoryFontRepo, memoryFontStorage, runFontCatalogContract, runFontEngineContract, runFontRepoContract, runFontStorageContract } from '../testing/index.js';
 import { createDiskFontStorage, createGoogleFontCatalog, createOpenTypeEngine } from '../../../packages/font-engines/src/index.js';
+import { buildIndex } from '../../../packages/font-engines/src/catalog-index.js';
+import { fetchBytes } from '../../../packages/font-engines/src/http.js';
 import { testDatabase } from '../../../development/test-support/sql.js';
 
 const bytes = await readFile(new URL('./fixtures/Abel-Regular.ttf', import.meta.url));
@@ -75,4 +77,44 @@ test('local fonts work offline and catalog installs preserve licenses', async ()
   assert.deepEqual(await service.install({ id: crypto.randomUUID(), key: 'abel' }), catalog, 'Installing a family twice returns the same library ID.');
   await service.remove({ id });
   assert.equal(await service.outline({ id, text: 'Studio' }), null, 'Removed fonts fall back instead of breaking the renderer.');
+});
+
+function installer(upload: Uint8Array) {
+  const storage = memoryFontStorage();
+  const released: string[] = [];
+  const { service } = bindFonts({ catalog: fixtureCatalog([abel]), records: memoryFontRepo(), storage,
+    engine: createOpenTypeEngine(), readUpload: async () => upload,
+    releaseUpload: async uploadId => { released.push(uploadId); }, report: assert.fail });
+  return { service, storage, released };
+}
+
+test('a retried install replaces files left without a record', async () => {
+  const { service, storage } = installer(bytes);
+  const id = crypto.randomUUID();
+  await storage.save({ id, files: [{ name: 'Abel-Regular.ttf', bytes }] });
+  await service.install({ id, key: 'abel' });
+  assert.deepEqual([...(await storage.read({ id, name: 'OFL.txt' }))!], [...notice], 'The retry publishes the whole family.');
+});
+
+test('a refused local font releases its upload', async () => {
+  const { service, released } = installer(new TextEncoder().encode('not a font at all'));
+  const uploadId = crypto.randomUUID();
+  await assert.rejects(service.install({ id: crypto.randomUUID(), uploadId }), { code: 'invalid_input' });
+  assert.deepEqual(released, [uploadId], 'The staged file is not kept for a font that cannot be installed.');
+});
+
+test('one invalid catalog family is skipped without losing the others', () => {
+  const tree = ['abel', 'broken'].flatMap(key => [blob(`ofl/${key}/Face-Regular.ttf`, 1), blob(`ofl/${key}/OFL.txt`, 1)]);
+  const index = buildIndex({ sha: commit, truncated: false, tree }, { names: [{ family: 'Abel' }, { family: 'Broken' + ' '.repeat(500) + '!' }] });
+  assert.deepEqual(index.entries.map(entry => entry.family.key), ['abel'], 'The readable family is still listed.');
+});
+
+test('a failed stream cancel keeps the download error and releases the reader', async () => {
+  const response = new Response(new ReadableStream({
+    pull(controller) { controller.enqueue(new Uint8Array(2)); },
+    cancel() { return Promise.reject(new Error('Cancel failed.')); },
+  }));
+  await assert.rejects(fetchBytes(async () => response, { url: 'https://example.test', limit: 1, signal: AbortSignal.timeout(5_000) }),
+    { code: 'unavailable' });
+  assert.equal(response.body!.locked, false, 'The reader lock is released.');
 });

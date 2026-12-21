@@ -58,8 +58,7 @@ async function importLocal(deps: FontDeps, { id, uploadId }: { id: string; uploa
   if (existing?.source.kind === 'local') return existing;
   if (existing) throw new Refusal('conflict', 'This font library ID is already in use.');
   const bytes = await deps.readUpload(uploadId);
-  if (bytes.byteLength > fontBytesLimit) throw new Refusal('invalid_input', 'Choose a font file under 32 MiB.');
-  const { name, format } = deps.engine.inspect(bytes);
+  const { name, format } = await inspectUpload(deps, { uploadId, bytes });
   const primary = 'Imported.' + format;
   const result = await publish(deps, { record: { id, name, primary, faces: [primary], source: { kind: 'local', license: null } },
     files: [{ name: primary, bytes }] });
@@ -67,8 +66,21 @@ async function importLocal(deps: FontDeps, { id, uploadId }: { id: string; uploa
   return result;
 }
 
+async function inspectUpload(deps: FontDeps, { uploadId, bytes }: { uploadId: string; bytes: Uint8Array }) {
+  try {
+    if (bytes.byteLength > fontBytesLimit) throw new Refusal('invalid_input', 'Choose a font file under 32 MiB.');
+    return deps.engine.inspect(bytes);
+  } catch (error) {
+    // A refused file can never be installed, so its staged copy has no further use.
+    if (error instanceof Refusal) await deps.releaseUpload(uploadId).catch(deps.report);
+    throw error;
+  }
+}
+
 async function publish(deps: FontDeps, input: { record: FontRecord; files: FontFile[] }) {
   const record = fontRecord.parse(input.record);
+  // Callers found no row for this ID, so stored files under it are left over from an install that stopped early.
+  await deps.storage.remove(record.id);
   await deps.storage.save({ id: record.id, files: input.files });
   try {
     if (!await deps.records.insert(record)) throw new Refusal('conflict', 'Another font already uses this library ID or catalog family.');
