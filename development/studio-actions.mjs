@@ -21,7 +21,7 @@ export const parity = {
   settings: {
     'media.cache.status': ['read cache sizes'], 'media.cache.clear': ['clear all cache kinds'],
     'settings.local_access.get': ['inspect the mode'], 'settings.local_access.set': ['lock immediately', 'confirm reopening'],
-    'studio.settings.get': ['load privacy settings'], 'studio.settings.set': ['owner turns location removal on or off'],
+    'studio.settings.get': ['load privacy settings'], 'studio.settings.set': ['owner turns location removal on or off', 'owner turns personal CLI settings on or off'],
   },
   chat: {
     'chat.providers': ['load status', 'refresh login'], 'chat.provider.select': ['select a CLI', 'select local tool console'],
