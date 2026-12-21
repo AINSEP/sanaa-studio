@@ -97,4 +97,4 @@ export function studioResponseFailure(value: unknown) {
   return Object.assign(new Error(message), { code: refusal.code, errorId: refusal.errorId });
 }
 
-function assetUrl(id: string) { return '/api/assets/' + encodeURIComponent(id); }
+export function assetUrl(id: string) { return '/api/assets/' + encodeURIComponent(id); }
