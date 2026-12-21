@@ -10,7 +10,8 @@ const textLimit = 24_000;
 const payload = z.discriminatedUnion('type', [
   z.object({ type: z.literal('usage'), stopReason: z.string().optional(),
     usage: z.object({ input_tokens: z.number().optional(), output_tokens: z.number().optional() }).optional() }),
-  z.object({ type: z.literal('text_delta'), delta: z.string().max(textLimit) }),
+  // No length cap here: a CLI may send a whole reply at once. `send` splits it to fit the event limit.
+  z.object({ type: z.literal('text_delta'), delta: z.string() }),
   z.object({ type: z.literal('tool_use'), id: z.string().nullish(), name: z.string() }),
   z.object({ type: z.literal('tool_result'), toolUseId: z.string(), isError: z.boolean().optional() }),
   // The daemon labels its model receipts; any later CLI-reported model arrives as a switch from the launch pin.
@@ -129,7 +130,7 @@ function studioTool(name: string, provider: keyof typeof models) {
   return name.startsWith('mcp__jini__') || (provider === 'opencode' && name.startsWith('jini_'));
 }
 
-// Redaction can expand a frame past the outgoing cap. Split only between surrogate pairs.
+// A large delta or redaction can pass the outgoing cap. Split only between surrogate pairs.
 function textChunks(value: string) {
   const chunks: string[] = [];
   for (let start = 0; start < value.length;) {

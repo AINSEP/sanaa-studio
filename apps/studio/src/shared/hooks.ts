@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '@jini-ai/ui';
 import type { z } from 'zod';
 import type { BuiltinWorkspacePath, ModulePath } from '@sanaa/contracts';
-import type { StudioApi } from './api.js';
+import { isUnusableReply, type StudioApi } from './api.js';
 import { jobFollower } from './job-events.js';
 
 export type Session = ReturnType<typeof useTools>;
@@ -27,10 +27,17 @@ export function useTools(api: StudioApi, useTHook = useT) {
       refresh();
       return result.value;
     } catch (error) {
-      report(error instanceof Error ? t('Studio could not reach the local server.') : t('The action did not finish.'));
+      report(invokeFailureNotice(error, t));
     }
   }, [api, refresh, t]);
   return { api, notice, setNotice, stamp, invoke, refresh };
+}
+
+/** The notice for a tool call that threw. A coded reply error means the server answered; other Errors mean it did not. */
+export function invokeFailureNotice(error: unknown, t: (key: string) => string) {
+  if (!(error instanceof Error)) return t('The action did not finish.');
+  if (isUnusableReply(error)) return t('The local server sent a reply Studio could not use.');
+  return t('Studio could not reach the local server.');
 }
 
 export function useRead<T>(required: { api: StudioApi; id: string; args: string; schema: z.ZodType<T>; stamp: number; enabled?: boolean }) {

@@ -18,10 +18,10 @@ export function createBrands(deps: BrandDeps) {
     },
     async create(input: BrandFields & { id: string }) {
       const existing = await brands.get(input.id);
-      if (existing) return existing;
+      if (existing) return retried(existing, input);
       const value = { ...input, revision: 0 };
       await validate(deps, value);
-      return await brands.insert(value) ? value : requireBrand(input.id);
+      return await brands.insert(value) ? value : retried(await requireBrand(input.id), input);
     },
     async update({ id, revision, changes }: { id: string; revision: number; changes: Partial<BrandFields> }) {
       const prior = await requireBrand(id);
@@ -54,6 +54,13 @@ export function createBrands(deps: BrandDeps) {
 
 const changed = () => new Refusal('conflict', 'The brand changed. Read its current revision and retry.');
 const key = (name: string) => name.toLocaleLowerCase();
+const content = ({ name, voice, logos, fonts, palette }: BrandFields) =>
+  JSON.stringify([name, voice, logos, fonts, palette.map(item => [item.name, item.color])]);
+/** A create retried with the same fields returns the stored brand. The same ID with other fields is refused. */
+function retried(stored: Brand, input: BrandFields) {
+  if (content(stored) !== content(input)) throw new Refusal('conflict', 'This brand ID was already used for a different brand.');
+  return stored;
+}
 function unique(values: readonly string[]) {
   if (new Set(values).size !== values.length) throw new Refusal('invalid_input', 'Use each logo, font and color name only once.');
 }

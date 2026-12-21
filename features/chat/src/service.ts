@@ -1,4 +1,4 @@
-import { Refusal, SessionLost, threadId, type ChatInput, type ChatMessage, type Conversation, type ProviderId, type ProviderStatus } from '@sanaa/contracts';
+import { chatRunMs, Refusal, SessionLost, threadId, type ChatInput, type ChatMessage, type Conversation, type ProviderId, type ProviderStatus } from '@sanaa/contracts';
 import type { ChatHistory, ChatProvider, ChatSelection, Turn } from './ports.js';
 import { HISTORY_ROWS, promptHistory } from './prompt-history.js';
 import { createRun, type RunFailure } from './run.js';
@@ -95,7 +95,7 @@ async function readHistory(history: ChatHistory, id = threadId, active: () => Ru
 type Execution = { deps: Dependencies; run: Run; input: ChatInput };
 async function execute(job: Execution) {
   const { deps, run, input } = job;
-  const timer = setTimeout(run.expire, 5 * 60_000);
+  const timer = setTimeout(run.expire, chatRunMs);
   const id = input.conversationId ?? threadId;
   let failure: RunFailure | undefined;
   let saved = false;
