@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
-import { accentInk, maxManifestBytes, maxPackageFonts } from '@jini-ai/theming';
+import { accentInk, maxManifestBytes, maxPackageFontBytes, maxPackageFonts } from '@jini-ai/theming';
 import { customKey, packLocalTheme, unpackLocalTheme, validateLocalTheme } from '../src/themes/custom-package.js';
 import { importThemeFolder } from '../src/themes/theme-folder.js';
 import { resolveTabBarKeyTarget, resolveTabBarTabIndex } from '@jini-ai/ui/tab-strip';
@@ -107,6 +107,7 @@ test('theme imports refuse oversized manifests before parsing and enforce the fo
   });
   const fonts = Array.from({ length: maxPackageFonts + 1 }, (_, index) => file(index + '.woff2', 'content', 'Workshop/fonts/' + index + '.woff2'));
   await assert.rejects(importThemeFolder([file('manifest.json', JSON.stringify(manifest)), css, ...fonts]), {
-    message: 'Use up to eight WOFF2 files, at most 300 KB each.',
+    // The sentence is translated whole, so this ties its numbers to Jini's limits.
+    message: `Use up to ${maxPackageFonts} WOFF2 files, at most ${maxPackageFontBytes / 1024 ** 2} MB each.`,
   });
 });
