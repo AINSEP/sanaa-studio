@@ -20,8 +20,8 @@ export function useChatInventory(api: StudioApi, enabled: boolean) {
   const [providers, setProviders] = useState(pending);
   const [selection, setSelection] = useState<ChatPaneAgentSelection>({ agentId: 'local' });
   const [checking, setChecking] = useState(true);
-  const [failed, setFailed] = useState(false);
-  const saves = useRef(Promise.resolve());
+  const [failed, setFailed] = useState<false | keyof typeof failures>(false);
+  const { save, confirmed, choice } = useProviderSave({ api, setSelection, setFailed });
   const changed = useRef(false);
   const started = useRef(false);
   const rescan = useCallback(async (refresh = true) => {
@@ -31,24 +31,53 @@ export function useChatInventory(api: StudioApi, enabled: boolean) {
       const result = await api.invoke('chat.providers', { refresh });
       const state = snapshot.parse(result.ok ? result.value : undefined);
       setProviders(state.providers);
-      if (!changed.current) setSelection(restoreSelection(state.selected));
-    } catch { setFailed(true); }
+      confirmed.current = restoreSelection(state.selected);
+      if (!changed.current) setSelection(confirmed.current);
+    } catch { setFailed('check'); }
     finally { setChecking(false); }
-  }, [api]);
+  }, [api, confirmed]);
   useEffect(() => {
     if (enabled && !started.current) { started.current = true; void rescan(false); }
   }, [enabled, rescan]);
   function select(next: ChatPaneAgentSelection) {
     changed.current = true;
-    setSelection(next);
-    savePreference('chat.runtime', JSON.stringify(next));
-    const provider = providerFor(next.agentId);
-    saves.current = saves.current.then(async () => {
-      const result = await api.invoke('chat.provider.select', { provider });
-      if (!result.ok) setFailed(true);
-    }).catch(() => setFailed(true));
+    choice(next);
+    save(next);
   }
   return { providers, selection, checking, failed, rescan, select };
+}
+
+const failures = {
+  check: 'Studio could not check CLI sign-in.',
+  select: 'Studio could not switch the CLI. Your previous choice is still selected. Try again.',
+};
+
+/** Saves picks in order, and puts the server's selection back when the latest one is refused. */
+function useProviderSave({ api, setSelection, setFailed }: {
+  api: StudioApi; setSelection(next: ChatPaneAgentSelection): void;
+  setFailed(update: (current: false | keyof typeof failures) => false | keyof typeof failures): void;
+}) {
+  const saves = useRef(Promise.resolve());
+  const picks = useRef(0);
+  const confirmed = useRef<ChatPaneAgentSelection>({ agentId: 'local' });
+  function choice(next: ChatPaneAgentSelection) {
+    setSelection(next);
+    savePreference('chat.runtime', JSON.stringify(next));
+  }
+  function save(next: ChatPaneAgentSelection) {
+    const pick = ++picks.current;
+    const provider = providerFor(next.agentId);
+    setFailed(current => current === 'select' ? false : current);
+    saves.current = saves.current.then(async () => {
+      const result = await api.invoke('chat.provider.select', { provider }).catch(() => undefined);
+      if (result?.ok) confirmed.current = next;
+      else if (pick === picks.current) {
+        choice(confirmed.current);
+        setFailed(() => 'select');
+      }
+    });
+  }
+  return { save, confirmed, choice };
 }
 
 function restoreSelection(server: string): ChatPaneAgentSelection {
@@ -99,7 +128,7 @@ export function ProviderCard({ model, useTHook = useT }: { model: ReturnType<typ
       <button type="button" onClick={() => model.rescan()} disabled={model.checking}>{t('Recheck sign-in')}</button>
     </div>
     {model.checking ? <p role="status">{t('Checking installed CLIs…')}</p> : <ProviderList rows={model.providers} useTHook={useTHook}/>}
-    {model.failed && <p role="status">{t('Studio could not check CLI sign-in.')}</p>}
+    {model.failed && <p role="status">{t(failures[model.failed])}</p>}
     {!model.checking && !model.providers.some(ready) && <ProviderSetup useTHook={useTHook}/>}
   </section>;
 }

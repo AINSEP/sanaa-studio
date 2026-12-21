@@ -634,6 +634,7 @@
   "Studio actions": "Studio actions",
   "Studio closed before this reply finished.": "Studio closed before this reply finished.",
   "Studio could not check CLI sign-in.": "Studio could not check CLI sign-in.",
+  "Studio could not switch the CLI. Your previous choice is still selected. Try again.": "Studio could not switch the CLI. Your previous choice is still selected. Try again.",
   "Studio could not load conversations.": "Studio could not load conversations.",
   "Studio could not open. Reload the window to try again.": "Studio could not open. Reload the window to try again.",
   "Studio could not reach the local server.": "Studio could not reach the local server.",
