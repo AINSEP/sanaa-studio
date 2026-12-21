@@ -135,3 +135,17 @@ test('the SVG cleaner removes scripts, handlers, private metadata and external h
     assert.match(text, /href="data:image\/png;base64,AA=="/);
   } finally { await filed.dispose(); }
 }));
+
+test('an AVIF photo is an image and a HEIC photo is refused by name, not saved as a video', () => {
+  const box = (...brands: string[]) => {
+    const bytes = Buffer.from('\0\0\0\0ftyp' + brands[0] + '\0\0\0\0' + brands.slice(1).join(''), 'latin1');
+    bytes.writeUInt32BE(bytes.length, 0);
+    return bytes;
+  };
+  assert.equal(mimeType(box('avif', 'mif1', 'miaf')), 'image/avif');
+  assert.equal(mimeType(box('mif1', 'avif', 'miaf')), 'image/avif');
+  for (const header of [box('heic', 'mif1', 'heic'), box('mif1', 'mif1', 'heic')]) {
+    assert.throws(() => mimeType(header), { code: 'invalid_input', message: /HEIC/ });
+  }
+  assert.equal(mimeType(box('isom', 'mp41')), 'video/mp4');
+});
