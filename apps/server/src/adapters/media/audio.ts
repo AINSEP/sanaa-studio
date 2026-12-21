@@ -15,9 +15,10 @@ const formats = {
   'audio/aiff': ['aiff', 'aiff'],
 } as const;
 
+// ffprobe answers "N/A", 0 or an infinite number for what it cannot read; only that field is unknown.
+const count = z.coerce.number().int().positive().optional().catch(undefined);
 const ffprobeResult = z.object({ streams: z.array(z.object({
-  codec_name: z.string().optional(), sample_rate: z.coerce.number().int().positive().optional(),
-  channels: z.number().int().positive().optional(),
+  codec_name: z.string().optional(), sample_rate: count, channels: count,
 })), format: z.object({ duration: z.coerce.number().nonnegative().optional().catch(undefined) }).optional() });
 
 export const safeAudio = (mime: keyof typeof formats, path: string) =>
