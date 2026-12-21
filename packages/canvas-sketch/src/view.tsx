@@ -75,7 +75,7 @@ function useSketchEvents(input: { props: CanvasSurface; engine: ReturnType<typeo
     requestAnimationFrame(() => {
       const { api, props, frame, base, engine } = latest.current;
       if (!api || busy.current) return;
-      const intent = sketchIntent({ base, actual: api.getSceneElementsIncludingDeleted(), board: frame.board, newId: () => crypto.randomUUID() });
+      const intent = sketchIntent({ base, actual: api.getSceneElementsIncludingDeleted(), board: frame.board, layers: frame.layers, newId: () => crypto.randomUUID() });
       if (intent) {
         busy.current = true;
         void engine.gesture(intent).then(ok => {

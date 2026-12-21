@@ -1,4 +1,4 @@
-export { createProjectedEngine, layerBox, rotate } from './src/engine.js';
+export { createProjectedEngine, layerBox, rotate, storedCenter } from './src/engine.js';
 export { fitTogether } from './src/arrange.js';
 export type { CanvasEngine, CanvasEngineOption, CanvasEngineRegistry, CanvasFrame, CanvasIntent, CanvasLayerView,
   CanvasPoint, CanvasScene, CanvasSurface } from './src/ports.js';
