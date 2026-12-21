@@ -106,17 +106,18 @@ async function ownerRead(runtime: Runtime, { req, res, path }: Request) {
   if (req.method === 'GET') {
     const state = ownerState(host, path);
     if (state) return json(res, state());
-    if (path.startsWith('/api/job-events/')) {
-      const tool = jobTool(host, new URL(req.url ?? '/', runtime.address).searchParams.get('tool'));
-      const failed = await jobEvents(res, {
-        id: path.slice('/api/job-events/'.length),
-        get: (id, signal) => host.dispatcher.call({ id: tool, input: { id } }, 'owner', { signal }),
-      });
-      if (failed) sendFailure(res, failed, host.errors);
-      return;
-    }
+    if (path.startsWith('/api/job-events/')) return streamJobEvents(runtime, { req, res, path });
   }
   throw new Refusal('not_found', 'Route not found.');
+}
+
+async function streamJobEvents({ host, address }: Runtime, { req, res, path }: Request) {
+  const tool = jobTool(host, new URL(req.url ?? '/', address).searchParams.get('tool'));
+  const failed = await jobEvents(res, {
+    id: path.slice('/api/job-events/'.length),
+    get: (id, signal) => host.dispatcher.call({ id: tool, input: { id } }, 'owner', { signal }),
+  });
+  if (failed) sendFailure(res, failed, host.errors);
 }
 
 /** Job events follow video jobs by default, or a registered read-only `*.job.get` tool such as `photo.job.get` or `modules.engine.job.get`. */
