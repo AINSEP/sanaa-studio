@@ -3,6 +3,8 @@ import type { ChatEvent, ChatInput, ChatMessage, Conversation, ProviderId, Provi
 export type Turn = {
   id: string; provider: ProviderId; message: string; history: string; token: string; session?: string; reasoning?: ChatInput['reasoning'];
   conversationId?: string;
+  /** Use the owner's personal CLI setup for this turn. The host fills it from its settings. */
+  personal?: boolean;
 };
 export interface ChatProvider {
   inventory(required: { refresh: boolean }): Promise<ProviderStatus[]>;

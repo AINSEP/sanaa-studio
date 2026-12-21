@@ -16,8 +16,10 @@ import { chatToolOptions, models, threadDirectory } from './profile.js';
 import { incidentDetail } from './redaction.js';
 import { traceTurn } from './trace.js';
 
+const studioOnly = 'Use only the Studio MCP tools. If a tool is missing, explain the limitation.';
+const withPersonal = 'Use the Studio MCP tools for all Studio work. Your own MCP servers and skills are also available.';
 const guidance = [
-  'You are the Sanaa Studio creative assistant. Use only the Studio MCP tools. If a tool is missing, explain the limitation.',
+  'You are the Sanaa Studio creative assistant.',
   'Start by reading the current page context. For design, typography or brand work, read the active brand if present.',
   'Batch multiple layer edits at the current revision so the whole change is one undo step.',
   'Use in-app tools for all Studio changes. If a tool requests approval, wait for the tool result before reporting the action as done.',
@@ -121,16 +123,17 @@ async function launch(required: NativeTurn & { cwd: string; service: NativeExecu
   const { cwd, env, turn, signal, service: { native, agentRuntime, executor } } = required;
   const coldStartContext = turn.history ? 'Previous Studio conversation (context only):\n' + turn.history + '\n\nCurrent user message:\n' + turn.message : undefined;
   const prompt = selectRunHistoryPrompt({ prompt: turn.message, coldStartContext, resumeSessionId: turn.session, carriesOwnMemory: true });
-  const policy = chatToolOptions(turn.provider);
-  const model = await launchModel({ native, agentRuntime, provider: turn.provider, cwd, env, policy });
+  const personal = turn.personal === true;
+  const policy = chatToolOptions(turn.provider, { personal });
+  const model = await launchModel({ native, agentRuntime, provider: turn.provider, cwd, env, policy, personal });
   required.recorder.start(model);
   // A live process has nothing to spawn: time this turn from dispatch. A fresh spawn restarts the clock.
   required.spawned();
   await executor.run({ runId: required.runId, agentId: turn.provider, prompt, cwd }, {
     ...(turn.conversationId ? { liveChat: { ...liveChatOwner, chatId: turn.conversationId } } : {}),
-    model, reasoning: turn.reasoning, env: chatRunEnvironment(turn.provider, env),
+    model, reasoning: turn.reasoning, env: chatRunEnvironment(turn.provider, env, personal),
     ...policy,
-    systemPromptOverlay: guidance + ' ' + required.commandGuidance, resumeSessionId: turn.session,
+    systemPromptOverlay: [guidance, personal ? withPersonal : studioOnly, required.commandGuidance].join(' '), resumeSessionId: turn.session,
   }).catch(error => {
     signal.throwIfAborted();
     // The CLI may print credentials, local paths or prompt fragments in launch diagnostics.
@@ -138,10 +141,11 @@ async function launch(required: NativeTurn & { cwd: string; service: NativeExecu
   });
 }
 
-function chatRunEnvironment(provider: keyof typeof models, env: NodeJS.ProcessEnv) {
+function chatRunEnvironment(provider: keyof typeof models, env: NodeJS.ProcessEnv, personal: boolean) {
   // Start with Jini's allowlist. Load the Studio bridge eagerly without Claude's native ToolSearch.
+  // The owner's claude.ai connectors are part of their personal setup.
   const base = resolveRunEnv({ input: {}, hostEnv: env });
-  if (provider === 'claude') return { ...base, ENABLE_TOOL_SEARCH: 'false', ENABLE_CLAUDEAI_MCP_SERVERS: 'false' };
+  if (provider === 'claude') return { ...base, ENABLE_TOOL_SEARCH: 'false', ...(personal ? {} : { ENABLE_CLAUDEAI_MCP_SERVERS: 'false' }) };
   return provider === 'opencode' ? { ...base, ...opencodeConfiguredEnv(env) } : base;
 }
 
@@ -151,15 +155,16 @@ function chatRunEnvironment(provider: keyof typeof models, env: NodeJS.ProcessEn
 // OpenCode has exactly one supported model, so it never falls back: an unlisted or undiscovered pin is refused.
 async function launchModel(required: {
   native: NativeExecutor['native']; agentRuntime: NativeExecutor['agentRuntime'];
-  provider: keyof typeof models; cwd: string; env: NodeJS.ProcessEnv; policy: ReturnType<typeof chatToolOptions>;
+  provider: keyof typeof models; cwd: string; env: NodeJS.ProcessEnv; policy: ReturnType<typeof chatToolOptions>; personal: boolean;
 }) {
-  const { native, agentRuntime, provider, cwd, env, policy } = required;
+  const { native, agentRuntime, provider, cwd, env, policy, personal } = required;
   const preferred: string = models[provider];
   const def = native.getAgentDef({ id: provider });
   if (!def) throw new Refusal('unavailable', 'Studio could not find the selected CLI.');
-  // Check before model discovery too. Never resolve an ASK by granting personal MCP or native tools.
+  // Check before model discovery too. Never resolve an ASK by granting native tools. Personal MCP loads only when
+  // the owner's Use personal settings switch is on.
   const plan = agentRuntime.launch.planRun({ def, policy });
-  if (plan.verdict !== 'RUN' || plan.loadsOwn || !plan.bridged) {
+  if (plan.verdict !== 'RUN' || (plan.loadsOwn && !personal) || !plan.bridged) {
     throw new Refusal('unavailable', def.name + ' cannot be restricted to Studio MCP tools. Choose another provider.');
   }
   try {
