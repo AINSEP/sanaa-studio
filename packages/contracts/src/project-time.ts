@@ -22,12 +22,19 @@ function decimal(value: number): TimeFraction {
   return fraction(magnitude * 10n ** BigInt(Math.max(0, -places)), 10n ** BigInt(Math.max(0, places)));
 }
 
+// NTSC rates such as 30000/1001 have no finite decimal, so files carry the nearest double. Read that double as the
+// ratio it stands for, or its frames would never line up with another rate.
+function rateFraction(rate: number): TimeFraction {
+  const numerator = Math.round(rate * 1001);
+  return numerator / 1001 === rate ? fraction(BigInt(numerator), 1001n) : decimal(rate);
+}
+
 export const zeroTime = fraction(0n, 1n);
 export const projectFrameRate = (document: ProjectDocument) => document.globalStart?.rate ?? 30;
 
 export function timeFraction({ value, rate }: RationalTime): TimeFraction {
   const a = decimal(value);
-  const b = decimal(rate);
+  const b = rateFraction(rate);
   return fraction(a.numerator * b.denominator, a.denominator * b.numerator);
 }
 
@@ -45,7 +52,7 @@ export function compareTime(a: TimeFraction, b: TimeFraction) {
 }
 
 function atRate(time: TimeFraction, rate: number) {
-  const unit = decimal(rate);
+  const unit = rateFraction(rate);
   return fraction(time.numerator * unit.numerator, time.denominator * unit.denominator);
 }
 
@@ -62,16 +69,41 @@ export function framesAtOrBefore(time: TimeFraction, rate: number) {
   return Number(floor);
 }
 
-export function wholeFrames(time: TimeFraction, rate: number): RationalTime {
+const magnitudeOf = (value: bigint) => value < 0n ? -value : value;
+// The largest value and rate the project format stores.
+const maxValue = 1_000_000_000_000n;
+const maxRate = 1_000_000_000n;
+
+function nearFrame(time: TimeFraction, rate: number): RationalTime | undefined {
   const { numerator, denominator } = atRate(time, rate);
-  const magnitude = numerator < 0n ? -numerator : numerator;
+  const magnitude = magnitudeOf(numerator);
   const nearest = (2n * magnitude + denominator) / (2n * denominator);
-  const difference = magnitude - nearest * denominator;
-  const distance = difference < 0n ? -difference : difference;
-  if (distance * 1_000_000n > denominator || nearest > 1_000_000_000_000n) {
-    throw new Refusal('invalid_input', 'This edit needs a whole frame at the project frame rate.');
-  }
+  const distance = magnitudeOf(magnitude - nearest * denominator);
+  if (distance * 1_000_000n > denominator || nearest > maxValue) return undefined;
   return { value: Number(numerator < 0n ? -nearest : nearest), rate };
+}
+
+/** A position the owner or an agent chose: it must be a whole frame. */
+export function wholeFrames(time: TimeFraction, rate: number): RationalTime {
+  const frames = nearFrame(time, rate);
+  if (!frames) throw new Refusal('invalid_input', 'This edit needs a whole frame at the project frame rate.');
+  return frames;
+}
+
+/**
+ * A length or source position that an edit leaves over, kept exact when clips and project use different rates:
+ * whole project frames, else whole frames of the item's own rate, else the exact fraction of a second (501/500 s is 501 at rate 500).
+ */
+export function exactTime(time: TimeFraction, { project, own }: { project: number; own: number }): RationalTime {
+  for (const rate of [project, own]) {
+    const { numerator, denominator } = atRate(time, rate);
+    if (denominator === 1n && magnitudeOf(numerator) <= maxValue) return { value: Number(numerator), rate };
+  }
+  const { numerator, denominator } = time;
+  if (denominator <= maxRate && magnitudeOf(numerator) <= maxValue) return { value: Number(numerator), rate: Number(denominator) };
+  const frames = nearFrame(time, project);
+  if (!frames) throw new Refusal('invalid_input', 'The clip and project frame rates cannot be combined exactly here. Choose another position.');
+  return frames;
 }
 
 export function trackTimes(items: readonly ProjectItem[]): { item: ProjectItem; start: TimeFraction; end: TimeFraction }[] {

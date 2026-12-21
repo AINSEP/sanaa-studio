@@ -1,4 +1,4 @@
-import { projectFrameRate, Refusal, subtractTime, timeFraction, trackTimes, wholeFrames, zeroTime,
+import { exactTime, projectFrameRate, Refusal, subtractTime, timeFraction, trackTimes, zeroTime,
   type ProjectDocument, type ProjectItem, type ProjectRange, type ProjectTrack, type RationalTime, type TimeFraction } from '@sanaa/contracts';
 import { assertTimelineShape } from './shape.js';
 import { add, compare, max, min, positive, projectPosition, rescale } from './time.js';
@@ -39,7 +39,7 @@ function makeGap(duration: RationalTime, gap?: Gap): Gap {
 
 function gapPart(time: TimeFraction, rate: number, existing?: Gap) {
   if (!positive(time)) return [];
-  const duration = wholeFrames(time, rate);
+  const duration = exactTime(time, { project: rate, own: existing?.range.duration.rate ?? rate });
   return duration.value > 0 ? [makeGap(duration, existing)] : [];
 }
 
@@ -105,8 +105,8 @@ export function moveClip({ document, from, to }: EditInput & { from: TimelineTar
 function resized(clip: Clip, window: { offset: TimeFraction; length: TimeFraction }, rate: number): Clip {
   const { offset, length } = window;
   const start = compare(offset, zeroTime) === 0 ? clip.range.start :
-    wholeFrames(add(timeFraction(clip.range.start), offset), rate);
-  const duration = wholeFrames(length, rate);
+    exactTime(add(timeFraction(clip.range.start), offset), { project: rate, own: clip.range.start.rate });
+  const duration = exactTime(length, { project: rate, own: clip.range.duration.rate });
   if (duration.value <= 0) throw new Refusal('invalid_input', 'A clip needs at least one frame.');
   const range = { start, duration };
   checkSource(range, clip.reference.availableRange);

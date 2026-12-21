@@ -275,6 +275,17 @@ test('bundled agent completes a tool-only turn and surfaces a reported authentic
   assert.doesNotMatch(failed, /HTTP 401 Unauthorized/);
 });
 
+test('a session the CLI lost is dropped and a sign-in failure keeps the saved one', { timeout: 40_000 }, async context => {
+  const app = await subprocessFixture('claude', { personal: false });
+  context.after(() => app.close());
+  assert.match(await nativeTurn(app, 'claude'), /Started fixture/);
+  const lost = await nativeTurn(app, 'claude', 'Report a fixture lost session.');
+  // A new session starts with this message or, when the CLI already reported activity, with the next one.
+  assert.match(lost + await nativeTurn(app, 'claude'), /Started fixture/);
+  assert.match(await nativeTurn(app, 'claude', 'Report a fixture auth error.'), /event: error/);
+  assert.match(await nativeTurn(app, 'claude'), /Resumed fixture/);
+});
+
 test('disconnecting the dock cancels the provider and revokes its MCP credential', { timeout: 15_000 }, async () => {
   const root = await mkdtemp(resolve('.cache/chat-cancel-'));
   const work = deferred<string>();
@@ -316,6 +327,25 @@ test('SQLite restores independent conversations, manual titles and scoped CLI re
     assert.doesNotMatch(seen[2]!.history, /Other idea/);
     assert.equal(seen[2]?.reasoning, 'high');
   } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('a cold start after a restart gives the CLI the earlier tool calls and results', { timeout: 15_000 }, async context => {
+  const root = await mkdtemp(resolve('.cache/chat-tool-history-'));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const histories: string[] = [];
+  const provider: ChatProvider = { inventory: async () => inventory, async run({ turn, emit }) {
+    histories.push(turn.history);
+    emit({ kind: 'tool_use', id: 'tool-1', name: 'library.search', input: { query: 'cover' } });
+    emit({ kind: 'tool_result', toolUseId: 'tool-1', content: 'cover.png', isError: false });
+    emit({ kind: 'text', text: 'Found the cover.' });
+    return {};
+  } };
+  for (const message of ['Find the cover', 'Use it']) {
+    const app = await fixture({ root, provider });
+    try { await sendReply(app, { provider: 'claude', message }); } finally { await app.close(); }
+  }
+  assert.deepEqual(histories, ['', 'user: Find the cover\nassistant: Found the cover. ' +
+    'tool_use library.search [tool-1] {"query":"cover"} tool_result [tool-1] ok cover.png']);
 });
 
 const conversationIds = z.object({ id: z.uuid(), title: z.string().nullable() });
