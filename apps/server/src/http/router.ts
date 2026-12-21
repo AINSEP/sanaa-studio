@@ -108,10 +108,12 @@ async function ownerRead(runtime: Runtime, { req, res, path }: Request) {
     if (state) return json(res, state());
     if (path.startsWith('/api/job-events/')) {
       const tool = jobTool(host, new URL(req.url ?? '/', runtime.address).searchParams.get('tool'));
-      return jobEvents(res, {
+      const failed = await jobEvents(res, {
         id: path.slice('/api/job-events/'.length),
         get: (id, signal) => host.dispatcher.call({ id: tool, input: { id } }, 'owner', { signal }),
       });
+      if (failed) sendFailure(res, failed, host.errors);
+      return;
     }
   }
   throw new Refusal('not_found', 'Route not found.');

@@ -1,7 +1,7 @@
 import { addAbortListener } from 'node:events';
 import type { ServerResponse } from 'node:http';
 import timers from 'node:timers/promises';
-import { id, Refusal, type Outcome } from '@sanaa/contracts';
+import { id, Refusal, type Failure, type Outcome } from '@sanaa/contracts';
 import { z } from 'zod';
 import { jobEventChannel } from '../adapters/jini/job-event-channel.js';
 import type { JobEventChannel } from '../ports/job-event-channel.js';
@@ -12,7 +12,8 @@ const jobState = z.looseObject({ id, state: z.string() });
 type GetJob = (id: string, signal: AbortSignal) => Promise<Outcome>;
 type ReadJob = () => Promise<Outcome>;
 
-export async function jobEvents(res: ServerResponse, required: { id: string | undefined; get: GetJob }): Promise<void> {
+/** Returns the failure of the first lookup, before the stream opens, so the caller can answer with it as it is. */
+export async function jobEvents(res: ServerResponse, required: { id: string | undefined; get: GetJob }): Promise<Failure | undefined> {
   const parsed = id.safeParse(required.id);
   if (!parsed.success) throw new Refusal('invalid_input', 'Provide a valid job ID.');
   if (res.destroyed) return;
@@ -23,11 +24,13 @@ export async function jobEvents(res: ServerResponse, required: { id: string | un
   const response = jobEventResponse(res, stop);
   const read = () => readJob(() => required.get(parsed.data, signal), signal);
   try {
-    await followJob(channel, read, { signal, stop }).catch(error => {
+    const failed = await followJob(channel, read, { signal, stop }).catch(error => {
       if (!signal.aborted) throw error;
       if (channel.preOpenSignal.aborted) throw new Refusal('unavailable', 'Job lookup timed out. Try again.');
+      return undefined;
     });
     if (res.headersSent) await response.done;
+    return failed;
   } finally {
     response.dispose();
     channel.abandon();
@@ -70,7 +73,7 @@ async function readJob(read: ReadJob, signal: AbortSignal): Promise<Outcome> {
 
 async function followJob(channel: JobEventChannel, read: ReadJob, { signal, stop }: { signal: AbortSignal; stop: AbortController }) {
   const first = await read();
-  if (!first.ok) throw new Refusal('not_found', 'Job not found.');
+  if (!first.ok) return first;
   channel.onClose(() => stop.abort());
   channel.open();
   await stream(channel, { first, read }, signal);
