@@ -38,7 +38,7 @@ function brandCommands(input: { session: Session; current?: ReturnType<typeof br
     async save(data: FormData) {
       if (!current) return;
       const changes = brandFields.safeParse(serialize(data));
-      if (!changes.success) { setNotice(t('Enter named colors as name = #RRGGBB, one per line.')); return; }
+      if (!changes.success) { setNotice(brandFault(changes.error.issues[0]!, t)); return; }
       await invoke('brand.update', { id: current.id, revision: current.revision, changes: changes.data });
     },
     toggle: (id: string | null) => invoke('brand.set_active', { id }),
@@ -50,6 +50,16 @@ function brandCommands(input: { session: Session; current?: ReturnType<typeof br
       return result;
     },
   };
+}
+
+/** Says which field `brandFields` refused. */
+function brandFault({ path: [name, index], code }: { path: PropertyKey[]; code: string }, t: (key: string) => string) {
+  if (name === 'name') return t('Enter a brand kit name of up to 160 characters, then save again.');
+  if (name === 'logos') return t('Choose up to 24 logos, then save again.');
+  if (name === 'fonts') return t('Choose up to 24 fonts, then save again.');
+  if (name === 'voice') return t('Shorten the voice and tone text to 4,000 characters, then save again.');
+  if (code === 'too_big' && index === undefined) return t('Use up to 24 named colors, then save again.');
+  return t('Enter named colors as name = #RRGGBB, one per line.');
 }
 
 function removedId(result: unknown) {
