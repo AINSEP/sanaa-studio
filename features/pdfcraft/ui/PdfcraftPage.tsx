@@ -48,7 +48,7 @@ function usePdfJobs(host: ModulePageProps['host']) {
     if (!next) return;
     stop.current?.();
     setJob(next);
-    stop.current = host.followJob('pdf.job.get', next.id, update => setJob(parseJob(update)));
+    stop.current = host.followJob('pdf.job.get', next, update => setJob(parseJob(update)));
   };
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();

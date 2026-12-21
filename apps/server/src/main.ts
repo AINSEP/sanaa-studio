@@ -7,7 +7,7 @@ import { mkdir, readFile, rm } from 'node:fs/promises';
 import { z } from 'zod';
 import { craftEnginePaths, type CraftEnginePathVariable, type Invocation } from '@sanaa/contracts';
 import { createAgentClient } from '@sanaa/chat-agent';
-import { openSqliteTrace } from '@sanaa/trace-sqlite';
+import { localTracePath, openTrace as openTraceFile } from '@sanaa/trace-sqlite';
 import { acquireSqliteLock } from './adapters/sql/node-driver.js';
 import { publishMcpDescriptor } from './adapters/jini/mcp-descriptor.js';
 import { commandGuidance } from './adapters/jini/command-surface.js';
@@ -33,6 +33,8 @@ const env = z.object({
   SANAA_DEV_MODULES: z.string().max(200).optional(),
   /** An absolute path to the engine executable. When set, Sanaa uses only this program for that engine. */
   ...enginePathFields,
+  /** Test hosts only: `1` lets the agent answer its own approval cards. Off by default, so normal use waits for the owner. */
+  SANAA_TEST_AGENT_SELF_APPROVAL: z.enum(['0', '1']).default('0'),
   SANAA_TRACE_PATH: z.string().refine(isAbsolute, 'SANAA_TRACE_PATH must be absolute').optional(),
   SANAA_TRACE_SCENARIO: z.string().regex(/^[\w.-]{1,64}$/).default('default'),
   SANAA_TRACE_COMMIT: z.string().regex(/^[\w.-]{1,64}$/).default('unknown'),
@@ -86,9 +88,12 @@ async function start({ config, root, resources }: { config: z.output<typeof env>
     if (caller === 'agent' && link && config.SANAA_OPEN_BROWSER === '1') openBrowser(link);
   };
   const entry = resolve(config.SANAA_AGENT_ENTRY ?? file('../../agent/dist/agent.mjs'));
-  const trace = resources.trace = await openTrace(config);
+  const settings = traceSettings(config, root);
+  const trace = resources.trace = await openTrace(settings);
   const agent = resources.agent = createAgentClient({ execPath: process.execPath, entry, cwd: dirname(entry), electron: Boolean(process.versions.electron),
-    state: resolve(root, 'agent-state'), endpoint: () => address + '/mcp', commandGuidance: commandGuidance + '\n\n' + localAccessGuidance, trace: traceSettings(config),
+    state: resolve(root, 'agent-state'), endpoint: () => address + '/mcp', commandGuidance: commandGuidance + '\n\n' + localAccessGuidance,
+    // Without a working SQLite driver the server has no trace, and the worker, on the same runtime, skips it too.
+    ...(trace ? { trace: settings } : {}),
     observability: trace?.observability });
   const host = resources.host = await composeHost({ config, root, agent, trace, recovery });
   await listen({ host, config, root, resources, ownerSession, bound: value => { address = value; } });
@@ -106,19 +111,19 @@ async function composeHost({ config, root, agent, trace, recovery }: Composed) {
   return compose({ root, parentPid: config.SANAA_DESKTOP_PID ?? process.pid, pid: process.pid,
     path, windows,
     voiceSource: file('./voice-speech-helper.swift'), mediaPlugin, agent,
-    observability: trace?.observability, onLocalAccessLocked: recovery,
+    observability: trace?.observability, onLocalAccessLocked: recovery, agentSelfApproval: config.SANAA_TEST_AGENT_SELF_APPROVAL === '1',
     pdfLaunch: pdf.launch,
     modules: await moduleCatalog(fromSource ? config.SANAA_DEV_MODULES : undefined, locations, pdf) });
 }
 
-function traceSettings(config: z.output<typeof env>) {
-  return config.SANAA_TRACE_PATH ? { path: config.SANAA_TRACE_PATH, scenario: config.SANAA_TRACE_SCENARIO, commit: config.SANAA_TRACE_COMMIT } : undefined;
+/** Tracing is on by default into the data directory; SANAA_TRACE_PATH names an explicit dev/test trace instead. */
+function traceSettings(config: z.output<typeof env>, root: string) {
+  const tags = { scenario: config.SANAA_TRACE_SCENARIO, commit: config.SANAA_TRACE_COMMIT };
+  return config.SANAA_TRACE_PATH ? { path: config.SANAA_TRACE_PATH, ...tags } : { path: localTracePath(root), ...tags, local: true };
 }
 
-async function openTrace(config: z.output<typeof env>) {
-  const settings = traceSettings(config);
-  if (!settings) return undefined;
-  return openSqliteTrace({ settings }, { onFailure: reportTraceFailure });
+function openTrace(settings: ReturnType<typeof traceSettings>) {
+  return openTraceFile({ settings }, { onFailure: reportTraceFailure });
 }
 
 function reportTraceFailure(error: unknown) {

@@ -1,3 +1,4 @@
+import { studioLimits } from '@sanaa/contracts';
 import { z } from 'zod';
 import { craftEngineInfo, craftEngineStatus, craftFinalStates, craftJob, craftRasterLimits, id } from '@sanaa/contracts';
 
@@ -74,8 +75,8 @@ export type TypedCommandInput = z.output<typeof typedCommandInput>;
 
 /** The most steps one `photo.run_command` request may hold, and the largest JSON text of one step's parameters. */
 export const maxSteps = 8;
-export const maxStepBytes = 16 * 1024;
-export const maxStepsBytes = 32 * 1024;
+export const maxStepBytes = studioLimits.craftStepParameterBytes;
+export const maxStepsBytes = studioLimits.craftParameterBytes;
 const commandReference = { command: z.string().min(1).max(128) };
 /** Any PhotoCraft command with its own parameters; Sanaa checks their shape and hygiene, PhotoCraft checks their meaning. */
 export const anyCommandStep = z.strictObject({ ...commandReference, params: z.record(z.string(), z.unknown()) });

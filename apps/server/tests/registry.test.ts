@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -77,7 +78,7 @@ test('studio.navigate derives from workspace descriptors and refuses shell route
   try {
     const navigate = app.host.registry.get('studio.navigate');
     assert.ok(navigate);
-    assert.equal(navigate.description, 'Open Library, Canvas, Video, Brand Kit or Fonts in Studio.');
+    assert.match(navigate.description, /^Open Library, Canvas, Video, Brand Kit or Fonts in the Studio workspace\./);
     for (const path of ['/settings', '/appearance', '/memory', '/activity', '/chat', '/canvas/poster', '/modules/photo-tools/adjust']) {
       const result = await app.host.dispatcher.call({ id: 'studio.navigate', input: { route: path } }, 'owner');
       assert.ok(!result.ok && result.code === 'invalid_input', path + ' is not agent-navigable.');
@@ -89,15 +90,15 @@ test('studio.navigate derives from workspace descriptors and refuses shell route
   } finally { await app.close(); }
 });
 
-test('shell navigation resolves owner routes without publishing them to the agent or workspace poll', async () => {
+test('shell navigation resolves shell routes without changing the workspace poll', async () => {
   const app = await fixture();
   try {
     const id = 'studio.shell.navigate';
     const input = { route: '/settings' };
     assert.deepEqual(await app.host.dispatcher.call({ id, input }, 'owner'), { ok: true, value: input });
-    assert.equal((await app.host.dispatcher.call({ id, input }, 'agent')).ok, false);
+    assert.deepEqual(await app.host.dispatcher.call({ id, input }, 'agent'), { ok: true, value: input });
     assert.equal((await app.host.dispatcher.call({ id, input: { route: '/library' } }, 'owner')).ok, false);
-    assert.equal(app.host.tools.catalog().some(tool => tool.id === id), false);
+    assert.equal(app.host.tools.catalog().some(tool => tool.id === id), true);
     assert.deepEqual(app.host.navigation(), { route: '/library', version: 0 });
   } finally { await app.close(); }
 });
@@ -141,4 +142,19 @@ test('the tool surface attaches and detaches batches atomically', () => {
   assert.equal(surface.revision(), 3);
   assert.deepEqual([...surface.tools.keys()], ['test.one']);
   assert.deepEqual(surface.catalog().map(tool => tool.id), ['test.one']);
+});
+
+test('page context retains every visible and selected ID', async () => {
+  const app = await fixture();
+  try {
+    const before = await app.host.dispatcher.call({ id: 'get_page_context', input: {} }, 'agent');
+    assert.ok(before.ok);
+    const initial = before.value as { installableModules: unknown };
+    const visibleIds = Array.from({ length: 101 }, () => randomUUID());
+    const input = { route: '/library', selectedIds: visibleIds.slice(0, 21), visibleIds };
+    assert.deepEqual(await app.host.dispatcher.call({ id: 'studio.context.set', input }, 'owner'), { ok: true, value: input });
+    const context = await app.host.dispatcher.call({ id: 'get_page_context', input: {} }, 'agent');
+    assert.equal(context.ok, true);
+    if (context.ok) assert.deepEqual(context.value, { ...input, installableModules: initial.installableModules });
+  } finally { await app.close(); }
 });

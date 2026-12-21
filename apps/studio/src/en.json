@@ -406,6 +406,8 @@
   "Loading font catalog…": "Loading font catalog…",
   "Loading media…": "Loading media…",
   "Loading modules…": "Loading modules…",
+  "Retry": "Retry",
+  "Studio could not load the module catalog. Try again.": "Studio could not load the module catalog. Try again.",
   "Loading Studio chat…": "Loading Studio chat…",
   "Local CLI": "Local CLI",
   "Local file · license not recorded": "Local file · license not recorded",
@@ -467,6 +469,7 @@
   "Nudge right": "Nudge right",
   "Nudge up": "Nudge up",
   "On-device speech recognition is unavailable.": "On-device speech recognition is unavailable.",
+  "Studio received an invalid transcript. Try recording again.": "Studio received an invalid transcript. Try recording again.",
   "Open a canvas, then choose the artboard you want to work on.": "Open a canvas, then choose the artboard you want to work on.",
   "Open a video project": "Open a video project",
   "OpenCode": "OpenCode",
@@ -687,6 +690,7 @@
   "This clip has no audio track.": "This clip has no audio track.",
   "This conversation is no longer available.": "This conversation is no longer available.",
   "This file could not be imported.": "This file could not be imported.",
+  "Enter whole pixel offsets and positive crop dimensions that fit inside the image, up to 8,192 pixels per side and 32 million pixels total.": "Enter whole pixel offsets and positive crop dimensions that fit inside the image, up to 8,192 pixels per side and 32 million pixels total.",
   "This image is missing from the Library. Relink it before editing.": "This image is missing from the Library. Relink it before editing.",
   "This preview needs the verified FFmpeg package.": "This preview needs the verified FFmpeg package.",
   "This reply is no longer connected.": "This reply is no longer connected.",
@@ -957,5 +961,8 @@
   "Keep original size": "Keep original size",
   "YouTube 1080p": "YouTube 1080p",
   "Vertical 1080p for TikTok, Reels and Shorts": "Vertical 1080p for TikTok, Reels and Shorts",
-  "Square 1080p for Instagram": "Square 1080p for Instagram"
+  "Square 1080p for Instagram": "Square 1080p for Instagram",
+  "Personal settings": "Personal settings",
+  "Use personal settings": "Use personal settings",
+  "Chats use your own Claude and Codex MCP servers, skills, settings and memory. Turn it off to run chats with Studio tools only. Applies from the next reply.": "Chats use your own Claude and Codex MCP servers, skills, settings and memory. Turn it off to run chats with Studio tools only. Applies from the next reply."
 }

@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
 
-const catalogShape = z.strictObject({
+const catalogShape = z.object({
   engine: z.literal('texturecraft-cli'),
   version: z.string(),
-  commands: z.array(z.strictObject({ id: z.string(), label: z.string(), params: z.string() })),
+  commands: z.array(z.object({ id: z.string(), label: z.string(), params: z.string() })),
 });
 
 /** Load and validate the release catalog for tests without launching TextureCraft. */

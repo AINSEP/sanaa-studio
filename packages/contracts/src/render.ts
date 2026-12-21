@@ -1,3 +1,4 @@
+import { studioLimits } from './studio-limits.js';
 import { z } from 'zod';
 import { captionCues } from './captions.js';
 import { rationalTime } from './project.js';
@@ -18,8 +19,8 @@ export const renderSegment = z.discriminatedUnion('kind', [
 ]);
 export const renderPlan = z.strictObject({
   projectId: id, revision: z.number().int().nonnegative(), preset: renderPresetId, fps: z.number().positive().max(120),
-  duration: rationalTime, video: z.array(renderSegment).min(1).max(500),
-  audio: z.array(z.array(renderSegment).max(500)).max(24), captions: captionCues, burnCaptions: z.boolean(),
+  duration: rationalTime, video: z.array(renderSegment).min(1).max(studioLimits.renderSegments),
+  audio: z.array(z.array(renderSegment).max(studioLimits.renderSegments)).max(studioLimits.projectTracks), captions: captionCues, burnCaptions: z.boolean(),
 });
 export type RenderPlan = z.infer<typeof renderPlan>;
 export type RenderSegment = z.infer<typeof renderSegment>;

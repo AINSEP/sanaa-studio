@@ -1,3 +1,4 @@
+import { studioLimits } from '@sanaa/contracts';
 import { compareTime, linkedAsset, projectDocument, projectFrameRate, Refusal, timeFraction, trackTimes,
   type ProjectDocument, type ProjectItem } from '@sanaa/contracts';
 
@@ -6,9 +7,9 @@ export function assertTimelineShape(document: ProjectDocument) {
   const videos = document.tracks.filter(track => track.kind === 'Video');
   if (videos.length > 1) throw new Refusal('invalid_input', 'Render supports only one Video track.');
   const items = document.tracks.flatMap(track => track.items);
-  if (items.length > 500) throw new Refusal('invalid_input', 'Render supports at most 500 segments.');
+  if (items.length > studioLimits.renderSegments) throw new Refusal('invalid_input', 'Render supports at most ' + studioLimits.renderSegments + ' segments.');
   const ids = new Set(items.flatMap(item => item.kind === 'clip' ? linkedAsset(item.metadata) ?? [] : []));
-  if (ids.size > 100) throw new Refusal('invalid_input', 'Render supports at most 100 distinct input assets.');
+  if (ids.size > studioLimits.renderInputs) throw new Refusal('invalid_input', 'Render supports at most ' + studioLimits.renderInputs + ' distinct input assets.');
   items.forEach(assertSegment);
   assertDuration(document);
 }

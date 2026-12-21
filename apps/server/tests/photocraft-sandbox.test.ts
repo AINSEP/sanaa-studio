@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { ChildProcess, execFile } from 'node:child_process';
 import { lstat, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import test from 'node:test';
+import { PassThrough } from 'node:stream';
+import test, { type TestContext } from 'node:test';
 import { promisify } from 'node:util';
 import { Refusal } from '@sanaa/contracts';
-import { folderBytes, footprintBytes, memoryBudget, processTreeBytes } from '../src/adapters/craft/guards.js';
+import { folderBytes, footprintBytes, memoryBudget, platformMemoryWatch, processTreeBytes } from '../src/adapters/craft/guards.js';
 import { ProgramFailure } from '../src/adapters/process.js';
 import { literal, macProfile, macSandbox, platformSandbox } from '../src/adapters/craft/sandbox.js';
 
@@ -106,6 +107,88 @@ test('the process tree total counts the root and every descendant, not unrelated
   const rows = ['100 1 10', '101 100 20', '102 101 30', '200 1 999'].join('\n');
   assert.equal(processTreeBytes(rows, 100), (10 + 20 + 30) * 1024);
   assert.equal(processTreeBytes('', 100), undefined);
+});
+
+function censusFixture(context: TestContext) {
+  context.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  const samples: ReturnType<typeof censusChild>[] = [];
+  const startCensus = () => {
+    const sample = censusChild(context);
+    samples.push(sample);
+    return sample.child;
+  };
+  const controller = new AbortController();
+  const reports: number[] = [];
+  platformMemoryWatch({ platform: 'linux', tickMs: 250, startCensus })(100, bytes => reports.push(bytes), controller.signal);
+  context.after(() => controller.abort());
+  return { samples, controller, reports, tick: (ms: number) => context.mock.timers.tick(ms) };
+}
+
+function censusChild(context: TestContext) {
+  const child = Object.assign(new ChildProcess(), { stdout: new PassThrough() });
+  const kill = context.mock.method(child, 'kill', () => true);
+  return { child, kill };
+}
+
+test('cancelling the memory watch reaps a stalled census once and stops polling', context => {
+  const { samples, controller, reports, tick } = censusFixture(context);
+  tick(250);
+  const { child, kill } = samples[0]!;
+  child.stdout.write('100 1 10\n');
+  controller.abort();
+  assert.deepEqual(kill.mock.calls.map(call => call.arguments), [['SIGKILL']]);
+  assert.equal(child.stdout.destroyed, true);
+  child.emit('close', null, 'SIGKILL');
+  tick(2000);
+  assert.equal(samples.length, 1);
+  assert.equal(kill.mock.callCount(), 1);
+  assert.deepEqual(reports, []);
+});
+
+test('a census deadline stops a stalled helper once and polling resumes after close', context => {
+  const { samples, reports, tick } = censusFixture(context);
+  tick(250);
+  const { child, kill } = samples[0]!;
+  child.stdout.write('100 1 10\n');
+  tick(1000);
+  assert.deepEqual(kill.mock.calls.map(call => call.arguments), [['SIGKILL']]);
+  assert.equal(child.stdout.destroyed, true);
+  tick(250);
+  assert.equal(samples.length, 1);
+  child.emit('close', 0);
+  assert.deepEqual(reports, []);
+  tick(250);
+  const next = samples[1]!.child;
+  next.stdout.write('102 101 30\n100 1 10\n101 100 20\n');
+  next.emit('close', 0);
+  assert.deepEqual(reports, [60 * 1024]);
+});
+
+test('a failed census and its late close cannot publish data or release the next census', context => {
+  const { samples, reports, tick } = censusFixture(context);
+  tick(250);
+  const first = samples[0]!.child;
+  first.stdout.write('100 1 10\n');
+  first.emit('error', new Error('census failed'));
+  tick(250);
+  const next = samples[1]!.child;
+  first.emit('close', 0);
+  tick(250);
+  assert.equal(samples.length, 2);
+  assert.deepEqual(reports, []);
+  next.stdout.write('100 1 20\n');
+  next.emit('close', 0);
+  assert.deepEqual(reports, [20 * 1024]);
+});
+
+test('an oversized census is discarded even when the retained rows would include the root', context => {
+  const { samples, reports, tick } = censusFixture(context);
+  tick(250);
+  const { child } = samples[0]!;
+  child.stdout.write('200 1 1\n'.repeat(130_000));
+  child.stdout.write('100 1 10\n');
+  child.emit('close', 0);
+  assert.deepEqual(reports, []);
 });
 
 test('footprint lines give bytes; summaries and other lines give nothing', () => {

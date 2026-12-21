@@ -6,7 +6,7 @@ export const empty = z.strictObject({});
 export const json = z.json();
 export const pageSize = z.number().int().min(1).max(100).default(50);
 export const pagination = { limit: pageSize, after: id.optional() };
-export const refusalCode = z.enum(['invalid_input', 'not_found', 'conflict', 'approval_required', 'unavailable', 'busy', 'incident']);
+export const refusalCode = z.enum(['invalid_input', 'not_found', 'conflict', 'approval_required', 'approval_self_response', 'unavailable', 'busy', 'incident']);
 export const failure = z.strictObject({ ok: z.literal(false), code: refusalCode, message: z.string(), errorId: z.string().optional() });
 export const outcome = z.union([z.strictObject({ ok: z.literal(true), value: z.unknown() }), failure]);
 export type Failure = z.infer<typeof failure>;
@@ -42,15 +42,16 @@ export type Tool = {
   example: z.output<typeof toolExample>;
   keywords: string[];
   usageNotes?: string;
-  ownerOnly?: true;
   risk: Risk;
+  /** Exact credential values in a secret result, including tokens without a recognizable format. */
+  secretValues?(value: unknown): readonly string[];
   /** Interrupts work that may already be running in the write lane. */
   serialize?: false;
   approval?: ApprovalPolicy;
   /** A short English catalog key Studio shows on the approval card instead of the tool ID. */
   approvalLabel?: string;
   /** An input-specific review decision, evaluated before tool execution. */
-  review?(input: unknown): boolean | Promise<boolean>;
+  review?(input: unknown, context: Invocation): boolean | Promise<boolean>;
   execute(input: unknown, context: Invocation): Promise<unknown>;
 };
 export type Contributor = { tools: readonly Tool[]; derived: Readonly<Record<string, Risk>> };
@@ -58,13 +59,14 @@ const toolExample = z.record(z.string(), json);
 
 export function defineTool<S extends z.ZodType>(required: {
   id: string; description: string; input: S; example: z.input<S>; risk: Risk; serialize?: false; approval?: ApprovalPolicy; approvalLabel?: string;
-  review?(input: z.output<S>): boolean | Promise<boolean>;
-  keywords?: string[]; usageNotes?: string; ownerOnly?: true; run(input: z.output<S>, context: Invocation): unknown;
+  secretValues?: Tool['secretValues'];
+  review?(input: z.output<S>, context: Invocation): boolean | Promise<boolean>;
+  keywords?: string[]; usageNotes?: string; run(input: z.output<S>, context: Invocation): unknown;
 }): Tool {
   const { review, ...definition } = required;
   return {
     ...definition,
-    review: review && (input => review(required.input.parse(input))),
+    review: review && ((input, context) => review(required.input.parse(input), context)),
     example: toolExample.parse(required.example),
     keywords: required.keywords ?? required.id.split('.'),
     execute: async (input, context) => required.run(required.input.parse(input), context),

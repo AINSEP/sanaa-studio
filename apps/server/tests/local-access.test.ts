@@ -154,15 +154,15 @@ test('a locked browser can recover using a single-use expiring link', async cont
   assert.equal((await pair(link)).status, 403);
 });
 
-test('the agent can lock immediately, and an unlock requires Studio approval', async context => {
+test('the agent can lock and reopen local access, and reopening shows the owner an approval card', async context => {
   const app = await fixture(context);
   context.after(app.close);
   const dispatch = app.host.dispatcher.call;
-  assert.ok((await dispatch(change('locked'), 'agent', { requireWriteApproval: true })).ok);
+  assert.ok((await dispatch(change('locked'), 'agent')).ok);
   assert.deepEqual(await dispatch(read, 'agent'), { ok: true, value: { localAccess: 'locked' } });
   const request = change('open');
-  const denied = await dispatch(request, 'agent');
-  assert.ok(!denied.ok && denied.code === 'approval_required');
+  const requested = await dispatch(request, 'agent');
+  assert.ok(!requested.ok && requested.code === 'approval_required');
   const [card] = app.host.approvals.list();
   assert.ok(card);
   const approval = { ...request, approval: card.id };
@@ -179,7 +179,7 @@ test('the agent can lock immediately, and an unlock requires Studio approval', a
 test('an on-disk open setting cannot clear a lock, including after restart', async context => {
   const app = await fixture(context);
   try {
-    assert.ok((await app.host.dispatcher.call(change('locked'), 'agent')).ok);
+    assert.ok((await app.host.dispatcher.call(change('locked'), 'owner')).ok);
     updateModeOnDisk(app.root);
     assert.equal(await app.host.settings.localAccess(), 'locked');
     assert.equal((await post(app.address, read)).status, 403);

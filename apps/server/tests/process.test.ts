@@ -97,6 +97,13 @@ test('a child left holding the output does not turn a successful exit into a tim
   await gone(Number(await readFile(pidFile, 'utf8')));
 }));
 
+test('a successful launch cleans up descendants that no longer hold its pipes', posixOnly, () => withScripts(async (script, directory) => {
+  const pidFile = join(directory, 'detached-pipes.pid');
+  const program = await script('/bin/sleep 30 >/dev/null 2>&1 & printf "%s" $! > "' + pidFile + '"; printf "done"');
+  assert.equal(await runProgram(request(program)), 'done');
+  await gone(Number(await readFile(pidFile, 'utf8')));
+}));
+
 test('an interactive launch gets a stdin pipe and a working directory, and writes after exit are dropped', posixOnly, () => withScripts(async (script, directory) => {
   const echo = await script('read line; printf "%s|%s" "$line" "$(/bin/pwd)"');
   const output = await runProgram(request(echo, { cwd: directory, input: stdin => { stdin.write('hello\n'); stdin.end(); } }));

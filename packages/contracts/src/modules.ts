@@ -16,7 +16,7 @@ export type SlotId = typeof knownSlots[number];
  * because tool IDs take no hyphens or digits (`photo-craft` may own `photo.*`); activation refuses a namespace another
  * active module already owns.
  */
-export const moduleManifest = z.strictObject({
+export const moduleManifest = z.object({
   id: kebabId, label: i18nKey, description: descriptionKey, version: z.string().regex(/^\d+\.\d+\.\d+$/), toolNamespace: z.string().regex(/^[a-z][a-z_]*$/).max(40),
   routes: z.array(routeContribution), slots: z.array(slotContribution), tools: z.array(toolId),
 }).superRefine((manifest, context) => {
@@ -77,7 +77,7 @@ const plainName = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/).refine(
  * whose contents are placed flat in the engine folder; `executable` is the program in it. `unpackedSize` is what the
  * files take once unpacked, for the free-space check.
  */
-export const engineBuild = z.strictObject({
+export const engineBuild = z.object({
   url: z.url(), sha256: z.string().regex(/^[0-9a-f]{64}$/), size: z.number().int().positive().max(2 ** 31),
   unpackedSize: z.number().int().positive().max(2 ** 31), root: plainName, executable: z.string().max(1024).refine(path => path.split('/').every(part => plainName.safeParse(part).success)),
 });
@@ -90,13 +90,13 @@ export type EngineBuild = z.output<typeof engineBuild>;
 export const craftSandboxPolicy = z.enum(['staging-only']);
 export type CraftSandboxPolicy = z.output<typeof craftSandboxPolicy>;
 
-export const engineArtifact = z.strictObject({
+export const engineArtifact = z.object({
   id: kebabId, version: z.string().regex(/^\d+\.\d+\.\d+$/), artifacts: z.partialRecord(enginePlatform, engineBuild),
   sandbox: craftSandboxPolicy.optional(),
 });
 export type EngineArtifact = z.output<typeof engineArtifact>;
 
-export const engineNotice = z.strictObject({ name: plainName, text: z.string().min(1) });
+export const engineNotice = z.object({ name: plainName, text: z.string().min(1) });
 /** A pinned engine plus its supported operating systems, optional unpack budgets and distributable notices. */
 export type CraftRelease = EngineArtifact & {
   platforms?: readonly NodeJS.Platform[];
@@ -190,7 +190,7 @@ export type ModuleViewHost = {
    * receives each new job state until it is final; Studio refreshes once when it ends. Returns an unsubscribe function,
    * and the host also stops following when the view unmounts.
    */
-  followJob(tool: string, id: string, onUpdate: (job: unknown) => void): () => void;
+  followJob(tool: string, job: string | { id: string; state: string }, onUpdate: (job: unknown) => void): () => void;
 };
 
 /** The selected canvas image when exactly one image layer is selected. `missing` is true when its Library asset is gone. */

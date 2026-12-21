@@ -1,3 +1,4 @@
+import { studioLimits } from '@sanaa/contracts';
 import { createHash, randomUUID } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { mkdir, readFile, rename, rm, writeFile, type FileHandle } from 'node:fs/promises';
@@ -12,7 +13,7 @@ import { checkZipDocument, zipDocument } from './zip-documents.js';
 import { svgDimensions, svgRoot } from './svg.js';
 
 export { maxMediaBytes };
-export const maxRenderBytes = 512 * 1024 ** 2;
+export const maxRenderBytes = studioLimits.renderBytes;
 type SealOptions = { name?: string; knownProbe?: Probe; kind?: 'render' | 'srt' };
 type MediaOptions = {
   probeMedia?(input: { path: string; mime: Asset['mime']; kind: 'audio' | 'video' }): Promise<Probe>;

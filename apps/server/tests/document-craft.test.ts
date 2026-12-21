@@ -45,7 +45,7 @@ const cases: readonly [Case, Case] = [
 const posix = { skip: process.platform === 'win32' };
 
 for (const craft of cases) {
-  test(craft.name + ' gates writes and rejects unsafe input before launching', posix, () => withEngineHost(craft, approvals));
+  test(craft.name + ' runs agent edits and rejects unsafe input before launching', posix, () => withEngineHost(craft, approvals));
   test(craft.name + ' stages, inspects, exports and converts through the scoped launcher', posix, () => withEngineHost(craft, operations));
   test(craft.name + ' keeps 422 and 503 codes and messages in jobs and inspections', posix, () => withEngineHost(craft, failures));
   test(craft.name + ' refuses missing programs, wrong overrides and a missing sandbox', posix, () => readiness(craft));
@@ -171,15 +171,9 @@ async function approvals(fixture: Fixture) {
   assert.equal(launches.length, before);
 
   const steps = [{ command: craft.step, params: { text: 'Read https://example.org' } }];
-  const requested = await ask(steps[0]?.params ?? {});
-  assert.ok(!requested.ok && requested.code === 'approval_required');
-  const [card] = host.approvals.list();
-  assert.ok(card);
-  assert.equal(card.tool, id);
-  assert.match(JSON.stringify(card), new RegExp(craft.step));
-  assert.equal(launches.length, before);
-  const approved = await host.dispatcher.call({ id, input: { ...target, steps }, approval: card.id }, 'owner');
-  assert.ok(approved.ok);
+  const started = await ask(steps[0]?.params ?? {});
+  assert.ok(started.ok);
+  assert.deepEqual(host.approvals.list(), []);
   const job = await finished(fixture, target.id);
   assert.equal(job.state, 'succeeded', JSON.stringify(job));
   assert.deepEqual(job.engineOutput?.map(row => row.command), [craft.step]);
@@ -241,6 +235,10 @@ async function resultFor(fixture: Fixture, target: { id: string; assetId: string
   assert.equal(job.state, 'succeeded', JSON.stringify(job));
   const item = asset.parse(await value(host, 'asset.get', { id: target.id }));
   assert.ok(item.name.endsWith('.' + target.format));
+  if (target.format === 'idml') assert.deepEqual(job.notices, [
+    'Sanaa could not remove metadata from this project file. It was saved with its metadata.',
+    'IDML discarded editorial notes: 2.', 'IDML converted endnotes to plain text: 1.',
+  ]);
   assert.deepEqual(item.provenance?.sourceIds, [target.assetId]);
 }
 

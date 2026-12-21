@@ -1,3 +1,4 @@
+import type { ModuleViewHost } from '@sanaa/contracts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '@jini-ai/ui';
 import type { z } from 'zod';
@@ -49,7 +50,7 @@ export function useRead<T>(required: { api: StudioApi; id: string; args: string;
 }
 
 export function usePageContext(required: { api: StudioApi; route: BuiltinWorkspacePath | ModulePath; selected: string[]; visible: string[]; scope?: Record<string, string | null | undefined> }) {
-  const serialized = JSON.stringify({ route: required.route, selectedIds: required.selected.slice(0, 20), visibleIds: required.visible.slice(0, 100), ...required.scope });
+  const serialized = JSON.stringify({ route: required.route, selectedIds: required.selected, visibleIds: required.visible, ...required.scope });
   const { api } = required;
   useEffect(() => {
     const invoke = api.invoke;
@@ -83,7 +84,7 @@ export function useHostReads(api: StudioApi, refresh: () => void) {
   return { read, followJob };
 }
 
-type Follow = (tool: string, id: string, onUpdate: (job: unknown) => void) => () => void;
+type Follow = ModuleViewHost['followJob'];
 /** Module views follow jobs through this guard: every subscription stops when the view unmounts, and none start after. */
 export function useMountedFollow(followJob: Follow): Follow {
   const live = useRef(new Set<() => void>());
@@ -97,9 +98,9 @@ export function useMountedFollow(followJob: Follow): Follow {
       subscriptions.clear();
     };
   }, []);
-  return useCallback((tool, id, onUpdate) => {
+  return useCallback((tool, job, onUpdate) => {
     if (!mounted.current) return () => undefined;
-    const stop = followJob(tool, id, onUpdate);
+    const stop = followJob(tool, job, onUpdate);
     const remove = () => { stop(); live.current.delete(remove); };
     live.current.add(remove);
     return remove;

@@ -2,12 +2,13 @@ import { randomBytes } from 'node:crypto';
 import { sameSecret } from './access.js';
 
 export const ownerPairPath = '/api/owner/pair';
-const cookiePrefix = 'sanaa_owner=';
+const cookieName = 'sanaa_owner';
 const codeLifetimeMs = 120_000;
 const secret = () => randomBytes(32).toString('hex');
 
 export function createOwnerSession(now: () => number = Date.now) {
-  const cookie = cookiePrefix + secret();
+  const token = secret();
+  const cookie = cookieName + '=' + token;
   let pending: { code: string; expiresAt: number } | undefined;
   return {
     pairingLink(address: string) {
@@ -23,10 +24,7 @@ export function createOwnerSession(now: () => number = Date.now) {
     },
     setCookie,
     desktopCookie: () => cookie,
-    accepts(header: string | undefined) {
-      const matches = header?.split(';').map(part => part.trim()).filter(part => part.startsWith(cookiePrefix));
-      return matches?.length === 1 && sameSecret(matches[0], cookie);
-    },
+    credential: { name: cookieName, secret: { token: () => token, cookie: setCookie } },
   };
 
   function setCookie() { return cookie + '; HttpOnly; SameSite=Strict; Path=/'; }

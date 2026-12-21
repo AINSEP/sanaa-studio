@@ -1,38 +1,92 @@
-import type { IncomingMessage, ServerResponse } from 'node:http';
-import { setTimeout as wait } from 'node:timers/promises';
+import { addAbortListener } from 'node:events';
+import type { ServerResponse } from 'node:http';
+import timers from 'node:timers/promises';
 import { id, Refusal, type Outcome } from '@sanaa/contracts';
 import { z } from 'zod';
+import { jobEventChannel } from '../adapters/jini/job-event-channel.js';
+import type { JobEventChannel } from '../ports/job-event-channel.js';
 
 /** Video and module jobs share this envelope; each tool's own schema already checked the rest. */
 const jobState = z.looseObject({ id, state: z.string() });
 
-type Reader = { id: string; get(id: string): Promise<Outcome> };
-type Follow = Reader & { outcome: Outcome };
+type GetJob = (id: string, signal: AbortSignal) => Promise<Outcome>;
+type ReadJob = () => Promise<Outcome>;
 
-export async function jobEvents(req: IncomingMessage, res: ServerResponse, required: { id: string | undefined; get(id: string): Promise<Outcome> }) {
+export async function jobEvents(res: ServerResponse, required: { id: string | undefined; get: GetJob }): Promise<void> {
   const parsed = id.safeParse(required.id);
   if (!parsed.success) throw new Refusal('invalid_input', 'Provide a valid job ID.');
-  const first = await required.get(parsed.data);
-  if (!first.ok) throw new Refusal('not_found', 'Job not found.');
-  res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
-  const signal = AbortSignal.timeout(60_000);
-  try { await stream(res, { id: parsed.data, get: required.get, outcome: first }, signal); }
-  catch (error) { if (!signal.aborted && !req.destroyed) throw error; }
-  finally { res.end(); }
+  if (res.destroyed) return;
+
+  const channel = jobEventChannel(res);
+  const stop = new AbortController();
+  const signal = AbortSignal.any([channel.preOpenSignal, stop.signal]);
+  const response = jobEventResponse(res, stop);
+  const read = () => readJob(() => required.get(parsed.data, signal), signal);
+  try {
+    await followJob(channel, read, { signal, stop }).catch(error => {
+      if (!signal.aborted) throw error;
+      if (channel.preOpenSignal.aborted) throw new Refusal('unavailable', 'Job lookup timed out. Try again.');
+    });
+    if (res.headersSent) await response.done;
+  } finally {
+    response.dispose();
+    channel.abandon();
+  }
 }
 
-async function stream(res: ServerResponse, follow: Follow, signal: AbortSignal) {
+function jobEventResponse(res: ServerResponse, stop: AbortController) {
+  let finished!: () => void;
+  const done = new Promise<void>(resolve => { finished = resolve; });
+  res.once('finish', finished);
+  const onClose = () => { stop.abort(); finished(); };
+  res.once('close', onClose);
+  return {
+    done,
+    dispose() {
+      res.off('finish', finished);
+      res.off('close', onClose);
+    },
+  };
+}
+
+async function readJob(read: ReadJob, signal: AbortSignal): Promise<Outcome> {
+  signal.throwIfAborted();
+  let subscription!: Disposable;
+  const interrupted = new Promise<never>((_, reject) => {
+    subscription = addAbortListener(signal, () => reject(signal.reason));
+  });
+  try {
+    const lookup = Promise.resolve().then(() => {
+      signal.throwIfAborted();
+      return read();
+    });
+    const result = await Promise.race([lookup, interrupted]);
+    signal.throwIfAborted();
+    return result;
+  } finally {
+    subscription[Symbol.dispose]();
+  }
+}
+
+async function followJob(channel: JobEventChannel, read: ReadJob, { signal, stop }: { signal: AbortSignal; stop: AbortController }) {
+  const first = await read();
+  if (!first.ok) throw new Refusal('not_found', 'Job not found.');
+  channel.onClose(() => stop.abort());
+  channel.open();
+  await stream(channel, { first, read }, signal);
+  channel.end();
+}
+
+async function stream(channel: JobEventChannel, follow: { first: Outcome; read: ReadJob }, signal: AbortSignal) {
   let previous = '';
-  let outcome = follow.outcome;
-  while (!res.destroyed && !signal.aborted) {
-    if (!outcome.ok) break;
+  let outcome = follow.first;
+  while (outcome.ok) {
     const value = jobState.parse(outcome.value);
     const next = JSON.stringify(value);
-    if (next !== previous) res.write('data: ' + next + '\n\n');
+    if (next !== previous) channel.send(next);
     previous = next;
-    if (!['queued', 'running'].includes(value.state)) break;
-    await wait(500, undefined, { signal });
-    if (res.destroyed) break;
-    outcome = await follow.get(follow.id);
+    if (!['queued', 'running'].includes(value.state)) return;
+    await timers.setTimeout(500, undefined, { signal });
+    outcome = await follow.read();
   }
 }

@@ -1,6 +1,6 @@
 # EffectCraft module
 
-EffectCraft applies visual effects to Library videos and renders a new Library video. The Studio page lets the owner apply an effect by name or ID, choose an export format, follow the edit and download the result. Agents can look up effects with `effect.list`, search the pinned command catalog with `effect.list_commands` and `effect.describe_command`, and use `effect.apply`, `effect.export` and `effect.run_command`. Edit and cancel requests from agents wait for owner approval.
+EffectCraft applies visual effects to Library videos and renders a new Library video. The Studio page lets the owner apply an effect by name or ID, choose an export format, follow the edit and download the result. Agents can look up effects with `effect.list`, search the pinned command catalog with `effect.list_commands` and `effect.describe_command`, and use `effect.apply`, `effect.export` and `effect.run_command`. Agents can edit and cancel jobs directly.
 
 ## Engine and installation
 
@@ -13,8 +13,8 @@ EffectCraft applies visual effects to Library videos and renders a new Library v
 - Both the installer and adapter use the shared `staging-only` policy. With a managed install, file reads cover the resolved engine install folder and one job's staging folder. With an override, the profile grants the executable itself and that job's staging folder. The version check has no job directory. The profile also permits the shared macOS runtime paths for frameworks, dyld, fonts, color profiles, ICU, locales, time zones and standard devices, plus parent-directory metadata. The original Library file stays outside the sandbox.
 - Edits write to staging's `out/` and `home/`. Read-only sessions write only to `home/`, and version checks have no writable folder. Staging's `in/` is read-only to the engine. Network access and launching other programs are denied.
 - Every launch uses the shared macOS sandbox, memory watch, disk budget and timeout. An unavailable sandbox prevents activation. Sessions have a 180-second limit and MCP requests have a 60-second limit. Cancellation stops the process group before job staging is removed.
-- The shared Craft input checks cover size, depth, hidden characters, numbers and path-like strings before approval. Only the documented `text` key accepts literal layer copy. The host chooses file paths, and the engine's automation roots also constrain its file commands.
+- The shared Craft input checks cover size, depth, hidden characters, numbers and path-like strings before engine launch. Only the documented `text` key accepts literal layer copy. The host chooses file paths, and the engine's automation roots also constrain its file commands.
 
 ## Verification and open questions
 
-Fake executable tests cover approvals, rejected paths, sandbox scope, missing programs and sandboxes, version mismatch, render settings, publication and typed 503 and 422 failures. The pinned engine was left unrun. macOS qualification still needs to cover real video decoding and rendering under the profile and budgets. Project round-tripping and staging additional Library files for catalog commands remain open.
+Fake executable tests cover direct agent calls, rejected paths, sandbox scope, missing programs and sandboxes, version mismatch, render settings, publication and typed 503 and 422 failures. The pinned engine was left unrun. macOS qualification still needs to cover real video decoding and rendering under the profile and budgets. Project round-tripping and staging additional Library files for catalog commands remain open.

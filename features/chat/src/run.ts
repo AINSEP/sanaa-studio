@@ -1,6 +1,7 @@
-import { Refusal, type ChatEvent, type ChatMessage } from '@sanaa/contracts';
+import { Refusal, type ChatEvent, type ChatMessage, type Failure } from '@sanaa/contracts';
 
-export type Frame = ChatEvent | { kind: 'error'; message: string } | { kind: 'end'; status: 'succeeded' | 'canceled' };
+export type RunFailure = Omit<Failure, 'ok'>;
+export type Frame = ChatEvent | ({ kind: 'error' } & RunFailure) | { kind: 'end'; status: 'succeeded' | 'canceled' };
 
 export interface ActiveRun {
   id: string;
@@ -16,7 +17,7 @@ export interface ActiveRun {
   expire(): void;
   isStopped(): boolean;
   attach(write: (frame: Frame) => void): () => void;
-  finish(message?: string): void;
+  finish(failure?: RunFailure): void;
 }
 
 export function createRun(required: { id: string; token: string; assistant: ChatMessage; now(): number; timing(stage: 'mcp-ready' | 'first-text', ms: number): void }): ActiveRun {
@@ -60,9 +61,9 @@ export function createRun(required: { id: string; token: string; assistant: Chat
       else events.length = 0;
       return () => { if (listener === write) listener = undefined; };
     },
-    finish(message?: string) {
+    finish(failure?: RunFailure) {
       if (terminal.length) return;
-      terminal = message ? [{ kind: 'error', message }] : [{ kind: 'end', status: stopped ? 'canceled' : 'succeeded' }];
+      terminal = failure ? [{ kind: 'error', ...failure }] : [{ kind: 'end', status: stopped ? 'canceled' : 'succeeded' }];
       for (const frame of terminal) listener?.(frame);
       if (listener) events.length = 0;
       listener = undefined;

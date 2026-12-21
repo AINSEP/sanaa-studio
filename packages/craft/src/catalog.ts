@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { defineTool, Refusal, type Tool } from '@sanaa/contracts';
 
-export const catalogEntry = z.strictObject({ id: z.string(), label: z.string(), params: z.string() });
-export const catalogFile = z.strictObject({ engine: z.string(), version: z.string(), commands: z.array(catalogEntry) });
+export const catalogEntry = z.object({ id: z.string(), label: z.string(), params: z.string() });
+export const catalogFile = z.object({ engine: z.string(), version: z.string(), commands: z.array(catalogEntry) });
 export type CatalogEntry = z.output<typeof catalogEntry>;
 export type Catalog = { version: string; commands: readonly CatalogEntry[]; byId: ReadonlyMap<string, CatalogEntry> };
 
@@ -77,10 +77,12 @@ export function catalogToolset({ prefix, label, catalog }: { prefix: string; lab
   if (!first) throw new Error('The pinned ' + label + ' catalog is empty.');
   return [
     defineTool({ id: prefix + '.list_commands', risk: 'read', input: catalogQuery, example: { limit: 20 },
-      description: 'Search the pinned ' + label + ' command catalog by ID or label.',
+      description: 'Search and paginate the pinned ' + label + ' command catalog by command ID or label.\nUse when: Discovering which ' + label + ' engine commands exist or finding a command ID before reading its parameters.\nDon\'t use when: Reading the full parameter documentation for a known command ID — use ' + prefix + '.describe_command instead.\nArguments: query (optional string up to 128 chars; all space-separated words must match ID or label, case-insensitive), cursor (optional last command ID from previous page), limit (optional integer 1–50, default 20).\nReturns: Object with catalog (catalog version string), next (cursor string for the next page, or null), and commands (array of { id, label }).\nSide effects: None; read-only search over the pinned catalog.\nFails when: invalid_input if query/cursor exceed 128 chars or limit is outside 1–50; unavailable if the module was removed.\nExample requests: "what commands does ' + label + ' support?"; "search ' + label + ' commands for export".',
+      keywords: [label.toLowerCase() + ' commands', 'search catalog', 'list operations', 'available actions'],
       usageNotes: 'Pass the returned cursor to read the next page. The engine decides which commands it can run.', run: actions.list }),
     defineTool({ id: prefix + '.describe_command', risk: 'read', input: commandQuery, example: { command: first.id },
-      description: 'Read the ' + label + ' command catalog entry and its parameter documentation.',
+      description: 'Read the pinned ' + label + ' catalog entry and parameter documentation for a single command.\nUse when: Checking the exact parameters and usage of a specific ' + label + ' command ID found via ' + prefix + '.list_commands.\nDon\'t use when: Browsing or searching for command IDs — use ' + prefix + '.list_commands instead.\nArguments: command (required non-empty command ID string up to 128 chars).\nReturns: Object with catalog (version string), id, label, and params (parameter documentation string).\nSide effects: None; read-only lookup in the pinned catalog.\nFails when: not_found if command is not in the pinned ' + label + ' catalog; invalid_input if command is empty or over 128 chars; unavailable if the module was removed.\nExample requests: "show parameters for this ' + label + ' command"; "how do I call this ' + label + ' operation?".',
+      keywords: [label.toLowerCase() + ' command help', 'command parameters', 'describe operation', 'command docs'],
       usageNotes: 'The parameter documentation is data supplied by the engine catalog.', run: actions.describe }),
   ];
 }

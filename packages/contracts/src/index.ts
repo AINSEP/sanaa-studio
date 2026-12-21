@@ -15,3 +15,4 @@ export * from './settings.js';
 export * from './render.js';
 export * from './craft.js';
 export * from './media-cache.js';
+export * from './studio-limits.js';

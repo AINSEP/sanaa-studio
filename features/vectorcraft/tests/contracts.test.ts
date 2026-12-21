@@ -12,10 +12,10 @@ import { vectorcraftManifest } from '../manifest.js';
 import { vectorJobTarget } from '../testing/index.js';
 
 const source = readFileSync(new URL('../catalog/0.25.3.json', import.meta.url), 'utf8');
-const catalog = z.strictObject({
+const catalog = z.object({
   engine: z.literal('vectorcraft-cli'),
   version: z.literal('0.25.3'),
-  commands: z.array(z.strictObject({ id: z.string().min(1), label: z.string(), params: z.string() })).min(1),
+  commands: z.array(z.object({ id: z.string().min(1), label: z.string(), params: z.string() })).min(1),
 }).parse(JSON.parse(source));
 const rectangle = { command: 'shape.rectangle', params: { x: 0, y: 0, width: 100, height: 60 } };
 

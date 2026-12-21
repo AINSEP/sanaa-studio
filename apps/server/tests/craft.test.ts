@@ -47,6 +47,14 @@ test('catalog pages search by all words and a missing version falls back to the 
   assert.deepEqual(second, { rows: [catalogEntries[1]], next: null });
 });
 
+test('catalogs accept extra engine and command metadata', () => {
+  const [entry] = catalogEntries;
+  const catalogs = createCatalogs('test-craft', [
+    { engine: 'test-craft', version: '1.0.0', metadata: {}, commands: [{ ...entry, purpose: 'Editing' }] },
+  ]);
+  assert.deepEqual(catalogs.catalogFor('1.0.0')?.commands, [entry]);
+});
+
 test('version output must use name and semver on the first line', () => {
   assert.deepEqual(parseEngineVersion(' pdfcraft 0.23.2-rc.1\r\nother lines'), { name: 'pdfcraft', version: '0.23.2-rc.1' });
   for (const value of ['0.23.2', 'pdfcraft version 0.23.2', '\npdfcraft 0.23.2', 'pdfcraft 0.23.2 extra']) {

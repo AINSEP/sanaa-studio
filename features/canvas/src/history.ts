@@ -1,3 +1,4 @@
+import { appendHistory } from '@sanaa/command-history';
 import { document, Refusal, type CanvasDocument } from '@sanaa/contracts';
 import { z } from 'zod';
 import type { RevisionRef } from './edit.js';
@@ -25,17 +26,11 @@ export async function saveRevision(repo: CanvasRepo, required: { next: CanvasDoc
 }
 
 export function record(history: StoredHistory, input: { command: CanvasCommand; before: CanvasDocument; after: CanvasDocument }): StoredHistory {
-  const past = history.past.slice(1 - historyLimit);
-  const latest = { ...input, revision: input.after.revision };
-  let used = JSON.stringify(latest).length;
-  // Keep the newest command even on a very large canvas. Trim older commands to bound normal history storage.
-  const kept: typeof past = [];
-  for (const value of past.reverse()) {
-    used += JSON.stringify(value).length;
-    if (used > budget) break;
-    kept.unshift(value);
-  }
-  return { past: [...kept, latest], future: [] };
+  return appendHistory(history, { ...input, revision: input.after.revision }, {
+    entryLimit: historyLimit, byteLimit: budget,
+    measureEntry: value => JSON.stringify(value).length,
+    stackOverhead: () => 0,
+  });
 }
 
 export function historyActions(repo: CanvasRepo, get: Get) {

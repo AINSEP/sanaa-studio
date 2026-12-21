@@ -48,7 +48,7 @@ export const migrations = [...slices['media-library'].migrations, ...slices.canv
  * `engineInstaller` downloads module engines into `root`; tests pass one that serves small local archives.
  */
 type ComposeOptions = { root: string; path: string; parentPid: number; pid: number; windows: boolean; mediaPlugin?: string; agent?: ChatProvider; pdfLaunch?: EngineLauncher;
-  fontCatalog?: FontCatalog; voiceSource?: string; modules?: readonly ModuleDefinition[]; engineInstaller?: ModuleInstaller; observability?: ObservabilityPort; onLocalAccessLocked?: Parameters<typeof studioTools>[0]['onLocalAccessLocked'] };
+  fontCatalog?: FontCatalog; voiceSource?: string; modules?: readonly ModuleDefinition[]; engineInstaller?: ModuleInstaller; observability?: ObservabilityPort; agentSelfApproval?: boolean; onLocalAccessLocked?: Parameters<typeof studioTools>[0]['onLocalAccessLocked'] };
 
 export async function compose(required: ComposeOptions) {
   const { root } = required;
@@ -71,8 +71,8 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   const { required, db, errors, clock } = input;
   const { root } = required;
   const [activity, settings] = [createActivity({ sql: db.port, now: clock }), createSettingsStore({ sql: db.port, now: clock })] as const;
-  const approvals = createApprovals(clock);
-  const chat = await slices.chat.mount({ db, root, provider: required.agent ?? offline, approvals, errors, clock,
+  const approvals = createApprovals(clock, { agentSelfApproval: required.agentSelfApproval });
+  const chat = await slices.chat.mount({ db, root, provider: withPersonalSetup(required.agent ?? offline, settings), approvals, errors, clock,
     selection: { read: () => settings.chatProvider(), save: provider => settings.setChatProvider(provider) } });
   rollback.push(() => chat.service.close());
   const installer = createInstaller({ root, path: required.path, windows: required.windows });
@@ -135,7 +135,7 @@ function memoryReader(required: { parentPid: number; pid: number; windows: boole
 
 /** The live tool surface, the route registry and the module lifecycle that changes both. */
 function mountModules(required: { catalog: readonly ModuleDefinition[]; sql: SqlPort; clock(): number; errors: ReturnType<typeof createErrors>;
-  approvals: ReturnType<typeof createApprovals>; studio: Omit<Parameters<typeof studioTools>[0], 'routes' | 'state' | 'registry' | 'installable'>;
+  approvals: ReturnType<typeof createApprovals>; studio: Omit<Parameters<typeof studioTools>[0], 'routes' | 'state' | 'installable'>;
   services: Parameters<typeof createModules>[0]['services']; installer: ModuleInstaller; serialize: ReturnType<typeof createCallQueue>['serialize'] }) {
   const tools = createToolSurface();
   const routes = createRouteRegistry({ tools });
@@ -143,10 +143,21 @@ function mountModules(required: { catalog: readonly ModuleDefinition[]; sql: Sql
   const engines = createModuleEngines({ installer: required.installer, clock: required.clock,
     report: (error, step) => required.errors.reporter.record({ error, step, operation: 'modules.engine' }).errorId });
   const modules = createModules({ catalog: required.catalog, tools, routes, approvals: required.approvals, engines, serialize: required.serialize,
-    store: createModuleStore({ sql: required.sql, now: required.clock }), studio: (table, installable) => studioTools({ ...required.studio, installable, routes: table, state, registry: tools.tools }),
+    store: createModuleStore({ sql: required.sql, now: required.clock }), studio: (table, installable) => studioTools({ ...required.studio, installable, routes: table, state }),
     services: required.services,
     report: (error, step) => { required.errors.reporter.record({ error, step, operation: 'modules.lifecycle' }); } });
   return { tools, routes, state, modules };
+}
+
+/** Each turn carries the owner's Use personal settings choice as it stands when the turn starts. */
+function withPersonalSetup(provider: ChatProvider, settings: Pick<ReturnType<typeof createSettingsStore>, 'read'>): ChatProvider {
+  return {
+    inventory: input => provider.inventory(input),
+    async run(input) {
+      const { personalCliTools } = await settings.read();
+      return provider.run({ ...input, turn: { ...input.turn, personal: personalCliTools } });
+    },
+  };
 }
 
 const offline: ChatProvider = {

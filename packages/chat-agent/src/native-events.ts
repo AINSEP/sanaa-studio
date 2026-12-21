@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { classifyAgentServiceFailure } from '@jini-ai/agent-runtime';
+import { createStreamingRedactor } from '@jini-ai/core/redaction';
 import { chatEvent, Refusal, type ChatEvent } from '@sanaa/contracts';
 import { z } from 'zod';
 import type { models } from './profile.js';
@@ -20,6 +21,8 @@ type NativeExit = { state: string; code?: number | null; signal?: string | null;
 
 export function createNativeEvents({ emit, token, provider }: { emit(event: ChatEvent): void; token: string; provider: keyof typeof models }) {
   const native = new Set<string>();
+  // One redactor per stream, so a credential split across deltas is still caught.
+  const redactor = createStreamingRedactor({ policy: 'exact-only', exactSecrets: [token], marker: '[redacted]' });
   let hasText = false;
   let hasToolActivity = false;
   let stopReason: string | undefined;
@@ -54,18 +57,24 @@ export function createNativeEvents({ emit, token, provider }: { emit(event: Chat
   }
   function text(delta: string) {
     hasText ||= delta.trim().length > 0;
-    const redacted = delta.replaceAll(token, '[redacted]');
+    send(redactor.push(delta));
+  }
+  function send(redacted: string) {
+    if (!redacted) return;
     for (const chunk of textChunks(redacted)) publish({ kind: 'text', text: chunk });
   }
-  function publish(value: unknown) {
-    const result = chatEvent.safeParse(value);
-    if (result.success) emit(result.data);
-  }
+  const publish = (value: unknown) => publishEvent(emit, value);
   function finish(exit: NativeExit) {
+    send(redactor.flush());
     const closing = closingText(exit, { reason: stopMessage(stopReason), hasText, hasToolActivity });
     if (closing) publish({ kind: 'text', text: closing });
   }
   return { observe, finish, hasText: () => hasText };
+}
+
+function publishEvent(emit: (event: ChatEvent) => void, value: unknown) {
+  const result = chatEvent.safeParse(value);
+  if (result.success) emit(result.data);
 }
 
 // A normally finished turn with tool activity but no text is a success; anything else without text is a failure.

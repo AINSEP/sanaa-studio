@@ -35,7 +35,7 @@ export function useNavigation(api: StudioApi) {
     setPath(next);
   }, []);
   useEffect(() => {
-    if (!history.state?.sanaaPosition) history.replaceState({ sanaaPosition: 0 }, '', location.pathname);
+    if (!history.state?.sanaaPosition) history.replaceState({ sanaaPosition: 0 }, '');
     const apply = () => { setPath(location.pathname); setIndex(position()); };
     window.addEventListener('popstate', apply);
     return () => window.removeEventListener('popstate', apply);

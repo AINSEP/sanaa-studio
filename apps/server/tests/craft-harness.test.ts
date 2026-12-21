@@ -160,6 +160,14 @@ test('Library uploads validate new signatures and refuse damaged PPTX and JSON a
   await assert.rejects(files.stage(Buffer.from('not XML'), { name: 'bad.xml' }), { code: 'invalid_input' });
 });
 
+test('ZIP validation reads only the checked prefix of a borrowed file', async context => {
+  const path = join(await directory(context), 'appended.pptx');
+  await writeFile(path, Buffer.concat([presentation, Buffer.alloc(64 * 1024)]));
+  const file = await open(path, 'r');
+  context.after(() => file.close());
+  await checkZipDocument(file, { bytes: presentation.length, mime: pptxMime });
+});
+
 test('a ZIP file read error retains its I/O code', async context => {
   const path = join(await directory(context), 'closed.pptx');
   await writeFile(path, presentation);
@@ -260,7 +268,7 @@ test('source-free reads and shared factories carry the engine contracts and exis
   try {
     assert.equal(await jobs.read(null, caller), 'available');
     const [get, cancel] = jobs.jobTools();
-    assert.deepEqual([get?.id, get?.risk, cancel?.id, cancel?.approval], ['probe.job.get', 'read', 'probe.job.cancel', 'agent']);
+    assert.deepEqual([get?.id, get?.risk, cancel?.id, cancel?.approval], ['probe.job.get', 'read', 'probe.job.cancel', undefined]);
     const [list, describe] = jobs.catalogTools();
     assert.deepEqual([list?.id, describe?.id, describe?.example.command], ['probe.list_commands', 'probe.describe_command', 'probe.inspect']);
     assert.deepEqual(await list?.execute({}, caller), { catalog: '1.2.3', next: null, commands: [{ id: 'probe.inspect', label: 'Inspect' }] });
