@@ -10,9 +10,11 @@ import { fileURLToPath } from 'node:url';
 
 const release = fileURLToPath(new URL('../release/', import.meta.url));
 const port = '9333';
-// One deadline for opening and rendering. The app gives its server 7 s to stop before ending it.
+// One deadline for opening and rendering.
 const startMs = 60_000;
 const quitMs = 15_000;
+// The app ends its server by force after 7 s, so a quit that takes this long was not clean.
+const forcedMs = 7_000;
 const requestMs = 5_000;
 const deadline = Date.now() + startMs;
 
@@ -31,7 +33,9 @@ try {
   await Promise.race([useStudio(), running.then(() => { throw new Error('The app closed before Studio opened.'); })]);
   const quitting = Date.now();
   await Promise.all([running, quitApp()]);
-  console.log('The app quit cleanly in ' + (Date.now() - quitting) + ' ms.');
+  const quitTook = Date.now() - quitting;
+  if (quitTook >= forcedMs) throw new Error('The app took ' + quitTook + ' ms to quit, so its server was ended by force.');
+  console.log('The app quit cleanly in ' + quitTook + ' ms.');
   // The local trace is on by default, and stays empty without a word when its database driver is missing.
   await access(join(data, 'traces', 'sanaa.sqlite'));
 } catch (error) {

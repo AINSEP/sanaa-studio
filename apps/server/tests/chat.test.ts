@@ -180,6 +180,21 @@ test('dispatcher idle drains the audit of an unlaned write', async () => {
   }
 });
 
+test('dispatcher idle does not wait for a slow read', async () => {
+  const finish = deferred<void>();
+  const tool = defineTool({ id: 'fixture.probe', description: 'Read something slow.', input: empty, example: {},
+    risk: 'read', run: async () => { await finish.promise; return { read: true }; } });
+  const dispatcher = createDispatcher({ registry: new Map([[tool.id, tool]]), errors: createErrors(),
+    approvals: createApprovals(() => Date.now()) });
+  const call = dispatcher.call({ id: tool.id, input: {} }, 'owner');
+  try {
+    assert.equal(await Promise.race([dispatcher.idle().then(() => true), delay(1000, false)]), true);
+  } finally {
+    finish.resolve();
+    assert.deepEqual(await call, { ok: true, value: { read: true } });
+  }
+});
+
 async function seed(app: Awaited<ReturnType<typeof fixture>>) {
   const png = await sharp({ create: { width: 1, height: 1, channels: 3, background: '#123456' } }).png().toBuffer();
   const { uploadId } = await app.host.files.stage(png);
