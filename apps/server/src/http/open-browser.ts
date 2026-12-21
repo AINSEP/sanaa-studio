@@ -1,13 +1,16 @@
-import { spawn } from 'node:child_process';
+import { spawnLoggedProcess } from '@jini-ai/platform/process';
 
-export function openBrowser(url: string) {
-  const command = process.platform === 'win32' ? ['rundll32.exe', 'url.dll,FileProtocolHandler']
-    : [process.platform === 'darwin' ? 'open' : 'xdg-open'];
-  const child = spawn(command[0]!, [...command.slice(1), url], {
-    stdio: 'ignore', windowsHide: true, signal: AbortSignal.timeout(15_000),
-  });
+type Opener = { once(event: 'error' | 'exit', listener: (code: unknown) => void): unknown; unref(): void };
+type Ports = { launch?(request: { command: string; args: string[] }): Promise<Opener>; platform?: NodeJS.Platform };
+
+/** Some openers, such as xdg-open, run as long as the browser they start, so only an error or a failing exit is reported. */
+export function openBrowser(url: string, { launch = spawnLoggedProcess, platform = process.platform }: Ports = {}) {
+  const [command, ...args] = platform === 'win32' ? ['rundll32.exe', 'url.dll,FileProtocolHandler']
+    : [platform === 'darwin' ? 'open' : 'xdg-open'];
   const failed = () => process.stderr.write('Could not open a browser. Open the Studio URL or pairing link printed above.\n');
-  child.once('error', failed);
-  child.once('exit', code => { if (code !== null && code !== 0) failed(); });
-  child.unref();
+  void launch({ command: command!, args: [...args, url] }).then(child => {
+    child.once('error', failed);
+    child.once('exit', code => { if (code !== null && code !== 0) failed(); });
+    child.unref();
+  }, failed);
 }
