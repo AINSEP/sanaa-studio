@@ -43,15 +43,7 @@ async function reply(prompt) {
   const { mcpServers } = JSON.parse(await readFile(option('--mcp-config'), 'utf8'));
   // Jini merges the chat folder's own .mcp.json into the staged file only when personal settings are on.
   assert.deepEqual(Object.keys(mcpServers).sort(), personal ? ['jini', 'personal'] : ['jini']);
-  if (prompt.includes('fixture auth error')) {
-    process.stderr.write('HTTP 401 Unauthorized from the fixture provider.\n');
-    process.exit(1);
-  }
-  // The real CLI's wording for a resume id it no longer has.
-  if (prompt.includes('fixture lost session') && args.includes('--resume')) {
-    process.stderr.write('No conversation found with session ID: ' + option('--resume') + '\n');
-    process.exit(1);
-  }
+  failOnRequest(prompt);
   emit({ type: 'system', subtype: 'init', session_id: session, model, mcp_servers: [{ name: 'jini', status: 'connected' }] });
   if (prompt.includes('fixture tool only')) return toolOnly(mcpServers.jini);
   const route = await readRoute(mcpServers.jini);
@@ -64,6 +56,16 @@ async function reply(prompt) {
     await new Promise(resolve => setInterval(resolve, 60_000));
   }
   emit({ type: 'result', subtype: 'success', session_id: session, stop_reason: 'end_turn', usage: { input_tokens: 3, output_tokens: 7 } });
+}
+
+function failOnRequest(prompt) {
+  if (prompt.includes('fixture auth error')) fail('HTTP 401 Unauthorized from the fixture provider.');
+  // The real CLI's wording for a resume id it no longer has.
+  if (prompt.includes('fixture lost session') && args.includes('--resume')) fail('No conversation found with session ID: ' + option('--resume'));
+}
+function fail(message) {
+  process.stderr.write(message + '\n');
+  process.exit(1);
 }
 
 function assertStudioOnly() {
