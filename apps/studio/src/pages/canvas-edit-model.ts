@@ -27,7 +27,7 @@ export function useInteraction(session: Session, target: Target) {
   return { interaction, setInteraction, readSelection, marquee };
 }
 
-type EditInput = { session: Session; interaction: CanvasInteraction; layerId?: string;
+type EditInput = { session: Session; interaction: CanvasInteraction; layerId?: string; t(key: string): string;
   setInteraction(changes: Partial<CanvasInteraction>): Promise<boolean>; save: SaveCanvas;
   marquee: ReturnType<typeof useInteraction>['marquee'] };
 
@@ -65,13 +65,17 @@ function addPenPath(input: EditInput, path: Extract<CanvasIntent, { kind: 'pen' 
 }
 
 function svgInput(input: EditInput) {
-  const { session: { invoke, setNotice } } = input;
+  const { session: { invoke, setNotice }, t } = input;
   async function importFile(file: FormDataEntryValue | null, message: string) {
     if (!(file instanceof File) || !/\.svg$/i.test(file.name) || file.size > 96_000) {
       setNotice(message);
       return;
     }
-    const svg = await file.text();
+    const svg = await file.text().catch(() => undefined);
+    if (svg === undefined) {
+      setNotice(t('Studio could not read this SVG file. Choose the file again.'));
+      return;
+    }
     await input.save(next => invoke('canvas.svg.import', { ...next, name: file.name.slice(0, 160), svg }).then(result =>
       result && typeof result === 'object' && 'document' in result ? result.document : undefined));
   }
