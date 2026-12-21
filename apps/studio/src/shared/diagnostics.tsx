@@ -38,7 +38,8 @@ type Model = ReturnType<typeof useDiagnostics>;
 function MemoryPage() {
   const [group, setGroup] = useState<'app' | 'workspace'>('app');
   const t = useT();
-  const { memory } = useResources();
+  const { memory, watch } = useResources();
+  useEffect(() => watch(), [watch]);
   const rows = memory?.rows.filter(row => row.group === group);
   return <Tabs label="Process groups" tabs={[
       { id: 'app', label: 'Studio processes', icon: 'cpu-line', count: memory?.rows.filter(row => row.group === 'app').length },
