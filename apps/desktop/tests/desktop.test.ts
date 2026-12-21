@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import { craftEnginePaths } from '@sanaa/contracts';
 import { automationSwitches } from '../src/automation.js';
 import { quitThroughServer, type OwnedServer } from '../src/lifecycle.js';
 import { proxyStudio, studioUrl } from '../src/proxy.js';
+import { createDesktopReporter } from '../src/reporter.js';
 import { serverEnvironment } from '../src/server-child.js';
 
 test('automation is opt-in, binds to loopback and supports an alternate port', () => {
@@ -85,4 +89,16 @@ test('a quit already in progress is not repeated', () => {
     beginStop: () => { throw new Error('must not restart shutdown'); }, quit: () => { throw new Error('must not quit twice'); } });
   assert.equal(prevented, 0);
   assert.equal(live.calls.stop, 0);
+});
+
+test('an error ID shown to the owner is written to the desktop log with its error', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'sanaa-desktop-log-'));
+  try {
+    const logPath = join(directory, 'not-made-yet', 'main.log');
+    const { reporter } = createDesktopReporter({ logPath });
+    const { errorId } = reporter.record({ error: new Error('the server did not answer'), operation: 'desktop.start', step: 'Open Studio' });
+    const written = await readFile(logPath, 'utf8');
+    assert.ok(written.includes(errorId));
+    assert.ok(written.includes('the server did not answer'));
+  } finally { await rm(directory, { recursive: true, force: true }); }
 });

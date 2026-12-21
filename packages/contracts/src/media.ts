@@ -3,7 +3,7 @@ import { renderPlan } from './render.js';
 import { z } from 'zod';
 import { id, json, label, refusalCode } from './tools.js';
 
-export const rasterMime = z.enum(['image/png', 'image/jpeg', 'image/webp']);
+export const rasterMime = z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/avif']);
 export const figDocuments = {
   'application/x-figma': 'fig', 'application/x-penpot': 'penpot', 'application/json': 'json',
 } as const;

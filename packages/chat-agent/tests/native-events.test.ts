@@ -86,3 +86,13 @@ test('a credential split across text deltas is redacted', () => {
   native.finish({ state: 'succeeded', code: 0 });
   assert.equal(events.map(event => event.kind === 'text' ? event.text : '').join(''), 'key: [redacted] done');
 });
+
+test('one reply chunk over the event limit is split with no text lost and no surrogate pair cut', () => {
+  const { events, native } = collect();
+  const reply = 'a'.repeat(23_999) + '\u{1F600}' + 'b'.repeat(30_000);
+  native.observe({ type: 'text_delta', delta: reply });
+  native.finish({ state: 'succeeded', code: 0 });
+  const chunks = events.map(event => event.kind === 'text' ? event.text : '');
+  assert.equal(chunks.join(''), reply);
+  assert.ok(chunks.every(chunk => chunk.length <= 24_000 && !/\p{Surrogate}/u.test(chunk)));
+});
