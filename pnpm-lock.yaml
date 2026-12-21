@@ -20,31 +20,31 @@ overrides:
   '@jini-ai/voice': 0.7.43
   '@jini-ai/agentic': 0.7.43
   '@jini-ai/desktop-host': 0.7.43
-  '@jini-ai/analytics': 0.7.12
+  '@jini-ai/analytics': 0.7.43
   '@jini-ai/protocol': 0.7.43
   '@jini-ai/agent-runtime': 0.7.43
   '@jini-ai/daemon': 0.7.43
   '@jini-ai/server': 0.7.43
   '@jini-ai/http-kit': 0.7.43
-  '@jini-ai/infra': 0.7.12
+  '@jini-ai/infra': 0.7.43
   '@jini-ai/plugins': 0.7.43
   '@jini-ai/mcp': 0.7.43
   '@jini-ai/oauth': 0.7.43
   '@jini-ai/integrations': 0.7.43
   '@jini-ai/capability-providers': 0.7.43
-  '@jini-ai/artifacts': 0.7.12
+  '@jini-ai/artifacts': 0.7.43
   '@jini-ai/memory': 0.7.43
   '@jini-ai/sandbox': 0.7.43
-  '@jini-ai/node-adapters': 0.7.12
+  '@jini-ai/node-adapters': 0.7.43
   '@jini-ai/plugin-catalog': 0.7.43
   '@jini-ai/sidecar': 0.7.43
   '@jini-ai/user-management': 0.7.43
   '@jini-ai/devops': 0.7.43
   '@jini-ai/cms': 0.7.43
   '@jini-ai/cms-forms': 0.7.12
-  '@jini-ai/commerce': 0.7.20
-  '@jini-ai/search': 0.7.12
-  '@jini-ai/cookie-consent': 0.7.20
+  '@jini-ai/commerce': 0.7.43
+  '@jini-ai/search': 0.7.43
+  '@jini-ai/cookie-consent': 0.7.43
   '@jini-ai/cli': 0.7.12
   '@jini-ai/vibecoding': 0.7.43
   '@jini-ai/provider-plugins': 0.7.43
@@ -748,8 +748,8 @@ importers:
         specifier: 0.7.43
         version: 0.7.43(better-sqlite3@13.0.3)(express@5.3.0)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)(typescript@5.9.3)
       '@jini-ai/node-adapters':
-        specifier: 0.7.12
-        version: 0.7.12(kysely@0.29.6)
+        specifier: 0.7.43
+        version: 0.7.43(kysely@0.29.6)
       '@jini-ai/platform':
         specifier: 0.7.43
         version: 0.7.43(kysely@0.29.6)
@@ -1858,8 +1858,8 @@ packages:
       zod:
         optional: true
 
-  '@jini-ai/node-adapters@0.7.12':
-    resolution: {integrity: sha512-IzUFo3H/qnUTNHpt1Zjxmw6XdXDrMQ+e/iHafVJUDUh27CtFfc5SMp36vPsqdSu8OG2bihZVGly/1f8kZdFkAg==}
+  '@jini-ai/node-adapters@0.7.43':
+    resolution: {integrity: sha512-PqqAOcuKcvwQVbGa2ivFRQxqh0sFJjaBRzsKaruW9orhX2Ne9Y57OnixVZngW8XOGfEAQwkXf1V+O1XNTw4bRA==}
 
   '@jini-ai/oauth@0.7.43':
     resolution: {integrity: sha512-7yz0DeLL3s6/HrO+7U1M5FFJkbuy3jZ6C3WWwv/qLcXFzzxjingnWKMwiltqhvRuAjavHxM9GZwICyqINFn/mA==}
@@ -6952,7 +6952,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@jini-ai/node-adapters@0.7.12(kysely@0.29.6)':
+  '@jini-ai/node-adapters@0.7.43(kysely@0.29.6)':
     dependencies:
       '@jini-ai/core': 0.7.43
       '@jini-ai/platform': 0.7.43(kysely@0.29.6)
