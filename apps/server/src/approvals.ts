@@ -12,6 +12,7 @@ export type Approval = { id: string; tool: string; label?: string; input: z.outp
 type Review = { caller: Invocation['caller']; risk: Risk; always?: boolean; tool: string; label?: string; input: unknown; approval?: string; activation?: string; onApproval?(entry: Approval): void };
 type Details = { input: Approval['input']; label?: string; inChat: boolean };
 type Reply = { id: string; approve: boolean };
+type CardStore = ReturnType<typeof createPendingApprovalStore<boolean>>;
 type Approvals = {
   list(): Approval[];
   decide(review: Review): Promise<void>;
@@ -54,15 +55,9 @@ export function createApprovals(now: () => number, options: { agentSelfApproval?
   const activations = createApprovalScopes({ ids });
   // Chat redispatch requires a positive reply. Non-chat cards can also be confirmed by retrying the tool.
   const approvedChat = new Set<string>();
-  const reply = ({ id, approve }: Reply, caller: Invocation['caller']) => {
-    try {
-      if (!cards.reply({ ...select(id), reply: approve }, caller === 'owner' ? { source: 'human' } : undefined)) throw missingCard();
-    } catch (error) {
-      if (error instanceof Error && 'code' in error && error.code === APPROVAL_SELF_RESPONSE.code) {
-        throw new Refusal('approval_self_response', 'Only the owner can answer an approval card.');
-      }
-      throw error;
-    }
+  const reply = (input: Reply, caller: Invocation['caller']) => {
+    answerCard(cards, { input, caller });
+    const { id, approve } = input;
     const entry = cards.list(owner).find(entry => entry.planId === id);
     if (!approve) cards.dismiss(select(id));
     else if (entry && details(entry).inChat) approvedChat.add(id);
@@ -104,7 +99,20 @@ export function createApprovals(now: () => number, options: { agentSelfApproval?
   };
 }
 
-function gatewayDeps(clock: GatewayDeps['clock'], cards: ReturnType<typeof createPendingApprovalStore<boolean>>): GatewayDeps {
+/** Records one reply on a pending card. Jini refuses an agent's reply unless the store accepts one. */
+function answerCard(cards: CardStore, { input, caller }: { input: Reply; caller: Invocation['caller'] }) {
+  try {
+    const recorded = cards.reply({ ...select(input.id), reply: input.approve }, caller === 'owner' ? { source: 'human' } : undefined);
+    if (!recorded) throw missingCard();
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === APPROVAL_SELF_RESPONSE.code) {
+      throw new Refusal('approval_self_response', 'Only the owner can answer an approval card.');
+    }
+    throw error;
+  }
+}
+
+function gatewayDeps(clock: GatewayDeps['clock'], cards: CardStore): GatewayDeps {
   return {
     clock, idGen: ids, generateToken: randomUUID, ttlSeconds: 120, tokens: new InMemoryTokenStore({}),
     authorize: async () => ({ allowed: true, reason: 'studio-dispatch' }),
@@ -141,7 +149,7 @@ async function redeem(gateway: Pick<Parameters<typeof confirm>[0], 'deps' | 'pri
     throw error;
   }
 }
-async function waitForOwner(cards: ReturnType<typeof createPendingApprovalStore<boolean>>, { entry, signal }: { entry: Approval; signal: AbortSignal }) {
+async function waitForOwner(cards: CardStore, { entry, signal }: { entry: Approval; signal: AbortSignal }) {
   const pending = cards.list(owner).find(card => card.planId === entry.id);
   if (!pending || !details(pending).inChat) return false;
   const selection = select(entry.id);

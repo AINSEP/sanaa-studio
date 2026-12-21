@@ -1,9 +1,12 @@
 // Deliberately scripted CLI wire fixture. It never calls any model API.
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const args = process.argv.slice(2);
+// The test host leaves this marker beside the script when Use personal settings is on.
+const personal = existsSync(new URL('./personal', import.meta.url));
 if (args.includes('exec')) await reply();
 else process.exitCode = 1;
 
@@ -13,7 +16,7 @@ function emit(value) { show(JSON.stringify(value)); }
 async function reply() {
   const userPrompt = await readPrompt();
   const config = await readFile(join(process.env.CODEX_HOME, 'config.toml'), 'utf8');
-  assertStudioOnly(config);
+  assertScope(config);
   const stanza = config.split('[mcp_servers.jini]')[1];
   const url = JSON.parse(stanza.match(/\burl = ("[^"]*")/)[1]);
   const authorization = JSON.parse(stanza.match(/Authorization = ("[^"]*")/)[1]);
@@ -44,11 +47,14 @@ async function reply() {
   }
   emit({ type: 'turn.completed', usage: { input_tokens: 3, output_tokens: 7 } });
 }
-function assertStudioOnly(config) {
-  assert.deepEqual([...config.matchAll(/^\[mcp_servers\.([\w-]+)\]$/gm)].map(match => match[1]), ['jini']);
+// Native tools stay off either way. The owner's MCP servers, plugins and apps follow the setting.
+function assertScope(config) {
+  const servers = [...config.matchAll(/^\[mcp_servers\.([\w-]+)\]$/gm)].map(match => match[1]);
+  assert.deepEqual(servers.sort(), personal ? ['jini', 'personal'] : ['jini']);
   assert.ok(args.includes('sandbox_mode="read-only"'));
-  for (const feature of ['shell_tool', 'unified_exec', 'plugins', 'apps', 'skill_mcp_dependency_install']) {
-    assert.ok(args.includes('features.' + feature + '=false'), feature);
+  for (const feature of ['shell_tool', 'unified_exec']) assert.ok(args.includes('features.' + feature + '=false'), feature);
+  for (const feature of ['plugins', 'apps', 'skill_mcp_dependency_install']) {
+    assert.equal(args.includes('features.' + feature + '=false'), !personal, feature);
   }
 }
 
