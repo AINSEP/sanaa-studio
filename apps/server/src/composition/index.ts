@@ -72,7 +72,7 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   const { root } = required;
   const [activity, settings] = [createActivity({ sql: db.port, now: clock }), createSettingsStore({ sql: db.port, now: clock })] as const;
   const approvals = createApprovals(clock, { agentSelfApproval: required.agentSelfApproval });
-  const chat = await slices.chat.mount({ db, root, provider: required.agent ?? offline, approvals, errors, clock,
+  const chat = await slices.chat.mount({ db, root, provider: withPersonalSetup(required.agent ?? offline, settings), approvals, errors, clock,
     selection: { read: () => settings.chatProvider(), save: provider => settings.setChatProvider(provider) } });
   rollback.push(() => chat.service.close());
   const installer = createInstaller({ root, path: required.path, windows: required.windows });
@@ -147,6 +147,17 @@ function mountModules(required: { catalog: readonly ModuleDefinition[]; sql: Sql
     services: required.services,
     report: (error, step) => { required.errors.reporter.record({ error, step, operation: 'modules.lifecycle' }); } });
   return { tools, routes, state, modules };
+}
+
+/** Each turn carries the owner's Use personal settings choice as it stands when the turn starts. */
+function withPersonalSetup(provider: ChatProvider, settings: Pick<ReturnType<typeof createSettingsStore>, 'read'>): ChatProvider {
+  return {
+    inventory: input => provider.inventory(input),
+    async run(input) {
+      const { personalCliTools } = await settings.read();
+      return provider.run({ ...input, turn: { ...input.turn, personal: personalCliTools } });
+    },
+  };
 }
 
 const offline: ChatProvider = {

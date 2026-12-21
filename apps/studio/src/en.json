@@ -961,5 +961,8 @@
   "Keep original size": "Keep original size",
   "YouTube 1080p": "YouTube 1080p",
   "Vertical 1080p for TikTok, Reels and Shorts": "Vertical 1080p for TikTok, Reels and Shorts",
-  "Square 1080p for Instagram": "Square 1080p for Instagram"
+  "Square 1080p for Instagram": "Square 1080p for Instagram",
+  "Personal settings": "Personal settings",
+  "Use personal settings": "Use personal settings",
+  "Chats use your own Claude and Codex MCP servers, skills, settings and memory. Turn it off to run chats with Studio tools only. Applies from the next reply.": "Chats use your own Claude and Codex MCP servers, skills, settings and memory. Turn it off to run chats with Studio tools only. Applies from the next reply."
 }

@@ -6,6 +6,7 @@ import { PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
 import { Tabs } from '../shared/tabs.js';
 import { LocalAccess, type useLocalAccess } from './LocalAccess.js';
 import { StorageSettings } from './storage/StorageSettings.js';
+import { PersonalCliSetting } from './PersonalCliSetting.js';
 import { PrivacySettings, usePrivacySettings } from './PrivacySettings.js';
 
 const modes = [
@@ -33,7 +34,7 @@ export function SettingsPage({ inventory, session, openAppearance, access, useTH
       <a className="inline-link" href="/appearance" onClick={visitAppearance}><RemixIcon name="contrast-2-line" size={16}/>{t('Open Appearance')}</a>
     }/>
     <Tabs label="Settings sections" tabs={modes} active={mode} onSelect={setMode}>
-      {mode === 'runtimes' && <ProviderCard model={inventory} useTHook={useTHook}/>}
+      {mode === 'runtimes' && <><ProviderCard model={inventory} useTHook={useTHook}/><PersonalCliSetting model={privacy} useTHook={useTHook}/></>}
       {mode === 'access' && <LocalAccess status={access} session={session} useTHook={useTHook}/>}
       {mode === 'storage' && <StorageSettings session={session} useTHook={useTHook}/>}
       {mode === 'privacy' && <PrivacySettings model={privacy} useTHook={useTHook}/>}

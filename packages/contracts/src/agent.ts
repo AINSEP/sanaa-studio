@@ -46,6 +46,8 @@ export const workerTurn = z.strictObject({
   conversationId: id.optional(),
   endpoint: z.url().refine(url => /^http:\/\/127\.0\.0\.1:\d+\/mcp$/.test(url)),
   token: z.string().regex(/^[0-9a-f]{64}$/), session: z.string().min(1).max(256).optional(),
+  /** Launch the CLI with the owner's personal setup (Studio's personalCliTools setting). Absent launches app-only. */
+  personal: z.boolean().optional(),
   trace: z.strictObject({ traceId: z.string().regex(/^[\w-]{1,64}$/), spanId: z.string().regex(/^[\w-]{1,64}$/) }).optional(),
 });
 export const workerRequest = z.discriminatedUnion('type', [

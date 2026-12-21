@@ -38,6 +38,26 @@ test('Claude isolates the Studio bridge and denies native tools on start and res
   }
 });
 
+test('Use personal settings loads the owner\'s CLI config and still denies native tools', () => {
+  const claude = chatToolOptions('claude', { personal: true });
+  assert.deepEqual(planRun({ def: claudeAgentDef, policy: claude }), { verdict: 'RUN', loadsOwn: true, bridged: true });
+  const args = claudeAgentDef.buildArgs({ prompt: '', imagePaths: [] }, { options: claude, runtimeContext: { mcpJsonPath: 'bridge.json' } });
+  assert.ok(!args.includes('--strict-mcp-config') && !args.includes('--setting-sources') && !args.includes('--settings'));
+  assert.deepEqual(args.slice(args.indexOf('--allowedTools') + 1), ['mcp__jini__*']);
+  const denied = args.slice(args.indexOf('--disallowedTools') + 1, args.indexOf('--allowedTools'));
+  for (const tool of ['Bash', 'PowerShell', 'Read', 'Grep', 'Glob', 'Edit', 'Write', 'WebFetch', 'WebSearch', 'Agent']) {
+    assert.ok(denied.includes(tool), tool);
+  }
+  assert.ok(!denied.includes('Skill'));
+  const codex = chatToolOptions('codex', { personal: true });
+  assert.deepEqual(planRun({ def: codexAgentDef, policy: codex }), { verdict: 'RUN', loadsOwn: true, bridged: true });
+  const codexArgs = codexAgentDef.buildArgs({ prompt: '', imagePaths: [] }, { options: codex, runtimeContext: {} }).join(' ');
+  for (const off of ['features.shell_tool=false', 'features.apply_patch_freeform=false', 'web_search="disabled"', 'features.multi_agent=false']) {
+    assert.ok(codexArgs.includes(off), off);
+  }
+  assert.ok(!codexArgs.includes('features.plugins=false') && !codexArgs.includes('features.apps=false'));
+});
+
 test('Jini isolates Codex and still requires extra grants for OpenCode', () => {
   const codex = planRun({ def: codexAgentDef, policy: chatToolOptions('codex') });
   const opencode = planRun({ def: opencodeAgentDef, policy: chatToolOptions('opencode') });
