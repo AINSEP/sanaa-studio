@@ -102,3 +102,45 @@ test('an owner can accept either listed card from chat while an agent cannot ans
   await approvals.decide({ ...review, caller: 'owner', input: second.input, approval: second.id });
   assert.deepEqual(approvals.list(), [first]);
 });
+
+function reviewedAction() {
+  let now = 0;
+  let runs = 0;
+  const approvals = createApprovals(() => now);
+  const action = defineTool({ id: 'test.spend', risk: 'spend', description: 'Spend once.', input: z.strictObject({ amount: z.number() }),
+    example: { amount: 1 }, run: () => { runs++; return { runs }; } });
+  const dispatcher = createDispatcher({ approvals, errors: createErrors(), registry: new Map([[action.id, action]]) });
+  const call = { id: action.id, input: { amount: 1 } };
+  const request = async (inChat: boolean) => {
+    let card: import('../src/approvals.js').Approval | undefined;
+    await dispatcher.call(call, 'agent', inChat ? { onApproval: entry => { card = entry; } } : {});
+    return card ?? approvals.list()[0]!;
+  };
+  return { approvals, dispatcher, call, request, expire: (at: number) => { now = at + 1; }, runs: () => runs };
+}
+
+for (const inChat of [true, false]) {
+  test((inChat ? 'a chat' : 'a listed') + ' card approved in time still runs once after its deadline, for its exact input', async () => {
+    const host = reviewedAction();
+    const card = await host.request(inChat);
+    await host.approvals.respond({ id: card.id, approve: true });
+    host.expire(card.expiresAt);
+    // Listing prunes expired cards, as any other caller does while the re-dispatch is queued.
+    assert.deepEqual(host.approvals.list(), []);
+    if (inChat) assert.equal(await host.approvals.wait(card, new AbortController().signal), true);
+    const reviewed = { ...host.call, approval: card.id };
+    assert.equal((await host.dispatcher.call({ ...reviewed, input: { amount: 2 } }, 'owner')).ok, false, 'Changed inputs never match.');
+    assert.equal((await host.dispatcher.call(reviewed, 'owner')).ok, true);
+    assert.equal((await host.dispatcher.call(reviewed, 'owner')).ok, false, 'The approval works once.');
+    assert.equal(host.runs(), 1);
+  });
+}
+
+test('a card nobody approved still expires', async () => {
+  const host = reviewedAction();
+  const card = await host.request(false);
+  host.expire(card.expiresAt);
+  await assert.rejects(async () => host.approvals.respond({ id: card.id, approve: true }), { code: 'not_found' });
+  assert.equal((await host.dispatcher.call({ ...host.call, approval: card.id }, 'owner')).ok, false);
+  assert.equal(host.runs(), 0);
+});
