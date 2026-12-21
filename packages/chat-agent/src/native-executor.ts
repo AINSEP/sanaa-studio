@@ -9,7 +9,15 @@ import { spawnAgentProcess } from './process.js';
 
 /** The Studio turn the executor is serving. The worker runs one turn at a time. */
 export type NativeRunContext = { runId: string; endpoint: string; token: string; signal: AbortSignal; spawned(): void };
-export type NativeExecutor = ReturnType<typeof openNativeExecutor>;
+export type NativeExecutor = {
+  lifecycle: ReturnType<typeof createRunLifecycle>;
+  native: ReturnType<typeof createNativeAgentRuntime>;
+  agentRuntime: ReturnType<typeof createAgentRuntimeBindings>;
+  executor: ReturnType<typeof createAgentExecutor>;
+  /** Serve `run` until the returned release is called. */
+  bind(run: NativeRunContext): () => void;
+  close(): Promise<void>;
+};
 export type NativeExecutors = ReturnType<typeof createNativeExecutors>;
 
 /**
@@ -38,7 +46,7 @@ export function createNativeExecutors({ state }: { state: string }) {
   };
 }
 
-function openNativeExecutor({ env, state, daemonUrl }: { env: NodeJS.ProcessEnv; state: string; daemonUrl: string }) {
+function openNativeExecutor({ env, state, daemonUrl }: { env: NodeJS.ProcessEnv; state: string; daemonUrl: string }): NativeExecutor {
   let current: NativeRunContext | undefined;
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}, { maxEntriesPerRun: 4096 }) }, { slowRunThresholdMs: null });
   const native = createNativeAgentRuntime({ env });
@@ -66,8 +74,7 @@ function openNativeExecutor({ env, state, daemonUrl }: { env: NodeJS.ProcessEnv;
   } });
   return {
     lifecycle, native, agentRuntime, executor,
-    /** Serve `run` until the returned release is called. */
-    bind(run: NativeRunContext) {
+    bind(run) {
       current = run;
       return () => { if (current === run) current = undefined; };
     },

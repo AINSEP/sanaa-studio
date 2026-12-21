@@ -6,6 +6,7 @@ export const controlActions = {
   'LocalAccess.tsx': { requestChange: 'settings.local_access.set' },
   'StorageSettings.tsx': { clear: 'media.cache.clear' },
   'PrivacySettings.tsx': { 'model.save': 'studio.settings.set' },
+  'PersonalCliSetting.tsx': { 'model.save': 'studio.settings.set' },
   'AppearancePage.tsx': {
     back: 'transport:appearance-carousel', forward: 'transport:appearance-carousel',
     change: 'transport:appearance-preference', changeAccent: 'transport:appearance-preference',
