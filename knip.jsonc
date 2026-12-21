@@ -17,7 +17,7 @@
       "entry": ["src/main.ts", "tests/*.test.ts"]
     },
     "apps/desktop": {
-      "entry": ["src/main.ts", "src/preload.cts", "scripts/{dev-app,stage-payload}.mjs", "tests/*.test.ts"]
+      "entry": ["src/main.ts", "src/preload.cts", "scripts/{dev-app,smoke-launch,stage-payload}.mjs", "tests/*.test.ts"]
     },
     "apps/studio": {
       "entry": ["index.html", "src/main.tsx", "vite.config.ts", "tests/*.test.ts"]

@@ -4,7 +4,7 @@ Sanaa means “art” in Swahili. Sanaa Studio is a local creative workspace wit
 
 ## Run locally
 
-Use Node 24 and pnpm 10.33.2. Build once, then open either shell.
+Use Node 24 and pnpm 10.33.2. The desktop app needs macOS 13 or later on a Mac. Build once, then open either shell.
 
 ```sh
 pnpm install --frozen-lockfile

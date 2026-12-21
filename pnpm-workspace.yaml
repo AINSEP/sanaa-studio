@@ -56,7 +56,6 @@ overrides:
   '@jini-ai/ui>zod': 4.6.6
 onlyBuiltDependencies:
   - better-sqlite3
-  - electron
   - esbuild
   - sharp
 minimumReleaseAgeExclude:

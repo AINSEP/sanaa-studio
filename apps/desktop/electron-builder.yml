@@ -1,6 +1,6 @@
 appId: studio.sanaa.desktop
 productName: Sanaa Studio
-electronVersion: 39.2.3
+electronVersion: 45.8.2
 npmRebuild: false
 asar: true
 directories:
@@ -9,6 +9,8 @@ directories:
   output: release
 mac:
   icon: build/icon.icns
+  # Electron 44 and later do not run on older macOS.
+  minimumSystemVersion: '13.0'
 win:
   icon: build/icon.ico
 linux:
