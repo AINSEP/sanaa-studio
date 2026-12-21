@@ -232,8 +232,19 @@ runChatProviderContractTests({ name: 'Separate worker adapter', async setup() {
     turn: { id: randomUUID(), provider: 'local', message: 'trim footage', history: '', token: mcpToken }, close: app.close };
 } });
 
-test('Codex completes a turn with only Studio MCP tools even when personal MCP is configured', { timeout: 40_000 }, async context => {
-  const app = await subprocessFixture();
+for (const cli of ['claude', 'codex'] as const) {
+  test(cli + ' chats use the owner\'s personal setup by default, without native tools', { timeout: 40_000 }, async context => {
+    const app = await subprocessFixture(cli);
+    context.after(() => app.close());
+    const reply = await nativeTurn(app, cli);
+    assert.match(reply, /"name":"get_page_context"/);
+    assert.match(reply, /Started fixture at \/library/);
+    assert.match(reply, /event: end\ndata: \{"status":"succeeded"\}/);
+  });
+}
+
+test('with personal settings off, Codex completes a turn with only Studio MCP tools even when personal MCP is configured', { timeout: 40_000 }, async context => {
+  const app = await subprocessFixture('codex', { personal: false });
   context.after(() => app.close());
   const reply = await nativeTurn(app);
   assert.match(reply, /"name":"get_page_context"/);
@@ -242,7 +253,7 @@ test('Codex completes a turn with only Studio MCP tools even when personal MCP i
 });
 
 test('bundled agent scopes MCP, resumes the native CLI and terminates its child on Stop', { timeout: 40_000 }, async () => {
-  const app = await subprocessFixture('claude');
+  const app = await subprocessFixture('claude', { personal: false });
   try {
     const first = await nativeTurn(app, 'claude');
     assert.match(first, /"name":"get_page_context"/);
@@ -253,7 +264,7 @@ test('bundled agent scopes MCP, resumes the native CLI and terminates its child 
 });
 
 test('bundled agent completes a tool-only turn and surfaces a reported authentication failure', { timeout: 40_000 }, async context => {
-  const app = await subprocessFixture('claude');
+  const app = await subprocessFixture('claude', { personal: false });
   context.after(() => app.close());
   const toolOnly = await nativeTurn(app, 'claude', 'Run the fixture tool only.');
   assert.match(toolOnly, /"name":"get_page_context"/);

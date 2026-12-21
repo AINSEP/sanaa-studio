@@ -53,8 +53,9 @@ export async function nativeTurn(app: Awaited<ReturnType<typeof subprocessFixtur
 /**
  * The bundled worker drives a scripted CLI. Keep HOME isolated for OpenCode model discovery and the Codex
  * personal MCP fixture. The worker copies HOME when it starts, so keep it set until close.
+ * Use personal settings keeps Studio's default (on) unless `personal` is false.
  */
-export async function subprocessFixture(cli: FixtureCli = 'codex') {
+export async function subprocessFixture(cli: FixtureCli = 'codex', { personal = true }: { personal?: boolean } = {}) {
   const root = await mkdtemp(resolve('.cache/chat-worker-'));
   const bin = join(root, 'bin');
   await mkdir(bin);
@@ -62,6 +63,8 @@ export async function subprocessFixture(cli: FixtureCli = 'codex') {
   await copyFile('apps/server/tests/fixtures/' + cli + '-cli.sh', fake);
   await copyFile('apps/server/tests/fixtures/' + cli + '-cli.mjs', fake + '.mjs');
   await chmod(fake, 0o700);
+  // The scripted CLI reads this marker to know which launch it must see.
+  if (personal) await writeFile(join(bin, 'personal'), '');
   if (cli === 'claude') {
     // The scripted CLI checks that Jini staged only the Studio server despite project config.
     const cwd = join(root, 'agent-state', threadDirectory);
@@ -77,9 +80,10 @@ export async function subprocessFixture(cli: FixtureCli = 'codex') {
     path: [bin, process.env.PATH ?? ''].join(delimiter), endpoint: () => address + '/mcp', commandGuidance });
   const app = await fixture({ provider, root });
   address = app.address;
+  if (!personal) await chatCall(app, 'studio.settings.set', { personalCliTools: false });
   return { ...app, provider, bin, async close() {
     await app.close();
-    provider.stop();
+    await provider.stop();
     home?.restore();
     await rm(root, { recursive: true, force: true });
   } };
