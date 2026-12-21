@@ -5,6 +5,7 @@ import type { z } from 'zod';
 import type { BuiltinWorkspacePath, ModulePath } from '@sanaa/contracts';
 import { isUnusableReply, type StudioApi } from './api.js';
 import { jobFollower } from './job-events.js';
+import { recordPageSnapshot } from './page-snapshot.js';
 
 export type Session = ReturnType<typeof useTools>;
 export function useTools(api: StudioApi, useTHook = useT) {
@@ -63,6 +64,8 @@ export function usePageContext(required: { api: StudioApi; route: BuiltinWorkspa
     const invoke = api.invoke;
     void invoke('studio.context.set', JSON.parse(serialized)).catch(() => undefined);
   }, [api, serialized]);
+  const snapshot = JSON.stringify({ route: required.route, selectedIds: required.selected, ...required.scope });
+  useEffect(() => recordPageSnapshot(JSON.parse(snapshot)), [snapshot]);
 }
 
 /** Module views call tools through this guard: calls after the view unmounts are dropped, and late results resolve to undefined. */

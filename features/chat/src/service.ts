@@ -127,7 +127,7 @@ async function savePrompt({ deps, run, input }: Execution, id: string, persisted
   await history.save(id, run.assistant);
   persisted();
   const turn: Turn = { id: run.id, provider: input.provider, message: saved.content, history: promptHistory(recent, user.id),
-    token: run.token, reasoning: input.reasoning, conversationId: id };
+    token: run.token, reasoning: input.reasoning, page: input.page, conversationId: id };
   return { turn, title: conversation.title ? undefined : saved.content.replace(/\s+/g, ' ').slice(0, 50) };
 }
 async function converse({ deps, run }: Execution, turn: Turn, conversationId: string) {

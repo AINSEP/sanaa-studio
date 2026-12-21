@@ -12,6 +12,7 @@ import { opencodeConfiguredEnv } from './environment.js';
 import { ModelUnavailable } from './errors.js';
 import { cliAuthFailure, cliSessionLost, cliSignInMessage, createNativeEvents } from './native-events.js';
 import type { NativeExecutor, NativeExecutors } from './native-executor.js';
+import { withPageContext } from './page-context.js';
 import { chatToolOptions, models, threadDirectory } from './profile.js';
 import { incidentDetail } from './redaction.js';
 import { traceTurn } from './trace.js';
@@ -125,8 +126,9 @@ async function observeNative({ lifecycle, runId, events, recorder }: {
 
 async function launch(required: NativeTurn & { cwd: string; service: NativeExecutor; recorder: ReturnType<typeof traceTurn>; runId: string }) {
   const { cwd, env, turn, signal, service: { native, agentRuntime, executor } } = required;
-  const coldStartContext = turn.history ? 'Previous Studio conversation (context only):\n' + turn.history + '\n\nCurrent user message:\n' + turn.message : undefined;
-  const prompt = selectRunHistoryPrompt({ prompt: turn.message, coldStartContext, resumeSessionId: turn.session, carriesOwnMemory: true });
+  const message = withPageContext(turn.message, turn.page);
+  const coldStartContext = turn.history ? 'Previous Studio conversation (context only):\n' + turn.history + '\n\nCurrent user message:\n' + message : undefined;
+  const prompt = selectRunHistoryPrompt({ prompt: message, coldStartContext, resumeSessionId: turn.session, carriesOwnMemory: true });
   const personal = turn.personal === true;
   const policy = chatToolOptions(turn.provider, { personal });
   const model = await launchModel({ native, agentRuntime, provider: turn.provider, cwd, env, policy, personal });

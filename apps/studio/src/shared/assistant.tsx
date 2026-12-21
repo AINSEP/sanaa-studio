@@ -12,6 +12,7 @@ import { useChatDisplay } from './chat-display.js';
 import { useReplyState } from './chat-reply.js';
 import { chatSurfaces } from './chat-surfaces.js';
 import { makeChatTransport } from './chat-transport.js';
+import { readPageSnapshot } from './page-snapshot.js';
 import { providerAgents, type useChatInventory } from './chat-providers.js';
 import { EmptyState, PageHeader } from './page-chrome.js';
 import type { Session } from './hooks.js';
@@ -81,7 +82,7 @@ function turnModel({ events }: { events?: readonly unknown[] }) {
   const model = events?.map(event => modelEvent.safeParse(event).data?.data.model).findLast(Boolean);
   return model ? <span className="studio-turn-model">{model}</span> : null;
 }
-function runContext({ selection }: ChatPaneRunContextInput) { return { reasoning: selection.reasoning }; }
+function runContext({ selection }: ChatPaneRunContextInput) { return { reasoning: selection.reasoning, page: readPageSnapshot() }; }
 
 function chatFooter({ chats, busy, t, capped }: {
   chats: ReturnType<typeof useConversations>; busy: boolean; t: ReturnType<typeof useT>; capped: boolean;
