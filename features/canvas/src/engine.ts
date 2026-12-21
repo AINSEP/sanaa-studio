@@ -34,6 +34,14 @@ function sceneLayers(board: Artboard) {
   return result;
 }
 
+/** Turn a layer's world center back into its stored center: the inverse of the group rotations above. */
+export function storedCenter(board: Artboard, options: { view: CanvasLayerView; world: CanvasPoint }): CanvasPoint {
+  const { view, world } = options;
+  const box = layerBox(board, view.layer);
+  const offset = rotate({ x: world.x - view.center.x, y: world.y - view.center.y }, -view.ancestorRotation);
+  return { x: box.x + box.width / 2 + offset.x, y: box.y + box.height / 2 + offset.y };
+}
+
 export function outline(view: CanvasLayerView) {
   const { center, width, height, rotation } = view;
   const unit = rotate({ x: 1, y: 0 }, rotation);

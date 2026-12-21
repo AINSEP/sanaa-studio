@@ -6,10 +6,11 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { TraceUnavailableError } from '../src/errors.js';
+import { openSqliteTraceDatabase } from '@jini-ai/provider-plugins/observability-sqlite-trace/load';
+import { TraceUnavailableError, traceUnavailable } from '../src/errors.js';
 import { openSqliteTrace } from '../src/index.js';
-import { openTraceDatabase } from '../src/sql/open.js';
 
+const openTraceDatabase = (required: { path: string }) => openSqliteTraceDatabase(required, { validateSchema: false });
 const fixtureDirectory = fileURLToPath(new URL('./fixtures/plugin/', import.meta.url));
 
 type FixtureState = { imported?: boolean; disposes: number };
@@ -77,6 +78,10 @@ test('rejects an array in place of the manifest integrity map', async t => {
 test('maps a missing manifest to trace_plugin_missing', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'sanaa-trace-missing-'));
   await assert.rejects(openSqliteTrace({ settings: settings(directory) }, { manifestPath: join(directory, 'absent.json') }), isTraceError('trace_plugin_missing'));
+});
+
+test('leaves a failure that is not a plugin refusal as it was', () => {
+  assert.equal(traceUnavailable(new Error('disk full')), undefined);
 });
 
 test('commits a successful transaction and rolls back a throwing one', async () => {

@@ -34,6 +34,24 @@ test('Konva group drag converts child world positions back to stored artboard co
   assert.equal(poses[1]?.bounds.y, child.bounds.y, 'Parent rotation does not pivot the child on a pure drag.');
 });
 
+function dragPoses(layers: Layer[], options: { ids: string[]; by: number }) {
+  const engine = createKonvaEngine({ onIntent: () => undefined });
+  const scene = engine.render({ artboardId: board.id, document: { id: id(4), name: 'Test', slug: 'test', revision: 0,
+    pages: [{ id: id(5), name: 'Page', artboards: [{ ...board, layers }] }] } });
+  const nodes = new Map(scene.layers.map(({ layer, center, rotation }) => [layer.id, {
+    position: () => ({ x: center.x + options.by, y: center.y }), scaleX: () => 1, scaleY: () => 1, rotation: () => rotation }])) as unknown as NodeMap;
+  return snapshotPoses(scene, selectedNodes(scene, { ids: options.ids, nodes })).map(pose => Number(pose.bounds.x.toFixed(6)));
+}
+
+test('a Konva drag against the artboard edge keeps the spacing of the selection and of a group', () => {
+  const left = { ...child, parentId: null, bounds: { ...child.bounds, x: 0.1 } };
+  const right = { ...left, id: id(6), bounds: { ...left.bounds, x: 0.3 } };
+  assert.deepEqual(dragPoses([left, right], { ids: [left.id, right.id], by: -20 }), [0, 0.2], 'Both layers stop together at the left edge.');
+  assert.deepEqual(dragPoses([left, right], { ids: [left.id, right.id], by: 70 }), [0.7, 0.9], 'Both layers stop together at the right edge.');
+  const group = { ...parent, rotation: 0 }, overhang = { ...child, bounds: { ...child.bounds, x: 0.05 } };
+  assert.deepEqual(dragPoses([group, overhang], { ids: [group.id], by: -20 }), [0.05, 0], 'A child outside its group stops the whole group.');
+});
+
 test('Konva guides snap a drag to the artboard center within six screen pixels', () => {
   const { engine, scene, snapshots } = konvaScene();
   const result = snap({ scene: { ...scene, layers: [scene.layers[0]!] }, engine, snapshots, delta: { x: 18, y: 18 }, scale: 1 });
@@ -44,11 +62,35 @@ test('Konva guides snap a drag to the artboard center within six screen pixels',
 test('Excalidraw native freehand events translate to stable, normalized document intents', () => {
   const stroke = { id: 'vendor-id', type: 'freedraw', isDeleted: false, x: 10, y: 20, width: 30, height: 20, angle: 0,
     points: [[0, 0], [30, 20]] } as unknown as NativeInk;
-  const intent = (base: NativeInk[], actual: NativeInk[]) => sketchIntent({ base, actual, board, newId: () => id(6) });
+  const intent = (base: NativeInk[], actual: NativeInk[]) => sketchIntent({ base, actual, board, layers: [], newId: () => id(6) });
   assert.deepEqual(intent([], [stroke]), { kind: 'ink', remove: [], strokes: [{ id: id(6), rotation: 0,
     bounds: { x: 0.1, y: 0.2, width: 0.3, height: 0.2 }, points: [[0, 0], [1, 1]] }] }, 'Native IDs do not leak into new layers.');
   const stored = { ...stroke, id: id(6) };
   assert.deepEqual(intent([stored], [{ ...stored, x: 20 }]), { kind: 'move',
     poses: [{ id: id(6), bounds: { x: 0.2, y: 0.2, width: 0.3, height: 0.2 }, rotation: 0 }] }, 'The move preserves the stored ID.');
   assert.deepEqual(intent([stored], [{ ...stored, isDeleted: true }]), { kind: 'ink', strokes: [], remove: [id(6)] }, 'The eraser submits the stable layer ID.');
+});
+
+test('moving or resizing ink inside a rotated group stores its place and size without the group rotation', () => {
+  const { scene } = konvaScene();
+  // The group turns the child about (30, 30): its stored center (20, 25) is drawn at (35, 20).
+  const base = { id: child.id, type: 'freedraw', isDeleted: false, x: 30, y: 15, width: 10, height: 10, angle: Math.PI / 2,
+    points: [[0, 0], [10, 10]] } as unknown as NativeInk;
+  const edit = (change: object) => {
+    const intent = sketchIntent({ base: [base], actual: [{ ...base, ...change } as NativeInk], board, layers: scene.layers, newId: () => id(6) });
+    assert.ok(intent && 'poses' in intent);
+    const { bounds, rotation } = intent.poses[0]!;
+    return { kind: intent.kind, rotation, bounds: Object.values(bounds).map(value => Number(value.toFixed(6))) };
+  };
+  assert.deepEqual(edit({ x: 40 }), { kind: 'move', rotation: 0, bounds: [0.15, 0.1, 0.1, 0.1] }, 'Ten pixels right is ten pixels up inside the group.');
+  assert.deepEqual(edit({ width: 20, points: [[0, 0], [20, 10]] }), { kind: 'resize', rotation: 0, bounds: [0.1, 0.15, 0.2, 0.1] });
+});
+
+test('sketch strokes moved together keep their spacing at the artboard edge', () => {
+  const near = { id: id(1), type: 'freedraw', isDeleted: false, x: 10, y: 10, width: 10, height: 10, angle: 0,
+    points: [[0, 0], [10, 10]] } as unknown as NativeInk;
+  const far = { ...near, id: id(2), x: 30 };
+  const intent = sketchIntent({ base: [near, far], actual: [{ ...near, x: -10 }, { ...far, x: 10 }], board, layers: [], newId: () => id(6) });
+  assert.ok(intent && 'poses' in intent);
+  assert.deepEqual(intent.poses.map(pose => Number(pose.bounds.x.toFixed(6))), [0, 0.2]);
 });

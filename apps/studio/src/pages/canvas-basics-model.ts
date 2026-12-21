@@ -1,45 +1,34 @@
-import { useRef } from 'react';
-import { canvasShortcutTools, type CanvasDocument, type CanvasInteraction, type Layer } from '@sanaa/contracts';
+import { canvasShortcutTools, type CanvasInteraction, type Layer } from '@sanaa/contracts';
 import type { Session } from '../shared/hooks.js';
 import { field } from '../shared/controls.js';
 import type { Target } from './canvas-edit-model.js';
+import type { SaveCanvas } from './canvas-save.js';
 
 type Options = {
   session: Session; target: Target; interaction: CanvasInteraction;
-  save(result: Promise<unknown>): Promise<unknown>;
-  confirmed: { current?: CanvasDocument };
+  save: SaveCanvas;
   readSelection(result: unknown): boolean;
 };
 
-export function useCanvasBasics({ session, target, interaction, save, confirmed, readSelection }: Options) {
+export function canvasBasics({ session, target, interaction, save, readSelection }: Options) {
   const { invoke } = session;
-  const lane = useRef<Promise<unknown>>(Promise.resolve());
-  const selected = { ...target, ids: interaction.selection };
-  function nudge(dx: number, dy: number) {
-    // Key repeat can outpace fetch. Rebase only this relative motion against the preceding acknowledged write.
-    lane.current = lane.current.then(() => {
-      const revision = confirmed.current?.id === target.documentId ? confirmed.current?.revision : undefined;
-      return save(invoke(canvasShortcutTools.left, { ...selected, revision: Math.max(target.revision ?? 0, revision ?? 0), dx, dy }));
-    });
-    return lane.current;
-  }
-  const revision = { documentId: target.documentId, revision: target.revision };
+  const ids = interaction.selection;
   const board = { documentId: target.documentId, artboardId: target.artboardId };
   return {
-    undo: () => save(invoke(canvasShortcutTools.undo, revision)),
-    redo: () => save(invoke(canvasShortcutTools.redo, revision)),
-    copy: () => invoke(canvasShortcutTools.copy, { ...board, ids: selected.ids }),
-    paste: () => save(invoke(canvasShortcutTools.paste, target)),
-    duplicate: () => save(invoke(canvasShortcutTools.duplicate, selected)),
-    remove: () => save(invoke(canvasShortcutTools.delete, selected)),
-    arrange: (data: FormData) => save(invoke('canvas.layers.arrange', { ...selected, mode: field(data, 'arrange') })),
+    undo: () => save(({ documentId, revision }) => invoke(canvasShortcutTools.undo, { documentId, revision })),
+    redo: () => save(({ documentId, revision }) => invoke(canvasShortcutTools.redo, { documentId, revision })),
+    copy: () => invoke(canvasShortcutTools.copy, { ...board, ids }),
+    paste: () => save(next => invoke(canvasShortcutTools.paste, next)),
+    duplicate: () => save(next => invoke(canvasShortcutTools.duplicate, { ...next, ids })),
+    remove: () => save(next => invoke(canvasShortcutTools.delete, { ...next, ids })),
+    arrange: (data: FormData) => save(next => invoke('canvas.layers.arrange', { ...next, ids, mode: field(data, 'arrange') })),
     selectAll: () => invoke(canvasShortcutTools.selectAll, board).then(readSelection),
     clearSelection: () => invoke(canvasShortcutTools.clear, { ...board, selection: [] }).then(readSelection),
     flags: (layer: Layer, next: { hidden?: boolean; locked?: boolean }) =>
-      save(invoke('canvas.layer.flags', { ...target, id: layer.id, ...next })),
-    dropLayer: (id: string, index: number) => save(invoke('canvas.layer.order', { ...target, id, index })),
+      save(latest => invoke('canvas.layer.flags', { ...latest, id: layer.id, ...next })),
+    dropLayer: (id: string, index: number) => save(next => invoke('canvas.layer.order', { ...next, id, index })),
     relink: (layer: Layer, data: FormData) =>
-      save(invoke('canvas.media.relink', { ...target, id: layer.id, assetId: field(data, 'assetId') })),
-    nudge,
+      save(next => invoke('canvas.media.relink', { ...next, id: layer.id, assetId: field(data, 'assetId') })),
+    nudge: (dx: number, dy: number) => save(next => invoke(canvasShortcutTools.left, { ...next, ids, dx, dy })),
   };
 }
