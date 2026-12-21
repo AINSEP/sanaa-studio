@@ -34,6 +34,24 @@ test('Konva group drag converts child world positions back to stored artboard co
   assert.equal(poses[1]?.bounds.y, child.bounds.y, 'Parent rotation does not pivot the child on a pure drag.');
 });
 
+function dragPoses(layers: Layer[], options: { ids: string[]; by: number }) {
+  const engine = createKonvaEngine({ onIntent: () => undefined });
+  const scene = engine.render({ artboardId: board.id, document: { id: id(4), name: 'Test', slug: 'test', revision: 0,
+    pages: [{ id: id(5), name: 'Page', artboards: [{ ...board, layers }] }] } });
+  const nodes = new Map(scene.layers.map(({ layer, center, rotation }) => [layer.id, {
+    position: () => ({ x: center.x + options.by, y: center.y }), scaleX: () => 1, scaleY: () => 1, rotation: () => rotation }])) as unknown as NodeMap;
+  return snapshotPoses(scene, selectedNodes(scene, { ids: options.ids, nodes })).map(pose => Number(pose.bounds.x.toFixed(6)));
+}
+
+test('a Konva drag against the artboard edge keeps the spacing of the selection and of a group', () => {
+  const left = { ...child, parentId: null, bounds: { ...child.bounds, x: 0.1 } };
+  const right = { ...left, id: id(6), bounds: { ...left.bounds, x: 0.3 } };
+  assert.deepEqual(dragPoses([left, right], { ids: [left.id, right.id], by: -20 }), [0, 0.2], 'Both layers stop together at the left edge.');
+  assert.deepEqual(dragPoses([left, right], { ids: [left.id, right.id], by: 70 }), [0.7, 0.9], 'Both layers stop together at the right edge.');
+  const group = { ...parent, rotation: 0 }, overhang = { ...child, bounds: { ...child.bounds, x: 0.05 } };
+  assert.deepEqual(dragPoses([group, overhang], { ids: [group.id], by: -20 }), [0.05, 0], 'A child outside its group stops the whole group.');
+});
+
 test('Konva guides snap a drag to the artboard center within six screen pixels', () => {
   const { engine, scene, snapshots } = konvaScene();
   const result = snap({ scene: { ...scene, layers: [scene.layers[0]!] }, engine, snapshots, delta: { x: 18, y: 18 }, scale: 1 });
