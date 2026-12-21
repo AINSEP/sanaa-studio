@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
-import { accentInk } from '@jini-ai/theming';
+import { accentInk, maxManifestBytes, maxPackageFonts } from '@jini-ai/theming';
 import { customKey, packLocalTheme, unpackLocalTheme, validateLocalTheme } from '../src/themes/custom-package.js';
 import { importThemeFolder } from '../src/themes/theme-folder.js';
 import { resolveTabBarKeyTarget, resolveTabBarTabIndex } from '@jini-ai/ui/tab-strip';
@@ -102,10 +102,10 @@ test('theme imports refuse duplicate font filenames and files outside the fonts 
 
 test('theme imports refuse oversized manifests before parsing and enforce the font count', async () => {
   const css = file('theme.css', await paperCss());
-  await assert.rejects(importThemeFolder([file('manifest.json', ' '.repeat(1024 * 1024)), css]), {
+  await assert.rejects(importThemeFolder([file('manifest.json', ' '.repeat(maxManifestBytes + 1)), css]), {
     message: 'The design system files are too large.',
   });
-  const fonts = Array.from({ length: 9 }, (_, index) => file(index + '.woff2', 'content', 'Workshop/fonts/' + index + '.woff2'));
+  const fonts = Array.from({ length: maxPackageFonts + 1 }, (_, index) => file(index + '.woff2', 'content', 'Workshop/fonts/' + index + '.woff2'));
   await assert.rejects(importThemeFolder([file('manifest.json', JSON.stringify(manifest)), css, ...fonts]), {
     message: 'Use up to eight WOFF2 files, at most 300 KB each.',
   });

@@ -19,7 +19,7 @@ function listing(engine: ModuleEngine, installed = false) {
   return renderToStaticMarkup(createElement(I18nProvider, { dictionaries, initialLocale: 'en',
     children: createElement(ModulesPage, { session, changed: () => undefined, useModulesHook: () => ({
       items: [{ id: 'demo', label: 'Demo', description: 'Example engine', version: '2.0.0', installed, engine }],
-      busy: undefined, add: invoke, remove: invoke, install: invoke, cancel: invoke,
+      status: 'ready' as const, retry: invoke, busy: undefined, add: invoke, remove: invoke, install: invoke, cancel: invoke,
     }) }),
   }));
 }
