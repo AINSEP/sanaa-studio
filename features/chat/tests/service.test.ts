@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { ChatEvent, ChatMessage, Conversation } from '@sanaa/contracts';
+import { Refusal, SessionLost, type ChatEvent, type ChatMessage, type Conversation } from '@sanaa/contracts';
 import type { ChatHistory, ChatProvider, ChatSelection, Turn } from '../src/ports.js';
 import { createChat } from '../src/service.js';
 
@@ -143,6 +143,41 @@ test('the page snapshot reaches the turn while the saved message and title stay 
   assert.equal(turn.message, 'Bigger');
   assert.equal(saved.find(row => row.role === 'user')?.content, 'Bigger');
   assert.deepEqual(renamed, ['Bigger']);
+});
+
+/** Runs one resumed turn whose first attempt fails, and records each attempt's session and every session write. */
+async function resumedTurn(error: Error, activity: ChatEvent[] = []) {
+  const writes: Array<string | undefined> = [];
+  const attempts: Array<string | undefined> = [];
+  const { history, saved } = fakeHistory({ session: async () => 'saved-session', setSession: async input => { writes.push(input.session); } });
+  const provider = fakeProvider(async ({ turn, emit }) => {
+    attempts.push(turn.session);
+    if (attempts.length === 1) {
+      activity.forEach(emit);
+      throw error;
+    }
+    emit({ kind: 'text', text: 'Fresh reply' });
+    return { session: 'new-session' };
+  });
+  await serviceWith({ history, provider }).start({ message: 'Next', provider: 'claude' });
+  const reply = await until(() => saved.find(row => row.runStatus === 'failed' || row.runStatus === 'succeeded'));
+  return { attempts, writes, status: reply.runStatus };
+}
+
+test('a temporary failure keeps the saved CLI session and is not replayed', async () => {
+  for (const error of [new Refusal('unavailable', 'The CLI reported an authentication problem. Sign in and try again.'), new Error('worker crashed')]) {
+    assert.deepEqual(await resumedTurn(error), { attempts: ['saved-session'], writes: [], status: 'failed' });
+  }
+});
+
+test('a lost CLI session is dropped and the untouched message starts a new one', async () => {
+  assert.deepEqual(await resumedTurn(new SessionLost('The CLI exited with code 1.')),
+    { attempts: ['saved-session', undefined], writes: [undefined, 'new-session'], status: 'succeeded' });
+});
+
+test('a lost CLI session with observed activity is dropped without a replay', async () => {
+  assert.deepEqual(await resumedTurn(new SessionLost('The CLI exited with code 1.'), [{ kind: 'text', text: 'Partial' }]),
+    { attempts: ['saved-session'], writes: [undefined], status: 'failed' });
 });
 
 test('a selection made while startup restores the saved one is kept', async () => {

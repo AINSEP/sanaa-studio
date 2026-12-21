@@ -1,4 +1,4 @@
-import { chatRunMs, Refusal, threadId, type ChatInput, type ChatMessage, type Conversation, type ProviderId, type ProviderStatus } from '@sanaa/contracts';
+import { chatRunMs, Refusal, SessionLost, threadId, type ChatInput, type ChatMessage, type Conversation, type ProviderId, type ProviderStatus } from '@sanaa/contracts';
 import type { ChatHistory, ChatProvider, ChatSelection, Turn } from './ports.js';
 import { HISTORY_ROWS, promptHistory } from './prompt-history.js';
 import { createRun, type RunFailure } from './run.js';
@@ -134,9 +134,10 @@ async function converse({ deps, run }: Execution, turn: Turn, conversationId: st
   const request = (input: Turn) => deps.provider.run({ turn: input, signal: run.signal, emit: run.emit, spawned: run.spawned });
   const key = { conversationId, provider: turn.provider };
   const result = await request(turn).catch(async error => {
-    // A failed resumed turn with any observed activity is never replayed.
-    if (!turn.session || run.signal.aborted) throw error;
+    // A sign-in, network or model failure says nothing about the saved session, so the next message still resumes it.
+    if (!turn.session || run.signal.aborted || !(error instanceof SessionLost)) throw error;
     await deps.history.setSession(key);
+    // A failed resumed turn with any observed activity is never replayed.
     if (run.events.length) throw error;
     return request({ ...turn, session: undefined });
   });
