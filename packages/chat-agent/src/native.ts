@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { resolveAgentExecutable } from '@jini-ai/agent-runtime';
 import { selectCatalogLaunchModel, type CatalogLaunchSelection } from '@jini-ai/agent-runtime/model-discovery';
 import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
-import { resolveRunEnv } from '@jini-ai/daemon';
+import { isTerminalRunState, resolveRunEnv } from '@jini-ai/daemon';
 import { extractSessionRefFromEndEvent } from '@jini-ai/daemon/session-coordination';
 import { selectRunHistoryPrompt } from '@jini-ai/daemon/run-start-decisions';
 import { Refusal, type ChatEvent, type WorkerTurn } from '@sanaa/contracts';
@@ -82,7 +82,7 @@ async function executeNative(required: NativeTurn, recorder: ReturnType<typeof t
 // The executor finishes every run it was given. A run that failed before dispatch must not stay open in the shared log.
 async function finishUndispatched({ lifecycle, runId, cancelled }: { lifecycle: NativeExecutor['lifecycle']; runId: string; cancelled: boolean }) {
   const status = await lifecycle.get({ runId }).catch(() => undefined);
-  if (!status || ['succeeded', 'failed', 'cancelled'].includes(status.state)) return;
+  if (!status || isTerminalRunState(status)) return;
   await lifecycle.finish({ runId, status: cancelled ? 'cancelled' : 'failed', code: null, signal: null, resumable: false })
     .catch(() => undefined);
 }
