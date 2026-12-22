@@ -7,13 +7,13 @@ import test, { after, before } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { Refusal, SessionLost } from '@sanaa/contracts';
 import { build } from 'esbuild';
-import { createErrors, operation } from '../../../apps/server/src/errors.js';
-import { command } from '../src/console.js';
-import { createAgentClient } from '../src/index.js';
+import { createErrors, operation } from '../src/errors.js';
+import { command } from '../../../packages/chat-agent/src/console.js';
+import { createAgentClient } from '@sanaa/chat-agent';
 
 let root: string;
 const envValue = 'fixture env value';
-const fixture = (name: string) => fileURLToPath(new URL('./fixtures/' + name, import.meta.url));
+const fixture = (name: string) => fileURLToPath(new URL('../../../packages/chat-agent/tests/fixtures/' + name, import.meta.url));
 
 before(async () => {
   root = await mkdtemp(join(tmpdir(), 'sanaa-worker-failure-'));
