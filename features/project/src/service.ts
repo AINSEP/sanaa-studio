@@ -1,4 +1,4 @@
-import { Refusal, requireFound, sanaaMetadata, type ProjectDocument, type ProjectMetadata } from '@sanaa/contracts';
+import { projectFrameRate, Refusal, requireFound, sanaaMetadata, type ProjectDocument, type ProjectMetadata } from '@sanaa/contracts';
 import type { ClipLink as Locator, ProjectDeps, ProjectService } from './ports.js';
 import { createCaptionService, readCaptions } from './caption-service.js';
 import { historyActions, projectChanged, remember, type ChangeProject, type RecordProject } from './history.js';
@@ -30,6 +30,7 @@ export function createProjects(deps: ProjectDeps): ProjectService {
       if (project.revision !== revision) throw projectChanged();
       return deps.render.start({ project, preset, burnCaptions });
     },
+    create: input => createEmpty(deps.projects, input),
     async importProject({ id, text }: { id: string; text: string }) {
       const document = removeImportedLinks(format.read(text));
       readCaptions(document);
@@ -52,6 +53,21 @@ export function createProjects(deps: ProjectDeps): ProjectService {
   };
 }
 
+async function createEmpty(projects: ProjectDeps['projects'], { id, name, frameRate }: Parameters<ProjectService['create']>[0]) {
+  const created = { id, revision: 0, document: emptyDocument(name, frameRate) };
+  if (await projects.insert(created)) return created;
+  const existing = requireFound(await projects.get(id), 'The project does not exist.');
+  const sameRate = frameRate === undefined || projectFrameRate(existing.document) === frameRate;
+  if (existing.document.name === name && sameRate) return existing;
+  throw new Refusal('conflict', 'A different project with this ID already exists.');
+}
+
+// The model holds the frame rate as the rate of the timeline start; without one it is 30.
+function emptyDocument(name: string, frameRate?: number): ProjectDocument {
+  const node = { name: '', metadata: {}, markers: [] };
+  return { name, metadata: {}, globalStart: frameRate === undefined ? null : { value: 0, rate: frameRate }, stack: node,
+    tracks: (['Video', 'Audio'] as const).map(kind => ({ ...node, kind, items: [] })) };
+}
 
 function linkClip(document: ProjectDocument, input: Locator) {
   const clip = document.tracks[input.track]?.items[input.item];

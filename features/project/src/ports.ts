@@ -27,6 +27,7 @@ export interface CaptionService {
 }
 export interface ProjectService {
   render(input: Revision & RenderOptions): Promise<{ jobId: string }>;
+  create(input: { id: string; name: string; frameRate?: number }): Promise<Project>;
   get(input: { id: string }): Promise<Project>;
   list: ProjectRepo['list'];
   captions: CaptionService;

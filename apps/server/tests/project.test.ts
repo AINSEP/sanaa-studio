@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import test from 'node:test';
@@ -216,4 +217,40 @@ async function checkRelinking(host: Host) {
   assert.deepEqual(undoneSound.document, updated.document);
   const undoneVideo = project.parse(await call('project.history.step', { id, revision: 3, direction: 'undo' }));
   assert.deepEqual(undoneVideo.document, initial.document);
+}
+
+test('project.create makes an empty video project that takes sound on its Audio track', async context => {
+  const root = await mkdtemp(resolve('.cache', 'sanaa-create-'));
+  context.after(() => rm(root, { force: true, recursive: true }));
+  const host = await compose({ root, path: '', windows: false, parentPid: process.pid, pid: process.pid });
+  try {
+    const id = exampleId;
+    const created = project.parse(await projectCall(host, 'project.create', { id, name: 'Teaser' }));
+    assert.deepEqual([created.revision, created.document.globalStart], [0, null]);
+    assert.deepEqual(created.document.tracks.map(track => [track.kind, track.items]), [['Video', []], ['Audio', []]]);
+    assert.deepEqual(project.parse(await projectCall(host, 'project.create', { id, name: 'Teaser' })), created);
+    for (const input of [{ id, name: 'Other' }, { id, name: 'Teaser', frameRate: 24 }]) {
+      const conflict = await host.dispatcher.call({ id: 'project.create', input }, 'owner');
+      assert.ok(!conflict.ok && conflict.code === 'conflict');
+    }
+    const film = project.parse(await projectCall(host, 'project.create', { id: randomUUID(), name: 'Film', frameRate: 24 }));
+    assert.deepEqual(film.document.globalStart, { value: 0, rate: 24 });
+    await checkAudioTrack(host, id);
+  } finally { await host.close(); }
+});
+
+async function checkAudioTrack(host: Host, id: string) {
+  const stage = async (bytes: string, name: string) =>
+    host.library.import({ ...await host.files.stage(Buffer.from(bytes)), id: randomUUID(), name, folderId: null });
+  const sound = await stage('ID3\x04\0\0\0\0\0\0', 'Sound.mp3');
+  const video = await stage('0000ftypisom', 'Shot.mp4');
+  const clip = { id, at: { value: 0, rate: 30 }, sourceStart: { value: 0, rate: 30 }, duration: { value: 30, rate: 30 } };
+  for (const [track, code] of [[0, 'invalid_input'], [2, 'not_found']] as const) {
+    const refused = await host.dispatcher.call({ id: 'project.clip.add', input: { ...clip, revision: 0, track, assetId: sound.id } }, 'owner');
+    assert.ok(!refused.ok && refused.code === code, JSON.stringify(refused));
+  }
+  await projectCall(host, 'project.clip.add', { ...clip, revision: 0, track: 1, assetId: sound.id });
+  const both = project.parse(await projectCall(host, 'project.clip.add',
+    { ...clip, at: { value: 30, rate: 30 }, revision: 1, track: 1, assetId: video.id }));
+  assert.deepEqual(both.document.tracks[1]?.items.map(item => linkedAsset(item.metadata)), [sound.id, video.id]);
 }
