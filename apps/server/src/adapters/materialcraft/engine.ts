@@ -3,6 +3,7 @@ import { Refusal, type CraftRelease, type ModuleAsset } from '@sanaa/contracts';
 import type { DocumentEdit } from '@sanaa/craft/document';
 import { fieldProblem } from '@sanaa/craft/hygiene';
 import { engineJson, inspectionResult } from '@sanaa/craft/output';
+import { projectName } from '@sanaa/craft/plan';
 import type { MaterialEdit, MaterialInspect } from '@sanaa/materialcraft/contracts';
 import { z } from 'zod';
 import { createDocumentEngine, runSteps, type EngineSession } from '../craft/document.js';
@@ -54,7 +55,8 @@ async function savePackage({ plan, sources, signal, progress }: Work, session: E
     engineJson(commands.redact(reply));
     return texts;
   });
-  return { files: [{ path, extension: 'mcraft', mime: 'application/x-craft-project' as const, native: 'materialcraft', key: 'package' }], texts };
+  const name = input.kind === 'generate' ? projectName(input.settings.name, 'mcraft') : undefined;
+  return { files: [{ path, name, extension: 'mcraft', mime: 'application/x-craft-project' as const, native: 'materialcraft', key: 'package' }], texts };
 }
 
 async function bake({ sources }: Work, session: EngineSession, settings: Extract<MaterialEdit, { kind: 'bake' }>['settings']) {
