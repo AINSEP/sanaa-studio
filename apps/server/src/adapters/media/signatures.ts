@@ -1,4 +1,5 @@
 import { pptxMime, psdMime, Refusal, type Asset } from '@sanaa/contracts';
+import { followedFrame, frameAtStart, lastFrame } from './audio-frames.js';
 import { gifHeader } from '../images/gif.js';
 import { projectEngine } from './projects.js';
 import { designSignature } from './design-signatures.js';
@@ -93,10 +94,20 @@ function hasAudioBrand(bytes: Buffer) {
 function frameType(bytes: Buffer) {
   if (!tagLength(bytes)) return frameAtStart(bytes);
   const audio = afterTags(bytes);
-  // Large cover art keeps the audio beyond what was read, and the read can stop between the tag and its audio.
-  if (!audio || (audio.length < 10 && bytes.length >= signatureBytes)) return 'audio/mpeg';
-  if (text(audio, 0, 4) === 'fLaC') return 'audio/flac';
-  return frameAtStart(audio);
+  // Large cover art keeps the audio beyond what was read.
+  if (!audio) return 'audio/mpeg';
+  return flacAt(audio) ?? frameAtStart(audio) ?? taggedAudio(audio, bytes.length >= signatureBytes);
+}
+
+const flacAt = (bytes: Buffer) => text(bytes, 0, 4) === 'fLaC' ? 'audio/flac' : undefined;
+
+/**
+ * Real files carry junk after a tag, or state its size a little wrong, and players read them, so search for the audio.
+ * A file that goes on past what was read stays an MP3; only one read whole and holding no frame is not audio.
+ */
+function taggedAudio(audio: Buffer, goesOn: boolean) {
+  const found = followedFrame(audio) ?? (audio.includes('fLaC') ? 'audio/flac' : undefined);
+  return found ?? (goesOn ? 'audio/mpeg' : lastFrame(audio));
 }
 
 /** What follows the tags and their zero padding, or nothing when the bytes end inside a tag. */
@@ -122,17 +133,3 @@ function tagLength(bytes: Buffer) {
 
 /** ID3v2.2 to 2.4; no revision byte is ever 255. */
 const tagVersion = (major: number, revision: number) => major >= 2 && major <= 4 && revision !== 0xff;
-
-function frameAtStart(bytes: Buffer) {
-  if (bytes.length < 4 || bytes[0] !== 0xff) return;
-  const second = bytes.readUInt8(1);
-  const third = bytes.readUInt8(2);
-  if ((second & 0xf6) === 0xf0 && ((third >> 2) & 15) < 13) return 'audio/aac';
-  if (isMpegFrame(second, third)) return 'audio/mpeg';
-}
-
-function isMpegFrame(second: number, third: number) {
-  const bitrate = third >> 4;
-  return (second & 0xe0) === 0xe0 && (second & 0x18) !== 0x08 && (second & 6) !== 0
-    && bitrate > 0 && bitrate < 15 && (third & 12) !== 12;
-}

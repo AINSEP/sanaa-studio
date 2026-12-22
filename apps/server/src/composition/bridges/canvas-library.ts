@@ -20,7 +20,6 @@ export function canvasLibrary(required: { root: string; library: ReturnType<type
   };
 }
 
-
 /** Keeps an exported artboard in the Library as a sealed file that remembers its source images. */
 function libraryRenderer(required: {
   root: string; pictures: ReturnType<typeof createSharpRenderer>;
