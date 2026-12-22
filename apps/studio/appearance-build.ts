@@ -31,23 +31,30 @@ async function appearanceCss() {
   return themeBridgeCss(defaultAdminTheme) + sheets.join('\n');
 }
 
+/** The same files are emitted by the build and served by the dev server, so the two cannot drift apart. */
+const assets = [
+  { fileName: asset, contentType: 'text/javascript', read: bootScript },
+  { fileName: 'assets/theme-template.css', contentType: 'text/css',
+    read: () => readFile(new URL('./src/themes/paper/theme.css', import.meta.url), 'utf8') },
+  { fileName: 'assets/theme-template.json', contentType: 'application/json',
+    read: async () => JSON.stringify({ name: 'My design system', schemes: ['light', 'dark'] }, null, 2) },
+];
+
 export function studioAppearance(): Plugin {
   return {
     name: 'studio-appearance',
     async generateBundle() {
-      this.emitFile({ type: 'asset', fileName: asset, source: await bootScript() });
-      this.emitFile({ type: 'asset', fileName: 'assets/theme-template.css',
-        source: await readFile(new URL('./src/themes/paper/theme.css', import.meta.url), 'utf8') });
-      this.emitFile({ type: 'asset', fileName: 'assets/theme-template.json',
-        source: JSON.stringify({ name: 'My design system', schemes: ['light', 'dark'] }, null, 2) });
+      for (const { fileName, read } of assets) this.emitFile({ type: 'asset', fileName, source: await read() });
     },
     configureServer(server) {
-      server.middlewares.use('/' + asset, (_request, response, next) => {
-        void bootScript().then(source => {
-          response.setHeader('content-type', 'text/javascript');
-          response.end(source);
-        }, next);
-      });
+      for (const { fileName, contentType, read } of assets) {
+        server.middlewares.use('/' + fileName, (_request, response, next) => {
+          void read().then(source => {
+            response.setHeader('content-type', contentType);
+            response.end(source);
+          }, next);
+        });
+      }
     },
     transformIndexHtml: {
       order: 'post',

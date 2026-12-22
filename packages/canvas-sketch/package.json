@@ -18,11 +18,12 @@
   },
   "dependencies": {
     "@excalidraw/excalidraw": "0.18.1",
-    "@jini-ai/canvas": "0.7.44",
+    "@jini-ai/canvas": "0.7.46",
     "@sanaa/canvas": "workspace:*",
     "@sanaa/contracts": "workspace:*",
     "react": "19.2.0",
-    "react-dom": "19.2.0"
+    "react-dom": "19.2.0",
+    "zod": "4.6.6"
   },
   "devDependencies": {
     "@types/react": "19.2.7"

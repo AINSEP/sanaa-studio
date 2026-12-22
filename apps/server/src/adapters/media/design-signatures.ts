@@ -2,11 +2,14 @@ import { extname } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import type { Asset } from '@sanaa/contracts';
 
+const namedArchive: Record<string, Asset['mime']> = { '.fig': 'application/x-figma', '.penpot': 'application/x-penpot' };
+
 export function designSignature(bytes: Buffer, name?: string): Asset['mime'] | undefined {
   if (bytes.subarray(0, 8).toString() === 'fig-kiwi') return 'application/x-figma';
-  if (bytes.length >= 30 && bytes.readUInt32LE(0) === 0x04034b50) return zipDesign(bytes);
-  const text = bytes.toString('utf8').trimStart();
   const extension = extname(name ?? '').toLowerCase();
+  // ZIP writers choose the entry order. When the first entry says nothing, checkZipDocument verifies the directory.
+  if (bytes.length >= 30 && bytes.readUInt32LE(0) === 0x04034b50) return zipDesign(bytes) ?? namedArchive[extension];
+  const text = bytes.toString('utf8').trimStart();
   if (extension === '.json' && /^[{["0-9tfn-]/.test(text)) return 'application/json';
   const xml = text.replace(/^(?:<\?xml\s[^?]*\?>\s*)?(?:<!--[\s\S]*?-->\s*)*/, '');
   if (extension === '.xml' && /^<[A-Za-z_][\w:.-]*[\s/>]/.test(xml)) return 'application/xml';

@@ -1,5 +1,6 @@
 import { Refusal, requireFound, type Job, type JobRequest } from '@sanaa/contracts';
 import type { VideoDeps } from './ports.js';
+import { checkRequest } from './request-check.js';
 
 type Active = { job: Job; abort: AbortController; progress: number | null; committing: boolean };
 const terminal = (job: Job) => !['queued', 'running'].includes(job.state);
@@ -72,6 +73,23 @@ function bindQueue(required: {
     active.delete(id);
     return persist(work.job, cancelled);
   };
+  let reserved = 0;
+  /** A slot is held across the awaits, so simultaneous starts cannot pass the cap or outlive a shutdown. */
+  const admit = async (input: { id: string; request: JobRequest }) => {
+    if (required.isClosed() || active.size + reserved >= 8) throw new Refusal('busy', 'The video queue is full or shutting down.');
+    reserved += 1;
+    try {
+      if (!(await deps.media.status()).ready) throw new Refusal('unavailable', 'FFmpeg and ffprobe are required. Open Video setup to continue.');
+      const job = { ...input, state: 'queued', progress: null, result: null, message: null, updatedAt: deps.clock() } satisfies Job;
+      if (!await deps.jobs.insert(job)) return get(job.id);
+      if (required.isClosed()) return persist(job, cancelled);
+      const work = { job, abort: new AbortController(), progress: null, committing: false };
+      active.set(job.id, work);
+      pending.push(work);
+      startWorker();
+      return job;
+    } finally { reserved -= 1; }
+  };
   return {
     get, cancel,
     async start(input: { id: string; request: JobRequest }) {
@@ -80,15 +98,8 @@ function bindQueue(required: {
         if (JSON.stringify(prior.request) !== JSON.stringify(input.request)) throw new Refusal('conflict', 'This job ID was already used for a different edit.');
         return get(prior.id);
       }
-      if (required.isClosed() || active.size >= 8) throw new Refusal('busy', 'The video queue is full or shutting down.');
-      if (!(await deps.media.status()).ready) throw new Refusal('unavailable', 'FFmpeg and ffprobe are required. Open Video setup to continue.');
-      const job = { ...input, state: 'queued', progress: null, result: null, message: null, updatedAt: deps.clock() } satisfies Job;
-      if (!await deps.jobs.insert(job)) return get(job.id);
-      const work = { job, abort: new AbortController(), progress: null, committing: false };
-      active.set(job.id, work);
-      pending.push(work);
-      startWorker();
-      return job;
+      checkRequest(input.request);
+      return admit(input);
     },
     async close() {
       required.close();

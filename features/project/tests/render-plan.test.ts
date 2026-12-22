@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { exampleId, studioLimits, type ProjectTrack } from '@sanaa/contracts';
-import { otio } from '../../../packages/project-formats/src/otio.js';
+import { otio } from '@sanaa/project-formats';
 import { renderPlan } from '../src/render/plan.js';
 import { cut } from '../testing/fixture.js';
 

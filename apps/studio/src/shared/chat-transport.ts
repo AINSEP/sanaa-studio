@@ -40,7 +40,7 @@ class ChatStreamError extends Error {
   }
 }
 
-type StreamState = { terminal?: 'succeeded' | 'canceled'; failure?: Error };
+type StreamState = { terminal?: 'succeeded' | 'failed' | 'canceled'; failure?: Error };
 
 function createTransfer({ options: { api, t }, runId, state }: { options: Options; runId: string; state: StreamState }) {
   return createFetchSseTransport({
@@ -83,11 +83,16 @@ function mapFrame({ frame, state, t }: {
       const refusal = streamFailure.safeParse(JSON.parse(frame.data)).data;
       if (refusal) return { error: new ChatStreamError(t(refusal.message), refusal.code, refusal.errorId), done: true };
     }
-    if (frame.event === 'end') state.terminal = JSON.parse(frame.data).status === 'canceled' ? 'canceled' : 'succeeded';
+    if (frame.event === 'end') state.terminal = endStatus(JSON.parse(frame.data).status);
     return mapJsonChatSseFrame({ frame, directiveEventName: 'studio', streamError });
   } catch {
     throw new Error(streamError);
   }
+}
+
+function endStatus(status: unknown) {
+  if (status === 'failed') return 'failed';
+  return status === 'canceled' ? 'canceled' : 'succeeded';
 }
 
 function settle({ options: { refresh, t }, input, handlers, state }: {
@@ -108,7 +113,8 @@ function settle({ options: { refresh, t }, input, handlers, state }: {
 }
 
 function streamEnded(state: StreamState, input: StartRunInput) {
-  return state.terminal || input.signal.aborted || input.cancelSignal?.aborted;
+  if (state.terminal) return state.terminal !== 'failed';
+  return input.signal.aborted || input.cancelSignal?.aborted;
 }
 
 export function providerFor(agentId?: string) {

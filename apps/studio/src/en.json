@@ -999,5 +999,13 @@
   "Material tools": "Material tools",
   "Texture tools": "Texture tools",
   "Vector tools": "Vector tools",
-  "Design tools": "Design tools"
+  "Design tools": "Design tools",
+  "Studio could not load this.": "Studio could not load this.",
+  "Studio could not read the answer.": "Studio could not read the answer.",
+  "Activity is unavailable.": "Activity is unavailable.",
+  "Send chat message": "Send chat message",
+  "Stop chat reply": "Stop chat reply",
+  "Answer approval request": "Answer approval request",
+  "Switch CLI provider": "Switch CLI provider",
+  "Undo or redo project change": "Undo or redo project change"
 }

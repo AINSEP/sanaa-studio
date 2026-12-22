@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { craftEnginePaths, type CraftEnginePathVariable, type Invocation } from '@sanaa/contracts';
 import { createAgentClient } from '@sanaa/chat-agent';
 import { localTracePath, openTrace as openTraceFile } from '@sanaa/trace-sqlite';
-import { acquireSqliteLock } from './adapters/sql/node-driver.js';
+import { lockDataRoot } from './adapters/sql/database.js';
 import { publishMcpDescriptor } from './adapters/jini/mcp-descriptor.js';
 import { commandGuidance } from './adapters/jini/command-surface.js';
 import { compose } from './composition/index.js';
@@ -133,7 +133,7 @@ function reportTraceFailure(error: unknown) {
 
 async function acquire(root: string) {
   // The OS releases the SQLite lock when the server dies, even if shutdown never runs.
-  const release = acquireSqliteLock(resolve(root, 'server-lock.sqlite'));
+  const release = lockDataRoot(resolve(root, 'server-lock.sqlite'));
   try {
     const marker = resolve(root, 'server.pid');
     const legacyPid = await readFile(marker, 'utf8').catch(error => {

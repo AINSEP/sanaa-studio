@@ -2,6 +2,7 @@ import { convertToExcalidrawElements } from '@excalidraw/excalidraw';
 import type { ExcalidrawElement, ExcalidrawFreeDrawElement, FileId } from '@excalidraw/excalidraw/element/types';
 import type { BinaryFileData, ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
 import { renderLayerSvg, type CanvasLayerView, type CanvasScene, type CanvasSurface } from '@sanaa/canvas/engine';
+import { fileId } from './file-id.js';
 
 export type NativeInk = ExcalidrawFreeDrawElement;
 type Skeleton = NonNullable<Parameters<typeof convertToExcalidrawElements>[0]>[number];
@@ -27,17 +28,6 @@ function element(view: CanvasLayerView, options: { frame: CanvasScene; outline?:
   if (path?.ink) return stroke(view, { points: path.ink, color: path.stroke });
   if (layer.content.kind === 'group') return undefined;
   return { id: layer.id, type: 'image', fileId: fileId(options.frame, { layerId: layer.id, outline: options.outline, missing: options.missing }), status: 'saved', locked: true, ...geometry(view) } satisfies Skeleton;
-}
-
-function fileId(frame: CanvasScene, { layerId, outline, missing }: { layerId: string; outline?: string | null; missing?: boolean }) {
-  const layer = frame.layers.find(view => view.layer.id === layerId)?.layer;
-  // Include paint content so an undo or vector replacement cannot reuse a previous bitmap.
-  if (missing) return (layerId + '-missing') as FileId;
-  if (layer?.content.kind === 'image') return layer.content.assetId as FileId;
-  const key = JSON.stringify([layer?.content, layer?.bounds.width, layer?.bounds.height, outline]);
-  let hash = 0;
-  for (const char of key) hash = Math.imul(hash, 31) + char.charCodeAt(0) | 0;
-  return (layerId + '-' + hash) as FileId;
 }
 
 export function project(frame: CanvasScene, options: { outlines?: CanvasSurface['outlines']; missing?: ReadonlySet<string> } = {}) {

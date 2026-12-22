@@ -29,6 +29,7 @@ for (const root of ['features', 'packages', 'apps']) {
     if (root === 'packages' && manifest.kind === 'adapter') adapters.add(directory);
     if (root === 'features' && manifest.kind === 'module') modules.add(directory);
     if (root === 'features') verifyFeature({ manifest, directory });
+    errors.push(...pinIssues({ manifest, directory, versions: jiniVersions }));
   }
 }
 const sources = files();
@@ -53,10 +54,15 @@ function verifyFeature({ manifest, directory }) {
   verifyFeatureDeps({ manifest, directory });
 }
 function verifyFeatureDeps({ manifest, directory }) {
-  for (const [dep, version] of Object.entries(manifest.dependencies ?? {})) {
+  for (const dep of Object.keys(manifest.dependencies ?? {})) {
     if (featureNames.includes(dep.replace('@sanaa/', ''))) errors.push(directory + ' declares a feature-to-feature dependency.');
-    if (dep.startsWith('@jini-ai/') && version !== jiniVersions.get(dep)) errors.push(directory + ' has a non-pinned Jini dependency.');
   }
+}
+/** Apps and packages must match the workspace pins too, not only features. */
+export function pinIssues({ manifest, directory, versions }) {
+  return Object.entries({ ...manifest.devDependencies, ...manifest.dependencies })
+    .filter(([name, version]) => name.startsWith('@jini-ai/') && version !== versions.get(name))
+    .map(([name]) => directory + ' has a non-pinned Jini dependency: ' + name + '.');
 }
 function importSpec(node) {
   if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return node.moduleSpecifier;
@@ -139,7 +145,7 @@ function checkModuleData(path, node) {
   }
 }
 function checkHost({ path, spec, target }) {
-  const host = isBuiltin(spec) || /^(electron$|react$|@jini-ai\/)/.test(spec);
+  const host = isBuiltin(spec) || /^(?:(?:electron|react|react-dom)(?:\/|$)|@jini-ai\/)/.test(spec);
   if (path.startsWith('packages/') && host && !adapters.has(owner(path))) return 'host access in pure contracts';
   if (isCore(path) && (host || target?.includes('/adapters/'))) return 'host access in feature core';
   if (isFeatureMigration(path)) return checkMigration({ host, spec, target });
@@ -153,7 +159,8 @@ function isDatabase(spec) {
   return /^(?:kysely$|node:sqlite$|better-sqlite3$|@jini-ai\/(?:db|[^/]+\/store\/))/.test(spec);
 }
 function checkDatabase({ path, spec }) {
-  if (isDatabase(spec) && !isFeatureMigration(path) && !path.includes('/sql/')) return 'database dependency outside SQL';
+  const sql = path.includes('/sql/') && !/^apps\/(?:studio|desktop)\//.test(path);
+  if (isDatabase(spec) && !isFeatureMigration(path) && !sql) return 'database dependency outside SQL';
 }
 function detectCycles(graph) {
   const active = new Set();

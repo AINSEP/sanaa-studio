@@ -1,5 +1,5 @@
 import { OpenInEditor, type EditorRoute } from '../editor-frame/index.js';
-import { useRef, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useRef, type ChangeEvent, type ReactNode } from 'react';
 import { acceptedMime, craftInterchange, craftProjectExtensions, mediaKindOf, type Asset, type MediaKind } from '@sanaa/contracts';
 import { RemixIcon } from '@jini-ai/ui';
 import { assetUrl } from '../shared/api.js';
@@ -8,6 +8,7 @@ import type { Session } from '../shared/hooks.js';
 import { EmptyState, PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
 import { Tabs } from '../shared/tabs.js';
 import { useLibrary } from './library-model.js';
+import { ReadError } from '../shared/read-error.js';
 
 const mediaTabs = [
   { id: 'all', label: 'All', icon: 'grid-line' }, { id: 'images', label: 'Images', icon: 'image-line' },
@@ -29,6 +30,7 @@ export function LibraryPage({ session, useLibraryHook = useLibrary, editors = []
     <WorkspaceFrame>
       <section className="page library-page">
         <PageHeader eyebrow="Content" title="Media" subtitle="Browse, organize and reuse your studio assets." actions={!model.trash && <MediaImport model={model}/>}/>
+        <ReadError reads={model.failures}/>
         {list}
         <FolderToolbar model={model}/>
         <div className="panel media-shelf">
@@ -67,12 +69,6 @@ function FolderToolbar({ model }: { model: Model }) {
   const { t, folders, folderId } = model;
   const menu = useRef<HTMLDetailsElement>(null);
   const picked = folders.find(folder => folder.id === folderId);
-  const closeOnEscape = (event: KeyboardEvent<HTMLDetailsElement>) => {
-    if (event.key !== 'Escape' || !menu.current?.open) return;
-    event.preventDefault();
-    menu.current.open = false;
-    menu.current.querySelector('summary')?.focus();
-  };
   const pick = (id?: string) => {
     model.chooseFolder(id);
     if (menu.current) menu.current.open = false;
@@ -80,7 +76,7 @@ function FolderToolbar({ model }: { model: Model }) {
   };
   return <div className="folder-toolbar">
     <div className="folder-breadcrumb">
-      <details className="workspace-disclosure" ref={menu} onKeyDown={closeOnEscape}>
+      <details className="workspace-disclosure" ref={menu}>
         <summary><RemixIcon name="folder-line" size={16}/>{t('Folders')}<RemixIcon name="arrow-down-s-line" size={15}/></summary>
         <div className="panel workspace-popover">
           <div className="folder-list">
@@ -113,7 +109,7 @@ function AssetGrid({ model, actions }: { model: Model; actions(asset: Asset): Re
   const { t, assets } = model;
   const selected = assets?.items.find(asset => asset.id === model.selected);
   return <div className="library-results">
-    {!assets ? <p className="panel muted" role="status">{t('Loading media…')}</p> : <MediaResults model={model}/>}
+    {assets ? <MediaResults model={model}/> : model.loading && <p className="panel muted" role="status">{t('Loading media…')}</p>}
     {model.after && <button type="button" onClick={() => model.page(undefined)}>{t('First page')}</button>}
     {assets?.next && <button type="button" onClick={() => model.page(assets.next)}>{t('Next page')}</button>}
     {selected && <AssetActions key={selected.id + selected.name} asset={selected} model={model} actions={actions}/>}

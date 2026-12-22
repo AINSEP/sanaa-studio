@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
-import type { Layer } from '@sanaa/contracts';
+import { Refusal, type Layer } from '@sanaa/contracts';
 import { bindCanvas } from '../index.js';
 import { canvasTestDeps, createMemoryCanvas } from '../testing/index.js';
 
@@ -62,4 +62,32 @@ test('arrange, order and keyboard nudge share normalized layer geometry', async 
   const actual = await service.layers(target);
   assert.deepEqual(actual.map(item => item.id), [ids[1], ids[2], ids[0]], 'The requested layer becomes topmost.');
   assert.ok(actual.every(item => Math.abs(item.bounds.x - (0.4 + 10 / 1280)) < 1e-8), 'Aligned layers move 10 artboard pixels together.');
+});
+
+test('moving a group refuses a position that would push a child off the artboard', async () => {
+  const group = shape(0.1, { content: { kind: 'group' } });
+  const child = shape(0.8, { parentId: group.id });
+  const { service, target } = await editor([group, child]);
+  const move = { ...target, revision: 1, id: group.id, y: 0.1, anchor: 'top-left' as const };
+  await assert.rejects(service.transform({ ...move, x: 0.5 }), /outside the artboard/);
+  await service.transform({ ...move, x: 0.2 });
+});
+
+test('a brand colour applies to shapes without loading the brand font', async () => {
+  const requireFont = async () => { throw new Refusal('not_found', 'That font is missing.'); };
+  const { service } = bindCanvas({ ...canvasTestDeps(createMemoryCanvas()), requireFont });
+  const target = { documentId: randomUUID(), artboardId: randomUUID() };
+  await service.create({ id: target.documentId, artboardId: target.artboardId, name: 'Brand', pageId: randomUUID() });
+  const layer = shape();
+  await service.batch({ ...target, revision: 0, edits: [{ kind: 'add', layer }] });
+  const styled = await service.applyStyle({ ...target, revision: 1, layerIds: [layer.id], color: '#112233', fontId: randomUUID() });
+  assert.equal(styled.revision, 2);
+});
+
+test('a layer can be rotated without giving a position', async () => {
+  const layer = shape();
+  const { service, target } = await editor([layer]);
+  const turned = await service.transform({ ...target, revision: 1, id: layer.id, anchor: 'top-left', rotation: 30 });
+  assert.deepEqual(turned.pages[0]?.artboards[0]?.layers[0]?.bounds, layer.bounds);
+  await assert.rejects(service.transform({ ...target, revision: 2, id: layer.id, anchor: 'top-left', x: 0.2 }), /both x and y/);
 });

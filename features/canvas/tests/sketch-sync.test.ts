@@ -79,3 +79,11 @@ test('ink dragged in place is saved even though Excalidraw changes the element i
   void sync.commit();
   assert.deepEqual(sent[0]?.intent, { kind: 'move', poses: [{ id: id(5), rotation: 0, bounds: { x: 0.6, y: 0.1, width: 0.1, height: 0.1 } }] });
 });
+
+test('a stroke drawn off the artboard is removed because nothing can save it', () => {
+  const { sync, sent, ids, draw } = sketch();
+  sync.project([]);
+  draw(ink('outside', 500));
+  assert.equal(sent.length, 0);
+  assert.deepEqual(ids(), []);
+});

@@ -23,15 +23,17 @@ import { CommandPalette } from './command-palette/CommandPalette.js';
 import { createApi, type StudioApi } from './shared/api.js';
 import { Approvals, DiagnosticsPage, useStudioDiagnostics } from './shared/diagnostics.js';
 import { ResourcesProvider } from './shared/resources-state.js';
-import { useHostReads, useTools, type Session } from './shared/hooks.js';
+import { useHostReads, useTools, type Session, ReadProvider } from './shared/hooks.js';
 import { showPageSnapshot } from './shared/page-snapshot.js';
 import { canvasEngines } from './canvas-engines.js';
 import { LibraryPage } from './pages/LibraryPage.js';
 import { ModulesPage } from './pages/ModulesPage.js';
 import { AppShell } from './shell/AppShell.js';
+import { useDisclosureEscape } from './shell/disclosure-escape.js';
 import { useDockEscape, useDockWidth } from './shell/dock-state.js';
 import { EditorFrames, useEditorPanel, type EditorPanel, editorRoutes, type EditorRoute } from './editor-frame/index.js';
 import { useNavigation } from './shell/navigation.js';
+import { usePageTitle } from './shell/page-title.js';
 import { ModulePageView, SlotHost } from './shell/slots.js';
 import { editorDocuments, moduleViews } from './module-views.js';
 import { readDockPreference, saveDockPreference } from './shared/preferences.js';
@@ -90,6 +92,8 @@ function Studio({ api }: { api: StudioApi }) {
   const shell = useShell(session);
   const access = useLocalAccess(session);
   const { nav, editor, expanded, assistantShown } = shell;
+  useDisclosureEscape();
+  usePageTitle({ table: nav.table, page: nav.page, t });
   const diagnostics = useStudioDiagnostics(session, nav.page ?? '');
   const inventory = useChatInventory(api, assistantShown || expanded || nav.page === '/settings');
   const appearance = useAppearance();
@@ -152,7 +156,7 @@ if (root) startStudio(root, createApi(fetch));
 function startStudio(root: HTMLElement, api: StudioApi) {
   createRoot(root).render(<UiKitProvider kit={uiKit}><I18nProvider dictionaries={dictionaries} initialLocale="en">
     <ShellBoundary fallback={<ShellFallback/>}>
-      <ResourcesProvider api={api}><Studio api={api}/></ResourcesProvider>
+      <ReadProvider><ResourcesProvider api={api}><Studio api={api}/></ResourcesProvider></ReadProvider>
     </ShellBoundary>
   </I18nProvider></UiKitProvider>);
 }

@@ -6,7 +6,7 @@ import type { CanvasSurface } from '@sanaa/canvas/engine';
 import { createKonvaEngine } from './index.js';
 import { Drawing } from './drawing.js';
 import { useCamera } from './camera.js';
-import { previewChildren, reset, selectedNodes, selectedViews, selectionIds, snapshotPoses, type NodeMap, type Snapshot } from './gesture.js';
+import { previewChildren, reset, selectedNodes, selectedViews, selectionIds, snapshotPoses, type NodeMap, type Snapshot, canResize } from './gesture.js';
 import { Marquee, useMarquee } from './marquee.js';
 import { TextEntry } from './text-entry.js';
 import { snap } from './snap.js';
@@ -14,7 +14,6 @@ import { PenPreview, usePen } from './pen.js';
 
 type KonvaEvent = Konva.KonvaEventObject<MouseEvent | TouchEvent>;
 const move = (node: Konva.Node) => node.getStage()?.getPointerPosition();
-const dimension = (previous: number, next: number) => next >= 4 && next <= previous * 20;
 
 export function KonvaSurface(props: CanvasSurface) {
   const engine = useMemo(() => createKonvaEngine({ onIntent: props.onIntent }), [props.onIntent]);
@@ -49,7 +48,7 @@ export function KonvaSurface(props: CanvasSurface) {
           <SceneArt scene={scene} nodes={nodes.current} start={edit.start} editText={editText} surface={props} editing={editing}/>
           <Transformer visible={!props.pen} listening={!props.pen} ref={transformer} flipEnabled={false} keepRatio={keepRatio} rotateAnchorOffset={25}
             enabledAnchors={keepRatio ? ['top-left', 'top-right', 'bottom-left', 'bottom-right'] : undefined}
-            boundBoxFunc={(old, next) => dimension(Math.max(width, old.width), next.width) && dimension(Math.max(height, old.height), next.height) ? next : old}
+            boundBoxFunc={(old, next) => canResize({ board: scene.board, scale: camera.scale, old, next }) ? next : old}
             onTransform={edit.preview} onTransformEnd={edit.transform}/>
           {activePen && <PenPreview anchors={activePen.anchors} scale={camera.scale}/>}
           <Guides guides={edit.guides} board={scene.board} scale={camera.scale}/>

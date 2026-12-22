@@ -39,7 +39,11 @@ export function spawnServer(required: ServerLaunch): {
   });
   void launch.then(server => {
     createChildExitSignal({ child: server }).onExit({ listener: ({ code, signal }) => { child.emit('close', code, signal); } });
-  }, () => { child.emit('close', null, null); });
+  }, () => {
+    // A server that never started has already ended, so quitting has nothing to wait for.
+    child.exitCode = 1;
+    child.emit('close', 1, null);
+  });
   return {
     ready, child,
     stop: () => { void launch.then(server => server.shutdown({}, { gracefulTimeoutMs: 7000 }), () => undefined); },

@@ -37,11 +37,16 @@ function pollInterval(request: MemoryRequest, windows: boolean) {
   return windows ? 10_000 : cacheMs;
 }
 
+/** A negative age means the clock was set back, so the sample's age is unknown. */
+function isFresh(age: number) {
+  return age >= 0 && age < cacheMs;
+}
+
 export function createMemoryReader(ports: MemoryPorts): (request?: MemoryRequest) => Promise<MemorySnapshot> {
   let saved: Sample | undefined;
   let active: Promise<Sample> | undefined;
   const currentSample = () => {
-    if (saved && ports.now() - saved.completedAt < cacheMs) return saved;
+    if (saved && isFresh(ports.now() - saved.completedAt)) return saved;
     active ??= sample(ports, saved).then(value => { saved = value; return value; })
       .finally(() => { active = undefined; });
     return active;

@@ -106,3 +106,12 @@ test('requests share one sample and 5s cache while returning the cadence for eac
   assert.equal((await windows.read({ panelOpen: true })).pollIntervalMs, 10_000);
   assert.equal((await windows.read({ panelOpen: false })).pollIntervalMs, 60_000);
 });
+
+test('a clock set back does not keep the old sample', async () => {
+  const fake = sampler([processRow(1, 90, 'studio')]);
+  fake.at(60_000);
+  await fake.read();
+  fake.at(1000);
+  await fake.read();
+  assert.equal(fake.sampleCount(), 2);
+});
