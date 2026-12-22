@@ -10,7 +10,7 @@ type Deps = { engine: PhotoEngine; services: ModuleServices; editors: LiveEditor
 type Context = { signal?: AbortSignal };
 type Work<T> = (editor: EditorDocumentPort, signal: AbortSignal) => Promise<T>;
 /** One activation's open document: calls on it run one at a time, and the last AI edit can be taken back. */
-type Session = { deps: Deps; queue: Promise<unknown>; undo?: Undo; source?: string };
+type Session = { deps: Deps; queue: Promise<unknown>; undo?: Undo; source?: { assetId: string; name: string } };
 
 const extensions: Readonly<Record<string, string>> = { [psdMime]: 'psd', 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
 const liveNotes = 'Works on the document open in the PhotoCraft editor page, which must be visible in the owner\'s browser.';
@@ -78,7 +78,7 @@ function fileTools(session: Session) {
         const asset = await session.deps.services.library.read(assetId);
         const name = documentName(asset);
         await editor.open({ name, bytes: await session.deps.engine.files.read(asset.path) });
-        session.source = assetId;
+        session.source = { assetId, name };
         delete session.undo;
         return { assetId, name };
       }) }),
@@ -92,8 +92,7 @@ function fileTools(session: Session) {
 function documentName({ name, mime }: ModuleAsset) {
   const extension = extensions[mime];
   if (!extension) throw new Refusal('invalid_input', 'Open a PSD, PNG, JPEG or WebP image.');
-  const stem = name.replace(/\.(psd|png|jpe?g|webp)$/i, '');
-  return stem + '.' + extension;
+  return stem(name) + '.' + extension;
 }
 
 async function saveToLibrary({ deps, source }: Session, editor: EditorDocumentPort, { id, name }: { id: string; name?: string }) {
@@ -102,7 +101,7 @@ async function saveToLibrary({ deps, source }: Session, editor: EditorDocumentPo
   try {
     const path = staging.directory + '/document.psd';
     await deps.engine.files.write(path, document.bytes);
-    const provenance = { sourceIds: source ? [source] : [], operation: 'photo.document.save', params: { engine: 'photocraft', version: deps.version } };
+    const provenance = { sourceIds: sourceIds(source, document.name), operation: 'photo.document.save', params: { engine: 'photocraft', version: deps.version } };
     const filed = await deps.services.library.publishMany({ outputs: [{ id, name: psdName(name ?? document.name), path, provenance }] });
     return { ...filed };
   } finally {
@@ -110,7 +109,13 @@ async function saveToLibrary({ deps, source }: Session, editor: EditorDocumentPo
   }
 }
 
-const psdName = (name: string) => name.replace(/\.psd$/i, '') + '.psd';
+/** The opened asset is the source only while the active document still carries its name. */
+function sourceIds(source: Session['source'], active: string) {
+  return source && stem(source.name) === stem(active) ? [source.assetId] : [];
+}
+
+const stem = (name: string) => name.replace(/\.(psd|png|jpe?g|webp)$/i, '');
+const psdName = (name: string) => stem(name) + '.psd';
 
 /** A tool result the model can see: a few facts as text, then the canvas as an image block. */
 function picture({ preview, width, height, layers }: EditedDocument, note: string) {

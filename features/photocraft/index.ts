@@ -17,6 +17,11 @@ export { photocraftEditor } from './editor.js';
 export { photocraftManifest, photocraftPage } from './manifest.js';
 export type { AnyEngineStep, EngineSource, EngineStep, PhotoEngine } from './src/ports.js';
 
+/** The document tools stay registered so the module always matches its manifest. */
+const noEditors: LiveEditors = {
+  connect: async () => { throw new Refusal('unavailable', 'The PhotoCraft editor page cannot be reached from this Studio.'); },
+};
+
 /**
  * The PhotoCraft module. Server composition supplies the engine adapter; without one, or while its program is not
  * installed, Add refuses as unavailable and nothing is registered or recorded. The owner downloads the program from
@@ -29,7 +34,7 @@ export function photocraftModule(options: { engine?: PhotoEngine; editors?: Live
     engine: { artifact: photocraftRelease, files: photocraftEditor.files, custom: options.customEngine ?? false },
     editor: photocraftEditor,
     contribute({ signal, services }) {
-      const { engine, editors } = options;
+      const { engine, editors = noEditors } = options;
       if (!engine) throw new Refusal('unavailable', 'PhotoCraft is not available on this computer yet.');
       const present = engine.presence();
       if (!present.ok) throw new Refusal('unavailable', present.message);
@@ -37,7 +42,6 @@ export function photocraftModule(options: { engine?: PhotoEngine; editors?: Live
       const inspections = trackInspections(engine, signal);
       const dispose = async () => { await Promise.all([runner.dispose(), inspections.dispose()]); };
       const tools = photoTools({ engine: inspections.engine, services, runner });
-      if (!editors) return { ...tools, dispose };
       const documents = documentTools({ engine: inspections.engine, services, editors, signal, version: photocraftRelease.version });
       return { tools: [...tools.tools, ...documents.tools], derived: { ...tools.derived, ...documents.derived }, dispose };
     },

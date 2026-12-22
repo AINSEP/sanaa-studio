@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { asset, editorCapability, editorRequest, psdMime, type EditorDocument } from '@sanaa/contracts';
+import { fakePhotoEngine, photocraftModule, pngBytes } from '@sanaa/photocraft/testing';
+import { createLiveEditors } from '../src/adapters/editor-live/live.js';
+import { createTransfers } from '../src/adapters/editor-live/transfers.js';
+import { compose } from '../src/composition/index.js';
+
+const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
+
+/** A 40 x 30 RGB PSD header: like PhotoCraft, the page saves whatever it opened as a PSD. */
+const psdHeader = Buffer.from('38425053000100000000000000030000001e0000002800080003', 'hex');
+const asPsd = (bytes: Buffer) => bytes.subarray(0, 4).toString() === '8BPS' ? bytes : Buffer.concat([psdHeader, bytes]);
+
+/** An editor page behind the real server-side adapter: it answers each call over the transfers, as the browser does. */
+function livePage(version: string) {
+  const transfers = createTransfers();
+  const tabs: EditorDocument[] = [];
+  const received = (transfer: string) => transfers.read(transfer)!;
+  const answer = (reply: string, document: EditorDocument) => { transfers.write(reply, Buffer.from(document.bytes)); };
+  const perform: Record<string, (input: unknown) => Record<string, unknown>> = {
+    [editorCapability.open]: input => {
+      const { transfer, name } = editorRequest.open.parse(input);
+      tabs.push({ name, bytes: asPsd(received(transfer)) });
+      return {};
+    },
+    [editorCapability.save]: input => {
+      const active = tabs.at(-1)!;
+      answer(editorRequest.save.parse(input).reply, active);
+      return { name: active.name };
+    },
+    [editorCapability.replace]: input => {
+      const { transfer, name, expected, reply } = editorRequest.replace.parse(input);
+      const replaced = digest(tabs.at(-1)!.bytes) === expected;
+      if (replaced) tabs[tabs.length - 1] = { name, bytes: received(transfer) };
+      answer(reply, tabs.at(-1)!);
+      return { replaced, name: tabs.at(-1)!.name };
+    },
+  };
+  const sessions = { routes: [], invoke: async (_token: string, call: { capabilityId: string; input: unknown }) => ({ output: perform[call.capabilityId]!(call.input) }) };
+  const live = createLiveEditors({ sessions, transfers, connectMs: 1 });
+  live.register({ moduleId: 'photocraft', version, bindToken: 'page' });
+  return { editors: live.editors, tabs };
+}
+
+async function withEditorPage(version: string, work: (studio: Awaited<ReturnType<typeof studio_>>) => Promise<void>) {
+  const studio = await studio_(version);
+  try { await work(studio); }
+  finally { await studio.close(); }
+}
+
+async function studio_(version: string) {
+  const root = await mkdtemp(join(tmpdir(), 'sanaa-documents-'));
+  const page = livePage(version);
+  const modules = [photocraftModule({ engine: fakePhotoEngine().engine, editors: page.editors })];
+  const host = await compose({ root, path: '', parentPid: process.pid, pid: process.pid, windows: false, modules });
+  const call = (id: string, input: unknown) => host.dispatcher.call({ id, input }, 'owner');
+  const value = async (id: string, input: unknown) => {
+    const result = await call(id, input);
+    assert.ok(result.ok, id + ': ' + JSON.stringify(result));
+    return result.value;
+  };
+  await value('modules.install', { id: 'photocraft' });
+  const { uploadId } = await host.files.stage(pngBytes(40, 30));
+  const source = asset.parse(await value('asset.import', { id: randomUUID(), uploadId, name: 'Beach.png', folderId: null }));
+  const stored = async (id: string) => {
+    const found = asset.parse(await value('asset.get', { id }));
+    return { ...found, content: await readFile(host.library.locate(found).path) };
+  };
+  return { page, source, call, value, stored, close: async () => { await host.close(); await rm(root, { recursive: true, force: true }); } };
+}
+
+test('open, edit and save: one document, a picture for the model, and a new Library item beside the untouched original', () =>
+  withEditorPage('0.24.5', async ({ page, source, value, stored }) => {
+    const before = (await stored(source.id)).content;
+    await value('photo.document.open', { assetId: source.id });
+    assert.deepEqual(page.tabs.map(tab => tab.name), ['Beach.png']);
+
+    const edited = await value('photo.document.edit', { steps: [{ command: 'image.adjustments.invert', params: {} }] });
+    const [, image] = (edited as { content: { type: string; mimeType?: string; data?: string }[] }).content;
+    assert.equal(image?.type, 'image');
+    assert.equal(image?.mimeType, 'image/png');
+    assert.equal(Buffer.from(image!.data!, 'base64').toString('latin1', 1, 4), 'PNG');
+    assert.equal(page.tabs.length, 1);
+
+    const { resultAssetIds } = await value('photo.document.save', { id: randomUUID() }) as { resultAssetIds: string[] };
+    const saved = await stored(resultAssetIds[0]!);
+    assert.notEqual(saved.id, source.id);
+    assert.equal(saved.name, 'Beach.psd');
+    assert.equal(saved.mime, psdMime);
+    assert.deepEqual(saved.provenance?.sourceIds, [source.id]);
+    assert.deepEqual((await stored(source.id)).content, before);
+  }));
+
+test('a page running another engine version is refused rather than edited', () =>
+  withEditorPage('0.0.1', async ({ call }) => {
+    const result = await call('photo.document.look', {});
+    assert.equal(result.ok, false);
+    assert.match(JSON.stringify(result), /version 0\.0\.1/);
+  }));

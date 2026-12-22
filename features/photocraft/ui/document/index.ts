@@ -1,6 +1,7 @@
-import type { EditorDocument, EditorDocumentPort, ReplaceRequest, ReplaceResult } from '@sanaa/contracts';
+import type { EditorDocumentPort } from '@sanaa/contracts';
 import { photoPage, type PhotoPage } from './page.js';
 import { shield } from './shield.js';
+import { swapDocument } from './swap.js';
 
 /**
  * The document open in one embedded PhotoCraft. Calls run one at a time, only while the owner can see the tab (the
@@ -25,31 +26,8 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
     save: () => run(page => page.save()),
     replace: request => run(async (page, view) => {
       const release = shield(view);
-      try { return await replace(page, request); }
+      try { return await swapDocument(page, request); }
       finally { release(); }
     }),
   };
-}
-
-/** Swap the active document for `next` if it still is the one the caller edited; otherwise hand back what is there now. */
-async function replace(page: PhotoPage, { expected, next }: ReplaceRequest): Promise<ReplaceResult> {
-  const current = await page.save();
-  if (await digest(current.bytes) !== expected) return { replaced: false, current };
-  await page.close();
-  return { replaced: true, saved: await openOrRestore(page, next, current) };
-}
-
-async function openOrRestore(page: PhotoPage, next: EditorDocument, previous: EditorDocument) {
-  try {
-    await page.open(next);
-    return await page.save();
-  } catch (error) {
-    await page.open(previous);
-    throw error;
-  }
-}
-
-async function digest(bytes: Uint8Array) {
-  const hash = await crypto.subtle.digest('SHA-256', new Uint8Array(bytes));
-  return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
 }
