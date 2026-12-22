@@ -3,6 +3,9 @@
   "type": "module",
   "version": "0.1.0",
   "name": "@sanaa/server",
+  "exports": {
+    "./testing": "./src/testing.ts"
+  },
   "dependencies": {
     "@cfworker/json-schema": "4.1.8",
     "@jini-ai/agent-plugins": "0.7.46",

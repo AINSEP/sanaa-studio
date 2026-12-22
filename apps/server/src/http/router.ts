@@ -7,7 +7,7 @@ import { externalDriverRoute } from './external-driver.js';
 import type { compose } from '../composition/index.js';
 import { operation } from '../errors.js';
 import type { LocalAccessPolicy } from '../ports/local-access.js';
-import { assetPathId, availableAssetFile, sendFile, studioFile } from './content.js';
+import { assetPathId, availableAssetFile, sendFile, studioFile, studioRoute } from './content.js';
 import { sendEditorFile } from './editor-files.js';
 import { isEditorLivePath, serveEditorLive } from './editor-live.js';
 import { clientSignal, json, readBytes, readJson, sendFailure } from './io.js';
@@ -15,7 +15,7 @@ import { jobEvents } from './job-events.js';
 import { serveMcp } from './mcp.js';
 import { ownerPairPath, type OwnerSession } from './owner-session.js';
 
-type Request = { req: IncomingMessage; res: ServerResponse; path: string };
+type Request = { req: IncomingMessage; res: ServerResponse; path: string; matched(pattern: string): void };
 
 type Runtime = {
   access: LocalAccessPolicy; address: string; ownerSession: OwnerSession; mcpToken: string; studio: string;
@@ -29,43 +29,73 @@ export async function route(runtime: Runtime, req: IncomingMessage, res: ServerR
   if (!runtime.access.trustedSite(req, runtime.address, isPage)) return json(res, refuse('unavailable', 'This request must come from the local Studio origin.'), 403);
   const path = URL.parse(req.url ?? '/', runtime.address)?.pathname;
   if (path === undefined) return json(res, refuse('invalid_input', 'Send a valid request path.'), 400);
-  const label = routeLabel(path);
-  const tracker = runtime.host.errors.observability.trackRequest({ method: req.method ?? 'GET', path: label });
+  const tracked = trackRoute(pattern => runtime.host.errors.observability.trackRequest({ method: req.method ?? 'GET', path: pattern }));
   try {
-    const result = await operation(runtime.host.errors, { name: 'http.request', work: async () => ok(await dispatch(runtime, { req, res, path })) });
+    const input = { req, res, path, matched: tracked.matched };
+    const result = await operation(runtime.host.errors, { name: 'http.request', work: async () => ok(await dispatch(runtime, input)) });
     if (!result.ok) sendFailure(res, result, runtime.host.errors);
   } finally {
-    tracker.end({ statusCode: res.statusCode, routePattern: label });
+    tracked.end(res.statusCode);
   }
 }
 
-function routeLabel(path: string) {
-  if (path.startsWith('/api/')) return '/api/:transport';
-  return path === '/mcp' ? '/mcp' : '/:studio';
+// A request is tracked from the moment its route matches, so the trace only ever holds a route pattern, never an address.
+function trackRoute(start: (pattern: string) => ReturnType<Runtime['host']['errors']['observability']['trackRequest']>) {
+  let open: { pattern: string; tracker: ReturnType<typeof start> } | undefined;
+  const matched = (pattern: string) => (open ??= { pattern, tracker: start(pattern) });
+  return {
+    matched: (pattern: string) => { matched(pattern); },
+    end(statusCode: number) {
+      const { pattern, tracker } = matched('unmatched');
+      tracker.end({ statusCode, routePattern: pattern });
+    },
+  };
+}
+
+function at(input: Request, pattern: string) {
+  const hit = input.path === pattern;
+  if (hit) input.matched(pattern);
+  return hit;
+}
+
+/** A route whose last part is one caller-chosen value. */
+function under(input: Request, prefix: string) {
+  const hit = input.path.startsWith(prefix);
+  if (hit) input.matched(prefix + ':id');
+  return hit;
 }
 function isRead(req: IncomingMessage) { return req.method === 'GET' || req.method === 'HEAD'; }
 
 async function dispatch(runtime: Runtime, input: Request) {
   const { req, res, path } = input;
-  if (path === '/mcp') return mcp(runtime, req, res);
+  if (at(input, '/mcp')) return mcp(runtime, req, res);
   if (path.startsWith('/api/')) return api(runtime, input);
   if (!isRead(req)) throw new Refusal('not_found', 'Route not found.');
-  if (path.startsWith('/editors/')) return sendEditorFile(req, res, { ...runtime.host.editors, path, origin: runtime.address });
-  return sendFile(req, res, await studioFile({ root: runtime.studio, path, routes: runtime.host.routes.table() }));
+  if (under(input, '/editors/')) return sendEditorFile(req, res, { ...runtime.host.editors, path, origin: runtime.address });
+  return page(runtime, input);
+}
+
+async function page(runtime: Runtime, { req, res, path, matched }: Request) {
+  const routes = runtime.host.routes.table();
+  const found = studioRoute(path, routes);
+  if (found) matched(found.pattern);
+  return sendFile(req, res, await studioFile({ root: runtime.studio, path, routes }));
 }
 
 async function api(runtime: Runtime, input: Request) {
-  const { req, res, path } = input;
+  const { req, res } = input;
   const method = req.method;
-  if (method === 'GET' && path === '/api/health') return json(res, { ready: true });
+  if (method === 'GET' && at(input, '/api/health')) return json(res, { ready: true });
   // Before the owner gate: the test driver authenticates with its chat run's token, as a CLI does on /mcp.
   if (await externalDriverRoute(runtime, input)) return;
   const mode = await runtime.host.settings.localAccess();
-  if (method === 'GET' && path === '/api/local-access') {
+  if (method === 'GET' && at(input, '/api/local-access')) {
     return json(res, { localAccess: mode, canManage: ownerAllowed(runtime, req, mode) });
   }
-  if (method === 'GET' && path === ownerPairPath && mode === 'locked') return pairOwner(runtime, req, res);
+  if (method === 'GET' && mode === 'locked' && at(input, ownerPairPath)) return pairOwner(runtime, req, res);
   if (!ownerAllowed(runtime, req, mode)) {
+    // Refused before any owner route is matched.
+    input.matched('/api/(locked)');
     return json(res, refuse('unavailable', 'Local access is locked. Open Studio from the launcher or use its locked-mode pairing link.'), 403);
   }
   return owner(runtime, input);
@@ -89,13 +119,13 @@ function pairOwner(runtime: Runtime, req: IncomingMessage, res: ServerResponse) 
 
 async function owner(runtime: Runtime, input: Request) {
   const { req, res, path } = input;
-  if (path === '/api/voice') return voiceRoute(runtime.host.voice, input);
+  if (at(input, '/api/voice')) return voiceRoute(runtime.host.voice, input);
   if (isEditorLivePath(path)) return editorPage(runtime, input);
   if (chatPaths.has(path)) return chatPage(runtime, input);
   // Jini's route checks the origin and the JSON body itself.
-  if (path === pageEventsPath && runtime.pageEvents) return pageEvents(runtime.pageEvents, input);
+  if (runtime.pageEvents && at(input, pageEventsPath)) return pageEvents(runtime.pageEvents, input);
   if (req.method === 'POST') return ownerPost(runtime, input);
-  if (req.method === 'GET' && path === '/api/local-access/token') return mcpCredential(runtime, { req, res });
+  if (req.method === 'GET' && at(input, '/api/local-access/token')) return mcpCredential(runtime, { req, res });
   return ownerRead(runtime, input);
 }
 
@@ -109,10 +139,10 @@ function chatPage(runtime: Runtime, { req, res, path }: Request) {
 }
 
 /** Document bytes are posted as they are; everything else an editor page posts is JSON. */
-function editorPage(runtime: Runtime, { req, res, path }: Request) {
+function editorPage(runtime: Runtime, { req, res, path, matched }: Request) {
   const needsJson = req.method === 'POST' && !path.startsWith(editorTransferPath);
   if (needsJson && !runtime.access.acceptsJson(req, runtime.address)) return unsupportedMedia(res);
-  return serveEditorLive(runtime.host.editorLive, { req, res, path, address: runtime.address });
+  return serveEditorLive(runtime.host.editorLive, { req, res, path, matched, address: runtime.address });
 }
 
 async function mcpCredential(runtime: Runtime, { req, res }: Pick<Request, 'req' | 'res'>) {
@@ -122,20 +152,21 @@ async function mcpCredential(runtime: Runtime, { req, res }: Pick<Request, 'req'
   return json(res, { token: runtime.mcpToken });
 }
 
-async function ownerRead(runtime: Runtime, { req, res, path }: Request) {
+async function ownerRead(runtime: Runtime, input: Request) {
+  const { req, res, path, matched } = input;
   const { host } = runtime;
-  if (path.startsWith('/api/video-previews/') && isRead(req)) {
+  if (isRead(req) && under(input, '/api/video-previews/')) {
     res.setHeader('cache-control', 'no-store');
     return host.proxies.read(assetPathId(path), file => sendFile(req, res, file));
   }
-  if (path.startsWith('/api/assets/') && isRead(req)) {
+  if (isRead(req) && under(input, '/api/assets/')) {
     const asset = await host.library.available(assetPathId(path));
     return sendFile(req, res, await availableAssetFile(host.library.locate(asset)));
   }
   if (req.method === 'GET') {
     const state = ownerState(host, path);
-    if (state) return json(res, state());
-    if (path.startsWith('/api/job-events/')) return streamJobEvents(runtime, { req, res, path });
+    if (state) { matched(path); return json(res, state()); }
+    if (under(input, '/api/job-events/')) return streamJobEvents(runtime, input);
   }
   throw new Refusal('not_found', 'Route not found.');
 }
@@ -170,17 +201,17 @@ function toolCatalog(host: Runtime['host']) {
 }
 
 async function ownerPost(runtime: Runtime, input: Request) {
-  const { req, res, path } = input;
+  const { req, res } = input;
   const { host } = runtime;
-  if (path === '/api/uploads') {
+  if (at(input, '/api/uploads')) {
     const name = new URL(req.url ?? '/', runtime.address).searchParams.get('name') ?? undefined;
     try { return json(res, await host.files.stage(req.iterator({ destroyOnReturn: false }), { name })); }
     catch (error) { req.resume(); throw error; }
   }
-  if (path === '/api/uploads/font') return json(res, await host.files.stage(await readBytes(req, fontBytesLimit), { kind: 'font' }));
+  if (at(input, '/api/uploads/font')) return json(res, await host.files.stage(await readBytes(req, fontBytesLimit), { kind: 'font' }));
   if (!runtime.access.acceptsJson(req, runtime.address)) return unsupportedMedia(res);
-  if (path === '/api/tools/call' || path === '/api/tools/agent') return callTool(runtime, input);
-  if (path === '/api/chat') return streamChat(host, req, res);
+  if (at(input, '/api/tools/call') || at(input, '/api/tools/agent')) return callTool(runtime, input);
+  if (at(input, '/api/chat')) return streamChat(host, req, res);
   throw new Refusal('not_found', 'Route not found.');
 }
 

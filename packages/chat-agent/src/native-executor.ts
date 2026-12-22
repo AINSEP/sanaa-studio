@@ -9,7 +9,7 @@ import { externalDriverTools, type ExternalDriverEnvironment } from './external-
 import { spawnAgentProcess } from './process.js';
 
 /** The Studio turn the executor is serving. The worker runs one turn at a time. */
-export type NativeRunContext = { runId: string; endpoint: string; token: string; signal: AbortSignal; spawned(): void };
+type NativeRunContext = { runId: string; endpoint: string; token: string; signal: AbortSignal; spawned(): void };
 export type NativeExecutor = {
   lifecycle: ReturnType<typeof createRunLifecycle>;
   native: ReturnType<typeof createNativeAgentRuntime>;
