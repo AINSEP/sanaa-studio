@@ -5,11 +5,13 @@ import { useRead, type Session } from '../shared/hooks.js';
 type Request = { layerId: string; fontId: string; text: string };
 type Outlines = Record<string, string | null>;
 const none: Outlines = {};
+// One object for the life of the module: `useRead` reads again whenever its schema changes.
+const activeBrand = brand.nullable();
 
 export function useCanvasTypography(session: Session, board?: Artboard) {
   const { api, stamp } = session;
   const fonts = useRead({ api, stamp, id: 'fonts.list', args: '{"limit":100}', schema: fontList });
-  const active = useRead({ api, stamp, id: 'brand.get', args: '{}', schema: brand.nullable() });
+  const active = useRead({ api, stamp, id: 'brand.get', args: '{}', schema: activeBrand });
   const requests = JSON.stringify(board?.layers.flatMap(({ id, content }) =>
     content.kind === 'text' && content.fontId ? [{ layerId: id, fontId: content.fontId, text: content.text }] : []) ?? []);
   const [drawn, setDrawn] = useState<{ requests: string; outlines: Outlines }>();
