@@ -42,6 +42,7 @@ async function editProject(work: DocumentEdit<TextureEdit, TextureFormat>, sessi
   const [source] = work.sources;
   const staged = source && await stageProject(source, session);
   const { format, input, steps } = work.plan;
+  if (input.preview && staged) return preview(staged, session);
   const name = randomUUID() + (format === 'tcraft' ? '.tcraft' : '');
   const path = session.output(name);
   const texts = await session.run(async commands => {
@@ -54,6 +55,17 @@ async function editProject(work: DocumentEdit<TextureEdit, TextureFormat>, sessi
   if (format !== 'tcraft') return { files: await rasterFiles(session, name, format), texts };
   return { files: [{ path, mime: projectMime, native: 'texturecraft', extension: 'tcraft', key: 'project',
     name: source ? undefined : 'TextureCraft project.tcraft' }], texts };
+}
+
+/** The project's mesh from its default camera, path traced on the processor so no graphics card is needed. */
+async function preview(project: string, session: EngineSession) {
+  const path = session.output('preview.png');
+  await session.cli({
+    args: ['render', project, path, '--samples', '16', '--cpu', '--size', '800x600', '--no-prefs'],
+    label: 'TextureCraft', timeout: 120_000, maxStdout: 64 * 1024,
+    messages: { timeout: 'TextureCraft took too long to render.', overflow: 'TextureCraft said too much while rendering.', refused: 'TextureCraft could not render this project.' },
+  });
+  return { files: [{ path, mime: imageMime.png, extension: 'png', key: 'preview' }] };
 }
 
 /** The pinned workspace resolver can require a name relative to its write root, independent of cwd. */

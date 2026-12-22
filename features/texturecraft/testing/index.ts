@@ -9,6 +9,6 @@ const catalogShape = z.object({
 
 /** Load and validate the release catalog for tests without launching TextureCraft. */
 export function readCatalog() {
-  const file = new URL('../catalog/0.7.3.json', import.meta.url);
+  const file = new URL('../catalog/0.7.4.json', import.meta.url);
   return catalogShape.parse(JSON.parse(readFileSync(file, 'utf8')));
 }

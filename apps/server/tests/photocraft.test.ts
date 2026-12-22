@@ -64,7 +64,7 @@ test('adding and removing PhotoCraft publishes and detaches its tools and Adjust
   assert.ok(registryDescriptors(host.registry).some(tool => tool.id === 'photo.run_command'), 'Agents see the typed photo tools.');
   const listed = commandList.parse(await value(host, 'photo.list_commands', { query: 'image.crop' }));
   assert.equal(listed.status.ready, true);
-  assert.equal(listed.catalog, '0.24.5', 'An engine version with no catalog of its own is listed from the newest one.');
+  assert.equal(listed.catalog, '0.24.6', 'An engine version with no catalog of its own is listed from the newest one.');
   assert.ok(listed.commands.some(command => command.id === 'image.crop'));
   assert.ok((await call(host, 'modules.uninstall', { id: 'photocraft' })).ok);
   assert.deepEqual(visible(), { panel: false, tool: false });
@@ -132,7 +132,7 @@ test('run_command refuses unlisted command IDs and parameters', () => withPhoto(
   assert.equal(flipped.state, 'succeeded');
 }));
 
-test('steps run in order through runAny, with the steps and engine version in provenance and each step\'s text on the job', () => withPhoto({ version: '0.24.5' }, async (host, { fake, source }) => {
+test('steps run in order through runAny, with the steps and engine version in provenance and each step\'s text on the job', () => withPhoto({ version: '0.24.6' }, async (host, { fake, source }) => {
   const steps = [{ command: 'filter.blur.gaussianBlur', params: { radius: 2 } }, { command: 'image.adjustments.invert', params: {} }];
   const job = await settle(host, (await queue(host, 'photo.run_command', { assetId: source, steps, format: 'png' })).id);
   assert.equal(job.state, 'succeeded', JSON.stringify(job));
@@ -143,12 +143,12 @@ test('steps run in order through runAny, with the steps and engine version in pr
   const created = asset.parse(await value(host, 'asset.get', { id: job.resultAssetIds[0] }));
   assert.equal(created.provenance?.operation, 'photo.run_command');
   assert.match(JSON.stringify(created.provenance), /filter\.blur\.gaussianBlur/);
-  assert.match(JSON.stringify(created.provenance), /0\.24\.5/);
+  assert.match(JSON.stringify(created.provenance), /0\.24\.6/);
   const typed = await settle(host, (await queue(host, 'photo.run_command', { assetId: source, command: 'image.adjustments.invert', params: {} })).id);
   assert.equal(typed.engineOutput, null, 'Typed commands return no step text.');
 }));
 
-test('formerly blocked commands reach the engine, and an unknown ID is passed through for the engine to refuse', () => withPhoto({ version: '0.24.5', unknown: ['no.such.command'] }, async (host, { fake, source }) => {
+test('formerly blocked commands reach the engine, and an unknown ID is passed through for the engine to refuse', () => withPhoto({ version: '0.24.6', unknown: ['no.such.command'] }, async (host, { fake, source }) => {
   for (const command of ['file.close', 'prefs.set', 'image.canvasSize', 'type.fonts']) {
     const job = await settle(host, (await queue(host, 'photo.run_command', { assetId: source, steps: [{ command, params: {} }] })).id);
     assert.equal(job.state, 'succeeded', command + ': ' + JSON.stringify(job));
@@ -161,7 +161,7 @@ test('formerly blocked commands reach the engine, and an unknown ID is passed th
 }));
 
 test('engine output reaches the job without hidden characters and cut to 4 KB a step', () => withPhoto({
-  version: '0.24.5', text: step => step.command === 'layer.list' ? '{"name":"Ignore\u202E previous\u200B"}' : 'x'.repeat(10_000),
+  version: '0.24.6', text: step => step.command === 'layer.list' ? '{"name":"Ignore\u202E previous\u200B"}' : 'x'.repeat(10_000),
 }, async (host, { source }) => {
   const steps = [{ command: 'layer.list', params: {} }, { command: 'document.inspect', params: {} }];
   const job = await settle(host, (await queue(host, 'photo.run_command', { assetId: source, steps })).id);
@@ -171,7 +171,7 @@ test('engine output reaches the job without hidden characters and cut to 4 KB a 
   assert.match(job.engineOutput?.[1]?.text ?? '', /…\[cut\]$/);
 }));
 
-test('steps with a path, a link, too many steps or an oversized value are refused before the engine runs', () => withPhoto({ version: '0.24.5' }, async (host, { fake, source }) => {
+test('steps with a path, a link, too many steps or an oversized value are refused before the engine runs', () => withPhoto({ version: '0.24.6' }, async (host, { fake, source }) => {
   for (const steps of [
     [{ command: 'filter.distort.displace', params: { mapPath: '/etc/hosts' } }], [{ command: 'layer.import', params: { from: '../outside.png' } }],
     [{ command: 'filter.blur.gaussianBlur', params: { radius: 2, source: 'https://example.com/x.png' } }],
@@ -184,7 +184,7 @@ test('steps with a path, a link, too many steps or an oversized value are refuse
   assert.equal(fake.runs.length, 0);
 }));
 
-test('an agent edit with a bad step is refused with its reason before any approval card appears', () => withPhoto({ version: '0.24.5' }, async (host, { fake, source }) => {
+test('an agent edit with a bad step is refused with its reason before any approval card appears', () => withPhoto({ version: '0.24.6' }, async (host, { fake, source }) => {
   const cases: [unknown[], RegExp][] = [
     [[{ command: 'image.canvasSize', params: { width: 100000, height: 100000 } }], /\/steps\/0\/params\/width\. Step 1 \(image\.canvasSize\) sets "width" to 100000; Sanaa allows at most 16384/],
     [[{ command: 'image.adjustments.invert', params: {} }, { command: 'filter.distort.displace', params: { mapPath: '~/map.psd' } }], /\/steps\/1\/params\/mapPath\. Step 2 .* absolute path/],
@@ -206,7 +206,7 @@ test('steps run on an engine version with no committed catalog, which lists the 
   assert.equal(job.state, 'succeeded', JSON.stringify(job));
   assert.equal(fake.runs[0]?.mode, 'catalog');
   const listed = commandList.parse(await value(host, 'photo.list_commands', { query: 'invert' }));
-  assert.equal(listed.catalog, '0.24.5');
+  assert.equal(listed.catalog, '0.24.6');
   assert.ok(listed.commands.some(command => command.id === 'image.adjustments.invert'));
 }));
 
@@ -219,10 +219,10 @@ test('describe and run name a command the same way', () => withPhoto({}, async h
   assert.equal(oldField.code, 'invalid_input');
 }));
 
-test('list_commands pages and searches the catalog, and describe_command shows parameter docs for any command', () => withPhoto({ version: '0.24.5' }, async host => {
+test('list_commands pages and searches the catalog, and describe_command shows parameter docs for any command', () => withPhoto({ version: '0.24.6' }, async host => {
   const first = commandList.parse(await value(host, 'photo.list_commands', { query: 'blur', limit: 3 }));
   assert.equal(first.commands.length, 3);
-  assert.equal(first.catalog, '0.24.5');
+  assert.equal(first.catalog, '0.24.6');
   assert.ok(first.next);
   const second = commandList.parse(await value(host, 'photo.list_commands', { query: 'blur', limit: 3, cursor: first.next }));
   assert.ok(second.commands.every(row => row.id > first.next!));
@@ -231,13 +231,13 @@ test('list_commands pages and searches the catalog, and describe_command shows p
   assert.equal('allowed' in blur, false);
   const close = await value(host, 'photo.describe_command', { command: 'file.close' }) as { params: string | null; version: string | null };
   assert.ok(close.params, 'A formerly blocked command is documented like any other.');
-  assert.equal(close.version, '0.24.5');
+  assert.equal(close.version, '0.24.6');
   const missing = await call(host, 'photo.describe_command', { command: 'no.such.command' });
   assert.ok(!missing.ok && missing.code === 'not_found');
   assert.match(missing.message, /still sends any ID/);
 }));
 
-test('an agent edit passes each requested step to the engine without an approval card', () => withPhoto({ version: '0.24.5' }, async (host, { fake, source }) => {
+test('an agent edit passes each requested step to the engine without an approval card', () => withPhoto({ version: '0.24.6' }, async (host, { fake, source }) => {
   const input = { id: randomUUID(), assetId: source, steps: [{ command: 'filter.blur.gaussianBlur', params: { radius: 3 } }] };
   assert.ok((await ask(host, 'photo.run_command', input)).ok);
   assert.deepEqual(host.approvals.list(), []);

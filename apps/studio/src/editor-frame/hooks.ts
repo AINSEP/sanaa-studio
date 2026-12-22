@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { useT } from '@jini-ai/ui';
-import type { ModulePath } from '@sanaa/contracts';
+import type { EditorDocument, ModulePath } from '@sanaa/contracts';
 import type { EditorDocuments } from '../module-views.js';
 import type { StudioApi } from '../shared/api.js';
 import { usePageContext, type Session } from '../shared/hooks.js';
 import { editorClaims } from './claims.js';
+import { keepExport } from './exports.js';
 
 export const unreadyEditor = 'The editor in this tab is not ready. Wait for it to load and try again.';
 
@@ -33,6 +34,7 @@ export function useDocumentActions(moduleId: string, documents: EditorDocuments 
     busy,
     open: (assetId: string) => run(documents?.openTool, { assetId }, 'Opened from the Library.'),
     save: () => run(documents?.saveTool, { id: crypto.randomUUID() }, 'Saved to the Library as a new item.'),
+    exported: (file: EditorDocument) => { void keepExport(session, { file, t }); },
   };
 }
 

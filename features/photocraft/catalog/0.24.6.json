@@ -1,4 +1,4 @@
-{"engine":"photocraft-cli","version":"0.24.5","commands":[
+{"engine":"photocraft-cli","version":"0.24.6","commands":[
   {"id":"actions.allowToolRecording","label":"Allow Tool Recording","params":"{\"enabled\":bool?=toggle} → {enabled:bool}. Opt in to recording painting-tool strokes (off initially). Existing pending steps are committed under the previous mode. Painting, history and the journal are unchanged. actions.list reports toolRecording."},
   {"id":"actions.assignSet","label":"Move to Set","params":"{\"action\":name|index, \"set\":name|null} → {action, set}. The set folder the Actions panel shows the action under (what Load Actions fills and Save Actions writes); null takes it out of any set."},
   {"id":"actions.clearAll","label":"Clear All Actions","params":"{\"confirm\":true} → {cleared}. Removes every action and set, empty ones included, and the action shortcuts. Undo with actions.undoLibrary."},
