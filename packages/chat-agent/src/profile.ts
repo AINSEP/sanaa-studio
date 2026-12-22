@@ -1,11 +1,18 @@
 import { resolveNativeToolPolicy } from '@jini-ai/agent-runtime/native-tool-policy';
 import type { RuntimeBuildOptions } from '@jini-ai/core/contracts/agents';
+import type { ProviderId } from '@sanaa/contracts';
 
 // The selector offers providers, not arbitrary CLI arguments or model names.
 export const models = { claude: 'sonnet', codex: 'gpt-6.2-sol', opencode: 'subq/subq-savant-1.4' } as const;
 // Keep the cwd stable across resumes, separate from the old shell-writable thread directory.
 export const threadDirectory = 'studio-mcp-thread';
 export const accessMode = 'restricted';
+
+/** One provider's resume scope: its own model pin, access policy and resolved thread cwd. A copied workspace cold-starts. */
+export function sessionScope(provider: ProviderId, rest: readonly unknown[]) {
+  const pinned = provider in models ? models[provider as keyof typeof models] : undefined;
+  return JSON.stringify(['cli-v1', provider, pinned, ...rest]);
+}
 
 type ChatToolOptions = Pick<RuntimeBuildOptions,
   'permissionMode' | 'cliParity' | 'nativeToolAccess' | 'nativeCapabilities' |

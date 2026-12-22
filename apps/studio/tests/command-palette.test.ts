@@ -1,9 +1,10 @@
+import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { builtinRoutes, canvasShortcuts, createRouteTable } from '@sanaa/contracts';
 import { paletteEntries } from '../src/command-palette/entries.js';
 import { scoreCommand, searchCommands } from '../src/command-palette/search.js';
-import { canvasToolShortcuts, globalShortcuts, matchGlobalShortcut, shortcutHints } from '../src/command-palette/shortcuts.js';
+import { canvasToolShortcuts, globalShortcuts, matchGlobalShortcut, shortcutHints, swallowed } from '../src/command-palette/shortcuts.js';
 
 const library = { title: 'Library', keywords: ['assets', 'folders'] };
 const fonts = { title: 'Fonts', keywords: ['typeface', 'Café'] };
@@ -61,4 +62,13 @@ test('palette routes argument-taking tools to their owners and runs available FF
   assert.deepEqual(entries.find(entry => entry.id === 'media.ffmpeg.install')?.command, { toolId: 'media.ffmpeg.install' });
   const unavailable = paletteEntries({ tools, table, t: key => key, canInstall: false });
   assert.deepEqual(unavailable.find(entry => entry.id === 'media.ffmpeg.install')?.command, { toolId: 'studio.navigate', route: '/video' });
+});
+
+test('a surface that swallows keys is found, so Studio shortcuts are read before it', async () => {
+  const inside = { closest: (selector: string) => selector === '[data-swallows-keys]' ? {} : null } as unknown as EventTarget;
+  assert.equal(swallowed(inside), true);
+  assert.equal(swallowed({ closest: () => null } as unknown as EventTarget), false);
+  assert.equal(swallowed(null), false);
+  const sketch = await readFile(new URL('../../../packages/canvas-sketch/src/view.tsx', import.meta.url), 'utf8');
+  assert.match(sketch, /data-swallows-keys/, 'The sketch board stops key events and says so.');
 });
