@@ -26,6 +26,9 @@ const owner = { ownerPrincipalId };
 const ids = { newId: randomUUID };
 const scope = (pluginId: string) => ({ workspaceId: ownerPrincipalId, pluginId });
 const select = (planId: string) => ({ planId, ownerPrincipalId });
+// Jini expires a card on its store's clock and has no option to keep an answered one. A copy held on a clock that never
+// advances keeps an approved card usable while its re-dispatch waits behind other writes.
+const frozenClock = { nowMs: () => 0 };
 const scheduler = {
   schedule: ({ callback, delayMs }: { callback(): void; delayMs: number }) => setTimeout(callback, delayMs),
   cancel: ({ handle }: { handle: unknown }) => clearTimeout(handle as ReturnType<typeof setTimeout>),
@@ -46,56 +49,77 @@ function card(entry: PendingApprovalCard): Approval {
   return { id: entry.planId, tool: entry.domain, ...(label ? { label } : {}), input, expiresAt: Date.parse(entry.expiresAt) };
 }
 
+/** Every card has an expiring listing and a held copy; only the owner's approval makes the held copy count. */
+function createCardBook(clock: GatewayDeps['clock'], options: { humanOnly: boolean }) {
+  const cards = createPendingApprovalStore<boolean>({ clock }, options);
+  const held = createPendingApprovalStore<boolean>({ clock: frozenClock });
+  const approved = new Set<string>();
+  const discard = (id: string) => {
+    cards.dismiss(select(id));
+    held.dismiss(select(id));
+    approved.delete(id);
+  };
+  const list = () => {
+    const pending = cards.list(owner);
+    const live = new Set(pending.map(entry => entry.planId));
+    for (const { planId } of held.list(owner)) if (!live.has(planId) && !approved.has(planId)) held.dismiss(select(planId));
+    return pending;
+  };
+  const issued: NonNullable<GatewayDeps['issuedApprovals']> = { ...cards, async save(entry, context) {
+    if (cards.list(owner).length >= 20) throw new Refusal('busy', 'Review pending approvals before requesting more.');
+    await cards.save(entry, context);
+    await held.save(entry, context);
+  } };
+  /** The card a re-dispatch redeems, with the store and clock that redeem it. */
+  const find = (id: string) => {
+    const source = approved.has(id) ? { clock: frozenClock, store: held } : { clock, store: issued };
+    const entries = approved.has(id) ? held.list(owner) : list();
+    return { ...source, entry: entries.find(entry => entry.planId === id) };
+  };
+  return { cards, approved, discard, list, find, issued };
+}
+type CardBook = ReturnType<typeof createCardBook>;
+
 /** The gateway owns issuance, exact binding and one-time redemption. Studio owns the review policy. */
 export function createApprovals(now: () => number, options: { agentSelfApproval?: boolean } = {}): Approvals {
   const agentSelfApproval = options.agentSelfApproval === true;
   const clock = { nowMs: now };
   // humanOnly: only the owner's authenticated reply path may answer a card, unless the test switch allows agent replies.
-  const cards = createPendingApprovalStore<boolean>({ clock }, { humanOnly: !agentSelfApproval });
+  const book = createCardBook(clock, { humanOnly: !agentSelfApproval });
+  const { approved } = book;
   const activations = createApprovalScopes({ ids });
-  // Chat redispatch requires a positive reply. Non-chat cards can also be confirmed by retrying the tool.
-  const approvedChat = new Set<string>();
   const reply = (input: Reply, caller: Invocation['caller']) => {
-    answerCard(cards, { input, caller });
-    const { id, approve } = input;
-    const entry = cards.list(owner).find(entry => entry.planId === id);
-    if (!approve) cards.dismiss(select(id));
-    else if (entry && details(entry).inChat) approvedChat.add(id);
+    answerCard(book.cards, { input, caller });
+    if (input.approve) approved.add(input.id);
+    else book.discard(input.id);
   };
-  const list = () => {
-    const pending = cards.list(owner);
-    const live = new Set(pending.map(entry => entry.planId));
-    for (const id of approvedChat) if (!live.has(id)) approvedChat.delete(id);
-    return pending;
-  };
-  const gateway = (review: Review) => {
+  const gateway = (review: Review, source: Parameters<typeof gatewayDeps>[0]) => {
     const activation = review.activation === undefined ? undefined : activations.activate(scope(review.activation));
-    return { deps: gatewayDeps(clock, cards), principalId: ownerPrincipalId, principalKind: 'user' as const, hooks: reviewHooks(review, activation) };
+    return { deps: gatewayDeps(source), principalId: ownerPrincipalId, principalKind: 'user' as const, hooks: reviewHooks(review, activation) };
   };
   return {
-    list: () => list().filter(entry => !details(entry).inChat).map(card),
+    list: () => book.list().filter(entry => !details(entry).inChat).map(card),
     async decide(review) {
-      const pending = list();
       if (review.approval) {
-        const entry = pending.find(entry => entry.planId === review.approval);
-        if (!canConfirm(entry, { review, agentSelfApproval, approvedChat })) throw missingApproval();
-        await redeem(gateway(review), entry);
-        approvedChat.delete(entry.planId);
+        const { entry, ...source } = book.find(review.approval);
+        if (!canConfirm(entry, { review, agentSelfApproval, approved })) throw missingApproval();
+        await redeem(gateway(review, source), entry);
+        book.discard(entry.planId);
       } else if (needsApproval(review)) {
-        const issued = await plan(gateway(review));
-        const entry = cards.list(owner).find(entry => entry.planId === issued.planId);
+        const issued = await plan(gateway(review, { clock, store: book.issued }));
+        const entry = book.list().find(entry => entry.planId === issued.planId);
         if (!entry) throw missingApproval();
         review.onApproval?.(card(entry));
         throw new Refusal('approval_required', 'Ask the owner to review approval ' + issued.planId + ' in Studio.');
       }
     },
     async respond(input, caller = 'owner') {
-      list();
+      book.list();
       reply(input, caller);
       return { accepted: true };
     },
-    revoke(activation) { activations.revoke(scope(activation)); list(); },
-    wait(entry, signal) { return waitForOwner(cards, { entry, signal }); },
+    revoke(activation) { activations.revoke(scope(activation)); book.list(); },
+    wait(entry, signal) { return waitForOwner(book, { entry, signal }); },
   };
 }
 
@@ -112,21 +136,18 @@ function answerCard(cards: CardStore, { input, caller }: { input: Reply; caller:
   }
 }
 
-function gatewayDeps(clock: GatewayDeps['clock'], cards: CardStore): GatewayDeps {
+function gatewayDeps({ clock, store }: { clock: GatewayDeps['clock']; store: NonNullable<GatewayDeps['issuedApprovals']> }): GatewayDeps {
   return {
     clock, idGen: ids, generateToken: randomUUID, ttlSeconds: 120, tokens: new InMemoryTokenStore({}),
     authorize: async () => ({ allowed: true, reason: 'studio-dispatch' }),
-    issuedApprovals: { ...cards, async save(issued, context) {
-      if (cards.list(owner).length >= 20) throw new Refusal('busy', 'Review pending approvals before requesting more.');
-      await cards.save(issued, context);
-    } },
+    issuedApprovals: store,
   };
 }
 
-function canConfirm(entry: PendingApprovalCard | undefined, { review, agentSelfApproval, approvedChat }: {
-  review: Review; agentSelfApproval: boolean; approvedChat: ReadonlySet<string>;
+function canConfirm(entry: PendingApprovalCard | undefined, { review, agentSelfApproval, approved }: {
+  review: Review; agentSelfApproval: boolean; approved: ReadonlySet<string>;
 }): entry is PendingApprovalCard {
-  return !!entry && (review.caller === 'owner' || agentSelfApproval) && (!details(entry).inChat || approvedChat.has(entry.planId));
+  return !!entry && (review.caller === 'owner' || agentSelfApproval) && (!details(entry).inChat || approved.has(entry.planId));
 }
 function reviewHooks(review: Review, activation?: ApprovalActivation): GatedMutationHooks<Details, void> {
   const input = json.parse(review.input);
@@ -149,11 +170,13 @@ async function redeem(gateway: Pick<Parameters<typeof confirm>[0], 'deps' | 'pri
     throw error;
   }
 }
-async function waitForOwner(cards: CardStore, { entry, signal }: { entry: Approval; signal: AbortSignal }) {
-  const pending = cards.list(owner).find(card => card.planId === entry.id);
+async function waitForOwner({ cards, approved, discard, find }: CardBook, { entry, signal }: { entry: Approval; signal: AbortSignal }) {
+  const { entry: pending } = find(entry.id);
   if (!pending || !details(pending).inChat) return false;
+  // An approval recorded before the wait began stands, whatever the deadline says now.
+  if (approved.has(entry.id) && !signal.aborted) return true;
   const selection = select(entry.id);
-  const decline = () => cards.dismiss(selection);
+  const decline = () => discard(entry.id);
   signal.addEventListener('abort', decline, { once: true });
   try {
     if (signal.aborted) decline();

@@ -175,3 +175,18 @@ test('disconnect aborts the job lookup already polling an open response', { time
   deepEqual(frames, [frame(running)]);
   equal(end.mock.callCount(), 0);
 });
+
+test('a failed first lookup is returned as it is and opens no stream', { timeout: 2000 }, async t => {
+  for (const failure of [
+    { ok: false, code: 'not_found', message: 'Job not found.' },
+    { ok: false, code: 'unavailable', message: 'This module was removed.' },
+    { ok: false, code: 'invalid_input', message: 'Check these input fields: /id.' },
+    { ok: false, code: 'incident', message: 'The requested action could not be completed.', errorId: 'ERR-fixture' },
+  ] satisfies Outcome[]) {
+    const { res, frames } = transport(t);
+    deepEqual(await jobEvents(res, { id, get: async () => failure }), failure);
+    equal(res.headersSent, false);
+    deepEqual(frames, []);
+    t.mock.timers.reset();
+  }
+});

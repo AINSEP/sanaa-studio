@@ -1,5 +1,6 @@
 import { backup, DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import type { SqliteDb, SqliteSyncStatement, SqliteSyncTransaction } from '@jini-ai/core/contracts/storage';
+import { withSyncSqliteTransaction } from '@jini-ai/db/kernel/sqlite';
 
 function bind(values: unknown[]) {
   // Jini's Kysely wrapper passes one array, while its sync catalog passes spread values.
@@ -9,16 +10,11 @@ function bind(values: unknown[]) {
 export function openNodeSqlite(name: string): SqliteDb {
   const db = new DatabaseSync(name);
   let open = true;
-  let active = false;
-  const exec = (source: string) => {
-    db.exec(source);
-    if (/^BEGIN\b/i.test(source)) active = true;
-    if (/^(COMMIT|ROLLBACK)\b/i.test(source)) active = false;
-  };
+  const exec = (source: string) => db.exec(source);
   return {
     name, memory: name === ':memory:', exec,
     get open() { return open; },
-    get inTransaction() { return active; },
+    get inTransaction() { return db.isTransaction; },
     prepare: ((source: string) => {
       const statement = db.prepare(source);
       return {
@@ -34,14 +30,16 @@ export function openNodeSqlite(name: string): SqliteDb {
       return options?.simple ? Object.values(rows[0] ?? {})[0] : rows;
     },
     transaction<Args extends unknown[], Result>(body: (...args: Args) => Result): SqliteSyncTransaction<Args, Result> {
-      const scoped = (mode: string) => (...args: Args) => {
+      const scoped = (mode: string) => (...args: Args): Result => {
+        // Nested work gets a savepoint, so its failure never ends the transaction around it.
+        if (db.isTransaction) return withSyncSqliteTransaction({ db, work: () => body(...args) }, { mode: 'savepoint' });
         exec('BEGIN ' + mode);
         try {
           const result = body(...args);
           exec('COMMIT');
           return result;
         } catch (error) {
-          if (active) exec('ROLLBACK');
+          if (db.isTransaction) exec('ROLLBACK');
           throw error;
         }
       };

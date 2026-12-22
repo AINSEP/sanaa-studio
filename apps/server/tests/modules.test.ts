@@ -188,7 +188,7 @@ test('studio.navigate and page context follow module workspace routes as modules
   assert.doesNotMatch(host.registry.get('studio.navigate')!.description, /Fixture/);
   const context = await owner(host, 'get_page_context', {});
   assert.deepEqual(context, { ok: true, value: { route: '/library', selectedIds: [], visibleIds: [], installableModules: [] } }, 'A removed page is no longer the context.');
-  assert.deepEqual(host.navigation(), { route, version: 1 }, 'Navigation keeps its version across tool rebuilds.');
+  assert.deepEqual(host.navigation(), { route: '/library', version: 1 }, 'A removed page is forgotten; navigation keeps its version across tool rebuilds.');
   const after = await navigate();
   assert.ok(!after.ok && after.code === 'invalid_input');
 }));

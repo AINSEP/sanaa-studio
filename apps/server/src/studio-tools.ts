@@ -39,8 +39,10 @@ export function studioTools(required: {
   const { state } = required;
   const route = workspaceRoute(required.routes);
   const contextInput = studioContext(required.routes);
-  // A removed module page can no longer be the current context.
+  // A removed module page can no longer be the current context, nor the page an agent last opened. The version stays,
+  // so a Studio that already followed it is not moved off the page it is on.
   if (!route.safeParse(state.context.route).success) state.context = createStudioState().context;
+  if (!route.safeParse(state.nav.route).success) state.nav = { ...state.nav, route: fallbackPath };
   return { derived: studioRisk, tools: [
     defineTool({ id: 'studio.ids.new', risk: 'read', description: 'Generate 1 to 256 fresh UUID v4 identifiers for new objects, jobs, or outputs.\nUse when: Creating a new item, job, or output that requires a caller-supplied UUID, or preparing stable IDs before retrying a request.\nDon\'t use when: Looking up an existing asset, document, project, or job ID — use get_page_context, library.list, canvas.document.list, or project.list instead.\nArguments: count (integer 1–256, required) specifying how many UUIDs to generate.\nReturns: Object with ids (array of count UUID strings).\nSide effects: None; pure read-only UUID generation.\nFails when: invalid_input if count is missing, not an integer, below 1, or above 20.\nExample requests: "give me three fresh IDs for new layers"; "generate a new unique ID before I create an asset".',
       usageNotes: 'Use one ID per new object, request or result. Reuse it when retrying the same operation. Look up existing IDs in Studio.',

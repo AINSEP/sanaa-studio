@@ -120,7 +120,7 @@ async function mountMedia(input: HostInput, mediaInput: {
   const brands = slices['brand-kit'].mount({ sql: db.port, canvas: brandCanvas(canvas),
     requireLogo: canvasDeps.requireImage, requireFont: fonts.service.requireFont });
   const cache = createMediaCache(join(root, 'media-cache'));
-  const media = createNativeMedia({ cache, directory: temporary, installer, library: libraryVideo({ library, files }) });
+  const media = createNativeMedia({ cache, directory: temporary, installer, library: libraryVideo({ library, files, clock }) });
   const video = await slices.video.mount({ sql: db.port, media, clock, report: error => {
     return errors.reporter.record({ error, step: 'Run video job', operation: 'video.job' }).errorId;
   } });

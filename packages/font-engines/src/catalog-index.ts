@@ -43,9 +43,11 @@ function indexEntry(group: Group, options: { name?: string }): CatalogEntry | un
   const first = files[0];
   if (!notice || !first || files.length > 40) return;
   if (files.some(file => file.size > fontBytesLimit) || files.reduce((total, file) => total + file.size, 0) > familyMax) return;
-  const family = catalogFamily.parse({ key, name: options.name ?? prettyName(first.name),
+  const family = catalogFamily.safeParse({ key, name: options.name ?? prettyName(first.name),
     license: license === 'ofl' ? 'OFL-1.1' : 'Apache-2.0' });
-  return { family, files, notice, directory: license + '/' + key };
+  // One family the contract cannot describe is left out; the rest of the catalog stays available.
+  if (!family.success) return;
+  return { family: family.data, files, notice, directory: license + '/' + key };
 }
 function prettyName(filename: string) {
   return (filename.split(/[\[.]/)[0] ?? filename).replace(/-.*$/, '').replace(/([a-z])([A-Z])/g, '$1 $2');

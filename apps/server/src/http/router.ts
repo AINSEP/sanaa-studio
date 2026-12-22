@@ -21,7 +21,8 @@ type Runtime = {
 export async function route(runtime: Runtime, req: IncomingMessage, res: ServerResponse) {
   res.setHeader('x-content-type-options', 'nosniff');
   if (!runtime.access.trustedSite(req, runtime.address)) return json(res, refuse('unavailable', 'This request must come from the local Studio origin.'), 403);
-  const path = new URL(req.url ?? '/', runtime.address).pathname;
+  const path = URL.parse(req.url ?? '/', runtime.address)?.pathname;
+  if (path === undefined) return json(res, refuse('invalid_input', 'Send a valid request path.'), 400);
   const label = routeLabel(path);
   const tracker = runtime.host.errors.observability.trackRequest({ method: req.method ?? 'GET', path: label });
   try {
@@ -105,15 +106,18 @@ async function ownerRead(runtime: Runtime, { req, res, path }: Request) {
   if (req.method === 'GET') {
     const state = ownerState(host, path);
     if (state) return json(res, state());
-    if (path.startsWith('/api/job-events/')) {
-      const tool = jobTool(host, new URL(req.url ?? '/', runtime.address).searchParams.get('tool'));
-      return jobEvents(res, {
-        id: path.slice('/api/job-events/'.length),
-        get: (id, signal) => host.dispatcher.call({ id: tool, input: { id } }, 'owner', { signal }),
-      });
-    }
+    if (path.startsWith('/api/job-events/')) return streamJobEvents(runtime, { req, res, path });
   }
   throw new Refusal('not_found', 'Route not found.');
+}
+
+async function streamJobEvents({ host, address }: Runtime, { req, res, path }: Request) {
+  const tool = jobTool(host, new URL(req.url ?? '/', address).searchParams.get('tool'));
+  const failed = await jobEvents(res, {
+    id: path.slice('/api/job-events/'.length),
+    get: (id, signal) => host.dispatcher.call({ id: tool, input: { id } }, 'owner', { signal }),
+  });
+  if (failed) sendFailure(res, failed, host.errors);
 }
 
 /** Job events follow video jobs by default, or a registered read-only `*.job.get` tool such as `photo.job.get` or `modules.engine.job.get`. */
