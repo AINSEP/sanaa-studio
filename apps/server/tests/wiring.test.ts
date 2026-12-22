@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { defineTool, empty, outcome } from '@sanaa/contracts';
 import { buildTools, registryDescriptors } from '../src/wiring.js';
-import { fixtureCatalog } from '../../../features/fonts/testing/index.js';
+import { fixtureCatalog } from '@sanaa/fonts/testing';
 import { compose } from '../src/composition/index.js';
 
 test('independent risk mutations stop registration', () => {
