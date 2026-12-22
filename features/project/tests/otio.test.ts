@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { otio } from '../../../packages/project-formats/src/otio.js';
+import { otio } from '@sanaa/project-formats';
 import { cut } from '../testing/fixture.js';
 
 test('OTIO round trip preserves gaps, markers, rational rates and metadata', () => {

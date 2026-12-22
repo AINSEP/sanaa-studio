@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { exampleId, type Artboard, type Layer } from '@sanaa/contracts';
 import { createKonvaEngine } from '@sanaa/canvas-konva';
-import { selectedNodes, snapshotPoses, type NodeMap } from '../../../packages/canvas-konva/src/gesture.js';
+import { canResize, selectedNodes, snapshotPoses, type NodeMap } from '../../../packages/canvas-konva/src/gesture.js';
 import { snap } from '../../../packages/canvas-konva/src/snap.js';
 import { sketchIntent } from '../../../packages/canvas-sketch/src/gestures.js';
 import type { NativeInk } from '../../../packages/canvas-sketch/src/projection.js';
@@ -123,4 +123,12 @@ test('sketch strokes moved together keep their spacing at the artboard edge', ()
   const intent = sketchIntent({ base: [near, far], actual: [{ ...near, x: -10 }, { ...far, x: 10 }], board, layers: [], newId: () => id(6) });
   assert.ok(intent && 'poses' in intent);
   assert.deepEqual(intent.poses.map(pose => Number(pose.bounds.x.toFixed(6))), [0, 0.2]);
+});
+
+test('a resize cannot grow a layer past the artboard', () => {
+  const at = (width: number, old = 100) => canResize({ board: { width: 400, height: 300 }, scale: 0.5,
+    old: { width: old, height: 50 }, next: { width, height: 50 } });
+  assert.equal(at(200), true);
+  assert.equal(at(201), false);
+  assert.equal(at(240, 250), true, 'An oversized copy can still shrink.');
 });

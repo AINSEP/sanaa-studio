@@ -71,8 +71,7 @@ function inspectorEdits({ invoke, save, change, layer, board, images }: {
     setFont: (data: FormData) => save(next => invoke('canvas.layer.set_font', { ...next, id: layer?.id, fontId: field(data, 'fontId') || null })),
     applyBrand: (data: FormData) => save(next => invoke('brand.apply_to_canvas', { ...next, brandId: field(data, 'brandId'),
       colorName: field(data, 'colorName') || null, fontId: field(data, 'fontId') || null })),
-    move: (data: FormData) => save(next => invoke('canvas.layer.transform', { ...next, id: layer?.id, x: Number(field(data, 'x')),
-      y: Number(field(data, 'y')), anchor: field(data, 'anchor'), rotation: Number(field(data, 'rotation')) })),
+    move: (data: FormData) => save(next => invoke('canvas.layer.transform', { ...next, id: layer?.id, ...newPosition(data, layer), anchor: field(data, 'anchor'), rotation: Number(field(data, 'rotation')) })),
     order: (data: FormData) => save(next => invoke('canvas.layer.order', { ...next, id: layer?.id, index: Number(field(data, 'order')) })),
     exportPng: () => invoke('canvas.export.png', { documentId: change.documentId, artboardId: change.artboardId, id: crypto.randomUUID() }),
     exportSvg: () => invoke('canvas.export.svg', { documentId: change.documentId, artboardId: change.artboardId, id: crypto.randomUUID() }),
@@ -115,4 +114,11 @@ function useImages({ api, stamp }: Pick<Session, 'api' | 'stamp'>) {
 }
 function coordinates(doc?: Doc, board?: { id: string }): Target {
   return { documentId: doc?.id, artboardId: board?.id, revision: doc?.revision };
+}
+
+/** The fields start at the current corner. Sending them unchanged would refuse a layer that hangs off the artboard. */
+export function newPosition(data: FormData, layer?: Pick<Layer, 'bounds'>) {
+  const x = Number(field(data, 'x')), y = Number(field(data, 'y'));
+  const unmoved = field(data, 'anchor') === 'top-left' && x === layer?.bounds.x && y === layer.bounds.y;
+  return unmoved ? {} : { x, y };
 }

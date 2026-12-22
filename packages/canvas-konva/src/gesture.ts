@@ -126,3 +126,9 @@ function parentTurn(scene: CanvasScene, view: CanvasLayerView, snapshots: readon
 export function reset(snapshots: readonly Snapshot[]) {
   for (const { view, node } of snapshots) node.setAttrs({ ...view.center, rotation: view.rotation, scaleX: 1, scaleY: 1 });
 }
+
+type Size = { width: number; height: number };
+/** A resize stops at the artboard size, which is the most that can be stored. A box already larger may only shrink. */
+export function canResize({ board, scale, old, next }: { board: Size; scale: number; old: Size; next: Size }) {
+  return (['width', 'height'] as const).every(side => next[side] >= 4 && next[side] <= Math.max(board[side] * scale, old[side]) + 1e-6);
+}

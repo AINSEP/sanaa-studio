@@ -1,6 +1,6 @@
 import { Refusal, type Artboard, type Layer } from '@sanaa/contracts';
 import type { z } from 'zod';
-import { arrange, translate } from './arrange.js';
+import { arrange, moveGroup, translate } from './arrange.js';
 import { appendLayers, type Change, type Edit } from './edit.js';
 import type { batchEdit } from './editor-inputs.js';
 import { checkParent, moveIndex, paintOrder, position } from './geometry.js';
@@ -13,6 +13,15 @@ type Kind = Action['kind'];
 type Args<K extends Kind> = Extract<Action, { kind: K }>;
 type Apply = { [K in Kind]: (board: Artboard, input: Args<K>) => void | Promise<void> };
 
+/** Leaving x and y out keeps the position, which also works for a layer that already hangs off the artboard. */
+function place(board: Artboard, layer: Layer, input: { x?: number; y?: number; anchor: Parameters<typeof position>[0]['anchor'] }) {
+  const { x, y, anchor } = input;
+  if (x === undefined || y === undefined) throw new Refusal('invalid_input', 'Give both x and y, or neither.');
+  const moved = position({ x, y, anchor, current: layer.bounds });
+  if (layer.content.kind === 'group') moveGroup(board, layer.id, { x: moved.x - layer.bounds.x, y: moved.y - layer.bounds.y });
+  else layer.bounds = moved;
+}
+
 function appliers(deps: CanvasDeps): Apply {
   return {
     add: (board, input) => addLayer(deps, { board, layer: input.layer }),
@@ -22,10 +31,7 @@ function appliers(deps: CanvasDeps): Apply {
     },
     transform(board, input) {
       const layer = editable(board, input.id);
-      const moved = position({ ...input, current: layer.bounds });
-      if (layer.content.kind === 'group') {
-        translate(board, [layer.id], { x: moved.x - layer.bounds.x, y: moved.y - layer.bounds.y });
-      } else layer.bounds = moved;
+      if (input.x !== undefined || input.y !== undefined) place(board, layer, input);
       layer.rotation = input.rotation ?? layer.rotation;
     },
     order(board, { id, index }) {
