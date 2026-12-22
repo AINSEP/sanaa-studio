@@ -54,7 +54,7 @@ The shared Craft harness uses macOS Seatbelt with the staging-only policy for th
 
 Known limits:
 
-- With unsaved work, SoundCraft asks before it opens another session. The tool then reports that, and the owner answers in the editor.
+- Studio does not open another session over one with unsaved changes: it says so, and the owner saves first. SoundCraft itself asks; if its question is showing, the tool reports that and the owner answers it in the editor.
 - Its own Save (Ctrl+S) downloads a file, as it does alone: SoundCraft hands nothing to the page that frames it. Studio learns of changes made by hand from the history, after a click or key press.
 - Exports such as Bounce Mix download to the computer, not into the Library.
 - `file.import_audio` and other commands that take a path do not work in the browser build.

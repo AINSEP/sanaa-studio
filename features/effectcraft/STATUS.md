@@ -34,5 +34,5 @@ Known limits:
 - EffectCraft 0.27.0 reopens a project it saved with "Missing footage", also when it runs alone and has the file. File > Dependencies > Relink, or `footage.relink` with `{ "item": 1, "path": "/<name>" }`, mends it.
 - Its own Save (Ctrl+S) downloads a file, as it does alone: EffectCraft hands nothing to the page that frames it. Studio learns of changes made by hand from the history, after a click or key press.
 - Two different files with one name in the same editor tab share one file in EffectCraft: the later one replaces the earlier.
-- EffectCraft replaces an open project with another without asking.
+- Studio does not open another project over one with unsaved changes: it says so, and the owner saves first. EffectCraft itself replaces it without asking.
 - Opening was tried with MP4 video (and one WAV in the build alone) only.

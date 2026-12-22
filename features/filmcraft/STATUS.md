@@ -57,6 +57,6 @@ FilmCraft's only path-check exemption is `text`, which holds literal content in 
 Known limits:
 
 - FilmCraft finds footage by file name. Two different files with one name in the same editor tab, or a project whose footage FilmCraft renamed to `name (2)`, show the wrong or a missing file.
-- FilmCraft replaces an open project with a posted one without asking, so opening a saved project drops unsaved work in the editor.
+- Studio does not open another project over one with unsaved changes: it says so, and the owner saves first. FilmCraft itself replaces it without asking.
 - Each new project is called `Untitled` until FilmCraft is told otherwise, so its Library item is `Untitled.fcproj`, and a second untitled project in the same session is recorded with the first one's sources.
 - Opening was tried with MP4 video only; the other Library formats depend on what FilmCraft's browser build decodes.
