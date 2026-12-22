@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { exampleId, job, jobRequest } from '@sanaa/contracts';
 import { bindVideo } from '../src/bind.js';
+import { videoTools } from '../src/tools.js';
 import { deferred } from '../../../development/test-support/deferred.js';
 import test from 'node:test';
 import { migrations } from '../index.js';
@@ -60,5 +61,18 @@ test('a new job with an empty trim or negative render time is refused', async ()
   try {
     await assert.rejects(runner.start({ id: exampleId, request: { operation: 'trim', assetId: exampleId, startMs: 5, endMs: 5 } }), /trim end/);
     await assert.rejects(runner.start({ id: exampleId, request: { operation: 'render', plan } }), /negative/);
+  } finally { await runner.close(); }
+});
+
+test('cancelling silence detection reaches the media engine', async () => {
+  let seen: AbortSignal | undefined;
+  const media = { ...fakeMedia, async silence(_: string, signal?: AbortSignal) { seen = signal; return { state: 'ok' as const, ranges: [] }; } };
+  const deps = { jobs: createMemoryVideo(), media, clock: () => 10, report: () => 'ERR' };
+  const { runner } = await bindVideo(deps);
+  const cancel = new AbortController();
+  try {
+    const tool = videoTools(deps, runner).find(item => item.id === 'video.silence.detect')!;
+    await tool.run({ assetId: exampleId }, { signal: cancel.signal } as never);
+    assert.equal(seen, cancel.signal);
   } finally { await runner.close(); }
 });
