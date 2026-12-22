@@ -1,5 +1,4 @@
 import { useT } from '@jini-ai/ui';
-import { Button } from '@jini-ai/ui-kit/react';
 import { psdMime, type Asset, type CraftEditorPage, type RouteTable } from '@sanaa/contracts';
 import { editorDocuments } from '../module-views.js';
 import { useCraftAssets } from '../pages/craft-workspace.js';
@@ -27,9 +26,9 @@ export function OpenInEditor({ asset, editors, session, openRoute }: {
     openRoute(editor.path);
     void openInEditor(session, editor.openTool, asset.id);
   };
-  return <>{editors.map(editor => <Button key={editor.path} agentHandle={'library-open-in-editor'} onPress={() => openIn(editor)}>
+  return <>{editors.map(editor => <button key={editor.path} type="button" data-agent-element="library.open-in-editor" onClick={() => openIn(editor)}>
     {t('Open in {editor}', { editor: t(editor.label) })}
-  </Button>)}</>;
+  </button>)}</>;
 }
 
 /** Open from Library and Save to Library, in the editor's own bar. */
@@ -46,6 +45,6 @@ export function DocumentActions({ site, session }: { site: CraftEditorPage; sess
       <option value="">{t('Open from Library')}</option>
       {assets?.map(asset => <option key={asset.id} value={asset.id}>{asset.name}</option>)}
     </select>
-    <Button agentHandle="editor-save-to-library" disabled={actions.busy} onPress={() => { void actions.save(); }}>{t('Save to Library')}</Button>
+    <button type="button" data-agent-element="editor.save-to-library" disabled={actions.busy} onClick={() => { void actions.save(); }}>{t('Save to Library')}</button>
   </div>;
 }

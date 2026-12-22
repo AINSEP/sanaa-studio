@@ -37,11 +37,15 @@ function connect({ moduleId, version, api, run }: Connection) {
     queueMicrotask(() => source.addEventListener('message', () => report()));
     return source;
   };
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  /** The bridge closes a failed stream and leaves reconnecting to its host. */
+  const lost = () => { clearTimeout(retry); retry = setTimeout(returned, 2_000); };
   const bridge = createFrontendSessionBridge({ baseUrl: location.origin, endpointPrefix: '/api/frontend-sessions', openStream },
-    { capabilityIds: Object.values(editorCapability), executors: { 'editor.': run } });
-  const returned = () => report(true);
+    { capabilityIds: Object.values(editorCapability), executors: { 'editor.': run }, onError: lost });
+  const returned = () => { void bridge.rebind().then(() => report(true), () => undefined); };
   addEventListener('focus', returned);
   return () => {
+    clearTimeout(retry);
     removeEventListener('focus', returned);
     bridge.close();
   };
