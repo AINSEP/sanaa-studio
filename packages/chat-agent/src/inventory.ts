@@ -1,5 +1,6 @@
 import { stripVTControlCharacters } from 'node:util';
 import { createNativeAgentRuntime, resolveAgentExecutable, resolveOnPath, type AuthOnlyDiscoveryOptions } from '@jini-ai/agent-runtime';
+import { createCliProbeCache, createCliProbeQueue } from '@jini-ai/agent-runtime/cli-probe-cache';
 import { SessionLost, type ProviderStatus } from '@sanaa/contracts';
 import { z } from 'zod';
 import { loginEnvironment, opencodeConfiguredEnv } from './environment.js';
@@ -11,45 +12,48 @@ const claudeLogin = z.object({ loggedIn: z.boolean(), authMethod: z.string().opt
 type Auth = ProviderStatus['auth'];
 const providerAuth = { ok: 'signed-in', missing: 'signed-out', unknown: 'unknown' } as const;
 
+const keptFor = 60_000;
 type Scan = Awaited<ReturnType<typeof scan>>;
+/** A scan as the cache keeps it: when it ended, and how many turns had failed when it started. */
+type Kept = Scan & { at: number; since: number };
 
 /**
- * Scan results are kept for 60 seconds. A chat turn (`turn` names its CLI) does not wait for a newer one while the last
- * scan has that CLI installed and signed in: it starts the refresh and goes ahead, and the CLI reports its own sign-out.
- * Otherwise the turn waits for a new scan, so someone who has just signed in is not refused. After a turn fails in the
+ * Jini's probe cache keeps the last scan for 60 seconds. A chat turn (`turn` names its CLI) does not wait for a newer
+ * one while the last scan has that CLI installed and signed in: the cache refreshes behind it and the CLI reports its
+ * own sign-out. Otherwise the turn waits, so someone who has just signed in is not refused. After a turn fails in the
  * CLI, the next one also waits, for a scan started after that failure: it may have been a sign-out the CLI did not name.
  *
  * Known limit: if the owner switches a CLI from subscription to API-key sign-in, one turn can still start on the old
  * scan (and use the key) before the refresh refuses the next.
  */
-export function createInventory(base: NodeJS.ProcessEnv,
-  { scanner = scan, now = Date.now }: { scanner?(base: NodeJS.ProcessEnv): Promise<Scan>; now?(): number } = {}) {
-  let last: Scan | undefined;
-  let pending: { since: number; scan: Promise<Scan> } | undefined;
-  let at = 0;
-  // Failed turns so far, and how many had happened when the kept scan started.
-  let failures = 0, lastSince = 0;
-  /** Joins the running scan, unless it started before the `since`th failure. */
-  function rescan(since = 0) {
-    if (pending && pending.since >= since) return pending.scan;
-    const started = failures;
-    const running = scanner(base).then(next => {
-      // An overtaken scan that ends late does not replace a newer one.
-      if (started >= lastSince) { last = next; lastSince = started; at = now(); }
-      return next;
-    }).finally(() => { if (pending?.scan === running) pending = undefined; });
-    pending = { since: started, scan: running };
-    return running;
+export function createInventory(base: NodeJS.ProcessEnv, { scanner = scan }: { scanner?(base: NodeJS.ProcessEnv): Promise<Scan> } = {}) {
+  let failures = 0;
+  // The cache swallows a failed scan and does not say what a running one started after, so the probe notes both.
+  let running: number | undefined;
+  let failed: { error: unknown } | undefined;
+  async function probe(): Promise<Kept> {
+    const since = running = failures;
+    failed = undefined;
+    try {
+      return { ...await scanner(base), since, at: Date.now() };
+    } catch (error) {
+      failed = { error };
+      throw error;
+    } finally { running = undefined; }
   }
-  async function inventory({ refresh, turn }: { refresh: boolean; turn?: ProviderStatus['id'] }) {
-    const fresh = now() - at < 60_000;
-    if (turn) {
-      if (!last || lastSince < failures || !ready(last, turn)) return rescan(failures);
-      // A failed refresh keeps the old result; the next turn tries again.
-      if (!fresh) void rescan(failures).catch(() => undefined);
-      return last;
-    }
-    return !refresh && last && fresh ? last : rescan();
+  const cache = createCliProbeCache<Kept | undefined>({ initial: () => undefined, probe, probeQueue: createCliProbeQueue() },
+    { expiresAt: ({ snapshot }) => (snapshot?.at ?? 0) + keptFor, retryAfterMs: 0 });
+  async function inventory({ refresh, turn }: { refresh: boolean; turn?: ProviderStatus['id'] }): Promise<Scan> {
+    const kept = await cache.read({});
+    if (!refresh && kept && usable(kept, turn)) return kept;
+    // Join the running scan, unless it started before the last failed turn: then one more is queued behind it.
+    await cache.read({ force: !cache.isPending({}) || (running ?? failures) < failures });
+    await cache.settled({});
+    if (failed) throw failed.error;
+    return (await cache.read({}))!;
+  }
+  function usable(kept: Kept, turn: ProviderStatus['id'] | undefined) {
+    return turn ? kept.since >= failures && ready(kept, turn) : Date.now() - kept.at < keptFor;
   }
   /**
    * `started`: the turn reached the CLI. A stopped reply, a refusal before that, or a lost session (retried at once)
