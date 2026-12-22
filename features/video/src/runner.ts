@@ -1,5 +1,6 @@
 import { Refusal, requireFound, type Job, type JobRequest } from '@sanaa/contracts';
 import type { VideoDeps } from './ports.js';
+import { checkRequest } from './request-check.js';
 
 type Active = { job: Job; abort: AbortController; progress: number | null; committing: boolean };
 const terminal = (job: Job) => !['queued', 'running'].includes(job.state);
@@ -97,6 +98,7 @@ function bindQueue(required: {
         if (JSON.stringify(prior.request) !== JSON.stringify(input.request)) throw new Refusal('conflict', 'This job ID was already used for a different edit.');
         return get(prior.id);
       }
+      checkRequest(input.request);
       return admit(input);
     },
     async close() {

@@ -50,3 +50,15 @@ test('simultaneous job starts cannot pass the queue cap', async () => {
     assert.equal(starts.filter(start => start.status === 'fulfilled').length, 8);
   } finally { await runner.close(); }
 });
+
+test('a new job with an empty trim or negative render time is refused', async () => {
+  const { runner } = await bindVideo({ jobs: createMemoryVideo(), media: fakeMedia, clock: () => 10, report: () => 'ERR' });
+  const zero = { value: 0, rate: 30 };
+  const segment = { kind: 'gap' as const, start: { value: -1, rate: 30 }, duration: { value: 30, rate: 30 } };
+  const plan = { projectId: exampleId, revision: 0, preset: 'youtube' as never, fps: 30, duration: zero, video: [segment],
+    audio: [], captions: [], burnCaptions: false };
+  try {
+    await assert.rejects(runner.start({ id: exampleId, request: { operation: 'trim', assetId: exampleId, startMs: 5, endMs: 5 } }), /trim end/);
+    await assert.rejects(runner.start({ id: exampleId, request: { operation: 'render', plan } }), /negative/);
+  } finally { await runner.close(); }
+});
