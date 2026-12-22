@@ -27,13 +27,13 @@ export async function runVideoContract(jobs: Records<Job>) {
   await recordsContract(jobs, queued, { ...queued, id: idAt(2) });
   const host = await bindVideo({ jobs, media: fakeMedia, clock: () => 10, report: error => { throw error; } });
   try {
-    assert.equal((await host.runner.get(queued.id)).state, 'failed', 'A restart reconciles queued jobs without repeating side effects.');
-    const first = await host.runner.start({ id: idAt(3), request });
-    const replay = await host.runner.start({ id: idAt(3), request });
+    assert.equal((await host.service.get(queued.id)).state, 'failed', 'A restart reconciles queued jobs without repeating side effects.');
+    const first = await host.service.start({ id: idAt(3), request });
+    const replay = await host.service.start({ id: idAt(3), request });
     assert.equal(replay.id, first.id, 'Retrying reuses the persisted job.');
-    await host.runner.start({ id: idAt(4), request });
-    const cancelled = await host.runner.cancel(idAt(4));
+    await host.service.start({ id: idAt(4), request });
+    const cancelled = await host.service.cancel(idAt(4));
     assert.equal(cancelled.state, 'cancelled', 'Cancelling queued work persists a terminal state.');
-  } finally { await host.runner.close(); }
+  } finally { await host.service.close(); }
   assert.equal((await jobs.get(idAt(3)))?.state, 'cancelled', 'Shutdown waits for cancellation of active work.');
 }

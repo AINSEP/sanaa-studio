@@ -11,11 +11,16 @@ export function createRunner(deps: VideoDeps) {
   const pending: Active[] = [];
   let worker: Promise<void> | undefined;
   let closed = false;
+  /** A queued or running job's progress is held in memory until it finishes. */
+  const live = (job: Job) => {
+    const work = active.get(job.id);
+    return work ? { ...work.job, progress: work.progress } : job;
+  };
   const get = async (id: string) => {
     const work = active.get(id);
-    if (work) return { ...work.job, progress: work.progress };
-    return requireFound(await deps.jobs.get(id), 'Video job not found.');
+    return work ? live(work.job) : requireFound(await deps.jobs.get(id), 'Video job not found.');
   };
+  const list = async (page: Parameters<VideoDeps['jobs']['list']>[0]) => (await deps.jobs.list(page)).map(live);
   const persist = async (job: Job, patch: Partial<Job>) => {
     const value = { ...job, ...patch, updatedAt: deps.clock() };
     await deps.jobs.replace(value);
@@ -48,8 +53,9 @@ export function createRunner(deps: VideoDeps) {
       if (pending.length) startWorker();
     });
   };
-  return bindQueue({ deps, active, pending, get, persist, startWorker,
+  const queue = bindQueue({ deps, active, pending, get, persist, startWorker,
     isClosed: () => closed, close: () => { closed = true; }, wait: () => worker });
+  return { ...queue, list };
 }
 
 function fail(error: unknown, report: VideoDeps['report']): Partial<Job> {

@@ -20,14 +20,14 @@ test('failed video jobs persist the reference returned by the reporter', async (
   const jobs = createMemoryVideo();
   const reported = deferred<void>();
   const media = { ...fakeMedia, async run() { throw new Error('private codec detail'); } };
-  const { runner } = await bindVideo({ jobs, media, clock: () => 10, report() {
+  const { service } = await bindVideo({ jobs, media, clock: () => 10, report() {
     reported.resolve();
     return 'ERR-1234';
   } });
   try {
-    await runner.start({ id: exampleId, request: { operation: 'probe', assetId: exampleId } });
+    await service.start({ id: exampleId, request: { operation: 'probe', assetId: exampleId } });
     await reported.promise;
-  } finally { await runner.close(); }
+  } finally { await service.close(); }
   const saved = job.parse(await jobs.get(exampleId));
   assert.equal(saved.state, 'failed');
   assert.equal(saved.errorId, 'ERR-1234');
@@ -44,35 +44,57 @@ test('the transcode request accepts export presets and rejects unknown ones', ()
 });
 
 test('simultaneous job starts cannot pass the queue cap', async () => {
-  const { runner } = await bindVideo({ jobs: createMemoryVideo(), media: fakeMedia, clock: () => 10, report: () => 'ERR' });
+  const { service } = await bindVideo({ jobs: createMemoryVideo(), media: fakeMedia, clock: () => 10, report: () => 'ERR' });
   try {
     const ids = Array.from({ length: 10 }, (_, index) => exampleId.slice(0, -1) + index);
-    const starts = await Promise.allSettled(ids.map(id => runner.start({ id, request: { operation: 'probe', assetId: exampleId } })));
+    const starts = await Promise.allSettled(ids.map(id => service.start({ id, request: { operation: 'probe', assetId: exampleId } })));
     assert.equal(starts.filter(start => start.status === 'fulfilled').length, 8);
-  } finally { await runner.close(); }
+  } finally { await service.close(); }
 });
 
 test('a new job with an empty trim or negative render time is refused', async () => {
-  const { runner } = await bindVideo({ jobs: createMemoryVideo(), media: fakeMedia, clock: () => 10, report: () => 'ERR' });
+  const { service } = await bindVideo({ jobs: createMemoryVideo(), media: fakeMedia, clock: () => 10, report: () => 'ERR' });
   const zero = { value: 0, rate: 30 };
   const segment = { kind: 'gap' as const, start: { value: -1, rate: 30 }, duration: { value: 30, rate: 30 } };
   const plan = { projectId: exampleId, revision: 0, preset: 'youtube' as never, fps: 30, duration: zero, video: [segment],
     audio: [], captions: [], burnCaptions: false };
   try {
-    await assert.rejects(runner.start({ id: exampleId, request: { operation: 'trim', assetId: exampleId, startMs: 5, endMs: 5 } }), /trim end/);
-    await assert.rejects(runner.start({ id: exampleId, request: { operation: 'render', plan } }), /negative/);
-  } finally { await runner.close(); }
+    await assert.rejects(service.start({ id: exampleId, request: { operation: 'trim', assetId: exampleId, startMs: 5, endMs: 5 } }), /trim end/);
+    await assert.rejects(service.start({ id: exampleId, request: { operation: 'render', plan } }), /negative/);
+  } finally { await service.close(); }
 });
 
 test('cancelling silence detection reaches the media engine', async () => {
   let seen: AbortSignal | undefined;
   const media = { ...fakeMedia, async silence(_: string, signal?: AbortSignal) { seen = signal; return { state: 'ok' as const, ranges: [] }; } };
   const deps = { jobs: createMemoryVideo(), media, clock: () => 10, report: () => 'ERR' };
-  const { runner } = await bindVideo(deps);
+  const { service } = await bindVideo(deps);
   const cancel = new AbortController();
   try {
-    const tool = videoTools(deps, runner).find(item => item.id === 'video.silence.detect')!;
+    const tool = videoTools(service).find(item => item.id === 'video.silence.detect')!;
     await tool.execute({ assetId: exampleId }, { signal: cancel.signal } as never);
     assert.equal(seen, cancel.signal);
-  } finally { await runner.close(); }
+  } finally { await service.close(); }
+});
+
+test('listing jobs reads the store once and reports live progress', async () => {
+  const stored = createMemoryVideo();
+  let gets = 0;
+  const jobs = { ...stored, get: (id: string) => { gets += 1; return stored.get(id); } };
+  const reached = deferred<void>();
+  const media = { ...fakeMedia, run: (...input: Parameters<typeof fakeMedia.run>) => {
+    const done = fakeMedia.run(...input);
+    reached.resolve();
+    return done;
+  } };
+  const { service, tools } = await bindVideo({ jobs, media, clock: () => 10, report: () => 'ERR' });
+  try {
+    await service.start({ id: exampleId, request: { operation: 'probe', assetId: exampleId } });
+    await reached.promise;
+    gets = 0;
+    const list = tools.find(item => item.id === 'video.jobs.list')!;
+    const rows = job.array().parse(await list.execute({}, { caller: 'owner' }));
+    assert.deepEqual(rows.map(row => [row.state, row.progress]), [['running', 0.5]]);
+    assert.equal(gets, 0);
+  } finally { await service.close(); }
 });
