@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { exampleId, type CanvasDocument, type Layer } from '@sanaa/contracts';
+import { exampleId, type CanvasDocument, type Layer, type Records } from '@sanaa/contracts';
 import { memoryRecords, recordsContract } from '../../../development/test-support/memory.js';
 import type { CanvasDeps, CanvasRepo, VectorGeometry } from '../src/ports.js';
 import { emptyHistory, type StoredHistory } from '../src/history.js';
 import { bindCanvas } from '../src/bind.js';
-export function createMemoryCanvas(): CanvasRepo {
+/** `replace` is not part of the repository: tests use it to plant a stored document the service would not write. */
+export function createMemoryCanvas(): CanvasRepo & Pick<Records<CanvasDocument>, 'replace'> {
   const docs = memoryRecords<CanvasDocument>();
   const history = new Map<string, StoredHistory>();
   let lane = Promise.resolve<unknown>(undefined);
   return { ...docs,
-    async replace(value) { history.delete(value.id); return docs.replace(value); },
     commit({ next, expected, history: steps }) {
       const nextWrite = lane.then(async () => {
         if ((await docs.get(next.id))?.revision !== expected) return false;
@@ -54,7 +54,8 @@ export function canvasTestDeps(documents: CanvasRepo, optional: { vector?: Vecto
 }
 
 export async function runCanvasContract(documents: CanvasRepo) {
-  await recordsContract(documents, { id: exampleId, slug: 'one', name: 'One', pages: [], revision: 0 },
+  const replace = (next: CanvasDocument) => documents.commit({ next, expected: next.revision, history: emptyHistory });
+  await recordsContract({ ...documents, replace }, { id: exampleId, slug: 'one', name: 'One', pages: [], revision: 0 },
     { id: second, slug: 'two', name: 'Two', pages: [], revision: 0 });
   const { service } = bindCanvas(canvasTestDeps(documents));
   const initial = await service.create({ id: third, name: 'My artboard', pageId: exampleId, artboardId: second });

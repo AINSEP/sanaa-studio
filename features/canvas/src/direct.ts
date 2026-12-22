@@ -28,8 +28,15 @@ export function interactionEdits(get: Parameters<typeof createMutator>[1]) {
   const views = new Map<string, CanvasInteraction>();
   const key = (ref: BoardRef) => ref.documentId + '/' + ref.artboardId;
   const read = (ref: BoardRef) => views.get(key(ref)) ?? initial;
+  // Views of artboards this document no longer has are dropped, so they do not pile up.
+  const prune = ({ id, pages }: Awaited<ReturnType<typeof get>>) => {
+    const live = new Set(pages.flatMap(page => page.artboards.map(board => key({ documentId: id, artboardId: board.id }))));
+    for (const held of views.keys()) if (held.startsWith(id + '/') && !live.has(held)) views.delete(held);
+  };
   async function getInteraction(ref: BoardRef) {
-    const board = requireBoard(await get(ref.documentId), ref.artboardId);
+    const document = await get(ref.documentId);
+    prune(document);
+    const board = requireBoard(document, ref.artboardId);
     const view = read(ref);
     return { ...view, selection: view.selection.filter(id => board.layers.some(layer => layer.id === id)) };
   }

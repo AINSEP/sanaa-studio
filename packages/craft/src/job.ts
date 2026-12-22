@@ -1,4 +1,4 @@
-import { craftFinalStates, defineTool, engineJobRequest, exampleId, Refusal, type CraftJob, type ModuleServices, type ModuleStaging, type Risk, type Tool } from '@sanaa/contracts';
+import { craftFinalStates, defineTool, engineJobRequest, exampleId, Refusal, type CraftJob, type ModuleServices, type ModuleStaging, type Tool } from '@sanaa/contracts';
 
 /** A typed failure from an engine or adapter. The engine's message and Sanaa code survive the job boundary. */
 export class CraftFailure extends Error {
@@ -143,6 +143,4 @@ export function jobTools(prefix: string, actions: JobActions, label: string): re
   ];
 }
 
-export function toolRisks(tools: readonly Pick<Tool, 'id' | 'risk'>[]): Record<string, Risk> {
-  return Object.fromEntries(tools.map(({ id, risk }) => [id, risk]));
-}
+export { toolRisks } from '@sanaa/contracts';

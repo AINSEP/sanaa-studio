@@ -10,7 +10,8 @@ import './shell/shell.css';
 import { Component, useCallback, useEffect, useMemo, type ComponentType, type ReactNode } from 'react';
 import type { SlotContribution } from '@sanaa/contracts';
 import { createRoot } from 'react-dom/client';
-import { I18nProvider, KitErrorBoundary, useT } from '@jini-ai/ui';
+import { I18nProvider, KitErrorBoundary, UiFailureProvider, useT } from '@jini-ai/ui';
+import { startPageEvents } from './page-events/index.js';
 import { UiKitProvider } from '@jini-ai/ui/react-kit';
 import { uiKit } from '@jini-ai/ui-kit/react/ui-binding';
 import { useAppearance } from './themes/use-appearance.js';
@@ -176,9 +177,10 @@ const root = document.getElementById('root');
 if (root) startStudio(root, createApi(fetch));
 
 function startStudio(root: HTMLElement, api: StudioApi) {
-  createRoot(root).render(<UiKitProvider kit={uiKit}><I18nProvider dictionaries={dictionaries} initialLocale="en">
+  const { reporter } = startPageEvents(window);
+  createRoot(root).render(<UiFailureProvider reporter={reporter}><UiKitProvider kit={uiKit}><I18nProvider dictionaries={dictionaries} initialLocale="en">
     <ShellBoundary fallback={<ShellFallback/>}>
       <ReadProvider><ResourcesProvider api={api}><PageSlotsProvider><Studio api={api}/></PageSlotsProvider></ResourcesProvider></ReadProvider>
     </ShellBoundary>
-  </I18nProvider></UiKitProvider>);
+  </I18nProvider></UiKitProvider></UiFailureProvider>);
 }

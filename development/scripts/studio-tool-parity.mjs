@@ -11,6 +11,9 @@ const declared = new Map();
 const invocations = new Set();
 const controls = new Set();
 const routeTools = new Set();
+// The only files that pass a tool ID through: a new one is a new plumbing path, to be listed here on purpose.
+const dynamicCallers = new Set(['apps/studio/src/editor-frame/hooks.ts', 'apps/studio/src/pages/craft-documents/hooks.ts',
+  'apps/studio/src/shared/diagnostics.tsx', 'apps/studio/src/shared/hooks.ts']);
 // Studio views and module UI slices both call tools; module lifecycle tools live beside the server lifecycle.
 const ui = files().filter(file => file.startsWith('apps/studio/src/') || /^features\/[^/]+\/ui\//.test(file));
 const manifests = new Map();
@@ -90,7 +93,7 @@ function collectUi({ file, node }) {
   const argument = node.arguments[0];
   const id = invocationId(file, argument);
   if (id) invocations.add(id);
-  else assert.ok(timelineInvocation({ file, name, id: argument }) || /\/(hooks|diagnostics|api)\.[a-z]+$/.test(file), 'Dynamic tool call outside approved typed plumbing: ' + file);
+  else assert.ok(timelineInvocation({ file, name, id: argument }) || dynamicCallers.has(file), 'Dynamic tool call outside approved typed plumbing: ' + file);
 }
 function invocationId(file, argument) {
   if (argument && ts.isStringLiteral(argument)) return argument.text;

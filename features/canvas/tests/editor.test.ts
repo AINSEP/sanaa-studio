@@ -10,8 +10,8 @@ function shape(x = 0.1, extra: Partial<Layer> = {}): Layer {
     bounds: { x, y: 0.1, width: 0.1, height: 0.15 }, content: { kind: 'shape', shape: 'rectangle', color: '#aabbcc' }, ...extra };
 }
 
-async function editor(layers: Layer[]) {
-  const { service } = bindCanvas(canvasTestDeps(createMemoryCanvas()));
+async function editor(layers: Layer[], documents = createMemoryCanvas()) {
+  const { service } = bindCanvas(canvasTestDeps(documents));
   const target = { documentId: randomUUID(), artboardId: randomUUID() };
   await service.create({ id: target.documentId, artboardId: target.artboardId, name: 'Basics', pageId: randomUUID() });
   await service.batch({ ...target, revision: 0, edits: layers.map(layer => ({ kind: 'add', layer })) });
@@ -64,6 +64,35 @@ test('arrange, order and keyboard nudge share normalized layer geometry', async 
   assert.ok(actual.every(item => Math.abs(item.bounds.x - (0.4 + 10 / 1280)) < 1e-8), 'Aligned layers move 10 artboard pixels together.');
 });
 
+test('reordering keeps a group with its layers, so the listed order is the painted order', async () => {
+  const group = shape(0.1, { content: { kind: 'group' } });
+  const first = shape(0.2, { parentId: group.id }), second = shape(0.3, { parentId: group.id });
+  const top = shape(0.6);
+  const { service, target } = await editor([group, first, second, top]);
+  const kept = await service.order({ ...target, revision: 1, id: top.id, index: 2 });
+  assert.deepEqual((await service.layers(target)).map(item => item.id), [group.id, first.id, second.id, top.id],
+    'A layer outside the group cannot land between the layers inside it.');
+  assert.equal(kept.revision, 1, 'A move that changes nothing is not an edit.');
+  await service.order({ ...target, revision: 1, id: first.id, index: 3 });
+  assert.deepEqual((await service.layers(target)).map(item => item.id), [group.id, second.id, first.id, top.id],
+    'A layer in a group moves to the top of that group.');
+  await service.order({ ...target, revision: 2, id: top.id, index: 0 });
+  assert.deepEqual((await service.layers(target)).map(item => item.id), [top.id, group.id, second.id, first.id]);
+});
+
+test('reordering never drops a layer with a missing parent or in a parent loop', async () => {
+  const lost = shape(0.1), left = shape(0.2), right = shape(0.3), inside = shape(0.4), top = shape(0.6);
+  const documents = createMemoryCanvas();
+  const { service, target } = await editor([lost, left, right, inside, top], documents);
+  const saved = (await documents.get(target.documentId))!;
+  const parents = new Map([[lost.id, randomUUID()], [left.id, right.id], [right.id, left.id], [inside.id, left.id]]);
+  const page = saved.pages[0]!, board = page.artboards[0]!;
+  const layers = board.layers.map(layer => ({ ...layer, parentId: parents.get(layer.id) ?? null }));
+  await documents.replace({ ...saved, pages: [{ ...page, artboards: [{ ...board, layers }] }] });
+  await service.order({ ...target, revision: saved.revision, id: top.id, index: 0 });
+  assert.deepEqual((await service.layers(target)).map(item => item.id), [top.id, lost.id, left.id, inside.id, right.id]);
+});
+
 test('moving a group refuses a position that would push a child off the artboard', async () => {
   const group = shape(0.1, { content: { kind: 'group' } });
   const child = shape(0.8, { parentId: group.id });
@@ -90,4 +119,18 @@ test('a layer can be rotated without giving a position', async () => {
   const turned = await service.transform({ ...target, revision: 1, id: layer.id, anchor: 'top-left', rotation: 30 });
   assert.deepEqual(turned.pages[0]?.artboards[0]?.layers[0]?.bounds, layer.bounds);
   await assert.rejects(service.transform({ ...target, revision: 2, id: layer.id, anchor: 'top-left', x: 0.2 }), /both x and y/);
+});
+
+test('the view of a deleted artboard is dropped', async () => {
+  const layer = shape();
+  const { service, target } = await editor([layer]);
+  const { pages } = await service.get(target.documentId);
+  const other = { documentId: target.documentId, artboardId: randomUUID() };
+  await service.addBoard({ documentId: target.documentId, revision: 1, pageId: pages[0]!.id,
+    artboard: { id: other.artboardId, name: 'Second', width: 800, height: 600 } });
+  await service.setInteraction({ ...other, viewport: { x: 5, y: 6, zoom: 2 } });
+  await service.deleteBoard({ ...other, revision: 2 });
+  await service.getInteraction(target);
+  await service.undo({ documentId: target.documentId, revision: 3 });
+  assert.deepEqual((await service.getInteraction(other)).viewport, { x: 0, y: 0, zoom: 1 });
 });

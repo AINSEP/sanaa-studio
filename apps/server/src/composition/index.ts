@@ -165,6 +165,7 @@ function mountModules(required: { catalog: readonly ModuleDefinition[]; sql: Sql
 /** Each turn carries the owner's Use personal settings choice as it stands when the turn starts. */
 function withPersonalSetup(provider: ChatProvider, settings: Pick<ReturnType<typeof createSettingsStore>, 'read'>): ChatProvider {
   return {
+    sessionScope: provider.sessionScope,
     inventory: input => provider.inventory(input),
     async run(input) {
       const { personalCliTools } = await settings.read();
