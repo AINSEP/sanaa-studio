@@ -52,6 +52,22 @@ test('a Konva drag against the artboard edge keeps the spacing of the selection 
   assert.deepEqual(dragPoses([group, overhang], { ids: [group.id], by: -20 }), [0.05, 0], 'A child outside its group stops the whole group.');
 });
 
+test('a layer dragged inside two unselected rotated groups moves where it was dropped', () => {
+  const outer = { ...parent, rotation: 20 };
+  const inner: Layer = { ...parent, id: id(7), parentId: outer.id, rotation: 30 };
+  const leaf = { ...child, parentId: inner.id };
+  const engine = createKonvaEngine({ onIntent: () => undefined });
+  const scene = engine.render({ artboardId: board.id, document: { id: id(4), name: 'Test', slug: 'test', revision: 0,
+    pages: [{ id: id(5), name: 'Page', artboards: [{ ...board, layers: [outer, inner, leaf] }] }] } });
+  const view = scene.layers[2]!;
+  const node = { position: () => ({ x: view.center.x + 10, y: view.center.y }), scaleX: () => 1, scaleY: () => 1, rotation: () => view.rotation };
+  const [pose] = snapshotPoses(scene, selectedNodes(scene, { ids: [leaf.id], nodes: new Map([[leaf.id, node]]) as unknown as NodeMap }));
+  // Both groups turn 50 degrees together, so a 10px move to the right is stored turned back by 50.
+  const turn = -50 * Math.PI / 180;
+  assert.equal(pose!.bounds.x.toFixed(6), (leaf.bounds.x + 0.1 * Math.cos(turn)).toFixed(6));
+  assert.equal(pose!.bounds.y.toFixed(6), (leaf.bounds.y + 0.1 * Math.sin(turn)).toFixed(6));
+});
+
 test('Konva guides snap a drag to the artboard center within six screen pixels', () => {
   const { engine, scene, snapshots } = konvaScene();
   const result = snap({ scene: { ...scene, layers: [scene.layers[0]!] }, engine, snapshots, delta: { x: 18, y: 18 }, scale: 1 });

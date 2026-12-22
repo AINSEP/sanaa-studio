@@ -89,7 +89,7 @@ export function snapshotPoses(scene: CanvasScene, snapshots: readonly Snapshot[]
 function resolvePlacement(view: CanvasLayerView, options: { geometry?: Geometry; positions: Map<string, Placement>; scene: CanvasScene }) {
   const { geometry, positions, scene } = options;
   const parent = positions.get(view.layer.parentId ?? '');
-  if (!geometry) return { placement: { world: view.center, stored: center(scene, view.layer.bounds), turn: (parent?.turn ?? 0) + view.rotation } };
+  if (!geometry) return { placement: { world: view.center, stored: center(scene, view.layer.bounds), turn: view.rotation } };
   const world = geometry.center;
   const next = pose(view, { scene, geometry, placement: unproject(world, parent) });
   return { pose: next, placement: { world, stored: center(scene, next.bounds), turn: (parent?.turn ?? 0) + next.rotation } };
