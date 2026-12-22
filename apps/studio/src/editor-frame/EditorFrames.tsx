@@ -6,6 +6,7 @@ import { megabytes } from '../pages/ModulesPage.js';
 import type { Session } from '../shared/hooks.js';
 import { Tabs } from '../shared/tabs.js';
 import { useEditorFiles } from './files.js';
+import { useEditorSession } from './live.js';
 import type { EditorPanel, EditorTab } from './panel.js';
 
 type Props = { path: string | undefined; table: Pick<RouteTable, 'match'>; panel: EditorPanel; session: Session };
@@ -37,6 +38,8 @@ const tabColumn = ({ list, panels }: { list: ReactNode; panels: ReactNode }) => 
 function EditorFrame({ site, title, active, panel, session }: FrameProps) {
   const t = useT();
   const model = useEditorFiles(site, session);
+  const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
+  useEditorSession(site, frame, session.api);
   return <section className="studio-editor" data-active={active} inert={!active} aria-label={t(title)}
     style={{ '--studio-editor-panel': site.panel.width + 'px' } as CSSProperties}>
     <div className="studio-editor-bar">
@@ -44,7 +47,7 @@ function EditorFrame({ site, title, active, panel, session }: FrameProps) {
       <Tabs label="Editor panel" tabs={editorTabs} active={panel.tab} onSelect={panel.setTab} renderPanel={() => null} layout={tabColumn}/>
     </div>
     {model.files === 'ready'
-      ? <iframe className="studio-editor-frame" title={t(title)} src={model.source} allow="fullscreen; clipboard-read; clipboard-write"/>
+      ? <iframe ref={setFrame} className="studio-editor-frame" title={t(title)} src={model.source} allow="fullscreen; clipboard-read; clipboard-write"/>
       : <EditorMissing site={site} model={model}/>}
   </section>;
 }

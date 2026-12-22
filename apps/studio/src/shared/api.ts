@@ -1,4 +1,4 @@
-import { failure, outcome, rasterMime } from '@sanaa/contracts';
+import { editorConnectionPath, editorTransferPath, failure, outcome, rasterMime, type EditorConnection } from '@sanaa/contracts';
 import { z } from 'zod';
 
 /** `studio.navigate` results and the server's navigation state. The route is checked against the active registry where it is used. */
@@ -52,6 +52,7 @@ export function createApi(fetcher: typeof fetch) {
     },
     invoke: (id: string, input: unknown, approval?: string) => call('/api/tools/call', { id, input, approval }),
     agent: (id: string, input: unknown) => call('/api/tools/agent', { id, input }),
+    editors: editorCalls(request),
     async stage(file: File, options: { kind?: 'font' } = {}) {
       const path = options.kind === 'font' ? '/api/uploads/font' : '/api/uploads?' + new URLSearchParams({ name: file.name });
       return readStagedUpload(await request(path, { method: 'POST', body: file }));
@@ -59,6 +60,23 @@ export function createApi(fetcher: typeof fetch) {
   };
 }
 export type StudioApi = ReturnType<typeof createApi>;
+
+/** What an open editor page tells the server, and the document bytes it exchanges with it. */
+function editorCalls(request: (path: string, options: RequestInit) => Promise<Response>) {
+  const send = async (path: string, options: RequestInit) => {
+    const response = await request(path, { method: 'POST', ...options });
+    if (!response.ok) throw new Error('The editor could not reach Studio.');
+  };
+  return {
+    connect: (connection: EditorConnection) => send(editorConnectionPath, { headers: { 'content-type': 'application/json' }, body: JSON.stringify(connection) }),
+    async read(transfer: string) {
+      const response = await request(editorTransferPath + transfer, {});
+      if (!response.ok) throw new Error('The document could not be read from Studio.');
+      return new Uint8Array(await response.arrayBuffer());
+    },
+    write: (transfer: string, bytes: Uint8Array) => send(editorTransferPath + transfer, { body: new Uint8Array(bytes) }),
+  };
+}
 
 /** A tool route's body, or `undefined` when it cannot be read as JSON. An aborted read still rejects. */
 async function readReply(response: Response, signal?: AbortSignal): Promise<unknown> {

@@ -1,3 +1,4 @@
+import type { EditorDocumentPort } from '@sanaa/contracts';
 import { lazyView } from './shared/lazy-view.js';
 import type { PageViews, PanelViews } from './shell/slots.js';
 
@@ -34,4 +35,9 @@ const development: { panels: PanelViews; pages: PageViews } = import.meta.env.DE
 export const moduleViews: { panels: PanelViews; pages: PageViews } = {
   panels: { ...production.panels, ...development.panels },
   pages: { ...production.pages, ...development.pages },
+};
+
+/** The editor pages whose open document Studio can work on, by module; each module's driver loads with its editor. */
+export const editorDrivers: Readonly<Record<string, () => Promise<(frame: HTMLIFrameElement) => EditorDocumentPort>>> = {
+  photocraft: () => import('@sanaa/photocraft/ui').then(ui => ui.createEditorDocument),
 };
