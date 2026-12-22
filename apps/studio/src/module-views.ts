@@ -72,4 +72,9 @@ export const editorDocuments: Readonly<Record<string, EditorDocuments>> = {
     openTool: 'effect.document.open', saveTool: 'effect.document.save', projects: 'effectcraft',
     accepts: ['video/mp4', 'video/quicktime', 'video/webm', 'audio/mpeg', 'audio/wav', 'audio/flac', 'audio/ogg', 'audio/mp4', 'audio/aac', 'audio/aiff', 'image/png', 'image/jpeg', 'image/webp'],
   },
+  soundcraft: {
+    driver: () => import('@sanaa/soundcraft/ui').then(ui => ui.createEditorDocument),
+    openTool: 'sound.document.open', saveTool: 'sound.document.save', projects: 'soundcraft',
+    accepts: ['audio/mpeg', 'audio/wav', 'audio/flac', 'audio/ogg', 'audio/mp4', 'audio/aac', 'audio/aiff', 'video/mp4', 'video/quicktime', 'video/webm'],
+  },
 };

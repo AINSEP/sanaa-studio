@@ -62,11 +62,11 @@ export function productionModules(locations: EngineLocations, pdf = productionPd
 /** What a module's tools need to work on the document open in its editor page. */
 const documentAccess = (editors: LiveEditors | undefined): DocumentAccess | undefined => editors && { editors, files: documentFiles };
 
-function productionSoundModule({ root, windows, paths, mediaPath = '' }: EngineLocations): ModuleDefinition {
+function productionSoundModule({ root, windows, paths, editors, mediaPath = '' }: EngineLocations): ModuleDefinition {
   const override = paths?.soundcraft;
   const extract = extractAudio({ root, windows, path: mediaPath });
   const engine = createSoundcraftEngine({ root, platform: windows ? 'win32' : process.platform, release: soundcraftRelease, override, extract });
-  return soundcraftModule({ engine, customEngine: override !== undefined });
+  return soundcraftModule({ engine, customEngine: override !== undefined, access: documentAccess(editors) });
 }
 
 function productionTextureModule({ root, windows, paths }: EngineLocations): ModuleDefinition {
