@@ -8,6 +8,17 @@ export function json(res: ServerResponse, value: unknown, status = 200) {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
   res.end(JSON.stringify(value));
 }
+/**
+ * Aborts when the connection closes before the answer is written: the client left, or the server is shutting down. A
+ * request body that has been read is not a disconnect, which is why this watches the response.
+ */
+export function clientSignal(res: ServerResponse) {
+  const left = new AbortController();
+  const closed = () => { if (!res.writableEnded) left.abort(); };
+  if (res.destroyed) closed();
+  else res.once('close', closed);
+  return left.signal;
+}
 export async function readBytes(req: IncomingMessage, limit: number): Promise<Buffer> {
   const body = await readBoundedBody({ incoming: req }, { maxBytes: limit });
   if (body.ok) return Buffer.from(body.bytes.buffer, body.bytes.byteOffset, body.bytes.byteLength);
