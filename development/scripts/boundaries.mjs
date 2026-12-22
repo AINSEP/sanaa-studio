@@ -16,6 +16,8 @@ const moduleDataEntries = ['/manifest', '/contracts'];
 const moduleData = /^features\/[^/]+\/(?:manifest|contracts)\.ts$/;
 const moduleUiImports = new Set(['react', '@sanaa/contracts', '@jini-ai/ui', '../contracts.js', '../manifest.js']);
 const errors = [];
+// The project feature's OTIO fixture is read through the format adapter it declares as a dev dependency.
+const featureTestAdapters = new Set(['features/project packages/project-formats']);
 // Jini publishes only the packages that changed, so each package has its own exact pin: its pnpm-workspace override.
 // Every workspace dependency and every lockfile copy must match it, which also leaves one copy of each package.
 const jiniVersions = new Map([...readFileSync('pnpm-workspace.yaml', 'utf8').matchAll(/^\s+'(@jini-ai\/[\w-]+)': ([\d.]+)$/gm)]
@@ -98,11 +100,17 @@ export function forbidden({ path, spec, target }) {
   if (spec.startsWith('@xzdarcy/') && path !== 'apps/studio/src/pages/timeline/adapters/xzdarcy/index.tsx') {
     return 'timeline widget imported outside its adapter';
   }
-  if (testPath(path)) return undefined;
+  if (testPath(path)) return featureTestIssue(path, target);
   if (testPath(target)) return 'production imports testing';
   if (target?.endsWith('/!private')) return 'private package entry';
   return checkTopology({ path, spec, from: owner(path), to: owner(target) })
     ?? checkHost({ path, spec, target }) ?? checkDatabase({ path, spec });
+}
+/** A feature's tests and contract kits stay behind its ports; adapter and app behaviour is tested beside the adapter or app. */
+function featureTestIssue(path, target) {
+  const from = owner(path), to = owner(target);
+  if (!from.startsWith('features/') || featureTestAdapters.has(from + ' ' + to)) return undefined;
+  if (to?.startsWith('apps/') || adapters.has(to)) return 'feature test imports an adapter or app';
 }
 function checkTopology({ path, spec, from, to }) {
   if (from === to || !to) return undefined;

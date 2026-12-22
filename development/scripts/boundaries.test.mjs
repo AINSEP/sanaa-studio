@@ -72,3 +72,16 @@ test('browser and desktop code cannot hold SQL in a folder named sql', () => {
     assert.equal(forbidden({ path, spec: 'kysely' }), 'database dependency outside SQL', path);
   }
 });
+
+test('feature tests cannot import adapter packages or apps', () => {
+  const path = 'features/canvas/tests/engines.test.ts';
+  for (const [spec, target] of [['@sanaa/canvas-konva', 'packages/canvas-konva/src/index.ts'],
+    ['../../../packages/font-engines/src/http.js', 'packages/font-engines/src/http.ts'],
+    ['../../../apps/server/src/adapters/sql/database.js', 'apps/server/src/adapters/sql/database.ts']]) {
+    assert.equal(forbidden({ path, spec, target }), 'feature test imports an adapter or app', spec);
+  }
+  assert.equal(forbidden({ path: 'features/project/tests/otio.test.ts', spec: '@sanaa/project-formats',
+    target: 'packages/project-formats/src/otio.ts' }), undefined);
+  assert.equal(forbidden({ path: 'packages/canvas-konva/tests/engine.test.ts', spec: '../src/index.js',
+    target: 'packages/canvas-konva/src/index.ts' }), undefined);
+});

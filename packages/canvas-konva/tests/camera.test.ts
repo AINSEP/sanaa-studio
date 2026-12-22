@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { wheelZoom } from '../../../packages/canvas-konva/src/camera.js';
+import { wheelZoom } from '../src/camera.js';
 
 test('wheel steps that arrive between renders all count', () => {
   const size = { width: 438, height: 338 }, pending = {};
