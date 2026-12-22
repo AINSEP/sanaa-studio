@@ -1,5 +1,5 @@
 import {
-  defineTool, editorStep, exampleId, id, Refusal, type EditorStep, type LiveEditorDocument, type LiveEditors, type ModuleActivation,
+  defineTool, editorStep, exampleId, id, Refusal, type EditorDocument, type EditorStep, type LiveEditorDocument, type LiveEditors, type ModuleActivation,
   type ModuleAsset, type ModuleContribution, type ModuleDefinition, type ModuleServices, type Risk, type Tool,
 } from '@sanaa/contracts';
 import { z } from 'zod';
@@ -11,11 +11,11 @@ export type DocumentAccess = { editors: LiveEditors; files: DocumentFiles };
 
 /** What the AI sees of the open document. */
 export type DocumentView = { picture: Uint8Array; text: string; output?: readonly string[] };
-type Context = { signal: AbortSignal; services: ModuleServices; files: DocumentFiles };
+export type ActionContext = { signal: AbortSignal; services: ModuleServices; files: DocumentFiles };
 /** How a module changes and pictures its open document, when its page takes no commands itself. */
 export type DocumentEngineActions = {
-  look(bytes: Uint8Array, context: Context): Promise<DocumentView>;
-  edit(input: { bytes: Uint8Array; steps: readonly EditorStep[] }, context: Context): Promise<DocumentView & { bytes: Uint8Array }>;
+  look(bytes: Uint8Array, context: ActionContext): Promise<DocumentView>;
+  edit(input: { bytes: Uint8Array; steps: readonly EditorStep[] }, context: ActionContext): Promise<DocumentView & { bytes: Uint8Array }>;
 };
 
 export type DocumentToolsConfig = {
@@ -32,6 +32,10 @@ export type DocumentToolsConfig = {
   example: EditorStep;
   /** What the owner of this module should know about a save. */
   saveNote?: string;
+  /** What else an AI edit leaves behind in the editor, in a sentence. */
+  editNote?: string;
+  /** For a Library file the editor cannot work on as it is: what Studio opens in its place. */
+  prepare?(document: EditorDocument, context: ActionContext): Promise<EditorDocument>;
   engine?: DocumentEngineActions;
 };
 type Session = EditorSession & { config: DocumentToolsConfig; services: ModuleServices; files: DocumentFiles };
@@ -101,12 +105,12 @@ function lookTool(session: Session) {
 }
 
 function editTool(session: Session) {
-  const { label, namespace, noun, example, engine } = session.config;
+  const { label, namespace, noun, example, engine, editNote = '' } = session.config;
   const effects = engine
     ? 'Replaces the open ' + noun + ' with the edited one, so the editor\'s own undo history starts over; ' + namespace + '.document.revert takes this edit back.'
     : 'Changes the open ' + noun + ' in place. The editor\'s own Undo and ' + namespace + '.document.revert take it back.';
   return defineTool({ id: namespace + '.document.edit', risk: 'write', serialize: false,
-    description: 'Run ' + label + ' commands on the ' + noun + ' that is open in the editor, keeping the owner\'s unsaved hand edits.\nUse when: The owner asks for a change to what they are working on.\nDon\'t use when: Making a new Library item from a Library file; use ' + namespace + '.run_command.\nArguments: steps, 1 to 8 of { command, params }; any command from ' + namespace + '.list_commands.\nReturns: Text with each command\'s own output and the state afterwards, and a PNG image of the result. Check the picture.\nSide effects: ' + effects + ' Nothing is saved to the Library.\nFails when: ' + notReady + ', or with ' + label + '\'s own message if it refuses a command.\nExample requests: "change this for me"; "add that to what I have open".',
+    description: 'Run ' + label + ' commands on the ' + noun + ' that is open in the editor, keeping the owner\'s unsaved hand edits.\nUse when: The owner asks for a change to what they are working on.\nDon\'t use when: Making a new Library item from a Library file; use ' + namespace + '.run_command.\nArguments: steps, 1 to 8 of { command, params }; any command from ' + namespace + '.list_commands.\nReturns: Text with each command\'s own output and the state afterwards, and a PNG image of the result. Check the picture.\nSide effects: ' + effects + ' Nothing is saved to the Library.' + (editNote && ' ' + editNote) + '\nFails when: ' + notReady + ', or with ' + label + '\'s own message if it refuses a command.\nExample requests: "change this for me"; "add that to what I have open".',
     keywords: ['edit open ' + noun, 'change current ' + noun, 'run command in editor', 'apply to open document'], usageNotes: liveNotes(label) + seeIt,
     input: editInput, example: { steps: [{ command: example.command, params: example.params as Record<string, never> }] },
     run: ({ steps }, context) => session.run(context, async (editor, signal) =>
@@ -129,13 +133,16 @@ function openTool(session: Session) {
   return defineTool({ id: namespace + '.document.open', risk: 'write', serialize: false,
     description: 'Open a Library file in the ' + label + ' editor.\nUse when: The owner wants to work on a Library file in the editor.\nDon\'t use when: The file is already open; use ' + namespace + '.document.look or ' + namespace + '.document.edit.\nArguments: assetId (UUID of ' + accepts + ' in the Library).\nReturns: The asset id and the name it has in the editor.\nSide effects: Opens the file in the editor. The Library file is not changed.\nFails when: not_found if the asset is missing; invalid_input for another file type; ' + notReady + '.\nExample requests: "open this in the editor"; "load my ' + noun + '".',
     keywords: ['open in editor', 'load library file', 'open ' + noun, 'work on'], usageNotes: liveNotes(label),
-    input: openInput, example: { assetId: exampleId }, run: ({ assetId }, context) => session.run(context, editor => openAsset(session, editor, assetId)) });
+    input: openInput, example: { assetId: exampleId }, run: ({ assetId }, context) => session.run(context, (editor, signal) => openAsset(session, editor, { assetId, signal })) });
 }
 
-async function openAsset(session: Session, editor: LiveEditorDocument, assetId: string) {
+async function openAsset(session: Session, editor: LiveEditorDocument, { assetId, signal }: { assetId: string; signal: AbortSignal }) {
   const { config, files, services } = session;
   const asset = await services.library.read(assetId);
-  const read = async (file: ModuleAsset) => ({ name: config.documentName(file), bytes: await files.read(file.path) });
+  const read = async (file: ModuleAsset) => {
+    const document = { name: config.documentName(file), bytes: await files.read(file.path) };
+    return config.prepare ? config.prepare(document, { signal, services, files }) : document;
+  };
   const adds = config.adds?.(asset) ?? false;
   const footage = config.adds && !adds ? await sourcesOf(services, asset) : [];
   for (const file of footage) await editor.provide?.(await read(file));

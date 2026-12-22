@@ -54,7 +54,8 @@ export const designToolContracts = {
 } satisfies Record<string, { risk: Risk; input: z.ZodType; commands: Record<string, string> }>;
 
 export type DesignCraftEdit = 'export' | 'convert' | 'run_command';
-export type DesignCraftFormat = z.output<typeof exportInput>['format'] | z.output<typeof convertInput>['format'];
+/** `png` is page pictures, which only the editor page's tools ask for. */
+export type DesignCraftFormat = z.output<typeof exportInput>['format'] | z.output<typeof convertInput>['format'] | 'png';
 export type DesignCraftInspect = z.output<typeof inspectInput>;
 
 const sourceExtensions = new Map<string, string>(Object.entries({ ...designDocuments }));

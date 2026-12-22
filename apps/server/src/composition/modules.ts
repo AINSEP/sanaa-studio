@@ -109,10 +109,10 @@ function productionFigcraftModule({ root, windows, paths }: EngineLocations): Mo
   return figcraftModule({ engine, customEngine: override !== undefined });
 }
 
-function productionDesigncraftModule({ root, windows, paths }: EngineLocations): ModuleDefinition {
+function productionDesigncraftModule({ root, windows, paths, editors }: EngineLocations): ModuleDefinition {
   const override = paths?.designcraft;
   const engine = createDesigncraftEngine({ root, platform: windows ? 'win32' : process.platform, override }, designcraftRelease);
-  return designcraftModule({ engine, customEngine: override !== undefined });
+  return designcraftModule({ engine, customEngine: override !== undefined, access: documentAccess(editors) });
 }
 
 export function productionPdfFiles({ root }: Pick<EngineLocations, 'root' | 'windows'>, launch: EngineLauncher): PdfFiles {

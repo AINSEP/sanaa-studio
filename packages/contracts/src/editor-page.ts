@@ -35,13 +35,13 @@ export function pageCalls(frame: HTMLIFrameElement) {
   };
 }
 
-export type KeyPress = { key: string; code: string; command?: boolean };
+export type KeyPress = { key: string; code: string; command?: boolean; shift?: boolean };
 
 /** One key press on the editor's canvas as if typed there; `command` adds the platform's command key. */
-export function pressKey(view: EditorView, canvas: HTMLElement, { key, code, command = false }: KeyPress) {
+export function pressKey(view: EditorView, canvas: HTMLElement, { key, code, command = false, shift = false }: KeyPress) {
   canvas.focus();
   const apple = /Mac|iP(hone|ad)/.test(navigator.platform);
-  const init = { key, code, metaKey: command && apple, ctrlKey: command && !apple, bubbles: true, cancelable: true };
+  const init = { key, code, shiftKey: shift, metaKey: command && apple, ctrlKey: command && !apple, bubbles: true, cancelable: true };
   for (const type of ['keydown', 'keyup']) canvas.dispatchEvent(new view.KeyboardEvent(type, init));
 }
 
@@ -70,6 +70,8 @@ export async function captureDownload(view: EditorView, { ask, blocked }: { ask(
     if (blob && this.download) download = { name: this.download, blob };
     else click.call(this);
   };
+  // An editor that writes through the system's save dialog needs a real key press for it; without one it downloads.
+  const showPicker = hide(view, 'showSaveFilePicker');
   try {
     await ask();
     const { name, blob } = await until(() => download, blocked);
@@ -77,7 +79,67 @@ export async function captureDownload(view: EditorView, { ask, blocked }: { ask(
   } finally {
     urls.createObjectURL = createUrl;
     anchor.click = click;
+    showPicker();
   }
+}
+
+/** Make `name` read as absent on `target`, and return how to put it back as it was. */
+function hide(target: object, name: string) {
+  const own = Object.getOwnPropertyDescriptor(target, name);
+  Object.defineProperty(target, name, { value: undefined, configurable: true, writable: true });
+  return () => {
+    if (own) Object.defineProperty(target, name, own);
+    else delete (target as Record<string, unknown>)[name];
+  };
+}
+
+/**
+ * Keep the owner's pointer and keyboard off the editor while a document is being swapped, so nothing lands on it half
+ * way. Studio's own key presses are not trusted events and pass. Returns how to let go.
+ */
+export function holdInput(view: EditorView) {
+  const cover = view.document.createElement('div');
+  cover.style.cssText = 'position:fixed;inset:0;z-index:2147483647;cursor:progress';
+  view.document.body.append(cover);
+  const swallow = (event: Event) => {
+    if (!event.isTrusted) return;
+    event.stopImmediatePropagation();
+    event.preventDefault();
+  };
+  const types = ['keydown', 'keyup', 'keypress', 'paste'] as const;
+  for (const type of types) view.addEventListener(type, swallow, true);
+  return () => {
+    cover.remove();
+    for (const type of types) view.removeEventListener(type, swallow, true);
+  };
+}
+
+/**
+ * For an editor that reports no unsaved work: once Studio has opened or saved a document in it, the owner's own input
+ * counts as a change. A warning too many is better than lost work, and nothing is saved behind the owner's back.
+ */
+export function ownerChanges(frame: HTMLIFrameElement) {
+  let events: EditorDocumentEvents | undefined;
+  let view: EditorView | undefined;
+  const heard = (event: Event) => { if (event.isTrusted) events?.changed(); };
+  const types = ['pointerup', 'keyup'] as const;
+  const stop = () => {
+    for (const type of types) view?.removeEventListener(type, heard, true);
+    view = undefined;
+  };
+  return {
+    /** Studio opened or saved a document: the frame now surely holds the editor, so listen to it. */
+    filed: () => {
+      if (view === frame.contentWindow) return;
+      stop();
+      view = frameView(frame);
+      for (const type of types) view.addEventListener(type, heard, true);
+    },
+    watch: (next: EditorDocumentEvents) => {
+      events = next;
+      return () => { events = undefined; stop(); };
+    },
+  };
 }
 
 /** The page object several editors publish on their window (`craft-web-api`). */

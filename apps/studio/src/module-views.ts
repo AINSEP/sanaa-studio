@@ -58,6 +58,11 @@ export const editorDocuments: Readonly<Record<string, EditorDocuments>> = {
     driver: () => import('@sanaa/pdfcraft/ui').then(ui => ui.createEditorDocument),
     openTool: 'pdf.document.open', saveTool: 'pdf.document.save', accepts: ['application/pdf'],
   },
+  designcraft: {
+    driver: () => import('@sanaa/designcraft/ui').then(ui => ui.createEditorDocument),
+    openTool: 'design.document.open', saveTool: 'design.document.save',
+    accepts: ['application/vnd.adobe.indesign-idml-package'], projects: 'designcraft',
+  },
   deckcraft: {
     driver: () => import('@sanaa/deckcraft/ui').then(ui => ui.createEditorDocument),
     openTool: 'deck.document.open', saveTool: 'deck.document.save', accepts: [pptxMime], projects: 'deckcraft',
