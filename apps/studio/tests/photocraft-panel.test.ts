@@ -65,7 +65,7 @@ test('the panel uses theme tokens only, and every token it uses is defined in li
 
 test('Studio loads PhotoCraft UI only through the lazy view map', async () => {
   const views = await readFile(new URL('../src/module-views.ts', import.meta.url), 'utf8');
-  assert.match(views, /'photocraft\.adjust': lazy\(\(\) => import\('@sanaa\/photocraft\/ui'\)/);
+  assert.match(views, /lazyView\('photocraft\.adjust', \(\) => import\('@sanaa\/photocraft\/ui'\)/);
   const studio = new URL('../src/', import.meta.url);
   for (const entry of await readdir(studio, { recursive: true })) {
     if (!/\.tsx?$/.test(entry)) continue;
