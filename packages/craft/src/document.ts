@@ -32,9 +32,11 @@ type Config<Input, Inspect, Inspection, Format extends string> = {
   engine?: DocumentEngine<Input, Inspect, Inspection, Format>;
   catalog: Catalog;
   hygiene?: HygienePolicy;
-  source?(source: ModuleAsset): void;
+  /** Refuses a source that does not suit the job; `index` is its place among the sources. */
+  source?(source: ModuleAsset, use: SourceUse): void;
   tools(runtime: DocumentRuntime<Input, Inspect, Inspection, Format>): Contributor;
 };
+export type SourceUse = { index: number; operation?: string };
 type Active<Input, Inspect, Inspection, Format extends string> = Config<Input, Inspect, Inspection, Format> & { engine: DocumentEngine<Input, Inspect, Inspection, Format> };
 export type DocumentRuntime<Input, Inspect, Inspection, Format extends string = string> = CatalogTools & {
   queue(plan: DocumentPlan<Input, Format>, context: Invocation): Promise<DocumentJob>;
@@ -85,7 +87,7 @@ export function documentRuntime<Input, Inspect, Inspection, Format extends strin
       const ids = sourceIds(plan);
       if (plan.id === plan.assetId || ids.includes(plan.id)) throw new Refusal('invalid_input', 'Choose a fresh ID for the result.');
       checkSteps(plan.steps, config.hygiene);
-      const sources = await readSources(activation, ids, config.source);
+      const sources = await readSources(activation, ids, { check: config.source, operation: plan.operation });
       signal.throwIfAborted();
       return runner.start(plan, sources);
     },
@@ -97,10 +99,12 @@ function sourceIds(plan: DocumentPlan<unknown>): readonly string[] {
   return plan.sourceIds ?? (plan.assetId ? [plan.assetId] : []);
 }
 
-function readSources({ services }: ModuleActivation, ids: readonly string[], check?: (source: ModuleAsset) => void): Promise<ModuleAsset[]> {
-  return Promise.all(ids.map(async id => {
+type SourceCheck = { check?: (source: ModuleAsset, use: SourceUse) => void; operation?: string };
+
+function readSources({ services }: ModuleActivation, ids: readonly string[], { check, operation }: SourceCheck): Promise<ModuleAsset[]> {
+  return Promise.all(ids.map(async (id, index) => {
     const source = await services.library.read(id);
-    check?.(source);
+    check?.(source, { index, operation });
     return source;
   }));
 }
@@ -188,7 +192,7 @@ async function inspect<Input, Inspect, Inspection, Format extends string>({ conf
   config: Active<Input, Inspect, Inspection, Format>; activation: ModuleActivation; request: InspectRequest<Inspect>; signal: AbortSignal;
 }): Promise<Inspection> {
   signal.throwIfAborted();
-  const sources = await readSources(activation, request.assetIds ?? [], config.source);
+  const sources = await readSources(activation, request.assetIds ?? [], { check: config.source });
   signal.throwIfAborted();
   const stage = await activation.services.staging();
   try {

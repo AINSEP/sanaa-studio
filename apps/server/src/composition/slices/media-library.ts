@@ -5,13 +5,14 @@ import type { EngineLauncher } from '../../adapters/craft/engine.js';
 import { createAudioCleaner } from '../../adapters/media/audio.js';
 import { createPrivateMetadata } from '../../adapters/craft/metadata.js';
 import { cleanSvg } from '../../adapters/filing/svg.js';
+import { createLibraryImages } from '../../adapters/media/look.js';
 import { createMediaFiles } from '../../adapters/media/files.js';
 import { createMediaProbe } from '../../adapters/media/probe.js';
 import { productionPdfFiles } from '../modules.js';
 
 export function mountLibrary(required: { sql: SqlPort; files: Awaited<ReturnType<typeof createMediaFiles>>; clock: () => number }): ReturnType<typeof bindLibrary> & { repos: ReturnType<typeof createLibraryRepos> } {
   const repos = createLibraryRepos(required.sql);
-  return { ...bindLibrary({ ...repos, files: required.files, clock: required.clock }), repos };
+  return { ...bindLibrary({ ...repos, files: required.files, images: createLibraryImages(), clock: required.clock }), repos };
 }
 
 export async function libraryMedia({ root, windows, installer, pdfLaunch }: { root: string; windows: boolean; installer: Parameters<typeof createMediaProbe>[0]; pdfLaunch: EngineLauncher }) {

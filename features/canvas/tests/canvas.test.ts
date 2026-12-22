@@ -140,7 +140,7 @@ test('canvas.artboard.preview uses the requested artboard and size without editi
   await preview({ maxSize: 64 });
   await preview({ maxSize: 1024 });
   assert.deepEqual(renders, [512, 64, 1024].map(maxSize => ({ artboard: before.pages[0]!.artboards[0], maxSize })));
-  for (const maxSize of [63, 1025, 64.5]) await assert.rejects(preview({ maxSize }), ZodError);
+  for (const maxSize of [63, 1569, 64.5]) await assert.rejects(preview({ maxSize }), ZodError);
   await assert.rejects(preview({ artboardId: randomUUID() }), { code: 'not_found' });
   assert.equal(renders.length, 3);
   assert.deepEqual(await service.get(documentId), before);

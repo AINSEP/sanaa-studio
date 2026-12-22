@@ -8,7 +8,7 @@ const result = z.object({
   streams: z.array(z.object({
     codec_type: z.string(), codec_name: z.string().optional(),
     width: z.number().int().positive().optional().catch(undefined), height: z.number().int().positive().optional().catch(undefined),
-    avg_frame_rate: z.string().optional(), r_frame_rate: z.string().optional(),
+    avg_frame_rate: z.string().optional(), r_frame_rate: z.string().optional(), channels: z.number().int().positive().optional().catch(undefined),
   })),
   format: z.object({ duration: z.string().optional() }).optional(),
 });
@@ -32,14 +32,14 @@ export function createMediaProbe(installer: Pick<ReturnType<typeof createInstall
 }
 
 export async function probeVideo(input: { run: RunProcess; command: string; path: string; signal: AbortSignal }): Promise<Probe> {
-  const raw = await input.run({ ...input, args: ['-v', 'error', '-show_entries', 'format=duration:stream=codec_type,codec_name,width,height,avg_frame_rate,r_frame_rate', '-of', 'json', ...safeInput(input.path)], timeout: 15_000 });
+  const raw = await input.run({ ...input, args: ['-v', 'error', '-show_entries', 'format=duration:stream=codec_type,codec_name,width,height,avg_frame_rate,r_frame_rate,channels', '-of', 'json', ...safeInput(input.path)], timeout: 15_000 });
   const data = result.parse(JSON.parse(raw));
   const video = data.streams.find(stream => stream.codec_type === 'video');
   const audio = data.streams.find(stream => stream.codec_type === 'audio');
   if (!video) throw new Refusal('invalid_input', 'This asset does not contain a video track.');
   const duration = Number(data.format?.duration);
   return probeMetadata.parse({
-    width: video.width, height: video.height, videoCodec: video.codec_name, audioCodec: audio?.codec_name,
+    width: video.width, height: video.height, videoCodec: video.codec_name, audioCodec: audio?.codec_name, channels: audio?.channels,
     durationMs: Number.isFinite(duration) && duration >= 0 ? Math.round(duration * 1000) : undefined,
     frameRate: framesPerSecond(video.avg_frame_rate) ?? framesPerSecond(video.r_frame_rate),
   });

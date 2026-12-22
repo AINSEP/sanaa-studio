@@ -22,6 +22,7 @@ const io = createInterface({ input: process.stdin, crlfDelay: Infinity });
 const effects = config.engine === 'effectcraft';
 let source;
 let destination;
+let slideSize;
 for await (const line of io) {
   const { id, method, params } = JSON.parse(line);
   if (id === undefined) continue;
@@ -75,6 +76,15 @@ function edit(command, params) {
       assert.equal(params.format, 'pdf');
       writeFileSync(checkedFile(params.path, output), '%PDF-1.7\n');
       return { exported: true };
+    case 'insert.picture':
+      assert.ok(params.path.startsWith(input + '/picture.'));
+      slideSize = [960, 540];
+      return { id: 9 };
+    case 'slide.inspect':
+      return { shapes: [
+        { id: 3, placeholder: 'title', text: 'Next steps', box: [60, 29, 840, 104] },
+        { id: 9, box: [308.53, 27, 342.94, 486] },
+      ] };
     default:
       return {};
   }
@@ -83,6 +93,6 @@ function edit(command, params) {
 function reply(command, params) {
   if (command === 'test.busy' || command === 'test.invalid') return failure(command);
   if (command === 'effect.list') return ok([{ id: 'ec.blur.gaussian', name: 'Gaussian Blur' }]);
-  if (command === 'document.inspect') return ok({ slides: [{ title: 'First slide' }] });
+  if (command === 'document.inspect') return ok({ slides: [{ title: 'First slide' }], slideSize });
   return ok(edit(command, params));
 }

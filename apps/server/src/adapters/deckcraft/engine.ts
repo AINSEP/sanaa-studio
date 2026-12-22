@@ -6,9 +6,13 @@ import { z } from 'zod';
 import { createDocumentEngine, runSteps, type EngineSession } from '../craft/document.js';
 import type { EngineOptions } from '../craft/engine.js';
 import { pinnedProtocol } from '../craft/pinned.js';
+import { insertPicture } from './picture.js';
 
 const nativeMime = 'application/x-craft-project';
 const formats = { pptx: pptxMime, deckcraft: nativeMime, pdf: 'application/pdf' } as const;
+const pictureExtensions: Partial<Record<ModuleAsset['mime'], string>> = {
+  'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif',
+};
 const documentSummary = z.object({ slides: z.array(z.unknown()) });
 const exportOptions = pdfOptions.strip();
 
@@ -34,6 +38,13 @@ function stageDeck(source: ModuleAsset, session: EngineSession) {
   throw new Refusal('invalid_input', 'Choose a Library PowerPoint or DeckCraft presentation.');
 }
 
+async function stagePicture(source: ModuleAsset | undefined, session: EngineSession) {
+  const picture = requireFound(source, 'Choose a Library picture.');
+  const extension = pictureExtensions[picture.mime];
+  if (!extension) throw new Refusal('invalid_input', 'Choose a Library PNG, JPEG, WebP or GIF picture.');
+  return { path: await session.stage({ source: picture, name: 'picture.' + extension }), name: picture.name };
+}
+
 async function inspect(work: DocumentWork<undefined>, session: EngineSession): Promise<DeckInspection> {
   const source = requireFound(work.sources[0], 'Choose a Library presentation.');
   const path = await stageDeck(source, session);
@@ -52,9 +63,12 @@ async function edit(work: DocumentEdit<DeckEdit, DeckFormat>, session: EngineSes
   const { plan } = work;
   const format = plan.format === 'pdf' ? 'pdf' : source.mime === pptxMime ? 'pptx' : 'deckcraft';
   const output = session.output('result.' + format);
+  const picture = plan.input.picture && await stagePicture(work.sources[1], session);
   const texts = await session.run(async commands => {
     await commands.command({ command: 'file.open', params: { path } });
     const texts = await runSteps({ ...work, steps: plan.steps }, commands);
+    // A new slide from `slide.new` is the current one, so a picture without a slide index lands on it.
+    if (picture) await insertPicture(commands, { ...picture, ...plan.input.picture });
     if (format === 'pdf') {
       await commands.command({ command: 'file.export', params: { ...exportOptions.parse(plan.input), path: output, format } });
     } else {
