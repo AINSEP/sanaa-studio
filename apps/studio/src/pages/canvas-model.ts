@@ -1,7 +1,7 @@
 import { rasterMime } from '@sanaa/contracts';
 import { useState } from 'react';
 import { asset, canvasMode, document, type Artboard, type CanvasDocument as Doc, type CanvasResizePreset, type Layer } from '@sanaa/contracts';
-import { newLayerBounds } from '@sanaa/canvas/engine';
+import { fitImageBounds, newLayerBounds } from '@sanaa/canvas/engine';
 import { useT } from '@jini-ai/ui';
 import { z } from 'zod';
 import { field, listResponse } from '../shared/controls.js';
@@ -55,16 +55,18 @@ export function useCanvas(session: Session, options: CanvasOptions = {}) {
       const parsed = document.safeParse(result);
       if (parsed.success) open(parsed.data.id, parsed.data.slug);
     },
-    ...inspectorEdits({ invoke, save, change, layer, board }),
+    ...inspectorEdits({ invoke, save, change, layer, board, images }),
     ...canvasEdits({ session, interaction, setInteraction, save, marquee, t }),
   };
 }
 
-function inspectorEdits({ invoke, save, change, layer, board }: { invoke: Session['invoke']; save: SaveCanvas; change: Target; layer?: Layer; board?: Artboard }) {
+function inspectorEdits({ invoke, save, change, layer, board, images }: {
+  invoke: Session['invoke']; save: SaveCanvas; change: Target; layer?: Layer; board?: Artboard; images: z.infer<typeof asset>[];
+}) {
   return {
     addBoard: (data: FormData) => save(next => invoke('canvas.artboard.add', boardInput(data, next))),
     resizeCopy: (preset: CanvasResizePreset) => save(next => invoke('canvas.artboard.resize_copy', { ...next, preset })),
-    addLayer: (data: FormData) => save(next => invoke('canvas.layer.add', { ...next, layer: newLayer(data, board?.layers ?? []) })),
+    addLayer: (data: FormData) => save(next => invoke('canvas.layer.add', { ...next, layer: newLayer(data, { board, images }) })),
     setFont: (data: FormData) => save(next => invoke('canvas.layer.set_font', { ...next, id: layer?.id, fontId: field(data, 'fontId') || null })),
     applyBrand: (data: FormData) => save(next => invoke('brand.apply_to_canvas', { ...next, brandId: field(data, 'brandId'),
       colorName: field(data, 'colorName') || null, fontId: field(data, 'fontId') || null })),
@@ -96,12 +98,14 @@ function boardInput(data: FormData, change: Target) {
     artboard: { id: crypto.randomUUID(), name: field(data, 'name'), width: Number(field(data, 'width')), height: Number(field(data, 'height')) } };
 }
 
-function newLayer(data: FormData, layers: readonly Layer[]): Layer {
+function newLayer(data: FormData, { board, images }: { board?: Artboard; images: readonly z.infer<typeof asset>[] }): Layer {
   const kind = field(data, 'kind') as keyof typeof content;
   const parentId = field(data, 'parentId') || null;
-  return { id: crypto.randomUUID(), parentId,
-    name: field(data, 'name'), bounds: newLayerBounds(layers, kind, parentId), rotation: 0,
-    content: content[kind](data) };
+  const layer = content[kind](data);
+  const box = newLayerBounds(board?.layers ?? [], kind, parentId);
+  const image = layer.kind === 'image' ? images.find(item => item.id === layer.assetId) : undefined;
+  return { id: crypto.randomUUID(), parentId, name: field(data, 'name'), rotation: 0, content: layer,
+    bounds: board && image ? fitImageBounds(box, { image: image.probe, artboard: board }) : box };
 }
 
 function useImages({ api, stamp }: Pick<Session, 'api' | 'stamp'>) {
