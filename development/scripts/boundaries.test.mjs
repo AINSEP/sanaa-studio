@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { forbidden } from './boundaries.mjs';
+import { readFileSync } from 'node:fs';
+import { forbidden, pinIssues } from './boundaries.mjs';
 
 const migration = 'features/chat/migrations/history/0001-chat.ts';
 const sql = 'features/chat/src/adapters/sql/history.ts';
@@ -41,4 +42,15 @@ test('feature imports are allowed throughout apps/server', () => {
   const target = 'features/chat/index.ts';
   assert.equal(forbidden({ path: 'apps/server/src/http/chat.ts', spec, target }), undefined);
   assert.equal(forbidden({ path: 'apps/studio/src/chat.ts', spec, target }), 'feature imported outside apps/server');
+});
+
+test('app and package manifests must use the pinned Jini version', () => {
+  const versions = new Map([['@jini-ai/core', '1.2.3']]);
+  for (const directory of ['apps/server', 'packages/chat-agent']) {
+    for (const field of ['dependencies', 'devDependencies']) {
+      const issues = pinIssues({ manifest: { [field]: { '@jini-ai/core': '1.2.2', zod: '4.0.0' } }, directory, versions });
+      assert.deepEqual(issues, [directory + ' has a non-pinned Jini dependency: @jini-ai/core.']);
+    }
+  }
+  assert.deepEqual(pinIssues({ manifest: { dependencies: { '@jini-ai/core': '1.2.3' } }, directory: 'apps/server', versions }), []);
 });

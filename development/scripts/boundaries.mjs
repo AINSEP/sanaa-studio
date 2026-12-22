@@ -29,6 +29,7 @@ for (const root of ['features', 'packages', 'apps']) {
     if (root === 'packages' && manifest.kind === 'adapter') adapters.add(directory);
     if (root === 'features' && manifest.kind === 'module') modules.add(directory);
     if (root === 'features') verifyFeature({ manifest, directory });
+    errors.push(...pinIssues({ manifest, directory, versions: jiniVersions }));
   }
 }
 const sources = files();
@@ -53,10 +54,15 @@ function verifyFeature({ manifest, directory }) {
   verifyFeatureDeps({ manifest, directory });
 }
 function verifyFeatureDeps({ manifest, directory }) {
-  for (const [dep, version] of Object.entries(manifest.dependencies ?? {})) {
+  for (const dep of Object.keys(manifest.dependencies ?? {})) {
     if (featureNames.includes(dep.replace('@sanaa/', ''))) errors.push(directory + ' declares a feature-to-feature dependency.');
-    if (dep.startsWith('@jini-ai/') && version !== jiniVersions.get(dep)) errors.push(directory + ' has a non-pinned Jini dependency.');
   }
+}
+/** Apps and packages must match the workspace pins too, not only features. */
+export function pinIssues({ manifest, directory, versions }) {
+  return Object.entries({ ...manifest.devDependencies, ...manifest.dependencies })
+    .filter(([name, version]) => name.startsWith('@jini-ai/') && version !== versions.get(name))
+    .map(([name]) => directory + ' has a non-pinned Jini dependency: ' + name + '.');
 }
 function importSpec(node) {
   if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return node.moduleSpecifier;
