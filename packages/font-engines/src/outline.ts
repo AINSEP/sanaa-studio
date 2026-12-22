@@ -32,7 +32,7 @@ function open(bytes: Uint8Array): { font: Font; format: FontFormat } {
   try {
     const font = create(buffer);
     if (!('layout' in font) || !Number.isFinite(font.unitsPerEm) || font.unitsPerEm <= 0) throw invalid();
-    font.getGlyph(0).path;
+    void font.getGlyph(0).path;
     return { font, format };
   } catch (error) {
     if (error instanceof Refusal) throw error;
