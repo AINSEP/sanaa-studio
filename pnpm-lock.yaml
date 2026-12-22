@@ -646,6 +646,10 @@ importers:
       zod:
         specifier: 4.6.6
         version: 4.6.6
+    devDependencies:
+      '@sanaa/project-formats':
+        specifier: workspace:*
+        version: link:../../packages/project-formats
 
   features/soundcraft:
     dependencies:
