@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import test from 'node:test';
 import { anicraftModule, anicraftRelease } from '@sanaa/anicraft';
 import { asset, craftFinalStates, craftJob, type CraftRelease } from '@sanaa/contracts';
-import { filmcraftModule, filmcraftRelease } from '@sanaa/filmcraft';
+import { filmcraftEditor, filmcraftModule, filmcraftRelease } from '@sanaa/filmcraft';
 import { otio } from '@sanaa/project-formats';
 import { createAnicraftEngine } from '../src/adapters/anicraft/engine.js';
 import { macSandbox, type Sandbox } from '../src/adapters/craft/sandbox.js';
@@ -21,9 +21,9 @@ type Suite = typeof film | typeof anim;
 const jobResult = craftJob.loose();
 const call = (host: Host, id: string, input: unknown) => host.dispatcher.call({ id, input }, 'owner');
 const film = { release: filmcraftRelease, module: filmcraftModule, engine: createFilmcraftEngine, namespace: 'film', command: 'sequence.settings',
-  file: video, name: 'Source.mp4', write: 'film.transcode', format: 'h264', expected: 'video/mp4' } as const;
+  file: video, name: 'Source.mp4', write: 'film.transcode', format: 'h264', expected: 'video/mp4', editor: filmcraftEditor.files } as const;
 const anim = { release: anicraftRelease, module: anicraftModule, engine: createAnicraftEngine, namespace: 'anim', command: 'doc.info',
-  file: Buffer.from(animation), name: 'Source.anicraft', write: 'anim.export', format: 'gif', expected: 'image/gif' } as const;
+  file: Buffer.from(animation), name: 'Source.anicraft', write: 'anim.export', format: 'gif', expected: 'image/gif', editor: undefined } as const;
 
 async function value(host: Host, id: string, input: unknown) {
   const result = await call(host, id, input);
@@ -53,13 +53,15 @@ async function withFake(suite: Suite, work: (fixture: Fixture) => Promise<void>)
   const filename = release.id + '-cli';
   const log = join(root, 'engine.jsonl');
   await writeFakeCraft({ id: release.id, version: release.version, executable: join(root, 'engines', release.id, release.version, filename), log });
+  if (suite.editor) await writeEditorPage(root, suite.editor);
   const host = await compose({ root, path: '', parentPid: process.pid, pid: process.pid, windows: false,
     modules: [createEngine(suite, { root, platform: 'darwin', release, confinement: { sandbox } })],
     engineInstaller: createEngineInstaller({ root, platform: 'darwin-arm64' }) });
   try {
     const listing = host.modules.catalog()[0]?.engine;
     assert.equal(listing?.state, 'ready');
-    assert.equal(listing.sizeBytes, release.artifacts['darwin-arm64']?.size);
+    // A module with an editor page downloads that page's files with its engine.
+    assert.equal(listing.sizeBytes, release.artifacts['darwin-arm64']!.size + (suite.editor?.artifacts['darwin-arm64']?.size ?? 0));
     assert.ok(listing.notices?.some(notice => notice.name === 'LICENSE-MIT'));
     await value(host, 'modules.install', { id: release.id });
     const source = await importFile(host, suite.file, suite.name);
@@ -68,6 +70,12 @@ async function withFake(suite: Suite, work: (fixture: Fixture) => Promise<void>)
     await host.close();
     await rm(root, { recursive: true, force: true });
   }
+}
+
+async function writeEditorPage(root: string, files: CraftRelease) {
+  const folder = join(root, 'engines', files.id, files.version);
+  await mkdir(folder, { recursive: true });
+  await writeFile(join(folder, 'index.html'), '<!doctype html>');
 }
 
 function writeLauncher(path: string) {

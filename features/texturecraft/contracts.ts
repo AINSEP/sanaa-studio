@@ -63,4 +63,5 @@ export const textureToolContracts = {
   'texture.run_command': { risk: 'write', input: anyCommandInput },
 } as const satisfies Record<string, Pick<Tool, 'risk' | 'input'> & { command?: string }>;
 
-export type TextureEdit = { exportParams?: Record<string, unknown> };
+/** `preview`: a rendered picture of the mesh, which only the editor page's tools ask for. */
+export type TextureEdit = { exportParams?: Record<string, unknown>; preview?: boolean };

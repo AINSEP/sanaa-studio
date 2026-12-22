@@ -1,5 +1,7 @@
 # FigCraft module
 
+**Pinned release: 0.21.0** (2026-12-22, from 0.20.0). Both downloads match the published `SHA256SUMS.txt`. On Linux x86-64 the engine installs, starts in the sandbox and passes its case in `apps/server/tests/craft-modules.e2e.test.ts`; the command catalog was read again from it: 93 commands added, none removed. Notes below that name 0.20.0 were made with that release. The macOS program has not been run at 0.21.0.
+
 FigCraft 0.20.0 is the pinned UI design engine. Sanaa runs the upstream CLI as a separate program through the Craft harness.
 
 ## Release verification
@@ -7,7 +9,7 @@ FigCraft 0.20.0 is the pinned UI design engine. Sanaa runs the upstream CLI as a
 - Both release downloads matched their expected sizes and SHA-256 digests in `SHA256SUMS.txt`. The macOS universal CLI zip expands to 241,412,168 bytes in one top folder, `figcraft-cli-0.20.0-macos-universal`. The Sanaa artifact offers macOS on Apple silicon and Intel. The Linux build was used for catalog generation.
 - On Linux x86-64, `--version` printed `figcraft-cli 0.20.0` followed by a newline. The macOS executable was inspected in its archive.
 - The Linux CLI served MCP over stdio using `mcp --headless --automation-read-root <in> --automation-write-root <out>`. Its `mcp --help` lists both automation roots. Headless mode runs without a window.
-- Headless MCP `list_commands` with `brief: false` returned 716 commands. The response is text. Each full row was matched against `figcraft-cli commands --json` from the same verified binary before copying its ID, label and parameter text into `catalog/0.20.0.json` in ID order.
+- Headless MCP `list_commands` with `brief: false` returned 716 commands. The response is text. Each full row was matched against `figcraft-cli commands --json` from the same verified binary before copying its ID, label and parameter text into `catalog/0.21.0.json` in ID order.
 - Both archives carry `LICENSE-MIT`, `LICENSE-APACHE` and `NOTICE`. FigCraft is offered under MIT or Apache-2.0. The release also carries `OFL-*.txt` notices for its bundled SIL Open Font License 1.1 fonts.
 
 ## Tool inputs
@@ -45,3 +47,18 @@ FigCraft 0.20.0 is the pinned UI design engine. Sanaa runs the upstream CLI as a
 - Qualify the real macOS release under Seatbelt, including rendering and font behavior, conversion fidelity and memory and disk limits on larger files. This wiring was exercised with a fake CLI on Linux.
 - The Library recognizes the pinned writers' package signatures. Confirm compatibility with third-party .fig and Penpot archives that use a different header or entry order.
 - Linked files and fonts outside the job are unavailable. Confirm how the engine reports missing resources and commands that require a GUI or network.
+
+## Editor page
+
+`/modules/figcraft/editor` frames FigCraft 0.21.0's own web build, unmodified, in its embedding mode with its page API (`?host=parent&control`). The documents page keeps its path as **Design tools**. Proven on a Linux build machine without a graphics card, with software WebGL.
+
+- **Opens** a Library `.figcraft`, Figma, Penpot, design JSON, SVG, PNG, JPEG or WebP file in a new tab, by the editor's open message. It starts on its home screen without a document, and the tools say so. A file it cannot read is refused with FigCraft's own reason. Proven with `.figcraft`, SVG and PNG.
+- **AI edits** run as FigCraft commands (`window.figcraft`). `fig.document.revert` uses `edit.undo` across the whole file, checked against the document written as `.figcraft` (the same bytes for the same document). It leaves the document alone after a hand edit or when another tab is in front.
+- **Save to Library** always writes a `.figcraft` document, named after the file that was opened, with that file as its source. An SVG or picture therefore becomes a new `.figcraft` item. It uses `file.saveAs` with `data`, so the tab keeps its unsaved dot.
+- **The editor's own Save** (Ctrl+S) files the document in the Library. Its exports arrive there too.
+- Its right-hand column is about 240 px wide, so Studio's chat sits beside the editor (340 px).
+
+### Limits
+
+- Figma, Penpot and JSON files were not tried in the editor page.
+- Each AI step and each pause after the owner's input writes the whole document once, to compare it. Large documents have not been timed.

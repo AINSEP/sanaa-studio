@@ -10,7 +10,7 @@ import { checkSteps, runCommandRequest } from '../src/command-checks.js';
 import { engineOutput, outputLimits } from '@sanaa/craft/output';
 
 type Step = { command: string; params: Record<string, unknown> };
-const catalog = catalogFor('0.24.5');
+const catalog = catalogFor('0.24.6');
 assert.ok(catalog);
 const refuses = (steps: Step[], pattern: RegExp) => assert.throws(
   () => checkSteps(steps),
@@ -21,7 +21,7 @@ const passes = (steps: Step[]) => assert.doesNotThrow(() => checkSteps(steps), J
 const bytes = (text: string) => new TextEncoder().encode(text).length;
 
 test('every committed catalog lists sorted, unique commands with no allow or block marks', () => {
-  assert.ok(catalog, 'The 0.24.5 catalog is committed.');
+  assert.ok(catalog, 'The 0.24.6 catalog is committed.');
   for (const { version, commands } of allCatalogs()) {
     assert.ok(commands.length > 0, version);
     const ids = commands.map(command => command.id);
@@ -29,7 +29,7 @@ test('every committed catalog lists sorted, unique commands with no allow or blo
     assert.equal(new Set(ids).size, ids.length, 'IDs are unique.');
     for (const command of commands) assert.deepEqual(Object.keys(command).sort(), ['id', 'label', 'params'], command.id);
   }
-  assert.equal(catalog.commands.length, 961, 'The 0.24.5 catalog lists every command PhotoCraft offers.');
+  assert.equal(catalog.commands.length, 961, 'The 0.24.6 catalog lists every command PhotoCraft offers.');
   for (const id of commandIds) assert.ok(catalog.byId.has(id), id + ' is a typed command PhotoCraft offers.');
 });
 
@@ -187,8 +187,8 @@ test('catalog search matches every word in ID or label and pages by the last ID;
   assert.deepEqual(searchCatalog(rows, { query: 'motion blur', limit: 5 }).rows.map(row => row.id), ['d.blur']);
   assert.equal(searchCatalog(rows, { limit: 50 }).rows.length, 4);
   assert.equal(catalogFor('9.9.9'), undefined, 'No catalog is committed for 9.9.9.');
-  assert.equal(listingFor('9.9.9').version, '0.24.5', 'It lists the newest committed catalog instead.');
-  assert.equal(listingFor('0.24.5'), catalog);
+  assert.equal(listingFor('9.9.9').version, '0.24.6', 'It lists the newest committed catalog instead.');
+  assert.equal(listingFor('0.24.6'), catalog);
 });
 
 test('engine output loses hidden characters and is cut to 4 KB a step and 16 KB in all, never mid-character', () => {

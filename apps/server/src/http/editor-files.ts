@@ -5,7 +5,10 @@ import { extname, join, sep } from 'node:path';
 import { sendFileResponse } from '@jini-ai/http-kit/node-bridge';
 import { editorBasePath, Refusal, type CraftEditorSite } from '@sanaa/contracts';
 
-const types: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8', '.json': 'application/json' };
+const types: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8', '.json': 'application/json',
+  '.ttf': 'font/ttf', '.otf': 'font/otf', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon',
+};
 /** The desktop shell shows Studio on its own scheme and proxies to this server, so both origins name the files. */
 const desktopOrigin = 'sanaa://studio';
 const segment = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;

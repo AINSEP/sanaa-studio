@@ -14,7 +14,7 @@ const request = (...steps: z.input<typeof runCommandInput>['steps']) => ({ ...ex
 test('the pinned catalog has sorted, unique commands in the PhotoCraft row format', () => {
   assert.equal(effectcraftCatalog.engine, 'effectcraft-cli');
   assert.equal(effectcraftCatalog.version, effectcraftEngineArtifact.version);
-  assert.equal(catalogIds.length, 766);
+  assert.equal(catalogIds.length, 770);
   assert.deepEqual(catalogIds, [...commandIds].sort());
   for (const row of effectcraftCatalog.commands) {
     assert.deepEqual(Object.keys(row), ['id', 'label', 'params']);

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { engineArtifact, moduleManifest } from '@sanaa/contracts';
 import { z } from 'zod';
-import catalog from '../catalog/0.22.0.json' with { type: 'json' };
+import catalog from '../catalog/0.23.0.json' with { type: 'json' };
 import { convertInput, exportInput, inspectInput, runCommandInput } from '../contracts.js';
 import { designcraftEngineArtifact, designcraftManifest, designToolContracts } from '../index.js';
 import { designcraftTarget, designcraftTextFrame } from '../testing/index.js';
@@ -10,7 +10,7 @@ import { designcraftTarget, designcraftTextFrame } from '../testing/index.js';
 test('the verified release catalog has one sorted row per command', () => {
   assert.equal(catalog.engine, 'designcraft-cli');
   assert.equal(catalog.version, designcraftEngineArtifact.version);
-  assert.equal(catalog.commands.length, 570);
+  assert.equal(catalog.commands.length, 612);
   const ids = catalog.commands.map(({ id }) => id);
   assert.deepEqual(ids, [...new Set(ids)].sort());
   for (const row of catalog.commands) {
@@ -22,7 +22,7 @@ test('the verified release catalog has one sorted row per command', () => {
 
 test('the manifest names every tool and all fixed engine commands are in the catalog', () => {
   const manifest = moduleManifest.parse(designcraftManifest);
-  assert.deepEqual(manifest.tools, [...Object.keys(designToolContracts), 'design.job.get', 'design.job.cancel', 'design.list_commands', 'design.describe_command']);
+  assert.deepEqual(manifest.tools, [...Object.keys(designToolContracts), 'design.job.get', 'design.job.cancel', 'design.list_commands', 'design.describe_command', 'design.document.open', 'design.document.look', 'design.document.edit', 'design.document.revert', 'design.document.save']);
   assert.deepEqual(Object.values(designToolContracts).map(tool => tool.risk), ['read', 'write', 'write', 'write']);
   const ids = new Set(catalog.commands.map(row => row.id));
   for (const [tool, { commands, input }] of Object.entries(designToolContracts)) {

@@ -21,7 +21,7 @@ const base = '/editors/sketch/1.0.0/';
 async function withSite(work: (root: string) => Promise<void>) {
   const root = await mkdtemp(join(tmpdir(), 'sanaa-editor-files-'));
   const folder = join(root, 'engines', 'sketch-web', '1.0.0');
-  const files = { 'index.html': page, 'app/core_bg.wasm': 'wasm', 'snippets/glue.js': 'export {};' };
+  const files = { 'index.html': page, 'app/core_bg.wasm': 'wasm', 'snippets/glue.js': 'export {};', 'fonts/arabic.ttf': 'font', 'favicon.svg': '<svg/>' };
   try {
     for (const [name, body] of Object.entries(files)) {
       await mkdir(dirname(join(folder, name)), { recursive: true });
@@ -68,5 +68,9 @@ test('the page is framed only by Studio, runs its inline script by hash and reac
   assert.equal(response.headers.get('cache-control'), 'no-cache');
   const wasm = await fetch(url + base + 'app/core_bg.wasm');
   assert.equal(wasm.headers.get('content-type'), 'application/wasm');
+  // Builds fetch fonts beside the page and show an icon while they load, and browsers check both types.
+  for (const [name, type] of [['fonts/arabic.ttf', 'font/ttf'], ['favicon.svg', 'image/svg+xml']] as const) {
+    assert.equal((await fetch(url + base + name)).headers.get('content-type'), type);
+  }
   assert.match(wasm.headers.get('cache-control')!, /immutable/);
 })));

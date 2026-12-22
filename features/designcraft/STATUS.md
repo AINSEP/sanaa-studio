@@ -1,5 +1,7 @@
 # DesignCraft module
 
+**Pinned release: 0.23.0** (2026-12-22, from 0.22.0). Both downloads match the published `SHA256SUMS.txt`. On Linux x86-64 the engine installs, starts in the sandbox and passes its case in `apps/server/tests/craft-modules.e2e.test.ts`; the command catalog was read again from it: 42 commands added, none removed. Notes below that name 0.22.0 were made with that release. The macOS program has not been run at 0.23.0.
+
 ## Verified release
 
 - Sanaa pins the upstream macOS universal CLI archive for DesignCraft 0.22.0. Its SHA-256 matches the release's `SHA256SUMS.txt`. The zip holds 246,810,585 bytes of uncompressed files in `designcraft-cli-0.22.0-macos-universal/`. Sanaa's install metadata covers both macOS architectures.
@@ -37,3 +39,16 @@
 - Qualify the real macOS release under Seatbelt, including PDF standards, font behavior and IDML round trips. This wiring was exercised with a fake CLI on Linux.
 - Sanaa stages one Library file per job. Linked images, adjacent Document Fonts and other external resources are outside the sandbox. Confirm how the engine reports those missing resources.
 - InDesign .indd and .indt imports still need Library ingestion and qualification.
+
+## Editor page
+
+`/modules/designcraft/editor` is DesignCraft's own 0.23.0 web build, unmodified. The chat lies over its right-hand column (260 px at every window size, below the menu row). The page layout tools page keeps its path.
+
+- **Driving it.** The build has no embedding mode and no page object. Studio presses Ctrl+O and answers the file picker, presses Ctrl+S and takes the file the download would have been, and presses Ctrl+W.
+- **AI tools.** `design.document.open|look|edit|revert|save` take a `.designcraft` or IDML Library file. `edit` runs catalog commands with the DesignCraft engine on a copy of the open document and swaps it in front: save, close (no question, as it was just saved), open. The editor's own undo history starts over; `revert` takes the last AI edit back. `look` returns page 1 as a PNG made by `file.exportPng` and what `document.inspect` says.
+- **Saving.** `design.document.save` adds a `.designcraft` Library item with the opened file as its source, also when an IDML file was opened.
+
+Known limits:
+- DesignCraft 0.23.0 registers no `beforeunload` guard, also when it runs alone: reloading the page drops unsaved work without asking (ArtCraft's fault; to see it, draw a rectangle and reload). Studio therefore warns after any click or key in the editor that follows an open or save of its own, even when nothing changed. Work started before Studio opened or saved anything is not guarded.
+- The editor's own Save and exports download in the browser, as they do when it runs alone. They do not reach the Library; use Save to Library.
+- With a modal dialog open in the editor, the tools answer that DesignCraft did not answer.
