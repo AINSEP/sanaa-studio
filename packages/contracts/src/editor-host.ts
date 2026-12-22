@@ -92,9 +92,12 @@ function owners(state: State, message: Message) {
   state.events?.saveRequested();
 }
 
-/** `saveAs: false` is a save of a document under its own name, or a copy under any other name. */
+/**
+ * `saveAs: false` is a save of a document under its own name, or a copy under any other name. An editor that sends no
+ * `saveAs` says nothing by it, so the name alone decides.
+ */
 function isExport({ documents, names }: State, { name, saveAs }: Message) {
-  if (saveAs !== false || typeof name !== 'string') return false;
+  if (saveAs === true || typeof name !== 'string') return false;
   return !documents.test(name) || (names.size > 0 && !names.has(name));
 }
 

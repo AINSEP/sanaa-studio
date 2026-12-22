@@ -23,7 +23,8 @@ test('the pinned headless catalog has all 434 commands in ID order', () => {
 
 test('the module declares its contracts, typed engine commands and macOS builds', () => {
   assert.equal(moduleManifest.parse(lightcraftManifest).toolNamespace, 'light');
-  assert.deepEqual(lightcraftManifest.tools, [...Object.keys(lightcraftToolContracts), 'light.list_commands', 'light.describe_command', 'light.job.get', 'light.job.cancel']);
+  assert.deepEqual(lightcraftManifest.tools, [...Object.keys(lightcraftToolContracts), 'light.list_commands', 'light.describe_command', 'light.job.get', 'light.job.cancel',
+    'light.document.open', 'light.document.look', 'light.document.edit', 'light.document.revert', 'light.document.save']);
   assert.deepEqual(lightcraftManifest.slots, []);
   assert.deepEqual(Object.keys(engineArtifact.parse(lightcraftEngineArtifact).artifacts).sort(), ['darwin-arm64', 'darwin-x64', 'linux-x64']);
   const ids = new Set(catalog.commands.map(row => row.id));

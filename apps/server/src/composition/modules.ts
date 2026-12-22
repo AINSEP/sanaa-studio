@@ -81,10 +81,10 @@ function productionPhotoModule({ root, windows, paths, editors }: EngineLocation
   return photocraftModule({ engine, editors, customEngine: override !== undefined });
 }
 
-function productionLightModule({ root, windows, paths }: EngineLocations): ModuleDefinition {
+function productionLightModule({ root, windows, paths, editors }: EngineLocations): ModuleDefinition {
   const override = paths?.lightcraft;
   const engine = createLightcraftEngine({ root, platform: windows ? 'win32' : process.platform, override }, lightcraftRelease);
-  return lightcraftModule({ engine, customEngine: override !== undefined });
+  return lightcraftModule({ engine, customEngine: override !== undefined, access: documentAccess(editors) });
 }
 
 export function productionPdfEngine({ root, windows, paths }: EngineLocations) {

@@ -20,3 +20,22 @@ LightCraft 0.22.0 develops and exports Library images as an optional module. Its
 ## Open questions
 
 Fake-engine tests cover direct agent calls, staging scope and typed incidents. The pinned Mac binary was left unrun. Compatibility of this profile with LightCraft's macOS renderer and GPU remains to be verified. Linux and Windows need a supported build and an OS sandbox before Sanaa can offer installation.
+
+## Editor page
+
+`/modules/lightcraft/editor` frames LightCraft 0.23.0's own web build, unmodified, in its embedding mode (`?host=parent`). The tools page keeps its path as **Develop photos**. Proven on a Linux build machine without a graphics card, with software WebGL.
+
+LightCraft has no document file. It keeps its own photo library in the browser, with demo photos and a first-run Welcome dialog, and the "open document" of Studio's tools is the photo that is active there.
+
+- **Opens** a Library PNG, JPEG, WebP or AVIF image by LightCraft's open message, which imports it. Studio waits for the import, which took up to 35 s on the build machine the first time, and selects the photo. A picture LightCraft already has is not imported again: its photo is selected, with the edits it already had.
+- **AI edits** run as LightCraft commands (`window.lightcraft.command`). `light.document.revert` puts the photo's earlier develop settings back with `develop.merge`, which restores sliders, curve, crop and masks exactly and adds one History step. LightCraft's own Undo is not used: it spans the whole library, so it could take back the owner's work on another photo, or the import itself. Ratings, flags, albums and other library changes are not reverted.
+- **Save to Library** files the developed picture at full size: PNG, JPEG or WebP keep their format, anything else becomes a PNG.
+- **LightCraft has no Save.** Ctrl+S does nothing there. A file made with its Export dialog arrives in the Library.
+- Studio warns before leaving when the photo's settings differ from what was opened or saved. LightCraft's own `dirty` message is ignored: it reports its browser storage.
+- Studio's chat covers the edit panel and its switcher (318 px) below the top bar.
+
+### Limits and faults of the build
+
+- In the web build, **Export** with an empty Folder field does nothing and says nothing, also in the build on its own. Typing any folder name makes it hand the file over.
+- A photo's edits stay in LightCraft's library, so opening the same Library picture again shows them. `develop.reset` returns the original look.
+- LightCraft's library lives in the browser; it is not part of Studio's data folder.

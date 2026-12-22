@@ -168,7 +168,8 @@ export type CommandPage = {
   mark(): Promise<string>;
   /** Which document is in front, for an editor that holds several: its Undo only reaches that one. */
   document?(): Promise<string>;
-  undo(): Promise<unknown>;
+  /** Take back one step. `target` is the mark being returned to, for an editor that puts it back instead of undoing. */
+  undo(target: string): Promise<unknown>;
   look(): Promise<EditorLook>;
   watch?(events: EditorDocumentEvents): () => void;
   /**
@@ -178,6 +179,8 @@ export type CommandPage = {
   replaces?(document: EditorDocument): boolean;
   /** The editor does not say when the owner changes something: look at `mark` after the owner's own input. */
   silent?: boolean;
+  /** For a `silent` editor whose mark also moves without unsaved work, as when the owner browses to another item. */
+  unsaved?(): Promise<boolean>;
 };
 /** `moved`: the edit left another document in front than it started on. */
 type Last = { before: string; after: string; moved: boolean };
@@ -257,7 +260,7 @@ async function revert(state: State) {
   if (last.moved) throw new Error('The last AI edit opened or switched to another document. Use Undo in the editor.');
   delete state.last;
   for (let count = 0; count < undosPerStep * 8; count += 1) {
-    await page.undo();
+    await page.undo(last.before);
     if (await position(page) === last.before) return;
   }
   throw new Error('The last AI edit could not be taken back completely. Use Undo in the editor.');
@@ -277,15 +280,18 @@ function watch(state: State, run: Run, events: EditorDocumentEvents) {
   return () => { for (const stop of stops) stop?.(); };
 }
 
+async function changedByHand(state: State) {
+  if (state.page.unsaved) return state.page.unsaved();
+  const now = await position(state.page);
+  state.filed ??= '';
+  return now !== state.filed;
+}
+
 /** After the owner's own input settles, compare the document with what was last opened or saved. */
 function watchInput(state: State, run: Run, events: EditorDocumentEvents) {
   const view = frameView(state.frame);
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const compare = async () => {
-    const now = await position(state.page);
-    state.filed ??= '';
-    if (now !== state.filed) events.changed();
-  };
+  const compare = async () => { if (await changedByHand(state)) events.changed(); };
   const onInput = (event: Event) => {
     if (!event.isTrusted) return;
     clearTimeout(timer);

@@ -89,6 +89,11 @@ export const editorDocuments: Readonly<Record<string, EditorDocuments>> = {
     driver: () => import('@sanaa/soundcraft/ui').then(ui => ui.createEditorDocument),
     openTool: 'sound.document.open', saveTool: 'sound.document.save', projects: 'soundcraft',
     accepts: ['audio/mpeg', 'audio/wav', 'audio/flac', 'audio/ogg', 'audio/mp4', 'audio/aac', 'audio/aiff', 'video/mp4', 'video/quicktime', 'video/webm'],
+  lightcraft: {
+    driver: () => import('@sanaa/lightcraft/ui').then(ui => ui.createEditorDocument),
+    openTool: 'light.document.open', saveTool: 'light.document.save',
+    accepts: ['image/png', 'image/jpeg', 'image/webp', 'image/avif'],
+  },
   vectorcraft: {
     driver: () => import('@sanaa/vectorcraft/ui').then(ui => ui.createEditorDocument),
     openTool: 'vector.document.open', saveTool: 'vector.document.save',
