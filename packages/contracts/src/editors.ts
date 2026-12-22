@@ -32,7 +32,8 @@ export const craftEditorPage = z.object({
     place: z.enum(['over', 'beside']).optional(),
   }),
   /** What Studio paints around the editor, so the two read as one window. Absent: `editorColors`. */
-  colors: z.object({ surface: hexColor, field: hexColor }).optional(),
+  /** `dim`: the colour of dim text, for surfaces too light for the dark theme's own. */
+  colors: z.object({ surface: hexColor, field: hexColor, dim: hexColor.optional() }).optional(),
   /**
    * The editor's own menu row, when Studio's buttons can sit over its empty right end: `end` is where its menus stop,
    * from the editor's left edge. Absent: Studio draws its own row above the editor.

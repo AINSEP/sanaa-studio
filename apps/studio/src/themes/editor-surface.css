@@ -1,11 +1,12 @@
 /* Editor pages: nav, menu row and chat wear the open editor's dark colours, whatever the scheme. The build derives the
    palette from the default theme's dark tokens (appearance-build.ts); this adds what comes from the editor and what is
-   computed from those tokens. The shell sets --editor-surface and --editor-field from the editor's manifest. */
+   computed from those tokens. The shell sets --editor-surface, --editor-field and, where named, --editor-dim from the editor's manifest. */
 .studio-shell.studio-shell[data-editor="true"] :is(.studio-nav, .studio-menu-row, .studio-column, .studio-toast, .studio-editor) {
   color-scheme: dark;
   --bg: var(--editor-surface);
   --surface: var(--editor-surface);
   --surface-2: var(--editor-field);
+  --muted: var(--editor-dim, #b2b2b2);
   --faint: var(--muted);
   --accent-text: color-mix(in srgb, var(--highlight) 64%, white);
   --accent-dim: color-mix(in srgb, var(--highlight) 16%, var(--surface));

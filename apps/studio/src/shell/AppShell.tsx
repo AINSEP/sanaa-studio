@@ -1,9 +1,8 @@
 import { TooltipLayer, useT } from '@jini-ai/ui';
-import { editorColors, type CraftEditorPage } from '@sanaa/contracts';
 import type { CSSProperties, ReactNode } from 'react';
 import version from '../../package.json' with { type: 'json' };
 import { openCommandPalette } from '../command-palette/CommandPalette.js';
-import type { EditorPanel } from '../editor-frame/index.js';
+import { editorVariables, type EditorPanel } from '../editor-frame/index.js';
 import type { Session } from '../shared/hooks.js';
 import { activeSide } from './column-state.js';
 import type { MenuContext, MenuItem } from './menus.js';
@@ -22,12 +21,6 @@ export type ShellProps = Omit<NavProps, 'nav' | 'session'> & {
   nav: Nav; editor: Pick<EditorPanel, 'site' | 'library'> & { column?: { top: number } };
   narrow: boolean; palette?: ReactNode; page: ReactNode; assistant: ReactNode; approvals: ReactNode;
 };
-
-/** What `editor-surface.css` and the menu row take from the open editor's manifest. */
-function editorVariables({ colors = editorColors, menuRow }: CraftEditorPage) {
-  return { '--editor-surface': colors.surface, '--editor-field': colors.field,
-    ...menuRow && { '--studio-menu-height': menuRow.height + 'px' } } as CSSProperties;
-}
 
 /** The shown name of the open tab, when the address names one. */
 export function tabLabel(nav: Pick<Nav, 'page' | 'tab' | 'table'>, tabs: readonly MenuItem[], t: (key: string) => string) {
@@ -51,7 +44,7 @@ export function AppShell(props: ShellProps) {
   };
   const press = (side: 'ai' | 'controls') => narrow && column.open && column.side === side ? column.close() : column.show(side);
   return <div className="studio-shell" data-editor={!!site} data-side={column.side} data-column-open={column.open}
-    style={site && editorVariables(site)}>
+    style={site && editorVariables(site) as CSSProperties}>
     <NavBar nav={nav} go={props.go} session={props.session} scheme={props.scheme} bell={props.bell} marks={props.marks}/>
     <MenuRow context={context} active={activeSide({ side: column.side, open: column.open, narrow })} press={press}
       editor={site && { site, title: t(nav.table.get(nav.page ?? '')?.label ?? 'Sanaa Studio'), library: editor.library }}/>

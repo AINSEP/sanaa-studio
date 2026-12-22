@@ -37,3 +37,12 @@ export function frameStyle(site: CraftEditorPage, place: EditorPanelPlace, chat:
     '--studio-editor-menu-height': (site.menuRow?.height ?? 0) + 'px',
   };
 }
+
+/** What `editor-surface.css` and the menu row take from the open editor's manifest. */
+export function editorVariables({ colors = editorColors, menuRow }: CraftEditorPage): Record<`--${string}`, string> {
+  return {
+    '--editor-surface': colors.surface, '--editor-field': colors.field,
+    ...'dim' in colors && colors.dim ? { '--editor-dim': colors.dim } : {},
+    ...menuRow ? { '--studio-menu-height': menuRow.height + 'px' } : {},
+  };
+}
