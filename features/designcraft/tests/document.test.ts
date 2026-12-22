@@ -99,3 +99,27 @@ test('a command with a file path is refused before the engine runs', async () =>
   await assert.rejects(designEditorActions(fake.engine).edit({ bytes: encode('doc'), steps }, context()));
   assert.deepEqual(fake.runs, []);
 });
+
+test('the owner is listened to only once DesignCraft reports loaded', async () => {
+  const { page, editor } = designcraft();
+  page.elements.set('designcraft_loading', {});
+  let changes = 0;
+  editor.watch!({ changed: () => { changes += 1; }, saveRequested: () => undefined });
+  const loading = editor.loaded!();
+  page.touch('pointerup');
+  assert.equal(changes, 0);
+  page.elements.delete('designcraft_loading');
+  assert.equal(await loading, true);
+  page.touch('pointerup');
+  assert.equal(changes, 1);
+});
+
+test('the owner is not listened to when DesignCraft failed to load', async () => {
+  const { page, editor } = designcraft();
+  page.view.document.getElementById = () => { throw new Error('DesignCraft has stopped.'); };
+  let changes = 0;
+  editor.watch!({ changed: () => { changes += 1; }, saveRequested: () => undefined });
+  assert.equal(await editor.loaded!(), false);
+  page.touch('pointerup');
+  assert.equal(changes, 0);
+});

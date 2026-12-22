@@ -65,3 +65,27 @@ test('a capture hides the system save dialog and puts it back', async () => {
   await editor.save();
   assert.equal(page.view.showSaveFilePicker, picker);
 });
+
+test('the owner is listened to only once MaterialCraft reports loaded', async () => {
+  const { page, editor } = materialcraft();
+  page.elements.set('materialcraft_loading', {});
+  let changes = 0;
+  editor.watch!({ changed: () => { changes += 1; }, saveRequested: () => undefined });
+  const loading = editor.loaded!();
+  page.touch('pointerup');
+  assert.equal(changes, 0);
+  page.elements.delete('materialcraft_loading');
+  assert.equal(await loading, true);
+  page.touch('pointerup');
+  assert.equal(changes, 1);
+});
+
+test('the owner is not listened to when MaterialCraft failed to load', async () => {
+  const { page, editor } = materialcraft();
+  page.view.document.getElementById = () => { throw new Error('MaterialCraft has stopped.'); };
+  let changes = 0;
+  editor.watch!({ changed: () => { changes += 1; }, saveRequested: () => undefined });
+  assert.equal(await editor.loaded!(), false);
+  page.touch('pointerup');
+  assert.equal(changes, 0);
+});

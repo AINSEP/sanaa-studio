@@ -57,7 +57,7 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
   });
   return {
     loaded: async () => {
-      const started = !!frame.contentWindow && designPage(frame.contentWindow as EditorView).loaded(editorLoadMs);
+      const started = !!frame.contentWindow && await designPage(frame.contentWindow as EditorView).loaded(editorLoadMs);
       if (started) changes.listen();
       return started;
     },

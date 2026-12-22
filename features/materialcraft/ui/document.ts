@@ -118,7 +118,7 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
   });
   return {
     loaded: async () => {
-      const started = !!frame.contentWindow && materialPage(frame.contentWindow as EditorView, names).loaded(editorLoadMs);
+      const started = !!frame.contentWindow && await materialPage(frame.contentWindow as EditorView, names).loaded(editorLoadMs);
       if (started) changes.listen();
       return started;
     },
