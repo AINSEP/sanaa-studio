@@ -160,3 +160,10 @@ test('page context retains every visible and selected ID', async () => {
     if (context.ok) assert.deepEqual(context.value, { ...input, installableModules: initial.installableModules });
   } finally { await app.close(); }
 });
+
+test('tools that cannot be undone stay marked irreversible', async () => {
+  const app = await fixture();
+  try {
+    for (const id of ['asset.trash', 'brand.delete', 'fonts.remove']) assert.equal(app.host.registry.get(id)?.risk, 'irreversible', id);
+  } finally { await app.close(); }
+});

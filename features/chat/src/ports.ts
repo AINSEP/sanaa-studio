@@ -9,6 +9,8 @@ export type Turn = {
   personal?: boolean;
 };
 export interface ChatProvider {
+  /** Where a saved CLI session may be resumed. A provider that keeps no sessions leaves this out. */
+  sessionScope?(provider: ProviderId, workspace: string): string;
   inventory(required: { refresh: boolean }): Promise<ProviderStatus[]>;
   run(required: { turn: Turn; signal: AbortSignal; emit(event: ChatEvent): void; spawned?(): void }): Promise<{ session?: string }>;
 }
