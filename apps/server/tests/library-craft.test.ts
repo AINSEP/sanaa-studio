@@ -297,7 +297,7 @@ test('SoundCraft receives only the validated audio from a Library video', posix,
 test('TextureCraft generates a reusable Library project, inspects it and exports multiple maps', posix, () => withModule(variants[1], async (host, fake) => {
   await value(host, 'modules.install', { id: 'texturecraft' });
   const id = randomUUID();
-  await value(host, 'texture.generate', { id, mesh: 'plane', resolution: 128, stripMetadata: false });
+  await value(host, 'texture.generate', { id, name: 'Sphere 256', mesh: 'plane', resolution: 128, stripMetadata: false });
   const generatedJob = await settle(host, 'texture.job.get', id);
   assert.equal(generatedJob.state, 'succeeded');
   assert.deepEqual(generatedJob.notices, []);
@@ -305,6 +305,7 @@ test('TextureCraft generates a reusable Library project, inspects it and exports
   assert.equal(generated.mime, 'application/x-craft-project');
   assert.deepEqual(generated.provenance?.sourceIds, []);
   assert.equal(mediaKindOf(generated.mime), 'project');
+  assert.equal(generated.name, 'Sphere 256.tcraft');
   assert.deepEqual(await value(host, 'texture.inspect', { assetId: id }),
     { assetId: id, engineOutput: [{ command: 'project.inspect', text: '{"operation":"project.inspect"}' }] });
   const exportId = randomUUID();
@@ -319,6 +320,15 @@ test('TextureCraft generates a reusable Library project, inspects it and exports
     assert.deepEqual(image.provenance?.sourceIds, [id]);
   }
   await checkWorkspacePaths(fake.calls);
+  const editId = randomUUID();
+  await value(host, 'texture.run_command', { id: editId, assetId: id, steps: [{ command: 'project.inspect', params: {} }] });
+  assert.equal((await settle(host, 'texture.job.get', editId)).state, 'succeeded');
+  // The project's own extension does not end up in the middle of names made from it.
+  assert.equal(asset.parse(await value(host, 'asset.get', { id: editId })).name, 'Sphere 256-texture.tcraft');
+  const unnamed = randomUUID();
+  await value(host, 'texture.generate', { id: unnamed, mesh: 'cube', resolution: 128 });
+  assert.equal((await settle(host, 'texture.job.get', unnamed)).state, 'succeeded');
+  assert.equal(asset.parse(await value(host, 'asset.get', { id: unnamed })).name, 'TextureCraft project.tcraft');
 }));
 
 async function checkWorkspacePaths(log: string) {

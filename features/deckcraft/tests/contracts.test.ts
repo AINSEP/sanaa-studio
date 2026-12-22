@@ -26,7 +26,7 @@ test('the manifest and tool contracts agree, and each fixed command is in the ca
     if ('command' in tool) assert.ok(catalogIds.has(tool.command), tool.command);
     assert.equal(z.toJSONSchema(tool.input).type, 'object');
   }
-  assert.deepEqual(Object.values(deckTools).map(tool => tool.risk), ['read', 'write', 'write', 'write']);
+  assert.deepEqual(Object.values(deckTools).map(tool => tool.risk), ['read', 'write', 'write', 'write', 'write']);
 });
 
 test('the engine artifact offers the pinned CLI on both Mac architectures', () => {

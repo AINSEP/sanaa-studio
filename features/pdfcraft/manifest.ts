@@ -33,6 +33,6 @@ export const pdfcraftManifest = {
     sidebar: { group: 'modules', order: 31, icon: 'file-list-3-line' },
   }],
   slots: [],
-  tools: ['pdf.inspect', 'pdf.merge', 'pdf.split', 'pdf.compress', 'pdf.export', 'pdf.ocr', 'pdf.run_command', 'pdf.list_commands', 'pdf.describe_command', 'pdf.job.get', 'pdf.job.cancel',
+  tools: ['pdf.inspect', 'pdf.look', 'pdf.from_images', 'pdf.merge', 'pdf.split', 'pdf.compress', 'pdf.export', 'pdf.ocr', 'pdf.run_command', 'pdf.list_commands', 'pdf.describe_command', 'pdf.job.get', 'pdf.job.cancel',
     'pdf.document.open', 'pdf.document.look', 'pdf.document.edit', 'pdf.document.revert', 'pdf.document.save'],
 } satisfies ModuleManifest;

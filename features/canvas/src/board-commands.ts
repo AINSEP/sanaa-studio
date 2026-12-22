@@ -7,6 +7,7 @@ import { checkParent, moveIndex, paintOrder, position } from './geometry.js';
 import type { CanvasCommand } from './history.js';
 import { editable, findLayer, withDescendants } from './layer-state.js';
 import type { CanvasDeps } from './ports.js';
+import { setColor } from './typography.js';
 
 type Action = z.infer<typeof batchEdit>;
 type Kind = Action['kind'];
@@ -44,6 +45,7 @@ function appliers(deps: CanvasDeps): Apply {
       if (locked !== undefined) layer.locked = locked;
     },
     text(board, input) { setContent(board, input); },
+    style: setStyle,
     arrange,
     delete: deleteLayers,
     async relink(board, input) {
@@ -69,6 +71,17 @@ function setContent(board: Artboard, { id, text }: Args<'text'>) {
   layer.content.text = text;
 }
 
+function setStyle(board: Artboard, { id, color, fontSize, opacity }: Args<'style'>) {
+  if (color === undefined && fontSize === undefined && opacity === undefined) throw new Refusal('invalid_input', 'Give color, fontSize or opacity.');
+  const layer = editable(board, id);
+  if (fontSize !== undefined) {
+    if (layer.content.kind !== 'text') throw new Refusal('invalid_input', 'Choose a text layer to set its font size.');
+    layer.content.fontSize = fontSize;
+  }
+  if (color !== undefined) setColor(layer.content, color);
+  if (opacity !== undefined) layer.opacity = opacity;
+}
+
 function deleteLayers(board: Artboard, { ids }: Args<'delete'>) {
   for (const id of ids) editable(board, id);
   const remove = new Set(withDescendants(board, ids).map(layer => editable(board, layer.id).id));
@@ -82,6 +95,7 @@ export function boardCommands(deps: CanvasDeps, edit: Edit) {
   return {
     add: one('add', 'layer.add'), pose: one('pose', 'layers.pose'), order: one('order', 'layer.order'),
     transform: one('transform', 'layer.transform'), flags: one('flags', 'layer.flags'), text: one('text', 'layer.text'),
+    style: one('style', 'layer.style'),
     deleteLayers: one('delete', 'layers.delete'), relink: one('relink', 'media.relink'), arrange: one('arrange', 'layers.arrange'),
     batch(input: Change & { edits: Action[] }) {
       // Both individual writes and a batch use the same appliers. Publish only after every command succeeds.

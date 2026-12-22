@@ -13,10 +13,12 @@ export const libraryFiles: LibraryDeps['files'] = {
   locate(asset) { return { path: '/fixture/' + asset.blob, mime: asset.mime, bytes: asset.bytes }; },
 };
 
+export const libraryImages: LibraryDeps['images'] = { async png(file, maxSize) { return Buffer.from(file.path + ' ' + maxSize).toString('base64'); } };
+
 export async function runLibraryContract(repos: Pick<LibraryDeps, 'assets' | 'folders'>) {
   const initial = { id: exampleId, name: 'Root', parentId: null };
   await recordsContract(repos.folders, initial, { id: second, name: 'Nested', parentId: exampleId });
-  const { service } = bindLibrary({ ...repos, files: libraryFiles, clock: () => 42 });
+  const { service } = bindLibrary({ ...repos, files: libraryFiles, images: libraryImages, clock: () => 42 });
   await assert.rejects(service.folders.update({ id: exampleId, parentId: second }), /descendants/, 'Folder moves cannot introduce cycles.');
   const input = { id: exampleId, name: 'Still', uploadId: second, folderId: null };
   const asset = await service.import(input);

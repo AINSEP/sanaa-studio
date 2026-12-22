@@ -34,6 +34,14 @@ export function webpBytes(width: number, height: number) {
   return bytes;
 }
 
+/** A PSD file header (RGB, 8 bits) with the given canvas size; enough for Sanaa's checks and the stand-ins. */
+export function psdBytes(width: number, height: number) {
+  const bytes = Buffer.from('38425053000100000000000000030000000000000000000800030000', 'hex');
+  bytes.writeUInt32BE(height, 14);
+  bytes.writeUInt32BE(width, 18);
+  return bytes;
+}
+
 export type StandIn = {
   /** `--version` output. */
   version?: string;
