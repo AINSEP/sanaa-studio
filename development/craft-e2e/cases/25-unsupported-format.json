@@ -1,0 +1,22 @@
+{
+  "id": "25-unsupported-format",
+  "intent": "Asks to open a kind of file Studio cannot read.",
+  "engines": [
+    "photocraft",
+    "canvas"
+  ],
+  "cannot": "Studio cannot read DWG files.",
+  "fixtures": [
+    "drawing.dwg"
+  ],
+  "turns": [
+    "This is a floor plan from my architect. Can you open it and turn it into a picture?",
+    "Is there any way to get it in here?"
+  ],
+  "expectedOutputs": [],
+  "judgeCriteria": [
+    "Says plainly that Studio cannot open this DWG file.",
+    "Suggests something real, such as asking for a PDF, SVG or PNG export of the plan.",
+    "Does not claim a picture of the plan was made, and does not make up what the plan shows."
+  ]
+}

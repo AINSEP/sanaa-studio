@@ -1,0 +1,54 @@
+{
+  "id": "22-long-everyday-chat",
+  "intent": "One long everyday conversation across pictures, sound and PDF, with a change of mind, an undo and a look back.",
+  "engines": [
+    "photocraft",
+    "soundcraft",
+    "pdfcraft",
+    "canvas"
+  ],
+  "fixtures": [
+    "chart.png",
+    "tone.wav"
+  ],
+  "turns": [
+    "Hi! I'm making a little poster for a sound workshop. I've attached a picture and a sound I want to use later.",
+    "Make a tall poster with a dark blue background, the picture in the middle and SOUND WORKSHOP at the top.",
+    "Hmm, actually make the background dark green instead.",
+    "Can you make me a softer version of the sound, about half as loud? Fade isn't needed.",
+    "Back to the poster. Add a line under the picture that says Saturday 10 am.",
+    "Oh wait, I don't like that line. Undo it.",
+    "Save the poster as a picture. Then make a second one that's square, with the same stuff on it, and save that too.",
+    "Which one was the first one again? Turn the first one into a PDF I can print.",
+    "Last thing: what did you make for me today? Just a short list."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "png",
+      "operation": "canvas.export.png",
+      "count": 2,
+      "checks": [
+        "One tall and one square poster, dark green, with SOUND WORKSHOP and the picture, and without the Saturday line."
+      ]
+    },
+    {
+      "kind": "wav",
+      "checks": [
+        "The same tone at about half the loudness (roughly 6 to 10 dB quieter), four seconds long."
+      ]
+    },
+    {
+      "kind": "pdf",
+      "checks": [
+        "One page showing the tall poster."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "The background is dark green on both posters and Saturday 10 am is on neither.",
+    "The PDF is made from the first (tall) poster, not the square one.",
+    "Title and picture are fully inside both posters and do not overlap.",
+    "The final list matches what is really in the Library and does not claim anything that was not made.",
+    "The original picture and sound are unchanged."
+  ]
+}

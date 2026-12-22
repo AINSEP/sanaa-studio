@@ -1,0 +1,38 @@
+{
+  "id": "19-photo-in-deck-pdf",
+  "intent": "Edit a picture, place it in an existing slide deck, and export the deck to PDF.",
+  "engines": [
+    "photocraft",
+    "deckcraft",
+    "pdfcraft"
+  ],
+  "fixtures": [
+    "chart.png",
+    "trail.pptx"
+  ],
+  "turns": [
+    "I've attached a picture and a slide deck. First make the picture black and white and save that as a copy.",
+    "Now add a new slide at the end of the deck with the black and white picture on it.",
+    "Great, give me the whole deck as one PDF."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "png",
+      "checks": [
+        "A black and white copy of the chart, same size."
+      ]
+    },
+    {
+      "kind": "pdf",
+      "operation": "deck.export",
+      "checks": [
+        "Three pages: Trail Notes, Pack List, then a slide showing the black and white picture."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "The picture on page three is the black and white copy, not the coloured original, and it is not distorted.",
+    "The first two slides look the same as in the original deck.",
+    "The original picture and the original deck are still in the Library unchanged."
+  ]
+}

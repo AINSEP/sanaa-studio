@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { id, Refusal, refusalCode, toolId } from './tools.js';
 
-export const providerId = z.enum(['claude', 'codex', 'gemini', 'opencode', 'local']);
+export const providerId = z.enum(['claude', 'codex', 'gemini', 'opencode', 'local', 'external-driver']);
 export const cliId = providerId.exclude(['local']);
 export const providerStatus = z.strictObject({
   id: cliId, installed: z.boolean(), auth: z.enum(['signed-in', 'signed-out', 'unknown', 'unsupported']),

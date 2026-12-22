@@ -1,0 +1,35 @@
+{
+  "id": "10-sound-trim-archive",
+  "intent": "Trim a tone, export lossless FLAC, then name and find it in the Library.",
+  "engines": [
+    "soundcraft",
+    "library"
+  ],
+  "fixtures": [
+    "tone.wav"
+  ],
+  "turns": [
+    "Import the tone. In SoundCraft, take its middle two seconds, from 1.0 through 3.0, and save the trimmed WAV.",
+    "Export that exact cut as FLAC, rename the FLAC 'Calibration tone final.flac' in the Library, and find it again by that name."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "wav",
+      "operation": "sound.trim",
+      "checks": [
+        "The trimmed WAV is approximately two seconds."
+      ]
+    },
+    {
+      "kind": "flac",
+      "operation": "sound.export",
+      "checks": [
+        "The Library name is Calibration tone final.flac and the audio matches the trim."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "The FLAC source is the trim and the name search returns the exported ID.",
+    "The audio duration and sample rate are preserved by the lossless export."
+  ]
+}

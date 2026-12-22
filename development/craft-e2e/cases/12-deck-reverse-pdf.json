@@ -1,0 +1,36 @@
+{
+  "id": "12-deck-reverse-pdf",
+  "intent": "Export slides separately and merge their PDFs in reverse order.",
+  "engines": [
+    "deckcraft",
+    "pdfcraft"
+  ],
+  "fixtures": [
+    "trail.pptx"
+  ],
+  "turns": [
+    "Import the attached deck. Export each slide as its own one-page PDF and keep both files.",
+    "Now make one combined PDF with Pack List first and Trail Notes second. Keep the separate originals."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "pdf",
+      "operation": "deck.export",
+      "count": 2,
+      "checks": [
+        "Two distinct one-page originals."
+      ]
+    },
+    {
+      "kind": "pdf",
+      "operation": "pdf.merge",
+      "checks": [
+        "The merged PDF contains Pack List before Trail Notes."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "The merged artifact derives from both original exports.",
+    "No page is blank, duplicated or accidentally rotated."
+  ]
+}
