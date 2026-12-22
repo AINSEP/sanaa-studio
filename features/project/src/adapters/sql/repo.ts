@@ -19,6 +19,9 @@ export function createProjectRepo(sql: SqlPort): ProjectRepo {
         args: [value.id, value.revision, value.document.name, JSON.stringify(project.parse(value))] });
       return result.affected === 1;
     },
+    async remove(id, expected) {
+      return (await sql.query({ text: 'DELETE FROM projects WHERE id = ? AND revision = ?', args: [id, expected] })).affected === 1;
+    },
     async history(id, expected) {
       const { rows } = await sql.query({ text: 'SELECT revision, history FROM projects WHERE id = ?', args: [id] });
       if (!rows[0]) throw new Refusal('not_found', 'The project does not exist.');

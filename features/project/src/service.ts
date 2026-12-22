@@ -31,6 +31,11 @@ export function createProjects(deps: ProjectDeps): ProjectService {
       return deps.render.start({ project, preset, burnCaptions, jobId, name });
     },
     create: input => createEmpty(deps.projects, input),
+    async remove({ id, revision }) {
+      await get({ id });
+      if (!await projects.remove(id, revision)) throw projectChanged();
+      return { id };
+    },
     async importProject({ id, text }: { id: string; text: string }) {
       const document = removeImportedLinks(format.read(text));
       readCaptions(document);

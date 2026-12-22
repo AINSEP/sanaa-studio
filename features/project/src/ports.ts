@@ -17,6 +17,8 @@ export interface ProjectRepo {
   insert(value: Project): Promise<boolean>;
   history(id: string, expected?: number): Promise<ProjectHistory>;
   commit(input: { next: Project; expected: number; history: ProjectHistory }): Promise<boolean>;
+  /** False when the project is gone or no longer at `expected`. */
+  remove(id: string, expected: number): Promise<boolean>;
 }
 export type Revision = { id: string; revision: number };
 export type ClipLink = Revision & { track: number; item: number; assetId: string | null };
@@ -28,6 +30,7 @@ export interface CaptionService {
 export interface ProjectService {
   render(input: Revision & RenderOptions): Promise<{ jobId: string }>;
   create(input: { id: string; name: string; frameRate?: number }): Promise<Project>;
+  remove(input: Revision): Promise<{ id: string }>;
   get(input: { id: string }): Promise<Project>;
   list: ProjectRepo['list'];
   captions: CaptionService;
