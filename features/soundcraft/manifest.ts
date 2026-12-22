@@ -1,4 +1,20 @@
-import type { ModuleDefinition } from '@sanaa/contracts';
+import type { CraftEditorPage, ModuleDefinition } from '@sanaa/contracts';
+
+/**
+ * SoundCraft's own web build as Studio frames it: the only place that knows its page layout and file names.
+ * `version` moves with the engine pin in `engine-artifact.ts`.
+ */
+export const soundcraftPage = {
+  moduleId: 'soundcraft',
+  version: '0.21.0',
+  entry: 'index.html',
+  // No demo session.
+  query: 'empty',
+  aliases: [],
+  // Its right-hand column, the clip list, is narrower than the chat, so the chat sits beside the editor.
+  panel: { width: 340, top: 0, place: 'beside' },
+  colors: { surface: '#252525', field: '#1c1c1c' },
+} satisfies CraftEditorPage;
 
 /** Module metadata. The label and description are English dictionary keys. */
 export const soundcraftManifest = {
@@ -8,10 +24,14 @@ export const soundcraftManifest = {
   version: '0.1.0',
   toolNamespace: 'sound',
   routes: [{
-    path: '/modules/soundcraft/edit', kind: 'workspace', label: 'SoundCraft', viewKey: 'soundcraft.edit',
+    path: '/modules/soundcraft/editor', kind: 'workspace', label: 'SoundCraft', editor: soundcraftPage,
     sidebar: { group: 'modules', order: 40, icon: 'music-line' },
+  }, {
+    path: '/modules/soundcraft/edit', kind: 'workspace', label: 'Audio tools', viewKey: 'soundcraft.edit',
+    sidebar: { group: 'modules', order: 41, icon: 'file-list-3-line' },
   }],
   slots: [],
   tools: ['sound.inspect', 'sound.trim', 'sound.mix', 'sound.export', 'sound.run_command', 'sound.job.get', 'sound.job.cancel',
-    'sound.list_commands', 'sound.describe_command'],
+    'sound.list_commands', 'sound.describe_command',
+    'sound.document.open', 'sound.document.look', 'sound.document.edit', 'sound.document.revert', 'sound.document.save'],
 } satisfies ModuleDefinition['manifest'];

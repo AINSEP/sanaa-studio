@@ -212,3 +212,17 @@ test('closing does not wait for a provider check that is still running, and star
   await assert.rejects(service.inventory({ refresh: false }), /Studio is closing/);
   assert.equal(checks, 1);
 });
+
+test('a finished reply can still be read after the next send has started', async () => {
+  const { history, saved } = fakeHistory();
+  const provider = fakeProvider(async ({ emit }) => { emit({ kind: 'text', text: 'ok' }); return {}; });
+  const service = serviceWith({ history, provider });
+  const first = await service.start({ message: 'First', provider: 'local' });
+  await until(() => saved.find(row => row.runStatus === 'succeeded'));
+  await new Promise(resolve => setImmediate(resolve));
+  await service.start({ message: 'Second', provider: 'local' });
+  const frames: string[] = [];
+  service.run(first.id)?.attach(frame => frames.push(frame.kind));
+  assert.deepEqual(frames, ['text', 'end']);
+  await service.close();
+});

@@ -50,6 +50,8 @@ test('module routes use the /modules/<module-id>/<page-id> shape and never colli
   }
   assert.equal(routeDescriptor.safeParse({ ...adjust, params: [{ name: 'a', kind: 'slug', optional: true }, { name: 'b', kind: 'slug' }] }).success, false,
     'A required parameter cannot follow an optional one.');
+  assert.equal(routeDescriptor.safeParse({ ...adjust, params: [{ name: 'a', kind: 'slug' }, { name: 'a', kind: 'slug' }] }).success, false,
+    'A repeated name would overwrite an earlier value.');
   assert.equal(routeDescriptor.safeParse({ ...adjust, kind: 'admin' }).success, false);
   assert.throws(() => createRouteTable([...builtinRoutes, adjust, adjust]), /Duplicate route/);
   assert.throws(() => createRouteTable([...builtinRoutes, { path: '/canvas/new', kind: 'workspace', label: 'New' }]), /overlap/,

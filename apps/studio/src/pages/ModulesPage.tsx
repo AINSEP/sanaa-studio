@@ -1,20 +1,24 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { useT } from '@jini-ai/ui';
 import { Button, ConfirmDialog } from '@jini-ai/ui-kit/react';
-import { engineJob, moduleListing, type EngineJob, type ModuleListing } from '@sanaa/contracts';
+import { engineJob, moduleListing, type EngineJob, type ModuleListing, type RouteTable } from '@sanaa/contracts';
 import type { Session } from '../shared/hooks.js';
 import { streamJob } from '../shared/job-events.js';
 import { EmptyState, PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
 
 import { useModuleCatalog } from '../modules/catalog.js';
 import { addressEvent } from '../shell/address.js';
+import { followLink } from '../shell/follow-link.js';
+import { modulePages } from '../shell/places.js';
 import { CatalogFeedback } from '../modules/CatalogFeedback.js';
 import { createModuleHashFocus } from '../modules/hash-focus.js';
 
 const listings = z.array(moduleListing);
 const engineJobTool = 'modules.engine.job.get';
 type Model = ReturnType<typeof useModules>;
+/** Where each row finds its module's other pages, and how Studio opens one. */
+export type ModuleLinks = { table: Pick<RouteTable, 'sidebar' | 'get'>; go(address: string): void };
 
 /** Whole megabytes, as the download button and the Remove confirmation show them. */
 export const megabytes = (bytes: number) => Math.round(bytes / 1_000_000) + ' MB';
@@ -87,18 +91,31 @@ function withJob(items: ModuleListing[] | undefined, job: EngineJob) {
     : item);
 }
 
-export function ModulesPage({ session, changed, useModulesHook = useModules }: { useModulesHook?: typeof useModules; session: Pick<Session, 'api' | 'invoke'>; changed(): void }) {
+type ModulesPageProps = { useModulesHook?: typeof useModules; session: Pick<Session, 'api' | 'invoke'>; changed(): void; links?: ModuleLinks };
+
+export function ModulesPage({ session, changed, useModulesHook = useModules, links }: ModulesPageProps) {
   const model = useModulesHook(session, changed);
   useHashFocus(model.items);
+  const pages = links && modulePages(links.table);
   return <WorkspaceFrame><section className="page studio-modules">
     <PageHeader title="Modules" subtitle="Add optional tools to Studio. Modules are free, and removing one takes away everything it added."/>
     <CatalogFeedback status={model.status} retry={model.retry}/>
     {model.status === 'ready' && model.items?.length === 0 && <EmptyState icon="apps-2-add-line" title="No modules are available" detail="Optional modules appear here when this build includes them."/>}
-    {!!model.items?.length && <ul className="module-list">{model.items.map(item => <ModuleRow key={item.id} item={item} model={model}/>)}</ul>}
+    {!!model.items?.length && <ul className="module-list">{model.items.map(item =>
+      <ModuleRow key={item.id} item={item} model={model}><ModuleTools pages={pages?.get(item.id)?.slice(1)} go={links?.go}/></ModuleRow>)}</ul>}
   </section></WorkspaceFrame>;
 }
 
-function ModuleRow({ item, model }: { item: ModuleListing; model: Model }) {
+/** Plain links to the pages of a module that the module switchers do not list. */
+function ModuleTools({ pages, go }: { pages?: readonly { path: string; label: string }[]; go?: ModuleLinks['go'] }) {
+  const t = useT();
+  if (!pages?.length || !go) return null;
+  return <p className="module-meta">{pages.map(({ path, label }, index) => <Fragment key={path}>
+    {index > 0 && ' · '}<a href={path} onClick={event => followLink(event, () => go(path))}>{t(label)}</a>
+  </Fragment>)}</p>;
+}
+
+function ModuleRow({ item, model, children }: { item: ModuleListing; model: Model; children?: ReactNode }) {
   const t = useT();
   const engine = item.engine;
   return <li className="panel module-row" id={item.id} tabIndex={-1} data-agent-element={'module-' + item.id}>
@@ -107,6 +124,7 @@ function ModuleRow({ item, model }: { item: ModuleListing; model: Model }) {
       <p>{t(item.description)}</p>
       <p className="module-meta">{t('Version')} {item.version} · {t('Free')} · {item.installed ? t('Installed') : t('Not installed')}</p>
       {engine && <EngineStatus engine={engine} installed={item.installed}/>}
+      {children}
     </div>
     <ModuleActions item={item} model={model}/>
   </li>;

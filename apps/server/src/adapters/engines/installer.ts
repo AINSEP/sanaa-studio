@@ -24,9 +24,12 @@ export type InstallerOptions = {
   freeSpace?(path: string): Promise<number>;
 };
 
+/** The most a release may unpack to, unless it states its own `limits`. */
+export const defaultUnpackLimits: UnpackLimits = { entries: 256, bytes: 512 * 1024 * 1024 };
+
 const defaults = {
   timeouts: { connectMs: 30_000, idleMs: 60_000 },
-  limits: { entries: 256, bytes: 512 * 1024 * 1024 },
+  limits: defaultUnpackLimits,
   /** Room kept free beyond the archive and its unpacked files. */
   marginBytes: 64 * 1024 * 1024,
   versionMs: 15_000,

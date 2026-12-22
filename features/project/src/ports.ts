@@ -43,7 +43,8 @@ export interface ProjectMedia {
   requireAsset(id: string, kind: ProjectMediaKind): Promise<{ name: string; durationMs?: number }>;
 }
 export type ProjectDeps = { render: ProjectRender; projects: ProjectRepo; format: ProjectFormat; captionFormat: CaptionFormat; media: ProjectMedia };
-type RenderOptions = { preset: RenderPresetId; burnCaptions: boolean };
+/** `jobId` makes a retried call find its first render instead of queueing another. */
+type RenderOptions = { preset: RenderPresetId; burnCaptions: boolean; jobId?: string };
 export interface ProjectRender {
   start(input: { project: Project } & RenderOptions): Promise<{ jobId: string }>;
 }

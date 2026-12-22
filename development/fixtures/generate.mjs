@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promise
 import { join } from 'node:path';
 import { bundledTool, mediaWriter, probeMedia, sha256 } from './media.mjs';
 import { binaryWebp, png } from './image.mjs';
+import { keptFixtures, withKept } from './keep.mjs';
 import { lines, makeSpeech } from './speech.mjs';
 import { writeSamples } from './samples.mjs';
 
@@ -112,10 +113,13 @@ const [ffmpeg, ffprobe] = await Promise.all([bundledTool('ffmpeg'), bundledTool(
 await mkdir(root, { recursive: true });
 const stage = await mkdtemp(join(root, '.generate-'));
 try {
-  const manifest = await generate(mediaWriter(ffmpeg, stage), ffprobe);
+  const kept = await keptFixtures(root);
+  const manifest = withKept(await generate(mediaWriter(ffmpeg, stage), ffprobe), kept);
   await writeFile(join(stage, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
-  for (const file of [...manifest.files, { name: 'manifest.json' }]) await rename(join(stage, file.name), join(root, file.name));
-  console.log('Generated ' + manifest.files.length + ' fixtures in ' + root);
+  const made = manifest.files.filter(file => !kept.includes(file));
+  for (const file of [...made, { name: 'manifest.json' }]) await rename(join(stage, file.name), join(root, file.name));
+  console.log('Generated ' + made.length + ' fixtures in ' + root);
+  if (kept.length) console.log('Kept ' + kept.length + ' files made on macOS.');
   for (const skip of manifest.skipped) console.log(skip);
 } finally {
   await rm(stage, { recursive: true, force: true });

@@ -34,12 +34,16 @@ const projectMime = new Set<string>(['application/vnd.otio+json', 'application/x
 
 export function isNativeCraftAsset(asset: Pick<Asset, 'mime' | 'name'> & { provenance?: Asset['provenance'] }, engine: string): boolean {
   if (asset.mime !== 'application/x-craft-project') return false;
-  const params = asset.provenance?.params;
-  if (params && typeof params === 'object' && !Array.isArray(params)) {
-    if (typeof params.engine === 'string') return params.engine === engine;
-    if (typeof params.format === 'string') return params.format === engine;
-  }
-  return asset.name.toLowerCase().endsWith('.' + engine);
+  const maker = projectMaker(asset.provenance?.params);
+  // A job records the program that wrote the file, such as `deckcraft-cli`.
+  return maker === undefined ? asset.name.toLowerCase().endsWith('.' + engine) : maker === engine || maker === engine + '-cli';
+}
+
+/** What the provenance of a Craft project says it was made with: an import and an editor name the module, a job its program. */
+function projectMaker(params: unknown): string | undefined {
+  const { engine, format } = z.object({ engine: z.unknown(), format: z.unknown() }).partial().safeParse(params).data ?? {};
+  const named = z.union([z.string(), z.object({ id: z.string() }).transform(({ id }) => id)]);
+  return named.safeParse(engine).data ?? z.string().safeParse(format).data;
 }
 
 export const maxMediaBytes = studioLimits.mediaBytes;
@@ -92,7 +96,9 @@ export const job = z.strictObject({
 });
 export type Job = z.infer<typeof job>;
 export const ffmpegStatus = z.object({ ready: z.boolean(), missing: z.array(z.enum(['ffmpeg', 'ffprobe'])), installerAvailable: z.boolean(),
-  version: z.string().optional(), source: z.enum(['package', 'PATH']).optional() });
+  version: z.string().optional(), source: z.enum(['package', 'PATH']).optional(),
+  /** Work the found tools cannot do although `ready` is true; absent when there is none. */
+  unavailable: z.array(z.enum(['encode', 'proxy', 'silence'])).optional() });
 export type FFmpegStatus = z.infer<typeof ffmpegStatus>;
 
 export const silenceResult = z.strictObject({

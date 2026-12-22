@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { engineArtifact, moduleManifest } from '@sanaa/contracts';
 import { z } from 'zod';
-import catalog from '../catalog/0.22.0.json' with { type: 'json' };
+import catalog from '../catalog/0.23.0.json' with { type: 'json' };
 import { anyCommandInput, applyInput, exportInput, inspectInput, lightcraftToolContracts, maxSteps } from '../contracts.js';
 import { lightcraftEngineArtifact, lightcraftManifest } from '../index.js';
 import { lightcraftExamples } from '../testing/index.js';
@@ -12,10 +12,10 @@ const applyCommand = lightcraftToolContracts['light.apply'].command;
 const exportCommand = lightcraftToolContracts['light.export'].command;
 const parseSteps = (steps: unknown) => anyCommandInput.safeParse({ id, assetId, steps });
 
-test('the pinned headless catalog has all 407 commands in ID order', () => {
+test('the pinned headless catalog has all 434 commands in ID order', () => {
   const ids = catalog.commands.map(row => row.id);
   assert.deepEqual(ids, [...new Set(ids)].sort());
-  assert.equal(ids.length, 407);
+  assert.equal(ids.length, 434);
   assert.equal(catalog.engine, 'lightcraft-cli');
   assert.equal(catalog.version, lightcraftEngineArtifact.version);
   for (const row of catalog.commands) assert.deepEqual(Object.keys(row), ['id', 'label', 'params'], row.id);
@@ -23,7 +23,8 @@ test('the pinned headless catalog has all 407 commands in ID order', () => {
 
 test('the module declares its contracts, typed engine commands and macOS builds', () => {
   assert.equal(moduleManifest.parse(lightcraftManifest).toolNamespace, 'light');
-  assert.deepEqual(lightcraftManifest.tools, [...Object.keys(lightcraftToolContracts), 'light.list_commands', 'light.describe_command', 'light.job.get', 'light.job.cancel']);
+  assert.deepEqual(lightcraftManifest.tools, [...Object.keys(lightcraftToolContracts), 'light.list_commands', 'light.describe_command', 'light.job.get', 'light.job.cancel',
+    'light.document.open', 'light.document.look', 'light.document.edit', 'light.document.revert', 'light.document.save']);
   assert.deepEqual(lightcraftManifest.slots, []);
   assert.deepEqual(Object.keys(engineArtifact.parse(lightcraftEngineArtifact).artifacts).sort(), ['darwin-arm64', 'darwin-x64', 'linux-x64']);
   const ids = new Set(catalog.commands.map(row => row.id));

@@ -9,8 +9,8 @@ export type EditorPanel = {
   site: CraftEditorPage | undefined;
   /** Its Open from Library and Save to Library, once its files are installed. */
   library: LibraryMenu | undefined;
-  /** Where the chat starts in the right column, from the top of the window. */
-  column: { top: number } | undefined;
+  /** Where the chat lies in the right column: `top` from the top of the window, `bottom` from its foot. */
+  column: ReturnType<typeof chatColumn> | undefined;
 };
 
 export function useEditorPanel(site: CraftEditorPage | undefined): EditorPanel {

@@ -43,3 +43,18 @@ The shared Craft harness uses macOS Seatbelt with the staging-only policy for th
 
 - Qualify native startup, sandbox enforcement and representative jobs on both supported Mac architectures. This change verifies wiring and the generated sandbox scope with fake executables and checks the published ZIP and notices without running the real engine.
 - Decide whether a later workflow should save editable SoundCraft sessions alongside bounced audio.
+
+## Editor page
+
+`/modules/soundcraft/editor` frames SoundCraft's own 0.21.0 web build, unchanged, with `?empty` (no demo session). The chat sits beside it: the build's right-hand column, the clip list, is narrower than the chat. The tools page keeps its path as "Audio tools".
+
+- **Open:** a Library sound, or a video's sound, is dropped on the editor as the owner would drop a file, and joins the open session on a new track. A saved session (`.scraftz`) opens with its sound in it.
+- **Save:** Save to Library and `sound.document.save` file the session as a new `.scraftz` item, sound included, with the Library sounds it came from as sources, using the download SoundCraft offers on Save As.
+- **AI edits:** `sound.document.edit` runs SoundCraft's commands on the open session; `sound.document.revert` takes the last one back with its Undo.
+
+Known limits:
+
+- Studio does not open another session over one with unsaved changes: it says so, and the owner saves first. SoundCraft itself asks; if its question is showing, the tool reports that and the owner answers it in the editor.
+- Its own Save (Ctrl+S) downloads a file, as it does alone: SoundCraft hands nothing to the page that frames it. Studio learns of changes made by hand from the history, after a click or key press.
+- Exports such as Bounce Mix download to the computer, not into the Library.
+- `file.import_audio` and other commands that take a path do not work in the browser build.

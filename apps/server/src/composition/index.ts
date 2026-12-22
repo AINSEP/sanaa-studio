@@ -179,6 +179,7 @@ function mountModules(required: { catalog: readonly ModuleDefinition[]; sql: Sql
 function withPersonalSetup(provider: ChatProvider, settings: Pick<ReturnType<typeof createSettingsStore>, 'read'>): ChatProvider {
   const agents = provider.agents?.bind(provider);
   return {
+    sessionScope: provider.sessionScope,
     inventory: input => provider.inventory(input),
     // Listing models launches each CLI, so it carries the same choice.
     agents: agents && (async input => agents({ ...input, personal: (await settings.read()).personalCliTools })),

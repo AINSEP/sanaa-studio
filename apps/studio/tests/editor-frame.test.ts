@@ -6,7 +6,7 @@ import { I18nProvider } from '@jini-ai/ui';
 import type { CraftEditorPage, RouteTable } from '@sanaa/contracts';
 import { pdfcraftPage } from '../../../features/pdfcraft/manifest.js';
 import { photocraftPage } from '../../../features/photocraft/manifest.js';
-import { chatColumn, EditorFrames, useEditorPanel } from '../src/editor-frame/index.js';
+import { chatColumn, EditorFrames, editorVariables, useEditorPanel } from '../src/editor-frame/index.js';
 import { frameCut } from '../src/editor-frame/layout.js';
 import { publishLibrary } from '../src/editor-frame/library.js';
 import type { LibraryMenu } from '../src/shell/menus.js';
@@ -70,10 +70,19 @@ test('the chat covers an editor\'s own column exactly, or sits beside an editor 
 test('an editor starts at the top under its own menu row, or below Studio\'s, in its own colours', () => {
   assert.deepEqual(chatColumn(photocraftPage), { top: 68 });
   assert.deepEqual(chatColumn(pdfcraftPage), { top: 32 });
+  assert.deepEqual(chatColumn({ ...pdfcraftPage, panel: { ...pdfcraftPage.panel, top: 0, bottom: 50 } }), { top: 32, bottom: 40 });
   assert.match(render('/demo', photocraftPage), /--studio-editor-top:0px/);
   const pdf = render('/demo', pdfcraftPage);
   assert.match(pdf, /--studio-editor-top:32px/);
   assert.match(pdf, /--studio-editor-zoom:0.8/);
   assert.match(pdf, /--studio-editor-surface:#262628/);
   assert.match(render('/demo', site), /--studio-editor-zoom:1;--studio-editor-surface:#282828/);
+});
+
+test('the shell hands an editor\'s dim text colour to its style sheet only when the editor names one', () => {
+  const colors = { surface: '#535353', field: '#454545' };
+  assert.equal('--editor-dim' in editorVariables({ ...site, colors }), false);
+  assert.equal('--editor-dim' in editorVariables({ ...site, colors: undefined }), false);
+  assert.deepEqual(editorVariables({ ...site, colors: { ...colors, dim: '#c8c8c8' } }),
+    { '--editor-surface': '#535353', '--editor-field': '#454545', '--editor-dim': '#c8c8c8' });
 });

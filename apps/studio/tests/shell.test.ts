@@ -17,6 +17,7 @@ import { createModuleHashFocus } from '../src/modules/hash-focus.js';
 import { ModulesPage, useModules } from '../src/pages/ModulesPage.js';
 import { listKey, ModulesList, ModulesListPanel } from '../src/shell/ModulesList.js';
 import { openAddress } from '../src/shell/address.js';
+import { photocraftPage } from '../../../features/photocraft/manifest.js';
 
 const table = createRouteTable(builtinRoutes);
 const resolve = (path: string, ready = true) => resolveRoute({ table, path, ready });
@@ -104,6 +105,18 @@ test('the Modules list opens installed pages directly and offers the rest with t
   assert.match(html, />12 MB</);
   assert.doesNotMatch(html, />48 MB</);
   assert.match(html, /href="\/modules" class="studio-modules-manage"[^>]*>Manage modules…</);
+});
+
+test('a module\'s row on the Modules page links to its tool page', () => {
+  const table = createRouteTable([
+    { path: '/modules/figcraft/editor', kind: 'workspace', label: 'FigCraft', editor: photocraftPage, sidebar: { group: 'modules', order: 20, icon: 'a' } },
+    { path: '/modules/figcraft/documents', kind: 'workspace', label: 'Design tools', viewKey: 'figcraft.documents', sidebar: { group: 'modules', order: 21, icon: 'a' } },
+  ]);
+  const html = render(createElement(ModulesPage, { session, changed: noAction, links: { table, go: noAction },
+    useModulesHook: fakeModules([listing('figcraft', { installed: true }), listing('pdf-tools')]) }));
+  assert.match(html, /<a href="\/modules\/figcraft\/documents">Design tools<\/a>/);
+  assert.doesNotMatch(html, /href="\/modules\/figcraft\/editor"/);
+  assert.equal(html.match(/<a /g)?.length, 1);
 });
 
 test('the Modules list still renders with no modules and while the catalog loads', () => {

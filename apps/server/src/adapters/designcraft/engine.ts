@@ -10,7 +10,7 @@ import type { HeadlessProtocol } from '../craft/headless.js';
 import { pinnedProtocol } from '../craft/pinned.js';
 
 const outputMimes: Record<DesignCraftFormat, Asset['mime']> = {
-  designcraft: 'application/x-craft-project', idml: 'application/vnd.adobe.indesign-idml-package', pdf: 'application/pdf',
+  designcraft: 'application/x-craft-project', idml: 'application/vnd.adobe.indesign-idml-package', pdf: 'application/pdf', png: 'image/png',
 };
 
 export function createDesigncraftEngine(options: EngineOptions, release: CraftRelease) {
@@ -61,7 +61,8 @@ function script({ work, source, path }: { work: Edit; source: string; path: stri
   return session.run(async commands => {
     engineJson(commands.redact(await commands.command({ command: 'file.open', params: { path: source } })));
     const texts = plan.input === 'run_command' ? await runSteps({ steps: plan.steps, signal, progress }, commands) : undefined;
-    const command = plan.input === 'export' ? 'file.exportPdf' : 'file.saveAs';
+    const exporter = plan.format === 'png' ? 'file.exportPng' : 'file.exportPdf';
+    const command = plan.input === 'export' ? exporter : 'file.saveAs';
     const idml = plan.format === 'idml';
     const notices = idml ? await idmlNotices(commands) : [];
     const params = { ...plan.request, path, ...(idml ? { allowLoss: true } : {}) };

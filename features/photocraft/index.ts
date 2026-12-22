@@ -9,7 +9,7 @@ import { trackInspections } from './src/inspections.js';
 import { createPhotoRunner } from './src/runner.js';
 import { photoTools } from './src/tools.js';
 
-/** License texts from the upstream v0.24.5 tag. */
+/** License texts from the upstream v0.24.6 tag. */
 export const photocraftRelease: CraftRelease = { ...photocraftEngineArtifact, notices, versionOutput: 'build-suffix' };
 
 export { photocraftEngineArtifact } from './engine-artifact.js';

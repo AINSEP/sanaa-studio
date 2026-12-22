@@ -66,7 +66,7 @@ async function importFile({ session, data, folderId, t }: { session: Session; da
   }
 }
 
-function assetName(original: string) {
+export function assetName(original: string) {
   if (original.length <= 160) return original;
   const extension = /\.[a-z0-9]{1,16}$/i.exec(original)?.[0] ?? '';
   return original.slice(0, 160 - extension.length) + extension;

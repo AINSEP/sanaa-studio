@@ -6,7 +6,7 @@ import type { CatalogTool } from '../shared/api.js';
 import { useRead, type Session } from '../shared/hooks.js';
 import { installToolId, paletteEntries, type PaletteEntry } from './entries.js';
 import { PaletteDialog, paletteId } from './PaletteDialog.js';
-import { matchGlobalShortcut, shellNavigationToolId } from './shortcuts.js';
+import { matchGlobalShortcut, shellNavigationToolId, swallowed } from './shortcuts.js';
 
 const openEvent = 'sanaa:find';
 /** The menu row's search button and menus ask the palette, which outlives whichever of them is on screen. */
@@ -72,7 +72,9 @@ function useGlobalShortcuts({ open, show, go }: Pick<Props, 'go'> & { open: bool
       else show(document.activeElement);
     }
     // Canvas handles its gestures inside the React tree before this window listener.
+    const early = (event: KeyboardEvent) => { if (swallowed(event.target)) onKeyDown(event); };
+    window.addEventListener('keydown', early, true);
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => { window.removeEventListener('keydown', early, true); window.removeEventListener('keydown', onKeyDown); };
   }, [open, show, go]);
 }

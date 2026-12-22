@@ -13,6 +13,8 @@ export type Turn = {
   attachments?: ClaimedAttachment[];
 };
 export interface ChatProvider {
+  /** Where a saved CLI session may be resumed. A provider that keeps no sessions leaves this out. */
+  sessionScope?(provider: ProviderId, workspace: string, pick?: Omit<SessionKey, 'provider'>): string;
   inventory(required: { refresh: boolean }): Promise<ProviderStatus[]>;
   /** Runtimes with their models. A provider without it offers no model choice. */
   agents?(required: { refresh: boolean; personal?: boolean }): Promise<ChatAgent[]>;

@@ -20,11 +20,12 @@ async function bootScript() {
 /** The parts of an editor page Studio draws around the editor. They wear the default theme's dark tokens in either scheme. */
 const editorParts = '.studio-shell[data-editor="true"] :is(.studio-nav, .studio-menu-row, .studio-column, .studio-toast, .studio-editor)';
 
-/** The default theme's dark block for `editorParts`. The highlight is inherited, so a custom accent still applies. */
+/** The default theme's dark block for `editorParts`. The highlight is inherited, so a custom accent still applies; an editor may name its own dim text. */
 export function editorPageCss(css: string) {
   const dark = /^:root\[data-color-scheme="dark"\] \{([^}]*)\}/m.exec(css)?.[1];
   if (!dark) throw new Error('The default theme needs a dark block.');
-  return editorParts + ' {' + dark.replace(/^\s*--highlight[\w-]*:.*$/gm, '') + '}\n';
+  return editorParts + ' {' + dark.replace(/^\s*--highlight[\w-]*:.*$/gm, '')
+    .replace(/^(\s*--muted: )(.*);$/m, '$1var(--editor-dim, $2);') + '}\n';
 }
 
 async function appearanceCss() {

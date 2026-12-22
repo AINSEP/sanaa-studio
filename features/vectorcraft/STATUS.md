@@ -1,5 +1,7 @@
 # VectorCraft module
 
+**Pinned release: 0.27.0** (2026-12-22, from 0.25.3). Both downloads match the published `SHA256SUMS.txt`. On Linux x86-64 the engine installs, starts in the sandbox and passes its case in `apps/server/tests/craft-modules.e2e.test.ts`; the command catalog was read again from it: 54 commands added, none removed. Notes below that name 0.25.3 were made with that release. The macOS program has not been run at 0.27.0.
+
 VectorCraft edits and converts Library artwork with the pinned, separately installed VectorCraft CLI. Its Studio workspace converts Library assets to SVG, PNG or PDF. Its tools also inspect artwork, export with format-specific settings and apply catalog steps.
 
 ## Release qualification (part 1)
@@ -28,7 +30,7 @@ Sanaa supplies staged source and output paths. The step contract checks Unicode,
 ## Installation and execution
 
 - Modules offers the pinned macOS zip with size, confirmation, progress, cancellation, Remove and license notices. Linux and Windows have no installer entry or supported sandbox for this module.
-- Sanaa looks for `<data folder>/engines/vectorcraft/0.25.3/vectorcraft-cli`. An absolute `SANAA_VECTORCRAFT_PATH` selects a custom installation. A bad override refuses the module or edit without falling back. Sanaa never searches `PATH`. The pinned version and sandbox must pass the readiness check before Studio registers the module’s tools or workspace.
+- Sanaa looks for `<data folder>/engines/vectorcraft/0.27.0/vectorcraft-cli`. An absolute `SANAA_VECTORCRAFT_PATH` selects a custom installation. A bad override refuses the module or edit without falling back. Sanaa never searches `PATH`. The pinned version and sandbox must pass the readiness check before Studio registers the module’s tools or workspace.
 - The shared harness checks `--version` in confinement and verifies the version again when headless MCP initializes. Jobs use VectorCraft's safe mode and open a staged SVG, PDF, PNG, JPEG or WebP copy. The shared harness checks staged bytes against the Library MIME and enforces the 8192-pixel and 32-megapixel raster limits.
 - `vector.list_commands` searches the pinned catalog, including entries requiring a desktop window. The engine decides what can run headless. A successful edit saves a new Library vector, image or document with its source ID, operation, normalized options and steps, and engine ID and version. Command results default to SVG. Export warnings become a job notice for the owner.
 - `vector.describe_command` explains one catalog entry. `vector.job.cancel` cancels queued or running work. `vector.job.get` exposes output IDs, progress, notices and any incident reference. Engine text is bounded, redacted and treated as untrusted data.
@@ -44,3 +46,19 @@ The shared profile allows macOS runtime files, system fonts and color profiles, 
 - The adapter and profile scope were exercised with a fake executable on Linux. Actual execution of the pinned macOS binary in Seatbelt remains to be qualified.
 - Desktop-only catalog entries stay discoverable. The headless engine reports which entries require a window.
 - SVG export of a raster embeds that image. Image tracing uses a separate VectorCraft command.
+
+## Editor page
+
+`/modules/vectorcraft/editor` frames VectorCraft 0.27.0's own web build, unmodified, in its embedding mode (`?host=parent`). The tools page keeps its path as **Vector tools**. Proven on a Linux build machine without a graphics card, with software WebGL.
+
+- **Opens** a Library SVG, PDF, PNG, JPEG, WebP or `.vectorcraft` file in a new tab, by the editor's open message. It starts on its Welcome screen without a document, and the tools say so.
+- **AI edits** run as VectorCraft commands on the open document (`window.vectorcraft`). `vector.document.revert` uses VectorCraft's Undo, checked against the document written as `.vectorcraft` (the same bytes for the same document; selecting and zooming do not change them). It leaves the document alone after a hand edit or when the edit moved to another tab.
+- **Save to Library** writes an SVG or PDF as that format again and everything else, pictures included, as a `.vectorcraft` project. It uses `document.export`, so VectorCraft's tab keeps its unsaved mark.
+- **The editor's own Save** (Ctrl+S) shows VectorCraft's Save As dialog the first time; its OK files the document in the format chosen there. Its exports arrive in the Library too.
+- Studio's chat covers the right-hand column of panels (347 px), between the menu bar and the two status rows.
+
+### Limits and faults of the build
+
+- After a document has been saved in VectorCraft, its `document.save` command fails in the browser with `no file system here`, also in the build on its own: open an SVG, press Ctrl+S, press Enter, then run `document.save`. Ctrl+S itself keeps working. Studio writes through `document.export` instead.
+- Save options chosen in the Save As dialog (compression, version) do not carry over to Studio's own save.
+- Each AI step and each pause after the owner's input writes the whole document once, to compare it. Large documents have not been timed.

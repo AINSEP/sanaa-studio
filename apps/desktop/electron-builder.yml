@@ -1,6 +1,5 @@
 appId: studio.sanaa.desktop
 productName: Sanaa Studio
-electronVersion: 45.8.2
 npmRebuild: false
 asar: true
 directories:

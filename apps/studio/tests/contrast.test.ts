@@ -82,3 +82,14 @@ test('the editor-page colours keep text at 4.5:1 for both editors, under every t
     }
   }
 });
+
+test('an editor\'s own dim text colour replaces the theme\'s and stays at 4.5:1 on its mid-gray surfaces', async () => {
+  const parts = /^\.studio-shell(\.studio-shell)?\[data-editor="true"\]/;
+  const surface = [...declarations(editorPageCss(await sheet('ember/theme.css')), parts), ...declarations(await sheet('editor-surface.css'), parts)];
+  const own: [string, string][] = [['--editor-surface', '#535353'], ['--editor-field', '#454545']];
+  const plain = new Map([...surface, ...own]);
+  assert.equal(resolveToken(plain, '--muted'), '#b2b2b2');
+  const dimmed = new Map([...plain, ['--editor-dim', '#c8c8c8']]);
+  assert.equal(resolveToken(dimmed, '--muted'), '#c8c8c8');
+  for (const background of ['--surface', '--surface-2']) assert.ok(ratio(dimmed, '--muted', background) >= 4.5, background);
+});

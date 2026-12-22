@@ -44,6 +44,7 @@ export function createChat(deps: Dependencies): ChatService {
     async start(input) {
       ensureIdle();
       const run = prepareRun(deps, input);
+      state.previous = state.latest;
       state.latest = run;
       state.pending = execute({ deps, run, input, settings, claimed: state.claimed }).finally(() => { state.pending = undefined; });
       return { id: run.id };
@@ -52,7 +53,8 @@ export function createChat(deps: Dependencies): ChatService {
     inventory: runtime.inventory, select: runtime.select, agents: runtime.agents, settings,
     recentFolders: async () => await deps.settings?.folders() ?? [],
     attachment: id => claimedFile(state, id),
-    run: id => state.latest?.id === id ? state.latest : undefined,
+    // A caller attaches after start() returns; a fast reply and the next send may both fit in that gap.
+    run: id => [state.latest, state.previous].find(run => run?.id === id),
     authorized(token) {
       const run = state.latest;
       return state.pending && run && run.token === token && !run.signal.aborted ? run : undefined;
@@ -60,7 +62,7 @@ export function createChat(deps: Dependencies): ChatService {
     async close() { closing.start(); if (state.pending) state.latest?.stop(); await state.pending; },
   };
 }
-type State = { latest?: Run; pending?: Promise<void>; claimed: Map<string, ClaimedAttachment[]> };
+type State = { latest?: Run; previous?: Run; pending?: Promise<void>; claimed: Map<string, ClaimedAttachment[]> };
 function claimedFile({ pending, latest, claimed }: State, id: string) {
   const file = pending && latest && claimed.get(latest.id)?.find(entry => entry.id === id);
   if (!file) throw new Refusal('not_found', 'This attachment is no longer available. Attach it again.');

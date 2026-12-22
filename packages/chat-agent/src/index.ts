@@ -1,14 +1,16 @@
 import type { ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
+import { join } from 'node:path';
 import type { AgentRunTrackingOutcome, ObservabilityPort } from '@jini-ai/core/contracts/observability';
-import { Refusal, SessionLost, workerReply, workerRequest, type ChatEvent, type ChatAgent, type ProviderStatus, type WorkerTurn } from '@sanaa/contracts';
+import { Refusal, SessionLost, workerReply, workerRequest, type ChatEvent, type ChatAgent, type ProviderId, type ProviderStatus, type WorkerTurn } from '@sanaa/contracts';
 import type { TraceSettings } from '@sanaa/trace-sqlite';
 import { spawnAgentProcess } from './process.js';
 import { baseEnvironment } from './environment.js';
+import { accessMode, sessionScope, threadDirectory } from './profile.js';
 import type { z } from 'zod';
 
-export { accessMode, models, threadDirectory } from './profile.js';
+export { accessMode, models, sessionScope, threadDirectory } from './profile.js';
 
 type Pull = z.output<typeof workerRequest>;
 type Reply = z.output<typeof workerReply>;
@@ -18,6 +20,10 @@ type ClientOptions = {
   entry: string; execPath: string; electron: boolean; cwd: string; state: string; endpoint(): string; path?: string; commandGuidance: string;
   trace?: TraceSettings; observability?: ObservabilityPort;
 };
+
+/** The scope under which this provider's CLI session in `workspace` may be resumed, with the owner's picks. */
+const resumeScope = (provider: ProviderId, workspace: string, { model, folder }: { model?: string; folder?: string } = {}) =>
+  sessionScope(provider, ['default', accessMode, folder ?? join(workspace, 'agent-state', threadDirectory)], model);
 
 export function createAgentClient(required: ClientOptions) {
   let child: ChildProcess | undefined;
@@ -39,24 +45,24 @@ export function createAgentClient(required: ClientOptions) {
     child = worker;
     return worker;
   }
-  async function ask<T extends Asked>(args: Omit<Request<T>, 'child'>) {
+  /** Give up on a worker that stopped answering, so the next request gets a new one. */
+  const retire = (worker: ChildProcess) => { if (child === worker) void stop(); };
+  async function ask<T extends Asked>(args: Omit<Request<T>, 'child' | 'retire'>) {
     clearTimeout(park);
     inflight++;
-    try { return await request({ ...args, child: start() }); }
+    try {
+      // Two workers must not share the state folder, so a leaving one finishes first.
+      await leaving;
+      return await request({ ...args, child: start(), retire });
+    }
     finally {
       if (--inflight === 0 && child?.connected) { park = setTimeout(() => void stop(), 15 * 60_000); park.unref(); }
     }
   }
   return {
     stop,
-    async inventory({ refresh }: { refresh: boolean }): Promise<ProviderStatus[]> {
-      const id = randomUUID();
-      return (await ask({ type: 'inventory', id, payload: { type: 'inventory', id, refresh } })).providers;
-    },
-    async agents({ refresh, personal = false }: { refresh: boolean; personal?: boolean }): Promise<ChatAgent[]> {
-      const id = randomUUID();
-      return (await ask({ type: 'agents', id, payload: { type: 'agents', id, refresh, personal } })).agents;
-    },
+    sessionScope: resumeScope,
+    ...questions(ask),
     async run({ turn, signal, emit, spawned }: AgentRun) {
       const askTurn = (trace?: WorkerTurn['trace']) => {
         signal.throwIfAborted();
@@ -65,6 +71,21 @@ export function createAgentClient(required: ClientOptions) {
       };
       const { observability } = required;
       return observability ? trackedRun({ turn, signal, observability, ask: askTurn }) : askTurn();
+    },
+  };
+}
+
+type Ask = <T extends Asked>(args: Omit<Request<T>, 'child' | 'retire'>) => Promise<ReplyOf<T>>;
+/** What the worker reports about the installed CLIs. */
+function questions(ask: Ask) {
+  return {
+    async inventory({ refresh }: { refresh: boolean }): Promise<ProviderStatus[]> {
+      const id = randomUUID();
+      return (await ask({ type: 'inventory', id, payload: { type: 'inventory', id, refresh } })).providers;
+    },
+    async agents({ refresh, personal = false }: { refresh: boolean; personal?: boolean }): Promise<ChatAgent[]> {
+      const id = randomUUID();
+      return (await ask({ type: 'agents', id, payload: { type: 'agents', id, refresh, personal } })).agents;
     },
   };
 }
@@ -99,19 +120,29 @@ async function trackedRun({ turn, signal, observability, ask }: Pick<AgentRun, '
 type Asked = 'inventory' | 'agents' | 'done';
 /** Model discovery runs every installed CLI, so it gets longer than a sign-in check. */
 const replyMs = { inventory: 20_000, agents: 45_000, done: 320_000 } as const;
-type Request<T> = { type: T; id: string; child: ChildProcess; payload: Pull; signal?: AbortSignal; emit?(event: ChatEvent): void; spawned?(): void };
+type Request<T> = {
+  type: T; id: string; child: ChildProcess; payload: Pull; signal?: AbortSignal;
+  emit?(event: ChatEvent): void; spawned?(): void; retire(worker: ChildProcess): void;
+};
+/** How long a cancelled turn may take to answer before its worker counts as wedged. */
+const cancelGraceMs = 1500;
 function request<T extends Asked>(input: Request<T>) {
   const { child, signal, id, type } = input;
   const parsed = workerRequest.safeParse(input.payload);
   if (!parsed.success) return Promise.reject(parsed.error);
   const payload = parsed.data;
   return new Promise<ReplyOf<T>>((resolve, reject) => {
+    let grace: NodeJS.Timeout | undefined;
     const cleanup = () => {
-      clearTimeout(timer); signal?.removeEventListener('abort', cancel);
+      clearTimeout(timer); clearTimeout(grace); signal?.removeEventListener('abort', cancel);
       child.off('message', receive); child.off('exit', lost); child.off('error', lost); child.off('disconnect', lost);
     };
     const lost = () => { cleanup(); reject(new Refusal('unavailable', 'The local assistant stopped. Try again.')); };
-    const cancel = () => { if (child.connected) child.send({ type: 'cancel', id }, error => { if (error) lost(); }); };
+    const abandon = () => { cleanup(); input.retire(child); reject(signal?.reason as unknown); };
+    const cancel = () => {
+      grace ??= setTimeout(abandon, cancelGraceMs);
+      if (child.connected) child.send({ type: 'cancel', id }, error => { if (error) lost(); });
+    };
     const receive = (raw: unknown) => {
       const result = workerReply.safeParse(raw);
       if (!result.success || result.data.id !== id) return;
@@ -124,7 +155,7 @@ function request<T extends Asked>(input: Request<T>) {
       else resolve(reply as ReplyOf<T>);
     };
     const timer = setTimeout(() => {
-      if (type === 'done' && child.connected) { cancel(); void disconnect(child); }
+      if (type === 'done' && child.connected) { cancel(); input.retire(child); }
       lost();
     }, replyMs[type]);
     child.on('message', receive);
@@ -145,11 +176,12 @@ function workerFailure({ reply, type, signal }: { reply: Reply; type: string; si
   if (reply.type !== type) return { error: new Refusal('unavailable', 'The assistant returned an unexpected reply.') };
 }
 
-/** The wait stays under the desktop app's 7 second limit for a server shutdown. */
+/** The wait stays under the desktop app's 7 second limit for a server shutdown. A wedged worker ignores SIGTERM. */
 function disconnect(child: ChildProcess) {
   return new Promise<void>(resolve => {
     if (child.exitCode !== null || child.signalCode !== null) { resolve(); return; }
-    const deadline = setTimeout(() => { child.kill('SIGTERM'); resolve(); }, 5000);
+    // Resolve only on exit: until then the worker may still write its state and trace.
+    const deadline = setTimeout(() => { if (!child.kill('SIGKILL')) resolve(); }, 5000);
     deadline.unref();
     child.once('exit', () => { clearTimeout(deadline); resolve(); });
     if (child.connected) child.disconnect();

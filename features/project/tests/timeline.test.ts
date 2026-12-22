@@ -165,3 +165,16 @@ test('extending a clip consumes adjoining gaps from the clip outward', () => {
   assert.deepEqual(segments(result), [['gap', 8], ['clip', 55]]);
   assert.deepEqual(result.tracks[0]?.items[1]?.range.start, at(17));
 });
+
+test('an imported timeline past a render limit can be trimmed back but not pushed further', () => {
+  const document = fixture();
+  const [video] = document.tracks;
+  assert.ok(video);
+  const imported = { ...document, tracks: [video, video, video] };
+  const two = edit.removeTrack({ document: imported, track: 0 });
+  assert.equal(two.tracks.length, 2);
+  assert.equal(edit.removeTrack({ document: two, track: 0 }).tracks.length, 1);
+  assert.equal(edit.addTrack({ document: imported, kind: 'Audio' }).tracks.length, 4);
+  assert.equal(edit.deleteClip({ document: imported, track: 0, item: 1, mode: 'gap' }).tracks.length, 3);
+  assert.throws(() => edit.addTrack({ document: imported, kind: 'Video' }), /one Video track/);
+});

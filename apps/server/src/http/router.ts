@@ -1,5 +1,6 @@
-import type { IncomingMessage, ServerResponse } from 'node:http';
-import { editorTransferPath, fontBytesLimit, ok, Refusal, refuse, toolCall, type LocalAccessMode } from '@sanaa/contracts';
+import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
+import { finished } from 'node:stream/promises';
+import { editorTransferPath, fontBytesLimit, ok, pageEventsPath, Refusal, refuse, toolCall, type LocalAccessMode } from '@sanaa/contracts';
 import { voiceRoute } from './voice.js';
 import { streamChat } from './chat.js';
 import type { compose } from '../composition/index.js';
@@ -17,6 +18,7 @@ type Request = { req: IncomingMessage; res: ServerResponse; path: string };
 
 type Runtime = {
   access: LocalAccessPolicy; address: string; ownerSession: OwnerSession; mcpToken: string; studio: string;
+  pageEvents?: RequestListener;
   host: Awaited<ReturnType<typeof compose>>;
 };
 
@@ -87,6 +89,8 @@ async function owner(runtime: Runtime, input: Request) {
   if (path === '/api/voice') return voiceRoute(runtime.host.voice, input);
   if (isEditorLivePath(path)) return editorPage(runtime, input);
   if (chatPaths.has(path)) return chatPage(runtime, input);
+  // Jini's route checks the origin and the JSON body itself.
+  if (path === pageEventsPath && runtime.pageEvents) return pageEvents(runtime.pageEvents, input);
   if (req.method === 'POST') return ownerPost(runtime, input);
   if (req.method === 'GET' && path === '/api/local-access/token') return mcpCredential(runtime, { req, res });
   return ownerRead(runtime, input);
@@ -175,6 +179,12 @@ async function ownerPost(runtime: Runtime, input: Request) {
   if (path === '/api/tools/call' || path === '/api/tools/agent') return callTool(runtime, input);
   if (path === '/api/chat') return streamChat(host, req, res);
   throw new Refusal('not_found', 'Route not found.');
+}
+
+async function pageEvents(handle: RequestListener, { req, res }: Request) {
+  handle(req, res);
+  // A tab closed before the reply arrived is not a failure.
+  await finished(res).catch(error => { if ((error as NodeJS.ErrnoException).code !== 'ERR_STREAM_PREMATURE_CLOSE') throw error; });
 }
 
 async function callTool(runtime: Runtime, { req, res, path }: Request) {
