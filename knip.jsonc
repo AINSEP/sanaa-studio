@@ -4,7 +4,7 @@
     ".": {
       "entry": [
         "development/scripts/{boundaries,build,craft-catalog,i18n-check,lint,metrics,photocraft-catalog,studio-tool-parity}.mjs",
-        "development/scripts/boundaries.test.mjs",
+        "development/scripts/{boundaries,source-checks}.test.mjs",
         "development/fixtures/generate.mjs",
         "development/real-ai/opencode-preflight.mjs"
       ],

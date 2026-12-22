@@ -50,7 +50,7 @@ function indexEntry(group: Group, options: { name?: string }): CatalogEntry | un
   return { family: family.data, files, notice, directory: license + '/' + key };
 }
 function prettyName(filename: string) {
-  return (filename.split(/[\[.]/)[0] ?? filename).replace(/-.*$/, '').replace(/([a-z])([A-Z])/g, '$1 $2');
+  return (filename.split(/[[.]/)[0] ?? filename).replace(/-.*$/, '').replace(/([a-z])([A-Z])/g, '$1 $2');
 }
 
 function parsePath(path: string) {
