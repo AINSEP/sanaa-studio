@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { defineTool, empty, exampleId } from '@sanaa/contracts';
+import { defineTool, empty, exampleId, Refusal } from '@sanaa/contracts';
 import { z } from 'zod';
 import { createDispatcher } from '../src/tool-operations.js';
 import { createErrors } from '../src/errors.js';
@@ -143,4 +143,16 @@ test('a card nobody approved still expires', async () => {
   await assert.rejects(async () => host.approvals.respond({ id: card.id, approve: true }), { code: 'not_found' });
   assert.equal((await host.dispatcher.call({ ...host.call, approval: card.id }, 'owner')).ok, false);
   assert.equal(host.runs(), 0);
+});
+
+test('pending chat approvals do not use up the room for Studio approval cards', async () => {
+  const approvals = createApprovals(() => 10);
+  const trash = defineTool({ id: 'test.trash', risk: 'irreversible', description: 'Trash test data.', input: z.object({ id: z.uuid() }), example: { id: exampleId }, run: () => true });
+  const request = () => ({ tool: trash.id, risk: trash.risk, input: { id: crypto.randomUUID() }, caller: 'agent' as const });
+  const refused = (code: string) => (error: unknown) => error instanceof Refusal && error.code === code;
+  for (let index = 0; index < 20; index++) {
+    await assert.rejects(approvals.decide({ ...request(), onApproval: () => undefined }), refused('approval_required'));
+  }
+  await assert.rejects(approvals.decide(request()), refused('approval_required'));
+  await assert.rejects(approvals.decide({ ...request(), onApproval: () => undefined }), refused('busy'));
 });

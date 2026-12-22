@@ -1,5 +1,5 @@
 import { OpenInEditor, type EditorRoute } from '../editor-frame/index.js';
-import { useRef, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useRef, type ChangeEvent, type ReactNode } from 'react';
 import { acceptedMime, craftInterchange, craftProjectExtensions, mediaKindOf, type Asset, type MediaKind } from '@sanaa/contracts';
 import { RemixIcon } from '@jini-ai/ui';
 import { assetUrl } from '../shared/api.js';
@@ -67,12 +67,6 @@ function FolderToolbar({ model }: { model: Model }) {
   const { t, folders, folderId } = model;
   const menu = useRef<HTMLDetailsElement>(null);
   const picked = folders.find(folder => folder.id === folderId);
-  const closeOnEscape = (event: KeyboardEvent<HTMLDetailsElement>) => {
-    if (event.key !== 'Escape' || !menu.current?.open) return;
-    event.preventDefault();
-    menu.current.open = false;
-    menu.current.querySelector('summary')?.focus();
-  };
   const pick = (id?: string) => {
     model.chooseFolder(id);
     if (menu.current) menu.current.open = false;
@@ -80,7 +74,7 @@ function FolderToolbar({ model }: { model: Model }) {
   };
   return <div className="folder-toolbar">
     <div className="folder-breadcrumb">
-      <details className="workspace-disclosure" ref={menu} onKeyDown={closeOnEscape}>
+      <details className="workspace-disclosure" ref={menu}>
         <summary><RemixIcon name="folder-line" size={16}/>{t('Folders')}<RemixIcon name="arrow-down-s-line" size={15}/></summary>
         <div className="panel workspace-popover">
           <div className="folder-list">

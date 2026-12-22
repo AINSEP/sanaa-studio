@@ -23,7 +23,7 @@ strong, b { font-weight: var(--weight-strong); }
 button, summary { cursor: pointer; }
 button:disabled { cursor: default; }
 :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-:where(.page, .flyout, .chat-approval) :is(button:not([role="tab"]), input:not([type="hidden"], [type="checkbox"], [type="radio"], [type="range"]), select, textarea) {
+:where(.page, .flyout, .chat-approval) :where(button:not([role="tab"]), input:not([type="hidden"], [type="checkbox"], [type="radio"], [type="range"]), select, textarea) {
   min-height: 2.125rem;
   max-width: 100%;
   min-width: 0;
@@ -34,10 +34,10 @@ button:disabled { cursor: default; }
   color: var(--fg);
   font: inherit;
 }
-:where(.page, .flyout, .chat-approval) button:not([role="tab"]) { font-weight: var(--weight-strong); background: var(--surface); border-color: var(--border); }
-:where(.page, .flyout, .chat-approval) button:not([role="tab"], :disabled):hover { background: var(--surface-3); border-color: var(--border-strong); }
-:where(.page, .flyout, .chat-approval) button:not([role="tab"])[aria-pressed="true"] { color: var(--selected-text-on-tint); background: var(--accent-dim); border-color: var(--selected-ring); }
-:where(.page, .flyout, .chat-approval) button:disabled { color: var(--muted); border-color: var(--border); opacity: .65; }
+:where(.page, .flyout, .chat-approval) :where(button:not([role="tab"])) { font-weight: var(--weight-strong); background: var(--surface); border-color: var(--border); }
+:where(.page, .flyout, .chat-approval) :where(button:not([role="tab"], :disabled):hover) { background: var(--surface-3); border-color: var(--border-strong); }
+:where(.page, .flyout, .chat-approval) :where(button:not([role="tab"])[aria-pressed="true"]) { color: var(--selected-text-on-tint); background: var(--accent-dim); border-color: var(--selected-ring); }
+:where(.page, .flyout, .chat-approval) :where(button:disabled) { color: var(--muted); border-color: var(--border); opacity: .65; }
 :where(.page, .flyout, .chat-approval) button.button-primary {
   background: var(--primary); color: var(--primary-ink); border-color: var(--primary);
 }

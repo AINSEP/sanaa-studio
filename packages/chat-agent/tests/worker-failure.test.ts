@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { Refusal, SessionLost } from '@sanaa/contracts';
 import { build } from 'esbuild';
 import { createErrors, operation } from '../../../apps/server/src/errors.js';
+import { command } from '../src/console.js';
 import { createAgentClient } from '../src/index.js';
 
 let root: string;
@@ -47,10 +48,17 @@ test('a lost CLI session stays distinct from other refusals across IPC', async (
   await assert.rejects(run('refusal'), error => !(error instanceof SessionLost));
 });
 
-test('worker parse errors keep the command format message', async () => {
+test('a mistyped command is refused with the command format', () => {
+  for (const message of ['/invoke {', '/invoke {"id":1}', '/describe ']) {
+    assert.throws(() => command(message), error => error instanceof Refusal && error.code === 'invalid_input' &&
+      error.message.startsWith('Check the command format.'), message);
+  }
+});
+
+test('a parse error inside the worker is an incident, not a command format refusal', async () => {
   for (const message of ['syntax', 'schema']) {
-    await assert.rejects(run(message), error => error instanceof Refusal && error.code === 'invalid_input' &&
-      error.message.startsWith('Check the command format.'));
+    await assert.rejects(run(message), error => error instanceof Error && !(error instanceof Refusal) &&
+      !error.message.startsWith('Check the command format.'));
   }
 });
 

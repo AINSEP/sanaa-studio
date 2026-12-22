@@ -3,31 +3,49 @@ import assert from 'node:assert/strict';
 import ts from 'typescript';
 import { files, source, walk } from './source.mjs';
 
-const dictionary = JSON.parse(readFileSync('apps/studio/src/en.json', 'utf8'));
-const keys = new Set();
 const moduleUi = /^features\/[^/]+\/ui\//;
 const manifests = /^features\/[^/]+\/manifest\.ts$/;
-for (const file of files().filter(file => file.startsWith('apps/studio/src/') || moduleUi.test(file))) walk(source(file), node => {
-  if (ts.isCallExpression(node) && node.expression.getText() === 't') extract(node.arguments[0]);
-  if (ts.isObjectLiteralExpression(node)) extractIconLabel(node);
-  if (ts.isJsxAttribute(node) && ['title', 'button', 'label', 'eyebrow', 'subtitle', 'detail'].includes(node.name.getText())) extract(node.initializer);
-});
-// Module manifests name their catalog label, description, page labels and panel labels; Studio shows each through t().
-for (const file of files().filter(file => manifests.test(file))) walk(source(file), node => {
-  if (ts.isPropertyAssignment(node) && ['label', 'description'].includes(node.name.getText())) extract(node.initializer);
-});
-// Tools name the action on the owner's approval card with `approvalLabel`; Studio shows it through t().
-for (const file of files().filter(file => /^features\/[^/]+\/src\/[^/]+\.ts$/.test(file))) walk(source(file), node => {
-  if (ts.isPropertyAssignment(node) && node.name.getText() === 'approvalLabel') extract(node.initializer);
-});
-function extractIconLabel(node) {
-  if (!node.properties.some(prop => prop.name?.getText() === 'icon')) return;
-  for (const prop of node.properties) if (ts.isPropertyAssignment(prop) && prop.name.getText() === 'label') extract(prop.initializer);
+const toolSources = /^(?:features\/[^/]+|apps\/server)\/(?:.+\/)?[^/]+\.ts$/;
+const labelAttributes = ['title', 'button', 'label', 'eyebrow', 'subtitle', 'detail'];
+
+/** The static labels one source file shows through t(). */
+export function labelsIn(path, tree) {
+  const keys = new Set();
+  const extract = node => {
+    if (!node) return;
+    if (ts.isJsxExpression(node) || ts.isParenthesizedExpression(node)) extract(node.expression);
+    if (ts.isStringLiteralLike(node)) keys.add(node.text);
+    if (ts.isConditionalExpression(node)) { extract(node.whenTrue); extract(node.whenFalse); }
+  };
+  const shown = path.startsWith('apps/studio/src/') || moduleUi.test(path);
+  walk(tree, node => {
+    if (shown) extractUi(node, extract);
+    // Module manifests name their catalog label, description, page labels and panel labels; Studio shows each through t().
+    if (manifests.test(path)) extractProperty(node, ['label', 'description'], extract);
+    // Tools name the action on the owner's approval card with `approvalLabel`; Studio shows it through t().
+    if (toolSources.test(path)) extractProperty(node, ['approvalLabel'], extract);
+  });
+  return keys;
 }
-function extract(node) {
-  if (!node) return;
-  if (ts.isStringLiteral(node)) keys.add(node.text);
-  if (ts.isConditionalExpression(node)) { extract(node.whenTrue); extract(node.whenFalse); }
+function extractUi(node, extract) {
+  if (ts.isCallExpression(node) && translates(node.expression)) extract(node.arguments[0]);
+  if (ts.isObjectLiteralExpression(node) && node.properties.some(prop => prop.name?.getText() === 'icon')) {
+    for (const prop of node.properties) extractProperty(prop, ['label'], extract);
+  }
+  if (ts.isJsxAttribute(node) && labelAttributes.includes(node.name.getText())) extract(node.initializer);
 }
-for (const key of keys) assert.equal(typeof dictionary[key], 'string', 'Missing English translation: ' + key);
-process.stdout.write('English dictionary contains ' + keys.size + ' static labels.\n');
+function translates(callee) {
+  return (ts.isPropertyAccessExpression(callee) ? callee.name : callee).getText() === 't';
+}
+function extractProperty(node, names, extract) {
+  if (ts.isPropertyAssignment(node) && names.includes(node.name.getText())) extract(node.initializer);
+}
+
+function run() {
+  const dictionary = JSON.parse(readFileSync('apps/studio/src/en.json', 'utf8'));
+  const keys = new Set(files().filter(file => !/\/(?:tests|testing)\//.test(file)).flatMap(file => [...labelsIn(file, source(file))]));
+  for (const key of keys) assert.equal(typeof dictionary[key], 'string', 'Missing English translation: ' + key);
+  process.stdout.write('English dictionary contains ' + keys.size + ' static labels.\n');
+}
+
+if (import.meta.main) run();
