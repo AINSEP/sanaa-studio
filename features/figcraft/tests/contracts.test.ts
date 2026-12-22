@@ -15,7 +15,7 @@ test('the pinned catalog is sorted, unique and describes every command used by t
   engineArtifact.parse(figcraftEngineArtifact);
   assert.equal(catalog.engine, 'figcraft-cli');
   assert.equal(catalog.version, figcraftEngineArtifact.version);
-  assert.equal(catalog.commands.length, 716);
+  assert.equal(catalog.commands.length, 809);
   const ids = catalog.commands.map(entry => entry.id);
   assert.deepEqual(ids, [...new Set(ids)].sort());
   assert.ok(ids.includes(createLayer));

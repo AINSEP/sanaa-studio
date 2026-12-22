@@ -18,7 +18,7 @@ test('the pinned catalog has a unique, sorted row per command', () => {
   const catalog = readCatalog();
   const ids = catalog.commands.map(row => row.id);
   assert.equal(catalog.version, texturecraftEngineArtifact.version);
-  assert.equal(ids.length, 251);
+  assert.equal(ids.length, 257);
   assert.deepEqual(ids, [...new Set(ids)].sort());
 });
 

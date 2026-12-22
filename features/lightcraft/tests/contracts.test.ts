@@ -12,10 +12,10 @@ const applyCommand = lightcraftToolContracts['light.apply'].command;
 const exportCommand = lightcraftToolContracts['light.export'].command;
 const parseSteps = (steps: unknown) => anyCommandInput.safeParse({ id, assetId, steps });
 
-test('the pinned headless catalog has all 407 commands in ID order', () => {
+test('the pinned headless catalog has all 434 commands in ID order', () => {
   const ids = catalog.commands.map(row => row.id);
   assert.deepEqual(ids, [...new Set(ids)].sort());
-  assert.equal(ids.length, 407);
+  assert.equal(ids.length, 434);
   assert.equal(catalog.engine, 'lightcraft-cli');
   assert.equal(catalog.version, lightcraftEngineArtifact.version);
   for (const row of catalog.commands) assert.deepEqual(Object.keys(row), ['id', 'label', 'params'], row.id);

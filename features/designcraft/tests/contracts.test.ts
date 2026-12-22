@@ -10,7 +10,7 @@ import { designcraftTarget, designcraftTextFrame } from '../testing/index.js';
 test('the verified release catalog has one sorted row per command', () => {
   assert.equal(catalog.engine, 'designcraft-cli');
   assert.equal(catalog.version, designcraftEngineArtifact.version);
-  assert.equal(catalog.commands.length, 570);
+  assert.equal(catalog.commands.length, 612);
   const ids = catalog.commands.map(({ id }) => id);
   assert.deepEqual(ids, [...new Set(ids)].sort());
   for (const row of catalog.commands) {
