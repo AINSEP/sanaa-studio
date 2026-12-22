@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { i18nKey, kebabId, modulesPrefix, routeContribution, slotContribution } from './routes.js';
+import { i18nKey, kebabId, modulesPrefix, routeDescriptor, slotContribution } from './routes.js';
 
 /** A catalog sentence is longer than a label; it is still an English dictionary key. */
 const descriptionKey = z.string().trim().min(1).max(240);
@@ -19,11 +19,11 @@ export type SlotId = typeof knownSlots[number];
  */
 export const moduleManifest = z.object({
   id: kebabId, label: i18nKey, description: descriptionKey, version: z.string().regex(/^\d+\.\d+\.\d+$/), toolNamespace: z.string().regex(/^[a-z][a-z_]*$/).max(40),
-  routes: z.array(routeContribution), slots: z.array(slotContribution), tools: z.array(toolId),
+  routes: z.array(routeDescriptor), slots: z.array(slotContribution), tools: z.array(toolId),
 }).superRefine((manifest, context) => {
   for (const [path, message] of namespaceIssues(manifest)) context.addIssue({ code: 'custom', path, message });
 });
-type ManifestShape = { id: string; toolNamespace: string; routes: z.output<typeof routeContribution>[]; slots: z.output<typeof slotContribution>[]; tools: string[] };
+type ManifestShape = { id: string; toolNamespace: string; routes: z.output<typeof routeDescriptor>[]; slots: z.output<typeof slotContribution>[]; tools: string[] };
 function namespaceIssues(manifest: ManifestShape): [(string | number)[], string][] {
   const owned = (value: string) => value.startsWith(manifest.id + '.');
   return [
@@ -32,7 +32,7 @@ function namespaceIssues(manifest: ManifestShape): [(string | number)[], string]
     ...manifest.tools.flatMap((tool, index): [(string | number)[], string][] => tool.startsWith(manifest.toolNamespace + '.') ? [] : [[['tools', index], 'Module tools carry the module tool namespace.']]),
   ];
 }
-function routeIssues(id: string, route: z.output<typeof routeContribution>): [string, string][] {
+function routeIssues(id: string, route: z.output<typeof routeDescriptor>): [string, string][] {
   return [
     ...route.path.startsWith('/' + modulesPrefix + '/' + id + '/') ? [] : [['path', 'Module pages live under /modules/<module-id>/.'] as [string, string]],
     ...!route.viewKey || route.viewKey.startsWith(id + '.') ? [] : [['viewKey', 'View keys carry the module namespace.'] as [string, string]],
