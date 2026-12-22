@@ -69,13 +69,14 @@ test('reordering keeps a group with its layers, so the listed order is the paint
   const first = shape(0.2, { parentId: group.id }), second = shape(0.3, { parentId: group.id });
   const top = shape(0.6);
   const { service, target } = await editor([group, first, second, top]);
-  await service.order({ ...target, revision: 1, id: top.id, index: 2 });
+  const kept = await service.order({ ...target, revision: 1, id: top.id, index: 2 });
   assert.deepEqual((await service.layers(target)).map(item => item.id), [group.id, first.id, second.id, top.id],
     'A layer outside the group cannot land between the layers inside it.');
-  await service.order({ ...target, revision: 2, id: first.id, index: 3 });
+  assert.equal(kept.revision, 1, 'A move that changes nothing is not an edit.');
+  await service.order({ ...target, revision: 1, id: first.id, index: 3 });
   assert.deepEqual((await service.layers(target)).map(item => item.id), [group.id, second.id, first.id, top.id],
     'A layer in a group moves to the top of that group.');
-  await service.order({ ...target, revision: 3, id: top.id, index: 0 });
+  await service.order({ ...target, revision: 2, id: top.id, index: 0 });
   assert.deepEqual((await service.layers(target)).map(item => item.id), [top.id, group.id, second.id, first.id]);
 });
 
