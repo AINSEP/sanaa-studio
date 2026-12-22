@@ -83,3 +83,11 @@ test('a brand colour applies to shapes without loading the brand font', async ()
   const styled = await service.applyStyle({ ...target, revision: 1, layerIds: [layer.id], color: '#112233', fontId: randomUUID() });
   assert.equal(styled.revision, 2);
 });
+
+test('a layer can be rotated without giving a position', async () => {
+  const layer = shape();
+  const { service, target } = await editor([layer]);
+  const turned = await service.transform({ ...target, revision: 1, id: layer.id, anchor: 'top-left', rotation: 30 });
+  assert.deepEqual(turned.pages[0]?.artboards[0]?.layers[0]?.bounds, layer.bounds);
+  await assert.rejects(service.transform({ ...target, revision: 2, id: layer.id, anchor: 'top-left', x: 0.2 }), /both x and y/);
+});

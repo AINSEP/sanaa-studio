@@ -157,8 +157,8 @@ function TransformForm({ model, layer }: { model: CanvasModel; layer: Layer }) {
   const { t } = model;
   return <>
     <Fields title="Transform" button="Apply transform" onSubmit={model.move}>
-      <label>{t('X (0–1)')}<input name="x" type="number" min="0" max="1" step="any" defaultValue={layer.bounds.x} required/></label>
-      <label>{t('Y (0–1)')}<input name="y" type="number" min="0" max="1" step="any" defaultValue={layer.bounds.y} required/></label>
+      <label>{t('X (0–1)')}<input name="x" type="number" step="any" defaultValue={layer.bounds.x} required/></label>
+      <label>{t('Y (0–1)')}<input name="y" type="number" step="any" defaultValue={layer.bounds.y} required/></label>
       <label>{t('Anchor')}<select name="anchor">{['top-left', 'top-right', 'centre', 'bottom-left', 'bottom-right'].map(name => <option key={name} value={name}>{t(name)}</option>)}</select></label>
       <label>{t('Rotation')}<input name="rotation" type="number" min="-360" max="360" step="any" defaultValue={layer.rotation}/></label>
     </Fields>
