@@ -989,5 +989,10 @@
   "Open from Library": "Open from Library",
   "Save to Library": "Save to Library",
   "Opened from the Library.": "Opened from the Library.",
-  "Saved to the Library as a new item.": "Saved to the Library as a new item."
+  "Saved to the Library as a new item.": "Saved to the Library as a new item.",
+  "Send chat message": "Send chat message",
+  "Stop chat reply": "Stop chat reply",
+  "Answer approval request": "Answer approval request",
+  "Switch CLI provider": "Switch CLI provider",
+  "Undo or redo project change": "Undo or redo project change"
 }
