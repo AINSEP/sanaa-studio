@@ -91,3 +91,17 @@ test('a layer can be rotated without giving a position', async () => {
   assert.deepEqual(turned.pages[0]?.artboards[0]?.layers[0]?.bounds, layer.bounds);
   await assert.rejects(service.transform({ ...target, revision: 2, id: layer.id, anchor: 'top-left', x: 0.2 }), /both x and y/);
 });
+
+test('the view of a deleted artboard is dropped', async () => {
+  const layer = shape();
+  const { service, target } = await editor([layer]);
+  const { pages } = await service.get(target.documentId);
+  const other = { documentId: target.documentId, artboardId: randomUUID() };
+  await service.addBoard({ documentId: target.documentId, revision: 1, pageId: pages[0]!.id,
+    artboard: { id: other.artboardId, name: 'Second', width: 800, height: 600 } });
+  await service.setInteraction({ ...other, viewport: { x: 5, y: 6, zoom: 2 } });
+  await service.deleteBoard({ ...other, revision: 2 });
+  await service.getInteraction(target);
+  await service.undo({ documentId: target.documentId, revision: 3 });
+  assert.deepEqual((await service.getInteraction(other)).viewport, { x: 0, y: 0, zoom: 1 });
+});
