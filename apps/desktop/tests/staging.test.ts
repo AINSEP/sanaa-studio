@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -13,4 +13,34 @@ test('staging starts from an empty directory', async context => {
   await writeFile(join(root, 'stale-chunk.js'), 'old');
   await freshDirectory(root);
   assert.deepEqual(await readdir(root), []);
+});
+
+type DevBundle = {
+  bundleIsCurrent(input: { stamp: string; wanted: string; bundle: string }): Promise<boolean>;
+  copyBundle(input: { from: string; to: string }, run: (command: string, args: string[]) => void): Promise<void>;
+};
+
+test('the development app is rebuilt when it was deleted but its stamp remains', async context => {
+  const { bundleIsCurrent } = await load<DevBundle>('dev-bundle.mjs');
+  const root = await mkdtemp(join(tmpdir(), 'sanaa-dev-bundle-'));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const stamp = join(root, 'stamp.json');
+  const bundle = join(root, 'Sanaa Studio.app');
+  await writeFile(stamp, 'wanted');
+  assert.equal(await bundleIsCurrent({ stamp, wanted: 'wanted', bundle }), false);
+  await mkdir(join(bundle, 'Contents', 'MacOS'), { recursive: true });
+  await writeFile(join(bundle, 'Contents', 'MacOS', 'Electron'), '');
+  assert.equal(await bundleIsCurrent({ stamp, wanted: 'wanted', bundle }), true);
+});
+
+test('the development app is copied normally when cloning is not supported', async context => {
+  const { copyBundle } = await load<DevBundle>('dev-bundle.mjs');
+  const root = await mkdtemp(join(tmpdir(), 'sanaa-dev-copy-'));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const flags: string[] = [];
+  await copyBundle({ from: join(root, 'stock'), to: join(root, 'copy') }, (_command, args) => {
+    flags.push(args[0]!);
+    if (args[0] === '-cR') throw new Error('clonefile failed');
+  });
+  assert.deepEqual(flags, ['-cR', '-R']);
 });
