@@ -115,7 +115,7 @@ export const controlActions = {
   'VideoPage.tsx': {
     'model.install': 'media.ffmpeg.install', 'model.refresh': 'media.ffmpeg.status',
     'model.probe': 'video.probe', 'model.poster': 'video.poster', 'model.trim': 'video.trim',
-    'model.concat': 'video.concat', 'model.transcode': 'video.transcode', 'model.select': 'video.job.get',
+    'model.concat': 'video.concat', 'model.transcode': 'video.transcode', 'model.select': 'transport:video-job-selection',
     'model.cancel': 'video.job.cancel',
   },
   'controls.tsx': { submit: 'transport:form-serialization' },

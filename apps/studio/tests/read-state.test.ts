@@ -22,7 +22,7 @@ function reader(enabled = true) {
 }
 
 test('a first load that fails says why, and retry reads again', async () => {
-  const { hook, change, seen, request } = reader();
+  const { hook, seen, request } = reader();
   request.reply = refused;
   await hook.settle();
   assert.deepEqual(seen(), [undefined, 'Disk is full.', false]);

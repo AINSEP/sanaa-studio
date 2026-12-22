@@ -53,7 +53,7 @@ async function importSource(host: Host, name: string, bytes: Buffer) {
   return asset.parse(source).id;
 }
 
-export async function runCraftJob(host: Host, entry: CraftCase, context: { root: string; report: Report }) {
+async function runCraftJob(host: Host, entry: CraftCase, context: { root: string; report: Report }) {
   const { root, report } = context;
   const source = await createSource(entry, root);
   const assetId = source && entry.source && await importSource(host, entry.source, source);

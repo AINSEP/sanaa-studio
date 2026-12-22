@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { exampleId, type Artboard } from '@sanaa/contracts';
-import type { CanvasIntent } from '../engine.js';
-import { createSketchSync } from '../../../packages/canvas-sketch/src/sync.js';
-import type { NativeInk } from '../../../packages/canvas-sketch/src/projection.js';
+import type { CanvasIntent } from '@sanaa/canvas/engine';
+import { createSketchSync } from '../src/sync.js';
+import type { NativeInk } from '../src/projection.js';
 
 const id = (n: number) => exampleId.slice(0, -1) + n;
 const board: Artboard = { id: id(9), name: 'Artboard', width: 100, height: 100, layers: [] };
