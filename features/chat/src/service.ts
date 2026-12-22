@@ -26,7 +26,7 @@ export interface ChatService {
 }
 
 export function createChat(deps: Dependencies): ChatService {
-  const state: { latest?: Run; pending?: Promise<void>; selected?: ProviderId } = {};
+  const state: { latest?: Run; previous?: Run; pending?: Promise<void>; selected?: ProviderId } = {};
   const closing = createClosing();
   const ensureIdle = () => {
     if (state.pending || closing.started()) throw new Refusal('busy', 'Finish the active reply before starting another.');
@@ -42,6 +42,7 @@ export function createChat(deps: Dependencies): ChatService {
     async start(input) {
       ensureIdle();
       const run = prepareRun(deps, input);
+      state.previous = state.latest;
       state.latest = run;
       state.pending = execute({ deps, run, input }).finally(() => { state.pending = undefined; });
       return { id: run.id };
@@ -67,7 +68,8 @@ export function createChat(deps: Dependencies): ChatService {
       state.selected = provider;
       return { selected: provider };
     },
-    run: id => state.latest?.id === id ? state.latest : undefined,
+    // A caller attaches after start() returns; a fast reply and the next send may both fit in that gap.
+    run: id => [state.latest, state.previous].find(run => run?.id === id),
     authorized(token) {
       const run = state.latest;
       return state.pending && run && run.token === token && !run.signal.aborted ? run : undefined;

@@ -216,3 +216,15 @@ test('concurrent installs publish one verified release and clean both staging di
   assert.deepEqual(await Promise.all([first.install(), second.install()]), [status, status]);
   assert.deepEqual(await readdir(root), [installedFolder]);
 }));
+
+test('status names the work the found tools cannot do', async () => fixture(async ({ root, path }) => {
+  const status = async (dirs: string, on: string) => (await createInstaller({ path: dirs, windows: false },
+    { roots: [root], target: on, run: runner() }).status()).unavailable;
+  assert.equal(await status(path, target), undefined, 'The Mac package does every kind of work.');
+  assert.deepEqual(await status('', 'linux-x64'), undefined, 'No package exists for this target, so nothing is ready.');
+  await mkdir(join(root, 'bin', 'linux-x64'), { recursive: true });
+  for (const name of binaryNames) await writeFile(join(root, 'bin', 'linux-x64', name), name + ' fixture', { mode: 0o700 });
+  await writeFile(join(root, 'manifest.json'), JSON.stringify({ ...manifest, artifacts: { 'linux-x64': manifest.artifacts[target] } }));
+  assert.deepEqual(await status('', 'linux-x64'), ['encode', 'proxy']);
+  assert.deepEqual(await status(path, 'linux-x64'), ['proxy']);
+}));

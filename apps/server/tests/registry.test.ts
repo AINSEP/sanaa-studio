@@ -169,3 +169,10 @@ test('a tool with an uncallable id or an example its input refuses cannot be def
   assert.throws(() => define('test.Checked-2', { count: 1 }), /not callable/);
   assert.throws(() => define('test.checked', { count: 0 }), /example its input refuses/);
 });
+
+test('tools that cannot be undone stay marked irreversible', async () => {
+  const app = await fixture();
+  try {
+    for (const id of ['asset.trash', 'brand.delete', 'fonts.remove']) assert.equal(app.host.registry.get(id)?.risk, 'irreversible', id);
+  } finally { await app.close(); }
+});

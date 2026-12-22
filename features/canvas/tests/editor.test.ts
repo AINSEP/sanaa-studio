@@ -10,8 +10,8 @@ function shape(x = 0.1, extra: Partial<Layer> = {}): Layer {
     bounds: { x, y: 0.1, width: 0.1, height: 0.15 }, content: { kind: 'shape', shape: 'rectangle', color: '#aabbcc' }, ...extra };
 }
 
-async function editor(layers: Layer[]) {
-  const { service } = bindCanvas(canvasTestDeps(createMemoryCanvas()));
+async function editor(layers: Layer[], documents = createMemoryCanvas()) {
+  const { service } = bindCanvas(canvasTestDeps(documents));
   const target = { documentId: randomUUID(), artboardId: randomUUID() };
   await service.create({ id: target.documentId, artboardId: target.artboardId, name: 'Basics', pageId: randomUUID() });
   await service.batch({ ...target, revision: 0, edits: layers.map(layer => ({ kind: 'add', layer })) });
@@ -62,6 +62,35 @@ test('arrange, order and keyboard nudge share normalized layer geometry', async 
   const actual = await service.layers(target);
   assert.deepEqual(actual.map(item => item.id), [ids[1], ids[2], ids[0]], 'The requested layer becomes topmost.');
   assert.ok(actual.every(item => Math.abs(item.bounds.x - (0.4 + 10 / 1280)) < 1e-8), 'Aligned layers move 10 artboard pixels together.');
+});
+
+test('reordering keeps a group with its layers, so the listed order is the painted order', async () => {
+  const group = shape(0.1, { content: { kind: 'group' } });
+  const first = shape(0.2, { parentId: group.id }), second = shape(0.3, { parentId: group.id });
+  const top = shape(0.6);
+  const { service, target } = await editor([group, first, second, top]);
+  const kept = await service.order({ ...target, revision: 1, id: top.id, index: 2 });
+  assert.deepEqual((await service.layers(target)).map(item => item.id), [group.id, first.id, second.id, top.id],
+    'A layer outside the group cannot land between the layers inside it.');
+  assert.equal(kept.revision, 1, 'A move that changes nothing is not an edit.');
+  await service.order({ ...target, revision: 1, id: first.id, index: 3 });
+  assert.deepEqual((await service.layers(target)).map(item => item.id), [group.id, second.id, first.id, top.id],
+    'A layer in a group moves to the top of that group.');
+  await service.order({ ...target, revision: 2, id: top.id, index: 0 });
+  assert.deepEqual((await service.layers(target)).map(item => item.id), [top.id, group.id, second.id, first.id]);
+});
+
+test('reordering never drops a layer with a missing parent or in a parent loop', async () => {
+  const lost = shape(0.1), left = shape(0.2), right = shape(0.3), inside = shape(0.4), top = shape(0.6);
+  const documents = createMemoryCanvas();
+  const { service, target } = await editor([lost, left, right, inside, top], documents);
+  const saved = (await documents.get(target.documentId))!;
+  const parents = new Map([[lost.id, randomUUID()], [left.id, right.id], [right.id, left.id], [inside.id, left.id]]);
+  const page = saved.pages[0]!, board = page.artboards[0]!;
+  const layers = board.layers.map(layer => ({ ...layer, parentId: parents.get(layer.id) ?? null }));
+  await documents.replace({ ...saved, pages: [{ ...page, artboards: [{ ...board, layers }] }] });
+  await service.order({ ...target, revision: saved.revision, id: top.id, index: 0 });
+  assert.deepEqual((await service.layers(target)).map(item => item.id), [top.id, lost.id, left.id, inside.id, right.id]);
 });
 
 test('moving a group refuses a position that would push a child off the artboard', async () => {
