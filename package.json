@@ -32,10 +32,7 @@
     "ffmpeg:build": "pnpm --filter @sanaa/ffmpeg build"
   },
   "devDependencies": {
-    "@sanaa/canvas-konva": "workspace:*",
-    "@sanaa/canvas-sketch": "workspace:*",
     "@sanaa/contracts": "workspace:*",
-    "@sanaa/vector-paper": "workspace:*",
     "@types/node": "24.10.1",
     "@typescript-eslint/parser": "8.48.1",
     "esbuild": "0.25.12",
