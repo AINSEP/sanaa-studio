@@ -1,4 +1,5 @@
 export * from './tools.js';
+export * from './tool-risks.js';
 export * from './store.js';
 export * from './media.js';
 export * from './canvas.js';
