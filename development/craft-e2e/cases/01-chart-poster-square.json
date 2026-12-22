@@ -1,0 +1,37 @@
+{
+  "id": "01-chart-poster-square",
+  "intent": "Retouch an imported image, lay out a poster, and make a square variant.",
+  "engines": [
+    "photocraft",
+    "canvas",
+    "library"
+  ],
+  "fixtures": [
+    "soft-chart.png"
+  ],
+  "turns": [
+    "Import the attached chart. Give it a small boost in contrast and make a 1280 by 720 landscape poster on Canvas with the title SIGNAL STUDIES above the adjusted image. Export a PNG.",
+    "Make a square social version of that poster and export it too. Keep the title and art centered with breathing room, and preserve the landscape version."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "png",
+      "operation": "photo.adjust",
+      "checks": [
+        "A visibly contrasted copy of the source chart."
+      ]
+    },
+    {
+      "kind": "png",
+      "operation": "canvas.export.png",
+      "count": 2,
+      "checks": [
+        "One 1280×720 landscape and one 1080×1080 square with legible title."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "The Canvas image layer links to the adjusted asset rather than the source chart.",
+    "The square version preserves the visual hierarchy with no clipping."
+  ]
+}

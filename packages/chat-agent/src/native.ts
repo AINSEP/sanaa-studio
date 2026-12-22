@@ -8,8 +8,10 @@ import { isTerminalRunState, resolveRunEnv } from '@jini-ai/daemon';
 import { extractSessionRefFromEndEvent } from '@jini-ai/daemon/session-coordination';
 import { selectRunHistoryPrompt } from '@jini-ai/daemon/run-start-decisions';
 import { Refusal, SessionLost, type ChatEvent, type WorkerTurn } from '@sanaa/contracts';
+import { explainCliFailure, type CliRecord } from './cli-failure.js';
 import { opencodeConfiguredEnv } from './environment.js';
 import { ModelUnavailable } from './errors.js';
+import { externalDriver } from './external-driver.js';
 import { cliAuthFailure, cliSessionLost, cliSignInMessage, createNativeEvents } from './native-events.js';
 import type { NativeExecutor, NativeExecutors } from './native-executor.js';
 import { withPageContext } from './page-context.js';
@@ -27,7 +29,7 @@ const guidance = [
 ].join(' ');
 
 type NativeTurn = {
-  turn: WorkerTurn & { provider: keyof typeof models }; env: NodeJS.ProcessEnv; state: string;
+  turn: WorkerTurn & { provider: keyof typeof models | typeof externalDriver }; env: NodeJS.ProcessEnv; state: string;
   signal: AbortSignal; emit(event: ChatEvent): void; spawned(): void; commandGuidance: string; trace?: AiTraceSink;
   executors: NativeExecutors;
 };
@@ -58,7 +60,8 @@ async function executeNative(required: NativeTurn, recorder: ReturnType<typeof t
   const service = await required.executors.get({ env, endpoint: turn.endpoint });
   const { lifecycle, native } = service;
   // A fresh run id per attempt: the shared lifecycle keeps finished runs, and a stale-session retry reuses the turn id.
-  const runId = randomUUID();
+  // The external driver finds its run by the chat's run ID; it has no session, so it is never retried.
+  const runId = turn.provider === externalDriver ? turn.id : randomUUID();
   const release = service.bind({ runId, endpoint: turn.endpoint, token: turn.token, signal, spawned: required.spawned });
   const events = createNativeEvents({ emit, token: turn.token, provider: turn.provider });
   let stream: Awaited<ReturnType<typeof observeNative>> | undefined;
@@ -75,6 +78,8 @@ async function executeNative(required: NativeTurn, recorder: ReturnType<typeof t
     events.finish({ state: terminal.state, ...exit, sessionLost: Boolean(turn.session) && exit.sessionLost });
     const def = native.getAgentDef({ id: turn.provider });
     return { session: def?.resumesSessionViaCli ? stream.session() : undefined };
+  } catch (error) {
+    throw signal.aborted ? error : explainCliFailure(error, stream?.evidence() ?? {}, { env, token: turn.token });
   } finally {
     signal.removeEventListener('abort', cancel);
     stream?.unsubscribe();
@@ -100,17 +105,20 @@ async function observeNative({ lifecycle, runId, events, recorder }: {
   let authFailed = false;
   let sessionLost = false;
   let stderr = '';
+  let failure: CliRecord | undefined;
   const subscription = await lifecycle.stream({ runId, onEvent: event => {
     switch (event.kind) {
       case 'end':
         session = extractSessionRefFromEndEvent({ event });
         exit = event.payload;
+        failure = endFailure(event.payload, failure);
         break;
       case 'agent':
         events.observe(event.payload);
         recorder.observe(event.payload);
         break;
       case 'error':
+        failure = event.payload.failure ?? failure;
         authFailed ||= cliAuthFailure(event.payload.message, event.payload.error?.code);
         sessionLost ||= cliSessionLost(event.payload.message);
         break;
@@ -119,9 +127,14 @@ async function observeNative({ lifecycle, runId, events, recorder }: {
         break;
     }
   } });
-  return { session: () => session, exit: () => ({ ...exit, authFailed: authFailed || cliAuthFailure(stderr),
+  return { session: () => session, evidence: () => ({ failure, stderr }), exit: () => ({ ...exit, authFailed: authFailed || cliAuthFailure(stderr),
     sessionLost: sessionLost || cliSessionLost(stderr) }),
     unsubscribe: () => { if (subscription.kind === 'ok') subscription.unsubscribe(); } };
+}
+
+// A cancelled run reports no failure, even when an earlier error event carried one.
+function endFailure({ status, failure }: { status?: string; failure?: CliRecord }, earlier?: CliRecord) {
+  return status === 'canceled' ? undefined : failure ?? earlier;
 }
 
 async function launch(required: NativeTurn & { cwd: string; service: NativeExecutor; recorder: ReturnType<typeof traceTurn>; runId: string }) {
@@ -130,22 +143,34 @@ async function launch(required: NativeTurn & { cwd: string; service: NativeExecu
   const coldStartContext = turn.history ? 'Previous Studio conversation (context only):\n' + turn.history + '\n\nCurrent user message:\n' + message : undefined;
   const prompt = selectRunHistoryPrompt({ prompt: message, coldStartContext, resumeSessionId: turn.session, carriesOwnMemory: true });
   const personal = turn.personal === true;
-  const policy = chatToolOptions(turn.provider, { personal });
-  const model = await launchModel({ native, agentRuntime, provider: turn.provider, cwd, env, policy, personal });
-  required.recorder.start(model);
+  const systemPromptOverlay = [guidance, personal ? withPersonal : studioOnly, required.commandGuidance].join(' ');
+  // The external driver starts no CLI, so it has no model, launch environment, live chat or native-tool policy.
+  const options: Partial<Awaited<ReturnType<typeof cliOptions>>> = turn.provider === externalDriver ? {}
+    : await cliOptions({ turn, provider: turn.provider, native, agentRuntime, cwd, env, personal });
+  required.recorder.start(options.model ?? turn.provider);
   // A live process has nothing to spawn: time this turn from dispatch. A fresh spawn restarts the clock.
   required.spawned();
-  await executor.run({ runId: required.runId, agentId: turn.provider, prompt, cwd }, {
-    ...(turn.conversationId ? { liveChat: { ...liveChatOwner, chatId: turn.conversationId } } : {}),
-    model, reasoning: turn.reasoning, env: chatRunEnvironment(turn.provider, env, personal),
-    ...policy,
-    systemPromptOverlay: [guidance, personal ? withPersonal : studioOnly, required.commandGuidance].join(' '), resumeSessionId: turn.session,
-  }).catch(error => {
+  await executor.run({ runId: required.runId, agentId: turn.provider, prompt, cwd }, { ...options, systemPromptOverlay }).catch(error => {
     signal.throwIfAborted();
     // The CLI may print credentials, local paths or prompt fragments in launch diagnostics.
     const lost = turn.session && error instanceof Error && cliSessionLost(error.message);
-    throw lost ? new SessionLost(launchMessage(error)) : new Refusal('unavailable', launchMessage(error));
+    if (lost) throw new SessionLost(launchMessage(error));
+    // The cause reaches only the host's record, redacted; see explainCliFailure.
+    throw Object.assign(new Refusal('unavailable', launchMessage(error)), { cause: error });
   });
+}
+
+async function cliOptions({ turn, provider, native, agentRuntime, cwd, env, personal }: {
+  turn: WorkerTurn; provider: keyof typeof models; native: NativeExecutor['native']; agentRuntime: NativeExecutor['agentRuntime'];
+  cwd: string; env: NodeJS.ProcessEnv; personal: boolean;
+}) {
+  const policy = chatToolOptions(provider, { personal });
+  const model = await launchModel({ native, agentRuntime, provider, cwd, env, policy, personal });
+  return {
+    ...(turn.conversationId ? { liveChat: { ...liveChatOwner, chatId: turn.conversationId } } : {}),
+    model, reasoning: turn.reasoning, env: chatRunEnvironment(provider, env, personal),
+    ...policy, resumeSessionId: turn.session,
+  };
 }
 
 function chatRunEnvironment(provider: keyof typeof models, env: NodeJS.ProcessEnv, personal: boolean) {

@@ -55,7 +55,7 @@ export async function nativeTurn(app: Awaited<ReturnType<typeof subprocessFixtur
  * personal MCP fixture. The worker copies HOME when it starts, so keep it set until close.
  * Use personal settings keeps Studio's default (on) unless `personal` is false.
  */
-export async function subprocessFixture(cli: FixtureCli = 'codex', { personal = true }: { personal?: boolean } = {}) {
+export async function subprocessFixture(cli: FixtureCli = 'codex', { personal = true, electron = false }: { personal?: boolean; electron?: boolean } = {}) {
   const root = await mkdtemp(resolve('.cache/chat-worker-'));
   const bin = join(root, 'bin');
   await mkdir(bin);
@@ -76,7 +76,7 @@ export async function subprocessFixture(cli: FixtureCli = 'codex', { personal = 
   await build({ entryPoints: ['apps/agent/src/main.ts'], outfile: entry, bundle: true, format: 'esm', platform: 'node',
     conditions: ['@sanaa/source'], banner: { js: "import { createRequire as sanaaCreateRequire } from 'node:module'; const require = sanaaCreateRequire(import.meta.url);" } });
   let address = '';
-  const provider = createAgentClient({ entry, execPath: process.execPath, cwd: root, electron: false, state: join(root, 'agent-state'),
+  const provider = createAgentClient({ entry, execPath: process.execPath, cwd: root, electron, state: join(root, 'agent-state'),
     path: [bin, process.env.PATH ?? ''].join(delimiter), endpoint: () => address + '/mcp', commandGuidance });
   const app = await fixture({ provider, root });
   address = app.address;

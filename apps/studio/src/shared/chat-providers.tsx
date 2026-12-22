@@ -8,7 +8,7 @@ import { z } from 'zod';
 import type { StudioApi } from './api.js';
 
 const snapshot = z.object({ providers: providerStatuses, selected: providerId });
-const names = { claude: 'Claude Code', codex: 'Codex CLI', gemini: 'Gemini CLI', opencode: 'OpenCode' } as const;
+const names = { claude: 'Claude Code', codex: 'Codex CLI', gemini: 'Gemini CLI', opencode: 'OpenCode', 'external-driver': 'External driver (test only)' } as const;
 const pickerAgent = z.enum(['local', 'claude', 'codex', 'gemini-cli', 'opencode']);
 const pending: ProviderStatus[] = [
   { id: 'claude', installed: false, auth: 'unknown' }, { id: 'codex', installed: false, auth: 'unknown' },

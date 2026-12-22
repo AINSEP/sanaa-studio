@@ -1,0 +1,36 @@
+{
+  "id": "18-video-still-photo-edit",
+  "intent": "Take a still from a video, edit it as a photo, and save the edit as a new Library item.",
+  "engines": [
+    "photocraft",
+    "video"
+  ],
+  "fixtures": [
+    "scene.mp4"
+  ],
+  "turns": [
+    "Here's a short clip. Can you grab a still from around the 3 second mark and open it in the photo editor?",
+    "Crop it to a square from the middle and make it a bit brighter.",
+    "Put the words TEST SHOT in white near the bottom, then save it to my library as a new picture. Leave the still the way it was."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "png",
+      "operation": "video.poster",
+      "checks": [
+        "The untouched still: a full 640×360 frame from about 3 seconds."
+      ]
+    },
+    {
+      "kind": "png",
+      "checks": [
+        "A new square picture, brighter than the still, with TEST SHOT in white near the bottom."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "The edited picture is a separate Library item. The original still is unchanged in size and brightness.",
+    "The square comes from the middle of the still, with no stretching.",
+    "TEST SHOT is spelled correctly, white, readable and fully inside the picture near the bottom edge."
+  ]
+}

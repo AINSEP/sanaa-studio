@@ -17,6 +17,7 @@
     "zod": "4.6.6"
   },
   "devDependencies": {
+    "@sanaa/fonts": "workspace:*",
     "@types/fontkit": "2.0.9"
   }
 }

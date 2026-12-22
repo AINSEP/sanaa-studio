@@ -3,13 +3,14 @@ import { finished } from 'node:stream/promises';
 import { editorTransferPath, fontBytesLimit, ok, pageEventsPath, Refusal, refuse, toolCall, type LocalAccessMode } from '@sanaa/contracts';
 import { voiceRoute } from './voice.js';
 import { streamChat } from './chat.js';
+import { externalDriverRoute } from './external-driver.js';
 import type { compose } from '../composition/index.js';
 import { operation } from '../errors.js';
 import type { LocalAccessPolicy } from '../ports/local-access.js';
 import { assetPathId, availableAssetFile, sendFile, studioFile } from './content.js';
 import { sendEditorFile } from './editor-files.js';
 import { isEditorLivePath, serveEditorLive } from './editor-live.js';
-import { json, readBytes, readJson, sendFailure } from './io.js';
+import { clientSignal, json, readBytes, readJson, sendFailure } from './io.js';
 import { jobEvents } from './job-events.js';
 import { serveMcp } from './mcp.js';
 import { ownerPairPath, type OwnerSession } from './owner-session.js';
@@ -57,6 +58,8 @@ async function api(runtime: Runtime, input: Request) {
   const { req, res, path } = input;
   const method = req.method;
   if (method === 'GET' && path === '/api/health') return json(res, { ready: true });
+  // Before the owner gate: the test driver authenticates with its chat run's token, as a CLI does on /mcp.
+  if (await externalDriverRoute(runtime, input)) return;
   const mode = await runtime.host.settings.localAccess();
   if (method === 'GET' && path === '/api/local-access') {
     return json(res, { localAccess: mode, canManage: ownerAllowed(runtime, req, mode) });
@@ -180,7 +183,7 @@ async function pageEvents(handle: RequestListener, { req, res }: Request) {
 async function callTool(runtime: Runtime, { req, res, path }: Request) {
   const caller = path === '/api/tools/call' ? 'owner' : 'agent';
   const input = await readJson(req);
-  const result = await runtime.host.dispatcher.call(input, caller);
+  const result = await runtime.host.dispatcher.call(input, caller, { signal: clientSignal(res) });
   const call = toolCall.safeParse(input).data;
   if (result.ok && caller === 'owner' && isLockRequest(call)) {
     res.setHeader('set-cookie', runtime.ownerSession.setCookie());

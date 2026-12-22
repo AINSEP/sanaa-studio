@@ -3,6 +3,7 @@ import { classifyAgentServiceFailure } from '@jini-ai/agent-runtime';
 import { createStreamingRedactor } from '@jini-ai/core/redaction';
 import { chatEvent, Refusal, SessionLost, type ChatEvent } from '@sanaa/contracts';
 import { z } from 'zod';
+import type { externalDriver } from './external-driver.js';
 import type { models } from './profile.js';
 
 const textLimit = 24_000;
@@ -24,7 +25,7 @@ const payload = z.discriminatedUnion('type', [
 
 type NativeExit = { state: string; code?: number | null; signal?: string | null; authFailed?: boolean; sessionLost?: boolean };
 
-export function createNativeEvents({ emit, token, provider }: { emit(event: ChatEvent): void; token: string; provider: keyof typeof models }) {
+export function createNativeEvents({ emit, token, provider }: { emit(event: ChatEvent): void; token: string; provider: keyof typeof models | typeof externalDriver }) {
   const native = new Set<string>();
   // One redactor per stream, so a credential split across deltas is still caught.
   const redactor = createStreamingRedactor({ policy: 'exact-only', exactSecrets: [token], marker: '[redacted]' });
@@ -130,7 +131,7 @@ function stopMessage(reason?: string) {
 
 // Studio calls get authoritative rows at the MCP server. Avoid storing native arguments or terminal output.
 // OpenCode names MCP tools server_tool, so Studio's tools arrive as jini_*.
-function studioTool(name: string, provider: keyof typeof models) {
+function studioTool(name: string, provider: keyof typeof models | typeof externalDriver) {
   return name.startsWith('mcp__jini__') || (provider === 'opencode' && name.startsWith('jini_'));
 }
 

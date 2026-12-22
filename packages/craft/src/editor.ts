@@ -23,7 +23,8 @@ const attempts = 3;
 
 /**
  * One module activation's view of the document open in its editor page, for the tools that work on it. Calls run one at
- * a time, the last AI edit can be taken back, and a save records the Library file the document was opened from.
+ * a time, the last AI edit can be taken back, and a save records the Library file the document was opened from. A
+ * caller that leaves stops a call only until it has asked the page to change the document.
  */
 export function editorSession(config: Config) {
   const state: State = { ...config, queue: Promise.resolve(), sources: [] };
@@ -49,10 +50,33 @@ function run<T>(state: State, context: Context, work: Work<T>): Promise<T> {
   const signal = AbortSignal.any([state.signal, ...context.signal ? [context.signal] : []]);
   const result = state.queue.then(async () => {
     signal.throwIfAborted();
-    return work(await editors.connect({ moduleId, version, signal }), signal);
+    const target = { moduleId, version };
+    const reading = await editors.connect({ ...target, signal });
+    const changing = await editors.connect({ ...target, signal: state.signal });
+    return work(finishing(reading, changing, signal), signal);
   });
   state.queue = result.catch(() => undefined);
   return result;
+}
+
+/**
+ * Reading the page stops with the caller. A change is not sent once the caller has left, but one that was sent, and the
+ * page being told of a save, stop only with the module: what follows them records the result.
+ */
+function finishing(reading: LiveEditorDocument, changing: LiveEditorDocument, caller: AbortSignal): LiveEditorDocument {
+  const send = <T>(change: () => Promise<T>) => { caller.throwIfAborted(); return change(); };
+  const { commands } = changing;
+  return {
+    ...reading,
+    open: async document => send(() => changing.open(document)),
+    replace: async swap => send(() => changing.replace(swap)),
+    saved: name => changing.saved(name),
+    ...commands && reading.commands && { commands: {
+      look: reading.commands.look,
+      run: async steps => send(() => commands.run(steps)),
+      revert: async () => send(() => commands.revert()),
+    } },
+  };
 }
 
 /**

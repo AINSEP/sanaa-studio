@@ -32,7 +32,7 @@ test('font import, active brand, selected-layer apply and font PNG share the own
   assert.deepEqual(layers[0]?.content, { ...title.content, color: '#123456', fontId }, 'Title receives brand ink and typography.');
   assert.deepEqual(layers[1]?.content, { ...shape.content, color: '#123456' }, 'Shapes get the color, not a font.');
   assert.equal((await studio.call('brand.apply_to_canvas', { documentId, artboardId, revision: 2 })).ok, false, 'Stale apply does not overwrite the new edit.');
-  const undone = document.parse(await studio.value('canvas.undo', { documentId, revision: 3 }));
+  const undone = document.parse(await studio.value('canvas.history.undo', { documentId, revision: 3 }));
   assert.deepEqual(undone.pages[0]?.artboards[0]?.layers, [title, shape], 'One undo restores both layers and the earlier font.');
   await studio.value('canvas.layer.set_font', { documentId, artboardId, revision: 4, id: title.id, fontId });
   const withFont = await png(studio, scene);

@@ -5,15 +5,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, before } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { Refusal, SessionLost } from '@sanaa/contracts';
+import { CliFailure, Refusal, SessionLost } from '@sanaa/contracts';
 import { build } from 'esbuild';
-import { createErrors, operation } from '../../../apps/server/src/errors.js';
-import { command } from '../src/console.js';
-import { createAgentClient } from '../src/index.js';
+import { createErrors, operation } from '../src/errors.js';
+import { command } from '../../../packages/chat-agent/src/console.js';
+import { createAgentClient } from '@sanaa/chat-agent';
 
 let root: string;
 const envValue = 'fixture env value';
-const fixture = (name: string) => fileURLToPath(new URL('./fixtures/' + name, import.meta.url));
+const fixture = (name: string) => fileURLToPath(new URL('../../../packages/chat-agent/tests/fixtures/' + name, import.meta.url));
 
 before(async () => {
   root = await mkdtemp(join(tmpdir(), 'sanaa-worker-failure-'));
@@ -46,6 +46,11 @@ test('worker refusals preserve their code and message across IPC', async () => {
 test('a lost CLI session stays distinct from other refusals across IPC', async () => {
   await assert.rejects(run('session'), error => error instanceof SessionLost && error.message === 'The CLI exited with code 1.');
   await assert.rejects(run('refusal'), error => !(error instanceof SessionLost));
+});
+
+test('a failed CLI run keeps its recorded detail across IPC', async () => {
+  await assert.rejects(run('cli'), error => error instanceof CliFailure && error.message === 'The CLI exited with code 1.'
+    && error.detail === 'exit 1 | socket hang up');
 });
 
 test('a mistyped command is refused with the command format', () => {

@@ -7,10 +7,10 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { type Layer } from '@sanaa/contracts';
-import { openDatabase } from '../../../apps/server/src/adapters/sql/database.js';
-import { bindCanvas, migrations } from '../index.js';
-import { createCanvasRepo } from '../src/adapters/sql/repo.js';
-import { canvasTestDeps, createMemoryCanvas } from '../testing/index.js';
+import { openDatabase } from '../src/adapters/sql/database.js';
+import { bindCanvas, migrations } from '@sanaa/canvas';
+import { createCanvasRepo } from '@sanaa/canvas/sql';
+import { canvasTestDeps, createMemoryCanvas } from '@sanaa/canvas/testing';
 
 function text(): Layer {
   return { id: randomUUID(), parentId: null, name: 'Headline', rotation: 0,
@@ -106,7 +106,7 @@ async function seedDisk(path: string) {
 }
 
 async function interrupt(path: string, id: string) {
-  const script = fileURLToPath(new URL('./fixtures/interrupt-write.ts', import.meta.url));
+  const script = fileURLToPath(new URL('./fixtures/canvas-interrupt-write.ts', import.meta.url));
   const child = fork(script, [path, id], { execArgv: ['--conditions=@sanaa/source', '--import', 'tsx'] });
   const exited = once(child, 'exit');
   try {

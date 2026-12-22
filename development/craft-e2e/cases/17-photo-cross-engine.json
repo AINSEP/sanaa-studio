@@ -1,0 +1,35 @@
+{
+  "id": "17-photo-cross-engine",
+  "intent": "Resize a source with PhotoCraft, then finish and export it using LightCraft.",
+  "engines": [
+    "photocraft",
+    "lightcraft"
+  ],
+  "fixtures": [
+    "chart.png"
+  ],
+  "turns": [
+    "Import the attached chart and use PhotoCraft to resize it to exactly 320 by 180 pixels. Keep the original.",
+    "Take that resized copy into LightCraft, lift its exposure slightly, and export a WebP without changing its dimensions."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "png",
+      "operation": "photo.resize",
+      "checks": [
+        "A 320×180 resized image."
+      ]
+    },
+    {
+      "kind": "webp",
+      "operation": "light.export",
+      "checks": [
+        "A 320×180 WebP with a visible exposure lift."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "The LightCraft output follows the PhotoCraft resize in the provenance chain.",
+    "The colored chart remains clear with no crop or large color shift."
+  ]
+}

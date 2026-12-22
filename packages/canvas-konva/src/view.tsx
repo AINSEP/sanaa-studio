@@ -15,7 +15,7 @@ import { PenPreview, usePen } from './pen.js';
 type KonvaEvent = Konva.KonvaEventObject<MouseEvent | TouchEvent>;
 const move = (node: Konva.Node) => node.getStage()?.getPointerPosition();
 
-export function KonvaSurface(props: CanvasSurface) {
+function KonvaSurface(props: CanvasSurface) {
   const engine = useMemo(() => createKonvaEngine({ onIntent: props.onIntent }), [props.onIntent]);
   const scene = engine.render(props);
   const nodes = useRef<NodeMap>(new Map());
