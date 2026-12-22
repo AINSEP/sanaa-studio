@@ -284,6 +284,49 @@ test('PdfCraft gives explicit refusals for TIFF, OCR and compression without a s
     assert.deepEqual(job.resultAssetIds, []);
   }));
 
+test('PdfCraft makes a PDF from Library pictures, at their own size or fitted to a chosen page', posixOnly, () =>
+  withFake(engines[1], async ({ host, source }) => {
+    const tall = await importSource(host, 'Poster.png', pngBytes(12, 17));
+    const wide = await importSource(host, 'Banner.png', pngBytes(20, 5));
+    const made = async (input: object) => {
+      const id = randomUUID();
+      await value(host, 'pdf.from_images', { id, assetIds: [tall, wide], ...input });
+      const job = await finished(host, 'pdf', id);
+      assert.equal(job.state, 'succeeded', job.message ?? '');
+      const result = asset.parse(await value(host, 'asset.get', { id }));
+      assert.equal(result.name, 'Poster-pages.pdf');
+      assert.deepEqual(result.provenance?.sourceIds, [tall, wide]);
+      return (await readFile(host.library.locate(result).path, 'utf8')).slice(pdfBytes.length);
+    };
+    assert.deepEqual(JSON.parse(await made({})), { doc: 21, placed: [] });
+    // 875×1240 and 2000×500 pictures on 420×595 pages: centred, proportions kept, as corner rectangles.
+    const { placed: [page, first, second] } = JSON.parse(await made({ width: 420, height: 595 }));
+    assert.deepEqual(page, { width: 420, height: 595, pages: 2 });
+    for (const [rect, ratio] of [[first, 875 / 1240], [second, 4]] as const) {
+      const [left, top, right, bottom] = rect as [number, number, number, number];
+      assert.ok(Math.abs((right - left) / (bottom - top) - ratio) < 0.001);
+      assert.ok(Math.abs(left + right - 420) < 0.001 && Math.abs(top + bottom - 595) < 0.001);
+    }
+    for (const input of [{ assetIds: [source] }, { assetIds: [tall], width: 420 }, { assetIds: [tall], pageSize: 'a4', width: 1, height: 1 }]) {
+      const refused = await owner(host, 'pdf.from_images', { id: randomUUID(), ...input });
+      assert.ok(!refused.ok && refused.code === 'invalid_input', JSON.stringify(refused));
+    }
+  }));
+
+test('pdf.look draws one page of a Library PDF without the editor and saves nothing', posixOnly, () =>
+  withFake(engines[1], async ({ host, source, wraps }) => {
+    const seen = await value(host, 'pdf.look', { assetId: source, page: 2, maxSize: 512 });
+    assert.deepEqual(seen, { content: [{ type: 'image', mimeType: 'image/png', data: pngBytes(12, 8).toString('base64') }] });
+    const render = wraps.at(-1);
+    assert.ok(render?.scope.staging);
+    assert.deepEqual(render.scope.writable, [join(render.scope.staging, 'home')]);
+    assert.deepEqual(render.launch.args.slice(0, 1), ['render']);
+    // The longer side of the second fake page is 2000 points.
+    assert.equal(render.launch.args[render.launch.args.indexOf('--dpi') + 1], String(511.5 * 72 / 2000));
+    const beyond = await owner(host, 'pdf.look', { assetId: source, page: 3 });
+    assert.ok(!beyond.ok && beyond.code === 'invalid_input' && /2 pages/.test(beyond.message), JSON.stringify(beyond));
+  }));
+
 test('the PdfCraft Library probe launches on a disposable copy with only its temporary home writable', posixOnly, () => inRoot(async root => {
   const { release } = engines[1];
   const program = fakeInstallPath(root, release.id, release.version);

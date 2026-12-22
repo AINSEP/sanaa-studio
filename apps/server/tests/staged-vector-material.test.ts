@@ -243,6 +243,15 @@ test('MaterialCraft creates an editable document and bakes multiple maps with so
     }
     assert.match(names[0] ?? '', /wood_baseColor\.png$/);
     assert.match(names[1] ?? '', /wood_normal\.png$/);
+    assert.equal(project.name, 'MaterialCraft-material.mcraft');
+    const named = randomUUID();
+    await value(host, 'material.generate', { id: named, template: 'atomics', name: 'River Stone' });
+    assert.equal((await settle(host, config, named)).state, 'succeeded');
+    assert.equal((await host.library.get(named)).name, 'River Stone.mcraft');
+    const maps = { id: randomUUID(), assetId: named };
+    await value(host, 'material.export', maps);
+    assert.equal((await settle(host, config, maps.id)).state, 'succeeded');
+    assert.equal((await host.library.get(maps.id)).name, 'River Stone-wood_baseColor.png');
   });
 });
 

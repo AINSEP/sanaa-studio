@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Refusal, SessionLost, type ChatEvent, type ChatMessage, type Conversation } from '@sanaa/contracts';
+import { Refusal, CliFailure, SessionLost, type ChatEvent, type ChatMessage, type Conversation } from '@sanaa/contracts';
 import type { ChatHistory, ChatProvider, ChatSelection, Turn } from '../src/ports.js';
 import { createChat } from '../src/service.js';
 
@@ -54,6 +54,17 @@ test('a raw provider failure keeps its incident id in the saved reply', async ()
   const failed = await until(() => saved.find(row => row.runStatus === 'failed'));
   assert.match(failed.content, /ERR-TEST/);
   assert.match(failed.content, /could not complete this reply/);
+});
+
+test('a failed CLI run records its detail and shows only the plain sentence and a reference', async () => {
+  const { history, saved } = fakeHistory();
+  const reported: unknown[] = [];
+  const provider = fakeProvider(async () => { throw new CliFailure('The CLI exited with code 1.', 'exit 1 | socket hang up'); });
+  const service = serviceWith({ history, provider, report: error => { reported.push(error); return 'ERR-CLI'; } });
+  await service.start({ message: 'Hello', provider: 'local' });
+  const failed = await until(() => saved.find(row => row.runStatus === 'failed'));
+  assert.equal(failed.content, 'The CLI exited with code 1. Reference ERR-CLI.');
+  assert.deepEqual(reported.map(error => error instanceof Error && error.message), ['exit 1 | socket hang up']);
 });
 
 async function projectedHistory(events: ChatEvent[], content = '') {

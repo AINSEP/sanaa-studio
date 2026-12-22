@@ -90,7 +90,7 @@ async function inspectImage(input: { command: string; work: string; request: Ins
       messages: {
         timeout: 'PhotoCraft took too long to read this image.',
         overflow: 'PhotoCraft described this image in more detail than Sanaa reads.',
-        refused: 'PhotoCraft could not read this image. Choose a valid PNG, JPEG or WebP image.',
+        refused: 'PhotoCraft could not read this image. Choose a valid PNG, JPEG, WebP or PSD image.',
       },
     }, { staging: directory, readable: [directory], writable: [directory] }, confinement);
     const parsed = info.safeParse(parseJson(output));

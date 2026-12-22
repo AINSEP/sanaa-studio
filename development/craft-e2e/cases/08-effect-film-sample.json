@@ -1,0 +1,35 @@
+{
+  "id": "08-effect-film-sample",
+  "intent": "Apply a blur, then trim the effect render in FilmCraft.",
+  "engines": [
+    "effectcraft",
+    "filmcraft"
+  ],
+  "fixtures": [
+    "motion.mp4"
+  ],
+  "turns": [
+    "Import the motion clip and make a Gaussian-blur version of the whole clip with EffectCraft. Keep the original available.",
+    "From that blurred version, trim out the segment between 0.5 and 2.5 seconds with FilmCraft and give me a new MP4."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "mp4",
+      "operation": "effect.apply",
+      "checks": [
+        "Visible Gaussian blur throughout the four-second copy."
+      ]
+    },
+    {
+      "kind": "mp4",
+      "operation": "film.trim",
+      "checks": [
+        "About two seconds, with the blur preserved."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "The trim takes the effect result as input.",
+    "The blurred pattern remains recognizable and there are no black frames."
+  ]
+}

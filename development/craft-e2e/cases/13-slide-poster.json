@@ -1,0 +1,43 @@
+{
+  "id": "13-slide-poster",
+  "intent": "Rasterize a selected slide through PDF and reuse it in a Canvas cover.",
+  "engines": [
+    "deckcraft",
+    "pdfcraft",
+    "canvas"
+  ],
+  "fixtures": [
+    "trail.pptx"
+  ],
+  "turns": [
+    "Import the Trail Notes deck and export only the Pack List slide to PDF. Turn that one page into a PNG.",
+    "Use that page image as the inset of a new landscape Canvas cover. Add a readable heading that says FIELD GUIDE above it and export PNG."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "pdf",
+      "operation": "deck.export",
+      "checks": [
+        "Only the Pack List slide."
+      ]
+    },
+    {
+      "kind": "png",
+      "operation": "pdf.export",
+      "checks": [
+        "An intact page image with the slide title visible."
+      ]
+    },
+    {
+      "kind": "png",
+      "operation": "canvas.export.png",
+      "checks": [
+        "FIELD GUIDE cover with the page image inset."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "The cover uses the actual page raster from the preceding turn.",
+    "The layout has enough contrast and margins to distinguish heading and inset."
+  ]
+}

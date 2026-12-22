@@ -22,6 +22,7 @@ async function labels(t: TestContext) {
   } };
   const host = { errors: createErrors({ observability }), settings: { localAccess: async () => 'open' },
     routes: { table: () => createRouteTable([...builtinRoutes]) },
+    chat: { authorized: () => ({ assistant: { agentId: 'external-driver' } }) },
     library: { available: async () => { throw new Refusal('not_found', 'No asset.'); } },
   } as unknown as Parameters<typeof route>[0]['host'];
   let address = '';
@@ -34,8 +35,8 @@ async function labels(t: TestContext) {
   const bound = server.address();
   assert.ok(bound && typeof bound !== 'string');
   address = 'http://127.0.0.1:' + bound.port;
-  return async function label(path: string) {
-    const client = request({ host: '127.0.0.1', port: bound.port, path });
+  return async function label(path: string, headers: Record<string, string> = {}) {
+    const client = request({ host: '127.0.0.1', port: bound.port, path, headers });
     client.end();
     const [response] = await once(client, 'response');
     await text(response);
@@ -60,4 +61,10 @@ test('addresses that differ only in their id share one label, and no label carri
 test('an address that matches nothing gets one fixed label', async t => {
   const label = await labels(t);
   for (const path of ['/api/nothing/' + first, '/nothing/' + second, '/secret-file.txt']) assert.equal(await label(path), 'unmatched');
+});
+
+test('the external driver routes are recorded under their own patterns', async t => {
+  const label = await labels(t);
+  // A tool ID that cannot be decoded is refused after the route matched, so no command surface is needed.
+  assert.equal(await label('/api/tools/%zz', { authorization: 'Bearer token' }), '/api/tools/:id');
 });

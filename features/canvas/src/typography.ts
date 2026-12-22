@@ -53,3 +53,12 @@ function stylePath(content: Extract<Layer['content'], { kind: 'path' }>, color: 
   if (content.fill === null && content.stroke && content.stroke !== color) { content.stroke = color; return true; }
   return false;
 }
+
+/** The one colour of a layer. A vector path paints its fill, or its stroke when the stroke is all it has. */
+export function setColor(content: Layer['content'], color: string) {
+  if (content.kind === 'text' || content.kind === 'shape') content.color = color;
+  else if (content.kind === 'path') {
+    if (content.fill === null && content.stroke) content.stroke = color;
+    else content.fill = color;
+  } else throw new Refusal('invalid_input', 'Only text, shape and path layers have a color.');
+}

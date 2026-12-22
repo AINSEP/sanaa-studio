@@ -1,0 +1,37 @@
+{
+  "id": "20-pdf-page-photo-roundtrip",
+  "intent": "Turn a PDF page into a picture, edit the picture, and make it a PDF again.",
+  "engines": [
+    "pdfcraft",
+    "photocraft"
+  ],
+  "fixtures": [
+    "page.pdf"
+  ],
+  "turns": [
+    "Can you turn this PDF page into a picture for me?",
+    "Make the picture sepia or some warm brownish tone, and write DRAFT in big red letters across the middle.",
+    "Now turn that back into a PDF. Same page shape as the one I gave you please."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "png",
+      "operation": "pdf.export",
+      "checks": [
+        "The whole FIELD NOTES page as a picture."
+      ]
+    },
+    {
+      "kind": "pdf",
+      "checks": [
+        "One page with the warm-toned page and a big red DRAFT across the middle."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "The final PDF page has the same proportions as the original page, with nothing cut off.",
+    "FIELD NOTES and the text lines can still be read under the tone.",
+    "DRAFT is large, red and roughly centred.",
+    "The original PDF is unchanged."
+  ]
+}

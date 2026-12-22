@@ -5,6 +5,7 @@ import { createAtomicWriterPort, createFileLockPort } from '@jini-ai/node-adapte
 import { createProcessControlPort, nodeCommandShell } from '@jini-ai/node-adapters/process';
 import { backupOriginalOnce, withFileLock, writeFileAtomicAsync, writeJsonFileAtomicAsync } from '@jini-ai/platform/fs';
 import { listProcessSnapshots, stopProcesses, waitForProcessExit } from '@jini-ai/platform/process';
+import { externalDriverTools, type ExternalDriverEnvironment } from './external-driver.js';
 import { spawnAgentProcess } from './process.js';
 
 /** The Studio turn the executor is serving. The worker runs one turn at a time. */
@@ -25,7 +26,7 @@ export type NativeExecutors = ReturnType<typeof createNativeExecutors>;
  * process between turns and put it to sleep when idle; an executor made per turn would end that process after every
  * reply. A changed MCP origin or login environment replaces the executor, closing its live chats first.
  */
-export function createNativeExecutors({ state }: { state: string }) {
+export function createNativeExecutors({ state, driver }: { state: string; driver?: ExternalDriverEnvironment }) {
   let open: { key: string; executor: NativeExecutor } | undefined;
   async function close() {
     const previous = open;
@@ -38,7 +39,7 @@ export function createNativeExecutors({ state }: { state: string }) {
       const key = daemonUrl + '\n' + JSON.stringify(env);
       if (open?.key === key) return open.executor;
       await close();
-      const executor = openNativeExecutor({ env, state, daemonUrl });
+      const executor = openNativeExecutor({ env, state, daemonUrl, driver });
       open = { key, executor };
       return executor;
     },
@@ -46,10 +47,18 @@ export function createNativeExecutors({ state }: { state: string }) {
   };
 }
 
-function openNativeExecutor({ env, state, daemonUrl }: { env: NodeJS.ProcessEnv; state: string; daemonUrl: string }): NativeExecutor {
+function openNativeExecutor({ env, state, daemonUrl, driver }: {
+  env: NodeJS.ProcessEnv; state: string; daemonUrl: string; driver?: ExternalDriverEnvironment;
+}): NativeExecutor {
   let current: NativeRunContext | undefined;
+  const bound = (runId: string) => {
+    if (current?.runId !== runId) throw new Error('No Studio turn is waiting for this MCP endpoint.');
+    return current;
+  };
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}, { maxEntriesPerRun: 4096 }) }, { slowRunThresholdMs: null });
-  const native = createNativeAgentRuntime({ env });
+  // Only the runtime sees the driver's variables. CLIs launch from `env`, without them.
+  const native = driver ? createNativeAgentRuntime({ env: { ...env, ...driver } }, { allowExternalDriver: true, isPackaged: false })
+    : createNativeAgentRuntime({ env });
   const agentRuntime = createAgentRuntimeBindings({ runtime: native }, { codexSessionStoreDir: join(state, 'codex-state') });
   const executor = createAgentExecutor({ lifecycle, hostEnv: env, agentRuntime, runtime: {
     spawn(args, options) {
@@ -67,10 +76,11 @@ function openNativeExecutor({ env, state, daemonUrl }: { env: NodeJS.ProcessEnv;
     command: process.execPath, daemonUrl, httpPolicy: 'required', toolApprovalOwner: 'host', probeOnFailure: false,
     // Each turn has its own MCP token; Jini rebinds a live process to the turn's endpoint.
     prepareHttp: async ({ runId }) => {
-      const run = current;
-      if (run?.runId !== runId) throw new Error('No Studio turn is waiting for this MCP endpoint.');
+      const run = bound(runId);
       return { url: run.endpoint, token: run.token, close: async () => undefined };
     },
+    // The external driver has no MCP client: it calls Studio's tool routes with the turn's token.
+    ...(driver ? { credential: ({ runId }) => bound(runId).token, startupToolIds: () => externalDriverTools } : {}),
   } });
   return {
     lifecycle, native, agentRuntime, executor,

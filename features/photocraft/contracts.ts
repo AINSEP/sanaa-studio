@@ -49,6 +49,8 @@ export const commandParams = {
 } as const;
 export type CommandId = keyof typeof commandParams;
 export const commandIds = Object.keys(commandParams) as CommandId[];
+/** A typed engine step: a listed command, or the flatten Sanaa puts before a colour edit of a layered source. */
+export type TypedStepId = CommandId | 'layer.flattenImage';
 
 /** English labels for `photo.list_commands`; agents read them, Studio does not show them. */
 export const commandLabels: Readonly<Record<CommandId, string>> = {

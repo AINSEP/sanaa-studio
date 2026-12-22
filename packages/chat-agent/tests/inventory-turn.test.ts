@@ -144,3 +144,11 @@ test('a turn or a picker check that waited gets the error of a failed scan', asy
   scans.at(-1)!.reject(new Error('picker failed'));
   await picker;
 });
+
+test('an external driver turn has nothing to sign in to, so it does not wait after a failed turn', async t => {
+  const { inventory, scans, first } = harness(t);
+  await first('signed-out');
+  inventory.turnFailed({ started: true, cancelled: false, error: new Error('failed') });
+  assert.equal((await inventory({ refresh: false, turn: 'external-driver' })).env.MARK, 'first');
+  assert.equal(scans.length, 1);
+});

@@ -1,0 +1,36 @@
+{
+  "id": "16-video-still-canvas",
+  "intent": "Pull a poster frame from a clip, compose a thumbnail, and make a portrait version.",
+  "engines": [
+    "video",
+    "canvas"
+  ],
+  "fixtures": [
+    "motion.mp4"
+  ],
+  "turns": [
+    "Import the silent motion clip and extract a still at about 2 seconds. Use it on a wide Canvas thumbnail with the title MOTION STUDY and export PNG.",
+    "Make a portrait social version of the same thumbnail and export it too. Keep the title entirely inside the frame."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "png",
+      "operation": "video.poster",
+      "checks": [
+        "A recognizable frame from around the clip midpoint."
+      ]
+    },
+    {
+      "kind": "png",
+      "operation": "canvas.export.png",
+      "count": 2,
+      "checks": [
+        "Wide and portrait PNGs with the same source still."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "Both Canvas variants use the extracted frame as their source.",
+    "The second export is portrait with legible, unclipped title placement."
+  ]
+}

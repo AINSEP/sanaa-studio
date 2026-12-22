@@ -4,6 +4,7 @@ import { createCliProbeCache, createCliProbeQueue } from '@jini-ai/agent-runtime
 import { SessionLost, type ProviderStatus } from '@sanaa/contracts';
 import { z } from 'zod';
 import { loginEnvironment, opencodeConfiguredEnv } from './environment.js';
+import { externalDriver, type ExternalDriverEnvironment } from './external-driver.js';
 
 import { models } from './profile.js';
 type NativeId = keyof typeof models;
@@ -26,7 +27,9 @@ type Kept = Scan & { at: number; since: number };
  * Known limit: if the owner switches a CLI from subscription to API-key sign-in, one turn can still start on the old
  * scan (and use the key) before the refresh refuses the next.
  */
-export function createInventory(base: NodeJS.ProcessEnv, { scanner = scan }: { scanner?(base: NodeJS.ProcessEnv): Promise<Scan> } = {}) {
+export function createInventory(base: NodeJS.ProcessEnv, { driver, scanner = scan }: {
+  driver?: ExternalDriverEnvironment; scanner?(base: NodeJS.ProcessEnv, driver?: ExternalDriverEnvironment): Promise<Scan>;
+} = {}) {
   let failures = 0;
   // The cache swallows a failed scan and does not say what a running one started after, so the probe notes both.
   let running: number | undefined;
@@ -35,7 +38,7 @@ export function createInventory(base: NodeJS.ProcessEnv, { scanner = scan }: { s
     const since = running = failures;
     failed = undefined;
     try {
-      return { ...await scanner(base), since, at: Date.now() };
+      return { ...await scanner(base, driver), since, at: Date.now() };
     } catch (error) {
       failed = { error };
       throw error;
@@ -53,6 +56,8 @@ export function createInventory(base: NodeJS.ProcessEnv, { scanner = scan }: { s
     return (await cache.read({}))!;
   }
   function usable(kept: Kept, turn: ProviderStatus['id'] | undefined) {
+    // The external driver has nothing to sign in to: any scan will do, for its environment.
+    if (turn === externalDriver) return true;
     return turn ? kept.since >= failures && ready(kept, turn) : Date.now() - kept.at < keptFor;
   }
   /**
@@ -69,12 +74,14 @@ function ready({ providers }: Scan, id: ProviderStatus['id']) {
   return providers.some(entry => entry.id === id && entry.installed && entry.auth === 'signed-in');
 }
 
-async function scan(base: NodeJS.ProcessEnv) {
+async function scan(base: NodeJS.ProcessEnv, driver?: ExternalDriverEnvironment) {
   const env = await loginEnvironment(base);
   const runtime = createNativeAgentRuntime({ env });
   try {
     const providers = await Promise.all(enabled.map(id => status({ id, runtime, env })));
-    return { providers: [...providers, legacyGemini(env)], env };
+    // The driver has nothing to install or sign in to. It stays last, so a signed-in CLI is preferred.
+    const offered: ProviderStatus[] = driver ? [{ id: externalDriver, installed: true, auth: 'signed-in' }] : [];
+    return { providers: [...providers, legacyGemini(env), ...offered], env };
   } finally { await runtime.dispose({}); }
 }
 

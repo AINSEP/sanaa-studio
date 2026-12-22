@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { classifyFailure } from './failure.js';
 import { runConsole } from './console.js';
 import { baseEnvironment } from './environment.js';
+import { externalDriver, externalDriverEnvironment } from './external-driver.js';
 import { createInventory } from './inventory.js';
 import { runNative } from './native.js';
 import { createNativeExecutors, type NativeExecutors } from './native-executor.js';
@@ -27,9 +28,11 @@ export function startWorker() {
     if (!lease) throw new Error('The local trace is unavailable.');
     return lease;
   }, reportTraceFailure) : undefined;
-  const inventory = createInventory(baseEnvironment(process.env));
+  // The server passes the driver's variables only when it offers the driver.
+  const driver = externalDriverEnvironment(process.env);
+  const inventory = createInventory(baseEnvironment(process.env), { driver });
   // Created once so Jini's live chats keep each conversation's CLI running between turns.
-  const executors = createNativeExecutors({ state });
+  const executors = createNativeExecutors({ state, driver });
   let active: { id: string; abort: AbortController; done: Promise<void> } | undefined;
   let stopping = false;
   const send = (raw: unknown) => { if (process.connected) process.send?.(workerReply.parse(raw)); };
@@ -91,7 +94,7 @@ async function run({ turn, signal, state, inventory, executors, send, commandGui
       requireSignedIn(providers.find(entry => entry.id === provider), provider);
       const sink = trace ? (await trace)?.aiTrace : undefined;
       const result = await runNative({ turn: { ...turn, provider }, signal, state, env, emit, commandGuidance, executors,
-        trace: sink, spawned: () => { started = true; send({ type: 'spawned', id }); } });
+        trace: sink, spawned: () => { started = provider !== externalDriver; send({ type: 'spawned', id }); } });
       return send({ type: 'done', id, session: result.session });
     }
     send({ type: 'done', id });
