@@ -78,6 +78,8 @@ function useShell(session: Session) {
     column.close();
     document.querySelector<HTMLElement>('[data-agent-element="column-ai"]')?.focus();
   }, [column.close]);
+  // A window that turns narrow starts with the page in view, whichever side was last pressed.
+  useEffect(() => { if (narrow) column.close(); }, [narrow, column.close]);
   useDockEscape(narrow && column.open, closeColumn);
   useEffect(() => {
     if (!nav.chatRequests) return;
