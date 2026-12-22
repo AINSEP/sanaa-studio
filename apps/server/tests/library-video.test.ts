@@ -43,3 +43,13 @@ test('a render that cannot be saved leaves no captions behind', async () => {
     assert.deepEqual(await library.repos.assets.list(), [], 'Neither output is recorded.');
   } finally { db.close(); }
 });
+
+test('a probe update reaches the stored Library asset', async () => {
+  const { db, library, media } = await bridge('video/mp4');
+  try {
+    const id = randomUUID();
+    await media.publish(render(id));
+    await media.updateProbe(id, { durationMs: 4321 });
+    assert.equal((await library.repos.assets.get(id))?.probe.durationMs, 4321);
+  } finally { db.close(); }
+});
