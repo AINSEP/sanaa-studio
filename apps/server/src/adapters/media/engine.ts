@@ -27,6 +27,8 @@ export function createNativeMedia(required: { directory: string; installer: Retu
   const run = options.run ?? runProcess;
   const { installer, library, directory } = required;
   const workspace: MediaWorkspace = required.cache?.workspace ?? ((_kind, work) => temporaryWorkspace(directory, work));
+  // Library files never change, so the run that follows a preflight reuses its stream metadata. Binaries are checked again.
+  const probed = new WeakMap<RenderPlan, ReadonlyMap<string, Probe>>();
   return {
     status: installer.status, install: installer.install,
     silence: createSilenceDetector({ run, installer, library }),
@@ -34,10 +36,12 @@ export function createNativeMedia(required: { directory: string; installer: Retu
       const signal = AbortSignal.timeout(90_000);
       const request = { operation: 'render', plan } as const;
       const { sources } = await prepare({ installer, library, run }, request, signal);
+      probed.set(plan, new Map(sources.map(source => [source.id, source.probe])));
       return sourceDurations(plan, sources);
     },
     async run(request, input, options) {
-      const { ffmpeg, encoder, sources, probe, packagedPoster } = await prepare({ installer, library, run }, request, input.signal);
+      const { ffmpeg, encoder, sources, probe, packagedPoster } = await prepare(
+        { installer, library, run, known: request.operation === 'render' ? probed.get(request.plan) : undefined }, request, input.signal);
       const first = sources[0];
       if (first) checkRange(request, first.probe);
       if (request.operation === 'probe') {
@@ -53,7 +57,7 @@ export function createNativeMedia(required: { directory: string; installer: Retu
   };
 }
 
-async function prepare(tools: { installer: ReturnType<typeof createInstaller>; library: MediaLibraryPort; run: RunProcess },
+async function prepare(tools: { installer: ReturnType<typeof createInstaller>; library: MediaLibraryPort; run: RunProcess; known?: ReadonlyMap<string, Probe> },
   request: JobRequest, signal: AbortSignal) {
   const { ffmpeg, ffprobe, encoder, source } = await selectTools(tools, request, signal);
   const probe = (path: string) => probeVideo({ run: tools.run, command: ffprobe, path, signal });
@@ -63,7 +67,7 @@ async function prepare(tools: { installer: ReturnType<typeof createInstaller>; l
   const audioProbe = (source: Omit<VideoSource, 'probe'>) => source.mime && audioMime(source.mime)
     ? probeAudio({ ...source, mime: source.mime, run: tools.run, command: ffprobe, signal })
     : probe(source.path);
-  const sources = await readSources({ ids, library: tools.library, probe: audioProbe, picture });
+  const sources = await readSources({ ids, library: tools.library, probe: audioProbe, picture, known: tools.known });
   const packagedPoster = request.operation === 'poster' && source === 'package';
   return { ffmpeg, sources, probe, encoder, packagedPoster };
 }
@@ -77,11 +81,11 @@ function sourceDurations(plan: RenderPlan, sources: VideoSource[]) {
   }));
 }
 
-async function readSources(input: { ids: string[]; library: MediaLibraryPort; probe(source: Omit<VideoSource, 'probe'>): Promise<Probe>; picture: ReadonlySet<string> }) {
+async function readSources(input: { ids: string[]; library: MediaLibraryPort; probe(source: Omit<VideoSource, 'probe'>): Promise<Probe>; picture: ReadonlySet<string>; known?: ReadonlyMap<string, Probe> }) {
   const sources: VideoSource[] = [];
   for (const id of input.ids) {
     const source = await input.library.source(id, input.picture.has(id) ? 'video' : 'audio');
-    sources.push({ ...source, probe: await input.probe(source) });
+    sources.push({ ...source, probe: input.known?.get(id) ?? await input.probe(source) });
   }
   return sources;
 }
