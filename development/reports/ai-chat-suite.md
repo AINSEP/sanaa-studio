@@ -6,6 +6,8 @@
 
 The final run used this branch together with the fixes in `fix/ai-suite-findings`. Two cases (01 and 18) were bad tests and were repaired between the runs: 01 got a chart whose colours can change, 18 got an open Studio window. Case 21 now names the two modules it is about. What counts as a pass was not loosened. A first attempt at the final run was stopped after three cases because Studio changed again; it was started over from case 01.
 
+Both runs used the engine versions Studio pinned then. Main has since moved LightCraft, EffectCraft, PhotoCraft, VectorCraft and TextureCraft to newer releases and added more editors; the suite has not been run again on those.
+
 | Case | Turns | First run | Calls / failed | Time | Final run | Calls / failed | Time | Reason or note |
 | --- | ---: | --- | ---: | ---: | --- | ---: | ---: | --- |
 | 01-chart-poster-square | 2 | **fail** | 26 / 1 | 94 s | pass | 28 / 0 | 100 s | First: bad test, the chart's colours could not show more contrast. New chart, same request. |
@@ -51,9 +53,9 @@ A failed call is one Studio refused; the AI then corrected it or took another wa
 
 ## Upstream Craft engines (not fixed or worked around)
 
-- **LightCraft 0.22.0**, cases 03 and 17: raising exposure turns strong colours white. `lightcraft-cli render bars.png -o out.png --set light.exposure=0.3` turns yellow (253,253,0) into (255,255,255).
+- **LightCraft 0.22.0, and still in 0.23.0**, cases 03 and 17: raising exposure turns strong colours white. `lightcraft-cli render bars.png -o out.png --set light.exposure=0.3` turns yellow (253,253,0) into (255,255,255).
 - **SoundCraft 0.21.0**, cases 09 and 22: import a mono WAV with `file.import_audio`, then `file.bounce_mix` without edits. The result is stereo and 3 dB quieter (peak −18.1 to −21.1 dB), and there is no mono choice.
-- **EffectCraft 0.26.0**: reads a small untagged video (640×360) as BT.709, while FilmCraft and FFmpeg read it as BT.601. Any effect shifts the colours a little; pure green gets darker.
+- **EffectCraft 0.26.0, and still in 0.27.0**: reads a small untagged video (640×360) as BT.709, while FilmCraft and FFmpeg read it as BT.601. Any effect shifts the colours a little; pure green gets darker.
 - **DeckCraft 0.20.0**: ignores a photo's EXIF rotation, and shows a grayscale PNG slightly darker on a slide than it is.
 
 ## Jini
