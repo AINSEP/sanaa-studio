@@ -258,6 +258,8 @@ test('DeckCraft inspects, edits and reopens native slides and exports a PDF; Lib
   assert.equal(asset.parse(await value(host, 'asset.get', { id: pdfId })).mime, 'application/pdf');
   const log = await readFile(context.log, 'utf8');
   assert.match(log, /"command":"file.export","params":\{"layout":"handouts","perPage":2,"path":"\/[^"]+\/out\/result.pdf","format":"pdf"}/);
+  // A slide added without a position goes after the one the deck already has.
+  assert.match(log, /"command":"slide.new","params":\{"at":1,"title":"Next slide"\}/);
   assert.doesNotMatch(log, /stripMetadata/);
   assert.equal((await importAsset(host, { name: 'PowerPoint.pptx', bytes: powerPoint })).mime, pptxMime);
 }));

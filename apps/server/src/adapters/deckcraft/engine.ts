@@ -57,6 +57,13 @@ async function inspect(work: DocumentWork<undefined>, session: EngineSession): P
   return { assetId: source.assetId, inspection };
 }
 
+/** `slide.new` without `at` goes after the current slide, which is the first one in a deck just opened. */
+async function atTheEnd(steps: DocumentEdit<DeckEdit>['plan']['steps'], { command, redact }: Parameters<Parameters<EngineSession['run']>[0]>[0]) {
+  if (steps.every(step => step.params['at'] !== undefined)) return steps;
+  const { slides } = engineJson(redact(await command({ command: 'document.inspect', params: {} })), documentSummary);
+  return steps.map(step => ({ ...step, params: { at: slides.length, ...step.params } }));
+}
+
 async function edit(work: DocumentEdit<DeckEdit, DeckFormat>, session: EngineSession) {
   const source = requireFound(work.sources[0], 'Choose a Library presentation.');
   const path = await stageDeck(source, session);
@@ -66,7 +73,8 @@ async function edit(work: DocumentEdit<DeckEdit, DeckFormat>, session: EngineSes
   const picture = plan.input.picture && await stagePicture(work.sources[1], session);
   const texts = await session.run(async commands => {
     await commands.command({ command: 'file.open', params: { path } });
-    const texts = await runSteps({ ...work, steps: plan.steps }, commands);
+    const steps = plan.operation === 'deck.add_slide' ? await atTheEnd(plan.steps, commands) : plan.steps;
+    const texts = await runSteps({ ...work, steps }, commands);
     // A new slide from `slide.new` is the current one, so a picture without a slide index lands on it.
     if (picture) await insertPicture(commands, { ...picture, ...plan.input.picture });
     if (format === 'pdf') {
