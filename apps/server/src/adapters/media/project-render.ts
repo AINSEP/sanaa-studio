@@ -26,10 +26,13 @@ function videoFilter(item: RenderSegment, { plan, sources }: Context) {
 
 function audioFilter(item: RenderSegment, sources: VideoSource[]) {
   if (item.kind === 'gap') return 'anullsrc=r=48000:cl=stereo:d=' + seconds(item.duration) + ',aformat=sample_fmts=fltp';
-  // FFmpeg's own mono-to-stereo mix lowers each side by 3 dB, so copy the one channel instead.
-  const mono = sources.find(source => source.id === item.assetId)?.probe.channels === 1;
-  const stereo = mono ? ',pan=stereo|c0=c0|c1=c0' : '';
-  return trim(item, sources, 'a') + ',aresample=48000' + stereo + ',aformat=sample_fmts=fltp:channel_layouts=stereo';
+  const stereo = stereoFilter(sources.find(source => source.id === item.assetId)?.probe);
+  return trim(item, sources, 'a') + ',aresample=48000,' + stereo + ',aformat=sample_fmts=fltp';
+}
+
+/** Stereo at the same level. FFmpeg's own mono-to-stereo mix lowers each side by 3 dB, so copy the one channel instead. */
+export function stereoFilter(probe?: VideoSource['probe']) {
+  return probe?.channels === 1 ? 'pan=stereo|c0=c0|c1=c0' : 'aformat=channel_layouts=stereo';
 }
 
 function audioGraph({ plan, sources, limiterLatency }: Context) {
