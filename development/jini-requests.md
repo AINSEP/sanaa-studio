@@ -12,7 +12,7 @@ All Jini dependencies resolve from npm at 0.7.8. Sketch now consumes the publish
 | The chat transport is available, but host-side model provisioning, durable run storage and watch-mode approval/resume are not integrated in this scaffold | Use Jini's ChatPane, fetch/SSE and WebMCP primitives. The local console uses MCP and holds no model keys. Browser model control is available only on platforms that expose WebMCP. The local model host, watch bindings, richer dock integration and multi-tab context are future Sanaa wiring, not claims of missing stock controls. |
 | Desktop memory support exposes a private sampler and resource views but does not provide one command for the app's process and job ownership model | Use Jini process inventory and private sampling. The app owns process grouping, CPU warnings and the shared read tool. Treat RSS totals as estimates because shared memory can be counted more than once. |
 | ChatPane imports browser model-selection helpers from an optional peer | Declare the published agent-runtime peer explicitly in Studio so production bundlers can resolve it. No native CLI runtime is loaded in the browser. |
-| Jini UI, agentic and chat peers expect Zod 3 while the app schemas use Zod 4 | Give those packages a pinned private Zod 3 in the pnpm hook. Remove the hook once the published peers align. |
+| Jini UI, agentic and chat peers expect Zod 3 while the app schemas use Zod 4 | Resolved in 0.7.46: the published packages take Zod 4, so the pnpm hook is gone. |
 
 The shims in this repository are original app code, not copies of another product's implementation. FFmpeg, SQLite and SVG rendering remain replaceable at their ports.
 
