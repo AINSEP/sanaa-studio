@@ -7,7 +7,7 @@ import type { LocalAccessPolicy } from '../ports/local-access.js';
 import { json, readJson } from './io.js';
 
 type Runtime = { access: LocalAccessPolicy; address: string; host: Awaited<ReturnType<typeof compose>> };
-type Request = { req: IncomingMessage; res: ServerResponse; path: string };
+type Request = { req: IncomingMessage; res: ServerResponse; path: string; matched?(pattern: string): void };
 type Run = NonNullable<ReturnType<Runtime['host']['chat']['authorized']>>;
 type Command = { name: string; input: unknown };
 
@@ -18,13 +18,19 @@ const delegatedCall = z.strictObject({ runId: id, toolUseId: z.string(), toolId:
  * The tool routes Jini's test-only external driver calls instead of MCP. They answer only the bearer token of a live
  * external-driver run; every other request is left to the router untouched.
  */
-export async function externalDriverRoute(runtime: Runtime, { req, res, path }: Request): Promise<boolean> {
+export async function externalDriverRoute(runtime: Runtime, { req, res, path, matched }: Request): Promise<boolean> {
   const wanted = req.method === 'GET' ? path.startsWith('/api/tools/') : req.method === 'POST' && path === delegatedPath;
   const run = wanted ? driverRun(runtime, req) : undefined;
   if (!run) return false;
+  matched?.(pattern(req, path));
   if (req.method === 'POST') await delegated(runtime, { req, res, run });
   else await lookup(runtime, { req, res, run, path });
   return true;
+}
+
+function pattern({ method }: IncomingMessage, path: string) {
+  if (method === 'POST') return delegatedPath;
+  return path === '/api/tools/search' ? path : '/api/tools/:id';
 }
 
 function driverRun({ host }: Runtime, req: IncomingMessage) {
