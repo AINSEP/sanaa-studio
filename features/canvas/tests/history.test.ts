@@ -120,3 +120,13 @@ async function interrupt(path: string, id: string) {
     await exited;
   }
 }
+
+test('the memory repository records history only after the document was replaced', async () => {
+  const repo = createMemoryCanvas();
+  const stored = { id: randomUUID(), slug: 'canvas', name: 'Canvas', pages: [], revision: 0 };
+  await repo.insert(stored);
+  const before = await repo.history(stored.id);
+  const uncloneable = { ...stored, revision: 1, name: (() => 'not data') as unknown as string };
+  await assert.rejects(repo.commit({ next: uncloneable, expected: 0, history: { ...before, undo: [stored] as never } }));
+  assert.deepEqual(await repo.history(stored.id), before);
+});
