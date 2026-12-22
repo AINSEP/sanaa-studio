@@ -10,7 +10,7 @@ import test from 'node:test';
 import { moduleListing } from '@sanaa/contracts';
 import { proxyStudio } from '../../desktop/src/proxy.js';
 import { spawnServer } from '../../desktop/src/server-child.js';
-import { acquireSqliteLock } from '../src/adapters/sql/node-driver.js';
+import { acquireSqliteLock } from '@jini-ai/db/sqlite';
 import { compose } from '../src/composition/index.js';
 
 // Loading unbundled TypeScript on a cold worker needs a wider fixture watchdog.
