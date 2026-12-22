@@ -2,6 +2,7 @@ import { createElement, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { setImmediate } from 'node:timers/promises';
+import { ReadProvider } from '../src/shared/hooks.js';
 
 /** Mounts a hook with its effects running. It renders no elements, so a bare event target stands in for the DOM. */
 export function runHook<Value>(useHook: () => Value, wrap: (probe: ReactNode) => ReactNode = probe => probe) {
@@ -11,7 +12,7 @@ export function runHook<Value>(useHook: () => Value, wrap: (probe: ReactNode) =>
   let value!: Value;
   function Probe() { value = useHook(); return null; }
   const root = createRoot(container as never);
-  const render = () => flushSync(() => root.render(wrap(createElement(Probe))));
+  const render = () => flushSync(() => root.render(wrap(createElement(ReadProvider, null, createElement(Probe)))));
   render();
   return {
     get current() { return value; },

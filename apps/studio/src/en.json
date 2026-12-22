@@ -989,5 +989,8 @@
   "Open from Library": "Open from Library",
   "Save to Library": "Save to Library",
   "Opened from the Library.": "Opened from the Library.",
-  "Saved to the Library as a new item.": "Saved to the Library as a new item."
+  "Saved to the Library as a new item.": "Saved to the Library as a new item.",
+  "Studio could not load this.": "Studio could not load this.",
+  "Studio could not read the answer.": "Studio could not read the answer.",
+  "Activity is unavailable.": "Activity is unavailable."
 }
