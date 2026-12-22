@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
-import type { Layer } from '@sanaa/contracts';
+import { Refusal, type Layer } from '@sanaa/contracts';
 import { bindCanvas } from '../index.js';
 import { canvasTestDeps, createMemoryCanvas } from '../testing/index.js';
 
@@ -71,4 +71,15 @@ test('moving a group refuses a position that would push a child off the artboard
   const move = { ...target, revision: 1, id: group.id, y: 0.1, anchor: 'top-left' as const };
   await assert.rejects(service.transform({ ...move, x: 0.5 }), /outside the artboard/);
   await service.transform({ ...move, x: 0.2 });
+});
+
+test('a brand colour applies to shapes without loading the brand font', async () => {
+  const requireFont = async () => { throw new Refusal('not_found', 'That font is missing.'); };
+  const { service } = bindCanvas({ ...canvasTestDeps(createMemoryCanvas()), requireFont });
+  const target = { documentId: randomUUID(), artboardId: randomUUID() };
+  await service.create({ id: target.documentId, artboardId: target.artboardId, name: 'Brand', pageId: randomUUID() });
+  const layer = shape();
+  await service.batch({ ...target, revision: 0, edits: [{ kind: 'add', layer }] });
+  const styled = await service.applyStyle({ ...target, revision: 1, layerIds: [layer.id], color: '#112233', fontId: randomUUID() });
+  assert.equal(styled.revision, 2);
 });
