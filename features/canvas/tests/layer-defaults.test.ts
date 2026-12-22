@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Layer } from '@sanaa/contracts';
-import { canvasLayerColors, newLayerBounds } from '../engine.js';
+import { canvasLayerColors, fitImageBounds, newLayerBounds } from '../engine.js';
 
 test('new text uses free space rather than reading as selected text over a new shape', () => {
   const shape: Layer = {
@@ -13,4 +13,17 @@ test('new text uses free space rather than reading as selected text over a new s
   assert.ok(text.x >= shape.bounds.x + shape.bounds.width);
   assert.equal(newLayerBounds([{ ...shape, hidden: true }], 'text', null).x, shape.bounds.x);
   assert.equal(newLayerBounds([shape], 'text', shape.id).x, shape.bounds.x);
+});
+
+test('an added picture keeps its proportions inside its box', () => {
+  const box = newLayerBounds([], 'image', null);
+  const artboard = { width: 1280, height: 720 };
+  for (const image of [{ width: 1200, height: 800 }, { width: 400, height: 1200 }]) {
+    const fitted = fitImageBounds(box, { image, artboard });
+    const drawn = (fitted.width * artboard.width) / (fitted.height * artboard.height);
+    assert.ok(Math.abs(drawn - image.width / image.height) < 1e-9);
+    assert.ok(fitted.x >= box.x - 1e-9 && fitted.x + fitted.width <= box.x + box.width + 1e-9);
+    assert.ok(fitted.y >= box.y - 1e-9 && fitted.y + fitted.height <= box.y + box.height + 1e-9);
+  }
+  assert.deepEqual(fitImageBounds(box, { image: {}, artboard }), box);
 });

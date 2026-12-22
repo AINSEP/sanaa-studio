@@ -1,3 +1,4 @@
+import type { IncomingMessage } from 'node:http';
 import { timingSafeTokenMatch } from '@jini-ai/http-kit';
 import { decideLocalAccess, type LocalAccessSecretStore } from '@jini-ai/http-kit/local-access';
 import type { LocalAccessPolicy } from '../../ports/local-access.js';
@@ -8,9 +9,27 @@ export function sameSecret(supplied: string | undefined, expected: string): bool
 
 const openPolicy = { mode: 'open', secret: { token: () => '', cookie: () => '' } } as const;
 
+/**
+ * A link on another site opening a Studio page in its own tab. Jini refuses every foreign `Sec-Fetch-Site`, so only
+ * this case sets that header aside; Host and Origin are still checked, and frames, fetches and non-page routes are not.
+ */
+function isPageVisit(req: IncomingMessage, origin: string, isPage: (path: string) => boolean) {
+  const only = (name: string) => req.headersDistinct[name]?.length === 1 ? req.headersDistinct[name][0] : undefined;
+  if (req.method !== 'GET' || req.headers.origin !== undefined) return false;
+  if (only('sec-fetch-mode') !== 'navigate' || only('sec-fetch-dest') !== 'document') return false;
+  if (!['cross-site', 'same-site'].includes(only('sec-fetch-site') ?? '')) return false;
+  const path = URL.parse(req.url ?? '/', origin)?.pathname;
+  return path !== undefined && isPage(path);
+}
+
+function withoutFetchSite(raw: readonly string[]) {
+  return raw.filter((_, index) => raw[index - (index % 2)]!.toLowerCase() !== 'sec-fetch-site');
+}
+
 export const localAccessPolicy: LocalAccessPolicy = {
-  trustedSite(req, origin) {
-    return decideLocalAccess({ method: 'GET', rawHeaders: req.rawHeaders }, { ...openPolicy, origin }).ok;
+  trustedSite(req, origin, isPage) {
+    const rawHeaders = isPageVisit(req, origin, isPage) ? withoutFetchSite(req.rawHeaders) : req.rawHeaders;
+    return decideLocalAccess({ method: 'GET', rawHeaders }, { ...openPolicy, origin }).ok;
   },
   acceptsJson(req, origin) {
     return decideLocalAccess({ method: 'POST', rawHeaders: req.rawHeaders }, { ...openPolicy, origin }).ok;

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { createServer } from 'node:http';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createServer, request } from 'node:http';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -201,3 +201,22 @@ function updateModeOnDisk(root: string) {
   const updated = db.prepare('UPDATE studio_settings SET value_json = ? WHERE key = ?').run(JSON.stringify('open'), 'localAccess');
   assert.equal(updated.changes, 1);
 }
+
+test('another site may link to a Studio page, and nothing else', async context => {
+  const app = await fixture(context);
+  context.after(app.close);
+  await writeFile(join(app.root, 'index.html'), '<!doctype html>');
+  const visit = { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' };
+  const status = (path: string, headers: Record<string, string> = {}, method = 'GET') => new Promise<number>((resolve, reject) => {
+    request(app.address + path, { method, headers: { ...visit, ...headers } }, reply => { reply.resume(); resolve(reply.statusCode!); })
+      .on('error', reject).end();
+  });
+  for (const path of ['/', '/canvas', '/modules']) assert.equal(await status(path), 200, path);
+  assert.equal(await status('/canvas', { 'sec-fetch-site': 'same-site' }), 200);
+  for (const path of ['/api/health', '/api/registry', '/mcp', '/editors/photocraft/', '/api/../api/health']) assert.equal(await status(path), 403, path);
+  const disguised: Record<string, string>[] = [{ 'sec-fetch-dest': 'iframe' }, { 'sec-fetch-mode': 'no-cors' }, { origin: 'https://example.invalid' }, { host: 'example.invalid' }];
+  for (const headers of disguised) {
+    assert.notEqual(await status('/', headers), 200, JSON.stringify(headers));
+  }
+  assert.equal(await status('/', {}, 'POST'), 403);
+});
