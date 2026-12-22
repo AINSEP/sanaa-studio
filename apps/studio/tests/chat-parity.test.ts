@@ -68,7 +68,8 @@ test('the transport forwards conversation identity and sends Stop using the same
 for (const fixture of [
   { wire: 'event: error\ndata: {"message":"Sign in first."}\n\n', expected: 'Sign in first.' },
   { wire: 'event: text\ndata: {"delta":"partial"}\n\n', expected: 'The assistant stream ended unexpectedly.' },
-]) test('the transport settles once on ' + fixture.expected, async () => {
+  { wire: 'event: end\ndata: {"status":"failed"}\n\n', expected: 'The assistant stream ended unexpectedly.' },
+]) test('the transport settles once on ' + fixture.wire.trim(), async () => {
   const { makeChatTransport } = await import('../src/shared/chat-transport.js');
   const api = createApi(async () => new Response(fixture.wire));
   const errors: string[] = [];
