@@ -31,6 +31,11 @@ export function createSketchSync({ scene, frame, send, newId }: SyncOptions) {
   const names = new Map<string, string>();
   const named = (el: ExcalidrawElement) => ({ ...el, id: names.get(el.id) ?? el.id });
 
+  // A new stroke that produced no edit (off the artboard, or not storable) would otherwise look saved.
+  const orphaned = (seen: Elements) => {
+    const known = new Set(shown.map(el => el.id));
+    return seen.some(el => el.type === 'freedraw' && !el.isDeleted && !known.has(named(el).id));
+  };
   function show(unsaved: Elements = []) {
     scene.write([...copies(base), ...unsaved]);
     shown = copies(base);
@@ -47,7 +52,7 @@ export function createSketchSync({ scene, frame, send, newId }: SyncOptions) {
       names.set(native, id);
       return id;
     } });
-    if (!intent) return stale ? show() : undefined;
+    if (!intent) return stale || orphaned(seen) ? show() : undefined;
     const next = applied(shown, intent, seen.map(named));
     saving = true;
     stale = false;
