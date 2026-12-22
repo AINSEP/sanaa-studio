@@ -1,7 +1,6 @@
 import { Refusal, type CraftRelease, type LiveEditors, type ModuleActivation, type ModuleAsset, type ModuleContribution, type ModuleDefinition } from '@sanaa/contracts';
-import { documentModule, type DocumentEngine } from '@sanaa/craft/document';
+import { documentModule, type DocumentEngine, type SourceUse } from '@sanaa/craft/document';
 import { pdfHygiene, type PdfFormat, type PdfInspection, type PdfJobInput } from './contracts.js';
-import type { SourceUse } from '@sanaa/craft/document';
 import { pdfcraftEditor } from './editor.js';
 import { pdfcraftEngineArtifact } from './engine-artifact.js';
 import { pdfcraftManifest } from './manifest.js';

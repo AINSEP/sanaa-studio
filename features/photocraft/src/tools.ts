@@ -94,7 +94,7 @@ const runNotes = ' Typed commands take {command, params} with the schema photo.d
   + ' text values that are absolute paths (/…, ~…, C:\\…), contain a .. segment or a link (http:, file:, …), except under free-text'
   + ' keys (text, contents, string, name, label, title, caption, comment, description, *Text); sizes (width, height,'
   + ' radius…) over 16384 and scales or percents over 2000; hidden characters; steps exceeding the host parameter budget. A job runs in a'
-  + ' sandbox with no network and no files but its own, and is stopped when it needs more memory or disk than one job may use. The'
+  + ' sandbox with no network and no files but its own, and is stopped when it needs more memory or disk than one job may use.'
   + ' On a PSD, catalog steps keep its layers and act on the active one: select one with layer.select, or run layer.flattenImage'
   + ' first to change the whole picture. Typed image.adjustments commands flatten a PSD themselves. The'
   + ' result keeps the source format (PNG for a PSD) unless format is set, and every job saves a new image, even when its steps only read.'
