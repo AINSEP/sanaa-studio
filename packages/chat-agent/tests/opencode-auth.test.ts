@@ -67,7 +67,7 @@ test('inventory prefers an executable OPENCODE_BIN and falls back to PATH for in
   context.after(() => rm(home, { recursive: true, force: true }));
   const override = join(home, 'opencode-cli.sh');
   const nonExecutable = join(home, 'non-executable.sh');
-  const fixture = new URL('../../../apps/server/tests/fixtures/opencode-cli.sh', import.meta.url);
+  const fixture = new URL('./fixtures/opencode-cli.sh', import.meta.url);
   await copyFile(fixture, override);
   await chmod(override, 0o700);
   await copyFile(fixture, nonExecutable);
