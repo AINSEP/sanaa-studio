@@ -2,6 +2,25 @@
 
 Taken from the built app with generated test content only. This branch is never merged.
 
+## The chat controls (PR 182)
+
+Replies come from a scripted stand-in for a CLI, and the model names are made up.
+
+### chat-controls-1440
+![chat-controls-1440.png](chat-controls-1440.png)
+
+### chat-model-menu-1440
+![chat-model-menu-1440.png](chat-model-menu-1440.png)
+
+### chat-attachment-1440
+![chat-attachment-1440.png](chat-attachment-1440.png)
+
+### chat-reply-1440
+![chat-reply-1440.png](chat-reply-1440.png)
+
+### chat-narrow-700
+![chat-narrow-700.png](chat-narrow-700.png)
+
 ## Editors, controls and the Modules list
 
 ### controls-canvas-1440
