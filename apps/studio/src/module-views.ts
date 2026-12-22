@@ -94,6 +94,12 @@ export const editorDocuments: Readonly<Record<string, EditorDocuments>> = {
     openTool: 'light.document.open', saveTool: 'light.document.save',
     accepts: ['image/png', 'image/jpeg', 'image/webp', 'image/avif'],
   },
+  figcraft: {
+    driver: () => import('@sanaa/figcraft/ui').then(ui => ui.createEditorDocument),
+    openTool: 'fig.document.open', saveTool: 'fig.document.save',
+    accepts: ['image/svg+xml', 'image/png', 'image/jpeg', 'image/webp', 'application/x-figma', 'application/x-penpot', 'application/json'],
+    projects: 'figcraft',
+  },
   vectorcraft: {
     driver: () => import('@sanaa/vectorcraft/ui').then(ui => ui.createEditorDocument),
     openTool: 'vector.document.open', saveTool: 'vector.document.save',

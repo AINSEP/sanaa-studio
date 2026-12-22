@@ -47,3 +47,18 @@ FigCraft 0.20.0 is the pinned UI design engine. Sanaa runs the upstream CLI as a
 - Qualify the real macOS release under Seatbelt, including rendering and font behavior, conversion fidelity and memory and disk limits on larger files. This wiring was exercised with a fake CLI on Linux.
 - The Library recognizes the pinned writers' package signatures. Confirm compatibility with third-party .fig and Penpot archives that use a different header or entry order.
 - Linked files and fonts outside the job are unavailable. Confirm how the engine reports missing resources and commands that require a GUI or network.
+
+## Editor page
+
+`/modules/figcraft/editor` frames FigCraft 0.21.0's own web build, unmodified, in its embedding mode with its page API (`?host=parent&control`). The documents page keeps its path as **Design tools**. Proven on a Linux build machine without a graphics card, with software WebGL.
+
+- **Opens** a Library `.figcraft`, Figma, Penpot, design JSON, SVG, PNG, JPEG or WebP file in a new tab, by the editor's open message. It starts on its home screen without a document, and the tools say so. A file it cannot read is refused with FigCraft's own reason. Proven with `.figcraft`, SVG and PNG.
+- **AI edits** run as FigCraft commands (`window.figcraft`). `fig.document.revert` uses `edit.undo` across the whole file, checked against the document written as `.figcraft` (the same bytes for the same document). It leaves the document alone after a hand edit or when another tab is in front.
+- **Save to Library** always writes a `.figcraft` document, named after the file that was opened, with that file as its source. An SVG or picture therefore becomes a new `.figcraft` item. It uses `file.saveAs` with `data`, so the tab keeps its unsaved dot.
+- **The editor's own Save** (Ctrl+S) files the document in the Library. Its exports arrive there too.
+- Its right-hand column is about 240 px wide, so Studio's chat sits beside the editor (340 px).
+
+### Limits
+
+- Figma, Penpot and JSON files were not tried in the editor page.
+- Each AI step and each pause after the owner's input writes the whole document once, to compare it. Large documents have not been timed.

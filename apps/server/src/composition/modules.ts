@@ -103,10 +103,10 @@ function productionMaterialModule({ root, windows, paths, editors }: EngineLocat
   return materialcraftModule({ engine, customEngine: override !== undefined, access: documentAccess(editors) });
 }
 
-function productionFigcraftModule({ root, windows, paths }: EngineLocations): ModuleDefinition {
+function productionFigcraftModule({ root, windows, paths, editors }: EngineLocations): ModuleDefinition {
   const override = paths?.figcraft;
   const engine = createFigcraftEngine({ root, platform: windows ? 'win32' : process.platform, override }, figcraftRelease);
-  return figcraftModule({ engine, customEngine: override !== undefined });
+  return figcraftModule({ engine, customEngine: override !== undefined, access: documentAccess(editors) });
 }
 
 function productionDesigncraftModule({ root, windows, paths, editors }: EngineLocations): ModuleDefinition {

@@ -28,7 +28,8 @@ test('the pinned catalog is sorted, unique and describes every command used by t
 
 test('the manifest and schemas expose the FigCraft tools with their declared risks', () => {
   moduleManifest.parse(figcraftManifest);
-  assert.deepEqual(figcraftManifest.tools, [...Object.keys(figcraftToolContracts), 'fig.job.get', 'fig.job.cancel', 'fig.list_commands', 'fig.describe_command']);
+  assert.deepEqual(figcraftManifest.tools, [...Object.keys(figcraftToolContracts), 'fig.job.get', 'fig.job.cancel', 'fig.list_commands', 'fig.describe_command',
+    'fig.document.open', 'fig.document.look', 'fig.document.edit', 'fig.document.revert', 'fig.document.save']);
   assert.deepEqual(Object.values(figcraftToolContracts).map(contract => contract.risk), ['read', 'write', 'write', 'write']);
   for (const { input } of Object.values(figcraftToolContracts)) {
     assert.equal(z.toJSONSchema(input, { io: 'input' }).type, 'object');
