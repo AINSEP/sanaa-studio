@@ -11,37 +11,45 @@ export type Session = ReturnType<typeof useTools>;
 const successNoticeMs = 4_000;
 export function useTools(api: StudioApi, useTHook = useT) {
   const t = useTHook();
+  const { notice, succeeded, setNotice, setSuccess } = useNotice();
+  const [stamp, setStamp] = useState(0);
+  const refresh = useCallback(() => setStamp(value => value + 1), []);
+  const latest = useRef(0);
+  /** The last call that had started when the shown failure arrived. */
+  const failedAt = useRef(0);
+  const invoke = useCallback(async (id: string, input: unknown, approval?: string) => {
+    const call = ++latest.current;
+    const fail = (message: string) => { failedAt.current = latest.current; setNotice(message); };
+    try {
+      const result = await api.invoke(id, input, approval);
+      if (!result.ok) {
+        if (result.code === 'approval_required') refresh();
+        fail(result.message + (result.errorId ? ' (' + result.errorId + ')' : ''));
+        return;
+      }
+      // Only a later action clears a failure. Navigation and calls already running say nothing about it.
+      if (call === latest.current && call > failedAt.current && id !== 'studio.navigate') setNotice('');
+      refresh();
+      return result.value;
+    } catch (error) {
+      fail(invokeFailureNotice(error, t));
+    }
+  }, [api, refresh, t, setNotice]);
+  return { api, notice, succeeded, setNotice, setSuccess, stamp, invoke, refresh };
+}
+
+function useNotice() {
   const [{ notice, succeeded }, setMessage] = useState({ notice: '', succeeded: false });
   /** A notice is a failure unless it says otherwise. */
   const setNotice = useCallback((text: string) => setMessage({ notice: text, succeeded: false }), []);
   const setSuccess = useCallback((text: string) => setMessage({ notice: text, succeeded: true }), []);
-  // A success needs no answer, so it leaves by itself; a failure stays until the next call.
+  // A success needs no answer, so it leaves by itself; a failure stays until the next action.
   useEffect(() => {
     if (!succeeded) return;
     const timer = setTimeout(() => setNotice(''), successNoticeMs);
     return () => clearTimeout(timer);
   }, [notice, succeeded, setNotice]);
-  const [stamp, setStamp] = useState(0);
-  const refresh = useCallback(() => setStamp(value => value + 1), []);
-  const latest = useRef(0);
-  const invoke = useCallback(async (id: string, input: unknown, approval?: string) => {
-    const call = ++latest.current;
-    const report = (message: string) => { if (call === latest.current) setNotice(message); };
-    try {
-      const result = await api.invoke(id, input, approval);
-      if (!result.ok) {
-        if (result.code === 'approval_required') refresh();
-        report(result.message + (result.errorId ? ' (' + result.errorId + ')' : ''));
-        return;
-      }
-      report('');
-      refresh();
-      return result.value;
-    } catch (error) {
-      report(invokeFailureNotice(error, t));
-    }
-  }, [api, refresh, t, setNotice]);
-  return { api, notice, succeeded, setNotice, setSuccess, stamp, invoke, refresh };
+  return { notice, succeeded, setNotice, setSuccess };
 }
 
 /** The notice for a tool call that threw. A coded reply error means the server answered; other Errors mean it did not. */
