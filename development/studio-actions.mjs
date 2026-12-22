@@ -65,7 +65,7 @@ export const parity = {
     'canvas.interaction.select_all': ['keyboard'], 'canvas.interaction.marquee': ['replace', 'add'],
     'canvas.layer.flags': ['lock', 'unlock', 'hide', 'show'], 'canvas.layer.text': ['edit on artboard'],
     'canvas.media.links': ['available and missing'], 'canvas.media.relink': ['choose replacement image'],
-    'canvas.undo': ['compatibility alias'], 'canvas.layers.list': ['layer stack'], 'canvas.state.get': ['active document'], 'canvas.export.png': ['artboard'], 'canvas.export.svg': ['artboard'],
+    'canvas.layers.list': ['layer stack'], 'canvas.state.get': ['active document'], 'canvas.export.png': ['artboard'], 'canvas.export.svg': ['artboard'],
   },
   brand: {
     'brand.list': ['browse kits and active ID'], 'brand.get': ['active kit', 'selected kit'],

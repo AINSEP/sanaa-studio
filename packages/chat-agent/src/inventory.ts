@@ -3,6 +3,7 @@ import { createNativeAgentRuntime, resolveAgentExecutable, resolveOnPath, type A
 import type { ProviderStatus } from '@sanaa/contracts';
 import { z } from 'zod';
 import { loginEnvironment, opencodeConfiguredEnv } from './environment.js';
+import { externalDriver, type ExternalDriverEnvironment } from './external-driver.js';
 
 import { models } from './profile.js';
 type NativeId = keyof typeof models;
@@ -11,23 +12,25 @@ const claudeLogin = z.object({ loggedIn: z.boolean(), authMethod: z.string().opt
 type Auth = ProviderStatus['auth'];
 const providerAuth = { ok: 'signed-in', missing: 'signed-out', unknown: 'unknown' } as const;
 
-export function createInventory(base: NodeJS.ProcessEnv) {
+export function createInventory(base: NodeJS.ProcessEnv, driver?: ExternalDriverEnvironment) {
   let last: Awaited<ReturnType<typeof scan>> | undefined;
   let pending: ReturnType<typeof scan> | undefined;
   let at = 0;
   return async function inventory({ refresh }: { refresh: boolean }) {
     if (!refresh && last && Date.now() - at < 60_000) return last;
-    pending ??= scan(base).then(next => { last = next; at = Date.now(); return next; }).finally(() => { pending = undefined; });
+    pending ??= scan(base, driver).then(next => { last = next; at = Date.now(); return next; }).finally(() => { pending = undefined; });
     return pending;
   };
 }
 
-async function scan(base: NodeJS.ProcessEnv) {
+async function scan(base: NodeJS.ProcessEnv, driver?: ExternalDriverEnvironment) {
   const env = await loginEnvironment(base);
   const runtime = createNativeAgentRuntime({ env });
   try {
     const providers = await Promise.all(enabled.map(id => status({ id, runtime, env })));
-    return { providers: [...providers, legacyGemini(env)], env };
+    // The driver has nothing to install or sign in to. It stays last, so a signed-in CLI is preferred.
+    const offered: ProviderStatus[] = driver ? [{ id: externalDriver, installed: true, auth: 'signed-in' }] : [];
+    return { providers: [...providers, legacyGemini(env), ...offered], env };
   } finally { await runtime.dispose({}); }
 }
 

@@ -1,4 +1,4 @@
-import { chatRunMs, Refusal, SessionLost, threadId, type ChatAgent, type ChatInput, type ChatMessage, type ClaimedAttachment, type Conversation, type ProviderId, type ProviderStatus } from '@sanaa/contracts';
+import { chatRunMs, chosenProvider, CliFailure, Refusal, SessionLost, threadId, type ChatAgent, type ChatInput, type ChatMessage, type ClaimedAttachment, type Conversation, type ProviderId, type ProviderStatus } from '@sanaa/contracts';
 import type { ChatAttachments, ChatHistory, ChatProvider, ChatSelection, ChatSettingsStore, Turn } from './ports.js';
 import { HISTORY_ROWS, promptHistory } from './prompt-history.js';
 import { createRun, type RunFailure } from './run.js';
@@ -39,7 +39,8 @@ export function createChat(deps: Dependencies): ChatService {
     if (state.pending || closing.started()) throw new Refusal('busy', 'Finish the active reply before starting another.');
   };
   const runtime = createRuntimeChoice(deps, closing);
-  const settings = createChatSettings({ history: deps.history, store: deps.settings, select: runtime.select, selected: runtime.selected });
+  const settings = createChatSettings({ history: deps.history, store: deps.settings, select: runtime.select,
+    selected: async () => chosenProvider.safeParse(await runtime.selected()).data });
   return {
     async start(input) {
       ensureIdle();
@@ -265,6 +266,11 @@ async function saveTerminal({ deps, run }: Execution, { id, failure }: { id: str
 }
 function publicError(deps: Dependencies, error: unknown, signal: AbortSignal): RunFailure {
   const failure = signal.aborted ? signal.reason : error;
+  if (failure instanceof CliFailure) {
+    // The person keeps the plain sentence; the CLI's redacted words go to the host's record under this reference.
+    const errorId = deps.report(Object.assign(new Error(failure.detail), { name: 'CliFailure' }));
+    return { code: failure.code, errorId, message: failure.message + ' Reference ' + errorId + '.' };
+  }
   if (failure instanceof Refusal) return { code: failure.code, message: failure.message };
   const errorId = deps.report(failure);
   return { code: 'incident', errorId, message: 'The assistant could not complete this reply. Try again. Reference ' + errorId + '.' };

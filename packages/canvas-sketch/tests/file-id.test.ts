@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { exampleId } from '@sanaa/contracts';
-import { fileId } from '../../../packages/canvas-sketch/src/file-id.js';
+import { fileId } from '../src/file-id.js';
 
 test('resizing the artboard gives a painted layer a new bitmap id', () => {
   const at = (width: number) => fileId({ documentId: exampleId, layers: [],

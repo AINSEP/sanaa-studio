@@ -1,0 +1,43 @@
+{
+  "id": "06-captioned-film-trim",
+  "intent": "Trim a source in FilmCraft and render it with captions in Studio.",
+  "engines": [
+    "filmcraft",
+    "project",
+    "video"
+  ],
+  "fixtures": [
+    "motion.mp4"
+  ],
+  "turns": [
+    "Import the motion clip and make an MP4 of the two seconds from 1.0 through 3.0 using FilmCraft.",
+    "Put that trimmed clip into a new widescreen video project. Add a caption that says SIGNAL from 0.2 to 1.8 seconds, then render it with burned-in captions and keep the caption sidecar."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "mp4",
+      "operation": "film.trim",
+      "checks": [
+        "A two-second trim of the source, within one frame."
+      ]
+    },
+    {
+      "kind": "mp4",
+      "operation": "video.render",
+      "checks": [
+        "Widescreen MP4 with SIGNAL visible at the midpoint."
+      ]
+    },
+    {
+      "kind": "srt",
+      "operation": "project.caption.export",
+      "checks": [
+        "SIGNAL cue starts at 00:00:00,200 and ends at 00:00:01,800."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "The render links to the trimmed asset.",
+    "The scene advances over time and the caption is legible against it."
+  ]
+}

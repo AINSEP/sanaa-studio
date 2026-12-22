@@ -6,7 +6,7 @@ import { z } from 'zod';
 import type { StudioApi } from './api.js';
 
 const snapshot = z.object({ providers: providerStatuses, selected: providerId });
-const names = { claude: 'Claude Code', codex: 'Codex CLI', gemini: 'Gemini CLI', opencode: 'OpenCode' } as const;
+const names = { claude: 'Claude Code', codex: 'Codex CLI', gemini: 'Gemini CLI', opencode: 'OpenCode', 'external-driver': 'External driver (test only)' } as const;
 export const providerName = (id: ProviderStatus['id']) => names[id];
 const pending: ProviderStatus[] = [
   { id: 'claude', installed: false, auth: 'unknown' }, { id: 'codex', installed: false, auth: 'unknown' },
@@ -51,7 +51,8 @@ export function switchFailure(failed: ReturnType<typeof useChatInventory>['faile
 type Translate = ReturnType<typeof useT>;
 export function providerAgents({ providers, t }: { providers: ProviderStatus[]; t: Translate }): ChatPaneAgent[] {
   const local = { id: 'local', name: t('Local tool console'), available: true };
-  return [local, ...providers.map(row => runtimeAgent(row, t))];
+  // The external driver is for tests, so the picker never lists it.
+  return [local, ...providers.filter(row => row.id !== 'external-driver').map(row => runtimeAgent(row, t))];
 }
 /** A row before Jini's model list arrives. */
 function runtimeAgent(row: ProviderStatus, t: Translate): ChatPaneAgent {

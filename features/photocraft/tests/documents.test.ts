@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
-import { Refusal, swapDocument, type DocumentPage, type EditorDocument, type EditorDocumentPort, type ModuleServices } from '@sanaa/contracts';
+import { Refusal, swapDocument, type DocumentPage, type EditorDocument, type EditorDocumentPort, type LiveEditorDocument, type LiveEditors,
+  type ModuleServices } from '@sanaa/contracts';
 import { editorSession } from '@sanaa/craft/editor';
 import { fakePhotoEngine } from '../testing/index.js';
 
@@ -75,6 +76,91 @@ test('revert puts back the document before the AI edit, unless it changed since'
   tab.current = { ...tab.current, bytes: bytes('hand work after the edit') };
   await assert.rejects(work.revert(), refusedWith(/changed after/));
   assert.equal(text(tab.current.bytes), 'hand work after the edit');
+});
+
+/**
+ * A session over a page whose calls fail when their signal aborts before they answer, as the live adapter's do, with a
+ * caller that can leave.
+ */
+function leaving(editor: EditorDocumentPort, commands?: LiveEditorDocument['commands']) {
+  const caller = new AbortController();
+  const sources: unknown[] = [];
+  const during = async <T>(stop: AbortSignal, work: () => Promise<T>) => { const result = await work(); stop.throwIfAborted(); return result; };
+  const connect: LiveEditors['connect'] = async ({ signal: stop }) => ({
+    open: next => during(stop, () => editor.open(next)),
+    save: () => during(stop, editor.save),
+    replace: swap => during(stop, () => editor.replace(swap)),
+    saved: async () => undefined,
+    ...commands && { commands: { ...commands, run: steps => during(stop, () => commands.run(steps)), revert: () => during(stop, commands.revert) } },
+  });
+  const services = {
+    staging: async () => ({ directory: '/staging', dispose: async () => undefined }),
+    library: { publishMany: async ({ outputs }: { outputs: { provenance: { sourceIds: string[] } }[] }) => {
+      sources.push(...outputs[0]!.provenance.sourceIds);
+      return {};
+    } },
+  } as unknown as ModuleServices;
+  const session = editorSession({ editors: { connect }, moduleId: 'photocraft', version: '1.0.0', signal, services });
+  const run = <T>(work: (open: LiveEditorDocument) => Promise<T>) => session.run({ signal: caller.signal }, work);
+  return { caller, session, sources, run };
+}
+const changed = async () => ({ bytes: bytes('changed') });
+
+test('a caller that leaves before the change was sent changes nothing', async () => {
+  const { editor, tab } = editorTab('start');
+  const { caller, session, run } = leaving(editor);
+  await assert.rejects(run(open => session.edit(open, async () => { caller.abort(); return changed(); })), { name: 'AbortError' });
+  const next = leaving(editor);
+  await assert.rejects(next.run(async open => {
+    next.caller.abort();
+    await next.session.open(open, { assetId: 'asset', document: { name: 'New.psd', bytes: bytes('new') } });
+  }), { name: 'AbortError' });
+  assert.equal(text(tab.current.bytes), 'start');
+});
+
+test('an edit and a revert that were sent finish, though the caller leaves', async () => {
+  const { editor, tab } = editorTab('start');
+  const replace = editor.replace;
+  const first = leaving(editor);
+  editor.replace = swap => { first.caller.abort(); return replace(swap); };
+  await first.run(open => first.session.edit(open, changed));
+  assert.equal(text(tab.current.bytes), 'changed');
+  editor.replace = replace;
+  await first.session.run({}, first.session.revert);
+  assert.equal(text(tab.current.bytes), 'start');
+
+  const second = leaving(editor);
+  await second.run(open => second.session.edit(open, changed));
+  editor.replace = swap => { second.caller.abort(); return replace(swap); };
+  await second.run(second.session.revert);
+  assert.equal(text(tab.current.bytes), 'start');
+  await assert.rejects(second.session.run({}, second.session.revert), refusedWith(/no AI edit/));
+});
+
+test('an open that was sent records its source and drops the old undo, though the caller leaves', async () => {
+  const { editor, tab } = editorTab('start');
+  const open = editor.open;
+  const { caller, session, sources, run } = leaving(editor);
+  await run(page => session.edit(page, changed));
+  editor.open = next => { caller.abort(); return open(next); };
+  await run(page => session.open(page, { assetId: 'asset', document: { name: 'New.psd', bytes: bytes('new') } }));
+  assert.equal(text(tab.current.bytes), 'new');
+  await assert.rejects(session.run({}, session.revert), refusedWith(/no AI edit/));
+  await session.run({}, page => session.save(page, { id: 'save', operation: 'save', engine: 'photocraft', write: async () => undefined }));
+  assert.deepEqual(sources, ['asset']);
+});
+
+test('commands run in the page follow the same rule', async () => {
+  let runs = 0;
+  let leave = () => undefined as void;
+  const commands = { run: async () => { leave(); runs += 1; return []; }, revert: async () => { leave(); },
+    look: async () => ({ text: '', picture: bytes('') }) };
+  const { caller, run } = leaving(editorTab('start').editor, commands);
+  leave = () => caller.abort();
+  await run(async page => { await page.commands!.run(steps); });
+  assert.equal(runs, 1);
+  const gone = leaving(editorTab('start').editor, commands);
+  await assert.rejects(gone.run(async page => { gone.caller.abort(); await page.commands!.revert(); }), { name: 'AbortError' });
 });
 
 /** A PhotoCraft page as a list of tabs; the last one is active. */

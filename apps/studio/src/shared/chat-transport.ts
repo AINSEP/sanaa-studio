@@ -1,7 +1,7 @@
 import type { ChatTransport, RunHandlers, StartRunInput } from '@jini-ai/chat';
 import { createFetchSseTransport, mapJsonChatSseFrame } from '@jini-ai/chat/transports/fetch-sse';
 import { decodeSseStream } from '@jini-ai/core/primitives';
-import { chatAttachment, chatEffort, chatEvent, chatFolder, chatInput, chatModel, failure, id, outcome, providerId } from '@sanaa/contracts';
+import { chatAttachment, chatEffort, chatEvent, chatFolder, chatInput, chatModel, chosenProvider, failure, id, outcome } from '@sanaa/contracts';
 import type { useT } from '@jini-ai/ui';
 import { editorClaims } from '../editor-frame/claims.js';
 import type { StudioApi } from './api.js';
@@ -130,5 +130,5 @@ function streamEnded(state: StreamState, input: StartRunInput) {
 export function providerFor(agentId?: string) {
   // Jini's generic picker filters the literal "gemini". Keep the installed CLI visible with
   // its retired-sign-in label and map the picker identity back at the server boundary.
-  return providerId.parse(agentId === 'gemini-cli' ? 'gemini' : agentId ?? 'local');
+  return chosenProvider.parse(agentId === 'gemini-cli' ? 'gemini' : agentId ?? 'local');
 }

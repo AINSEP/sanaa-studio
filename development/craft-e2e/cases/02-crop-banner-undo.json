@@ -1,0 +1,37 @@
+{
+  "id": "02-crop-banner-undo",
+  "intent": "Crop a chart, enlarge a headline on Canvas, then undo the edit.",
+  "engines": [
+    "photocraft",
+    "canvas"
+  ],
+  "fixtures": [
+    "chart.png"
+  ],
+  "turns": [
+    "Import the chart and crop its center to 320 by 180 pixels. Place that crop on a 1280 by 720 banner with a headline reading PATTERN LAB. Export a PNG.",
+    "Make that headline noticeably bigger without moving the crop, and export another PNG.",
+    "Undo that last headline change and export a third PNG so I can compare it with the first."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "png",
+      "operation": "photo.crop",
+      "checks": [
+        "The center crop measures 320×180."
+      ]
+    },
+    {
+      "kind": "png",
+      "operation": "canvas.export.png",
+      "count": 3,
+      "checks": [
+        "First and third exports match visually, and the second headline is larger."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "All three exports use the same crop placement.",
+    "The last change was undone on the existing document."
+  ]
+}

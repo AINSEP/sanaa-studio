@@ -1,11 +1,15 @@
 import { createNativeAgentRuntime, resolveAgentExecutable } from '@jini-ai/agent-runtime';
 import { chatAgent, type ChatAgent, type ProviderStatus } from '@sanaa/contracts';
 import { opencodeConfiguredEnv } from './environment.js';
+import { externalDriver } from './external-driver.js';
 import { chatRunEnvironment, pickModel } from './native.js';
 import { chatToolOptions, models } from './profile.js';
 
 type NativeId = keyof typeof models;
 type Runtime = ReturnType<typeof createNativeAgentRuntime>;
+type CliStatus = ProviderStatus & { id: keyof typeof names };
+/** The external driver is for tests and has no models, so the picker never lists it. */
+const isCli = (row: ProviderStatus): row is CliStatus => row.id !== externalDriver;
 type Scan = { providers: ProviderStatus[]; env: NodeJS.ProcessEnv; personal: boolean };
 
 const names = { claude: 'Claude Code', codex: 'Codex CLI', gemini: 'Gemini CLI', opencode: 'OpenCode' } as const;
@@ -14,11 +18,11 @@ const authStatus = { 'signed-in': 'ok', 'signed-out': 'missing', unsupported: 'm
 /** The runtimes with the models Jini discovers for them. Sign-in comes from Studio's own stricter inventory. */
 export async function listAgents({ providers, env, personal }: Scan): Promise<ChatAgent[]> {
   const runtime = createNativeAgentRuntime({ env });
-  try { return await Promise.all(providers.map(row => agentRow(row, { runtime, env, personal }))); }
+  try { return await Promise.all(providers.filter(isCli).map(row => agentRow(row, { runtime, env, personal }))); }
   finally { await runtime.dispose({}); }
 }
 
-async function agentRow(row: ProviderStatus, scan: { runtime: Runtime; env: NodeJS.ProcessEnv; personal: boolean }): Promise<ChatAgent> {
+async function agentRow(row: CliStatus, scan: { runtime: Runtime; env: NodeJS.ProcessEnv; personal: boolean }): Promise<ChatAgent> {
   const base = { id: row.id, name: names[row.id], available: row.installed, authStatus: authStatus[row.auth] };
   // Jini's route and picker drop the literal `gemini`; the installed CLI stays visible under its retired label.
   if (row.id === 'gemini') return { ...base, id: 'gemini-cli', version: 'Consumer sign-in retired' };

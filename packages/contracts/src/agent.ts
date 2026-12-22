@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import { id, Refusal, refusalCode, toolId } from './tools.js';
 
-export const providerId = z.enum(['claude', 'codex', 'gemini', 'opencode', 'local']);
+export const providerId = z.enum(['claude', 'codex', 'gemini', 'opencode', 'local', 'external-driver']);
+/** What a person or the AI may choose and Studio may save. The external driver is for tests only. */
+export const chosenProvider = providerId.exclude(['external-driver']);
 export const cliId = providerId.exclude(['local']);
 export const providerStatus = z.strictObject({
   id: cliId, installed: z.boolean(), auth: z.enum(['signed-in', 'signed-out', 'unknown', 'unsupported']),
@@ -34,11 +36,11 @@ export const claimedAttachment = z.strictObject({
 });
 /** What a conversation runs with. An absent field means Studio's own default. */
 export const chatSettings = z.strictObject({
-  provider: providerId.optional(), model: chatModel.optional(), reasoning: chatEffort.optional(), folder: chatFolder.optional(),
+  provider: chosenProvider.optional(), model: chatModel.optional(), reasoning: chatEffort.optional(), folder: chatFolder.optional(),
 });
 /** A change to them: absent keeps the value, `null` clears it. A new provider drops the old model and effort. */
 export const chatSettingsChange = z.strictObject({
-  conversationId: id.optional(), provider: providerId.optional(), model: chatModel.nullable().optional(),
+  conversationId: id.optional(), provider: chosenProvider.optional(), model: chatModel.nullable().optional(),
   reasoning: chatEffort.nullable().optional(), folder: chatFolder.nullable().optional(),
 });
 const option = z.object({ id: z.string().max(160), label: z.string().max(200) });
@@ -141,11 +143,16 @@ export const workerReply = z.discriminatedUnion('type', [
 export class SessionLost extends Refusal {
   constructor(message: string) { super('unavailable', message); }
 }
+/** A CLI run that failed. The person reads the plain message; `detail` is the CLI's redacted text, for the host's record only. */
+export class CliFailure extends Refusal {
+  constructor(message: string, readonly detail: string) { super('unavailable', message); }
+}
 export type ChatInput = z.output<typeof chatInput>;
 export type PageSnapshot = z.output<typeof pageSnapshot>;
 export type ChatEvent = z.output<typeof chatEvent>;
 export type ChatMessage = z.output<typeof chatMessage>;
 export type ProviderId = z.output<typeof providerId>;
+export type ChosenProvider = z.output<typeof chosenProvider>;
 export type ProviderStatus = z.output<typeof providerStatus>;
 export type WorkerTurn = z.output<typeof workerTurn>;
 export type ChatAttachmentRef = z.output<typeof chatAttachment>;

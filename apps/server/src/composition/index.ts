@@ -89,7 +89,7 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   const temporary = join(root, 'work');
   const { library, fonts, canvas, brands, media, video, cache } = await mountMedia(input, { files, installer, temporary });
   attachMedia({ files, library });
-  rollback.push(() => video.runner.close());
+  rollback.push(() => video.service.close());
   const memory = memoryReader({ ...required, now: clock });
   const queue = createCallQueue();
   const editorLive = createEditorLive({ report: (error, step) => errors.reporter.record({ error, step, operation: 'editor.live' }).errorId });
@@ -112,7 +112,7 @@ async function mountHost(input: HostInput, rollback: Rollback) {
     commands, tools, routes, settings, mcp: commandHttp(commands), dispatcher, approvals, voice: createVoice(localSpeech(root, required.voiceSource)),
     chat: chat.service, chatRoutes: chatRuntime.routes(chat.service), library: library.service, proxies: cache.proxies, files, registry, errors, editors, editorLive, navigation: () => state.nav, modules,
     close: () => closeInOrder([
-      () => chat.service.close(), () => chatRuntime.close(), () => modules.close(dispatcher.idle), () => video.runner.close(), () => files.close(), () => { db.close(); },
+      () => chat.service.close(), () => chatRuntime.close(), () => modules.close(dispatcher.idle), () => video.service.close(), () => files.close(), () => { db.close(); },
     ]),
   };
 }

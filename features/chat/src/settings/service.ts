@@ -1,12 +1,12 @@
-import { Refusal, threadId, type ChatSettings, type ChatSettingsChange, type Invocation, type ProviderId } from '@sanaa/contracts';
+import { Refusal, threadId, type ChatSettings, type ChatSettingsChange, type ChosenProvider, type Invocation } from '@sanaa/contracts';
 import type { ChatHistory, ChatSettingsStore } from '../ports.js';
 
 export type ConversationSettings = ChatSettings & { conversationId: string };
 type Deps = {
   history: Pick<ChatHistory, 'get'>; store?: ChatSettingsStore;
   /** The provider Studio would use when a conversation has none of its own. */
-  selected(): Promise<ProviderId | undefined>;
-  select(provider: ProviderId): Promise<unknown>;
+  selected(): Promise<ChosenProvider | undefined>;
+  select(provider: ChosenProvider): Promise<unknown>;
 };
 
 /** Each conversation's provider, model, effort and folder. Only what was chosen is stored, never a fallback. */
@@ -41,7 +41,7 @@ export function createChatSettings(deps: Deps) {
   };
 }
 
-function apply(current: ChatSettings, change: ChatSettingsChange, selected: ProviderId | undefined): ChatSettings {
+function apply(current: ChatSettings, change: ChatSettingsChange, selected: ChosenProvider | undefined): ChatSettings {
   const provider = change.provider ?? current.provider ?? selected;
   const moved = change.provider !== undefined && current.provider !== undefined && change.provider !== current.provider;
   const kept = moved ? { folder: current.folder } : current;

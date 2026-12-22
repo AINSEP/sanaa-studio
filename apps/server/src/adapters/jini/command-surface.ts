@@ -37,6 +37,16 @@ export function commandHttp(surface: Surface) {
   return (request: Request, context: CommandCaller) => { callers.set(request, context); return handle(request); };
 }
 
+/** The same call the MCP mount makes, with its chat events, for a run that reaches Studio without MCP. */
+export function commandCall(surface: Surface, request: Parameters<Surface['call']>[0], context: McpRun) {
+  return discovery(surface, request, context);
+}
+
+/** The listing of one tool tools/list offers, or undefined for any other ID. */
+export function listedCommand(surface: Surface, id: string) {
+  return surface.providerTools.find(tool => tool.id === id);
+}
+
 async function discovery(surface: Surface, request: Parameters<Surface['call']>[0], context: CommandCaller) {
   if (!('emit' in context) || ![META_TOOLS.search, META_TOOLS.describe].some(name => name === request.name)) return surface.call(request, { context });
   const id = randomUUID();

@@ -1,0 +1,34 @@
+{
+  "id": "04-recoloured-vector-logo",
+  "intent": "Recolour an imported vector logo and export SVG plus a raster proof.",
+  "engines": [
+    "vectorcraft",
+    "library"
+  ],
+  "fixtures": [
+    "mark.svg"
+  ],
+  "turns": [
+    "Import the attached mark as editable vector artwork. Change the teal disk to deep maroon (#7A2338), keeping the cream triangle as it is, and export an SVG.",
+    "Make a transparent PNG proof from that same recoloured artwork. Keep its proportions and do not add any text or border."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "svg",
+      "operation": "vector.run_command",
+      "checks": [
+        "The disk is maroon and the triangle is cream, with editable vector shapes."
+      ]
+    },
+    {
+      "kind": "png",
+      "checks": [
+        "The background outside the disk is transparent."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "The proof uses the recoloured SVG as its source.",
+    "The PNG and SVG show the same two shapes and colours."
+  ]
+}

@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { classifyFailure } from './failure.js';
 import { runConsole } from './console.js';
 import { baseEnvironment } from './environment.js';
+import { externalDriverEnvironment } from './external-driver.js';
 import { createInventory } from './inventory.js';
 import { runNative } from './native.js';
 import { createNativeExecutors, type NativeExecutors } from './native-executor.js';
@@ -28,10 +29,12 @@ export function startWorker() {
     if (!lease) throw new Error('The local trace is unavailable.');
     return lease;
   }, reportTraceFailure) : undefined;
-  const inventory = createInventory(baseEnvironment(process.env));
+  // The server passes the driver's variables only when it offers the driver.
+  const driver = externalDriverEnvironment(process.env);
+  const inventory = createInventory(baseEnvironment(process.env), driver);
   const agents = createAgentCatalog(inventory);
   // Created once so Jini's live chats keep each conversation's CLI running between turns.
-  const executors = createNativeExecutors({ state });
+  const executors = createNativeExecutors({ state, driver });
   let active: { id: string; abort: AbortController; done: Promise<void> } | undefined;
   let stopping = false;
   const send = (raw: unknown) => { if (process.connected) process.send?.(workerReply.parse(raw)); };

@@ -1,0 +1,14 @@
+{
+  "id": "tiny-poster",
+  "intent": "Test-only: import a picture, place it on a Canvas artwork and export it.",
+  "engines": ["canvas", "library"],
+  "fixtures": ["chart.png"],
+  "turns": [
+    "Import the attached chart and put it on a new square Canvas artwork.",
+    "Export the artwork as a PNG."
+  ],
+  "expectedOutputs": [
+    { "kind": "png", "operation": "canvas.export.png", "checks": ["The chart on a square artwork."] }
+  ],
+  "judgeCriteria": ["The exported picture shows the imported chart."]
+}

@@ -9,7 +9,7 @@ export function projectRender(video: Awaited<ReturnType<typeof mountVideo>>, pre
       const plan = renderPlan(input);
       const durations = await preflight(plan);
       assertRenderable(input.project.document, durations);
-      const job = await video.runner.start({ id: input.jobId ?? randomUUID(), request: { operation: 'render', plan } });
+      const job = await video.service.start({ id: input.jobId ?? randomUUID(), request: { operation: 'render', plan } });
       return { jobId: job.id };
     },
   };
