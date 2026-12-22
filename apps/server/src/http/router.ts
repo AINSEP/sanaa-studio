@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { fontBytesLimit, ok, Refusal, refuse, toolCall, type LocalAccessMode } from '@sanaa/contracts';
+import { editorTransferPath, fontBytesLimit, ok, Refusal, refuse, toolCall, type LocalAccessMode } from '@sanaa/contracts';
 import { voiceRoute } from './voice.js';
 import { streamChat } from './chat.js';
 import type { compose } from '../composition/index.js';
@@ -7,6 +7,7 @@ import { operation } from '../errors.js';
 import type { LocalAccessPolicy } from '../ports/local-access.js';
 import { assetPathId, availableAssetFile, sendFile, studioFile } from './content.js';
 import { sendEditorFile } from './editor-files.js';
+import { isEditorLivePath, serveEditorLive } from './editor-live.js';
 import { json, readBytes, readJson, sendFailure } from './io.js';
 import { jobEvents } from './job-events.js';
 import { serveMcp } from './mcp.js';
@@ -83,9 +84,17 @@ function pairOwner(runtime: Runtime, req: IncomingMessage, res: ServerResponse) 
 async function owner(runtime: Runtime, input: Request) {
   const { req, res, path } = input;
   if (path === '/api/voice') return voiceRoute(runtime.host.voice, input);
+  if (isEditorLivePath(path)) return editorPage(runtime, input);
   if (req.method === 'POST') return ownerPost(runtime, input);
   if (req.method === 'GET' && path === '/api/local-access/token') return mcpCredential(runtime, { req, res });
   return ownerRead(runtime, input);
+}
+
+/** Document bytes are posted as they are; everything else an editor page posts is JSON. */
+function editorPage(runtime: Runtime, { req, res, path }: Request) {
+  const needsJson = req.method === 'POST' && !path.startsWith(editorTransferPath);
+  if (needsJson && !runtime.access.acceptsJson(req, runtime.address)) return unsupportedMedia(res);
+  return serveEditorLive(runtime.host.editorLive, { req, res, path, address: runtime.address });
 }
 
 async function mcpCredential(runtime: Runtime, { req, res }: Pick<Request, 'req' | 'res'>) {

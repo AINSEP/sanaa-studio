@@ -38,6 +38,7 @@ import { libraryVideo } from './bridges/library-video.js';
 import { mountMediaPlugin } from './media-plugin.js';
 import { slices } from './manifest.js';
 import { productionModules, productionPdfEngine } from './modules.js';
+import { createEditorLive } from '../adapters/editor-live/index.js';
 import { moduleServices } from './bridges/module-services.js';
 
 export const migrations = [...slices['media-library'].migrations, ...slices.canvas.migrations, ...slices.video.migrations, ...slices.project.migrations, activityMigration, modulesMigration, settingsMigration,
@@ -86,7 +87,8 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   rollback.push(() => video.runner.close());
   const memory = memoryReader({ ...required, now: clock });
   const queue = createCallQueue();
-  const catalog = required.modules ?? productionModules(locations, pdfEngine());
+  const editorLive = createEditorLive({ report: (error, step) => errors.reporter.record({ error, step, operation: 'editor.live' }).errorId });
+  const catalog = required.modules ?? productionModules({ ...locations, editors: editorLive.editors }, pdfEngine());
   const editors = { root, sites: catalog.flatMap(definition => definition.editor ? [definition.editor] : []) };
   const { tools, routes, state, modules } = mountModules({ catalog, sql: db.port, clock, errors, approvals, serialize: queue.serialize,
     installer: required.engineInstaller ?? createEngineInstaller({ root }), studio: { memory, activity, approvals, settings, onLocalAccessLocked: required.onLocalAccessLocked }, services: moduleServices({ work: temporary, library, files, errors, settings, clock, filing }) });
@@ -100,7 +102,7 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   const commands = bindCommands({ tools, dispatcher, approvals });
   return {
     commands, tools, routes, settings, mcp: commandHttp(commands), dispatcher, approvals, voice: createVoice(localSpeech(root, required.voiceSource)),
-    chat: chat.service, library: library.service, proxies: cache.proxies, files, registry, errors, editors, navigation: () => state.nav, modules,
+    chat: chat.service, library: library.service, proxies: cache.proxies, files, registry, errors, editors, editorLive, navigation: () => state.nav, modules,
     close: () => closeInOrder([
       () => chat.service.close(), () => modules.close(dispatcher.idle), () => video.runner.close(), () => files.close(), () => { db.close(); },
     ]),

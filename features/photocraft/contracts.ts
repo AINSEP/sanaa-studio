@@ -117,3 +117,16 @@ export const commandList = z.strictObject({
   commands: z.array(z.strictObject({ id: z.string(), label: z.string() })),
   next: z.string().nullable(),
 });
+
+/** Open one Library image in the live editor. */
+export const documentOpenInput = z.strictObject({ assetId: id });
+/** PhotoCraft commands to run, in order, on the document that is open in the editor. */
+export const documentEditInput = z.strictObject({ steps: z.array(anyCommandStep).min(1).max(maxSteps) });
+/** Save the open document to the Library as a new layered PSD. */
+export const documentSaveInput = z.strictObject({ id, name: z.string().trim().min(1).max(120).optional() });
+export const documentInput = z.strictObject({});
+
+/** One layer as PhotoCraft lists it. `id` is what `layer.select` takes. */
+export type DocumentLayer = { id: number; name: string; kind: string; visible: boolean; opacity: number; selected: boolean };
+/** A layered PSD after an edit, with a PNG picture of its canvas. */
+export type EditedDocument = { bytes: Uint8Array; preview: Uint8Array; width: number; height: number; layers: DocumentLayer[] };
