@@ -8,6 +8,7 @@ PdfCraft 0.23.2 is an optional module for Library PDFs. The **PDF tools** page o
 - Sanaa finds `engines/pdfcraft/0.23.2/pdfcraft-cli` under its data folder. An absolute `SANAA_PDFCRAFT_PATH` takes precedence. A custom path grants read access to the resolved executable. An invalid override makes the engine unavailable. Discovery never looks on `PATH`.
 - `pdf.inspect` reads basic document properties. `pdf.merge` combines Library documents in input order with optional page ranges. `pdf.split` supports the four pinned split modes. `pdf.compress` files a new PDF when the engine writes a smaller copy and returns a refusal when it cannot. `pdf.export` files PNG or JPEG pages.
 - `pdf.run_command` runs ordered headless catalog steps and saves the staged document as a new PDF. `pdf.list_commands` browses the pinned catalog and `pdf.describe_command` returns the pinned parameter schemas. `pdf.job.get` and `pdf.job.cancel` watch and stop work. The Craft path, link, character and size checks run before engine launch. The exact `text` key is literal text and still goes through character validation.
+- `/modules/pdfcraft/editor` frames PdfCraft's own web build (`editor.ts`, pinned by SHA-256) with Controls | AI; the chat sits beside it. Saving there still downloads: Library open and save are not connected yet.
 
 ## Sandbox
 

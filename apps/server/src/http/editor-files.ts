@@ -5,7 +5,7 @@ import { extname, join, sep } from 'node:path';
 import { sendFileResponse } from '@jini-ai/http-kit/node-bridge';
 import { editorBasePath, Refusal, type CraftEditorSite } from '@sanaa/contracts';
 
-const types: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8' };
+const types: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8', '.json': 'application/json' };
 /** The desktop shell shows Studio on its own scheme and proxies to this server, so both origins name the files. */
 const desktopOrigin = 'sanaa://studio';
 const segment = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
@@ -61,6 +61,6 @@ export function editorPolicy(base: string, page: string) {
   return [
     "default-src 'none'", 'script-src ' + base + " 'wasm-unsafe-eval'" + hashes, "style-src 'unsafe-inline'",
     'connect-src ' + base + ' data: blob:', 'img-src ' + base + ' data: blob:', 'font-src ' + base + ' data:',
-    'worker-src blob:', "frame-ancestors 'self'", "base-uri 'none'", "form-action 'none'", "object-src 'none'",
+    'worker-src blob: ' + base, "frame-ancestors 'self'", "base-uri 'none'", "form-action 'none'", "object-src 'none'",
   ].join('; ');
 }

@@ -118,8 +118,9 @@ code, pre, kbd, .mono { font-family: var(--font-mono); }
 .studio-editor-tabs .studio-tabs { margin: 0; border: 0; }
 .studio-editor-tabs .studio-tab-panel { display: none; }
 .studio-editor-frame { display: block; width: 100%; height: 100%; border: 0; }
+.studio-editor[data-beside="true"] .studio-editor-frame { width: calc(100% - var(--studio-editor-panel)); }
 .studio-editor-missing { align-self: center; justify-self: center; display: grid; justify-items: center; gap: var(--space-3); padding: var(--space-4); }
-/* The AI tab: the one assistant, laid over the editor's panel column. */
+/* The AI tab: the one assistant, in the editor's panel column (over the editor, or beside a narrowed one). */
 .studio-assistant[data-placement="editor"] { grid-area: main; justify-self: end; width: var(--studio-editor-panel); min-width: 0; min-height: 0; margin-block-start: calc(var(--studio-editor-bar) + var(--studio-editor-top)); z-index: 1; border-inline-start: 1px solid var(--border); background: var(--surface-2); }
 .studio-assistant .sanaa-chat-header .jini-chat-pane__heading,
 .studio-assistant .sanaa-chat-header .jini-chat-pane__title { min-width: 0; }

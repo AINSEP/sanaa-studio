@@ -15,8 +15,13 @@ export const craftEditorPage = z.object({
   entry: relativePath,
   /** Request prefixes the build asks for that live elsewhere in its own folder. */
   aliases: z.array(z.object({ from: relativePath, to: relativePath })).max(8),
-  /** The editor's right-hand panel column in CSS pixels: its width, and where it starts below the editor's own bars. */
-  panel: z.object({ width: z.number().int().positive(), top: z.number().int().nonnegative() }),
+  /**
+   * Where Studio's chat goes, in CSS pixels. It is `width` wide and starts `top` below the Studio bar. By default it
+   * lies `over` the editor's own right-hand column; an editor without such a column has it `beside`, and narrows.
+   */
+  panel: z.object({
+    width: z.number().int().positive(), top: z.number().int().nonnegative(), place: z.enum(['over', 'beside']).optional(),
+  }),
 });
 export type CraftEditorPage = z.output<typeof craftEditorPage>;
 

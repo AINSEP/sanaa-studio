@@ -37,7 +37,7 @@ const editorTabs = [
   { id: 'ai', label: 'AI', icon: 'sparkling-2-line' },
 ] as const satisfies readonly { id: EditorTab; label: string; icon: string }[];
 
-/** The tabs sit above the editor's panel column. Their panels are empty: the column itself is the editor or the chat. */
+/** The tabs sit above the panel column. Their panels are empty: the column itself is the editor or the chat. */
 const tabColumn = ({ list, panels }: { list: ReactNode; panels: ReactNode }) => <div className="studio-editor-tabs">{list}{panels}</div>;
 
 function EditorFrame({ site, title, active, panel, session, documents }: FrameProps) {
@@ -45,7 +45,8 @@ function EditorFrame({ site, title, active, panel, session, documents }: FramePr
   const model = useEditorFiles(site, session);
   const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
   useEditorSession(site, frame, { api: session.api, load: documents?.driver });
-  return <section className="studio-editor" data-active={active} inert={!active} aria-label={t(title)}
+  const beside = panel.assistant && site.panel.place === 'beside';
+  return <section className="studio-editor" data-active={active} data-beside={beside} inert={!active} aria-label={t(title)}
     style={{ '--studio-editor-panel': site.panel.width + 'px' } as CSSProperties}>
     <div className="studio-editor-bar">
       <span className="studio-editor-title">{t(title)}</span>

@@ -63,6 +63,7 @@ test('the page is framed only by Studio, runs its inline script by hash and reac
   assert.ok(policy.includes("script-src " + own + " 'wasm-unsafe-eval' " + hash + ';'), policy);
   assert.ok(policy.includes('connect-src ' + own + ' data: blob:;'), policy);
   assert.ok(policy.includes("frame-ancestors 'self'"), policy);
+  assert.ok(policy.includes('worker-src blob: ' + own + ';'), policy);
   assert.doesNotMatch(policy, /script-src[^;]*'unsafe-inline'/);
   assert.equal(response.headers.get('cache-control'), 'no-cache');
   const wasm = await fetch(url + base + 'app/core_bg.wasm');

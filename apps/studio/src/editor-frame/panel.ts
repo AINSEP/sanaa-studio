@@ -7,9 +7,9 @@ export type EditorPanel = {
   site: CraftEditorPage | undefined;
   tab: EditorTab;
   setTab(tab: EditorTab): void;
-  /** Whether the AI tab is showing, so the chat covers the editor's panel column. */
+  /** Whether the AI tab is showing, so the chat takes the editor page's panel column. */
   assistant: boolean;
-  /** The chat's place over the editor, when it has one. */
+  /** The chat's column on the editor page, when it is showing. */
   column: CraftEditorPage['panel'] | undefined;
 };
 
