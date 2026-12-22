@@ -1,20 +1,26 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import { canvasLayerColors } from '@sanaa/canvas/engine';
 import { RemixIcon } from '@jini-ai/ui';
 import type { CanvasInspectorContext, Layer } from '@sanaa/contracts';
 import { Fields, SelectEntity } from '../shared/controls.js';
-import { EmptyState, IndexIntro, PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
+import { EmptyState, PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
 import type { Session } from '../shared/hooks.js';
 import { useCanvas } from './canvas-model.js';
 import { CanvasStage, type SurfaceOptions } from './canvas-surface.js';
 import { useCanvasTypography } from './canvas-fonts.js';
 import { Button } from '@jini-ai/ui-kit/react';
-import { ArrangeForm, EditButtons, RelinkForm, SaveBadge, ShortcutList } from './canvas-basics-controls.js';
+import { ArrangeForm, EditButtons, editState, RelinkForm, SaveBadge, ShortcutList } from './canvas-basics-controls.js';
 import { LayerList } from './canvas-layer-list.js';
 import { handleCanvasShortcut } from './canvas-shortcuts.js';
 import { useInspectorContext } from './canvas-slots.js';
 import { CanvasCommands, Modes, VectorCommands } from './canvas-controls.js';
 import { ReadError } from '../shared/read-error.js';
+import { HeadingMore, type HeadingMoreItem } from '../shell/HeadingMore.js';
+import type { MenuItem } from '../shell/menus.js';
+import { PageControls, usePageMenu } from '../shell/page-slots.js';
+
+// Only where there is a page to style: the tests load this module in Node, which cannot import a stylesheet.
+if (typeof document !== 'undefined') void import('./canvas-page.css');
 
 /** `inspectorSlots` renders module panels below the built-in inspector; the app supplies it so this page never imports module code. */
 export function CanvasPage({ session, slug, openCanvas, engines, inspectorSlots, useCanvasHook = useCanvas, useTypographyHook = useCanvasTypography,
@@ -27,45 +33,109 @@ export function CanvasPage({ session, slug, openCanvas, engines, inspectorSlots,
   const typography = useTypographyHook(session, board);
   const inspector = useInspectorContextHook({ t: model.t, documentId: doc?.id, selection: model.interaction.selection, layer: model.layer,
     images: model.images, links: model.links }, session);
+  const creator = useRef<HTMLDialogElement>(null);
+  const menus = canvasMenus(model, () => creator.current?.showModal());
+  usePageMenu(menus);
   return <WorkspaceFrame><section className="page canvas-page" onKeyDownCapture={event => handleCanvasShortcut(model, event)}>
-    <PageHeader eyebrow="Design" title="Canvas" subtitle="Compose artboards with shapes, text and images." actions={<SaveBadge model={model}/>}/>
+    <PageHeader title="Canvas" subtitle="Compose artboards with shapes, text and images."
+      actions={<CanvasActions model={model} more={headingItems(menus.file)}/>}/>
+    <NewCanvasDialog model={model} dialog={creator}/>
     <ReadError reads={[...model.failures, ...typography.failures]}/>
-    <CanvasToolbar model={model}/>
-    {board && doc ? <div className="canvas-layout">
+    {board && doc ? <>
       <CanvasWorkspace model={model} engines={engines} typography={typography}/>
-      <section className="panel canvas-inspector" aria-label={model.t('Layers and properties')}>
-        <LayerList model={model} board={board}/>
-        <CanvasInspector model={model} typography={typography}/>
-        {inspectorSlots?.(inspector)}
-      </section>
-    </div> : <EmptyState icon="layout-masonry-line" title="Start with a blank artboard" detail="Create a canvas to start adding layers."/>}
+      <PageControls label="Layers and properties">
+        <div className="canvas-inspector">
+          <LayerList model={model} board={board}/>
+          <CanvasInspector model={model} typography={typography}/>
+          {inspectorSlots?.(inspector)}
+        </div>
+      </PageControls>
+    </> : <EmptyState icon="layout-masonry-line" title="Start with a blank artboard" detail="Create a canvas to start adding layers."/>}
   </section></WorkspaceFrame>;
 }
 
-function CanvasToolbar({ model }: { model: CanvasModel }) {
+/** File and Edit entries: the heading's and the tool row's own actions, off where those cannot run. */
+export function canvasMenus(model: CanvasModel, newCanvas: () => void): { file: MenuItem[]; edit: MenuItem[] } {
+  const { t, board } = model;
+  const off = editState(model);
+  const resize = resizePresets.map(({ preset, label }) => ({
+    id: 'canvas.resize.' + preset, label: t('Resize copy: {preset}', { preset: t(label) }), run: () => model.resizeCopy(preset), disabled: !board,
+  }));
+  return {
+    file: [
+      { id: 'canvas.new', label: t('New canvas…'), run: newCanvas },
+      { id: 'canvas.export-png', label: t('Export PNG to Library'), run: model.exportPng, disabled: !board },
+      { id: 'canvas.export-svg', label: t('Export SVG to Library'), run: model.exportSvg, disabled: !board },
+      ...resize,
+    ],
+    edit: [
+      { id: 'canvas.undo', label: t('Undo'), run: model.undo, disabled: off.undo },
+      { id: 'canvas.redo', label: t('Redo'), run: model.redo, disabled: off.redo },
+      { id: 'canvas.copy', label: t('Copy'), run: model.copy, disabled: off.copy },
+      { id: 'canvas.paste', label: t('Paste'), run: model.paste, disabled: off.paste },
+      { id: 'canvas.duplicate', label: t('Duplicate'), run: model.duplicate, disabled: off.duplicate },
+      { id: 'canvas.delete', label: t('Delete'), run: model.remove, disabled: off.remove },
+    ],
+  };
+}
+
+/** The File entries in the order their heading controls give way when the row is too narrow. */
+export function headingItems(file: readonly MenuItem[]): HeadingMoreItem[] {
+  const of = (id: string) => file.filter(item => item.id === id);
+  return [
+    ...file.filter(item => item.id.startsWith('canvas.resize.')).map(item => ({ ...item, counterpart: 'canvas.resize' })),
+    ...of('canvas.export-svg'), ...of('canvas.new'), ...of('canvas.export-png'),
+  ];
+}
+
+function CanvasActions({ model, more }: { model: CanvasModel; more: HeadingMoreItem[] }) {
+  const { board } = model;
+  return <>
+    <DocumentPickers model={model}/>
+    {board && <span data-heading-item="canvas.resize"><ResizeCopy model={model}/></span>}
+    <span data-heading-item="canvas.new"><NewCanvas model={model}/></span>
+    {board && <span data-heading-item="canvas.export-png">
+      <Button className="button-primary" agentHandle="canvas-export-png" onPress={model.exportPng}>{model.t('Export PNG to Library')}</Button></span>}
+    {board && <span data-heading-item="canvas.export-svg">
+      <Button agentHandle="canvas-export-svg" onPress={model.exportSvg}>{model.t('Export SVG to Library')}</Button></span>}
+    <HeadingMore items={more}/>
+    <SaveBadge model={model}/>
+  </>;
+}
+
+function DocumentPickers({ model }: { model: CanvasModel }) {
   const { t, documents, doc, boards, board } = model;
-  return <section className="panel canvas-document-tools">
-    <IndexIntro title="Documents" detail="Open a canvas, then choose the artboard you want to work on."/>
-    <div className="toolbar">
-      {documents.length > 0 && <label>{t('Canvas document')}<select value={doc?.id ?? ''} onChange={event => model.selectDocument(event.currentTarget.value)}>
-        {!doc && <option value="">{t('Choose…')}</option>}
-        {documents.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-      </select></label>}
-      {board && <label>{t('Artboard')}<select value={board.id} onChange={event => model.selectBoard(event.currentTarget.value)}>
-        {boards.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-      </select></label>}
-      {board && <span className="index-count">{board.width} × {board.height}</span>}
-      {board && <details className="canvas-resize"><summary className="icon-text"><RemixIcon name="aspect-ratio-line" size={15}/>{t('Resize copy')}</summary>
-        <div className="canvas-commands">
-          {resizePresets.map(item => <Button key={item.preset} variant="ghost" agentHandle={'canvas-resize-' + item.preset}
-            onPress={() => model.resizeCopy(item.preset)}>{t(item.label)}</Button>)}
-        </div>
-      </details>}
-      <NewCanvas model={model}/>
-      {board && <Button className="button-primary" agentHandle="canvas-export-png" onPress={model.exportPng}>{t('Export PNG to Library')}</Button>}
-      {board && <Button agentHandle="canvas-export-svg" onPress={model.exportSvg}>{t('Export SVG to Library')}</Button>}
+  return <>
+    {documents.length > 0 && <select aria-label={t('Canvas document')} value={doc?.id ?? ''} onChange={event => model.selectDocument(event.currentTarget.value)}>
+      {!doc && <option value="">{t('Choose…')}</option>}
+      {documents.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+    </select>}
+    {board && <select aria-label={t('Artboard')} value={board.id} onChange={event => model.selectBoard(event.currentTarget.value)}>
+      {boards.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+    </select>}
+    {board && <span className="index-count canvas-size">{board.width} × {board.height}</span>}
+  </>;
+}
+
+function ResizeCopy({ model }: { model: CanvasModel }) {
+  const { t } = model;
+  return <details className="workspace-disclosure canvas-resize">
+    <summary className="icon-text"><RemixIcon name="aspect-ratio-line" size={15}/>{t('Resize copy')}</summary>
+    <div className="workspace-popover canvas-commands">
+      {resizePresets.map(item => <Button key={item.preset} variant="ghost" agentHandle={'canvas-resize-' + item.preset}
+        onPress={() => model.resizeCopy(item.preset)}>{t(item.label)}</Button>)}
     </div>
-  </section>;
+  </details>;
+}
+
+/** The menus' way to the New canvas form, which works when the heading has no room for its button. */
+function NewCanvasDialog({ model, dialog }: { model: CanvasModel; dialog: RefObject<HTMLDialogElement | null> }) {
+  const { t } = model;
+  const close = () => dialog.current?.close();
+  return <dialog key={model.doc?.id} ref={dialog} className="studio-confirm canvas-new-dialog" aria-label={t('New canvas')}>
+    <CreateForm model={model}/>
+    <button type="button" onClick={close}>{t('Cancel')}</button>
+  </dialog>;
 }
 
 /** Keyed by the open canvas, so creating one (which opens it) closes the form. */
@@ -97,7 +167,7 @@ function CanvasWorkspace({ model, engines, typography }: { model: CanvasModel; e
   const Editor = engines[key];
   const target = doc.id + board.id + key;
   const pen = key === 'konva' && penTarget === target;
-  return <div className="panel canvas-space">
+  return <div className="canvas-space">
     <div className="canvas-stage-tools">
       <CanvasCommands model={model} mode={mode} engine={key} pen={pen} togglePen={() => setPenTarget(pen ? undefined : target)}/>
       <div className="canvas-tool-row canvas-tool-row-edit"><EditButtons model={model}/><ShortcutList model={model}/></div>

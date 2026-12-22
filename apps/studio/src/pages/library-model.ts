@@ -1,11 +1,13 @@
 import { useState } from 'react';
+import { useAddressTab } from '../shell/address.js';
 import { asset, folder, libraryCounts, type Asset } from '@sanaa/contracts';
 import { useT } from '@jini-ai/ui';
 import { field, listResponse, optionalId } from '../shared/controls.js';
 import { usePageContext, type Session, useReadState } from '../shared/hooks.js';
 
 const assetsSchema = listResponse(asset);
-export type LibraryTab = 'all' | 'images' | 'videos' | 'trash';
+export const libraryTabs = ['all', 'images', 'videos', 'trash'] as const;
+export type LibraryTab = typeof libraryTabs[number];
 const mediaKinds = { all: undefined, images: 'image', videos: 'video', trash: undefined } as const;
 const foldersSchema = listResponse(folder);
 export function useLibrary(session: Session, useTHook = useT) {
@@ -13,9 +15,16 @@ export function useLibrary(session: Session, useTHook = useT) {
   const [query, setQuery] = useState('');
   const [selected, select] = useState<string>();
   const [folderId, chooseFolder] = useState<string>();
-  const [tab, setTab] = useState<LibraryTab>('all');
+  const [tab, setTab] = useAddressTab({ route: '/library', ids: libraryTabs, initial: 'all' });
   const trash = tab === 'trash';
   const [after, nextPage] = useState<string>();
+  // The tab can change under us (Back, the View menu), so paging and selection are dropped wherever it came from.
+  const [shownTab, showTab] = useState(tab);
+  if (shownTab !== tab) {
+    showTab(tab);
+    nextPage(undefined);
+    select(undefined);
+  }
   const scope = { folderId, query: query || undefined };
   const kind = mediaKinds[tab];
   const args = JSON.stringify({ ...scope, kind, after });
@@ -26,7 +35,7 @@ export function useLibrary(session: Session, useTHook = useT) {
   usePageContext({ api, route: '/library', selected: selected ? [selected] : [], scope: { folderId: folderId ?? null }, visible: [...folders, ...(assets?.items ?? [])].map(value => value.id) });
   const page = (cursor?: string) => { nextPage(cursor); select(undefined); };
   return { failures: [assetsRead, countsRead, foldersRead], loading: assetsRead.loading, t, assets, folders, selected, select, folderId, trash, tab, counts, query, after, page,
-    setTab: (value: LibraryTab) => { setTab(value); nextPage(undefined); select(undefined); },
+    setTab,
     chooseFolder: (id?: string) => { chooseFolder(id); nextPage(undefined); select(undefined); },
     setQuery: (value: string) => { setQuery(value); nextPage(undefined); select(undefined); },
     importFile: (data: FormData) => importFile({ session, data, folderId, t }),

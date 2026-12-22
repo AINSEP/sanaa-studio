@@ -26,9 +26,9 @@ function penOwnsEscape(event: KeyboardEvent) {
   return event.key === 'Escape' && event.target instanceof Element && event.target.closest('[data-canvas-pen]');
 }
 
-/** Keys typed into a field, or anywhere inside a module's inspector panel, belong to that control and not the canvas. */
+/** Keys typed into a field, a menu or dialog, or a module's inspector panel belong to that control and not the canvas. */
 export function ownsKeys(target: EventTarget) {
-  if (target instanceof Element && target.closest('[data-slot-panel]')) return true;
+  if (target instanceof Element && (target.closest('[data-slot-panel]') || target.closest('[role="menu"], dialog'))) return true;
   return target instanceof HTMLElement && (!!target.closest('input, textarea, select, [role="textbox"]') || target.isContentEditable);
 }
 

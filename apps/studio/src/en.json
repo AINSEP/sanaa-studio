@@ -1034,5 +1034,14 @@
   "Version {version}": "Version {version}",
   "View": "View",
   "Window": "Window",
-  "The editors' grey with a blue accent.": "The editors' grey with a blue accent."
+  "The editors' grey with a blue accent.": "The editors' grey with a blue accent.",
+  "Item details": "Item details",
+  "Select an item to see its details here.": "Select an item to see its details here.",
+  "Import media…": "Import media…",
+  "New folder…": "New folder…",
+  "New canvas…": "New canvas…",
+  "Resize copy: {preset}": "Resize copy: {preset}",
+  "Brand sections": "Brand sections",
+  "New brand…": "New brand…",
+  "Import font…": "Import font…"
 }

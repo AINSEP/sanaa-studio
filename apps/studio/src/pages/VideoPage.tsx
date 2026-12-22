@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { transcodePresets } from '@sanaa/contracts';
 import { assetUrl } from '../shared/api.js';
 import { EmptyState, IndexIntro, MetricCards, PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
@@ -9,10 +8,17 @@ import { VideoSilence } from './VideoSilence.js';
 import { ProjectPanel } from './ProjectPanel.js';
 import { useVideo } from './video-model.js';
 import { ReadError } from '../shared/read-error.js';
+import { useAddressTab } from '../shell/address.js';
+
+// Only where there is a page to style: the tests load this module in Node, which cannot import a stylesheet.
+if (typeof document !== 'undefined') void import('./video-page.css');
+
+const videoTabs = ['edit', 'project', 'jobs'] as const;
+export const useVideoTab = () => useAddressTab({ route: '/video', ids: videoTabs, initial: 'edit' });
 
 export function VideoPage({ session, useVideoHook = useVideo }: { session: Session; useVideoHook?: typeof useVideo }) {
   const model = useVideoHook(session);
-  const [tab, setTab] = useState<'edit' | 'jobs' | 'project'>('edit');
+  const [tab, setTab] = useVideoTab();
   const showJob = (id: string) => { model.select(id); setTab('jobs'); };
   return <Tabs label="Video views" tabs={[
     { id: 'edit', label: 'Edit clips', icon: 'scissors-cut-line' },
@@ -20,10 +26,9 @@ export function VideoPage({ session, useVideoHook = useVideo }: { session: Sessi
     { id: 'jobs', label: 'Jobs', icon: 'history-line', count: model.jobs.length },
   ]} active={tab} onSelect={setTab} layout={({ list, panels }) =>
     <WorkspaceFrame>
-      <section className="page">
-        <PageHeader eyebrow="Post-production" title="Video" subtitle="Make precise cuts and new files without changing the footage."/>
+      <section className="page video-page">
+        <PageHeader title="Video" subtitle="Make precise cuts and new files without changing the footage." tabs={list}/>
         <ReadError reads={model.failures}/>
-        {list}
         {panels}
       </section>
     </WorkspaceFrame>
