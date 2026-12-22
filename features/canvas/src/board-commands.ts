@@ -3,7 +3,7 @@ import type { z } from 'zod';
 import { arrange, translate } from './arrange.js';
 import { appendLayers, type Change, type Edit } from './edit.js';
 import type { batchEdit } from './editor-inputs.js';
-import { checkParent, moveIndex, position } from './geometry.js';
+import { checkParent, moveIndex, paintOrder, position } from './geometry.js';
 import type { CanvasCommand } from './history.js';
 import { editable, findLayer, withDescendants } from './layer-state.js';
 import type { CanvasDeps } from './ports.js';
@@ -30,7 +30,7 @@ function appliers(deps: CanvasDeps): Apply {
     },
     order(board, { id, index }) {
       const layer = editable(board, id);
-      board.layers = moveIndex(board.layers, board.layers.indexOf(layer), index);
+      board.layers = paintOrder(moveIndex(board.layers, board.layers.indexOf(layer), index));
     },
     flags(board, { id, hidden, locked }) {
       const layer = findLayer(board, id);

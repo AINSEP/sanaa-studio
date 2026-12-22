@@ -26,3 +26,13 @@ export function moveIndex<T>(items: T[], from: number, to: number) {
   result.splice(to, 0, ...removed);
   return result;
 }
+
+/**
+ * The stack as it paints: each group followed by its own layers. A layer's place counts only among the
+ * layers sharing its parent, so this keeps the listed order and the painted order the same.
+ */
+export function paintOrder<T extends { id: string; parentId: string | null }>(layers: readonly T[]) {
+  const visit = (parent: string | null): T[] => layers.filter(layer => layer.parentId === parent)
+    .flatMap(layer => [layer, ...visit(layer.id)]);
+  return visit(null);
+}
