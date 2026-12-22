@@ -114,11 +114,14 @@ test('an editor keeps its document while the owner is on other pages and in anot
   try {
     const frame = await editorReady(page, 'deckcraft');
     await studio.call('deck.document.edit', { steps: [{ command: 'slide.new', params: { title: 'Still here' } }] });
-    const go = (path: string) => page.locator('a[href$="' + path + '"]').first().click();
-    await go(editorPath('photocraft'));
+    const openModule = async (id: string) => {
+      await page.locator('[data-agent-element="nav-modules"]').click();
+      await page.locator('.studio-modules-list a[href$="' + editorPath(id) + '"]').click();
+    };
+    await openModule('photocraft');
     await editorReady(page, 'photocraft');
-    await go('/library');
-    await go(editorPath('deckcraft'));
+    await page.locator('.studio-nav a[href$="/library"]').first().click();
+    await openModule('deckcraft');
     assert.equal(frame.isDetached(), false);
     const looked = await studio.call('deck.document.look', {}) as { content: { text?: string }[] };
     assert.match(looked.content[0]!.text!, /Still here/);
@@ -148,6 +151,7 @@ test('a still from a video is changed in PhotoCraft and remembers where it came 
   const page = await openPage({ browser, studio, path: '/library' });
   try {
     await page.getByText((await item(still)).name).first().click();
+    await page.locator('[data-agent-element="column-controls"]').click();
     const opened = page.waitForResponse(response => response.request().postData()?.includes('photo.document.open') ?? false, { timeout: 120_000 });
     await page.getByRole('button', { name: 'Open in PhotoCraft' }).click();
     assert.equal((await opened).ok(), true);
