@@ -18,4 +18,11 @@ export const editorCases: readonly EditorCase[] = [
     saved: { mime: 'application/pdf', name: /\.pdf$/ } },
   { id: 'deckcraft', namespace: 'deck', steps: [{ command: 'slide.new', params: { title: 'Next steps' } }],
     saved: { mime: project, name: /\.deckcraft$/ } },
+  { id: 'filmcraft', namespace: 'film', sample: 'clip.mp4', steps: [
+    { command: 'file.newSequence', params: { name: 'Main', width: 640, height: 360 } }, { command: 'graphics.newText', params: { text: 'Title' } },
+  ], saved: { mime: project, name: /\.fcproj$/ } },
+  { id: 'effectcraft', namespace: 'effect', sample: 'clip.mp4', steps: [{ command: 'file.newCompFromSelection', params: {} }],
+    saved: { mime: project, name: /\.ecproj$/ } },
+  { id: 'soundcraft', namespace: 'sound', sample: 'tone.wav', steps: [{ command: 'track.new', params: { count: 1, name: 'Voice' } }],
+    saved: { mime: project, name: /\.scraftz$/ } },
 ];

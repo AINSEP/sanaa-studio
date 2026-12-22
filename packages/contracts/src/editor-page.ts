@@ -108,11 +108,16 @@ export type CommandPage = {
   undo(): Promise<unknown>;
   look(): Promise<EditorLook>;
   watch?(events: EditorDocumentEvents): () => void;
+  /**
+   * The editor holds one document: whether opening this file replaces it. A file that does not joins the open document,
+   * which has then changed.
+   */
+  replaces?(document: EditorDocument): boolean;
   /** The editor does not say when the owner changes something: look at `mark` after the owner's own input. */
   silent?: boolean;
 };
 type Last = { before: string; after: string };
-type State = { page: CommandPage; frame: HTMLIFrameElement; last?: Last; filed?: string };
+type State = { page: CommandPage; frame: HTMLIFrameElement; last?: Last; filed?: string; events?: EditorDocumentEvents };
 
 /** How many undo steps one command may take to take back. */
 const undosPerStep = 4;
@@ -124,11 +129,7 @@ export function commandDocument(frame: HTMLIFrameElement, page: CommandPage): Ed
   const state: State = { frame, page };
   return {
     loaded: () => page.loaded(),
-    open: next => run(async () => {
-      await page.open(next);
-      delete state.last;
-      state.filed = await position(page);
-    }),
+    open: next => run(() => open(state, next)),
     ...page.provide ? { provide: file => run(async () => { await page.provide!(file); }) } : {},
     save: () => run(async () => {
       const saved = await page.save();
@@ -143,6 +144,18 @@ export function commandDocument(frame: HTMLIFrameElement, page: CommandPage): Ed
     },
     watch: events => watch(state, run, events),
   };
+}
+
+async function open(state: State, next: EditorDocument) {
+  const { page } = state;
+  const joins = page.replaces?.(next) === false;
+  if (page.replaces && !joins && state.filed !== undefined && await position(page) !== state.filed) {
+    throw new Error('The open document has changes that are not saved, and opening ' + next.name + ' would replace it. Save it first.');
+  }
+  await page.open(next);
+  delete state.last;
+  if (joins) state.events?.changed();
+  else state.filed = await position(page);
 }
 
 /** An editor without a document has no history to read. */
@@ -185,8 +198,14 @@ async function revert(state: State) {
 type Run = ReturnType<typeof pageCalls>;
 
 function watch(state: State, run: Run, events: EditorDocumentEvents) {
-  const stops = [state.page.watch?.(events)];
-  if (state.page.silent) stops.push(watchInput(state, run, events));
+  const { page } = state;
+  state.events = events;
+  // What the editor starts with is nobody's change.
+  if (page.silent || page.replaces) {
+    void page.loaded().then(started => started ? run(async () => { state.filed ??= await position(page); }) : undefined).catch(() => undefined);
+  }
+  const stops = [page.watch?.(events)];
+  if (page.silent) stops.push(watchInput(state, run, events));
   return () => { for (const stop of stops) stop?.(); };
 }
 
@@ -194,9 +213,6 @@ function watch(state: State, run: Run, events: EditorDocumentEvents) {
 function watchInput(state: State, run: Run, events: EditorDocumentEvents) {
   const view = frameView(state.frame);
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const filed = async () => { state.filed ??= await position(state.page); };
-  // What the editor starts with is nobody's change, so a click that changes nothing is not one either.
-  void state.page.loaded().then(started => started ? run(filed) : undefined).catch(() => undefined);
   const compare = async () => {
     const now = await position(state.page);
     state.filed ??= '';

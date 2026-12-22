@@ -91,3 +91,11 @@ test('revert takes back the last edit although the view changed since, and keeps
   studio.tracks.splice(0, 1, 'renamed');
   await assert.rejects(editor.commands!.revert(), /changed after the last AI edit/);
 });
+
+test('sound that joins the session is a change, although SoundCraft does not report one', async () => {
+  const { editor } = soundcraft();
+  const heard: string[] = [];
+  editor.watch!({ changed: () => heard.push('changed'), saveRequested: () => undefined });
+  await editor.open({ name: 'tone.wav', bytes: encode('sound') });
+  assert.deepEqual(heard, ['changed']);
+});

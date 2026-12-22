@@ -87,3 +87,15 @@ test('a file FilmCraft does not take is reported', async () => {
   page.post({ type: 'filmcraft:ready' });
   await assert.rejects(editor.open(media('odd.mov')), /did not open odd\.mov/);
 });
+
+test('opening a project does not replace one with unsaved changes', async () => {
+  const { film, editor } = filmcraft();
+  editor.watch!({ changed: () => undefined, saveRequested: () => undefined });
+  await editor.open(trip);
+  await editor.commands!.run([{ command: 'graphics.newText', params: { text: 'by the AI' } }]);
+  await assert.rejects(editor.open({ name: 'Other.fcproj', bytes: encode('other') }), /changes that are not saved.*Other\.fcproj/);
+  assert.equal(film.path, '/projects/Trip.fcproj');
+  await editor.save();
+  await editor.open({ name: 'Other.fcproj', bytes: encode('other') });
+  assert.equal(film.path, '/projects/Other.fcproj');
+});
