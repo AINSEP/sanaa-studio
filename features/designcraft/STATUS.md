@@ -1,5 +1,7 @@
 # DesignCraft module
 
+**Pinned release: 0.23.0** (2026-12-22, from 0.22.0). Both downloads match the published `SHA256SUMS.txt`. On Linux x86-64 the engine installs, starts in the sandbox and passes its case in `apps/server/tests/craft-modules.e2e.test.ts`; the command catalog was read again from it: 42 commands added, none removed. Notes below that name 0.22.0 were made with that release. The macOS program has not been run at 0.23.0.
+
 ## Verified release
 
 - Sanaa pins the upstream macOS universal CLI archive for DesignCraft 0.22.0. Its SHA-256 matches the release's `SHA256SUMS.txt`. The zip holds 246,810,585 bytes of uncompressed files in `designcraft-cli-0.22.0-macos-universal/`. Sanaa's install metadata covers both macOS architectures.

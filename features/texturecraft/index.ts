@@ -1,7 +1,7 @@
 import { Refusal, type CraftRelease, type ModuleDefinition } from '@sanaa/contracts';
 import { createCatalogs } from '@sanaa/craft/catalog';
 import { documentModule, type DocumentEngine } from '@sanaa/craft/document';
-import catalog from './catalog/0.7.3.json' with { type: 'json' };
+import catalog from './catalog/0.7.4.json' with { type: 'json' };
 import { textureHygiene, type TextureEdit, type TextureFormat } from './contracts.js';
 import { texturecraftEngineArtifact } from './engine-artifact.js';
 import { texturecraftManifest } from './manifest.js';

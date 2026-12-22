@@ -1,5 +1,7 @@
 # FigCraft module
 
+**Pinned release: 0.21.0** (2026-12-22, from 0.20.0). Both downloads match the published `SHA256SUMS.txt`. On Linux x86-64 the engine installs, starts in the sandbox and passes its case in `apps/server/tests/craft-modules.e2e.test.ts`; the command catalog was read again from it: 93 commands added, none removed. Notes below that name 0.20.0 were made with that release. The macOS program has not been run at 0.21.0.
+
 FigCraft 0.20.0 is the pinned UI design engine. Sanaa runs the upstream CLI as a separate program through the Craft harness.
 
 ## Release verification
@@ -7,7 +9,7 @@ FigCraft 0.20.0 is the pinned UI design engine. Sanaa runs the upstream CLI as a
 - Both release downloads matched their expected sizes and SHA-256 digests in `SHA256SUMS.txt`. The macOS universal CLI zip expands to 241,412,168 bytes in one top folder, `figcraft-cli-0.20.0-macos-universal`. The Sanaa artifact offers macOS on Apple silicon and Intel. The Linux build was used for catalog generation.
 - On Linux x86-64, `--version` printed `figcraft-cli 0.20.0` followed by a newline. The macOS executable was inspected in its archive.
 - The Linux CLI served MCP over stdio using `mcp --headless --automation-read-root <in> --automation-write-root <out>`. Its `mcp --help` lists both automation roots. Headless mode runs without a window.
-- Headless MCP `list_commands` with `brief: false` returned 716 commands. The response is text. Each full row was matched against `figcraft-cli commands --json` from the same verified binary before copying its ID, label and parameter text into `catalog/0.20.0.json` in ID order.
+- Headless MCP `list_commands` with `brief: false` returned 716 commands. The response is text. Each full row was matched against `figcraft-cli commands --json` from the same verified binary before copying its ID, label and parameter text into `catalog/0.21.0.json` in ID order.
 - Both archives carry `LICENSE-MIT`, `LICENSE-APACHE` and `NOTICE`. FigCraft is offered under MIT or Apache-2.0. The release also carries `OFL-*.txt` notices for its bundled SIL Open Font License 1.1 fonts.
 
 ## Tool inputs

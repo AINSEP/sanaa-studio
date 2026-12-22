@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { engineArtifact, moduleManifest } from '@sanaa/contracts';
 import { z } from 'zod';
-import catalog from '../catalog/0.22.0.json' with { type: 'json' };
+import catalog from '../catalog/0.23.0.json' with { type: 'json' };
 import { anyCommandInput, applyInput, exportInput, inspectInput, lightcraftToolContracts, maxSteps } from '../contracts.js';
 import { lightcraftEngineArtifact, lightcraftManifest } from '../index.js';
 import { lightcraftExamples } from '../testing/index.js';

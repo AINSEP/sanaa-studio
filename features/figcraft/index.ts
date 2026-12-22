@@ -4,7 +4,7 @@ import { documentModule, type DocumentEngine } from '@sanaa/craft/document';
 import { figcraftEngineArtifact } from './engine-artifact.js';
 import { figcraftManifest } from './manifest.js';
 import { figHygiene, figSourceExtension, type FigCraftEdit, type FigCraftFormat, type FigCraftInspect } from './contracts.js';
-import catalog from './catalog/0.20.0.json' with { type: 'json' };
+import catalog from './catalog/0.21.0.json' with { type: 'json' };
 import notices from './release-notices.json' with { type: 'json' };
 import { figTools } from './src/tools.js';
 

@@ -20,7 +20,7 @@
       "@sanaa/source": "./contracts.ts",
       "import": "./dist/contracts.js"
     },
-    "./testing": "./catalog/0.20.0.json"
+    "./testing": "./catalog/0.21.0.json"
   },
   "dependencies": {
     "@sanaa/contracts": "workspace:*",

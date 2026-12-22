@@ -1,5 +1,7 @@
 # VectorCraft module
 
+**Pinned release: 0.27.0** (2026-12-22, from 0.25.3). Both downloads match the published `SHA256SUMS.txt`. On Linux x86-64 the engine installs, starts in the sandbox and passes its case in `apps/server/tests/craft-modules.e2e.test.ts`; the command catalog was read again from it: 54 commands added, none removed. Notes below that name 0.25.3 were made with that release. The macOS program has not been run at 0.27.0.
+
 VectorCraft edits and converts Library artwork with the pinned, separately installed VectorCraft CLI. Its Studio workspace converts Library assets to SVG, PNG or PDF. Its tools also inspect artwork, export with format-specific settings and apply catalog steps.
 
 ## Release qualification (part 1)
@@ -28,7 +30,7 @@ Sanaa supplies staged source and output paths. The step contract checks Unicode,
 ## Installation and execution
 
 - Modules offers the pinned macOS zip with size, confirmation, progress, cancellation, Remove and license notices. Linux and Windows have no installer entry or supported sandbox for this module.
-- Sanaa looks for `<data folder>/engines/vectorcraft/0.25.3/vectorcraft-cli`. An absolute `SANAA_VECTORCRAFT_PATH` selects a custom installation. A bad override refuses the module or edit without falling back. Sanaa never searches `PATH`. The pinned version and sandbox must pass the readiness check before Studio registers the module’s tools or workspace.
+- Sanaa looks for `<data folder>/engines/vectorcraft/0.27.0/vectorcraft-cli`. An absolute `SANAA_VECTORCRAFT_PATH` selects a custom installation. A bad override refuses the module or edit without falling back. Sanaa never searches `PATH`. The pinned version and sandbox must pass the readiness check before Studio registers the module’s tools or workspace.
 - The shared harness checks `--version` in confinement and verifies the version again when headless MCP initializes. Jobs use VectorCraft's safe mode and open a staged SVG, PDF, PNG, JPEG or WebP copy. The shared harness checks staged bytes against the Library MIME and enforces the 8192-pixel and 32-megapixel raster limits.
 - `vector.list_commands` searches the pinned catalog, including entries requiring a desktop window. The engine decides what can run headless. A successful edit saves a new Library vector, image or document with its source ID, operation, normalized options and steps, and engine ID and version. Command results default to SVG. Export warnings become a job notice for the owner.
 - `vector.describe_command` explains one catalog entry. `vector.job.cancel` cancels queued or running work. `vector.job.get` exposes output IDs, progress, notices and any incident reference. Engine text is bounded, redacted and treated as untrusted data.

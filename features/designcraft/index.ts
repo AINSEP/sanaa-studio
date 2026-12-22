@@ -4,7 +4,7 @@ import { documentModule, type DocumentEngine } from '@sanaa/craft/document';
 import { designcraftEngineArtifact } from './engine-artifact.js';
 import { designcraftManifest } from './manifest.js';
 import { designHygiene, designSourceExtension, type DesignCraftEdit, type DesignCraftFormat, type DesignCraftInspect } from './contracts.js';
-import catalog from './catalog/0.22.0.json' with { type: 'json' };
+import catalog from './catalog/0.23.0.json' with { type: 'json' };
 import notices from './release-notices.json' with { type: 'json' };
 import { designTools } from './src/tools.js';
 

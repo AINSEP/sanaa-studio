@@ -1,7 +1,7 @@
 import { Refusal, type CraftRelease, type ModuleDefinition, type ModuleAsset } from '@sanaa/contracts';
 import { createCatalogs } from '@sanaa/craft/catalog';
 import { documentModule, type DocumentEngine } from '@sanaa/craft/document';
-import catalog from './catalog/0.26.0.json' with { type: 'json' };
+import catalog from './catalog/0.27.0.json' with { type: 'json' };
 import { effectcraftEngineArtifact } from './engine-artifact.js';
 import { effectcraftManifest } from './manifest.js';
 import notices from './release-notices.json' with { type: 'json' };

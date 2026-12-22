@@ -62,16 +62,16 @@ test('discovery uses the data-folder program, never PATH, and explains how to in
     const source = { path: join(root, 'none.png'), mime: 'image/png' };
     await assert.rejects(engine.inspect({ source, signal: signal() }), refusal('unavailable', /not installed/));
     await assert.rejects(engine.run({ source, output: join(root, 'result.png'), steps, format: 'png', signal: signal(), progress: () => undefined }), refusal('unavailable'));
-    await writeStandIn(join(root, 'engines', 'photocraft', '0.24.5', 'photocraft-cli'));
+    await writeStandIn(join(root, 'engines', 'photocraft', '0.24.6', 'photocraft-cli'));
     assert.deepEqual(engine.presence(), { ok: true });
-    assert.deepEqual(await engine.status(signal()), { ready: true, engine: { id: 'photocraft-cli', version: '0.24.5' } });
+    assert.deepEqual(await engine.status(signal()), { ready: true, engine: { id: 'photocraft-cli', version: '0.24.6' } });
   } finally {
     await rm(root, { recursive: true, force: true });
   }
 });
 
 test('SANAA_PHOTOCRAFT_PATH wins over the data folder and fails closed when it is relative, missing or not a file', posixOnly, () => withEngine({ version: 'photocraft-cli 0.24.9' }, async ({ root, bin, engine }) => {
-  await writeStandIn(join(root, 'engines', 'photocraft', '0.24.5', 'photocraft-cli'));
+  await writeStandIn(join(root, 'engines', 'photocraft', '0.24.6', 'photocraft-cli'));
   assert.deepEqual(await engine.status(signal()), { ready: true, engine: { id: 'photocraft-cli', version: '0.24.9' } });
   const at = (override: string) => createPhotocraftEngine({ root, release: photocraftRelease, platform: 'darwin', override, work: join(root, 'work'), confinement: open });
   for (const [override, message] of [['photocraft-cli', /absolute path/], [join(bin, 'missing'), /SANAA_PHOTOCRAFT_PATH/], [bin, /not a file/]] as const) {

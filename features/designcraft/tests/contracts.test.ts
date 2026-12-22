@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { engineArtifact, moduleManifest } from '@sanaa/contracts';
 import { z } from 'zod';
-import catalog from '../catalog/0.22.0.json' with { type: 'json' };
+import catalog from '../catalog/0.23.0.json' with { type: 'json' };
 import { convertInput, exportInput, inspectInput, runCommandInput } from '../contracts.js';
 import { designcraftEngineArtifact, designcraftManifest, designToolContracts } from '../index.js';
 import { designcraftTarget, designcraftTextFrame } from '../testing/index.js';

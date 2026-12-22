@@ -95,7 +95,7 @@ createInterface({ input: process.stdin }).on('line', line => {
     send({ id: 'r1', method: 'roots/list' });
   }
   if (message.method === 'initialize') {
-    send({ ...(mode === 'chatty' ? { error: null } : {}), id: message.id, result: { protocolVersion: '2025-06-18', serverInfo: { name: 'photocraft', version: '0.24.5' }, capabilities: {} } });
+    send({ ...(mode === 'chatty' ? { error: null } : {}), id: message.id, result: { protocolVersion: '2025-06-18', serverInfo: { name: 'photocraft', version: '0.24.6' }, capabilities: {} } });
     if (mode === 'crash') process.exit(3);
     return undefined;
   }
@@ -120,7 +120,7 @@ export async function writeStandIn(path: string, options: StandIn = {}) {
     'printf "%s\\n" "$TMPDIR" > ' + at('env.log'),
     'for a in "$@"; do printf "%s\\n" "$a"; done > ' + at('argv.log'),
     'case "$1" in',
-    '  --version) printf "%s\\n" \'' + (options.version ?? 'photocraft-cli 0.24.5 (0000000 2026-01-01)') + '\'; exit 0;;',
+    '  --version) printf "%s\\n" \'' + (options.version ?? 'photocraft-cli 0.24.6 (0000000 2026-01-01)') + '\'; exit 0;;',
     '  mcp) exec ' + "'" + process.execPath + "' " + at('mcp.mjs') + ' ' + (options.mcp ?? 'ok') + ' "$@";;',
     '  info) ' + (options.info ?? 'printf "%s\\n" \'{"width":30,"height":40,"format":"png"}\'') + '; exit $?;;',
     'esac',
