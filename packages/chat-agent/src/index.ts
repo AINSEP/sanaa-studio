@@ -39,10 +39,16 @@ export function createAgentClient(required: ClientOptions) {
     child = worker;
     return worker;
   }
-  async function ask<T extends 'inventory' | 'done'>(args: Omit<Request<T>, 'child'>) {
+  /** Give up on a worker that stopped answering, so the next request gets a new one. */
+  const retire = (worker: ChildProcess) => { if (child === worker) void stop(); };
+  async function ask<T extends 'inventory' | 'done'>(args: Omit<Request<T>, 'child' | 'retire'>) {
     clearTimeout(park);
     inflight++;
-    try { return await request({ ...args, child: start() }); }
+    try {
+      // Two workers must not share the state folder, so a leaving one finishes first.
+      await leaving;
+      return await request({ ...args, child: start(), retire });
+    }
     finally {
       if (--inflight === 0 && child?.connected) { park = setTimeout(() => void stop(), 15 * 60_000); park.unref(); }
     }
@@ -92,19 +98,29 @@ async function trackedRun({ turn, signal, observability, ask }: Pick<AgentRun, '
   }
 }
 
-type Request<T> = { type: T; id: string; child: ChildProcess; payload: Pull; signal?: AbortSignal; emit?(event: ChatEvent): void; spawned?(): void };
+type Request<T> = {
+  type: T; id: string; child: ChildProcess; payload: Pull; signal?: AbortSignal;
+  emit?(event: ChatEvent): void; spawned?(): void; retire(worker: ChildProcess): void;
+};
+/** How long a cancelled turn may take to answer before its worker counts as wedged. */
+const cancelGraceMs = 1500;
 function request<T extends 'inventory' | 'done'>(input: Request<T>) {
   const { child, signal, id, type } = input;
   const parsed = workerRequest.safeParse(input.payload);
   if (!parsed.success) return Promise.reject(parsed.error);
   const payload = parsed.data;
   return new Promise<ReplyOf<T>>((resolve, reject) => {
+    let grace: NodeJS.Timeout | undefined;
     const cleanup = () => {
-      clearTimeout(timer); signal?.removeEventListener('abort', cancel);
+      clearTimeout(timer); clearTimeout(grace); signal?.removeEventListener('abort', cancel);
       child.off('message', receive); child.off('exit', lost); child.off('error', lost); child.off('disconnect', lost);
     };
     const lost = () => { cleanup(); reject(new Refusal('unavailable', 'The local assistant stopped. Try again.')); };
-    const cancel = () => { if (child.connected) child.send({ type: 'cancel', id }, error => { if (error) lost(); }); };
+    const abandon = () => { cleanup(); input.retire(child); reject(signal?.reason as unknown); };
+    const cancel = () => {
+      grace ??= setTimeout(abandon, cancelGraceMs);
+      if (child.connected) child.send({ type: 'cancel', id }, error => { if (error) lost(); });
+    };
     const receive = (raw: unknown) => {
       const result = workerReply.safeParse(raw);
       if (!result.success || result.data.id !== id) return;
@@ -117,7 +133,7 @@ function request<T extends 'inventory' | 'done'>(input: Request<T>) {
       else resolve(reply as ReplyOf<T>);
     };
     const timer = setTimeout(() => {
-      if (type === 'done' && child.connected) { cancel(); void disconnect(child); }
+      if (type === 'done' && child.connected) { cancel(); input.retire(child); }
       lost();
     }, type === 'done' ? 320_000 : 20_000);
     child.on('message', receive);
@@ -138,11 +154,12 @@ function workerFailure({ reply, type, signal }: { reply: Reply; type: string; si
   if (reply.type !== type) return { error: new Refusal('unavailable', 'The assistant returned an unexpected reply.') };
 }
 
-/** The wait stays under the desktop app's 7 second limit for a server shutdown. */
+/** The wait stays under the desktop app's 7 second limit for a server shutdown. A wedged worker ignores SIGTERM. */
 function disconnect(child: ChildProcess) {
   return new Promise<void>(resolve => {
     if (child.exitCode !== null || child.signalCode !== null) { resolve(); return; }
-    const deadline = setTimeout(() => { child.kill('SIGTERM'); resolve(); }, 5000);
+    // Resolve only on exit: until then the worker may still write its state and trace.
+    const deadline = setTimeout(() => { if (!child.kill('SIGKILL')) resolve(); }, 5000);
     deadline.unref();
     child.once('exit', () => { clearTimeout(deadline); resolve(); });
     if (child.connected) child.disconnect();
