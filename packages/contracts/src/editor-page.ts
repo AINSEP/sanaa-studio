@@ -189,8 +189,8 @@ export type CommandPage = {
   /** For a `silent` editor whose mark also moves without unsaved work, as when the owner browses to another item. */
   unsaved?(): Promise<boolean>;
 };
-/** `moved`: the edit left another document in front than it started on. */
-type Last = { before: string; after: string; moved: boolean };
+/** `ran`: how many commands the edit ran. `moved`: it left another document in front than it started on. */
+type Last = { before: string; after: string; ran: number; moved: boolean };
 type State = { page: CommandPage; frame: HTMLIFrameElement; last?: Last; filed?: string; events?: EditorDocumentEvents };
 
 /** How many undo steps one command may take to take back. */
@@ -241,14 +241,19 @@ async function runSteps(state: State, steps: readonly EditorStep[]) {
   const before = await position(page);
   const held = await front(page);
   const results: string[] = [];
+  // Counted before it runs: a command that fails part-way may still have changed something.
+  let ran = 0;
   try {
-    for (const step of steps) results.push(asText(await page.execute(step)));
+    for (const step of steps) {
+      ran += 1;
+      results.push(asText(await page.execute(step)));
+    }
   } catch (error) {
     const done = results.length ? 'The ' + results.length + ' before it ran and can be reverted.' : 'Nothing was changed.';
     throw new Error('Step ' + (results.length + 1) + ' (' + steps[results.length]!.command + ') failed: ' + reasonOf(error) + '. ' + done);
   } finally {
     const after = await position(page);
-    if (after !== before) state.last = { before, after, moved: await front(page) !== held };
+    if (after !== before) state.last = { before, after, ran, moved: await front(page) !== held };
   }
   return results;
 }
@@ -266,11 +271,11 @@ async function revert(state: State) {
   // Undo would take back another document's history there, so it is not tried.
   if (last.moved) throw new Error('The last AI edit opened or switched to another document. Use Undo in the editor.');
   delete state.last;
-  for (let count = 0; count < undosPerStep * 8; count += 1) {
+  for (let count = 0; count < undosPerStep * last.ran; count += 1) {
     await page.undo(last.before);
     if (await position(page) === last.before) return;
   }
-  throw new Error('The last AI edit could not be taken back completely. Use Undo in the editor.');
+  throw new Error('The last AI edit could not be taken back exactly. Check the document with Undo and Redo in the editor.');
 }
 
 type Run = ReturnType<typeof pageCalls>;
