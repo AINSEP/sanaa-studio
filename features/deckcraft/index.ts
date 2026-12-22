@@ -24,8 +24,8 @@ function checkDeck(source: ModuleAsset) {
   throw new Refusal('invalid_input', 'Choose a Library PowerPoint or DeckCraft presentation.');
 }
 
-/** The Library pictures DeckCraft puts on a slide. */
-const pictures: Partial<Record<ModuleAsset['mime'], string>> = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/svg+xml': '.svg' };
+/** The Library pictures DeckCraft puts on a slide. It takes an SVG too, but draws an empty box for it (0.20.0). */
+const pictures: Partial<Record<ModuleAsset['mime'], string>> = { 'image/png': '.png', 'image/jpeg': '.jpg' };
 
 function documentName(asset: ModuleAsset) {
   const picture = pictures[asset.mime];
@@ -44,7 +44,7 @@ export function deckcraftModule(engine: DeckEngine, custom: boolean, access?: Do
   });
   return withDocumentTools(jobs, {
     moduleId: 'deckcraft', version: deckcraftRelease.version, label: 'DeckCraft', namespace: 'deck', noun: 'presentation',
-    accepts: 'a PowerPoint or DeckCraft presentation, or a PNG, JPEG or SVG picture, which goes onto the current slide,',
+    accepts: 'a PowerPoint or DeckCraft presentation, or a PNG or JPEG picture, which goes onto the current slide,',
     documentName,
     adds: asset => asset.mime in pictures,
     example: { command: 'slide.new', params: { title: 'Next steps' } },

@@ -74,7 +74,7 @@ export const editorDocuments: Readonly<Record<string, EditorDocuments>> = {
   deckcraft: {
     driver: () => import('@sanaa/deckcraft/ui').then(ui => ui.createEditorDocument),
     openTool: 'deck.document.open', saveTool: 'deck.document.save', projects: 'deckcraft',
-    accepts: [pptxMime, 'image/png', 'image/jpeg', 'image/svg+xml'],
+    accepts: [pptxMime, 'image/png', 'image/jpeg'],
   },
   filmcraft: {
     driver: () => import('@sanaa/filmcraft/ui').then(ui => ui.createEditorDocument),

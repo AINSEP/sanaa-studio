@@ -50,8 +50,8 @@ test('a picture goes onto the current slide, and is a change to save', async () 
   const heard: string[] = [];
   editor.watch!({ changed: () => heard.push('changed'), saveRequested: () => undefined });
   await editor.open(talk());
-  await editor.open({ name: 'Logo.svg', bytes: encode('<svg/>') });
-  assert.deepEqual(deck.slides, ['one', 'two', 'Logo.svg:<svg/>']);
+  await editor.open({ name: 'Logo.png', bytes: encode('picture') });
+  assert.deepEqual(deck.slides, ['one', 'two', 'Logo.png:picture']);
   assert.deepEqual([deck.name, heard], ['Talk.pptx', ['changed']]);
 });
 

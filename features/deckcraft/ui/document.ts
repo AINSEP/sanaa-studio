@@ -5,7 +5,7 @@ import { commandDocument, decodeBase64, encodeBase64, documentDigest, type Edito
  * mode, which opens posted files and hands over saves and exports, and publishes `window.deckcraft` for commands.
  */
 
-const picture = /\.(png|jpe?g|svg)$/i;
+const picture = /\.(png|jpe?g)$/i;
 /** DeckCraft shows an opened file a few frames after it is posted, and does not confirm it. */
 const settleMs = 1_000;
 
