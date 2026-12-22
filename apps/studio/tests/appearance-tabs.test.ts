@@ -89,6 +89,17 @@ test('the horizontal Tabs key handler selects and moves focus together', () => {
   }
 });
 
+test('a font role may point at another token, and an empty family is refused', async () => {
+  const css = await paperCss();
+  const display = /--font-display: [^;]+;/g;
+  const check = (value: string) => validateLocalTheme({ manifest, css: css.replace(display, '--font-display: ' + value + ';'), files: {} }).ok;
+  assert.equal(check('var(--font-ui)'), true);
+  assert.equal(check('var(--missing, serif)'), true);
+  assert.equal(check('var(--missing)'), false);
+  assert.equal(check("''"), false);
+  assert.equal(check(''), false);
+});
+
 test('theme imports refuse duplicate font filenames and files outside the fonts folder', async () => {
   const base = [file('manifest.json', JSON.stringify(manifest)), file('theme.css', await paperCss())];
   const font = file('custom.woff2', 'content', 'Workshop/fonts/custom.woff2');

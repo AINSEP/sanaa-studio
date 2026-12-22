@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { transcodePresets } from '@sanaa/contracts';
+import { assetUrl } from '../shared/api.js';
 import { EmptyState, IndexIntro, MetricCards, PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
 import { Tabs } from '../shared/tabs.js';
 import { Fields, SelectEntity } from '../shared/controls.js';
@@ -109,7 +110,7 @@ function JobDetails({ model }: { model: ReturnType<typeof useVideo> }) {
     <progress value={current.progress ?? undefined} max={1} aria-label={t('Job progress')}/>
     {current.message && <p>{current.message}</p>}
     {current.errorId && <p>{t('Error reference:')} {current.errorId}</p>}
-    {current.result?.assetId && <a href={'/api/assets/' + current.result.assetId} download>{t('Download result')}</a>}
+    {current.result?.assetId && <a href={assetUrl(current.result.assetId)} download>{t('Download result')}</a>}
     {['queued', 'running'].includes(current.state) && <button type="button" onClick={model.cancel}>{t('Cancel job')}</button>}
   </div>;
 }

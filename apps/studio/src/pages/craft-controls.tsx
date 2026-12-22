@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useState, type ChangeEvent } from 'react';
 import { asset, craftFinalStates, craftJob, type Asset, type CraftJob, type MediaKind, type ModuleViewHost } from '@sanaa/contracts';
 import './craft-pages.css';
+import { assetUrl } from '../shared/api.js';
 import { z } from 'zod';
 
 const listing = z.object({ items: z.array(asset), next: z.string().optional() });
@@ -93,5 +94,5 @@ function CraftDownload({ id, host: { t, read } }: { id: string; host: ModuleView
     });
     return () => { active = false; };
   }, [id, read]);
-  return name && <a href={'/api/assets/' + id} download={name}>{t('Download result')}</a>;
+  return name && <a href={assetUrl(id)} download={name}>{t('Download result')}</a>;
 }

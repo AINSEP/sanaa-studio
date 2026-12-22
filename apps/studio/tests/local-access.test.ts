@@ -3,9 +3,10 @@ import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { I18nProvider } from '@jini-ai/ui';
-import { LocalAccess, LocalAccessIndicator } from '../src/pages/LocalAccess.js';
+import { LocalAccess, LocalAccessIndicator, useLocalAccess } from '../src/pages/LocalAccess.js';
 import { createApi } from '../src/shared/api.js';
 import { dictionaries } from '../src/i18n.js';
+import { runHook } from './run-hook.js';
 
 type Status = Parameters<typeof LocalAccess>[0]['status'];
 const session = { api: createApi(async () => assert.fail('Rendering must not fetch a credential')),
@@ -44,4 +45,22 @@ test('an open owner session can lock access and the indicator describes the curr
     children: createElement(LocalAccessIndicator, { mode: 'open' }),
   }));
   assert.match(indicator, /role="status" title="Local access">Local access open<\/span>/);
+});
+
+test('one failed poll keeps the last local access status', async context => {
+  context.mock.timers.enable({ apis: ['setInterval'] });
+  const status = { localAccess: 'locked', canManage: true };
+  let requests = 0;
+  const api = createApi(async () => {
+    if (++requests > 1) throw new TypeError('Network reset');
+    return Response.json(status);
+  });
+  const hook = runHook(() => useLocalAccess({ api, stamp: 0 }));
+  await hook.settle();
+  assert.deepEqual(hook.current, status);
+  context.mock.timers.tick(2000);
+  await hook.settle();
+  assert.equal(requests, 2);
+  assert.deepEqual(hook.current, status);
+  hook.unmount();
 });

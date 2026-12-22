@@ -56,7 +56,7 @@ export function useCanvas(session: Session, options: CanvasOptions = {}) {
       if (parsed.success) open(parsed.data.id, parsed.data.slug);
     },
     ...inspectorEdits({ invoke, save, change, layer, board }),
-    ...canvasEdits({ session, interaction, setInteraction, save, marquee }),
+    ...canvasEdits({ session, interaction, setInteraction, save, marquee, t }),
   };
 }
 

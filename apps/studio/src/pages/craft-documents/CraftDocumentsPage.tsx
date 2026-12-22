@@ -2,6 +2,7 @@ import { type ChangeEvent } from 'react';
 import { designDocuments, figDocuments, type Asset, type ModulePageProps } from '@sanaa/contracts';
 import { EmptyState, WorkspaceFrame } from '../../shared/page-chrome.js';
 import { craftActions, useCraftActions, useCraftAssets } from './hooks.js';
+import { assetUrl } from '../../shared/api.js';
 
 export function FigcraftDocumentsPage({ host }: ModulePageProps) {
   return <CraftDocumentsPage host={host} engine="figcraft"/>;
@@ -45,7 +46,7 @@ function ExportResult({ model, t }: { model: ReturnType<typeof useCraftActions>;
   if (!job) return null;
   const result = job.resultAssetIds[0];
   if (job.state === 'succeeded' && result) {
-    return <p role="status">{t('Saved to Library.')} <a href={'/api/assets/' + result} download="export.pdf">{t('Download PDF')}</a></p>;
+    return <p role="status">{t('Saved to Library.')} <a href={assetUrl(result)} download="export.pdf">{t('Download PDF')}</a></p>;
   }
   if (job.message) return <p role="status">{t(job.message)} {job.errorId}</p>;
   return <div className="row-actions">

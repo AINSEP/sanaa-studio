@@ -39,7 +39,7 @@ export function useAppearance() {
   }
   const remove = () => {
     installGeneration.current += 1;
-    localStorage.removeItem(customKey);
+    try { localStorage.removeItem(customKey); } catch { /* Blocked storage must not leave the removed theme on screen. */ }
     const current = latest.current;
     const next = current.preference.theme === 'custom' ? { ...current.preference, theme: 'ember' as const } : current.preference;
     commit({ preference: next, custom: undefined });

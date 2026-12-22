@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { MemorySnapshot } from '@sanaa/contracts';
 import { EmptyState, MetricCards, PageHeader, WorkspaceFrame } from './page-chrome.js';
 import { Tabs } from './tabs.js';
-import { approvalTitle } from './chat-approval.js';
+import { approvalTitle, useDecision } from './chat-approval.js';
 import { useRead, type Session } from './hooks.js';
 import { formatCpu, formatMemory, CpuFigure, MemoryFigure, ProcessName, ResourceWarnings } from './resource-values.js';
 import { useResources } from './resources-state.js';
@@ -38,7 +38,8 @@ type Model = ReturnType<typeof useDiagnostics>;
 function MemoryPage() {
   const [group, setGroup] = useState<'app' | 'workspace'>('app');
   const t = useT();
-  const { memory } = useResources();
+  const { memory, watch } = useResources();
+  useEffect(() => watch(), [watch]);
   const rows = memory?.rows.filter(row => row.group === group);
   return <Tabs label="Process groups" tabs={[
       { id: 'app', label: 'Studio processes', icon: 'cpu-line', count: memory?.rows.filter(row => row.group === 'app').length },
@@ -100,17 +101,23 @@ function ActivityPage({ model }: { model: Model }) {
 
 export function Approvals({ model, session }: { model: ReturnType<typeof useDiagnostics>; session: Session }) {
   const { t } = model;
-  const approve = (entry: NonNullable<typeof model.approvals>[number]) => {
-    const { invoke } = session;
-    // The owner sends the exact server-reviewed arguments, not a chat summary.
-    return invoke(entry.tool, entry.input, entry.id);
-  };
   return model.approvals?.length ? <section className="panel flyout" role="dialog" aria-label={t('Review request')}>
     <h2>{t('Review request')}</h2>
-    {model.approvals.map(entry => <div key={entry.id}>
-      <p>{approvalTitle(entry, t)}</p><pre>{JSON.stringify(entry.input, null, 2)}</pre>
-      <button type="button" onClick={() => approve(entry)}>{t('Approve once')}</button>
-      <button type="button" onClick={() => session.invoke('chat.approval.respond', { id: entry.id, approve: false })}>{t('Decline')}</button>
-    </div>)}
+    {model.approvals.map(entry => <ApprovalRow key={entry.id} entry={entry} session={session} t={t}/>)}
   </section> : null;
+}
+
+export function ApprovalRow({ entry, session, t }: {
+  entry: NonNullable<ReturnType<typeof useDiagnostics>['approvals']>[number]; session: Pick<Session, 'invoke'>; t: ReturnType<typeof useDiagnostics>['t'];
+}) {
+  const decision = useDecision();
+  const { invoke } = session;
+  // The owner sends the exact server-reviewed arguments, not a chat summary.
+  const approve = () => decision.send(() => invoke(entry.tool, entry.input, entry.id));
+  const decline = () => decision.send(() => invoke('chat.approval.respond', { id: entry.id, approve: false }));
+  return <div>
+    <p>{approvalTitle(entry, t)}</p><pre>{JSON.stringify(entry.input, null, 2)}</pre>
+    <button type="button" disabled={decision.pending} onClick={approve}>{t('Approve once')}</button>
+    <button type="button" disabled={decision.pending} onClick={decline}>{t('Decline')}</button>
+  </div>;
 }

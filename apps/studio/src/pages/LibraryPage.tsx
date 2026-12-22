@@ -1,6 +1,7 @@
 import { useRef, type ChangeEvent, type KeyboardEvent } from 'react';
 import { acceptedMime, craftInterchange, craftProjectExtensions, mediaKindOf, type Asset, type MediaKind } from '@sanaa/contracts';
 import { RemixIcon } from '@jini-ai/ui';
+import { assetUrl } from '../shared/api.js';
 import { Fields, field, SelectEntity } from '../shared/controls.js';
 import type { Session } from '../shared/hooks.js';
 import { EmptyState, PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
@@ -150,7 +151,7 @@ export function AssetPreview({ asset, trashed }: { asset: Asset; trashed: boolea
   const kind = mediaKindOf(asset.mime);
   return <span className="media-preview" data-artboard={asset.provenance?.operation === 'canvas.export.png'}>
     <RemixIcon name={previewIcons[kind]} size={26}/>
-    {!trashed && <PreviewMedia kind={kind} url={'/api/assets/' + asset.id}/>}
+    {!trashed && <PreviewMedia kind={kind} url={assetUrl(asset.id)}/>}
   </span>;
 }
 
@@ -186,7 +187,7 @@ function AssetActions({ asset, model }: { asset: Asset; model: Model }) {
 
 function AssetPlayer({ asset, t }: { asset: Asset; t: Model['t'] }) {
   const kind = mediaKindOf(asset.mime);
-  const url = '/api/assets/' + asset.id;
+  const url = assetUrl(asset.id);
   if (kind === 'audio') return <audio src={url} controls preload="metadata" aria-label={asset.name}/>;
   if (kind === 'document' || kind === 'project' || kind === 'vector') return <a href={url} download={asset.name}>{t('Download file')}</a>;
   return null;

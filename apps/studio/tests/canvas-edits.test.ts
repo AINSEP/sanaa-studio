@@ -11,6 +11,7 @@ function editor(result?: unknown) {
   const changes: unknown[] = [];
   const saved: unknown[] = [];
   const model = canvasEdits({
+    t: key => key,
     interaction: { selection: ['a', 'b'], viewport: { x: 0, y: 0, zoom: 1 }, sketchTool: 'draw' },
     session: { api: createApi(fetch), stamp: 0, notice: '', refresh: () => undefined,
       setNotice: value => { notices.push(String(value)); },
