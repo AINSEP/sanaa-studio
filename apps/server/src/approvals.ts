@@ -66,7 +66,10 @@ function createCardBook(clock: GatewayDeps['clock'], options: { humanOnly: boole
     return pending;
   };
   const issued: NonNullable<GatewayDeps['issuedApprovals']> = { ...cards, async save(entry, context) {
-    if (cards.list(owner).length >= 20) throw new Refusal('busy', 'Review pending approvals before requesting more.');
+    // Chat cards are hidden from Studio, so each kind has its own limit and neither can fill the other's.
+    const inChat = (context?.details as Details | undefined)?.inChat === true;
+    const sameKind = cards.list(owner).filter(pending => details(pending).inChat === inChat);
+    if (sameKind.length >= 20) throw new Refusal('busy', 'Review pending approvals before requesting more.');
     await cards.save(entry, context);
     await held.save(entry, context);
   } };
