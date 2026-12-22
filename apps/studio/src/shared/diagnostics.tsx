@@ -9,6 +9,7 @@ import { useRead, useReadState, type Session } from './hooks.js';
 import { formatCpu, formatMemory, CpuFigure, MemoryFigure, ProcessName, ResourceWarnings } from './resource-values.js';
 import { useResources } from './resources-state.js';
 import { ReadError } from './read-error.js';
+import { actionName, activityTime } from './action-names.js';
 
 const approvalSchema = z.array(z.object({ id: z.uuid(), tool: z.string(), label: z.string().optional(), input: z.unknown(), expiresAt: z.number() }));
 const eventSchema = z.array(z.object({ id: z.uuid(), occurred: z.number(), tool: z.string(), state: z.string(), caller: z.enum(['owner', 'agent']) }));
@@ -98,9 +99,9 @@ function ActivityPage({ model }: { model: Model }) {
       {rows?.length ? <div className="panel table-panel"><table>
         <thead><tr><th scope="col">{t('Operation')}</th><th scope="col">{t('Source')}</th><th scope="col">{t('Status')}</th><th scope="col">{t('Time')}</th></tr></thead>
         <tbody>{rows.map(row => <tr key={row.id}>
-          <td className="mono">{row.tool}</td><td>{t(row.caller === 'owner' ? 'Studio' : 'Assistant')}</td>
+          <td>{actionName(row.tool, t)}</td><td>{t(row.caller === 'owner' ? 'Studio' : 'Assistant')}</td>
           <td><span className="status-badge" data-state={row.state}>{t(row.state)}</span></td>
-          <td className="mono">{new Date(row.occurred).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</td>
+          <td className="mono">{activityTime(row.occurred)}</td>
         </tr>)}</tbody>
       </table></div> : <EmptyState icon="pulse-line" title={activityTitle(model.activityRead)}/>}
   </Tabs>;

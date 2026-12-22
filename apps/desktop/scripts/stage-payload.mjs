@@ -2,6 +2,7 @@ import { access, cp, mkdir, readFile, realpath, writeFile } from 'node:fs/promis
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { basename, dirname, join, sep } from 'node:path';
+import { freshDirectory } from './fresh-directory.mjs';
 import { stageFfmpeg } from './stage-ffmpeg.mjs';
 
 const desktop = fileURLToPath(new URL('../', import.meta.url));
@@ -9,8 +10,8 @@ const apps = join(desktop, '..');
 const target = join(desktop, 'out', 'payload');
 const native = join(target, 'node_modules');
 const archive = join(desktop, 'out', 'application');
-await mkdir(target, { recursive: true });
-await mkdir(archive, { recursive: true });
+await freshDirectory(target);
+await freshDirectory(archive);
 if (process.platform === 'linux' && process.arch === 'x64') {
   await cp(join(apps, 'server', 'dist', 'sanaa-lockdown'), join(target, 'sanaa-lockdown'));
 }
