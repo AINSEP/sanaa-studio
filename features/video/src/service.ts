@@ -1,0 +1,13 @@
+import type { VideoDeps } from './ports.js';
+import { createRunner } from './runner.js';
+
+/** Everything the video tools and the host do with video: the job queue and the media engine's direct calls. */
+export function createVideo(deps: VideoDeps) {
+  return {
+    ...createRunner(deps),
+    status: () => deps.media.status(),
+    install: (signal?: AbortSignal) => deps.media.install(signal),
+    silence: (assetId: string, signal?: AbortSignal) => deps.media.silence(assetId, signal),
+  };
+}
+export type VideoService = ReturnType<typeof createVideo>;
