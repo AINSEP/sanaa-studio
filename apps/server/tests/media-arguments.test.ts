@@ -45,6 +45,14 @@ test('each export preset fits the frame and pads instead of cropping', () => {
   }
 });
 
+test('joining clips keeps the level of mono sound', () => {
+  const clips: VideoSource[] = [1, 2].map(channels => ({ id: String(channels), path: '/tmp/' + channels + '.mp4', probe: { durationMs: 1000, audioCodec: 'aac', channels } }));
+  const args = renderArgs({ request: { operation: 'concat', assetIds: ['1', '2'] }, sources: clips, output: '/tmp/output.mp4', encoder: 'path' });
+  const graph = args[args.indexOf('-filter_complex') + 1]!;
+  assert.match(graph, /\[0:a:0\]aresample=48000,pan=stereo\|c0=c0\|c1=c0,/, 'One channel is copied to both sides.');
+  assert.match(graph, /\[1:a:0\]aresample=48000,aformat=channel_layouts=stereo,/);
+});
+
 const exec = promisify(execFile);
 const ffmpeg = ['-hide_banner', '-loglevel', 'error', '-nostdin'];
 

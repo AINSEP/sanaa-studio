@@ -4,14 +4,14 @@ import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, truncate, write
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import test from 'node:test';
-import { Refusal } from '@sanaa/contracts';
+import { psdMime, Refusal } from '@sanaa/contracts';
 import { pngBytes } from '@sanaa/photocraft/testing';
 import type { Step } from '../src/adapters/photocraft/arguments.js';
 import type { Confinement } from '../src/adapters/craft/confined.js';
 import { createPhotocraftEngine } from '../src/adapters/photocraft/engine.js';
 import type { GuardLimits, MemoryWatch } from '../src/adapters/craft/guards.js';
 import { macSandbox, unconfined } from '../src/adapters/craft/sandbox.js';
-import { gone, jpegBytes, launcher, pastVersion, waitForPid, webpBytes, writeStandIn, type StandIn } from './fixtures/photocraft.js';
+import { gone, jpegBytes, launcher, pastVersion, psdBytes, waitForPid, webpBytes, writeStandIn, type StandIn } from './fixtures/photocraft.js';
 
 const posixOnly = { skip: process.platform === 'win32' };
 type Engine = ReturnType<typeof createPhotocraftEngine>;
@@ -180,11 +180,36 @@ test('sources outside the allow-list, mislabelled or over 32 megapixels are refu
   huge.writeUInt32BE(6000, 20);
   await writeFile(join(context.root, 'huge-blob'), huge);
   const runs = async () => (await lines(join(context.bin, 'launches.log'))).filter(line => line === 'run').length;
-  await assert.rejects(runOf(context, { source: { path: context.library, mime: 'image/gif' } }), refusal('invalid_input', /PNG, JPEG and WebP/));
+  await assert.rejects(runOf(context, { source: { path: context.library, mime: 'image/gif' } }), refusal('invalid_input', /PNG, JPEG, WebP and PSD/));
   await assert.rejects(runOf(context, { source: { path: context.library, mime: 'image/jpeg' } }), refusal('invalid_input', /does not match/));
   await assert.rejects(runOf(context, { source: { path: join(context.root, 'huge-blob'), mime: 'image/png' } }), refusal('invalid_input', /32 megapixels/));
   assert.equal(await runs(), 0);
   assert.deepEqual(await readdir(context.staging), []);
+}));
+
+test('a PSD source is staged as source.psd and flattened to the requested format', posixOnly, () => withEngine({}, async context => {
+  await writeFile(context.library, psdBytes(40, 30));
+  const source = { path: context.library, mime: psdMime };
+  assert.deepEqual(await context.engine.inspect({ source, signal: signal() }), { width: 30, height: 40 });
+  await runOf(context, { source, steps: [] });
+  assert.ok((await lines(join(context.bin, 'launches.log'))).includes('run'));
+}));
+
+test('a file named PSD without a matching header, or over 32 megapixels, is refused before the program runs', posixOnly, () => withEngine({}, async context => {
+  const version = psdBytes(40, 30);
+  version.writeUInt16BE(9, 4);
+  const cases: [Buffer, RegExp][] = [
+    [pngBytes(40, 30), /does not match/], [Buffer.from('8BPS'), /does not match/], [version, /does not match/],
+    [psdBytes(0, 30), /does not match/], [psdBytes(6000, 6000), /32 megapixels/],
+  ];
+  for (const [bytes, message] of cases) {
+    await writeFile(context.library, bytes);
+    const source = { path: context.library, mime: psdMime };
+    await assert.rejects(runOf(context, { source }), refusal('invalid_input', message));
+    await assert.rejects(context.engine.inspect({ source, signal: signal() }), refusal('invalid_input', message));
+  }
+  const launched = await lines(join(context.bin, 'launches.log'));
+  assert.ok(!launched.includes('run') && !launched.includes('info'));
 }));
 
 test('an inspection aborted while it waits for a slot leaves the queue without launching', posixOnly, () => withEngine({}, async context => {

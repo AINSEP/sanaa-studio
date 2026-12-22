@@ -1,4 +1,4 @@
-import { mediaKindOf, Refusal, requireFound, type Asset, type Folder, type LibraryCounts, type MediaKind, type Records } from '@sanaa/contracts';
+import { mediaKindOf, psdMime, Refusal, requireFound, type Asset, type Folder, type LibraryCounts, type MediaKind, type Records } from '@sanaa/contracts';
 import type { DerivedAsset, LibraryDeps } from './ports.js';
 
 type Scope = { query?: string; folderId?: string | null };
@@ -56,6 +56,18 @@ function bindFolders({ folders }: LibraryDeps) {
   };
 }
 
+const unviewable: Partial<Record<MediaKind, string>> = {
+  video: 'Save a still with video.poster, then use asset.look on the still.',
+  audio: 'A sound has nothing to see.',
+};
+function checkViewable({ mime }: Asset) {
+  const kind = mediaKindOf(mime);
+  if (kind === 'image' || kind === 'vector') return;
+  if (mime === psdMime) throw new Refusal('invalid_input', 'To see a PSD, save a PNG of it with photo.export (format png), then use asset.look on the PNG.');
+  if (mime === 'application/pdf') throw new Refusal('invalid_input', 'Use pdf.look to see the pages of a PDF.');
+  throw new Refusal('invalid_input', unviewable[kind] ?? 'asset.look shows only images and SVG, not this kind of file.');
+}
+
 function bindAssets(deps: LibraryDeps) {
   const { assets, folders, files, clock } = deps;
   const get = async (id: string): Promise<Asset> => requireFound(await assets.get(id), 'Asset not found.');
@@ -69,6 +81,12 @@ function bindAssets(deps: LibraryDeps) {
   };
   return {
     get, available, locate: files.locate,
+    async look({ id, maxSize }: { id: string; maxSize: number }) {
+      const asset = await available(id);
+      checkViewable(asset);
+      const data = await deps.images.png(files.locate(asset), maxSize);
+      return { content: [{ type: 'image', mimeType: 'image/png', data }] };
+    },
     import: (input: ImportInput) => importOnce(deps, input, { checkFolder }),
     derived(input: DerivedAsset): Promise<Asset> {
       const value = { ...input, createdAt: clock(), trashedAt: null, folderId: null };
@@ -93,6 +111,7 @@ export interface LibraryService {
   get(id: string): Promise<Asset>;
   available(id: string): Promise<Asset>;
   locate: LibraryDeps['files']['locate'];
+  look(input: { id: string; maxSize: number }): Promise<{ content: { type: string; mimeType: string; data: string }[] }>;
   import(input: ImportInput): Promise<Asset>;
   derived(input: DerivedAsset): Promise<Asset>;
   update(input: { id: string; name?: string; folderId?: string | null }): Promise<Asset>;

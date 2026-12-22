@@ -1,4 +1,4 @@
-import { Refusal, type ModuleImage } from '@sanaa/contracts';
+import { psdMime, Refusal, type ModuleImage } from '@sanaa/contracts';
 import { outputName as craftOutputName, type CraftPlan } from '@sanaa/craft/plan';
 import type { z } from 'zod';
 import {
@@ -22,6 +22,13 @@ function plan(target: Target, required: Omit<Common, keyof Target | 'request'> &
   return { ...target, mode: 'typed', ...required, request: { ...required.request } };
 }
 
+/**
+ * Colour commands change one layer, the active one, which in a saved PSD may be text or empty. Flattening first makes
+ * them change the whole picture, as they do on any other image; the source PSD keeps its layers.
+ */
+const wholePicture = (image: ModuleImage, steps: readonly EngineStep[]): readonly EngineStep[] =>
+  image.mime === psdMime ? [{ command: 'layer.flattenImage', params: {} }, ...steps] : steps;
+
 export function adjustPlan(input: z.output<typeof adjustInput>, image: ModuleImage): Plan {
   const { id, assetId, stripMetadata, ...request } = input;
   const steps: EngineStep[] = [];
@@ -30,7 +37,7 @@ export function adjustPlan(input: z.output<typeof adjustInput>, image: ModuleIma
   }
   if (request.saturation) steps.push({ command: 'image.adjustments.hueSaturation', params: { hue: 0, saturation: request.saturation, lightness: 0 } });
   if (!steps.length) throw new Refusal('invalid_input', 'Move a slider before applying an adjustment.');
-  return plan({ id, assetId, stripMetadata }, { operation: 'photo.adjust', suffix: 'adjusted', steps, format: sameFormat(image), request });
+  return plan({ id, assetId, stripMetadata }, { operation: 'photo.adjust', suffix: 'adjusted', steps: wholePicture(image, steps), format: sameFormat(image), request });
 }
 
 export function cropPlan(input: z.output<typeof cropInput>, image: ModuleImage): Plan {
@@ -55,7 +62,8 @@ export function commandPlan(input: TypedCommandInput, image: ModuleImage): Plan 
   if (command === 'image.crop') checkCrop(params, image);
   if (command === 'image.imageSize') checkSize(params);
   return plan({ id, assetId, stripMetadata }, {
-    operation: 'photo.run_command', suffix: editName([{ command }]), steps: [{ command, params }], format: sameFormat(image), request: { command, params },
+    operation: 'photo.run_command', suffix: editName([{ command }]),
+    steps: command.startsWith('image.adjustments.') ? wholePicture(image, [{ command, params }]) : [{ command, params }], format: sameFormat(image), request: { command, params },
   });
 }
 

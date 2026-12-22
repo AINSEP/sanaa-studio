@@ -1,6 +1,7 @@
-import type { Project, ProjectDocument } from '@sanaa/contracts';
+import { requireFound, type Project, type ProjectDocument } from '@sanaa/contracts';
 import type { ProjectDeps, Revision } from '../ports.js';
 import type { RecordProject } from '../history.js';
+import { projectMediaKind } from '../media.js';
 import * as edit from './edit.js';
 
 type Input<E extends (input: never) => unknown> = Revision & Omit<Parameters<E>[0], 'document' | 'media'>;
@@ -17,7 +18,8 @@ export function timelineActions(deps: Pick<ProjectDeps, 'format' | 'media'>, rec
     });
   return {
     addClip: (input: Input<typeof edit.addClip>) => apply(input, 'project.clip.add', async value => {
-      const asset = await deps.media.requireAsset(value.assetId, 'video');
+      const lane = requireFound(value.document.tracks[value.track], 'The project track does not exist.');
+      const asset = await deps.media.requireAsset(value.assetId, projectMediaKind(lane.kind));
       const media = asset && { name: asset.name.slice(0, 160), availableRange: asset.durationMs === undefined ? null : {
         start: { value: 0, rate: 1000 }, duration: { value: asset.durationMs, rate: 1000 },
       } };

@@ -9,7 +9,7 @@ export function renderAssetIds(plan: RenderPlan) {
   return [...new Set(items.flatMap(item => item.kind === 'clip' ? [item.assetId] : []))];
 }
 
-type Context = { plan: RenderPlan; sources: VideoSource[] };
+type Context = { plan: RenderPlan; sources: VideoSource[]; limiterLatency?: boolean };
 function trim(item: Extract<RenderSegment, { kind: 'clip' }>, sources: VideoSource[], kind: 'v' | 'a') {
   const index = sources.findIndex(source => source.id === item.assetId);
   if (index < 0) throw new Refusal('invalid_input', 'A linked input is missing.');
@@ -26,10 +26,16 @@ function videoFilter(item: RenderSegment, { plan, sources }: Context) {
 
 function audioFilter(item: RenderSegment, sources: VideoSource[]) {
   if (item.kind === 'gap') return 'anullsrc=r=48000:cl=stereo:d=' + seconds(item.duration) + ',aformat=sample_fmts=fltp';
-  return trim(item, sources, 'a') + ',aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo';
+  const stereo = stereoFilter(sources.find(source => source.id === item.assetId)?.probe);
+  return trim(item, sources, 'a') + ',aresample=48000,' + stereo + ',aformat=sample_fmts=fltp';
 }
 
-function audioGraph({ plan, sources }: Context) {
+/** Stereo at the same level. FFmpeg's own mono-to-stereo mix lowers each side by 3 dB, so copy the one channel instead. */
+export function stereoFilter(probe?: VideoSource['probe']) {
+  return probe?.channels === 1 ? 'pan=stereo|c0=c0|c1=c0' : 'aformat=channel_layouts=stereo';
+}
+
+function audioGraph({ plan, sources, limiterLatency }: Context) {
   const tracks = plan.audio.filter(track => track.length > 0);
   const graph = tracks.flatMap((track, index) => {
     const labels = track.map((_, i) => `[a${index}_${i}]`);
@@ -39,8 +45,9 @@ function audioGraph({ plan, sources }: Context) {
   const duration = seconds(plan.duration);
   const mix = tracks.length === 0 ? 'anullsrc=r=48000:cl=stereo:d=' + duration :
     tracks.map((_, i) => `[at${i}]`).join('') + `amix=inputs=${tracks.length}:duration=longest:normalize=0,apad,atrim=duration=${duration}`;
-  // Short silent inputs can produce non-finite samples in loudnorm. Pad its analysis window only.
-  return [...graph, mix + ',apad=whole_dur=4,loudnorm=I=-14:TP=-1.5:LRA=11,atrim=duration=' + duration + '[aout]'];
+  // Clip levels are the user's. Only summed tracks get a peak limiter, at -1.5 dBFS with no makeup gain.
+  const limiter = tracks.length > 1 ? ',alimiter=limit=0.841395:level=disabled' + (limiterLatency ? ':latency=1' : '') : '';
+  return [...graph, mix + limiter + '[aout]'];
 }
 
 export function projectFilterGraph(input: Context): string {

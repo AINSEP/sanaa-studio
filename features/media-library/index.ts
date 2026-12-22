@@ -1,5 +1,5 @@
 export { bindLibrary } from './src/bind.js';
-export type { DerivedAsset, LibraryDeps, LibraryFiles } from './src/ports.js';
+export type { DerivedAsset, LibraryDeps, LibraryFiles, LibraryImages } from './src/ports.js';
 export { migrations } from './migrations/0001-library.js';
 
 export type { LibraryService } from './src/service.js';

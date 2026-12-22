@@ -7,5 +7,7 @@ export interface LibraryFiles {
   locate(asset: Asset): FileRef;
   release?(uploadId: string): Promise<void>;
 }
-export type LibraryDeps = { assets: Records<Asset>; folders: Records<Folder>; files: LibraryFiles; clock: Clock };
+/** Draws an image or SVG file as a base64 PNG no larger than maxSize on its long edge. */
+export interface LibraryImages { png(file: FileRef, maxSize: number): Promise<string> }
+export type LibraryDeps = { assets: Records<Asset>; folders: Records<Folder>; files: LibraryFiles; images: LibraryImages; clock: Clock };
 export type DerivedAsset = Pick<Asset, 'id' | 'name' | 'blob' | 'mime' | 'bytes' | 'provenance'> & { probe: Probe };
