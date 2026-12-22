@@ -93,6 +93,7 @@ export const controlActions = {
     'model.select': 'studio.context.set', 'model.restore': 'asset.restore', 'model.rename': 'asset.rename',
     'model.move': 'asset.move', 'model.discard': 'asset.trash', field: 'transport:form-serialization',
   },
+  'documents.tsx': { openIn: 'photo.document.open', 'actions.open': 'photo.document.open', 'actions.save': 'photo.document.save' },
   'BrandPage.tsx': { 'model.create': 'brand.create', 'model.select': 'brand.get', 'model.page': 'brand.list',
     'model.toggle': 'brand.set_active', 'model.remove': 'brand.delete', 'model.save': 'brand.update' },
   'FontsPage.tsx': { 'model.importLocal': 'fonts.install', 'model.find': 'fonts.search', 'model.browse': 'fonts.search',

@@ -4,7 +4,7 @@ import { photocraftEngineArtifact } from './engine-artifact.js';
 import notices from './release-notices.json' with { type: 'json' };
 import { photocraftManifest } from './manifest.js';
 import type { PhotoEngine } from './src/ports.js';
-import { documentTools } from './src/document-tools.js';
+import { documentTools } from './src/documents/tools.js';
 import { trackInspections } from './src/inspections.js';
 import { createPhotoRunner } from './src/runner.js';
 import { photoTools } from './src/tools.js';

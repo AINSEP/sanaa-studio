@@ -1,10 +1,10 @@
 import {
   defineTool, exampleId, psdMime, Refusal, type EditorDocumentPort, type LiveEditors, type ModuleAsset, type ModuleServices, type Risk,
 } from '@sanaa/contracts';
-import { documentEditInput, documentInput, documentOpenInput, documentSaveInput, type EditedDocument } from '../contracts.js';
-import { checkSteps } from './command-checks.js';
-import { editOpenDocument, revertOpenDocument, type Undo } from './document-edits.js';
-import type { PhotoEngine } from './ports.js';
+import { documentEditInput, documentInput, documentOpenInput, documentSaveInput, type EditedDocument } from '../../contracts.js';
+import { checkSteps } from '../command-checks.js';
+import { editOpenDocument, revertOpenDocument, type Undo } from './edits.js';
+import type { PhotoEngine } from '../ports.js';
 
 type Deps = { engine: PhotoEngine; services: ModuleServices; editors: LiveEditors; signal: AbortSignal; version: string };
 type Context = { signal?: AbortSignal };

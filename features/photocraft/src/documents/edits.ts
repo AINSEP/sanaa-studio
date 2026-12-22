@@ -1,6 +1,6 @@
 import { Refusal, type EditorDocumentPort, type EditorDocument } from '@sanaa/contracts';
-import type { EditedDocument } from '../contracts.js';
-import type { AnyEngineStep, PhotoEngine } from './ports.js';
+import type { EditedDocument } from '../../contracts.js';
+import type { AnyEngineStep, PhotoEngine } from '../ports.js';
 
 type Edit = { engine: PhotoEngine; editor: EditorDocumentPort; steps: readonly AnyEngineStep[]; signal: AbortSignal };
 /** What one AI edit replaced, so it can be taken back while nothing else has changed the document. */

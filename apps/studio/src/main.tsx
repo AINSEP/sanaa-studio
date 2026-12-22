@@ -30,7 +30,7 @@ import { LibraryPage } from './pages/LibraryPage.js';
 import { ModulesPage } from './pages/ModulesPage.js';
 import { AppShell } from './shell/AppShell.js';
 import { useDockEscape, useDockWidth } from './shell/dock-state.js';
-import { EditorFrames, useEditorPanel, type EditorPanel } from './editor-frame/index.js';
+import { EditorFrames, useEditorPanel, type EditorPanel, editorRoutes, type EditorRoute } from './editor-frame/index.js';
 import { useNavigation } from './shell/navigation.js';
 import { ModulePageView, SlotHost } from './shell/slots.js';
 import { moduleViews } from './module-views.js';
@@ -45,7 +45,7 @@ const FontsPage = lazyView('FontsPage', () => import('./pages/FontsPage.js').the
 const VideoPage = lazyView('VideoPage', () => import('./pages/VideoPage.js').then(page => ({ default: page.VideoPage })));
 
 /** App-owned page views keyed by built-in route path. Module pages resolve by `viewKey` through the lazy literal map in module-views. */
-type PageProps = { session: Session; slug?: string; openCanvas(slug: string): void; slots: readonly SlotContribution[] };
+type PageProps = { session: Session; slug?: string; openCanvas(slug: string): void; slots: readonly SlotContribution[]; editors: readonly EditorRoute[]; openRoute(path: string): void };
 type PageView = (props: PageProps) => ReactNode;
 const pageView: Partial<Record<string, PageView>> = { '/library': LibraryPage, '/canvas': CanvasRoute, '/video': VideoPage, '/brand': BrandPage, '/fonts': FontsPage };
 function CanvasRoute({ slots, ...props }: PageProps) {
@@ -131,7 +131,7 @@ function Workspace({ session, nav }: { session: Session; nav: ReturnType<typeof 
   // Editor pages are drawn by the persistent frame layer.
   return <div hidden={page !== nav.page || editor !== undefined}><KitErrorBoundary key={page} title={t('This workspace page could not be shown.')}
     incident={{ step: 'Show workspace page', operation: 'ui.page' }}>
-    {Page && <Page session={session} slug={nav.slug} openCanvas={openCanvas} slots={nav.slots}/>}
+    {Page && <Page session={session} slug={nav.slug} openCanvas={openCanvas} slots={nav.slots} editors={editorRoutes(nav.table)} openRoute={nav.open}/>}
     {!Page && ModuleView && <ModulePageView View={ModuleView} calls={calls}/>}
   </KitErrorBoundary></div>;
 }

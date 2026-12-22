@@ -17,7 +17,7 @@ export function photoPage(view: View) {
   const keys = createKeys(view);
   const canvas = () => until(() => {
     const page = view.document;
-    if (page.getElementById('photocraft_stopped')) throw new Error('PhotoCraft has stopped. Reload Studio.');
+    if (page.getElementById('photocraft_stopped')?.hidden === false) throw new Error('PhotoCraft has stopped. Reload Studio.');
     return page.getElementById('photocraft_loading') ? undefined : page.getElementById('photocraft_canvas') ?? undefined;
   }, 'PhotoCraft is still loading. Try again in a moment.', 30_000);
   return {

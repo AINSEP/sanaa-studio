@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { createFrontendSessionBridge } from '@jini-ai/chat/browser/frontend-session-bridge';
 import { editorCapability, editorRequest, type CraftEditorPage, type EditorDocumentPort } from '@sanaa/contracts';
-import { editorDrivers } from '../module-views.js';
+import { editorDocuments } from '../module-views.js';
 import type { StudioApi } from '../shared/api.js';
 
 /**
@@ -11,7 +11,7 @@ import type { StudioApi } from '../shared/api.js';
 export function useEditorSession(site: CraftEditorPage, element: HTMLIFrameElement | null, api: StudioApi) {
   const { moduleId, version } = site;
   useEffect(() => {
-    const load = editorDrivers[moduleId];
+    const load = editorDocuments[moduleId]?.driver;
     if (!element || !load) return;
     let document_: Promise<EditorDocumentPort> | undefined;
     const port = () => document_ ??= load().then(create => create(element));

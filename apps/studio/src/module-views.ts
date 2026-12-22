@@ -37,7 +37,16 @@ export const moduleViews: { panels: PanelViews; pages: PageViews } = {
   pages: { ...production.pages, ...development.pages },
 };
 
-/** The editor pages whose open document Studio can work on, by module; each module's driver loads with its editor. */
-export const editorDrivers: Readonly<Record<string, () => Promise<(frame: HTMLIFrameElement) => EditorDocumentPort>>> = {
-  photocraft: () => import('@sanaa/photocraft/ui').then(ui => ui.createEditorDocument),
+/** An editor page whose open document Studio can work on. */
+export type EditorDocuments = {
+  driver(): Promise<(frame: HTMLIFrameElement) => EditorDocumentPort>;
+  /** The module's tools behind Open from Library and Save to Library. */
+  openTool: string; saveTool: string;
+};
+/** By module; each module's driver loads with its editor. */
+export const editorDocuments: Readonly<Record<string, EditorDocuments>> = {
+  photocraft: {
+    driver: () => import('@sanaa/photocraft/ui').then(ui => ui.createEditorDocument),
+    openTool: 'photo.document.open', saveTool: 'photo.document.save',
+  },
 };
