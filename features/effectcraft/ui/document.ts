@@ -34,7 +34,7 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
   return commandDocument(frame, {
     loaded,
     open: document => project.test(document.name) ? openProject(page, document) : importFile(page, document),
-    replaces: document => project.test(document.name),
+    opens: document => project.test(document.name) ? 'instead' : 'into',
     provide: file => provide(page, file),
     save: () => save(page),
     execute: ({ command, params }) => execute(command, params),

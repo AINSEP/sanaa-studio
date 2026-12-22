@@ -151,6 +151,13 @@ export type PageApi = {
 export const pageApi = <T extends object = PageApi>(view: EditorView, name: string, ms = editorLoadMs) =>
   until(() => (view as unknown as Record<string, T | undefined>)[name], 'The editor is still loading. Try again in a moment.', ms);
 
+export function encodeBase64(bytes: Uint8Array) {
+  let binary = '';
+  // One call takes only so many arguments.
+  for (let at = 0; at < bytes.length; at += 0x8000) binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+  return btoa(binary);
+}
+
 export function decodeBase64(text: string) {
   const binary = atob(text);
   return Uint8Array.from(binary, character => character.charCodeAt(0));
@@ -173,10 +180,10 @@ export type CommandPage = {
   look(): Promise<EditorLook>;
   watch?(events: EditorDocumentEvents): () => void;
   /**
-   * The editor holds one document: whether opening this file replaces it. A file that does not joins the open document,
-   * which has then changed.
+   * Where a file goes: `beside` the open document unless said otherwise, `instead` of the one document the editor holds,
+   * or `into` the open document, which has then changed.
    */
-  replaces?(document: EditorDocument): boolean;
+  opens?(document: EditorDocument): 'beside' | 'instead' | 'into';
   /** The editor does not say when the owner changes something: look at `mark` after the owner's own input. */
   silent?: boolean;
   /** For a `silent` editor whose mark also moves without unsaved work, as when the owner browses to another item. */
@@ -215,13 +222,13 @@ export function commandDocument(frame: HTMLIFrameElement, page: CommandPage): Ed
 
 async function open(state: State, next: EditorDocument) {
   const { page } = state;
-  const joins = page.replaces?.(next) === false;
-  if (page.replaces && !joins && state.filed !== undefined && await position(page) !== state.filed) {
+  const place = page.opens?.(next) ?? 'beside';
+  if (place === 'instead' && state.filed !== undefined && await position(page) !== state.filed) {
     throw new Error('The open document has changes that are not saved, and opening ' + next.name + ' would replace it. Save it first.');
   }
   await page.open(next);
   delete state.last;
-  if (joins) state.events?.changed();
+  if (place === 'into') state.events?.changed();
   else state.filed = await position(page);
 }
 
@@ -272,7 +279,7 @@ function watch(state: State, run: Run, events: EditorDocumentEvents) {
   const { page } = state;
   state.events = events;
   // What the editor starts with is nobody's change.
-  if (page.silent || page.replaces) {
+  if (page.silent || page.opens) {
     void page.loaded().then(started => started ? run(async () => { state.filed ??= await position(page); }) : undefined).catch(() => undefined);
   }
   const stops = [page.watch?.(events)];

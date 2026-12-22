@@ -13,6 +13,7 @@ function deckcraft() {
     'file.saveBytes': () => ({ data: base64(deck.slides.join('|')) }),
     'file.save': () => page.post({ type: 'deckcraft:save', name: deck.name, saveAs: false, bytes: encode(deck.slides.join('|')).buffer }),
     'slide.new': ({ title }) => { deck.slides.push(String(title)); return { index: deck.slides.length - 1 }; },
+    'insert.picture': ({ data, name }) => { deck.slides.push(name + ':' + Buffer.from(String(data), 'base64').toString()); return { id: 9 }; },
     'edit.undo': () => { deck.slides.pop(); return null; },
     'document.inspect': () => ({ slides: deck.slides }),
   };
@@ -42,6 +43,16 @@ test('a file is opened by message and saved through DeckCraft\'s own Save', asyn
   const saved = await editor.save();
   assert.equal(saved.name, 'Talk.pptx');
   assert.equal(decode(saved.bytes), 'one|two');
+});
+
+test('a picture goes onto the current slide, and is a change to save', async () => {
+  const { deck, editor } = deckcraft();
+  const heard: string[] = [];
+  editor.watch!({ changed: () => heard.push('changed'), saveRequested: () => undefined });
+  await editor.open(talk());
+  await editor.open({ name: 'Logo.svg', bytes: encode('<svg/>') });
+  assert.deepEqual(deck.slides, ['one', 'two', 'Logo.svg:<svg/>']);
+  assert.deepEqual([deck.name, heard], ['Talk.pptx', ['changed']]);
 });
 
 test('commands change the open presentation, and revert takes back exactly the last run', async () => {

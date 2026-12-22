@@ -29,7 +29,7 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
       if (!await host.loaded()) throw new Error('FilmCraft did not start.');
       await (project.test(document.name) ? openProject(page, document) : importFile(page, document));
     },
-    replaces: document => project.test(document.name),
+    opens: document => project.test(document.name) ? 'instead' : 'into',
     provide: file => provide(page, file),
     save: () => save(page),
     execute: ({ command, params }) => page.execute(command, params),

@@ -22,7 +22,7 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
   return commandDocument(frame, {
     loaded: () => started(frame).then(async () => { await (await api()).docInspect(); return true; }, () => false),
     open: document => session.test(document.name) ? openSession(page, document) : importSound(page, document),
-    replaces: document => session.test(document.name),
+    opens: document => session.test(document.name) ? 'instead' : 'into',
     save: () => save(page),
     execute: ({ command, params }) => page.execute(command, params),
     mark: () => mark(page),

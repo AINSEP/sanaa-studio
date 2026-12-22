@@ -24,6 +24,15 @@ function checkDeck(source: ModuleAsset) {
   throw new Refusal('invalid_input', 'Choose a Library PowerPoint or DeckCraft presentation.');
 }
 
+/** The Library pictures DeckCraft puts on a slide. */
+const pictures: Partial<Record<ModuleAsset['mime'], string>> = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/svg+xml': '.svg' };
+
+function documentName(asset: ModuleAsset) {
+  const picture = pictures[asset.mime];
+  if (!picture) checkDeck(asset);
+  return stem(asset.name) + (picture ?? (asset.mime === pptxMime ? '.pptx' : '.deckcraft'));
+}
+
 export function deckcraftModule(engine: DeckEngine, custom: boolean, access?: DocumentAccess): ModuleDefinition {
   const jobs = documentModule({
     definition: {
@@ -35,11 +44,9 @@ export function deckcraftModule(engine: DeckEngine, custom: boolean, access?: Do
   });
   return withDocumentTools(jobs, {
     moduleId: 'deckcraft', version: deckcraftRelease.version, label: 'DeckCraft', namespace: 'deck', noun: 'presentation',
-    accepts: 'a PowerPoint or DeckCraft presentation',
-    documentName(asset) {
-      checkDeck(asset);
-      return stem(asset.name) + (asset.mime === pptxMime ? '.pptx' : '.deckcraft');
-    },
+    accepts: 'a PowerPoint or DeckCraft presentation, or a PNG, JPEG or SVG picture, which goes onto the current slide,',
+    documentName,
+    adds: asset => asset.mime in pictures,
     example: { command: 'slide.new', params: { title: 'Next steps' } },
     saveNote: 'A PowerPoint file stays a PowerPoint file.',
   }, access);
