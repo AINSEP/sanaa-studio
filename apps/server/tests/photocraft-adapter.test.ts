@@ -56,7 +56,7 @@ test('discovery uses the data-folder program, never PATH, and explains how to in
   try {
     const engine = createPhotocraftEngine({ root, release: photocraftRelease, platform: 'darwin', work: join(root, 'work'), confinement: open });
     const missing = engine.presence();
-    assert.ok(!missing.ok && /engines\/photocraft\/0\.24\.5\//.test(missing.message) && /SANAA_PHOTOCRAFT_PATH/.test(missing.message));
+    assert.ok(!missing.ok && /engines\/photocraft\/0\.24\.6\//.test(missing.message) && /SANAA_PHOTOCRAFT_PATH/.test(missing.message));
     const status = await engine.status(signal());
     assert.ok(!status.ready && status.message === missing.message);
     const source = { path: join(root, 'none.png'), mime: 'image/png' };

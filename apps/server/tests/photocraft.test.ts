@@ -143,7 +143,7 @@ test('steps run in order through runAny, with the steps and engine version in pr
   const created = asset.parse(await value(host, 'asset.get', { id: job.resultAssetIds[0] }));
   assert.equal(created.provenance?.operation, 'photo.run_command');
   assert.match(JSON.stringify(created.provenance), /filter\.blur\.gaussianBlur/);
-  assert.match(JSON.stringify(created.provenance), /0\.24\.5/);
+  assert.match(JSON.stringify(created.provenance), /0\.24\.6/);
   const typed = await settle(host, (await queue(host, 'photo.run_command', { assetId: source, command: 'image.adjustments.invert', params: {} })).id);
   assert.equal(typed.engineOutput, null, 'Typed commands return no step text.');
 }));
