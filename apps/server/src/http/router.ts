@@ -173,7 +173,8 @@ async function ownerPost(runtime: Runtime, input: Request) {
 
 async function pageEvents(handle: RequestListener, { req, res }: Request) {
   handle(req, res);
-  await finished(res);
+  // A tab closed before the reply arrived is not a failure.
+  await finished(res).catch(error => { if ((error as NodeJS.ErrnoException).code !== 'ERR_STREAM_PREMATURE_CLOSE') throw error; });
 }
 
 async function callTool(runtime: Runtime, { req, res, path }: Request) {
