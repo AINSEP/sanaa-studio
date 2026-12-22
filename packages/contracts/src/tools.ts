@@ -64,6 +64,7 @@ export function defineTool<S extends z.ZodType>(required: {
   keywords?: string[]; usageNotes?: string; run(input: z.output<S>, context: Invocation): unknown;
 }): Tool {
   const { review, ...definition } = required;
+  checkDefinition(required);
   return {
     ...definition,
     review: review && ((input, context) => review(required.input.parse(input), context)),
@@ -71,5 +72,12 @@ export function defineTool<S extends z.ZodType>(required: {
     keywords: required.keywords ?? required.id.split('.'),
     execute: async (input, context) => required.run(required.input.parse(input), context),
   };
+}
+
+/** A tool nobody can call, or an example the tool itself would refuse, fails where it is defined. */
+function checkDefinition({ id, input, example }: { id: string; input: z.ZodType; example: unknown }) {
+  if (!toolId.safeParse(id).success) throw new Error('Tool id is not callable: ' + id);
+  const checked = input.safeParse(example);
+  if (!checked.success) throw new Error('Tool ' + id + ' has an example its input refuses: ' + z.prettifyError(checked.error));
 }
 export const exampleId = '00000000-0000-4000-8000-000000000001';

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { access, mkdtemp, rm } from 'node:fs/promises';
+import { access, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, before } from 'node:test';
@@ -98,4 +98,20 @@ test('a worker that exits before replying reports unavailable', async () => {
 test('stop waits until the worker has finished closing and exited', async () => {
   await assert.rejects(run('slow', fixture('slow-worker.mjs')), /Slow worker replied\./);
   await access(join(root, 'worker-finished'));
+});
+
+test('a cancelled turn on a wedged worker ends soon, and stop waits for the worker to die', { timeout: 20_000 }, async () => {
+  const client = createAgentClient({ entry: fixture('wedged-worker.mjs'), execPath: process.execPath, cwd: root, state: root,
+    electron: false, endpoint: () => 'http://127.0.0.1:1/mcp', commandGuidance: envValue });
+  const abort = new AbortController();
+  const stopped = new Error('Stopped by the owner.');
+  const reply = client.run({ turn: { id: randomUUID(), provider: 'local', message: 'hang', history: '', token: 'a'.repeat(64) },
+    signal: abort.signal, emit: () => undefined });
+  const rejected = assert.rejects(reply, error => error === stopped);
+  let pid = 0;
+  while (!pid) pid = Number(await readFile(join(root, 'wedged-pid'), 'utf8').catch(() => '0'));
+  abort.abort(stopped);
+  await rejected;
+  await client.stop();
+  assert.throws(() => process.kill(pid, 0), 'The worker is gone, so nothing still writes its state.');
 });

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -43,4 +43,13 @@ test('the development app is copied normally when cloning is not supported', asy
     if (args[0] === '-cR') throw new Error('clonefile failed');
   });
   assert.deepEqual(flags, ['-cR', '-R']);
+});
+
+test('the packaged app takes its version, module type and Electron from the desktop package', async () => {
+  const { applicationManifest } = await load<{ applicationManifest(desktop: URL): Promise<object> }>('application-manifest.mjs');
+  const desktop = new URL('../', import.meta.url);
+  const { version, type } = JSON.parse(await readFile(new URL('package.json', desktop), 'utf8')) as { version: string; type: string };
+  assert.deepEqual(await applicationManifest(desktop),
+    { name: 'sanaa-studio-desktop', private: true, version, type, main: 'dist/main.mjs' });
+  assert.doesNotMatch(await readFile(new URL('electron-builder.yml', desktop), 'utf8'), /electronVersion/);
 });

@@ -20,6 +20,14 @@ export function matchGlobalShortcut(event: ShortcutEvent) {
   return globalShortcuts.find(binding => binding.alt === event.altKey && matchesKey(binding, { key, code: event.code }));
 }
 
+/**
+ * A surface marked `data-swallows-keys` stops key events so its own vendor handlers never see them.
+ * Studio reads those on the way down; everything else waits its turn on the way up.
+ */
+export function swallowed(target: EventTarget | null) {
+  return !!(target as Partial<Element> | null)?.closest?.('[data-swallows-keys]');
+}
+
 function matchesKey(binding: { key: string; code?: string }, event: { key: string; code: string }) {
   if (/^[a-z]$/u.test(event.key)) return binding.key === event.key;
   // Option can change the reported character on macOS.

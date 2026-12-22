@@ -50,8 +50,18 @@ function studioPolicy({ address, cookie }: StudioTarget, report?: (error: unknow
   };
 }
 
+const serverOnly = ['/mcp', '/api/owner/pair'];
+
+/** Compare one canonical spelling: slashes, dot segments, percent-encoding and letter case all folded. */
+function isServerOnly(pathname: string) {
+  const resolved = new URL('http://studio' + pathname).pathname;
+  const decoded = resolved.replace(/%[0-9a-f]{2}/gi, code => String.fromCharCode(Number.parseInt(code.slice(1), 16)));
+  const path = decoded.toLowerCase().replaceAll('\\', '/').replace(/\/+/g, '/').replace(/\/$/, '');
+  return serverOnly.some(blocked => path === blocked || path.startsWith(blocked + '/'));
+}
+
 function refuseStudioRequest(request: Request, url: URL) {
-  if (['/mcp', '/api/owner/pair'].includes(url.pathname)) return new Response(null, { status: 404 });
+  if (isServerOnly(url.pathname)) return new Response(null, { status: 404 });
   const inbound = request.headers.get('origin');
   if (inbound !== null && inbound !== studioOrigin) return new Response(null, { status: 403 });
   const site = request.headers.get('sec-fetch-site');

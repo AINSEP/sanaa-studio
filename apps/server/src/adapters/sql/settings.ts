@@ -51,9 +51,10 @@ function localAccessEntries(mode: LocalAccessMode) {
 
 function accessMode(stored: ReadonlyMap<string, string>): LocalAccessMode {
   const requested = storedValue('localAccess', stored.get('localAccess'));
-  const applied = storedValue('localAccess', stored.get(accessGuard));
+  const applied = studioSettings.shape.localAccess.safeParse(parseJsonOrUndef({ s: stored.get(accessGuard) }));
   // A disk edit can change the setting without changing the mode applied by Studio.
-  return requested === applied ? requested : applied;
+  // A missing or unreadable guard says nothing about what was applied, so it cannot unlock a saved 'locked'.
+  return applied.success ? applied.data : requested;
 }
 
 async function saveSettings(sql: SqlPort, now: number, entries: readonly (readonly [string, string])[]) {

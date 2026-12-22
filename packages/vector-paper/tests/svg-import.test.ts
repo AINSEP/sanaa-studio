@@ -62,3 +62,22 @@ test('SVG limits count skipped elements and count input bytes', () => {
   assert.throws(() => importSvg('<script/>'.repeat(100)), /exceeds import limits/);
   assert.throws(() => importSvg('<!--' + 'é'.repeat(48_000) + '-->'), /exceeds import limits/);
 });
+
+test('a stroke reaching past the artboard keeps its scale instead of refusing the file', () => {
+  const [layer] = importSvg('<rect x="10" y="20" width="100" height="100" fill="none" stroke="#000" stroke-width="30"/>').layers;
+  assert.ok(layer?.content.kind === 'path');
+  assert.equal(layer.content.strokeWidth, 27, 'The stroke scales with the drawing.');
+  // The drawing is 90 tall from y=5, so half the stroke runs past both edges and the box stops there.
+  assert.deepEqual([layer.bounds.y, layer.bounds.height], [0, 1]);
+  assert.equal(layer.content.viewBox.height / layer.bounds.height, artboard.height, 'One path unit is still one pixel.');
+});
+
+test('a stroke wider than a layer can store is kept in smaller units', () => {
+  const large = createPaperGeometry().importSvg({ artboard: { width: 4000, height: 4000 },
+    svg: '<svg viewBox="0 0 10 10"><line x1="3" y1="5" x2="7" y2="5" stroke="#000" stroke-width="5"/></svg>' });
+  const [layer] = large.layers;
+  assert.ok(layer?.content.kind === 'path');
+  assert.equal(layer.content.strokeWidth, 1000);
+  const perUnit = layer.bounds.height * 4000 / layer.content.viewBox.height;
+  assert.equal(layer.content.strokeWidth * perUnit, 1800, 'It is still 5 of the 10 SVG units, drawn at 90 percent.');
+});

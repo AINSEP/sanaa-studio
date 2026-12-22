@@ -125,8 +125,11 @@ async function verifyOutput(host: Host) {
   const input = { id: exampleId, revision: 4, preset };
   const stale = await host.dispatcher.call({ id: 'project.render', input: { ...input, revision: 3 } }, 'owner');
   assert.ok(stale.ok === false && stale.code === 'conflict');
-  const { jobId } = await call(host, 'project.render', input) as { jobId: string };
+  const retried = { ...input, jobId: randomUUID() };
+  const { jobId } = await call(host, 'project.render', retried) as { jobId: string };
+  assert.equal(jobId, retried.jobId);
   const result = await poll(host, jobId, 'succeeded');
+  assert.deepEqual(await call(host, 'project.render', retried), { jobId }, 'A retry finds the first render.');
   assert.equal(project.parse(await call(host, 'project.get', { id: exampleId })).revision, 4);
   assert.ok(result.result?.assetId);
   const asset = await host.library.get(result.result.assetId);
