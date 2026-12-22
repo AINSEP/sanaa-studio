@@ -49,7 +49,7 @@ function fixture(assets: ModuleAsset[], overrides: Partial<DocumentToolsConfig> 
   const files = { read: async (path: string) => encode(path), write: async (path: string, bytes: Uint8Array) => { await (await import('node:fs/promises')).writeFile(path, bytes); } };
   const { tools, derived } = documentTools({ ...config, ...overrides }, { editors: { connect: async () => editor }, files }, { services, signal: new AbortController().signal });
   const call = (name: string, input: object) => tools.find(tool => tool.id === 'demo.document.' + name)!.execute(input, { caller: 'agent' });
-  return { call, heard, published, tools, derived };
+  return { call, heard, published, tools, derived, editor };
 }
 const file = (assetId: string, name: string, extra: Partial<ModuleAsset> = {}) =>
   ({ assetId, name, path: '/library/' + name, mime: 'video/mp4', kind: 'video', probe: {}, ...extra }) as ModuleAsset;
@@ -59,6 +59,21 @@ test('commands run on the open document, and the answer holds their output, its 
   const { content } = await call('edit', { steps: [{ command: 'clip.add', params: {} }] }) as { content: { text?: string; data?: string }[] };
   assert.deepEqual(JSON.parse(content[0]!.text!), { note: 'Edited the open project.', state: '{"clips":1}', output: ['{"ok":true}'] });
   assert.equal(Buffer.from(content[1]!.data!, 'base64').toString(), 'png');
+  await call('revert', {});
+  assert.deepEqual(heard, ['run clip.add', 'revert']);
+});
+
+test('an edit whose picture fails is reported as made, says why, and can still be taken back', async () => {
+  const { call, heard, editor } = fixture([]);
+  editor.commands!.look = async () => { throw new Error('no frame was presented'); };
+  const { content } = await call('edit', { steps: [{ command: 'clip.add', params: {} }] }) as { content: { text?: string }[] };
+  assert.equal(content.length, 1);
+  assert.deepEqual(JSON.parse(content[0]!.text!), {
+    note: 'Edited the open project. The edit was made, but no picture of it could be taken: no frame was presented. ' +
+      'Do not run the steps again; call demo.document.look to see the result.',
+    output: ['{"ok":true}'],
+  });
+  await assert.rejects(call('look', {}), /no frame was presented/);
   await call('revert', {});
   assert.deepEqual(heard, ['run clip.add', 'revert']);
 });
