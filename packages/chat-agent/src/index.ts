@@ -2,7 +2,7 @@ import type { ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import type { AgentRunTrackingOutcome, ObservabilityPort } from '@jini-ai/core/contracts/observability';
-import { Refusal, SessionLost, workerReply, workerRequest, type ChatEvent, type ProviderStatus, type WorkerTurn } from '@sanaa/contracts';
+import { Refusal, SessionLost, workerReply, workerRequest, type ChatEvent, type ChatAgent, type ProviderStatus, type WorkerTurn } from '@sanaa/contracts';
 import type { TraceSettings } from '@sanaa/trace-sqlite';
 import { spawnAgentProcess } from './process.js';
 import { baseEnvironment } from './environment.js';
@@ -39,7 +39,7 @@ export function createAgentClient(required: ClientOptions) {
     child = worker;
     return worker;
   }
-  async function ask<T extends 'inventory' | 'done'>(args: Omit<Request<T>, 'child'>) {
+  async function ask<T extends Asked>(args: Omit<Request<T>, 'child'>) {
     clearTimeout(park);
     inflight++;
     try { return await request({ ...args, child: start() }); }
@@ -52,6 +52,10 @@ export function createAgentClient(required: ClientOptions) {
     async inventory({ refresh }: { refresh: boolean }): Promise<ProviderStatus[]> {
       const id = randomUUID();
       return (await ask({ type: 'inventory', id, payload: { type: 'inventory', id, refresh } })).providers;
+    },
+    async agents({ refresh, personal = false }: { refresh: boolean; personal?: boolean }): Promise<ChatAgent[]> {
+      const id = randomUUID();
+      return (await ask({ type: 'agents', id, payload: { type: 'agents', id, refresh, personal } })).agents;
     },
     async run({ turn, signal, emit, spawned }: AgentRun) {
       const askTurn = (trace?: WorkerTurn['trace']) => {
@@ -92,8 +96,11 @@ async function trackedRun({ turn, signal, observability, ask }: Pick<AgentRun, '
   }
 }
 
+type Asked = 'inventory' | 'agents' | 'done';
+/** Model discovery runs every installed CLI, so it gets longer than a sign-in check. */
+const replyMs = { inventory: 20_000, agents: 45_000, done: 320_000 } as const;
 type Request<T> = { type: T; id: string; child: ChildProcess; payload: Pull; signal?: AbortSignal; emit?(event: ChatEvent): void; spawned?(): void };
-function request<T extends 'inventory' | 'done'>(input: Request<T>) {
+function request<T extends Asked>(input: Request<T>) {
   const { child, signal, id, type } = input;
   const parsed = workerRequest.safeParse(input.payload);
   if (!parsed.success) return Promise.reject(parsed.error);
@@ -119,7 +126,7 @@ function request<T extends 'inventory' | 'done'>(input: Request<T>) {
     const timer = setTimeout(() => {
       if (type === 'done' && child.connected) { cancel(); void disconnect(child); }
       lost();
-    }, type === 'done' ? 320_000 : 20_000);
+    }, replyMs[type]);
     child.on('message', receive);
     child.once('exit', lost); child.once('error', lost); child.once('disconnect', lost);
     signal?.addEventListener('abort', cancel, { once: true });

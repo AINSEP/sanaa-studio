@@ -20,6 +20,7 @@ function fakeHistory(overrides: Partial<ChatHistory> = {}) {
     save: async (_conversationId, message) => { saved.push(message); return message; },
     session: async () => undefined,
     setSession: async () => {},
+    keepSession: async () => {},
     ...overrides,
   };
   return { history, saved };

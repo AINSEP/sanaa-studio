@@ -989,5 +989,15 @@
   "Open from Library": "Open from Library",
   "Save to Library": "Save to Library",
   "Opened from the Library.": "Opened from the Library.",
-  "Saved to the Library as a new item.": "Saved to the Library as a new item."
+  "Saved to the Library as a new item.": "Saved to the Library as a new item.",
+  "The chat folder no longer exists. Choose another folder.": "The chat folder no longer exists. Choose another folder.",
+  "The chosen model is not available for this CLI. Choose another model.": "The chosen model is not available for this CLI. Choose another model.",
+  "An attachment is no longer available. Attach it again.": "An attachment is no longer available. Attach it again.",
+  "This attachment is no longer available. Attach it again.": "This attachment is no longer available. Attach it again.",
+  "Attachments are not available.": "Attachments are not available.",
+  "No folder chooser on this computer.": "No folder chooser on this computer.",
+  "No folder chooser on this computer. Install zenity or kdialog and run Studio in a desktop session.": "No folder chooser on this computer. Install zenity or kdialog and run Studio in a desktop session.",
+  "A folder chooser is already open.": "A folder chooser is already open.",
+  "This file is neither an image nor text, so it cannot be read here.": "This file is neither an image nor text, so it cannot be read here.",
+  "Send a message or a file.": "Send a message or a file."
 }

@@ -15,7 +15,50 @@ export const threadId = '7ac47316-04b8-434c-80b4-100aacae9f08';
 /** The longest one chat reply may run. A tool call inside it, approval wait included, may take that long. */
 export const chatRunMs = 5 * 60_000;
 export const chatTitle = z.string().trim().min(1).max(50);
-export const chatEffort = z.enum(['low', 'medium', 'high']);
+/** A CLI's own effort level name. Jini checks it against the model at launch, so Studio does not keep its own list. */
+export const chatEffort = z.string().regex(/^[a-z_-]{1,24}$/);
+/** A CLI model id. It reaches the launch arguments, so it can never start with a dash or hold spaces. */
+export const chatModel = z.string().regex(/^[^-\s][^\s]{0,159}$/);
+/** An absolute folder on this computer: POSIX, drive letter or UNC. */
+export const chatFolder = z.string().max(4096).regex(/^(?:\/|[A-Za-z]:[\\/]|\\\\)[^\0\n\r]*$/);
+export const chatAttachmentLimit = 10;
+const attachmentKind = z.enum(['image', 'file']);
+/** An uploaded file as `POST /api/attachments` answers it. `path` is an opaque one-run reference, not a file path. */
+export const chatAttachment = z.object({
+  path: z.string().regex(/^attachment:[a-f0-9-]{36}$/), name: z.string().min(1).max(255), kind: attachmentKind,
+  size: z.number().int().nonnegative().optional(),
+});
+/** An attachment claimed for the running turn: `id` is the upload reference, `path` the file the run may read. */
+export const claimedAttachment = z.strictObject({
+  id: chatAttachment.shape.path, name: chatAttachment.shape.name, kind: attachmentKind, size: z.number().optional(), path: chatFolder,
+});
+/** What a conversation runs with. An absent field means Studio's own default. */
+export const chatSettings = z.strictObject({
+  provider: providerId.optional(), model: chatModel.optional(), reasoning: chatEffort.optional(), folder: chatFolder.optional(),
+});
+/** A change to them: absent keeps the value, `null` clears it. A new provider drops the old model and effort. */
+export const chatSettingsChange = z.strictObject({
+  conversationId: id.optional(), provider: providerId.optional(), model: chatModel.nullable().optional(),
+  reasoning: chatEffort.nullable().optional(), folder: chatFolder.nullable().optional(),
+});
+const option = z.object({ id: z.string().max(160), label: z.string().max(200) });
+export const chatModelOption = option.extend({
+  identityKind: z.enum(['concrete', 'alias', 'routing-mode']).optional(), resolvedId: z.string().max(160).optional(),
+  reasoning: z.array(option).optional(), defaultReasoning: z.string().max(160).optional(),
+});
+/**
+ * One runtime as `GET /api/agents` lists it (Jini's AgentSummary shape). Parsing drops every other field, so paths,
+ * environment and credentials from discovery never leave the worker.
+ */
+export const chatAgent = z.object({
+  id: z.string().max(40), name: z.string().max(80), available: z.boolean(), authStatus: z.enum(['ok', 'missing', 'unknown']),
+  version: z.string().max(80).optional(), models: z.array(chatModelOption).optional(), reasoningOptions: z.array(option).optional(),
+  defaultReasoning: z.string().max(160).optional(), supportsCustomModel: z.boolean().optional(),
+  supportsConcreteModelSelection: z.boolean().optional(),
+  /** The model a turn without a pick launches. */
+  defaultModelResolution: z.object({ status: z.literal('resolved'), id: z.string().max(160), selectionId: z.string().max(160),
+    source: z.literal('config-file'), resolvedAt: z.string(), launchFingerprint: z.string() }).optional(),
+});
 export const conversation = z.object({ id, title: z.string().nullable(), messageCount: z.number(), updatedAt: z.number() });
 export type Conversation = z.output<typeof conversation>;
 
@@ -29,10 +72,13 @@ export const pageSnapshot = z.strictObject({
 });
 
 export const chatInput = z.strictObject({
-  message: z.string().trim().min(1).max(8000), provider: providerId.default('local'),
+  message: z.string().trim().max(8000), provider: providerId.default('local'),
   conversationId: id.optional(), runId: id.optional(), reasoning: chatEffort.optional(),
   userMessageId: id.optional(), assistantMessageId: id.optional(), page: pageSnapshot.optional(),
-});
+  /** Absent fields use the conversation's saved settings. */
+  model: chatModel.optional(), workingDirectory: chatFolder.optional(),
+  attachments: z.array(chatAttachment).max(chatAttachmentLimit).optional(),
+}).refine(input => input.message || input.attachments?.length, { path: ['message'], message: 'Send a message or a file.' });
 export const approvalDecision = z.strictObject({ id, approve: z.boolean() });
 export const approvalCard = z.strictObject({ id, tool: toolId, label: z.string().max(160).optional(), input: z.json(), expiresAt: z.number() });
 /** The model the CLI reported for a turn. It rides Jini's `ext` envelope, so stored and streamed turns both keep it. */
@@ -52,12 +98,14 @@ export const chatEvent = z.discriminatedUnion('kind', [
 export const chatMessage = z.object({
   id: z.string(), role: z.enum(['user', 'assistant']), content: z.string(), agentId: z.string().optional(),
   createdAt: z.number().optional(), events: z.array(chatEvent).optional(), runId: id.optional(),
+  attachments: z.array(chatAttachment).optional(),
   runStatus: z.enum(['queued', 'running', 'succeeded', 'failed', 'canceled']).optional(),
 });
 
 export const workerTurn = z.strictObject({
   id, message: chatInput.shape.message, provider: providerId, reasoning: chatEffort.optional(), history: z.string().max(12000),
-  page: pageSnapshot.optional(),
+  page: pageSnapshot.optional(), model: chatModel.optional(), workingDirectory: chatFolder.optional(),
+  attachments: z.array(claimedAttachment).max(chatAttachmentLimit).optional(),
   /** The Studio conversation; Jini keeps one live CLI per conversation. Absent runs one-shot. */
   conversationId: id.optional(),
   endpoint: z.url().refine(url => /^http:\/\/127\.0\.0\.1:\d+\/mcp$/.test(url)),
@@ -69,6 +117,7 @@ export const workerTurn = z.strictObject({
 export const workerRequest = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('run'), turn: workerTurn }),
   z.strictObject({ type: z.literal('inventory'), id, refresh: z.boolean() }),
+  z.strictObject({ type: z.literal('agents'), id, refresh: z.boolean(), personal: z.boolean() }),
   z.strictObject({ type: z.literal('cancel'), id }),
 ]);
 export const workerReply = z.discriminatedUnion('type', [
@@ -76,6 +125,7 @@ export const workerReply = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('spawned'), id }),
   z.strictObject({ type: z.literal('done'), id, session: workerTurn.shape.session }),
   z.strictObject({ type: z.literal('inventory'), id, providers: providerStatuses }),
+  z.strictObject({ type: z.literal('agents'), id, agents: z.array(chatAgent).max(8) }),
   z.strictObject({ type: z.literal('failed'), id, message: z.string().max(250),
     code: refusalCode.optional(), detail: z.string().max(500).optional(),
     /** Set only for a `SessionLost`, so the host can tell it from a failure the saved session survives. */
@@ -93,3 +143,8 @@ export type ChatMessage = z.output<typeof chatMessage>;
 export type ProviderId = z.output<typeof providerId>;
 export type ProviderStatus = z.output<typeof providerStatus>;
 export type WorkerTurn = z.output<typeof workerTurn>;
+export type ChatAttachmentRef = z.output<typeof chatAttachment>;
+export type ClaimedAttachment = z.output<typeof claimedAttachment>;
+export type ChatSettings = z.output<typeof chatSettings>;
+export type ChatSettingsChange = z.output<typeof chatSettingsChange>;
+export type ChatAgent = z.output<typeof chatAgent>;

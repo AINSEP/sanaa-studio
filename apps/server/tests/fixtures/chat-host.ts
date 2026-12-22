@@ -7,6 +7,7 @@ import { build } from 'esbuild';
 import { createAgentClient, threadDirectory } from '@sanaa/chat-agent';
 import type { ChatProvider } from '@sanaa/chat';
 import { compose } from '../../src/composition/index.js';
+import type { FolderPicker } from '../../src/adapters/jini/folder-picker.js';
 import { localAccessPolicy } from '../../src/http/access.js';
 import { route } from '../../src/http/router.js';
 import { createOwnerSession } from '../../src/http/owner-session.js';
@@ -17,8 +18,8 @@ export const ownerHeaders = { cookie: ownerSession.desktopCookie() };
 export const mcpToken = 'b'.repeat(64);
 
 /** A composed Studio host behind the real HTTP router, with the owner's cookie on every post. */
-export async function fixture({ provider, root }: { provider: ChatProvider; root: string }) {
-  const host = await compose({ root, path: '', pid: process.pid, parentPid: process.pid, windows: false, agent: provider });
+export async function fixture({ provider, root, folderPicker }: { provider: ChatProvider; root: string; folderPicker?: FolderPicker }) {
+  const host = await compose({ root, path: '', pid: process.pid, parentPid: process.pid, windows: false, agent: provider, folderPicker });
   await host.settings.setLocalAccess('locked');
   let address = '';
   const server = createServer((req, res) => { void route({ access: localAccessPolicy, address, host, ownerSession, mcpToken, studio: root }, req, res); });

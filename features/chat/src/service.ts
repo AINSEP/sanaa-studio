@@ -1,13 +1,15 @@
-import { chatRunMs, Refusal, SessionLost, threadId, type ChatInput, type ChatMessage, type Conversation, type ProviderId, type ProviderStatus } from '@sanaa/contracts';
-import type { ChatHistory, ChatProvider, ChatSelection, Turn } from './ports.js';
+import { chatRunMs, Refusal, SessionLost, threadId, type ChatAgent, type ChatInput, type ChatMessage, type ClaimedAttachment, type Conversation, type ProviderId, type ProviderStatus } from '@sanaa/contracts';
+import type { ChatAttachments, ChatHistory, ChatProvider, ChatSelection, ChatSettingsStore, Turn } from './ports.js';
 import { HISTORY_ROWS, promptHistory } from './prompt-history.js';
 import { createRun, type RunFailure } from './run.js';
+import { createChatSettings } from './settings/service.js';
 
 type Timing = { id: string; provider: ProviderId; stage: 'mcp-ready' | 'first-text'; ms: number };
 type Run = ReturnType<typeof createRun>;
 type Dependencies = {
   history: ChatHistory; provider: ChatProvider; selection?: ChatSelection; id(): string; token(): string; now(): number; report(error: unknown): string;
   timing?(input: Timing): void;
+  settings?: ChatSettingsStore; attachments?: ChatAttachments;
 };
 
 export interface ChatService {
@@ -15,64 +17,104 @@ export interface ChatService {
   read(conversationId?: string): Promise<ChatMessage[]>;
   list(): Promise<Conversation[]>;
   create(): Promise<Conversation>;
-  seed(input: { conversationId: string; content: string }): Promise<void>;
+  seed(input: { conversationId: string; content: string; sourceConversationId?: string }): Promise<void>;
   rename(input: { id: string; title: string }): Promise<Conversation>;
   delete(id: string): Promise<void>;
   inventory(input: { refresh: boolean }): Promise<{ providers: ProviderStatus[]; selected: ProviderId }>;
   select(provider: ProviderId): Promise<{ selected: ProviderId }>;
+  settings: Pick<ReturnType<typeof createChatSettings>, 'get' | 'set'>;
+  agents(input: { refresh: boolean }): Promise<ChatAgent[] | undefined>;
+  recentFolders(): Promise<string[]>;
+  /** A file claimed by the reply now running. Refused for any other. */
+  attachment(id: string): ClaimedAttachment;
   run(id: string): Run | undefined;
   authorized(token: string): Run | undefined;
   close(): Promise<void>;
 }
 
 export function createChat(deps: Dependencies): ChatService {
-  const state: { latest?: Run; pending?: Promise<void>; selected?: ProviderId } = {};
+  const state: State = { claimed: new Map() };
   const closing = createClosing();
   const ensureIdle = () => {
     if (state.pending || closing.started()) throw new Refusal('busy', 'Finish the active reply before starting another.');
   };
-  const restoreSelection = async () => {
-    if (!deps.selection || state.selected !== undefined) return;
-    const saved = await deps.selection.read().catch(() => undefined);
-    // A select() that finished while the read was pending is newer than the stored value.
-    state.selected ??= saved;
-  };
-  const { history } = deps;
+  const runtime = createRuntimeChoice(deps, closing);
+  const settings = createChatSettings({ history: deps.history, store: deps.settings, select: runtime.select, selected: runtime.selected });
   return {
     async start(input) {
       ensureIdle();
       const run = prepareRun(deps, input);
       state.latest = run;
-      state.pending = execute({ deps, run, input }).finally(() => { state.pending = undefined; });
+      state.pending = execute({ deps, run, input, settings, claimed: state.claimed }).finally(() => { state.pending = undefined; });
       return { id: run.id };
     },
-    list: history.list,
-    create() { ensureIdle(); return history.create(deps.id()); },
-    async seed(input) { ensureIdle(); await seedConversation(deps, input); },
-    async rename(input) {
-      const row = await history.rename(input);
-      if (!row) throw missing();
-      return row;
-    },
-    async delete(id) { ensureIdle(); await history.delete(id); },
-    read: id => readHistory(history, id, () => (state.pending ? state.latest : undefined)),
-    async inventory(input) {
-      const providers = await closing.during(() => deps.provider.inventory(input));
-      await restoreSelection();
-      return { providers, selected: state.selected ?? preferred(providers) };
-    },
-    async select(provider) {
-      // Remember the choice only once it is stored, so a failed save never shows a provider a restart would lose.
-      await deps.selection?.save(provider);
-      state.selected = provider;
-      return { selected: provider };
-    },
+    ...conversations(deps, { settings, ensureIdle, active: () => (state.pending ? state.latest : undefined) }),
+    inventory: runtime.inventory, select: runtime.select, agents: runtime.agents, settings,
+    recentFolders: async () => await deps.settings?.folders() ?? [],
+    attachment: id => claimedFile(state, id),
     run: id => state.latest?.id === id ? state.latest : undefined,
     authorized(token) {
       const run = state.latest;
       return state.pending && run && run.token === token && !run.signal.aborted ? run : undefined;
     },
     async close() { closing.start(); if (state.pending) state.latest?.stop(); await state.pending; },
+  };
+}
+type State = { latest?: Run; pending?: Promise<void>; claimed: Map<string, ClaimedAttachment[]> };
+function claimedFile({ pending, latest, claimed }: State, id: string) {
+  const file = pending && latest && claimed.get(latest.id)?.find(entry => entry.id === id);
+  if (!file) throw new Refusal('not_found', 'This attachment is no longer available. Attach it again.');
+  return file;
+}
+/** Which CLIs there are, their models and the owner's selected provider. */
+function createRuntimeChoice(deps: Dependencies, closing: ReturnType<typeof createClosing>) {
+  let chosen: ProviderId | undefined;
+  const selected = async () => {
+    if (!deps.selection || chosen !== undefined) return chosen;
+    const saved = await deps.selection.read().catch(() => undefined);
+    // A select() that finished while the read was pending is newer than the stored value.
+    chosen ??= saved;
+    return chosen;
+  };
+  return {
+    selected,
+    async inventory(input: { refresh: boolean }) {
+      const providers = await closing.during(() => deps.provider.inventory(input));
+      return { providers, selected: await selected() ?? preferred(providers) };
+    },
+    async select(provider: ProviderId) {
+      // Remember the choice only once it is stored, so a failed save never shows a provider a restart would lose.
+      await deps.selection?.save(provider);
+      chosen = provider;
+      return { selected: provider };
+    },
+    agents: (input: { refresh: boolean }) => closing.during(async () => deps.provider.agents?.(input)),
+  };
+}
+function conversations(deps: Dependencies, { settings, ensureIdle, active }: {
+  settings: ReturnType<typeof createChatSettings>; ensureIdle(): void; active(): Run | undefined;
+}): Pick<ChatService, 'list' | 'read' | 'create' | 'seed' | 'rename' | 'delete'> {
+  const { history } = deps;
+  return {
+    list: history.list,
+    read: id => readHistory(history, id, active),
+    async create() {
+      ensureIdle();
+      const row = await history.create(deps.id());
+      await settings.start(row.id);
+      return row;
+    },
+    async seed(input) {
+      ensureIdle();
+      await seedConversation(deps, input);
+      if (input.sourceConversationId) await settings.inherit(input.conversationId, input.sourceConversationId);
+    },
+    async rename(input) {
+      const row = await history.rename(input);
+      if (!row) throw missing();
+      return row;
+    },
+    async delete(id) { ensureIdle(); await history.delete(id); await settings.forget(id); },
   };
 }
 /** A provider check can outlast the time the desktop app allows for a whole shutdown, so closing ends the wait for it. */
@@ -119,7 +161,9 @@ async function readHistory(history: ChatHistory, id = threadId, active: () => Ru
     ? failedRow(row, 'Studio closed before this reply finished.') : row);
 }
 
-type Execution = { deps: Dependencies; run: Run; input: ChatInput };
+type Execution = {
+  deps: Dependencies; run: Run; input: ChatInput; settings: ReturnType<typeof createChatSettings>; claimed: Map<string, ClaimedAttachment[]>;
+};
 async function execute(job: Execution) {
   const { deps, run, input } = job;
   const timer = setTimeout(run.expire, chatRunMs);
@@ -129,7 +173,8 @@ async function execute(job: Execution) {
   try {
     const { turn, title } = await savePrompt(job, id, () => { saved = true; });
     if (title) await deps.history.rename({ id, title }, 'generated');
-    await converse(job, { ...turn, session: await deps.history.session(id, turn.provider) }, id);
+    await attach(job, turn);
+    await converse(job, await resume(deps, turn, id), id);
     run.signal.throwIfAborted();
     if (!run.events.some(event => event.kind === 'text' && event.text.trim())) {
       throw new Refusal('unavailable', 'The assistant did not return a reply. Try again.');
@@ -139,27 +184,58 @@ async function execute(job: Execution) {
   } finally {
     clearTimeout(timer);
     run.revoke();
+    await release(job);
     if (saved) failure = await saveTerminal(job, { id, failure });
     run.finish(failure);
   }
 }
-async function savePrompt({ deps, run, input }: Execution, id: string, persisted: () => void): Promise<{ turn: Turn; title?: string }> {
+async function attach({ deps, run, input, claimed }: Execution, turn: Turn) {
+  if (!input.attachments?.length) return;
+  if (!deps.attachments) throw new Refusal('unavailable', 'Attachments are not available.');
+  turn.attachments = await deps.attachments.claim({ attachments: input.attachments, runId: run.id });
+  claimed.set(run.id, turn.attachments);
+}
+/** The run's files go once its reply ends, however it ends. A cleanup failure must not replace the reply's own outcome. */
+async function release({ deps, run, claimed }: Execution) {
+  if (!claimed.delete(run.id)) return;
+  await deps.attachments?.release(run.id).catch(error => { deps.report(error); });
+}
+/** The session saved for this turn's provider, model and folder. The local console is not a CLI, so it ends none. */
+async function resume({ history }: Dependencies, turn: Turn, conversationId: string): Promise<Turn> {
+  if (turn.provider === 'local') return turn;
+  const key = sessionKey(turn, conversationId);
+  await history.keepSession(key);
+  return { ...turn, session: await history.session(conversationId, key) };
+}
+function sessionKey({ provider, model, workingDirectory }: Turn, conversationId: string) {
+  return { conversationId, provider, model, folder: workingDirectory };
+}
+/** What the message names wins; the rest comes from the conversation's settings, a model only for its own provider. */
+async function choices({ settings, input }: Execution, id: string) {
+  const saved = await settings.stored(id);
+  const own: typeof saved = saved.provider === input.provider ? saved : {};
+  return { model: input.model ?? own.model, reasoning: input.reasoning ?? own.reasoning,
+    workingDirectory: input.workingDirectory ?? saved.folder };
+}
+async function savePrompt(job: Execution, id: string, persisted: () => void): Promise<{ turn: Turn; title?: string }> {
+  const { deps, run, input } = job;
   const { history } = deps;
   const conversation = await history.get(id) ?? (input.conversationId ? null : await history.create(id));
   if (!conversation) throw missing();
   const user: ChatMessage = { id: input.userMessageId ?? deps.id(), createdAt: deps.now(), role: 'user',
-    content: input.message, agentId: input.provider };
+    content: input.message, agentId: input.provider, attachments: input.attachments };
   const recent = await history.recent(id, HISTORY_ROWS + 1);
   const saved = await history.save(id, user);
   await history.save(id, run.assistant);
   persisted();
   const turn: Turn = { id: run.id, provider: input.provider, message: saved.content, history: promptHistory(recent, user.id),
-    token: run.token, reasoning: input.reasoning, page: input.page, conversationId: id };
-  return { turn, title: conversation.title ? undefined : saved.content.replace(/\s+/g, ' ').slice(0, 50) };
+    token: run.token, page: input.page, conversationId: id, ...await choices(job, id) };
+  const named = saved.content || input.attachments?.map(file => file.name).join(', ') || '';
+  return { turn, title: conversation.title ? undefined : named.replace(/\s+/g, ' ').slice(0, 50) };
 }
 async function converse({ deps, run }: Execution, turn: Turn, conversationId: string) {
   const request = (input: Turn) => deps.provider.run({ turn: input, signal: run.signal, emit: run.emit, spawned: run.spawned });
-  const key = { conversationId, provider: turn.provider };
+  const key = sessionKey(turn, conversationId);
   const result = await request(turn).catch(async error => {
     // A sign-in, network or model failure says nothing about the saved session, so the next message still resumes it.
     if (!turn.session || run.signal.aborted || !(error instanceof SessionLost)) throw error;

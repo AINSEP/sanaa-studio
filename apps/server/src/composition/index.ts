@@ -40,6 +40,8 @@ import { mountMediaPlugin } from './media-plugin.js';
 import { slices } from './manifest.js';
 import { productionModules, productionPdfEngine } from './modules.js';
 import { createEditorLive } from '../adapters/editor-live/index.js';
+import type { FolderPicker } from '../adapters/jini/folder-picker.js';
+import { createChatRuntime, type ChatMedia } from './chat-runtime.js';
 import { moduleServices } from './bridges/module-services.js';
 
 export const migrations = [...slices['media-library'].migrations, ...slices.canvas.migrations, ...slices.video.migrations, ...slices.project.migrations, activityMigration, modulesMigration, settingsMigration,
@@ -53,7 +55,7 @@ type ModuleSource = readonly ModuleDefinition[] | ((editors: LiveEditors) => Pro
 
 /** A fixed catalog, or one built once the host has the services its modules need. */
 type ComposeOptions = { root: string; path: string; parentPid: number; pid: number; windows: boolean; mediaPlugin?: string; agent?: ChatProvider; pdfLaunch?: EngineLauncher;
-  fontCatalog?: FontCatalog; voiceSource?: string; modules?: ModuleSource; engineInstaller?: ModuleInstaller; observability?: ObservabilityPort; agentSelfApproval?: boolean; onLocalAccessLocked?: Parameters<typeof studioTools>[0]['onLocalAccessLocked'] };
+  fontCatalog?: FontCatalog; folderPicker?: FolderPicker; voiceSource?: string; modules?: ModuleSource; engineInstaller?: ModuleInstaller; observability?: ObservabilityPort; agentSelfApproval?: boolean; onLocalAccessLocked?: Parameters<typeof studioTools>[0]['onLocalAccessLocked'] };
 
 export async function compose(required: ComposeOptions) {
   const { root } = required;
@@ -77,9 +79,7 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   const { root } = required;
   const [activity, settings] = [createActivity({ sql: db.port, now: clock }), createSettingsStore({ sql: db.port, now: clock })] as const;
   const approvals = createApprovals(clock, { agentSelfApproval: required.agentSelfApproval });
-  const chat = await slices.chat.mount({ db, root, provider: withPersonalSetup(required.agent ?? offline, settings), approvals, errors, clock,
-    selection: { read: () => settings.chatProvider(), save: provider => settings.setChatProvider(provider) } });
-  rollback.push(() => chat.service.close());
+  const { chat, chatRuntime, attachMedia } = await mountAssistant(input, { settings, approvals }, rollback);
   const installer = createInstaller({ root, path: required.path, windows: required.windows });
   const locations = { root, windows: required.windows, mediaPath: required.path };
   let pdf: ReturnType<typeof productionPdfEngine> | undefined;
@@ -88,6 +88,7 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   rollback.push(() => files.close());
   const temporary = join(root, 'work');
   const { library, fonts, canvas, brands, media, video, cache } = await mountMedia(input, { files, installer, temporary });
+  attachMedia({ files, library });
   rollback.push(() => video.runner.close());
   const memory = memoryReader({ ...required, now: clock });
   const queue = createCallQueue();
@@ -107,11 +108,24 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   const commands = bindCommands({ tools, dispatcher, approvals });
   return {
     commands, tools, routes, settings, mcp: commandHttp(commands), dispatcher, approvals, voice: createVoice(localSpeech(root, required.voiceSource)),
-    chat: chat.service, library: library.service, proxies: cache.proxies, files, registry, errors, editors, editorLive, navigation: () => state.nav, modules,
+    chat: chat.service, chatRoutes: chatRuntime.routes(chat.service), library: library.service, proxies: cache.proxies, files, registry, errors, editors, editorLive, navigation: () => state.nav, modules,
     close: () => closeInOrder([
-      () => chat.service.close(), () => modules.close(dispatcher.idle), () => video.runner.close(), () => files.close(), () => { db.close(); },
+      () => chat.service.close(), () => chatRuntime.close(), () => modules.close(dispatcher.idle), () => video.runner.close(), () => files.close(), () => { db.close(); },
     ]),
   };
+}
+
+/** The chat and its Jini parts. They mount first, and reach the Library once it is mounted. */
+async function mountAssistant({ required, db, errors, clock }: HostInput,
+  { settings, approvals }: { settings: ReturnType<typeof createSettingsStore>; approvals: ReturnType<typeof createApprovals> }, rollback: Rollback) {
+  const { root } = required;
+  let library: ChatMedia | undefined;
+  const chatRuntime = await createChatRuntime({ root, errors, picker: required.folderPicker, media: () => library! });
+  rollback.push(() => chatRuntime.close());
+  const chat = await slices.chat.mount({ db, root, provider: withPersonalSetup(required.agent ?? offline, settings), approvals, errors, clock,
+    runtime: chatRuntime, selection: { read: () => settings.chatProvider(), save: provider => settings.setChatProvider(provider) } });
+  rollback.push(() => chat.service.close());
+  return { chat, chatRuntime, attachMedia: (value: ChatMedia) => { library = value; } };
 }
 
 async function mountMedia(input: HostInput, mediaInput: {
@@ -160,8 +174,11 @@ function mountModules(required: { catalog: readonly ModuleDefinition[]; sql: Sql
 
 /** Each turn carries the owner's Use personal settings choice as it stands when the turn starts. */
 function withPersonalSetup(provider: ChatProvider, settings: Pick<ReturnType<typeof createSettingsStore>, 'read'>): ChatProvider {
+  const agents = provider.agents?.bind(provider);
   return {
     inventory: input => provider.inventory(input),
+    // Listing models launches each CLI, so it carries the same choice.
+    agents: agents && (async input => agents({ ...input, personal: (await settings.read()).personalCliTools })),
     async run(input) {
       const { personalCliTools } = await settings.read();
       return provider.run({ ...input, turn: { ...input.turn, personal: personalCliTools } });
