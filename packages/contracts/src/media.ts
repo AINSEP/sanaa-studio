@@ -34,12 +34,16 @@ const projectMime = new Set<string>(['application/vnd.otio+json', 'application/x
 
 export function isNativeCraftAsset(asset: Pick<Asset, 'mime' | 'name'> & { provenance?: Asset['provenance'] }, engine: string): boolean {
   if (asset.mime !== 'application/x-craft-project') return false;
-  const params = asset.provenance?.params;
-  if (params && typeof params === 'object' && !Array.isArray(params)) {
-    if (typeof params.engine === 'string') return params.engine === engine;
-    if (typeof params.format === 'string') return params.format === engine;
-  }
-  return asset.name.toLowerCase().endsWith('.' + engine);
+  const maker = projectMaker(asset.provenance?.params);
+  // A job records the program that wrote the file, such as `deckcraft-cli`.
+  return maker === undefined ? asset.name.toLowerCase().endsWith('.' + engine) : maker === engine || maker === engine + '-cli';
+}
+
+/** What the provenance of a Craft project says it was made with: an import and an editor name the module, a job its program. */
+function projectMaker(params: unknown): string | undefined {
+  const { engine, format } = z.object({ engine: z.unknown(), format: z.unknown() }).partial().safeParse(params).data ?? {};
+  const named = z.union([z.string(), z.object({ id: z.string() }).transform(({ id }) => id)]);
+  return named.safeParse(engine).data ?? z.string().safeParse(format).data;
 }
 
 export const maxMediaBytes = studioLimits.mediaBytes;

@@ -94,7 +94,7 @@ async function sourceOf({ sample: name, make, namespace }: EditorCase) {
   const id = randomUUID();
   await studio.call(make.tool, { id, ...make.input });
   for (;;) {
-    const { state, message } = craftJob.loose().parse(await studio.call(namespace + '.job.get', { id }));
+    const { state, message } = craftJob.pick({ state: true, message: true }).strip().parse(await studio.call(namespace + '.job.get', { id }));
     if (state === 'succeeded') return { id };
     if (state === 'failed' || state === 'cancelled') throw new Error(make.tool + ': ' + message);
     await wait(300);

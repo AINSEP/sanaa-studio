@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import type { EditorStep, LiveEditorDocument, ModuleAsset, ModulePublication, ModuleServices } from '@sanaa/contracts';
+import { isNativeCraftAsset, type EditorStep, type LiveEditorDocument, type ModuleAsset, type ModulePublication, type ModuleServices } from '@sanaa/contracts';
 import { documentTools, type DocumentToolsConfig } from '@sanaa/craft/document-tools';
 import { stem } from '@sanaa/craft/editor';
 
@@ -91,4 +91,13 @@ test('every tool a module lists is registered with its risk', () => {
 
 test('only a known project ending or a short one is dropped from a name', () => {
   assert.deepEqual(['Trip.fcproj', 'Logo.vectorcraft', 'a.b.png', 'St. Louis plan'].map(stem), ['Trip', 'Logo', 'a.b', 'St. Louis plan']);
+});
+
+test('a project belongs to its engine whether a file, an editor or a job of that module made it', () => {
+  const made = (params: Record<string, string | { id: string; version: string }>, name = 'Cube') => isNativeCraftAsset(
+    { mime: 'application/x-craft-project', name, provenance: { sourceIds: [], operation: 'made', params } }, 'texturecraft');
+  assert.equal(made({ format: 'texturecraft' }), true);
+  assert.equal(made({ engine: 'texturecraft', version: '0.7.4' }), true);
+  assert.equal(made({ format: 'tcraft', engine: { id: 'texturecraft-cli', version: '0.7.4' } }), true);
+  assert.equal(made({ format: 'tcraft', engine: { id: 'deckcraft-cli', version: '0.20.0' } }, 'Cube.texturecraft'), false);
 });
