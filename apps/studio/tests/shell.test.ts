@@ -15,7 +15,7 @@ import { refreshModuleCatalog, type ModuleCatalog } from '../src/modules/catalog
 import { createModuleMenuFocus } from '../src/modules/menu-focus.js';
 import { createModuleHashFocus } from '../src/modules/hash-focus.js';
 import { ModulesPage, useModules } from '../src/pages/ModulesPage.js';
-import { ModulesMenu, ModulesMenuPanel, menuKey } from '../src/shell/ModulesMenu.js';
+import { ModulesMenu, ModulesMenuPanel, menuKey, showModule } from '../src/shell/ModulesMenu.js';
 
 const table = createRouteTable(builtinRoutes);
 const resolve = (path: string, ready = true) => resolveRoute({ table, path, ready });
@@ -231,4 +231,20 @@ test('delayed ArrowDown and ArrowUp focus opposite module rows and honor interve
   const empty = createModuleMenuFocus({ last: false, origin, entries });
   empty.settle('ready', origin);
   assert.equal(focused, 'manage');
+});
+
+test('opening a module from the menu keeps the history entry, so Back still works', context => {
+  const calls: unknown[] = [];
+  const state = { sanaaPosition: 3 };
+  const stubs = {
+    history: { state, replaceState: (...args: unknown[]) => calls.push(args) },
+    window: { dispatchEvent: (event: Event) => calls.push(event.type) },
+  };
+  for (const [name, value] of Object.entries(stubs)) {
+    const before = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { value, configurable: true });
+    context.after(() => before ? Object.defineProperty(globalThis, name, before) : Reflect.deleteProperty(globalThis, name));
+  }
+  showModule('photocraft');
+  assert.deepEqual(calls, [[state, '', '#photocraft'], 'hashchange']);
 });

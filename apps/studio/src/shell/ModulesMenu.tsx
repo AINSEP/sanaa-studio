@@ -63,7 +63,7 @@ export function ModulesMenu({ session, changed, go, current, useModulesHook = us
     event.preventDefault();
     setOpen(false);
     go('/modules');
-    if (id) location.hash = id;
+    if (id) showModule(id);
   };
   return <div ref={menu} className="studio-modules-menu">
     <button ref={trigger} type="button" className="studio-modules-trigger" data-agent-element="nav-modules"
@@ -77,6 +77,15 @@ export function ModulesMenu({ session, changed, go, current, useModulesHook = us
       <ModulesMenuPanel session={session} changed={changed} visit={visit} useModulesHook={useModulesHook} onCatalogStatus={catalogStatus}/>
     </div>}
   </div>;
+}
+
+/**
+ * Points the current history entry at one module row. Assigning `location.hash` would add an entry with no Studio position,
+ * which greys out Back and lights up Forward.
+ */
+export function showModule(id: string) {
+  history.replaceState(history.state, '', '#' + id);
+  window.dispatchEvent(new Event('hashchange'));
 }
 
 function useInitialMenuFocus(popover: ElementRef<HTMLDivElement>) {
