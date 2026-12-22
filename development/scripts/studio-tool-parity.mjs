@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { canvasShortcutTools } from '@sanaa/contracts';
 import { files, source, walk } from './source.mjs';
+import { namedTools, uncalledControls } from './parity-calls.mjs';
 import { basename } from 'node:path';
 import { controlActions } from '../control-actions.mjs';
 import { parity } from '../studio-actions.mjs';
@@ -10,7 +11,12 @@ import { parity } from '../studio-actions.mjs';
 const declared = new Map();
 const invocations = new Set();
 const controls = new Set();
+const mapped = [];
+const named = new Set(Object.values(canvasShortcutTools));
 const routeTools = new Set();
+// The only files that pass a tool ID through: a new one is a new plumbing path, to be listed here on purpose.
+const dynamicCallers = new Set(['apps/studio/src/editor-frame/hooks.ts', 'apps/studio/src/pages/craft-documents/hooks.ts',
+  'apps/studio/src/shared/diagnostics.tsx', 'apps/studio/src/shared/hooks.ts']);
 // Studio views and module UI slices both call tools; module lifecycle tools live beside the server lifecycle.
 const ui = files().filter(file => file.startsWith('apps/studio/src/') || /^features\/[^/]+\/ui\//.test(file));
 const manifests = new Map();
@@ -26,7 +32,12 @@ for (const file of files().filter(file => toolFile.test(file))) walk(source(file
   toolDefinition(node, declared);
   collectCraftTools(file, node);
 });
-for (const file of ui) walk(source(file), node => collectUi({ file, node }));
+for (const file of ui) {
+  const tree = source(file);
+  for (const id of namedTools(tree, declared)) named.add(id);
+  walk(tree, node => collectUi({ file, node }));
+}
+assert.deepEqual(uncalledControls(mapped, named), [], 'Controls are mapped to tools Studio never calls.');
 for (const id of invocations) assert.ok(declared.has(id), 'Unknown Studio tool ID: ' + id);
 for (const [surface, actions] of Object.entries(parity)) {
   for (const [id, variants] of Object.entries(actions)) {
@@ -90,7 +101,7 @@ function collectUi({ file, node }) {
   const argument = node.arguments[0];
   const id = invocationId(file, argument);
   if (id) invocations.add(id);
-  else assert.ok(timelineInvocation({ file, name, id: argument }) || /\/(hooks|diagnostics|api)\.[a-z]+$/.test(file), 'Dynamic tool call outside approved typed plumbing: ' + file);
+  else assert.ok(timelineInvocation({ file, name, id: argument }) || dynamicCallers.has(file), 'Dynamic tool call outside approved typed plumbing: ' + file);
 }
 function invocationId(file, argument) {
   if (argument && ts.isStringLiteral(argument)) return argument.text;
@@ -117,7 +128,9 @@ function checkControl(file, node) {
     const mapping = handlers[name];
     assert.ok(mapping, 'Unclassified Studio control action: ' + file + ' ' + name);
     const tool = mapping.replace(/^human-decision:/, '');
-    if (!tool.startsWith('transport:')) assert.ok(declared.has(tool), 'Control uses missing tool: ' + tool);
+    if (tool.startsWith('transport:')) return;
+    assert.ok(declared.has(tool), 'Control uses missing tool: ' + tool);
+    mapped.push({ control: file + ' ' + name, tool });
   };
   if (!ts.isFunctionLike(binding)) { check(binding.getText()); return; }
   let calls = 0;
