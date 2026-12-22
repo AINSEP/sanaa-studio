@@ -6,7 +6,7 @@ import { setImmediate } from 'node:timers/promises';
 import { z } from 'zod';
 import { moduleManifest, Refusal, type ModuleImage, type ModuleServices } from '@sanaa/contracts';
 import { adjustInput, commandIds, commandParams, cropInput, exportInput, maxSide, resizeInput, runCommandInput, typedCommandInput } from '../contracts.js';
-import { photocraftManifest, photocraftModule, type PhotoEngine } from '../index.js';
+import { photocraftEditor, photocraftEngineArtifact, photocraftManifest, photocraftModule, type PhotoEngine } from '../index.js';
 import { trackInspections } from '../src/inspections.js';
 import { adjustPlan, commandPlan, cropPlan, outputName, resizePlan } from '../src/plan.js';
 import { createPhotoRunner } from '../src/runner.js';
@@ -19,10 +19,12 @@ const target = () => ({ id: randomUUID(), assetId: image.assetId });
 const refused = (work: () => unknown, code: string) => assert.throws(work, (error: unknown) => error instanceof Refusal && error.code === code);
 const copy = photoCopy(key => key);
 
-test('the manifest is plain JSON that satisfies the module contract and names every tool and the Adjust panel', () => {
+test('the manifest is plain JSON that satisfies the module contract and names every tool, the editor page and the Adjust panel', () => {
   assert.deepEqual(JSON.parse(JSON.stringify(photocraftManifest)), photocraftManifest);
   const manifest = moduleManifest.parse(photocraftManifest);
-  assert.deepEqual(manifest.routes, []);
+  assert.deepEqual(manifest.routes.map(route => [route.path, route.editor?.moduleId]), [['/modules/photocraft/editor', 'photocraft']]);
+  assert.equal(manifest.routes[0]?.editor?.version, photocraftEngineArtifact.version);
+  assert.equal(photocraftEditor.files.version, photocraftEngineArtifact.version);
   assert.deepEqual(manifest.slots.map(slot => [slot.slotId, slot.viewKey]), [['canvas.inspector', 'photocraft.adjust']]);
   assert.ok(manifest.tools.every(id => id.startsWith('photo.')));
 });

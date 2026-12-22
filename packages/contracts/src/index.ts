@@ -3,6 +3,7 @@ export * from './store.js';
 export * from './media.js';
 export * from './canvas.js';
 export * from './text-lines.js';
+export * from './editors.js';
 export * from './agent.js';
 export * from './brand.js';
 export * from './fonts.js';

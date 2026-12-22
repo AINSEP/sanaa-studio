@@ -17,6 +17,8 @@ export type UnpackRequest = {
   root: string;
   /** The program's name inside the top folder: the only file written executable. */
   executable: string;
+  /** The program's file mode; an archive of plain files sets it to 0644. */
+  programMode?: number;
   signal: AbortSignal;
   limits: UnpackLimits;
 };
@@ -142,7 +144,7 @@ async function place({ entry, item }: Placement, request: UnpackRequest, budget:
     return 0;
   }
   await mkdir(dirname(path), { recursive: true, mode: 0o755 });
-  const mode = item.relative === request.executable ? 0o755 : 0o644;
+  const mode = item.relative === request.executable ? request.programMode ?? 0o755 : 0o644;
   const file = await open(path, 'wx', mode);
   let bytes = 0;
   try {

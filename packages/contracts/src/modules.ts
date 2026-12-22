@@ -4,6 +4,7 @@ import { i18nKey, kebabId, modulesPrefix, routeContribution, slotContribution } 
 /** A catalog sentence is longer than a label; it is still an English dictionary key. */
 const descriptionKey = z.string().trim().min(1).max(240);
 import { id, label, toolId, type Contributor } from './tools.js';
+import type { CraftEditorSite } from './editors.js';
 import { provenance, type Asset, type MediaKind, type Probe } from './media.js';
 
 /** Host slots a module may contribute to. Activation refuses any other slot ID before it publishes anything. */
@@ -99,6 +100,8 @@ export type EngineArtifact = z.output<typeof engineArtifact>;
 export const engineNotice = z.object({ name: plainName, text: z.string().min(1) });
 /** A pinned engine plus its supported operating systems, optional unpack budgets and distributable notices. */
 export type CraftRelease = EngineArtifact & {
+  /** Plain files rather than a program: nothing is made executable or run to check a version. */
+  kind?: 'files';
   platforms?: readonly NodeJS.Platform[];
   /** A pinned release may already append build information after the version. */
   versionOutput?: 'build-suffix';
@@ -127,7 +130,12 @@ export const moduleEngine = z.strictObject({
 });
 export type ModuleEngine = z.output<typeof moduleEngine>;
 /** What a module declares about its engine. `custom` is set by composition when the owner configured their own program. */
-export type ModuleEngineDeclaration = { artifact: CraftRelease; custom?: boolean };
+export type ModuleEngineDeclaration = {
+  artifact: CraftRelease;
+  custom?: boolean;
+  /** Files installed, removed and updated together with the engine, even when the owner configured their own engine. */
+  files?: CraftRelease;
+};
 /** Progress an installer reports while it works. */
 export type EngineProgress = { phase: EnginePhase; bytes: number; total: number };
 
@@ -159,6 +167,8 @@ export type ModuleInstaller = {
 export type ModuleDefinition = {
   manifest: z.input<typeof moduleManifest>;
   engine?: ModuleEngineDeclaration;
+  /** The upstream editor page this module hosts, if any. */
+  editor?: CraftEditorSite;
   checkReady?(signal: AbortSignal): Promise<void>;
   contribute(activation: ModuleActivation): ModuleContribution;
 };

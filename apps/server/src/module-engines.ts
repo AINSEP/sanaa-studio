@@ -1,6 +1,6 @@
 import { unavailablePlatform } from './adapters/craft/release.js';
 import { randomUUID } from 'node:crypto';
-import { Refusal, type EngineJob, type ModuleEngine, type ModuleEngineDeclaration, type ModuleInstaller } from '@sanaa/contracts';
+import { Refusal, type CraftRelease, type EngineJob, type EngineProgress, type ModuleEngine, type ModuleEngineDeclaration, type ModuleInstaller } from '@sanaa/contracts';
 
 type Running = { jobId: string; controller: AbortController; done: Promise<void> };
 type Required = { installer: ModuleInstaller; clock(): number; report(error: unknown, step: string): string };
@@ -35,9 +35,11 @@ export function createModuleEngines(required: Required) {
     },
     /** Delete a module's downloaded engine. Refuses while its download runs; an engine set by path is left alone. */
     async remove(moduleId: string, declaration: ModuleEngineDeclaration) {
-      if (declaration.custom) return;
+      const wanted = releases(declaration);
+      if (!wanted.length) return;
       refuseBusy(state, moduleId);
-      const removal = required.installer.remove(declaration.artifact).finally(() => { removing.delete(moduleId); });
+      const removal = Promise.all(wanted.map(release => required.installer.remove(release)))
+        .then(() => undefined).finally(() => { removing.delete(moduleId); });
       removing.set(moduleId, removal);
       await removal;
     },
@@ -57,6 +59,19 @@ type State = ReturnType<typeof jobStore> & {
   required: Required; running: Map<string, Running>; latest: Map<string, string>; removing: Map<string, Promise<void>>; closed: boolean;
 };
 
+/** What is downloaded for a module: its engine, unless the owner set their own, and the files that go with it. */
+function releases({ artifact, custom, files }: ModuleEngineDeclaration): CraftRelease[] {
+  return [...custom ? [] : [artifact], ...files ? [files] : []];
+}
+
+/** The sizes shown before a download: every release for this computer, or nothing when one has no build. */
+function sizes(installer: ModuleInstaller, declaration: ModuleEngineDeclaration) {
+  const builds = (declaration.files ? releases(declaration) : [declaration.artifact]).map(release => installer.build(release));
+  if (!builds.every(build => build !== undefined)) return undefined;
+  return builds.reduce((sum, build) => ({ sizeBytes: sum.sizeBytes + build.size, unpackedBytes: sum.unpackedBytes + build.unpackedSize }),
+    { sizeBytes: 0, unpackedBytes: 0 });
+}
+
 function refuseBusy({ running, removing }: State, moduleId: string) {
   if (running.has(moduleId)) throw new Refusal('busy', 'This engine is still downloading. Cancel the download first.');
   if (removing.has(moduleId)) throw new Refusal('busy', 'This engine is being removed. Try again in a moment.');
@@ -68,12 +83,12 @@ function describe(state: State, input: { moduleId: string; declaration: ModuleEn
   const build = installer.build(declaration.artifact);
   const jobId = state.latest.get(moduleId);
   const job = jobId === undefined ? undefined : state.jobs.get(jobId);
-  const status = engineState({ declaration, supported: installer.supports(declaration.artifact), build: Boolean(build), running: state.running.has(moduleId), present: () => installer.present(declaration.artifact), added: input.added });
+  const status = engineState({ declaration, supported: installer.supports(declaration.artifact), build: Boolean(build), running: state.running.has(moduleId), present: () => releases(declaration).every(release => installer.present(release)), added: input.added });
   return {
     state: status,
     ...status === 'unavailable_platform' ? { reason: unavailablePlatform } : {},
     ...declaration.artifact.notices?.length ? { notices: declaration.artifact.notices } : {},
-    version: declaration.artifact.version, ...build ? { sizeBytes: build.size, unpackedBytes: build.unpackedSize } : {}, ...job ? { job } : {},
+    version: declaration.artifact.version, ...sizes(installer, declaration), ...job ? { job } : {},
   };
 }
 
@@ -84,10 +99,10 @@ function start(state: State, { moduleId, declaration, activate }: { moduleId: st
   if (current) return state.get(current.jobId);
   refuseBusy(state, moduleId);
   if (!state.required.installer.supports(declaration.artifact)) throw new Refusal('unavailable', unavailablePlatform);
-  if (declaration.custom) throw new Refusal('unavailable', 'This module uses an engine path set on this computer, so there is nothing to download.');
-  const build = state.required.installer.build(declaration.artifact);
-  if (!build) throw new Refusal('unavailable', unavailablePlatform);
-  const job = state.set(undefined, { id: randomUUID(), moduleId, state: 'running', phase: 'downloading', bytes: 0, total: build.size, message: null, errorId: null });
+  if (!releases(declaration).length) throw new Refusal('unavailable', 'This module uses an engine path set on this computer, so there is nothing to download.');
+  const size = sizes(state.required.installer, declaration);
+  if (!size) throw new Refusal('unavailable', unavailablePlatform);
+  const job = state.set(undefined, { id: randomUUID(), moduleId, state: 'running', phase: 'downloading', bytes: 0, total: size.sizeBytes, message: null, errorId: null });
   state.latest.set(moduleId, job.id);
   const controller = new AbortController();
   const done = Promise.resolve().then(() => execute(state, { job, signal: controller.signal, declaration, activate }));
@@ -134,11 +149,7 @@ async function execute({ required, set, running }: State, { job: first, signal, 
   let outcome: Partial<EngineJob>;
   try {
     signal.throwIfAborted();
-    const { installer } = required;
-    const { artifact } = declaration;
-    if (!installer.present(artifact)) {
-      await installer.install({ artifact, signal, progress: value => { if (!signal.aborted) update(value); } });
-    }
+    await installMissing(required.installer, { wanted: releases(declaration), total: first.total, signal, update });
     signal.throwIfAborted();
     if (activate) {
       update({ phase: 'activating', bytes: first.total });
@@ -151,6 +162,23 @@ async function execute({ required, set, running }: State, { job: first, signal, 
     running.delete(first.moduleId);
   }
   update(outcome);
+}
+
+type Downloads = { wanted: CraftRelease[]; total: number; signal: AbortSignal; update(progress: EngineProgress): void };
+
+/** Install whatever is not in place yet, reporting the releases as one download. */
+async function installMissing(installer: ModuleInstaller, { wanted, total, signal, update }: Downloads) {
+  let before = 0;
+  for (const [index, artifact] of wanted.entries()) {
+    const last = index === wanted.length - 1;
+    const offset = before;
+    before += installer.build(artifact)?.size ?? 0;
+    if (installer.present(artifact)) continue;
+    await installer.install({ artifact, signal, progress: value => {
+      if (signal.aborted || (value.phase === 'done' && !last)) return;
+      update({ phase: value.phase, bytes: offset + value.bytes, total });
+    } });
+  }
 }
 
 function failure({ required, signal, error, activating }: { required: Required; signal: AbortSignal; error: unknown; activating: boolean }): Partial<EngineJob> {

@@ -75,7 +75,7 @@ code, pre, kbd, .mono { font-family: var(--font-mono); }
   overflow: hidden;
 }
 .studio-shell[data-dock="true"] { --studio-grid-dock: var(--studio-dock-width); }
-.studio-main { grid-area: main; min-width: 0; min-height: 0; overflow: auto; container-type: inline-size; }
+.studio-main { grid-area: main; position: relative; min-width: 0; min-height: 0; overflow: auto; container-type: inline-size; }
 .studio-sidebar {
   grid-area: nav; display: flex; flex-direction: column; gap: var(--space-4);
   padding: var(--space-2); overflow: auto; background: var(--nav-bg); border-inline-end: 1px solid var(--nav-border);
@@ -106,6 +106,19 @@ code, pre, kbd, .mono { font-family: var(--font-mono); }
 .studio-shell > .notice { grid-area: notice; }
 .studio-assistant[data-placement="dock"] { grid-area: dock; border-inline-start: 1px solid var(--border); }
 .studio-assistant[data-placement="page"] { grid-area: main; }
+/* An embedded editor fills the page. It is hidden, never removed, so its open document survives. */
+.studio-shell { --studio-editor-bar: 2.5rem; }
+.studio-editor { position: absolute; inset: 0; display: grid; grid-template-rows: var(--studio-editor-bar) minmax(0, 1fr); background: var(--surface-2); }
+.studio-editor[data-active="false"] { visibility: hidden; }
+.studio-editor-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); border-block-end: 1px solid var(--border); min-width: 0; }
+.studio-editor-title { padding-inline: var(--space-3); color: var(--muted); }
+.studio-editor-tabs { width: var(--studio-editor-panel); flex: none; align-self: stretch; display: flex; align-items: end; justify-content: center; }
+.studio-editor-tabs .studio-tabs { margin: 0; border: 0; }
+.studio-editor-tabs .studio-tab-panel { display: none; }
+.studio-editor-frame { display: block; width: 100%; height: 100%; border: 0; }
+.studio-editor-missing { align-self: center; justify-self: center; display: grid; justify-items: center; gap: var(--space-3); padding: var(--space-4); }
+/* The AI tab: the one assistant, laid over the editor's panel column. */
+.studio-assistant[data-placement="editor"] { grid-area: main; justify-self: end; width: var(--studio-editor-panel); min-width: 0; min-height: 0; margin-block-start: calc(var(--studio-editor-bar) + var(--studio-editor-top)); z-index: 1; border-inline-start: 1px solid var(--border); background: var(--surface-2); }
 .studio-assistant .sanaa-chat-header .jini-chat-pane__heading,
 .studio-assistant .sanaa-chat-header .jini-chat-pane__title { min-width: 0; }
 .studio-assistant .sanaa-chat-header .jini-conv-rename { width: 100%; }
