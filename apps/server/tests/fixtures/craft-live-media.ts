@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { z } from 'zod';
 import { zipArchive } from '../../../../development/test-support/zip.js';
+import { proveBlurSettings, proveSlidePosition, type Studio } from './craft-live-proofs.js';
 
 export type CraftCase = {
   engine: string;
@@ -13,6 +14,8 @@ export type CraftCase = {
   source?: string;
   mime: string;
   input: Readonly<Record<string, unknown>>;
+  /** Checks behavior that only the real engine can show, on the same installation. */
+  proof?(studio: Studio): Promise<void>;
 };
 
 const png = 'image/png';
@@ -20,9 +23,11 @@ const pdf = 'application/pdf';
 const project = 'application/x-craft-project';
 export const craftCases: readonly CraftCase[] = [
   { engine: 'anicraft', tool: 'anim.export', source: 'shape.anicraft', mime: png, input: { format: 'png', frame: 0 } },
-  { engine: 'deckcraft', tool: 'deck.export', source: 'slides.deckcraft', mime: pdf, input: { format: 'pdf' } },
+  { engine: 'deckcraft', tool: 'deck.export', source: 'slides.deckcraft', mime: pdf, input: { format: 'pdf' },
+    proof: proveSlidePosition },
   { engine: 'designcraft', tool: 'design.export', source: 'page.idml', mime: pdf, input: { format: 'pdf' } },
-  { engine: 'effectcraft', tool: 'effect.export', source: 'pattern.mp4', mime: 'video/mp4', input: { format: 'h264' } },
+  { engine: 'effectcraft', tool: 'effect.export', source: 'pattern.mp4', mime: 'video/mp4', input: { format: 'h264' },
+    proof: proveBlurSettings },
   { engine: 'figcraft', tool: 'fig.export', source: 'vectors.figcraft', mime: png, input: { format: 'png' } },
   { engine: 'filmcraft', tool: 'film.trim', source: 'pattern.mp4', mime: 'video/mp4',
     input: { startSeconds: 0, endSeconds: 0.5, format: 'h264' } },
