@@ -33,7 +33,7 @@ import { useDockEscape, useDockWidth } from './shell/dock-state.js';
 import { EditorFrames, useEditorPanel, type EditorPanel, editorRoutes, type EditorRoute } from './editor-frame/index.js';
 import { useNavigation } from './shell/navigation.js';
 import { ModulePageView, SlotHost } from './shell/slots.js';
-import { moduleViews } from './module-views.js';
+import { editorDocuments, moduleViews } from './module-views.js';
 import { readDockPreference, saveDockPreference } from './shared/preferences.js';
 import { dictionaries } from './i18n.js';
 
@@ -100,7 +100,7 @@ function Studio({ api }: { api: StudioApi }) {
       approvals={<Approvals model={diagnostics} session={session}/>}
       page={<main className="studio-main" hidden={expanded}>
         <Workspace session={session} nav={nav}/>
-        <EditorFrames path={nav.page} table={nav.table} panel={editor} session={session}/>
+        <EditorFrames path={nav.page} table={nav.table} panel={editor} session={session} documents={editorDocuments}/>
         {(nav.page === '/memory' || nav.page === '/activity') && <DiagnosticsPage model={diagnostics} page={nav.page}/>}
         {nav.page === '/appearance' && <AppearancePage appearance={appearance}/>}
         <PreferencePages access={access} page={nav.page} session={session} changed={nav.refreshRegistry} inventory={inventory} go={shell.go}/>
@@ -131,7 +131,7 @@ function Workspace({ session, nav }: { session: Session; nav: ReturnType<typeof 
   // Editor pages are drawn by the persistent frame layer.
   return <div hidden={page !== nav.page || editor !== undefined}><KitErrorBoundary key={page} title={t('This workspace page could not be shown.')}
     incident={{ step: 'Show workspace page', operation: 'ui.page' }}>
-    {Page && <Page session={session} slug={nav.slug} openCanvas={openCanvas} slots={nav.slots} editors={editorRoutes(nav.table)} openRoute={nav.open}/>}
+    {Page && <Page session={session} slug={nav.slug} openCanvas={openCanvas} slots={nav.slots} editors={editorRoutes(nav.table, editorDocuments)} openRoute={nav.open}/>}
     {!Page && ModuleView && <ModulePageView View={ModuleView} calls={calls}/>}
   </KitErrorBoundary></div>;
 }

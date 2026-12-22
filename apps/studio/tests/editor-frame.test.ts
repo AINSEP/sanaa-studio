@@ -18,7 +18,7 @@ const table: Pick<RouteTable, 'match'> = { match: path => path === route.path ? 
 const panel = (current: CraftEditorPage | undefined): EditorPanel =>
   ({ site: current, tab: 'controls', setTab: () => undefined, assistant: false, column: undefined });
 const render = (path: string, current: CraftEditorPage | undefined) => renderToStaticMarkup(createElement(I18nProvider, {
-  dictionaries, initialLocale: 'en', children: createElement(EditorFrames, { path, table, panel: panel(current), session }),
+  dictionaries, initialLocale: 'en', children: createElement(EditorFrames, { path, table, panel: panel(current), session, documents: {} }),
 }));
 
 test('the AI tab gives the chat the editor column only on an editor page', () => {

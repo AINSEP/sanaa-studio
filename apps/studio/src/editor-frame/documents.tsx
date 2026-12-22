@@ -1,15 +1,18 @@
 import { useT } from '@jini-ai/ui';
 import { psdMime, type Asset, type CraftEditorPage, type RouteTable } from '@sanaa/contracts';
-import { editorDocuments } from '../module-views.js';
+import type { EditorDocuments } from '../module-views.js';
 import { useCraftAssets } from '../pages/craft-workspace.js';
 import { useHostReads, type Session } from '../shared/hooks.js';
 import { openInEditor, useDocumentActions } from './hooks.js';
 
+export type EditorsByModule = Readonly<Record<string, EditorDocuments>>;
+
 /** An editor page in this Studio that can open a Library picture. */
 export type EditorRoute = { path: string; label: string; openTool: string };
 
-export const editorRoutes = (table: RouteTable): EditorRoute[] => table.workspace.flatMap(route => {
-  const documents = route.editor && editorDocuments[route.editor.moduleId];
+/** `documents` is composed by the app, by module. This folder imports no module's code. */
+export const editorRoutes = (table: RouteTable, byModule: EditorsByModule): EditorRoute[] => table.workspace.flatMap(route => {
+  const documents = route.editor && byModule[route.editor.moduleId];
   return documents ? [{ path: route.path, label: route.label, openTool: documents.openTool }] : [];
 });
 
@@ -32,8 +35,7 @@ export function OpenInEditor({ asset, editors, session, openRoute }: {
 }
 
 /** Open from Library and Save to Library, in the editor's own bar. */
-export function DocumentActions({ site, session }: { site: CraftEditorPage; session: Session }) {
-  const documents = editorDocuments[site.moduleId];
+export function DocumentActions({ documents, session }: { documents: EditorDocuments | undefined; session: Session }) {
   const t = useT();
   const actions = useDocumentActions(documents, session);
   const { read } = useHostReads(session.api, session.refresh);

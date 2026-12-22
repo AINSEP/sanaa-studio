@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { createFrontendSessionBridge } from '@jini-ai/chat/browser/frontend-session-bridge';
 import { editorCapability, editorRequest, type CraftEditorPage, type EditorDocumentPort } from '@sanaa/contracts';
-import { editorDocuments } from '../module-views.js';
+import type { EditorDocuments } from '../module-views.js';
 import type { StudioApi } from '../shared/api.js';
 import { createUnsavedGuard, type UnsavedGuard } from './unsaved.js';
 
@@ -9,10 +9,11 @@ import { createUnsavedGuard, type UnsavedGuard } from './unsaved.js';
  * Let server tools reach the document open in this frame, over a Jini frontend session. The newest page wins, so a page
  * reports itself again when the owner returns to it or its session reconnects.
  */
-export function useEditorSession(site: CraftEditorPage, element: HTMLIFrameElement | null, api: StudioApi) {
+export function useEditorSession(site: CraftEditorPage, element: HTMLIFrameElement | null, { api, load }: {
+  api: StudioApi; load: EditorDocuments['driver'] | undefined;
+}) {
   const { moduleId, version } = site;
   useEffect(() => {
-    const load = editorDocuments[moduleId]?.driver;
     if (!element || !load) return;
     let document_: Promise<EditorDocumentPort> | undefined;
     const port = () => document_ ??= load().then(create => create(element));
@@ -20,7 +21,7 @@ export function useEditorSession(site: CraftEditorPage, element: HTMLIFrameEleme
     const close = connect({ moduleId, version, api, run: async (capability, input) =>
       perform({ document_: await port(), api, unsaved }, capability, input) });
     return () => { close(); unsaved.clear(); };
-  }, [moduleId, version, element, api]);
+  }, [moduleId, version, element, api, load]);
 }
 
 type Connection = {
