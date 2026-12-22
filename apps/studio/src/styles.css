@@ -9,7 +9,6 @@
 @import "./themes/editor-surface.css";
 @import "./themes/chat.css";
 @import "./themes/appearance-page.css";
-@import "./shell/resources.css";
 
 /* The shell is one screen high: only the work area scrolls, never the document. */
 *, *::before, *::after { box-sizing: border-box; }
@@ -55,10 +54,10 @@ input::file-selector-button {
   margin-inline-end: var(--space-2); padding: 1px 8px; border: 0; border-radius: var(--r-sm);
   background: var(--surface-3); color: var(--fg); font: inherit; cursor: pointer;
 }
-:where(.page, .page-controls, .flyout) label { display: grid; gap: 4px; min-width: 0; font-size: var(--text-xs); color: var(--fg-2); }
+:where(.page, .page-controls, .studio-page-header, .flyout) label { display: grid; gap: 4px; min-width: 0; font-size: var(--text-xs); color: var(--fg-2); }
 /* The kit's buttons are "primary" unless told otherwise; in a page only .button-primary is the blue one. */
-:is(.page, .page-controls) .jini-btn:is(.jini-btn-primary, .jini-btn-secondary):not(.button-primary) { background: var(--surface-3); color: var(--fg); border-color: var(--border-strong); }
-:is(.page, .page-controls) .jini-btn:is(.jini-btn-primary, .jini-btn-secondary):not(.button-primary, :disabled):hover { background: var(--nav-active-bg); color: var(--nav-active-fg); }
+:is(.page, .page-controls, .studio-page-header) .jini-btn:is(.jini-btn-primary, .jini-btn-secondary):not(.button-primary) { background: var(--surface-3); color: var(--fg); border-color: var(--border-strong); }
+:is(.page, .page-controls, .studio-page-header) .jini-btn:is(.jini-btn-primary, .jini-btn-secondary):not(.button-primary, :disabled):hover { background: var(--nav-active-bg); color: var(--nav-active-fg); }
 .studio-icon-button {
   display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0;
   color: var(--fg-2); background: transparent; border: 1px solid transparent; border-radius: var(--r-control);
@@ -106,7 +105,7 @@ input::file-selector-button {
 .item-list :is(button, a):is([aria-pressed="true"], [aria-current], [aria-selected="true"]) { background: var(--nav-active-bg); color: var(--nav-active-fg); }
 .side-list :is([aria-pressed="true"], [aria-current], [aria-selected="true"]) small,
 .item-list :is([aria-pressed="true"], [aria-current], [aria-selected="true"]) small { color: inherit; }
-@container (max-width: 34rem) {
+@container (max-width: 32rem) {
   .with-side-list { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .with-side-list > .side-list-menu { display: block; max-height: 50cqh; padding: 4px 8px; background: var(--surface); border-bottom: 1px solid var(--border); }
   .with-side-list:has(> .side-list-menu) > .side-list { display: none; }
@@ -129,7 +128,7 @@ input::file-selector-button {
 .studio-tabs[aria-orientation="vertical"] { flex-direction: column; align-items: stretch; overflow-x: visible; }
 .studio-tabs[aria-orientation="vertical"] .studio-tab { height: 28px; justify-content: flex-start; }
 .studio-tab-panel { min-width: 0; display: grid; gap: 12px; }
-@container (max-width: 34rem) { .studio-tabs[aria-orientation="vertical"] { flex-direction: row; flex-wrap: wrap; } }
+@container (max-width: 32rem) { .studio-tabs[aria-orientation="vertical"] { flex-direction: row; flex-wrap: wrap; } }
 
 .empty { text-align: center; padding: var(--space-6) var(--space-4); min-height: 13rem; display: grid; place-content: center; justify-items: center; gap: var(--space-2); }
 .empty.panel { border: 0; background: transparent; }
@@ -147,18 +146,8 @@ input::file-selector-button {
 .folder-forms summary { color: var(--muted); font-size: var(--text-xs); }
 .folder-forms .fields { display: grid; margin-block: var(--space-2); align-items: start; }
 .folder-forms select { width: 100%; }
-.folder-toolbar, .folder-breadcrumb { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; min-width: 0; }
-.folder-toolbar { justify-content: space-between; }
-.folder-breadcrumb > span { color: var(--muted); overflow-wrap: anywhere; }
-.library-toolbar { justify-content: space-between; }
-.library-toolbar input[type="file"] { width: min(10rem, 100%); }
-.library-toolbar input[type="search"] { width: min(16rem, 100%); }
 .media-shelf { display: grid; gap: 12px; }
 .media-shelf.panel { padding: 0; border: 0; background: transparent; }
-.media-shelf .section-heading p { font-size: var(--text-xs); }
-.media-shelf .section-heading form { gap: var(--space-1); }
-.media-shelf .section-heading .fields { flex-wrap: nowrap; }
-.media-shelf input[type="search"] { flex: 1 1 auto; width: min(12rem, 100%); }
 .media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 128px), 1fr)); gap: 6px; }
 .media-card {
   display: grid; align-content: start; gap: 2px; width: 100%; padding: 6px; text-align: start;
@@ -196,16 +185,13 @@ input::file-selector-button {
 }
 .flyout pre { white-space: pre-wrap; color: var(--muted); }
 
-.studio-settings { max-width: 58rem; }
-.studio-settings:has(> .with-side-list) { max-width: none; }
 .settings-toggle { display: flex; align-items: center; gap: var(--space-2); font-weight: var(--weight-strong); }
-.local-access-indicator { color: var(--muted); font-size: var(--text-2xs); white-space: nowrap; }
 .local-access-settings button, .local-access-settings h3 { margin-top: var(--space-3); }
 .local-access-settings code { overflow-wrap: anywhere; }
 .settings-group p { margin: var(--space-1) 0 0; }
-.studio-modules { max-width: 58rem; }
 .module-list { display: grid; gap: 6px; list-style: none; padding: 0; margin: 0; }
-.module-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.module-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--space-3); scroll-margin: 8px; }
+@container (max-width: 28rem) { .module-row { grid-template-columns: minmax(0, 1fr); } }
 .module-row:focus { outline: 1px solid var(--focus-ring); outline-offset: 1px; }
 .module-copy { min-width: 0; display: grid; gap: var(--space-1); }
 .module-meta { font-size: var(--text-xs); color: var(--muted); }
@@ -249,11 +235,8 @@ input::file-selector-button {
 
 /* Canvas */
 .canvas-commands { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: end; }
-.canvas-document-tools { display: grid; gap: var(--space-2); }
-.canvas-document-tools select, .brand-overview select { width: min(100%, 22rem); }
-.canvas-document-tools .index-count { align-self: center; }
+.brand-overview select { width: min(100%, 22rem); }
 .canvas-page summary { color: var(--fg-2); }
-.canvas-layout { display: grid; gap: 12px; align-items: start; grid-template-columns: minmax(0, 1fr); }
 .canvas-save, .inspector-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .canvas-save { font-size: var(--text-xs); white-space: nowrap; }
 .canvas-save[data-save-state="saved"] { color: var(--ok); }
@@ -264,12 +247,7 @@ input::file-selector-button {
 .canvas-new { flex: 0 1 auto; }
 .canvas-shortcuts dl { display: grid; gap: 4px; margin: var(--space-2) 0; }
 .canvas-shortcuts dl div { display: flex; justify-content: space-between; gap: var(--space-3); }
-.canvas-space { min-width: 0; display: grid; align-content: start; overflow: hidden; padding: 0; }
 .canvas-stage-tools { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: end; gap: var(--space-2); background: var(--surface); padding: 6px 8px; border-bottom: 1px solid var(--border); }
-.canvas-viewport {
-  position: relative; width: 100%; height: clamp(22rem, 56dvh, 54rem); overflow: hidden; touch-action: none;
-  background: var(--surface-2);
-}
 [data-canvas-pen] canvas { cursor: crosshair; }
 .canvas-viewport textarea { z-index: 1; }
 .canvas-inspector { min-width: 0; gap: 0; padding: 0; }
@@ -311,7 +289,7 @@ input::file-selector-button {
   background: var(--popover); border: 1px solid var(--border); box-shadow: var(--shadow-md); border-radius: var(--r-md); padding: 8px;
 }
 .canvas-new > .fields, .workspace-popover > .fields { display: grid; align-items: start; }
-.folder-create .workspace-popover, .brand-create .workspace-popover { inset-inline: auto 0; }
+.brand-create .workspace-popover { inset-inline: auto 0; }
 .studio-confirm { color: var(--fg); background: var(--popover); border: 1px solid var(--border-strong); border-radius: var(--r-lg); box-shadow: var(--shadow-md); }
 .studio-confirm::backdrop { background: var(--overlay); }
 

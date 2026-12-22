@@ -10,6 +10,12 @@ export function formatCpu(percent: number | null) {
   return percent === null ? 'CPU unavailable' : Math.round(percent) + '%';
 }
 
+/** Whether memory or CPU use needs the owner's attention. */
+export function resourceWarning(memory: MemorySnapshot | undefined) {
+  if (!memory) return false;
+  return memory.total.highMemory || memory.total.highCpu || memory.rows.some(row => row.highMemory);
+}
+
 export function approximateMetric(metric: MemorySnapshot['metric']) {
   return metric !== 'physical-footprint' && metric !== 'private-working-set';
 }

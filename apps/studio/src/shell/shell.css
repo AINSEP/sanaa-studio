@@ -74,6 +74,12 @@
 .studio-page-header h1 { margin: 0; flex: none; font-size: 12px; font-weight: 600; color: var(--fg); }
 .studio-page-header .studio-tabs { flex: none; margin: 0; border: 0; }
 .studio-page-header .page-heading-actions { display: flex; flex: none; align-items: center; gap: 8px; margin-inline-start: auto; }
+/* HeadingMore: what it replaces is hidden, and a popover opened in the heading lies over the page and the column. */
+.studio-page-header .page-heading-actions { flex-wrap: nowrap; }
+.studio-page-header [data-dropped] { display: none !important; }
+.studio-heading-more { flex: none; }
+.studio-heading-more .studio-menu-popup { left: auto; right: 0; width: max-content; }
+.studio-heading-row:has([aria-expanded="true"], details[open]) { z-index: 28; }
 
 .studio-shell > .studio-main {
   grid-area: auto; grid-column: 2; grid-row: 3; position: relative; min-width: 0; min-height: 0; overflow: auto;

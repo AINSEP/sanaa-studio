@@ -1,0 +1,28 @@
+/* Heading: the search field gives way before anything else does. */
+.studio-page-header:has(.media-search) .page-heading-actions { flex: 1 1 auto; min-width: 0; justify-content: flex-end; }
+.media-search { display: flex; flex: 0 1 190px; min-width: 70px; }
+.media-search input { width: 100%; min-width: 0; }
+.page-heading-actions > .button-primary { flex: none; white-space: nowrap; }
+
+.folder-column { grid-auto-rows: max-content; }
+.folder-column > summary { display: flex; align-items: center; gap: var(--space-2); min-height: 28px; padding: 3px 8px; font-weight: var(--weight-strong); list-style: none; }
+.folder-column > summary::-webkit-details-marker { display: none; }
+.folder-column > summary > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-weight: var(--weight-body); }
+/* Beside the grid the chosen folder is already marked in the list. */
+.folder-column:not([data-stacked]) > summary > span { display: none; }
+.folder-column .fields { display: grid; align-items: start; gap: var(--space-2); }
+.folder-column .fields button { justify-content: center; border-color: var(--border-strong); background: var(--surface-3); }
+.folder-column .fields select, .folder-column .fields input { width: 100%; }
+.folder-column .folder-create { padding-top: var(--space-2); border-top: 1px solid var(--border-strong); }
+.folder-column .folder-create > summary { border-color: transparent; background: transparent; }
+.folder-column .folder-create > .fields { padding: var(--space-2) 8px; }
+@container (max-width: 32rem) { .with-side-list > .folder-column[open] { max-height: 50cqh; } }
+
+.library-page .media-shelf { align-content: start; padding: 12px; }
+.library-page .media-shelf .studio-tab-panel { align-content: start; }
+
+.item-actions audio { width: 100%; }
+.item-actions .fields { display: grid; gap: var(--space-2); align-items: start; }
+.item-actions .fields :is(input, select) { width: 100%; }
+.item-actions .fields button { justify-self: start; }
+.item-actions h2 { overflow-wrap: anywhere; }

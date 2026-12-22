@@ -2,6 +2,7 @@ import { asset, craftFinalStates, craftJob, isNativeCraftAsset, type Asset, type
 import { useEffect, useEffectEvent, useState } from 'react';
 import { z } from 'zod';
 import { field, Fields, listResponse, SelectEntity } from '../shared/controls.js';
+import { PageHeader } from '../shared/page-chrome.js';
 
 const assets = listResponse(asset);
 const details = z.object({ details: z.string() });
@@ -41,7 +42,7 @@ function CraftPage(page: Page) {
   const { items, next, loadMore } = useAssets(page);
   const { inspectAsset, inspectResult, exportAsset, job } = useCraftActions(page);
   return <section className="page">
-    <h1>{t(title)}</h1>
+    <PageHeader title={title}/>
     <div className="panel">
       {switchSource}
       {page.inspect && <Fields button="Inspect asset" onSubmit={inspectAsset}>

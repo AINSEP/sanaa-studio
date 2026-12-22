@@ -22,7 +22,7 @@ import { useWebMcp } from './shared/web-mcp.js';
 import { useToolCatalog } from './shared/tool-catalog.js';
 import { CommandPalette } from './command-palette/CommandPalette.js';
 import { createApi, type StudioApi } from './shared/api.js';
-import { Approvals, DiagnosticsPage, useStudioDiagnostics } from './shared/diagnostics.js';
+import { Approvals, useStudioDiagnostics } from './shared/diagnostics.js';
 import { ResourcesProvider, useResources } from './shared/resources-state.js';
 import { useHostReads, useTools, type Session, ReadProvider } from './shared/hooks.js';
 import { showPageSnapshot } from './shared/page-snapshot.js';
@@ -38,12 +38,11 @@ import { parseAddress } from './shell/address.js';
 import { useBell } from './shell/bell.js';
 import { focusWhenReady, useNarrow } from './shell/column-state.js';
 import { PageActive, PageSlotsProvider, useControlsPresence, useRightColumn } from './shell/page-slots.js';
-import { resourceWarning } from './shell/ResourcesChip.js';
+import { resourceWarning } from './shared/resource-values.js';
 import { ModulePageView, SlotHost } from './shell/slots.js';
 import { editorDocuments, moduleViews } from './module-views.js';
 import { dictionaries } from './i18n.js';
 
-const AppearancePage = lazyView('AppearancePage', () => import('./pages/AppearancePage.js').then(page => ({ default: page.AppearancePage })));
 const SettingsPage = lazyView('SettingsPage', () => import('./pages/SettingsPage.js').then(page => ({ default: page.SettingsPage })));
 const CanvasPage = lazyView('CanvasPage', () => import('./pages/CanvasPage.js').then(page => ({ default: page.CanvasPage })));
 const BrandPage = lazyView('BrandPage', () => import('./pages/BrandPage.js').then(page => ({ default: page.BrandPage })));
@@ -79,6 +78,8 @@ function useShell(session: Session) {
     column.close();
     document.querySelector<HTMLElement>('[data-agent-element="column-ai"]')?.focus();
   }, [column.close]);
+  // A window that turns narrow starts with the page in view, whichever side was last pressed.
+  useEffect(() => { if (narrow) column.close(); }, [narrow, column.close]);
   useDockEscape(narrow && column.open, closeColumn);
   useEffect(() => {
     if (!nav.chatRequests) return;
@@ -119,7 +120,7 @@ function Studio({ api }: { api: StudioApi }) {
         <Workspace session={session} nav={nav}/>
         <EditorFrames path={nav.page} table={nav.table} panel={editor} session={session} documents={editorDocuments}
           chat={!narrow && column.side === 'ai'} side={column.side}/>
-        <ShellPages page={nav.page} tab={nav.tab} session={session} changed={nav.refreshRegistry} go={shell.go}
+        <ShellPages page={nav.page} tab={nav.tab} session={session} changed={nav.refreshRegistry}
           access={access} inventory={inventory} diagnostics={diagnostics} appearance={appearance}/>
       </main>}
       assistant={<KitErrorBoundary title={t('The assistant could not be shown.')} incident={{ step: 'Show the assistant dock', operation: 'ui.chat' }}>
@@ -127,23 +128,16 @@ function Studio({ api }: { api: StudioApi }) {
       </KitErrorBoundary>}/>;
 }
 
-type SettingsProps = {
-  tab?: string; session: Session; go(path: string): void; access: ReturnType<typeof useLocalAccess>; inventory: ReturnType<typeof useChatInventory>;
+type ShellPageProps = {
+  page?: string; tab?: string; session: Session; changed(): void; access: ReturnType<typeof useLocalAccess>; inventory: ReturnType<typeof useChatInventory>;
   diagnostics: ReturnType<typeof useStudioDiagnostics>; appearance: ReturnType<typeof useAppearance>;
 };
 
-function ShellPages({ page, changed, ...props }: SettingsProps & { page?: string; changed(): void }) {
+function ShellPages({ page, changed, ...props }: ShellPageProps) {
   if (page === '/modules') return <ModulesPage session={props.session} changed={changed}/>;
-  if (page === '/settings') return <SettingsRoute {...props}/>;
+  if (page === '/settings') return <SettingsPage {...props}/>;
   const Section = page === undefined ? undefined : sectionViews[page];
   return Section ? <Section/> : null;
-}
-
-/** Appearance, Activity and Memory are tabs of Settings by address, still drawn by their own pages. */
-function SettingsRoute({ tab, session, go, access, inventory, diagnostics, appearance }: SettingsProps) {
-  if (tab === 'appearance') return <AppearancePage appearance={appearance}/>;
-  if (tab === 'activity' || tab === 'memory') return <DiagnosticsPage model={diagnostics} page={tab === 'memory' ? '/memory' : '/activity'}/>;
-  return <SettingsPage access={access} inventory={inventory} session={session} openAppearance={() => go('/appearance')}/>;
 }
 
 function Workspace({ session, nav }: { session: Session; nav: ReturnType<typeof useNavigation> }) {

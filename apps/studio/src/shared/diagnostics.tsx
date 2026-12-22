@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { useT } from '@jini-ai/ui';
 import { z } from 'zod';
 import type { MemorySnapshot } from '@sanaa/contracts';
-import { EmptyState, MetricCards, PageHeader, WorkspaceFrame } from './page-chrome.js';
+import { useAddressTab } from '../shell/address.js';
+import { EmptyState, MetricCards, PageHeader } from './page-chrome.js';
 import { Tabs } from './tabs.js';
 import { approvalTitle, useDecision } from './chat-approval.js';
 import { useRead, useReadState, type Session } from './hooks.js';
@@ -38,41 +39,51 @@ export function DiagnosticsPage({ model, page }: { model: ReturnType<typeof useD
 
 type Model = ReturnType<typeof useDiagnostics>;
 function MemoryPage() {
-  const [group, setGroup] = useState<'app' | 'workspace'>('app');
-  const t = useT();
+  const [group, setGroup] = useAddressTab({ route: '/settings', key: 'view', ids: ['app', 'workspace'], initial: 'app' });
   const { memory, watch } = useResources();
   useEffect(() => watch(), [watch]);
-  const rows = memory?.rows.filter(row => row.group === group);
   return <Tabs label="Process groups" tabs={[
       { id: 'app', label: 'Studio processes', icon: 'cpu-line', count: memory?.rows.filter(row => row.group === 'app').length },
       { id: 'workspace', label: 'Workspace processes', icon: 'terminal-box-line', count: memory?.rows.filter(row => row.group === 'workspace').length },
     ]} active={group} onSelect={setGroup} layout={({ list, panels }) =>
-      <WorkspaceFrame><section className="page">
-        <PageHeader eyebrow="Monitor" title="Memory" subtitle="See memory and CPU usage across Studio and its workspace processes."/>
-        {list}
+      <div className="page">
+        <PageHeader title="Settings" tabs={list}/>
         {panels}
-      </section></WorkspaceFrame>
+      </div>
     }>
-      {memory && <MemorySummary memory={memory}/>}
-      {rows?.length ? <div className="panel table-panel"><table>
-        <thead><tr><th scope="col">{t('Process')}</th><th scope="col">{t('Memory')}</th><th scope="col">{t('CPU')}</th></tr></thead>
-        <tbody>{rows.map(row => <tr key={row.pid}>
-          <td><ProcessName row={row}/><small className="mono">{row.pid}</small><ResourceWarnings {...row}/></td>
-          <td className="mono"><MemoryFigure bytes={row.bytes}/> {row.metric === 'rss-approx' && t('(approx. RSS)')}</td>
-          <td className="mono"><CpuFigure percent={row.cpuPercent}/></td>
-        </tr>)}</tbody>
-      </table></div> : <EmptyState icon="cpu-line" title={memory ? 'No processes in this group' : 'Memory unavailable'}/>}
+      <MemoryReadings memory={memory} group={group}/>
   </Tabs>;
+}
+
+/** Totals, warnings and one group's processes. */
+export function MemoryReadings({ memory, group }: { memory?: MemorySnapshot; group: 'app' | 'workspace' }) {
+  const t = useT();
+  const rows = memory?.rows.filter(row => row.group === group);
+  return <>
+    {memory && <MemorySummary memory={memory}/>}
+    {rows?.length ? <div className="panel table-panel"><table>
+      <thead><tr><th scope="col">{t('Process')}</th><th scope="col">{t('Memory')}</th><th scope="col">{t('CPU')}</th></tr></thead>
+      <tbody>{rows.map(row => <tr key={row.pid}>
+        <td><ProcessName row={row}/><small className="mono">{row.pid}</small><ResourceWarnings {...row}/></td>
+        <td className="mono"><MemoryFigure bytes={row.bytes}/> {row.metric === 'rss-approx' && t('(approx. RSS)')}</td>
+        <td className="mono"><CpuFigure percent={row.cpuPercent}/></td>
+      </tr>)}</tbody>
+    </table></div> : <EmptyState icon="cpu-line" title={memory ? 'No processes in this group' : 'Memory unavailable'}/>}
+    <p className="resources-note">{t('Memory totals are estimates and can include not-yet-freed memory. CPU uses one core as 100%.')}</p>
+  </>;
 }
 
 function MemorySummary({ memory }: { memory: MemorySnapshot }) {
   const t = useT();
   const { total } = memory;
-  return <MetricCards metrics={[
-    { label: 'Reported memory', icon: 'database-2-line', value: total.bytes === null ? t('Memory unavailable') : formatMemory(total.bytes) },
-    { label: 'Reported CPU', icon: 'pulse-line', value: total.cpuPercent === null ? t('CPU unavailable') : formatCpu(total.cpuPercent) },
-    { label: 'High CPU', icon: 'alert-line', value: memory.rows.filter(row => row.highCpu).length },
-  ]}/>;
+  return <>
+    <MetricCards metrics={[
+      { label: 'Reported memory', icon: 'database-2-line', value: total.bytes === null ? t('Memory unavailable') : formatMemory(total.bytes) },
+      { label: 'Reported CPU', icon: 'pulse-line', value: total.cpuPercent === null ? t('CPU unavailable') : formatCpu(total.cpuPercent) },
+      { label: 'High CPU', icon: 'alert-line', value: memory.rows.filter(row => row.highCpu).length },
+    ]}/>
+    {(total.highMemory || total.highCpu) && <p role="status">{t('Sanaa Studio')}<ResourceWarnings {...total}/></p>}
+  </>;
 }
 
 function activityTitle({ value, loading }: Model['activityRead']) {
@@ -81,7 +92,7 @@ function activityTitle({ value, loading }: Model['activityRead']) {
 }
 
 function ActivityPage({ model }: { model: Model }) {
-  const [filter, setFilter] = useState<'all' | 'owner' | 'agent'>('all');
+  const [filter, setFilter] = useAddressTab({ route: '/settings', key: 'view', ids: ['all', 'owner', 'agent'], initial: 'all' });
   const { t, activity } = model;
   const rows = activity?.filter(row => filter === 'all' || row.caller === filter);
   return <Tabs label="Activity filters" tabs={[
@@ -89,17 +100,16 @@ function ActivityPage({ model }: { model: Model }) {
       { id: 'owner', label: 'Studio actions', icon: 'user-line', count: activity?.filter(row => row.caller === 'owner').length },
       { id: 'agent', label: 'Assistant actions', icon: 'sparkling-2-line', count: activity?.filter(row => row.caller === 'agent').length },
     ]} active={filter} onSelect={setFilter} layout={({ list, panels }) =>
-      <WorkspaceFrame><section className="page">
-        <PageHeader eyebrow="Monitor" title="Activity" subtitle="Review recent changes made in Studio or by the assistant."/>
-        {list}
+      <div className="page">
+        <PageHeader title="Settings" tabs={list}/>
         {panels}
-      </section></WorkspaceFrame>
+      </div>
     }>
       <ReadError reads={[model.activityRead]}/>
       {rows?.length ? <div className="panel table-panel"><table>
-        <thead><tr><th scope="col">{t('Operation')}</th><th scope="col">{t('Source')}</th><th scope="col">{t('Status')}</th><th scope="col">{t('Time')}</th></tr></thead>
+        <thead><tr><th scope="col">{t('Operation')}</th><th scope="col" className="activity-source">{t('Source')}</th><th scope="col">{t('Status')}</th><th scope="col">{t('Time')}</th></tr></thead>
         <tbody>{rows.map(row => <tr key={row.id}>
-          <td>{actionName(row.tool, t)}</td><td>{t(row.caller === 'owner' ? 'Studio' : 'Assistant')}</td>
+          <td>{actionName(row.tool, t)}</td><td className="activity-source">{t(row.caller === 'owner' ? 'Studio' : 'Assistant')}</td>
           <td><span className="status-badge" data-state={row.state}>{t(row.state)}</span></td>
           <td className="mono">{activityTime(row.occurred)}</td>
         </tr>)}</tbody>

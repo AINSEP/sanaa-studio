@@ -139,3 +139,23 @@ test('the route reported to the server agrees with the window, so the poll canno
 test('the document title names the open tab when the address does', () => {
   assert.equal(pageTitle({ table, page: '/brand', t: key => key, tab: 'Fonts' }), 'Fonts · Sanaa Studio');
 });
+
+test('each Settings tab has an address that survives a reload, Back and Forward', async () => {
+  const browser = fakeBrowser('/settings');
+  const api = offline();
+  const hook = await mounted(() => useNavigation(api));
+  const tabs = ['access', 'privacy', 'storage', 'appearance', 'activity', 'memory'];
+  assert.deepEqual([hook.current.page, hook.current.tab], ['/settings', undefined]);
+  for (const id of tabs) {
+    await hook.after(() => openAddress(tabAddress({ address: browser.address(), id, initial: 'runtimes' })));
+    assert.deepEqual([browser.address(), hook.current.tab], ['/settings?tab=' + id, id]);
+  }
+  await hook.after(() => hook.current.back());
+  assert.equal(hook.current.tab, 'activity');
+  await hook.after(() => hook.current.forward());
+  assert.equal(hook.current.tab, 'memory');
+  const reloaded = await mounted(() => useNavigation(api));
+  assert.deepEqual([reloaded.current.page, reloaded.current.tab], ['/settings', 'memory']);
+  await hook.after(() => openAddress(tabAddress({ address: browser.address(), id: 'runtimes', initial: 'runtimes' })));
+  assert.equal(browser.address(), '/settings');
+});

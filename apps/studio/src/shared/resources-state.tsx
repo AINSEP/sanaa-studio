@@ -35,7 +35,7 @@ function resourcePolling(api: StudioApi, browser: Window): {
             return { memory, pollIntervalMs: memory.pollIntervalMs };
           }
           // Retry once after a failed refresh; pause after a repeated failure unless a page is showing the
-          // readings. Opening the dialog or that page can retry.
+          // readings. Opening that page can retry.
           failures += 1;
           paused = failures > 1 && !watchers;
           return unavailable;
@@ -53,29 +53,25 @@ function resourcePolling(api: StudioApi, browser: Window): {
 }
 
 const ResourcesContext = createContext<{
-  open: boolean;
-  setOpen(open: boolean): void;
   memory?: MemorySnapshot;
   /** Keeps readings coming while the caller shows them; returns the release. */
   watch(): () => void;
 } | null>(null);
 
 export function ResourcesProvider({ api, children }: { api: StudioApi; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
+  // While readings are on screen the server is asked for the faster poll.
+  const [shown, setShown] = useState(0);
   const polling = useMemo(() => resourcePolling(api, window), [api]);
   const [attempt, restart] = useState(0);
-  const snapshot = useResourceReadings({ panelOpen: open, ports: polling.ports }, { refreshKey: String(attempt) });
+  const snapshot = useResourceReadings({ panelOpen: shown > 0, ports: polling.ports }, { refreshKey: String(attempt) });
   const watch = useCallback(() => {
     const release = polling.watch();
     // A paused poll has no timer left, so the readings effect has to start again.
     restart(value => value + 1);
-    return release;
+    setShown(value => value + 1);
+    return () => { release(); setShown(value => value - 1); };
   }, [polling]);
-  const changeOpen = (next: boolean) => {
-    if (next) polling.retry();
-    setOpen(next);
-  };
-  return <ResourcesContext.Provider value={{ open, setOpen: changeOpen, memory: snapshot?.memory, watch }}>{children}</ResourcesContext.Provider>;
+  return <ResourcesContext.Provider value={{ memory: snapshot?.memory, watch }}>{children}</ResourcesContext.Provider>;
 }
 
 export function useResources() {

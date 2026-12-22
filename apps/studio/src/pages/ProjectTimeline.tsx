@@ -8,6 +8,8 @@ import { selectionAfterEdit, timelineCall } from './timeline/dispatch.js';
 import { TimelineView } from './timeline/view.js';
 import type { TimelineIntent, TimelineModel } from './timeline/port.js';
 import { ReadError } from '../shared/read-error.js';
+import type { MenuItem } from '../shell/menus.js';
+import { usePageMenu } from '../shell/page-slots.js';
 
 type Props = {
   current: Project; session: Session; model: TimelineModel; media: Asset[];
@@ -36,19 +38,30 @@ export function ProjectTimeline(props: Props) {
     if (track !== undefined && source) onIntent({ kind: 'add', track, at: model.playhead, ...source });
   };
   const controls = { model, t, disabled: busy, onIntent };
+  const can = { undo: !!history?.undo.length, redo: !!history?.redo.length };
+  usePageMenu({ edit: historyMenu({ t, busy, onIntent, ...can }) });
   return <section className="panel project-timeline type-panel" aria-label={t('Timeline')} aria-busy={busy}>
     <div>
       <IndexIntro title="Timeline" detail="Drag clips or their edges to edit. Use the ruler to seek the preview."/>
       <div role="status">{notice && <p>{notice}</p>}</div>
       <ReadError reads={[historyRead]}/>
     </div>
-    <EditControls {...controls} undo={!!history?.undo.length} redo={!!history?.redo.length}/>
+    <EditControls {...controls} {...can}/>
     <TrackControls {...controls} track={track} onTrack={onTrack}/>
     {track !== undefined && <>
       <SourceControls {...{ t, media, assetId, duration, onAsset, onDuration, source, add }} disabled={busy}/>
       <TimelineView {...controls} source={source} onSeek={onSeek}/>
     </>}
   </section>;
+}
+
+export function historyMenu({ t, busy, undo, redo, onIntent }: {
+  t(key: string): string; busy: boolean; undo: boolean; redo: boolean; onIntent(intent: TimelineIntent): void;
+}): MenuItem[] {
+  return [
+    { id: 'project.undo', label: t('Undo'), run: () => onIntent({ kind: 'history', direction: 'undo' }), disabled: busy || !undo },
+    { id: 'project.redo', label: t('Redo'), run: () => onIntent({ kind: 'history', direction: 'redo' }), disabled: busy || !redo },
+  ];
 }
 
 function clipSource({ assetId, duration, rate }: { assetId: string; duration: string; rate: number }) {

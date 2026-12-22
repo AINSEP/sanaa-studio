@@ -111,7 +111,7 @@ function HistoryButton({ label, icon, run, enabled }: { label: string; icon: 'ar
 }
 
 /** One open menu at a time; a press elsewhere, or the window losing focus (to an editor's frame), closes it. */
-function useOpenMenu(row: RefObject<HTMLElement | null>): MenuRowState {
+export function useOpenMenu(row: RefObject<HTMLElement | null>): MenuRowState {
   const [open, setOpen] = useState<string>();
   useEffect(() => {
     if (!open) return;

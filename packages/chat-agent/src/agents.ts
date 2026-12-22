@@ -36,7 +36,7 @@ async function catalog(id: NativeId, { runtime, env, personal }: { runtime: Runt
   const found = await runtime.probeAgentModels({ def }, { configuredEnv, context });
   const rows = offered(id, found.models ?? []);
   return {
-    models: rows, modelCatalog: found.catalog, ...efforts(def, rows),
+    models: rows, modelCatalog: found.catalog && { ...found.catalog, models: [], diagnostics: [] }, ...efforts(def, rows),
     supportsCustomModel: id !== 'opencode' && def.supportsCustomModel !== false,
     supportsConcreteModelSelection: def.supportsConcreteModelSelection,
     defaultModelResolution: unpicked(id, rows, found.catalog?.launchFingerprint),

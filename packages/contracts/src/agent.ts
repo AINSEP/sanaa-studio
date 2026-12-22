@@ -57,7 +57,9 @@ export const chatAgent = z.object({
   supportsConcreteModelSelection: z.boolean().optional(),
   /** Where the model list came from, so the picker can tell a live list from a fallback. */
   modelCatalog: z.object({ source: z.enum(['cli', 'rpc', 'provider-api', 'cli-cache', 'config-file', 'history', 'offline-fallback']), freshness: z.enum(['fresh', 'stale', 'offline-fallback']), fetchedAt: z.string(), expiresAt: z.string(),
-    coverage: z.enum(['account', 'provider', 'configured', 'observed']), launchFingerprint: z.string().max(200) }).optional(),
+    coverage: z.enum(['account', 'provider', 'configured', 'observed']), launchFingerprint: z.string().max(200),
+    /** Always empty: the rows are in `models`, and diagnostics stay in the worker. */
+    models: z.tuple([]), diagnostics: z.tuple([]) }).optional(),
   /** The model a turn without a pick launches. */
   defaultModelResolution: z.object({ status: z.literal('resolved'), id: z.string().max(160), selectionId: z.string().max(160),
     source: z.literal('config-file'), resolvedAt: z.string(), launchFingerprint: z.string() }).optional(),

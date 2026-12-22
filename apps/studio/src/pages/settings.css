@@ -1,0 +1,16 @@
+/* Settings: the section list and whatever the open section shows. */
+.studio-settings .with-side-list > .side-list-menu { max-height: none; overflow: visible; }
+.side-list-menu > select { width: 100%; }
+.settings-content { container-type: inline-size; }
+.settings-content > .studio-tab-panel { display: block; }
+.settings-pane { max-width: 58rem; }
+.settings-group dl > div { display: flex; justify-content: space-between; gap: var(--space-3); max-width: 24rem; }
+.settings-group h2 + dl { margin-block: var(--space-2); }
+
+.resource-process-name { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
+.resource-role { color: var(--muted); font-size: var(--text-xs); font-weight: var(--weight-body); }
+.resource-warning { margin-inline-start: var(--space-2); }
+.resources-note { color: var(--muted); font-size: var(--text-xs); }
+
+/* The Source column repeats the filter tabs, so it goes first when the table has no room. */
+@container (max-width: 34rem) { .table-panel .activity-source { display: none; } }

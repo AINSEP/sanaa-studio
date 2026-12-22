@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useState, type ReactNode } from 'react';
 import { useT } from '@jini-ai/ui';
 import { asset, craftFinalStates, craftJob, id, type Asset, type ModuleViewHost } from '@sanaa/contracts';
 import { listResponse, SelectEntity } from '../shared/controls.js';
-import { WorkspaceFrame } from '../shared/page-chrome.js';
+import { PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
 
 const libraryPage = listResponse(asset);
 const jobSchema = craftJob.extend({ assetId: id.nullable() }).loose();
@@ -64,9 +64,8 @@ export function CraftAssets({ assets }: { assets?: Asset[] }) {
 }
 
 export function CraftWorkspace({ title, job, children }: { title: string; job?: WorkspaceJob; children: ReactNode }) {
-  const t = useT();
   return <WorkspaceFrame><section className="page">
-    <header className="page-heading"><h1>{t(title)}</h1></header>
+    <PageHeader title={title}/>
     {children}
     {job && <CraftJobStatus job={job}/>}
   </section></WorkspaceFrame>;
