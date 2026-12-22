@@ -86,6 +86,10 @@ export const workerReply = z.discriminatedUnion('type', [
 export class SessionLost extends Refusal {
   constructor(message: string) { super('unavailable', message); }
 }
+/** A CLI run that failed. The person reads the plain message; `detail` is the CLI's redacted text, for the host's record only. */
+export class CliFailure extends Refusal {
+  constructor(message: string, readonly detail: string) { super('unavailable', message); }
+}
 export type ChatInput = z.output<typeof chatInput>;
 export type PageSnapshot = z.output<typeof pageSnapshot>;
 export type ChatEvent = z.output<typeof chatEvent>;

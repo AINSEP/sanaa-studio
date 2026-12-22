@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test, { type TestContext } from 'node:test';
+import { createInMemoryEventLog, createRunLifecycle } from '@jini-ai/daemon';
+import { CliFailure, Refusal } from '@sanaa/contracts';
+import { classifyFailure } from '../src/failure.js';
+import { runNative } from '../src/native.js';
+import { cliSignInMessage } from '../src/native-events.js';
+import type { NativeExecutors } from '../src/native-executor.js';
+
+const token = 'ab'.repeat(32);
+const secret = 'plain-environment-secret';
+
+type Lifecycle = ReturnType<typeof createRunLifecycle>;
+type Cli = (lifecycle: Lifecycle, runId: string) => Promise<unknown>;
+
+/** Runs one turn on Jini's real run lifecycle, with `cli` standing in for the launched process. */
+async function failedTurn(t: TestContext, cli: Cli, signal = new AbortController().signal) {
+  const state = await mkdtemp(join(tmpdir(), 'sanaa-cli-failure-'));
+  t.after(() => rm(state, { recursive: true, force: true }));
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}, { maxEntriesPerRun: 100 }) }, { slowRunThresholdMs: null });
+  const service = {
+    lifecycle, bind: () => () => undefined,
+    native: { getAgentDef: () => ({ id: 'claude', name: 'Claude', bin: 'claude' }) },
+    agentRuntime: { launch: { planRun: () => ({ verdict: 'RUN', bridged: true }) }, models: { resolveForLaunch: async () => ({ model: 'sonnet' }) } },
+    executor: { run: async ({ runId }: { runId: string }) => { await cli(lifecycle, runId); } },
+  };
+  return runNative({
+    turn: { id: 'turn', provider: 'claude', message: 'Hello', history: '', token, endpoint: 'http://127.0.0.1:1/mcp' },
+    env: { SERVICE_KEY: secret }, state, signal, emit: () => undefined, spawned: () => undefined, commandGuidance: '',
+    executors: { get: async () => service } as unknown as NativeExecutors,
+  }).then(() => assert.fail('The turn succeeded'), (error: unknown) => error);
+}
+
+const exitsWith = (stderr: string): Cli => async (lifecycle, runId) => {
+  await lifecycle.emit({ runId, input: { event: 'stderr', data: { chunk: stderr } } });
+  await lifecycle.finish({ runId, status: 'failed', code: 1, signal: null, resumable: false });
+};
+
+test('a non-zero exit keeps a plain sentence and records the redacted CLI text', async t => {
+  const stderr = 'loading /home/sample/private/config.json\nbridge token ' + token + '\nkey ' + secret + '\nsocket hang up\n';
+  const error = await failedTurn(t, exitsWith(stderr));
+  assert.ok(error instanceof CliFailure);
+  assert.equal(error.message, 'The CLI exited with code 1.');
+  assert.match(error.detail, /^exit 1 \| /);
+  assert.match(error.detail, /socket hang up/);
+  assert.doesNotMatch(error.detail, /private\/config|plain-environment-secret|abababab/);
+  assert.ok(error.detail.length <= 500);
+  assert.equal(classifyFailure(error).detail, error.detail);
+  assert.equal(classifyFailure(error).message, error.message);
+});
+
+test('long CLI output keeps its newest lines', async t => {
+  const error = await failedTurn(t, exitsWith('earlier line of output\n'.repeat(200) + 'the last line says why\n'));
+  assert.ok(error instanceof CliFailure);
+  assert.match(error.detail, /the last line says why$/);
+  assert.ok(error.detail.length <= 500);
+});
+
+test('a launch failure records what the launcher said', async t => {
+  const error = await failedTurn(t, async () => { throw new Error('spawn failed: resource busy, token ' + token); });
+  assert.ok(error instanceof CliFailure);
+  assert.equal(error.message, 'Studio could not start the CLI with its MCP tools.');
+  assert.match(error.detail, /spawn failed: resource busy/);
+  assert.doesNotMatch(error.detail, /abababab/);
+});
+
+test('a sign-in refusal carries no detail', async t => {
+  const error = await failedTurn(t, async () => { throw Object.assign(new Error('not signed in'), { code: 'AUTH_REQUIRED' }); });
+  assert.ok(error instanceof Refusal && !(error instanceof CliFailure));
+  assert.equal(error.message, cliSignInMessage);
+  assert.equal(classifyFailure(error).detail, undefined);
+});
+
+test('a cancelled turn records nothing', async t => {
+  const stop = new AbortController();
+  const error = await failedTurn(t, async (lifecycle, runId) => {
+    await lifecycle.emit({ runId, input: { event: 'stderr', data: { chunk: 'stopping\n' } } });
+    stop.abort();
+    await lifecycle.finish({ runId, status: 'cancelled', code: null, signal: 'SIGTERM', resumable: false }).catch(() => undefined);
+  }, stop.signal);
+  assert.ok(!(error instanceof CliFailure));
+});

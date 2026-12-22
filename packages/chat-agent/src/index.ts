@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import type { AgentRunTrackingOutcome, ObservabilityPort } from '@jini-ai/core/contracts/observability';
-import { Refusal, SessionLost, workerReply, workerRequest, type ChatEvent, type ProviderId, type ProviderStatus, type WorkerTurn } from '@sanaa/contracts';
+import { CliFailure, Refusal, SessionLost, workerReply, workerRequest, type ChatEvent, type ProviderId, type ProviderStatus, type WorkerTurn } from '@sanaa/contracts';
 import type { TraceSettings } from '@sanaa/trace-sqlite';
 import { spawnAgentProcess } from './process.js';
 import { baseEnvironment } from './environment.js';
@@ -152,11 +152,15 @@ function request<T extends 'inventory' | 'done'>(input: Request<T>) {
 
 function workerFailure({ reply, type, signal }: { reply: Reply; type: string; signal?: AbortSignal }) {
   if (signal?.aborted) return { error: signal.reason as unknown };
-  if (reply.type === 'failed' && reply.sessionLost) return { error: new SessionLost(reply.message) };
-  if (reply.type === 'failed') return { error: reply.code === 'incident'
-    ? new Error(reply.detail ?? reply.message)
-    : new Refusal(reply.code ?? 'unavailable', reply.message) };
+  if (reply.type === 'failed') return { error: replyError(reply) };
   if (reply.type !== type) return { error: new Refusal('unavailable', 'The assistant returned an unexpected reply.') };
+}
+
+function replyError(reply: ReplyOf<'failed'>) {
+  if (reply.sessionLost) return new SessionLost(reply.message);
+  if (reply.code === 'incident') return new Error(reply.detail ?? reply.message);
+  // Only a failed CLI run sends a detail with a refusal.
+  return reply.detail ? new CliFailure(reply.message, reply.detail) : new Refusal(reply.code ?? 'unavailable', reply.message);
 }
 
 /** The wait stays under the desktop app's 7 second limit for a server shutdown. A wedged worker ignores SIGTERM. */
