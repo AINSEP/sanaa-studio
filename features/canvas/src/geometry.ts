@@ -29,10 +29,25 @@ export function moveIndex<T>(items: T[], from: number, to: number) {
 
 /**
  * The stack as it paints: each group followed by its own layers. A layer's place counts only among the
- * layers sharing its parent, so this keeps the listed order and the painted order the same.
+ * layers sharing its parent, so this keeps the listed order and the painted order the same. Saved boards
+ * can hold a missing parent or a parent loop: those layers stand at the top level, so none is dropped.
  */
 export function paintOrder<T extends { id: string; parentId: string | null }>(layers: readonly T[]) {
-  const visit = (parent: string | null): T[] => layers.filter(layer => layer.parentId === parent)
-    .flatMap(layer => [layer, ...visit(layer.id)]);
-  return visit(null);
+  const parents = new Map(layers.map(layer => [layer.id, layer.parentId]));
+  const roots = layers.filter(layer => layer.parentId === null || !parents.has(layer.parentId) || looped(parents, layer.id));
+  const placed = new Set<T>(roots);
+  const under = (layer: T): T[] => [layer, ...layers
+    .filter(child => child.parentId === layer.id && !placed.has(child) && placed.add(child)).flatMap(under)];
+  return roots.flatMap(under);
+}
+
+function looped(parents: ReadonlyMap<string, string | null>, id: string) {
+  const seen = new Set<string>();
+  let above = parents.get(id);
+  while (above && !seen.has(above)) {
+    if (above === id) return true;
+    seen.add(above);
+    above = parents.get(above);
+  }
+  return false;
 }
