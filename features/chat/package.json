@@ -24,7 +24,7 @@
   "dependencies": {
     "@sanaa/contracts": "workspace:*",
     "zod": "4.6.6",
-    "@jini-ai/chat": "0.7.43",
-    "@jini-ai/core": "0.7.43"
+    "@jini-ai/chat": "0.7.44",
+    "@jini-ai/core": "0.7.44"
   }
 }
