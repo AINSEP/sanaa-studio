@@ -85,3 +85,13 @@ test('feature tests cannot import adapter packages or apps', () => {
   assert.equal(forbidden({ path: 'packages/canvas-konva/tests/engine.test.ts', spec: '../src/index.js',
     target: 'packages/canvas-konva/src/index.ts' }), undefined);
 });
+
+test('pure code cannot import adapter packages, apart from command history', () => {
+  const target = 'packages/trace-sqlite/src/index.ts';
+  for (const path of ['features/chat/index.ts', 'features/chat/src/service.ts', 'packages/contracts/src/index.ts']) {
+    assert.equal(forbidden({ path, spec: '@sanaa/trace-sqlite', target }), 'adapter package in pure code', path);
+  }
+  assert.equal(forbidden({ path: 'features/canvas/src/history.ts', spec: '@sanaa/command-history',
+    target: 'packages/command-history/src/index.ts' }), undefined);
+  assert.equal(forbidden({ path: 'packages/chat-agent/src/index.ts', spec: '@sanaa/trace-sqlite', target }), undefined);
+});

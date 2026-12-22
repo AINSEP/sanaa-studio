@@ -16,6 +16,8 @@ const moduleDataEntries = ['/manifest', '/contracts'];
 const moduleData = /^features\/[^/]+\/(?:manifest|contracts)\.ts$/;
 const moduleUiImports = new Set(['react', '@sanaa/contracts', '@jini-ai/ui', '../contracts.js', '../manifest.js']);
 const errors = [];
+// Adapter packages that pure code may import. Command history is a dependency-free undo stack the canvas and project cores share.
+const coreAdapters = new Set(['packages/command-history']);
 // The project feature's OTIO fixture is read through the format adapter it declares as a dev dependency.
 const featureTestAdapters = new Set(['features/project packages/project-formats']);
 // Jini publishes only the packages that changed, so each package has its own exact pin: its pnpm-workspace override.
@@ -156,7 +158,13 @@ function checkHost({ path, spec, target }) {
   const host = isBuiltin(spec) || /^(?:(?:electron|react|react-dom)(?:\/|$)|@jini-ai\/)/.test(spec);
   if (path.startsWith('packages/') && host && !adapters.has(owner(path))) return 'host access in pure contracts';
   if (isCore(path) && (host || target?.includes('/adapters/'))) return 'host access in feature core';
+  if (pureImportsAdapter({ path, target })) return 'adapter package in pure code';
   if (isFeatureMigration(path)) return checkMigration({ host, spec, target });
+}
+function pureImportsAdapter({ path, target }) {
+  const from = owner(path), to = owner(target);
+  const pure = isCore(path) || (path.startsWith('packages/') && !adapters.has(from));
+  return pure && from !== to && adapters.has(to) && !coreAdapters.has(to);
 }
 function checkMigration({ host, spec, target }) {
   if ((host && !isDatabase(spec)) || moduleUi(target ?? '') || adapters.has(owner(target))) return 'host or UI access in feature migration';
