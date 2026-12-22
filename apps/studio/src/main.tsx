@@ -29,6 +29,7 @@ import { canvasEngines } from './canvas-engines.js';
 import { LibraryPage } from './pages/LibraryPage.js';
 import { ModulesPage } from './pages/ModulesPage.js';
 import { AppShell } from './shell/AppShell.js';
+import { useDisclosureEscape } from './shell/disclosure-escape.js';
 import { useDockEscape, useDockWidth } from './shell/dock-state.js';
 import { EditorFrames, useEditorPanel, type EditorPanel, editorRoutes, type EditorRoute } from './editor-frame/index.js';
 import { useNavigation } from './shell/navigation.js';
@@ -91,6 +92,7 @@ function Studio({ api }: { api: StudioApi }) {
   const shell = useShell(session);
   const access = useLocalAccess(session);
   const { nav, editor, expanded, assistantShown } = shell;
+  useDisclosureEscape();
   usePageTitle({ table: nav.table, page: nav.page, t });
   const diagnostics = useStudioDiagnostics(session, nav.page ?? '');
   const inventory = useChatInventory(api, assistantShown || expanded || nav.page === '/settings');
