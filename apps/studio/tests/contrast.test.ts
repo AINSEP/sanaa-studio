@@ -1,0 +1,84 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import { effectiveTokens, resolveToken } from '@jini-ai/theming';
+import { editorPageCss } from '../appearance-build.js';
+import { themeIds } from '../src/themes/preference.js';
+
+type Tokens = Map<string, string>;
+const sheet = (path: string) => readFile(new URL('../src/themes/' + path, import.meta.url), 'utf8');
+
+/** The declarations of every block whose selector matches. */
+function declarations(css: string, selector: RegExp): [string, string][] {
+  return [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter(([, name]) => selector.test(name!.trim()))
+    .flatMap(([, , body]) => [...body!.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map(match => [match[1]!, match[2]!.trim()] as [string, string]));
+}
+
+function channels(color: string): number[] {
+  if (color === 'white') return [255, 255, 255];
+  if (color === 'black') return [0, 0, 0];
+  const mix = /^color-mix\(in srgb, (\S+) (\d+)%, (\S+)\)$/.exec(color);
+  if (mix) {
+    const [from, to, share] = [channels(mix[1]!), channels(mix[3]!), Number(mix[2]) / 100];
+    return from.map((value, index) => value * share + to[index]! * (1 - share));
+  }
+  assert.match(color, /^#[0-9a-f]{6}$/i, 'a colour this test can read: ' + color);
+  return [1, 3, 5].map(index => Number.parseInt(color.slice(index, index + 2), 16));
+}
+
+function luminance(color: string) {
+  const [r, g, b] = channels(color).map(value => value / 255).map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4);
+  return .2126 * r! + .7152 * g! + .0722 * b!;
+}
+
+function ratio(tokens: Tokens, text: string, background: string) {
+  const [dark, light] = [text, background].map(name => luminance(resolveToken(tokens, name))).sort((a, b) => a - b);
+  return (light! + .05) / (dark! + .05);
+}
+
+/* Text (and icons) on the backgrounds the style sheets put them on. Dim text is never drawn on
+   "selected": selected rows and tabs switch their small text to the selected colour. */
+const pairs: Record<string, string[]> = {
+  '--fg': ['--surface', '--surface-2', '--surface-3', '--nav-active-bg', '--popover', '--accent-dim'],
+  '--fg-strong': ['--surface', '--surface-2', '--popover'],
+  '--fg-2': ['--surface', '--surface-2', '--surface-3', '--nav-active-bg', '--popover'],
+  '--muted': ['--surface', '--surface-2', '--surface-3', '--popover', '--accent-dim'],
+  '--nav-active-fg': ['--nav-active-bg'],
+  '--primary-ink': ['--primary', '--primary-hover'],
+  '--accent-text': ['--surface', '--surface-2', '--popover', '--accent-dim'],
+  '--ok': ['--surface', '--surface-2', '--ok-bg'],
+  '--danger': ['--surface', '--surface-2', '--surface-3', '--danger-bg'],
+  '--warning': ['--surface', '--surface-2', '--surface-3'],
+  '--chat-user-bubble-ink': ['--chat-user-bubble'],
+  '--tooltip-fg': ['--tooltip-bg'],
+};
+
+function assertReadable(tokens: Tokens, where: string) {
+  const low = Object.entries(pairs).flatMap(([text, backgrounds]) => backgrounds
+    .filter(background => ratio(tokens, text, background) < 4.5)
+    .map(background => text + ' on ' + background + ' ' + ratio(tokens, text, background).toFixed(2)));
+  assert.deepEqual(low, [], where);
+}
+
+async function themeTokensFor(id: string, scheme: 'light' | 'dark'): Promise<Tokens> {
+  const defaults = declarations(await sheet('bridge.css'), /^:where\(:root\)$/);
+  return new Map([...defaults, ...effectiveTokens([await sheet(id + '/theme.css')], scheme)]);
+}
+
+for (const id of themeIds) test(id + ' keeps text at 4.5:1 in both schemes', async () => {
+  for (const scheme of ['light', 'dark'] as const) assertReadable(await themeTokensFor(id, scheme), id + ' ' + scheme);
+});
+
+test('the editor-page colours keep text at 4.5:1 for both editors, under every theme accent', async () => {
+  const parts = /^\.studio-shell(\.studio-shell)?\[data-editor="true"\]/;
+  const surface = [...declarations(editorPageCss(await sheet('ember/theme.css')), parts), ...declarations(await sheet('editor-surface.css'), parts)];
+  const editors = { photocraft: ['#282828', '#202020'], pdfcraft: ['#262628', '#1c1c1e'] };
+  for (const id of themeIds) for (const scheme of ['light', 'dark'] as const) {
+    const page = await themeTokensFor(id, scheme);
+    for (const [editor, [panel, field]] of Object.entries(editors)) {
+      const inline: [string, string][] = [['--editor-surface', panel!], ['--editor-field', field!]];
+      assertReadable(new Map([...page, ...surface, ...inline]), editor + ' under ' + id + ' ' + scheme);
+    }
+  }
+});

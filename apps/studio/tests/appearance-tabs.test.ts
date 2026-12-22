@@ -54,7 +54,7 @@ test('a local design system imports, persists, and is revalidated before boot', 
 test('design systems reject remote font imports, unlisted families, invalid WOFF2 and invalid folders', async () => {
   const css = await paperCss();
   assert.equal(validateLocalTheme({ manifest, css: '@import url("https://example.invalid/font.css");' + css, files: {} }).ok, false);
-  assert.equal(validateLocalTheme({ manifest, css: css.replaceAll('DM Sans Variable', 'Unlisted Typeface'), files: {} }).ok, false);
+  assert.equal(validateLocalTheme({ manifest, css: css.replaceAll('Inter Tight Variable', 'Unlisted Typeface'), files: {} }).ok, false);
   const fontManifest = { ...manifest, fonts: [{ file: 'fonts/custom.woff2', family: 'Custom', style: 'normal', weight: '100 900' }] };
   assert.equal(validateLocalTheme({ manifest: fontManifest, css, files: { 'fonts/custom.woff2': new Uint8Array(50) } }).ok, false);
   await assert.rejects(importThemeFolder([file('theme.css', css)]), /needs manifest.json/);
