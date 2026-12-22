@@ -16,23 +16,23 @@ function browserStorage(context: TestContext, name: string, get: () => unknown) 
 }
 
 test('dock restores a legacy session value and persists updates across sessions', context => {
-  const session = storage(new Map([['sanaa.dock.width', '320']]));
+  const session = storage(new Map([['sanaa.dock.display', '320']]));
   const local = storage();
   browserStorage(context, 'sessionStorage', () => session);
   browserStorage(context, 'localStorage', () => local);
-  assert.equal(readDockPreference('width', '280'), '320');
-  saveDockPreference('width', '420');
-  assert.equal(session.getItem('sanaa.dock.width'), '420');
-  assert.equal(local.getItem('sanaa.dock.width'), '420');
-  session.setItem('sanaa.dock.width', '300');
-  assert.equal(readDockPreference('width', '280'), '420');
+  assert.equal(readDockPreference('display', '280'), '320');
+  saveDockPreference('display', '420');
+  assert.equal(session.getItem('sanaa.dock.display'), '420');
+  assert.equal(local.getItem('sanaa.dock.display'), '420');
+  session.setItem('sanaa.dock.display', '300');
+  assert.equal(readDockPreference('display', '280'), '420');
 });
 
 test('dock keeps session preferences when persistent browser storage is disabled', context => {
   const session = storage();
   browserStorage(context, 'sessionStorage', () => session);
   browserStorage(context, 'localStorage', () => { throw new Error('Storage disabled'); });
-  assert.equal(readDockPreference('open', 'false'), 'false');
-  saveDockPreference('open', 'true');
-  assert.equal(readDockPreference('open', 'false'), 'true');
+  assert.equal(readDockPreference('seen', 'false'), 'false');
+  saveDockPreference('seen', 'true');
+  assert.equal(readDockPreference('seen', 'false'), 'true');
 });

@@ -8,6 +8,7 @@ import { streamJob } from '../shared/job-events.js';
 import { EmptyState, PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
 
 import { useModuleCatalog } from '../modules/catalog.js';
+import { addressEvent } from '../shell/address.js';
 import { CatalogFeedback } from '../modules/CatalogFeedback.js';
 import { createModuleHashFocus } from '../modules/hash-focus.js';
 
@@ -119,8 +120,9 @@ function useHashFocus(items?: ModuleListing[]) {
   useEffect(() => { focusRow(location.hash); }, [items, focusRow]);
   useEffect(() => {
     const focus = () => focusRow(location.hash);
-    window.addEventListener('hashchange', focus);
-    return () => window.removeEventListener('hashchange', focus);
+    // Studio's own navigation changes the hash without a hashchange event.
+    for (const type of ['hashchange', addressEvent]) window.addEventListener(type, focus);
+    return () => { for (const type of ['hashchange', addressEvent]) window.removeEventListener(type, focus); };
   }, [focusRow]);
 }
 

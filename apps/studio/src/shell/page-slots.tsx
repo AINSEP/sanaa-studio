@@ -1,0 +1,165 @@
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { useT } from '@jini-ai/ui';
+import { savePreference } from '../shared/preferences.js';
+import { effectiveSide, initialColumn, type Column, type Side } from './column-state.js';
+import type { MenuItem, PageMenus } from './menus.js';
+
+export type { MenuItem } from './menus.js';
+
+type State = Column & {
+  heading: HTMLElement | null;
+  controls: HTMLElement | null;
+  /** How many mounted, active pages have controls. */
+  panels: number;
+  menus: Readonly<Record<string, PageMenus>>;
+  tabs: Readonly<Record<string, readonly MenuItem[]>>;
+};
+export type SlotStore = ReturnType<typeof createSlotStore>;
+
+export function createSlotStore() {
+  let state: State = { ...initialColumn(), heading: null, controls: null, panels: 0, menus: {}, tabs: {} };
+  const listeners = new Set<() => void>();
+  return {
+    get: () => state,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    set(change: (current: State) => Partial<State>) {
+      const next = change(state);
+      if (Object.entries(next).every(([key, value]) => state[key as keyof State] === value)) return;
+      state = { ...state, ...next };
+      for (const listener of listeners) listener();
+    },
+  };
+}
+
+const Slots = createContext<SlotStore | null>(null);
+/** Workspace pages stay mounted while hidden; an inactive page registers nothing. */
+export const PageActive = createContext(true);
+/** Set around the heading's tab list, so the View menu can list those tabs. */
+const HeadingTabs = createContext(false);
+
+export function PageSlotsProvider({ children, store }: { children: ReactNode; store?: SlotStore }) {
+  const [own] = useState(() => store ?? createSlotStore());
+  return <Slots.Provider value={own}>{children}</Slots.Provider>;
+}
+
+const nothing = () => () => undefined;
+function useSlot<T>(select: (state: State) => T, none: T): T {
+  const store = useContext(Slots);
+  const read = () => store ? select(store.get()) : none;
+  return useSyncExternalStore(store?.subscribe ?? nothing, read, read);
+}
+
+function useOutlet(key: 'heading' | 'controls') {
+  const store = useContext(Slots);
+  return useCallback((node: HTMLElement | null) => store?.set(() => ({ [key]: node })), [store, key]);
+}
+export function HeadingOutlet() {
+  return <div className="studio-heading-row" ref={useOutlet('heading')}/>;
+}
+export function ControlsOutlet() {
+  return <div className="studio-controls-body" ref={useOutlet('controls')}/>;
+}
+
+/** A page heading: in the heading row under a shell, inline without one. */
+export function HeadingSlot({ children }: { children: ReactNode }) {
+  const store = useContext(Slots);
+  const active = useContext(PageActive);
+  const node = useSlot(state => state.heading, null);
+  if (!store) return <>{children}</>;
+  return node && createPortal(<div className="studio-heading-slot" hidden={!active}>{children}</div>, node);
+}
+export function HeadingTabList({ children }: { children: ReactNode }) {
+  return <HeadingTabs.Provider value>{children}</HeadingTabs.Provider>;
+}
+
+/** Makes the Controls side of the right-hand column available while mounted and active. */
+export function useControlsPresence(present: boolean) {
+  const store = useContext(Slots);
+  const active = useContext(PageActive);
+  useEffect(() => {
+    if (!store || !active || !present) return;
+    store.set(state => ({ panels: state.panels + 1 }));
+    return () => store.set(state => ({ panels: state.panels - 1 }));
+  }, [store, active, present]);
+}
+
+export function PageControls({ label, children }: { label: string; children: ReactNode }) {
+  const t = useT();
+  const store = useContext(Slots);
+  const active = useContext(PageActive);
+  const node = useSlot(state => state.controls, null);
+  useControlsPresence(true);
+  const panel = <aside className="page-controls" aria-label={t(label)} hidden={!active}>{children}</aside>;
+  if (!store) return panel;
+  return node && createPortal(panel, node);
+}
+
+/** Holds one registration in the store for as long as it is active and unchanged. */
+function useRegistration<K extends 'menus' | 'tabs'>(key: K, { enabled, signature, value }: { enabled: boolean; signature: string; value(): State[K][string] }) {
+  const store = useContext(Slots);
+  const active = useContext(PageActive);
+  const id = useId();
+  useEffect(() => {
+    if (!store || !active || !enabled) return;
+    store.set(state => ({ [key]: { ...state[key], [id]: value() } }));
+    return () => store.set(state => {
+      const { [id]: _gone, ...rest } = state[key];
+      return { [key]: rest };
+    });
+  }, [store, active, enabled, signature]);
+}
+
+const describe = (items: readonly MenuItem[] = []) => items.map(({ id, label, disabled, checked }) => [id, label, !!disabled, checked]);
+/** The same items, each running whatever the caller's newest list says, so fresh arrays never re-register. */
+function latestRun(items: readonly MenuItem[], latest: () => readonly MenuItem[] | undefined) {
+  return items.map(item => ({ ...item, run: () => latest()?.find(entry => entry.id === item.id)?.run() }));
+}
+
+export function usePageMenu(menus: PageMenus) {
+  const latest = useRef(menus);
+  latest.current = menus;
+  useRegistration('menus', {
+    enabled: true, signature: JSON.stringify([describe(menus.file), describe(menus.edit)]),
+    value: () => ({
+      file: latestRun(latest.current.file ?? [], () => latest.current.file),
+      edit: latestRun(latest.current.edit ?? [], () => latest.current.edit),
+    }),
+  });
+}
+
+/** Called by the tab list: only the one in the heading reports itself to the View menu. */
+export function useHeadingTabs(tabs: readonly MenuItem[]) {
+  const latest = useRef(tabs);
+  latest.current = tabs;
+  useRegistration('tabs', {
+    enabled: useContext(HeadingTabs), signature: JSON.stringify(describe(tabs)),
+    value: () => latestRun(latest.current, () => latest.current),
+  });
+}
+
+export function usePageMenus() {
+  const menus = useSlot(state => state.menus, undefined);
+  const tabs = useSlot(state => state.tabs, undefined);
+  const all = Object.values(menus ?? {});
+  return {
+    menus: { file: all.flatMap(entry => entry.file ?? []), edit: all.flatMap(entry => entry.edit ?? []) },
+    tabs: Object.values(tabs ?? {}).flat(),
+  };
+}
+
+export function useRightColumn() {
+  const store = useContext(Slots);
+  const saved = useSlot(state => state.side, 'ai' as Side);
+  const open = useSlot(state => state.open, false);
+  const hasControls = useSlot(state => state.panels > 0, false);
+  const show = useCallback((side: Side) => {
+    savePreference('column.side', side);
+    store?.set(() => ({ side, open: true }));
+  }, [store]);
+  const close = useCallback(() => store?.set(() => ({ open: false })), [store]);
+  return { side: effectiveSide(saved, hasControls), hasControls, open, show, close };
+}

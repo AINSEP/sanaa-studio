@@ -12,22 +12,22 @@ import { useResources } from './resources-state.js';
 const approvalSchema = z.array(z.object({ id: z.uuid(), tool: z.string(), label: z.string().optional(), input: z.unknown(), expiresAt: z.number() }));
 const eventSchema = z.array(z.object({ id: z.uuid(), occurred: z.number(), tool: z.string(), state: z.string(), caller: z.enum(['owner', 'agent']) }));
 
-function useDiagnostics(session: Session, page: string, useTHook = useT) {
+function useDiagnostics(session: Session, useTHook = useT) {
   const t = useTHook();
   const { api, stamp } = session;
-
-  const activity = useRead({ api, stamp, id: 'activity.list', args: '{}', schema: eventSchema, enabled: page === '/activity' });
   const [approvalStamp, tick] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => { if (!document.hidden) tick(value => value + 1); }, 3500);
     return () => clearInterval(timer);
   }, []);
   const approvals = useRead({ api, stamp: stamp + approvalStamp, id: 'studio.approvals.list', args: '{}', schema: approvalSchema });
+  // Always read: the bell counts what the assistant did since Activity was last open.
+  const activity = useRead({ api, stamp: stamp + approvalStamp, id: 'activity.list', args: '{}', schema: eventSchema });
   return { t, activity, approvals };
 }
 
-export function useStudioDiagnostics(session: Session, page: string) {
-  return useDiagnostics(session, page);
+export function useStudioDiagnostics(session: Session) {
+  return useDiagnostics(session);
 }
 
 export function DiagnosticsPage({ model, page }: { model: ReturnType<typeof useDiagnostics>; page: '/memory' | '/activity' }) {

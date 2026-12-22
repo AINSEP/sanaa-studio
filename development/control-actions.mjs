@@ -18,10 +18,12 @@ export const controlActions = {
     'model.add': 'modules.install', 'model.remove': 'modules.uninstall', request: 'human-decision:modules.uninstall',
     'model.install': 'modules.engine.install', requestInstall: 'human-decision:modules.engine.install', 'model.cancel': 'modules.engine.cancel',
   },
-  'ModulesMenu.tsx': {
-    close: 'transport:modules-menu', openMenu: 'transport:modules-menu',
-    triggerKey: 'transport:modules-menu', menuKeys: 'transport:modules-menu', visit: 'transport:modules-route',
-  },
+  'MenuRow.tsx': { run: 'transport:shell-navigation', barKey: 'transport:shell-navigation', 'context.find': 'transport:command-palette', press: 'transport:column-side' },
+  'NavBar.tsx': { go: 'transport:shell-navigation', followLink: 'transport:shell-navigation' },
+  'RightColumn.tsx': { close: 'transport:column-side' },
+  'Toast.tsx': { 'session.setNotice': 'transport:dismiss-notice' },
+  'ModulesList.tsx': { popupKey: 'transport:shell-navigation', triggerKey: 'transport:shell-navigation', later: 'transport:shell-navigation', show: 'transport:modules-menu', visit: 'transport:modules-route' },
+  'MenuButton.tsx': { popupKey: 'transport:shell-navigation', triggerKey: 'transport:shell-navigation', 'row.setOpen': 'transport:shell-menu', choose: 'transport:shell-menu' },
   'SoundCraftPage.tsx': {
     changeKind: 'transport:asset-kind', changeGain: 'transport:form-draft', mix: 'sound.mix', exportWav: 'sound.export',
   },
@@ -41,12 +43,6 @@ export const controlActions = {
   'PdfcraftPage.tsx': { 'model.submit': 'transport:pdf-edit-form' },
   'EditForms.tsx': { submit: 'transport:photo-edit-form', onChange: 'transport:photo-edit-form' },
   'tabs.tsx': { navigate: 'transport:tab-keyboard', select: 'transport:tab-selection' },
-  'AppShell.tsx': {
-    'dock.start': 'transport:dock-resize', 'dock.move': 'transport:dock-resize', 'dock.finish': 'transport:dock-resize',
-    'dock.keyResize': 'transport:dock-resize', activate: 'transport:history', collapse: 'transport:sidebar',
-    'nav.back': 'transport:history', 'nav.forward': 'transport:history', toggleDock: 'transport:dock-visibility',
-    settings: 'transport:settings-route', activity: 'activity.list', onClick: 'transport:button-binding',
-  },
   'CommandPalette.tsx': { openFromToolbar: 'transport:command-palette' },
   'PaletteDialog.tsx': {
     close: 'transport:command-palette', onKeyDown: 'transport:command-palette-keyboard',
