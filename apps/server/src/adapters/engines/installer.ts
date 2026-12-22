@@ -96,14 +96,11 @@ async function install(context: Context, request: InstallRequest) {
     const staged = join(work, 'engine');
     await mkdir(staged, { mode: 0o755 });
     report('unpacking');
-    const format = new URL(build.url).pathname.endsWith('.tar.gz') ? 'tar.gz' : 'zip';
-    await unpack({ archive, format, target: staged, root: build.root, executable: build.executable, signal,
-      ...artifact.kind === 'files' ? { programMode: 0o644 } : {},
-      limits: { entries: artifact.limits?.entries ?? context.limits.entries, bytes: artifact.limits?.unpackedBytes ?? context.limits.bytes } });
+    await unpack({ ...unpackSettings(context, { build, artifact }), archive, target: staged, signal });
     await rm(archive, { force: true });
     await writeNotices(staged, artifact.notices ?? []);
     report('checking');
-    if (artifact.kind !== 'files') await checkVersion({ context, staged, build, artifact, signal });
+    await checkProgram({ context, staged, build, artifact, signal });
     signal.throwIfAborted();
     await replace({ staged, target: folder(context, artifact), trash: context.trash });
     report('done');
@@ -112,6 +109,16 @@ async function install(context: Context, request: InstallRequest) {
   } finally {
     await rm(work, { recursive: true, force: true });
   }
+}
+
+/** How a release's archive is laid out on disk. A `files` release has no program, so nothing in it is made executable. */
+function unpackSettings(context: Context, { build, artifact }: { build: EngineBuild; artifact: CraftRelease }) {
+  return {
+    format: new URL(build.url).pathname.endsWith('.tar.gz') ? 'tar.gz' as const : 'zip' as const,
+    root: build.root, executable: build.executable,
+    ...artifact.kind === 'files' ? { programMode: 0o644 } : {},
+    limits: { entries: artifact.limits?.entries ?? context.limits.entries, bytes: artifact.limits?.unpackedBytes ?? context.limits.bytes },
+  };
 }
 
 async function downloadRelease(input: {
@@ -143,6 +150,11 @@ const noRoom = (build: EngineBuild) =>
 async function ensureSpace(context: Context, build: EngineBuild) {
   if (await context.freeSpace(context.staging) >= needed(build)) return;
   throw noRoom(build);
+}
+
+/** A `files` release has no program to ask. */
+async function checkProgram(staged: Parameters<typeof checkVersion>[0]) {
+  if (staged.artifact.kind !== 'files') await checkVersion(staged);
 }
 
 /** The staged program checks its pinned version under the same guards as a job, with nowhere to write. */
