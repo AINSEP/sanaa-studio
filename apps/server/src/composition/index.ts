@@ -117,7 +117,6 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   };
 }
 
-<<<<<<< HEAD
 /** The chat and its Jini parts. They mount first, and reach the Library once it is mounted. */
 async function mountAssistant({ required, db, errors, clock }: HostInput,
   { settings, approvals }: { settings: ReturnType<typeof createSettingsStore>; approvals: ReturnType<typeof createApprovals> }, rollback: Rollback) {
@@ -130,9 +129,7 @@ async function mountAssistant({ required, db, errors, clock }: HostInput,
   rollback.push(() => chat.service.close());
   return { chat, chatRuntime, attachMedia: (value: ChatMedia) => { library = value; } };
 }
-=======
 const unaudited = new Set(['studio.context.set', 'studio.navigate']);
->>>>>>> feat/studio-layout
 
 async function mountMedia(input: HostInput, mediaInput: {
   files: Awaited<ReturnType<typeof libraryMedia>>['files']; installer: ReturnType<typeof createInstaller>; temporary: string;
