@@ -1,6 +1,5 @@
-import { type EditorDocumentPort, editorLoadMs, type EditorView, frameView, pageCalls, swapDocument } from '@sanaa/contracts';
+import { type EditorDocumentPort, editorLoadMs, type EditorView, frameView, holdInput, pageCalls, swapDocument } from '@sanaa/contracts';
 import { photoPage, type PhotoPage } from './page.js';
-import { shield } from './shield.js';
 
 /**
  * The document open in one embedded PhotoCraft. Calls run one at a time, only while the owner can see the tab (the
@@ -17,7 +16,7 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
     open: next => run(page => page.open(next)),
     save: () => run(page => page.save()),
     replace: request => run(async (page, view) => {
-      const release = shield(view);
+      const release = holdInput(view);
       try { return await swapDocument(page, request); }
       finally { release(); }
     }),

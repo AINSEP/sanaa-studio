@@ -115,8 +115,7 @@ export function holdInput(view: EditorView) {
 }
 
 /**
- * For an editor that reports no unsaved work: once Studio has opened or saved a document in it, the owner's own input
- * counts as a change. A warning too many is better than lost work, and nothing is saved behind the owner's back.
+ * For an editor that reports no unsaved work: once it has loaded, the owner's own input in it counts as a change. A warning too many is better than lost work, and nothing is saved behind the owner's back.
  */
 export function ownerChanges(frame: HTMLIFrameElement) {
   let events: EditorDocumentEvents | undefined;
@@ -128,8 +127,8 @@ export function ownerChanges(frame: HTMLIFrameElement) {
     view = undefined;
   };
   return {
-    /** Studio opened or saved a document: the frame now surely holds the editor, so listen to it. */
-    filed: () => {
+    /** The frame holds the editor now, so listen to it. */
+    listen: () => {
       if (view === frame.contentWindow) return;
       stop();
       view = frameView(frame);

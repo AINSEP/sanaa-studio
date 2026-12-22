@@ -1,3 +1,4 @@
+export { decode, encode } from './page.js';
 /*
  * A stand-in for an embedded editor that has no page object and takes no messages: key presses on its canvas, its file
  * picker and the download behind its Save are all there is.

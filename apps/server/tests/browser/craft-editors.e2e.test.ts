@@ -4,7 +4,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, before } from 'node:test';
-import { asset } from '@sanaa/contracts';
+import { setTimeout as wait } from 'node:timers/promises';
+import { asset, craftJob } from '@sanaa/contracts';
 import type { Browser, Page } from 'playwright-core';
 import { editorCases, type EditorCase } from './cases.js';
 import { writeSamples } from './samples.js';
@@ -32,7 +33,7 @@ after(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-type Looked = { content: { data?: string }[] };
+type Looked = { content: { text?: string; data?: string }[] };
 const editorPath = (id: string) => '/modules/' + id + '/editor';
 
 /** The page's own complaints about Studio's content policy: an editor that needs more than it gets. */
@@ -67,11 +68,13 @@ for (const entry of cases) {
 
 async function workOnDocument(entry: EditorCase, page: Page) {
   const call = (name: string, input: object) => studio.call(entry.namespace + '.document.' + name, input);
-  const source = entry.sample && await studio.importFile(sample(entry.sample));
+  const source = await sourceOf(entry);
   if (source) await call('open', { assetId: source.id });
-  const before_ = (await call('look', {}) as Looked).content[1]!.data;
-  const edited = (await call('edit', { steps: entry.steps }) as Looked).content[1]!.data;
-  assert.notEqual(edited, before_, 'The command changes the picture.');
+  const look = async (name: string, input: object) => (await call(name, input) as Looked).content.map(part => part.text ?? part.data);
+  const [text, picture] = await look('look', {});
+  const [editedText, editedPicture] = await look('edit', { steps: entry.steps });
+  assert.notEqual(editedText, text, 'The command changes what the editor says.');
+  if (!entry.sameLook) assert.notEqual(editedPicture, picture, 'The command changes the picture.');
   assert.equal(await asksBeforeLeaving(page), true, 'An unsaved AI edit asks before the page is left.');
   if (!entry.saved) return;
   const id = randomUUID();
@@ -82,6 +85,20 @@ async function workOnDocument(entry: EditorCase, page: Page) {
   assert.match(saved.name, entry.saved.name);
   assert.deepEqual(saved.provenance?.sourceIds, source ? [source.id] : []);
   await call('open', { assetId: id });
+}
+
+/** The Library file the editor opens, imported or made by the module itself. */
+async function sourceOf({ sample: name, make, namespace }: EditorCase) {
+  if (name) return studio.importFile(sample(name));
+  if (!make) return undefined;
+  const id = randomUUID();
+  await studio.call(make.tool, { id, ...make.input });
+  for (;;) {
+    const { state, message } = craftJob.loose().parse(await studio.call(namespace + '.job.get', { id }));
+    if (state === 'succeeded') return { id };
+    if (state === 'failed' || state === 'cancelled') throw new Error(make.tool + ': ' + message);
+    await wait(300);
+  }
 }
 
 const shared = cases.length === editorCases.length;

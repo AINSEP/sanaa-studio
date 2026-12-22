@@ -113,11 +113,15 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
   const run = <T>(work: (page: ReturnType<typeof materialPage>, view: EditorView) => Promise<T>) => calls(async () => {
     const view = frameView(frame);
     const result = await work(materialPage(view, names), view);
-    changes.filed();
+    changes.listen();
     return result;
   });
   return {
-    loaded: async () => !!frame.contentWindow && materialPage(frame.contentWindow as EditorView, names).loaded(editorLoadMs),
+    loaded: async () => {
+      const started = !!frame.contentWindow && materialPage(frame.contentWindow as EditorView, names).loaded(editorLoadMs);
+      if (started) changes.listen();
+      return started;
+    },
     open: next => run(page => page.open(next)),
     save: () => run(page => page.save()),
     replace: request => run(async (page, view) => {

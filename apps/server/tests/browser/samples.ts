@@ -2,7 +2,10 @@ import { execFile } from 'node:child_process';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { createSource } from '../fixtures/craft-live-media.js';
 
+/** Only the source counts when a Craft fixture is made for itself. */
+const unused = { engine: '', tool: '', mime: '', input: {} };
 const run = promisify(execFile);
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect x="20" y="20" width="120" height="90" fill="#d33"/><circle cx="210" cy="110" r="60" fill="#36c"/></svg>';
 
@@ -17,23 +20,7 @@ export async function writeSamples(folder: string) {
     ffmpeg(...pattern, ...tone, '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-c:a', 'aac', at('clip.mp4')),
     ffmpeg(...tone, at('tone.wav')),
     writeFile(at('shape.svg'), svg),
-    writeFile(at('page.pdf'), onePage()),
+    ...['page.pdf', 'page.idml'].map(async name => writeFile(at(name), (await createSource({ ...unused, source: name }, folder))!)),
   ]);
   return at;
-}
-
-function onePage() {
-  const content = 'BT /F1 36 Tf 60 150 Td (Sample page) Tj ET';
-  const objects = [
-    '<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Kids[3 0 R]/Count 1>>',
-    '<</Type/Page/Parent 2 0 R/MediaBox[0 0 400 300]/Contents 4 0 R/Resources<</Font<</F1<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>>>>>',
-    '<</Length ' + content.length + '>>stream\n' + content + '\nendstream',
-  ];
-  let body = '%PDF-1.4\n';
-  const offsets = objects.map((object, index) => {
-    const offset = body.length;
-    body += index + 1 + ' 0 obj' + object + 'endobj\n';
-    return String(offset).padStart(10, '0') + ' 00000 n \n';
-  });
-  return body + 'xref\n0 5\n0000000000 65535 f \n' + offsets.join('') + 'trailer<</Size 5/Root 1 0 R>>\nstartxref\n' + body.length + '\n%%EOF\n';
 }

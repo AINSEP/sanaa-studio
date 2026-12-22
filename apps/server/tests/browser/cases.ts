@@ -5,7 +5,11 @@ export type EditorCase = {
   id: string; namespace: string;
   /** The generated sample opened from the Library, or none when the editor starts with a document of its own. */
   sample?: string;
+  /** For an editor without such a sample: the module's own job that makes a first document in the Library. */
+  make?: { tool: string; input: Readonly<Record<string, unknown>> };
   steps?: readonly EditorStep[];
+  /** The command changes the document but not its picture. */
+  sameLook?: true;
   /** The type and ending the saved document has in the Library. */
   saved?: { mime: string; name: RegExp };
 };
@@ -25,4 +29,11 @@ export const editorCases: readonly EditorCase[] = [
     saved: { mime: project, name: /\.ecproj$/ } },
   { id: 'soundcraft', namespace: 'sound', sample: 'tone.wav', steps: [{ command: 'track.new', params: { count: 1, name: 'Voice' } }],
     saved: { mime: project, name: /\.scraftz$/ } },
+  { id: 'designcraft', namespace: 'design', sample: 'page.idml',
+    steps: [{ command: 'frame.create', params: { rect: [6, 6, 40, 30], content: 'text', text: 'Heading' } }],
+    saved: { mime: project, name: /\.designcraft$/ } },
+  { id: 'materialcraft', namespace: 'material', make: { tool: 'material.generate', input: { template: 'atomics', size: 32, height: 32 } },
+    steps: [{ command: 'graph.comment.add', params: { text: 'Surface detail' } }], sameLook: true, saved: { mime: project, name: /\.mcraft$/ } },
+  { id: 'texturecraft', namespace: 'texture', make: { tool: 'texture.generate', input: { mesh: 'cube', resolution: 128 } },
+    steps: [{ command: 'layer.add.fill', params: { name: 'Red paint', color: '#c0392b' } }], saved: { mime: project, name: /\.tcraft$/ } },
 ];
