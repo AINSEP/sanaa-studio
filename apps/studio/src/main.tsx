@@ -32,6 +32,7 @@ import { AppShell } from './shell/AppShell.js';
 import { useDockEscape, useDockWidth } from './shell/dock-state.js';
 import { EditorFrames, useEditorPanel, type EditorPanel, editorRoutes, type EditorRoute } from './editor-frame/index.js';
 import { useNavigation } from './shell/navigation.js';
+import { usePageTitle } from './shell/page-title.js';
 import { ModulePageView, SlotHost } from './shell/slots.js';
 import { editorDocuments, moduleViews } from './module-views.js';
 import { readDockPreference, saveDockPreference } from './shared/preferences.js';
@@ -90,6 +91,7 @@ function Studio({ api }: { api: StudioApi }) {
   const shell = useShell(session);
   const access = useLocalAccess(session);
   const { nav, editor, expanded, assistantShown } = shell;
+  usePageTitle({ table: nav.table, page: nav.page, t });
   const diagnostics = useStudioDiagnostics(session, nav.page ?? '');
   const inventory = useChatInventory(api, assistantShown || expanded || nav.page === '/settings');
   const appearance = useAppearance();
