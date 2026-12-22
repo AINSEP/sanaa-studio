@@ -8,6 +8,7 @@ import { ApprovalCard } from './chat-approval.js';
 import { AssistantVoice } from './assistant-voice.js';
 import { AssistantHeader } from './assistant-header.js';
 import { useConversations } from './chat-conversations.js';
+import { useChatFork } from './chat-fork.js';
 import { useChatDisplay } from './chat-display.js';
 import { useReplyState } from './chat-reply.js';
 import { chatSurfaces } from './chat-surfaces.js';
@@ -30,6 +31,7 @@ export function Assistant({ session, inventory, visible, expanded, expand, close
   const voice = useComposerVoiceInputHook<ChatPaneComposerHandle>();
   const chats = useConversationsHook({ api, enabled: visible });
   const reply = useReplyState(chats.active);
+  const fork = useChatFork({ api, chats, onMessagesChange: reply.onMessagesChange });
   const [activity, setActivity] = useState<ChatPaneActivity>('ready');
   const latest = useRef({ chats, inventory, t });
   latest.current = { chats, inventory, t };
@@ -45,7 +47,7 @@ export function Assistant({ session, inventory, visible, expanded, expand, close
     return registry;
   }, [invoke]);
   const busy = chatBusy(chats.loading, activity);
-  const footer = chatFooter({ chats, busy, t, capped: reply.state === 'capped' });
+  const footer = chatFooter({ chats, busy, t, capped: reply.state === 'capped', splitFailure: fork.error?.message });
   const header = <div className="studio-chat-top">
     {expanded && <PageHeader eyebrow="Assistant" title="Chat" subtitle="Work through ideas or use Studio tools in a conversation."/>}
     <AssistantHeader sections={display.sections} model={chats} busy={busy} expanded={expanded} expand={expand} close={close}/>
@@ -56,7 +58,7 @@ export function Assistant({ session, inventory, visible, expanded, expand, close
         composerHandle={voice.composerHandle} leadingAccessory={visible ? <AssistantVoice api={api} onTranscript={voice.insertTranscript}/> : null}
         title={t('Assistant')} placeholder={t('Ask Studio to help…')} initialMessages={chats.active.messages}
         agents={agents} selection={inventory.selection} onSelectionChange={inventory.select} runContext={runContext}
-        onActivityChange={setActivity} onMessagesChange={reply.onMessagesChange} daemonOnline {...display.props}
+        onActivityChange={setActivity} onMessagesChange={fork.onMessagesChange} onForkFromMessage={fork.onForkFromMessage} daemonOnline {...display.props}
         toolCallDisplay={reply.state === 'approval' ? 'show' : display.props.toolCallDisplay} disabled={chats.loading}
         workingDirectoryControlPlacement="none" footer={footer} renderMessageActions={turnModel}
         emptyState={<div className="jini-assistant-empty-state"><EmptyState icon="sparkling-2-line" title="What are we making?" detail="Ask about your workspace, or start something new."/></div>}/>
@@ -84,10 +86,11 @@ function turnModel({ events }: { events?: readonly unknown[] }) {
 }
 function runContext({ selection }: ChatPaneRunContextInput) { return { reasoning: selection.reasoning, page: readPageSnapshot() }; }
 
-function chatFooter({ chats, busy, t, capped }: {
-  chats: ReturnType<typeof useConversations>; busy: boolean; t: ReturnType<typeof useT>; capped: boolean;
+function chatFooter({ chats, busy, t, capped, splitFailure }: {
+  chats: ReturnType<typeof useConversations>; busy: boolean; t: ReturnType<typeof useT>; capped: boolean; splitFailure?: string;
 }) {
-  if (chats.failure) return <p className="studio-chat-notice" role="alert">{t(chats.failure)}</p>;
+  const failure = chats.failure || splitFailure;
+  if (failure) return <p className="studio-chat-notice" role="alert">{t(failure)}</p>;
   if (!capped) return undefined;
   return <div role="status" className="studio-chat-notice">
     {t('This reply reached its step limit.')} <button type="button" onClick={chats.newChat} disabled={busy}>{t('Continue in new chat')}</button>

@@ -88,6 +88,11 @@ function conversationActions({ api, active, create, getList, load, operate, setR
   return {
     select: (id: string) => operate(() => active?.id === id ? Promise.resolve() : load(id)),
     newChat: () => operate(create),
+    /** Show a conversation made elsewhere, such as one split from the active chat. */
+    adopt: (row: Conversation) => operate(async () => {
+      setRows(previous => [row, ...previous.filter(item => item.id !== row.id)]);
+      await load(row.id);
+    }),
     rename: (id: string, title: string) => operate(async () => {
       const row = checked(conversation, await api.invoke('chat.conversation.rename', { id, title }));
       setRows(previous => previous.map(item => item.id === row.id ? row : item));

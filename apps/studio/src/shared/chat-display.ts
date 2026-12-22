@@ -8,7 +8,7 @@ const display = z.object({
   showUsageLine: z.boolean(),
   showThinking: z.boolean(),
 });
-const defaults: z.infer<typeof display> = { toolCallDisplay: 'collapsed', showUsageLine: false, showThinking: false };
+const defaults: z.infer<typeof display> = { toolCallDisplay: 'collapsed', showUsageLine: true, showThinking: false };
 
 export function parseDisplay(raw: string) {
   return display.safeParse(parsePreferenceJson({ s: raw })).data ?? defaults;

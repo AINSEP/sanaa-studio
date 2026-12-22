@@ -15,6 +15,7 @@ export interface ChatService {
   read(conversationId?: string): Promise<ChatMessage[]>;
   list(): Promise<Conversation[]>;
   create(): Promise<Conversation>;
+  seed(input: { conversationId: string; content: string }): Promise<void>;
   rename(input: { id: string; title: string }): Promise<Conversation>;
   delete(id: string): Promise<void>;
   inventory(input: { refresh: boolean }): Promise<{ providers: ProviderStatus[]; selected: ProviderId }>;
@@ -47,6 +48,7 @@ export function createChat(deps: Dependencies): ChatService {
     },
     list: history.list,
     create() { ensureIdle(); return history.create(deps.id()); },
+    async seed(input) { ensureIdle(); await seedConversation(deps, input); },
     async rename(input) {
       const row = await history.rename(input);
       if (!row) throw missing();
@@ -89,6 +91,13 @@ function createClosing() {
       finally { stop.signal.removeEventListener('abort', leave); }
     },
   };
+}
+/** The first row of a chat split from another. Only an empty conversation takes one, so no transcript is rewritten. */
+async function seedConversation({ history, now }: Dependencies, { conversationId, content }: { conversationId: string; content: string }) {
+  const conversation = await history.get(conversationId);
+  if (!conversation) throw missing();
+  if (conversation.messageCount) throw new Refusal('invalid_input', 'Only an empty conversation can be started from another one.');
+  await history.save(conversationId, { id: 'fork-' + conversationId, role: 'assistant', createdAt: now(), content });
 }
 function missing() { return new Refusal('not_found', 'This conversation is no longer available.'); }
 function preferred(providers: ProviderStatus[]): ProviderId {

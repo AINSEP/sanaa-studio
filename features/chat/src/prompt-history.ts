@@ -3,6 +3,9 @@ import type { ChatEvent, ChatMessage } from '@sanaa/contracts';
 export const HISTORY_ROWS = 24;
 const HISTORY_CHARS = 12_000;
 const LINE_CHARS = 1500;
+/** A split chat's first row carries the earlier chat, so it gets more room than a reply and leaves some for new turns. */
+const SEED_CHARS = 8000;
+const SEED_HEAD_CHARS = 200;
 const TOOL_INPUT_CHARS = 120;
 const TOOL_RESULT_CHARS = 200;
 const OMITTED = '…[earlier context omitted]';
@@ -24,7 +27,7 @@ export function promptHistory(messages: ChatMessage[], current: string): string 
 
 function projectRow(row: ChatMessage) {
   const prefix = row.role + ': ';
-  const content = clip(row.content.trim() ? row.content : '', LINE_CHARS);
+  const content = rowContent(row);
   const status = row.runStatus && row.runStatus !== 'succeeded'
     ? '[run ' + (row.runStatus === 'canceled' ? 'stopped' : row.runStatus) + ']' : '';
   const tools = (row.events ?? []).map(projectEvent).filter(line => line !== undefined);
@@ -33,6 +36,15 @@ function projectRow(row: ChatMessage) {
   const parts = [summary, ...tools.map(line => annotatedLine(line, groups))].filter(Boolean);
   return { prefix, summary, groups, text: parts.length ? prefix + parts.join(' ') : '',
     clipped: content.clipped || tools.some(line => line.clipped) };
+}
+
+/** A split chat's seed keeps its opening note and its newest end. Jini gives it this id shape and does not export its own test for it. */
+function rowContent(row: ChatMessage) {
+  if (row.role !== 'assistant' || !row.id.startsWith('fork-')) return clip(row.content.trim() ? row.content : '', LINE_CHARS);
+  if (row.content.length <= SEED_CHARS) return { text: row.content, clipped: false };
+  const head = row.content.slice(0, SEED_HEAD_CHARS).replace(/[\ud800-\udbff]$/, '');
+  const tail = row.content.slice(SEED_HEAD_CHARS - SEED_CHARS).replace(/^[\udc00-\udfff]/, '');
+  return { text: head + '…' + tail, clipped: true };
 }
 
 function projectEvent(event: ChatEvent): ToolLine | undefined {

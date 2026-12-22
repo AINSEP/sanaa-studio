@@ -37,9 +37,13 @@ export const approvalDecision = z.strictObject({ id, approve: z.boolean() });
 export const approvalCard = z.strictObject({ id, tool: toolId, label: z.string().max(160).optional(), input: z.json(), expiresAt: z.number() });
 /** The model the CLI reported for a turn. It rides Jini's `ext` envelope, so stored and streamed turns both keep it. */
 export const modelEvent = z.strictObject({ kind: z.literal('ext'), name: z.literal('model'), data: z.strictObject({ model: z.string().min(1).max(160) }) });
+/** Cost and time as the CLI reported them. Jini works out each turn's charge and the running total from these. */
+const usageEvent = z.strictObject({ kind: z.literal('usage'), inputTokens: z.number().int().nonnegative().optional(),
+  outputTokens: z.number().int().nonnegative().optional(), stopReason: z.literal('max_tool_turns').optional(),
+  costUsd: z.number().nonnegative().optional(), cumulativeCostUsd: z.number().nonnegative().optional(),
+  costSessionId: z.string().min(1).max(256).optional(), durationMs: z.number().nonnegative().optional() });
 export const chatEvent = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('usage'), inputTokens: z.number().int().nonnegative().optional(),
-    outputTokens: z.number().int().nonnegative().optional(), stopReason: z.literal('max_tool_turns').optional() }),
+  usageEvent,
   z.strictObject({ kind: z.literal('text'), text: z.string().max(24_000) }),
   z.strictObject({ kind: z.literal('tool_use'), id: z.string().min(1).max(256), name: z.string().min(1).max(160), input: z.json() }),
   z.strictObject({ kind: z.literal('tool_result'), toolUseId: z.string().min(1).max(256), content: z.string().max(4096), isError: z.boolean() }),
