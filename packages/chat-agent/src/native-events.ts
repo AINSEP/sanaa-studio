@@ -7,9 +7,13 @@ import type { models } from './profile.js';
 
 const textLimit = 24_000;
 
+// A CLI that reports no figure sends null or nothing; one that cannot be shown is dropped, not the whole event.
+const figure = z.number().nonnegative().optional().catch(undefined);
+
 const payload = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('usage'), stopReason: z.string().optional(),
-    usage: z.object({ input_tokens: z.number().optional(), output_tokens: z.number().optional() }).optional() }),
+  z.object({ type: z.literal('usage'), stopReason: z.string().nullish(),
+    usage: z.object({ input_tokens: z.number().optional(), output_tokens: z.number().optional() }).nullish(),
+    costUsd: figure, cumulativeCostUsd: figure, durationMs: figure, costSessionId: z.string().min(1).max(256).optional().catch(undefined) }),
   // No length cap here: a CLI may send a whole reply at once. `send` splits it to fit the event limit.
   z.object({ type: z.literal('text_delta'), delta: z.string() }),
   z.object({ type: z.literal('tool_use'), id: z.string().nullish(), name: z.string() }),
@@ -148,8 +152,10 @@ function splitsPair(value: string, index: number) {
   return before >= 0xd800 && before <= 0xdbff && after >= 0xdc00 && after <= 0xdfff;
 }
 
-// Keep counts and the one actionable stop reason. Vendor metadata stays in the worker.
+// Keep counts, cost, time and the one actionable stop reason. Vendor metadata stays in the worker.
 function usageEvent(event: Extract<z.infer<typeof payload>, { type: 'usage' }>) {
+  const { costUsd, cumulativeCostUsd, costSessionId, durationMs } = event;
   return { kind: 'usage', inputTokens: event.usage?.input_tokens, outputTokens: event.usage?.output_tokens,
+    costUsd, cumulativeCostUsd, costSessionId, durationMs,
     stopReason: event.stopReason === 'max_tool_turns' ? event.stopReason : undefined };
 }

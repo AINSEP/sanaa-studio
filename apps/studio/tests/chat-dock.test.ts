@@ -11,7 +11,7 @@ test('dock restores only supported display options and keeps Studio defaults for
   const saved = { toolCallDisplay: 'hidden', showUsageLine: true, showThinking: true };
   assert.deepEqual(parseDisplay(JSON.stringify({ ...saved, disabled: true })), saved);
   for (const raw of ['{', 'null', JSON.stringify({ ...saved, toolCallDisplay: 'unknown' })]) {
-    assert.deepEqual(parseDisplay(raw), { toolCallDisplay: 'collapsed', showUsageLine: false, showThinking: false });
+    assert.deepEqual(parseDisplay(raw), { toolCallDisplay: 'collapsed', showUsageLine: true, showThinking: false });
   }
 });
 

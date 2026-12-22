@@ -113,3 +113,17 @@ test('one reply chunk over the event limit is split with no text lost and no sur
   assert.equal(chunks.join(''), reply);
   assert.ok(chunks.every(chunk => chunk.length <= 24_000 && !/\p{Surrogate}/u.test(chunk)));
 });
+
+test('usage keeps the cost and time the CLI reported and makes none up', () => {
+  const { events, native } = collect();
+  const usage = { input_tokens: 4, output_tokens: 2 };
+  const reported = { costUsd: 0.02, cumulativeCostUsd: 0.5, costSessionId: 'session-1', durationMs: 1200 };
+  native.observe({ type: 'usage', usage, ...reported });
+  native.observe({ type: 'usage', usage });
+  native.observe({ type: 'usage', usage: null, costUsd: null, cumulativeCostUsd: -1, durationMs: Infinity, costSessionId: '' });
+  assert.deepEqual(JSON.parse(JSON.stringify(events)), [
+    { kind: 'usage', inputTokens: 4, outputTokens: 2, ...reported },
+    { kind: 'usage', inputTokens: 4, outputTokens: 2 },
+    { kind: 'usage' },
+  ]);
+});
