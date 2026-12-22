@@ -4,7 +4,6 @@ import { EmptyState, PageHeader, WorkspaceFrame } from '../shared/page-chrome.js
 import { Tabs } from '../shared/tabs.js';
 import type { Session } from '../shared/hooks.js';
 import { useFonts } from './fonts-model.js';
-import { ReadError } from '../shared/read-error.js';
 
 type Model = ReturnType<typeof useFonts>;
 export function FontsPage({ session, useFontsHook = useFonts }: { session: Session; useFontsHook?: typeof useFonts }) {
@@ -17,7 +16,6 @@ export function FontsPage({ session, useFontsHook = useFonts }: { session: Sessi
     <WorkspaceFrame>
       <section className="page">
         <PageHeader eyebrow="Assets" title="Fonts" subtitle="Discover new type or manage the font families stored in this workspace."/>
-        <ReadError reads={model.failures}/>
         {list}
         {panels}
       </section>
@@ -73,7 +71,7 @@ function CatalogPager({ model }: { model: Model }) {
 
 function CatalogStatus({ model }: { model: Model }) {
   const { t, search } = model;
-  if (!search) return model.searching ? <p role="status">{t('Loading font catalog…')}</p> : null;
+  if (!search) return <p role="status">{t('Loading font catalog…')}</p>;
   if (search.status === 'offline') return <p role="status">{t('The catalog is offline. You can still import and use local fonts.')}</p>;
   return <>
     {search.status === 'cached' && <p role="status">{t('Showing cached results. Downloads need a connection.')}</p>}

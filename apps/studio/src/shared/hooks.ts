@@ -59,45 +59,20 @@ export function invokeFailureNotice(error: unknown, t: (key: string) => string) 
   return t('Studio could not reach the local server.');
 }
 
-type ReadRequest<T> = { api: StudioApi; id: string; args: string; schema: z.ZodType<T>; stamp: number; enabled?: boolean };
-/** `error` is the server's message, what the request threw, or null for an answer Studio cannot read. */
-export type ReadState<T> = { value?: T; error?: unknown; loading: boolean; retry(): void };
-type Outcome<T> = { value?: T; error?: unknown };
-
-export function useReadState<T>(required: ReadRequest<T>): ReadState<T> {
+export function useRead<T>(required: { api: StudioApi; id: string; args: string; schema: z.ZodType<T>; stamp: number; enabled?: boolean }) {
   const { api, id, args, schema, stamp, enabled = true } = required;
-  const [state, setState] = useState<Outcome<T> & { id: string; args: string }>();
-  const [attempt, setAttempt] = useState(0);
+  const [value, setValue] = useState<{ id: string; args: string; value?: T }>();
   useEffect(() => {
     if (!enabled) return;
     let active = true;
-    // A failed refresh keeps the last good answer for the same question.
-    const settle = (next: Outcome<T>) => {
-      if (active) setState(last => ({ id, args, value: last?.id === id && last.args === args ? last.value : undefined, ...next }));
-    };
-    void api.invoke(id, JSON.parse(args)).then(result => settle(readOutcome(result, schema))).catch((error: unknown) => settle({ error }));
+    void api.invoke(id, JSON.parse(args)).then(result => {
+      if (!active) return;
+      const parsed = schema.safeParse(result.ok ? result.value : undefined);
+      setValue({ id, args, value: parsed.success ? parsed.data : undefined });
+    }).catch(() => { if (active) setValue({ id, args }); });
     return () => { active = false; };
-  }, [api, id, args, schema, stamp, enabled, attempt]);
-  const retry = useCallback(() => {
-    setState(last => last && { ...last, error: undefined });
-    setAttempt(value => value + 1);
-  }, []);
-  return { ...answerFor(state, { id, args, enabled }), retry };
-}
-
-function answerFor<T>(state: (Outcome<T> & { id: string; args: string }) | undefined, asked: { id: string; args: string; enabled: boolean }) {
-  const { value, error } = asked.enabled && state?.id === asked.id && state.args === asked.args ? state : {} as Outcome<T>;
-  return { value, error, loading: asked.enabled && value === undefined && error === undefined };
-}
-
-function readOutcome<T>(result: Awaited<ReturnType<StudioApi['invoke']>>, schema: z.ZodType<T>): Outcome<T> {
-  if (!result.ok) return { error: result.message + (result.errorId ? ' (' + result.errorId + ')' : '') };
-  const parsed = schema.safeParse(result.value);
-  return parsed.success ? { value: parsed.data } : { error: null };
-}
-
-export function useRead<T>(required: ReadRequest<T>) {
-  return useReadState(required).value;
+  }, [api, id, args, schema, stamp, enabled]);
+  return enabled && value?.id === id && value.args === args ? value.value : undefined;
 }
 
 export function usePageContext(required: { api: StudioApi; route: BuiltinWorkspacePath | ModulePath; selected: string[]; visible: string[]; scope?: Record<string, string | null | undefined> }) {

@@ -8,7 +8,6 @@ import { ProjectCaptions } from './ProjectCaptions.js';
 import { ProjectPreview } from './ProjectPreview.js';
 import { ProjectTimeline } from './ProjectTimeline.js';
 import { clipAtPlayhead, nearestFrame, previewPosition, timelineItem, timelineModel, timelinePlayhead } from './timeline/model.js';
-import { ReadError } from '../shared/read-error.js';
 
 type Model = ReturnType<typeof useProjects>;
 type PreviewContext = { showJob(id: string): void; session: Session; jobs: Job[]; canProxy?: boolean };
@@ -16,7 +15,6 @@ export function ProjectPanel(context: PreviewContext) {
   const model = useProjects(context.session, context.showJob);
   return <div className="type-panel">
     <ProjectToolbar model={model}/>
-    <ReadError reads={model.failures}/>
     {model.active ? <ProjectContents key={model.active.id} model={model} active={model.active} context={context}/> :
       <EmptyState icon="layout-line" title="Open a video project" detail="Import an OpenTimelineIO file to work with tracks and clips."/>}
   </div>;

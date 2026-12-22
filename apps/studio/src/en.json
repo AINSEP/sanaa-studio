@@ -994,7 +994,5 @@
   "Stop chat reply": "Stop chat reply",
   "Answer approval request": "Answer approval request",
   "Switch CLI provider": "Switch CLI provider",
-  "Undo or redo project change": "Undo or redo project change",
-  "Studio could not read that answer.": "Studio could not read that answer.",
-  "Activity is unavailable.": "Activity is unavailable."
+  "Undo or redo project change": "Undo or redo project change"
 }

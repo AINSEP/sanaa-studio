@@ -8,7 +8,6 @@ import type { Session } from '../shared/hooks.js';
 import { VideoSilence } from './VideoSilence.js';
 import { ProjectPanel } from './ProjectPanel.js';
 import { useVideo } from './video-model.js';
-import { ReadError } from '../shared/read-error.js';
 
 export function VideoPage({ session, useVideoHook = useVideo }: { session: Session; useVideoHook?: typeof useVideo }) {
   const model = useVideoHook(session);
@@ -22,7 +21,6 @@ export function VideoPage({ session, useVideoHook = useVideo }: { session: Sessi
     <WorkspaceFrame>
       <section className="page">
         <PageHeader eyebrow="Post-production" title="Video" subtitle="Make precise cuts and new files without changing the footage."/>
-        <ReadError reads={model.failures}/>
         {list}
         {panels}
       </section>

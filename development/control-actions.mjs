@@ -12,7 +12,6 @@ export const controlActions = {
     change: 'transport:appearance-preference', changeAccent: 'transport:appearance-preference',
     reset: 'transport:appearance-preference', remove: 'transport:design-system', showImport: 'transport:design-system', upload: 'transport:design-system',
   },
-  'read-error.tsx': { 'failed.forEach': 'transport:read-retry', 'read.retry': 'transport:read-retry' },
   'CatalogFeedback.tsx': { retry: 'transport:modules-catalog-refresh' },
   'EditorFrames.tsx': { 'model.install': 'modules.engine.install' },
   'ModulesPage.tsx': {

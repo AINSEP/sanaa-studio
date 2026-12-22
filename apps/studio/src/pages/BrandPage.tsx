@@ -5,7 +5,6 @@ import { EmptyState, PageHeader, IndexIntro, WorkspaceFrame } from '../shared/pa
 import { Tabs } from '../shared/tabs.js';
 import { Fields } from '../shared/controls.js';
 import { useBrand } from './brand-model.js';
-import { ReadError } from '../shared/read-error.js';
 
 type Model = ReturnType<typeof useBrand>;
 
@@ -15,7 +14,6 @@ export function BrandPage({ session, useBrandHook = useBrand }: { session: Sessi
   return <WorkspaceFrame>
     <section className="page">
       <PageHeader eyebrow="Identity" title="Brands" subtitle="Keep a reusable palette, type system and voice for every brand." actions={<div className="toolbar brand-header-tools">
-      <ReadError reads={model.failures}/>
         <BrandList model={model}/>
         <details className="workspace-disclosure brand-create">
           <summary className="button-primary"><RemixIcon name="add-line" size={16}/>{t('New brand')}</summary>

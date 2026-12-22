@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { asset, folder, libraryCounts, type Asset } from '@sanaa/contracts';
 import { useT } from '@jini-ai/ui';
 import { field, listResponse, optionalId } from '../shared/controls.js';
-import { usePageContext, type Session, useReadState } from '../shared/hooks.js';
+import { usePageContext, useRead, type Session } from '../shared/hooks.js';
 
 const assetsSchema = listResponse(asset);
 export type LibraryTab = 'all' | 'images' | 'videos' | 'trash';
@@ -20,12 +20,12 @@ export function useLibrary(session: Session, useTHook = useT) {
   const kind = mediaKinds[tab];
   const args = JSON.stringify({ ...scope, kind, after });
   const { api, stamp, invoke } = session;
-  const assetsRead = useReadState<{ items: Asset[]; next?: string }>({ api, id: libraryReadId({ trash, query }), args, schema: assetsSchema, stamp }), assets = assetsRead.value;
-  const countsRead = useReadState({ api, id: 'library.counts', args: JSON.stringify(scope), schema: libraryCounts, stamp }), counts = countsRead.value;
-  const foldersRead = useReadState({ api, id: 'folder.list', args: '{}', schema: foldersSchema, stamp }), folders = foldersRead.value?.items ?? [];
+  const assets = useRead<{ items: Asset[]; next?: string }>({ api, id: libraryReadId({ trash, query }), args, schema: assetsSchema, stamp });
+  const counts = useRead({ api, id: 'library.counts', args: JSON.stringify(scope), schema: libraryCounts, stamp });
+  const folders = useRead({ api, id: 'folder.list', args: '{}', schema: foldersSchema, stamp })?.items ?? [];
   usePageContext({ api, route: '/library', selected: selected ? [selected] : [], scope: { folderId: folderId ?? null }, visible: [...folders, ...(assets?.items ?? [])].map(value => value.id) });
   const page = (cursor?: string) => { nextPage(cursor); select(undefined); };
-  return { failures: [assetsRead, countsRead, foldersRead], loading: assetsRead.loading, t, assets, folders, selected, select, folderId, trash, tab, counts, query, after, page,
+  return { t, assets, folders, selected, select, folderId, trash, tab, counts, query, after, page,
     setTab: (value: LibraryTab) => { setTab(value); nextPage(undefined); select(undefined); },
     chooseFolder: (id?: string) => { chooseFolder(id); nextPage(undefined); select(undefined); },
     setQuery: (value: string) => { setQuery(value); nextPage(undefined); select(undefined); },

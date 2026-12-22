@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { canvasMediaLinks, canvasShortcuts } from '@sanaa/contracts';
 import { z } from 'zod';
-import { useRead, type Session, useReadState } from '../shared/hooks.js';
+import { useRead, type Session } from '../shared/hooks.js';
 import type { Target } from './canvas-edit-model.js';
 
 const entry = z.object({ command: z.string(), revision: z.number() });
@@ -16,13 +16,13 @@ const clipboardSchema = z.object({ count: z.number() });
 export function useEditorReads(session: Session, target: Target, hasImages: boolean) {
   const { api, stamp } = session;
   const { documentId, artboardId } = target;
-  const historyRead = useReadState({ api, stamp, id: 'canvas.history.list', args: JSON.stringify({ documentId }), schema: historySchema, enabled: !!documentId }), history = historyRead.value;
-  const clipboardRead = useReadState({ api, stamp, id: 'canvas.clipboard.get', args: '{}', schema: clipboardSchema, enabled: !!documentId }), clipboard = clipboardRead.value;
-  const shortcutsRead = useReadState({ api, stamp: 0, id: 'canvas.shortcuts.list', args: '{}', schema: shortcutsSchema, enabled: !!documentId }), shortcuts = shortcutsRead.value;
+  const history = useRead({ api, stamp, id: 'canvas.history.list', args: JSON.stringify({ documentId }), schema: historySchema, enabled: !!documentId });
+  const clipboard = useRead({ api, stamp, id: 'canvas.clipboard.get', args: '{}', schema: clipboardSchema, enabled: !!documentId });
+  const shortcuts = useRead({ api, stamp: 0, id: 'canvas.shortcuts.list', args: '{}', schema: shortcutsSchema, enabled: !!documentId });
   const ticks = useMediaPoll(hasImages);
   const links = useRead({ api, stamp: stamp + ticks, id: 'canvas.media.links', args: JSON.stringify({ documentId, artboardId }), schema: canvasMediaLinks,
     enabled: !!artboardId && hasImages });
-  return { failures: [historyRead, clipboardRead, shortcutsRead], history, clipboard, shortcuts, links: hasImages ? links ?? [] : [] };
+  return { history, clipboard, shortcuts, links: hasImages ? links ?? [] : [] };
 }
 
 function useMediaPoll(active: boolean) {

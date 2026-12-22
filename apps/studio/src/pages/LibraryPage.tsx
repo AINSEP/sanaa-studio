@@ -8,7 +8,6 @@ import type { Session } from '../shared/hooks.js';
 import { EmptyState, PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
 import { Tabs } from '../shared/tabs.js';
 import { useLibrary } from './library-model.js';
-import { ReadError } from '../shared/read-error.js';
 
 const mediaTabs = [
   { id: 'all', label: 'All', icon: 'grid-line' }, { id: 'images', label: 'Images', icon: 'image-line' },
@@ -30,7 +29,6 @@ export function LibraryPage({ session, useLibraryHook = useLibrary, editors = []
     <WorkspaceFrame>
       <section className="page library-page">
         <PageHeader eyebrow="Content" title="Media" subtitle="Browse, organize and reuse your studio assets." actions={!model.trash && <MediaImport model={model}/>}/>
-        <ReadError reads={model.failures}/>
         {list}
         <FolderToolbar model={model}/>
         <div className="panel media-shelf">
@@ -109,7 +107,7 @@ function AssetGrid({ model, actions }: { model: Model; actions(asset: Asset): Re
   const { t, assets } = model;
   const selected = assets?.items.find(asset => asset.id === model.selected);
   return <div className="library-results">
-    {assets ? <MediaResults model={model}/> : model.loading && <p className="panel muted" role="status">{t('Loading media…')}</p>}
+    {!assets ? <p className="panel muted" role="status">{t('Loading media…')}</p> : <MediaResults model={model}/>}
     {model.after && <button type="button" onClick={() => model.page(undefined)}>{t('First page')}</button>}
     {assets?.next && <button type="button" onClick={() => model.page(assets.next)}>{t('Next page')}</button>}
     {selected && <AssetActions key={selected.id + selected.name} asset={selected} model={model} actions={actions}/>}

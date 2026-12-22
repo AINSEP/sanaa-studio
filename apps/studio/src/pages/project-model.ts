@@ -3,7 +3,7 @@ import { asset, project, projectMediaLink, projectSummary, renderPresetId, type 
 import { useT } from '@jini-ai/ui';
 import { z } from 'zod';
 import { field, listResponse } from '../shared/controls.js';
-import { type Session, useReadState } from '../shared/hooks.js';
+import { useRead, type Session } from '../shared/hooks.js';
 
 const projects = z.array(projectSummary);
 const assets = listResponse(asset);
@@ -13,16 +13,16 @@ export function useProjects(session: Session, showJob: (id: string) => void) {
   const { api, invoke, stamp, setNotice } = session;
   const t = useT();
   const [picked, select] = useState<string>();
-  const listRead = useReadState({ api, id: 'project.list', args: '{}', schema: projects, stamp }), list = listRead.value ?? [];
+  const list = useRead({ api, id: 'project.list', args: '{}', schema: projects, stamp }) ?? [];
   const id = picked ?? list[0]?.id;
   const [saved, accept] = useState<Project>();
-  const loadedRead = useReadState({ api, id: 'project.get', args: JSON.stringify({ id }), schema: project, stamp, enabled: !!id }), loaded = loadedRead.value;
+  const loaded = useRead({ api, id: 'project.get', args: JSON.stringify({ id }), schema: project, stamp, enabled: !!id });
   const active = latestProject({ id, saved, loaded });
-  const mediaRead = useReadState({ api, id: 'library.list', args: '{"kind":"video","limit":100}', schema: assets, stamp }), media = mediaRead.value?.items ?? [];
-  const audioRead = useReadState({ api, id: 'library.list', args: '{"kind":"audio","limit":100}', schema: assets, stamp }), audio = audioRead.value?.items ?? [];
-  const linksRead = useReadState({ api, id: 'project.media.links', args: JSON.stringify({ id }), schema: mediaLinks, stamp, enabled: !!id }), links = linksRead.value;
+  const media = useRead({ api, id: 'library.list', args: '{"kind":"video","limit":100}', schema: assets, stamp })?.items ?? [];
+  const audio = useRead({ api, id: 'library.list', args: '{"kind":"audio","limit":100}', schema: assets, stamp })?.items ?? [];
+  const links = useRead({ api, id: 'project.media.links', args: JSON.stringify({ id }), schema: mediaLinks, stamp, enabled: !!id });
   return {
-    list, id, active, media, audio, links, select, t, accept, failures: [listRead, loadedRead, mediaRead, audioRead, linksRead],
+    list, id, active, media, audio, links, select, t, accept,
     async pickFile(file: File) {
       if (file.size > 96 * 1024) { setNotice(t('The project file exceeds 96 KiB.')); return; }
       try {
