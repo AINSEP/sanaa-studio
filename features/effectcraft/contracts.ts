@@ -15,11 +15,14 @@ const videoTarget = { id, assetId: id, stripMetadata: z.boolean().optional() };
 export const exportFormat = z.enum(['h264', 'hevc', 'av1', 'prores', 'webm']);
 
 export const listInput = z.strictObject({ filter: safeString.optional() }).superRefine(checkParams);
+/** Effect setting values by the setting IDs `effect.list` reports; the engine's own names and ranges are checked when the job runs. */
+const settings = z.record(z.string().min(1).max(64), z.union([z.number(), z.boolean(), safeString, z.array(z.number()).max(4)]));
 export const applyInput = z.strictObject({
   ...videoTarget,
+  settings: settings.optional(),
   effect: safeString.min(1),
   layers: z.array(selector).min(1).max(64).optional(),
-}).superRefine(({ effect, layers }, context) => checkParams({ effect, ...layers ? { layers } : {} }, context));
+}).superRefine(({ effect, layers, settings }, context) => checkParams({ effect, ...layers && { layers }, ...settings && { settings } }, context));
 const renderOptions = z.strictObject({
   comp: selector.optional(),
   resolution: z.enum(['full', 'half', 'third', 'quarter']).optional(),
