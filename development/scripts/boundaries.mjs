@@ -145,7 +145,7 @@ function checkModuleData(path, node) {
   }
 }
 function checkHost({ path, spec, target }) {
-  const host = isBuiltin(spec) || /^(electron$|react$|@jini-ai\/)/.test(spec);
+  const host = isBuiltin(spec) || /^(?:(?:electron|react|react-dom)(?:\/|$)|@jini-ai\/)/.test(spec);
   if (path.startsWith('packages/') && host && !adapters.has(owner(path))) return 'host access in pure contracts';
   if (isCore(path) && (host || target?.includes('/adapters/'))) return 'host access in feature core';
   if (isFeatureMigration(path)) return checkMigration({ host, spec, target });

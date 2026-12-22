@@ -54,3 +54,10 @@ test('app and package manifests must use the pinned Jini version', () => {
   }
   assert.deepEqual(pinIssues({ manifest: { dependencies: { '@jini-ai/core': '1.2.3' } }, directory: 'apps/server', versions }), []);
 });
+
+test('pure contracts and feature cores reject every entry of a host module', () => {
+  for (const spec of ['electron', 'electron/main', 'react', 'react/jsx-runtime', 'react-dom', 'react-dom/client']) {
+    assert.equal(forbidden({ path: 'packages/contracts/src/index.ts', spec }), 'host access in pure contracts', spec);
+    assert.equal(forbidden({ path: 'features/chat/index.ts', spec }), 'host access in feature core', spec);
+  }
+});
