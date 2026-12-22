@@ -10,8 +10,9 @@ import { z } from 'zod';
 import { automationSwitches } from './automation.js';
 import { quitThroughServer } from './lifecycle.js';
 import { createDesktopReporter } from './reporter.js';
-import { createStudioProtocol, studioOrigin, studioUrl } from './proxy.js';
+import { createStudioProtocol, studioOrigin } from './proxy.js';
 import { spawnServer } from './server-child.js';
+import { claimStudio } from './single-instance.js';
 
 const { logger, reporter } = createDesktopReporter({ logPath: join(app.getPath('logs'), 'main.log') });
 
@@ -73,8 +74,7 @@ function guard(contents: WebContents) {
   contents.on('will-attach-webview', event => event.preventDefault());
 }
 
-if (!app.requestSingleInstanceLock()) app.quit();
-else {
+if (claimStudio(app, () => BrowserWindow.getAllWindows()[0])) {
   void app.whenReady().then(boot).catch(error => {
     const { errorId } = reporter.record({ error, step: 'Open Studio', operation: 'desktop.start' });
     dialog.showErrorBox('Sanaa Studio', 'Studio could not open. Check the local server and restart. ' + errorId);
