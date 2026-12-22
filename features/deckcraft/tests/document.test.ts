@@ -17,6 +17,8 @@ function deckcraft() {
     'edit.undo': () => { deck.slides.pop(); return null; },
     'document.inspect': () => ({ slides: deck.slides }),
   };
+  /** What the next screenshots fail with, as DeckCraft words it. */
+  const window_: { refuses?: string } = {};
   const page = framedEditor({
     api: { deckcraft: {
       execute: async (command: string, params: Record<string, unknown>) => {
@@ -24,7 +26,14 @@ function deckcraft() {
         if (!run) throw new Error('unknown command `' + command + '`');
         return run(params);
       },
-      screenshot: async () => ({ data: base64('picture of ' + deck.slides.join('|')) }),
+      screenshot: async () => {
+        if (window_.refuses) throw new Error(window_.refuses);
+        return { data: base64('picture of ' + deck.slides.join('|')) };
+      },
+      request: async (method: string) => {
+        assert.equal(method, 'ui.render');
+        return { png: base64('slide render of ' + deck.slides.join('|')) };
+      },
     } },
     opened: ({ type, name, bytes }) => {
       assert.equal(type, 'deckcraft:open');
@@ -33,7 +42,7 @@ function deckcraft() {
   });
   const editor = createEditorDocument(page.frame);
   page.post({ type: 'deckcraft:ready' });
-  return { deck, page, editor };
+  return { deck, page, editor, window_ };
 }
 const talk = (): EditorDocument => ({ name: 'Talk.pptx', bytes: encode('one|two') });
 
@@ -66,6 +75,23 @@ test('commands change the open presentation, and revert takes back exactly the l
   await editor.commands!.revert();
   assert.deepEqual(deck.slides, ['one', 'two']);
   await assert.rejects(editor.commands!.revert(), /no AI edit/);
+});
+
+test('a page that draws no frame is pictured by rendering its slide', async () => {
+  const { editor, window_ } = deckcraft();
+  window_.refuses = 'no frame was presented (screen locked or window hidden); use ui.render';
+  const look = await editor.commands!.look();
+  assert.equal(decode(look.picture), 'slide render of title');
+  assert.match(look.text, /"slides"/);
+});
+
+test('another screenshot failure is reported, and the run before it can still be reverted', async () => {
+  const { deck, editor, window_ } = deckcraft();
+  await editor.commands!.run([{ command: 'slide.new', params: { title: 'a' } }]);
+  window_.refuses = 'the screenshot could not be encoded';
+  await assert.rejects(editor.commands!.look(), /could not be encoded/);
+  await editor.commands!.revert();
+  assert.deepEqual(deck.slides, ['title']);
 });
 
 test('revert leaves the presentation alone once the owner has changed it', async () => {
