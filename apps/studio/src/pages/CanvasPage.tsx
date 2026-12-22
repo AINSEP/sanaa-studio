@@ -59,11 +59,18 @@ function CanvasToolbar({ model }: { model: CanvasModel }) {
             onPress={() => model.resizeCopy(item.preset)}>{t(item.label)}</Button>)}
         </div>
       </details>}
-      <details className="canvas-new"><summary className="icon-text"><RemixIcon name="add-line" size={15}/>{t('New canvas')}</summary><CreateForm model={model}/></details>
+      <NewCanvas model={model}/>
       {board && <Button className="button-primary" agentHandle="canvas-export-png" onPress={model.exportPng}>{t('Export PNG to Library')}</Button>}
       {board && <Button agentHandle="canvas-export-svg" onPress={model.exportSvg}>{t('Export SVG to Library')}</Button>}
     </div>
   </section>;
+}
+
+/** Keyed by the open canvas, so creating one (which opens it) closes the form. */
+export function NewCanvas({ model }: { model: CanvasModel }) {
+  return <details key={model.doc?.id} className="canvas-new">
+    <summary className="icon-text"><RemixIcon name="add-line" size={15}/>{model.t('New canvas')}</summary><CreateForm model={model}/>
+  </details>;
 }
 
 const resizePresets = [
@@ -81,18 +88,21 @@ function CreateForm({ model }: { model: CanvasModel }) {
 
 function CanvasWorkspace({ model, engines, typography }: { model: CanvasModel; engines: SurfaceOptions; typography: Typography }) {
   const { doc, board, interaction, api, t } = model;
+  const [penTarget, setPenTarget] = useState<string>();
   if (!doc || !board || !model.registry) return null;
   const mode = doc.mode ?? 'design';
   const key = doc.engine ?? model.registry.defaults[mode];
   const Editor = engines[key];
+  const target = doc.id + board.id + key;
+  const pen = key === 'konva' && penTarget === target;
   return <div className="panel canvas-space">
     <div className="canvas-stage-tools">
-      <CanvasCommands model={model} mode={mode} engine={key}/>
+      <CanvasCommands model={model} mode={mode} engine={key} pen={pen} togglePen={() => setPenTarget(pen ? undefined : target)}/>
       <div className="canvas-tool-row canvas-tool-row-edit"><EditButtons model={model}/><ShortcutList model={model}/></div>
     </div>
-    {Editor ? <CanvasStage key={doc.id + board.id + key} Editor={Editor} loading={t('Loading canvas editor…')}
+    {Editor ? <CanvasStage key={target} Editor={Editor} loading={t('Loading canvas editor…')}
       dropSvg={model.dropSvg} label={t('Artboard viewport')} svgError={t('Pick an SVG file under 96 KB.')}
-      surface={{ document: doc, artboardId: board.id, interaction, outlines: typography.outlines,
+      surface={{ document: doc, artboardId: board.id, interaction, pen, outlines: typography.outlines,
         missingMedia: new Set(model.links.filter(link => link.state === 'missing').map(link => link.layerId)),
         missingMediaLabel: t('Missing media'), textEditorLabel: t('Edit layer text'), assetUrl: api.assetUrl, assetData: api.assetData, onIntent: model.gesture }}/>
       : <p role="status">{t('This canvas engine is unavailable.')}</p>}
@@ -150,7 +160,7 @@ function TransformForm({ model, layer }: { model: CanvasModel; layer: Layer }) {
       <label>{t('X (0–1)')}<input name="x" type="number" min="0" max="1" step="any" defaultValue={layer.bounds.x} required/></label>
       <label>{t('Y (0–1)')}<input name="y" type="number" min="0" max="1" step="any" defaultValue={layer.bounds.y} required/></label>
       <label>{t('Anchor')}<select name="anchor">{['top-left', 'top-right', 'centre', 'bottom-left', 'bottom-right'].map(name => <option key={name} value={name}>{t(name)}</option>)}</select></label>
-      <label>{t('Rotation')}<input name="rotation" type="number" min="-360" max="360" defaultValue={layer.rotation}/></label>
+      <label>{t('Rotation')}<input name="rotation" type="number" min="-360" max="360" step="any" defaultValue={layer.rotation}/></label>
     </Fields>
     <Fields button="Change z-order" onSubmit={model.order}>
       <label>{t('Position in stack (zero starts at the back)')}<input name="order" type="number" min="0" max={(model.board?.layers.length ?? 1) - 1}

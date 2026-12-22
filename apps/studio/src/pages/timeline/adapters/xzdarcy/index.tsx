@@ -114,7 +114,7 @@ function widgetHandlers({ model, onIntent, onSeek }: TimelineViewProps, input: {
     onActionMoveEnd: ({ action, row, start }) => {
       restore();
       const clip = timelineItem(model, action.id);
-      const toTrack = release.current ? rowAt(release.current) : Number(row.id);
+      const toTrack = release.current ? rowAt(release.current) ?? Number(row.id) : Number(row.id);
       if (!clip || toTrack === undefined) return;
       const at = snap(start, action.id);
       if (clip.track !== toTrack || compareTime(clip.start, timeFraction(at)) !== 0) onIntent({ kind: 'move', key: clip.key, toTrack, at });

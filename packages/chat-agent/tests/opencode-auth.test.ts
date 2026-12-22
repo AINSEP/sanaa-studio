@@ -86,3 +86,13 @@ test('inventory prefers an executable OPENCODE_BIN and falls back to PATH for in
     assert.equal(env.OTHER_TOKEN, undefined);
   }
 });
+
+test('inventory accepts an auth listing from a probe with a numeric exit status', async context => {
+  const home = await mkdtemp(join(tmpdir(), 'sanaa-opencode-'));
+  context.after(() => rm(home, { recursive: true, force: true }));
+  const binary = join(home, 'probe.sh');
+  await writeFile(binary, "#!/bin/sh\nprintf 'Credentials\\n  SubQ oauth\\n'\nexit 1\n", { mode: 0o700 });
+  const inventory = createInventory({ ...baseEnvironment({ HOME: home, PATH: process.env.PATH }), OPENCODE_BIN: binary });
+  const { providers } = await inventory({ refresh: true });
+  assert.equal(providers.find(provider => provider.id === 'opencode')?.auth, 'signed-in');
+});

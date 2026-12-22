@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { ChatEvent } from '@sanaa/contracts';
-import { createNativeEvents } from '../src/native-events.js';
+import { SessionLost, type ChatEvent } from '@sanaa/contracts';
+import { cliSessionLost, createNativeEvents } from '../src/native-events.js';
 
 function collect(provider: 'claude' | 'opencode' = 'claude') {
   const events: ChatEvent[] = [];
@@ -40,4 +40,90 @@ test('opencode drops its native jini_ tool rows the way mcp__jini__ rows are dro
   const claude = collect('claude');
   claude.native.observe({ type: 'tool_use', id: 'tool-2', name: 'jini_get_page_context' });
   assert.deepEqual(claude.events, [{ kind: 'tool_use', id: 'tool-2', name: 'jini_get_page_context', input: null }]);
+});
+
+test('a successful Studio tool call without assistant text gets a neutral completion', () => {
+  const { events, native } = collect('opencode');
+  native.observe({ type: 'tool_use', id: 'tool-1', name: 'jini_get_page_context' });
+  native.observe({ type: 'tool_result', toolUseId: 'tool-1', isError: false });
+  native.finish({ state: 'succeeded', code: 0 });
+  assert.deepEqual(events, [{ kind: 'text', text: 'Done — no summary was written.' }]);
+});
+
+test('usage and whitespace alone do not make a reply', () => {
+  const { native } = collect();
+  native.observe({ type: 'usage', usage: { input_tokens: 42 } });
+  native.observe({ type: 'text_delta', delta: '  ' });
+  assert.throws(() => native.finish({ state: 'succeeded', code: 0 }), { message: 'The CLI finished without a reply.' });
+});
+
+test('a nonzero CLI exit stays a failure after tool activity', () => {
+  const { native } = collect();
+  native.observe({ type: 'tool_result', toolUseId: 'tool-1' });
+  assert.throws(() => native.finish({ state: 'failed', code: 2 }), { message: 'The CLI exited with code 2.' });
+});
+
+test('only a CLI that names a missing session reports it as lost', () => {
+  for (const text of ['No conversation found with session ID: a13b9415-dcb9-4d76-a87b-6e318e9cde73',
+    'no rollout found for thread id a13b9415-dcb9-4d76-a87b-6e318e9cde73',
+    'Codex app-server refused thread/resume.', 'Error: Session not found']) assert.ok(cliSessionLost(text), text);
+  for (const text of ['HTTP 401 Unauthorized', 'connect ECONNRESET', 'spawn claude ENOENT', '429 Too Many Requests',
+    'The pinned model is not available for this CLI.']) assert.equal(cliSessionLost(text), false, text);
+});
+
+test('a lost session is reported only when the turn did nothing', () => {
+  const lost = { state: 'failed', code: 1, sessionLost: true };
+  assert.throws(() => collect().native.finish(lost), error => error instanceof SessionLost && error.message === 'The CLI exited with code 1.');
+  assert.throws(() => collect().native.finish({ state: 'failed', code: 1 }), error => !(error instanceof SessionLost));
+  const { native } = collect();
+  native.observe({ type: 'text_delta', delta: 'Partial reply' });
+  assert.throws(() => native.finish(lost), error => !(error instanceof SessionLost));
+});
+
+test('an empty reply reports a known finish limit', () => {
+  const { native } = collect();
+  native.observe({ type: 'usage', stopReason: 'max_tool_turns' });
+  assert.throws(() => native.finish({ state: 'succeeded', code: 0 }), { message: 'The CLI reached its tool step limit.' });
+});
+
+test('redacting a full text frame preserves the trailing text and its surrogate pair', () => {
+  const { events, native } = collect();
+  const prefix = 'a'.repeat(23_989);
+  native.observe({ type: 'text_delta', delta: prefix + 'secret😀end' });
+  assert.deepEqual(events, [
+    { kind: 'text', text: prefix + '[redacted]' },
+    { kind: 'text', text: '😀end' },
+  ]);
+});
+
+test('a credential split across text deltas is redacted', () => {
+  const { events, native } = collect();
+  native.observe({ type: 'text_delta', delta: 'key: sec' });
+  native.observe({ type: 'text_delta', delta: 'ret done' });
+  native.finish({ state: 'succeeded', code: 0 });
+  assert.equal(events.map(event => event.kind === 'text' ? event.text : '').join(''), 'key: [redacted] done');
+});
+
+test('one reply chunk over the event limit is split with no text lost and no surrogate pair cut', () => {
+  const { events, native } = collect();
+  const reply = 'a'.repeat(23_999) + '\u{1F600}' + 'b'.repeat(30_000);
+  native.observe({ type: 'text_delta', delta: reply });
+  native.finish({ state: 'succeeded', code: 0 });
+  const chunks = events.map(event => event.kind === 'text' ? event.text : '');
+  assert.equal(chunks.join(''), reply);
+  assert.ok(chunks.every(chunk => chunk.length <= 24_000 && !/\p{Surrogate}/u.test(chunk)));
+});
+
+test('usage keeps the cost and time the CLI reported and makes none up', () => {
+  const { events, native } = collect();
+  const usage = { input_tokens: 4, output_tokens: 2 };
+  const reported = { costUsd: 0.02, cumulativeCostUsd: 0.5, costSessionId: 'session-1', durationMs: 1200 };
+  native.observe({ type: 'usage', usage, ...reported });
+  native.observe({ type: 'usage', usage });
+  native.observe({ type: 'usage', usage: null, costUsd: null, cumulativeCostUsd: -1, durationMs: Infinity, costSessionId: '' });
+  assert.deepEqual(JSON.parse(JSON.stringify(events)), [
+    { kind: 'usage', inputTokens: 4, outputTokens: 2, ...reported },
+    { kind: 'usage', inputTokens: 4, outputTokens: 2 },
+    { kind: 'usage' },
+  ]);
 });

@@ -26,7 +26,7 @@ export const exportInput = z.strictObject({
 /** file.open detects the source format. file.saveAs picks the target format by the host's output extension. */
 export const convertInput = z.discriminatedUnion('format', [
   z.strictObject({ ...target, format: z.literal('designcraft') }),
-  z.strictObject({ ...target, format: z.literal('idml'), allowLoss: z.boolean().default(false) }),
+  z.strictObject({ ...target, format: z.literal('idml'), allowLoss: z.boolean().optional() }),
 ]);
 
 /** Strings are path-checked except literal story content under text. */

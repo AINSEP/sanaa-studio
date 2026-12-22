@@ -17,8 +17,10 @@ const groups = ['workspace', 'modules', 'monitor', 'preferences'] as const;
 type ShellProps = {
   session: Pick<Session, 'api' | 'invoke'>;
   localAccess?: LocalAccessMode; scheme: 'light' | 'dark'; nav: ReturnType<typeof useNavigation>; go(next: string): void;
-  dock: ReturnType<typeof useDockWidth>; dockOpen: boolean; toggleDock(): void; toggleRef: RefObject<HTMLButtonElement | null>;
-  page: ReactNode; assistant: ReactNode; notice: ReactNode; approvals: ReactNode;
+  dock: ReturnType<typeof useDockWidth>; dockOpen: boolean; toggleDock(): void;
+  /** Whether the assistant is showing somewhere other than the dock, such as an editor's AI tab. */
+  assistantShown?: boolean; toggleRef: RefObject<HTMLButtonElement | null>;
+  palette?: ReactNode; page: ReactNode; assistant: ReactNode; notice: ReactNode; approvals: ReactNode;
 };
 
 export function AppShell(props: ShellProps) {
@@ -66,7 +68,7 @@ function Sidebar({ scheme, nav, go, session }: Pick<ShellProps, 'scheme' | 'nav'
   }
 }
 
-function Toolbar({ nav, dockOpen, toggleDock, toggleRef, go, approvals, localAccess }: ShellProps) {
+function Toolbar({ nav, dockOpen, assistantShown = dockOpen, toggleDock, toggleRef, go, approvals, localAccess, palette }: ShellProps) {
   const t = useT();
   const settings = () => go('/settings');
   const activity = () => go('/activity');
@@ -77,7 +79,8 @@ function Toolbar({ nav, dockOpen, toggleDock, toggleRef, go, approvals, localAcc
     </div>
     <span className="toolbar-caption">{t('Sanaa Studio')}</span>
     <div className="studio-toolbar-group">
-      <ShellButton label={t('Toggle assistant')} icon="sparkling-2-line" onClick={toggleDock} pressed={dockOpen} buttonRef={toggleRef}
+      {palette}
+      <ShellButton label={t('Toggle assistant')} icon="sparkling-2-line" onClick={toggleDock} pressed={assistantShown} buttonRef={toggleRef}
         disabled={nav.page === '/chat'}/>
       <LocalAccessIndicator mode={localAccess}/>
       <ResourcesChip openMemory={() => go('/memory')}/>

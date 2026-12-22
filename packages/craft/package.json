@@ -24,6 +24,11 @@
       "@sanaa/source": "./src/hygiene.ts",
       "import": "./dist/src/hygiene.js"
     },
+    "./editor": {
+      "types": "./src/editor.ts",
+      "@sanaa/source": "./src/editor.ts",
+      "import": "./dist/src/editor.js"
+    },
     "./document": {
       "types": "./src/document.ts",
       "@sanaa/source": "./src/document.ts",
@@ -52,6 +57,6 @@
   },
   "dependencies": {
     "@sanaa/contracts": "workspace:*",
-    "zod": "4.1.13"
+    "zod": "4.6.6"
   }
 }

@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { access, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, before } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { Refusal } from '@sanaa/contracts';
+import { Refusal, SessionLost } from '@sanaa/contracts';
 import { build } from 'esbuild';
 import { createErrors, operation } from '../../../apps/server/src/errors.js';
+import { command } from '../src/console.js';
 import { createAgentClient } from '../src/index.js';
 
 let root: string;
@@ -42,10 +43,22 @@ test('worker refusals preserve their code and message across IPC', async () => {
   });
 });
 
-test('worker parse errors keep the command format message', async () => {
+test('a lost CLI session stays distinct from other refusals across IPC', async () => {
+  await assert.rejects(run('session'), error => error instanceof SessionLost && error.message === 'The CLI exited with code 1.');
+  await assert.rejects(run('refusal'), error => !(error instanceof SessionLost));
+});
+
+test('a mistyped command is refused with the command format', () => {
+  for (const message of ['/invoke {', '/invoke {"id":1}', '/describe ']) {
+    assert.throws(() => command(message), error => error instanceof Refusal && error.code === 'invalid_input' &&
+      error.message.startsWith('Check the command format.'), message);
+  }
+});
+
+test('a parse error inside the worker is an incident, not a command format refusal', async () => {
   for (const message of ['syntax', 'schema']) {
-    await assert.rejects(run(message), error => error instanceof Refusal && error.code === 'invalid_input' &&
-      error.message.startsWith('Check the command format.'));
+    await assert.rejects(run(message), error => error instanceof Error && !(error instanceof Refusal) &&
+      !error.message.startsWith('Check the command format.'));
   }
 });
 
@@ -75,4 +88,14 @@ test('incident details exclude filesystem paths, keys, tokens and worker environ
 test('worker replies without a failure code still map to unavailable', async () => {
   await assert.rejects(run('legacy', fixture('legacy-worker.mjs')), error => error instanceof Refusal &&
     error.code === 'unavailable' && error.message === 'Legacy worker failed.');
+});
+
+test('a worker that exits before replying reports unavailable', async () => {
+  await assert.rejects(run('missing', join(root, 'missing-agent.mjs')), error => error instanceof Refusal &&
+    error.code === 'unavailable' && error.message === 'The local assistant stopped. Try again.');
+});
+
+test('stop waits until the worker has finished closing and exited', async () => {
+  await assert.rejects(run('slow', fixture('slow-worker.mjs')), /Slow worker replied\./);
+  await access(join(root, 'worker-finished'));
 });

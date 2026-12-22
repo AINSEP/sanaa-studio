@@ -1,12 +1,13 @@
+import { appendHistory } from '@sanaa/command-history';
 import { document, Refusal, type CanvasDocument } from '@sanaa/contracts';
 import { z } from 'zod';
 import type { RevisionRef } from './edit.js';
 import type { CanvasRepo } from './ports.js';
 
-export const historyLimit = 50;
+const historyLimit = 50;
 const budget = 12_000_000;
-const command = z.enum(['legacy', 'artboard.add', 'artboard.resize_copy', 'engine.set', 'layer.add', 'layer.transform', 'layer.order',
-  'layer.set_font', 'layer.style', 'layers.pose', 'ink.edit', 'svg.import', 'path.boolean', 'layer.flags', 'layer.text',
+const command = z.enum(['legacy', 'artboard.add', 'artboard.resize_copy', 'artboard.delete', 'engine.set', 'layer.add', 'layer.transform', 'layer.order',
+  'layer.set_font', 'layer.resize_rules.set', 'layer.style', 'layers.pose', 'ink.edit', 'svg.import', 'path.boolean', 'layer.flags', 'layer.text',
   'layers.delete', 'layers.nudge', 'layers.paste', 'layers.duplicate', 'layers.arrange', 'media.relink', 'batch']);
 export type CanvasCommand = z.infer<typeof command>;
 const entry = z.object({ command, revision: z.number().int(), before: document, after: document });
@@ -25,17 +26,11 @@ export async function saveRevision(repo: CanvasRepo, required: { next: CanvasDoc
 }
 
 export function record(history: StoredHistory, input: { command: CanvasCommand; before: CanvasDocument; after: CanvasDocument }): StoredHistory {
-  const past = history.past.slice(1 - historyLimit);
-  const latest = { ...input, revision: input.after.revision };
-  let used = JSON.stringify(latest).length;
-  // Keep the newest command even on a very large canvas. Trim older commands to bound normal history storage.
-  const kept: typeof past = [];
-  for (const value of past.reverse()) {
-    used += JSON.stringify(value).length;
-    if (used > budget) break;
-    kept.unshift(value);
-  }
-  return { past: [...kept, latest], future: [] };
+  return appendHistory(history, { ...input, revision: input.after.revision }, {
+    entryLimit: historyLimit, byteLimit: budget,
+    measureEntry: value => JSON.stringify(value).length,
+    stackOverhead: () => 0,
+  });
 }
 
 export function historyActions(repo: CanvasRepo, get: Get) {

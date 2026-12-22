@@ -13,10 +13,17 @@ export const studioSettings = z.strictObject({
   keepLocation: z.boolean(),
   /** Remove private metadata from new module outputs where supported. */
   stripMetadata: z.boolean(),
+  /**
+   * Chats use the owner's personal Claude and Codex setup: their MCP servers, skills, settings and memory.
+   * On by default (owner decision 2026-12-20). Off launches the CLIs with an app-only configuration.
+   */
+  personalCliTools: z.boolean(),
   localAccess: localAccessMode,
 });
 export type StudioSettings = z.output<typeof studioSettings>;
-export const settingsDefaults: StudioSettings = { keepLocation: false, stripMetadata: true, localAccess: 'open' };
+export const settingsDefaults: StudioSettings = { keepLocation: false, stripMetadata: true, personalCliTools: true, localAccess: 'open' };
 /** A change to some settings. Unknown keys are refused, so a typo or a stale client fails instead of storing junk. */
-export const settingsPatch = z.strictObject({ keepLocation: z.boolean().optional(), stripMetadata: z.boolean().optional() });
+export const settingsPatch = z.strictObject({
+  keepLocation: z.boolean().optional(), stripMetadata: z.boolean().optional(), personalCliTools: z.boolean().optional(),
+});
 export type SettingsPatch = z.output<typeof settingsPatch>;

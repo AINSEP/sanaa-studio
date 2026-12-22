@@ -42,7 +42,7 @@ function useDevelop({ invoke, followJob }: ModulePageProps['host']) {
     if (!next) return;
     stop.current?.();
     setJob(next);
-    stop.current = followJob('light.job.get', next.id, update => setJob(parseJob(update)));
+    stop.current = followJob('light.job.get', next, update => setJob(parseJob(update)));
   };
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();

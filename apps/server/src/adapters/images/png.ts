@@ -70,16 +70,23 @@ function walk(bytes: Buffer): Chunk[] {
   if (bytes.length < 8 || !bytes.subarray(0, 8).equals(signature)) throw new ContainerFault('no PNG signature');
   const chunks: Chunk[] = [];
   for (let at = 8; ;) {
-    if (at + 12 > bytes.length) throw new ContainerFault('truncated chunk at ' + at);
-    const length = bytes.readUInt32BE(at);
-    const end = at + 12 + length;
-    if (length > 0x7fffffff || end > bytes.length) throw new ContainerFault('truncated chunk at ' + at);
-    const chunk = { type: bytes.toString('latin1', at + 4, at + 8), start: at, data: at + 8, end };
+    const chunk = readChunk(bytes, at);
     chunks.push(chunk);
     if (chunks.length > limits.pieces) throw new ContainerFault('too many chunks');
-    if (chunk.type === 'IEND') return counted(chunks);
-    at = end;
+    if (chunk.type === 'IEND') {
+      if (chunk.end - chunk.start !== 12) throw new ContainerFault('IEND with data at ' + at);
+      return counted(chunks);
+    }
+    at = chunk.end;
   }
+}
+
+function readChunk(bytes: Buffer, at: number): Chunk {
+  if (at + 12 > bytes.length) throw new ContainerFault('truncated chunk at ' + at);
+  const length = bytes.readUInt32BE(at);
+  const end = at + 12 + length;
+  if (length > 0x7fffffff || end > bytes.length) throw new ContainerFault('truncated chunk at ' + at);
+  return { type: bytes.toString('latin1', at + 4, at + 8), start: at, data: at + 8, end };
 }
 
 function counted(chunks: Chunk[]) {

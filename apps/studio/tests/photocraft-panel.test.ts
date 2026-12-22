@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { I18nProvider } from '@jini-ai/ui';
@@ -19,8 +21,9 @@ const render = (selectedImage?: SelectedImage) => renderToStaticMarkup(createEle
   dictionaries, initialLocale: 'en', children: createElement(AdjustPanel, { context: context(selectedImage) }) as ReactNode,
 }));
 const image: SelectedImage = { layerId: 'layer-1', assetId: 'asset-1', width: 40, height: 30, mime: 'image/png', missing: false };
-const panelDirectory = new URL('../../../features/photocraft/ui/', import.meta.url);
-const panelSources = async () => Promise.all((await readdir(panelDirectory)).map(name => readFile(new URL(name, panelDirectory), 'utf8')));
+const panelDirectory = fileURLToPath(new URL('../../../features/photocraft/ui/', import.meta.url));
+const panelSources = async () => Promise.all((await readdir(panelDirectory, { recursive: true, withFileTypes: true }))
+  .filter(entry => entry.isFile()).map(entry => readFile(join(entry.parentPath, entry.name), 'utf8')));
 
 test('without a single image the Adjust panel is disabled and says how to enable it', () => {
   const markup = render();
@@ -62,7 +65,7 @@ test('the panel uses theme tokens only, and every token it uses is defined in li
 
 test('Studio loads PhotoCraft UI only through the lazy view map', async () => {
   const views = await readFile(new URL('../src/module-views.ts', import.meta.url), 'utf8');
-  assert.match(views, /lazy\(\(\) => import\('@sanaa\/photocraft\/ui'\)/);
+  assert.match(views, /lazyView\('photocraft\.adjust', \(\) => import\('@sanaa\/photocraft\/ui'\)/);
   const studio = new URL('../src/', import.meta.url);
   for (const entry of await readdir(studio, { recursive: true })) {
     if (!/\.tsx?$/.test(entry)) continue;

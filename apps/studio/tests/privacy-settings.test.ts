@@ -4,7 +4,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { PrivacySettings, savePrivacyPatch } from '../src/pages/PrivacySettings.js';
 
-const saved = { keepLocation: true, stripMetadata: true, localAccess: 'open' as const };
+const saved = { keepLocation: true, stripMetadata: true, personalCliTools: true, localAccess: 'open' as const };
 
 test('the privacy page renders two independent toggles', () => {
   const html = renderToStaticMarkup(createElement(PrivacySettings, {
@@ -25,7 +25,7 @@ test('metadata saves only its patch and a refusal or connection failure restores
     return { ...saved, ...patch };
   } });
   assert.deepEqual(calls, [['studio.settings.set', patch]]);
-  assert.deepEqual(next, { keepLocation: true, stripMetadata: false, localAccess: 'open' });
+  assert.deepEqual(next, { keepLocation: true, stripMetadata: false, personalCliTools: true, localAccess: 'open' });
   assert.equal(await savePrivacyPatch({ patch, saved, invoke: async () => undefined }), saved);
   assert.equal(await savePrivacyPatch({ patch, saved, invoke: async () => { throw new Error('Offline'); } }), saved);
 });

@@ -13,7 +13,7 @@ import { createConfinement } from '../src/adapters/craft/confined.js';
 import { documentSession } from '../src/adapters/craft/document.js';
 import { createPrivateMetadata } from '../src/adapters/craft/metadata.js';
 import { pinnedVersion } from '../src/adapters/craft/pinned.js';
-import { macProfile, macSandbox, type SandboxScope } from '../src/adapters/craft/sandbox.js';
+import { macProfile, macSandbox, platformSandbox, type SandboxScope } from '../src/adapters/craft/sandbox.js';
 import { productionPdfFiles } from '../src/composition/modules.js';
 import { createMediaFiles } from '../src/adapters/media/files.js';
 import { checkZipDocument } from '../src/adapters/media/zip-documents.js';
@@ -34,9 +34,10 @@ test('release policy parses and version checks accept only the configured build 
   pinnedVersion({ ...release, versionOutput: 'build-suffix' }, 'TestCraft')('1.2.3 (abcdef build)');
   assert.throws(() => pinnedVersion(release, 'TestCraft')('1.2.3 (abcdef build)'), { code: 'unavailable' });
   assert.throws(() => pinnedVersion({ ...release, versionOutput: 'build-suffix' }, 'TestCraft')('1.2.4 (abcdef build)'), { code: 'unavailable' });
-  const launcher = createConfinement({ root: tmpdir(), label: 'TestCraft', platform: 'linux', sandbox: release.sandbox });
+  const launcher = createConfinement({ root: tmpdir(), label: 'TestCraft', platform: 'linux', sandbox: release.sandbox,
+    overrides: { sandbox: platformSandbox({ label: 'TestCraft', platform: 'linux', policy: release.sandbox, probeProcess: async () => '' }) } });
   await assert.rejects(launcher.sandbox.wrap({ command: process.execPath, args: ['--version'] }, { readable: [], writable: [] }),
-    { code: 'unavailable', message: /TestCraft.*macOS sandbox/ });
+    { code: 'unavailable', message: 'TestCraft requires a Linux sandbox. Bubblewrap probe: the probe did not confirm filesystem isolation.' });
 });
 
 test('Seatbelt retains exact system paths and keeps a custom program’s siblings outside its job and version scopes', async context => {
@@ -159,6 +160,14 @@ test('Library uploads validate new signatures and refuse damaged PPTX and JSON a
   await assert.rejects(files.stage(Buffer.from('not XML'), { name: 'bad.xml' }), { code: 'invalid_input' });
 });
 
+test('ZIP validation reads only the checked prefix of a borrowed file', async context => {
+  const path = join(await directory(context), 'appended.pptx');
+  await writeFile(path, Buffer.concat([presentation, Buffer.alloc(64 * 1024)]));
+  const file = await open(path, 'r');
+  context.after(() => file.close());
+  await checkZipDocument(file, { bytes: presentation.length, mime: pptxMime });
+});
+
 test('a ZIP file read error retains its I/O code', async context => {
   const path = join(await directory(context), 'closed.pptx');
   await writeFile(path, presentation);
@@ -259,7 +268,7 @@ test('source-free reads and shared factories carry the engine contracts and exis
   try {
     assert.equal(await jobs.read(null, caller), 'available');
     const [get, cancel] = jobs.jobTools();
-    assert.deepEqual([get?.id, get?.risk, cancel?.id, cancel?.approval], ['probe.job.get', 'read', 'probe.job.cancel', 'agent']);
+    assert.deepEqual([get?.id, get?.risk, cancel?.id, cancel?.approval], ['probe.job.get', 'read', 'probe.job.cancel', undefined]);
     const [list, describe] = jobs.catalogTools();
     assert.deepEqual([list?.id, describe?.id, describe?.example.command], ['probe.list_commands', 'probe.describe_command', 'probe.inspect']);
     assert.deepEqual(await list?.execute({}, caller), { catalog: '1.2.3', next: null, commands: [{ id: 'probe.inspect', label: 'Inspect' }] });

@@ -3,6 +3,10 @@ on:
   workflow_dispatch:
   push:
     tags: ['desktop-v*']
+# CI waste rule 1: a newer build of the same ref replaces the older one, except on main.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref_name }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 permissions:
   contents: read
 defaults:
@@ -31,6 +35,11 @@ jobs:
       - if: runner.os != 'macOS'
         run: node apps/desktop/scripts/stage-payload.mjs --path-only
       - run: pnpm --filter @sanaa/desktop exec electron-builder --dir --publish never
+      # Start the packaged app once: a build can succeed and still not open.
+      - if: runner.os != 'Linux'
+        run: node apps/desktop/scripts/smoke-launch.mjs
+      - if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum node apps/desktop/scripts/smoke-launch.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: studio-${{ matrix.os }}${{ runner.os != 'macOS' && '-path-only' || '' }}

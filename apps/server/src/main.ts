@@ -3,16 +3,17 @@ import { fileURLToPath } from 'node:url';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { once } from 'node:events';
 import { randomBytes } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm } from 'node:fs/promises';
 import { z } from 'zod';
 import { craftEnginePaths, type CraftEnginePathVariable, type Invocation } from '@sanaa/contracts';
 import { createAgentClient } from '@sanaa/chat-agent';
-import { openSqliteTrace } from '@sanaa/trace-sqlite';
+import { localTracePath, openTrace as openTraceFile } from '@sanaa/trace-sqlite';
 import { acquireSqliteLock } from './adapters/sql/node-driver.js';
+import { publishMcpDescriptor } from './adapters/jini/mcp-descriptor.js';
 import { commandGuidance } from './adapters/jini/command-surface.js';
 import { compose } from './composition/index.js';
 import { moduleCatalog, productionPdfEngine } from './composition/modules.js';
-import { createErrors } from './errors.js';
+import { reportStartupFailure, DataDirectoryError } from './errors.js';
 import { localAccessGuidance } from './studio-tools.js';
 import { route } from './http/router.js';
 import { localAccessPolicy } from './http/access.js';
@@ -32,6 +33,8 @@ const env = z.object({
   SANAA_DEV_MODULES: z.string().max(200).optional(),
   /** An absolute path to the engine executable. When set, Sanaa uses only this program for that engine. */
   ...enginePathFields,
+  /** Test hosts only: `1` lets the agent answer its own approval cards. Off by default, so normal use waits for the owner. */
+  SANAA_TEST_AGENT_SELF_APPROVAL: z.enum(['0', '1']).default('0'),
   SANAA_TRACE_PATH: z.string().refine(isAbsolute, 'SANAA_TRACE_PATH must be absolute').optional(),
   SANAA_TRACE_SCENARIO: z.string().regex(/^[\w.-]{1,64}$/).default('default'),
   SANAA_TRACE_COMMIT: z.string().regex(/^[\w.-]{1,64}$/).default('unknown'),
@@ -53,10 +56,8 @@ type StartupResources = {
 async function main() {
   const config = env.parse(process.env);
   const root = resolve(config.SANAA_DATA_DIR ?? '.sanaa');
-  await mkdir(root, { recursive: true, mode: 0o700 });
   const resources: StartupResources = {};
-  // SQLite migrations already serialize, but two servers must not share staging, jobs, or desktop state.
-  const lock = await acquire(root);
+  const lock = await prepareDataDirectory(root);
   try {
     await start({ config, root, resources });
     const stop = () => { void shutdown(resources, lock).then(() => process.exit(0), () => process.exit(1)); };
@@ -69,6 +70,16 @@ async function main() {
   }
 }
 
+async function prepareDataDirectory(root: string) {
+  // SQLite migrations already serialize, but two servers must not share staging, jobs, or desktop state.
+  try {
+    await mkdir(root, { recursive: true, mode: 0o700 });
+    return await acquire(root);
+  } catch (error) {
+    throw new DataDirectoryError({ cause: error });
+  }
+}
+
 async function start({ config, root, resources }: { config: z.output<typeof env>; root: string; resources: StartupResources }) {
   let address = '';
   const ownerSession = createOwnerSession();
@@ -77,9 +88,12 @@ async function start({ config, root, resources }: { config: z.output<typeof env>
     if (caller === 'agent' && link && config.SANAA_OPEN_BROWSER === '1') openBrowser(link);
   };
   const entry = resolve(config.SANAA_AGENT_ENTRY ?? file('../../agent/dist/agent.mjs'));
-  const trace = resources.trace = await openTrace(config);
+  const settings = traceSettings(config, root);
+  const trace = resources.trace = await openTrace(settings);
   const agent = resources.agent = createAgentClient({ execPath: process.execPath, entry, cwd: dirname(entry), electron: Boolean(process.versions.electron),
-    state: resolve(root, 'agent-state'), endpoint: () => address + '/mcp', commandGuidance: commandGuidance + '\n\n' + localAccessGuidance, trace: traceSettings(config),
+    state: resolve(root, 'agent-state'), endpoint: () => address + '/mcp', commandGuidance: commandGuidance + '\n\n' + localAccessGuidance,
+    // Without a working SQLite driver the server has no trace, and the worker, on the same runtime, skips it too.
+    ...(trace ? { trace: settings } : {}),
     observability: trace?.observability });
   const host = resources.host = await composeHost({ config, root, agent, trace, recovery });
   await listen({ host, config, root, resources, ownerSession, bound: value => { address = value; } });
@@ -92,22 +106,24 @@ async function composeHost({ config, root, agent, trace, recovery }: Composed) {
   const path = config.PATH || config.Path || '';
   const locations = { root, windows, mediaPath: path, paths: Object.fromEntries(craftEnginePaths.map(([engine, variable]) => [engine, config[variable]] as const)) };
   const pdf = productionPdfEngine(locations);
+  const mediaPlugin = config.SANAA_MEDIA_PLUGIN ?? file(fromSource
+    ? '../../../content/agent-plugin-overlays/ffmpeg-transcode/jini/guidance.json' : './ffmpeg-guidance.json');
   return compose({ root, parentPid: config.SANAA_DESKTOP_PID ?? process.pid, pid: process.pid,
     path, windows,
-    voiceSource: file('./voice-speech-helper.swift'), mediaPlugin: config.SANAA_MEDIA_PLUGIN ?? file('./ffmpeg-guidance.json'), agent,
-    observability: trace?.observability, onLocalAccessLocked: recovery,
+    voiceSource: file('./voice-speech-helper.swift'), mediaPlugin, agent,
+    observability: trace?.observability, onLocalAccessLocked: recovery, agentSelfApproval: config.SANAA_TEST_AGENT_SELF_APPROVAL === '1',
     pdfLaunch: pdf.launch,
-    modules: await moduleCatalog(fromSource ? config.SANAA_DEV_MODULES : undefined, locations, pdf) });
+    modules: editors => moduleCatalog(fromSource ? config.SANAA_DEV_MODULES : undefined, { ...locations, editors }, pdf) });
 }
 
-function traceSettings(config: z.output<typeof env>) {
-  return config.SANAA_TRACE_PATH ? { path: config.SANAA_TRACE_PATH, scenario: config.SANAA_TRACE_SCENARIO, commit: config.SANAA_TRACE_COMMIT } : undefined;
+/** Tracing is on by default into the data directory; SANAA_TRACE_PATH names an explicit dev/test trace instead. */
+function traceSettings(config: z.output<typeof env>, root: string) {
+  const tags = { scenario: config.SANAA_TRACE_SCENARIO, commit: config.SANAA_TRACE_COMMIT };
+  return config.SANAA_TRACE_PATH ? { path: config.SANAA_TRACE_PATH, ...tags } : { path: localTracePath(root), ...tags, local: true };
 }
 
-async function openTrace(config: z.output<typeof env>) {
-  const settings = traceSettings(config);
-  if (!settings) return undefined;
-  return openSqliteTrace({ settings }, { onFailure: reportTraceFailure });
+function openTrace(settings: ReturnType<typeof traceSettings>) {
+  return openTraceFile({ settings }, { onFailure: reportTraceFailure });
 }
 
 function reportTraceFailure(error: unknown) {
@@ -156,7 +172,7 @@ async function listen(required: { host: Awaited<ReturnType<typeof compose>>; con
   address = 'http://127.0.0.1:' + bound.port;
   required.bound(address);
   const descriptor = resolve(root, 'mcp.json');
-  await publish({ descriptor, address, mcpToken });
+  await publishMcpDescriptor({ descriptor, address, mcpToken });
   resources.descriptor = descriptor;
   announce({ config, address, ownerSession, locked });
 }
@@ -184,16 +200,8 @@ function announcePairing({ config, address, ownerSession }: Launch) {
   return link;
 }
 
-async function publish(required: { descriptor: string; address: string; mcpToken: string }) {
-  const temporary = required.descriptor + '.tmp';
-  await writeFile(temporary, JSON.stringify({ url: required.address + '/mcp', headers: { Authorization: 'Bearer ' + required.mcpToken } }), { mode: 0o600 });
-  await rename(temporary, required.descriptor);
-}
-
 void main().catch(error => {
-  const errors = createErrors();
-  const { errorId } = errors.reporter.record({ error, step: 'Start Studio', operation: 'server.start' });
-  process.stderr.write('Studio could not start. Check that the data directory is writable and unused. ' + errorId + '\n');
+  reportStartupFailure(error);
   process.exitCode = 1;
 });
 
@@ -201,9 +209,9 @@ function shutdown(resources: StartupResources, lock: () => Promise<void>) {
   const { server, host, agent, descriptor, trace } = resources;
   return resources.closing ??= closeInOrder([
     () => closeServer(server),
+    () => host?.close(),
     () => agent?.stop(),
     () => descriptor ? rm(descriptor, { force: true }) : undefined,
-    () => host?.close(),
     () => trace?.close(),
     lock,
   ]);

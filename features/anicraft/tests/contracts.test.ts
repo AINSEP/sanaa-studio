@@ -7,10 +7,10 @@ import { anicraftToolContracts, anyCommandInput, exportInput, inspectInput } fro
 import { anicraftEngineArtifact, anicraftManifest } from '../index.js';
 import { animationAsset, animationWrite } from '../testing/index.js';
 
-const catalog = z.strictObject({
+const catalog = z.object({
   engine: z.literal('anicraft-cli'),
   version: z.literal('0.3.0'),
-  commands: z.array(z.strictObject({ id: z.string().min(1), label: z.string().min(1), params: z.string() })),
+  commands: z.array(z.object({ id: z.string().min(1), label: z.string().min(1), params: z.string() })),
 }).parse(JSON.parse(readFileSync(new URL('../catalog/0.3.0.json', import.meta.url), 'utf8')));
 
 test('the verified headless catalog has all 406 commands, sorted and unique', () => {

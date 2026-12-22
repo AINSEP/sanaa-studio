@@ -7,7 +7,9 @@ import { createApi } from '../src/shared/api.js';
 import { SettingsPage } from '../src/pages/SettingsPage.js';
 import { ModulesPage } from '../src/pages/ModulesPage.js';
 import { dictionaries } from '../src/i18n.js';
-import { ProviderCard, type useChatInventory } from '../src/shared/chat-providers.js';
+import { ProviderCard, switchFailure, type useChatInventory } from '../src/shared/chat-providers.js';
+import { useTools } from '../src/shared/hooks.js';
+import { runHook } from './run-hook.js';
 
 const render = (children: ReactNode) => renderToStaticMarkup(createElement(I18nProvider, { dictionaries, initialLocale: 'en', children }));
 const useFakeT = () => (key: string) => 'fake ' + key;
@@ -44,7 +46,35 @@ test('Modules passes the session and refresh callback to its injected hook', () 
   const html = render(createElement(ModulesPage, { session, changed, useModulesHook(input, refresh) {
     assert.equal(input, session);
     assert.equal(refresh, changed);
-    return { items: [], busy: undefined, add: action, remove: action, install: action, cancel: action };
+    return { items: [], status: 'ready', retry: action, busy: undefined, add: action, remove: action, install: action, cancel: action };
   } }));
   assert.match(html, /No modules are available/);
+});
+
+test('navigation and calls already running do not clear a failure; the next action does', async () => {
+  const replies = new Map<string, (ok: boolean) => void>();
+  const api = createApi((_url, init) => new Promise(resolve => {
+    const { id } = JSON.parse(String(init?.body)) as { id: string };
+    replies.set(id, ok => resolve(Response.json(ok ? { ok, value: null } : { ok, code: 'incident', message: 'Failed.' })));
+  }));
+  const hook = runHook(() => useTools(api, useFakeT));
+  const answer = async (id: string, ok: boolean) => { replies.get(id)!(ok); await hook.settle(); };
+  void hook.current.invoke('asset.rename', {});
+  void hook.current.invoke('asset.list', {});
+  await answer('asset.rename', false);
+  await answer('asset.list', true);
+  assert.equal(hook.current.notice, 'Failed.');
+  void hook.current.invoke('studio.navigate', {});
+  await answer('studio.navigate', true);
+  assert.equal(hook.current.notice, 'Failed.');
+  void hook.current.invoke('asset.move', {});
+  await answer('asset.move', true);
+  assert.equal(hook.current.notice, '');
+  hook.unmount();
+});
+
+test('a refused CLI switch has a message for the chat', () => {
+  assert.match(switchFailure('select')!, /could not switch the CLI/);
+  assert.equal(switchFailure('check'), undefined);
+  assert.equal(switchFailure(false), undefined);
 });

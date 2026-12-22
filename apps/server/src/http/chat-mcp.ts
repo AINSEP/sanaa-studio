@@ -26,7 +26,7 @@ async function invoke({ host, run, call, signal }: { host: McpOperations; run: M
   const entry: Approval = review;
   run.emit({ kind: 'tool_use', name: 'studio_approval', id: entry.id, input: entry });
   const accepted = await host.approvals.wait(entry, signal);
-  const outcome = accepted ? await host.dispatcher.call({ id: entry.tool, input: entry.input, approval: entry.id }, 'owner', { signal })
+  const outcome = accepted ? await host.dispatcher.call({ id: entry.tool, input: entry.input, approval: entry.id }, 'owner', { signal, agentResult: true })
     : refuse('approval_required', 'The owner declined the action or the approval expired.');
   run.emit({ kind: 'tool_result', toolUseId: entry.id, content: outcome.ok ? 'Approved and completed.' : outcome.message, isError: !outcome.ok });
   return outcome;

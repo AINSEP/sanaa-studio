@@ -1,3 +1,4 @@
+import { appendHistory } from '@sanaa/command-history';
 import { projectDocument, projectTimelineEdits, Refusal, type Project, type ProjectDocument } from '@sanaa/contracts';
 import { z } from 'zod';
 import type { ProjectRepo, Revision } from './ports.js';
@@ -5,7 +6,7 @@ import type { ProjectRepo, Revision } from './ports.js';
 const limit = 50;
 const budget = 4_000_000;
 const command = z.enum([...projectTimelineEdits, 'project.clip.link', 'project.caption.import', 'project.caption.update']);
-export type ProjectCommand = z.infer<typeof command>;
+type ProjectCommand = z.infer<typeof command>;
 const entry = z.strictObject({ command, revision: z.number().int().nonnegative(), before: projectDocument, after: projectDocument });
 export const projectHistory = z.strictObject({ past: z.array(entry).max(limit), future: z.array(entry).max(limit) });
 export type ProjectHistory = z.infer<typeof projectHistory>;
@@ -14,18 +15,16 @@ export type HistoryDirection = 'undo' | 'redo';
 export const emptyHistory = (): ProjectHistory => ({ past: [], future: [] });
 
 export function remember(history: ProjectHistory, latest: z.infer<typeof entry>): ProjectHistory {
-  const past = [latest];
   const encoder = new TextEncoder();
-  let bytes = encoder.encode(JSON.stringify({ past, future: [] })).length;
-  for (const previous of history.past.slice(1 - limit).reverse()) {
-    bytes += 1 + encoder.encode(JSON.stringify(previous)).length;
-    if (bytes > budget) break;
-    past.push(previous);
-  }
-  return { past: past.reverse(), future: [] };
+  const emptySize = JSON.stringify(emptyHistory()).length;
+  return appendHistory(history, latest, {
+    entryLimit: limit, byteLimit: budget,
+    measureEntry: value => encoder.encode(JSON.stringify(value)).length,
+    stackOverhead: count => emptySize + count - 1,
+  });
 }
 
-export function stepHistory(history: ProjectHistory, direction: HistoryDirection) {
+function stepHistory(history: ProjectHistory, direction: HistoryDirection) {
   const undoing = direction === 'undo';
   const from = undoing ? history.past : history.future;
   const edit = from.at(-1);

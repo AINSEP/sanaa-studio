@@ -1,0 +1,13 @@
+import { spawnSync } from 'node:child_process';
+import { globSync } from 'node:fs';
+import { join } from 'node:path';
+
+// The scheduled Craft suite installs third-party engines. Studio gates use local fixtures only.
+const nightly = join('apps', 'server', 'tests', 'craft-modules.e2e.test.ts');
+const files = globSync(process.argv.slice(2), { exclude: [nightly] }).sort();
+if (!files.length) throw new Error('No Studio test files matched.');
+const result = spawnSync(process.execPath, [
+  '--conditions=@sanaa/source', '--import', 'tsx', '--test', '--test-concurrency=1', ...files,
+], { stdio: 'inherit' });
+if (result.error) throw result.error;
+process.exitCode = result.status ?? 1;

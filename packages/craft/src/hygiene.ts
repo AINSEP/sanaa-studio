@@ -1,8 +1,9 @@
+import { studioLimits } from '@sanaa/contracts';
 import { Refusal } from '@sanaa/contracts';
 import type { CraftStep } from './ports.js';
 
-export const maxStepBytes = 16 * 1024;
-export const maxStepsBytes = 32 * 1024;
+export const maxStepBytes = studioLimits.craftStepParameterBytes;
+export const maxStepsBytes = studioLimits.craftParameterBytes;
 export type HygienePolicy = { label?: string; strictStrings?: boolean; caseSensitiveText?: boolean; additionalSizeKeys?: ReadonlySet<string>; nonPathKeys?: ReadonlySet<string>; isText?(key: string): boolean; documentPath?(key: string, command: string): boolean };
 
 /** One reason a step is refused; `path` is relative to `steps`. */
@@ -42,7 +43,7 @@ export function stepIssues(steps: readonly CraftStep[], policy: HygienePolicy = 
     const problem = stepProblem(step, policy);
     return problem ? [{ path: [index, ...problem.path], message: where(step, index) + ' ' + problem.message }] : [];
   });
-  if (issues.length === 0 && bytes(steps) > maxStepsBytes) issues.push({ path: [], message: 'The steps have more than 32 KB of parameters together.' });
+  if (issues.length === 0 && bytes(steps) > maxStepsBytes) issues.push({ path: [], message: 'The steps have more than ' + maxStepsBytes / 1024 + ' KB of parameters together.' });
   return issues;
 }
 
@@ -77,7 +78,7 @@ function stepProblem(step: CraftStep, policy: HygienePolicy): StepIssue | undefi
   if (pathLike(step.command)) return { path: ['command'], message: 'passes a path or URL in its ID.' };
   const issue = findProblem(step.params, { depth: 1, path: ['params'], key: '', command: step.command }, policy);
   if (issue) return issue;
-  return bytes(step.params) > maxStepBytes ? { path: ['params'], message: 'has more than 16 KB of parameters.' } : undefined;
+  return bytes(step.params) > maxStepBytes ? { path: ['params'], message: 'has more than ' + maxStepBytes / 1024 + ' KB of parameters.' } : undefined;
 }
 
 type Place = { depth: number; path: (string | number)[]; key: string; command: string };

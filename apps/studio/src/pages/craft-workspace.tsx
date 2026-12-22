@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useState, type ReactNode } from 'react';
 import { useT } from '@jini-ai/ui';
 import { asset, craftFinalStates, craftJob, id, type Asset, type ModuleViewHost } from '@sanaa/contracts';
 import { listResponse, SelectEntity } from '../shared/controls.js';
@@ -13,9 +13,10 @@ export function useCraftWorkspace(host: ModuleViewHost, tool: string) {
   const [submitting, setSubmitting] = useState(false);
   const active = job !== undefined && !craftFinalStates.includes(job.state);
   const id = active ? job.id : undefined;
+  const currentJob = useEffectEvent(() => job);
   const { followJob } = host;
   useEffect(() => {
-    if (id) return followJob(tool, id, value => {
+    if (id) return followJob(tool, currentJob() ?? id, value => {
       const next = jobSchema.safeParse(value).data;
       if (next) setJob(next);
     });

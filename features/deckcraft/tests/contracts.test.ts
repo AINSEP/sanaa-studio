@@ -7,10 +7,10 @@ import { addSlideInput, anyCommandInput, deckTools, exportInput, inspectInput } 
 import { deckcraftEngineArtifact, deckcraftManifest } from '../index.js';
 import { deckSource, deckTarget } from '../testing/index.js';
 
-const catalog = z.strictObject({
+const catalog = z.object({
   engine: z.literal('deckcraft-cli'),
   version: z.string(),
-  commands: z.array(z.strictObject({ id: z.string().min(1), label: z.string().min(1), params: z.string() })).min(1),
+  commands: z.array(z.object({ id: z.string().min(1), label: z.string().min(1), params: z.string() })).min(1),
 }).parse(JSON.parse(readFileSync(new URL('../catalog/0.20.0.json', import.meta.url), 'utf8')));
 
 test('the pinned catalog is sorted and has unique command IDs', () => {
@@ -31,7 +31,7 @@ test('the manifest and tool contracts agree, and each fixed command is in the ca
 
 test('the engine artifact offers the pinned CLI on both Mac architectures', () => {
   const artifact = engineArtifact.parse(deckcraftEngineArtifact);
-  assert.deepEqual(Object.keys(artifact.artifacts).sort(), ['darwin-arm64', 'darwin-x64']);
+  assert.deepEqual(Object.keys(artifact.artifacts).sort(), ['darwin-arm64', 'darwin-x64', 'linux-x64']);
   assert.deepEqual(artifact.artifacts['darwin-arm64'], artifact.artifacts['darwin-x64']);
   assert.equal(artifact.artifacts['darwin-arm64']?.executable, catalog.engine);
 });

@@ -31,7 +31,7 @@ function writeFrame(res: ServerResponse, frame: Frame) {
 function wireFrame(frame: Frame): [string, unknown] {
   switch (frame.kind) {
     case 'end': return ['end', { status: frame.status }];
-    case 'error': return ['error', { message: frame.message }];
+    case 'error': return ['error', { code: frame.code, message: frame.message, errorId: frame.errorId }];
     case 'text': return ['text', { delta: frame.text }];
     default: return ['tool', frame];
   }

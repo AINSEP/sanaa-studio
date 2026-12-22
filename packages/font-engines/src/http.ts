@@ -17,7 +17,8 @@ export async function fetchBytes(fetcher: typeof fetch, input: { url: string; li
       chunks.push(value);
     }
   } finally {
-    await reader.cancel();
+    // A failed cleanup must not replace the error that ended the download.
+    await reader.cancel().catch(() => undefined);
     reader.releaseLock();
   }
 }

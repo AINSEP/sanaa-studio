@@ -1,14 +1,14 @@
 import { rasterMime } from '@sanaa/contracts';
 import { useState } from 'react';
 import { asset, canvasMode, document, type Artboard, type CanvasDocument as Doc, type CanvasResizePreset, type Layer } from '@sanaa/contracts';
-import { newLayerBounds } from '@sanaa/canvas/engine';
+import { fitImageBounds, newLayerBounds } from '@sanaa/canvas/engine';
 import { useT } from '@jini-ai/ui';
 import { z } from 'zod';
 import { field, listResponse } from '../shared/controls.js';
 import { usePageContext, useRead, type Session } from '../shared/hooks.js';
-import { useCanvasBasics } from './canvas-basics-model.js';
+import { canvasBasics } from './canvas-basics-model.js';
 import { useEditorReads } from './canvas-reads.js';
-import { useCanvasSave } from './canvas-save.js';
+import { useCanvasSave, type SaveCanvas } from './canvas-save.js';
 import { canvasEdits, useInteraction, type Target } from './canvas-edit-model.js';
 
 const docs = z.array(document);
@@ -31,11 +31,12 @@ export function useCanvas(session: Session, options: CanvasOptions = {}) {
   const t = useTHook();
   const [documentId, selectDocument] = useState<string>();
   const [boardId, selectBoard] = useState<string>();
-  const { latest, save, status, confirmed } = useCanvasSave(session.refresh);
+  const { latest, queue, status } = useCanvasSave(session.refresh);
   const listed = useRead({ api, stamp, id: 'canvas.document.list', args: '{}', schema: docs }) ?? [];
   const documents = latest ? merged(listed, latest) : listed;
   const { doc, board, boards } = selection({ documents, documentId, boardId, slug: options.slug });
   const change = coordinates(doc, board);
+  const save: SaveCanvas = write => queue(change, write);
   const { interaction, setInteraction, readSelection, marquee } = useInteractionHook(session, change);
   const layer = board?.layers.find(item => item.id === interaction.selection[0]);
   const images = useImages({ api, stamp });
@@ -43,33 +44,35 @@ export function useCanvas(session: Session, options: CanvasOptions = {}) {
   usePageContext({ api, route: '/canvas', ...boardContext({ documents, doc, board, boards, selected: interaction.selection }),
     scope: { documentId: change.documentId, artboardId: change.artboardId, layerId: layer?.id } });
   const reads = useEditorReads(session, change, !!board?.layers.some(item => item.content.kind === 'image'));
-  const basics = useCanvasBasics({ session, target: change, interaction, save, confirmed, readSelection });
+  const basics = canvasBasics({ session, target: change, interaction, save, readSelection });
   function open(id: string, slug?: string) { selectDocument(id); if (slug) options.openCanvas?.(slug); }
   return {
     t, documents, doc, boards, board, layer, images, selectBoard, registry, interaction, api, status, ...reads, ...basics,
     selectDocument: (id: string) => open(id, documents.find(item => item.id === id)?.slug),
     async create(data: FormData) {
-      const result = await save(invoke('canvas.document.create', { id: crypto.randomUUID(), name: field(data, 'name'),
+      const result = await save(() => invoke('canvas.document.create', { id: crypto.randomUUID(), name: field(data, 'name'),
         pageId: crypto.randomUUID(), artboardId: crypto.randomUUID(), mode: field(data, 'mode') }));
       const parsed = document.safeParse(result);
       if (parsed.success) open(parsed.data.id, parsed.data.slug);
     },
-    ...inspectorEdits({ invoke, save, change, layer, board }),
-    ...canvasEdits({ session, target: change, interaction, setInteraction, save, marquee }),
+    ...inspectorEdits({ invoke, save, change, layer, board, images }),
+    ...canvasEdits({ session, interaction, setInteraction, save, marquee, t }),
   };
 }
 
-function inspectorEdits({ invoke, save, change, layer, board }: { invoke: Session['invoke']; save: ReturnType<typeof useCanvasSave>['save']; change: Target; layer?: Layer; board?: Artboard }) {
+function inspectorEdits({ invoke, save, change, layer, board, images }: {
+  invoke: Session['invoke']; save: SaveCanvas; change: Target; layer?: Layer; board?: Artboard; images: z.infer<typeof asset>[];
+}) {
   return {
-    addBoard: (data: FormData) => save(invoke('canvas.artboard.add', boardInput(data, change))),
-    resizeCopy: (preset: CanvasResizePreset) => save(invoke('canvas.artboard.resize_copy', { ...change, preset })),
-    addLayer: (data: FormData) => save(invoke('canvas.layer.add', { ...change, layer: newLayer(data, board?.layers ?? []) })),
-    setFont: (data: FormData) => save(invoke('canvas.layer.set_font', { ...change, id: layer?.id, fontId: field(data, 'fontId') || null })),
-    applyBrand: (data: FormData) => save(invoke('brand.apply_to_canvas', { ...change, brandId: field(data, 'brandId'),
+    addBoard: (data: FormData) => save(next => invoke('canvas.artboard.add', boardInput(data, next))),
+    resizeCopy: (preset: CanvasResizePreset) => save(next => invoke('canvas.artboard.resize_copy', { ...next, preset })),
+    addLayer: (data: FormData) => save(next => invoke('canvas.layer.add', { ...next, layer: newLayer(data, { board, images }) })),
+    setFont: (data: FormData) => save(next => invoke('canvas.layer.set_font', { ...next, id: layer?.id, fontId: field(data, 'fontId') || null })),
+    applyBrand: (data: FormData) => save(next => invoke('brand.apply_to_canvas', { ...next, brandId: field(data, 'brandId'),
       colorName: field(data, 'colorName') || null, fontId: field(data, 'fontId') || null })),
-    move: (data: FormData) => save(invoke('canvas.layer.transform', { ...change, id: layer?.id, x: Number(field(data, 'x')),
+    move: (data: FormData) => save(next => invoke('canvas.layer.transform', { ...next, id: layer?.id, x: Number(field(data, 'x')),
       y: Number(field(data, 'y')), anchor: field(data, 'anchor'), rotation: Number(field(data, 'rotation')) })),
-    order: (data: FormData) => save(invoke('canvas.layer.order', { ...change, id: layer?.id, index: Number(field(data, 'order')) })),
+    order: (data: FormData) => save(next => invoke('canvas.layer.order', { ...next, id: layer?.id, index: Number(field(data, 'order')) })),
     exportPng: () => invoke('canvas.export.png', { documentId: change.documentId, artboardId: change.artboardId, id: crypto.randomUUID() }),
     exportSvg: () => invoke('canvas.export.svg', { documentId: change.documentId, artboardId: change.artboardId, id: crypto.randomUUID() }),
   };
@@ -95,16 +98,18 @@ function boardInput(data: FormData, change: Target) {
     artboard: { id: crypto.randomUUID(), name: field(data, 'name'), width: Number(field(data, 'width')), height: Number(field(data, 'height')) } };
 }
 
-function newLayer(data: FormData, layers: readonly Layer[]): Layer {
+function newLayer(data: FormData, { board, images }: { board?: Artboard; images: readonly z.infer<typeof asset>[] }): Layer {
   const kind = field(data, 'kind') as keyof typeof content;
   const parentId = field(data, 'parentId') || null;
-  return { id: crypto.randomUUID(), parentId,
-    name: field(data, 'name'), bounds: newLayerBounds(layers, kind, parentId), rotation: 0,
-    content: content[kind](data) };
+  const layer = content[kind](data);
+  const box = newLayerBounds(board?.layers ?? [], kind, parentId);
+  const image = layer.kind === 'image' ? images.find(item => item.id === layer.assetId) : undefined;
+  return { id: crypto.randomUUID(), parentId, name: field(data, 'name'), rotation: 0, content: layer,
+    bounds: board && image ? fitImageBounds(box, { image: image.probe, artboard: board }) : box };
 }
 
 function useImages({ api, stamp }: Pick<Session, 'api' | 'stamp'>) {
-  return useRead({ api, stamp, id: 'library.list', args: '{}', schema: assets })?.items.filter(asset => rasterMime.safeParse(asset.mime).success) ?? [];
+  return useRead({ api, stamp, id: 'library.list', args: '{"kind":"image","limit":100}', schema: assets })?.items.filter(asset => rasterMime.safeParse(asset.mime).success) ?? [];
 }
 function coordinates(doc?: Doc, board?: { id: string }): Target {
   return { documentId: doc?.id, artboardId: board?.id, revision: doc?.revision };

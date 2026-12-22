@@ -1,4 +1,4 @@
-import { pptxMime, Refusal, type Asset } from '@sanaa/contracts';
+import { pptxMime, psdMime, Refusal, type Asset } from '@sanaa/contracts';
 import { gifHeader } from '../images/gif.js';
 import { projectEngine } from './projects.js';
 import { designSignature } from './design-signatures.js';
@@ -9,16 +9,19 @@ const png = Buffer.from('89504e470d0a1a0a', 'hex');
 const jpeg = Buffer.from('ffd8ff', 'hex');
 const webm = Buffer.from('1a45dfa3', 'hex');
 const audioBrands = new Set(['M4A ', 'M4B ', 'M4P ']);
+const avifBrands = new Set(['avif', 'avis']);
+const heifBrands = new Set([...avifBrands, 'mif1', 'msf1', 'heic', 'heix', 'heim', 'heis', 'hevc', 'hevx', 'hevm', 'hevs']);
 const text = (bytes: Buffer, start: number, end: number) => bytes.toString('latin1', start, end);
 
 export function mimeType(bytes: Buffer, name?: string): Asset['mime'] {
   const binary = rasterType(bytes) ?? audioType(bytes) ?? movieType(bytes) ?? documentType(bytes, name);
   if (binary) return binary;
-  throw new Refusal('invalid_input', 'Choose a supported image (including GIF), video, audio, SVG, PDF, PPTX, Figma, Penpot, IDML, JSON, XML or Craft project file.');
+  throw new Refusal('invalid_input', 'Choose a supported image (including GIF), video, audio, SVG, PDF, PPTX, PSD, Figma, Penpot, IDML, JSON, XML or Craft project file.');
 }
 
 function documentType(bytes: Buffer, name?: string): Asset['mime'] | undefined {
   if (/^%PDF-\d\.\d/.test(text(bytes, 0, 8))) return 'application/pdf';
+  if (text(bytes, 0, 4) === '8BPS') return psdMime;
   if (openTimeline(bytes)) return 'application/vnd.otio+json';
   if (projectEngine(bytes, name)) return 'application/x-craft-project';
   if (svgRoot(bytes)) return 'image/svg+xml';
@@ -34,6 +37,15 @@ function rasterType(bytes: Buffer) {
   if (bytes.subarray(0, 8).equals(png)) return 'image/png';
   if (bytes.subarray(0, 3).equals(jpeg)) return 'image/jpeg';
   if (text(bytes, 0, 4) === 'RIFF' && text(bytes, 8, 12) === 'WEBP') return 'image/webp';
+  return heifType(bytes);
+}
+
+/** HEIF photos share MP4's container. Our image library decodes its AV1 form (AVIF), not its HEVC form (HEIC). */
+function heifType(bytes: Buffer) {
+  const brands = ftypBrands(bytes);
+  if (!heifBrands.has(brands[0] ?? '')) return;
+  if (brands.some(brand => avifBrands.has(brand))) return 'image/avif';
+  throw new Refusal('invalid_input', 'Sanaa cannot read HEIC or HEIF photos. Convert the photo to JPEG, PNG or AVIF, then import it.');
 }
 
 function movieType(bytes: Buffer) {
@@ -63,16 +75,18 @@ function openTimeline(bytes: Buffer) {
 }
 
 /** ISO BMFF stores the major brand at 8 and compatible brands after the minor version. */
-function hasAudioBrand(bytes: Buffer) {
-  const major = text(bytes, 8, 12);
-  if (text(bytes, 4, 8) !== 'ftyp' || major === 'qt  ') return false;
-  if (audioBrands.has(major)) return true;
-  if (bytes.length < 16) return false;
+function ftypBrands(bytes: Buffer) {
+  if (text(bytes, 4, 8) !== 'ftyp') return [];
+  const brands = [text(bytes, 8, 12)];
+  if (bytes.length < 16) return brands;
   const end = Math.min(bytes.length, bytes.readUInt32BE(0));
-  for (let offset = 16; offset + 4 <= end; offset += 4) {
-    if (audioBrands.has(text(bytes, offset, offset + 4))) return true;
-  }
-  return false;
+  for (let offset = 16; offset + 4 <= end; offset += 4) brands.push(text(bytes, offset, offset + 4));
+  return brands;
+}
+
+function hasAudioBrand(bytes: Buffer) {
+  const brands = ftypBrands(bytes);
+  return brands[0] !== 'qt  ' && brands.some(brand => audioBrands.has(brand));
 }
 
 function frameType(bytes: Buffer) {

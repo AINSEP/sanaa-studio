@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Ellipse, Group, Image, Path, Rect, Text } from 'react-konva';
+import { textLineHeight, wrapText } from '@sanaa/contracts';
 import type { CanvasLayerView } from '@sanaa/canvas/engine';
 
 type Box = { x: number; y: number; width: number; height: number };
@@ -30,7 +31,7 @@ export function Drawing({ view, assetUrl, outline, missing, missingLabel = 'Miss
   const box = { x, y, width, height };
   switch (content.kind) {
     case 'image': return <Photo key={content.assetId + (missing ? ':missing' : '')} url={missing ? undefined : assetUrl(content.assetId)} box={box} label={missingLabel}/>;
-    case 'text': return editing ? null : <Typography {...box} text={content.text} color={content.color} outline={outline}/>;
+    case 'text': return editing ? null : <Typography {...box} text={content.text} color={content.color} fontSize={content.fontSize} outline={outline}/>;
     case 'path': return <VectorDrawing box={box} content={content}/>;
     case 'shape': return <ShapeDrawing box={box} content={content}/>;
     case 'group': return <Rect {...box} fill="transparent"/>;
@@ -52,13 +53,16 @@ function ShapeDrawing({ box, content }: { box: Box; content: Kind<'shape'> }) {
     : <Rect {...box} fill={content.color}/>;
 }
 
-function Typography({ text, color, outline, ...box }: {
-  x: number; y: number; width: number; height: number; text: string; color: string; outline?: string | null;
+function Typography({ text, color, fontSize, outline, ...box }: {
+  x: number; y: number; width: number; height: number; text: string; color: string; fontSize?: number; outline?: string | null;
 }) {
-  const size = box.height * 0.8;
-  if (outline == null) return <Text {...box} text={text} fontSize={size} fill={color}/>;
+  const size = fontSize ?? box.height * 0.8;
   return <Group>
     <Rect {...box} fill="transparent"/>
-    <Path x={box.x} y={box.y + size} scaleX={size} scaleY={size} data={outline} fill={color}/>
+    {outline == null
+      // The lines are already broken, the same way as in the export, so Konva gets no width to wrap at.
+      ? <Text x={box.x} y={box.y} text={wrapText(text, box.width / size).join('\n')} fontSize={size} lineHeight={textLineHeight}
+        fontFamily="sans-serif" fill={color}/>
+      : <Path x={box.x} y={box.y + size} scaleX={size} scaleY={size} data={outline} fill={color}/>}
   </Group>;
 }

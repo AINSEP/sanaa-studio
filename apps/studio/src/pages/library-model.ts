@@ -24,7 +24,8 @@ export function useLibrary(session: Session, useTHook = useT) {
   const counts = useRead({ api, id: 'library.counts', args: JSON.stringify(scope), schema: libraryCounts, stamp });
   const folders = useRead({ api, id: 'folder.list', args: '{}', schema: foldersSchema, stamp })?.items ?? [];
   usePageContext({ api, route: '/library', selected: selected ? [selected] : [], scope: { folderId: folderId ?? null }, visible: [...folders, ...(assets?.items ?? [])].map(value => value.id) });
-  return { t, assets, folders, selected, select, folderId, trash, tab, counts, query, nextPage,
+  const page = (cursor?: string) => { nextPage(cursor); select(undefined); };
+  return { t, assets, folders, selected, select, folderId, trash, tab, counts, query, after, page,
     setTab: (value: LibraryTab) => { setTab(value); nextPage(undefined); select(undefined); },
     chooseFolder: (id?: string) => { chooseFolder(id); nextPage(undefined); select(undefined); },
     setQuery: (value: string) => { setQuery(value); nextPage(undefined); select(undefined); },

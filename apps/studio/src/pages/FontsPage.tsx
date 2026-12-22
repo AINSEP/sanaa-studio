@@ -10,7 +10,7 @@ export function FontsPage({ session, useFontsHook = useFonts }: { session: Sessi
   const model = useFontsHook(session);
   const [tab, select] = useState<'installed' | 'catalog'>('catalog');
   return <Tabs label="Font views" tabs={[
-    { id: 'installed', label: 'Installed fonts', icon: 'download-2-line', count: model.installed?.items.length },
+    { id: 'installed', label: 'Installed fonts', icon: 'download-2-line', count: model.all?.length },
     { id: 'catalog', label: 'Font catalog', icon: 'search-line' },
   ]} active={tab} onSelect={select} layout={({ list, panels }) =>
     <WorkspaceFrame>
@@ -43,8 +43,8 @@ function Installed({ model }: { model: Model }) {
 }
 
 function Catalog({ model }: { model: Model }) {
-  const { t, search, installed } = model;
-  const keys = new Set(installed?.items.flatMap(font => font.source.kind === 'catalog' ? [font.source.key] : []));
+  const { t, search, all } = model;
+  const keys = new Set(all?.flatMap(font => font.source.kind === 'catalog' ? [font.source.key] : []));
   return <div className="panel type-panel">
     <div><h2>{t('Google Fonts')}</h2><p>{t('Find an open font family to install for offline use.')}</p></div>
     <Fields button="Search fonts" onSubmit={model.find}>

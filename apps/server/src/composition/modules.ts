@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import type { ModuleDefinition } from '@sanaa/contracts';
+import type { LiveEditors, ModuleDefinition } from '@sanaa/contracts';
 import { designcraftModule, designcraftRelease } from '@sanaa/designcraft';
 import { figcraftModule, figcraftRelease } from '@sanaa/figcraft';
 import { photocraftModule, photocraftRelease } from '@sanaa/photocraft';
@@ -31,7 +31,7 @@ import { createFilmcraftEngine } from '../adapters/filmcraft/engine.js';
 import { createAnicraftEngine } from '../adapters/anicraft/engine.js';
 
 /** The data directory, host platform and optional executable overrides by engine ID. */
-export type EngineLocations = { root: string; windows: boolean; paths?: Readonly<Record<string, string | undefined>>; mediaPath?: string };
+export type EngineLocations = { root: string; windows: boolean; paths?: Readonly<Record<string, string | undefined>>; mediaPath?: string; editors?: LiveEditors };
 
 /**
  * The production module catalog. Modules are first-party code composed here: nothing is discovered, evaluated or
@@ -43,7 +43,7 @@ export function productionModules(locations: EngineLocations, pdf = productionPd
   return [
     productionPhotoModule(locations),
     productionLightModule(locations),
-    pdfcraftModule({ engine: pdf, customEngine: locations.paths?.pdfcraft !== undefined }),
+    pdfcraftModule({ engine: pdf, editors: locations.editors, customEngine: locations.paths?.pdfcraft !== undefined }),
     productionSoundModule(locations),
     productionTextureModule(locations),
     productionEffectModule(locations),
@@ -70,10 +70,10 @@ function productionTextureModule({ root, windows, paths }: EngineLocations): Mod
   return texturecraftModule({ engine, customEngine: override !== undefined });
 }
 
-function productionPhotoModule({ root, windows, paths }: EngineLocations): ModuleDefinition {
+function productionPhotoModule({ root, windows, paths, editors }: EngineLocations): ModuleDefinition {
   const override = paths?.photocraft;
   const engine = createPhotocraftEngine({ root, platform: windows ? 'win32' : process.platform, release: photocraftRelease, override, work: join(root, 'work') });
-  return photocraftModule({ engine, customEngine: override !== undefined });
+  return photocraftModule({ engine, editors, customEngine: override !== undefined });
 }
 
 function productionLightModule({ root, windows, paths }: EngineLocations): ModuleDefinition {

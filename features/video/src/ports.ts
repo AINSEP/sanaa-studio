@@ -1,9 +1,9 @@
-import type { Clock, FFmpegStatus, Job, JobRequest, Probe, Records, SilenceResult } from '@sanaa/contracts';
+import type { Asset, Clock, FFmpegStatus, Job, JobRequest, Probe, Records, SilenceResult } from '@sanaa/contracts';
 
 export type EngineInput = { jobId: string; signal: AbortSignal; progress(value: number): void };
 export interface MediaEngine {
   status(): Promise<FFmpegStatus>;
-  install(): Promise<FFmpegStatus>;
+  install(signal?: AbortSignal): Promise<FFmpegStatus>;
   silence(assetId: string): Promise<SilenceResult>;
   run(request: JobRequest, input: EngineInput, options?: { committing(): void }): Promise<NonNullable<Job['result']>>;
 }
@@ -11,4 +11,4 @@ export type VideoDeps = {
   jobs: Records<Job>; media: MediaEngine; clock: Clock;
   report(error: unknown): string;
 };
-export type VideoSource = { id: string; path: string; probe: Probe };
+export type VideoSource = { id: string; path: string; probe: Probe; mime?: Asset['mime'] };

@@ -60,3 +60,21 @@ test('the playhead keeps its elapsed time when the frame rate changes and clamps
   assert.deepEqual(timelinePlayhead(layout, at(1)), at(0.8, 24));
   assert.deepEqual(timelinePlayhead(layout, at(150)), at(84, 24));
 });
+
+test('trimming an end keeps selection at the original start and splitting selects the right-hand clip', () => {
+  const shortened = { ...clip, range: { start: at(15), duration: at(30) } };
+  const right = { ...clip, range: { start: at(45), duration: at(60) } };
+  const track = { ...node, kind: 'Video' as const, items: [gap, shortened] };
+  const trimmed = { ...project, document: { ...document, tracks: [track] } };
+  const split = { ...project, document: { ...document, tracks: [{ ...track, items: [gap, shortened, right] }] } };
+  assert.equal(selectionAfterEdit({ kind: 'trim', key: '0:1', edge: 'end', at: at(45) }, model, trimmed), '0:1');
+  assert.equal(selectionAfterEdit({ kind: 'split', key: '0:1', at: at(45) }, model, split), '0:2');
+});
+
+test('timeline trim and split use the clip address and current project revision', () => {
+  const input = { id: exampleId, revision: 4, track: 0, item: 1, at: at(45) };
+  assert.deepEqual(timelineCall({ kind: 'trim', key: '0:1', edge: 'end', at: at(45) }, project, model), {
+    id: 'project.clip.trim', input: { ...input, edge: 'end' },
+  });
+  assert.deepEqual(timelineCall({ kind: 'split', key: '0:1', at: at(45) }, project, model), { id: 'project.clip.split', input });
+});

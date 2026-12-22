@@ -2,14 +2,16 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { replyState } from '../src/shared/chat-reply.js';
 import { createApi } from '../src/shared/api.js';
+import { makeChatTransport } from '../src/shared/chat-transport.js';
 import { deleteConversations } from '../src/shared/chat-conversations.js';
 import { parseDisplay } from '../src/shared/chat-display.js';
+import { readPageSnapshot, recordPageSnapshot, showPageSnapshot } from '../src/shared/page-snapshot.js';
 
 test('dock restores only supported display options and keeps Studio defaults for invalid storage', () => {
   const saved = { toolCallDisplay: 'hidden', showUsageLine: true, showThinking: true };
   assert.deepEqual(parseDisplay(JSON.stringify({ ...saved, disabled: true })), saved);
   for (const raw of ['{', 'null', JSON.stringify({ ...saved, toolCallDisplay: 'unknown' })]) {
-    assert.deepEqual(parseDisplay(raw), { toolCallDisplay: 'collapsed', showUsageLine: false, showThinking: false });
+    assert.deepEqual(parseDisplay(raw), { toolCallDisplay: 'collapsed', showUsageLine: true, showThinking: false });
   }
 });
 
@@ -55,4 +57,40 @@ test('pending Studio decisions remain visible even when tools are hidden', () =>
   const message = { id: 'reply', role: 'assistant', content: '', runStatus: 'running' } as const;
   assert.equal(replyState([{ ...message, events: [approval] }]), 'approval');
   assert.equal(replyState([{ ...message, events: [approval, { kind: 'tool_result', toolUseId: 'a', content: 'ok', isError: false }] }]), 'normal');
+});
+
+test('the page snapshot lasts as long as its view and an older view cannot clear a newer one', () => {
+  const library = { route: '/library', selectedIds: [], folderId: null };
+  const forgetLibrary = recordPageSnapshot(library);
+  assert.deepEqual(readPageSnapshot(), library);
+  const forgetFonts = recordPageSnapshot({ route: '/fonts', selectedIds: [] });
+  forgetLibrary();
+  assert.equal(readPageSnapshot()?.route, '/fonts');
+  forgetFonts();
+  assert.equal(readPageSnapshot(), undefined);
+});
+
+test('a view hidden behind a shell page sends no snapshot until it is shown again', t => {
+  t.after(recordPageSnapshot({ route: '/library', selectedIds: [] }));
+  showPageSnapshot(false);
+  assert.equal(readPageSnapshot(), undefined);
+  showPageSnapshot(true);
+  assert.equal(readPageSnapshot()?.route, '/library');
+});
+
+test('a message still sends with an over-long selection cut short, or without a snapshot that does not fit', async () => {
+  const selectedIds = Array.from({ length: 101 }, () => crypto.randomUUID());
+  const sent: { page?: unknown }[] = [];
+  const api = createApi(async (_path, init) => {
+    sent.push(JSON.parse(String(init?.body)));
+    return new Response('event: end\ndata: {"status":"succeeded"}\n\n', { headers: { 'content-type': 'text/event-stream' } });
+  });
+  const transport = makeChatTransport({ api, refresh: () => undefined, t: key => key });
+  for (const page of [{ route: '/canvas', selectedIds }, { route: 'Holiday photos', selectedIds: [] }]) {
+    await new Promise<void>((resolve, reject) => {
+      void transport.startRun({ history: [{ id: 'user', role: 'user', content: 'Hello' }], context: { page },
+        signal: new AbortController().signal }, { onEvent: () => undefined, onDone: () => resolve(), onError: reject });
+    });
+  }
+  assert.deepEqual(sent.map(body => body.page), [{ route: '/canvas', selectedIds: selectedIds.slice(0, 100) }, undefined]);
 });

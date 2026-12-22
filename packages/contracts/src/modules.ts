@@ -4,6 +4,7 @@ import { i18nKey, kebabId, modulesPrefix, routeContribution, slotContribution } 
 /** A catalog sentence is longer than a label; it is still an English dictionary key. */
 const descriptionKey = z.string().trim().min(1).max(240);
 import { id, label, toolId, type Contributor } from './tools.js';
+import type { CraftEditorSite } from './editors.js';
 import { provenance, type Asset, type MediaKind, type Probe } from './media.js';
 
 /** Host slots a module may contribute to. Activation refuses any other slot ID before it publishes anything. */
@@ -16,7 +17,7 @@ export type SlotId = typeof knownSlots[number];
  * because tool IDs take no hyphens or digits (`photo-craft` may own `photo.*`); activation refuses a namespace another
  * active module already owns.
  */
-export const moduleManifest = z.strictObject({
+export const moduleManifest = z.object({
   id: kebabId, label: i18nKey, description: descriptionKey, version: z.string().regex(/^\d+\.\d+\.\d+$/), toolNamespace: z.string().regex(/^[a-z][a-z_]*$/).max(40),
   routes: z.array(routeContribution), slots: z.array(slotContribution), tools: z.array(toolId),
 }).superRefine((manifest, context) => {
@@ -73,13 +74,13 @@ export const enginePlatform = z.enum(['darwin-arm64', 'darwin-x64', 'linux-arm64
 export type EnginePlatform = z.output<typeof enginePlatform>;
 const plainName = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/).refine(name => !name.includes('..'));
 /**
- * One downloadable engine build. `size` and `sha256` pin the exact archive bytes. The zip holds one top folder, `root`,
+ * One downloadable engine build. `size` and `sha256` pin the exact archive bytes. The archive holds one top folder, `root`,
  * whose contents are placed flat in the engine folder; `executable` is the program in it. `unpackedSize` is what the
  * files take once unpacked, for the free-space check.
  */
-export const engineBuild = z.strictObject({
+export const engineBuild = z.object({
   url: z.url(), sha256: z.string().regex(/^[0-9a-f]{64}$/), size: z.number().int().positive().max(2 ** 31),
-  unpackedSize: z.number().int().positive().max(2 ** 31), root: plainName, executable: plainName,
+  unpackedSize: z.number().int().positive().max(2 ** 31), root: plainName, executable: z.string().max(1024).refine(path => path.split('/').every(part => plainName.safeParse(part).success)),
 });
 export type EngineBuild = z.output<typeof engineBuild>;
 /**
@@ -90,15 +91,17 @@ export type EngineBuild = z.output<typeof engineBuild>;
 export const craftSandboxPolicy = z.enum(['staging-only']);
 export type CraftSandboxPolicy = z.output<typeof craftSandboxPolicy>;
 
-export const engineArtifact = z.strictObject({
+export const engineArtifact = z.object({
   id: kebabId, version: z.string().regex(/^\d+\.\d+\.\d+$/), artifacts: z.partialRecord(enginePlatform, engineBuild),
   sandbox: craftSandboxPolicy.optional(),
 });
 export type EngineArtifact = z.output<typeof engineArtifact>;
 
-export const engineNotice = z.strictObject({ name: plainName, text: z.string().min(1) });
+export const engineNotice = z.object({ name: plainName, text: z.string().min(1) });
 /** A pinned engine plus its supported operating systems, optional unpack budgets and distributable notices. */
 export type CraftRelease = EngineArtifact & {
+  /** Plain files rather than a program: nothing is made executable or run to check a version. */
+  kind?: 'files';
   platforms?: readonly NodeJS.Platform[];
   /** A pinned release may already append build information after the version. */
   versionOutput?: 'build-suffix';
@@ -108,7 +111,7 @@ export type CraftRelease = EngineArtifact & {
 export const defaultCraftPlatforms: readonly NodeJS.Platform[] = ['darwin'];
 
 /** Install phases, in order. */
-export const enginePhase = z.enum(['downloading', 'verifying', 'unpacking', 'checking', 'done']);
+export const enginePhase = z.enum(['downloading', 'verifying', 'unpacking', 'checking', 'activating', 'done']);
 export type EnginePhase = z.output<typeof enginePhase>;
 /** One engine download. `bytes` of `total` are downloaded; the later phases keep both at the full size. */
 export const engineJob = z.strictObject({
@@ -127,13 +130,18 @@ export const moduleEngine = z.strictObject({
 });
 export type ModuleEngine = z.output<typeof moduleEngine>;
 /** What a module declares about its engine. `custom` is set by composition when the owner configured their own program. */
-export type ModuleEngineDeclaration = { artifact: CraftRelease; custom?: boolean };
+export type ModuleEngineDeclaration = {
+  artifact: CraftRelease;
+  custom?: boolean;
+  /** Files installed, removed and updated together with the engine, even when the owner configured their own engine. */
+  files?: CraftRelease;
+};
 /** Progress an installer reports while it works. */
 export type EngineProgress = { phase: EnginePhase; bytes: number; total: number };
 
 /**
  * Downloads, checks and removes engine programs under `<data folder>/engines/`. The adapter owns every third-party
- * detail (the network, the zip reader). `install` must leave nothing behind when it fails or `signal` aborts, and must
+ * detail (the network, the archive reader). `install` must leave nothing behind when it fails or `signal` aborts, and must
  * never replace a working install with a broken one. A `Refusal` is a problem the owner can act on; any other throw is
  * an incident.
  */
@@ -159,6 +167,8 @@ export type ModuleInstaller = {
 export type ModuleDefinition = {
   manifest: z.input<typeof moduleManifest>;
   engine?: ModuleEngineDeclaration;
+  /** The upstream editor page this module hosts, if any. */
+  editor?: CraftEditorSite;
   checkReady?(signal: AbortSignal): Promise<void>;
   contribute(activation: ModuleActivation): ModuleContribution;
 };
@@ -190,7 +200,7 @@ export type ModuleViewHost = {
    * receives each new job state until it is final; Studio refreshes once when it ends. Returns an unsubscribe function,
    * and the host also stops following when the view unmounts.
    */
-  followJob(tool: string, id: string, onUpdate: (job: unknown) => void): () => void;
+  followJob(tool: string, job: string | { id: string; state: string }, onUpdate: (job: unknown) => void): () => void;
 };
 
 /** The selected canvas image when exactly one image layer is selected. `missing` is true when its Library asset is gone. */

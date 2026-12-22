@@ -1,7 +1,9 @@
-import { spawn } from 'node:child_process';
-import { lstat, readdir } from 'node:fs/promises';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { totalmem } from 'node:os';
-import { join } from 'node:path';
+import type { Readable } from 'node:stream';
+import { aggregateProcessMemory, selectProcessTree } from '@jini-ai/diagnostics';
+
+export { folderBytes } from '@jini-ai/platform/sandbox';
 
 /**
  * Watches one running process's memory until `signal` aborts, calling `report` with its size in bytes about every
@@ -29,9 +31,11 @@ export function guardLimits(): GuardLimits {
  * which counts compressed memory) and the whole process tree's resident size are watched; elsewhere the tree's
  * resident size is. A breach of either stops the job. Neither needs a native addon.
  */
-export function platformMemoryWatch(options: { platform?: NodeJS.Platform; tickMs?: number } = {}): MemoryWatch {
+export function platformMemoryWatch(options: {
+  platform?: NodeJS.Platform; tickMs?: number; startCensus?: StartCensus;
+} = {}): MemoryWatch {
   const tickMs = options.tickMs ?? 250;
-  const tree = residentWatch(tickMs);
+  const tree = residentWatch(tickMs, options.startCensus);
   if ((options.platform ?? process.platform) !== 'darwin') return tree;
   const footprint = footprintWatch(tickMs, () => undefined);
   return (pid, report, signal) => {
@@ -41,7 +45,7 @@ export function platformMemoryWatch(options: { platform?: NodeJS.Platform; tickM
 }
 
 /** Physical footprint streamed by one `footprint --sample` helper, falling back to `fallback` if it stops early. */
-export function footprintWatch(tickMs: number, fallback: MemoryWatch, executable = '/usr/bin/footprint'): MemoryWatch {
+function footprintWatch(tickMs: number, fallback: MemoryWatch, executable = '/usr/bin/footprint'): MemoryWatch {
   return (pid, report, signal) => {
     if (signal.aborted) return;
     const args = ['--sample', String(tickMs / 1000), '-f', 'bytes', '--noCategories', '-p', String(pid)];
@@ -74,26 +78,65 @@ export function footprintBytes(line: string) {
   return match ? Number(match[1]) : undefined;
 }
 
+type StartCensus = () => Pick<ChildProcess, 'once' | 'kill'> & { stdout: Readable };
+
+const censusDeadlineMs = 1000;
+const censusTextLimit = 1_000_000;
+
+const startProcessCensus: StartCensus = () => spawn('/bin/ps', ['-axo', 'pid=,ppid=,rss='], {
+  stdio: ['ignore', 'pipe', 'ignore'], env: { PATH: '', LANG: 'C', LC_ALL: 'C' },
+});
+
 /** Resident size of the process tree from `/bin/ps`, polled every `tickMs`. */
-export function residentWatch(tickMs: number, executable = '/bin/ps'): MemoryWatch {
+function residentWatch(tickMs: number, startCensus = startProcessCensus): MemoryWatch {
   return (pid, report, signal) => {
-    let busy = false;
+    if (signal.aborted) return;
+    let stopSample: (() => void) | undefined;
     const timer = setInterval(() => {
-      if (busy) return;
-      busy = true;
-      const ps = spawn(executable, ['-axo', 'pid=,ppid=,rss='], { stdio: ['ignore', 'pipe', 'ignore'], env: { PATH: '', LANG: 'C', LC_ALL: 'C' } });
-      let text = '';
-      ps.stdout.setEncoding('utf8').on('data', (chunk: string) => { text = (text + chunk).slice(-1_000_000); });
-      const done = () => {
-        busy = false;
+      if (stopSample) return;
+      stopSample = sampleCensus(startCensus(), text => {
+        stopSample = undefined;
+        if (text === undefined || signal.aborted) return;
         const bytes = processTreeBytes(text, pid);
-        if (bytes !== undefined && !signal.aborted) report(bytes);
-      };
-      ps.once('error', done);
-      ps.once('close', done);
+        if (bytes !== undefined) report(bytes);
+      });
     }, tickMs);
-    signal.addEventListener('abort', () => clearInterval(timer), { once: true });
+    signal.addEventListener('abort', () => {
+      clearInterval(timer);
+      stopSample?.();
+    }, { once: true });
   };
+}
+
+/** Keep the sample active until the helper closes, including after a stop request. */
+function sampleCensus(ps: ReturnType<StartCensus>, done: (text?: string) => void) {
+  let text = '';
+  let truncated = false;
+  let stopped = false;
+  let settled = false;
+  const stop = () => {
+    if (stopped || settled) return;
+    stopped = true;
+    clearTimeout(deadline);
+    ps.kill('SIGKILL');
+    ps.stdout.destroy();
+  };
+  const finish = (code: number | null) => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(deadline);
+    done(code === 0 && !stopped && !truncated ? text : undefined);
+  };
+  const deadline = setTimeout(stop, censusDeadlineMs);
+  ps.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+    if (truncated) return;
+    truncated = text.length + chunk.length > censusTextLimit;
+    if (!truncated) text += chunk;
+  });
+  // A spawn error may be followed by close; an error during kill still leaves close responsible for reaping.
+  ps.once('error', () => { if (!stopped) finish(null); });
+  ps.once('close', finish);
+  return stop;
 }
 
 /** `ps -o pid=,ppid=,rss=` lines as process rows; malformed lines are ignored. */
@@ -109,42 +152,8 @@ function processRows(text: string) {
 
 /** The RSS in bytes of `root` and every descendant it owns, or undefined when `root` is not listed. */
 export function processTreeBytes(text: string, root: number) {
-  const rows = processRows(text);
-  if (!rows.some(row => row.pid === root)) return undefined;
-  const owned = new Set([root]);
-  for (let grew = true; grew;) {
-    grew = false;
-    for (const row of rows) {
-      if (owned.has(row.ppid) && !owned.has(row.pid)) {
-        owned.add(row.pid);
-        grew = true;
-      }
-    }
-  }
-  return rows.filter(row => owned.has(row.pid)).reduce((sum, row) => sum + row.rss * 1024, 0);
-}
-
-/**
- * Bytes of files under `folders`, counted without following links. The walk stops early and returns `Infinity` once
- * it has seen more than `maxEntries` entries, so a job that makes huge numbers of tiny files is stopped too.
- */
-export async function folderBytes(folders: readonly string[], maxEntries: number) {
-  const tally = { bytes: 0, entries: 0, pending: [...folders] };
-  for (let folder = tally.pending.pop(); folder !== undefined; folder = tally.pending.pop()) {
-    if (!await countFolder(folder, tally, maxEntries)) return Number.POSITIVE_INFINITY;
-  }
-  return tally.bytes;
-}
-
-/** Add one folder's files to `tally` and queue its subfolders; false once the walk is past `maxEntries`. */
-async function countFolder(folder: string, tally: { bytes: number; entries: number; pending: string[] }, maxEntries: number) {
-  const names = await readdir(folder).catch(() => [] as string[]);
-  for (const name of names) {
-    if (++tally.entries > maxEntries) return false;
-    const path = join(folder, name);
-    const stat = await lstat(path).catch(() => undefined);
-    if (stat?.isDirectory()) tally.pending.push(path);
-    else if (stat) tally.bytes += stat.size;
-  }
-  return true;
+  const tree = selectProcessTree({ rows: processRows(text), rootPid: root });
+  if (tree.length === 0) return undefined;
+  const processes = tree.map(({ pid, rss }) => ({ id: pid, kind: 'craft', rssBytes: rss * 1024 }));
+  return aggregateProcessMemory({ processes })[0]?.rssBytes;
 }

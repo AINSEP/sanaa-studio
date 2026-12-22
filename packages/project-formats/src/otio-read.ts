@@ -1,3 +1,4 @@
+import { studioLimits } from '@sanaa/contracts';
 import { z } from 'zod';
 import { projectMetadata, projectName, Refusal, type ProjectDocument, type ProjectItem, type ProjectTrack } from '@sanaa/contracts';
 
@@ -6,7 +7,7 @@ const time = tagged('RationalTime.1').extend({ value: z.number(), rate: z.number
 const range = tagged('TimeRange.1').extend({ start_time: time, duration: time });
 const named = z.object({ name: projectName, metadata: projectMetadata });
 const marker = tagged('Marker.2').extend({ ...named.shape, marked_range: range, color: z.string().max(24) });
-const item = named.extend({ markers: z.array(marker).max(100), enabled: z.literal(true).optional(), effects: z.tuple([]) });
+const item = named.extend({ markers: z.array(marker).max(studioLimits.projectMarkers), enabled: z.literal(true).optional(), effects: z.tuple([]) });
 const container = item.extend({ source_range: z.null(), children: z.array(z.unknown()) });
 const timeline = tagged('Timeline.1').extend({ ...named.shape, tracks: z.unknown(), global_start_time: time.nullable() });
 const stack = container.extend(tagged('Stack.1').shape);

@@ -1,36 +1,55 @@
 import { randomUUID } from 'node:crypto';
-import { chatEvent, type ChatEvent } from '@sanaa/contracts';
+import { classifyAgentServiceFailure } from '@jini-ai/agent-runtime';
+import { createStreamingRedactor } from '@jini-ai/core/redaction';
+import { chatEvent, Refusal, SessionLost, type ChatEvent } from '@sanaa/contracts';
 import { z } from 'zod';
 import type { models } from './profile.js';
 
+const textLimit = 24_000;
+
+// A CLI that reports no figure sends null or nothing; one that cannot be shown is dropped, not the whole event.
+const figure = z.number().nonnegative().optional().catch(undefined);
+
 const payload = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('usage'), stopReason: z.string().optional(),
-    usage: z.object({ input_tokens: z.number().optional(), output_tokens: z.number().optional() }).optional() }),
-  z.object({ type: z.literal('text_delta'), delta: z.string().max(24000) }),
+  z.object({ type: z.literal('usage'), stopReason: z.string().nullish(),
+    usage: z.object({ input_tokens: z.number().optional(), output_tokens: z.number().optional() }).nullish(),
+    costUsd: figure, cumulativeCostUsd: figure, durationMs: figure, costSessionId: z.string().min(1).max(256).optional().catch(undefined) }),
+  // No length cap here: a CLI may send a whole reply at once. `send` splits it to fit the event limit.
+  z.object({ type: z.literal('text_delta'), delta: z.string() }),
   z.object({ type: z.literal('tool_use'), id: z.string().nullish(), name: z.string() }),
   z.object({ type: z.literal('tool_result'), toolUseId: z.string(), isError: z.boolean().optional() }),
   // The daemon labels its model receipts; any later CLI-reported model arrives as a switch from the launch pin.
   z.object({ type: z.literal('status'), label: z.enum(['starting_model', 'observed_model', 'model_switch']), model: z.string().min(1).max(160) }),
 ]);
+
+type NativeExit = { state: string; code?: number | null; signal?: string | null; authFailed?: boolean; sessionLost?: boolean };
+
 export function createNativeEvents({ emit, token, provider }: { emit(event: ChatEvent): void; token: string; provider: keyof typeof models }) {
   const native = new Set<string>();
+  // One redactor per stream, so a credential split across deltas is still caught.
+  const redactor = createStreamingRedactor({ policy: 'exact-only', exactSecrets: [token], marker: '[redacted]' });
   let hasText = false;
+  let hasToolActivity = false;
+  let stopReason: string | undefined;
   function observe(value: unknown) {
     const parsed = payload.safeParse(value);
     if (!parsed.success) return;
     const event = parsed.data;
     switch (event.type) {
       case 'usage':
+        stopReason = event.stopReason ?? stopReason;
         return publish(usageEvent(event));
       case 'status':
         return publish({ kind: 'ext', name: 'model', data: { model: event.model } });
       case 'text_delta':
         return text(event.delta);
       case 'tool_use':
+        hasToolActivity = true;
         return toolUse(event);
       case 'tool_result':
+        hasToolActivity = true;
         if (!native.delete(event.toolUseId)) return;
-        return publish({ kind: 'tool_result', toolUseId: event.toolUseId, content: '', isError: event.isError ?? false });
+        return publish({ kind: 'tool_result', toolUseId: event.toolUseId, content: '', isError: event.isError === true });
     }
   }
   function toolUse(event: Extract<z.infer<typeof payload>, { type: 'tool_use' }>) {
@@ -43,13 +62,70 @@ export function createNativeEvents({ emit, token, provider }: { emit(event: Chat
   }
   function text(delta: string) {
     hasText ||= delta.trim().length > 0;
-    publish({ kind: 'text', text: delta.replaceAll(token, '[redacted]') });
+    send(redactor.push(delta));
   }
-  function publish(value: unknown) {
-    const result = chatEvent.safeParse(value);
-    if (result.success) emit(result.data);
+  function send(redacted: string) {
+    if (!redacted) return;
+    for (const chunk of textChunks(redacted)) publish({ kind: 'text', text: chunk });
   }
-  return { observe, hasText: () => hasText };
+  const publish = (value: unknown) => publishEvent(emit, value);
+  function finish(exit: NativeExit) {
+    send(redactor.flush());
+    const closing = closingText(exit, { reason: stopMessage(stopReason), hasText, hasToolActivity });
+    if (closing) publish({ kind: 'text', text: closing });
+  }
+  return { observe, finish, hasText: () => hasText };
+}
+
+function publishEvent(emit: (event: ChatEvent) => void, value: unknown) {
+  const result = chatEvent.safeParse(value);
+  if (result.success) emit(result.data);
+}
+
+// A normally finished turn with tool activity but no text is a success; anything else without text is a failure.
+function closingText(exit: NativeExit, turn: { reason?: string; hasText: boolean; hasToolActivity: boolean }) {
+  const { reason, hasText, hasToolActivity } = turn;
+  if (exit.state !== 'succeeded') {
+    const hasOutput = hasText || hasToolActivity;
+    const message = failureMessage(exit, { reason, hasOutput });
+    throw exit.sessionLost && !hasOutput ? new SessionLost(message) : new Refusal('unavailable', message);
+  }
+  if (hasText) return undefined;
+  if (reason || !hasToolActivity) throw new Refusal('unavailable', reason ?? 'The CLI finished without a reply.');
+  return 'Done — no summary was written.';
+}
+
+export const cliSignInMessage = 'The CLI reported an authentication problem. Sign in and try again.';
+
+export function cliAuthFailure(message: string, code?: unknown) {
+  return code === 'AUTH_REQUIRED' || code === 'AGENT_AUTH_REQUIRED' || classifyAgentServiceFailure({ text: message }) === 'AGENT_AUTH_REQUIRED';
+}
+
+// Jini classifies sign-in, rate-limit and upstream failures, but not a resume id the CLI no longer knows.
+// In order: Claude Code, `codex exec`, Codex app-server through Jini, OpenCode.
+const lostSession = /no conversation found with session id|no rollout found for (?:thread|conversation) id|refused thread\/resume|session not found/i;
+
+export function cliSessionLost(message: string) {
+  return lostSession.test(message);
+}
+
+function failureMessage({ state, code, signal, authFailed }: NativeExit, { reason, hasOutput }: { reason?: string; hasOutput: boolean }) {
+  if (state === 'cancelled') return 'The CLI reply was cancelled.';
+  if (authFailed) return cliSignInMessage;
+  if (signal) return `The CLI was stopped by ${signal}.`;
+  if (code != null && code !== 0) return `The CLI exited with code ${code}.`;
+  return reason ?? (hasOutput ? 'The CLI did not complete the reply.' : 'The CLI finished without a reply.');
+}
+
+function stopMessage(reason?: string) {
+  switch (reason) {
+    case 'max_tool_turns': return 'The CLI reached its tool step limit.';
+    case 'max_tokens':
+    case 'length': return 'The CLI reached its output limit.';
+    case 'refusal': return 'The CLI reported that the model refused the reply.';
+    case 'error': return 'The CLI reported an error.';
+    default: return undefined;
+  }
 }
 
 // Studio calls get authoritative rows at the MCP server. Avoid storing native arguments or terminal output.
@@ -58,8 +134,28 @@ function studioTool(name: string, provider: keyof typeof models) {
   return name.startsWith('mcp__jini__') || (provider === 'opencode' && name.startsWith('jini_'));
 }
 
-// Keep counts and the one actionable stop reason. Vendor metadata stays in the worker.
+// A large delta or redaction can pass the outgoing cap. Split only between surrogate pairs.
+function textChunks(value: string) {
+  const chunks: string[] = [];
+  for (let start = 0; start < value.length;) {
+    let end = Math.min(start + textLimit, value.length);
+    if (end < value.length && splitsPair(value, end)) end -= 1;
+    chunks.push(value.slice(start, end));
+    start = end;
+  }
+  return chunks.length > 0 ? chunks : [value];
+}
+
+function splitsPair(value: string, index: number) {
+  const before = value.charCodeAt(index - 1);
+  const after = value.charCodeAt(index);
+  return before >= 0xd800 && before <= 0xdbff && after >= 0xdc00 && after <= 0xdfff;
+}
+
+// Keep counts, cost, time and the one actionable stop reason. Vendor metadata stays in the worker.
 function usageEvent(event: Extract<z.infer<typeof payload>, { type: 'usage' }>) {
+  const { costUsd, cumulativeCostUsd, costSessionId, durationMs } = event;
   return { kind: 'usage', inputTokens: event.usage?.input_tokens, outputTokens: event.usage?.output_tokens,
+    costUsd, cumulativeCostUsd, costSessionId, durationMs,
     stopReason: event.stopReason === 'max_tool_turns' ? event.stopReason : undefined };
 }

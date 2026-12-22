@@ -10,8 +10,17 @@ const macos: EngineBuild = {
   executable: 'pdfcraft-cli',
 };
 
+const linux: EngineBuild = {
+  url: 'https://github.com/storytold/pdfcraft/releases/download/v0.23.2/pdfcraft-0.23.2-linux-x86_64.tar.gz',
+  sha256: '82285d45bd9ca450ac4531328d45bb25f1a6063ce9a8ef3e80ca76578ea4857e',
+  size: 162_220_055,
+  unpackedSize: 352_668_571,
+  root: 'pdfcraft-0.23.2-linux-x86_64',
+  executable: 'bin/pdfcraft-cli',
+};
+
 export const pdfcraftEngineArtifact: EngineArtifact = {
   id: 'pdfcraft',
   version: '0.23.2',
-  artifacts: { 'darwin-arm64': macos, 'darwin-x64': macos },
+  artifacts: { 'darwin-arm64': macos, 'darwin-x64': macos, 'linux-x64': linux },
 };

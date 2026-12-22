@@ -1,6 +1,6 @@
 import type { CanvasPoint, CanvasScene } from '@sanaa/canvas/engine';
 import type { CanvasEngine } from '@sanaa/canvas/engine';
-import type { Snapshot } from './gesture.js';
+import { parentIn, type Snapshot } from './gesture.js';
 
 type Guide = { axis: 'x' | 'y'; at: number };
 type Box = { x: number; y: number; width: number; height: number };
@@ -18,7 +18,7 @@ function closest(moving: number[], stops: number[], tolerance: number) {
 export function snap(input: { scene: CanvasScene; engine: CanvasEngine; snapshots: readonly Snapshot[]; delta: CanvasPoint; scale: number }) {
   const { board, layers } = input.scene;
   const moving = new Set(input.snapshots.map(item => item.view.layer.id));
-  const all = layers.filter(view => !moving.has(view.layer.id) && view.layer.content.kind !== 'group');
+  const all = layers.filter(view => !moving.has(view.layer.id) && !parentIn(view, input.scene, moving) && view.layer.content.kind !== 'group');
   const boxes = all.map(view => input.engine.bounds(view.layer.id)).filter((box): box is Box => !!box);
   const selection = input.snapshots.map(item => input.engine.bounds(item.view.layer.id)).filter((box): box is Box => !!box);
   const guides: Guide[] = [];

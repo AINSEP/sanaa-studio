@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ChangeEvent } from 'react';
-import { linkedAsset, projectFrameRate, renderPresets, type Job, type Project, type ProjectItem, type RationalTime } from '@sanaa/contracts';
+import { linkedAsset, projectCaptionData, projectFrameRate, renderPresets, type Job, type Project, type ProjectItem, type ProjectTrack, type RationalTime } from '@sanaa/contracts';
 import { EmptyState, IndexIntro } from '../shared/page-chrome.js';
 import { Fields } from '../shared/controls.js';
 import type { Session } from '../shared/hooks.js';
@@ -52,10 +52,10 @@ function ProjectContents({ model, active, context }: { model: Model; active: Pro
     </section>
     <ProjectTimeline current={active} session={context.session} media={model.media} model={edit.model}
       onSelect={edit.select} onSeek={edit.seek} onSaved={edit.save}/>
-    {edit.preview?.asset && <ProjectPreview key={edit.preview.key + ':' + edit.preview.asset}
+    {edit.preview?.asset && edit.preview.trackKind === 'Video' && !edit.preview.missing && <ProjectPreview key={edit.preview.key + ':' + edit.preview.asset}
       assetId={edit.preview.asset} item={edit.preview.item} atMs={edit.atMs} {...context}/>}
     {selected && <ProjectLink model={model} active={active} clips={edit.clips} selected={selected} select={edit.select}/>}
-    <ProjectCaptions key={active.revision} project={active} session={context.session}/>
+    <ProjectCaptions key={JSON.stringify(projectCaptionData(active.document.metadata))} project={active} session={context.session}/>
     <section className="panel type-panel">
       <Fields button="Render MP4" onSubmit={model.render}>
         <label>{t('Render preset')}<select name="preset">
@@ -70,8 +70,7 @@ function ProjectContents({ model, active, context }: { model: Model; active: Pro
 }
 
 function useProjectCursor(active: Project, projectModel: Model) {
-  const clips = useMemo(() => active.document.tracks.flatMap((lane, track) => lane.items.flatMap((item, index) =>
-    item.kind === 'clip' ? [{ key: track + ':' + index, name: item.name, item, asset: linkedAsset(item.metadata) }] : [])), [active.document]);
+  const clips = useMemo(() => clipChoices(active.document, projectModel.links), [active.document, projectModel.links]);
   const [choice, selectKey] = useState(clips[0]?.key);
   const [playhead, seek] = useState<RationalTime>({ value: 0, rate: projectFrameRate(active.document) });
   const layout = useMemo(() => timelineModel(active.document, { playhead: { value: 0, rate: projectFrameRate(active.document) } }), [active.document]);
@@ -91,20 +90,42 @@ function useProjectCursor(active: Project, projectModel: Model) {
   return { model, clips, preview, atMs, select, seek, save };
 }
 
-type ClipChoice = { key: string; name: string; item: ProjectItem; asset?: string };
+type ClipChoice = { key: string; name: string; item: ProjectItem; asset?: string; trackKind: ProjectTrack['kind']; missing: boolean };
+
+function clipChoices(document: Project['document'], links: Model['links']): ClipChoice[] {
+  const missing = new Map(links?.map(link => [link.track + ':' + link.item, link]));
+  return document.tracks.flatMap((lane, track) => lane.items.flatMap((item, index) => {
+    if (item.kind !== 'clip') return [];
+    const key = track + ':' + index;
+    const asset = linkedAsset(item.metadata);
+    const prior = missing.get(key);
+    return [{ key, name: item.name, item, asset, trackKind: lane.kind, missing: prior?.assetId === asset && prior?.state === 'missing' }];
+  }));
+}
+
+function clipLinkStatus(clip: ClipChoice, t: Model['t']) {
+  if (clip.missing) return t('Missing media');
+  if (clip.asset) return t('Linked');
+  return t('Unlinked');
+}
+
 function ProjectLink({ model, active, clips, selected, select }: {
   model: Model; active: Project; clips: ClipChoice[]; selected: ClipChoice; select: (key: string) => void;
 }) {
-  const { t, media, link } = model;
+  const { t, media, audio, link } = model;
+  const choices = selected.trackKind === 'Audio' ? [...audio, ...media.filter(asset => !asset.probe.videoCodec || asset.probe.audioCodec)] : media;
+  const available = choices.filter(asset => !selected.missing || asset.id !== selected.asset);
+  const replacement = available.some(asset => asset.id === selected.asset);
   return <section className="panel type-panel">
-    <IndexIntro title="Link Library video" detail="Imported media locations stay offline. Choose an existing Library video for the clip."/>
+    <IndexIntro title="Relink clip media" detail="Choose a Library asset for the selected clip."/>
     <Fields button="Save clip link" onSubmit={link} key={active.revision + ':' + selected.key}>
       <label>{t('Project clip')}<select name="clip" value={selected.key} onChange={event => select(event.currentTarget.value)}>
-        {clips.map(clip => <option key={clip.key} value={clip.key}>{clip.name || t('Untitled clip')} {clip.asset ? '· ' + t('Linked') : ''}</option>)}
+        {clips.map(clip => <option key={clip.key} value={clip.key}>{clip.name || t('Untitled clip')} · {clipLinkStatus(clip, t)}</option>)}
       </select></label>
-      <label>{t('Library video')}<select name="assetId" defaultValue={selected.asset ?? ''}>
+      <label>{t('Library asset')}<select name="assetId" defaultValue={selected.asset ?? ''}>
         <option value="">{t('Unlinked')}</option>
-        {media.map(asset => <option key={asset.id} value={asset.id}>{asset.name}</option>)}
+        {selected.asset && !replacement && <option value={selected.asset}>{clipLinkStatus(selected, t)}</option>}
+        {available.map(asset => <option key={asset.id} value={asset.id}>{asset.name}</option>)}
       </select></label>
     </Fields>
   </section>;

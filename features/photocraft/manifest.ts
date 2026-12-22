@@ -1,4 +1,17 @@
-import type { ModuleDefinition } from '@sanaa/contracts';
+import type { CraftEditorPage, ModuleDefinition } from '@sanaa/contracts';
+
+/**
+ * PhotoCraft's own web build as Studio frames it: the only place that knows its page layout and file names.
+ * `version` moves with the engine pin in `engine-artifact.ts`.
+ */
+export const photocraftPage = {
+  moduleId: 'photocraft',
+  version: '0.24.5',
+  entry: 'index.html',
+  // 0.24.5 loads `app/photocraft-web.js`, which imports `snippets/` relative to `app/`; the zip has it one level up.
+  aliases: [{ from: 'app/snippets/', to: 'snippets/' }],
+  panel: { width: 290, top: 68 },
+} satisfies CraftEditorPage;
 
 /** Plain JSON: what PhotoCraft adds to Studio. Strings are keys in Studio's `en.json`. */
 export const photocraftManifest = {
@@ -7,10 +20,14 @@ export const photocraftManifest = {
   description: 'Adjust, crop, resize and export Library images. Every edit saves a new image and keeps the original.',
   version: '0.1.0',
   toolNamespace: 'photo',
-  routes: [],
+  routes: [{
+    path: '/modules/photocraft/editor', kind: 'workspace', label: 'PhotoCraft', editor: photocraftPage,
+    sidebar: { group: 'modules', order: 10, icon: 'image-edit-line' },
+  }],
   slots: [{ slotId: 'canvas.inspector', id: 'photocraft.adjust', order: 40, viewKey: 'photocraft.adjust', label: 'Adjust' }],
   tools: [
     'photo.list_commands', 'photo.describe_command', 'photo.inspect', 'photo.job.get', 'photo.job.cancel',
     'photo.adjust', 'photo.crop', 'photo.resize', 'photo.export', 'photo.run_command',
+    'photo.document.look', 'photo.document.open', 'photo.document.edit', 'photo.document.revert', 'photo.document.save',
   ],
 } satisfies ModuleDefinition['manifest'];

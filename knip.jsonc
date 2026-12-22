@@ -1,0 +1,39 @@
+{
+  "$schema": "./node_modules/knip/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": [
+        "development/scripts/{boundaries,build,craft-catalog,i18n-check,lint,metrics,photocraft-catalog,studio-tool-parity}.mjs",
+        "development/scripts/boundaries.test.mjs",
+        "development/fixtures/generate.mjs",
+        "development/real-ai/opencode-preflight.mjs"
+      ],
+      "project": ["development/**/*.{mjs,ts}"]
+    },
+    "apps/agent": {
+      "entry": ["src/main.ts"]
+    },
+    "apps/server": {
+      "entry": ["src/main.ts", "tests/*.test.ts"]
+    },
+    "apps/desktop": {
+      "entry": ["src/main.ts", "src/preload.cts", "scripts/{dev-app,smoke-launch,stage-payload}.mjs", "tests/*.test.ts"]
+    },
+    "apps/studio": {
+      "entry": ["index.html", "src/main.tsx", "vite.config.ts", "tests/*.test.ts"]
+    },
+    // Knip also discovers source entry points from each workspace's package.json exports.
+    "features/*": {
+      "entry": ["tests/*.test.ts"]
+    },
+    "packages/chat-agent": {
+      "entry": ["tests/*.test.ts"]
+    },
+    "packages/trace-sqlite": {
+      "entry": ["tests/*.test.ts"]
+    },
+    "packages/ffmpeg": {
+      "entry": ["scripts/build.mjs"]
+    }
+  }
+}

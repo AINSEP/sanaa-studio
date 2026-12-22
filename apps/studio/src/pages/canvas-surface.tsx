@@ -22,16 +22,18 @@ export function CanvasStage({ Editor, surface, loading, dropSvg, svgError, label
     const file = event.dataTransfer.files.item(0);
     if (file) void dropSvg(file, svgError);
   }
-  return <div className="canvas-viewport" ref={host} tabIndex={0} aria-label={label} onPointerDown={focusStage} onDragOver={enableFileDrop} onDropCapture={drop}>
+  return <div className="canvas-viewport" ref={host} tabIndex={surface.pen ? -1 : 0} aria-label={label} onPointerDown={focusStage} onDragOver={enableFileDrop} onDropCapture={drop}>
     <Suspense fallback={<p role="status">{loading}</p>}>
-      {size.width > 40 && size.height > 40 && <Editor {...size} {...surface}/>}
+      {/* A fresh editor for each artboard: a stroke that is still unsaved must never be sent to the next one. */}
+      {size.width > 40 && size.height > 40 && <Editor key={surface.artboardId} {...size} {...surface}/>}
     </Suspense>
   </div>;
 }
 
 function focusStage(event: React.PointerEvent<HTMLDivElement>) {
   if (event.target instanceof HTMLTextAreaElement) return;
-  event.currentTarget.focus({ preventScroll: true });
+  const pen = event.currentTarget.querySelector<HTMLElement>('[data-canvas-pen]');
+  (pen ?? event.currentTarget).focus({ preventScroll: true });
 }
 
 function enableFileDrop(event: DragEvent) {

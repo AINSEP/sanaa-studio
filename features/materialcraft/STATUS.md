@@ -19,15 +19,15 @@ MaterialCraft creates editable procedural materials from templates and bakes the
 | `material.export` | write | `file.export` documents the bake options. Headless mode refuses this command in `command_run` and accepts `outputs_export` with a Sanaa-supplied staging directory. |
 | `material.run_command` | write | `command_run` executes up to eight catalog steps, in order. The engine validates command-specific parameters. |
 
-The Linux qualification created an `atomics` graph with size 32 × 16, inspected it, and baked a PNG through `outputs_export`. `graph.templates` confirmed the three template IDs. Catalog steps have byte, count, nesting, character and numeric limits before approval. The only non-path key is `text`, which the graph comment commands store literally. Hidden characters are refused there too.
+The Linux qualification created an `atomics` graph with size 32 × 16, inspected it, and baked a PNG through `outputs_export`. `graph.templates` confirmed the three template IDs. Catalog steps have byte, count, nesting, character and numeric limits before engine launch. The only non-path key is `text`, which the graph comment commands store literally. Hidden characters are refused there too.
 
 ## Installation and execution
 
 - Modules offers the pinned macOS zip with size, confirmation, progress, cancellation, Remove and license notices. Linux and Windows have no installer entry or supported sandbox for this module.
 - Sanaa looks for `<data folder>/engines/materialcraft/0.5.0/materialcraft-cli`. An absolute `SANAA_MATERIALCRAFT_PATH` selects a custom installation. A bad override refuses the module or edit without falling back. Sanaa never searches `PATH`. The pinned version and sandbox must pass the readiness check before Studio registers the module’s tools or workspace.
 - The shared harness checks the pinned CLI version in confinement, accepting the release's build suffix. The MCP server must report the pinned version. The engine opens a private copy of the Library package and writes a new, self-contained `.mcraft` Library project for a generation or command job. It accepts `.mcraft` and `.sbs` sources. The harness validates the staged bytes and identifies the native project before launch.
-- Agent writes require approval per call. `material.list_commands` searches the pinned catalog. `material.export` bakes the requested connected outputs and files PNG, JPEG or WebP maps as Library images. Each result records its source ID, normalized request and steps, operation, and engine ID and version. Generation from a template has an empty source list. Bakes default to PNG and publish maps in filename order with stable output IDs.
-- `material.describe_command` explains one catalog entry. `material.job.cancel` cancels queued or running work, with approval on agent requests. `material.job.get` exposes progress, output IDs, notices and any incident reference. Engine text is bounded, redacted and treated as untrusted data.
+- `material.list_commands` searches the pinned catalog. `material.export` bakes the requested connected outputs and files PNG, JPEG or WebP maps as Library images. Each result records its source ID, normalized request and steps, operation, and engine ID and version. Generation from a template has an empty source list. Bakes default to PNG and publish maps in filename order with stable output IDs.
+- `material.describe_command` explains one catalog entry. `material.job.cancel` cancels queued or running work. `material.job.get` exposes progress, output IDs, notices and any incident reference. Engine text is bounded, redacted and treated as untrusted data.
 
 ## Sandbox scope
 

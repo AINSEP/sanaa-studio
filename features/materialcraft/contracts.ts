@@ -42,7 +42,7 @@ export const anyCommandStep = z.strictObject({
 });
 export type AnyCommandStep = z.output<typeof anyCommandStep>;
 
-/** The engine validates command IDs and their parameters. These checks apply before approval. */
+/** The engine validates command IDs and their parameters. These checks apply before launch. */
 export const anyCommandInput = z.strictObject({
   ...target,
   steps: z.array(anyCommandStep).min(1).max(8),

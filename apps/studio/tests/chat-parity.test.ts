@@ -68,7 +68,8 @@ test('the transport forwards conversation identity and sends Stop using the same
 for (const fixture of [
   { wire: 'event: error\ndata: {"message":"Sign in first."}\n\n', expected: 'Sign in first.' },
   { wire: 'event: text\ndata: {"delta":"partial"}\n\n', expected: 'The assistant stream ended unexpectedly.' },
-]) test('the transport settles once on ' + fixture.expected, async () => {
+  { wire: 'event: end\ndata: {"status":"failed"}\n\n', expected: 'The assistant stream ended unexpectedly.' },
+]) test('the transport settles once on ' + fixture.wire.trim(), async () => {
   const { makeChatTransport } = await import('../src/shared/chat-transport.js');
   const api = createApi(async () => new Response(fixture.wire));
   const errors: string[] = [];
@@ -81,6 +82,21 @@ for (const fixture of [
   await settled.promise;
   assert.deepEqual(errors, [fixture.expected]);
   assert.equal(dones, 0);
+});
+
+test('the dock receives the stream refusal code with actionable text exactly once', async () => {
+  const { makeChatTransport } = await import('../src/shared/chat-transport.js');
+  const message = 'The assistant did not return a reply. Try again.';
+  const api = createApi(async () => new Response('event: error\ndata: ' + JSON.stringify({ code: 'unavailable', message }) + '\n\n'));
+  const settled = deferred<void>();
+  const errors: Error[] = [];
+  const transport = makeChatTransport({ api, refresh: settled.resolve, t: key => key });
+  await transport.startRun({ history: [{ id: 'user', role: 'user', content: 'Hello' }], signal: AbortSignal.timeout(5000) }, {
+    onEvent: () => undefined, onError: error => errors.push(error), onDone: () => assert.fail('Unexpected completion'),
+  });
+  await settled.promise;
+  assert.deepEqual(errors.map(error => ({ code: Reflect.get(error, 'code'), message: error.message })),
+    [{ code: 'unavailable', message: message + ' (unavailable)' }]);
 });
 
 test('runtime discovery rejects a send without posting to the server', async () => {

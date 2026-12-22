@@ -2,7 +2,8 @@ import paper from 'paper';
 import svgpath from 'svgpath';
 import { bounds, Refusal, vectorPath, type Artboard, type Layer } from '@sanaa/contracts';
 import type { VectorGeometry } from '@sanaa/canvas';
-import { ellipse, parseSvg, rectangle, type ImportedPath } from './svg.js';
+import { ellipse, rectangle, type Paint } from './svg.js';
+import { svgLayers } from './import.js';
 
 type Board = Pick<Artboard, 'width' | 'height'>;
 const invalid = () => new Refusal('invalid_input', 'The vector geometry is invalid, too detailed, or outside the artboard.');
@@ -14,7 +15,7 @@ function normalizedPath(d: string) {
   return path.unarc().abs();
 }
 
-function storePath(input: { item: paper.PathItem; paint: Omit<ImportedPath, 'd'>; artboard: Board }) {
+function storePath(input: { item: paper.PathItem; paint: Paint; artboard: Board }) {
   const { item, paint, artboard } = input;
   const box = item.bounds;
   const half = paint.stroke ? (paint.strokeWidth ?? 1) / 2 : 0;
@@ -27,16 +28,10 @@ function storePath(input: { item: paper.PathItem; paint: Omit<ImportedPath, 'd'>
 }
 
 function importPaths(scope: paper.PaperScope, input: Parameters<VectorGeometry['importSvg']>[0]) {
-  const { artboard } = input;
-  const { box, paths } = parseSvg(input.svg);
-  // Leave a small margin so strokes on the SVG viewport edge are not clipped.
-  const scale = 0.9 * Math.min(artboard.width / box.width, artboard.height / box.height);
-  const dx = (artboard.width - box.width * scale) / 2;
-  const dy = (artboard.height - box.height * scale) / 2;
-  return paths.map(({ d, ...paint }) => {
-    const path = normalizedPath(d).translate(-box.x, -box.y).scale(scale).translate(dx, dy);
+  return svgLayers(input, ({ d, matrix, paint }) => {
+    const path = normalizedPath(d).matrix(matrix);
     const item = new scope.CompoundPath({ pathData: path.toString(), insert: false });
-    return storePath({ item, paint: { ...paint, strokeWidth: paint.stroke ? (paint.strokeWidth ?? 1) * scale : undefined }, artboard });
+    return storePath({ item, paint, artboard: input.artboard });
   });
 }
 

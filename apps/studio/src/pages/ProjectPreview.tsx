@@ -4,19 +4,19 @@ import { job, type Job, type ProjectItem } from '@sanaa/contracts';
 import { IndexIntro } from '../shared/page-chrome.js';
 import type { Session } from '../shared/hooks.js';
 import { clipBounds, seconds } from './project-timeline.js';
-import { useJobEvents } from './video-model.js';
+import { reconcileJob, useJobEvents } from './video-model.js';
 
 export function ProjectPreview({ item, assetId, session, jobs, canProxy, atMs }: {
   item: ProjectItem; assetId: string; jobs: Job[]; session: Session; canProxy?: boolean; atMs?: number;
 }) {
   const t = useT();
-  const { current, pending, asset, queueing, generate } = useProxy({ session, jobs, assetId });
+  const { current, pending, url, queueing, generate } = useProxy({ session, jobs, assetId });
   return <section className="panel type-panel project-preview">
     <IndexIntro title="Clip preview" detail="Play or scrub a silent 540p proxy without changing the source clip."/>
-    {asset && <ProxyPlayer key={asset} url={session.api.assetUrl(asset)} range={clipBounds(item)} atMs={atMs}/>}
-    <ProxyStatus {...{ current, pending, asset, canProxy }}/>
+    {url && <ProxyPlayer key={url} url={url} range={clipBounds(item)} atMs={atMs}/>}
+    <ProxyStatus {...{ current, pending, canProxy, asset: url }}/>
     {!pending && <button type="button" disabled={queueing || !canProxy} onClick={generate}>
-      {t(asset ? 'Rebuild proxy' : 'Generate proxy')}
+      {t(url ? 'Rebuild proxy' : 'Generate proxy')}
     </button>}
   </section>;
 }
@@ -34,37 +34,56 @@ function ProxyStatus({ current, pending, asset, canProxy }: { current?: Job; pen
 function useProxy({ session, jobs, assetId }: { session: Session; jobs: Job[]; assetId: string }) {
   const [live, setLive] = useState<Job>();
   const [queueing, setQueueing] = useState(false);
-  const saved = jobs.find(item => item.request.operation === 'proxy' && item.request.assetId === assetId);
-  const current = live ?? saved;
-  const pending = current?.state === 'queued' || current?.state === 'running';
-  const asset = current?.state === 'succeeded' ? current.result?.assetId : undefined;
-  useJobEvents({ api: session.api, selected: pending ? current.id : undefined, setLive, refresh: session.refresh });
+  const proxy = (item: Job) => item.request.operation === 'proxy' && item.request.assetId === assetId;
+  const saved = jobs.find(item => proxy(item) && item.id === live?.id) ?? jobs.find(proxy);
+  const current = reconcileJob(live, saved);
+  const { pending, result } = proxyState(current);
+  const cached = useCachedProxy(session, result?.previewId);
+  const url = result?.assetId ? session.api.assetUrl(result.assetId) : cached;
+  useJobEvents({ api: session.api, selected: pending ? current?.id : undefined, setLive, refresh: session.refresh });
   const generate = async () => {
     setQueueing(true);
     try {
-      const started = job.safeParse(await session.invoke('video.proxy.create', { id: crypto.randomUUID(), assetId }));
+      const started = job.safeParse(await session.invoke('video.proxy.create', { id: crypto.randomUUID(), assetId, cacheOnly: true }));
       if (started.success) setLive(started.data);
     } finally { setQueueing(false); }
   };
-  return { current, pending, asset, queueing, generate };
+  return { current, pending, url, queueing, generate };
+}
+
+function proxyState(current?: Job) {
+  const pending = current?.state === 'queued' || current?.state === 'running';
+  const result = current?.state === 'succeeded' ? current.result : undefined;
+  return { pending, result };
+}
+
+function useCachedProxy({ api, stamp }: Session, id?: string) {
+  const url = id ? '/api/video-previews/' + encodeURIComponent(id) : undefined;
+  const [loaded, setLoaded] = useState<string>();
+  useEffect(() => {
+    if (!url) return;
+    const controller = new AbortController();
+    void api.request(url, { method: 'HEAD', signal: controller.signal }).then(response => {
+      if (!controller.signal.aborted) setLoaded(response.ok ? url : undefined);
+    }).catch(() => { if (!controller.signal.aborted) setLoaded(undefined); });
+    return () => controller.abort();
+  }, [api, stamp, url]);
+  return loaded === url ? loaded : undefined;
 }
 
 function ProxyPlayer({ url, range, atMs }: { url: string; range: { start: number; end: number }; atMs?: number }) {
   const t = useT();
   const ref = useRef<HTMLVideoElement>(null);
   const [position, setPosition] = useState(range.start);
-  const [limit, setLimit] = useState(range.start);
+  const [duration, setDuration] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [failed, setFailed] = useState(false);
+  const limit = Math.max(range.start, Math.min(range.end, duration));
   const seek = useCallback((ms: number) => {
     if (ref.current) ref.current.currentTime = ms / 1000;
     setPosition(ms);
   }, []);
-  useEffect(() => {
-    if (atMs === undefined || limit <= range.start) return;
-    ref.current?.pause();
-    seek(Math.max(range.start, Math.min(limit, atMs)));
-  }, [atMs, limit, range.start, seek]);
+  usePlayheadClamp({ atMs, limit, range, seek, setPosition, video: ref });
   const toggle = () => {
     const video = ref.current;
     if (!video) return;
@@ -73,9 +92,9 @@ function ProxyPlayer({ url, range, atMs }: { url: string; range: { start: number
     void video.play().catch(() => setFailed(true));
   };
   const ready = ({ currentTarget: video }: SyntheticEvent<HTMLVideoElement>) => {
-    const end = Math.floor(Math.min(range.end, video.duration * 1000));
-    setLimit(Math.max(range.start, end));
-    if (end > range.start) seek(range.start);
+    const loaded = Number.isFinite(video.duration) ? Math.floor(video.duration * 1000) : 0;
+    setDuration(loaded);
+    if (Math.floor(Math.min(range.end, loaded)) > range.start) seek(range.start);
   };
   const tick = ({ currentTarget: video }: SyntheticEvent<HTMLVideoElement>) => {
     const now = video.currentTime * 1000;
@@ -96,4 +115,20 @@ function ProxyPlayer({ url, range, atMs }: { url: string; range: { start: number
       <output>{seconds(position)}</output>
     </div>
   </>;
+}
+
+function usePlayheadClamp({ atMs, limit, range, seek, setPosition, video }: {
+  atMs?: number; limit: number; range: { start: number; end: number }; seek: (ms: number) => void;
+  setPosition: (value: number | ((current: number) => number)) => void; video: { current: HTMLVideoElement | null };
+}) {
+  useEffect(() => {
+    const element = video.current;
+    const now = (element?.currentTime ?? 0) * 1000;
+    const clamped = Math.max(range.start, Math.min(limit, atMs ?? now));
+    if (atMs !== undefined) element?.pause();
+    if (limit > range.start && clamped !== now) {
+      if (now > limit) element?.pause();
+      seek(clamped);
+    } else setPosition(clamped);
+  }, [atMs, limit, range.start, seek, setPosition, video]);
 }

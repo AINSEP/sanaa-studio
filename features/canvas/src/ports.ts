@@ -1,9 +1,11 @@
 import type { Artboard, Asset, Bounds, CanvasDocument, CanvasInk, CanvasInteraction, CanvasMode, CanvasPose, CanvasViewport, Layer, Records } from '@sanaa/contracts';
 
+import type { PenPath } from './pen.js';
 import type { StoredHistory } from './history.js';
 
 export type CanvasExport = { id: string; name: string; artboard: Artboard; documentId: string; revision: number };
 export interface CanvasRenderer {
+  previewPng(input: { artboard: Artboard; maxSize: number }): Promise<string>;
   exportPng(input: CanvasExport): Promise<Asset>;
   exportSvg(input: CanvasExport): Promise<Asset>;
 }
@@ -14,6 +16,7 @@ export interface CanvasRepo extends Records<CanvasDocument> {
 export type CanvasDeps = { documents: CanvasRepo; renderer: CanvasRenderer; vector: VectorGeometry; engines: CanvasEngineRegistry; nextId(): string; requireImage(id: string): Promise<void>; imageAvailable(id: string): Promise<boolean>; requireFont(id: string): Promise<void> };
 
 export type CanvasIntent =
+  | { kind: 'pen'; path: PenPath }
   | { kind: 'move' | 'resize' | 'rotate'; poses: readonly CanvasPose[] }
   | { kind: 'select'; ids: readonly string[] }
   | { kind: 'marquee'; box: Bounds; additive: boolean }
@@ -38,6 +41,7 @@ export interface CanvasEngine {
 
 export type CanvasSurface = CanvasFrame & {
   interaction: CanvasInteraction;
+  pen?: boolean;
   width: number;
   height: number;
   assetUrl(id: string): string;
@@ -51,7 +55,7 @@ export type CanvasSurface = CanvasFrame & {
 
 export type VectorOperation = 'union' | 'subtract' | 'intersect';
 export interface VectorGeometry {
-  importSvg(input: { svg: string; artboard: Pick<Artboard, 'width' | 'height'> }): readonly Pick<Layer, 'bounds' | 'content'>[];
+  importSvg(input: { svg: string; artboard: Pick<Artboard, 'width' | 'height'> }): { layers: readonly (Pick<Layer, 'bounds' | 'content' | 'rotation' | 'opacity'> & { parent: number | null })[]; skipped: readonly string[] };
   combine(input: { operation: VectorOperation; artboard: Pick<Artboard, 'width' | 'height'>; left: Layer; right: Layer }): Pick<Layer, 'bounds' | 'content'> | null;
 }
 

@@ -101,7 +101,7 @@ async function records<T>(path: string): Promise<T[]> {
 
 for (const variant of variants) {
   const { release, namespace, command } = variant;
-  test(release.id + ' refuses unsafe input before approval and files an approved write with provenance', posix, () => withModule(variant, async (host, fake) => {
+  test(release.id + ' refuses unsafe input before launch and files an agent edit with provenance', posix, () => withModule(variant, async (host, fake) => {
     await value(host, 'modules.install', { id: release.id });
     assert.ok(host.routes.snapshot().routes.some(route => route.path === '/modules/' + release.id + '/edit'));
     await checkCatalog(host, variant);
@@ -114,13 +114,9 @@ for (const variant of variants) {
     assert.match(refused.message, /absolute path|staged relative reference/);
     assert.deepEqual(await records(fake.calls), initialCalls);
     const input = { ...request, steps: [{ command, params: {} }] };
-    const asked = await host.dispatcher.call({ id, input }, 'agent');
-    assert.ok(!asked.ok && asked.code === 'approval_required');
-    const [card] = host.approvals.list();
-    assert.ok(card);
-    assert.deepEqual(card.input, input);
-    assert.deepEqual(await records(fake.calls), initialCalls);
-    assert.ok((await host.dispatcher.call({ id, input, approval: card.id }, 'owner')).ok);
+    const started = await host.dispatcher.call({ id, input }, 'agent');
+    assert.ok(started.ok);
+    assert.deepEqual(host.approvals.list(), []);
     await checkPublication({ host, fake, variant, source, requestId: input.id });
     await checkCancelTool(host, namespace, input.id);
   }));
@@ -183,8 +179,8 @@ async function checkCatalog(host: Host, { namespace, command, release }: Variant
 async function checkCancelTool(host: Host, namespace: string, id: string) {
   const tool = namespace + '.job.cancel';
   const asked = await host.dispatcher.call({ id: tool, input: { id } }, 'agent');
-  assert.ok(!asked.ok && asked.code === 'approval_required');
-  const result = documentJob.parse(await value(host, tool, { id }));
+  assert.ok(asked.ok);
+  const result = documentJob.parse(asked.value);
   assert.equal(result.state, 'succeeded');
 }
 
@@ -336,18 +332,21 @@ async function checkWorkspacePaths(log: string) {
   }
 }
 
-test('production lists both pinned releases and offers no install on Linux or Windows', { skip: process.platform === 'darwin' }, async () => {
+function checkListing(listings: Array<ReturnType<typeof moduleListing.parse>>, release: { id: string; version: string }) {
+  const engine = listings.find(item => item.id === release.id)?.engine;
+  const available = process.platform === 'linux' && process.arch === 'x64';
+  assert.equal(engine?.state, available ? 'absent' : 'unavailable_platform');
+  assert.equal(engine?.version, release.version);
+  assert.ok(engine?.notices?.some(notice => notice.name === 'LICENSE-MIT'));
+}
+
+test('production lists both pinned releases on Linux x64 and reports unavailable without a native pin', { skip: process.platform === 'darwin' }, async () => {
   const root = await mkdtemp(join(tmpdir(), 'sanaa-craft-catalog-'));
   try {
     const host = await compose({ root, path: '', parentPid: process.pid, pid: process.pid, windows: process.platform === 'win32' });
     try {
       const listings = host.modules.catalog().map(listing => moduleListing.parse(listing));
-      for (const variant of variants) {
-        const found = listings.find(item => item.id === variant.release.id);
-        assert.equal(found?.engine?.state, 'unavailable_platform');
-        assert.equal(found?.engine?.version, variant.release.version);
-        assert.ok(found?.engine?.notices?.some(notice => notice.name === 'LICENSE-MIT'));
-      }
+      for (const variant of variants) checkListing(listings, variant.release);
     } finally { await host.close(); }
   } finally { await rm(root, { recursive: true, force: true }); }
 });

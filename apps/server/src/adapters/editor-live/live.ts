@@ -1,0 +1,88 @@
+import { setTimeout as delay } from 'node:timers/promises';
+import {
+  editorCapability, editorReply, editorRequest, Refusal, type EditorCapability, type EditorConnection, type LiveEditorDocument, type LiveEditors,
+} from '@sanaa/contracts';
+import type { PageSessions } from './sessions.js';
+import type { Transfers } from './transfers.js';
+
+type Deps = { sessions: PageSessions; transfers: Transfers; connectMs?: number; callMs?: number };
+type Page = { connections: Map<string, EditorConnection>; deps: Deps };
+type Call = { moduleId: string; capability: EditorCapability; input: Record<string, unknown>; signal: AbortSignal };
+
+const notOpen = 'The editor is not open in Studio. Ask the owner to open the editor page, then try again.';
+const connectMs = 20_000;
+const callMs = 90_000;
+
+/** The server's side of the live editor pages: the newest page of each module answers, over its Jini frontend session. */
+export function createLiveEditors(deps: Deps) {
+  const page: Page = { connections: new Map(), deps };
+  const editors: LiveEditors = {
+    async connect({ moduleId, version, signal }) {
+      const connected = await waitFor(page, moduleId, signal);
+      if (connected.version !== version) {
+        throw new Refusal('unavailable', 'The open editor runs version ' + connected.version + ' but the engine is ' + version + '. Reload Studio.');
+      }
+      return port(page, moduleId, signal);
+    },
+  };
+  return { editors, register: (connection: EditorConnection) => { page.connections.set(connection.moduleId, connection); } };
+}
+
+async function waitFor(page: Page, moduleId: string, signal: AbortSignal) {
+  const until = Date.now() + (page.deps.connectMs ?? connectMs);
+  for (;;) {
+    const connected = page.connections.get(moduleId);
+    if (connected) return connected;
+    if (Date.now() >= until) throw new Refusal('unavailable', notOpen);
+    await delay(200, undefined, { signal });
+  }
+}
+
+async function call(page: Page, { moduleId, capability, input, signal }: Call) {
+  const connection = page.connections.get(moduleId);
+  const limit = AbortSignal.any([signal, AbortSignal.timeout(page.deps.callMs ?? callMs)]);
+  const answer = connection && await page.deps.sessions.invoke(connection.bindToken, { capabilityId: capability, input, signal: limit })
+    .catch((error: unknown) => { throw refusal(error, limit); });
+  if (answer) return answer.output;
+  if (connection && page.connections.get(moduleId) === connection) page.connections.delete(moduleId);
+  throw new Refusal('unavailable', notOpen);
+}
+
+/** A page's own words for what went wrong reach the caller. */
+function refusal(error: unknown, signal: AbortSignal) {
+  if (signal.aborted) return new Refusal('unavailable', 'The editor page did not answer. Keep the editor tab visible and try again.');
+  return new Refusal('unavailable', error instanceof Error ? error.message : 'The editor page could not finish this.');
+}
+
+function port(page: Page, moduleId: string, signal: AbortSignal): LiveEditorDocument {
+  const { transfers } = page.deps;
+  const run = (capability: EditorCapability, input: Record<string, unknown>) => call(page, { moduleId, capability, input, signal });
+  return {
+    open: ({ name, bytes }) => withTransfer(transfers, bytes, async transfer => {
+      editorReply.open.parse(await run(editorCapability.open, editorRequest.open.parse({ transfer, name })));
+    }),
+    saved: async name => { editorReply.saved.parse(await run(editorCapability.saved, editorRequest.saved.parse({ name }))); },
+    save: () => withTransfer(transfers, undefined, async reply => {
+      const { name } = editorReply.save.parse(await run(editorCapability.save, { reply }));
+      return { name, bytes: received(transfers, reply) };
+    }),
+    replace: ({ expected, next }) => withTransfer(transfers, next.bytes, transfer => withTransfer(transfers, undefined, async reply => {
+      const input = editorRequest.replace.parse({ transfer, name: next.name, expected, reply });
+      const { replaced, name } = editorReply.replace.parse(await run(editorCapability.replace, input));
+      const document = { name, bytes: received(transfers, reply) };
+      return replaced ? { replaced, saved: document } : { replaced, current: document };
+    })),
+  };
+}
+
+async function withTransfer<T>(transfers: Transfers, bytes: Uint8Array | undefined, work: (id: string) => Promise<T>) {
+  const id = transfers.open(bytes);
+  try { return await work(id); }
+  finally { transfers.close(id); }
+}
+
+function received(transfers: Transfers, id: string) {
+  const bytes = transfers.read(id);
+  if (!bytes) throw new Refusal('unavailable', 'The editor page did not send the document.');
+  return bytes;
+}

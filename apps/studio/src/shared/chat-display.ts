@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { z } from 'zod';
-import { readDockPreference, saveDockPreference } from './preferences.js';
+import { parsePreferenceJson, readDockPreference, saveDockPreference } from './preferences.js';
 import type { useT } from '@jini-ai/ui';
 
 const display = z.object({
@@ -8,11 +8,10 @@ const display = z.object({
   showUsageLine: z.boolean(),
   showThinking: z.boolean(),
 });
-const defaults: z.infer<typeof display> = { toolCallDisplay: 'collapsed', showUsageLine: false, showThinking: false };
+const defaults: z.infer<typeof display> = { toolCallDisplay: 'collapsed', showUsageLine: true, showThinking: false };
 
 export function parseDisplay(raw: string) {
-  try { return display.safeParse(JSON.parse(raw)).data ?? defaults; }
-  catch { return defaults; }
+  return display.safeParse(parsePreferenceJson({ s: raw })).data ?? defaults;
 }
 
 export function useChatDisplay(t: ReturnType<typeof useT>) {

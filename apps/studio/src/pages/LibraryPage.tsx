@@ -1,6 +1,8 @@
-import { useRef, type ChangeEvent, type KeyboardEvent } from 'react';
+import { OpenInEditor, type EditorRoute } from '../editor-frame/index.js';
+import { useRef, type ChangeEvent, type ReactNode } from 'react';
 import { acceptedMime, craftInterchange, craftProjectExtensions, mediaKindOf, type Asset, type MediaKind } from '@sanaa/contracts';
 import { RemixIcon } from '@jini-ai/ui';
+import { assetUrl } from '../shared/api.js';
 import { Fields, field, SelectEntity } from '../shared/controls.js';
 import type { Session } from '../shared/hooks.js';
 import { EmptyState, PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
@@ -17,7 +19,9 @@ const importFormats = [...acceptedMime.options.filter(mime => mime !== 'applicat
 const previewIcons = { image: 'image-line', vector: 'image-line', video: 'film-line', audio: 'music-2-line', document: 'file-text-line', project: 'file-line' } as const;
 type Model = ReturnType<typeof useLibrary>;
 
-export function LibraryPage({ session, useLibraryHook = useLibrary }: { session: Session; useLibraryHook?: typeof useLibrary }) {
+type Props = { session: Session; useLibraryHook?: typeof useLibrary; editors?: readonly EditorRoute[]; openRoute?(path: string): void };
+
+export function LibraryPage({ session, useLibraryHook = useLibrary, editors = [], openRoute = () => undefined }: Props) {
   const model = useLibraryHook(session);
   const { t, counts } = model;
   const tabs = mediaTabs.map(tab => ({ ...tab, count: counts?.[tab.id] }));
@@ -39,7 +43,7 @@ export function LibraryPage({ session, useLibraryHook = useLibrary }: { session:
         </div>
       </section>
     </WorkspaceFrame>
-  }><AssetGrid model={model}/></Tabs>;
+  }><AssetGrid model={model} actions={asset => <OpenInEditor asset={asset} editors={editors} session={session} openRoute={openRoute}/>}/></Tabs>;
 }
 
 function MediaImport({ model }: { model: Model }) {
@@ -63,12 +67,6 @@ function FolderToolbar({ model }: { model: Model }) {
   const { t, folders, folderId } = model;
   const menu = useRef<HTMLDetailsElement>(null);
   const picked = folders.find(folder => folder.id === folderId);
-  const closeOnEscape = (event: KeyboardEvent<HTMLDetailsElement>) => {
-    if (event.key !== 'Escape' || !menu.current?.open) return;
-    event.preventDefault();
-    menu.current.open = false;
-    menu.current.querySelector('summary')?.focus();
-  };
   const pick = (id?: string) => {
     model.chooseFolder(id);
     if (menu.current) menu.current.open = false;
@@ -76,7 +74,7 @@ function FolderToolbar({ model }: { model: Model }) {
   };
   return <div className="folder-toolbar">
     <div className="folder-breadcrumb">
-      <details className="workspace-disclosure" ref={menu} onKeyDown={closeOnEscape}>
+      <details className="workspace-disclosure" ref={menu}>
         <summary><RemixIcon name="folder-line" size={16}/>{t('Folders')}<RemixIcon name="arrow-down-s-line" size={15}/></summary>
         <div className="panel workspace-popover">
           <div className="folder-list">
@@ -105,13 +103,14 @@ function FolderToolbar({ model }: { model: Model }) {
   </div>;
 }
 
-function AssetGrid({ model }: { model: Model }) {
+function AssetGrid({ model, actions }: { model: Model; actions(asset: Asset): ReactNode }) {
   const { t, assets } = model;
   const selected = assets?.items.find(asset => asset.id === model.selected);
   return <div className="library-results">
     {!assets ? <p className="panel muted" role="status">{t('Loading media…')}</p> : <MediaResults model={model}/>}
-    {assets?.next && <button type="button" onClick={() => model.nextPage(assets.next)}>{t('Next page')}</button>}
-    {selected && <AssetActions key={selected.id + selected.name} asset={selected} model={model}/>}
+    {model.after && <button type="button" onClick={() => model.page(undefined)}>{t('First page')}</button>}
+    {assets?.next && <button type="button" onClick={() => model.page(assets.next)}>{t('Next page')}</button>}
+    {selected && <AssetActions key={selected.id + selected.name} asset={selected} model={model} actions={actions}/>}
   </div>;
 }
 
@@ -149,7 +148,7 @@ export function AssetPreview({ asset, trashed }: { asset: Asset; trashed: boolea
   const kind = mediaKindOf(asset.mime);
   return <span className="media-preview" data-artboard={asset.provenance?.operation === 'canvas.export.png'}>
     <RemixIcon name={previewIcons[kind]} size={26}/>
-    {!trashed && <PreviewMedia kind={kind} url={'/api/assets/' + asset.id}/>}
+    {!trashed && <PreviewMedia kind={kind} url={assetUrl(asset.id)}/>}
   </span>;
 }
 
@@ -166,7 +165,7 @@ function fileType(asset: Asset, t: Model['t']) {
   return asset.mime.split('/').at(-1)?.toUpperCase();
 }
 
-function AssetActions({ asset, model }: { asset: Asset; model: Model }) {
+function AssetActions({ asset, model, actions }: { asset: Asset; model: Model; actions(asset: Asset): ReactNode }) {
   const { t } = model;
   return <div className="panel item-actions">
     <h2>{asset.name}</h2>
@@ -174,6 +173,7 @@ function AssetActions({ asset, model }: { asset: Asset; model: Model }) {
     {asset.provenance && <p>{t('Created with')} {asset.provenance.operation}</p>}
     {model.trash ? <button type="button" className="button-primary" onClick={model.restore}>{t('Restore asset')}</button> : <>
       <AssetPlayer asset={asset} t={t}/>
+      {actions(asset)}
       <Fields button="Rename asset" onSubmit={model.rename}>
         <label>{t('New name')}<input name="name" defaultValue={asset.name} required maxLength={160}/></label>
       </Fields>
@@ -185,7 +185,7 @@ function AssetActions({ asset, model }: { asset: Asset; model: Model }) {
 
 function AssetPlayer({ asset, t }: { asset: Asset; t: Model['t'] }) {
   const kind = mediaKindOf(asset.mime);
-  const url = '/api/assets/' + asset.id;
+  const url = assetUrl(asset.id);
   if (kind === 'audio') return <audio src={url} controls preload="metadata" aria-label={asset.name}/>;
   if (kind === 'document' || kind === 'project' || kind === 'vector') return <a href={url} download={asset.name}>{t('Download file')}</a>;
   return null;

@@ -104,7 +104,8 @@ async function chatRoundTrip(harness: Awaited<ReturnType<typeof fakeHarness>>) {
     const trashed = await app.host.dispatcher.call({ id: 'library.trash.list', input: {} }, 'owner');
     assert.ok(trashed.ok);
     assert.match(JSON.stringify(trashed.value), new RegExp(assetId));
-    assert.equal((await app.host.dispatcher.call({ id: 'chat.history', input: {} }, 'agent')).ok, false, 'MCP cannot read the owner transcript.');
+    const history = { id: 'chat.history', input: {} };
+    assert.deepEqual(await app.host.dispatcher.call(history, 'agent'), await app.host.dispatcher.call(history, 'owner'));
   } finally { await app.close(); }
 }
 
@@ -179,6 +180,21 @@ test('dispatcher idle drains the audit of an unlaned write', async () => {
   }
 });
 
+test('dispatcher idle does not wait for a slow read', async () => {
+  const finish = deferred<void>();
+  const tool = defineTool({ id: 'fixture.probe', description: 'Read something slow.', input: empty, example: {},
+    risk: 'read', run: async () => { await finish.promise; return { read: true }; } });
+  const dispatcher = createDispatcher({ registry: new Map([[tool.id, tool]]), errors: createErrors(),
+    approvals: createApprovals(() => Date.now()) });
+  const call = dispatcher.call({ id: tool.id, input: {} }, 'owner');
+  try {
+    assert.equal(await Promise.race([dispatcher.idle().then(() => true), delay(1000, false)]), true);
+  } finally {
+    finish.resolve();
+    assert.deepEqual(await call, { ok: true, value: { read: true } });
+  }
+});
+
 async function seed(app: Awaited<ReturnType<typeof fixture>>) {
   const png = await sharp({ create: { width: 1, height: 1, channels: 3, background: '#123456' } }).png().toBuffer();
   const { uploadId } = await app.host.files.stage(png);
@@ -218,7 +234,9 @@ async function respond({ app, id, approve }: { app: Awaited<ReturnType<typeof fi
   const denied = await fetch(app.address + '/api/tools/agent', {
     method: 'POST', headers: { ...ownerHeaders, 'content-type': 'application/json' }, body: JSON.stringify({ id: 'chat.approval.respond', input: { id, approve: true } }),
   });
-  assert.equal((await denied.json()).ok, false, 'Agent identity cannot decide any approval.');
+  assert.deepEqual(await denied.json(), {
+    ok: false, code: 'approval_self_response', message: 'Only the owner can answer an approval card.',
+  });
   assert.equal((await (await app.post('/api/tools/call', request)).json()).ok, true);
   assert.equal((await (await app.post('/api/tools/call', request)).json()).ok, false, 'A decision cannot be reused.');
 }
@@ -229,17 +247,28 @@ runChatProviderContractTests({ name: 'Separate worker adapter', async setup() {
     turn: { id: randomUUID(), provider: 'local', message: 'trim footage', history: '', token: mcpToken }, close: app.close };
 } });
 
-test('Codex refuses a turn that would require personal MCP consent', { timeout: 40_000 }, async () => {
-  const app = await subprocessFixture();
-  try {
-    const reply = await nativeTurn(app);
-    assert.match(reply, /Codex CLI cannot be restricted to Studio MCP tools/);
-    assert.doesNotMatch(reply, /Started fixture|Resumed fixture/);
-  } finally { await app.close(); }
+for (const cli of ['claude', 'codex'] as const) {
+  test(cli + ' chats use the owner\'s personal setup by default, without native tools', { timeout: 40_000 }, async context => {
+    const app = await subprocessFixture(cli);
+    context.after(() => app.close());
+    const reply = await nativeTurn(app, cli);
+    assert.match(reply, /"name":"get_page_context"/);
+    assert.match(reply, /Started fixture at \/library/);
+    assert.match(reply, /event: end\ndata: \{"status":"succeeded"\}/);
+  });
+}
+
+test('with personal settings off, Codex completes a turn with only Studio MCP tools even when personal MCP is configured', { timeout: 40_000 }, async context => {
+  const app = await subprocessFixture('codex', { personal: false });
+  context.after(() => app.close());
+  const reply = await nativeTurn(app);
+  assert.match(reply, /"name":"get_page_context"/);
+  assert.match(reply, /event: text\ndata: \{"delta":"Started fixture at \/library"\}/);
+  assert.match(reply, /event: end\ndata: \{"status":"succeeded"\}/);
 });
 
 test('bundled agent scopes MCP, resumes the native CLI and terminates its child on Stop', { timeout: 40_000 }, async () => {
-  const app = await subprocessFixture('claude');
+  const app = await subprocessFixture('claude', { personal: false });
   try {
     const first = await nativeTurn(app, 'claude');
     assert.match(first, /"name":"get_page_context"/);
@@ -247,6 +276,29 @@ test('bundled agent scopes MCP, resumes the native CLI and terminates its child 
     assert.match(await nativeTurn(app, 'claude'), /Resumed fixture at \/library/);
     await verifyNativeStop(app);
   } finally { await app.close(); }
+});
+
+test('bundled agent completes a tool-only turn and surfaces a reported authentication failure', { timeout: 40_000 }, async context => {
+  const app = await subprocessFixture('claude', { personal: false });
+  context.after(() => app.close());
+  const toolOnly = await nativeTurn(app, 'claude', 'Run the fixture tool only.');
+  assert.match(toolOnly, /"name":"get_page_context"/);
+  assert.match(toolOnly, /event: text\ndata: \{"delta":"Done — no summary was written\."\}/);
+  assert.match(toolOnly, /event: end\ndata: \{"status":"succeeded"\}/);
+  const failed = await nativeTurn(app, 'claude', 'Report a fixture auth error.');
+  assert.match(failed, /event: error[\s\S]*The CLI reported an authentication problem\. Sign in and try again\./);
+  assert.doesNotMatch(failed, /HTTP 401 Unauthorized/);
+});
+
+test('a session the CLI lost is dropped and a sign-in failure keeps the saved one', { timeout: 40_000 }, async context => {
+  const app = await subprocessFixture('claude', { personal: false });
+  context.after(() => app.close());
+  assert.match(await nativeTurn(app, 'claude'), /Started fixture/);
+  const lost = await nativeTurn(app, 'claude', 'Report a fixture lost session.');
+  // A new session starts with this message or, when the CLI already reported activity, with the next one.
+  assert.match(lost + await nativeTurn(app, 'claude'), /Started fixture/);
+  assert.match(await nativeTurn(app, 'claude', 'Report a fixture auth error.'), /event: error/);
+  assert.match(await nativeTurn(app, 'claude'), /Resumed fixture/);
 });
 
 test('disconnecting the dock cancels the provider and revokes its MCP credential', { timeout: 15_000 }, async () => {
@@ -292,6 +344,25 @@ test('SQLite restores independent conversations, manual titles and scoped CLI re
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
+test('a cold start after a restart gives the CLI the earlier tool calls and results', { timeout: 15_000 }, async context => {
+  const root = await mkdtemp(resolve('.cache/chat-tool-history-'));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const histories: string[] = [];
+  const provider: ChatProvider = { inventory: async () => inventory, async run({ turn, emit }) {
+    histories.push(turn.history);
+    emit({ kind: 'tool_use', id: 'tool-1', name: 'library.search', input: { query: 'cover' } });
+    emit({ kind: 'tool_result', toolUseId: 'tool-1', content: 'cover.png', isError: false });
+    emit({ kind: 'text', text: 'Found the cover.' });
+    return {};
+  } };
+  for (const message of ['Find the cover', 'Use it']) {
+    const app = await fixture({ root, provider });
+    try { await sendReply(app, { provider: 'claude', message }); } finally { await app.close(); }
+  }
+  assert.deepEqual(histories, ['', 'user: Find the cover\nassistant: Found the cover. ' +
+    'tool_use library.search [tool-1] {"query":"cover"} tool_result [tool-1] ok cover.png']);
+});
+
 const conversationIds = z.object({ id: z.uuid(), title: z.string().nullable() });
 async function sendReply(app: HttpFixture, input: object) {
   const response = await app.post('/api/chat', input, AbortSignal.timeout(10_000));
@@ -299,6 +370,27 @@ async function sendReply(app: HttpFixture, input: object) {
   const text = await response.text();
   assert.equal(text.match(/event: (end|error)/g)?.length, 1, text);
   return text;
+}
+
+test('an empty assistant reply streams its unavailable code and saves actionable text', async context => {
+  const root = await mkdtemp(resolve('.cache/chat-empty-'));
+  const provider: ChatProvider = { inventory: async () => inventory, run: async () => ({}) };
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const app = await fixture({ root, provider });
+  try {
+    const wire = await sendReply(app, { provider: 'local', message: 'Start a chat turn' });
+    const message = 'The assistant did not return a reply. Try again.';
+    assert.deepEqual(readStreamFailure(wire), { code: 'unavailable', message });
+    const reply = (await app.host.chat.read()).at(-1);
+    assert.equal(reply?.runStatus, 'failed');
+    assert.equal(reply?.content, message);
+  } finally { await app.close(); }
+});
+
+function readStreamFailure(wire: string) {
+  const payload = /^event: error\ndata: (.+)$/m.exec(wire)?.[1];
+  assert.ok(payload, wire);
+  return failure.omit({ ok: true }).parse(JSON.parse(payload));
 }
 
 test('the owner sees a reference for unexpected chat failures in the stream and saved reply', async () => {
@@ -310,6 +402,10 @@ test('the owner sees a reference for unexpected chat failures in the stream and 
       const wire = await sendReply(app, { provider: 'local', message: 'Start a chat turn' });
       const message = wire.match(/The assistant could not complete this reply\. Try again\. Reference ERR-[A-F0-9-]+\./)?.[0];
       assert.ok(message);
+      const streamed = readStreamFailure(wire);
+      assert.equal(streamed.code, 'incident');
+      assert.equal(streamed.message, message);
+      assert.equal(streamed.errorId, /ERR-[A-F0-9-]+/.exec(message)?.[0]);
       assert.doesNotMatch(wire, /worker setup failed/);
       const reply = (await app.host.chat.read()).at(-1);
       assert.equal(reply?.runStatus, 'failed');
@@ -328,7 +424,10 @@ async function seedConversations(deps: Parameters<typeof fixture>[0]) {
     const initial = z.array(conversationIds).parse(await chatCall(app, 'chat.conversation.list', {}));
     assert.deepEqual(initial.find(row => row.id === first)?.title, 'One idea');
     await chatCall(app, 'chat.conversation.rename', { id: first, title: 'Project notes' });
-    assert.equal((await app.host.dispatcher.call({ id: 'chat.conversation.list', input: {} }, 'agent')).ok, false);
+    const list = { id: 'chat.conversation.list', input: {} };
+    assert.deepEqual(await app.host.dispatcher.call(list, 'agent'), await app.host.dispatcher.call(list, 'owner'));
+    const removal = await app.host.dispatcher.call({ id: 'chat.conversation.delete', input: { id: other } }, 'agent');
+    assert.ok(!removal.ok && removal.code === 'approval_required');
     return { first, other };
   } finally { await app.close(); }
 }
@@ -448,7 +547,7 @@ test('chat preserves refusals and returns incident IDs for unexpected failures',
     assert.equal(response.status, 500);
     const body = failure.parse(await response.json());
     assert.equal(body.code, 'incident');
-    assert.match(body.errorId ?? '', /^ERR-/);
+    assert.match(body.errorId ?? '', /^ERR-(?:[A-F0-9]{4}-){3}[A-F0-9]{4}$/);
     assert.equal(report.mock.callCount(), 0, 'The HTTP response keeps the ID already assigned by the operation.');
     dispatch.mock.mockImplementation(async () => ({ ok: false, code: 'incident', message: 'Unrecorded failure.' } as const));
     const unrecorded = await app.post('/api/chat', {});

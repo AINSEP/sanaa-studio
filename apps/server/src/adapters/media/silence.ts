@@ -34,8 +34,9 @@ function silenceArgs(path: string) {
 export function silenceRanges(output: string): SilenceResult['ranges'] {
   const ranges: SilenceResult['ranges'] = [];
   let start: number | undefined;
-  for (const [, kind, value] of output.matchAll(/^lavfi\.silence_(start|end)=(-?\d+(?:\.\d+)?)\s*$/gm)) {
+  for (const [, kind, value] of output.matchAll(/^lavfi\.silence_(start|end)=(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*$/gm)) {
     const ms = Math.max(0, Math.round(Number(value) * 1000));
+    if (!Number.isSafeInteger(ms)) { start = undefined; continue; }
     if (kind === 'start') { start = ms; continue; }
     addRange(ranges, start, ms);
     start = undefined;

@@ -1,3 +1,4 @@
+import { studioLimits } from '@sanaa/contracts';
 import { stepIssues, type HygienePolicy } from '@sanaa/craft/hygiene';
 import { id, type Asset } from '@sanaa/contracts';
 import { z } from 'zod';
@@ -32,7 +33,7 @@ export type FilmInspection = { assetId: string; mime: Asset['mime']; details: st
 export const inspectInput = z.strictObject({ assetId: id });
 export const trimInput = z.strictObject({ ...target, ...timeRange, format: exportFormat.optional() }).refine(increasing, rangeError);
 /** Import the sources in this order, then put their FilmCraft item IDs in file.newSequenceFromClip's items. */
-export const concatInput = z.strictObject({ id, ...privacy, assetIds: z.array(id).min(2).max(32), format: exportFormat.optional() });
+export const concatInput = z.strictObject({ id, ...privacy, assetIds: z.array(id).min(2).max(studioLimits.concatClips), format: exportFormat.optional() });
 export const transcodeInput = z.strictObject({ ...target, ...encoding });
 
 const sequenceExport = { ...target, ...encoding, sequence: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional() };

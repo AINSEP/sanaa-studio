@@ -34,15 +34,19 @@ function programPath({ options, descriptor }: Context): Found {
   const { release, executable } = descriptor;
   const name = buildFor(release, platform + '-' + (options.arch ?? process.arch))?.executable
     ?? (platform === 'win32' ? executable + '.exe' : executable);
-  const folder = join(options.root, 'engines', release.id, release.version);
+  const folder = managedFolder(options.root, release);
   return { path: join(folder, name), folder };
 }
 
+function managedFolder(root: string, release: CraftRelease) {
+  return join(root, 'engines', release.id, release.version);
+}
+
 /** A managed program must resolve inside its own version folder, so a planted link cannot widen what the sandbox reads. */
-async function resolveProgram(found: { path: string; folder?: string }) {
+async function resolveProgram(found: { path: string; folder?: string }, { options, descriptor }: Context) {
   const command = await realpath(found.path);
   if (found.folder === undefined) return command;
-  const inside = relative(await realpath(found.folder), command);
+  const inside = relative(managedFolder(await realpath(options.root), descriptor.release), command);
   if (inside.startsWith('..') || isAbsolute(inside)) throw new Refusal('unavailable', outsideFolder);
   return command;
 }
@@ -58,7 +62,7 @@ export function createDiscovery(context: Context) {
     if ('message' in found) return found;
     try {
       await context.confinement.sandbox.ready?.();
-      const command = await resolveProgram(found);
+      const command = await resolveProgram(found, context);
       const info = await stat(command);
       const problem = fileProblem(info, context);
       if (problem) return { message: problem };
@@ -112,11 +116,11 @@ function launchProblem(error: unknown, context: Context) {
   return code === 'EACCES' ? context.descriptor.messages.notExecutable : context.descriptor.messages.launch;
 }
 
-async function verifyProgram(command: string, { descriptor, confinement }: Context): Promise<Outcome> {
+async function verifyProgram(command: string, { descriptor, confinement, options }: Context): Promise<Outcome> {
   const output = await runConfined({
     command, args: ['--version'], signal: AbortSignal.timeout(16_000), timeout: 15_000, label: descriptor.label,
     maxStdout: descriptor.versionStdout ?? 1024 * 1024, refuses: () => false, cwd: dirname(command), messages: descriptor.messages.versionRun,
-  }, { readable: descriptor.release.sandbox === 'staging-only' ? [] : [dirname(command)], writable: [] }, confinement);
+  }, { readable: descriptor.release.sandbox === 'staging-only' || (options.platform ?? process.platform) === 'linux' ? [] : [dirname(command)], writable: [] }, confinement);
   const parsed = parseReported(output, descriptor);
   if ('message' in parsed) return parsed;
   const version = descriptor.acceptsVersion(parsed.version);

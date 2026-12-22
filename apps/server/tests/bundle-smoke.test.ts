@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -13,10 +13,12 @@ import { spawnServer } from '../../desktop/src/server-child.js';
 import { acquireSqliteLock } from '../src/adapters/sql/node-driver.js';
 import { compose } from '../src/composition/index.js';
 
-test('compiled loopback host serves history routes and delegates dock runs to its MCP-only worker', async context => {
+// Loading unbundled TypeScript on a cold worker needs a wider fixture watchdog.
+const sourceStartupLimit = 30_000;
+
+test('compiled loopback host serves history routes and delegates dock runs to its MCP-only worker', async () => {
   const entry = resolve('apps/server/dist/server.mjs');
-  const installed = await access(entry).then(() => true, () => false);
-  if (!installed) { context.skip('Run the serial build before the compiled smoke check.'); return; }
+  await access(entry);
   const root = await mkdtemp(resolve('.cache', 'sanaa-bundle-'));
   const child = spawn(process.execPath, ['--optimize-for-size', entry], {
     stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: process.env.PATH, SANAA_DATA_DIR: root, SANAA_OPEN_BROWSER: '0' },
@@ -24,6 +26,7 @@ test('compiled loopback host serves history routes and delegates dock runs to it
   const exits = once(child, 'exit');
   try {
     const address = await ready(child);
+    if (process.platform !== 'win32') assert.equal((await stat(resolve(root, 'mcp.json'))).mode & 0o777, 0o600);
     await verifyUi(address);
     await verifyDiagnosticsInput(address);
     await verifyChat(address);
@@ -36,10 +39,9 @@ test('compiled loopback host serves history routes and delegates dock runs to it
   }
 });
 
-test('compiled host hands Electron its owner session over child IPC for the Studio proxy', async context => {
+test('compiled host hands Electron its owner session over child IPC for the Studio proxy', async () => {
   const entry = resolve('apps/server/dist/server.mjs');
-  const installed = await access(entry).then(() => true, () => false);
-  if (!installed) { context.skip('Run the serial build before the compiled smoke check.'); return; }
+  await access(entry);
   const root = await mkdtemp(resolve('.cache', 'sanaa-proxy-'));
   const child = spawnServer({ exec: process.execPath, entry, studio: resolve('apps/studio/dist'), agent: resolve('apps/agent/dist/agent.mjs'),
     data: root, path: process.env.PATH ?? '' });
@@ -66,14 +68,14 @@ test('compiled host hands Electron its owner session over child IPC for the Stud
   }
 });
 
-test('startup removes a dead legacy PID after acquiring the SQLite lock', async () => {
+test('startup from source loads the default guidance and removes a dead legacy PID', async () => {
   const root = await mkdtemp(resolve('.cache', 'sanaa-stale-'));
   const marker = resolve(root, 'server.pid');
   await writeFile(marker, '2147483647');
   const child = sourceServer(root);
   const exits = once(child, 'exit');
   try {
-    await ready(child);
+    await ready(child, sourceStartupLimit);
     await assert.rejects(access(marker), { code: 'ENOENT' });
   } finally {
     child.kill('SIGTERM');
@@ -81,6 +83,41 @@ test('startup removes a dead legacy PID after acquiring the SQLite lock', async 
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('startup reports a missing guidance file with its reference and redacts credentials', async context => {
+  const root = await mkdtemp(resolve('.cache', 'sanaa-guidance-'));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const secret = 'fixture-sensitive-value';
+  const stderr = await failedSourceStartup(root, {
+    SANAA_MEDIA_PLUGIN: resolve(root, secret, 'missing-guidance.json'), FIXTURE_TOKEN: secret,
+  });
+  assert.match(stderr, /^Studio could not start\. ERR-[\dA-F-]+ ENOENT:.*missing-guidance\.json/m);
+  assert.ok(!stderr.includes(secret));
+  assert.doesNotMatch(stderr, /^\s+at /m);
+});
+
+test('startup gives data directory guidance when its directory cannot be created', async context => {
+  const root = await mkdtemp(resolve('.cache', 'sanaa-data-path-'));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const file = resolve(root, 'not-a-directory');
+  await writeFile(file, '');
+  const stderr = await failedSourceStartup(file);
+  assert.match(stderr, /^Studio could not start\. Check that the data directory is writable and unused\. ERR-[\dA-F-]+ EEXIST:/m);
+});
+
+async function failedSourceStartup(root: string, environment?: NodeJS.ProcessEnv) {
+  const child = sourceServer(root, environment);
+  const closed = once(child, 'close');
+  const deadline = setTimeout(() => child.kill('SIGKILL'), sourceStartupLimit);
+  assert.ok(child.stderr);
+  let stderr = '';
+  child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk; });
+  try {
+    const [code] = await closed;
+    assert.equal(code, 1, stderr);
+    return stderr;
+  } finally { clearTimeout(deadline); }
+}
 
 test('startup rolls back the listener and data lock when descriptor publication fails', async context => {
   const root = await mkdtemp(resolve('.cache', 'sanaa-rollback-'));
@@ -91,10 +128,10 @@ test('startup rolls back the listener and data lock when descriptor publication 
   // Keep the subprocess alive so process exit cannot close the listener or release the SQLite lock.
   const child = sourceServer(root, { SANAA_PORT: String(port) }, true);
   const exits = once(child, 'exit');
-  const deadline = setTimeout(() => child.kill('SIGKILL'), 10_000);
+  const deadline = setTimeout(() => child.kill('SIGKILL'), sourceStartupLimit);
   try {
     await startupFailed(child);
-    await access(descriptor + '.tmp'); // Publication reached the rename after the listener bound.
+    assert.deepEqual((await readdir(root)).filter(name => name.startsWith('mcp.json')), ['mcp.json']);
     await access(descriptor);
     assert.equal(child.exitCode, null);
     assert.equal(await bindPort(port), port);
@@ -147,7 +184,7 @@ test('blank engine paths use the managed engine catalog', async context => {
   const child = sourceServer(root, environment);
   const exits = once(child, 'exit');
   try {
-    const address = await ready(child);
+    const address = await ready(child, sourceStartupLimit);
     const response = await fetch(address + '/api/modules');
     const catalog = moduleListing.array().parse(await response.json());
     for (const id of engines) {
@@ -162,20 +199,19 @@ test('blank engine paths use the managed engine catalog', async context => {
 });
 
 function sourceServer(root: string, environment: NodeJS.ProcessEnv = {}, keepAlive = false) {
-  const plugin = resolve('content/agent-plugin-overlays/ffmpeg-transcode/jini/guidance.json');
   const preload = keepAlive ? ['--import', 'data:text/javascript,' + encodeURIComponent('process.on("message", () => {})')] : [];
   return spawn(process.execPath, ['--conditions=@sanaa/source', '--import', 'tsx', ...preload, 'apps/server/src/main.ts'], {
-    stdio: ['ignore', 'pipe', 'pipe', ...(keepAlive ? ['ipc' as const] : [])], env: { SANAA_MEDIA_PLUGIN: plugin, PATH: process.env.PATH, SANAA_DATA_DIR: root, SANAA_OPEN_BROWSER: '0', ...environment },
+    stdio: ['ignore', 'pipe', 'pipe', ...(keepAlive ? ['ipc' as const] : [])], env: { PATH: process.env.PATH, SANAA_DATA_DIR: root, SANAA_OPEN_BROWSER: '0', ...environment },
   });
 }
 
-function ready(child: ReturnType<typeof spawn>) {
+function ready(child: ReturnType<typeof spawn>, limit = 10_000) {
   return new Promise<string>((resolve, reject) => {
     const lines = createInterface({ input: child.stdout! });
     let diagnostic = '';
     child.stderr!.on('data', data => { diagnostic = (diagnostic + String(data)).slice(-2000); });
-    const timer = setTimeout(() => reject(new Error('No readiness response from the compiled server: ' + diagnostic)), 10_000);
-    child.once('exit', () => { clearTimeout(timer); lines.close(); reject(new Error(diagnostic || 'Compiled server exited before readiness.')); });
+    const timer = setTimeout(() => reject(new Error('No readiness response from the server: ' + diagnostic)), limit);
+    child.once('exit', () => { clearTimeout(timer); lines.close(); reject(new Error(diagnostic || 'Server exited before readiness.')); });
     lines.on('line', line => {
       if (!line.startsWith('SANAA_READY ')) return;
       clearTimeout(timer);

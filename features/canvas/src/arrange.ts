@@ -1,22 +1,51 @@
-import { Refusal, type Artboard, type Layer } from '@sanaa/contracts';
+import { Refusal, type Artboard, type CanvasPose, type Layer } from '@sanaa/contracts';
+import { rotate } from './engine.js';
 import { editable, withDescendants } from './layer-state.js';
 import type { z } from 'zod';
 import type { arrangeMode } from './editor-inputs.js';
 
 type Mode = z.infer<typeof arrangeMode>;
 type Axis = 'x' | 'y';
+type Box = CanvasPose['bounds'];
 const size = (axis: Axis) => axis === 'x' ? 'width' : 'height';
+
+/** Clamp the common delta, not each box, so the selection retains its spacing. */
+function clampMove(boxes: readonly Box[], delta: { x: number; y: number }) {
+  const step = (axis: Axis) => {
+    const from = Math.min(...boxes.map(box => box[axis]));
+    const to = Math.max(...boxes.map(box => box[axis] + box[size(axis)]));
+    return Math.max(-from, Math.min(1 - to, delta[axis]));
+  };
+  return { x: step('x'), y: step('y') };
+}
+
+const within = (at: number, length: number) => Math.max(0, Math.min(1 - length, at));
+
+/** Bring layers moved by one gesture back onto the artboard together. `turn` is the rotation of the frame each box is stored in. */
+export function fitTogether(board: Pick<Artboard, 'width' | 'height'>, items: readonly { bounds: Box; turn: number }[]): Box[] {
+  let shift = { x: 0, y: 0 };
+  const stored = (turn: number) => {
+    const local = rotate(shift, -turn);
+    return { x: local.x / board.width, y: local.y / board.height };
+  };
+  for (const turn of new Set(items.map(item => item.turn))) {
+    const step = clampMove(items.filter(item => item.turn === turn).map(item => item.bounds), stored(turn));
+    shift = rotate({ x: step.x * board.width, y: step.y * board.height }, turn);
+  }
+  // The final clamp only matters for a selection too large to fit, and for rounding.
+  return items.map(({ bounds, turn }) => {
+    const step = stored(turn);
+    return { ...bounds, x: within(bounds.x + step.x, bounds.width), y: within(bounds.y + step.y, bounds.height) };
+  });
+}
 
 export function translate(board: Artboard, ids: readonly string[], delta: { x: number; y: number }) {
   const layers = withDescendants(board, ids);
   for (const id of ids) editable(board, id);
-  // Clamp the common delta, not each layer, so the selection retains its spacing.
+  const step = clampMove(layers.map(layer => layer.bounds), delta);
   for (const axis of ['x', 'y'] as const) {
-    const from = Math.min(...layers.map(layer => layer.bounds[axis]));
-    const to = Math.max(...layers.map(layer => layer.bounds[axis] + layer.bounds[size(axis)]));
-    const step = Math.max(-from, Math.min(1 - to, delta[axis]));
-    if (step === 0) continue;
-    for (const layer of layers) editable(board, layer.id).bounds[axis] += step;
+    if (step[axis] === 0) continue;
+    for (const layer of layers) editable(board, layer.id).bounds[axis] += step[axis];
   }
 }
 
@@ -43,9 +72,9 @@ function aligned(layers: Layer[], input: { axis: Axis; mode: Mode }) {
 
 function distributed(layers: Layer[], axis: Axis) {
   const sorted = [...layers].sort((a, b) => a.bounds[axis] - b.bounds[axis]);
-  const last = sorted.at(-1)!.bounds;
   let cursor = sorted[0]!.bounds[axis];
-  const space = last[axis] + last[size(axis)] - cursor;
+  const extent = Math.max(...layers.map(layer => layer.bounds[axis] + layer.bounds[size(axis)]));
+  const space = extent - cursor;
   const gap = (space - sorted.reduce((sum, layer) => sum + layer.bounds[size(axis)], 0)) / (sorted.length - 1);
   return sorted.map(layer => {
     const point = cursor;

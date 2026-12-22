@@ -1,5 +1,5 @@
 import { asset, craftFinalStates, craftJob, isNativeCraftAsset, type Asset, type CraftJob, type MediaKind, type ModulePageProps, type ModuleViewHost } from '@sanaa/contracts';
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { z } from 'zod';
 import { field, Fields, listResponse, SelectEntity } from '../shared/controls.js';
 
@@ -82,9 +82,10 @@ function useCraftActions({ host, jobTool, inspect, exportAsset }: Page) {
   const [inspectResult, setInspectResult] = useState('');
   const [job, setJob] = useState<CraftJob>();
   const jobId = job?.id;
+  const currentJob = useEffectEvent(() => job);
   useEffect(() => {
     if (!jobId) return;
-    return host.followJob(jobTool, jobId, value => {
+    return host.followJob(jobTool, currentJob() ?? jobId, value => {
       const parsed = craftJobView.safeParse(value);
       if (parsed.success) setJob(parsed.data);
     });

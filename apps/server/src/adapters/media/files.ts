@@ -1,3 +1,4 @@
+import { studioLimits } from '@sanaa/contracts';
 import { createHash, randomUUID } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { mkdir, readFile, rename, rm, writeFile, type FileHandle } from 'node:fs/promises';
@@ -12,10 +13,12 @@ import { checkZipDocument, zipDocument } from './zip-documents.js';
 import { svgDimensions, svgRoot } from './svg.js';
 
 export { maxMediaBytes };
-export const maxRenderBytes = 512 * 1024 ** 2;
+export const maxRenderBytes = studioLimits.renderBytes;
 type SealOptions = { name?: string; knownProbe?: Probe; kind?: 'render' | 'srt' };
-type AudioProbe = (input: { path: string; mime: Asset['mime'] }) => Promise<Probe | undefined>;
-type MediaOptions = { probeAudio?: AudioProbe; probePdf?(path: string): Promise<Probe | undefined> };
+type MediaOptions = {
+  probeMedia?(input: { path: string; mime: Asset['mime']; kind: 'audio' | 'video' }): Promise<Probe>;
+  probePdf?(path: string): Promise<Probe | undefined>;
+};
 
 async function imageMetadata(path: string): Promise<Probe> {
   try {
@@ -33,7 +36,7 @@ async function probeFile(input: { media: Awaited<ReturnType<typeof inspectHandle
   const { media, path } = input;
   if (media.kind === 'image') return imageMetadata(path);
   if (media.kind === 'vector') return svgDimensions(svgRoot(media.header));
-  if (media.kind === 'audio') return await input.probeAudio?.({ path, mime: media.mime }) ?? {};
+  if (media.kind === 'audio' || media.kind === 'video') return await input.probeMedia?.({ path, mime: media.mime, kind: media.kind }) ?? {};
   if (media.mime === 'application/pdf') return await input.probePdf?.(path) ?? {};
   return {};
 }
@@ -157,7 +160,9 @@ function uploadLeases(uploads: string) {
   const leases = new Map<string, { timer: ReturnType<typeof setTimeout>; kind: UploadKind; name?: string }>();
   let staging = 0;
   const release = async (id: string) => {
-    clearTimeout(leases.get(id)?.timer);
+    const lease = leases.get(id);
+    if (!lease) return;
+    clearTimeout(lease.timer);
     leases.delete(id);
     await rm(join(uploads, id), { force: true });
   };
@@ -173,7 +178,7 @@ function uploadLeases(uploads: string) {
         leases.set(id, { timer, kind, name });
         return { uploadId: id };
       } catch (error) {
-        await release(id).catch(() => undefined);
+        await rm(join(uploads, id), { force: true }).catch(() => undefined);
         throw error;
       } finally { staging--; }
     },

@@ -15,10 +15,15 @@ export function handleCanvasShortcut(model: ReturnType<typeof useCanvas>, event:
 }
 
 function shortcutBinding(event: KeyboardEvent) {
+  if (penOwnsEscape(event)) return;
   if (event.defaultPrevented || event.altKey || event.nativeEvent.isComposing || ownsKeys(event.target)) return;
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
   const mod = event.metaKey || event.ctrlKey;
   return canvasShortcuts.find(binding => binding.key === key && binding.mod === mod && (!mod || binding.shift === event.shiftKey));
+}
+
+function penOwnsEscape(event: KeyboardEvent) {
+  return event.key === 'Escape' && event.target instanceof Element && event.target.closest('[data-canvas-pen]');
 }
 
 /** Keys typed into a field, or anywhere inside a module's inspector panel, belong to that control and not the canvas. */

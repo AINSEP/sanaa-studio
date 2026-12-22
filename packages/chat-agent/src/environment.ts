@@ -2,28 +2,29 @@ import { homedir, userInfo } from 'node:os';
 import { delimiter, isAbsolute } from 'node:path';
 import { inspectAgentExecutableResolution, opencodeAgentDef } from '@jini-ai/agent-runtime';
 import { readLoginShellEnvironment } from '@jini-ai/platform/child-environment';
-import { z } from 'zod';
+import { withoutCredentialEnv } from '@jini-ai/agent-runtime/provider-env';
 
-const launchKeys = z.object({
-  PATH: z.string().optional(), Path: z.string().optional(), HOME: z.string().optional(), USERPROFILE: z.string().optional(),
-  USER: z.string().optional(), LOGNAME: z.string().optional(), SHELL: z.string().optional(), SystemRoot: z.string().optional(),
-  windir: z.string().optional(), ComSpec: z.string().optional(), PATHEXT: z.string().optional(), TMPDIR: z.string().optional(),
-  TEMP: z.string().optional(), TMP: z.string().optional(), LANG: z.string().optional(), LC_ALL: z.string().optional(),
-  OPENCODE_BIN: z.string().optional(),
-});
+const launchKeys = [
+  'PATH', 'Path', 'HOME', 'USERPROFILE', 'USER', 'LOGNAME', 'SHELL', 'SystemRoot',
+  'windir', 'ComSpec', 'PATHEXT', 'TMPDIR', 'TEMP', 'TMP', 'LANG', 'LC_ALL', 'OPENCODE_BIN',
+];
+const loginKeys = ['PATH', 'Path', 'OPENCODE_BIN'];
 
-export function baseEnvironment(env: NodeJS.ProcessEnv) {
+export function baseEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const home = homedir();
   const user = userInfo();
-  return launchKeys.parse({ HOME: home, USERPROFILE: home, USER: user.username, SHELL: user.shell ?? undefined, ...env });
+  const defaults = { HOME: home, USERPROFILE: home, USER: user.username, SHELL: user.shell ?? undefined };
+  return withoutCredentialEnv({ env: { ...defaults, ...env } }, { allowlist: launchKeys });
 }
 
 export async function loginEnvironment(base: NodeJS.ProcessEnv): Promise<NodeJS.ProcessEnv> {
   const raw = await readLoginShellEnvironment({ baseEnv: base, excludedPrefixes: ['SANAA_', 'JINI_'], excludedKeys: [] }).catch(() => base);
   // Login profiles may locate executables, but cannot redirect the home or supply CLI settings.
-  const filtered = launchKeys.pick({ PATH: true, Path: true, OPENCODE_BIN: true }).parse(raw);
+  const filtered = withoutCredentialEnv({ env: raw }, { allowlist: loginKeys });
   const paths = new Set([base.PATH, base.Path, filtered.PATH, filtered.Path].filter(Boolean).join(delimiter).split(delimiter).filter(Boolean));
-  const env = { ...launchKeys.parse(base), ...filtered, PATH: [...paths].join(delimiter) };
+  const launch = withoutCredentialEnv({ env: base }, { allowlist: launchKeys });
+  const env: NodeJS.ProcessEnv = { ...launch, ...filtered, PATH: [...paths].join(delimiter) };
+  if (launch.OPENCODE_BIN !== undefined) env.OPENCODE_BIN = launch.OPENCODE_BIN;
   if (env.OPENCODE_BIN !== undefined) {
     env.OPENCODE_BIN = inspectOpencodeExecutable(env).configuredOverridePath ?? undefined;
   }

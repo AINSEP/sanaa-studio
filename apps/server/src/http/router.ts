@@ -1,12 +1,13 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { fontBytesLimit, localAccessSetting, ok, Refusal, refuse, toolCall, type LocalAccessMode } from '@sanaa/contracts';
+import { editorTransferPath, fontBytesLimit, ok, Refusal, refuse, toolCall, type LocalAccessMode } from '@sanaa/contracts';
 import { voiceRoute } from './voice.js';
 import { streamChat } from './chat.js';
 import type { compose } from '../composition/index.js';
 import { operation } from '../errors.js';
-import { sameSecret } from './access.js';
 import type { LocalAccessPolicy } from '../ports/local-access.js';
 import { assetPathId, availableAssetFile, sendFile, studioFile } from './content.js';
+import { sendEditorFile } from './editor-files.js';
+import { isEditorLivePath, serveEditorLive } from './editor-live.js';
 import { json, readBytes, readJson, sendFailure } from './io.js';
 import { jobEvents } from './job-events.js';
 import { serveMcp } from './mcp.js';
@@ -21,8 +22,10 @@ type Runtime = {
 
 export async function route(runtime: Runtime, req: IncomingMessage, res: ServerResponse) {
   res.setHeader('x-content-type-options', 'nosniff');
-  if (!runtime.access.trustedSite(req, runtime.address)) return json(res, refuse('unavailable', 'This request must come from the local Studio origin.'), 403);
-  const path = new URL(req.url ?? '/', runtime.address).pathname;
+  const isPage = (path: string) => path === '/' || runtime.host.routes.table().match(path) !== undefined;
+  if (!runtime.access.trustedSite(req, runtime.address, isPage)) return json(res, refuse('unavailable', 'This request must come from the local Studio origin.'), 403);
+  const path = URL.parse(req.url ?? '/', runtime.address)?.pathname;
+  if (path === undefined) return json(res, refuse('invalid_input', 'Send a valid request path.'), 400);
   const label = routeLabel(path);
   const tracker = runtime.host.errors.observability.trackRequest({ method: req.method ?? 'GET', path: label });
   try {
@@ -44,6 +47,7 @@ async function dispatch(runtime: Runtime, input: Request) {
   if (path === '/mcp') return mcp(runtime, req, res);
   if (path.startsWith('/api/')) return api(runtime, input);
   if (!isRead(req)) throw new Refusal('not_found', 'Route not found.');
+  if (path.startsWith('/editors/')) return sendEditorFile(req, res, { ...runtime.host.editors, path, origin: runtime.address });
   return sendFile(req, res, await studioFile({ root: runtime.studio, path, routes: runtime.host.routes.table() }));
 }
 
@@ -67,7 +71,7 @@ function ownerAllowed(runtime: Runtime, req: IncomingMessage, mode: LocalAccessM
 }
 
 function shellAuthorized(runtime: Runtime, req: IncomingMessage) {
-  return req.headers.authorization === undefined && runtime.ownerSession.accepts(req.headers.cookie);
+  return runtime.access.acceptsShell(req, runtime.address, runtime.ownerSession.credential);
 }
 
 function pairOwner(runtime: Runtime, req: IncomingMessage, res: ServerResponse) {
@@ -81,9 +85,17 @@ function pairOwner(runtime: Runtime, req: IncomingMessage, res: ServerResponse) 
 async function owner(runtime: Runtime, input: Request) {
   const { req, res, path } = input;
   if (path === '/api/voice') return voiceRoute(runtime.host.voice, input);
+  if (isEditorLivePath(path)) return editorPage(runtime, input);
   if (req.method === 'POST') return ownerPost(runtime, input);
   if (req.method === 'GET' && path === '/api/local-access/token') return mcpCredential(runtime, { req, res });
   return ownerRead(runtime, input);
+}
+
+/** Document bytes are posted as they are; everything else an editor page posts is JSON. */
+function editorPage(runtime: Runtime, { req, res, path }: Request) {
+  const needsJson = req.method === 'POST' && !path.startsWith(editorTransferPath);
+  if (needsJson && !runtime.access.acceptsJson(req, runtime.address)) return unsupportedMedia(res);
+  return serveEditorLive(runtime.host.editorLive, { req, res, path, address: runtime.address });
 }
 
 async function mcpCredential(runtime: Runtime, { req, res }: Pick<Request, 'req' | 'res'>) {
@@ -95,6 +107,10 @@ async function mcpCredential(runtime: Runtime, { req, res }: Pick<Request, 'req'
 
 async function ownerRead(runtime: Runtime, { req, res, path }: Request) {
   const { host } = runtime;
+  if (path.startsWith('/api/video-previews/') && isRead(req)) {
+    res.setHeader('cache-control', 'no-store');
+    return host.proxies.read(assetPathId(path), file => sendFile(req, res, file));
+  }
   if (path.startsWith('/api/assets/') && isRead(req)) {
     const asset = await host.library.available(assetPathId(path));
     return sendFile(req, res, await availableAssetFile(host.library.locate(asset)));
@@ -102,12 +118,18 @@ async function ownerRead(runtime: Runtime, { req, res, path }: Request) {
   if (req.method === 'GET') {
     const state = ownerState(host, path);
     if (state) return json(res, state());
-    if (path.startsWith('/api/job-events/')) {
-      const tool = jobTool(host, new URL(req.url ?? '/', runtime.address).searchParams.get('tool'));
-      return jobEvents(req, res, { id: path.split('/').at(-1), get: id => host.dispatcher.call({ id: tool, input: { id } }, 'owner') });
-    }
+    if (path.startsWith('/api/job-events/')) return streamJobEvents(runtime, { req, res, path });
   }
   throw new Refusal('not_found', 'Route not found.');
+}
+
+async function streamJobEvents({ host, address }: Runtime, { req, res, path }: Request) {
+  const tool = jobTool(host, new URL(req.url ?? '/', address).searchParams.get('tool'));
+  const failed = await jobEvents(res, {
+    id: path.slice('/api/job-events/'.length),
+    get: (id, signal) => host.dispatcher.call({ id: tool, input: { id } }, 'owner', { signal }),
+  });
+  if (failed) sendFailure(res, failed, host.errors);
 }
 
 /** Job events follow video jobs by default, or a registered read-only `*.job.get` tool such as `photo.job.get` or `modules.engine.job.get`. */
@@ -121,8 +143,13 @@ function jobTool(host: Runtime['host'], named: string | null) {
 function ownerState(host: Runtime['host'], path: string): (() => unknown) | undefined {
   if (path === '/api/navigation') return () => ({ ...host.navigation(), registryRevision: host.routes.revision() });
   if (path === '/api/registry') return host.routes.snapshot;
-  if (path === '/api/tools/catalog') return host.tools.catalog;
+  if (path === '/api/tools/catalog') return () => toolCatalog(host);
   if (path === '/api/modules') return host.modules.catalog;
+}
+
+function toolCatalog(host: Runtime['host']) {
+  const pages = host.modules.toolPages();
+  return host.tools.catalog().map(tool => ({ ...tool, page: pages.get(tool.id) }));
 }
 
 async function ownerPost(runtime: Runtime, input: Request) {
@@ -134,7 +161,7 @@ async function ownerPost(runtime: Runtime, input: Request) {
     catch (error) { req.resume(); throw error; }
   }
   if (path === '/api/uploads/font') return json(res, await host.files.stage(await readBytes(req, fontBytesLimit), { kind: 'font' }));
-  if (!runtime.access.acceptsJson(req)) return unsupportedMedia(res);
+  if (!runtime.access.acceptsJson(req, runtime.address)) return unsupportedMedia(res);
   if (path === '/api/tools/call' || path === '/api/tools/agent') return callTool(runtime, input);
   if (path === '/api/chat') return streamChat(host, req, res);
   throw new Refusal('not_found', 'Route not found.');
@@ -145,10 +172,15 @@ async function callTool(runtime: Runtime, { req, res, path }: Request) {
   const input = await readJson(req);
   const result = await runtime.host.dispatcher.call(input, caller);
   const call = toolCall.safeParse(input).data;
-  if (result.ok && caller === 'owner' && call?.id === 'settings.local_access.set' && localAccessSetting.safeParse(result.value).data?.localAccess === 'locked') {
+  if (result.ok && caller === 'owner' && isLockRequest(call)) {
     res.setHeader('set-cookie', runtime.ownerSession.setCookie());
   }
   return json(res, result);
+}
+
+function isLockRequest(call: ReturnType<typeof toolCall.parse> | undefined) {
+  if (call?.id !== 'settings.local_access.set' && call?.id !== 'studio.settings.set') return false;
+  return typeof call.input === 'object' && call.input !== null && 'localAccess' in call.input && call.input.localAccess === 'locked';
 }
 
 function unsupportedMedia(res: ServerResponse) {
@@ -156,13 +188,12 @@ function unsupportedMedia(res: ServerResponse) {
 }
 
 async function mcp(runtime: Runtime, req: IncomingMessage, res: ServerResponse) {
-  const bearer = 'Bearer ' + runtime.mcpToken;
   const auth = req.headers.authorization;
   const run = auth?.startsWith('Bearer ') ? runtime.host.chat.authorized(auth.slice(7)) : undefined;
-  if (!run && !sameSecret(auth, bearer) && await runtime.host.settings.localAccess() === 'locked') {
+  if (!run && !runtime.access.acceptsBearer(req, runtime.address, runtime.mcpToken) && await runtime.host.settings.localAccess() === 'locked') {
     return json(res, refuse('unavailable', 'Local access is locked. Send the current MCP bearer token.'), 401);
   }
   if (req.method !== 'POST') { res.writeHead(405, { allow: 'POST' }).end(); return; }
-  if (!runtime.access.acceptsJson(req)) return unsupportedMedia(res);
+  if (!runtime.access.acceptsJson(req, runtime.address)) return unsupportedMedia(res);
   return serveMcp({ req, res, address: runtime.address, mount: runtime.host.mcp, caller: run ?? { kind: 'external-agent' } });
 }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { forbidden } from './boundaries.mjs';
+import { readFileSync } from 'node:fs';
+import { forbidden, pinIssues } from './boundaries.mjs';
 
 const migration = 'features/chat/migrations/history/0001-chat.ts';
 const sql = 'features/chat/src/adapters/sql/history.ts';
@@ -41,4 +42,33 @@ test('feature imports are allowed throughout apps/server', () => {
   const target = 'features/chat/index.ts';
   assert.equal(forbidden({ path: 'apps/server/src/http/chat.ts', spec, target }), undefined);
   assert.equal(forbidden({ path: 'apps/studio/src/chat.ts', spec, target }), 'feature imported outside apps/server');
+});
+
+test('app and package manifests must use the pinned Jini version', () => {
+  const versions = new Map([['@jini-ai/core', '1.2.3']]);
+  for (const directory of ['apps/server', 'packages/chat-agent']) {
+    for (const field of ['dependencies', 'devDependencies']) {
+      const issues = pinIssues({ manifest: { [field]: { '@jini-ai/core': '1.2.2', zod: '4.0.0' } }, directory, versions });
+      assert.deepEqual(issues, [directory + ' has a non-pinned Jini dependency: @jini-ai/core.']);
+    }
+  }
+  assert.deepEqual(pinIssues({ manifest: { dependencies: { '@jini-ai/core': '1.2.3' } }, directory: 'apps/server', versions }), []);
+});
+
+test('pure contracts and feature cores reject every entry of a host module', () => {
+  for (const spec of ['electron', 'electron/main', 'react', 'react/jsx-runtime', 'react-dom', 'react-dom/client']) {
+    assert.equal(forbidden({ path: 'packages/contracts/src/index.ts', spec }), 'host access in pure contracts', spec);
+    assert.equal(forbidden({ path: 'features/chat/index.ts', spec }), 'host access in feature core', spec);
+  }
+});
+
+test('the type check covers the desktop preload script', () => {
+  const { include } = JSON.parse(readFileSync('tsconfig.json', 'utf8'));
+  assert.ok(include.includes('apps/**/*.cts'));
+});
+
+test('browser and desktop code cannot hold SQL in a folder named sql', () => {
+  for (const path of ['apps/studio/src/sql/query.ts', 'apps/desktop/src/sql/query.ts']) {
+    assert.equal(forbidden({ path, spec: 'kysely' }), 'database dependency outside SQL', path);
+  }
 });

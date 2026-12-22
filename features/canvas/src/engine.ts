@@ -1,5 +1,5 @@
 import { effectiveFlags } from './layer-state.js';
-import { canvasInk, canvasViewport, pose, Refusal, type Artboard, type Layer } from '@sanaa/contracts';
+import { bounds, vectorPath, canvasInk, canvasViewport, pose, Refusal, type Artboard, type Layer } from '@sanaa/contracts';
 import type { CanvasEngine, CanvasFrame, CanvasIntent, CanvasLayerView, CanvasPoint, CanvasScene } from './ports.js';
 
 export function rotate(point: CanvasPoint, degrees: number): CanvasPoint {
@@ -32,6 +32,14 @@ function sceneLayers(board: Artboard) {
   };
   visit(null, p => p, 0);
   return result;
+}
+
+/** Turn a layer's world center back into its stored center: the inverse of the group rotations above. */
+export function storedCenter(board: Artboard, options: { view: CanvasLayerView; world: CanvasPoint }): CanvasPoint {
+  const { view, world } = options;
+  const box = layerBox(board, view.layer);
+  const offset = rotate({ x: world.x - view.center.x, y: world.y - view.center.y }, -view.ancestorRotation);
+  return { x: box.x + box.width / 2 + offset.x, y: box.y + box.height / 2 + offset.y };
 }
 
 export function outline(view: CanvasLayerView) {
@@ -77,6 +85,11 @@ export function createProjectedEngine(required: { onIntent(intent: CanvasIntent)
 }
 
 function validGesture(intent: CanvasIntent, known: (id: string) => boolean) {
+  if (intent.kind === 'pen') return bounds.safeParse(intent.path.bounds).success && vectorPath.safeParse(intent.path.content).success;
+  return validEditGesture(intent, known);
+}
+
+function validEditGesture(intent: Exclude<CanvasIntent, { kind: 'pen' }>, known: (id: string) => boolean) {
   switch (intent.kind) {
     case 'marquee': return Object.values(intent.box).every(Number.isFinite);
     case 'text': return known(intent.id) && intent.text.length <= 1000;

@@ -3,10 +3,11 @@
 // This runs a clone named "Sanaa Studio.app" with the Sanaa icon instead. The clone lives in out/ (gitignored)
 // and is a copy-on-write APFS clone, so the shared Electron install is never modified.
 import { execFileSync, spawn } from 'node:child_process';
-import { copyFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { bundleIsCurrent, copyBundle } from './dev-bundle.mjs';
 
 const desktop = fileURLToPath(new URL('../', import.meta.url));
 const electron = createRequire(import.meta.url)('electron');
@@ -22,11 +23,10 @@ async function brandedBundle() {
   const icon = join(desktop, 'build', 'icon.icns');
   const stamp = join(desktop, 'out', 'dev', 'stamp.json');
   const wanted = JSON.stringify({ stock, icon: (await stat(icon)).mtimeMs });
-  const current = await readFile(stamp, 'utf8').catch(() => '');
-  if (current !== wanted) {
+  if (!await bundleIsCurrent({ stamp, wanted, bundle })) {
     await rm(bundle, { recursive: true, force: true });
     await mkdir(dirname(bundle), { recursive: true });
-    execFileSync('cp', ['-cR', stock, bundle]);
+    await copyBundle({ from: stock, to: bundle }, execFileSync);
     const plist = join(bundle, 'Contents', 'Info.plist');
     for (const [key, value] of [['CFBundleName', 'Sanaa Studio'], ['CFBundleDisplayName', 'Sanaa Studio'], ['CFBundleIdentifier', 'studio.sanaa.desktop.dev']]) {
       execFileSync('plutil', ['-replace', key, '-string', value, plist]);

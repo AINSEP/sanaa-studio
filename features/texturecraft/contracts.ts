@@ -44,7 +44,7 @@ export const anyCommandStep = z.strictObject({
 });
 export type AnyCommandStep = z.output<typeof anyCommandStep>;
 
-/** The engine validates command IDs and parameter meaning. The contract checks all steps before approval. */
+/** The engine validates command IDs and parameter meaning. The contract checks all steps before launch. */
 export const anyCommandInput = z.strictObject({
   ...target,
   steps: z.array(anyCommandStep).min(1).max(maxSteps),

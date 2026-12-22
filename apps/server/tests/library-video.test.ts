@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import test from 'node:test';
+import { migrations } from '@sanaa/media-library';
+import { testDatabase } from '../../../development/test-support/sql.js';
+import { libraryVideo } from '../src/composition/bridges/library-video.js';
+import { mountLibrary } from '../src/composition/slices/media-library.js';
+
+type Files = Parameters<typeof libraryVideo>[0]['files'];
+const sealed = (mime: string) => ({ blob: 'a'.repeat(64), mime, bytes: 1, probe: {} });
+const clock = () => 1;
+
+async function bridge(videoMime: string) {
+  const db = await testDatabase(migrations);
+  // Only sealing is used; the Library rows are real.
+  const files = {
+    sealRender: async () => sealed(videoMime), sealSidecar: async () => sealed('application/x-subrip'),
+    locate: () => ({ path: '', mime: '', bytes: 0 }),
+  } as unknown as Files;
+  const library = mountLibrary({ sql: db.port, files, clock });
+  return { db, library, media: libraryVideo({ library, files, clock }) };
+}
+
+const render = (id: string) => ({ id, path: 'result.mp4', sidecar: 'captions.srt', sources: [],
+  request: { operation: 'render' as const, plan: {} as never } });
+
+test('a render whose job ID already names a Library item is saved under its own ID', async () => {
+  const { db, library, media } = await bridge('video/mp4');
+  try {
+    const id = randomUUID();
+    await library.service.derived({ id, name: 'earlier.mp4', ...sealed('video/mp4'), mime: 'video/mp4', provenance: null });
+    const asset = await media.publish(render(id));
+    assert.notEqual(asset.id, id);
+    assert.equal((await library.service.get(id)).name, 'earlier.mp4', 'The earlier item is untouched.');
+    assert.equal((await library.service.get(asset.id)).name, 'render.mp4');
+  } finally { db.close(); }
+});
+
+test('a render that cannot be saved leaves no captions behind', async () => {
+  const { db, library, media } = await bridge('not/a-media-type');
+  try {
+    await assert.rejects(media.publish(render(randomUUID())));
+    assert.deepEqual(await library.repos.assets.list(), [], 'Neither output is recorded.');
+  } finally { db.close(); }
+});

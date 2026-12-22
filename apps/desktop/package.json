@@ -9,12 +9,14 @@
   },
   "dependencies": {
     "@sanaa/contracts": "workspace:*",
-    "@jini-ai/desktop-host": "0.7.15",
-    "@jini-ai/core": "0.7.24",
-    "zod": "4.1.13"
+    "@jini-ai/desktop-host": "0.7.46",
+    "@jini-ai/core": "0.7.46",
+    "@jini-ai/sidecar": "0.7.46",
+    "zod": "4.6.6"
   },
   "devDependencies": {
-    "electron": "39.2.3",
+    "@jini-ai/platform": "0.7.46",
+    "electron": "45.8.2",
     "electron-builder": "26.15.3"
   }
 }

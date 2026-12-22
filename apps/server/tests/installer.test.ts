@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
+import { deferred } from '../../../development/test-support/deferred.js';
 import { binaryNames, distribution, verifyDistribution } from '../src/adapters/media/distribution.js';
 import { createInstaller } from '../src/adapters/media/installer.js';
+import type { ReleaseArchivePort } from '../src/adapters/media/release-archive.js';
+import type { FFmpegRelease } from '../src/adapters/media/release-pin.js';
 import type { RunProcess } from '../src/adapters/media/process.js';
 
 const target = 'darwin-x64';
@@ -21,6 +24,12 @@ test('the package manifest requires an LGPL release, target-specific SHA-256 dig
   }
   assert.equal(distribution.safeParse({ ...manifest, license: 'GPL' }).success, false);
   assert.equal(distribution.safeParse({ ...manifest, version: 'snapshot' }).success, false);
+});
+
+test('the package manifest accepts additive build metadata', () => {
+  const augmented = { ...manifest, metadata: { producer: 'fixture' },
+    artifacts: { [target]: { ...manifest.artifacts[target], purpose: 'FFmpeg distribution' } } };
+  assert.deepEqual(distribution.parse(augmented), manifest);
 });
 
 async function fixture(work: (paths: { root: string; bin: string; path: string }) => Promise<void>) {
@@ -53,8 +62,8 @@ test('a checksum mismatch prevents launching either binary and does not shadow P
   assert.equal(status.installerAvailable, false);
 }));
 
-test('a checksum-matching pair with a GPL or nonfree buildconf is refused', async () => fixture(async ({ root }) => {
-  for (const flag of ['--enable-gpl', '--enable-nonfree']) {
+test('a checksum-matching pair with a GPL, nonfree or version3 buildconf is refused', async () => fixture(async ({ root }) => {
+  for (const flag of ['--enable-gpl', '--enable-nonfree', '--enable-version3', '--enable-gpl=yes']) {
     await assert.rejects(verifyDistribution({
       root, target, windows: false, run: runner(flag), signal: AbortSignal.timeout(5000),
     }), /LGPL-only/);
@@ -69,4 +78,141 @@ test('discovery and install prefer the verified package when PATH also has both 
   assert.deepEqual(await installer.discover(), { ffmpeg: join(bin, 'ffmpeg'), ffprobe: join(bin, 'ffprobe'), version: '9.1', source: 'package' });
   assert.deepEqual(await installer.discover(undefined, 'PATH'), { ffmpeg: join(path, 'ffmpeg'), ffprobe: join(path, 'ffprobe'), source: 'PATH' });
   assert.deepEqual(await installer.install(), { ready: true, missing: [], installerAvailable: true, source: 'package', version: '9.1' });
+}));
+
+const archiveContent = 'downloaded FFmpeg archive fixture';
+const archiveUrl = 'https://github.com/AINSEP/sanaa-studio/releases/download/ffmpeg-9.1-sanaa.1/ffmpeg-9.1-sanaa.1-darwin-x64.tar.gz';
+const published = { state: 'published', url: archiveUrl, sha256: digest(archiveContent) } as const;
+const installedFolder = 'ffmpeg-' + target + '-' + published.sha256;
+
+async function withDataRoot(work: (root: string) => Promise<void>) {
+  const root = await mkdtemp(resolve('.cache', 'sanaa-download-'));
+  try { await work(root); }
+  finally { await rm(root, { recursive: true, force: true }); }
+}
+
+function downloadInstaller(root: string, archive: ReleaseArchivePort, options: { release?: FFmpegRelease; run?: RunProcess } = {}) {
+  return createInstaller({ root, path: '', windows: false }, {
+    roots: [], target, archive, release: options.release ?? published, run: options.run ?? runner(),
+  });
+}
+
+function fakeArchive(overrides: Partial<ReleaseArchivePort> = {}): ReleaseArchivePort {
+  return {
+    async download({ url, archive }) {
+      assert.equal(url, archiveUrl);
+      await writeFile(archive, archiveContent);
+    },
+    async extract({ archive, destination }) {
+      assert.equal(await readFile(archive, 'utf8'), archiveContent);
+      const bin = join(destination, 'bin', target);
+      await mkdir(bin, { recursive: true });
+      await writeFile(join(destination, 'manifest.json'), JSON.stringify(manifest));
+      await writeFile(join(destination, 'package.json'), JSON.stringify({ ffmpeg: { version: manifest.version } }));
+      for (const name of binaryNames) await writeFile(join(bin, name), name + ' fixture', { mode: 0o700 });
+    },
+    ...overrides,
+  };
+}
+
+test('a release without a published checksum refuses before downloading or creating files', () => withDataRoot(async root => {
+  const installer = downloadInstaller(root, fakeArchive({
+    async download() { assert.fail('An unpublished release was downloaded.'); },
+  }), { release: { state: 'not-yet-published', url: archiveUrl } });
+  assert.equal((await installer.status()).installerAvailable, false);
+  await assert.rejects(installer.install(), /release is not yet published/);
+  assert.deepEqual(await readdir(root), []);
+}));
+
+test('a mismatched archive checksum refuses before extraction and removes the download', () => withDataRoot(async root => {
+  const installer = downloadInstaller(root, fakeArchive({
+    async download({ archive }) { await writeFile(archive, 'unexpected archive bytes'); },
+    async extract() { assert.fail('An archive with the wrong SHA-256 was extracted.'); },
+  }));
+  assert.equal((await installer.status()).installerAvailable, true);
+  await assert.rejects(installer.install(), /archive did not match its pinned SHA-256/);
+  assert.deepEqual(await readdir(root), []);
+}));
+
+test('the installer discards a checksum-matching archive when an executable reports GPL flags', () => withDataRoot(async root => {
+  const installer = downloadInstaller(root, fakeArchive(), { run: runner('--enable-gpl') });
+  await assert.rejects(installer.install(), /LGPL-only/);
+  assert.deepEqual(await readdir(root), []);
+  assert.deepEqual(await installer.discover(undefined, 'package'), {});
+}));
+
+test('aborting a partial FFmpeg download stops installation and removes staging', () => withDataRoot(async root => {
+  const abort = new AbortController();
+  const reason = new Error('Owner cancelled FFmpeg install.');
+  const installer = downloadInstaller(root, fakeArchive({
+    async download({ archive, signal }) {
+      await writeFile(archive, 'partial archive');
+      abort.abort(reason);
+      signal.throwIfAborted();
+    },
+    async extract() { assert.fail('A cancelled download was extracted.'); },
+  }));
+  await assert.rejects(installer.install(abort.signal), error => error === reason);
+  assert.deepEqual(await readdir(root), []);
+}));
+
+test('a verified release installs to the data directory and a fresh installer discovers both binaries', () => withDataRoot(async root => {
+  const ready = { ready: true, missing: [], installerAvailable: true, source: 'package', version: '9.1' };
+  const launched: string[] = [];
+  const run: RunProcess = request => {
+    launched.push(request.args[0] + ' ' + request.command);
+    return runner()(request);
+  };
+  const installer = downloadInstaller(root, fakeArchive(), { run });
+  assert.deepEqual(await installer.install(), ready);
+  assert.deepEqual(await readdir(root), [installedFolder]);
+  const bin = join(root, installedFolder, 'bin', target);
+  const reopened = downloadInstaller(root, fakeArchive({
+    async download() { assert.fail('The verified installed release was downloaded again.'); },
+  }), { run });
+  assert.deepEqual(await reopened.discover(), {
+    ffmpeg: join(bin, 'ffmpeg'), ffprobe: join(bin, 'ffprobe'), source: 'package', version: '9.1',
+  });
+  assert.deepEqual(launched.slice(-4).sort(), [
+    '-buildconf ' + join(bin, 'ffmpeg'), '-buildconf ' + join(bin, 'ffprobe'),
+    '-version ' + join(bin, 'ffmpeg'), '-version ' + join(bin, 'ffprobe'),
+  ]);
+  assert.deepEqual(await reopened.install(), ready);
+}));
+
+test('a failed download removes the partial archive and permits a retry', () => withDataRoot(async root => {
+  const unavailable = new Error('Connection closed while downloading FFmpeg.');
+  let attempts = 0;
+  const installer = downloadInstaller(root, fakeArchive({
+    async download({ archive }) {
+      attempts += 1;
+      if (attempts === 1) {
+        await writeFile(archive, 'partial archive');
+        throw unavailable;
+      }
+      await writeFile(archive, archiveContent);
+    },
+  }));
+  await assert.rejects(installer.install(), error => error === unavailable);
+  assert.deepEqual(await readdir(root), []);
+  assert.equal((await installer.install()).ready, true);
+  assert.deepEqual(await readdir(root), [installedFolder]);
+}));
+
+test('concurrent installs publish one verified release and clean both staging directories', () => withDataRoot(async root => {
+  const both = deferred<void>();
+  let downloads = 0;
+  const archive = fakeArchive({
+    async download(input) {
+      await fakeArchive().download(input);
+      downloads += 1;
+      if (downloads === 2) both.resolve();
+      await both.promise;
+    },
+  });
+  const first = downloadInstaller(root, archive);
+  const second = downloadInstaller(root, archive);
+  const status = { ready: true, missing: [], installerAvailable: true, source: 'package', version: '9.1' };
+  assert.deepEqual(await Promise.all([first.install(), second.install()]), [status, status]);
+  assert.deepEqual(await readdir(root), [installedFolder]);
 }));

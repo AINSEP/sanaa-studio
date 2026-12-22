@@ -26,13 +26,27 @@ function table<T extends { id: string }>(required: { sql: SqlPort; name: 'librar
 }
 export function createLibraryRepos(sql: SqlPort) {
   return {
-    assets: table({ sql, name: 'library_assets', schema: asset }),
+    assets: { ...table({ sql, name: 'library_assets', schema: asset }), list: newestAssets(sql) },
     folders: table({ sql, name: 'library_folders', schema: folder }),
     insertDerived: (values: readonly Asset[]) => insertDerived(sql, values),
     async patchProbe(id: string, probe: Probe) {
       await sql.query({ text: "UPDATE library_assets SET payload = json_set(payload, '$.probe', json(?)) WHERE id = ?",
         args: [JSON.stringify(probe), id] });
     },
+  };
+}
+
+/** Newest first; IDs are random, so they only break ties. The cursor stays the last ID of the previous page. */
+function newestAssets(sql: SqlPort): Records<Asset>['list'] {
+  const created = "json_extract(payload, '$.createdAt')";
+  return async ({ after = '', limit = 100 } = {}) => {
+    const { rows } = await sql.query({
+      text: `SELECT payload FROM library_assets
+        WHERE ? = '' OR (${created}, id) < (SELECT ${created}, id FROM library_assets WHERE id = ?)
+        ORDER BY ${created} DESC, id DESC LIMIT ?`,
+      args: [after, after, limit],
+    });
+    return rows.map(value => asset.parse(JSON.parse(row.parse(value).payload)));
   };
 }
 

@@ -1,4 +1,5 @@
-import type { NativeCapabilities } from '@jini-ai/core/contracts/agents';
+import { resolveNativeToolPolicy } from '@jini-ai/agent-runtime/native-tool-policy';
+import type { RuntimeBuildOptions } from '@jini-ai/core/contracts/agents';
 
 // The selector offers providers, not arbitrary CLI arguments or model names.
 export const models = { claude: 'sonnet', codex: 'gpt-6.2-sol', opencode: 'subq/subq-savant-1.4' } as const;
@@ -6,34 +7,41 @@ export const models = { claude: 'sonnet', codex: 'gpt-6.2-sol', opencode: 'subq/
 export const threadDirectory = 'studio-mcp-thread';
 export const accessMode = 'restricted';
 
-// Jini denies shell, writes, web, workflows and subagents. Claude's allowedTools only
-// pre-approves calls, so also deny its other built-ins, including reads and code execution.
-const claudeTools = {
-  allowedTools: ['mcp__jini__*'],
-  disallowedTools: [
-    'Read', 'Glob', 'Grep', 'LS', 'NotebookRead', 'LSP', 'PowerShell', 'Monitor', 'REPL', 'Skill',
-    'TaskOutput', 'TaskStop', 'TaskCreate', 'TaskGet', 'TaskList', 'TaskUpdate', 'TodoWrite',
-    'EnterPlanMode', 'ExitPlanMode', 'AskUserQuestion', 'ScheduleWakeup', 'SendMessage', 'ListAgents',
-    'TeamCreate', 'TeamDelete', 'SubagentHandback', 'Artifact', 'CodeHost', 'PushNotification',
-    'SendFeedback', 'SendUserFile', 'ShareOnboardingGuide', 'ReportFindings', 'ListPlugins', 'ListSkills',
-    'SearchPlugins', 'SearchSkills', 'SuggestPluginInstall', 'SuggestSkills', 'propose_skills',
-    'ListMcpResourcesTool', 'ReadMcpResourceTool', 'McpEvents', 'ToolSearch', 'WaitForMcpServers',
-  ],
-  settingSources: [],
-  settings: JSON.stringify({
-    disableAllHooks: true, disableClaudeAiConnectors: true, disableSkillShellExecution: true,
-    disableBundledSkills: true, autoMemoryEnabled: false, permissions: { defaultMode: 'dontAsk' },
-  }),
-  chromeIntegration: false,
-} as const;
+type ChatToolOptions = Pick<RuntimeBuildOptions,
+  'permissionMode' | 'cliParity' | 'nativeToolAccess' | 'nativeCapabilities' |
+  'allowedTools' | 'disallowedTools' | 'settingSources' | 'settings' | 'chromeIntegration'
+>;
 
-export function chatToolOptions(provider: keyof typeof models) {
+/**
+ * Studio chats run Studio's MCP tools without native shell, file, web or read tools. With `personal` on (owner decision
+ * 2026-12-20) the CLI also loads the owner's own MCP servers, skills, settings and memory: Studio's bridge stays
+ * preapproved and other tools follow the owner's own CLI permission rules. Jini reads native tools locked as a whole
+ * as personal config off, so that path switches each native capability off on its own instead; the switches deny the
+ * same shell and file tools, and Codex keeps its read-only sandbox. Off keeps the app-only configuration.
+ */
+export function chatToolOptions(provider: keyof typeof models, { personal = false }: { personal?: boolean } = {}): ChatToolOptions {
+  if (provider === 'claude') {
+    const isolated = resolveNativeToolPolicy({ def: { id: provider }, policy: { allowedTools: ['mcp__jini__*'] } }, { preset: 'mcp-only' });
+    if (!personal) return isolated;
+    // Drop the preset's personal-off parts: blank setting sources and the settings that disable hooks, skills,
+    // connectors and auto-memory and deny every tool outside the preapproved bridge.
+    const { settings: _isolatedSettings, settingSources: _blankSources, ...restricted } = isolated;
+    return {
+      ...restricted, nativeToolAccess: true,
+      nativeCapabilities: { ...restricted.nativeCapabilities, userMcp: true, userSettings: true },
+      disallowedTools: restricted.disallowedTools?.filter(tool => !personalClaudeTools.has(tool)),
+    };
+  }
   return {
-    permissionMode: accessMode, cliParity: false, nativeToolAccess: false,
+    permissionMode: accessMode, cliParity: false, nativeToolAccess: personal && provider === 'codex',
     nativeCapabilities: {
       shell: false, fileWrite: false, web: false, workflows: false, subagents: false,
-      userMcp: false, userSettings: false, loginEnvironment: false,
-    } satisfies NativeCapabilities,
-    ...(provider === 'claude' ? claudeTools : {}),
-  } as const;
+      userMcp: personal, userSettings: personal, loginEnvironment: false,
+    },
+  };
 }
+
+// The Claude tools that serve personal skills and MCP servers. The MCP-only preset denies them.
+const personalClaudeTools: ReadonlySet<string> = new Set([
+  'Skill', 'ListSkills', 'SearchSkills', 'ListMcpResourcesTool', 'ReadMcpResourceTool', 'WaitForMcpServers', 'McpEvents',
+]);

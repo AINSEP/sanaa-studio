@@ -128,18 +128,21 @@ test('installed modules come back after the server is composed again', async () 
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-test('module lifecycle is owner-only: hidden from the agent catalog and refused on agent dispatch', () => withHost([fixtureModule], async host => {
+test('the agent can install a module and must request approval before removing it', () => withHost([fixtureModule], async host => {
   const descriptors = registryDescriptors(host.registry).map(tool => tool.id);
-  for (const id of ['modules.install', 'modules.uninstall']) {
-    assert.ok(host.registry.has(id));
-    assert.ok(!descriptors.includes(id));
-    const refused = await host.dispatcher.call({ id, input: { id: 'fixture' } }, 'agent');
-    assert.ok(!refused.ok && refused.code === 'unavailable', id);
-  }
-  assert.deepEqual(host.routes.snapshot().installed, []);
-  assert.ok((await install(host, 'fixture')).ok);
+  assert.ok(descriptors.includes('modules.install'));
+  assert.ok(descriptors.includes('modules.uninstall'));
+  const input = { id: 'fixture' };
+  const added = await host.dispatcher.call({ id: 'modules.install', input }, 'agent');
+  assert.ok(added.ok);
   const agentRead = await host.dispatcher.call({ id: 'fixture.inspect', input: { selectionIds: [] } }, 'agent');
-  assert.deepEqual(agentRead, { ok: true, value: { count: 0 } }, 'Module tools themselves follow their own risk.');
+  assert.deepEqual(agentRead, { ok: true, value: { count: 0 } });
+  const removed = await host.dispatcher.call({ id: 'modules.uninstall', input }, 'agent');
+  assert.ok(!removed.ok && removed.code === 'approval_required');
+  assert.deepEqual(host.routes.snapshot().installed, ['fixture']);
+  const [card] = host.approvals.list();
+  assert.equal(card?.tool, 'modules.uninstall');
+  assert.deepEqual(card?.input, input);
 }));
 
 test('uninstalling a module revokes its pending approvals, aborts its jobs and refuses stale approvals after a reinstall', () => {
@@ -185,7 +188,7 @@ test('studio.navigate and page context follow module workspace routes as modules
   assert.doesNotMatch(host.registry.get('studio.navigate')!.description, /Fixture/);
   const context = await owner(host, 'get_page_context', {});
   assert.deepEqual(context, { ok: true, value: { route: '/library', selectedIds: [], visibleIds: [], installableModules: [] } }, 'A removed page is no longer the context.');
-  assert.deepEqual(host.navigation(), { route, version: 1 }, 'Navigation keeps its version across tool rebuilds.');
+  assert.deepEqual(host.navigation(), { route: '/library', version: 1 }, 'A removed page is forgotten; navigation keeps its version across tool rebuilds.');
   const after = await navigate();
   assert.ok(!after.ok && after.code === 'invalid_input');
 }));

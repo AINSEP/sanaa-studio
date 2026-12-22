@@ -1,3 +1,8 @@
+import type { LiveEditors } from '@sanaa/contracts';
+import { projectLibrary } from './bridges/project-library.js';
+import { mediaReferences } from './bridges/media-references.js';
+import { bindMediaCache } from '@sanaa/media-library';
+import { createMediaCache } from '../adapters/media/cache.js';
 import type { EngineLauncher } from '../adapters/craft/engine.js';
 import { projectRender } from './bridges/project-render.js';
 import type { FontCatalog } from '@sanaa/fonts';
@@ -25,7 +30,7 @@ import { createMemoryReader } from '../memory.js';
 import { createModules } from '../modules.js';
 import { createModuleEngines } from '../module-engines.js';
 import { createStudioState, studioTools } from '../studio-tools.js';
-import { createDispatcher } from '../tool-operations.js';
+import { createCallQueue, createDispatcher } from '../tool-operations.js';
 import { createRouteRegistry } from '../route-registry.js';
 import { createToolSurface } from '../wiring.js';
 import { canvasLibrary } from './bridges/canvas-library.js';
@@ -34,6 +39,7 @@ import { libraryVideo } from './bridges/library-video.js';
 import { mountMediaPlugin } from './media-plugin.js';
 import { slices } from './manifest.js';
 import { productionModules, productionPdfEngine } from './modules.js';
+import { createEditorLive } from '../adapters/editor-live/index.js';
 import { moduleServices } from './bridges/module-services.js';
 
 export const migrations = [...slices['media-library'].migrations, ...slices.canvas.migrations, ...slices.video.migrations, ...slices.project.migrations, activityMigration, modulesMigration, settingsMigration,
@@ -43,8 +49,11 @@ export const migrations = [...slices['media-library'].migrations, ...slices.canv
  * `modules` is the module catalog; it defaults to the production catalog. Tests and development pass the fixture here.
  * `engineInstaller` downloads module engines into `root`; tests pass one that serves small local archives.
  */
+type ModuleSource = readonly ModuleDefinition[] | ((editors: LiveEditors) => Promise<readonly ModuleDefinition[]>);
+
+/** A fixed catalog, or one built once the host has the services its modules need. */
 type ComposeOptions = { root: string; path: string; parentPid: number; pid: number; windows: boolean; mediaPlugin?: string; agent?: ChatProvider; pdfLaunch?: EngineLauncher;
-  fontCatalog?: FontCatalog; voiceSource?: string; modules?: readonly ModuleDefinition[]; engineInstaller?: ModuleInstaller; observability?: ObservabilityPort; onLocalAccessLocked?: Parameters<typeof studioTools>[0]['onLocalAccessLocked'] };
+  fontCatalog?: FontCatalog; voiceSource?: string; modules?: ModuleSource; engineInstaller?: ModuleInstaller; observability?: ObservabilityPort; agentSelfApproval?: boolean; onLocalAccessLocked?: Parameters<typeof studioTools>[0]['onLocalAccessLocked'] };
 
 export async function compose(required: ComposeOptions) {
   const { root } = required;
@@ -67,38 +76,47 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   const { required, db, errors, clock } = input;
   const { root } = required;
   const [activity, settings] = [createActivity({ sql: db.port, now: clock }), createSettingsStore({ sql: db.port, now: clock })] as const;
-  const approvals = createApprovals(clock);
-  const chat = await slices.chat.mount({ db, root, provider: required.agent ?? offline, approvals, errors, clock,
+  const approvals = createApprovals(clock, { agentSelfApproval: required.agentSelfApproval });
+  const chat = await slices.chat.mount({ db, root, provider: withPersonalSetup(required.agent ?? offline, settings), approvals, errors, clock,
     selection: { read: () => settings.chatProvider(), save: provider => settings.setChatProvider(provider) } });
   rollback.push(() => chat.service.close());
-  const installer = createInstaller({ path: required.path, windows: required.windows });
+  const installer = createInstaller({ root, path: required.path, windows: required.windows });
   const locations = { root, windows: required.windows, mediaPath: required.path };
   let pdf: ReturnType<typeof productionPdfEngine> | undefined;
   const pdfEngine = () => pdf ??= productionPdfEngine(locations);
   const { files, filing } = await libraryMedia({ root, windows: required.windows, installer, pdfLaunch: required.pdfLaunch ?? pdfEngine().launch });
   rollback.push(() => files.close());
   const temporary = join(root, 'work');
-  const { library, fonts, canvas, brands, media, video } = await mountMedia(input, { files, installer, temporary });
+  const { library, fonts, canvas, brands, media, video, cache } = await mountMedia(input, { files, installer, temporary });
   rollback.push(() => video.runner.close());
   const memory = memoryReader({ ...required, now: clock });
-  const { tools, routes, state, modules } = mountModules({ catalog: required.modules ?? productionModules(locations, pdfEngine()), sql: db.port, clock, errors, approvals,
+  const queue = createCallQueue();
+  const editorLive = createEditorLive({ report: (error, step) => errors.reporter.record({ error, step, operation: 'editor.live' }).errorId });
+  const catalog = typeof required.modules === 'function' ? await required.modules(editorLive.editors)
+    : required.modules ?? productionModules({ ...locations, editors: editorLive.editors }, pdfEngine());
+  const editors = { root, sites: catalog.flatMap(definition => definition.editor ? [definition.editor] : []) };
+  const { tools, routes, state, modules } = mountModules({ catalog, sql: db.port, clock, errors, approvals, serialize: queue.serialize,
     installer: required.engineInstaller ?? createEngineInstaller({ root }), studio: { memory, activity, approvals, settings, onLocalAccessLocked: required.onLocalAccessLocked }, services: moduleServices({ work: temporary, library, files, errors, settings, clock, filing }) });
   rollback.push(() => modules.close());
   const plugin = await mountMediaPlugin(required.mediaPlugin);
-  const project = slices.project.mount(db.port, projectVideo(library.service), projectRender(video, media.preflight));
-  tools.attach([library, canvas, video, plugin, chat, fonts, brands, project, modules.contributor]);
+  const project = slices.project.mount(db.port, projectLibrary(library.service), projectRender(video, media.preflight));
+  tools.attach([library, bindMediaCache(cache), canvas, video, plugin, chat, fonts, brands, project, mediaReferences({ canvas: canvas.service, project: project.service }), modules.contributor]);
   await modules.start();
   const registry = tools.tools;
-  const dispatcher = createDispatcher({ registry, errors, approvals, activations: modules.activations, audit: input => input.tool === 'studio.context.set' ? Promise.resolve() : activity.append(input) });
+  // Publishing the page context and moving between pages change nothing, so they are not activity.
+  const audit = async (input: Parameters<typeof activity.append>[0]) => { if (!unaudited.has(input.tool)) await activity.append(input); };
+  const dispatcher = createDispatcher({ registry, errors, approvals, activations: modules.activations, audit }, queue);
   const commands = bindCommands({ tools, dispatcher, approvals });
   return {
     commands, tools, routes, settings, mcp: commandHttp(commands), dispatcher, approvals, voice: createVoice(localSpeech(root, required.voiceSource)),
-    chat: chat.service, library: library.service, files, registry, errors, navigation: () => state.nav, modules,
+    chat: chat.service, library: library.service, proxies: cache.proxies, files, registry, errors, editors, editorLive, navigation: () => state.nav, modules,
     close: () => closeInOrder([
-      () => chat.service.close(), dispatcher.idle, () => modules.close(), () => video.runner.close(), () => files.close(), () => { db.close(); },
+      () => chat.service.close(), () => modules.close(dispatcher.idle), () => video.runner.close(), () => files.close(), () => { db.close(); },
     ]),
   };
 }
+
+const unaudited = new Set(['studio.context.set', 'studio.navigate']);
 
 async function mountMedia(input: HostInput, mediaInput: {
   files: Awaited<ReturnType<typeof libraryMedia>>['files']; installer: ReturnType<typeof createInstaller>; temporary: string;
@@ -114,11 +132,12 @@ async function mountMedia(input: HostInput, mediaInput: {
   const canvas = slices.canvas.mount({ sql: db.port, ...canvasDeps, requireFont: fonts.service.requireFont });
   const brands = slices['brand-kit'].mount({ sql: db.port, canvas: brandCanvas(canvas),
     requireLogo: canvasDeps.requireImage, requireFont: fonts.service.requireFont });
-  const media = createNativeMedia({ directory: temporary, installer, library: libraryVideo({ library, files }) });
+  const cache = createMediaCache(join(root, 'media-cache'));
+  const media = createNativeMedia({ cache, directory: temporary, installer, library: libraryVideo({ library, files, clock }) });
   const video = await slices.video.mount({ sql: db.port, media, clock, report: error => {
     return errors.reporter.record({ error, step: 'Run video job', operation: 'video.job' }).errorId;
   } });
-  return { library, fonts, canvas, brands, media, video };
+  return { library, fonts, canvas, brands, media, video, cache };
 }
 
 /** Studio's own memory use: the server, its parent and their child processes. */
@@ -129,18 +148,29 @@ function memoryReader(required: { parentPid: number; pid: number; windows: boole
 
 /** The live tool surface, the route registry and the module lifecycle that changes both. */
 function mountModules(required: { catalog: readonly ModuleDefinition[]; sql: SqlPort; clock(): number; errors: ReturnType<typeof createErrors>;
-  approvals: ReturnType<typeof createApprovals>; studio: Omit<Parameters<typeof studioTools>[0], 'routes' | 'state' | 'registry' | 'installable'>;
-  services: Parameters<typeof createModules>[0]['services']; installer: ModuleInstaller }) {
+  approvals: ReturnType<typeof createApprovals>; studio: Omit<Parameters<typeof studioTools>[0], 'routes' | 'state' | 'installable'>;
+  services: Parameters<typeof createModules>[0]['services']; installer: ModuleInstaller; serialize: ReturnType<typeof createCallQueue>['serialize'] }) {
   const tools = createToolSurface();
   const routes = createRouteRegistry({ tools });
   const state = createStudioState();
   const engines = createModuleEngines({ installer: required.installer, clock: required.clock,
     report: (error, step) => required.errors.reporter.record({ error, step, operation: 'modules.engine' }).errorId });
-  const modules = createModules({ catalog: required.catalog, tools, routes, approvals: required.approvals, engines,
-    store: createModuleStore({ sql: required.sql, now: required.clock }), studio: (table, installable) => studioTools({ ...required.studio, installable, routes: table, state, registry: tools.tools }),
+  const modules = createModules({ catalog: required.catalog, tools, routes, approvals: required.approvals, engines, serialize: required.serialize,
+    store: createModuleStore({ sql: required.sql, now: required.clock }), studio: (table, installable) => studioTools({ ...required.studio, installable, routes: table, state }),
     services: required.services,
     report: (error, step) => { required.errors.reporter.record({ error, step, operation: 'modules.lifecycle' }); } });
   return { tools, routes, state, modules };
+}
+
+/** Each turn carries the owner's Use personal settings choice as it stands when the turn starts. */
+function withPersonalSetup(provider: ChatProvider, settings: Pick<ReturnType<typeof createSettingsStore>, 'read'>): ChatProvider {
+  return {
+    inventory: input => provider.inventory(input),
+    async run(input) {
+      const { personalCliTools } = await settings.read();
+      return provider.run({ ...input, turn: { ...input.turn, personal: personalCliTools } });
+    },
+  };
 }
 
 const offline: ChatProvider = {
@@ -148,14 +178,3 @@ const offline: ChatProvider = {
   async run() { throw new Refusal('unavailable', 'The local assistant is unavailable.'); },
 };
 
-function projectVideo(library: ReturnType<typeof slices['media-library']['mount']>['service']) {
-  return async (id: string) => {
-    const asset = await library.available(id);
-    requireVideo(asset.mime);
-    return { name: asset.name, durationMs: asset.probe.durationMs };
-  };
-}
-
-function requireVideo(mime: string) {
-  if (!mime.startsWith('video/')) throw new Refusal('invalid_input', 'Choose a video from the Library.');
-}

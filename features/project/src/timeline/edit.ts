@@ -1,4 +1,4 @@
-import { projectFrameRate, Refusal, subtractTime, timeFraction, trackTimes, wholeFrames, zeroTime,
+import { exactTime, projectFrameRate, Refusal, subtractTime, timeFraction, trackTimes, zeroTime,
   type ProjectDocument, type ProjectItem, type ProjectRange, type ProjectTrack, type RationalTime, type TimeFraction } from '@sanaa/contracts';
 import { assertTimelineShape } from './shape.js';
 import { add, compare, max, min, positive, projectPosition, rescale } from './time.js';
@@ -39,7 +39,7 @@ function makeGap(duration: RationalTime, gap?: Gap): Gap {
 
 function gapPart(time: TimeFraction, rate: number, existing?: Gap) {
   if (!positive(time)) return [];
-  const duration = wholeFrames(time, rate);
+  const duration = exactTime(time, { project: rate, own: existing?.range.duration.rate ?? rate });
   return duration.value > 0 ? [makeGap(duration, existing)] : [];
 }
 
@@ -105,8 +105,8 @@ export function moveClip({ document, from, to }: EditInput & { from: TimelineTar
 function resized(clip: Clip, window: { offset: TimeFraction; length: TimeFraction }, rate: number): Clip {
   const { offset, length } = window;
   const start = compare(offset, zeroTime) === 0 ? clip.range.start :
-    wholeFrames(add(timeFraction(clip.range.start), offset), rate);
-  const duration = wholeFrames(length, rate);
+    exactTime(add(timeFraction(clip.range.start), offset), { project: rate, own: clip.range.start.rate });
+  const duration = exactTime(length, { project: rate, own: clip.range.duration.rate });
   if (duration.value <= 0) throw new Refusal('invalid_input', 'A clip needs at least one frame.');
   const range = { start, duration };
   checkSource(range, clip.reference.availableRange);
@@ -119,17 +119,64 @@ function trimWindow(entry: TimedItem, edge: 'start' | 'end', at: TimeFraction) {
   return { offset: subtractTime(start, entry.start), length: subtractTime(end, start) };
 }
 
-function trimItems(input: { items: ProjectItem[]; index: number; edge: 'start' | 'end'; delta: TimeFraction; clip: Clip; rate: number }) {
-  const { items, index, edge, delta, clip, rate } = input;
+function edgeGaps(items: ProjectItem[], start: number, step: number): Gap[] {
+  const gaps: Gap[] = [];
+  let entry = items[start];
+  let index = start;
+  while (entry?.kind === 'gap') {
+    gaps.push(entry);
+    index += step;
+    entry = items[index];
+  }
+  return gaps;
+}
+
+function consumeGaps(gaps: Gap[], needed: TimeFraction, rate: number): Gap[] {
+  const kept: Gap[] = [];
+  let left = needed;
+  for (const gap of gaps) {
+    const length = timeFraction(gap.range.duration);
+    if (!positive(left)) {
+      kept.push(gap);
+    } else if (compare(left, length) < 0) {
+      kept.push(...gapPart(subtractTime(length, left), rate, gap));
+      left = zeroTime;
+    } else {
+      left = subtractTime(left, length);
+    }
+  }
+  return kept;
+}
+
+type TrimItems = { items: ProjectItem[]; index: number; edge: 'start' | 'end'; delta: TimeFraction; clip: Clip; rate: number };
+
+function trimItems(input: TrimItems) {
+  return compare(input.delta, zeroTime) >= 0 ? shrinkClip(input) : extendClip(input);
+}
+
+function shrinkClip({ items, index, edge, delta, clip, rate }: TrimItems) {
   const neighbor = index + (edge === 'start' ? -1 : 1);
   const adjacent = items[neighbor];
   const gap = adjacent?.kind === 'gap' ? adjacent : undefined;
   const remaining = add(delta, gap ? timeFraction(gap.range.duration) : zeroTime);
-  if (compare(remaining, zeroTime) < 0) throw new Refusal('invalid_input', 'There is not enough adjacent gap to extend the clip.');
   const pieces = gapPart(remaining, rate, gap);
   const replacement = edge === 'start' ? [...pieces, clip] : [clip, ...pieces];
   const first = gap ? Math.min(neighbor, index) : index;
   return items.toSpliced(first, gap ? 2 : 1, ...replacement);
+}
+
+function extendClip({ items, index, edge, delta, clip, rate }: TrimItems) {
+  const step = edge === 'start' ? -1 : 1;
+  const gaps = edgeGaps(items, index + step, step);
+  const available = gaps.reduce((total, entry) => add(total, timeFraction(entry.range.duration)), zeroTime);
+  const remaining = add(delta, available);
+  if (compare(remaining, zeroTime) < 0) throw new Refusal('invalid_input', 'There is not enough adjacent gap to extend the clip.');
+  const kept = consumeGaps(gaps, subtractTime(zeroTime, delta), rate);
+  const first = edge === 'start' ? index - gaps.length : index;
+  const last = edge === 'start' ? index + 1 : index + gaps.length + 1;
+  const before = edge === 'start' ? [...kept].reverse() : [];
+  const after = edge === 'start' ? [] : kept;
+  return [...items.slice(0, first), ...before, clip, ...after, ...items.slice(last)];
 }
 
 export function trimClip(input: EditInput & TimelineTarget & { edge: 'start' | 'end'; at: RationalTime }): ProjectDocument {

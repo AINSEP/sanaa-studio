@@ -1,20 +1,19 @@
+import { parseJsonOrUndef } from '@jini-ai/core/contracts/storage';
 import { isAccent } from '@jini-ai/theming';
 import { customKey, unpackLocalTheme } from './custom-package.js';
 import { fontChoices, type FontId } from './fonts.js';
 
 export const themeIds = ['ember', 'paper', 'graphite'] as const;
 export const schemePreferences = ['light', 'dark', 'system'] as const;
-export type ThemeId = typeof themeIds[number] | 'custom';
+type ThemeId = typeof themeIds[number] | 'custom';
 export type SchemePreference = typeof schemePreferences[number];
 export type AppearancePreference = { theme: ThemeId; scheme: SchemePreference; accent: string | null; font: FontId };
 export const appearanceKey = 'sanaa.appearance';
 
 type StoredAppearance = Partial<Record<keyof AppearancePreference, unknown>>;
 function parseStored(raw?: string | null): StoredAppearance {
-  try {
-    const value: unknown = JSON.parse(raw ?? 'null');
-    return value && typeof value === 'object' ? value : {};
-  } catch { return {}; }
+  const value = parseJsonOrUndef({ s: raw });
+  return value && typeof value === 'object' ? value : {};
 }
 
 function preferredTheme(value: unknown, hasCustom: boolean): ThemeId {

@@ -4,7 +4,7 @@ Sanaa means “art” in Swahili. Sanaa Studio is a local creative workspace wit
 
 ## Run locally
 
-Use Node 24 and pnpm 10.33.2. Build once, then open either shell.
+Use Node 24 and pnpm 10.33.2. The desktop app needs macOS 13 or later on a Mac. Build once, then open either shell.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -32,7 +32,7 @@ Agents can read `canvas.history.list`, `canvas.media.links` and `canvas.shortcut
 
 Use a local MCP client that supports Streamable HTTP. While Studio is running, its data directory contains a private `mcp.json` file with the current URL and a limited agent credential. It cannot authorize Studio's owner routes or approve actions. Writes from this credential appear in Studio for owner review. The credential rotates on restart and is removed on normal shutdown. Do not commit it or publish the loopback port.
 
-The MCP server exposes `search_tools`, `describe_tool`, `execute_delegated_tool` and `execute_readonly_delegated_tool`. Search for “trim footage” and run `video.trim` with a Library asset ID. Describe the command if its input signature is unclear. Poll the returned job ID with `video.job.get`. Review requests awaiting owner approval in Studio. The local console accepts `/describe TOOL` and `/invoke` followed by JSON with `id` and `input`. Studio does not bundle a language model.
+The MCP server exposes `search_tools`, `describe_tool`, `execute_delegated_tool` and `execute_readonly_delegated_tool`. Search for “trim footage” and run `video.trim` with a Library asset ID. Describe the command if its input signature is unclear. Poll the returned job ID with `video.job.get`. Review approval cards for spending, posting, sending and deleting in Studio. Local edits and exports run directly. The local console accepts `/describe TOOL` and `/invoke` followed by JSON with `id` and `input`. Studio does not bundle a language model.
 
 Electron automation is off by default. For development with throwaway data, use `pnpm desktop -- --enable-sanaa-automation` for loopback port 9222 or set `SANAA_AUTOMATION_PORT` for another port. A local process can drive the owner window while automation is enabled.
 

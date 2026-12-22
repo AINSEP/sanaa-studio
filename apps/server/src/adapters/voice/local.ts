@@ -27,17 +27,18 @@ export function localSpeech(root: string, sourcePath?: string) {
 }
 
 export function createVoice(port?: VoicePort) {
-  const available = probe(port);
   let busy = false;
   return {
-    async status() { return { available: await available }; },
+    async status() { return { available: await probe(port) }; },
     async transcribe(read: () => Promise<Buffer>) {
       if (busy) throw new Refusal('busy', 'Another voice recording is being transcribed.');
       busy = true;
       try {
-        if (!port || !await available || !await probe(port)) throw unavailable();
+        if (!port || !await probe(port)) throw unavailable();
         const wavBuffer = validateWav(await read());
-        return await port.transcribe({ wavBuffer }).then(({ text }) => ({ text })).catch(() => { throw unavailable(); });
+        const result = await port.transcribe({ wavBuffer }).catch(() => { throw unavailable(); });
+        if (!result || typeof result.text !== 'string') throw unavailable();
+        return { text: result.text };
       } finally { busy = false; }
     },
   };

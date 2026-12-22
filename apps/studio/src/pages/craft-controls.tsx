@@ -1,6 +1,7 @@
-import { useEffect, useState, type ChangeEvent } from 'react';
+import { useEffect, useEffectEvent, useState, type ChangeEvent } from 'react';
 import { asset, craftFinalStates, craftJob, type Asset, type CraftJob, type MediaKind, type ModuleViewHost } from '@sanaa/contracts';
 import './craft-pages.css';
+import { assetUrl } from '../shared/api.js';
 import { z } from 'zod';
 
 const listing = z.object({ items: z.array(asset), next: z.string().optional() });
@@ -49,8 +50,9 @@ export function useCraftJob(host: ModuleViewHost, tool: string) {
   const [starting, setStarting] = useState(false);
   const { followJob } = host;
   const id = job?.id;
+  const currentJob = useEffectEvent(() => job);
   const running = job !== undefined && !craftFinalStates.includes(job.state);
-  useEffect(() => id && running ? followJob(tool, id, update) : undefined, [id, running, tool, followJob]);
+  useEffect(() => id && running ? followJob(tool, currentJob() ?? id, update) : undefined, [id, running, tool, followJob]);
   function update(value: unknown) {
     const parsed = craftJob.loose().safeParse(value);
     if (parsed.success) setJob(parsed.data);
@@ -92,5 +94,5 @@ function CraftDownload({ id, host: { t, read } }: { id: string; host: ModuleView
     });
     return () => { active = false; };
   }, [id, read]);
-  return name && <a href={'/api/assets/' + id} download={name}>{t('Download result')}</a>;
+  return name && <a href={assetUrl(id)} download={name}>{t('Download result')}</a>;
 }

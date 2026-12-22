@@ -22,7 +22,7 @@ export async function checkZipDocument(file: FileHandle, input: { bytes: number;
     const names = await entryNames(file, bytes);
     if (requiredMembers[mime].every(name => names.has(name))) return;
   } catch (error) {
-    if (error instanceof ArchiveReadFailure) throw error.cause;
+    if (error instanceof ArchiveReadFailure && error.cause !== undefined) throw error.cause;
     if (!(error instanceof Error) || (error as NodeJS.ErrnoException).code) throw error;
   }
   const kind = mime === pptxMime ? 'PowerPoint presentation' : 'design document';
@@ -32,7 +32,7 @@ export async function checkZipDocument(file: FileHandle, input: { bytes: number;
 async function entryNames(file: FileHandle, bytes: number): Promise<Set<string>> {
   const zip = await readOpenZip(file, bytes);
   try { return await archiveNames(zip); }
-  finally { zip.close(); }
+  finally { await zip.close(); }
 }
 
 async function archiveNames(zip: Awaited<ReturnType<typeof readOpenZip>>): Promise<Set<string>> {

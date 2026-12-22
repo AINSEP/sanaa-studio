@@ -67,6 +67,12 @@ export function fakePhotoEngine(options: Options = {}) {
       const size = await write({ ...request, mode: 'catalog' });
       return { ...size, output: request.steps.map(step => options.text?.(step) ?? JSON.stringify({ ran: step.command })) };
     },
+    files: { read: path => readFile(path), write: (path, bytes) => writeFile(path, bytes) },
+    document: async ({ bytes, steps }) => ({
+      bytes: Buffer.concat([bytes, Buffer.from(steps.map(step => '+' + step.command).join(''))]),
+      preview: pngBytes(2, 2), width: 2, height: 2,
+      layers: [{ id: 1, name: 'Background', kind: 'Pixel', visible: true, opacity: 1, selected: true }],
+    }),
     async inspect(request) {
       const size = await sourceSize(request.source.path);
       return options.rotated ? { width: size.height, height: size.width } : size;

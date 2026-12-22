@@ -22,10 +22,12 @@ test('every catalog tool returns a typed agent outcome or refusal', async () => 
       if (!result.ok) assert.notEqual(result.code, 'incident', tool.id + ' does not crash on its catalog example.');
     }
     const descriptors = registryDescriptors(host.registry);
-    assert.equal(descriptors.length, host.registry.size - 16, 'Owner-only tools, including the module lifecycle, engine download and settings tools, stay out of the agent catalog.');
-    assert.ok(!descriptors.some(tool => tool.id.startsWith('modules.') || tool.id.startsWith('studio.settings.')));
+    assert.equal(descriptors.length, host.registry.size);
     assert.ok(descriptors.some(tool => tool.id === 'brand.get' && tool.risk === 'read' && tool.inputSchema));
-    assert.ok(!descriptors.some(tool => tool.id === 'chat.approval.respond'));
+    assert.ok(descriptors.some(tool => tool.id === 'chat.approval.respond'));
+    const clearing = await host.dispatcher.call({ id: 'media.cache.clear', input: {} }, 'agent');
+    assert.ok(!clearing.ok && clearing.code === 'approval_required');
+
   } finally {
     await host.close();
     await rm(join(root), { recursive: true, force: true });

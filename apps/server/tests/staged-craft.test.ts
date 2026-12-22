@@ -94,11 +94,11 @@ for (const entry of engines) {
   const edit = ns + '.run_command';
   test(ns + ' refuses a missing engine without registering tools or routes', posixOnly, () => missing(entry));
   test(ns + ' checks the pinned version, fails closed on a bad override and requires its sandbox', posixOnly, () => discovery(entry));
-  test(ns + ' refuses ambient input before approval or launch, then approves and files a staged copy', posixOnly, () =>
+  test(ns + ' refuses ambient input and files a staged copy for a valid agent edit', posixOnly, () =>
     withFake(entry, context => approval(context, entry)));
   test(ns + ' rejects a mismatched MCP version even when --version reports the pin', posixOnly, () =>
     withFake(entry, context => mismatchedSession(context, entry)));
-  test(ns + ' registers the shared catalog tools and requires approval for an agent cancellation', posixOnly, () =>
+  test(ns + ' registers the shared catalog tools and lets the agent cancel a running job', posixOnly, () =>
     withFake(entry, context => sharedTools(context, entry)));
   test(ns + ' preserves typed 422 and 503 failures and reports only the 503 as an incident', posixOnly, () =>
     withFake(entry, async ({ host, source }) => {
@@ -135,8 +135,8 @@ async function sharedTools({ host, source }: Context, { ns, command, release }: 
   const id = randomUUID();
   await value(host, ns + '.run_command', { id, assetId: source, steps: [{ command, params: { testHold: true } }] });
   const asked = await host.dispatcher.call({ id: ns + '.job.cancel', input: { id } }, 'agent');
-  assert.ok(!asked.ok && asked.code === 'approval_required');
-  await value(host, ns + '.job.cancel', { id });
+  assert.ok(asked.ok);
+  assert.deepEqual(host.approvals.list(), []);
   assert.equal((await finished(host, ns, id)).state, 'cancelled');
 }
 
@@ -168,7 +168,7 @@ function discovery(entry: Engine) {
     const wrong = await status();
     assert.ok(!wrong.ready && wrong.message.includes('1.2.3'));
     await writeCraftFake({ program, name: release.id, version: release.version });
-    for (const options of [{ override: release.id + '-cli' }, { override: join(root, 'missing') }, { platform: 'linux' as const }, { unavailable: true }]) {
+    for (const options of [{ override: release.id + '-cli' }, { override: join(root, 'missing') }, { platform: 'win32' as const }, { unavailable: true }]) {
       assert.equal((await status(options)).ready, false);
     }
     assert.equal(wraps.length, 1, 'A bad override or a missing sandbox cannot start the program');
@@ -186,14 +186,10 @@ async function approval({ host, source, wraps, program }: Context, entry: Engine
   assert.ok(!bad.ok && bad.code === 'invalid_input');
   assert.deepEqual(host.approvals.list(), []);
   const steps = [{ command, params: {} }];
-  const asked = await agent({ ...target, steps });
-  assert.ok(!asked.ok && asked.code === 'approval_required');
   assert.deepEqual(wraps.map(({ launch }) => launch.args), [['--version']]);
-  const [card] = host.approvals.list();
-  assert.ok(card);
-  assert.deepEqual(card.input, { ...target, steps });
-  const approved = await host.dispatcher.call({ id: edit, input: { ...target, steps }, approval: card.id }, 'owner');
-  assert.ok(approved.ok, JSON.stringify(approved));
+  const started = await agent({ ...target, steps });
+  assert.ok(started.ok, JSON.stringify(started));
+  assert.deepEqual(host.approvals.list(), []);
   assert.deepEqual((await finished(host, ns, id)).resultAssetIds, [id]);
   const derived = asset.parse(await value(host, 'asset.get', { id }));
   assert.deepEqual(derived.provenance, { sourceIds: [source], operation: edit, params: {

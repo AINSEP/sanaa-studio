@@ -4,10 +4,8 @@
   "version": "0.1.0",
   "name": "@sanaa/agent",
   "dependencies": {
-    "@jini-ai/provider-plugins": "0.7.24",
-    "@modelcontextprotocol/sdk": "1.26.0",
+    "@jini-ai/provider-plugins": "0.7.46",
     "@sanaa/chat-agent": "workspace:*",
-    "@sanaa/contracts": "workspace:*",
-    "zod": "4.1.13"
+    "better-sqlite3": "13.0.3"
   }
 }

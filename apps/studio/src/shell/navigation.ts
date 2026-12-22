@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { fallbackPath, type RouteMatch, type RouteTable } from '@sanaa/contracts';
 import { navigation, navigationState, type StudioApi } from '../shared/api.js';
+import { oneAtATime } from '../shared/one-at-a-time.js';
 import { readPreference, savePreference } from '../shared/preferences.js';
 import { useRegistry } from './registry.js';
 
@@ -35,7 +36,7 @@ export function useNavigation(api: StudioApi) {
     setPath(next);
   }, []);
   useEffect(() => {
-    if (!history.state?.sanaaPosition) history.replaceState({ sanaaPosition: 0 }, '', location.pathname);
+    if (!history.state?.sanaaPosition) history.replaceState({ sanaaPosition: 0 }, '');
     const apply = () => { setPath(location.pathname); setIndex(position()); };
     window.addEventListener('popstate', apply);
     return () => window.removeEventListener('popstate', apply);
@@ -77,8 +78,8 @@ function useNavigationPoll(required: {
   const { api, open, seen, table, observe } = required;
   useEffect(() => {
     let active = true;
-    const poll = () => {
-      if (!document.hidden) void api.request('/api/navigation').then(res => res.json()).then(raw => {
+    const poll = oneAtATime(async () => {
+      if (!document.hidden) await api.request('/api/navigation').then(res => res.json()).then(raw => {
         if (!active) return;
         const value = navigationState.parse(raw);
         observe(value.registryRevision);
@@ -86,8 +87,8 @@ function useNavigationPoll(required: {
         if (seen.current !== undefined && table.current.match(location.pathname)?.route.path !== value.route) open(value.route);
         seen.current = value.version;
       }).catch(() => undefined);
-    };
-    poll();
+    });
+    void poll();
     const timer = setInterval(poll, 1500);
     return () => { active = false; clearInterval(timer); };
   }, [api, open, seen, table, observe]);

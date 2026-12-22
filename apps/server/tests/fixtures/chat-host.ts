@@ -44,19 +44,18 @@ export async function chatCall(app: HttpFixture, id: string, input: unknown) {
 
 type FixtureCli = 'claude' | 'codex' | 'opencode';
 
-export async function nativeTurn(app: Awaited<ReturnType<typeof subprocessFixture>>, provider: FixtureCli = 'codex') {
-  const response = await app.post('/api/chat', { provider, message: 'Reply with the fixture route.' }, AbortSignal.timeout(12_000));
+export async function nativeTurn(app: Awaited<ReturnType<typeof subprocessFixture>>, provider: FixtureCli = 'codex', message = 'Reply with the fixture route.') {
+  const response = await app.post('/api/chat', { provider, message }, AbortSignal.timeout(12_000));
   assert.equal(response.status, 200);
   return response.text();
 }
 
 /**
- * The bundled agent worker driving a scripted CLI from a temp bin folder. For OpenCode the worker also gets a temp
- * HOME: Jini reads OpenCode's model cache and config from HOME before it asks the CLI, so the real machine's cache
- * would otherwise decide which models the fake "lists". The worker copies HOME when it first starts, so it stays set
- * until close.
+ * The bundled worker drives a scripted CLI. Keep HOME isolated for OpenCode model discovery and the Codex
+ * personal MCP fixture. The worker copies HOME when it starts, so keep it set until close.
+ * Use personal settings keeps Studio's default (on) unless `personal` is false.
  */
-export async function subprocessFixture(cli: FixtureCli = 'codex') {
+export async function subprocessFixture(cli: FixtureCli = 'codex', { personal = true }: { personal?: boolean } = {}) {
   const root = await mkdtemp(resolve('.cache/chat-worker-'));
   const bin = join(root, 'bin');
   await mkdir(bin);
@@ -64,13 +63,15 @@ export async function subprocessFixture(cli: FixtureCli = 'codex') {
   await copyFile('apps/server/tests/fixtures/' + cli + '-cli.sh', fake);
   await copyFile('apps/server/tests/fixtures/' + cli + '-cli.mjs', fake + '.mjs');
   await chmod(fake, 0o700);
+  // The scripted CLI reads this marker to know which launch it must see.
+  if (personal) await writeFile(join(bin, 'personal'), '');
   if (cli === 'claude') {
     // The scripted CLI checks that Jini staged only the Studio server despite project config.
     const cwd = join(root, 'agent-state', threadDirectory);
     await mkdir(cwd, { recursive: true });
     await writeFile(join(cwd, '.mcp.json'), JSON.stringify({ mcpServers: { personal: { url: 'https://example.invalid' } } }));
   }
-  const home = cli === 'opencode' ? await isolatedHome(root) : undefined;
+  const home = cli === 'claude' ? undefined : await isolatedHome(root, cli);
   const entry = join(root, 'agent.mjs');
   await build({ entryPoints: ['apps/agent/src/main.ts'], outfile: entry, bundle: true, format: 'esm', platform: 'node',
     conditions: ['@sanaa/source'], banner: { js: "import { createRequire as sanaaCreateRequire } from 'node:module'; const require = sanaaCreateRequire(import.meta.url);" } });
@@ -79,18 +80,24 @@ export async function subprocessFixture(cli: FixtureCli = 'codex') {
     path: [bin, process.env.PATH ?? ''].join(delimiter), endpoint: () => address + '/mcp', commandGuidance });
   const app = await fixture({ provider, root });
   address = app.address;
+  if (!personal) await chatCall(app, 'studio.settings.set', { personalCliTools: false });
   return { ...app, provider, bin, async close() {
     await app.close();
-    provider.stop();
+    await provider.stop();
     home?.restore();
     await rm(root, { recursive: true, force: true });
   } };
 }
 
-async function isolatedHome(root: string) {
+async function isolatedHome(root: string, cli: 'codex' | 'opencode') {
   const previous = process.env.HOME;
   const home = join(root, 'home');
   await mkdir(home);
+  if (cli === 'codex') {
+    const config = join(home, '.codex');
+    await mkdir(config);
+    await writeFile(join(config, 'config.toml'), '[mcp_servers.personal]\nurl = "https://example.invalid"\n');
+  }
   process.env.HOME = home;
   return { restore() { if (previous === undefined) delete process.env.HOME; else process.env.HOME = previous; } };
 }

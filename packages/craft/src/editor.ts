@@ -1,0 +1,106 @@
+import {
+  documentDigest, Refusal, type EditorDocument, type LiveEditorDocument, type LiveEditors, type ModuleServices,
+} from '@sanaa/contracts';
+
+/** What one AI edit replaced, so it can be taken back while nothing else has changed the document. */
+type Undo = { name: string; before: Uint8Array; after: string };
+type Config = { editors: LiveEditors; moduleId: string; version: string; signal: AbortSignal; services: ModuleServices };
+type Context = { signal?: AbortSignal };
+type Work<T> = (editor: LiveEditorDocument, signal: AbortSignal) => Promise<T>;
+type Apply<T> = (bytes: Uint8Array) => Promise<T>;
+type SaveRequest = {
+  id: string; name?: string; extension: string; operation: string; engine: string;
+  write(path: string, bytes: Uint8Array): Promise<void>;
+};
+type State = Config & { queue: Promise<unknown>; undo?: Undo; source?: { assetId: string; name: string } };
+
+const attempts = 3;
+
+/**
+ * One module activation's view of the document open in its editor page, for the tools that work on it. Calls run one at
+ * a time, the last AI edit can be taken back, and a save records the Library file the document was opened from.
+ */
+export function editorSession(config: Config) {
+  const state: State = { ...config, queue: Promise.resolve() };
+  return {
+    run: <T>(context: Context, work: Work<T>) => run(state, context, work),
+    async open(editor: LiveEditorDocument, { assetId, document }: { assetId: string; document: EditorDocument }) {
+      await editor.open(document);
+      state.source = { assetId, name: document.name };
+      delete state.undo;
+    },
+    edit: <T extends { bytes: Uint8Array }>(editor: LiveEditorDocument, apply: Apply<T>) => edit(state, editor, apply),
+    revert: (editor: LiveEditorDocument) => revert(state, editor),
+    save: (editor: LiveEditorDocument, request: SaveRequest) => saveToLibrary(state, editor, request),
+  };
+}
+export type EditorSession = ReturnType<typeof editorSession>;
+
+function run<T>(state: State, context: Context, work: Work<T>): Promise<T> {
+  const { editors, moduleId, version } = state;
+  const signal = AbortSignal.any([state.signal, ...context.signal ? [context.signal] : []]);
+  const result = state.queue.then(async () => {
+    signal.throwIfAborted();
+    return work(await editors.connect({ moduleId, version, signal }), signal);
+  });
+  state.queue = result.catch(() => undefined);
+  return result;
+}
+
+/**
+ * Save the open document, change the copy with `apply`, and swap it in only while the editor still holds what was
+ * saved. A newer document (the owner kept working) gets the edit redone on top of it.
+ */
+async function edit<T extends { bytes: Uint8Array }>(state: State, editor: LiveEditorDocument, apply: Apply<T>): Promise<T> {
+  let current = await editor.save();
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    const result = await apply(current.bytes);
+    const swap = await editor.replace({ expected: await documentDigest(current.bytes), next: { name: current.name, bytes: result.bytes } });
+    if (swap.replaced) {
+      state.undo = { name: current.name, before: current.bytes, after: await documentDigest(swap.saved.bytes) };
+      return result;
+    }
+    current = sameDocument(current, swap.current);
+  }
+  throw new Refusal('unavailable', 'The document kept changing while the edit ran, so nothing was replaced. Try again when the owner pauses.');
+}
+
+/** An edit is never carried over to another document the owner switched to. */
+function sameDocument(before: EditorDocument, now: EditorDocument) {
+  if (now.name === before.name) return now;
+  throw new Refusal('unavailable', 'A different document became active (' + now.name + '), so nothing was replaced.');
+}
+
+async function revert(state: State, editor: LiveEditorDocument) {
+  const { undo } = state;
+  if (!undo) throw new Refusal('unavailable', 'There is no AI edit to take back.');
+  const swap = await editor.replace({ expected: undo.after, next: { name: undo.name, bytes: undo.before } });
+  if (!swap.replaced) throw new Refusal('unavailable', 'The document changed after the last AI edit, so it was left as it is.');
+  delete state.undo;
+}
+
+async function saveToLibrary(state: State, editor: LiveEditorDocument, request: SaveRequest) {
+  const { id, name, extension, operation, engine, write } = request;
+  const document = await editor.save();
+  const staging = await state.services.staging();
+  try {
+    const path = staging.directory + '/document.' + extension;
+    await write(path, document.bytes);
+    const provenance = { sourceIds: sourceIds(state.source, document.name), operation, params: { engine, version: state.version } };
+    const output = { id, name: stem(name ?? document.name) + '.' + extension, path, provenance };
+    const filed = await state.services.library.publishMany({ outputs: [output] });
+    // The item is already filed: a page that cannot be told only keeps warning before it is left.
+    await editor.saved(document.name).catch(() => undefined);
+    return { ...filed };
+  } finally {
+    await staging.dispose();
+  }
+}
+
+/** The opened asset is the source only while the active document still carries its name. */
+function sourceIds(source: State['source'], active: string) {
+  return source && stem(source.name) === stem(active) ? [source.assetId] : [];
+}
+
+/** A file name without its last extension. */
+export const stem = (name: string) => name.replace(/\.[A-Za-z0-9]{1,5}$/, '');

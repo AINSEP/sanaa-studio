@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type SetStateAction } from 'react';
 import { useT } from '@jini-ai/ui';
 import { asset, brand, brandFields, brandList, fontList, type Asset, type Brand, type FontRecord } from '@sanaa/contracts';
 import { field, listResponse } from '../shared/controls.js';
@@ -10,24 +10,25 @@ export function useBrand(session: Session, useTHook = useT) {
   const t = useTHook();
   const { api, stamp } = session;
   const [picked, select] = useState('');
+  const [removed, setRemoved] = useState<string>();
   const [after, page] = useState<string>();
   const catalog = useRead({ api, stamp, id: 'brand.list', args: JSON.stringify({ after }), schema: brandList });
   const kits: Brand[] = catalog?.items ?? [];
-  const selection = selectedKit(picked, catalog);
+  const selection = selectedKit(picked, catalog, removed);
   const current: Brand | undefined = useRead({ api, stamp, id: 'brand.get', args: JSON.stringify({ id: selection }), schema: brand, enabled: !!selection });
   const assets = useBrandAssets({ api, stamp });
   usePageContext({ api, route: '/brand', selected: current ? [current.id] : [], visible: kits.map(kit => kit.id),
     scope: { brandId: current?.id } });
   return { t, current, kits, ...assets, select, selection, activeId: catalog?.activeId, api, after, page, next: catalog?.next,
-    ...brandCommands({ session, current, select, t }) };
+    ...brandCommands({ session, current, select, t, setRemoved }) };
 }
 
-function selectedKit(picked: string, catalog?: ReturnType<typeof brandList.parse>) {
-  return picked || catalog?.activeId || catalog?.items[0]?.id || '';
+function selectedKit(picked: string, catalog?: ReturnType<typeof brandList.parse>, removed?: string) {
+  return [picked, catalog?.activeId, catalog?.items[0]?.id].find(id => !!id && id !== removed) || '';
 }
 
-function brandCommands(input: { session: Session; current?: ReturnType<typeof brand.parse>; select(id: string): void; t: ReturnType<typeof useT> }) {
-  const { session: { invoke, setNotice }, current, select, t } = input;
+function brandCommands(input: { session: Session; current?: ReturnType<typeof brand.parse>; select(update: SetStateAction<string>): void; setRemoved(update: SetStateAction<string | undefined>): void; t: ReturnType<typeof useT> }) {
+  const { session: { invoke, setNotice }, current, select, setRemoved, t } = input;
   return {
     async create(data: FormData) {
       const result = brand.safeParse(await invoke('brand.create', { id: crypto.randomUUID(), name: field(data, 'name'),
@@ -37,12 +38,32 @@ function brandCommands(input: { session: Session; current?: ReturnType<typeof br
     async save(data: FormData) {
       if (!current) return;
       const changes = brandFields.safeParse(serialize(data));
-      if (!changes.success) { setNotice(t('Enter named colors as name = #RRGGBB, one per line.')); return; }
+      if (!changes.success) { setNotice(brandFault(changes.error.issues[0]!, t)); return; }
       await invoke('brand.update', { id: current.id, revision: current.revision, changes: changes.data });
     },
     toggle: (id: string | null) => invoke('brand.set_active', { id }),
-    remove: () => current && invoke('brand.delete', { id: current.id, revision: current.revision }),
+    async remove() {
+      if (!current) return;
+      const deleted = current.id;
+      const result = await invoke('brand.delete', { id: deleted, revision: current.revision });
+      if (removedId(result) === deleted) { select(previous => previous === deleted ? '' : previous); setRemoved(deleted); }
+      return result;
+    },
   };
+}
+
+/** Says which field `brandFields` refused. */
+function brandFault({ path: [name, index], code }: { path: PropertyKey[]; code: string }, t: (key: string) => string) {
+  if (name === 'name') return t('Enter a brand kit name of up to 160 characters, then save again.');
+  if (name === 'logos') return t('Choose up to 24 logos, then save again.');
+  if (name === 'fonts') return t('Choose up to 24 fonts, then save again.');
+  if (name === 'voice') return t('Shorten the voice and tone text to 4,000 characters, then save again.');
+  if (code === 'too_big' && index === undefined) return t('Use up to 24 named colors, then save again.');
+  return t('Enter named colors as name = #RRGGBB, one per line.');
+}
+
+function removedId(result: unknown) {
+  return typeof result === 'object' && result !== null && 'id' in result ? result.id : undefined;
 }
 
 function serialize(data: FormData) {

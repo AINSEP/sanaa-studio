@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "name": "@sanaa/contracts",
   "dependencies": {
-    "zod": "4.1.13"
+    "zod": "4.6.6"
   },
   "exports": {
     ".": {

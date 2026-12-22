@@ -1,0 +1,42 @@
+import { useState } from 'react';
+import { useT } from '@jini-ai/ui';
+import type { ModulePath } from '@sanaa/contracts';
+import type { EditorDocuments } from '../module-views.js';
+import type { StudioApi } from '../shared/api.js';
+import { usePageContext, type Session } from '../shared/hooks.js';
+import { editorClaims } from './claims.js';
+
+export const unreadyEditor = 'The editor in this tab is not ready. Wait for it to load and try again.';
+
+/** The module whose editor a tool is about to use, and the tab's claim on it. */
+export type EditorUse = { moduleId: string; claims?: Pick<typeof editorClaims, 'claim'> };
+
+/** Run a tool that uses a module's editor, on this tab's editor. `undefined` when it did not run. */
+export async function invokeInEditor(session: Pick<Session, 'invoke' | 'setNotice'>, { moduleId, claims = editorClaims }: EditorUse,
+  call: { tool: string; input: unknown; unready: string }) {
+  if (!await claims.claim(moduleId)) return void session.setNotice(call.unready);
+  return session.invoke(call.tool, call.input);
+}
+
+/** The calls behind the editor bar, one at a time, with a notice when each succeeds. */
+export function useDocumentActions(moduleId: string, documents: EditorDocuments | undefined, session: Session) {
+  const t = useT();
+  const [busy, setBusy] = useState(false);
+  const run = async (tool: string | undefined, input: unknown, done: string) => {
+    if (!tool) return;
+    setBusy(true);
+    const result = await invokeInEditor(session, { moduleId }, { tool, input, unready: t(unreadyEditor) });
+    if (result !== undefined) session.setSuccess(t(done));
+    setBusy(false);
+  };
+  return {
+    busy,
+    open: (assetId: string) => run(documents?.openTool, { assetId }, 'Opened from the Library.'),
+    save: () => run(documents?.saveTool, { id: crypto.randomUUID() }, 'Saved to the Library as a new item.'),
+  };
+}
+
+/** An editor page has no model of its own to say where the owner is, so its frame does. */
+export function useEditorPageContext({ api, route }: { api: StudioApi; route: ModulePath }) {
+  usePageContext({ api, route, selected: [], visible: [] });
+}
