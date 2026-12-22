@@ -96,7 +96,7 @@ test('an error ID shown to the owner is written to the desktop log with its erro
   const directory = await mkdtemp(join(tmpdir(), 'sanaa-desktop-log-'));
   try {
     const logPath = join(directory, 'not-made-yet', 'main.log');
-    const { reporter } = createDesktopReporter({ logPath });
+    const { reporter } = createDesktopReporter({ logPath, version: '1.2.3' });
     const { errorId } = reporter.record({ error: new Error('the server did not answer'), operation: 'desktop.start', step: 'Open Studio' });
     const written = await readFile(logPath, 'utf8');
     assert.ok(written.includes(errorId));
