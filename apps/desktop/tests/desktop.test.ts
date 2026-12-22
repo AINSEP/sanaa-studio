@@ -21,7 +21,8 @@ test('automation is opt-in, binds to loopback and supports an alternate port', (
 
 test('the desktop protocol does not proxy pairing, MCP or cross-site requests', async () => {
   const target = { address: 'http://127.0.0.1:1', cookie: 'not-used' };
-  for (const path of ['/mcp', '/api/owner/pair']) {
+  for (const path of ['/mcp', '/api/owner/pair', '/mcp/', '/mcp/sse', '//mcp', '/MCP', '/%6dcp', '/api/owner/pair/', '/api//owner/pair',
+    '/api\\owner\\pair', '/x/../mcp']) {
     assert.equal((await proxyStudio({ ...target, request: new Request('sanaa://studio' + path) })).status, 404);
   }
   const rejected: Record<string, string>[] = [{ 'sec-fetch-site': 'cross-site' }, { 'sec-fetch-site': 'same-site' }, { origin: 'null' }];
