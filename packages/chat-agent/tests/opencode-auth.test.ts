@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmod, copyFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import test from 'node:test';
@@ -67,11 +67,9 @@ test('inventory prefers an executable OPENCODE_BIN and falls back to PATH for in
   context.after(() => rm(home, { recursive: true, force: true }));
   const override = join(home, 'opencode-cli.sh');
   const nonExecutable = join(home, 'non-executable.sh');
-  const fixture = new URL('./fixtures/opencode-cli.sh', import.meta.url);
-  await copyFile(fixture, override);
-  await chmod(override, 0o700);
-  await copyFile(fixture, nonExecutable);
-  await chmod(nonExecutable, 0o600);
+  const signedIn = "#!/bin/sh\nprintf 'Credentials\\n  SubQ oauth\\n'\n";
+  await writeFile(override, signedIn, { mode: 0o700 });
+  await writeFile(nonExecutable, signedIn, { mode: 0o600 });
   await writeFile(join(home, 'opencode-cli'), '#!/bin/sh\nprintf "Credentials\\n"\n', { mode: 0o700 });
   const base = baseEnvironment({ HOME: home, PATH: [home, process.env.PATH].join(delimiter) });
 
