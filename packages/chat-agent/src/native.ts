@@ -8,6 +8,7 @@ import { isTerminalRunState, resolveRunEnv } from '@jini-ai/daemon';
 import { extractSessionRefFromEndEvent } from '@jini-ai/daemon/session-coordination';
 import { selectRunHistoryPrompt } from '@jini-ai/daemon/run-start-decisions';
 import { Refusal, SessionLost, type ChatEvent, type WorkerTurn } from '@sanaa/contracts';
+import { explainCliFailure, type CliRecord } from './cli-failure.js';
 import { opencodeConfiguredEnv } from './environment.js';
 import { ModelUnavailable } from './errors.js';
 import { cliAuthFailure, cliSessionLost, cliSignInMessage, createNativeEvents } from './native-events.js';
@@ -75,6 +76,8 @@ async function executeNative(required: NativeTurn, recorder: ReturnType<typeof t
     events.finish({ state: terminal.state, ...exit, sessionLost: Boolean(turn.session) && exit.sessionLost });
     const def = native.getAgentDef({ id: turn.provider });
     return { session: def?.resumesSessionViaCli ? stream.session() : undefined };
+  } catch (error) {
+    throw signal.aborted ? error : explainCliFailure(error, stream?.evidence() ?? {}, { env, token: turn.token });
   } finally {
     signal.removeEventListener('abort', cancel);
     stream?.unsubscribe();
@@ -100,17 +103,20 @@ async function observeNative({ lifecycle, runId, events, recorder }: {
   let authFailed = false;
   let sessionLost = false;
   let stderr = '';
+  let failure: CliRecord | undefined;
   const subscription = await lifecycle.stream({ runId, onEvent: event => {
     switch (event.kind) {
       case 'end':
         session = extractSessionRefFromEndEvent({ event });
         exit = event.payload;
+        failure = endFailure(event.payload, failure);
         break;
       case 'agent':
         events.observe(event.payload);
         recorder.observe(event.payload);
         break;
       case 'error':
+        failure = event.payload.failure ?? failure;
         authFailed ||= cliAuthFailure(event.payload.message, event.payload.error?.code);
         sessionLost ||= cliSessionLost(event.payload.message);
         break;
@@ -119,9 +125,14 @@ async function observeNative({ lifecycle, runId, events, recorder }: {
         break;
     }
   } });
-  return { session: () => session, exit: () => ({ ...exit, authFailed: authFailed || cliAuthFailure(stderr),
+  return { session: () => session, evidence: () => ({ failure, stderr }), exit: () => ({ ...exit, authFailed: authFailed || cliAuthFailure(stderr),
     sessionLost: sessionLost || cliSessionLost(stderr) }),
     unsubscribe: () => { if (subscription.kind === 'ok') subscription.unsubscribe(); } };
+}
+
+// A cancelled run reports no failure, even when an earlier error event carried one.
+function endFailure({ status, failure }: { status?: string; failure?: CliRecord }, earlier?: CliRecord) {
+  return status === 'canceled' ? undefined : failure ?? earlier;
 }
 
 async function launch(required: NativeTurn & { cwd: string; service: NativeExecutor; recorder: ReturnType<typeof traceTurn>; runId: string }) {
@@ -144,7 +155,9 @@ async function launch(required: NativeTurn & { cwd: string; service: NativeExecu
     signal.throwIfAborted();
     // The CLI may print credentials, local paths or prompt fragments in launch diagnostics.
     const lost = turn.session && error instanceof Error && cliSessionLost(error.message);
-    throw lost ? new SessionLost(launchMessage(error)) : new Refusal('unavailable', launchMessage(error));
+    if (lost) throw new SessionLost(launchMessage(error));
+    // The cause reaches only the host's record, redacted; see explainCliFailure.
+    throw Object.assign(new Refusal('unavailable', launchMessage(error)), { cause: error });
   });
 }
 

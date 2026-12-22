@@ -1,4 +1,4 @@
-import { Refusal, SessionLost } from '@sanaa/contracts';
+import { CliFailure, Refusal, SessionLost } from '@sanaa/contracts';
 import { incidentDetail } from './redaction.js';
 
 /** The worker reply contract caps `message` at 250 characters, so a refusal is cut once here, before IPC validation. */
@@ -15,6 +15,7 @@ export function classifyFailure(error: unknown, { env, message = defaultMessage 
   env?: NodeJS.ProcessEnv; message?: string;
 } = {}): Failure {
   if (error instanceof Refusal) return { code: error.code, message: error.message.slice(0, maxReplyMessage),
-    ...(error instanceof SessionLost ? { sessionLost: true } : {}) };
+    ...(error instanceof SessionLost ? { sessionLost: true } : {}),
+    ...(error instanceof CliFailure ? { detail: error.detail } : {}) };
   return { code: 'incident', message, detail: incidentDetail(error, env) };
 }
