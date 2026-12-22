@@ -22,7 +22,8 @@ type Runtime = {
 
 export async function route(runtime: Runtime, req: IncomingMessage, res: ServerResponse) {
   res.setHeader('x-content-type-options', 'nosniff');
-  if (!runtime.access.trustedSite(req, runtime.address)) return json(res, refuse('unavailable', 'This request must come from the local Studio origin.'), 403);
+  const isPage = (path: string) => path === '/' || runtime.host.routes.table().match(path) !== undefined;
+  if (!runtime.access.trustedSite(req, runtime.address, isPage)) return json(res, refuse('unavailable', 'This request must come from the local Studio origin.'), 403);
   const path = URL.parse(req.url ?? '/', runtime.address)?.pathname;
   if (path === undefined) return json(res, refuse('invalid_input', 'Send a valid request path.'), 400);
   const label = routeLabel(path);
