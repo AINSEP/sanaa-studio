@@ -1,5 +1,5 @@
 import {
-  defineTool, exampleId, psdMime, Refusal, type EditorDocumentPort, type LiveEditors, type ModuleAsset, type ModuleServices, type Risk,
+  defineTool, exampleId, psdMime, Refusal, type LiveEditorDocument, type LiveEditors, type ModuleAsset, type ModuleServices, type Risk,
 } from '@sanaa/contracts';
 import { documentEditInput, documentInput, documentOpenInput, documentSaveInput, type EditedDocument } from '../../contracts.js';
 import { checkSteps } from '../command-checks.js';
@@ -8,7 +8,7 @@ import type { PhotoEngine } from '../ports.js';
 
 type Deps = { engine: PhotoEngine; services: ModuleServices; editors: LiveEditors; signal: AbortSignal; version: string };
 type Context = { signal?: AbortSignal };
-type Work<T> = (editor: EditorDocumentPort, signal: AbortSignal) => Promise<T>;
+type Work<T> = (editor: LiveEditorDocument, signal: AbortSignal) => Promise<T>;
 /** One activation's open document: calls on it run one at a time, and the last AI edit can be taken back. */
 type Session = { deps: Deps; queue: Promise<unknown>; undo?: Undo; source?: { assetId: string; name: string } };
 
@@ -95,7 +95,7 @@ function documentName({ name, mime }: ModuleAsset) {
   return stem(name) + '.' + extension;
 }
 
-async function saveToLibrary({ deps, source }: Session, editor: EditorDocumentPort, { id, name }: { id: string; name?: string }) {
+async function saveToLibrary({ deps, source }: Session, editor: LiveEditorDocument, { id, name }: { id: string; name?: string }) {
   const document = await editor.save();
   const staging = await deps.services.staging();
   try {
@@ -103,6 +103,8 @@ async function saveToLibrary({ deps, source }: Session, editor: EditorDocumentPo
     await deps.engine.files.write(path, document.bytes);
     const provenance = { sourceIds: sourceIds(source, document.name), operation: 'photo.document.save', params: { engine: 'photocraft', version: deps.version } };
     const filed = await deps.services.library.publishMany({ outputs: [{ id, name: psdName(name ?? document.name), path, provenance }] });
+    // The item is already filed: a page that cannot be told only keeps warning before it is left.
+    await editor.saved(document.name).catch(() => undefined);
     return { ...filed };
   } finally {
     await staging.dispose();

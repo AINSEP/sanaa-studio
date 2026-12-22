@@ -197,6 +197,7 @@ code, pre, kbd, .mono { font-family: var(--font-mono); }
 video, progress { max-width: 100%; }
 .progress, progress { accent-color: var(--highlight); }
 .notice { padding: var(--space-2) var(--page-inset); color: var(--danger); background: var(--danger-bg); border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.notice[data-succeeded="true"] { color: var(--fg); background: var(--surface-2); }
 .flyout { position: absolute; inset: 100% var(--space-4) auto auto; width: min(30rem, 90vw); max-height: 70vh; overflow: auto; box-shadow: var(--shadow-md); }
 .flyout pre { white-space: pre-wrap; color: var(--muted); }
 .studio-settings { max-width: 58rem; margin-inline-start: 0; }

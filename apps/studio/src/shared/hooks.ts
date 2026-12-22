@@ -10,7 +10,10 @@ import { recordPageSnapshot } from './page-snapshot.js';
 export type Session = ReturnType<typeof useTools>;
 export function useTools(api: StudioApi, useTHook = useT) {
   const t = useTHook();
-  const [notice, setNotice] = useState('');
+  const [{ notice, succeeded }, setMessage] = useState({ notice: '', succeeded: false });
+  /** A notice is a failure unless it says otherwise. */
+  const setNotice = useCallback((text: string) => setMessage({ notice: text, succeeded: false }), []);
+  const setSuccess = useCallback((text: string) => setMessage({ notice: text, succeeded: true }), []);
   const [stamp, setStamp] = useState(0);
   const refresh = useCallback(() => setStamp(value => value + 1), []);
   const latest = useRef(0);
@@ -30,8 +33,8 @@ export function useTools(api: StudioApi, useTHook = useT) {
     } catch (error) {
       report(invokeFailureNotice(error, t));
     }
-  }, [api, refresh, t]);
-  return { api, notice, setNotice, stamp, invoke, refresh };
+  }, [api, refresh, t, setNotice]);
+  return { api, notice, succeeded, setNotice, setSuccess, stamp, invoke, refresh };
 }
 
 /** The notice for a tool call that threw. A coded reply error means the server answered; other Errors mean it did not. */

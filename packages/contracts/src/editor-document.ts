@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /** What an editor page can be asked to do with its open document, as frontend session capability IDs. */
-export const editorCapability = { open: 'editor.open', save: 'editor.save', replace: 'editor.replace' } as const;
+export const editorCapability = { open: 'editor.open', save: 'editor.save', replace: 'editor.replace', saved: 'editor.saved' } as const;
 export type EditorCapability = typeof editorCapability[keyof typeof editorCapability];
 
 /** File bytes travel over plain HTTP, never through the session: a call names a transfer that holds or receives them. */
@@ -17,11 +17,13 @@ const documentName = z.string().min(1).max(200);
 export const editorRequest = {
   open: z.strictObject({ transfer, name: documentName }),
   save: z.strictObject({ reply: transfer }),
+  saved: z.strictObject({ name: documentName }),
   replace: z.strictObject({ transfer, name: documentName, expected: z.string().regex(/^[0-9a-f]{64}$/), reply: transfer }),
 };
 export const editorReply = {
   open: z.object({}),
   save: z.object({ name: documentName }),
+  saved: z.object({}),
   replace: z.object({ replaced: z.boolean(), name: documentName }),
 };
 
@@ -39,7 +41,14 @@ export type EditorDocumentPort = {
   save(): Promise<EditorDocument>;
   replace(request: ReplaceRequest): Promise<ReplaceResult>;
 };
+/** A page's document as the server holds it: `saved` tells the page the Library now has the document of that name. */
+export type LiveEditorDocument = EditorDocumentPort & { saved(name: string): Promise<void> };
+/** How a swap recognises the document it expects: the SHA-256 of its saved bytes. */
+export async function documentDigest(bytes: Uint8Array) {
+  const hash = await crypto.subtle.digest('SHA-256', new Uint8Array(bytes));
+  return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
+}
 /** The server's view of editor pages. `connect` waits briefly for a page of this module at this engine version. */
 export type LiveEditors = {
-  connect(required: { moduleId: string; version: string; signal: AbortSignal }): Promise<EditorDocumentPort>;
+  connect(required: { moduleId: string; version: string; signal: AbortSignal }): Promise<LiveEditorDocument>;
 };

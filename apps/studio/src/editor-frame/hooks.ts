@@ -13,7 +13,7 @@ export function useDocumentActions(documents: EditorDocuments | undefined, sessi
   const run = async (tool: string | undefined, input: unknown, done: string) => {
     if (!tool) return;
     setBusy(true);
-    if (await session.invoke(tool, input) !== undefined) session.setNotice(t(done));
+    if (await session.invoke(tool, input) !== undefined) session.setSuccess(t(done));
     setBusy(false);
   };
   return {

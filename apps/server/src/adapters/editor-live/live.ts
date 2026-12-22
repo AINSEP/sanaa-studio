@@ -1,6 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import {
-  editorCapability, editorReply, editorRequest, Refusal, type EditorCapability, type EditorConnection, type EditorDocumentPort, type LiveEditors,
+  editorCapability, editorReply, editorRequest, Refusal, type EditorCapability, type EditorConnection, type LiveEditorDocument, type LiveEditors,
 } from '@sanaa/contracts';
 import type { PageSessions } from './sessions.js';
 import type { Transfers } from './transfers.js';
@@ -54,13 +54,14 @@ function refusal(error: unknown, signal: AbortSignal) {
   return new Refusal('unavailable', error instanceof Error ? error.message : 'The editor page could not finish this.');
 }
 
-function port(page: Page, moduleId: string, signal: AbortSignal): EditorDocumentPort {
+function port(page: Page, moduleId: string, signal: AbortSignal): LiveEditorDocument {
   const { transfers } = page.deps;
   const run = (capability: EditorCapability, input: Record<string, unknown>) => call(page, { moduleId, capability, input, signal });
   return {
     open: ({ name, bytes }) => withTransfer(transfers, bytes, async transfer => {
       editorReply.open.parse(await run(editorCapability.open, editorRequest.open.parse({ transfer, name })));
     }),
+    saved: async name => { editorReply.saved.parse(await run(editorCapability.saved, editorRequest.saved.parse({ name }))); },
     save: () => withTransfer(transfers, undefined, async reply => {
       const { name } = editorReply.save.parse(await run(editorCapability.save, { reply }));
       return { name, bytes: received(transfers, reply) };

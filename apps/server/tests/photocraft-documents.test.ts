@@ -20,12 +20,17 @@ const asPsd = (bytes: Buffer) => bytes.subarray(0, 4).toString() === '8BPS' ? by
 function livePage(version: string) {
   const transfers = createTransfers();
   const tabs: EditorDocument[] = [];
+  const filed: string[] = [];
   const received = (transfer: string) => transfers.read(transfer)!;
   const answer = (reply: string, document: EditorDocument) => { transfers.write(reply, Buffer.from(document.bytes)); };
   const perform: Record<string, (input: unknown) => Record<string, unknown>> = {
     [editorCapability.open]: input => {
       const { transfer, name } = editorRequest.open.parse(input);
       tabs.push({ name, bytes: asPsd(received(transfer)) });
+      return {};
+    },
+    [editorCapability.saved]: input => {
+      filed.push(editorRequest.saved.parse(input).name);
       return {};
     },
     [editorCapability.save]: input => {
@@ -44,7 +49,7 @@ function livePage(version: string) {
   const sessions = { routes: [], invoke: async (_token: string, call: { capabilityId: string; input: unknown }) => ({ output: perform[call.capabilityId]!(call.input) }) };
   const live = createLiveEditors({ sessions, transfers, connectMs: 1 });
   live.register({ moduleId: 'photocraft', version, bindToken: 'page' });
-  return { editors: live.editors, tabs };
+  return { editors: live.editors, tabs, filed };
 }
 
 async function withEditorPage(version: string, work: (studio: Awaited<ReturnType<typeof studio_>>) => Promise<void>) {
@@ -86,6 +91,7 @@ test('open, edit and save: one document, a picture for the model, and a new Libr
     assert.equal(image?.mimeType, 'image/png');
     assert.equal(Buffer.from(image!.data!, 'base64').toString('latin1', 1, 4), 'PNG');
     assert.equal(page.tabs.length, 1);
+    assert.deepEqual(page.filed, []);
 
     const { resultAssetIds } = await value('photo.document.save', { id: randomUUID() }) as { resultAssetIds: string[] };
     const saved = await stored(resultAssetIds[0]!);
@@ -94,6 +100,7 @@ test('open, edit and save: one document, a picture for the model, and a new Libr
     assert.equal(saved.mime, psdMime);
     assert.deepEqual(saved.provenance?.sourceIds, [source.id]);
     assert.deepEqual((await stored(source.id)).content, before);
+    assert.deepEqual(page.filed, ['Beach.png']);
   }));
 
 test('a page running another engine version is refused rather than edited', () =>

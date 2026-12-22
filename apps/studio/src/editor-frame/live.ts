@@ -3,6 +3,7 @@ import { createFrontendSessionBridge } from '@jini-ai/chat/browser/frontend-sess
 import { editorCapability, editorRequest, type CraftEditorPage, type EditorDocumentPort } from '@sanaa/contracts';
 import { editorDocuments } from '../module-views.js';
 import type { StudioApi } from '../shared/api.js';
+import { createUnsavedGuard, type UnsavedGuard } from './unsaved.js';
 
 /**
  * Let server tools reach the document open in this frame, over a Jini frontend session. The newest page wins, so a page
@@ -15,7 +16,10 @@ export function useEditorSession(site: CraftEditorPage, element: HTMLIFrameEleme
     if (!element || !load) return;
     let document_: Promise<EditorDocumentPort> | undefined;
     const port = () => document_ ??= load().then(create => create(element));
-    return connect({ moduleId, version, api, run: async (capability, input) => perform(await port(), api, capability, input) });
+    const unsaved = createUnsavedGuard(window);
+    const close = connect({ moduleId, version, api, run: async (capability, input) =>
+      perform({ document_: await port(), api, unsaved }, capability, input) });
+    return () => { close(); unsaved.clear(); };
   }, [moduleId, version, element, api]);
 }
 
@@ -51,7 +55,14 @@ function connect({ moduleId, version, api, run }: Connection) {
   };
 }
 
-async function perform(document_: EditorDocumentPort, api: StudioApi, capability: string, input: unknown) {
+type Page = { document_: EditorDocumentPort; api: StudioApi; unsaved: UnsavedGuard };
+
+async function perform(page: Page, capability: string, input: unknown) {
+  const { document_, api, unsaved } = page;
+  if (capability === 'editor.saved') {
+    unsaved.saved(editorRequest.saved.parse(input).name);
+    return {};
+  }
   if (capability === 'editor.open') {
     const { transfer, name } = editorRequest.open.parse(input);
     await document_.open({ name, bytes: await api.editors.read(transfer) });
@@ -63,13 +74,16 @@ async function perform(document_: EditorDocumentPort, api: StudioApi, capability
     await api.editors.write(reply, bytes);
     return { name };
   }
-  return swap(document_, api, input);
+  return swap(page, input);
 }
 
-async function swap(document_: EditorDocumentPort, api: StudioApi, input: unknown) {
+async function swap({ document_, api, unsaved }: Page, input: unknown) {
   const { transfer, name, expected, reply } = editorRequest.replace.parse(input);
-  const result = await document_.replace({ expected, next: { name, bytes: await api.editors.read(transfer) } });
+  const next = { name, bytes: await api.editors.read(transfer) };
+  // A swap that fails part way reopens the previous document as a new file, which the editor also counts as saved.
+  const result = await document_.replace({ expected, next }).catch((error: unknown) => { unsaved.changed(name); throw error; });
   const now = result.replaced ? result.saved : result.current;
+  if (result.replaced) unsaved.changed(now.name);
   await api.editors.write(reply, now.bytes);
   return { replaced: result.replaced, name: now.name };
 }

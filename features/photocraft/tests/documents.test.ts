@@ -67,14 +67,17 @@ test('revert puts back the document before the AI edit, unless it changed since'
 });
 
 /** A PhotoCraft page as a list of tabs; the last one is active. */
-function tabbedPage(start: string, refuses?: string) {
+function tabbedPage(start: string, refuses?: string, unsaveable?: string) {
   const tabs: EditorDocument[] = [{ name: 'Beach.psd', bytes: bytes(start) }];
   const page: DocumentPage = {
     open: async next => {
       if (text(next.bytes) === refuses) throw new Error('PhotoCraft could not open it.');
       tabs.push(next);
     },
-    save: async () => tabs.at(-1)!,
+    save: async () => {
+      if (text(tabs.at(-1)!.bytes) === unsaveable) throw new Error('PhotoCraft did not save.');
+      return tabs.at(-1)!;
+    },
     close: async () => { tabs.pop(); },
   };
   return { page, names: () => tabs.map(tab => text(tab.bytes)) };
@@ -94,4 +97,10 @@ test('swapping keeps one tab per round trip, leaves a newer document alone and r
   const broken = tabbedPage('one', 'two');
   await assert.rejects(swapTo(broken.page, 'one', 'two'), /could not open/);
   assert.deepEqual(broken.names(), ['one']);
+});
+
+test('a swap that opens the result but cannot save it leaves only the previous document open', async () => {
+  const stuck = tabbedPage('one', undefined, 'two');
+  await assert.rejects(swapTo(stuck.page, 'one', 'two'), /did not save/);
+  assert.deepEqual(stuck.names(), ['one']);
 });

@@ -22,7 +22,7 @@ function editor(respond: (sent: Sent) => unknown) {
     sent.push(call);
     return respond(call);
   };
-  const session = { api: createApi(fetch), notice: '', setNotice: () => undefined, stamp: 0, refresh: () => undefined, invoke };
+  const session = { api: createApi(fetch), notice: '', succeeded: false, setNotice: () => undefined, setSuccess: () => undefined, stamp: 0, refresh: () => undefined, invoke };
   const interaction = { selection: [id(3)], viewport: { x: 0, y: 0, zoom: 1 }, sketchTool: 'draw' as const };
   let queue: ReturnType<typeof useCanvasSave>['queue'] | undefined;
   function Probe() {
