@@ -13,12 +13,15 @@ import { createUnsavedGuard, type UnsavedGuard } from './unsaved.js';
  * reports itself again when the owner returns to it or its session reconnects. Returns whether the editor still has
  * nothing to show.
  */
-export function useEditorSession(site: CraftEditorPage, element: HTMLIFrameElement | null, { api, load, save }: {
+export function useEditorSession(site: CraftEditorPage, element: HTMLIFrameElement | null, { api, load, save, panel }: {
   api: StudioApi; load: EditorDocuments['driver'] | undefined; save(): unknown;
+  panel?: NonNullable<EditorDocumentEvents['panel']>;
 }) {
   const { moduleId, version } = site;
   const saving = useRef(save);
   saving.current = save;
+  const placing = useRef(panel);
+  placing.current = panel;
   const [loading, setLoading] = useState(true);
   useEffect(() => {
     if (!element || !load) return;
@@ -32,7 +35,10 @@ export function useEditorSession(site: CraftEditorPage, element: HTMLIFrameEleme
     let leave!: () => void;
     const usable = Promise.race([loaded, new Promise<boolean>(resolve => { leave = () => resolve(false); })]);
     const unsaved = createUnsavedGuard(window);
-    const watched = watch(port, { changed: () => unsaved.changed(handEdits), saveRequested: () => { void saving.current(); } });
+    const watched = watch(port, {
+      changed: () => unsaved.changed(handEdits), saveRequested: () => { void saving.current(); },
+      panel: place => placing.current?.(place),
+    });
     const close = connect({ moduleId, version, api, usable, run: async (capability, input) =>
       perform({ document_: await port, api, unsaved }, capability, input) });
     return () => { current = false; leave(); close(); watched(); unsaved.clear(); };

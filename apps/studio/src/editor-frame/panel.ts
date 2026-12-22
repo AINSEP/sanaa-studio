@@ -1,21 +1,19 @@
-import { useState } from 'react';
 import type { CraftEditorPage } from '@sanaa/contracts';
+import { chatColumn } from './layout.js';
+import type { LibraryMenu } from '../shell/menus.js';
+import { useLibraryMenu } from './library.js';
 
-export type EditorTab = 'controls' | 'ai';
+/** What the shell needs to know about the editor on the current page. */
 export type EditorPanel = {
   /** The editor on the current page, if that page is one. */
   site: CraftEditorPage | undefined;
-  tab: EditorTab;
-  setTab(tab: EditorTab): void;
-  /** Whether the AI tab is showing, so the chat takes the editor page's panel column. */
-  assistant: boolean;
-  /** The chat's column on the editor page, when it is showing. */
-  column: CraftEditorPage['panel'] | undefined;
+  /** Its Open from Library and Save to Library, once its files are installed. */
+  library: LibraryMenu | undefined;
+  /** Where the chat starts in the right column, from the top of the window. */
+  column: { top: number } | undefined;
 };
 
-/** Which side of the right-hand column an editor page shows. */
 export function useEditorPanel(site: CraftEditorPage | undefined): EditorPanel {
-  const [tab, setTab] = useState<EditorTab>('controls');
-  const assistant = site !== undefined && tab === 'ai';
-  return { site, tab, setTab, assistant, column: assistant ? site.panel : undefined };
+  const library = useLibraryMenu(site?.moduleId);
+  return { site, library, column: site && chatColumn(site) };
 }

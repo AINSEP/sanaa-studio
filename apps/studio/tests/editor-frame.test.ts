@@ -4,7 +4,12 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { I18nProvider } from '@jini-ai/ui';
 import type { CraftEditorPage, RouteTable } from '@sanaa/contracts';
-import { EditorFrames, useEditorPanel, type EditorPanel } from '../src/editor-frame/index.js';
+import { pdfcraftPage } from '../../../features/pdfcraft/manifest.js';
+import { photocraftPage } from '../../../features/photocraft/manifest.js';
+import { chatColumn, EditorFrames, useEditorPanel } from '../src/editor-frame/index.js';
+import { frameCut } from '../src/editor-frame/layout.js';
+import { publishLibrary } from '../src/editor-frame/library.js';
+import type { LibraryMenu } from '../src/shell/menus.js';
 import { createApi } from '../src/shared/api.js';
 import type { Session } from '../src/shared/hooks.js';
 import { dictionaries } from '../src/i18n.js';
@@ -14,35 +19,37 @@ const site: CraftEditorPage = { moduleId: 'demo', version: '1.0.0', entry: 'inde
 // Only what a first render reads: no effect runs, so nothing is requested or invoked.
 const session = { api: createApi(fetch), invoke: async () => undefined, refresh: () => undefined } as unknown as Session;
 const route = { path: '/demo', kind: 'workspace' as const, label: 'Demo', editor: site };
-const table: Pick<RouteTable, 'match'> = { match: path => path === route.path ? { route, path, params: {} } : undefined };
-const panel = (current: CraftEditorPage | undefined): EditorPanel =>
-  ({ site: current, tab: 'controls', setTab: () => undefined, assistant: false, column: undefined });
-const render = (path: string, current: CraftEditorPage | undefined) => renderToStaticMarkup(createElement(I18nProvider, {
-  dictionaries, initialLocale: 'en', children: createElement(EditorFrames, { path, table, panel: panel(current), session, documents: {} }),
-}));
+const render = (path: string, current: CraftEditorPage | undefined, chat = false) => {
+  const table: Pick<RouteTable, 'match'> = { match: asked => asked === route.path ? { route: { ...route, editor: current ?? site }, path: asked, params: {} } : undefined };
+  return renderToStaticMarkup(createElement(I18nProvider, {
+    dictionaries, initialLocale: 'en',
+    children: createElement(EditorFrames, { path, table, panel: { site: current }, session, documents: {}, chat, side: chat ? 'ai' : 'controls' }),
+  }));
+};
 
-test('the AI tab gives the chat the editor column only on an editor page', () => {
-  const editor = runHook(() => useEditorPanel(site));
-  assert.equal(editor.current.assistant, false);
-  assert.equal(editor.current.column, undefined);
-  editor.current.setTab('ai');
-  editor.rerender();
-  assert.equal(editor.current.assistant, true);
-  assert.deepEqual(editor.current.column, site.panel);
-  editor.unmount();
+test('the shell reads the active editor\'s Library menu and where its chat starts', () => {
+  const panel = runHook(() => useEditorPanel(site));
+  assert.equal(panel.current.library, undefined);
+  assert.deepEqual(panel.current.column, { top: 72 });
+  const menu: LibraryMenu = { busy: false, files: [{ id: 'a', name: 'Dune.png' }], open: () => undefined, save: () => undefined };
+  const stop = publishLibrary('demo', menu);
+  panel.rerender();
+  assert.equal(panel.current.library, menu);
+  stop();
+  panel.rerender();
+  assert.equal(panel.current.library, undefined);
+  panel.unmount();
   const elsewhere = runHook(() => useEditorPanel(undefined));
-  elsewhere.current.setTab('ai');
-  elsewhere.rerender();
-  assert.equal(elsewhere.current.assistant, false);
+  assert.equal(elsewhere.current.column, undefined);
   elsewhere.unmount();
 });
 
-test('an editor page shows the Controls and AI tabs, and no frame until its files are confirmed', () => {
+test('an editor page has no bar or tabs of its own, and no frame until its files are confirmed', () => {
   const html = render('/demo', site);
   assert.match(html, /data-active="true"/);
-  assert.match(html, /--studio-editor-panel:250px/);
-  assert.match(html, />Controls</);
-  assert.match(html, />AI</);
+  assert.doesNotMatch(html, />Controls</);
+  assert.doesNotMatch(html, />AI</);
+  assert.doesNotMatch(html, /studio-editor-bar/);
   assert.match(html, /Checking the editor…/);
   assert.doesNotMatch(html, /<iframe/);
 });
@@ -51,13 +58,22 @@ test('a page without an editor renders nothing until an editor has been opened',
   assert.equal(render('/library', undefined), '');
 });
 
-test('a chat placed beside the editor narrows the frame only while the AI tab shows', () => {
-  const beside: CraftEditorPage = { ...site, panel: { width: 250, top: 0, place: 'beside' } };
-  const table: Pick<RouteTable, 'match'> = { match: path => ({ route: { ...route, editor: beside }, path, params: {} }) };
-  const narrowed = (assistant: boolean) => renderToStaticMarkup(createElement(I18nProvider, {
-    dictionaries, initialLocale: 'en',
-    children: createElement(EditorFrames, { path: '/demo', table, panel: { ...panel(beside), assistant }, session, documents: {} }),
-  }));
-  assert.match(narrowed(true), /data-beside="true"/);
-  assert.match(narrowed(false), /data-beside="false"/);
+test('the chat covers an editor\'s own column exactly, or sits beside an editor without one', () => {
+  assert.equal(frameCut(photocraftPage, 'over'), 70);
+  assert.equal(frameCut(photocraftPage, 'beside'), 360);
+  assert.equal(frameCut(pdfcraftPage, 'beside'), 360);
+  assert.match(render('/demo', site, true), /--studio-editor-cut:110px/);
+  assert.match(render('/demo', site, false), /--studio-editor-cut:0px;--studio-editor-chat:0px/);
+  assert.match(render('/demo', { ...site, panel: { ...site.panel, place: 'beside' } }, true), /--studio-editor-cut:360px/);
+});
+
+test('an editor starts at the top under its own menu row, or below Studio\'s, in its own colours', () => {
+  assert.deepEqual(chatColumn(photocraftPage), { top: 68 });
+  assert.deepEqual(chatColumn(pdfcraftPage), { top: 32 });
+  assert.match(render('/demo', photocraftPage), /--studio-editor-top:0px/);
+  const pdf = render('/demo', pdfcraftPage);
+  assert.match(pdf, /--studio-editor-top:32px/);
+  assert.match(pdf, /--studio-editor-zoom:0.8/);
+  assert.match(pdf, /--studio-editor-surface:#262628/);
+  assert.match(render('/demo', site), /--studio-editor-zoom:1;--studio-editor-surface:#282828/);
 });

@@ -18,7 +18,7 @@ export async function invokeInEditor(session: Pick<Session, 'invoke' | 'setNotic
   return session.invoke(call.tool, call.input);
 }
 
-/** The calls behind the editor bar, one at a time, with a notice when each succeeds. */
+/** The calls behind the Library menu, one at a time, with a notice when each succeeds. */
 export function useDocumentActions(moduleId: string, documents: EditorDocuments | undefined, session: Session) {
   const t = useT();
   const [busy, setBusy] = useState(false);

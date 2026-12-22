@@ -11,6 +11,9 @@ export const photocraftPage = {
   // 0.24.5 loads `app/photocraft-web.js`, which imports `snippets/` relative to `app/`; the zip has it one level up.
   aliases: [{ from: 'app/snippets/', to: 'snippets/' }],
   panel: { width: 290, top: 68 },
+  colors: { surface: '#282828', field: '#202020' },
+  // Help, the last of its menus, ends at 484px in 0.24.5.
+  menuRow: { place: 'over', height: 32, end: 500, color: '#323232' },
 } satisfies CraftEditorPage;
 
 /** Plain JSON: what PhotoCraft adds to Studio. Strings are keys in Studio's `en.json`. */
