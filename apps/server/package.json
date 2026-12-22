@@ -12,6 +12,7 @@
     "@jini-ai/db": "0.7.46",
     "@jini-ai/diagnostics": "0.7.46",
     "@jini-ai/http-kit": "0.7.46",
+    "express": "5.3.0",
     "@jini-ai/mcp": "0.7.46",
     "@jini-ai/platform": "0.7.46",
     "@jini-ai/plugins": "0.7.46",
