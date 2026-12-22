@@ -36,14 +36,7 @@ export function createProjects(deps: ProjectDeps): ProjectService {
       if (!await projects.remove(id, revision)) throw projectChanged();
       return { id };
     },
-    async importProject({ id, text }: { id: string; text: string }) {
-      const document = removeImportedLinks(format.read(text));
-      readCaptions(document);
-      format.write(document);
-      const project = { id, revision: 0, document };
-      if (!await projects.insert(project)) throw new Refusal('conflict', 'A project with this ID already exists.');
-      return project;
-    },
+    importProject: input => insertImported(deps, input),
     async exportProject(input: { id: string }) {
       return { text: format.write((await get(input)).document) };
     },
@@ -65,6 +58,15 @@ async function createEmpty(projects: ProjectDeps['projects'], { id, name, frameR
   const sameRate = frameRate === undefined || projectFrameRate(existing.document) === frameRate;
   if (existing.document.name === name && sameRate) return existing;
   throw new Refusal('conflict', 'A different project with this ID already exists.');
+}
+
+async function insertImported({ projects, format }: ProjectDeps, { id, text }: { id: string; text: string }) {
+  const document = removeImportedLinks(format.read(text));
+  readCaptions(document);
+  format.write(document);
+  const project = { id, revision: 0, document };
+  if (!await projects.insert(project)) throw new Refusal('conflict', 'A project with this ID already exists.');
+  return project;
 }
 
 // The model holds the frame rate as the rate of the timeline start; without one it is 30.

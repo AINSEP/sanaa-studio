@@ -51,10 +51,16 @@ async function videoName(library: Library, input: Parameters<MediaLibraryPort['p
   const plan = request.operation === 'render' ? request.plan : undefined;
   const given = projectName(plan?.fileName, extension);
   if (given) return given;
-  const title = plan ? plan.title?.trim() && plan.title.trim() + '.' + extension : sources[0] && (await library.repos.assets.get(sources[0]))?.name;
+  const title = plan ? titleName(plan.title, extension) : sources[0] && (await library.repos.assets.get(sources[0]))?.name;
   const name = title ? outputName({ source: title, suffix: request.operation, extension, fallback: request.operation }) :
     request.operation + '.' + extension;
   return library.repos.freeName(name);
+}
+
+/** The project's name as a file name; a project without one is named after the operation. */
+function titleName(title: string | undefined, extension: string) {
+  const trimmed = title?.trim();
+  return trimmed ? trimmed + '.' + extension : undefined;
 }
 
 /** Captions share the video's name. */
