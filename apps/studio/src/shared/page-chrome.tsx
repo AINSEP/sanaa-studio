@@ -1,14 +1,20 @@
 import { RemixIcon, useT } from '@jini-ai/ui';
 import type { ComponentProps, ReactNode } from 'react';
+import { HeadingSlot, HeadingTabList } from '../shell/page-slots.js';
 
 export type Glyph = ComponentProps<typeof RemixIcon>['name'];
 
-export function PageHeader({ eyebrow, title, subtitle, actions }: { eyebrow: string; title: string; subtitle: string; actions?: ReactNode }) {
+/**
+ * The page's title, tabs and actions, drawn in the shell's heading row. `eyebrow` is no longer drawn and `subtitle`
+ * is only the title's tooltip.
+ */
+export function PageHeader({ title, tabs, actions, subtitle }: { title: string; tabs?: ReactNode; actions?: ReactNode; eyebrow?: string; subtitle?: string }) {
   const t = useT();
-  return <header className="page-heading">
-    <div className="page-intro"><div className="breadcrumb"><span>{t(eyebrow)}</span><span aria-hidden="true">/</span><strong>{t(title)}</strong></div><p className="eyebrow">{t(eyebrow)}</p><h1>{t(title)}</h1><p>{t(subtitle)}</p></div>
+  return <HeadingSlot><header className="studio-page-header">
+    <h1 title={subtitle && t(subtitle)}>{t(title)}</h1>
+    {tabs && <HeadingTabList>{tabs}</HeadingTabList>}
     {actions && <div className="page-heading-actions">{actions}</div>}
-  </header>;
+  </header></HeadingSlot>;
 }
 
 export function EmptyState({ icon, title, detail }: { icon: Glyph; title: string; detail?: string }) {

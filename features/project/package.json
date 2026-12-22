@@ -9,5 +9,6 @@
     "./sql": { "types": "./src/adapters/sql/repo.ts", "@sanaa/source": "./src/adapters/sql/repo.ts", "import": "./dist/src/adapters/sql/repo.js" },
     "./testing": { "types": "./testing/index.ts", "@sanaa/source": "./testing/index.ts", "import": "./dist/testing/index.js" }
   },
-  "dependencies": { "@sanaa/command-history": "workspace:*", "@sanaa/contracts": "workspace:*", "zod": "4.6.6" }
+  "dependencies": { "@sanaa/command-history": "workspace:*", "@sanaa/contracts": "workspace:*", "zod": "4.6.6" },
+  "devDependencies": { "@sanaa/project-formats": "workspace:*" }
 }

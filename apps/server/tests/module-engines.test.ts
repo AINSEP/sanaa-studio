@@ -83,6 +83,25 @@ test('agents can discover the engine install, progress and cancellation tools', 
   assert.equal(await exists(engineFile(root)), false);
 }));
 
+/** The AI's own way in: the MCP command surface, which dispatches as the agent. */
+async function agentCall(host: Host, toolId: string, input: unknown) {
+  const meta = toolId.endsWith('.get') ? 'execute_readonly_delegated_tool' : 'execute_delegated_tool';
+  const reply = await host.commands.call({ name: meta, input: { toolId, input } }, { context: { kind: 'external-agent' } });
+  const [first] = reply.content as { text: string }[];
+  assert.notEqual(reply.isError, true, first!.text);
+  return JSON.parse(first!.text) as unknown;
+}
+
+test('the AI installs an engine and a module through its command surface', { skip: process.platform === 'win32' }, () => withEngineHost({}, async ({ host }) => {
+  const job = engineJob.parse(await agentCall(host, 'modules.engine.install', { id: 'fixture' }));
+  assert.equal((await finished(host, job.id)).state, 'succeeded');
+  assert.equal(engineJob.parse(await agentCall(host, 'modules.engine.job.get', { id: job.id })).state, 'succeeded');
+  assert.equal(engineJob.parse(await agentCall(host, 'modules.engine.cancel', { id: job.id })).state, 'succeeded');
+  assert.equal(listing(host).installed, true);
+  const modules = moduleListing.array().parse(await agentCall(host, 'modules.install', { id: 'fixture' }));
+  assert.equal(modules[0]!.installed, true);
+}));
+
 test('one agent engine install enables the module and Remove deletes its engine', { skip: process.platform === 'win32' }, () => withEngineHost({}, async ({ host, root, body }) => {
   assert.deepEqual(engineOf(host), { state: 'absent', version: probe.version, sizeBytes: body.length, unpackedBytes: 4096 });
   assert.equal(host.registry.has('fixture.inspect'), false);

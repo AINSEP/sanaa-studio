@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { openNodeSqlite } from '../src/adapters/sql/node-driver.js';
+import { openNodeSqlite } from '@jini-ai/db/sqlite';
 
 test('a failed nested transaction undoes its own work and leaves the outer one open', () => {
   const db = openNodeSqlite(':memory:');

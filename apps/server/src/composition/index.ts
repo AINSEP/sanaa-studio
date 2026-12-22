@@ -47,13 +47,13 @@ import { moduleServices } from './bridges/module-services.js';
 export const migrations = [...slices['media-library'].migrations, ...slices.canvas.migrations, ...slices.video.migrations, ...slices.project.migrations, activityMigration, modulesMigration, settingsMigration,
   ...slices.chat.migrations, ...slices.fonts.migrations, ...slices['brand-kit'].migrations].sort((a, b) => a.id.localeCompare(b.id));
 
+/** A fixed catalog, or one built once the host has the services its modules need. */
+type ModuleSource = readonly ModuleDefinition[] | ((editors: LiveEditors) => Promise<readonly ModuleDefinition[]>);
+
 /**
  * `modules` is the module catalog; it defaults to the production catalog. Tests and development pass the fixture here.
  * `engineInstaller` downloads module engines into `root`; tests pass one that serves small local archives.
  */
-type ModuleSource = readonly ModuleDefinition[] | ((editors: LiveEditors) => Promise<readonly ModuleDefinition[]>);
-
-/** A fixed catalog, or one built once the host has the services its modules need. */
 type ComposeOptions = { root: string; path: string; parentPid: number; pid: number; windows: boolean; mediaPlugin?: string; agent?: ChatProvider; pdfLaunch?: EngineLauncher;
   fontCatalog?: FontCatalog; folderPicker?: FolderPicker; voiceSource?: string; modules?: ModuleSource; engineInstaller?: ModuleInstaller; observability?: ObservabilityPort; agentSelfApproval?: boolean; onLocalAccessLocked?: Parameters<typeof studioTools>[0]['onLocalAccessLocked'] };
 
@@ -104,7 +104,9 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   tools.attach([library, bindMediaCache(cache), canvas, video, plugin, chat, fonts, brands, project, mediaReferences({ canvas: canvas.service, project: project.service }), modules.contributor]);
   await modules.start();
   const registry = tools.tools;
-  const dispatcher = createDispatcher({ registry, errors, approvals, activations: modules.activations, audit: input => input.tool === 'studio.context.set' ? Promise.resolve() : activity.append(input) }, queue);
+  // Publishing the page context and moving between pages change nothing, so they are not activity.
+  const audit = async (input: Parameters<typeof activity.append>[0]) => { if (!unaudited.has(input.tool)) await activity.append(input); };
+  const dispatcher = createDispatcher({ registry, errors, approvals, activations: modules.activations, audit }, queue);
   const commands = bindCommands({ tools, dispatcher, approvals });
   return {
     commands, tools, routes, settings, mcp: commandHttp(commands), dispatcher, approvals, voice: createVoice(localSpeech(root, required.voiceSource)),
@@ -115,6 +117,7 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   };
 }
 
+<<<<<<< HEAD
 /** The chat and its Jini parts. They mount first, and reach the Library once it is mounted. */
 async function mountAssistant({ required, db, errors, clock }: HostInput,
   { settings, approvals }: { settings: ReturnType<typeof createSettingsStore>; approvals: ReturnType<typeof createApprovals> }, rollback: Rollback) {
@@ -127,6 +130,9 @@ async function mountAssistant({ required, db, errors, clock }: HostInput,
   rollback.push(() => chat.service.close());
   return { chat, chatRuntime, attachMedia: (value: ChatMedia) => { library = value; } };
 }
+=======
+const unaudited = new Set(['studio.context.set', 'studio.navigate']);
+>>>>>>> feat/studio-layout
 
 async function mountMedia(input: HostInput, mediaInput: {
   files: Awaited<ReturnType<typeof libraryMedia>>['files']; installer: ReturnType<typeof createInstaller>; temporary: string;

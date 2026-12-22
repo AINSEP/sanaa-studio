@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { captions } from '../../../packages/project-formats/src/captions.js';
+import { captions } from '@sanaa/project-formats/captions';
 
 const srt = '\uFEFF2\r\n01:00:03,042 --> 01:00:05,999\r\nEspañol &amp; 日本語\r\nSecond line\r\n\r\n' +
   '1\r\n00:00:01,010 --> 00:00:02,001\r\nSay &lt;hello&gt;\r\n';

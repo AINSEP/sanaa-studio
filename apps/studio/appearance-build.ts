@@ -17,6 +17,16 @@ async function bootScript() {
   return result.outputFiles[0]!.text;
 }
 
+/** The parts of an editor page Studio draws around the editor. They wear the default theme's dark tokens in either scheme. */
+const editorParts = '.studio-shell[data-editor="true"] :is(.studio-nav, .studio-menu-row, .studio-column, .studio-toast, .studio-editor)';
+
+/** The default theme's dark block for `editorParts`. The highlight is inherited, so a custom accent still applies. */
+export function editorPageCss(css: string) {
+  const dark = /^:root\[data-color-scheme="dark"\] \{([^}]*)\}/m.exec(css)?.[1];
+  if (!dark) throw new Error('The default theme needs a dark block.');
+  return editorParts + ' {' + dark.replace(/^\s*--highlight[\w-]*:.*$/gm, '') + '}\n';
+}
+
 async function appearanceCss() {
   const sheets = await Promise.all(themeIds.map(async theme => {
     const css = await readFile(new URL('./src/themes/' + theme + '/theme.css', import.meta.url), 'utf8');
@@ -26,28 +36,35 @@ async function appearanceCss() {
     const active = css.replace(/^:root/gm, theme === 'ember' ? ':is(' + selector + ', :root[data-theme="custom"])' : selector);
     const preview = css.replace(/^:root/gm, '.theme-preview[data-preview-theme="' + theme + '"]')
       .replaceAll('data-color-scheme', 'data-preview-scheme');
-    return active + preview;
+    return active + preview + (theme === 'ember' ? editorPageCss(css) : '');
   }));
   return themeBridgeCss(defaultAdminTheme) + sheets.join('\n');
 }
+
+/** The same files are emitted by the build and served by the dev server, so the two cannot drift apart. */
+const assets = [
+  { fileName: asset, contentType: 'text/javascript', read: bootScript },
+  { fileName: 'assets/theme-template.css', contentType: 'text/css',
+    read: () => readFile(new URL('./src/themes/paper/theme.css', import.meta.url), 'utf8') },
+  { fileName: 'assets/theme-template.json', contentType: 'application/json',
+    read: async () => JSON.stringify({ name: 'My design system', schemes: ['light', 'dark'] }, null, 2) },
+];
 
 export function studioAppearance(): Plugin {
   return {
     name: 'studio-appearance',
     async generateBundle() {
-      this.emitFile({ type: 'asset', fileName: asset, source: await bootScript() });
-      this.emitFile({ type: 'asset', fileName: 'assets/theme-template.css',
-        source: await readFile(new URL('./src/themes/paper/theme.css', import.meta.url), 'utf8') });
-      this.emitFile({ type: 'asset', fileName: 'assets/theme-template.json',
-        source: JSON.stringify({ name: 'My design system', schemes: ['light', 'dark'] }, null, 2) });
+      for (const { fileName, read } of assets) this.emitFile({ type: 'asset', fileName, source: await read() });
     },
     configureServer(server) {
-      server.middlewares.use('/' + asset, (_request, response, next) => {
-        void bootScript().then(source => {
-          response.setHeader('content-type', 'text/javascript');
-          response.end(source);
-        }, next);
-      });
+      for (const { fileName, contentType, read } of assets) {
+        server.middlewares.use('/' + fileName, (_request, response, next) => {
+          void read().then(source => {
+            response.setHeader('content-type', contentType);
+            response.end(source);
+          }, next);
+        });
+      }
     },
     transformIndexHtml: {
       order: 'post',

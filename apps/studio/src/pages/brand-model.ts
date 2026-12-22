@@ -2,7 +2,7 @@ import { useState, type SetStateAction } from 'react';
 import { useT } from '@jini-ai/ui';
 import { asset, brand, brandFields, brandList, fontList, type Asset, type Brand, type FontRecord } from '@sanaa/contracts';
 import { field, listResponse } from '../shared/controls.js';
-import { usePageContext, useRead, type Session } from '../shared/hooks.js';
+import { usePageContext, type Session, useReadState, type ReadState } from '../shared/hooks.js';
 
 const assets = listResponse(asset);
 
@@ -12,14 +12,14 @@ export function useBrand(session: Session, useTHook = useT) {
   const [picked, select] = useState('');
   const [removed, setRemoved] = useState<string>();
   const [after, page] = useState<string>();
-  const catalog = useRead({ api, stamp, id: 'brand.list', args: JSON.stringify({ after }), schema: brandList });
+  const catalogRead = useReadState({ api, stamp, id: 'brand.list', args: JSON.stringify({ after }), schema: brandList }), catalog = catalogRead.value;
   const kits: Brand[] = catalog?.items ?? [];
   const selection = selectedKit(picked, catalog, removed);
-  const current: Brand | undefined = useRead({ api, stamp, id: 'brand.get', args: JSON.stringify({ id: selection }), schema: brand, enabled: !!selection });
+  const currentRead = useReadState({ api, stamp, id: 'brand.get', args: JSON.stringify({ id: selection }), schema: brand, enabled: !!selection }), current: Brand | undefined = currentRead.value;
   const assets = useBrandAssets({ api, stamp });
   usePageContext({ api, route: '/brand', selected: current ? [current.id] : [], visible: kits.map(kit => kit.id),
     scope: { brandId: current?.id } });
-  return { t, current, kits, ...assets, select, selection, activeId: catalog?.activeId, api, after, page, next: catalog?.next,
+  return { t, current, kits, ...assets, select, selection, activeId: catalog?.activeId, api, after, page, next: catalog?.next, failures: [catalogRead, currentRead, ...assets.failures],
     ...brandCommands({ session, current, select, t, setRemoved }) };
 }
 
@@ -77,8 +77,8 @@ function serialize(data: FormData) {
   return { name: field(data, 'name'), voice: field(data, 'voice'), logos: data.getAll('logos').map(String), palette, fonts };
 }
 
-function useBrandAssets({ api, stamp }: Pick<Session, 'api' | 'stamp'>): { images: Asset[]; fonts: FontRecord[] } {
-  const images = useRead({ api, stamp, id: 'library.list', args: '{"kind":"image","limit":100}', schema: assets })?.items ?? [];
-  const fonts = useRead({ api, stamp, id: 'fonts.list', args: '{"limit":100}', schema: fontList })?.items ?? [];
-  return { images, fonts };
+function useBrandAssets({ api, stamp }: Pick<Session, 'api' | 'stamp'>): { images: Asset[]; fonts: FontRecord[]; failures: ReadState<unknown>[] } {
+  const imagesRead = useReadState({ api, stamp, id: 'library.list', args: '{"kind":"image","limit":100}', schema: assets }), images = imagesRead.value?.items ?? [];
+  const fontsRead = useReadState({ api, stamp, id: 'fonts.list', args: '{"limit":100}', schema: fontList }), fonts = fontsRead.value?.items ?? [];
+  return { images, fonts, failures: [imagesRead, fontsRead] };
 }

@@ -4,7 +4,7 @@ export type EngineInput = { jobId: string; signal: AbortSignal; progress(value: 
 export interface MediaEngine {
   status(): Promise<FFmpegStatus>;
   install(signal?: AbortSignal): Promise<FFmpegStatus>;
-  silence(assetId: string): Promise<SilenceResult>;
+  silence(assetId: string, signal?: AbortSignal): Promise<SilenceResult>;
   run(request: JobRequest, input: EngineInput, options?: { committing(): void }): Promise<NonNullable<Job['result']>>;
 }
 export type VideoDeps = {

@@ -1,106 +1,147 @@
-/* Capture Studio values before ChatPane defines its own border and danger aliases. */
+/* The one assistant, in the look's style. Jini injects its own pane sheet at run time, so these
+   selectors carry one class more than Jini's. Everything is tokens, so light and editor colours work. */
 .studio-assistant {
-  min-height: 0;
+  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
+  min-width: 0; min-height: 0; background: var(--surface); color: var(--fg);
+  /* Capture Studio values before ChatPane defines its own border and danger aliases. */
   --studio-chat-border: var(--border);
   --studio-chat-strong: var(--border-strong);
   --studio-chat-danger: var(--danger);
 }
-.studio-assistant .jini-chat-pane {
-  --jini-chat-bg: var(--bg);
-  --jini-chat-panel: var(--surface);
+.studio-assistant .jini-chat-pane,
+.jini-runtime-popover, .jini-runtime-dropup {
+  --jini-chat-bg: var(--surface);
+  --jini-chat-panel: var(--popover);
   --jini-chat-text: var(--fg);
-  --jini-chat-text-strong: var(--fg);
+  --jini-chat-text-strong: var(--fg-strong);
   --jini-chat-muted: var(--muted);
   --jini-chat-faint: var(--muted);
-  --jini-chat-border: var(--studio-chat-border);
-  --jini-chat-border-soft: var(--studio-chat-border);
-  --jini-chat-border-strong: var(--studio-chat-strong);
   --jini-chat-subtle: var(--surface-2);
   --jini-chat-accent: var(--accent-text);
   --jini-chat-accent-soft: var(--accent-dim);
-  --jini-chat-danger: var(--studio-chat-danger);
   --jini-chat-radius: var(--r-control);
-  --jini-chat-radius-lg: var(--r-md);
+  --jini-chat-radius-lg: var(--r-lg);
   --jini-chat-font-body: var(--font-ui);
   --jini-chat-font-mono: var(--font-mono);
-  --jini-chat-settings-bg: var(--surface);
+}
+.studio-assistant .jini-chat-pane {
+  --jini-chat-border: var(--studio-chat-border);
+  --jini-chat-border-soft: var(--studio-chat-border);
+  --jini-chat-border-strong: var(--studio-chat-strong);
+  --jini-chat-danger: var(--studio-chat-danger);
+  --jini-chat-settings-bg: var(--popover);
   --jini-chat-settings-fg: var(--fg);
   --jini-chat-settings-muted: var(--muted);
   --jini-chat-settings-subtle: var(--surface-2);
   --jini-chat-settings-accent: var(--accent-text);
-  --jini-chat-settings-border: var(--border);
-  --jini-chat-settings-danger: var(--danger);
+  --jini-chat-settings-border: var(--studio-chat-strong);
+  --jini-chat-settings-danger: var(--studio-chat-danger);
   --jini-chat-settings-selected-bg: var(--accent-dim);
   --jini-chat-settings-selected-text: var(--selected-text-on-tint);
   --jini-chat-settings-selected-ring: var(--selected-ring);
-}
-.sanaa-chat-header { position: relative; }
-.sanaa-chat-header .jini-chat-pane__heading { flex: 1; }
-.sanaa-chat-header .jini-chat-pane__title { font-size: var(--text-base); }
-.sanaa-chat-header button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-1);
-  padding: var(--space-2);
-  border: 0;
-  border-radius: var(--r-control);
-  color: inherit;
-  background: transparent;
-}
-.sanaa-chat-header button:not(:disabled):hover, .sanaa-chat-header .jini-conv-trigger-open { background: var(--surface-3); }
-.sanaa-chat-header button:disabled { opacity: .5; }
-.sanaa-chat-header .jini-conv-trigger { width: 1.875rem; height: 1.875rem; color: var(--muted); }
-.sanaa-chat-header .jini-conv-title-button, .jini-conv-item-title {
-  display: block;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-align: start;
-}
-.jini-conv-menu {
-  position: absolute;
-  z-index: 5;
-  top: 100%;
-  inset-inline-end: var(--space-2);
-  width: min(23rem, 96%);
-  padding: var(--space-3);
+  font-size: var(--text-base);
   background: var(--surface);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-md);
 }
-.jini-conv-head, .jini-conv-item, .jini-conv-selection-actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-1);
+.jini-runtime-popover, .jini-runtime-dropup { --jini-chat-border: var(--border-strong); font: var(--weight-body) var(--text-base)/1.4 var(--font-ui); box-shadow: var(--shadow-md); }
+.studio-assistant .jini-runtime-dropup__item:is(:hover, :focus-visible), .jini-runtime-dropup__item:is(:hover, :focus-visible) { background: var(--surface-3); }
+
+/* Header */
+.studio-assistant .jini-chat-pane .sanaa-chat-header {
+  position: relative; min-height: 36px; padding: 0 8px 0 12px; gap: 2px;
+  background: var(--surface); border-bottom: 1px solid var(--border);
 }
-.jini-conv-search, .jini-conv-rename {
-  width: 100%;
-  min-width: 0;
-  padding: var(--space-2);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-control);
-  background: var(--bg);
-  color: var(--fg);
+.studio-assistant .sanaa-chat-header .jini-chat-pane__heading { flex: 1; min-width: 0; }
+.studio-assistant .jini-chat-pane .sanaa-chat-header .jini-chat-pane__title { min-width: 0; font-size: var(--text-base); font-weight: var(--weight-heading); letter-spacing: 0; color: var(--fg-strong); }
+.studio-assistant .sanaa-chat-header button {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); min-height: 0;
+  padding: 4px; border: 0; border-radius: var(--r-control); color: inherit; background: transparent;
+}
+.studio-assistant .sanaa-chat-header button:not(:disabled):hover, .studio-assistant .sanaa-chat-header .jini-conv-trigger-open { background: var(--surface-3); }
+.studio-assistant .sanaa-chat-header button:disabled { opacity: .45; cursor: default; }
+.studio-assistant .sanaa-chat-header :is(.jini-assistant-dock-icon-button, .jini-conv-trigger) { width: 26px; height: 26px; padding: 0; color: var(--fg-2); }
+.studio-assistant .sanaa-chat-header .jini-conv-title-button, .studio-assistant .jini-conv-item-title {
+  display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start;
+  font: inherit; padding-inline: 0;
+}
+.studio-assistant .sanaa-chat-header .jini-conv-rename { width: 100%; }
+
+/* History menu */
+.studio-assistant .jini-conv-menu {
+  position: absolute; z-index: 30; top: 100%; inset-inline-end: 8px; width: min(23rem, 96%); padding: 8px;
+  color: var(--fg); background: var(--popover); border: 1px solid var(--border-strong); border-radius: var(--r-md); box-shadow: var(--shadow-md);
+}
+.jini-conv-head, .jini-conv-item, .jini-conv-selection-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); }
+.jini-conv-heading { font-weight: var(--weight-heading); }
+.studio-assistant :is(.jini-conv-search, .jini-conv-rename) {
+  width: 100%; min-width: 0; padding: 3px 8px; border: 1px solid var(--border-strong);
+  border-radius: var(--r-control); background: var(--surface-2); color: var(--fg);
 }
 .jini-conv-list { max-height: min(35vh, 20rem); overflow: auto; margin-block: var(--space-2); }
-.jini-conv-item-active { background: var(--surface-2); border-radius: var(--r-control); }
-.sanaa-chat-header .jini-conv-item-select { flex: 1; min-width: 0; align-items: start; flex-direction: column; }
+.jini-conv-item-active { background: var(--nav-active-bg); color: var(--nav-active-fg); border-radius: var(--r-control); }
+.studio-assistant .jini-conv-item-active :is(small, .jini-conv-item-meta, button) { color: var(--nav-active-fg); }
+.studio-assistant .sanaa-chat-header .jini-conv-item-select { flex: 1; min-width: 0; align-items: start; flex-direction: column; }
 .jini-conv-item-meta, .jini-conv-count, .jini-conv-empty { font-size: var(--text-xs); color: var(--muted); }
 .jini-conv-count { margin-inline-start: var(--space-2); }
-.jini-conv-item-check::before {
-  content: '';
-  width: 1rem;
-  height: 1rem;
-  border: 1px solid var(--muted);
-  border-radius: var(--r-control);
-}
+.jini-conv-item-check::before { content: ''; width: 1rem; height: 1rem; border: 1px solid var(--muted); border-radius: var(--r-control); }
 .jini-conv-item-check[aria-checked="true"]::before { content: '✓'; line-height: 1; background: var(--primary); color: var(--primary-ink); }
 .jini-conv-selection-actions { border-top: 1px solid var(--border); padding-top: var(--space-2); }
-.jini-conv-selection-actions [data-variant="danger"] { color: var(--danger); background: var(--danger-bg); }
-.jini-conv-search { display: flex; align-items: center; gap: var(--space-2); }
-.jini-conv-search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--fg); }
-.jini-conv-search input::placeholder { color: var(--muted); }
-.studio-chat-notice button { color: var(--accent-text); background: transparent; border: 0; text-decoration: underline; }
+.studio-assistant .jini-conv-selection-actions [data-variant="danger"] { color: var(--danger); background: var(--danger-bg); }
+.studio-assistant .jini-conv-search { display: flex; align-items: center; gap: var(--space-2); }
+.studio-assistant .jini-conv-search input { flex: 1; min-width: 0; min-height: 0; border: 0; padding: 0; background: transparent; color: var(--fg); }
+
+/* Messages */
+.studio-assistant .jini-chat-pane .jini-message-list { padding-inline: 12px; padding-block-start: 12px; }
+.studio-assistant .jini-chat-pane .jini-message { margin-bottom: 16px; font-size: var(--text-base); line-height: 1.55; }
+.studio-assistant .jini-chat-pane .jini-message-user .jini-message-content {
+  padding: 6px 10px; background: var(--chat-user-bubble); color: var(--chat-user-bubble-ink); border: 0; border-radius: var(--r-lg);
+}
+.studio-assistant .jini-chat-pane .jini-message-agent { color: var(--muted); font-size: var(--text-2xs); font-weight: var(--weight-heading); }
+.studio-assistant .jini-chat-pane :is(.jini-message-error, .jini-message-pending) { font-size: var(--text-base); }
+.studio-assistant .jini-chat-pane .jini-message-usage { color: var(--muted); font-size: var(--text-2xs); }
+.studio-assistant .studio-turn-model { color: var(--muted); font-size: var(--text-2xs); }
+.studio-assistant .jini-message-assistant .jini-message-content pre { background: var(--surface-2); border-radius: var(--r-md); }
+
+/* Composer */
+.studio-assistant .jini-chat-pane .jini-chat-pane__controls { padding: 0 12px 12px; }
+.studio-assistant .jini-chat-pane .jini-composer,
+.studio-assistant .jini-chat-pane .jini-composer:focus-within {
+  background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: var(--r-lg); box-shadow: none;
+}
+.studio-assistant .jini-chat-pane .jini-composer:focus-within { border-color: var(--focus-ring); }
+.studio-assistant .jini-chat-pane .jini-composer-leading { background-color: var(--surface-2); background-image: none; }
+.studio-assistant .jini-chat-pane .jini-composer-input { min-height: 84px; padding: 12px; font-family: var(--font-ui); line-height: 1.55; }
+/* Touch keyboards keep Jini's 16px input so the page does not zoom on focus. */
+@media (min-width: 641px) and (pointer: fine) { .studio-assistant .jini-chat-pane .jini-composer-input { font-size: var(--text-base); } }
+.studio-assistant .jini-chat-pane .jini-composer-footer { min-height: 38px; padding: 4px 6px; gap: 2px; border-top: 1px solid var(--border-strong); }
+.studio-assistant .jini-chat-pane .jini-composer-footer :is(.jini-composer-attach, .jini-push-to-talk) {
+  width: 28px; height: 28px; border: 0; border-radius: var(--r-control); color: var(--fg-2); background: transparent;
+}
+.studio-assistant .jini-chat-pane .jini-composer-footer :is(.jini-composer-attach, .jini-push-to-talk):not(:disabled):hover { background: var(--surface-3); }
+.studio-assistant .jini-chat-pane .jini-composer-footer .jini-push-to-talk--recording { background: var(--jini-control-recording-bg); color: var(--jini-control-recording-ink); }
+.studio-assistant .jini-chat-pane .jini-composer-footer :is(.jini-runtime-trigger, .jini-runtime-dropup-trigger) {
+  height: 28px; border: 0; border-radius: var(--r-control); color: var(--fg); font-size: var(--text-base); font-weight: var(--weight-body);
+}
+.studio-assistant .jini-chat-pane .jini-composer-footer :is(.jini-runtime-trigger, .jini-runtime-dropup-trigger):is(:hover, [aria-expanded="true"]) { background: var(--surface-3); }
+.studio-assistant .jini-chat-pane .jini-composer-send { width: 26px; height: 26px; border-radius: var(--r-control); }
+.studio-assistant .jini-chat-pane .jini-composer-send--send:not(:disabled) { background: var(--primary); color: var(--primary-ink); }
+.studio-assistant .jini-chat-pane .jini-composer-send--send:not(:disabled):hover { background: var(--primary-hover); }
+.studio-assistant .jini-chat-pane__suggestion { color: var(--fg-2); }
+
+/* Approvals, usage notices and the empty state */
+.studio-assistant .chat-approval {
+  --jini-chat-approval-card-background: var(--surface-2);
+  --jini-chat-approval-card-color: var(--fg);
+  --jini-chat-approval-card-accent: var(--warning);
+  padding: 10px;
+}
+.studio-assistant .chat-approval button:not(.button-primary) { min-height: 24px; padding: 3px 8px; border: 1px solid var(--border-strong); border-radius: var(--r-control); background: var(--surface-3); color: var(--fg); }
+.studio-assistant .chat-approval button[aria-pressed="true"] { background: var(--nav-active-bg); color: var(--nav-active-fg); border-color: var(--selected-ring); font-weight: var(--weight-heading); }
+.studio-assistant .chat-approval button.button-primary { min-height: 24px; padding: 3px 8px; border: 1px solid var(--primary); border-radius: var(--r-control); background: var(--primary); color: var(--primary-ink); }
+.studio-assistant .jini-assistant-empty-state { color: var(--muted); }
+.studio-assistant .jini-assistant-empty-state .empty { background: transparent; border: 0; box-shadow: none; min-height: 11rem; padding: 12px; }
+.studio-assistant .jini-assistant-empty-state h2 { color: var(--muted); }
+.studio-assistant .studio-chat-notice { color: var(--muted); padding: var(--space-2) var(--space-3); }
+.studio-assistant .studio-chat-notice button { color: var(--accent-text); background: transparent; border: 0; text-decoration: underline; }
+
+/* The chat as a whole page keeps a readable column. */
+.studio-assistant[data-placement="page"] :is(.jini-message-list, .jini-chat-pane__controls) { width: min(100%, 60rem); margin-inline: auto; }

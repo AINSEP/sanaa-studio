@@ -1,10 +1,13 @@
-import { openNodeSqlite } from './node-driver.js';
+import { acquireSqliteLock, openNodeSqlite } from '@jini-ai/db/sqlite';
 import { sqliteKernel } from '@jini-ai/db/kernel/sqlite';
 import { migrate, sourceChecksum } from '@jini-ai/db/migrate';
 import { CompiledQuery } from 'kysely';
 import type { ChatDatabase } from '@jini-ai/chat/store/sqlite';
 import type { Migration, SqlPort } from '@sanaa/contracts';
 import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
+
+/** Held until released, or until the process dies: the OS lets go of it. */
+export function lockDataRoot(path: string) { return acquireSqliteLock(path); }
 
 export async function openDatabase(required: { path: string; migrations: readonly Migration[]; observability?: ObservabilityPort }) {
   const native = openNodeSqlite(required.path);

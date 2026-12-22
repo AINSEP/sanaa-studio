@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import ts from 'typescript';
+import { labelsIn } from './i18n-check.mjs';
+import { hasHardcodedStyle } from './style-check.mjs';
+
+const tree = (path, text) => ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
+
+test('the catalog check sees braced attributes, t properties and server approval labels', () => {
+  const ui = 'apps/studio/src/pages/Example.tsx';
+  const jsx = 'const view = <Panel title={"Braced"} label={open ? "Yes" : "No"} detail={name}>{props.t("Called")}</Panel>;';
+  assert.deepEqual([...labelsIn(ui, tree(ui, jsx))].sort(), ['Braced', 'Called', 'No', 'Yes']);
+  const server = 'apps/server/src/tools/example.ts';
+  assert.deepEqual([...labelsIn(server, tree(server, 'const tool = { approvalLabel: "Delete it" };'))], ['Delete it']);
+});
+
+test('stylesheets may only take colors and fonts from theme tokens', () => {
+  for (const css of ['a { color: #fff; }', 'a { color: rgb(0 0 0); }', 'a { color: oklch(1 0 0); }',
+    'a { font: 1rem Arial; }', 'a { font-family: var(--font-ui), serif; }']) assert.equal(hasHardcodedStyle(css), true, css);
+  for (const css of ['a { color: var(--fg); }', 'a { font: inherit; }', 'a { font: .8rem/1.4 var(--font-mono); }',
+    'a { font-family: var(--font-ui) }', 'a::backdrop { background: rgb(0 0 0 / .5); }']) assert.equal(hasHardcodedStyle(css), false, css);
+});

@@ -14,16 +14,16 @@ import { useReplyState } from './chat-reply.js';
 import { chatSurfaces } from './chat-surfaces.js';
 import { makeChatTransport } from './chat-transport.js';
 import { readPageSnapshot } from './page-snapshot.js';
-import { providerAgents, type useChatInventory } from './chat-providers.js';
-import { EmptyState, PageHeader } from './page-chrome.js';
+import { providerAgents, switchFailure, type useChatInventory } from './chat-providers.js';
+import { EmptyState } from './page-chrome.js';
 import type { Session } from './hooks.js';
 
 type AssistantProps = {
   useTHook?: typeof useT; useConversationsHook?: typeof useConversations; useComposerVoiceInputHook?: typeof useComposerVoiceInput;
-  session: Session; inventory: ReturnType<typeof useChatInventory>; visible: boolean; expanded: boolean; expand(): void; close(): void;
+  session: Session; inventory: ReturnType<typeof useChatInventory>; visible: boolean; close(): void;
 };
 
-export function Assistant({ session, inventory, visible, expanded, expand, close,
+export function Assistant({ session, inventory, visible, close,
   useTHook = useT, useConversationsHook = useConversations, useComposerVoiceInputHook = useComposerVoiceInput }: AssistantProps) {
   const t = useTHook();
   const display = useChatDisplay(t);
@@ -47,10 +47,9 @@ export function Assistant({ session, inventory, visible, expanded, expand, close
     return registry;
   }, [invoke]);
   const busy = chatBusy(chats.loading, activity);
-  const footer = chatFooter({ chats, busy, t, capped: reply.state === 'capped', splitFailure: fork.error?.message });
+  const footer = chatFooter({ chats, busy, t, capped: reply.state === 'capped', splitFailure: fork.error?.message ?? switchFailure(inventory.failed) });
   const header = <div className="studio-chat-top">
-    {expanded && <PageHeader eyebrow="Assistant" title="Chat" subtitle="Work through ideas or use Studio tools in a conversation."/>}
-    <AssistantHeader sections={display.sections} model={chats} busy={busy} expanded={expanded} expand={expand} close={close}/>
+    <AssistantHeader sections={display.sections} model={chats} busy={busy} close={close}/>
   </div>;
   return <ChatSurfacesProvider surfaces={chatSurfaces}>
     <JiniChatProvider transport={transport} toolRendererRegistry={registry} i18n={{ t, locale: 'en' }}>

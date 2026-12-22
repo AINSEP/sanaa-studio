@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, protocol, type WebContents } from 'electron';
+import { app, BrowserWindow, dialog, protocol, shell } from 'electron';
 import { installFatalExceptionHandlers } from '@jini-ai/desktop-host';
 import { createAppWindow } from '@jini-ai/desktop-host/electron/windows';
 import { routeQuitSignals } from '@jini-ai/desktop-host/shutdown';
@@ -10,8 +10,10 @@ import { z } from 'zod';
 import { automationSwitches } from './automation.js';
 import { quitThroughServer } from './lifecycle.js';
 import { createDesktopReporter } from './reporter.js';
-import { createStudioProtocol, studioOrigin, studioUrl } from './proxy.js';
+import { createStudioProtocol, studioOrigin } from './proxy.js';
 import { spawnServer } from './server-child.js';
+import { claimStudio } from './single-instance.js';
+import { guardWindow } from './window-guard.js';
 
 const { logger, reporter } = createDesktopReporter({ logPath: join(app.getPath('logs'), 'main.log') });
 
@@ -61,20 +63,19 @@ async function boot() {
   } });
   createAppWindow({
     url: studioOrigin + '/library', title: 'Sanaa Studio', preloadPath: fileURLToPath(new URL('./preload.cjs', import.meta.url)),
-    ports: { createBrowserWindow: options => new BrowserWindow(options), installNavigationPolicy: ({ contents }) => guard(contents) },
+    ports: { createBrowserWindow: options => new BrowserWindow(options), installNavigationPolicy: ({ contents }) => guardWindow(contents, openExternal) },
   }, { reporter, isShuttingDown: () => stopping, recover: ({ errorId, retry }) => {
     void dialog.showMessageBox({ type: 'error', message: 'Studio could not show its window.', detail: errorId, buttons: ['Retry', 'Quit'] })
       .then(({ response }) => { if (response === 0) retry(); else app.quit(); });
   } });
 }
-function guard(contents: WebContents) {
-  contents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  contents.on('will-navigate', (event, url) => { if (!studioUrl(url)) event.preventDefault(); });
-  contents.on('will-attach-webview', event => event.preventDefault());
+function openExternal(url: string) {
+  void shell.openExternal(url).catch(error => {
+    reporter.record({ error, operation: 'desktop.open-external', step: 'Open a link in the browser' });
+  });
 }
 
-if (!app.requestSingleInstanceLock()) app.quit();
-else {
+if (claimStudio(app, () => BrowserWindow.getAllWindows()[0])) {
   void app.whenReady().then(boot).catch(error => {
     const { errorId } = reporter.record({ error, step: 'Open Studio', operation: 'desktop.start' });
     dialog.showErrorBox('Sanaa Studio', 'Studio could not open. Check the local server and restart. ' + errorId);

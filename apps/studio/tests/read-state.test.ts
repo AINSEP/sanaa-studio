@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { z } from 'zod';
+import { createApi } from '../src/shared/api.js';
+import { ReadFailure, useReadState } from '../src/shared/hooks.js';
+import { ReadError } from '../src/shared/read-error.js';
+import { runHook } from './run-hook.js';
+
+const schema = z.string();
+const ok = (value: string) => ({ ok: true, value });
+const refused = { ok: false, code: 'incident', message: 'Disk is full.' };
+
+function reader(enabled = true) {
+  const request = { args: '{}', stamp: 0, enabled, reply: ok('first') as unknown, calls: 0 };
+  const api = createApi(async () => { request.calls++; return Response.json(request.reply); });
+  const hook = runHook(() => useReadState({ api, id: 'asset.list', schema, ...request }));
+  const change = async (next: Partial<typeof request>) => { Object.assign(request, next); hook.rerender(); await hook.settle(); };
+  const seen = () => [hook.current.value, hook.current.error?.message, hook.current.loading];
+  return { request, hook, change, seen };
+}
+
+test('a first load that fails says why, and retry reads again', async () => {
+  const { hook, change, seen, request } = reader();
+  request.reply = refused;
+  await hook.settle();
+  assert.deepEqual(seen(), [undefined, 'Disk is full.', false]);
+  assert.ok(hook.current.error instanceof ReadFailure);
+  request.reply = ok('second');
+  hook.current.retry();
+  await hook.settle();
+  assert.deepEqual(seen(), ['second', undefined, false]);
+  hook.unmount();
+});
+
+test('a refresh that fails keeps the last answer and shows the reason', async () => {
+  const { hook, change, seen } = reader();
+  await hook.settle();
+  await change({ stamp: 1, reply: refused });
+  assert.deepEqual(seen(), ['first', 'Disk is full.', false]);
+  await change({ stamp: 2, reply: ok('second') });
+  assert.deepEqual(seen(), ['second', undefined, false]);
+  hook.unmount();
+});
+
+test('new arguments show no old answer', async () => {
+  const { hook, change, seen } = reader();
+  await hook.settle();
+  await change({ args: '{"id":1}', reply: refused });
+  assert.deepEqual(seen(), [undefined, 'Disk is full.', false]);
+  hook.unmount();
+});
+
+test('a disabled read asks nothing and says nothing', async () => {
+  const { hook, seen, request } = reader(false);
+  await hook.settle();
+  assert.deepEqual([...seen(), request.calls], [undefined, undefined, false, 0]);
+  hook.unmount();
+});
+
+test('a failed load shows plain words, the reason and a Try again button', () => {
+  const html = renderToStaticMarkup(createElement(ReadError, {
+    reads: [{ error: new ReadFailure('Disk is full.'), retry: () => undefined }], useTHook: () => (key: string) => key,
+  }));
+  assert.match(html, /Studio could not load this\. Disk is full\./);
+  assert.match(html, /Try again/);
+});

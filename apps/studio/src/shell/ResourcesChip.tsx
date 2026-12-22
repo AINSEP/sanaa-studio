@@ -35,6 +35,12 @@ export function ResourcesTrigger({ memory, open, onOpen }: { memory?: MemorySnap
   </button>;
 }
 
+/** Whether memory or CPU use needs the owner's attention. */
+export function resourceWarning(memory: MemorySnapshot | undefined) {
+  if (!memory) return false;
+  return memory.total.highMemory || memory.total.highCpu || memory.rows.some(row => row.highMemory);
+}
+
 function triggerCopy(memory: MemorySnapshot | undefined, value: string, t: ReturnType<typeof useT>) {
   const approximation = memory && memory.total.bytes !== null && approximateMetric(memory.metric);
   const description = t('Memory used by Sanaa Studio and its helper programs: {amount}', {
@@ -44,7 +50,7 @@ function triggerCopy(memory: MemorySnapshot | undefined, value: string, t: Retur
   const highCpu = !!memory?.total.highCpu;
   const label = [t('Resources'), description, highMemory && t('High memory use'), highCpu && t('Sustained high CPU use')]
     .filter(Boolean).join(' · ');
-  return { description, label, warning: highMemory || highCpu };
+  return { description, label, warning: resourceWarning(memory) };
 }
 
 export function ResourcesDialog({ memory, open, onClose, onMemory }: {

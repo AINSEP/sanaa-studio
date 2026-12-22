@@ -5,7 +5,7 @@ import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { I18nProvider } from '@jini-ai/ui';
 import { checkThemePackage, effectiveTokens, requiredTokens, resolveToken } from '@jini-ai/theming';
-import { dockMax, dockMin, dockWantsEscape, dockWidth } from '../src/shell/dock-state.js';
+import { dockWantsEscape } from '../src/shell/dock-state.js';
 import { themeIds } from '../src/themes/preference.js';
 import { builtinRoutes, createRouteTable, type ModuleListing } from '@sanaa/contracts';
 import { resolveRoute } from '../src/shell/navigation.js';
@@ -15,7 +15,8 @@ import { refreshModuleCatalog, type ModuleCatalog } from '../src/modules/catalog
 import { createModuleMenuFocus } from '../src/modules/menu-focus.js';
 import { createModuleHashFocus } from '../src/modules/hash-focus.js';
 import { ModulesPage, useModules } from '../src/pages/ModulesPage.js';
-import { ModulesMenu, ModulesMenuPanel, menuKey, showModule } from '../src/shell/ModulesMenu.js';
+import { listKey, ModulesList, ModulesListPanel } from '../src/shell/ModulesList.js';
+import { openAddress } from '../src/shell/address.js';
 
 const table = createRouteTable(builtinRoutes);
 const resolve = (path: string, ready = true) => resolveRoute({ table, path, ready });
@@ -48,11 +49,7 @@ test('every built-in route label has an English translation', async () => {
   const dictionary = JSON.parse(await readFile(new URL('../src/en.json', import.meta.url), 'utf8')) as Record<string, string>;
   for (const route of builtinRoutes) assert.equal(typeof dictionary[route.label], 'string', route.label);
 });
-test('dock resizing is bounded and Escape belongs to menus and dialogs first', () => {
-  assert.equal(dockWidth(0, 1500), dockMin);
-  assert.equal(dockWidth(900, 2000), dockMax);
-  assert.equal(dockWidth(900, 800), 440);
-  assert.equal(dockWidth(Number.NaN, 1500), 344);
+test('Escape belongs to menus and dialogs before the chat overlay', () => {
   assert.equal(dockWantsEscape({ key: 'Escape', defaultPrevented: false, claimed: false }), true);
   assert.equal(dockWantsEscape({ key: 'Escape', defaultPrevented: false, claimed: true }), false);
   assert.equal(dockWantsEscape({ key: 'Escape', defaultPrevented: true, claimed: false }), false);
@@ -82,10 +79,12 @@ const catalogModel = (catalog: ModuleCatalog): ReturnType<typeof useModules> => 
   ...catalog, items: catalog.items, retry: async () => undefined, busy: undefined, add: async () => undefined, remove: async () => undefined, install: async () => undefined, cancel: async () => undefined,
 });
 const fakeModules = (items?: ModuleListing[]): typeof useModules => () => catalogModel({ items, status: items ? 'ready' : 'loading' });
-const panel = (items?: ModuleListing[]) => render(createElement(ModulesMenuPanel, { session, changed: noAction, visit: noAction, useModulesHook: fakeModules(items) }));
+const pages = [{ path: '/modules/photo-tools/adjust', label: 'Adjust', current: true }];
+const panel = (items?: ModuleListing[], installed = pages) =>
+  render(createElement(ModulesListPanel, { session, changed: noAction, installed, visit: noAction, useModulesHook: fakeModules(items) }));
 
-test('the Modules rail icon is a menu button that starts closed', () => {
-  const html = render(createElement(ModulesMenu, { session, changed: noAction, go: noAction, current: true, useModulesHook: fakeModules([]) }));
+test('the Modules entry is a menu button that starts closed', () => {
+  const html = render(createElement(ModulesList, { session, changed: noAction, go: noAction, installed: [], current: true, useModulesHook: fakeModules([]) }));
   assert.match(html, /data-agent-element="nav-modules"/);
   assert.match(html, /aria-haspopup="menu"/);
   assert.match(html, /aria-expanded="false"/);
@@ -93,43 +92,39 @@ test('the Modules rail icon is a menu button that starts closed', () => {
   assert.doesNotMatch(html, /role="menu"/);
 });
 
-test('the Modules popover lists every catalog module with its state, download size and focused page link', () => {
+test('the Modules list opens installed pages directly and offers the rest with their download size', () => {
   const html = panel([
     listing('photo-tools', { installed: true, engine: { state: 'ready', version: '1.0.0', sizeBytes: 48_000_000 } }),
-    listing('vector-tools', { engine: { state: 'missing', version: '1.0.0', sizeBytes: 12_345_678 } }),
+    listing('vector-tools', { engine: { state: 'absent', version: '1.0.0', sizeBytes: 12_345_678 } }),
     listing('pdf-tools'),
   ]);
-  for (const id of ['photo-tools', 'vector-tools', 'pdf-tools']) assert.match(html, new RegExp('href="/modules#' + id + '"'));
-  assert.match(html, /data-state="added"/);
-  assert.match(html, /data-state="engine-missing"/);
-  assert.match(html, /data-state="not-added"/);
-  assert.match(html, />Added</);
-  assert.match(html, />Engine missing</);
-  assert.match(html, />Not added</);
-  assert.match(html, />48 MB</);
+  assert.match(html, /aria-label="Installed".*href="\/modules\/photo-tools\/adjust"[^>]*aria-current="page".*aria-label="Not installed"/);
+  for (const id of ['vector-tools', 'pdf-tools']) assert.match(html, new RegExp('href="/modules#' + id + '"'));
+  assert.doesNotMatch(html, /href="\/modules#photo-tools"/);
   assert.match(html, />12 MB</);
-  assert.match(html, /href="\/modules" class="studio-modules-manage"[^>]*>Manage modules</);
+  assert.doesNotMatch(html, />48 MB</);
+  assert.match(html, /href="\/modules" class="studio-modules-manage"[^>]*>Manage modules…</);
 });
 
-test('the Modules popover still renders with zero modules and while the catalog loads', () => {
-  const empty = panel([]);
+test('the Modules list still renders with no modules and while the catalog loads', () => {
+  const empty = panel([], []);
   assert.match(empty, /No modules are available/);
-  assert.doesNotMatch(empty, /studio-modules-entry/);
+  assert.doesNotMatch(empty, /studio-modules-entry|Installed/);
   assert.match(empty, /studio-modules-manage/);
   assert.match(panel(), /Loading modules…/);
+  assert.match(panel(), /href="\/modules\/photo-tools\/adjust"/, 'Installed pages do not wait for the catalog.');
 });
 
-test('menu keys wrap focus, jump to the ends and close on Escape or Tab', () => {
-  assert.equal(menuKey('ArrowDown', -1, 3), 0);
-  assert.equal(menuKey('ArrowDown', 2, 3), 0);
-  assert.equal(menuKey('ArrowUp', -1, 3), 2);
-  assert.equal(menuKey('ArrowUp', 0, 3), 2);
-  assert.equal(menuKey('Home', 2, 3), 0);
-  assert.equal(menuKey('End', 0, 3), 2);
-  assert.equal(menuKey('Escape', 1, 3), 'close');
-  assert.equal(menuKey('Tab', 1, 3), 'close');
-  assert.equal(menuKey('Enter', 1, 3), undefined);
-  assert.equal(menuKey('ArrowDown', -1, 0), undefined);
+test('Modules list keys wrap focus, jump to the ends and close on Escape, Tab or Left', () => {
+  assert.equal(listKey('ArrowDown', -1, 3), 0);
+  assert.equal(listKey('ArrowDown', 2, 3), 0);
+  assert.equal(listKey('ArrowUp', -1, 3), 2);
+  assert.equal(listKey('ArrowUp', 0, 3), 2);
+  assert.equal(listKey('Home', 2, 3), 0);
+  assert.equal(listKey('End', 0, 3), 2);
+  for (const key of ['Escape', 'Tab', 'ArrowLeft']) assert.equal(listKey(key, 1, 3), 'close');
+  assert.equal(listKey('Enter', 1, 3), undefined);
+  assert.equal(listKey('ArrowDown', -1, 0), undefined);
 });
 
 test('catalog outages show a coded retry in both views and keep the last modules until retry succeeds', async () => {
@@ -148,7 +143,7 @@ test('catalog outages show a coded retry in both views and keep the last modules
   };
   const views = () => {
     const props = { session, changed: noAction, useModulesHook: () => ({ ...catalogModel(catalog), retry }) };
-    return [render(createElement(ModulesPage, props)), render(createElement(ModulesMenuPanel, { ...props, visit: noAction }))];
+    return [render(createElement(ModulesPage, props)), render(createElement(ModulesListPanel, { ...props, installed: [], visit: noAction }))];
   };
   const first = retry();
   for (const html of views()) assert.match(html, /Loading modules…/);
@@ -233,11 +228,11 @@ test('delayed ArrowDown and ArrowUp focus opposite module rows and honor interve
   assert.equal(focused, 'manage');
 });
 
-test('opening a module from the menu keeps the history entry, so Back still works', context => {
+test('opening a module row is a Studio history entry with a position, so Back still works', context => {
   const calls: unknown[] = [];
-  const state = { sanaaPosition: 3 };
   const stubs = {
-    history: { state, replaceState: (...args: unknown[]) => calls.push(args) },
+    location: { pathname: '/library', search: '', hash: '' },
+    history: { state: { sanaaPosition: 3 }, pushState: (...args: unknown[]) => calls.push(args) },
     window: { dispatchEvent: (event: Event) => calls.push(event.type) },
   };
   for (const [name, value] of Object.entries(stubs)) {
@@ -245,6 +240,6 @@ test('opening a module from the menu keeps the history entry, so Back still work
     Object.defineProperty(globalThis, name, { value, configurable: true });
     context.after(() => before ? Object.defineProperty(globalThis, name, before) : Reflect.deleteProperty(globalThis, name));
   }
-  showModule('photocraft');
-  assert.deepEqual(calls, [[state, '', '#photocraft'], 'hashchange']);
+  openAddress('/modules#photocraft');
+  assert.deepEqual(calls, [[{ sanaaPosition: 4 }, '', '/modules#photocraft'], 'sanaa:address']);
 });

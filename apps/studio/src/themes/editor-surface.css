@@ -1,0 +1,57 @@
+/* Editor pages: nav, menu row and chat wear the open editor's dark colours, whatever the scheme. The build derives the
+   palette from the default theme's dark tokens (appearance-build.ts); this adds what comes from the editor and what is
+   computed from those tokens. The shell sets --editor-surface and --editor-field from the editor's manifest. */
+.studio-shell.studio-shell[data-editor="true"] :is(.studio-nav, .studio-menu-row, .studio-column, .studio-toast, .studio-editor) {
+  color-scheme: dark;
+  --bg: var(--editor-surface);
+  --surface: var(--editor-surface);
+  --surface-2: var(--editor-field);
+  --faint: var(--muted);
+  --accent-text: color-mix(in srgb, var(--highlight) 64%, white);
+  --accent-dim: color-mix(in srgb, var(--highlight) 16%, var(--surface));
+  --primary-hover: color-mix(in srgb, var(--primary) 88%, black);
+  --primary-dim: var(--surface-3);
+  --focus-ring: var(--highlight);
+  --selected-ring: var(--highlight);
+  --selected-text: var(--fg);
+  --selected-text-on-tint: var(--fg);
+  --nav-bg: var(--editor-surface);
+  --nav-border: var(--border);
+  --nav-active-fg: var(--fg-strong);
+  --nav-active-marker: var(--highlight);
+  --popover: color-mix(in srgb, var(--surface) 98%, var(--fg));
+  --chat-user-bubble: var(--surface-3);
+  --chat-user-bubble-ink: var(--fg);
+  color: var(--fg);
+  accent-color: var(--primary);
+  /* Jini derived these at :root from the page's scheme; derive them again from the tokens above. */
+  --jini-bg: var(--bg);
+  --jini-surface: var(--surface);
+  --jini-text: var(--fg);
+  --jini-text-strong: var(--fg-strong);
+  --jini-muted: var(--muted);
+  --jini-text-muted: var(--muted);
+  --jini-text-secondary: var(--fg-2);
+  --jini-text-faint: var(--muted);
+  --jini-border: var(--border);
+  --jini-border-soft: var(--border);
+  --jini-border-strong: var(--border-strong);
+  --jini-primary: var(--primary);
+  --jini-primary-ink: var(--primary-ink);
+  --jini-accent: var(--primary);
+  --jini-accent-ink: var(--primary-ink);
+  --jini-accent-hover: var(--primary-hover);
+  --jini-accent-soft: var(--accent-dim);
+  --jini-link: var(--accent-text);
+  --jini-danger: var(--danger);
+  --jini-danger-bg: var(--danger-bg);
+  --jini-success: var(--ok);
+  --jini-success-bg: var(--ok-bg);
+  --jini-warning: var(--warning);
+  --jini-bg-panel: var(--surface);
+  --jini-bg-subtle: var(--surface-2);
+  --jini-bg-elevated: var(--popover);
+}
+:root[data-accent-override] .studio-shell.studio-shell[data-editor="true"] :is(.studio-nav, .studio-menu-row, .studio-column, .studio-toast, .studio-editor) {
+  --accent-text: color-mix(in srgb, var(--highlight) 42%, white);
+}

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { exactTime, exampleId, linkedAsset, timeFraction, trackTimes, type Project, type ProjectDocument } from '@sanaa/contracts';
-import { otio } from '../../../packages/project-formats/src/otio.js';
+import { otio } from '@sanaa/project-formats';
 import { emptyHistory, remember } from '../src/history.js';
 import { renderPlan } from '../src/render/plan.js';
 import * as edit from '../src/timeline/edit.js';
