@@ -1,14 +1,16 @@
 import type { ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
+import { join } from 'node:path';
 import type { AgentRunTrackingOutcome, ObservabilityPort } from '@jini-ai/core/contracts/observability';
-import { Refusal, SessionLost, workerReply, workerRequest, type ChatEvent, type ProviderStatus, type WorkerTurn } from '@sanaa/contracts';
+import { Refusal, SessionLost, workerReply, workerRequest, type ChatEvent, type ProviderId, type ProviderStatus, type WorkerTurn } from '@sanaa/contracts';
 import type { TraceSettings } from '@sanaa/trace-sqlite';
 import { spawnAgentProcess } from './process.js';
 import { baseEnvironment } from './environment.js';
+import { accessMode, sessionScope, threadDirectory } from './profile.js';
 import type { z } from 'zod';
 
-export { accessMode, models, threadDirectory } from './profile.js';
+export { accessMode, models, sessionScope, threadDirectory } from './profile.js';
 
 type Pull = z.output<typeof workerRequest>;
 type Reply = z.output<typeof workerReply>;
@@ -49,6 +51,9 @@ export function createAgentClient(required: ClientOptions) {
   }
   return {
     stop,
+    /** The scope under which this provider's CLI session in `workspace` may be resumed. */
+    sessionScope: (provider: ProviderId, workspace: string) =>
+      sessionScope(provider, ['default', accessMode, join(workspace, 'agent-state', threadDirectory)]),
     async inventory({ refresh }: { refresh: boolean }): Promise<ProviderStatus[]> {
       const id = randomUUID();
       return (await ask({ type: 'inventory', id, payload: { type: 'inventory', id, refresh } })).providers;
