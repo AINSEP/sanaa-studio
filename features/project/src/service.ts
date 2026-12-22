@@ -25,10 +25,10 @@ export function createProjects(deps: ProjectDeps): ProjectService {
   return {
     get, list: projects.list, captions: createCaptionService(deps, { get, record }),
     timeline: timelineActions(deps, record), history: historyActions(projects, change),
-    async render({ id, revision, preset, burnCaptions, jobId }) {
+    async render({ id, revision, preset, burnCaptions, jobId, name }) {
       const project = await get({ id });
       if (project.revision !== revision) throw projectChanged();
-      return deps.render.start({ project, preset, burnCaptions, jobId });
+      return deps.render.start({ project, preset, burnCaptions, jobId, name });
     },
     create: input => createEmpty(deps.projects, input),
     async importProject({ id, text }: { id: string; text: string }) {

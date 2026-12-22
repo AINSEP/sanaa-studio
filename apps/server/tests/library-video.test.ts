@@ -54,3 +54,20 @@ test('a probe update reaches the stored Library asset', async () => {
     assert.equal(stored?.name, 'render.mp4', 'Only the probe changes.');
   } finally { db.close(); }
 });
+
+test('renders are named after the project and numbered when the name is taken; a given name is kept', async () => {
+  const { db, library, media } = await bridge('video/mp4');
+  const named = async (plan: { title?: string; fileName?: string }) => {
+    const input = { ...render(randomUUID()), request: { operation: 'render' as const, plan: plan as never } };
+    return (await library.service.get((await media.publish(input)).id)).name;
+  };
+  try {
+    assert.equal(await named({ title: 'Teaser v1.2' }), 'Teaser v1.2-render.mp4');
+    assert.equal(await named({ title: 'Teaser v1.2' }), 'Teaser v1.2-render-2.mp4');
+    assert.equal(await named({ title: 'Teaser v1.2', fileName: 'Final cut' }), 'Final cut.mp4');
+    assert.equal(await named({ title: 'Teaser v1.2', fileName: 'Final cut.mp4' }), 'Final cut.mp4');
+    const names = (await library.repos.assets.list()).map(asset => asset.name);
+    assert.ok(names.includes('Teaser v1.2-render.srt') && names.includes('Teaser v1.2-render-2.srt'));
+    assert.equal(await library.repos.freeName('Deck.deckcraft', new Set(['Deck.deckcraft'])), 'Deck-2.deckcraft');
+  } finally { db.close(); }
+});

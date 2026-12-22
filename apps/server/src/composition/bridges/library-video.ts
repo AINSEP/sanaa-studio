@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { outputName, projectName } from '@sanaa/craft/plan';
 import { linkedMedia } from './linked-media.js';
 import type { MediaLibraryPort } from '../../adapters/media/engine.js';
 import type { createMediaFiles } from '../../adapters/media/files.js';
@@ -26,17 +27,37 @@ async function publishOutput(required: Parameters<typeof libraryVideo>[0], input
   const seal = input.request.operation === 'render' ? required.files.sealRender : required.files.seal;
   const file = await seal(input.path, input.probe);
   const record = { createdAt: required.clock(), trashedAt: null, folderId: null };
+  const name = await videoName(required.library, input);
   const sidecar = input.sidecar ? [{
-    ...record, id: randomUUID(), name: 'captions.srt', ...await required.files.sealSidecar(input.sidecar),
+    ...record, id: randomUUID(), name: await captionName(required.library, name), ...await required.files.sealSidecar(input.sidecar),
     provenance: { sourceIds: input.sources, operation: 'project.caption.export', params: { renderId: input.id } },
   }] : [];
   const params = sidecar[0] ? { ...input.request, sidecarAssetId: sidecar[0].id } : input.request;
   // The output gets its own ID: a job ID chosen by the caller may already name a Library item.
   const output = {
-    ...record, id: randomUUID(), name: input.request.operation + (input.request.operation === 'poster' ? '.png' : '.mp4'),
-    ...file, provenance: { sourceIds: input.sources, operation: 'video.' + input.request.operation, params },
+    ...record, id: randomUUID(), name, ...file, provenance: { sourceIds: input.sources, operation: 'video.' + input.request.operation, params },
   };
   // One insert for both, so a failed save cannot leave captions behind without their video.
   await required.library.repos.insertDerived([output, ...sidecar]);
   return output;
+}
+
+type Library = Parameters<typeof libraryVideo>[0]['library'];
+
+/** A name the caller gave, else the project's or the first source's name with the operation, as other modules name exports. */
+async function videoName(library: Library, input: Parameters<MediaLibraryPort['publish']>[0]) {
+  const { request, sources } = input;
+  const extension = request.operation === 'poster' ? 'png' : 'mp4';
+  const plan = request.operation === 'render' ? request.plan : undefined;
+  const given = projectName(plan?.fileName, extension);
+  if (given) return given;
+  const title = plan ? plan.title?.trim() && plan.title.trim() + '.' + extension : sources[0] && (await library.repos.assets.get(sources[0]))?.name;
+  const name = title ? outputName({ source: title, suffix: request.operation, extension, fallback: request.operation }) :
+    request.operation + '.' + extension;
+  return library.repos.freeName(name);
+}
+
+/** Captions share the video's name. */
+function captionName(library: Library, video: string) {
+  return library.repos.freeName(video.replace(/\.mp4$/i, '') + '.srt');
 }

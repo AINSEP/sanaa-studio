@@ -29,6 +29,7 @@ export function createLibraryRepos(sql: SqlPort) {
     assets: { ...table({ sql, name: 'library_assets', schema: asset }), list: newestAssets(sql) },
     folders: table({ sql, name: 'library_folders', schema: folder }),
     insertDerived: (values: readonly Asset[]) => insertDerived(sql, values),
+    freeName: (name: string, taken: ReadonlySet<string> = new Set()) => freeName({ sql, name, taken }),
     async patchProbe(id: string, probe: Probe) {
       await sql.query({ text: "UPDATE library_assets SET payload = json_set(payload, '$.probe', json(?)) WHERE id = ?",
         args: [JSON.stringify(probe), id] });
@@ -48,6 +49,20 @@ function newestAssets(sql: SqlPort): Records<Asset>['list'] {
     });
     return rows.map(value => asset.parse(JSON.parse(row.parse(value).payload)));
   };
+}
+
+/** `name`, else `name-2`, `name-3`... before the extension: the first that no Library item and nothing in `taken` uses. */
+async function freeName({ sql, name, taken }: { sql: SqlPort; name: string; taken: ReadonlySet<string> }) {
+  // Craft project extensions (.tcraft, .mcraft, .deckcraft) are longer than ordinary ones.
+  const extension = /\.(?:[a-z0-9]{1,5}|[a-z]+craft)$/i.exec(name)?.[0] ?? '';
+  const base = name.slice(0, name.length - extension.length);
+  for (let count = 1; ; count += 1) {
+    const tail = '-' + count + extension;
+    const candidate = count === 1 ? name : base.slice(0, 160 - tail.length) + tail;
+    if (taken.has(candidate)) continue;
+    const { rows } = await sql.query({ text: "SELECT 1 FROM library_assets WHERE json_extract(payload, '$.name') = ? LIMIT 1", args: [candidate] });
+    if (!rows.length) return candidate;
+  }
 }
 
 /** Publish all outputs atomically. On retry, only an ID with the same provenance may already exist. */
