@@ -15,7 +15,7 @@ import { spawnServer } from './server-child.js';
 import { claimStudio } from './single-instance.js';
 import { guardWindow } from './window-guard.js';
 
-const { logger, reporter } = createDesktopReporter({ logPath: join(app.getPath('logs'), 'main.log') });
+const { logger, reporter } = createDesktopReporter({ logPath: join(app.getPath('logs'), 'main.log'), version: app.getVersion() });
 
 installFatalExceptionHandlers({ logger, bindFatalEvents: ({ uncaught, rejected }) => {
   process.on('uncaughtException', uncaught);

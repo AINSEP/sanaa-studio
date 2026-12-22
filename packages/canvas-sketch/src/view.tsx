@@ -123,7 +123,7 @@ function SketchSurface(props: CanvasSurface) {
   const sync = useSync({ engine, api, frame });
   const base = useProjection({ props, api, frame, sync });
   const events = useSketchEvents({ props, api, frame, base, engine, sync });
-  return <div className="sanaa-sketch" style={{ width: props.width, height: props.height }} onContextMenuCapture={block} onDropCapture={block}
+  return <div className="sanaa-sketch" data-swallows-keys style={{ width: props.width, height: props.height }} onContextMenuCapture={block} onDropCapture={block}
     onKeyDownCapture={event => {
       if (event.key === 'Tab') return;
       block(event);
