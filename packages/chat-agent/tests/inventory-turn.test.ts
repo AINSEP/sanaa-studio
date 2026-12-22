@@ -80,3 +80,41 @@ test('the provider picker still waits for a scan once the result is old', async 
   scans[1]!.resolve(result('signed-in', 'second'));
   assert.equal((await waiting).env.MARK, 'second');
 });
+
+test('after a failed turn the next one waits for a new scan', async () => {
+  const { inventory, scans, first } = harness();
+  await first('signed-in');
+  inventory.turnFailed({ started: true, cancelled: false });
+  const waiting = inventory(chat);
+  await settled();
+  assert.equal(scans.length, 2);
+  scans[1]!.resolve(result('signed-out', 'second'));
+  assert.equal((await waiting).providers[0]!.auth, 'signed-out');
+});
+
+test('a stopped reply, or a refusal before the CLI started, leaves the next turn on the last scan', async () => {
+  const { inventory, scans, first } = harness();
+  await first('signed-in');
+  inventory.turnFailed({ started: true, cancelled: true });
+  inventory.turnFailed({ started: false, cancelled: false });
+  assert.equal((await inventory(chat)).env.MARK, 'first');
+  assert.equal(scans.length, 1);
+});
+
+test('a refresh that was running when the turn failed is not accepted', async () => {
+  const { inventory, scans, first, later } = harness();
+  await first('signed-in');
+  later();
+  await inventory(chat);
+  inventory.turnFailed({ started: true, cancelled: false });
+  const waiting = inventory(chat);
+  await settled();
+  assert.equal(scans.length, 3);
+  scans[2]!.resolve(result('signed-in', 'after'));
+  assert.equal((await waiting).env.MARK, 'after');
+  // The older refresh ends last and must not take the newer result's place.
+  scans[1]!.resolve(result('signed-in', 'before'));
+  await settled();
+  assert.equal((await inventory(chat)).env.MARK, 'after');
+  assert.equal(scans.length, 3);
+});

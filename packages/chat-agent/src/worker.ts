@@ -80,6 +80,7 @@ async function run({ turn, signal, state, inventory, executors, send, commandGui
   const { id, provider } = turn;
   const emit: Parameters<typeof runNative>[0]['emit'] = event => send({ type: 'event', id, event });
   let env: NodeJS.ProcessEnv | undefined;
+  let started = false;
   try {
     if (provider === 'local') emit({ kind: 'text', text: await runConsole(turn, signal) });
     else {
@@ -90,11 +91,12 @@ async function run({ turn, signal, state, inventory, executors, send, commandGui
       requireSignedIn(providers.find(entry => entry.id === provider), provider);
       const sink = trace ? (await trace)?.aiTrace : undefined;
       const result = await runNative({ turn: { ...turn, provider }, signal, state, env, emit, commandGuidance, executors,
-        trace: sink, spawned: () => send({ type: 'spawned', id }) });
+        trace: sink, spawned: () => { started = true; send({ type: 'spawned', id }); } });
       return send({ type: 'done', id, session: result.session });
     }
     send({ type: 'done', id });
   } catch (error) {
+    inventory.turnFailed({ started, cancelled: signal.aborted });
     send({ type: 'failed', id, ...classifyFailure(error, { env }) });
   }
 }

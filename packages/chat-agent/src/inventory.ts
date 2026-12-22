@@ -16,27 +16,46 @@ type Scan = Awaited<ReturnType<typeof scan>>;
 /**
  * Scan results are kept for 60 seconds. A chat turn (`turn` names its CLI) does not wait for a newer one while the last
  * scan has that CLI installed and signed in: it starts the refresh and goes ahead, and the CLI reports its own sign-out.
- * Otherwise the turn waits for a new scan, so someone who has just signed in is not refused.
+ * Otherwise the turn waits for a new scan, so someone who has just signed in is not refused. After a turn fails in the
+ * CLI, the next one also waits, for a scan started after that failure: it may have been a sign-out the CLI did not name.
+ *
+ * Known limit: if the owner switches a CLI from subscription to API-key sign-in, one turn can still start on the old
+ * scan (and use the key) before the refresh refuses the next.
  */
 export function createInventory(base: NodeJS.ProcessEnv,
   { scanner = scan, now = Date.now }: { scanner?(base: NodeJS.ProcessEnv): Promise<Scan>; now?(): number } = {}) {
   let last: Scan | undefined;
-  let pending: Promise<Scan> | undefined;
+  let pending: { since: number; scan: Promise<Scan> } | undefined;
   let at = 0;
-  function rescan() {
-    pending ??= scanner(base).then(next => { last = next; at = now(); return next; }).finally(() => { pending = undefined; });
-    return pending;
+  // Failed turns so far, and how many had happened when the kept scan started.
+  let failures = 0, lastSince = 0;
+  /** Joins the running scan, unless it started before the `since`th failure. */
+  function rescan(since = 0) {
+    if (pending && pending.since >= since) return pending.scan;
+    const started = failures;
+    const running = scanner(base).then(next => {
+      // An overtaken scan that ends late does not replace a newer one.
+      if (started >= lastSince) { last = next; lastSince = started; at = now(); }
+      return next;
+    }).finally(() => { if (pending?.scan === running) pending = undefined; });
+    pending = { since: started, scan: running };
+    return running;
   }
-  return async function inventory({ refresh, turn }: { refresh: boolean; turn?: ProviderStatus['id'] }) {
+  async function inventory({ refresh, turn }: { refresh: boolean; turn?: ProviderStatus['id'] }) {
     const fresh = now() - at < 60_000;
     if (turn) {
-      if (!last || !ready(last, turn)) return rescan();
+      if (!last || lastSince < failures || !ready(last, turn)) return rescan(failures);
       // A failed refresh keeps the old result; the next turn tries again.
-      if (!fresh) void rescan().catch(() => undefined);
+      if (!fresh) void rescan(failures).catch(() => undefined);
       return last;
     }
     return !refresh && last && fresh ? last : rescan();
-  };
+  }
+  /** `started`: the turn reached the CLI. A stopped reply, or a refusal before that, says nothing about sign-in. */
+  function turnFailed({ started, cancelled }: { started: boolean; cancelled: boolean }) {
+    if (started && !cancelled) failures += 1;
+  }
+  return Object.assign(inventory, { turnFailed });
 }
 
 function ready({ providers }: Scan, id: ProviderStatus['id']) {
