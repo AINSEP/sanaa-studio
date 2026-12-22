@@ -115,6 +115,7 @@ function Studio({ api }: { api: StudioApi }) {
   const tools = useToolCatalog(api, nav.registryRevision);
   useWebMcp(api, tools, session.refresh);
   return <AppShell nav={nav} go={shell.go} editor={editor} narrow={narrow} session={session} scheme={appearance.scheme} bell={bell} marks={marks}
+      setScheme={scheme => appearance.change({ scheme })}
       palette={<CommandPalette table={nav.table} tools={tools} session={session} go={shell.go}/>}
       approvals={<Approvals model={diagnostics} session={session}/>}
       page={<main className="studio-main">

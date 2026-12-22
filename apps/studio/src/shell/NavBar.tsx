@@ -10,10 +10,13 @@ import { ModulesList } from './ModulesList.js';
 import { NavIcon } from './nav-icons.js';
 import type { useNavigation } from './navigation.js';
 import { installedPages, isCurrentPlace, navPlaces } from './places.js';
+import { SchemeButton } from './SchemeButton.js';
 
 type Nav = Pick<ReturnType<typeof useNavigation>, 'page' | 'tab' | 'sidebar' | 'table' | 'hrefFor' | 'refreshRegistry'>;
 export type NavProps = {
   nav: Nav; go(address: string): void; session: Pick<Session, 'api' | 'invoke'>; scheme: 'light' | 'dark';
+  /** Saves the colour mode the button under Settings asks for. */
+  setScheme(scheme: 'light' | 'dark'): void;
   /** Notifications waiting, shown on the bell. */
   bell: number;
   /** Why Settings wants a look, if it does. */
@@ -37,6 +40,7 @@ export function NavBar(props: NavProps) {
     <hr/>
     <Bell {...props}/>
     {inGroup('preferences')}
+    <SchemeButton scheme={scheme} setScheme={props.setScheme}/>
   </nav>;
 }
 

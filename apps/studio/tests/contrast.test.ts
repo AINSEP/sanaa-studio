@@ -70,8 +70,20 @@ for (const id of themeIds) test(id + ' keeps text at 4.5:1 in both schemes', asy
   for (const scheme of ['light', 'dark'] as const) assertReadable(await themeTokensFor(id, scheme), id + ' ' + scheme);
 });
 
+/* The editor-page rules for Studio's own parts in dark. They also dress the editor's frame in both schemes. */
+const darkEditorParts = /^:root\[data-color-scheme="dark"\] \.studio-shell(\.studio-shell)?\[data-editor="true"\]/;
+/* Any editor-page rule for those parts that is not limited to dark, so that it reaches them in light too. */
+const lightEditorParts = /(^|,\s*)\.studio-shell[^,]*\[data-editor="true"\] :is\([^)]*\.studio-nav\b/;
+
+test('on an editor page in light, Studio\'s own parts keep the app\'s light colours at 4.5:1', async () => {
+  const sheets = [editorPageCss(await sheet('ember/theme.css')), await sheet('editor-surface.css')];
+  const surface = sheets.flatMap(css => declarations(css, lightEditorParts));
+  assert.deepEqual(surface, []);
+  for (const id of themeIds) assertReadable(new Map([...await themeTokensFor(id, 'light'), ...surface]), 'editor page under ' + id + ' light');
+});
+
 test('the editor-page colours keep text at 4.5:1 for both editors, under every theme accent', async () => {
-  const parts = /^\.studio-shell(\.studio-shell)?\[data-editor="true"\]/;
+  const parts = darkEditorParts;
   const surface = [...declarations(editorPageCss(await sheet('ember/theme.css')), parts), ...declarations(await sheet('editor-surface.css'), parts)];
   const editors = { photocraft: ['#282828', '#202020'], pdfcraft: ['#262628', '#1c1c1e'] };
   for (const id of themeIds) for (const scheme of ['light', 'dark'] as const) {
@@ -84,7 +96,7 @@ test('the editor-page colours keep text at 4.5:1 for both editors, under every t
 });
 
 test('an editor\'s own dim text colour replaces the theme\'s and stays at 4.5:1 on its mid-gray surfaces', async () => {
-  const parts = /^\.studio-shell(\.studio-shell)?\[data-editor="true"\]/;
+  const parts = darkEditorParts;
   const surface = [...declarations(editorPageCss(await sheet('ember/theme.css')), parts), ...declarations(await sheet('editor-surface.css'), parts)];
   const own: [string, string][] = [['--editor-surface', '#535353'], ['--editor-field', '#454545']];
   const plain = new Map([...surface, ...own]);
