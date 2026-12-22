@@ -33,7 +33,7 @@ export const parity = {
   },
   library: {
     'library.list': ['all', 'image', 'video', 'folder', 'cursor'], 'library.counts': ['counts across pages'], 'library.find': ['name search'], 'library.trash.list': ['trashed'],
-    'asset.get': ['inspect selected asset'], 'asset.import': ['staged media'], 'asset.rename': ['name'],
+    'asset.get': ['inspect selected asset'], 'asset.look': ['view an image or SVG'], 'asset.import': ['staged media'], 'asset.rename': ['name'],
     'asset.move': ['to folder', 'to root'], 'asset.trash': ['selected'], 'asset.restore': ['selected'],
     'folder.list': ['folder navigation'], 'folder.create': ['root', 'nested'],
     'folder.rename': ['name'], 'folder.move': ['root', 'nested'],
@@ -61,6 +61,7 @@ export const parity = {
     'canvas.layers.nudge': ['arrows', 'shift plus arrows'], 'canvas.layers.arrange': ['align', 'distribute'],
     'canvas.interaction.select_all': ['keyboard'], 'canvas.interaction.marquee': ['replace', 'add'],
     'canvas.layer.flags': ['lock', 'unlock', 'hide', 'show'], 'canvas.layer.text': ['edit on artboard'],
+    'canvas.layer.style': ['color', 'text size', 'opacity'],
     'canvas.media.links': ['available and missing'], 'canvas.media.relink': ['choose replacement image'],
     'canvas.undo': ['compatibility alias'], 'canvas.layers.list': ['layer stack'], 'canvas.state.get': ['active document'], 'canvas.export.png': ['artboard'], 'canvas.export.svg': ['artboard'],
   },

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { bindLibrary } from '../src/bind.js';
 import test from 'node:test';
+import { exampleId } from '@sanaa/contracts';
 import { migrations } from '../index.js';
 import { createLibraryRepos } from '../src/adapters/sql/repos.js';
-import { createMemoryLibrary, libraryFiles, runLibraryContract } from '../testing/index.js';
+import { createMemoryLibrary, libraryFiles, libraryImages, runLibraryContract } from '../testing/index.js';
 import { testDatabase } from '../../../development/test-support/sql.js';
 
 test('library memory repository satisfies the library contract', () => runLibraryContract(createMemoryLibrary()));
@@ -15,7 +16,7 @@ test('library SQL repository satisfies the library contract', async () => {
 
 test('kind filters page through matches and counts cover the whole scope', async () => {
   const repo = createMemoryLibrary();
-  const { service } = bindLibrary({ ...repo, files: libraryFiles, clock: () => 42 });
+  const { service } = bindLibrary({ ...repo, files: libraryFiles, images: libraryImages, clock: () => 42 });
   for (let i = 0; i < 106; i++) {
     await repo.assets.insert({
       id: String(i).padStart(3, '0'), blob: 'a'.repeat(64), bytes: 50, createdAt: 1, folderId: null, name: 'Batch',
@@ -34,7 +35,7 @@ test('the stored Library lists the newest media first, across pages', async () =
   const db = await testDatabase(migrations);
   try {
     const repos = createLibraryRepos(db.port);
-    const { service } = bindLibrary({ ...repos, files: libraryFiles, clock: () => 42 });
+    const { service } = bindLibrary({ ...repos, files: libraryFiles, images: libraryImages, clock: () => 42 });
     const ids = ['c', 'a', 'd', 'b'].map(digit => '00000000-0000-4000-8000-00000000000' + digit);
     for (const [index, id] of ids.entries()) {
       await repos.assets.insert({
@@ -47,4 +48,14 @@ test('the stored Library lists the newest media first, across pages', async () =
     assert.deepEqual([...first.items, ...rest.items].map(item => item.id), [ids[2], ids[1], ids[3], ids[0]]);
     assert.equal(rest.next, undefined);
   } finally { db.close(); }
+});
+
+test('asset.look points other kinds of file to the tool that can show them', async () => {
+  const hints = { 'video/mp4': /video\.poster/, 'application/pdf': /pdf\.look/, 'audio/mpeg': /nothing to see/ } as const;
+  for (const [mime, hint] of Object.entries(hints)) {
+    const files = { ...libraryFiles, accept: async () => ({ blob: 'a'.repeat(64), mime: mime as keyof typeof hints, bytes: 24, probe: {} }) };
+    const { service } = bindLibrary({ ...createMemoryLibrary(), files, images: libraryImages, clock: () => 42 });
+    await service.import({ id: exampleId, uploadId: exampleId, name: 'File', folderId: null });
+    await assert.rejects(service.look({ id: exampleId, maxSize: 100 }), hint);
+  }
 });
