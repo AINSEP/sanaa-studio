@@ -67,6 +67,10 @@ export const editorDocuments: Readonly<Record<string, EditorDocuments>> = {
     driver: () => import('@sanaa/materialcraft/ui').then(ui => ui.createEditorDocument),
     openTool: 'material.document.open', saveTool: 'material.document.save', accepts: [], projects: 'materialcraft',
   },
+  texturecraft: {
+    driver: () => import('@sanaa/texturecraft/ui').then(ui => ui.createEditorDocument),
+    openTool: 'texture.document.open', saveTool: 'texture.document.save', accepts: [], projects: 'texturecraft',
+  },
   deckcraft: {
     driver: () => import('@sanaa/deckcraft/ui').then(ui => ui.createEditorDocument),
     openTool: 'deck.document.open', saveTool: 'deck.document.save', accepts: [pptxMime], projects: 'deckcraft',

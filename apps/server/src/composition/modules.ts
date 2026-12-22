@@ -69,10 +69,10 @@ function productionSoundModule({ root, windows, paths, editors, mediaPath = '' }
   return soundcraftModule({ engine, customEngine: override !== undefined, access: documentAccess(editors) });
 }
 
-function productionTextureModule({ root, windows, paths }: EngineLocations): ModuleDefinition {
+function productionTextureModule({ root, windows, paths, editors }: EngineLocations): ModuleDefinition {
   const override = paths?.texturecraft;
   const engine = createTexturecraftEngine({ root, platform: windows ? 'win32' : process.platform, release: texturecraftRelease, override });
-  return texturecraftModule({ engine, customEngine: override !== undefined });
+  return texturecraftModule({ engine, customEngine: override !== undefined, access: documentAccess(editors) });
 }
 
 function productionPhotoModule({ root, windows, paths, editors }: EngineLocations): ModuleDefinition {
