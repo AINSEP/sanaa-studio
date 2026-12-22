@@ -1,6 +1,5 @@
-import type { EditorDocument } from '@sanaa/contracts';
+import { chooseFile, pause, until, type EditorDocument } from '@sanaa/contracts';
 import { createKeys, shortcuts } from './keys.js';
-import { pause, until } from './wait.js';
 
 /**
  * Everything Sanaa knows about driving the unmodified PhotoCraft web page lives in this folder: the canvas, its
@@ -23,7 +22,8 @@ export function photoPage(view: View) {
   return {
     async open({ name, bytes }: EditorDocument) {
       const target = await canvas();
-      await chooseFile(view, () => keys.press(target, shortcuts.open), new view.File([new Uint8Array(bytes)], name));
+      const file = new view.File([new Uint8Array(bytes)], name);
+      await chooseFile(view, { ask: () => keys.press(target, shortcuts.open), file, blocked: busy });
       await pause(settleMs);
     },
     async save(): Promise<EditorDocument> {
@@ -48,24 +48,6 @@ function hasUnsavedWork(view: View) {
   const leaving = new view.Event('beforeunload', { cancelable: true });
   view.dispatchEvent(leaving);
   return leaving.defaultPrevented || (leaving as BeforeUnloadEvent).returnValue === false;
-}
-
-/** Hand a file to the input PhotoCraft's Open adds to the page, so the browser's own file dialog never opens. */
-async function chooseFile(view: View, ask: () => void, file: File) {
-  const prototype = view.HTMLInputElement.prototype;
-  const click = prototype.click;
-  prototype.click = function (this: HTMLInputElement) { if (this.id !== 'rfd-input') click.call(this); };
-  try {
-    ask();
-    const input = await until(() => view.document.getElementById('rfd-input') as HTMLInputElement | null ?? undefined, busy);
-    const files = new view.DataTransfer();
-    files.items.add(file);
-    input.files = files.files;
-    input.dispatchEvent(new view.Event('change'));
-    await until(() => view.document.getElementById('rfd-input') ? undefined : true, busy);
-  } finally {
-    prototype.click = click;
-  }
 }
 
 /** Take the bytes of the file PhotoCraft offers for download, without downloading it. */

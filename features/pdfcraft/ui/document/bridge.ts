@@ -1,9 +1,10 @@
-import type { DocumentPage, EditorDocument, EditorDocumentEvents } from '@sanaa/contracts';
+import { chooseFile, type DocumentPage, type EditorDocument, type EditorDocumentEvents } from '@sanaa/contracts';
 
 /*
  * Everything Studio knows about PdfCraft's page. It is opened with `?host=parent`, PdfCraft's documented embedding
- * mode: it reports itself ready, opens the bytes posted to it in a new tab, posts the bytes of every Save and says when
- * the document has unsaved edits. It takes no message asking for a save or a close, so those are its own shortcuts.
+ * mode: it reports itself ready, posts the bytes of every Save and says when the document has unsaved edits. It takes no
+ * message asking for a save or a close, so those are its own shortcuts. Opening is its own shortcut too: the
+ * `pdfcraft:open` message puts every file after the first in a background tab, while File > Open shows it in front.
  */
 
 type Message = { type?: unknown; name?: unknown; bytes?: unknown; dirty?: unknown; error?: unknown };
@@ -20,8 +21,11 @@ export type PdfPage = DocumentPage & {
 
 const readyMs = 30_000;
 const replyMs = 10_000;
-/** PdfCraft does not confirm an open: this is how long a refusal or the new tab takes to show. */
+/** PdfCraft does not confirm a close or an open: this is how long a new frame takes to show either. */
 const settleMs = 600;
+/** How often to look again for an opened document that is not in front yet. */
+const openLooks = 3;
+const noOpen = 'PdfCraft did not open the file. Close any open dialog in the editor, answer any password prompt and keep its tab visible.';
 const noReply = 'PdfCraft did not save. Open a PDF in it first and keep its tab visible.';
 
 /** Frames that have reported ready, so a later driver for the same frame does not wait for a report already sent. */
@@ -89,15 +93,30 @@ function editorWindow(state: State) {
   return view;
 }
 
-async function open(state: State, { name, bytes }: EditorDocument) {
+async function open(state: State, document: EditorDocument) {
   const view = editorWindow(state);
-  // A page that was ready before this listener existed says nothing more: after the wait, send anyway.
+  // A page that was ready before this listener existed says nothing more: after the wait, go ahead anyway.
   if (!ready.has(view)) await reply(state, ['pdfcraft:ready'], readyMs);
-  const failed = reply(state, ['pdfcraft:failed'], settleMs);
-  const copy = new Uint8Array(bytes).buffer;
-  view.postMessage({ type: 'pdfcraft:open', name, bytes: copy }, state.host.location.origin, [copy]);
-  const message = await failed;
-  if (message) throw new Error('PdfCraft could not open it: ' + String(message.error));
+  const file = new view.File([new Uint8Array(document.bytes)], document.name, { type: 'application/pdf' });
+  await chooseFile(view, { ask: () => press(state, { key: 'o', code: 'KeyO' }), file, blocked: noOpen });
+  await confirmFront(state, document);
+}
+
+/** Save what is in front, until it is the document just opened: the same name and the same bytes. */
+async function confirmFront(state: State, opened: EditorDocument) {
+  for (let look = 1; look <= openLooks; look += 1) {
+    await pause(state, settleMs);
+    const front = await save(state).catch(() => { throw new Error(noOpen); });
+    if (sameDocument(front, opened)) return;
+  }
+  throw new Error(noOpen);
+}
+
+/** PdfCraft names what it saves with a `.pdf` ending, and writes an unedited document back byte for byte. */
+function sameDocument(front: EditorDocument, opened: EditorDocument) {
+  const stem = (name: string) => name.replace(/\.pdf$/i, '');
+  return stem(front.name) === stem(opened.name) && front.bytes.length === opened.bytes.length
+    && front.bytes.every((byte, at) => byte === opened.bytes[at]);
 }
 
 async function save(state: State): Promise<EditorDocument> {
