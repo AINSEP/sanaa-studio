@@ -8,6 +8,7 @@ import { closeOnSignal, studioHost } from './lib/host.mjs';
 import { caseJobs, finishJobs } from './lib/jobs.mjs';
 import { activateModules } from './lib/modules.mjs';
 import { collectOutputs, outputChecks } from './lib/outputs.mjs';
+import { openPage } from './lib/page.mjs';
 import { createSeat } from './lib/seat-host.mjs';
 import { added, snapshot } from './lib/state.mjs';
 import { transcript } from './lib/transcript.mjs';
@@ -44,6 +45,8 @@ async function prepare(run, host) {
   Object.assign(run, { studio, driverDir });
   run.result.modules = await activateModules(studio, engines);
   await saveEngines(data);
+  run.closePage = await openPage(studio.baseUrl);
+  run.result.studioWindow = Boolean(run.closePage);
   run.baseline = await snapshot(studio);
 }
 
@@ -58,7 +61,7 @@ async function execute(run, host) {
 
 function newResult({ id, intent, engines, judgeCriteria, cannot, note, turns }) {
   return {
-    id, intent, engines, judgeCriteria, cannot, note,
+    id, intent, engines, judgeCriteria, cannot, note, studioWindow: false,
     turns: turns.map((message, index) => ({
       number: index + 1, message, status: 'not_run', text: '', calls: [], approvals: [], events: [], errors: [], timeMs: null,
     })),
@@ -74,11 +77,12 @@ async function main(path) {
   await mkdir(directory);
   const seat = await createSeat(join(directory, 'driver'));
   const host = studioHost({ logPath: join(directory, 'studio.log') });
-  const close = async () => { await seat.over(); await host.close(); };
+  const result = newResult(spec);
+  const run = { spec, directory, result, seat, fixtureUploads: [] };
+  const close = async () => { await seat.over(); await run.closePage?.(); await host.close(); };
   closeOnSignal(close);
   process.stdout.write('SEAT ' + seat.directory + '\n');
-  const result = newResult(spec);
-  try { await execute({ spec, directory, result, seat, fixtureUploads: [] }, host); }
+  try { await execute(run, host); }
   finally { await close(); }
   result.outputChecks = outputChecks(spec.expectedOutputs, result.outputs);
   result.timeMs = Math.round(performance.now() - started);

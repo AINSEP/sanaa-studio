@@ -14,6 +14,12 @@ case "$name" in
     [[ -s $out/$name ]] && exit 0
     ffmpeg "${ffmpeg_args[@]}" -i 'testsrc2=size=640x360:rate=1' -frames:v 1 -threads 1 "$stage/$name"
     ;;
+  soft-chart.png)
+    # The chart in muted colours, so a change in contrast or brightness shows.
+    [[ -s $out/$name ]] && exit 0
+    ffmpeg "${ffmpeg_args[@]}" -i 'testsrc2=size=640x360:rate=1' -frames:v 1 -threads 1 \
+      -vf 'format=rgb24,colorlevels=romin=0.25:gomin=0.25:bomin=0.25:romax=0.75:gomax=0.75:bomax=0.75' "$stage/$name"
+    ;;
   motion.mp4)
     [[ -s $out/$name ]] && exit 0
     ffmpeg "${ffmpeg_args[@]}" -i 'testsrc2=size=640x360:rate=24:duration=4' \

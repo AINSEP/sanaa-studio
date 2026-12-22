@@ -4,7 +4,7 @@ Multi-turn chat cases for Sanaa Studio. A real AI plays the model, Studio runs t
 
 ## Run it with a real AI
 
-Commands run from the repository root with Node 24. You need `ffmpeg`, `ffprobe` and `python3`. On Linux, Craft engines also need `bubblewrap` and the launcher, built once with `node development/scripts/craft-launcher.mjs`. `pdftoppm` helps with PDF previews.
+Commands run from the repository root with Node 24. You need `ffmpeg`, `ffprobe` and `python3`. On Linux, Craft engines also need `bubblewrap` and the launcher, built once with `node development/scripts/craft-launcher.mjs`. `pdftoppm` helps with PDF previews. Build the page once with `pnpm build`. Where Playwright is installed, the runner keeps a Studio window open in a headless browser, as a real user does; without it the photo and PDF editors cannot open, and `result.json` says `studioWindow: false`.
 
 1. `node development/craft-e2e/setup.mjs` downloads the engines the cases use into `development/craft-e2e/.engines` (or `CRAFT_E2E_ENGINES`). Later runs reuse them.
 2. Start one case and leave it running: `node development/craft-e2e/run-case.mjs development/craft-e2e/cases/<id>.json`. It prints `SEAT <dir>`.

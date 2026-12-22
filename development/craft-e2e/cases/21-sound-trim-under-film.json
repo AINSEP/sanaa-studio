@@ -12,8 +12,8 @@
     "tone.wav"
   ],
   "turns": [
-    "I have a silent video and a sound. Cut the sound down to just its first 3 seconds, please.",
-    "And cut the video down to 3 seconds too, starting 1 second in.",
+    "I have a silent video and a sound. Cut the sound down to just its first 3 seconds in SoundCraft, please.",
+    "And cut the video down to 3 seconds too, starting 1 second in. Use FilmCraft for that one.",
     "Put the short sound under the short video and give me the finished movie file."
   ],
   "expectedOutputs": [

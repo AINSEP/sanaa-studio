@@ -7,10 +7,10 @@
     "library"
   ],
   "fixtures": [
-    "chart.png"
+    "soft-chart.png"
   ],
   "turns": [
-    "Import the attached chart. Give it a small boost in contrast and make a landscape poster on Canvas with the title SIGNAL STUDIES above the adjusted image. Export a PNG.",
+    "Import the attached chart. Give it a small boost in contrast and make a 1280 by 720 landscape poster on Canvas with the title SIGNAL STUDIES above the adjusted image. Export a PNG.",
     "Make a square social version of that poster and export it too. Keep the title and art centered with breathing room, and preserve the landscape version."
   ],
   "expectedOutputs": [
