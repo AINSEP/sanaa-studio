@@ -31,7 +31,7 @@ export function CanvasCommands({ model, mode, engine, pen, togglePen }: { model:
     <button type="button" aria-label={t('Zoom in')} onClick={zoomIn}>+</button>
     {engine === 'konva' && <button type="button" aria-pressed={pen ?? false} onClick={togglePen}
       title={t('Click or drag to add points. Alt-drag for independent handles. Click the first point to close, or press Enter or Escape to finish.')}>{t('Pen')}</button>}
-    {engine === 'excalidraw' && <SketchTools model={model}/>}
+    {options.find(option => option.id === engine)?.ink && <SketchTools model={model}/>}
   </div>;
 }
 

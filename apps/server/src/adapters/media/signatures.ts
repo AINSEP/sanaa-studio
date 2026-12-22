@@ -1,4 +1,5 @@
 import { pptxMime, psdMime, Refusal, type Asset } from '@sanaa/contracts';
+import { followedFrame, frameAtStart, lastFrame } from './audio-frames.js';
 import { gifHeader } from '../images/gif.js';
 import { projectEngine } from './projects.js';
 import { designSignature } from './design-signatures.js';
@@ -89,23 +90,47 @@ function hasAudioBrand(bytes: Buffer) {
   return brands[0] !== 'qt  ' && brands.some(brand => audioBrands.has(brand));
 }
 
+/** MP3 files usually open with ID3v2 tags, which some taggers also put in front of AAC or FLAC audio. */
 function frameType(bytes: Buffer) {
-  if (bytes.length < 10 || text(bytes, 0, 3) !== 'ID3') return frameAtStart(bytes);
-  const size = [...bytes.subarray(6, 10)].reduce((total, value) => (total << 7) + (value & 127), 0);
-  const offset = 10 + size + ((bytes.readUInt8(5) & 16) ? 10 : 0);
-  return frameAtStart(bytes.subarray(offset)) ?? 'audio/mpeg';
+  if (!tagLength(bytes)) return frameAtStart(bytes);
+  const audio = afterTags(bytes);
+  // Large cover art keeps the audio beyond what was read.
+  if (!audio) return 'audio/mpeg';
+  return flacAt(audio) ?? taggedAudio(audio, bytes.length >= signatureBytes);
 }
 
-function frameAtStart(bytes: Buffer) {
-  if (bytes.length < 4 || bytes[0] !== 0xff) return;
-  const second = bytes.readUInt8(1);
-  const third = bytes.readUInt8(2);
-  if ((second & 0xf6) === 0xf0 && ((third >> 2) & 15) < 13) return 'audio/aac';
-  if (isMpegFrame(second, third)) return 'audio/mpeg';
+const flacAt = (bytes: Buffer) => text(bytes, 0, 4) === 'fLaC' ? 'audio/flac' : undefined;
+
+/**
+ * Real files carry junk after a tag, or state its size a little wrong, and players read them, so search for the audio.
+ * Two frames in a row are surer than a lone one right behind the tag, which can be a chance match in junk.
+ * A file that goes on past what was read stays an MP3; only one read whole and holding no frame is not audio.
+ */
+function taggedAudio(audio: Buffer, goesOn: boolean) {
+  const found = followedFrame(audio) ?? frameAtStart(audio) ?? (audio.includes('fLaC') ? 'audio/flac' : undefined);
+  return found ?? (goesOn ? 'audio/mpeg' : lastFrame(audio));
 }
 
-function isMpegFrame(second: number, third: number) {
-  const bitrate = third >> 4;
-  return (second & 0xe0) === 0xe0 && (second & 0x18) !== 0x08 && (second & 6) !== 0
-    && bitrate > 0 && bitrate < 15 && (third & 12) !== 12;
+/** What follows the tags and their zero padding, or nothing when the bytes end inside a tag. */
+function afterTags(bytes: Buffer) {
+  let rest = bytes;
+  for (let length = tagLength(rest); length; length = tagLength(rest)) {
+    if (length >= rest.length) return;
+    rest = rest.subarray(length);
+    const start = rest.findIndex(value => value !== 0);
+    rest = rest.subarray(start < 0 ? rest.length : start);
+  }
+  return rest;
 }
+
+/** The whole length of the ID3v2 tag at the start, when its version, flags and size bytes are valid. */
+function tagLength(bytes: Buffer) {
+  if (bytes.length < 10 || text(bytes, 0, 3) !== 'ID3') return;
+  const [major = 0, revision = 0, flags = 0, ...size] = bytes.subarray(3, 10);
+  if (!tagVersion(major, revision) || flags & 15 || size.some(value => value > 127)) return;
+  const body = size.reduce((total, value) => (total << 7) + value, 0);
+  return 10 + body + (flags & 16 ? 10 : 0);
+}
+
+/** ID3v2.2 to 2.4; no revision byte is ever 255. */
+const tagVersion = (major: number, revision: number) => major >= 2 && major <= 4 && revision !== 0xff;

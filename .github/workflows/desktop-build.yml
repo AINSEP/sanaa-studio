@@ -1,6 +1,10 @@
 name: Desktop artifacts
 on:
   workflow_dispatch:
+    inputs:
+      systems:
+        description: 'Runners to build on, as a JSON list. macos-15-intel is the Intel Mac.'
+        default: '["macos-latest", "macos-15-intel", "windows-latest", "ubuntu-latest"]'
   push:
     tags: ['desktop-v*']
 # CI waste rule 1: a newer build of the same ref replaces the older one, except on main.
@@ -17,7 +21,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest, ubuntu-latest]
+        # macos-latest is Apple silicon; its app does not open on an Intel Mac.
+        os: ${{ fromJSON(inputs.systems || '["macos-latest", "macos-15-intel", "windows-latest", "ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

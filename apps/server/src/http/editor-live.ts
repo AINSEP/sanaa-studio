@@ -4,7 +4,7 @@ import { editorConnection, editorConnectionPath, editorTransferPath, maxDocument
 import type { EditorLive } from '../adapters/editor-live/index.js';
 import { json, readBytes, readJson } from './io.js';
 
-type Incoming = { req: IncomingMessage; res: ServerResponse; path: string; address: string };
+type Incoming = { req: IncomingMessage; res: ServerResponse; path: string; address: string; matched?(pattern: string): void };
 type SessionRoute = EditorLive['routes'][number];
 
 const sessionPrefix = '/api/frontend-sessions/';
@@ -17,13 +17,15 @@ export async function serveEditorLive(live: EditorLive, request: Incoming) {
   return transfer(live, request);
 }
 
-async function connect(live: EditorLive, { req, res }: Incoming) {
+async function connect(live: EditorLive, { req, res, matched }: Incoming) {
+  matched?.(editorConnectionPath);
   if (req.method !== 'POST') throw new Refusal('not_found', 'Route not found.');
   live.register(editorConnection.parse(await readJson(req)));
   return json(res, ok(null));
 }
 
-async function transfer(live: EditorLive, { req, res, path }: Incoming) {
+async function transfer(live: EditorLive, { req, res, path, matched }: Incoming) {
+  matched?.(editorTransferPath + ':id');
   const id = path.slice(editorTransferPath.length);
   if (req.method === 'GET') {
     const bytes = live.transfers.read(id);
@@ -40,6 +42,7 @@ async function serveSession(live: EditorLive, request: Incoming) {
   const { req, res, path } = request;
   const match = sessionRoute(live.routes, req.method, path);
   if (!match) throw new Refusal('not_found', 'Route not found.');
+  request.matched?.(match.route.path);
   const closed = new AbortController();
   res.once('close', () => closed.abort());
   const body = req.method === 'POST' ? await readBytes(req, 1024 * 1024) : undefined;

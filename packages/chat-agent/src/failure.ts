@@ -2,7 +2,7 @@ import { CliFailure, Refusal, SessionLost } from '@sanaa/contracts';
 import { incidentDetail } from './redaction.js';
 
 /** The worker reply contract caps `message` at 250 characters, so a refusal is cut once here, before IPC validation. */
-export const maxReplyMessage = 250;
+const maxReplyMessage = 250;
 const defaultMessage = 'The local assistant did not complete the request.';
 
 type Failure = { code: Refusal['code'] | 'incident'; message: string; detail?: string; sessionLost?: true };
