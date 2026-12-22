@@ -1,4 +1,4 @@
-import { Refusal, type Artboard, type CanvasPose, type Layer } from '@sanaa/contracts';
+import { bounds, Refusal, type Artboard, type CanvasPose, type Layer } from '@sanaa/contracts';
 import { rotate } from './engine.js';
 import { editable, withDescendants } from './layer-state.js';
 import type { z } from 'zod';
@@ -47,6 +47,15 @@ export function translate(board: Artboard, ids: readonly string[], delta: { x: n
     if (step[axis] === 0) continue;
     for (const layer of layers) editable(board, layer.id).bounds[axis] += step[axis];
   }
+}
+
+/** Place a group exactly, or refuse. Copies that already hang off the artboard keep the clamped move. */
+export function moveGroup(board: Artboard, id: string, delta: { x: number; y: number }) {
+  const boxes = withDescendants(board, [id]).map(layer => layer.bounds);
+  const step = clampMove(boxes, delta);
+  const clipped = Math.abs(step.x - delta.x) > 1e-9 || Math.abs(step.y - delta.y) > 1e-9;
+  if (clipped && boxes.every(box => bounds.safeParse(box).success)) throw new Refusal('invalid_input', 'The layer would extend outside the artboard.');
+  translate(board, [id], delta);
 }
 
 export function arrange(board: Artboard, input: { ids: readonly string[]; mode: Mode }) {
