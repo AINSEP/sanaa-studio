@@ -14,7 +14,7 @@ const desktopOrigin = 'sanaa://studio';
 const segment = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
 const missing = () => new Refusal('not_found', 'The editor files are not installed.');
 
-export type EditorFiles = { root: string; sites: readonly CraftEditorSite[] };
+type EditorFiles = { root: string; sites: readonly CraftEditorSite[] };
 type EditorRequest = EditorFiles & { path: string; origin: string };
 
 /**
@@ -58,7 +58,7 @@ function aliased(site: CraftEditorSite, path: string) {
   return alias ? alias.to + path.slice(alias.from.length) : path;
 }
 
-export function editorPolicy(base: string, page: string) {
+function editorPolicy(base: string, page: string) {
   const hashes = [...page.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)]
     .map(match => " 'sha256-" + createHash('sha256').update(match[1]!).digest('base64') + "'").join('');
   return [

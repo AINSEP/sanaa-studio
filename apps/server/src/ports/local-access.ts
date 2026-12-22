@@ -1,6 +1,6 @@
 import type { IncomingMessage } from 'node:http';
 
-export type ShellCredential = {
+type ShellCredential = {
   name: string;
   secret: { token(): string; cookie(): string };
 };
