@@ -10,6 +10,7 @@ import { selectRunHistoryPrompt } from '@jini-ai/daemon/run-start-decisions';
 import { Refusal, SessionLost, type ChatEvent, type WorkerTurn } from '@sanaa/contracts';
 import { opencodeConfiguredEnv } from './environment.js';
 import { ModelUnavailable } from './errors.js';
+import { externalDriver } from './external-driver.js';
 import { cliAuthFailure, cliSessionLost, cliSignInMessage, createNativeEvents } from './native-events.js';
 import type { NativeExecutor, NativeExecutors } from './native-executor.js';
 import { withPageContext } from './page-context.js';
@@ -27,7 +28,7 @@ const guidance = [
 ].join(' ');
 
 type NativeTurn = {
-  turn: WorkerTurn & { provider: keyof typeof models }; env: NodeJS.ProcessEnv; state: string;
+  turn: WorkerTurn & { provider: keyof typeof models | typeof externalDriver }; env: NodeJS.ProcessEnv; state: string;
   signal: AbortSignal; emit(event: ChatEvent): void; spawned(): void; commandGuidance: string; trace?: AiTraceSink;
   executors: NativeExecutors;
 };
@@ -58,7 +59,8 @@ async function executeNative(required: NativeTurn, recorder: ReturnType<typeof t
   const service = await required.executors.get({ env, endpoint: turn.endpoint });
   const { lifecycle, native } = service;
   // A fresh run id per attempt: the shared lifecycle keeps finished runs, and a stale-session retry reuses the turn id.
-  const runId = randomUUID();
+  // The external driver finds its run by the chat's run ID; it has no session, so it is never retried.
+  const runId = turn.provider === externalDriver ? turn.id : randomUUID();
   const release = service.bind({ runId, endpoint: turn.endpoint, token: turn.token, signal, spawned: required.spawned });
   const events = createNativeEvents({ emit, token: turn.token, provider: turn.provider });
   let stream: Awaited<ReturnType<typeof observeNative>> | undefined;
@@ -130,22 +132,32 @@ async function launch(required: NativeTurn & { cwd: string; service: NativeExecu
   const coldStartContext = turn.history ? 'Previous Studio conversation (context only):\n' + turn.history + '\n\nCurrent user message:\n' + message : undefined;
   const prompt = selectRunHistoryPrompt({ prompt: message, coldStartContext, resumeSessionId: turn.session, carriesOwnMemory: true });
   const personal = turn.personal === true;
-  const policy = chatToolOptions(turn.provider, { personal });
-  const model = await launchModel({ native, agentRuntime, provider: turn.provider, cwd, env, policy, personal });
-  required.recorder.start(model);
+  const systemPromptOverlay = [guidance, personal ? withPersonal : studioOnly, required.commandGuidance].join(' ');
+  // The external driver starts no CLI, so it has no model, launch environment, live chat or native-tool policy.
+  const options: Partial<Awaited<ReturnType<typeof cliOptions>>> = turn.provider === externalDriver ? {}
+    : await cliOptions({ turn, provider: turn.provider, native, agentRuntime, cwd, env, personal });
+  required.recorder.start(options.model ?? turn.provider);
   // A live process has nothing to spawn: time this turn from dispatch. A fresh spawn restarts the clock.
   required.spawned();
-  await executor.run({ runId: required.runId, agentId: turn.provider, prompt, cwd }, {
-    ...(turn.conversationId ? { liveChat: { ...liveChatOwner, chatId: turn.conversationId } } : {}),
-    model, reasoning: turn.reasoning, env: chatRunEnvironment(turn.provider, env, personal),
-    ...policy,
-    systemPromptOverlay: [guidance, personal ? withPersonal : studioOnly, required.commandGuidance].join(' '), resumeSessionId: turn.session,
-  }).catch(error => {
+  await executor.run({ runId: required.runId, agentId: turn.provider, prompt, cwd }, { ...options, systemPromptOverlay }).catch(error => {
     signal.throwIfAborted();
     // The CLI may print credentials, local paths or prompt fragments in launch diagnostics.
     const lost = turn.session && error instanceof Error && cliSessionLost(error.message);
     throw lost ? new SessionLost(launchMessage(error)) : new Refusal('unavailable', launchMessage(error));
   });
+}
+
+async function cliOptions({ turn, provider, native, agentRuntime, cwd, env, personal }: {
+  turn: WorkerTurn; provider: keyof typeof models; native: NativeExecutor['native']; agentRuntime: NativeExecutor['agentRuntime'];
+  cwd: string; env: NodeJS.ProcessEnv; personal: boolean;
+}) {
+  const policy = chatToolOptions(provider, { personal });
+  const model = await launchModel({ native, agentRuntime, provider, cwd, env, policy, personal });
+  return {
+    ...(turn.conversationId ? { liveChat: { ...liveChatOwner, chatId: turn.conversationId } } : {}),
+    model, reasoning: turn.reasoning, env: chatRunEnvironment(provider, env, personal),
+    ...policy, resumeSessionId: turn.session,
+  };
 }
 
 function chatRunEnvironment(provider: keyof typeof models, env: NodeJS.ProcessEnv, personal: boolean) {

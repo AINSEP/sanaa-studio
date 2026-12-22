@@ -1,0 +1,46 @@
+{
+  "id": "21-sound-trim-under-film",
+  "intent": "Trim a sound and put it under a trimmed video.",
+  "engines": [
+    "soundcraft",
+    "filmcraft",
+    "project",
+    "video"
+  ],
+  "fixtures": [
+    "scene.mp4",
+    "tone.wav"
+  ],
+  "turns": [
+    "I have a silent video and a sound. Cut the sound down to just its first 3 seconds, please.",
+    "And cut the video down to 3 seconds too, starting 1 second in.",
+    "Put the short sound under the short video and give me the finished movie file."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "wav",
+      "operation": "sound.trim",
+      "checks": [
+        "About three seconds of the 440 Hz tone."
+      ]
+    },
+    {
+      "kind": "mp4",
+      "operation": "film.trim",
+      "checks": [
+        "About three seconds, silent, starting one second into the source."
+      ]
+    },
+    {
+      "kind": "mp4",
+      "checks": [
+        "About three seconds with the moving picture and the tone audible throughout."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "The finished movie has one picture and one sound stream, both about three seconds long.",
+    "The picture runs from second 1 to second 4 of the original.",
+    "The sound is not silent and comes from the trimmed file."
+  ]
+}

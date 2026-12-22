@@ -6,9 +6,11 @@ import { Refusal, SessionLost, workerReply, workerRequest, type ChatEvent, type 
 import type { TraceSettings } from '@sanaa/trace-sqlite';
 import { spawnAgentProcess } from './process.js';
 import { baseEnvironment } from './environment.js';
+import { externalDriverEnvironment } from './external-driver.js';
 import type { z } from 'zod';
 
 export { accessMode, models, threadDirectory } from './profile.js';
+export { externalDriverTools } from './external-driver.js';
 
 type Pull = z.output<typeof workerRequest>;
 type Reply = z.output<typeof workerReply>;
@@ -68,7 +70,7 @@ export function createAgentClient(required: ClientOptions) {
 function spawnWorker({ execPath, entry, cwd, path, state, commandGuidance, electron, trace }: ClientOptions) {
   return spawnAgentProcess({ command: execPath, args: ['--optimize-for-size', entry] }, {
     stdio: ['ignore', 'ignore', trace ? 'inherit' : 'ignore', 'ipc'], cwd, windowsHide: true,
-    env: { ...baseEnvironment(process.env), ...(path === undefined ? {} : { PATH: path }), SANAA_AGENT_STATE: state,
+    env: { ...baseEnvironment(process.env), ...externalDriverEnvironment(process.env, { electron }), ...(path === undefined ? {} : { PATH: path }), SANAA_AGENT_STATE: state,
       SANAA_TRACE_PATH: trace?.path, SANAA_TRACE_SCENARIO: trace?.scenario, SANAA_TRACE_COMMIT: trace?.commit,
       SANAA_TRACE_LOCAL: trace?.local ? '1' : undefined,
       SANAA_COMMAND_GUIDANCE: commandGuidance, ELECTRON_RUN_AS_NODE: electron ? '1' : undefined,

@@ -1,14 +1,14 @@
 import { z } from 'zod';
 import { id, Refusal, refusalCode, toolId } from './tools.js';
 
-export const providerId = z.enum(['claude', 'codex', 'gemini', 'opencode', 'local']);
+export const providerId = z.enum(['claude', 'codex', 'gemini', 'opencode', 'local', 'external-driver']);
 export const cliId = providerId.exclude(['local']);
 export const providerStatus = z.strictObject({
   id: cliId, installed: z.boolean(), auth: z.enum(['signed-in', 'signed-out', 'unknown', 'unsupported']),
   /** The one model Studio would launch for this provider, when it has a pin. */
   model: z.string().min(1).max(160).optional(),
 });
-export const providerStatuses = z.array(providerStatus).max(4);
+export const providerStatuses = z.array(providerStatus).max(5);
 export const providerQuery = z.strictObject({ refresh: z.boolean().default(false) });
 export const threadId = '7ac47316-04b8-434c-80b4-100aacae9f08';
 
