@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { decode, encode, framedEditor } from '@sanaa/craft/testing';
+import { decode, encode, framedEditor } from '@sanaa/craft/testing/page';
 import { createEditorDocument } from '../ui/document.js';
 
 const base64 = (text: string) => Buffer.from(text).toString('base64');

@@ -54,6 +54,11 @@
       "@sanaa/source": "./src/metadata.ts",
       "import": "./dist/src/metadata.js"
     },
+    "./testing/page": {
+      "types": "./testing/page.ts",
+      "@sanaa/source": "./testing/page.ts",
+      "import": "./dist/testing/page.js"
+    },
     "./testing": {
       "types": "./testing/index.ts",
       "@sanaa/source": "./testing/index.ts",
