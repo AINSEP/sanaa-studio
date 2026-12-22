@@ -96,17 +96,18 @@ function frameType(bytes: Buffer) {
   const audio = afterTags(bytes);
   // Large cover art keeps the audio beyond what was read.
   if (!audio) return 'audio/mpeg';
-  return flacAt(audio) ?? frameAtStart(audio) ?? taggedAudio(audio, bytes.length >= signatureBytes);
+  return flacAt(audio) ?? taggedAudio(audio, bytes.length >= signatureBytes);
 }
 
 const flacAt = (bytes: Buffer) => text(bytes, 0, 4) === 'fLaC' ? 'audio/flac' : undefined;
 
 /**
  * Real files carry junk after a tag, or state its size a little wrong, and players read them, so search for the audio.
+ * Two frames in a row are surer than a lone one right behind the tag, which can be a chance match in junk.
  * A file that goes on past what was read stays an MP3; only one read whole and holding no frame is not audio.
  */
 function taggedAudio(audio: Buffer, goesOn: boolean) {
-  const found = followedFrame(audio) ?? (audio.includes('fLaC') ? 'audio/flac' : undefined);
+  const found = followedFrame(audio) ?? frameAtStart(audio) ?? (audio.includes('fLaC') ? 'audio/flac' : undefined);
   return found ?? (goesOn ? 'audio/mpeg' : lastFrame(audio));
 }
 
