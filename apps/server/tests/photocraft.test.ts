@@ -357,7 +357,8 @@ test('a saved PSD can be inspected, exported, cropped, resized, adjusted and edi
     ['photo.export', { format: 'png' }, 'Poster-export.png'], ['photo.crop', { x: 10, y: 5, width: 30, height: 25 }, 'Poster-cropped.png'],
     ['photo.resize', { width: 80, height: 60 }, 'Poster-resized.png'], ['photo.adjust', { brightness: 5 }, 'Poster-adjusted.png'],
     ['photo.run_command', { command: 'image.adjustments.invert', params: {} }, 'Poster-invert.png'],
-    ['photo.run_command', { steps: [{ command: 'image.adjustments.invert', params: {} }] }, 'Poster-invert.png'],
+    // The Library already holds a Poster-invert.png by now.
+    ['photo.run_command', { steps: [{ command: 'image.adjustments.invert', params: {} }] }, 'Poster-invert-2.png'],
   ] as const;
   for (const [tool, input, name] of edits) {
     const done = await settle(host, (await queue(host, tool, { assetId: saved.id, ...input })).id);

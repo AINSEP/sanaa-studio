@@ -288,19 +288,19 @@ test('PdfCraft makes a PDF from Library pictures, at their own size or fitted to
   withFake(engines[1], async ({ host, source }) => {
     const tall = await importSource(host, 'Poster.png', pngBytes(12, 17));
     const wide = await importSource(host, 'Banner.png', pngBytes(20, 5));
-    const made = async (input: object) => {
+    const made = async (name: string, input: object) => {
       const id = randomUUID();
       await value(host, 'pdf.from_images', { id, assetIds: [tall, wide], ...input });
       const job = await finished(host, 'pdf', id);
       assert.equal(job.state, 'succeeded', job.message ?? '');
       const result = asset.parse(await value(host, 'asset.get', { id }));
-      assert.equal(result.name, 'Poster-pages.pdf');
+      assert.equal(result.name, name);
       assert.deepEqual(result.provenance?.sourceIds, [tall, wide]);
       return (await readFile(host.library.locate(result).path, 'utf8')).slice(pdfBytes.length);
     };
-    assert.deepEqual(JSON.parse(await made({})), { doc: 21, placed: [] });
+    assert.deepEqual(JSON.parse(await made('Poster-pages.pdf', {})), { doc: 21, placed: [] });
     // 875×1240 and 2000×500 pictures on 420×595 pages: centred, proportions kept, as corner rectangles.
-    const { placed: [page, first, second] } = JSON.parse(await made({ width: 420, height: 595 }));
+    const { placed: [page, first, second] } = JSON.parse(await made('Poster-pages-2.pdf', { width: 420, height: 595 }));
     assert.deepEqual(page, { width: 420, height: 595, pages: 2 });
     for (const [rect, ratio] of [[first, 875 / 1240], [second, 4]] as const) {
       const [left, top, right, bottom] = rect as [number, number, number, number];
