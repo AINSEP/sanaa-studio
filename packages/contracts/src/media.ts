@@ -7,12 +7,14 @@ export const rasterMime = z.enum(['image/png', 'image/jpeg', 'image/webp', 'imag
 export const figDocuments = {
   'application/x-figma': 'fig', 'application/x-penpot': 'penpot', 'application/json': 'json',
 } as const;
+/** A layered photo document. Stored and served as is; Studio shows an icon for it. */
+export const psdMime = 'image/vnd.adobe.photoshop';
 export const designDocuments = { 'application/vnd.adobe.indesign-idml-package': 'idml' } as const;
 export const craftInterchange = { ...figDocuments, ...designDocuments, 'application/xml': 'xml' } as const;
 export const pptxMime = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 export const acceptedMime = z.enum([...rasterMime.options, 'video/mp4', 'video/quicktime', 'video/webm',
   'audio/mpeg', 'audio/wav', 'audio/flac', 'audio/ogg', 'audio/mp4', 'audio/aac', 'audio/aiff',
-  'image/svg+xml', 'image/gif', 'application/pdf', pptxMime,
+  'image/svg+xml', 'image/gif', 'application/pdf', pptxMime, psdMime,
   ...Object.keys(craftInterchange) as (keyof typeof craftInterchange)[], 'application/vnd.otio+json', 'application/x-craft-project', 'application/x-subrip']);
 export const craftProjectExtensions = [
   '.pcraft', '.vectorcraft', '.scraft', '.scraftz', '.fcproj', '.designcraft', '.deckcraft', '.figcraft', '.ecproj', '.sbs', '.mcraft', '.tcraft', '.anicraft',
@@ -27,7 +29,7 @@ export function mediaKindOf(mime: z.output<typeof acceptedMime>): MediaKind {
   return projectMime.has(mime) ? 'project' : 'document';
 }
 
-const projectMime = new Set(['application/vnd.otio+json', 'application/x-craft-project',
+const projectMime = new Set<string>(['application/vnd.otio+json', 'application/x-craft-project', psdMime,
   ...Object.keys(figDocuments), ...Object.keys(designDocuments)]);
 
 export function isNativeCraftAsset(asset: Pick<Asset, 'mime' | 'name'> & { provenance?: Asset['provenance'] }, engine: string): boolean {

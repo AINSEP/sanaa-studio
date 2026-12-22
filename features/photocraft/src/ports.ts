@@ -1,5 +1,5 @@
 import type { CraftEngine, CraftRun, CraftSource, CraftStep } from '@sanaa/craft/ports';
-import type { CommandId, ExportFormat } from '../contracts.js';
+import type { CommandId, EditedDocument, ExportFormat } from '../contracts.js';
 
 export type EngineStep = CraftStep<CommandId>;
 export type AnyEngineStep = CraftStep;
@@ -10,4 +10,8 @@ type Size = { width: number; height: number };
 export type PhotoEngine = CraftEngine<CraftRun<ExportFormat>, Size & { output: readonly string[] }> & {
   run(request: CraftRun<ExportFormat, CommandId> & { quality?: number }): Promise<Size>;
   inspect(request: { source: EngineSource; signal: AbortSignal }): Promise<Size>;
+  /** Run commands on a layered PSD, keeping its layers, and render it as a PNG. No steps only reads and renders. */
+  document(request: { bytes: Uint8Array; steps: readonly AnyEngineStep[]; signal: AbortSignal }): Promise<EditedDocument>;
+  /** File access for the live document: a checked Library file, or one in a job's private staging folder. */
+  files: { read(path: string): Promise<Uint8Array>; write(path: string, bytes: Uint8Array): Promise<void> };
 };

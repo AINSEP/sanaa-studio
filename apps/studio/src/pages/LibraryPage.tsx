@@ -1,4 +1,5 @@
-import { useRef, type ChangeEvent, type KeyboardEvent } from 'react';
+import { OpenInEditor, type EditorRoute } from '../editor-frame/index.js';
+import { useRef, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { acceptedMime, craftInterchange, craftProjectExtensions, mediaKindOf, type Asset, type MediaKind } from '@sanaa/contracts';
 import { RemixIcon } from '@jini-ai/ui';
 import { assetUrl } from '../shared/api.js';
@@ -18,7 +19,9 @@ const importFormats = [...acceptedMime.options.filter(mime => mime !== 'applicat
 const previewIcons = { image: 'image-line', vector: 'image-line', video: 'film-line', audio: 'music-2-line', document: 'file-text-line', project: 'file-line' } as const;
 type Model = ReturnType<typeof useLibrary>;
 
-export function LibraryPage({ session, useLibraryHook = useLibrary }: { session: Session; useLibraryHook?: typeof useLibrary }) {
+type Props = { session: Session; useLibraryHook?: typeof useLibrary; editors?: readonly EditorRoute[]; openRoute?(path: string): void };
+
+export function LibraryPage({ session, useLibraryHook = useLibrary, editors = [], openRoute = () => undefined }: Props) {
   const model = useLibraryHook(session);
   const { t, counts } = model;
   const tabs = mediaTabs.map(tab => ({ ...tab, count: counts?.[tab.id] }));
@@ -40,7 +43,7 @@ export function LibraryPage({ session, useLibraryHook = useLibrary }: { session:
         </div>
       </section>
     </WorkspaceFrame>
-  }><AssetGrid model={model}/></Tabs>;
+  }><AssetGrid model={model} actions={asset => <OpenInEditor asset={asset} editors={editors} session={session} openRoute={openRoute}/>}/></Tabs>;
 }
 
 function MediaImport({ model }: { model: Model }) {
@@ -106,14 +109,14 @@ function FolderToolbar({ model }: { model: Model }) {
   </div>;
 }
 
-function AssetGrid({ model }: { model: Model }) {
+function AssetGrid({ model, actions }: { model: Model; actions(asset: Asset): ReactNode }) {
   const { t, assets } = model;
   const selected = assets?.items.find(asset => asset.id === model.selected);
   return <div className="library-results">
     {!assets ? <p className="panel muted" role="status">{t('Loading media…')}</p> : <MediaResults model={model}/>}
     {model.after && <button type="button" onClick={() => model.page(undefined)}>{t('First page')}</button>}
     {assets?.next && <button type="button" onClick={() => model.page(assets.next)}>{t('Next page')}</button>}
-    {selected && <AssetActions key={selected.id + selected.name} asset={selected} model={model}/>}
+    {selected && <AssetActions key={selected.id + selected.name} asset={selected} model={model} actions={actions}/>}
   </div>;
 }
 
@@ -168,7 +171,7 @@ function fileType(asset: Asset, t: Model['t']) {
   return asset.mime.split('/').at(-1)?.toUpperCase();
 }
 
-function AssetActions({ asset, model }: { asset: Asset; model: Model }) {
+function AssetActions({ asset, model, actions }: { asset: Asset; model: Model; actions(asset: Asset): ReactNode }) {
   const { t } = model;
   return <div className="panel item-actions">
     <h2>{asset.name}</h2>
@@ -176,6 +179,7 @@ function AssetActions({ asset, model }: { asset: Asset; model: Model }) {
     {asset.provenance && <p>{t('Created with')} {asset.provenance.operation}</p>}
     {model.trash ? <button type="button" className="button-primary" onClick={model.restore}>{t('Restore asset')}</button> : <>
       <AssetPlayer asset={asset} t={t}/>
+      {actions(asset)}
       <Fields button="Rename asset" onSubmit={model.rename}>
         <label>{t('New name')}<input name="name" defaultValue={asset.name} required maxLength={160}/></label>
       </Fields>

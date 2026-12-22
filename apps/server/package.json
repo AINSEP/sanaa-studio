@@ -8,6 +8,7 @@
     "@jini-ai/agent-plugins": "0.7.44",
     "@jini-ai/chat": "0.7.44",
     "@jini-ai/core": "0.7.44",
+    "@jini-ai/daemon": "0.7.44",
     "@jini-ai/db": "0.7.44",
     "@jini-ai/diagnostics": "0.7.44",
     "@jini-ai/http-kit": "0.7.44",

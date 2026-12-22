@@ -5,26 +5,32 @@ import type { CraftEditorPage, EngineJob, RouteTable } from '@sanaa/contracts';
 import { megabytes } from '../pages/ModulesPage.js';
 import type { Session } from '../shared/hooks.js';
 import { Tabs } from '../shared/tabs.js';
+import { DocumentActions, type EditorsByModule } from './documents.js';
 import { useEditorFiles } from './files.js';
+import { useEditorSession } from './live.js';
 import type { EditorPanel, EditorTab } from './panel.js';
 
-type Props = { path: string | undefined; table: Pick<RouteTable, 'match'>; panel: EditorPanel; session: Session };
+type Props = {
+  path: string | undefined; table: Pick<RouteTable, 'match'>; panel: EditorPanel; session: Session; documents: EditorsByModule;
+};
 
 /**
  * Editors stay mounted once opened and are only hidden afterwards: a frame that is moved or removed reloads and loses
  * the open document. A frame goes away only when its module's page leaves the registry.
  */
-export function EditorFrames({ path, table, panel, session }: Props) {
+export function EditorFrames({ path, table, panel, session, documents }: Props) {
   const [opened, setOpened] = useState<readonly string[]>([]);
   if (panel.site && path && !opened.includes(path)) setOpened([...opened, path]);
   return <>{opened.map(route => {
     const match = table.match(route)?.route;
     return match?.editor && <EditorFrame key={route} site={match.editor} title={match.label}
-      active={path === route} panel={panel} session={session}/>;
+      active={path === route} panel={panel} session={session} documents={documents[match.editor.moduleId]}/>;
   })}</>;
 }
 
-type FrameProps = { site: CraftEditorPage; title: string; active: boolean; panel: EditorPanel; session: Session };
+type FrameProps = {
+  site: CraftEditorPage; title: string; active: boolean; panel: EditorPanel; session: Session; documents: EditorsByModule[string] | undefined;
+};
 
 const editorTabs = [
   { id: 'controls', label: 'Controls', icon: 'equalizer-line' },
@@ -34,17 +40,20 @@ const editorTabs = [
 /** The tabs sit above the editor's panel column. Their panels are empty: the column itself is the editor or the chat. */
 const tabColumn = ({ list, panels }: { list: ReactNode; panels: ReactNode }) => <div className="studio-editor-tabs">{list}{panels}</div>;
 
-function EditorFrame({ site, title, active, panel, session }: FrameProps) {
+function EditorFrame({ site, title, active, panel, session, documents }: FrameProps) {
   const t = useT();
   const model = useEditorFiles(site, session);
+  const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
+  useEditorSession(site, frame, { api: session.api, load: documents?.driver });
   return <section className="studio-editor" data-active={active} inert={!active} aria-label={t(title)}
     style={{ '--studio-editor-panel': site.panel.width + 'px' } as CSSProperties}>
     <div className="studio-editor-bar">
       <span className="studio-editor-title">{t(title)}</span>
+      {model.files === 'ready' && <DocumentActions documents={documents} session={session}/>}
       <Tabs label="Editor panel" tabs={editorTabs} active={panel.tab} onSelect={panel.setTab} renderPanel={() => null} layout={tabColumn}/>
     </div>
     {model.files === 'ready'
-      ? <iframe className="studio-editor-frame" title={t(title)} src={model.source} allow="fullscreen; clipboard-read; clipboard-write"/>
+      ? <iframe ref={setFrame} className="studio-editor-frame" title={t(title)} src={model.source} allow="fullscreen; clipboard-read; clipboard-write"/>
       : <EditorMissing site={site} model={model}/>}
   </section>;
 }
