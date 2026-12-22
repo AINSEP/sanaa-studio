@@ -113,7 +113,7 @@ async function composeHost({ config, root, agent, trace, recovery }: Composed) {
     voiceSource: file('./voice-speech-helper.swift'), mediaPlugin, agent,
     observability: trace?.observability, onLocalAccessLocked: recovery, agentSelfApproval: config.SANAA_TEST_AGENT_SELF_APPROVAL === '1',
     pdfLaunch: pdf.launch,
-    modules: await moduleCatalog(fromSource ? config.SANAA_DEV_MODULES : undefined, locations, pdf) });
+    modules: editors => moduleCatalog(fromSource ? config.SANAA_DEV_MODULES : undefined, { ...locations, editors }, pdf) });
 }
 
 /** Tracing is on by default into the data directory; SANAA_TRACE_PATH names an explicit dev/test trace instead. */

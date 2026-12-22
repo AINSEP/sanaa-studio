@@ -22,6 +22,15 @@ An optional module that edits Library images with the PhotoCraft engine. It adds
 - **Crop sizes:** crop plans (`photo.crop`, and `photo.run_command` with `image.crop`) check bounds against the size from `engine.inspect`, because PhotoCraft works on the EXIF-oriented image.
 - **The AI** reaches PhotoCraft only through Sanaa's `photo.*` tools, never through PhotoCraft's own MCP server.
 
+## The open document in the editor
+
+- `photo.document.open`, `look`, `edit`, `revert` and `save` work on the active document of the embedded editor, over a Jini frontend session. The editor tab must be visible. The newest editor page wins, and the page reconnects after a server restart.
+- **Edit** saves the open document, runs the steps on the copy with the engine (layers and hand edits kept) and swaps it in only while the editor still holds what was saved. A newer document gets the edit redone, up to three times; a different active document stops it. The result carries a PNG of the canvas for the model.
+- **One tab per round trip:** the old document is closed before the edited one is opened, and reopened if that fails. Files are opened through PhotoCraft's File > Open input, because a synthetic drop opened two documents.
+- **Save** adds a new layered PSD to the Library. The source file is never changed.
+- **Limits:** the editor's undo history starts over after an edit (`revert` takes back one AI edit), and the top layer is active after a round trip.
+- After an AI edit, Studio's page asks before it is left until the document is saved to the Library. PhotoCraft's own Close does not ask.
+
 ## Installing the engine (M5)
 
 - **From the Modules tab.** PhotoCraft's row offers Install with the download size (143 MB). The owner confirms before downloading. Studio then shows a progress bar through the phases downloading, verifying, unpacking, checking and done, and can cancel. When the download succeeds, Studio adds the module. Remove takes the module out first, then deletes the engine. A confirm dialog says how much space this frees, and the agent cannot confirm it.

@@ -30,10 +30,10 @@ import { LibraryPage } from './pages/LibraryPage.js';
 import { ModulesPage } from './pages/ModulesPage.js';
 import { AppShell } from './shell/AppShell.js';
 import { useDockEscape, useDockWidth } from './shell/dock-state.js';
-import { EditorFrames, useEditorPanel, type EditorPanel } from './editor-frame/index.js';
+import { EditorFrames, useEditorPanel, type EditorPanel, editorRoutes, type EditorRoute } from './editor-frame/index.js';
 import { useNavigation } from './shell/navigation.js';
 import { ModulePageView, SlotHost } from './shell/slots.js';
-import { moduleViews } from './module-views.js';
+import { editorDocuments, moduleViews } from './module-views.js';
 import { readDockPreference, saveDockPreference } from './shared/preferences.js';
 import { dictionaries } from './i18n.js';
 
@@ -45,7 +45,7 @@ const FontsPage = lazyView('FontsPage', () => import('./pages/FontsPage.js').the
 const VideoPage = lazyView('VideoPage', () => import('./pages/VideoPage.js').then(page => ({ default: page.VideoPage })));
 
 /** App-owned page views keyed by built-in route path. Module pages resolve by `viewKey` through the lazy literal map in module-views. */
-type PageProps = { session: Session; slug?: string; openCanvas(slug: string): void; slots: readonly SlotContribution[] };
+type PageProps = { session: Session; slug?: string; openCanvas(slug: string): void; slots: readonly SlotContribution[]; editors: readonly EditorRoute[]; openRoute(path: string): void };
 type PageView = (props: PageProps) => ReactNode;
 const pageView: Partial<Record<string, PageView>> = { '/library': LibraryPage, '/canvas': CanvasRoute, '/video': VideoPage, '/brand': BrandPage, '/fonts': FontsPage };
 function CanvasRoute({ slots, ...props }: PageProps) {
@@ -95,12 +95,12 @@ function Studio({ api }: { api: StudioApi }) {
   const appearance = useAppearance();
   const tools = useToolCatalog(api, nav.registryRevision);
   useWebMcp(api, tools, session.refresh);
-  return <AppShell {...shell} session={session} localAccess={access?.localAccess} scheme={appearance.scheme} notice={session.notice && <div className="notice" role="status">{session.notice}</div>}
+  return <AppShell {...shell} session={session} localAccess={access?.localAccess} scheme={appearance.scheme} notice={session.notice && <div className="notice" data-succeeded={session.succeeded} role="status">{session.notice}</div>}
       palette={<CommandPalette table={nav.table} tools={tools} session={session} go={shell.go}/>}
       approvals={<Approvals model={diagnostics} session={session}/>}
       page={<main className="studio-main" hidden={expanded}>
         <Workspace session={session} nav={nav}/>
-        <EditorFrames path={nav.page} table={nav.table} panel={editor} session={session}/>
+        <EditorFrames path={nav.page} table={nav.table} panel={editor} session={session} documents={editorDocuments}/>
         {(nav.page === '/memory' || nav.page === '/activity') && <DiagnosticsPage model={diagnostics} page={nav.page}/>}
         {nav.page === '/appearance' && <AppearancePage appearance={appearance}/>}
         <PreferencePages access={access} page={nav.page} session={session} changed={nav.refreshRegistry} inventory={inventory} go={shell.go}/>
@@ -131,7 +131,7 @@ function Workspace({ session, nav }: { session: Session; nav: ReturnType<typeof 
   // Editor pages are drawn by the persistent frame layer.
   return <div hidden={page !== nav.page || editor !== undefined}><KitErrorBoundary key={page} title={t('This workspace page could not be shown.')}
     incident={{ step: 'Show workspace page', operation: 'ui.page' }}>
-    {Page && <Page session={session} slug={nav.slug} openCanvas={openCanvas} slots={nav.slots}/>}
+    {Page && <Page session={session} slug={nav.slug} openCanvas={openCanvas} slots={nav.slots} editors={editorRoutes(nav.table, editorDocuments)} openRoute={nav.open}/>}
     {!Page && ModuleView && <ModulePageView View={ModuleView} calls={calls}/>}
   </KitErrorBoundary></div>;
 }

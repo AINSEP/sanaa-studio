@@ -978,5 +978,10 @@
   "Editor panel": "Editor panel",
   "Checking the editor…": "Checking the editor…",
   "The editor is not installed yet.": "The editor is not installed yet.",
-  "Download editor": "Download editor"
+  "Download editor": "Download editor",
+  "Open in {editor}": "Open in {editor}",
+  "Open from Library": "Open from Library",
+  "Save to Library": "Save to Library",
+  "Opened from the Library.": "Opened from the Library.",
+  "Saved to the Library as a new item.": "Saved to the Library as a new item."
 }
