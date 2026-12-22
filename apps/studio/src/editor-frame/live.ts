@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createFrontendSessionBridge } from '@jini-ai/chat/browser/frontend-session-bridge';
 import {
   editorCapability, editorRequest, type CraftEditorPage, type EditorDocumentEvents, type EditorDocumentPort,
@@ -9,7 +9,8 @@ import { createUnsavedGuard, type UnsavedGuard } from './unsaved.js';
 
 /**
  * Let server tools reach the document open in this frame, over a Jini frontend session. The newest page wins, so a page
- * reports itself again when the owner returns to it or its session reconnects.
+ * reports itself again when the owner returns to it or its session reconnects. Returns whether the editor still has
+ * nothing to show.
  */
 export function useEditorSession(site: CraftEditorPage, element: HTMLIFrameElement | null, { api, load, save }: {
   api: StudioApi; load: EditorDocuments['driver'] | undefined; save(): unknown;
@@ -17,16 +18,22 @@ export function useEditorSession(site: CraftEditorPage, element: HTMLIFrameEleme
   const { moduleId, version } = site;
   const saving = useRef(save);
   saving.current = save;
+  const [loading, setLoading] = useState(true);
   useEffect(() => {
     if (!element || !load) return;
     // Loaded with the frame: a driver that listens to its editor must be there before the editor reports itself.
     const port = load().then(create => create(element));
+    let current = true;
+    // A driver that fails to load has nothing to wait for.
+    const shown = () => { if (current) setLoading(false); };
+    void port.then(document_ => document_.loaded?.()).then(shown, shown);
     const unsaved = createUnsavedGuard(window);
     const watched = watch(port, { changed: () => unsaved.changed(handEdits), saveRequested: () => { void saving.current(); } });
     const close = connect({ moduleId, version, api, run: async (capability, input) =>
       perform({ document_: await port, api, unsaved }, capability, input) });
-    return () => { close(); watched(); unsaved.clear(); };
+    return () => { current = false; close(); watched(); unsaved.clear(); };
   }, [moduleId, version, element, api, load]);
+  return loading;
 }
 
 /** The guard's entry for edits made by hand in an editor, which does not say which document they are in. */

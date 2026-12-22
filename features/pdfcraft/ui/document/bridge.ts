@@ -11,12 +11,14 @@ type Message = { type?: unknown; name?: unknown; bytes?: unknown; dirty?: unknow
 type View = Window & typeof globalThis;
 type State = {
   frame: HTMLIFrameElement; host: View; dirty: boolean; edits: number; ignoreSavesUntil: number;
-  events?: EditorDocumentEvents; waiting?: (message: Message) => void;
+  events?: EditorDocumentEvents; waiting?: (message: Message) => void; settled?: () => void;
 };
 export type PdfPage = DocumentPage & {
   /** How often the owner has started changing a clean document, and whether one is unsaved now. */
   changes(): { edits: number; dirty: boolean };
   watch(events: EditorDocumentEvents): () => void;
+  /** Resolves once PdfCraft has reported how its start went, or the wait for that is over. */
+  loaded(): Promise<void>;
 };
 
 const readyMs = 30_000;
@@ -35,8 +37,18 @@ export function pdfPage(frame: HTMLIFrameElement): PdfPage {
   const state: State = { frame, host: frame.ownerDocument.defaultView as View, dirty: false, edits: 0, ignoreSavesUntil: 0 };
   const listener = (event: MessageEvent) => receive(state, event);
   state.host.addEventListener('message', listener);
+  const reported = new Promise<void>(resolve => { state.settled = resolve; });
+  const loaded = async () => {
+    const view = state.frame.contentWindow;
+    // A page that was ready before this listener existed says nothing more: after the wait, go ahead anyway.
+    if (!view || !ready.has(view)) await Promise.race([reported, pause(state, readyMs)]);
+  };
   return {
-    open: document => open(state, document),
+    loaded,
+    open: async document => {
+      await loaded();
+      await open(state, document);
+    },
     save: () => save(state),
     close: async () => {
       press(state, { key: 'w', code: 'KeyW' });
@@ -58,11 +70,17 @@ function receive(state: State, event: MessageEvent) {
 
 function heard(state: State, view: Window, event: MessageEvent) {
   const message = (event.data ?? {}) as Message;
-  if (message.type === 'pdfcraft:ready') ready.add(view);
+  started(state, view, message.type);
   if (message.type === 'pdfcraft:dirty') dirtied(state, message.dirty === true);
   if (state.waiting) return state.waiting(message);
   // A save nobody asked for is the owner's own. One that arrives after its call gave up is not.
   if (message.type === 'pdfcraft:save' && Date.now() > state.ignoreSavesUntil) state.events?.saveRequested();
+}
+
+/** Either report ends the load; only `ready` means PdfCraft takes files. */
+function started(state: State, view: Window, type: unknown) {
+  if (type === 'pdfcraft:ready') ready.add(view);
+  if (type === 'pdfcraft:ready' || type === 'pdfcraft:failed') state.settled?.();
 }
 
 function dirtied(state: State, dirty: boolean) {
@@ -95,8 +113,6 @@ function editorWindow(state: State) {
 
 async function open(state: State, document: EditorDocument) {
   const view = editorWindow(state);
-  // A page that was ready before this listener existed says nothing more: after the wait, go ahead anyway.
-  if (!ready.has(view)) await reply(state, ['pdfcraft:ready'], readyMs);
   const file = new view.File([new Uint8Array(document.bytes)], document.name, { type: 'application/pdf' });
   await chooseFile(view, { ask: () => press(state, { key: 'o', code: 'KeyO' }), file, blocked: noOpen });
   await confirmFront(state, document);

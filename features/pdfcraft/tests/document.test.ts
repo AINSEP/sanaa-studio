@@ -144,6 +144,18 @@ test('a swap replaces the document although PdfCraft saves it differently later,
   stop();
 });
 
+test('the editor counts as loading until PdfCraft reports itself', async () => {
+  const page = framedPdfCraft();
+  let loaded = false;
+  const editor = createEditorDocument(page.frame);
+  const waiting = editor.loaded!().then(() => { loaded = true; });
+  await Promise.resolve();
+  assert.equal(loaded, false);
+  page.post({ type: 'pdfcraft:ready' });
+  await waiting;
+  assert.equal(loaded, true);
+});
+
 test('only the framed editor is heard, and a save the owner made asks Studio to file it', async () => {
   const page = framedPdfCraft();
   const editor = createEditorDocument(page.frame);

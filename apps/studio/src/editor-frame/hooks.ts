@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { useT } from '@jini-ai/ui';
+import type { ModulePath } from '@sanaa/contracts';
 import type { EditorDocuments } from '../module-views.js';
-import type { Session } from '../shared/hooks.js';
+import type { StudioApi } from '../shared/api.js';
+import { usePageContext, type Session } from '../shared/hooks.js';
 
 /** Open a Library asset in an editor. The tool comes from the module's entry, so the id is not written here. */
 export const openInEditor = (session: Session, tool: string, assetId: string) => session.invoke(tool, { assetId });
@@ -21,4 +23,9 @@ export function useDocumentActions(documents: EditorDocuments | undefined, sessi
     open: (assetId: string) => run(documents?.openTool, { assetId }, 'Opened from the Library.'),
     save: () => run(documents?.saveTool, { id: crypto.randomUUID() }, 'Saved to the Library as a new item.'),
   };
+}
+
+/** An editor page has no model of its own to say where the owner is, so its frame does. */
+export function useEditorPageContext({ api, route }: { api: StudioApi; route: ModulePath }) {
+  usePageContext({ api, route, selected: [], visible: [] });
 }

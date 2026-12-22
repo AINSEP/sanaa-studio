@@ -33,6 +33,7 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
     save: () => run(() => tracked.save()),
     replace: request => run(() => swapDocument(tracked, request, untouched(page, last))),
     watch: events => page.watch(events),
+    loaded: () => page.loaded(),
   };
 }
 

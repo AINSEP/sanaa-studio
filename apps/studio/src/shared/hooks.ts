@@ -8,12 +8,19 @@ import { jobFollower } from './job-events.js';
 import { recordPageSnapshot } from './page-snapshot.js';
 
 export type Session = ReturnType<typeof useTools>;
+const successNoticeMs = 4_000;
 export function useTools(api: StudioApi, useTHook = useT) {
   const t = useTHook();
   const [{ notice, succeeded }, setMessage] = useState({ notice: '', succeeded: false });
   /** A notice is a failure unless it says otherwise. */
   const setNotice = useCallback((text: string) => setMessage({ notice: text, succeeded: false }), []);
   const setSuccess = useCallback((text: string) => setMessage({ notice: text, succeeded: true }), []);
+  // A success needs no answer, so it leaves by itself; a failure stays until the next call.
+  useEffect(() => {
+    if (!succeeded) return;
+    const timer = setTimeout(() => setNotice(''), successNoticeMs);
+    return () => clearTimeout(timer);
+  }, [notice, succeeded, setNotice]);
   const [stamp, setStamp] = useState(0);
   const refresh = useCallback(() => setStamp(value => value + 1), []);
   const latest = useRef(0);
