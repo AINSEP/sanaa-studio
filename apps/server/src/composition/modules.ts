@@ -91,10 +91,10 @@ export function productionPdfEngine({ root, windows, paths }: EngineLocations) {
   return createPdfcraftEngine({ root, platform: windows ? 'win32' : process.platform, override: paths?.pdfcraft }, pdfcraftRelease);
 }
 
-function productionVectorModule({ root, windows, paths }: EngineLocations): ModuleDefinition {
+function productionVectorModule({ root, windows, paths, editors }: EngineLocations): ModuleDefinition {
   const override = paths?.vectorcraft;
   const engine = createVectorcraftEngine({ root, platform: windows ? 'win32' : process.platform, release: vectorcraftRelease, override });
-  return vectorcraftModule({ engine, customEngine: override !== undefined });
+  return vectorcraftModule({ engine, customEngine: override !== undefined, access: documentAccess(editors) });
 }
 
 function productionMaterialModule({ root, windows, paths, editors }: EngineLocations): ModuleDefinition {

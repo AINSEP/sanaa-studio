@@ -166,6 +166,8 @@ export type CommandPage = {
   execute(step: EditorStep): Promise<unknown>;
   /** Where the document's history stands. It differs after every change, and is the same again once that is undone. */
   mark(): Promise<string>;
+  /** Which document is in front, for an editor that holds several: its Undo only reaches that one. */
+  document?(): Promise<string>;
   undo(): Promise<unknown>;
   look(): Promise<EditorLook>;
   watch?(events: EditorDocumentEvents): () => void;
@@ -177,7 +179,8 @@ export type CommandPage = {
   /** The editor does not say when the owner changes something: look at `mark` after the owner's own input. */
   silent?: boolean;
 };
-type Last = { before: string; after: string };
+/** `moved`: the edit left another document in front than it started on. */
+type Last = { before: string; after: string; moved: boolean };
 type State = { page: CommandPage; frame: HTMLIFrameElement; last?: Last; filed?: string; events?: EditorDocumentEvents };
 
 /** How many undo steps one command may take to take back. */
@@ -221,10 +224,12 @@ async function open(state: State, next: EditorDocument) {
 
 /** An editor without a document has no history to read. */
 const position = (page: CommandPage) => page.mark().catch(() => '');
+const front = async (page: CommandPage) => await page.document?.().catch(() => '') ?? '';
 
 async function runSteps(state: State, steps: readonly EditorStep[]) {
   const { page } = state;
   const before = await position(page);
+  const held = await front(page);
   const results: string[] = [];
   try {
     for (const step of steps) results.push(asText(await page.execute(step)));
@@ -233,7 +238,7 @@ async function runSteps(state: State, steps: readonly EditorStep[]) {
     throw new Error('Step ' + (results.length + 1) + ' (' + steps[results.length]!.command + ') failed: ' + reasonOf(error) + '. ' + done);
   } finally {
     const after = await position(page);
-    if (after !== before) state.last = { before, after };
+    if (after !== before) state.last = { before, after, moved: await front(page) !== held };
   }
   return results;
 }
@@ -248,6 +253,8 @@ async function revert(state: State) {
   const { page, last } = state;
   if (!last) throw new Error('There is no AI edit to take back.');
   if (await position(page) !== last.after) throw new Error('The document changed after the last AI edit, so it was left as it is.');
+  // Undo would take back another document's history there, so it is not tried.
+  if (last.moved) throw new Error('The last AI edit opened or switched to another document. Use Undo in the editor.');
   delete state.last;
   for (let count = 0; count < undosPerStep * 8; count += 1) {
     await page.undo();
