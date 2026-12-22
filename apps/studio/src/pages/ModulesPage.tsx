@@ -91,7 +91,7 @@ export function ModulesPage({ session, changed, useModulesHook = useModules }: {
   const model = useModulesHook(session, changed);
   useHashFocus(model.items);
   return <WorkspaceFrame><section className="page studio-modules">
-    <PageHeader eyebrow="Studio" title="Modules" subtitle="Add optional tools to Studio. Modules are free, and removing one takes away everything it added."/>
+    <PageHeader title="Modules" subtitle="Add optional tools to Studio. Modules are free, and removing one takes away everything it added."/>
     <CatalogFeedback status={model.status} retry={model.retry}/>
     {model.status === 'ready' && model.items?.length === 0 && <EmptyState icon="apps-2-add-line" title="No modules are available" detail="Optional modules appear here when this build includes them."/>}
     {!!model.items?.length && <ul className="module-list">{model.items.map(item => <ModuleRow key={item.id} item={item} model={model}/>)}</ul>}
@@ -114,9 +114,15 @@ function ModuleRow({ item, model }: { item: ModuleListing; model: Model }) {
 
 type Engine = NonNullable<ModuleListing['engine']>;
 
+/** Focusing alone leaves a half-visible row where it is, so bring all of it, with its button, into view. */
+function linkedRow(id: string) {
+  const row = document.getElementById(id);
+  return row && { focus: () => { row.focus(); row.scrollIntoView({ block: 'nearest' }); } };
+}
+
 /** The shell's Modules menu links to `/modules#<id>`; focus that row once the catalog has loaded, and on later hash changes. */
 function useHashFocus(items?: ModuleListing[]) {
-  const [focusRow] = useState(() => createModuleHashFocus(id => document.getElementById(id)));
+  const [focusRow] = useState(() => createModuleHashFocus(linkedRow));
   useEffect(() => { focusRow(location.hash); }, [items, focusRow]);
   useEffect(() => {
     const focus = () => focusRow(location.hash);

@@ -1,3 +1,4 @@
+import { PageHeader } from '../shared/page-chrome.js';
 import { useState, type FormEvent } from 'react';
 import { isNativeCraftAsset, pptxMime, type Asset, type ModulePageProps, type ModuleViewHost } from '@sanaa/contracts';
 import { z } from 'zod';
@@ -17,7 +18,7 @@ export function DeckCraftPage({ host }: ModulePageProps) {
   const model = useDeckActions(host, assetId);
   const showInspection = model.inspection?.assetId === assetId;
   return <section className="page craft-page">
-    <h1>{t('DeckCraft')}</h1>
+    <PageHeader title="DeckCraft"/>
     <div className="panel">
       <CraftAssetPicker host={host} label="Library presentation" value={assetId} choose={choose} matches={presentation}/>
       <button type="button" className="button" disabled={!assetId} onClick={model.inspect}>{t('Inspect presentation')}</button>

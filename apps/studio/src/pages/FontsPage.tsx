@@ -1,28 +1,36 @@
-import { useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Fields } from '../shared/controls.js';
-import { EmptyState, PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
+import { EmptyState } from '../shared/page-chrome.js';
 import { Tabs } from '../shared/tabs.js';
 import type { Session } from '../shared/hooks.js';
+import { useAddressTab } from '../shell/address.js';
+import { usePageMenu } from '../shell/page-slots.js';
+import { BrandFrame } from './BrandFrame.js';
 import { useFonts } from './fonts-model.js';
 import { ReadError } from '../shared/read-error.js';
 
 type Model = ReturnType<typeof useFonts>;
 export function FontsPage({ session, useFontsHook = useFonts }: { session: Session; useFontsHook?: typeof useFonts }) {
   const model = useFontsHook(session);
-  const [tab, select] = useState<'installed' | 'catalog'>('catalog');
+  const [tab, select] = useAddressTab({ route: '/brand', key: 'view', ids: ['installed', 'catalog'], initial: 'catalog' });
+  usePageMenu({ file: [{ id: 'fonts.import', label: model.t('Import font…'), run: () => chooseFontFile(() => select('installed')) }] });
   return <Tabs label="Font views" tabs={[
     { id: 'installed', label: 'Installed fonts', icon: 'download-2-line', count: model.all?.length },
     { id: 'catalog', label: 'Font catalog', icon: 'search-line' },
   ]} active={tab} onSelect={select} layout={({ list, panels }) =>
-    <WorkspaceFrame>
-      <section className="page">
-        <PageHeader eyebrow="Assets" title="Fonts" subtitle="Discover new type or manage the font families stored in this workspace."/>
-        <ReadError reads={model.failures}/>
-        {list}
-        {panels}
-      </section>
-    </WorkspaceFrame>
+    <BrandFrame active="fonts" tools={list}>
+      <ReadError reads={model.failures}/>
+      {panels}
+    </BrandFrame>
   }>{tab === 'installed' ? <Installed model={model}/> : <Catalog model={model}/>}</Tabs>;
+}
+
+/** The file field is on the Installed tab, so show that first and open its chooser while the click still counts. */
+function chooseFontFile(show: () => void) {
+  flushSync(show);
+  const field = document.querySelector<HTMLInputElement>('[data-agent-element="font-file"]');
+  field?.focus();
+  field?.click();
 }
 
 function Installed({ model }: { model: Model }) {

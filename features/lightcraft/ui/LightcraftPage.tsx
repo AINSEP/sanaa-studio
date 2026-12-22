@@ -14,7 +14,6 @@ export function LightcraftPage({ host }: ModulePageProps) {
     return () => { current = false; };
   }, [read]);
   return <section className="page">
-    <h1>{t('Develop photos')}</h1>
     {photos?.length === 0 && <p>{t('Import a photo into the Library to develop it here.')}</p>}
     <form className="fields" onSubmit={model.submit}>
       <fieldset className="fields" disabled={model.busy || !photos?.length}>

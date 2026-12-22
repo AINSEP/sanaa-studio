@@ -6,7 +6,6 @@ export function PdfcraftPage({ host }: ModulePageProps) {
   const files = useDocuments(host.read);
   const model = usePdfJobs(host);
   return <section className="page">
-    <h1>{t('PDF tools')}</h1>
     {files?.length === 0 && <p>{t('Import a PDF into the Library to use these tools.')}</p>}
     <form className="fields" onSubmit={model.submit}>
       <fieldset className="fields" disabled={model.busy || !files?.length}>

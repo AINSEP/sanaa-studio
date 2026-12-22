@@ -1,0 +1,10 @@
+/* Brand heading: the outer tabs are words only, and the page's own tabs sit after a line. */
+.brand-sections .studio-tab-icon { display: none; }
+.brand-sections + .studio-tabs { padding-inline-start: 12px; border-inline-start: 1px solid var(--border-strong); }
+.brand-header-tools { flex-wrap: nowrap; align-items: center; }
+.brand-switcher { flex-wrap: nowrap; }
+.brand-switcher select { width: 12rem; }
+.brand-switcher-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@container (max-width: 45rem) { .brand-switcher select { width: 9rem; } }
+/* The popover opens from the heading, outside the page's field styles. */
+.brand-create .workspace-popover label { display: grid; gap: 4px; font-size: var(--text-xs); color: var(--fg-2); }
