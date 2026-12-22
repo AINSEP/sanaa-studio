@@ -83,7 +83,7 @@ async function run({ turn, signal, state, inventory, executors, send, commandGui
   try {
     if (provider === 'local') emit({ kind: 'text', text: await runConsole(turn, signal) });
     else {
-      const { env: loginEnv, providers } = await inventory({ refresh: false });
+      const { env: loginEnv, providers } = await inventory({ refresh: false, turn: provider });
       env = loginEnv;
       signal.throwIfAborted();
       if (provider === 'gemini') throw new Refusal('unavailable', 'Gemini CLI no longer serves individual subscriptions.');

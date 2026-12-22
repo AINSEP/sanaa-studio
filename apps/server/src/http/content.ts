@@ -43,15 +43,24 @@ export async function sendFile(req: IncomingMessage, res: ServerResponse, file: 
   }
 }
 
+/** What a Studio address matches: its route pattern, and whether the app shell answers it. */
+export function studioRoute(path: string, routes: Pick<RouteTable, 'match'>): { pattern: string; page: boolean } | undefined {
+  if (path === '/') return { pattern: '/', page: true };
+  const match = routes.match(path);
+  if (match) return { pattern: match.route.path + Object.keys(match.params).map(name => '/:' + name).join(''), page: true };
+  if (modulePage(path)) return { pattern: '/modules/:module/:page', page: true };
+  return staticAsset(path.slice(1)) ? { pattern: '/assets/:file', page: false } : undefined;
+}
+
 /**
  * History routes serve the app shell when a registered route descriptor matches; anything else must be a built asset.
  * A well-formed module page always serves the shell, so a page that was just removed (or not yet restored) reaches
  * Studio, which falls back to the Library instead of showing a raw error.
  */
 export async function studioFile(input: { root: string; path: string; routes: Pick<RouteTable, 'match'> }) {
-  const isPage = input.path === '/' || input.routes.match(input.path) !== undefined || modulePage(input.path);
-  const relative = isPage ? 'index.html' : input.path.slice(1);
-  if (!isPage && !staticAsset(relative)) throw new Refusal('not_found', 'Page not found.');
+  const found = studioRoute(input.path, input.routes);
+  if (!found) throw new Refusal('not_found', 'Page not found.');
+  const relative = found.page ? 'index.html' : input.path.slice(1);
   const path = join(input.root, relative);
   try {
     const info = await stat(path);

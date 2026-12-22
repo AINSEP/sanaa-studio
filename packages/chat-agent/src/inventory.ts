@@ -11,15 +11,36 @@ const claudeLogin = z.object({ loggedIn: z.boolean(), authMethod: z.string().opt
 type Auth = ProviderStatus['auth'];
 const providerAuth = { ok: 'signed-in', missing: 'signed-out', unknown: 'unknown' } as const;
 
-export function createInventory(base: NodeJS.ProcessEnv) {
-  let last: Awaited<ReturnType<typeof scan>> | undefined;
-  let pending: ReturnType<typeof scan> | undefined;
+type Scan = Awaited<ReturnType<typeof scan>>;
+
+/**
+ * Scan results are kept for 60 seconds. A chat turn (`turn` names its CLI) does not wait for a newer one while the last
+ * scan has that CLI installed and signed in: it starts the refresh and goes ahead, and the CLI reports its own sign-out.
+ * Otherwise the turn waits for a new scan, so someone who has just signed in is not refused.
+ */
+export function createInventory(base: NodeJS.ProcessEnv,
+  { scanner = scan, now = Date.now }: { scanner?(base: NodeJS.ProcessEnv): Promise<Scan>; now?(): number } = {}) {
+  let last: Scan | undefined;
+  let pending: Promise<Scan> | undefined;
   let at = 0;
-  return async function inventory({ refresh }: { refresh: boolean }) {
-    if (!refresh && last && Date.now() - at < 60_000) return last;
-    pending ??= scan(base).then(next => { last = next; at = Date.now(); return next; }).finally(() => { pending = undefined; });
+  function rescan() {
+    pending ??= scanner(base).then(next => { last = next; at = now(); return next; }).finally(() => { pending = undefined; });
     return pending;
+  }
+  return async function inventory({ refresh, turn }: { refresh: boolean; turn?: ProviderStatus['id'] }) {
+    const fresh = now() - at < 60_000;
+    if (turn) {
+      if (!last || !ready(last, turn)) return rescan();
+      // A failed refresh keeps the old result; the next turn tries again.
+      if (!fresh) void rescan().catch(() => undefined);
+      return last;
+    }
+    return !refresh && last && fresh ? last : rescan();
   };
+}
+
+function ready({ providers }: Scan, id: ProviderStatus['id']) {
+  return providers.some(entry => entry.id === id && entry.installed && entry.auth === 'signed-in');
 }
 
 async function scan(base: NodeJS.ProcessEnv) {
