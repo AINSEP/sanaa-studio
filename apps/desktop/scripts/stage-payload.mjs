@@ -2,6 +2,7 @@ import { access, cp, mkdir, readFile, realpath, writeFile } from 'node:fs/promis
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { basename, dirname, join, sep } from 'node:path';
+import { applicationManifest } from './application-manifest.mjs';
 import { freshDirectory } from './fresh-directory.mjs';
 import { stageFfmpeg } from './stage-ffmpeg.mjs';
 
@@ -21,7 +22,7 @@ await cp(join(apps, 'server', 'dist', 'ffmpeg-guidance.json'), join(target, 'ffm
 await cp(join(apps, 'agent', 'dist', 'agent.mjs'), join(target, 'agent.mjs'));
 await cp(join(apps, 'studio', 'dist'), join(target, 'studio'), { recursive: true });
 await cp(join(desktop, 'dist'), join(archive, 'dist'), { recursive: true });
-await writeFile(join(archive, 'package.json'), JSON.stringify({ name: 'sanaa-studio-desktop', private: true, version: '0.1.0', main: 'dist/main.mjs' }));
+await writeFile(join(archive, 'package.json'), JSON.stringify(await applicationManifest(new URL('../', import.meta.url))));
 await stageFfmpeg({ root: join(apps, '..', 'packages', 'ffmpeg'), destination: join(target, 'ffmpeg'),
   pathOnly: process.argv.includes('--path-only') });
 const versions = new Map();

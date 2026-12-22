@@ -96,7 +96,9 @@ export const job = z.strictObject({
 });
 export type Job = z.infer<typeof job>;
 export const ffmpegStatus = z.object({ ready: z.boolean(), missing: z.array(z.enum(['ffmpeg', 'ffprobe'])), installerAvailable: z.boolean(),
-  version: z.string().optional(), source: z.enum(['package', 'PATH']).optional() });
+  version: z.string().optional(), source: z.enum(['package', 'PATH']).optional(),
+  /** Work the found tools cannot do although `ready` is true; absent when there is none. */
+  unavailable: z.array(z.enum(['encode', 'proxy', 'silence'])).optional() });
 export type FFmpegStatus = z.infer<typeof ffmpegStatus>;
 
 export const silenceResult = z.strictObject({

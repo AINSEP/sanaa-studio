@@ -1,4 +1,5 @@
 export * from './tools.js';
+export * from './tool-risks.js';
 export * from './store.js';
 export * from './media.js';
 export * from './canvas.js';
@@ -21,4 +22,5 @@ export * from './studio-limits.js';
 export * from './editor-document.js';
 export * from './editor-host.js';
 export * from './editor-page.js';
+export * from './page-events.js';
 export * from './rfd-chooser.js';
