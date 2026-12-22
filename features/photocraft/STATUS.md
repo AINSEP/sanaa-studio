@@ -29,6 +29,7 @@ An optional module that edits Library images with the PhotoCraft engine. It adds
 - **One tab per round trip:** the old document is closed before the edited one is opened, and reopened if that fails. Files are opened through PhotoCraft's File > Open input, because a synthetic drop opened two documents.
 - **Save** adds a new layered PSD to the Library. The source file is never changed.
 - **Limits:** the editor's undo history starts over after an edit (`revert` takes back one AI edit), and the top layer is active after a round trip.
+- After an AI edit, Studio's page asks before it is left until the document is saved to the Library. PhotoCraft's own Close does not ask.
 
 ## Installing the engine (M5)
 
