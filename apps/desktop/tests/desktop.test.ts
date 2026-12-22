@@ -3,12 +3,13 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { setImmediate } from 'node:timers/promises';
 import { craftEnginePaths } from '@sanaa/contracts';
 import { automationSwitches } from '../src/automation.js';
 import { quitThroughServer, type OwnedServer } from '../src/lifecycle.js';
 import { proxyStudio, studioUrl } from '../src/proxy.js';
 import { createDesktopReporter } from '../src/reporter.js';
-import { serverEnvironment } from '../src/server-child.js';
+import { serverEnvironment, spawnServer } from '../src/server-child.js';
 
 test('automation is opt-in, binds to loopback and supports an alternate port', () => {
   assert.deepEqual(automationSwitches({ args: [] }), []);
@@ -101,4 +102,14 @@ test('an error ID shown to the owner is written to the desktop log with its erro
     assert.ok(written.includes(errorId));
     assert.ok(written.includes('the server did not answer'));
   } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test('quitting after a failed server launch is not blocked', async () => {
+  const server = spawnServer({ exec: process.execPath, entry: 'no-such-server-entry.js', studio: '', agent: '', data: '', path: '' });
+  await assert.rejects(server.ready);
+  await setImmediate();
+  let prevented = false;
+  quitThroughServer({ event: { preventDefault: () => { prevented = true; } }, server, stopping: false,
+    beginStop: () => undefined, quit: () => undefined });
+  assert.equal(prevented, false);
 });
