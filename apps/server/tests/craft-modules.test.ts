@@ -9,7 +9,7 @@ import test from 'node:test';
 import { z } from 'zod';
 import { asset, craftFinalStates, craftJob, pptxMime } from '@sanaa/contracts';
 import { deckcraftEditor, deckcraftModule, deckcraftRelease } from '@sanaa/deckcraft';
-import { effectcraftModule, effectcraftRelease } from '@sanaa/effectcraft';
+import { effectcraftEditor, effectcraftModule, effectcraftRelease } from '@sanaa/effectcraft';
 import { createDeckcraftEngine } from '../src/adapters/deckcraft/engine.js';
 import { createEffectcraftEngine } from '../src/adapters/effectcraft/engine.js';
 import { createEngineInstaller } from '../src/adapters/engines/installer.js';
@@ -21,7 +21,7 @@ const fakeScript = fileURLToPath(new URL('./fixtures/craft-engines.mjs', import.
 const video = Buffer.from('000000186674797069736f6d4f726967696e616c', 'hex');
 const cases = [
   { slug: 'effectcraft', ns: 'effect', release: effectcraftRelease, build: createEffectcraftEngine,
-    source: { name: 'Video.mp4', bytes: video }, edit: 'effect.apply', input: { effect: 'Gaussian Blur' }, web: undefined },
+    source: { name: 'Video.mp4', bytes: video }, edit: 'effect.apply', input: { effect: 'Gaussian Blur' }, web: effectcraftEditor.files },
   { slug: 'deckcraft', ns: 'deck', release: deckcraftRelease, build: createDeckcraftEngine,
     source: { name: 'Slides.pptx', bytes: powerPoint }, edit: 'deck.add_slide', input: { title: 'Next steps' }, web: deckcraftEditor.files },
 ] as const;

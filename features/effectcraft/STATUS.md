@@ -20,3 +20,19 @@ EffectCraft applies visual effects to Library videos and renders a new Library v
 ## Verification and open questions
 
 Fake executable tests cover direct agent calls, rejected paths, sandbox scope, missing programs and sandboxes, version mismatch, render settings, publication and typed 503 and 422 failures. The pinned engine was left unrun. macOS qualification still needs to cover real video decoding and rendering under the profile and budgets. Project round-tripping and staging additional Library files for catalog commands remain open.
+
+## Editor page
+
+`/modules/effectcraft/editor` frames EffectCraft's own 0.27.0 web build, unchanged, with `?empty&nosw`: no demo project and no service worker. The worker cannot install under Studio (it first caches `./`, which the editor route does not serve), and Studio serves the files itself anyway. The chat lies over the build's Preview, Properties and Align column (305 px, below the menu and toolbar). The tools page keeps its path as "Effect tools".
+
+- **Open:** a Library video, sound or picture is imported into the open project. A saved EffectCraft project replaces the open one; its footage is given to EffectCraft first, and the import used for that is undone.
+- **Save:** Save to Library and `effect.document.save` file the project as a new `.ecproj` item whose sources are the footage, using the download EffectCraft offers on Save As.
+- **AI edits:** `effect.document.edit` runs EffectCraft's commands on the open project; `effect.document.revert` takes the last one back with its Undo. `effect.document.look` returns the composition's picture, or the window while there is no composition.
+
+Known limits:
+
+- EffectCraft 0.27.0 reopens a project it saved with "Missing footage", also when it runs alone and has the file. File > Dependencies > Relink, or `footage.relink` with `{ "item": 1, "path": "/<name>" }`, mends it.
+- Its own Save (Ctrl+S) downloads a file, as it does alone: EffectCraft hands nothing to the page that frames it. Studio learns of changes made by hand from the history, after a click or key press.
+- Two different files with one name in the same editor tab share one file in EffectCraft: the later one replaces the earlier.
+- EffectCraft replaces an open project with another without asking.
+- Opening was tried with MP4 video (and one WAV in the build alone) only.

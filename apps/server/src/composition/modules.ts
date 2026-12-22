@@ -139,10 +139,10 @@ function loadDevelopment(id: string): Promise<ModuleDefinition> {
   return load();
 }
 
-function productionEffectModule({ root, windows, paths }: EngineLocations): ModuleDefinition {
+function productionEffectModule({ root, windows, paths, editors }: EngineLocations): ModuleDefinition {
   const override = paths?.effectcraft;
   const engine = createEffectcraftEngine({ root, platform: windows ? 'win32' : process.platform, release: effectcraftRelease, override });
-  return effectcraftModule(engine, override !== undefined);
+  return effectcraftModule(engine, override !== undefined, documentAccess(editors));
 }
 
 function productionDeckModule({ root, windows, paths, editors }: EngineLocations): ModuleDefinition {

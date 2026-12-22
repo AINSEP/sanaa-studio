@@ -194,6 +194,9 @@ function watch(state: State, run: Run, events: EditorDocumentEvents) {
 function watchInput(state: State, run: Run, events: EditorDocumentEvents) {
   const view = frameView(state.frame);
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const filed = async () => { state.filed ??= await position(state.page); };
+  // What the editor starts with is nobody's change, so a click that changes nothing is not one either.
+  void state.page.loaded().then(started => started ? run(filed) : undefined).catch(() => undefined);
   const compare = async () => {
     const now = await position(state.page);
     state.filed ??= '';
