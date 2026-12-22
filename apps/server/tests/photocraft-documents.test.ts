@@ -80,7 +80,7 @@ async function studio_(version: string) {
 }
 
 test('open, edit and save: one document, a picture for the model, and a new Library item beside the untouched original', () =>
-  withEditorPage('0.24.5', async ({ page, source, value, stored }) => {
+  withEditorPage('0.24.6', async ({ page, source, value, stored }) => {
     const before = (await stored(source.id)).content;
     await value('photo.document.open', { assetId: source.id });
     assert.deepEqual(page.tabs.map(tab => tab.name), ['Beach.png']);

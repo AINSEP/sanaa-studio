@@ -1,5 +1,5 @@
 import { createElement, Fragment, type ComponentType } from 'react';
-import { psdMime, type EditorDocumentPort, type ModulePageProps } from '@sanaa/contracts';
+import { pptxMime, psdMime, type EditorDocumentPort, type ModulePageProps } from '@sanaa/contracts';
 import { PageHeader } from './shared/page-chrome.js';
 import { lazyView } from './shared/lazy-view.js';
 import type { PageViews, PanelViews } from './shell/slots.js';
@@ -51,6 +51,8 @@ export type EditorDocuments = {
   openTool: string; saveTool: string;
   /** The Library file types the editor opens. */
   accepts: readonly string[];
+  /** The module whose Craft projects it opens too. */
+  projects?: string;
 };
 /** By module; each module's driver loads with its editor. */
 export const editorDocuments: Readonly<Record<string, EditorDocuments>> = {
@@ -62,5 +64,54 @@ export const editorDocuments: Readonly<Record<string, EditorDocuments>> = {
   pdfcraft: {
     driver: () => import('@sanaa/pdfcraft/ui').then(ui => ui.createEditorDocument),
     openTool: 'pdf.document.open', saveTool: 'pdf.document.save', accepts: ['application/pdf'],
+  },
+  designcraft: {
+    driver: () => import('@sanaa/designcraft/ui').then(ui => ui.createEditorDocument),
+    openTool: 'design.document.open', saveTool: 'design.document.save',
+    accepts: ['application/vnd.adobe.indesign-idml-package'], projects: 'designcraft',
+  },
+  materialcraft: {
+    driver: () => import('@sanaa/materialcraft/ui').then(ui => ui.createEditorDocument),
+    openTool: 'material.document.open', saveTool: 'material.document.save', accepts: [], projects: 'materialcraft',
+  },
+  texturecraft: {
+    driver: () => import('@sanaa/texturecraft/ui').then(ui => ui.createEditorDocument),
+    openTool: 'texture.document.open', saveTool: 'texture.document.save', accepts: [], projects: 'texturecraft',
+  },
+  deckcraft: {
+    driver: () => import('@sanaa/deckcraft/ui').then(ui => ui.createEditorDocument),
+    openTool: 'deck.document.open', saveTool: 'deck.document.save', projects: 'deckcraft',
+    accepts: [pptxMime, 'image/png', 'image/jpeg'],
+  },
+  filmcraft: {
+    driver: () => import('@sanaa/filmcraft/ui').then(ui => ui.createEditorDocument),
+    openTool: 'film.document.open', saveTool: 'film.document.save', projects: 'filmcraft',
+    accepts: ['video/mp4', 'video/quicktime', 'video/webm', 'audio/mpeg', 'audio/wav', 'audio/flac', 'audio/ogg', 'audio/mp4', 'audio/aac', 'audio/aiff', 'image/png', 'image/jpeg', 'image/webp'],
+  },
+  effectcraft: {
+    driver: () => import('@sanaa/effectcraft/ui').then(ui => ui.createEditorDocument),
+    openTool: 'effect.document.open', saveTool: 'effect.document.save', projects: 'effectcraft',
+    accepts: ['video/mp4', 'video/quicktime', 'video/webm', 'audio/mpeg', 'audio/wav', 'audio/flac', 'audio/ogg', 'audio/mp4', 'audio/aac', 'audio/aiff', 'image/png', 'image/jpeg', 'image/webp'],
+  },
+  soundcraft: {
+    driver: () => import('@sanaa/soundcraft/ui').then(ui => ui.createEditorDocument),
+    openTool: 'sound.document.open', saveTool: 'sound.document.save', projects: 'soundcraft',
+    accepts: ['audio/mpeg', 'audio/wav', 'audio/flac', 'audio/ogg', 'audio/mp4', 'audio/aac', 'audio/aiff', 'video/mp4', 'video/quicktime', 'video/webm'],
+  },
+  lightcraft: {
+    driver: () => import('@sanaa/lightcraft/ui').then(ui => ui.createEditorDocument),
+    openTool: 'light.document.open', saveTool: 'light.document.save',
+    accepts: ['image/png', 'image/jpeg', 'image/webp', 'image/avif'],
+  },
+  figcraft: {
+    driver: () => import('@sanaa/figcraft/ui').then(ui => ui.createEditorDocument),
+    openTool: 'fig.document.open', saveTool: 'fig.document.save',
+    accepts: ['image/svg+xml', 'image/png', 'image/jpeg', 'image/webp', 'application/x-figma', 'application/x-penpot', 'application/json'],
+    projects: 'figcraft',
+  },
+  vectorcraft: {
+    driver: () => import('@sanaa/vectorcraft/ui').then(ui => ui.createEditorDocument),
+    openTool: 'vector.document.open', saveTool: 'vector.document.save',
+    accepts: ['image/svg+xml', 'application/pdf', 'image/png', 'image/jpeg', 'image/webp'], projects: 'vectorcraft',
   },
 };

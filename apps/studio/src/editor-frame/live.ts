@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createFrontendSessionBridge } from '@jini-ai/chat/browser/frontend-session-bridge';
 import {
-  editorCapability, editorRequest, type CraftEditorPage, type EditorDocumentEvents, type EditorDocumentPort,
+  editorCapability, editorRequest, type CraftEditorPage, type EditorDocument, type EditorDocumentEvents, type EditorDocumentPort,
 } from '@sanaa/contracts';
 import type { EditorDocuments } from '../module-views.js';
 import type { StudioApi } from '../shared/api.js';
@@ -13,13 +13,15 @@ import { createUnsavedGuard, type UnsavedGuard } from './unsaved.js';
  * reports itself again when the owner returns to it or its session reconnects. Returns whether the editor still has
  * nothing to show.
  */
-export function useEditorSession(site: CraftEditorPage, element: HTMLIFrameElement | null, { api, load, save, panel }: {
-  api: StudioApi; load: EditorDocuments['driver'] | undefined; save(): unknown;
+export function useEditorSession(site: CraftEditorPage, element: HTMLIFrameElement | null, { api, load, save, exported, panel }: {
+  api: StudioApi; load: EditorDocuments['driver'] | undefined; save(): unknown; exported(file: EditorDocument): void;
   panel?: NonNullable<EditorDocumentEvents['panel']>;
 }) {
   const { moduleId, version } = site;
   const saving = useRef(save);
   saving.current = save;
+  const exporting = useRef(exported);
+  exporting.current = exported;
   const placing = useRef(panel);
   placing.current = panel;
   const [loading, setLoading] = useState(true);
@@ -37,7 +39,7 @@ export function useEditorSession(site: CraftEditorPage, element: HTMLIFrameEleme
     const unsaved = createUnsavedGuard(window);
     const watched = watch(port, {
       changed: () => unsaved.changed(handEdits), saveRequested: () => { void saving.current(); },
-      panel: place => placing.current?.(place),
+      exported: file => exporting.current(file), panel: place => placing.current?.(place),
     });
     const close = connect({ moduleId, version, api, usable, run: async (capability, input) =>
       perform({ document_: await port, api, unsaved }, capability, input) });
@@ -90,26 +92,58 @@ function connect({ moduleId, version, api, usable, run }: Connection) {
 }
 
 type Page = { document_: EditorDocumentPort; api: StudioApi; unsaved: UnsavedGuard };
+type Handler = (page: Page, input: unknown) => Promise<Record<string, unknown>>;
 
-async function perform(page: Page, capability: string, input: unknown) {
-  const { document_, api, unsaved } = page;
-  if (capability === 'editor.saved') {
+const handlers: Readonly<Record<string, Handler>> = {
+  [editorCapability.saved]: async ({ unsaved }, input) => {
     unsaved.saved(editorRequest.saved.parse(input).name);
     unsaved.saved(handEdits);
     return {};
-  }
-  if (capability === 'editor.open') {
+  },
+  [editorCapability.open]: async ({ document_, api }, input) => {
     const { transfer, name } = editorRequest.open.parse(input);
     await document_.open({ name, bytes: await api.editors.read(transfer) });
     return {};
-  }
-  if (capability === 'editor.save') {
+  },
+  [editorCapability.provide]: async ({ document_, api }, input) => {
+    const { transfer, name } = editorRequest.provide.parse(input);
+    await document_.provide?.({ name, bytes: await api.editors.read(transfer) });
+    return {};
+  },
+  [editorCapability.save]: async ({ document_, api }, input) => {
     const { reply } = editorRequest.save.parse(input);
     const { name, bytes } = await document_.save();
     await api.editors.write(reply, bytes);
     return { name };
-  }
-  return swap(page, input);
+  },
+  [editorCapability.replace]: swap,
+  [editorCapability.run]: async ({ document_, unsaved }, input) => {
+    const { steps } = editorRequest.run.parse(input);
+    // Steps before one that fails have run, so the document counts as changed either way.
+    unsaved.changed(handEdits);
+    return { results: await commandsOf(document_).run(steps) };
+  },
+  [editorCapability.revert]: async ({ document_ }) => {
+    await commandsOf(document_).revert();
+    return {};
+  },
+  [editorCapability.look]: async ({ document_, api }, input) => {
+    const { reply } = editorRequest.look.parse(input);
+    const { picture, text } = await commandsOf(document_).look();
+    await api.editors.write(reply, picture);
+    return { text };
+  },
+};
+
+function commandsOf({ commands }: EditorDocumentPort) {
+  if (!commands) throw new Error('This editor page takes no commands.');
+  return commands;
+}
+
+async function perform(page: Page, capability: string, input: unknown) {
+  const handler = handlers[capability];
+  if (!handler) throw new Error('The editor page cannot do this.');
+  return handler(page, input);
 }
 
 async function swap({ document_, api, unsaved }: Page, input: unknown) {

@@ -6,10 +6,15 @@ export const menuRowHeight = 32;
 export const chatWidth = 360;
 
 /** Where an editor starts, from the top of the window: at the top when Studio's buttons sit over its own menu row. */
-const editorTop = (site: CraftEditorPage) => site.menuRow ? 0 : menuRowHeight;
+const editorTop = (site: Pick<CraftEditorPage, 'menuRow'>) => site.menuRow ? 0 : menuRowHeight;
 
-/** The chat's place in the right column of this editor page: level with the editor's own right-hand column. */
-export const chatColumn = (site: CraftEditorPage) => ({ top: editorTop(site) + site.panel.top * (site.zoom ?? 1) });
+/**
+ * The chat's place in the right column of this editor page: level with the editor's own right-hand column, and above
+ * any rows the editor has under that column.
+ */
+export function chatColumn({ menuRow, panel, zoom = 1 }: CraftEditorPage): { top: number; bottom?: number } {
+  return { top: editorTop({ menuRow }) + panel.top * zoom, ...panel.bottom ? { bottom: panel.bottom * zoom } : {} };
+}
 
 /**
  * How much of the frame's width the chat takes. Over an editor's own column only what the chat adds to that column is
@@ -30,5 +35,14 @@ export function frameStyle(site: CraftEditorPage, place: EditorPanelPlace, chat:
     '--studio-editor-surface': colors.surface,
     '--studio-editor-menu': site.menuRow?.color ?? colors.surface,
     '--studio-editor-menu-height': (site.menuRow?.height ?? 0) + 'px',
+  };
+}
+
+/** What `editor-surface.css` and the menu row take from the open editor's manifest. */
+export function editorVariables({ colors = editorColors, menuRow }: CraftEditorPage): Record<`--${string}`, string> {
+  return {
+    '--editor-surface': colors.surface, '--editor-field': colors.field,
+    ...'dim' in colors && colors.dim ? { '--editor-dim': colors.dim } : {},
+    ...menuRow ? { '--studio-menu-height': menuRow.height + 'px' } : {},
   };
 }

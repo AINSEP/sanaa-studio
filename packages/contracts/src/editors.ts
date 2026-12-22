@@ -25,12 +25,15 @@ export const craftEditorPage = z.object({
   /**
    * The editor's own right-hand column, in CSS pixels: `width` wide, its content starting `top` below the top of the
    * editor. By default Studio's chat lies `over` it; an editor without such a column has the chat `beside`, and narrows.
+   * `bottom` keeps the chat above rows the editor has under that column, such as a status bar.
    */
   panel: z.object({
-    width: z.number().int().positive(), top: z.number().int().nonnegative(), place: z.enum(['over', 'beside']).optional(),
+    width: z.number().int().positive(), top: z.number().int().nonnegative(), bottom: z.number().int().nonnegative().optional(),
+    place: z.enum(['over', 'beside']).optional(),
   }),
   /** What Studio paints around the editor, so the two read as one window. Absent: `editorColors`. */
-  colors: z.object({ surface: hexColor, field: hexColor }).optional(),
+  /** `dim`: the colour of dim text, for surfaces too light for the dark theme's own. */
+  colors: z.object({ surface: hexColor, field: hexColor, dim: hexColor.optional() }).optional(),
   /**
    * The editor's own menu row, when Studio's buttons can sit over its empty right end: `end` is where its menus stop,
    * from the editor's left edge. Absent: Studio draws its own row above the editor.

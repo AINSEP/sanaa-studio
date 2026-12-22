@@ -29,7 +29,7 @@ import { useHostReads, useTools, type Session, ReadProvider } from './shared/hoo
 import { showPageSnapshot } from './shared/page-snapshot.js';
 import { canvasEngines } from './canvas-engines.js';
 import { LibraryPage } from './pages/LibraryPage.js';
-import { ModulesPage } from './pages/ModulesPage.js';
+import { ModulesPage, type ModuleLinks } from './pages/ModulesPage.js';
 import { AppShell } from './shell/AppShell.js';
 import { useDisclosureEscape } from './shell/disclosure-escape.js';
 import { useDockEscape } from './shell/dock-state.js';
@@ -121,7 +121,7 @@ function Studio({ api }: { api: StudioApi }) {
         <Workspace session={session} nav={nav}/>
         <EditorFrames path={nav.page} table={nav.table} panel={editor} session={session} documents={editorDocuments}
           chat={!narrow && column.side === 'ai'} side={column.side}/>
-        <ShellPages page={nav.page} tab={nav.tab} session={session} changed={nav.refreshRegistry}
+        <ShellPages page={nav.page} tab={nav.tab} session={session} changed={nav.refreshRegistry} links={{ table: nav.table, go: shell.go }}
           access={access} inventory={inventory} diagnostics={diagnostics} appearance={appearance}/>
       </main>}
       assistant={<KitErrorBoundary title={t('The assistant could not be shown.')} incident={{ step: 'Show the assistant dock', operation: 'ui.chat' }}>
@@ -130,12 +130,12 @@ function Studio({ api }: { api: StudioApi }) {
 }
 
 type ShellPageProps = {
-  page?: string; tab?: string; session: Session; changed(): void; access: ReturnType<typeof useLocalAccess>; inventory: ReturnType<typeof useChatInventory>;
+  page?: string; tab?: string; session: Session; changed(): void; links: ModuleLinks; access: ReturnType<typeof useLocalAccess>; inventory: ReturnType<typeof useChatInventory>;
   diagnostics: ReturnType<typeof useStudioDiagnostics>; appearance: ReturnType<typeof useAppearance>;
 };
 
-function ShellPages({ page, changed, ...props }: ShellPageProps) {
-  if (page === '/modules') return <ModulesPage session={props.session} changed={changed}/>;
+function ShellPages({ page, changed, links, ...props }: ShellPageProps) {
+  if (page === '/modules') return <ModulesPage session={props.session} changed={changed} links={links}/>;
   if (page === '/settings') return <SettingsPage {...props}/>;
   const Section = page === undefined ? undefined : sectionViews[page];
   return Section ? <Section/> : null;

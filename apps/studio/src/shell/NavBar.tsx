@@ -11,7 +11,7 @@ import { NavIcon } from './nav-icons.js';
 import type { useNavigation } from './navigation.js';
 import { installedPages, isCurrentPlace, navPlaces } from './places.js';
 
-type Nav = Pick<ReturnType<typeof useNavigation>, 'page' | 'tab' | 'sidebar' | 'hrefFor' | 'refreshRegistry'>;
+type Nav = Pick<ReturnType<typeof useNavigation>, 'page' | 'tab' | 'sidebar' | 'table' | 'hrefFor' | 'refreshRegistry'>;
 export type NavProps = {
   nav: Nav; go(address: string): void; session: Pick<Session, 'api' | 'invoke'>; scheme: 'light' | 'dark';
   /** Notifications waiting, shown on the bell. */
@@ -41,7 +41,7 @@ export function NavBar(props: NavProps) {
 }
 
 function Modules({ nav, go, session }: NavProps) {
-  return <ModulesList session={session} changed={nav.refreshRegistry} go={go} installed={installedPages(nav.sidebar, nav.page)}
+  return <ModulesList session={session} changed={nav.refreshRegistry} go={go} installed={installedPages(nav.table, nav.page)}
     current={isCurrentPlace('/modules', nav.page)}/>;
 }
 

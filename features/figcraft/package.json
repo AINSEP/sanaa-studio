@@ -20,7 +20,12 @@
       "@sanaa/source": "./contracts.ts",
       "import": "./dist/contracts.js"
     },
-    "./testing": "./catalog/0.20.0.json"
+    "./testing": "./catalog/0.21.0.json",
+    "./ui": {
+      "types": "./ui/index.ts",
+      "@sanaa/source": "./ui/index.ts",
+      "import": "./dist/ui/index.js"
+    }
   },
   "dependencies": {
     "@sanaa/contracts": "workspace:*",

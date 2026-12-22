@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { engineArtifact, moduleManifest } from '@sanaa/contracts';
+import { documentToolIds } from '@sanaa/craft/document-tools';
 import catalog from '../catalog/0.21.0.json' with { type: 'json' };
 import { anyCommandInput, exportInput, inspectInput, mixInput, soundToolContracts, trimInput } from '../contracts.js';
 import { soundcraftEngineArtifact, soundcraftManifest } from '../index.js';
@@ -24,7 +25,7 @@ test('the manifest declares the typed tools, job operations and pinned catalog t
   assert.ok(engineArtifact.safeParse(soundcraftEngineArtifact).success);
   assert.deepEqual(Object.keys(soundcraftEngineArtifact.artifacts).sort(), ['darwin-arm64', 'darwin-x64', 'linux-x64']);
   assert.deepEqual(soundcraftManifest.tools, [...Object.keys(soundToolContracts), 'sound.job.get', 'sound.job.cancel',
-    'sound.list_commands', 'sound.describe_command']);
+    'sound.list_commands', 'sound.describe_command', ...documentToolIds('sound')]);
   assert.deepEqual(Object.values(soundToolContracts).map(tool => tool.risk), ['read', 'write', 'write', 'write', 'write']);
   const catalogIds = new Set(catalog.commands.map(row => row.id));
   for (const [toolId, tool] of Object.entries(soundToolContracts)) {

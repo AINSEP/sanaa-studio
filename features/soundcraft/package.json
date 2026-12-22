@@ -20,6 +20,11 @@
       "@sanaa/source": "./contracts.ts",
       "import": "./dist/contracts.js"
     },
+    "./ui": {
+      "types": "./ui/index.ts",
+      "@sanaa/source": "./ui/index.ts",
+      "import": "./dist/ui/index.js"
+    },
     "./testing": {
       "types": "./testing/index.ts",
       "@sanaa/source": "./testing/index.ts",

@@ -92,7 +92,7 @@
   grid-column: 3; grid-row: 3; z-index: 10; display: flex; flex-direction: column; min-width: 0; min-height: 0;
   background: var(--surface); border-inline-start: 1px solid var(--border);
 }
-.studio-shell[data-editor="true"] .studio-column { grid-row: 1 / -1; margin-block-start: var(--studio-column-top, 32px); }
+.studio-shell[data-editor="true"] .studio-column { grid-row: 1 / -1; margin-block-start: var(--studio-column-top, 32px); margin-block-end: var(--studio-column-bottom, 0px); }
 .studio-shell[data-editor="true"][data-side="controls"] .studio-column { display: none; }
 .studio-column > .studio-assistant, .studio-controls { flex: 1; min-width: 0; min-height: 0; }
 .studio-column > .studio-assistant[hidden], .studio-controls[hidden] { display: none; }

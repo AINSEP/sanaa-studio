@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { designDocuments, exampleId, figDocuments, type ModuleViewHost } from '@sanaa/contracts';
+import { commandDocument, designDocuments, exampleId, figDocuments, type ModuleViewHost } from '@sanaa/contracts';
 import { craftActions, isCraftPageAsset } from '../src/pages/craft-documents/hooks.js';
 
 test('the FigCraft picker uses provenance for JSON and renamed native projects', () => {
@@ -31,4 +31,42 @@ test('cancelling a Studio export calls its engine job tool with the active ID', 
     { tool: 'fig.job.cancel', input: { id: exampleId } },
     { tool: 'design.job.cancel', input: { id: exampleId } },
   ]);
+});
+
+/** An editor whose history is a number: a command adds `cost` to it, and Undo moves it by `back`. */
+function commandEditor({ cost = 1, back = -1 } = {}) {
+  const state = { at: 0, undos: 0 };
+  const frame = { ownerDocument: { visibilityState: 'visible', activeElement: null } } as unknown as HTMLIFrameElement;
+  const editor = commandDocument(frame, {
+    loaded: async () => true, open: async () => undefined, look: async () => { throw new Error('Not looked at.'); },
+    save: async () => ({ name: 'a', bytes: new Uint8Array() }),
+    mark: async () => String(state.at),
+    execute: async step => { state.at += cost; if (step.command === 'fail') throw new Error('Broke.'); },
+    undo: async () => { state.undos += 1; state.at += back; },
+  });
+  return { state, commands: editor.commands! };
+}
+const edit = (...names: string[]) => names.map(command => ({ command, params: {} }));
+const inexact = /could not be taken back exactly\. Check the document with Undo and Redo/;
+
+test('reverting stops after four undos for each command the AI edit ran', async () => {
+  for (const [steps, most] of [[edit('a'), 4], [edit('a', 'b', 'c'), 12]] as const) {
+    const lost = commandEditor({ back: 1 });
+    await lost.commands.run(steps);
+    await assert.rejects(lost.commands.revert(), inexact);
+    assert.equal(lost.state.undos, most);
+  }
+  const failed = commandEditor({ back: 1 });
+  await assert.rejects(failed.commands.run(edit('a', 'fail', 'c')), /Step 2/);
+  await assert.rejects(failed.commands.revert(), inexact);
+  assert.equal(failed.state.undos, 8, 'The command that failed part-way counts.');
+});
+
+test('reverting stops as soon as the document is back where it was', async () => {
+  for (const cost of [1, 4]) {
+    const editor = commandEditor({ cost });
+    await editor.commands.run(edit('a', 'b', 'c'));
+    await editor.commands.revert();
+    assert.deepEqual(editor.state, { at: 0, undos: 3 * cost });
+  }
 });
