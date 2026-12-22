@@ -18,3 +18,10 @@ DeckCraft inspects Library presentations, adds slides and exports PDFs. The Stud
 ## Verification and open questions
 
 Fake executable tests cover direct agent calls, rejected paths, sandbox scope, missing programs and sandboxes, version mismatch, native and PowerPoint Library filing, inspection, PDF export and typed 503 and 422 failures. The pinned engine was left unrun. macOS qualification still needs to cover font discovery, PDF layout and round-trip fidelity under the profile. Additional Library assets for commands such as insert picture, and support for other PowerPoint container types, remain open.
+
+## Editor page
+
+- `/modules/deckcraft/editor` frames DeckCraft's own, unmodified web build (0.20.0, pinned by size and SHA-256 in `editor.ts`). The earlier page stays at `/modules/deckcraft/overview` as **Presentation tools**. The chat sits beside the editor, which has no right-hand column.
+- It is opened with `?host=parent`, DeckCraft's documented embedding mode. A Library PowerPoint or DeckCraft file opens in front. DeckCraft's own Save, Studio's button and `deck.document.save` all file a new Library item in the format the presentation has. Exports go to the Library, or download when the Library does not take the format.
+- `deck.document.look` and `deck.document.edit` use `window.deckcraft`, which DeckCraft publishes on its page. Commands change the open presentation in place, so the owner's hand edits and DeckCraft's Undo stay. `deck.document.revert` undoes until the presentation has the bytes it had before the edit, and refuses when it changed since.
+- Limits: DeckCraft does not confirm that a file opened, so a damaged file is only visible in the picture. A command that needs a file path does not work in the browser.
