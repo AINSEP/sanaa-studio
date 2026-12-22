@@ -5,6 +5,7 @@ import {
 } from '@sanaa/contracts';
 import type { EditorDocuments } from '../module-views.js';
 import type { StudioApi } from '../shared/api.js';
+import { createReporter, editorClaims } from './claims.js';
 import { createUnsavedGuard, type UnsavedGuard } from './unsaved.js';
 
 /**
@@ -50,17 +51,12 @@ type Connection = {
 };
 
 function connect({ moduleId, version, api, run }: Connection) {
-  let reported: string | undefined;
-  const report = (again = false) => {
-    const bindToken = bridge.bindToken();
-    if (!bindToken || (!again && bindToken === reported)) return;
-    reported = bindToken;
-    void api.editors.connect({ moduleId, version, bindToken }).catch(() => { reported = undefined; });
-  };
+  const reporter = createReporter({ bindToken: () => bridge.bindToken(), send: bindToken => api.editors.connect({ moduleId, version, bindToken }) });
+  const unmount = editorClaims.mount(moduleId, reporter.claim);
   /** A new token arrives as a stream message, including after a reconnect; listening after the bridge reads it second. */
   const openStream = ({ url }: { url: string }) => {
     const source = new EventSource(url);
-    queueMicrotask(() => source.addEventListener('message', () => report()));
+    queueMicrotask(() => source.addEventListener('message', () => reporter.report()));
     return source;
   };
   let retry: ReturnType<typeof setTimeout> | undefined;
@@ -68,9 +64,10 @@ function connect({ moduleId, version, api, run }: Connection) {
   const lost = () => { clearTimeout(retry); retry = setTimeout(returned, 2_000); };
   const bridge = createFrontendSessionBridge({ baseUrl: location.origin, endpointPrefix: '/api/frontend-sessions', openStream },
     { capabilityIds: Object.values(editorCapability), executors: { 'editor.': run }, onError: lost });
-  const returned = () => { void bridge.rebind().then(() => report(true), () => undefined); };
+  const returned = () => { void bridge.rebind().then(() => reporter.report(true), () => undefined); };
   addEventListener('focus', returned);
   return () => {
+    unmount();
     clearTimeout(retry);
     removeEventListener('focus', returned);
     bridge.close();

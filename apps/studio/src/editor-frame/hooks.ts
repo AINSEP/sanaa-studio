@@ -4,18 +4,29 @@ import type { ModulePath } from '@sanaa/contracts';
 import type { EditorDocuments } from '../module-views.js';
 import type { StudioApi } from '../shared/api.js';
 import { usePageContext, type Session } from '../shared/hooks.js';
+import { editorClaims } from './claims.js';
 
-/** Open a Library asset in an editor. The tool comes from the module's entry, so the id is not written here. */
-export const openInEditor = (session: Session, tool: string, assetId: string) => session.invoke(tool, { assetId });
+export const unreadyEditor = 'The editor in this tab is not ready. Wait for it to load and try again.';
+
+/** The module whose editor a tool is about to use, and the tab's claim on it. */
+export type EditorUse = { moduleId: string; claims?: Pick<typeof editorClaims, 'claim'> };
+
+/** Run a tool that uses a module's editor, on this tab's editor. `undefined` when it did not run. */
+export async function invokeInEditor(session: Pick<Session, 'invoke' | 'setNotice'>, { moduleId, claims = editorClaims }: EditorUse,
+  call: { tool: string; input: unknown; unready: string }) {
+  if (!await claims.claim(moduleId)) return void session.setNotice(call.unready);
+  return session.invoke(call.tool, call.input);
+}
 
 /** The calls behind the editor bar, one at a time, with a notice when each succeeds. */
-export function useDocumentActions(documents: EditorDocuments | undefined, session: Session) {
+export function useDocumentActions(moduleId: string, documents: EditorDocuments | undefined, session: Session) {
   const t = useT();
   const [busy, setBusy] = useState(false);
   const run = async (tool: string | undefined, input: unknown, done: string) => {
     if (!tool) return;
     setBusy(true);
-    if (await session.invoke(tool, input) !== undefined) session.setSuccess(t(done));
+    const result = await invokeInEditor(session, { moduleId }, { tool, input, unready: t(unreadyEditor) });
+    if (result !== undefined) session.setSuccess(t(done));
     setBusy(false);
   };
   return {

@@ -144,6 +144,20 @@ test('a swap replaces the document although PdfCraft saves it differently later,
   stop();
 });
 
+test('a failed open over hand edits reports them again, because looking for the file saved them unfiled', async () => {
+  const { page, editor } = readyPdfCraft();
+  await editor.open({ name: 'a.pdf', bytes: bytes('one') });
+  let changed = 0;
+  const stop = editor.watch!({ changed: () => { changed += 1; }, saveRequested: () => undefined });
+  const broken = { name: 'broken.pdf', bytes: bytes('two') };
+  await assert.rejects(editor.open(broken), /did not open/);
+  assert.equal(changed, 0);
+  page.post({ type: 'pdfcraft:dirty', dirty: true });
+  await assert.rejects(editor.open(broken), /did not open/);
+  assert.equal(changed, 2);
+  stop();
+});
+
 test('the editor counts as loading until PdfCraft reports itself', async () => {
   const page = framedPdfCraft();
   let loaded = false;

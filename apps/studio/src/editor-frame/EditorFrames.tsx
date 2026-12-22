@@ -50,7 +50,7 @@ function EditorFrame({ site, title, active, panel, session, documents }: FramePr
   const t = useT();
   const model = useEditorFiles(site, session);
   const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
-  const actions = useDocumentActions(documents, session);
+  const actions = useDocumentActions(site.moduleId, documents, session);
   const loading = useEditorSession(site, frame, { api: session.api, load: documents?.driver, save: actions.save });
   const beside = panel.assistant && site.panel.place === 'beside';
   return <section className="studio-editor" data-active={active} data-beside={beside} inert={!active} aria-label={t(title)}

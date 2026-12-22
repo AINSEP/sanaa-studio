@@ -115,7 +115,12 @@ async function open(state: State, document: EditorDocument) {
   const view = editorWindow(state);
   const file = new view.File([new Uint8Array(document.bytes)], document.name, { type: 'application/pdf' });
   await chooseFile(view, { ask: () => press(state, { key: 'o', code: 'KeyO' }), file, blocked: noOpen });
-  await confirmFront(state, document);
+  // Looking for the file saves what is in front, so a failed look can leave hand edits marked saved and not filed.
+  const unfiled = state.dirty;
+  await confirmFront(state, document).catch((error: unknown) => {
+    if (unfiled) state.events?.changed();
+    throw error;
+  });
 }
 
 /** Save what is in front, until it is the document just opened: the same name and the same bytes. */
