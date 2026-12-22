@@ -55,7 +55,7 @@ export function commandPlan(input: TypedCommandInput, image: ModuleImage): Plan 
   if (command === 'image.crop') checkCrop(params, image);
   if (command === 'image.imageSize') checkSize(params);
   return plan({ id, assetId, stripMetadata }, {
-    operation: 'photo.run_command', suffix: 'edited', steps: [{ command, params }], format: sameFormat(image), request: { command, params },
+    operation: 'photo.run_command', suffix: editName([{ command }]), steps: [{ command, params }], format: sameFormat(image), request: { command, params },
   });
 }
 
@@ -63,9 +63,15 @@ export function commandPlan(input: TypedCommandInput, image: ModuleImage): Plan 
 export function catalogPlan(input: AnyCommandInput, image: ModuleImage): Plan {
   const { id, assetId, stripMetadata, steps, format = sameFormat(image) } = input;
   return {
-    id, assetId, stripMetadata, mode: 'catalog', operation: 'photo.run_command', suffix: 'edited', steps, format,
+    id, assetId, stripMetadata, mode: 'catalog', operation: 'photo.run_command', suffix: editName(steps), steps, format,
     request: { steps: steps.map(step => ({ command: step.command, params: step.params })), format },
   };
+}
+
+/** Names a single command's output after it ("image.adjustments.invert" gives "invert"); a chain stays "edited". */
+function editName(steps: readonly { command: string }[]) {
+  const only = steps.length === 1 ? steps[0]!.command.split('.').at(-1)! : '';
+  return only.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40) || 'edited';
 }
 
 /** A crop rectangle must lie inside the source image, in its pixel coordinates. */

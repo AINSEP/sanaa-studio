@@ -4,7 +4,7 @@ import test from 'node:test';
 import { Children, isValidElement, type ChangeEvent, type FormEvent, type ReactElement, type ReactNode } from 'react';
 import { Refusal } from '@sanaa/contracts';
 import { cropInput } from '../contracts.js';
-import { cropPlan } from '../src/plan.js';
+import { catalogPlan, cropPlan } from '../src/plan.js';
 import { photoCopy } from '../ui/copy.js';
 import { EditForms, type EditActions } from '../ui/EditForms.js';
 import { draftForAsset } from '../ui/hooks.js';
@@ -111,4 +111,13 @@ test('a panorama crop past pixel 8,192 submits and zero or out-of-bounds spans a
     isValidElement<{ role?: string }>(child) && child.props.role === 'alert');
   assert.ok(isValidElement(error));
   assert.deepEqual(error.props, { role: 'alert', 'data-code': 'invalid_input', children: copy.cropBounds });
+});
+
+test('a command edit is named after its command, and a chain of commands stays "edited"', () => {
+  const image = { mime: 'image/png', width: 40, height: 30 } as Parameters<typeof catalogPlan>[1];
+  const step = (command: string) => ({ command, params: {} });
+  const suffix = (...commands: string[]) => catalogPlan({ id: randomUUID(), assetId: randomUUID(), stripMetadata: true, steps: commands.map(step) }, image).suffix;
+  assert.equal(suffix('image.adjustments.invert'), 'invert');
+  assert.equal(suffix('image.imageRotation.flipCanvasHorizontal'), 'flip-canvas-horizontal');
+  assert.equal(suffix('image.adjustments.invert', 'layer.duplicate'), 'edited');
 });
