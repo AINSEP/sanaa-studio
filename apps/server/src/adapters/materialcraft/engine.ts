@@ -34,9 +34,24 @@ export function createMaterialcraftEngine({ release, ...options }: EngineOptions
       });
     },
     edit(work, session) {
-      return work.plan.input.kind === 'bake' ? bake(work, session, work.plan.input.settings) : savePackage(work, session);
+      const { input } = work.plan;
+      if (input.kind === 'preview') return preview(work, session);
+      return input.kind === 'bake' ? bake(work, session, input.settings) : savePackage(work, session);
     },
   });
+}
+
+/** The package on MaterialCraft's own 3D preview scene, rendered without a graphics card. */
+async function preview({ sources: [source] }: Work, session: EngineSession) {
+  const name = source?.name.toLowerCase().endsWith('.sbs') ? 'sbs' : 'mcraft';
+  if (!source) throw new Refusal('invalid_input', 'Choose a MaterialCraft package from the Library.');
+  const staged = await session.stage({ source, name: 'source.' + name, native: 'materialcraft' });
+  const path = session.output('preview.png');
+  await session.cli({
+    args: ['render', staged, path, '--size', '800x600'], label: 'MaterialCraft', timeout: 120_000, maxStdout: 64 * 1024,
+    messages: { timeout: 'MaterialCraft took too long to render.', overflow: 'MaterialCraft said too much while rendering.', refused: 'MaterialCraft could not render this material.' },
+  });
+  return { files: [{ path, mime: mimes.png, extension: 'png', key: 'preview' }] };
 }
 
 async function savePackage({ plan, sources, signal, progress }: Work, session: EngineSession) {

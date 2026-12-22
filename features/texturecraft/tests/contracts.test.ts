@@ -18,7 +18,7 @@ test('the pinned catalog has a unique, sorted row per command', () => {
   const catalog = readCatalog();
   const ids = catalog.commands.map(row => row.id);
   assert.equal(catalog.version, texturecraftEngineArtifact.version);
-  assert.equal(ids.length, 251);
+  assert.equal(ids.length, 257);
   assert.deepEqual(ids, [...new Set(ids)].sort());
 });
 
@@ -27,7 +27,7 @@ test('the manifest, artifact and typed contracts agree with the catalog', () => 
   assert.equal(moduleManifest.parse(texturecraftManifest).toolNamespace, 'texture');
   assert.equal(engineArtifact.parse(texturecraftEngineArtifact).id, texturecraftManifest.id);
   assert.deepEqual(texturecraftManifest.tools, [...Object.keys(textureToolContracts), 'texture.job.get', 'texture.job.cancel',
-    'texture.list_commands', 'texture.describe_command']);
+    'texture.list_commands', 'texture.describe_command', 'texture.document.open', 'texture.document.look', 'texture.document.edit', 'texture.document.revert', 'texture.document.save']);
   for (const [tool, contract] of Object.entries(textureToolContracts)) {
     assert.equal(contract.risk, tool === 'texture.inspect' ? 'read' : 'write');
     if ('command' in contract) assert.ok(ids.has(contract.command), contract.command);

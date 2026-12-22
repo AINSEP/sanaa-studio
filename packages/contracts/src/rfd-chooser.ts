@@ -16,11 +16,11 @@ export async function until<T>(read: () => T | undefined, message: string, ms = 
 
 export const pause = (ms: number) => new Promise<void>(resolve => { setTimeout(resolve, ms); });
 
-/** `ask` makes the editor open its picker; `blocked` is the message when it does not answer. */
-export type FileChoice = { ask: () => void; file: File; blocked: string };
+/** `ask` makes the editor open its picker; `blocked` is the message when it does not answer, after `ms` if given. */
+export type FileChoice = { ask: () => void; file: File; blocked: string; ms?: number };
 
 /** Hand `file` to the picker `ask` opens. A picker is never left on screen, and one already open is not answered. */
-export async function chooseFile(view: Window & typeof globalThis, { ask, file, blocked }: FileChoice) {
+export async function chooseFile(view: Window & typeof globalThis, { ask, file, blocked, ms }: FileChoice) {
   const picker = () => view.document.getElementById('rfd-input') as HTMLInputElement | null;
   if (picker()) throw new Error(blocked);
   const prototype = view.HTMLInputElement.prototype;
@@ -29,7 +29,7 @@ export async function chooseFile(view: Window & typeof globalThis, { ask, file, 
   prototype.click = function (this: HTMLInputElement) { if (this.id !== 'rfd-input') click.call(this); };
   try {
     ask();
-    const input = await until(() => picker() ?? undefined, blocked);
+    const input = await until(() => picker() ?? undefined, blocked, ms);
     const files = new view.DataTransfer();
     files.items.add(file);
     input.files = files.files;

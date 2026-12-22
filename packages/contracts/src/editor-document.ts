@@ -1,7 +1,10 @@
 import { z } from 'zod';
 
 /** What an editor page can be asked to do with its open document, as frontend session capability IDs. */
-export const editorCapability = { open: 'editor.open', save: 'editor.save', replace: 'editor.replace', saved: 'editor.saved' } as const;
+export const editorCapability = {
+  open: 'editor.open', provide: 'editor.provide', save: 'editor.save', replace: 'editor.replace', saved: 'editor.saved',
+  run: 'editor.run', revert: 'editor.revert', look: 'editor.look',
+} as const;
 export type EditorCapability = typeof editorCapability[keyof typeof editorCapability];
 
 /** File bytes travel over plain HTTP, never through the session: a call names a transfer that holds or receives them. */
@@ -14,20 +17,42 @@ export type EditorConnection = z.output<typeof editorConnection>;
 
 const transfer = z.string().min(1).max(64);
 const documentName = z.string().min(1).max(200);
+/** One command of an editor that takes commands on its open document. */
+export const editorStep = z.strictObject({ command: z.string().min(1).max(128), params: z.record(z.string(), z.unknown()) });
+export type EditorStep = z.output<typeof editorStep>;
 export const editorRequest = {
   open: z.strictObject({ transfer, name: documentName }),
+  provide: z.strictObject({ transfer, name: documentName }),
   save: z.strictObject({ reply: transfer }),
   saved: z.strictObject({ name: documentName }),
   replace: z.strictObject({ transfer, name: documentName, expected: z.string().regex(/^[0-9a-f]{64}$/), reply: transfer }),
+  run: z.strictObject({ steps: z.array(editorStep).min(1).max(8) }),
+  revert: z.strictObject({}),
+  look: z.strictObject({ reply: transfer }),
 };
 export const editorReply = {
   open: z.object({}),
+  provide: z.object({}),
   save: z.object({ name: documentName }),
   saved: z.object({}),
   replace: z.object({ replaced: z.boolean(), name: documentName }),
+  run: z.object({ results: z.array(z.string()) }),
+  revert: z.object({}),
+  look: z.object({ text: z.string() }),
 };
 
 export type EditorDocument = { name: string; bytes: Uint8Array };
+/** What the open document looks like: a PNG picture and what the editor says about it. */
+export type EditorLook = { picture: Uint8Array; text: string };
+/**
+ * For an editor whose page takes commands: they run on the open document itself, so the owner's hand edits and the
+ * editor's own undo history stay. `revert` takes back the last `run` while nothing else has changed the document.
+ */
+export type EditorCommands = {
+  run(steps: readonly EditorStep[]): Promise<string[]>;
+  revert(): Promise<void>;
+  look(): Promise<EditorLook>;
+};
 export type ReplaceRequest = { expected: string; next: EditorDocument };
 /** `saved` is the new document as the editor saves it; `current` is the newer document that was left alone. */
 export type ReplaceResult = { replaced: true; saved: EditorDocument } | { replaced: false; current: EditorDocument };
@@ -40,13 +65,20 @@ export type EditorDocumentPort = {
   open(document: EditorDocument): Promise<void>;
   save(): Promise<EditorDocument>;
   replace(request: ReplaceRequest): Promise<ReplaceResult>;
+  /** Only for an editor whose documents refer to other files: have one at hand, by name, for a document opened next. */
+  provide?(file: EditorDocument): Promise<void>;
+  /** Only for an editor whose page takes commands. */
+  commands?: EditorCommands;
   /** Page side only, for an editor that reports what the owner does in it. Returns how to stop listening. */
   watch?(events: EditorDocumentEvents): () => void;
   /** Page side only, for an editor that shows nothing while it loads: resolves once it has something to show. */
   loaded?(): Promise<unknown>;
 };
-/** `changed`: the owner edited by hand. `saveRequested`: the owner used the editor's own Save. */
-export type EditorDocumentEvents = { changed(): void; saveRequested(): void };
+/**
+ * `changed`: the owner edited by hand. `saveRequested`: the owner used the editor's own Save. `exported`: the editor
+ * handed over a file that is not the open document, such as an export, where on its own it would have downloaded it.
+ */
+export type EditorDocumentEvents = { changed(): void; saveRequested(): void; exported?(file: EditorDocument): void };
 /** A page's document as the server holds it: `saved` tells the page the Library now has the document of that name. */
 export type LiveEditorDocument = EditorDocumentPort & { saved(name: string): Promise<void> };
 /** How a swap recognises the document it expects: the SHA-256 of its saved bytes. */
