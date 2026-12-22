@@ -5,11 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import test from 'node:test';
-import { asset, type ModuleDefinition } from '@sanaa/contracts';
+import { asset, psdMime, type ModuleDefinition } from '@sanaa/contracts';
 import { commandList, finalStates, photoJob } from '@sanaa/photocraft/contracts';
 import { fakePhotoEngine, photocraftModule, pngBytes, pngSize } from '@sanaa/photocraft/testing';
 import { compose } from '../src/composition/index.js';
 import { productionModules } from '../src/composition/modules.js';
+import { psdBytes } from './fixtures/photocraft.js';
 import { registryDescriptors } from '../src/wiring.js';
 
 type Host = Awaited<ReturnType<typeof compose>>;
@@ -345,4 +346,29 @@ test('PhotoCraft refuses SVG even when the Library has measured it', () => withP
   assert.deepEqual(await call(host, 'photo.inspect', { assetId: svg.id }), {
     ok: false, code: 'invalid_input', message: 'Choose a Library image.',
   });
+}));
+
+test('a saved PSD can be inspected, exported, cropped, resized, adjusted and edited, giving PNG by default', () => withPhoto({ version: '0.24.5' }, async (host, { fake }) => {
+  const { uploadId } = await host.files.stage(psdBytes(40, 30));
+  const saved = asset.parse(await value(host, 'asset.import', { id: randomUUID(), uploadId, name: 'Poster.psd', folderId: null }));
+  assert.equal(saved.mime, psdMime);
+  assert.deepEqual(await value(host, 'photo.inspect', { assetId: saved.id }), { assetId: saved.id, mime: psdMime, width: 40, height: 30 });
+  const edits = [
+    ['photo.export', { format: 'png' }, 'Poster-export.png'], ['photo.crop', { x: 10, y: 5, width: 30, height: 25 }, 'Poster-cropped.png'],
+    ['photo.resize', { width: 80, height: 60 }, 'Poster-resized.png'], ['photo.adjust', { brightness: 5 }, 'Poster-adjusted.png'],
+    ['photo.run_command', { command: 'image.adjustments.invert', params: {} }, 'Poster-invert.png'],
+    ['photo.run_command', { steps: [{ command: 'image.adjustments.invert', params: {} }] }, 'Poster-invert.png'],
+  ] as const;
+  for (const [tool, input, name] of edits) {
+    const done = await settle(host, (await queue(host, tool, { assetId: saved.id, ...input })).id);
+    assert.equal(done.state, 'succeeded', tool + ' ' + JSON.stringify(done));
+    const created = asset.parse(await value(host, 'asset.get', { id: done.resultAssetIds[0] }));
+    assert.deepEqual([created.name, created.mime, created.provenance?.sourceIds], [name, 'image/png', [saved.id]]);
+  }
+  assert.ok(fake.runs.every(run => run.format === 'png'));
+  // Colour edits act on one layer, so the typed ones flatten a PSD first; canvas edits and catalog steps run as asked.
+  const flattens = fake.runs.map(run => run.steps[0]?.command === 'layer.flattenImage');
+  assert.deepEqual(flattens, [false, false, false, true, true, false]);
+  const outside = await call(host, 'photo.crop', { id: randomUUID(), assetId: saved.id, x: 11, y: 0, width: 30, height: 10 });
+  assert.ok(!outside.ok && outside.code === 'invalid_input' && /40 × 30/.test(outside.message), JSON.stringify(outside));
 }));

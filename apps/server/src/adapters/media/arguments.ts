@@ -4,6 +4,7 @@ import type { VideoSource } from '@sanaa/video';
 import { maxMediaBytes } from './files.js';
 import { audioMime, safeAudio } from './audio.js';
 import { safeInput } from './probe.js';
+import { stereoFilter } from './project-render.js';
 
 const seconds = (ms: number) => (ms / 1000).toFixed(3);
 const base = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-n'];
@@ -20,7 +21,7 @@ function concatArgs(sources: VideoSource[], output: string, encoder: VideoEncode
     const duration = seconds(probe.durationMs);
     const video = `[${index}:v:0]scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p,setpts=PTS-STARTPTS[v${index}]`;
     const silent = `anullsrc=r=48000:cl=stereo:d=${duration}[a${index}]`;
-    const audio = `[${index}:a:0]aresample=48000,aformat=channel_layouts=stereo,apad,atrim=duration=${duration},asetpts=PTS-STARTPTS[a${index}]`;
+    const audio = `[${index}:a:0]aresample=48000,${stereoFilter(probe)},apad,atrim=duration=${duration},asetpts=PTS-STARTPTS[a${index}]`;
     return [video, probe.audioCodec ? audio : silent];
   });
   const inputs = sources.map((_, index) => `[v${index}][a${index}]`).join('');

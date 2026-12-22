@@ -12,7 +12,7 @@ import { cut } from '../../../features/project/testing/fixture.js';
 import { encoderFor, selectTools } from '../src/adapters/media/capability.js';
 import { createMediaFiles, maxMediaBytes, maxRenderBytes } from '../src/adapters/media/files.js';
 import { createInstaller } from '../src/adapters/media/installer.js';
-import { renderAssetIds, renderDurationMs } from '../src/adapters/media/project-render.js';
+import { projectFilterGraph, renderAssetIds, renderDurationMs } from '../src/adapters/media/project-render.js';
 import { compose } from '../src/composition/index.js';
 
 const exec = promisify(execFile);
@@ -36,15 +36,27 @@ test('asset mapping deduplicates clips and only macOS packages select VideoToolb
   assert.equal(encoderFor({ source: 'PATH', platform: 'darwin' }), 'path');
 });
 
-test('capabilities reject missing encoder, loudnorm and caption burning with typed messages', async () => {
+test('capabilities reject missing encoder, alimiter and caption burning with typed messages', async () => {
   const installer = createInstaller({ path, windows }, { roots: [] });
   const signal = AbortSignal.timeout(5000);
-  const check = (listing: string) => selectTools({ installer: { ...installer, discover: async () =>
-    ({ ffmpeg: 'ffmpeg', ffprobe: 'ffprobe', source: 'PATH' }) }, run: async () => listing },
-  { operation: 'render', plan: { ...plan, burnCaptions: true } }, signal);
+  const check = (listing: string, audio = [[clip], [clip]], help = '') => selectTools({ installer: { ...installer, discover: async () =>
+    ({ ffmpeg: 'ffmpeg', ffprobe: 'ffprobe', source: 'PATH' }) }, run: async ({ args }) => args.includes('filter=alimiter') ? help : listing },
+  { operation: 'render', plan: { ...plan, audio, burnCaptions: true } }, signal);
   await assert.rejects(check('V..... libx264rgb'), { code: 'unavailable', message: /libx264/ });
-  await assert.rejects(check('V..... libx264\n... subtitles'), { code: 'unavailable', message: /loudnorm/ });
-  await assert.rejects(check('V..... libx264\n... loudnorm\n... ass Render subtitles'), { code: 'invalid_input', message: /SRT/ });
+  await assert.rejects(check('V..... libx264\n... subtitles'), { code: 'unavailable', message: /alimiter/ });
+  await assert.rejects(check('V..... libx264\n... alimiter\n... ass Render subtitles'), { code: 'invalid_input', message: /SRT/ });
+  const filters = 'V..... libx264\n... subtitles\n... alimiter';
+  assert.equal((await check(filters, undefined, '   latency  <boolean> compensate delay')).limiterLatency, true);
+  assert.equal((await check(filters)).limiterLatency, false);
+  assert.equal((await check('V..... libx264\n... subtitles', [[clip]])).limiterLatency, false);
+});
+
+test('the render graph limits only mixed tracks and compensates delay only where FFmpeg can', () => {
+  const sources = [{ id: exampleId, path: 'sound.wav', probe: { channels: 2 } }];
+  const graph = (audio: RenderPlan['audio'], limiterLatency: boolean) => projectFilterGraph({ plan: { ...plan, audio }, sources, limiterLatency });
+  assert.doesNotMatch(graph([[clip]], true), /alimiter|loudnorm/);
+  assert.match(graph([[clip], [clip]], true), /alimiter=limit=0\.841395:level=disabled:latency=1\[aout\]/);
+  assert.match(graph([[clip], [clip]], false), /alimiter=limit=0\.841395:level=disabled\[aout\]/);
 });
 
 async function call(host: Host, id: string, input: object) {
@@ -116,10 +128,62 @@ async function verifyMedia(file: string) {
   assert.deepEqual([audio.codec_name, audio.sample_rate, audio.channels], ['aac', '48000', 2]);
   const data = await readFile(file);
   assert.ok(data.indexOf('moov') > 0 && data.indexOf('moov') < data.indexOf('mdat'));
-  const { stderr } = await run('ffmpeg', ['-i', file, '-vn', '-af', 'loudnorm=print_format=json', '-f', 'null', '-']);
-  const loudness = Number(/"input_i"\s*:\s*"([^"]+)"/.exec(stderr)?.[1]);
-  assert.ok(Math.abs(loudness + 14) <= 2, String(loudness));
+  // The source tone averages -21.1 dBFS; a render keeps that level.
+  const { mean } = await levels(file, 0.1, 2.9);
+  assert.ok(Math.abs(mean + 21.1) <= 0.35, String(mean));
 }
+
+async function levels(file: string, from = 0, to = 4) {
+  const { stderr } = await run('ffmpeg', ['-i', file, '-vn', '-af', `atrim=${from}:${to},volumedetect`, '-f', 'null', '-']);
+  const read = (name: string) => Number(new RegExp(name + '_volume: (-?[\\d.]+) dB').exec(stderr)?.[1]);
+  return { peak: read('max'), mean: read('mean') };
+}
+
+async function tone(host: Host, root: string, volume: number) {
+  const name = `tone-${volume}.wav`;
+  const file = join(root, name);
+  await run('ffmpeg', ['-v', 'error', ...soundSource, '-af', 'volume=' + volume, '-t', '2', '-c:a', 'pcm_s16le', file]);
+  const staged = await host.files.stage(await readFile(file), { name });
+  return { file, id: (await host.library.import({ ...staged, id: randomUUID(), name, folderId: null })).id };
+}
+
+// Places each two-second tone on its own Audio track, one second after the start, and renders.
+async function mix(host: Host, assetIds: string[]) {
+  const id = randomUUID();
+  await call(host, 'project.create', { id, name: 'Levels' });
+  for (const [index, assetId] of assetIds.entries()) {
+    if (index > 0) await call(host, 'project.track.add', { id, revision: 2 * index - 1, kind: 'Audio' });
+    await call(host, 'project.clip.add', { id, revision: 2 * index, track: index + 1, at: { value: 30, rate: 30 }, assetId,
+      sourceStart: start, duration: { value: 60, rate: 30 } });
+  }
+  const { jobId } = await call(host, 'project.render', { id, revision: 2 * assetIds.length - 1, preset }) as { jobId: string };
+  const result = await poll(host, jobId, 'succeeded');
+  assert.ok(result.result?.assetId);
+  return host.library.locate(await host.library.get(result.result.assetId)).path;
+}
+
+test('project.render keeps clip volumes and timing, and only holds a loud mix under the ceiling', async context => {
+  const root = await mkdtemp(resolve('.cache', 'sanaa-render-levels-'));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const host = await compose({ root, path, windows, parentPid: process.pid, pid: process.pid });
+  try {
+    const quiet = await tone(host, root, 0.35);
+    const source = await levels(quiet.file);
+    assert.ok(source.peak < -26, String(source.peak));
+    const single = await mix(host, [quiet.id]);
+    const kept = await levels(single, 1.1, 2.9);
+    assert.ok(Math.abs(kept.peak - source.peak) <= 0.3 && Math.abs(kept.mean - source.mean) <= 0.3, JSON.stringify({ kept, source }));
+    assert.ok((await levels(single, 0, 0.95)).peak < -60);
+    const loud = await tone(host, root, 7);
+    const summed = await mix(host, [loud.id, loud.id]);
+    const { peak } = await levels(summed);
+    assert.ok(peak <= -1 && peak > -2.5, String(peak));
+    assert.ok((await levels(summed, 0, 0.95)).peak < -60);
+    assert.ok((await levels(summed, 1, 1.05)).peak > -3);
+    const { stdout } = await run('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=duration', '-of', 'csv=p=0', summed]);
+    assert.ok(Math.abs(Number(stdout) - 3) <= 1 / 30, stdout);
+  } finally { await host.close(); }
+});
 
 async function verifyOutput(host: Host) {
   const input = { id: exampleId, revision: 4, preset };

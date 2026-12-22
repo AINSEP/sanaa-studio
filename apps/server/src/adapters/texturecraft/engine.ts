@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { basename, extname } from 'node:path';
 import { Refusal, type CraftRelease, type ModuleAsset } from '@sanaa/contracts';
 import type { DocumentEdit, DocumentWork } from '@sanaa/craft/document';
+import { projectName } from '@sanaa/craft/plan';
 import type { TextureEdit, TextureFormat } from '@sanaa/texturecraft/contracts';
 import { createDocumentEngine, runSteps, type EngineSession } from '../craft/document.js';
 import type { EngineOptions } from '../craft/engine.js';
@@ -54,7 +55,7 @@ async function editProject(work: DocumentEdit<TextureEdit, TextureFormat>, sessi
   });
   if (format !== 'tcraft') return { files: await rasterFiles(session, name, format), texts };
   return { files: [{ path, mime: projectMime, native: 'texturecraft', extension: 'tcraft', key: 'project',
-    name: source ? undefined : 'TextureCraft project.tcraft' }], texts };
+    name: source ? undefined : projectName(work.plan.request.name, 'tcraft') ?? 'TextureCraft project.tcraft' }], texts };
 }
 
 /** The project's mesh from its default camera, path traced on the processor so no graphics card is needed. */

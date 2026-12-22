@@ -1,8 +1,8 @@
 import { isAbsolute } from 'node:path';
-import type { CommandId, ExportFormat } from '@sanaa/photocraft/contracts';
+import type { ExportFormat, TypedStepId } from '@sanaa/photocraft/contracts';
 
 /** One allow-listed command with parameters the module already validated. */
-export type Step = { command: CommandId; params: Readonly<Record<string, unknown>> };
+export type Step = { command: TypedStepId; params: Readonly<Record<string, unknown>> };
 
 const cliFormats: Readonly<Record<ExportFormat, string>> = { png: 'png', jpeg: 'jpg', webp: 'webp' };
 /** A partial stdout line longer than this is not a command result; it is dropped. */
