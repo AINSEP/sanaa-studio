@@ -12,7 +12,7 @@ const node = { name: '', metadata: {}, markers: [] };
 
 function checked(document: ProjectDocument, tracks: ProjectTrack[]): ProjectDocument {
   const next = { ...document, tracks };
-  assertTimelineShape(next);
+  assertTimelineShape(next, document);
   return next;
 }
 
