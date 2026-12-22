@@ -41,9 +41,5 @@ export function createCanvasRepo(sql: SqlPort): CanvasRepo {
       return (await sql.query({ text: 'UPDATE canvas_documents SET payload = ?, revision = ?, history = ?, previous = NULL WHERE id = ? AND revision = ?',
         args: [JSON.stringify(document.parse(next)), next.revision, JSON.stringify(history), next.id, expected] })).affected === 1;
     },
-    async replace(value) {
-      return (await sql.query({ text: 'UPDATE canvas_documents SET slug = ?, payload = ?, revision = ?, history = NULL, previous = NULL WHERE id = ?',
-        args: [value.slug, JSON.stringify(document.parse(value)), value.revision, value.id] })).affected === 1;
-    },
   };
 }

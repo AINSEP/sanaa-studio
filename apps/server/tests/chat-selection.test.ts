@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import test from 'node:test';
 import type { ChatProvider } from '@sanaa/chat';
 import { providerId, type ProviderStatus, type SqlPort } from '@sanaa/contracts';
 import { z } from 'zod';
+import { accessMode, createAgentClient, sessionScope, threadDirectory } from '@sanaa/chat-agent';
 import { createSettingsStore } from '../src/adapters/sql/settings.js';
 import { compose } from '../src/composition/index.js';
-import { sessionScope } from '../src/composition/slices/chat.js';
 
 const inventory: ProviderStatus[] = [
   { id: 'claude', installed: true, auth: 'signed-in' }, { id: 'codex', installed: false, auth: 'unknown' },
@@ -19,6 +19,10 @@ test('each provider has its own session scope, so adding one leaves the others u
   assert.deepEqual(JSON.parse(sessionScope('opencode', rest)), ['cli-v1', 'opencode', 'subq/subq-savant-1.4', ...rest]);
   assert.deepEqual(JSON.parse(sessionScope('claude', rest)), ['cli-v1', 'claude', 'sonnet', ...rest]);
   assert.notEqual(sessionScope('claude', rest), sessionScope('codex', rest));
+  const client = createAgentClient({ entry: 'agent.mjs', execPath: process.execPath, electron: false, cwd: '.', state: 'state',
+    endpoint: () => '', commandGuidance: '' });
+  assert.equal(client.sessionScope('claude', 'work'),
+    sessionScope('claude', ['default', accessMode, join('work', 'agent-state', threadDirectory)]), 'Stored chats keep resuming.');
 });
 
 test('the selected chat provider survives a server restart', async () => {

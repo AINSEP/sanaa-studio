@@ -25,10 +25,10 @@ export function createProjects(deps: ProjectDeps): ProjectService {
   return {
     get, list: projects.list, captions: createCaptionService(deps, { get, record }),
     timeline: timelineActions(deps, record), history: historyActions(projects, change),
-    async render({ id, revision, preset, burnCaptions }) {
+    async render({ id, revision, preset, burnCaptions, jobId }) {
       const project = await get({ id });
       if (project.revision !== revision) throw projectChanged();
-      return deps.render.start({ project, preset, burnCaptions });
+      return deps.render.start({ project, preset, burnCaptions, jobId });
     },
     create: input => createEmpty(deps.projects, input),
     async importProject({ id, text }: { id: string; text: string }) {
@@ -45,7 +45,7 @@ export function createProjects(deps: ProjectDeps): ProjectService {
     mediaLinks: project => projectMediaLinks(project, media),
     async link(input: Locator) {
       return record(input, 'project.clip.link', async document => {
-        const track = requireFound(document.tracks[input.track], 'The project clip does not exist.');
+        const { track } = requireClip(document, input);
         if (input.assetId) await media.requireAsset(input.assetId, projectMediaKind(track.kind));
         return linkClip(document, input);
       });
@@ -69,9 +69,15 @@ function emptyDocument(name: string, frameRate?: number): ProjectDocument {
     tracks: (['Video', 'Audio'] as const).map(kind => ({ ...node, kind, items: [] })) };
 }
 
+function requireClip(document: ProjectDocument, input: Locator) {
+  const track = document.tracks[input.track];
+  const clip = track?.items[input.item];
+  if (!track || clip?.kind !== 'clip') throw new Refusal('not_found', 'The project clip does not exist.');
+  return { track, clip };
+}
+
 function linkClip(document: ProjectDocument, input: Locator) {
-  const clip = document.tracks[input.track]?.items[input.item];
-  if (clip?.kind !== 'clip') throw new Refusal('not_found', 'The project clip does not exist.');
+  const { clip } = requireClip(document, input);
   const tracks = document.tracks.map((lane, row) => row !== input.track ? lane : ({
     ...lane, items: lane.items.map((item, column) => column !== input.item ? item :
       ({ ...clip, metadata: setLink(clip.metadata, input.assetId) })),

@@ -33,17 +33,22 @@ export function createInstaller(required: { path: string; windows: boolean; root
   if (plan) roots.push(plan.destination);
   const verification = { target, windows: required.windows, run };
   const discover = createDiscovery({ ...verification, roots, dirs: required.path.split(delimiter).filter(isAbsolute) });
+  const report = async (found: Discovered, downloadable: boolean, signal?: AbortSignal) => {
+    const status = await describe(found, { run, downloadable, signal });
+    const unavailable = status.ready ? await unavailableWork(found, { mac: target.startsWith('darwin'), discover, signal }) : [];
+    return unavailable.length ? { ...status, unavailable } : status;
+  };
   return {
     discover,
-    status: async () => describe(await discover(), { run, downloadable: !!plan }),
+    status: async () => report(await discover(), !!plan),
     async install(cancel) {
       const signal = withTimeout(300_000, cancel);
       const found = await discover(signal);
       signal.throwIfAborted();
-      if (found.ffmpeg && found.ffprobe) return describe(found, { run, downloadable: !!plan, signal });
+      if (found.ffmpeg && found.ffprobe) return report(found, !!plan, signal);
       if (!plan) throw unavailable(release);
       const verified = await installRelease({ ...plan, ...verification, archivePort: options.archive ?? releaseArchive, signal });
-      return describe(verified, { run, downloadable: true });
+      return report(verified, true, signal);
     },
   };
 }
@@ -77,6 +82,15 @@ async function describe(found: Discovered, options: { run: RunProcess; downloada
   const version = found.version ?? (found.ffmpeg && await pathVersion(found.ffmpeg, run, signal));
   signal?.throwIfAborted();
   return { ready: missing.length === 0, missing, installerAvailable: downloadable || found.source === 'package', source: found.source, version };
+}
+
+/** Mirrors the choice each job makes: encodes off the Mac use PATH, proxies the Mac package, silence detection any package. */
+async function unavailableWork(found: Discovered, required: { mac: boolean; discover: Discovery; signal?: AbortSignal }) {
+  const { mac, discover, signal } = required;
+  const packaged = found.source === 'package';
+  const encodes = mac || !packaged || (await discover(signal, 'PATH')).source === 'PATH';
+  const work = { encode: encodes, proxy: mac && packaged, silence: packaged };
+  return (['encode', 'proxy', 'silence'] as const).filter(kind => !work[kind]);
 }
 
 function unavailable(release: FFmpegRelease | undefined) {

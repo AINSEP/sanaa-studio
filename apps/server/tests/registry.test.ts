@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -158,5 +159,20 @@ test('page context retains every visible and selected ID', async () => {
     const context = await app.host.dispatcher.call({ id: 'get_page_context', input: {} }, 'agent');
     assert.equal(context.ok, true);
     if (context.ok) assert.deepEqual(context.value, { ...input, installableModules: initial.installableModules });
+  } finally { await app.close(); }
+});
+
+test('a tool with an uncallable id or an example its input refuses cannot be defined', () => {
+  const define = (id: string, example: { count: number }) => defineTool({ id, description: 'A checked tool.', risk: 'read',
+    input: z.strictObject({ count: z.number().min(1) }), example, run: () => id });
+  assert.equal(define('test.checked', { count: 1 }).id, 'test.checked');
+  assert.throws(() => define('test.Checked-2', { count: 1 }), /not callable/);
+  assert.throws(() => define('test.checked', { count: 0 }), /example its input refuses/);
+});
+
+test('tools that cannot be undone stay marked irreversible', async () => {
+  const app = await fixture();
+  try {
+    for (const id of ['asset.trash', 'brand.delete', 'fonts.remove']) assert.equal(app.host.registry.get(id)?.risk, 'irreversible', id);
   } finally { await app.close(); }
 });

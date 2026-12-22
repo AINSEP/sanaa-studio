@@ -26,6 +26,9 @@ test('project import, reload and export use isolated SQLite and never fetch refe
     const stale = await host.dispatcher.call({ id: 'project.clip.link',
       input: { id: exampleId, track: 0, item: 1, assetId: null, revision: 1 } }, 'owner');
     assert.ok(!stale.ok && stale.code === 'conflict');
+    const missing = await host.dispatcher.call({ id: 'project.clip.link',
+      input: { id: exampleId, track: 0, item: 99, assetId: exampleId, revision: 0 } }, 'owner');
+    assert.match(JSON.stringify(missing), /project clip does not exist/, 'The clip is checked before the Library.');
     const exported = await host.dispatcher.call({ id: 'project.export', input: { id: exampleId } }, 'owner');
     assert.ok(exported.ok && JSON.stringify(exported.value).includes('file:///not/a/real/clip.mov'));
   } finally { await host.close(); await rm(root, { force: true, recursive: true }); }
