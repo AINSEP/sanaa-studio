@@ -68,6 +68,20 @@ test('a layer dragged inside two unselected rotated groups moves where it was dr
   assert.equal(pose!.bounds.y.toFixed(6), (leaf.bounds.y + 0.1 * Math.sin(turn)).toFixed(6));
 });
 
+test('stretching a group unevenly scales a turned child along its own axes', () => {
+  const group = { ...parent, rotation: 0 };
+  const turned = { ...child, rotation: 90, bounds: { ...child.bounds, width: 0.1, height: 0.2 } };
+  const engine = createKonvaEngine({ onIntent: () => undefined });
+  const scene = engine.render({ artboardId: board.id, document: { id: id(4), name: 'Test', slug: 'test', revision: 0,
+    pages: [{ id: id(5), name: 'Page', artboards: [{ ...board, layers: [group, turned] }] }] } });
+  const { center } = scene.layers[0]!;
+  const node = { position: () => center, scaleX: () => 1.5, scaleY: () => 1, rotation: () => 0 };
+  const poses = snapshotPoses(scene, selectedNodes(scene, { ids: [group.id], nodes: new Map([[group.id, node]]) as unknown as NodeMap }));
+  assert.equal(poses[1]!.bounds.width.toFixed(6), '0.100000', 'Its width runs down the board, which did not stretch.');
+  assert.equal(poses[1]!.bounds.height.toFixed(6), '0.300000', 'Its height runs across the board.');
+  assert.equal(poses[1]!.rotation.toFixed(6), '90.000000');
+});
+
 test('Konva guides snap a drag to the artboard center within six screen pixels', () => {
   const { engine, scene, snapshots } = konvaScene();
   const result = snap({ scene: { ...scene, layers: [scene.layers[0]!] }, engine, snapshots, delta: { x: 18, y: 18 }, scale: 1 });

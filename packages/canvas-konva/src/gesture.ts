@@ -4,7 +4,8 @@ import { fitTogether, rotate, type CanvasLayerView, type CanvasPoint, type Canva
 
 export type NodeMap = Map<string, Konva.Group>;
 export type Snapshot = { view: CanvasLayerView; node: Konva.Group };
-type Geometry = { center: CanvasPoint; sx: number; sy: number; angle: number };
+/** `lean` is how far a descendant turns on the board because its group was stretched unevenly. */
+type Geometry = { center: CanvasPoint; sx: number; sy: number; angle: number; lean?: number };
 
 export function selectionIds(input: { id?: string; ids: readonly string[]; toggle: boolean }) {
   const { id, ids, toggle } = input;
@@ -48,7 +49,18 @@ function nodeGeometry({ view, node }: Snapshot): Geometry {
 function childGeometry(view: CanvasLayerView, root: CanvasLayerView, g: Geometry): Geometry {
   const local = rotate({ x: view.center.x - root.center.x, y: view.center.y - root.center.y }, -root.rotation);
   const offset = rotate({ x: local.x * g.sx, y: local.y * g.sy }, root.rotation + g.angle);
-  return { ...g, center: { x: g.center.x + offset.x, y: g.center.y + offset.y }, angle: 0 };
+  const axes = stretched(view.rotation - root.rotation, g);
+  const above = stretched(view.ancestorRotation - root.rotation, g);
+  return { center: { x: g.center.x + offset.x, y: g.center.y + offset.y },
+    sx: axes.sx, sy: axes.sy, angle: axes.lean - above.lean, lean: axes.lean };
+}
+
+/** A layer turned inside a stretched group scales along its own axes; the skew a box cannot hold is dropped. */
+function stretched(turn: number, { sx, sy }: Geometry) {
+  const x = rotate({ x: 1, y: 0 }, turn), y = rotate({ x: 0, y: 1 }, turn);
+  const along = { x: x.x * sx, y: x.y * sy };
+  const lean = Math.atan2(along.y, along.x) * 180 / Math.PI - turn;
+  return { sx: Math.hypot(along.x, along.y), sy: Math.hypot(y.x * sx, y.y * sy), lean: ((lean % 360) + 540) % 360 - 180 };
 }
 
 type Placement = { world: CanvasPoint; stored: CanvasPoint; turn: number };
@@ -101,7 +113,7 @@ export function previewChildren(scene: CanvasScene, options: { snapshots: readon
     const node = options.nodes.get(view.layer.id);
     const attrs = options.reset ? { ...view.center, scaleX: 1, scaleY: 1, rotation: view.rotation }
       : { ...geometry.center, scaleX: geometry.sx, scaleY: geometry.sy,
-        rotation: view.rotation + parentTurn(scene, view, options.snapshots) };
+        rotation: view.rotation + parentTurn(scene, view, options.snapshots) + (geometry.lean ?? 0) };
     node?.setAttrs(attrs);
   }
 }
