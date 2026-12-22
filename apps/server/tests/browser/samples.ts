@@ -20,7 +20,32 @@ export async function writeSamples(folder: string) {
     ffmpeg(...pattern, ...tone, '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-c:a', 'aac', at('clip.mp4')),
     ffmpeg(...tone, at('tone.wav')),
     writeFile(at('shape.svg'), svg),
-    ...['page.pdf', 'page.idml'].map(async name => writeFile(at(name), (await createSource({ ...unused, source: name }, folder))!)),
+    writeFile(at('page.pdf'), onePage()),
+    createSource({ ...unused, source: 'page.idml' }, folder).then(bytes => writeFile(at('page.idml'), bytes!)),
   ]);
   return at;
+}
+
+/** The pixels of a picture file, as raw RGB. */
+export async function pixels(path: string) {
+  const { stdout } = await run('ffmpeg', ['-loglevel', 'error', '-i', path, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
+    { encoding: 'buffer', maxBuffer: 64 * 1024 * 1024 });
+  return stdout;
+}
+
+/** A page with a word on it, so that turning it shows. */
+function onePage() {
+  const content = 'BT /F1 36 Tf 60 150 Td (Sample page) Tj ET';
+  const objects = [
+    '<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Kids[3 0 R]/Count 1>>',
+    '<</Type/Page/Parent 2 0 R/MediaBox[0 0 400 300]/Contents 4 0 R/Resources<</Font<</F1<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>>>>>',
+    '<</Length ' + content.length + '>>stream\n' + content + '\nendstream',
+  ];
+  let body = '%PDF-1.4\n';
+  const offsets = objects.map((object, index) => {
+    const offset = body.length;
+    body += index + 1 + ' 0 obj' + object + 'endobj\n';
+    return String(offset).padStart(10, '0') + ' 00000 n \n';
+  });
+  return body + 'xref\n0 5\n0000000000 65535 f \n' + offsets.join('') + 'trailer<</Size 5/Root 1 0 R>>\nstartxref\n' + body.length + '\n%%EOF\n';
 }

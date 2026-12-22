@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, before } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
-import { asset, craftJob } from '@sanaa/contracts';
+import { asset, craftJob, job } from '@sanaa/contracts';
 import type { Browser, Page } from 'playwright-core';
 import { editorCases, type EditorCase } from './cases.js';
-import { writeSamples } from './samples.js';
+import { pixels, writeSamples } from './samples.js';
 import { drawnShare, editorReady, installModule, launchBrowser, openPage, startStudio, type Studio } from './studio.js';
 
 /*
@@ -80,7 +80,7 @@ async function workOnDocument(entry: EditorCase, page: Page) {
   const id = randomUUID();
   await call('save', { id });
   assert.equal(await asksBeforeLeaving(page), false, 'A saved document does not.');
-  const saved = asset.parse(await studio.call('asset.get', { id }));
+  const saved = await item(id);
   assert.equal(saved.mime, entry.saved.mime);
   assert.match(saved.name, entry.saved.name);
   assert.deepEqual(saved.provenance?.sourceIds, source ? [source.id] : []);
@@ -91,15 +91,21 @@ async function workOnDocument(entry: EditorCase, page: Page) {
 async function sourceOf({ sample: name, make, namespace }: EditorCase) {
   if (name) return studio.importFile(sample(name));
   if (!make) return undefined;
+  return makeItem(make.tool, namespace + '.job.get', make.input);
+}
+
+/** Run a tool that files its result in the Library as a job, and give the new item. */
+async function makeItem(tool: string, status: string, input: Readonly<Record<string, unknown>>) {
   const id = randomUUID();
-  await studio.call(make.tool, { id, ...make.input });
+  await studio.call(tool, { id, ...input });
   for (;;) {
-    const { state, message } = craftJob.pick({ state: true, message: true }).strip().parse(await studio.call(namespace + '.job.get', { id }));
+    const { state, message } = craftJob.pick({ state: true, message: true }).strip().parse(await studio.call(status, { id }));
     if (state === 'succeeded') return { id };
-    if (state === 'failed' || state === 'cancelled') throw new Error(make.tool + ': ' + message);
+    if (state === 'failed' || state === 'cancelled') throw new Error(tool + ': ' + message);
     await wait(300);
   }
 }
+const item = async (id: string) => asset.parse(await studio.call('asset.get', { id }));
 
 const shared = cases.length === editorCases.length;
 
@@ -131,6 +137,58 @@ test('keys typed in an editor reach it, and Studio leaves them alone', { skip: !
     await page.waitForTimeout(1_000);
     const looked = await studio.call('deck.document.look', {}) as { content: { text?: string }[] };
     assert.doesNotMatch(looked.content[0]!.text!, /Undo me/);
+  } finally {
+    await page.context().close();
+  }
+});
+
+test('a still from a video is changed in PhotoCraft and remembers where it came from', { skip: !shared, timeout: 180_000 }, async () => {
+  const clip = await studio.importFile(sample('clip.mp4'));
+  const still = await stillOf(clip.id);
+  const page = await openPage({ browser, studio, path: '/library' });
+  try {
+    await page.getByText((await item(still)).name).first().click();
+    const opened = page.waitForResponse(response => response.request().postData()?.includes('photo.document.open') ?? false, { timeout: 120_000 });
+    await page.getByRole('button', { name: 'Open in PhotoCraft' }).click();
+    assert.equal((await opened).ok(), true);
+    await studio.call('photo.document.edit', { steps: [{ command: 'image.adjustments.invert', params: {} }] });
+    const id = randomUUID();
+    await studio.call('photo.document.save', { id });
+    assert.deepEqual((await item(id)).provenance?.sourceIds, [still]);
+    assert.deepEqual((await item(still)).provenance?.sourceIds, [clip.id]);
+    const [before_, after_] = [join(root, 'before.png'), join(root, 'after.psd')];
+    await writeFile(before_, await studio.read(still));
+    await writeFile(after_, await studio.read(id));
+    const [was, now] = await Promise.all([pixels(before_), pixels(after_)]);
+    assert.equal(now.length, was.length);
+    assert.ok(now.every((value, at) => Math.abs(value - (255 - was[at]!)) <= 2), 'Every pixel is inverted.');
+  } finally {
+    await page.context().close();
+  }
+});
+
+async function stillOf(assetId: string) {
+  const id = randomUUID();
+  await studio.call('video.poster', { id, assetId, atMs: 1_000 });
+  for (;;) {
+    const found = job.parse(await studio.call('video.job.get', { id }));
+    if (found.state === 'succeeded') return found.result!.assetId!;
+    if (found.state === 'failed' || found.state === 'cancelled') throw new Error('video.poster: ' + found.message);
+    await wait(300);
+  }
+}
+
+test('a VectorCraft drawing goes onto a DeckCraft slide', { skip: !shared, timeout: 180_000 }, async () => {
+  const drawing = await studio.importFile(sample('shape.svg'));
+  const picture = await makeItem('vector.export', 'vector.job.get', { assetId: drawing.id, format: 'png', scale: 2 });
+  const page = await openPage({ browser, studio, path: editorPath('deckcraft') });
+  try {
+    await editorReady(page, 'deckcraft');
+    await studio.call('deck.document.open', { assetId: picture.id });
+    const id = randomUUID();
+    await studio.call('deck.document.save', { id });
+    assert.ok((await item(id)).provenance?.sourceIds.includes(picture.id));
+    assert.deepEqual((await item(picture.id)).provenance?.sourceIds, [drawing.id]);
   } finally {
     await page.context().close();
   }
