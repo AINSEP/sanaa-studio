@@ -37,7 +37,7 @@ export function createNativeMedia(required: { directory: string; installer: Retu
       return sourceDurations(plan, sources);
     },
     async run(request, input, options) {
-      const { ffmpeg, encoder, sources, probe, packagedPoster } = await prepare({ installer, library, run }, request, input.signal);
+      const { ffmpeg, encoder, sources, probe, packagedPoster, limiterLatency } = await prepare({ installer, library, run }, request, input.signal);
       const first = sources[0];
       if (first) checkRange(request, first.probe);
       if (request.operation === 'probe') {
@@ -48,14 +48,14 @@ export function createNativeMedia(required: { directory: string; installer: Retu
         return { assetId: request.assetId, probe: first.probe };
       }
       return workspace(cacheKind(request.operation), temp =>
-        render({ temp, request, input, sources, probe, run, ffmpeg, encoder, packagedPoster, library, proxies: required.cache?.proxies, commit: options?.committing }));
+        render({ temp, request, input, sources, probe, run, ffmpeg, encoder, packagedPoster, limiterLatency, library, proxies: required.cache?.proxies, commit: options?.committing }));
     },
   };
 }
 
 async function prepare(tools: { installer: ReturnType<typeof createInstaller>; library: MediaLibraryPort; run: RunProcess },
   request: JobRequest, signal: AbortSignal) {
-  const { ffmpeg, ffprobe, encoder, source } = await selectTools(tools, request, signal);
+  const { ffmpeg, ffprobe, encoder, source, limiterLatency } = await selectTools(tools, request, signal);
   const probe = (path: string) => probeVideo({ run: tools.run, command: ffprobe, path, signal });
   const ids = request.operation === 'concat' ? request.assetIds :
     request.operation === 'render' ? renderAssetIds(request.plan) : [request.assetId];
@@ -65,7 +65,7 @@ async function prepare(tools: { installer: ReturnType<typeof createInstaller>; l
     : probe(source.path);
   const sources = await readSources({ ids, library: tools.library, probe: audioProbe, picture });
   const packagedPoster = request.operation === 'poster' && source === 'package';
-  return { ffmpeg, sources, probe, encoder, packagedPoster };
+  return { ffmpeg, sources, probe, encoder, packagedPoster, limiterLatency };
 }
 
 function sourceDurations(plan: RenderPlan, sources: VideoSource[]) {
@@ -94,13 +94,13 @@ function checkRange(request: JobRequest, probe: Probe) {
 
 async function render(required: {
   temp: string; request: Exclude<JobRequest, { operation: 'probe' }>; input: EngineInput; sources: VideoSource[];
-  run: RunProcess; ffmpeg: string; encoder: VideoEncoder; packagedPoster: boolean; probe(path: string): Promise<Probe>; library: MediaLibraryPort; proxies?: ReturnType<typeof createMediaCache>['proxies']; commit?: () => void;
+  run: RunProcess; ffmpeg: string; encoder: VideoEncoder; packagedPoster: boolean; limiterLatency: boolean; probe(path: string): Promise<Probe>; library: MediaLibraryPort; proxies?: ReturnType<typeof createMediaCache>['proxies']; commit?: () => void;
 }) {
   const { temp, request, input, sources, run, ffmpeg, probe, library, commit, encoder } = required;
   const poster = request.operation === 'poster';
   const output = join(temp, poster ? 'draft.png' : 'draft.mp4');
   const draft = required.packagedPoster ? join(temp, 'frame.tiff') : output;
-  const { filterScript, sidecar } = await scripts(request, sources, temp);
+  const { filterScript, sidecar } = await scripts(request, { sources, limiterLatency: required.limiterLatency }, temp);
   const args = renderArgs({ request, sources, output: draft, encoder, filterScript, packagedPoster: required.packagedPoster });
   const limit = request.operation === 'render' ? maxRenderBytes : maxMediaBytes;
   const durationMs = jobDuration(request, sources);
@@ -142,11 +142,11 @@ function jobDuration(request: JobRequest, sources: VideoSource[]) {
   return sources.reduce((sum, value) => sum + (value.probe.durationMs ?? 0), 0);
 }
 
-async function scripts(request: JobRequest, sources: VideoSource[], temp: string) {
+async function scripts(request: JobRequest, inputs: { sources: VideoSource[]; limiterLatency: boolean }, temp: string) {
   if (request.operation !== 'render') return {};
   const { plan } = request;
   const filterScript = join(temp, 'graph.txt');
-  await writeFile(filterScript, projectFilterGraph({ plan, sources }));
+  await writeFile(filterScript, projectFilterGraph({ plan, ...inputs }));
   if (plan.captions.length === 0) return { filterScript };
   const sidecar = join(temp, 'captions.srt');
   await writeFile(sidecar, captions.write('srt', plan.captions));

@@ -45,7 +45,7 @@ async function verifyBinaries(source) {
   }
   const listing = await run(join(source, 'ffmpeg'), ['-hide_banner', '-filters'], { capture: true });
   const filters = new Set(listing.split('\n').map(line => line.trim().split(/\s+/)[1]));
-  if (!filters.has('loudnorm')) throw new Error('Project rendering requires the loudnorm filter.');
+  if (!filters.has('alimiter')) throw new Error('Project rendering requires the alimiter filter.');
   if (!filters.has('subtitles')) console.log('No subtitles filter. Project captions will be available as SRT sidecars only.');
   return './configure ' + configure.join(' ');
 }
