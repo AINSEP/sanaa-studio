@@ -20,12 +20,12 @@ export function applyStyle(deps: Deps & { selection(input: BoardRef): Promise<Ca
   return async (input: Change & Style & { layerIds?: string[] }) => {
     const ids = input.layerIds ?? (await deps.selection(input)).selection;
     return deps.edit(input, async board => {
-      if (!ids.length) throw new Refusal('invalid_input', 'Select one or more artboard layers before applying a brand.');
+      if (!ids.length) throw new Refusal('invalid_input', 'Select one or more artboard layers before applying a style.');
       const layers = [...new Set(ids)].map(id => editable(board, id));
       if (input.fontId && layers.some(layer => layer.content.kind === 'text')) await deps.requireFont(input.fontId);
       let changed = false;
       for (const layer of layers) if (styleLayer(layer.content, input)) changed = true;
-      if (!changed) throw new Refusal('invalid_input', 'The selected layers have no applicable brand changes.');
+      if (!changed) throw new Refusal('invalid_input', 'The selected layers have no applicable style changes.');
     }, 'layer.style');
   };
 }

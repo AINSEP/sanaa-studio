@@ -89,12 +89,39 @@ function hasAudioBrand(bytes: Buffer) {
   return brands[0] !== 'qt  ' && brands.some(brand => audioBrands.has(brand));
 }
 
+/** MP3 files usually open with ID3v2 tags, which some taggers also put in front of AAC or FLAC audio. */
 function frameType(bytes: Buffer) {
-  if (bytes.length < 10 || text(bytes, 0, 3) !== 'ID3') return frameAtStart(bytes);
-  const size = [...bytes.subarray(6, 10)].reduce((total, value) => (total << 7) + (value & 127), 0);
-  const offset = 10 + size + ((bytes.readUInt8(5) & 16) ? 10 : 0);
-  return frameAtStart(bytes.subarray(offset)) ?? 'audio/mpeg';
+  if (!tagLength(bytes)) return frameAtStart(bytes);
+  const audio = afterTags(bytes);
+  // Large cover art keeps the audio beyond what was read, and the read can stop between the tag and its audio.
+  if (!audio || (audio.length < 10 && bytes.length >= signatureBytes)) return 'audio/mpeg';
+  if (text(audio, 0, 4) === 'fLaC') return 'audio/flac';
+  return frameAtStart(audio);
 }
+
+/** What follows the tags and their zero padding, or nothing when the bytes end inside a tag. */
+function afterTags(bytes: Buffer) {
+  let rest = bytes;
+  for (let length = tagLength(rest); length; length = tagLength(rest)) {
+    if (length >= rest.length) return;
+    rest = rest.subarray(length);
+    const start = rest.findIndex(value => value !== 0);
+    rest = rest.subarray(start < 0 ? rest.length : start);
+  }
+  return rest;
+}
+
+/** The whole length of the ID3v2 tag at the start, when its version, flags and size bytes are valid. */
+function tagLength(bytes: Buffer) {
+  if (bytes.length < 10 || text(bytes, 0, 3) !== 'ID3') return;
+  const [major = 0, revision = 0, flags = 0, ...size] = bytes.subarray(3, 10);
+  if (!tagVersion(major, revision) || flags & 15 || size.some(value => value > 127)) return;
+  const body = size.reduce((total, value) => (total << 7) + value, 0);
+  return 10 + body + (flags & 16 ? 10 : 0);
+}
+
+/** ID3v2.2 to 2.4; no revision byte is ever 255. */
+const tagVersion = (major: number, revision: number) => major >= 2 && major <= 4 && revision !== 0xff;
 
 function frameAtStart(bytes: Buffer) {
   if (bytes.length < 4 || bytes[0] !== 0xff) return;

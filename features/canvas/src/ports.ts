@@ -60,5 +60,6 @@ export interface VectorGeometry {
   combine(input: { operation: VectorOperation; artboard: Pick<Artboard, 'width' | 'height'>; left: Layer; right: Layer }): Pick<Layer, 'bounds' | 'content'> | null;
 }
 
-export type CanvasEngineOption = { id: string; label: string; modes: readonly CanvasMode[] };
+/** `ink` says the engine has freehand ink tools. */
+export type CanvasEngineOption = { id: string; label: string; modes: readonly CanvasMode[]; ink?: boolean };
 export type CanvasEngineRegistry = { options: readonly CanvasEngineOption[]; defaults: Record<CanvasMode, string> };

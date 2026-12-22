@@ -8,7 +8,7 @@ const engines: CanvasEngineRegistry = {
   defaults: { design: 'konva', photo: 'konva', sketch: 'excalidraw' },
   options: [
     { id: 'konva', label: 'Design editor', modes: ['design', 'photo', 'sketch'] },
-    { id: 'excalidraw', label: 'Sketch editor', modes: ['sketch', 'design', 'photo'] },
+    { id: 'excalidraw', label: 'Sketch editor', modes: ['sketch', 'design', 'photo'], ink: true },
   ],
 };
 

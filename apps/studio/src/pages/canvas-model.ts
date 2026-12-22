@@ -14,7 +14,7 @@ import { canvasEdits, useInteraction, type Target } from './canvas-edit-model.js
 const docs = z.array(document);
 const assets = listResponse(asset);
 const engines = z.object({ defaults: z.record(canvasMode, z.string()), options: z.array(z.object({
-  id: z.string(), label: z.string(), modes: z.array(canvasMode),
+  id: z.string(), label: z.string(), modes: z.array(canvasMode), ink: z.boolean().optional(),
 })) });
 const content = {
   shape: (data: FormData) => ({ kind: 'shape', shape: field(data, 'shape') === 'ellipse' ? 'ellipse' : 'rectangle', color: field(data, 'color') }),
