@@ -74,4 +74,6 @@ export type MaterialInspect = Omit<z.output<typeof inspectInput>, 'assetId'>;
 export type MaterialEdit =
   | { kind: 'generate'; settings: Omit<z.output<typeof generateInput>, 'id' | 'stripMetadata'> }
   | { kind: 'bake'; settings: Omit<z.output<typeof exportInput>, 'id' | 'assetId' | 'stripMetadata'> & { format: 'png' | 'jpg' | 'webp' } }
-  | { kind: 'edit'; steps: AnyCommandInput['steps'] };
+  | { kind: 'edit'; steps: AnyCommandInput['steps'] }
+  /** A rendered picture of the material, which only the editor page's tools ask for. */
+  | { kind: 'preview' };

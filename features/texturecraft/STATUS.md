@@ -1,11 +1,13 @@
 # TextureCraft module
 
+**Pinned release: 0.7.4** (2026-12-22, from 0.7.3). Both downloads match the published `SHA256SUMS.txt`. On Linux x86-64 the engine installs, starts in the sandbox and passes its case in `apps/server/tests/craft-modules.e2e.test.ts`; the command catalog was read again from it: 6 commands added, none removed. Notes below that name 0.7.3 were made with that release. The macOS program has not been run at 0.7.4.
+
 TextureCraft is an optional Sanaa module for 3D texture painting. Its Studio page generates a project on a built-in mesh and exports PNG maps from a Library TextureCraft project.
 
 ## In Studio
 
 - The Modules tab offers the pinned 0.7.3 universal macOS ZIP for Apple Silicon and Intel Macs, with its download size, confirmation, progress, cancellation, removal and upstream notices. Sanaa shows the engine as unavailable on Linux and Windows.
-- Sanaa finds `<data folder>/engines/texturecraft/0.7.3/texturecraft-cli` or uses the absolute `SANAA_TEXTURECRAFT_PATH` override. A bad override fails closed. The program must report `texturecraft-cli 0.7.3` with any build suffix separated by whitespace. A missing executable leaves the tools and page inactive.
+- Sanaa finds `<data folder>/engines/texturecraft/0.7.4/texturecraft-cli` or uses the absolute `SANAA_TEXTURECRAFT_PATH` override. A bad override fails closed. The program must report `texturecraft-cli 0.7.3` with any build suffix separated by whitespace. A missing executable leaves the tools and page inactive.
 - `texture.generate` files an editable `.tcraft` asset under the Library's project kind. It has no Library source because the mesh is built into the engine. `texture.inspect`, `texture.export` and `texture.run_command` work on a staged copy of a Library TextureCraft project.
 - `texture.run_command` saves a new project by default. Choosing PNG, JPEG or WebP exports each raster map as a separate Library image, as `texture.export` does. Each output records source IDs, operation, normalized parameters and engine ID and version. Read and cancel jobs with `texture.job.get` and `texture.job.cancel`. Browse the pinned catalog with `texture.list_commands` and `texture.describe_command`.
 - The shared Craft hygiene applies path checks to strings under every parameter except `text`, used by `resource.text` for literal content. Hidden characters are still refused there. Names and presets keep path checks. A typed failure preserves its code and message. A 5xx also records an incident ID.
@@ -46,3 +48,18 @@ TextureCraft 0.7.3 can refuse an absolute output path in workspace mode. When it
 
 - Qualify native startup, sandbox enforcement and representative jobs on both supported Mac architectures. This change verifies wiring and the generated sandbox scope with fake executables and checks the published ZIP and notices without running the real engine.
 - Qualify representative texture presets, multi-tile projects and CPU-only headless rendering under the Mac sandbox.
+
+## Editor page
+
+`/modules/texturecraft/editor` is TextureCraft's own 0.7.4 web build, unmodified, with the chat beside it: a chat over its right-hand panels would cover the strip of buttons to their right. The texture tools page keeps its path.
+
+- **Driving it.** No embedding mode and no page object. Studio presses Ctrl+O and answers the file picker, and presses Ctrl+S and takes the file the download would have been.
+- **AI tools.** `texture.document.open|look|edit|revert|save` take a `.tcraft` Library project. `edit` runs catalog commands with the TextureCraft engine on a copy of the open project and opens the result in its place; the editor's own undo history starts over. `look` returns a PNG of the mesh from `texturecraft-cli render --samples 16 --cpu` (no graphics card needed) and what `project.inspect` says.
+- **Unsaved work.** TextureCraft reports it. Studio never replaces a project with unsaved work: `open` says to save it first. An AI edit saves it first, so nothing is lost.
+- **Names.** TextureCraft names a saved file after the project inside it, so Studio downloads once after each open to learn that name and keeps the Library file's name. This shows one "Downloaded" notice in the editor.
+
+Known limits:
+- The editor holds one project. If the owner opens another one with the editor's own Open whose project has the same internal name (every built-in cube is `cube`), Studio takes it for the file it opened and records that file as the source of a save.
+- Its "Unsaved Changes" dialog cannot be answered with "Don't save" from the keyboard (ArtCraft; paint, then Ctrl+F4).
+- The editor's own Save and exports download in the browser, as they do when it runs alone. They do not reach the Library; use Save to Library.
+- On a computer without WebGPU it shows its own warning bar, which its close button dismisses until the next load.

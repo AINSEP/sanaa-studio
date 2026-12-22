@@ -61,18 +61,9 @@ importers:
 
   .:
     devDependencies:
-      '@sanaa/canvas-konva':
-        specifier: workspace:*
-        version: link:packages/canvas-konva
-      '@sanaa/canvas-sketch':
-        specifier: workspace:*
-        version: link:packages/canvas-sketch
       '@sanaa/contracts':
         specifier: workspace:*
         version: link:packages/contracts
-      '@sanaa/vector-paper':
-        specifier: workspace:*
-        version: link:packages/vector-paper
       '@types/node':
         specifier: 24.10.1
         version: 24.10.1
@@ -97,6 +88,9 @@ importers:
       oxlint:
         specifier: 1.95.0
         version: 1.95.0
+      playwright-core:
+        specifier: 1.63.0
+        version: 1.63.0
       tsrs:
         specifier: 7.1.0-rc.2
         version: 7.1.0-rc.2
@@ -327,9 +321,6 @@ importers:
       '@fontsource-variable/space-grotesk':
         specifier: 5.3.1
         version: 5.3.1
-      '@jini-ai/agent-runtime':
-        specifier: 0.7.46
-        version: 0.7.46(better-sqlite3@13.0.3)(kysely@0.29.6)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)(typescript@5.9.3)
       '@jini-ai/agentic':
         specifier: 0.7.46
         version: 0.7.46(@jini-ai/core@0.7.46)(react@19.2.0)
@@ -387,18 +378,45 @@ importers:
       '@sanaa/craft':
         specifier: workspace:*
         version: link:../../packages/craft
+      '@sanaa/deckcraft':
+        specifier: workspace:*
+        version: link:../../features/deckcraft
+      '@sanaa/designcraft':
+        specifier: workspace:*
+        version: link:../../features/designcraft
+      '@sanaa/effectcraft':
+        specifier: workspace:*
+        version: link:../../features/effectcraft
+      '@sanaa/figcraft':
+        specifier: workspace:*
+        version: link:../../features/figcraft
+      '@sanaa/filmcraft':
+        specifier: workspace:*
+        version: link:../../features/filmcraft
       '@sanaa/fixture':
         specifier: workspace:*
         version: link:../../features/fixture
       '@sanaa/lightcraft':
         specifier: workspace:*
         version: link:../../features/lightcraft
+      '@sanaa/materialcraft':
+        specifier: workspace:*
+        version: link:../../features/materialcraft
       '@sanaa/pdfcraft':
         specifier: workspace:*
         version: link:../../features/pdfcraft
       '@sanaa/photocraft':
         specifier: workspace:*
         version: link:../../features/photocraft
+      '@sanaa/soundcraft':
+        specifier: workspace:*
+        version: link:../../features/soundcraft
+      '@sanaa/texturecraft':
+        specifier: workspace:*
+        version: link:../../features/texturecraft
+      '@sanaa/vectorcraft':
+        specifier: workspace:*
+        version: link:../../features/vectorcraft
       '@xzdarcy/react-timeline-editor':
         specifier: 1.0.0
         version: 1.0.0(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
@@ -818,6 +836,9 @@ importers:
         specifier: 4.6.6
         version: 4.6.6
     devDependencies:
+      '@sanaa/fonts':
+        specifier: workspace:*
+        version: link:../../features/fonts
       '@types/fontkit':
         specifier: 2.0.9
         version: 2.0.9
@@ -5321,6 +5342,11 @@ packages:
   pkijs@3.4.3:
     resolution: {integrity: sha512-V9kOzaItwDgqlryhXysQsAXUEKi5O7kqWUaP3dXI7MLvkPqWWMb4wVb1QAtmEDCKI+XIAINsZoNKMFF7sZb1eg==}
     engines: {node: '>=16.0.0'}
+
+  playwright-core@1.63.0:
+    resolution: {integrity: sha512-rYCsBF/M5HjUch52bbtVONEFjv6Xu8sm8h72dNlR5bzIE1fvC/bxgspzkjSfU+MweEMmPM8KJebG6nnyxo5mCg==}
+    engines: {node: '>=20'}
+    hasBin: true
 
   plist@3.1.0:
     resolution: {integrity: sha512-uysumyrvkUX0rX/dEVqt8gC3sTBzd4zoWfLeS29nb53imdaXVvLINYXTI2GNqzaMuvacNx4uJQ8+b3zXR0pkgQ==}
@@ -10659,6 +10685,8 @@ snapshots:
       pvtsutils: 1.3.6
       pvutils: 1.2.0
       tslib: 2.9.1
+
+  playwright-core@1.63.0: {}
 
   plist@3.1.0:
     dependencies:

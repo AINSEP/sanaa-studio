@@ -61,6 +61,9 @@ function port(page: Page, moduleId: string, signal: AbortSignal): LiveEditorDocu
     open: ({ name, bytes }) => withTransfer(transfers, bytes, async transfer => {
       editorReply.open.parse(await run(editorCapability.open, editorRequest.open.parse({ transfer, name })));
     }),
+    provide: ({ name, bytes }) => withTransfer(transfers, bytes, async transfer => {
+      editorReply.provide.parse(await run(editorCapability.provide, editorRequest.provide.parse({ transfer, name })));
+    }),
     saved: async name => { editorReply.saved.parse(await run(editorCapability.saved, editorRequest.saved.parse({ name }))); },
     save: () => withTransfer(transfers, undefined, async reply => {
       const { name } = editorReply.save.parse(await run(editorCapability.save, { reply }));
@@ -72,6 +75,14 @@ function port(page: Page, moduleId: string, signal: AbortSignal): LiveEditorDocu
       const document = { name, bytes: received(transfers, reply) };
       return replaced ? { replaced, saved: document } : { replaced, current: document };
     })),
+    commands: {
+      run: async steps => editorReply.run.parse(await run(editorCapability.run, editorRequest.run.parse({ steps }))).results,
+      revert: async () => { editorReply.revert.parse(await run(editorCapability.revert, {})); },
+      look: () => withTransfer(transfers, undefined, async reply => {
+        const { text } = editorReply.look.parse(await run(editorCapability.look, { reply }));
+        return { text, picture: received(transfers, reply) };
+      }),
+    },
   };
 }
 

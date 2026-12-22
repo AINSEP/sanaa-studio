@@ -18,7 +18,7 @@
     "jini-first": "node development/scripts/jini-first.mjs",
     "typecheck": "tsrs --noEmit",
     "gate-tests": "pnpm parity && pnpm i18n-check && pnpm test",
-    "test": "node development/scripts/test.mjs features/*/tests/*.test.ts apps/server/tests/*.test.ts apps/desktop/tests/*.test.ts apps/studio/tests/*.test.ts packages/chat-agent/tests/*.test.ts packages/trace-sqlite/tests/*.test.ts development/scripts/boundaries.test.mjs development/scripts/source-checks.test.mjs",
+    "test": "node development/scripts/test.mjs features/*/tests/*.test.ts apps/server/tests/*.test.ts apps/desktop/tests/*.test.ts apps/studio/tests/*.test.ts packages/*/tests/*.test.ts development/scripts/boundaries.test.mjs development/scripts/source-checks.test.mjs",
     "parity": "node --conditions=@sanaa/source --import tsx development/scripts/studio-tool-parity.mjs",
     "i18n-check": "node --import tsx development/scripts/i18n-check.mjs",
     "metrics": "node development/scripts/metrics.mjs",
@@ -32,10 +32,7 @@
     "ffmpeg:build": "pnpm --filter @sanaa/ffmpeg build"
   },
   "devDependencies": {
-    "@sanaa/canvas-konva": "workspace:*",
-    "@sanaa/canvas-sketch": "workspace:*",
     "@sanaa/contracts": "workspace:*",
-    "@sanaa/vector-paper": "workspace:*",
     "@types/node": "24.10.1",
     "@typescript-eslint/parser": "8.48.1",
     "esbuild": "0.25.12",
@@ -44,6 +41,7 @@
     "jscpd": "5.4.4",
     "knip": "6.57.0",
     "oxlint": "1.95.0",
+    "playwright-core": "1.63.0",
     "tsrs": "7.1.0-rc.2",
     "tsx": "4.20.6",
     "typescript": "5.9.3"

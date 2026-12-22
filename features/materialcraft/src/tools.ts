@@ -58,7 +58,7 @@ function writes(runtime: Work) {
 function plan(operation: string, target: { id: string; assetId: string | null; stripMetadata?: boolean }, input: MaterialEdit): DocumentPlan<MaterialEdit> {
   const format = input.kind === 'bake' ? input.settings.format : 'mcraft';
   const steps = input.kind === 'edit' ? input.steps : [];
-  const request = input.kind === 'edit' ? {} : input.settings;
+  const request = 'settings' in input ? input.settings : {};
   return { ...target, input, operation, request, steps, format, suffix: 'material' };
 }
 

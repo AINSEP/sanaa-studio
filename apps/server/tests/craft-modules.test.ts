@@ -8,8 +8,8 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { z } from 'zod';
 import { asset, craftFinalStates, craftJob, pptxMime } from '@sanaa/contracts';
-import { deckcraftModule, deckcraftRelease } from '@sanaa/deckcraft';
-import { effectcraftModule, effectcraftRelease } from '@sanaa/effectcraft';
+import { deckcraftEditor, deckcraftModule, deckcraftRelease } from '@sanaa/deckcraft';
+import { effectcraftEditor, effectcraftModule, effectcraftRelease } from '@sanaa/effectcraft';
 import { createDeckcraftEngine } from '../src/adapters/deckcraft/engine.js';
 import { createEffectcraftEngine } from '../src/adapters/effectcraft/engine.js';
 import { createEngineInstaller } from '../src/adapters/engines/installer.js';
@@ -21,9 +21,9 @@ const fakeScript = fileURLToPath(new URL('./fixtures/craft-engines.mjs', import.
 const video = Buffer.from('000000186674797069736f6d4f726967696e616c', 'hex');
 const cases = [
   { slug: 'effectcraft', ns: 'effect', release: effectcraftRelease, build: createEffectcraftEngine,
-    source: { name: 'Video.mp4', bytes: video }, edit: 'effect.apply', input: { effect: 'Gaussian Blur' } },
+    source: { name: 'Video.mp4', bytes: video }, edit: 'effect.apply', input: { effect: 'Gaussian Blur' }, web: effectcraftEditor.files },
   { slug: 'deckcraft', ns: 'deck', release: deckcraftRelease, build: createDeckcraftEngine,
-    source: { name: 'Slides.pptx', bytes: powerPoint }, edit: 'deck.add_slide', input: { title: 'Next steps' } },
+    source: { name: 'Slides.pptx', bytes: powerPoint }, edit: 'deck.add_slide', input: { title: 'Next steps' }, web: deckcraftEditor.files },
 ] as const;
 type Case = typeof cases[number];
 type Host = Awaited<ReturnType<typeof compose>>;
@@ -298,7 +298,8 @@ async function checkCatalog(root: string, platform: 'darwin-arm64' | 'linux-x64'
       assert.ok(engine.notices?.some(notice => notice.name === 'NOTICE'));
       const build = entry.release.artifacts[platform];
       assert.equal(engine.state, platform === 'win32-x64' ? 'unavailable_platform' : 'absent');
-      assert.equal(engine.sizeBytes, build?.size);
+      // A module with an editor page downloads that page's files with its engine.
+      assert.equal(engine.sizeBytes, build && build.size + (entry.web?.artifacts[platform]?.size ?? 0));
     }
   } finally { await host.close(); }
 }
