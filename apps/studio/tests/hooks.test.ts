@@ -14,8 +14,8 @@ import { runHook } from './run-hook.js';
 const render = (children: ReactNode) => renderToStaticMarkup(createElement(I18nProvider, { dictionaries, initialLocale: 'en', children }));
 const useFakeT = () => (key: string) => 'fake ' + key;
 const inventory: ReturnType<typeof useChatInventory> = {
-  providers: [{ id: 'codex', installed: false, auth: 'unknown' }], selection: { agentId: 'local' },
-  checking: false, failed: false, rescan: async () => undefined, select: () => undefined,
+  providers: [{ id: 'codex', installed: false, auth: 'unknown' }], selected: 'local',
+  checking: false, failed: false, rescan: async () => undefined,
 };
 
 test('provider rows and setup instructions use the translation hook supplied to the card', () => {

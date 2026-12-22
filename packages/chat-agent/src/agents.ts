@@ -36,10 +36,10 @@ async function catalog(id: NativeId, { runtime, env, personal }: { runtime: Runt
   const found = await runtime.probeAgentModels({ def }, { configuredEnv, context });
   const rows = offered(id, found.models ?? []);
   return {
-    models: rows, ...efforts(def, rows),
+    models: rows, modelCatalog: found.catalog, ...efforts(def, rows),
     supportsCustomModel: id !== 'opencode' && def.supportsCustomModel !== false,
     supportsConcreteModelSelection: def.supportsConcreteModelSelection,
-    defaultModelResolution: unpicked(id, rows),
+    defaultModelResolution: unpicked(id, rows, found.catalog?.launchFingerprint),
   };
 }
 
@@ -55,11 +55,11 @@ function offered<Row extends { id: string }>(id: NativeId, rows: readonly Row[])
 }
 
 /** What a turn without a pick launches, so the picker shows that model rather than the list's first. */
-function unpicked(id: NativeId, rows: readonly { id: string; identityKind?: string; resolvedId?: string }[]) {
+function unpicked(id: NativeId, rows: readonly { id: string; identityKind?: string; resolvedId?: string }[], fingerprint = '') {
   const pin = models[id];
   const listed = rows.find(row => row.id === (id === 'opencode' ? pin : pickModel(pin, rows)));
   if (!listed) return;
   const concrete = listed.identityKind === 'alias' ? listed.resolvedId : listed.id;
   return concrete ? { status: 'resolved' as const, id: concrete, selectionId: listed.id, source: 'config-file' as const,
-    resolvedAt: new Date().toISOString(), launchFingerprint: '' } : undefined;
+    resolvedAt: new Date().toISOString(), launchFingerprint: fingerprint } : undefined;
 }

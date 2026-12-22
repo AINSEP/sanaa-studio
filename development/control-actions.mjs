@@ -119,6 +119,7 @@ export const controlActions = {
   'chat-cleanup.ts': { deleteSelected: 'chat.conversation.delete', setOpen: 'transport:chat-selection' },
   'chat-providers.tsx': { 'model.rescan': 'chat.providers' },
   'chat-approval.tsx': { respond: 'human-decision:chat.approval.respond' },
+  'attachments.tsx': { save: 'asset.import' },
   'diagnostics.tsx': {
     approve: 'human-decision:studio.approvals.list', decline: 'human-decision:chat.approval.respond',
   },

@@ -1,7 +1,7 @@
 import type { ChatTransport, RunHandlers, StartRunInput } from '@jini-ai/chat';
 import { createFetchSseTransport, mapJsonChatSseFrame } from '@jini-ai/chat/transports/fetch-sse';
 import { decodeSseStream } from '@jini-ai/core/primitives';
-import { chatEffort, chatEvent, chatInput, failure, id, outcome, providerId } from '@sanaa/contracts';
+import { chatAttachment, chatEffort, chatEvent, chatFolder, chatInput, chatModel, failure, id, outcome, providerId } from '@sanaa/contracts';
 import type { useT } from '@jini-ai/ui';
 import { editorClaims } from '../editor-frame/claims.js';
 import type { StudioApi } from './api.js';
@@ -49,7 +49,7 @@ function createTransfer({ options: { api, t }, runId, state }: { options: Option
     requestBuilder: ({ message, input }) => ({
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify(chatInput.parse({ message, runId, provider: providerFor(input.agentId),
-        conversationId: id.safeParse(input.conversationId).data, reasoning: chatEffort.safeParse(input.context?.reasoning).data,
+        conversationId: id.safeParse(input.conversationId).data, ...runChoices(input),
         page: parsePageSnapshot(input.context?.page),
         userMessageId: id.safeParse(input.userMessageId).data, assistantMessageId: id.safeParse(input.assistantMessageId).data })),
     }),
@@ -60,6 +60,16 @@ function createTransfer({ options: { api, t }, runId, state }: { options: Option
       requestFailed: ({ status }) => status === 429 ? t('Finish the active reply before starting another.') : t('The assistant could not reach the local server.'),
     },
   });
+}
+
+/** What this run names; anything absent comes from the conversation's saved settings on the server. */
+function runChoices({ context, history }: StartRunInput) {
+  const files = history.findLast(message => message.role === 'user')?.attachments;
+  return {
+    reasoning: chatEffort.safeParse(context?.reasoning).data, model: chatModel.safeParse(context?.model).data,
+    workingDirectory: chatFolder.safeParse(context?.workingDirectory).data,
+    attachments: files?.length ? files.map(file => chatAttachment.parse(file)) : undefined,
+  };
 }
 
 async function request({ api, t, url }: Pick<Options, 'api' | 't'> & { url: string }, init?: RequestInit) {

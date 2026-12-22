@@ -1,4 +1,4 @@
-import { dialogEnvironment } from '../src/adapters/jini/folder-picker.js';
+import { chooserRunner, dialogEnvironment } from '../src/adapters/jini/folder-picker.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { chmod, copyFile, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
@@ -279,6 +279,19 @@ test('attachments go after a failed or stopped reply, when Studio closes, and un
   await attachments.close();
 });
 
+test('the page uploader can take back what it uploaded', async context => {
+  const root = await scratch(context, 'chat-delete');
+  const app = await fixture({ root, provider: recorder().provider });
+  const batchId = randomUUID();
+  const file = await upload(app, 'a.txt', { bytes: Buffer.from('a'), batch: batchId });
+  // Exactly the request Jini's uploader sends when part of a selection fails.
+  const reply = await fetch(app.address + '/api/attachments', { method: 'DELETE',
+    headers: { ...ownerHeaders, 'content-type': 'application/json' }, body: JSON.stringify({ batchId, paths: [file.path] }) });
+  assert.equal(reply.status, 204, await reply.clone().text());
+  assert.deepEqual(await stored(root), []);
+  await app.close();
+});
+
 test('a real CLI is told each attached file, and Codex also takes the image as an argument', { timeout: 40_000 }, async context => {
   const app = await subprocessFixture('codex');
   context.after(() => app.close());
@@ -319,4 +332,12 @@ test('the folder chooser says why it is missing, and returns the picked folder',
 test('the folder chooser inherits no credentials', () => {
   assert.deepEqual(dialogEnvironment({ DISPLAY: ':0', HOME: '/home/a', LANG: 'C', EXAMPLE_API_KEY: 'k', XDG_SESSION_TYPE: 'x11' }),
     { DISPLAY: ':0', HOME: '/home/a', LANG: 'C', XDG_SESSION_TYPE: 'x11' });
+});
+
+test('a chooser returns its folder, a cancel reads as exit 1 and a missing display as a failure', { skip: process.platform === 'win32' }, async () => {
+  const run = chooserRunner({ DISPLAY: ':0', EXAMPLE_API_KEY: 'k' });
+  const options = { timeout: 5_000, maxBuffer: 1024, encoding: 'utf8' as const };
+  assert.equal((await run('/bin/sh', ['-c', 'printf "%s" "/tmp/a folder$EXAMPLE_API_KEY"'], options)).stdout, '/tmp/a folder');
+  await assert.rejects(run('/bin/sh', ['-c', 'exit 1'], options), { code: 1, killed: false });
+  await assert.rejects(run('/bin/sh', ['-c', 'echo "cannot open display: :0" >&2; exit 1'], options), { code: 2 });
 });

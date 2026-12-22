@@ -127,6 +127,25 @@
 .studio-assistant .jini-chat-pane .jini-composer-send--send:not(:disabled):hover { background: var(--primary-hover); }
 .studio-assistant .jini-chat-pane__suggestion { color: var(--fg-2); }
 
+/* One footer row at the column's width: + folder mic Coming-later, then model, effort and send. */
+.studio-assistant .jini-chat-pane .jini-composer-footer { flex-wrap: nowrap; justify-content: flex-start; min-width: 0; }
+.studio-assistant .jini-composer-footer > * { flex: none; }
+/* Jini draws its folder button after the slot; the slot's buttons belong after it. */
+.studio-assistant .jini-composer-footer .jini-composer-footer-leading { display: flex; align-items: center; gap: 2px; order: 1; }
+.studio-assistant .jini-composer-footer .jini-composer-footer-trailing { order: 2; flex: 1 1 0; min-width: 0; display: flex; justify-content: flex-end; align-items: center; gap: 2px; }
+/* Without the chooser Studio's own disabled button leads the slot, where Jini's would be. */
+.studio-assistant .jini-composer-footer :is(.jini-composer-footer-accessories, .jini-runtime-picker) { display: flex; flex: 0 1 auto; flex-wrap: nowrap; align-items: center; min-width: 0; margin: 0; }
+.studio-assistant .jini-composer-footer .jini-runtime-picker > * { flex: none; }
+.studio-assistant .jini-composer-footer .jini-runtime-picker > .jini-runtime-dropup-trigger:not(.jini-runtime-dropup-trigger--effort) { flex: 0 1 auto; min-width: 0; }
+.studio-assistant .jini-composer-footer .jini-runtime-dropup-trigger__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.studio-assistant .jini-composer-footer .jini-composer-send-group { flex: none; }
+.studio-assistant .jini-composer-footer .studio-composer-unavailable { opacity: .4; cursor: default; }
+.studio-assistant .jini-chat-pane .jini-composer-footer .studio-composer-unavailable:hover { background: transparent; }
+.studio-assistant .studio-chat-has-folder .jini-composer-workdir { position: relative; }
+.studio-assistant .studio-chat-has-folder .jini-composer-workdir::after {
+  content: ''; position: absolute; top: 3px; inset-inline-end: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--highlight); pointer-events: none;
+}
+
 /* Approvals, usage notices and the empty state */
 .studio-assistant .chat-approval {
   --jini-chat-approval-card-background: var(--surface-2);

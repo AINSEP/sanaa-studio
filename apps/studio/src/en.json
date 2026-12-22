@@ -1044,5 +1044,9 @@
   "No folder chooser on this computer. Install zenity or kdialog and run Studio in a desktop session.": "No folder chooser on this computer. Install zenity or kdialog and run Studio in a desktop session.",
   "A folder chooser is already open.": "A folder chooser is already open.",
   "This file is neither an image nor text, so it cannot be read here.": "This file is neither an image nor text, so it cannot be read here.",
-  "Send a message or a file.": "Send a message or a file."
+  "Send a message or a file.": "Send a message or a file.",
+  "Coming later": "Coming later",
+  "Saved to Library": "Saved to Library",
+  "Set working directory": "Set working directory",
+  "XHigh": "XHigh"
 }
