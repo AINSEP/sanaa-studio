@@ -3,11 +3,11 @@ import { photocraftPage } from './manifest.js';
 
 /** The pinned download of PhotoCraft's own web build. */
 const web: EngineBuild = {
-  url: 'https://github.com/storytold/photocraft/releases/download/v0.24.5/photocraft-web-0.24.5.zip',
-  sha256: '0d776ca343391a2f2f634332ba0bdb4a82891a7b56e980ef2df6bc9d90025ec8',
-  size: 34_949_643,
-  unpackedSize: 35_263_565,
-  root: 'photocraft-web-0.24.5',
+  url: 'https://github.com/storytold/photocraft/releases/download/v0.24.6/photocraft-web-0.24.6.zip',
+  sha256: '70021a1f6c209a2aed6f408faa65baafe6c84981c2ad9200513ebeefaa9348d8',
+  size: 34_975_205,
+  unpackedSize: 35_289_270,
+  root: 'photocraft-web-0.24.6',
   executable: photocraftPage.entry,
 };
 

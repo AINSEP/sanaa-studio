@@ -53,7 +53,9 @@ function EditorFrame({ site, title, active, chat, side, session, documents }: Fr
   // An editor that does not always show its right-hand column says which way it is now.
   const [place, setPlace] = useState<EditorPanelPlace>();
   const actions = useDocumentActions(site.moduleId, documents, session);
-  const loading = useEditorSession(site, frame, { api: session.api, load: documents?.driver, save: actions.save, panel: setPlace });
+  const loading = useEditorSession(site, frame, {
+    api: session.api, load: documents?.driver, save: actions.save, exported: actions.exported, panel: setPlace,
+  });
   useAbsentEditor(site.moduleId, model.files === 'absent');
   return <section className="studio-editor" data-active={active} data-side={side} inert={!active} aria-label={t(title)}
     style={frameStyle(site, place ?? site.panel.place ?? 'over', chat) as CSSProperties}>

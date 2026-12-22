@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useT } from '@jini-ai/ui';
-import { type Asset, type RouteTable } from '@sanaa/contracts';
+import { isNativeCraftAsset, type Asset, type RouteTable } from '@sanaa/contracts';
 import type { EditorDocuments } from '../module-views.js';
 import { useCraftAssets } from '../pages/craft-workspace.js';
 import { useHostReads, type Session } from '../shared/hooks.js';
@@ -10,15 +10,16 @@ import { publishLibrary } from './library.js';
 export type EditorsByModule = Readonly<Record<string, EditorDocuments>>;
 
 /** An editor page in this Studio that can open a Library picture. */
-export type EditorRoute = { path: string; label: string; moduleId: string } & Pick<EditorDocuments, 'openTool' | 'accepts'>;
+export type EditorRoute = { path: string; label: string; moduleId: string } & Pick<EditorDocuments, 'openTool' | 'accepts' | 'projects'>;
 
 /** `documents` is composed by the app, by module. This folder imports no module's code. */
 export const editorRoutes = (table: RouteTable, byModule: EditorsByModule): EditorRoute[] => table.workspace.flatMap(route => {
   const documents = route.editor && byModule[route.editor.moduleId];
-  return documents ? [{ path: route.path, label: route.label, moduleId: route.editor!.moduleId, openTool: documents.openTool, accepts: documents.accepts }] : [];
+  return documents ? [{ path: route.path, label: route.label, moduleId: route.editor!.moduleId, openTool: documents.openTool, accepts: documents.accepts, projects: documents.projects }] : [];
 });
 
-const opens = (editor: Pick<EditorDocuments, 'accepts'>, asset: Asset) => editor.accepts.includes(asset.mime);
+const opens = ({ accepts, projects }: Pick<EditorDocuments, 'accepts' | 'projects'>, asset: Asset) =>
+  accepts.includes(asset.mime) || (projects !== undefined && isNativeCraftAsset(asset, projects));
 
 /** The Library's button for opening the selected file in an editor that reads it. */
 export function OpenInEditor({ asset, editors, session, openRoute }: {

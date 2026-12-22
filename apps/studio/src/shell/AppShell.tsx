@@ -57,7 +57,7 @@ export function AppShell(props: ShellProps) {
       editor={site && { site, title: t(nav.table.get(nav.page ?? '')?.label ?? 'Sanaa Studio'), library: editor.library }}/>
     <HeadingOutlet/>
     {page}
-    <RightColumn side={column.side} chat={assistant} close={column.close} top={site && editor.column?.top}/>
+    <RightColumn side={column.side} chat={assistant} close={column.close} place={site && editor.column}/>
     <Toast session={props.session}/>
     {approvals}
     {props.palette}

@@ -1,5 +1,5 @@
 import {
-  documentDigest, Refusal, type EditorDocument, type LiveEditorDocument, type LiveEditors, type ModuleServices,
+  craftProjectExtensions, documentDigest, Refusal, type EditorDocument, type LiveEditorDocument, type LiveEditors, type ModuleServices,
 } from '@sanaa/contracts';
 
 /** What one AI edit replaced, so it can be taken back while nothing else has changed the document. */
@@ -9,10 +9,15 @@ type Context = { signal?: AbortSignal };
 type Work<T> = (editor: LiveEditorDocument, signal: AbortSignal) => Promise<T>;
 type Apply<T> = (bytes: Uint8Array) => Promise<T>;
 type SaveRequest = {
-  id: string; name?: string; extension: string; operation: string; engine: string;
+  id: string; name?: string; operation: string; engine: string;
+  /** The Library file's extension, when it is not the one the editor saves with. */
+  extension?: string;
   write(path: string, bytes: Uint8Array): Promise<void>;
 };
-type State = Config & { queue: Promise<unknown>; undo?: Undo; source?: { assetId: string; name: string } };
+type State = Config & { queue: Promise<unknown>; undo?: Undo; sources: Source[] };
+type Source = { assetId: string; name: string; adds?: boolean };
+/** `adds`: the file joins the open document, which then comes from it as well. */
+type OpenRequest = { assetId: string; document: EditorDocument; adds?: boolean };
 
 const attempts = 3;
 
@@ -21,14 +26,17 @@ const attempts = 3;
  * a time, the last AI edit can be taken back, and a save records the Library file the document was opened from.
  */
 export function editorSession(config: Config) {
-  const state: State = { ...config, queue: Promise.resolve() };
+  const state: State = { ...config, queue: Promise.resolve(), sources: [] };
   return {
     run: <T>(context: Context, work: Work<T>) => run(state, context, work),
-    async open(editor: LiveEditorDocument, { assetId, document }: { assetId: string; document: EditorDocument }) {
+    async open(editor: LiveEditorDocument, { assetId, document, adds = false }: OpenRequest) {
       await editor.open(document);
-      state.source = { assetId, name: document.name };
+      const source = { assetId, name: document.name };
+      state.sources = adds ? [...state.sources.filter(known => known.assetId !== assetId), { ...source, adds }] : [source];
       delete state.undo;
     },
+    /** The open document also comes from this Library file. */
+    adds: (source: { assetId: string; name: string }) => { state.sources = [...state.sources, { ...source, adds: true }]; },
     edit: <T extends { bytes: Uint8Array }>(editor: LiveEditorDocument, apply: Apply<T>) => edit(state, editor, apply),
     revert: (editor: LiveEditorDocument) => revert(state, editor),
     save: (editor: LiveEditorDocument, request: SaveRequest) => saveToLibrary(state, editor, request),
@@ -80,13 +88,14 @@ async function revert(state: State, editor: LiveEditorDocument) {
 }
 
 async function saveToLibrary(state: State, editor: LiveEditorDocument, request: SaveRequest) {
-  const { id, name, extension, operation, engine, write } = request;
+  const { id, name, operation, engine, write } = request;
   const document = await editor.save();
+  const extension = request.extension ?? extensionOf(document.name);
   const staging = await state.services.staging();
   try {
     const path = staging.directory + '/document.' + extension;
     await write(path, document.bytes);
-    const provenance = { sourceIds: sourceIds(state.source, document.name), operation, params: { engine, version: state.version } };
+    const provenance = { sourceIds: sourceIds(state.sources, document.name), operation, params: { engine, version: state.version } };
     const output = { id, name: stem(name ?? document.name) + '.' + extension, path, provenance };
     const filed = await state.services.library.publishMany({ outputs: [output] });
     // The item is already filed: a page that cannot be told only keeps warning before it is left.
@@ -97,10 +106,13 @@ async function saveToLibrary(state: State, editor: LiveEditorDocument, request: 
   }
 }
 
-/** The opened asset is the source only while the active document still carries its name. */
-function sourceIds(source: State['source'], active: string) {
-  return source && stem(source.name) === stem(active) ? [source.assetId] : [];
+/** An opened asset is a source while the active document still carries its name; one that was added stays one. */
+function sourceIds(sources: readonly Source[], active: string) {
+  return sources.filter(source => source.adds || stem(source.name) === stem(active)).map(source => source.assetId);
 }
 
+const extensionOf = (name: string) => /\.([A-Za-z0-9]{1,20})$/.exec(name)?.[1]?.toLowerCase() ?? 'bin';
+
+const projectExtension = new RegExp('(?:' + craftProjectExtensions.map(extension => '\\' + extension).join('|') + ')$', 'i');
 /** A file name without its last extension. */
-export const stem = (name: string) => name.replace(/\.[A-Za-z0-9]{1,5}$/, '');
+export const stem = (name: string) => name.replace(projectExtension.test(name) ? projectExtension : /\.[A-Za-z0-9]{1,5}$/, '');

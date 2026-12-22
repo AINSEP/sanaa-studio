@@ -52,3 +52,33 @@ jobs:
         run: node --conditions=@sanaa/source --import tsx --test apps/server/tests/photocraft-sandbox.test.ts apps/server/tests/photocraft-headless.test.ts
       - name: Install and run all 13 Craft engines
         run: node --conditions=@sanaa/source --import tsx --test apps/server/tests/craft-modules.e2e.test.ts
+  craft-editors:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - name: Install prerequisites and authorize Bubblewrap user namespaces
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap ffmpeg zip unzip
+          if [[ $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0) == 1 ]]; then
+            sudo apparmor_parser -r <<'PROFILE'
+          abi <abi/4.0>,
+          include <tunables/global>
+          profile bwrap /usr/bin/bwrap flags=(unconfined) {
+            userns,
+          }
+          PROFILE
+          fi
+      - run: pnpm exec playwright-core install --with-deps chromium
+      - run: pnpm build
+      - name: Open every pinned editor in Studio
+        run: node --conditions=@sanaa/source --import tsx --test apps/server/tests/browser/craft-editors.e2e.test.ts
