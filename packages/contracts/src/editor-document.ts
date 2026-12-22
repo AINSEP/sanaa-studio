@@ -40,7 +40,11 @@ export type EditorDocumentPort = {
   open(document: EditorDocument): Promise<void>;
   save(): Promise<EditorDocument>;
   replace(request: ReplaceRequest): Promise<ReplaceResult>;
+  /** Page side only, for an editor that reports what the owner does in it. Returns how to stop listening. */
+  watch?(events: EditorDocumentEvents): () => void;
 };
+/** `changed`: the owner edited by hand. `saveRequested`: the owner used the editor's own Save. */
+export type EditorDocumentEvents = { changed(): void; saveRequested(): void };
 /** A page's document as the server holds it: `saved` tells the page the Library now has the document of that name. */
 export type LiveEditorDocument = EditorDocumentPort & { saved(name: string): Promise<void> };
 /** How a swap recognises the document it expects: the SHA-256 of its saved bytes. */
@@ -52,3 +56,34 @@ export async function documentDigest(bytes: Uint8Array) {
 export type LiveEditors = {
   connect(required: { moduleId: string; version: string; signal: AbortSignal }): Promise<LiveEditorDocument>;
 };
+
+/** The three things swapping needs from an editor page. Closing before opening keeps one tab per round trip. */
+export type DocumentPage = { open(document: EditorDocument): Promise<unknown>; save(): Promise<EditorDocument>; close(): Promise<unknown> };
+/** Whether the saved active document is still the one with SHA-256 `expected`. */
+export type Unchanged = (current: EditorDocument, expected: string) => Promise<boolean>;
+
+const sameBytes: Unchanged = async (current, expected) => await documentDigest(current.bytes) === expected;
+
+/**
+ * Swap the active document for `next` if it still is the one the caller edited; otherwise hand back what is there now.
+ * An editor whose saves differ byte for byte says for itself what `unchanged` means.
+ */
+export async function swapDocument(page: DocumentPage, { expected, next }: ReplaceRequest, unchanged = sameBytes): Promise<ReplaceResult> {
+  const current = await page.save();
+  if (!await unchanged(current, expected)) return { replaced: false, current };
+  await page.close();
+  return { replaced: true, saved: await openOrRestore(page, next, current) };
+}
+
+/** Either way a failure leaves only the previous document open, so what the caller is told matches the screen. */
+async function openOrRestore(page: DocumentPage, next: EditorDocument, previous: EditorDocument) {
+  const restore = async (error: unknown): Promise<never> => {
+    await page.open(previous);
+    throw error;
+  };
+  await page.open(next).catch(restore);
+  return page.save().catch(async (error: unknown) => {
+    await page.close();
+    return restore(error);
+  });
+}

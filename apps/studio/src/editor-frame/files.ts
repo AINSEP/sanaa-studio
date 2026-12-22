@@ -5,7 +5,7 @@ import { useHostReads, type Session } from '../shared/hooks.js';
 
 export type EditorFiles = 'checking' | 'ready' | 'absent';
 
-export const editorSource = (site: CraftEditorPage) => editorBasePath(site) + site.entry;
+export const editorSource = (site: CraftEditorPage) => editorBasePath(site) + site.entry + (site.query ? '?' + site.query : '');
 
 /** Whether the pinned web files are installed, and the module download that installs them. */
 export function useEditorFiles(site: CraftEditorPage, session: Session) {

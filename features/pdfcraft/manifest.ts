@@ -8,6 +8,8 @@ export const pdfcraftPage = {
   moduleId: 'pdfcraft',
   version: '0.23.2',
   entry: 'index.html',
+  // PdfCraft's own embedding mode: it opens and saves through messages with the page that frames it.
+  query: 'host=parent',
   aliases: [],
   // PdfCraft has its own tool columns on both sides and none for Studio to cover, so the chat sits beside it.
   panel: { width: 340, top: 0, place: 'beside' },
@@ -28,5 +30,6 @@ export const pdfcraftManifest = {
     sidebar: { group: 'modules', order: 31, icon: 'file-list-3-line' },
   }],
   slots: [],
-  tools: ['pdf.inspect', 'pdf.merge', 'pdf.split', 'pdf.compress', 'pdf.export', 'pdf.ocr', 'pdf.run_command', 'pdf.list_commands', 'pdf.describe_command', 'pdf.job.get', 'pdf.job.cancel'],
+  tools: ['pdf.inspect', 'pdf.merge', 'pdf.split', 'pdf.compress', 'pdf.export', 'pdf.ocr', 'pdf.run_command', 'pdf.list_commands', 'pdf.describe_command', 'pdf.job.get', 'pdf.job.cancel',
+    'pdf.document.open', 'pdf.document.look', 'pdf.document.edit', 'pdf.document.revert', 'pdf.document.save'],
 } satisfies ModuleManifest;

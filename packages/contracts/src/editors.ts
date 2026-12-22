@@ -13,6 +13,8 @@ export const craftEditorPage = z.object({
   version: z.string().regex(/^\d+\.\d+\.\d+$/),
   /** The entry page inside the build. */
   entry: relativePath,
+  /** What the entry page is opened with, such as a switch for its embedding mode. */
+  query: z.string().max(100).regex(/^[a-z][a-z0-9=&_-]*$/).optional(),
   /** Request prefixes the build asks for that live elsewhere in its own folder. */
   aliases: z.array(z.object({ from: relativePath, to: relativePath })).max(8),
   /**

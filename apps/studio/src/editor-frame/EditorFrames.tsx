@@ -7,6 +7,7 @@ import type { Session } from '../shared/hooks.js';
 import { Tabs } from '../shared/tabs.js';
 import { DocumentActions, type EditorsByModule } from './documents.js';
 import { useEditorFiles } from './files.js';
+import { useDocumentActions } from './hooks.js';
 import { useEditorSession } from './live.js';
 import type { EditorPanel, EditorTab } from './panel.js';
 
@@ -44,13 +45,14 @@ function EditorFrame({ site, title, active, panel, session, documents }: FramePr
   const t = useT();
   const model = useEditorFiles(site, session);
   const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
-  useEditorSession(site, frame, { api: session.api, load: documents?.driver });
+  const actions = useDocumentActions(documents, session);
+  useEditorSession(site, frame, { api: session.api, load: documents?.driver, save: actions.save });
   const beside = panel.assistant && site.panel.place === 'beside';
   return <section className="studio-editor" data-active={active} data-beside={beside} inert={!active} aria-label={t(title)}
     style={{ '--studio-editor-panel': site.panel.width + 'px' } as CSSProperties}>
     <div className="studio-editor-bar">
       <span className="studio-editor-title">{t(title)}</span>
-      {model.files === 'ready' && <DocumentActions documents={documents} session={session}/>}
+      {model.files === 'ready' && <DocumentActions documents={documents} session={session} actions={actions}/>}
       <Tabs label="Editor panel" tabs={editorTabs} active={panel.tab} onSelect={panel.setTab} renderPanel={() => null} layout={tabColumn}/>
     </div>
     {model.files === 'ready'

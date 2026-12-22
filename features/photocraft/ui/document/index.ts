@@ -1,7 +1,6 @@
-import type { EditorDocumentPort } from '@sanaa/contracts';
+import { swapDocument, type EditorDocumentPort } from '@sanaa/contracts';
 import { photoPage, type PhotoPage } from './page.js';
 import { shield } from './shield.js';
-import { swapDocument } from './swap.js';
 
 /**
  * The document open in one embedded PhotoCraft. Calls run one at a time, only while the owner can see the tab (the

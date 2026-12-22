@@ -1,6 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { createFrontendSessionBridge } from '@jini-ai/chat/browser/frontend-session-bridge';
-import { editorCapability, editorRequest, type CraftEditorPage, type EditorDocumentPort } from '@sanaa/contracts';
+import {
+  editorCapability, editorRequest, type CraftEditorPage, type EditorDocumentEvents, type EditorDocumentPort,
+} from '@sanaa/contracts';
 import type { EditorDocuments } from '../module-views.js';
 import type { StudioApi } from '../shared/api.js';
 import { createUnsavedGuard, type UnsavedGuard } from './unsaved.js';
@@ -9,19 +11,31 @@ import { createUnsavedGuard, type UnsavedGuard } from './unsaved.js';
  * Let server tools reach the document open in this frame, over a Jini frontend session. The newest page wins, so a page
  * reports itself again when the owner returns to it or its session reconnects.
  */
-export function useEditorSession(site: CraftEditorPage, element: HTMLIFrameElement | null, { api, load }: {
-  api: StudioApi; load: EditorDocuments['driver'] | undefined;
+export function useEditorSession(site: CraftEditorPage, element: HTMLIFrameElement | null, { api, load, save }: {
+  api: StudioApi; load: EditorDocuments['driver'] | undefined; save(): unknown;
 }) {
   const { moduleId, version } = site;
+  const saving = useRef(save);
+  saving.current = save;
   useEffect(() => {
     if (!element || !load) return;
-    let document_: Promise<EditorDocumentPort> | undefined;
-    const port = () => document_ ??= load().then(create => create(element));
+    // Loaded with the frame: a driver that listens to its editor must be there before the editor reports itself.
+    const port = load().then(create => create(element));
     const unsaved = createUnsavedGuard(window);
+    const watched = watch(port, { changed: () => unsaved.changed(handEdits), saveRequested: () => { void saving.current(); } });
     const close = connect({ moduleId, version, api, run: async (capability, input) =>
-      perform({ document_: await port(), api, unsaved }, capability, input) });
-    return () => { close(); unsaved.clear(); };
+      perform({ document_: await port, api, unsaved }, capability, input) });
+    return () => { close(); watched(); unsaved.clear(); };
   }, [moduleId, version, element, api, load]);
+}
+
+/** The guard's entry for edits made by hand in an editor, which does not say which document they are in. */
+const handEdits = '';
+
+function watch(port: Promise<EditorDocumentPort>, events: EditorDocumentEvents) {
+  // A driver that fails to load is reported by the call that needs it.
+  const stop = port.then(document_ => document_.watch?.(events), () => undefined);
+  return () => { void stop.then(done => done?.()); };
 }
 
 type Connection = {
@@ -62,6 +76,7 @@ async function perform(page: Page, capability: string, input: unknown) {
   const { document_, api, unsaved } = page;
   if (capability === 'editor.saved') {
     unsaved.saved(editorRequest.saved.parse(input).name);
+    unsaved.saved(handEdits);
     return {};
   }
   if (capability === 'editor.open') {

@@ -1,4 +1,4 @@
-import type { EditorDocumentPort } from '@sanaa/contracts';
+import { psdMime, type EditorDocumentPort } from '@sanaa/contracts';
 import { lazyView } from './shared/lazy-view.js';
 import type { PageViews, PanelViews } from './shell/slots.js';
 
@@ -42,11 +42,18 @@ export type EditorDocuments = {
   driver(): Promise<(frame: HTMLIFrameElement) => EditorDocumentPort>;
   /** The module's tools behind Open from Library and Save to Library. */
   openTool: string; saveTool: string;
+  /** The Library file types the editor opens. */
+  accepts: readonly string[];
 };
 /** By module; each module's driver loads with its editor. */
 export const editorDocuments: Readonly<Record<string, EditorDocuments>> = {
   photocraft: {
     driver: () => import('@sanaa/photocraft/ui').then(ui => ui.createEditorDocument),
     openTool: 'photo.document.open', saveTool: 'photo.document.save',
+    accepts: ['image/png', 'image/jpeg', 'image/webp', psdMime],
+  },
+  pdfcraft: {
+    driver: () => import('@sanaa/pdfcraft/ui').then(ui => ui.createEditorDocument),
+    openTool: 'pdf.document.open', saveTool: 'pdf.document.save', accepts: ['application/pdf'],
   },
 };

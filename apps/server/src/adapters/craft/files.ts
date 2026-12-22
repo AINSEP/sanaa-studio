@@ -1,5 +1,5 @@
 import { constants } from 'node:fs';
-import { copyFile, lstat, realpath } from 'node:fs/promises';
+import { copyFile, lstat, readFile, realpath, writeFile } from 'node:fs/promises';
 import { Refusal } from '@sanaa/contracts';
 
 export function copySource(path: string, target: string) {
@@ -27,3 +27,9 @@ export async function redactor(pairs: readonly (readonly [string, string])[]) {
   const ordered = forms.flat().filter(([form]) => form.length > 1).toSorted((a, b) => b[0].length - a[0].length);
   return (text: string) => ordered.reduce((value, [form, label]) => value.replaceAll(form, label), text);
 }
+
+/** How a module reads Library bytes for its editor and stages bytes for the Library. */
+export const documentFiles = {
+  read: (path: string): Promise<Uint8Array> => readFile(path),
+  write: (path: string, bytes: Uint8Array) => writeFile(path, bytes, { mode: 0o600 }),
+};
