@@ -154,8 +154,11 @@ function checkModuleData(path, node) {
     errors.push(path + ' → ' + spec.text + ' · a module manifest or contracts file imports only zod, @sanaa/contracts, pure Craft hygiene and its sibling data file');
   }
 }
+function isHost(spec) {
+  return isBuiltin(spec) || /^(?:(?:electron|react|react-dom)(?:\/|$)|@jini-ai\/)/.test(spec);
+}
 function checkHost({ path, spec, target }) {
-  const host = isBuiltin(spec) || /^(?:(?:electron|react|react-dom)(?:\/|$)|@jini-ai\/)/.test(spec);
+  const host = isHost(spec);
   if (path.startsWith('packages/') && host && !adapters.has(owner(path))) return 'host access in pure contracts';
   if (isCore(path) && (host || target?.includes('/adapters/'))) return 'host access in feature core';
   if (pureImportsAdapter({ path, target })) return 'adapter package in pure code';
