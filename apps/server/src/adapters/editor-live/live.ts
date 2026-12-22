@@ -9,7 +9,9 @@ type Deps = { sessions: PageSessions; transfers: Transfers; connectMs?: number; 
 type Page = { connections: Map<string, EditorConnection>; deps: Deps };
 type Call = { moduleId: string; capability: EditorCapability; input: Record<string, unknown>; signal: AbortSignal };
 
-const notOpen = 'The editor is not open in Studio. Ask the owner to open the editor page, then try again.';
+/** Says what the caller can do itself: open the page, or use the module's tools that need no editor. */
+const notOpen = (moduleId: string) => 'The editor is not open in Studio. Open it with studio.navigate (route "/modules/' + moduleId
+  + '/editor") and try again, or work on the Library item with this module\'s other tools, which need no editor.';
 const connectMs = 20_000;
 const callMs = 90_000;
 
@@ -33,7 +35,7 @@ async function waitFor(page: Page, moduleId: string, signal: AbortSignal) {
   for (;;) {
     const connected = page.connections.get(moduleId);
     if (connected) return connected;
-    if (Date.now() >= until) throw new Refusal('unavailable', notOpen);
+    if (Date.now() >= until) throw new Refusal('unavailable', notOpen(moduleId));
     await delay(200, undefined, { signal });
   }
 }
@@ -45,7 +47,7 @@ async function call(page: Page, { moduleId, capability, input, signal }: Call) {
     .catch((error: unknown) => { throw refusal(error, limit); });
   if (answer) return answer.output;
   if (connection && page.connections.get(moduleId) === connection) page.connections.delete(moduleId);
-  throw new Refusal('unavailable', notOpen);
+  throw new Refusal('unavailable', notOpen(moduleId));
 }
 
 /** A page's own words for what went wrong reach the caller. */

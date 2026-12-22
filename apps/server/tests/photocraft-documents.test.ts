@@ -109,3 +109,9 @@ test('a page running another engine version is refused rather than edited', () =
     assert.equal(result.ok, false);
     assert.match(JSON.stringify(result), /version 0\.0\.1/);
   }));
+
+test('a call with no editor page open says how to open it', async () => {
+  const live = createLiveEditors({ sessions: { routes: [], invoke: async () => null } as never, transfers: createTransfers(), connectMs: 1 });
+  await assert.rejects(live.editors.connect({ moduleId: 'photocraft', version: '0.24.5', signal: AbortSignal.timeout(5000) }),
+    /studio\.navigate \(route "\/modules\/photocraft\/editor"\).*need no editor/);
+});
