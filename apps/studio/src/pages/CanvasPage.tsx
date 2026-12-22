@@ -59,11 +59,18 @@ function CanvasToolbar({ model }: { model: CanvasModel }) {
             onPress={() => model.resizeCopy(item.preset)}>{t(item.label)}</Button>)}
         </div>
       </details>}
-      <details className="canvas-new"><summary className="icon-text"><RemixIcon name="add-line" size={15}/>{t('New canvas')}</summary><CreateForm model={model}/></details>
+      <NewCanvas model={model}/>
       {board && <Button className="button-primary" agentHandle="canvas-export-png" onPress={model.exportPng}>{t('Export PNG to Library')}</Button>}
       {board && <Button agentHandle="canvas-export-svg" onPress={model.exportSvg}>{t('Export SVG to Library')}</Button>}
     </div>
   </section>;
+}
+
+/** Keyed by the open canvas, so creating one (which opens it) closes the form. */
+export function NewCanvas({ model }: { model: CanvasModel }) {
+  return <details key={model.doc?.id} className="canvas-new">
+    <summary className="icon-text"><RemixIcon name="add-line" size={15}/>{model.t('New canvas')}</summary><CreateForm model={model}/>
+  </details>;
 }
 
 const resizePresets = [
