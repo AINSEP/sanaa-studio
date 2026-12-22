@@ -61,3 +61,8 @@ test('pure contracts and feature cores reject every entry of a host module', () 
     assert.equal(forbidden({ path: 'features/chat/index.ts', spec }), 'host access in feature core', spec);
   }
 });
+
+test('the type check covers the desktop preload script', () => {
+  const { include } = JSON.parse(readFileSync('tsconfig.json', 'utf8'));
+  assert.ok(include.includes('apps/**/*.cts'));
+});
