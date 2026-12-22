@@ -10,9 +10,9 @@ export type Studio = Awaited<ReturnType<typeof startStudio>>;
 const server = resolve(import.meta.dirname, '../../dist/server.mjs');
 const repository = resolve(import.meta.dirname, '../../../..');
 
-export async function startStudio(root: string) {
+export async function startStudio(root: string, environment: Record<string, string> = {}) {
   const child = spawn(process.execPath, [server], {
-    cwd: repository, env: { ...process.env, SANAA_DATA_DIR: root, SANAA_OPEN_BROWSER: '0', SANAA_PORT: '0' }, stdio: ['ignore', 'pipe', 'pipe'],
+    cwd: repository, env: { ...process.env, SANAA_DATA_DIR: root, SANAA_OPEN_BROWSER: '0', SANAA_PORT: '0', ...environment }, stdio: ['ignore', 'pipe', 'pipe'],
   });
   const address = await ready(child.stdout);
   const call = async (id: string, input: unknown) => {
