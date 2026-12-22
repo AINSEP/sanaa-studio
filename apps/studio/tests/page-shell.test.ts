@@ -4,7 +4,7 @@ import test from 'node:test';
 import { createElement, type ComponentType, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { I18nProvider } from '@jini-ai/ui';
-import { builtinRoutes } from '@sanaa/contracts';
+import { builtinRoutes, createRouteTable } from '@sanaa/contracts';
 import { dictionaries } from '../src/i18n.js';
 import { AgentPluginsPage } from '../src/sections/agent-plugins/index.js';
 import { ConnectorsPage } from '../src/sections/connectors/index.js';
@@ -13,6 +13,7 @@ import { SecretsPage } from '../src/sections/secrets/index.js';
 import { SkillsPage } from '../src/sections/skills/index.js';
 import { badgeText, bellCount } from '../src/shell/bell.js';
 import { installedPages, isCurrentPlace, navPlaces } from '../src/shell/places.js';
+import { photocraftPage } from '../../../features/photocraft/manifest.js';
 import { PageControls } from '../src/shell/page-slots.js';
 import { RightColumn } from '../src/shell/RightColumn.js';
 import { Toast } from '../src/shell/Toast.js';
@@ -47,9 +48,22 @@ test('module pages sit behind the one Modules entry and light it', () => {
     { path: '/modules/a/b', label: 'Adjust', icon: 'a', group: 'modules', order: 1 },
   ] as const;
   assert.deepEqual(navPlaces(sidebar).map(entry => entry.path), ['/library', '/modules']);
-  assert.deepEqual(installedPages(sidebar, '/modules/a/b'), [{ path: '/modules/a/b', label: 'Adjust', current: true }]);
+  assert.deepEqual(installedPages({ sidebar, get: () => undefined }, '/modules/a/b'), [{ path: '/modules/a/b', label: 'Adjust', current: true }]);
   assert.equal(isCurrentPlace('/modules', '/modules/a/b'), true);
   assert.equal(isCurrentPlace('/library', '/modules/a/b'), false);
+});
+
+test('the module switchers list each module once, as its editor page or its only page', () => {
+  // The tool page is ordered first, so the editor wins by its route data and not by its place.
+  const table = createRouteTable([
+    { path: '/modules/figcraft/documents', kind: 'workspace', label: 'Design tools', viewKey: 'figcraft.documents', sidebar: { group: 'modules', order: 20, icon: 'a' } },
+    { path: '/modules/figcraft/editor', kind: 'workspace', label: 'FigCraft', editor: photocraftPage, sidebar: { group: 'modules', order: 21, icon: 'a' } },
+    { path: '/modules/anicraft/overview', kind: 'workspace', label: 'AniCraft', viewKey: 'anicraft.overview', sidebar: { group: 'modules', order: 30, icon: 'a' } },
+  ]);
+  assert.deepEqual(installedPages(table, '/modules/figcraft/documents'), [
+    { path: '/modules/figcraft/editor', label: 'FigCraft', current: true },
+    { path: '/modules/anicraft/overview', label: 'AniCraft', current: false },
+  ]);
 });
 
 test('the bell counts waiting requests and what the assistant did since Activity was last open', () => {

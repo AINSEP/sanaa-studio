@@ -39,7 +39,7 @@ export function AppShell(props: ShellProps) {
   const context: MenuContext = {
     t, page: menus, tabs, side: column.side, hasControls: column.hasControls, canBack: nav.canBack, canForward: nav.canForward,
     places: navPlaces(nav.sidebar).map(({ path, label }) => ({ path: nav.hrefFor(path), label, current: isCurrentPlace(path, nav.page) })),
-    modules: installedPages(nav.sidebar, nav.page), version: version.version,
+    modules: installedPages(nav.table, nav.page), version: version.version,
     go: props.go, back: nav.back, forward: nav.forward, show: column.show, find: openCommandPalette,
   };
   const press = (side: 'ai' | 'controls') => narrow && column.open && column.side === side ? column.close() : column.show(side);

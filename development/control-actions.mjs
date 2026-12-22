@@ -17,7 +17,7 @@ export const controlActions = {
   'EditorFrames.tsx': { 'model.install': 'modules.engine.install' },
   'ModulesPage.tsx': {
     'model.add': 'modules.install', 'model.remove': 'modules.uninstall', request: 'human-decision:modules.uninstall',
-    'model.install': 'modules.engine.install', requestInstall: 'human-decision:modules.engine.install', 'model.cancel': 'modules.engine.cancel',
+    'model.install': 'modules.engine.install', requestInstall: 'human-decision:modules.engine.install', 'model.cancel': 'modules.engine.cancel', followLink: 'transport:shell-navigation', go: 'transport:shell-navigation',
   },
   'MenuRow.tsx': { run: 'transport:shell-navigation', barKey: 'transport:shell-navigation', 'context.find': 'transport:command-palette', press: 'transport:column-side' },
   'NavBar.tsx': { go: 'transport:shell-navigation', followLink: 'transport:shell-navigation' },
