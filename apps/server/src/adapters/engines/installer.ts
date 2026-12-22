@@ -36,7 +36,7 @@ type Context = Required<Omit<InstallerOptions, 'confinement'>> & Pick<InstallerO
 /**
  * The production `ModuleInstaller`. A download streams into `engines/.staging/<random>/` on the same volume as its
  * target, must have the pinned length and SHA-256 before anything is unpacked, is unpacked in staging, and its
- * program must report the pinned version. Only then is the staged folder renamed into place; a previous folder there
+ * program must report the pinned version (a `files` release has no program to run). Only then is the staged folder renamed into place; a previous folder there
  * is moved to `engines/.trash/` first and deleted after. Removal also goes through `.trash/`, and `sweep` clears both
  * at startup, so an interrupted install or removal never leaves a half-written engine where Sanaa looks for it.
  */
@@ -53,7 +53,8 @@ export function createEngineInstaller(options: InstallerOptions): ModuleInstalle
     build,
     present: artifact => {
       const current = build(artifact);
-      return current !== undefined && present(join(folder(context, artifact), current.executable), context.platform.startsWith('win32-'));
+      const needsMode = artifact.kind !== 'files' && !context.platform.startsWith('win32-');
+      return current !== undefined && present(join(folder(context, artifact), current.executable), needsMode);
     },
     install: request => install(context, { ...request, build: build(request.artifact) }),
     remove: async artifact => {
@@ -66,10 +67,10 @@ export function createEngineInstaller(options: InstallerOptions): ModuleInstalle
 
 const folder = (context: Context, value: CraftRelease) => join(context.engines, value.id, value.version);
 
-function present(path: string, windows: boolean) {
+function present(path: string, needsMode: boolean) {
   try {
     const info = statSync(path);
-    return info.isFile() && (windows || (info.mode & 0o111) !== 0);
+    return info.isFile() && (!needsMode || (info.mode & 0o111) !== 0);
   } catch {
     return false;
   }
@@ -97,11 +98,12 @@ async function install(context: Context, request: InstallRequest) {
     report('unpacking');
     const format = new URL(build.url).pathname.endsWith('.tar.gz') ? 'tar.gz' : 'zip';
     await unpack({ archive, format, target: staged, root: build.root, executable: build.executable, signal,
+      ...artifact.kind === 'files' ? { programMode: 0o644 } : {},
       limits: { entries: artifact.limits?.entries ?? context.limits.entries, bytes: artifact.limits?.unpackedBytes ?? context.limits.bytes } });
     await rm(archive, { force: true });
     await writeNotices(staged, artifact.notices ?? []);
     report('checking');
-    await checkVersion({ context, staged, build, artifact, signal });
+    if (artifact.kind !== 'files') await checkVersion({ context, staged, build, artifact, signal });
     signal.throwIfAborted();
     await replace({ staged, target: folder(context, artifact), trash: context.trash });
     report('done');

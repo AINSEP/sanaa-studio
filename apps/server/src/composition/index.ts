@@ -86,7 +86,9 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   rollback.push(() => video.runner.close());
   const memory = memoryReader({ ...required, now: clock });
   const queue = createCallQueue();
-  const { tools, routes, state, modules } = mountModules({ catalog: required.modules ?? productionModules(locations, pdfEngine()), sql: db.port, clock, errors, approvals, serialize: queue.serialize,
+  const catalog = required.modules ?? productionModules(locations, pdfEngine());
+  const editors = { root, sites: catalog.flatMap(definition => definition.editor ? [definition.editor] : []) };
+  const { tools, routes, state, modules } = mountModules({ catalog, sql: db.port, clock, errors, approvals, serialize: queue.serialize,
     installer: required.engineInstaller ?? createEngineInstaller({ root }), studio: { memory, activity, approvals, settings, onLocalAccessLocked: required.onLocalAccessLocked }, services: moduleServices({ work: temporary, library, files, errors, settings, clock, filing }) });
   rollback.push(() => modules.close());
   const plugin = await mountMediaPlugin(required.mediaPlugin);
@@ -98,7 +100,7 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   const commands = bindCommands({ tools, dispatcher, approvals });
   return {
     commands, tools, routes, settings, mcp: commandHttp(commands), dispatcher, approvals, voice: createVoice(localSpeech(root, required.voiceSource)),
-    chat: chat.service, library: library.service, proxies: cache.proxies, files, registry, errors, navigation: () => state.nav, modules,
+    chat: chat.service, library: library.service, proxies: cache.proxies, files, registry, errors, editors, navigation: () => state.nav, modules,
     close: () => closeInOrder([
       () => chat.service.close(), () => modules.close(dispatcher.idle), () => video.runner.close(), () => files.close(), () => { db.close(); },
     ]),

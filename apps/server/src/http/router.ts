@@ -6,6 +6,7 @@ import type { compose } from '../composition/index.js';
 import { operation } from '../errors.js';
 import type { LocalAccessPolicy } from '../ports/local-access.js';
 import { assetPathId, availableAssetFile, sendFile, studioFile } from './content.js';
+import { sendEditorFile } from './editor-files.js';
 import { json, readBytes, readJson, sendFailure } from './io.js';
 import { jobEvents } from './job-events.js';
 import { serveMcp } from './mcp.js';
@@ -44,6 +45,7 @@ async function dispatch(runtime: Runtime, input: Request) {
   if (path === '/mcp') return mcp(runtime, req, res);
   if (path.startsWith('/api/')) return api(runtime, input);
   if (!isRead(req)) throw new Refusal('not_found', 'Route not found.');
+  if (path.startsWith('/editors/')) return sendEditorFile(req, res, { ...runtime.host.editors, path, origin: runtime.address });
   return sendFile(req, res, await studioFile({ root: runtime.studio, path, routes: runtime.host.routes.table() }));
 }
 

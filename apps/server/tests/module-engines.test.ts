@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,7 +16,7 @@ import { createModuleEngines } from '../src/module-engines.js';
 import { registryDescriptors } from '../src/wiring.js';
 
 type Host = Awaited<ReturnType<typeof compose>>;
-type Setup = { platform?: string; custom?: boolean; checkReady?: ModuleDefinition['checkReady']; artifact?(server: ArchiveServer, body: Buffer): CraftRelease };
+type Setup = { platform?: string; custom?: boolean; web?: boolean; checkReady?: ModuleDefinition['checkReady']; artifact?(server: ArchiveServer, body: Buffer): CraftRelease };
 type Context = { host: Host; server: ArchiveServer; root: string; body: Buffer };
 
 /** The fixture module, declaring the probe engine served by a local test server. Nothing here reaches the internet. */
@@ -25,7 +26,8 @@ async function withEngineHost(setup: Setup, work: (context: Context) => Promise<
   const body = zipArchive(goodEntries);
   server.serve('/engine.zip', body);
   const artifact = setup.artifact?.(server, body) ?? artifactFor(server, body);
-  const definition: ModuleDefinition = { ...fixtureModule, checkReady: setup.checkReady, engine: { artifact, custom: setup.custom ?? false } };
+  const files = setup.web ? webFiles(server) : undefined;
+  const definition: ModuleDefinition = { ...fixtureModule, checkReady: setup.checkReady, engine: { artifact, files, custom: setup.custom ?? false } };
   const engineInstaller: ModuleInstaller = createEngineInstaller({
     root, confinement: { sandbox: unconfined() }, platform: setup.platform ?? 'linux-x64', policy: loopback, timeouts: { connectMs: 2000, idleMs: 5000 }, freeSpace: () => Promise.resolve(2 ** 40),
   });
@@ -37,6 +39,14 @@ async function withEngineHost(setup: Setup, work: (context: Context) => Promise<
     await rm(root, { recursive: true, force: true });
   }
 }
+const page = zipArchive([{ name: 'web/' }, { name: 'web/index.html', data: '<!doctype html>' }]);
+/** A files-only release, such as an editor's web build, beside the engine. */
+function webFiles(server: ArchiveServer): CraftRelease {
+  server.serve('/web.zip', page);
+  const build = { url: server.url('/web.zip'), sha256: createHash('sha256').update(page).digest('hex'), size: page.length, unpackedSize: 100, root: 'web', executable: 'index.html' };
+  return { id: 'probe-web', version: probe.version, kind: 'files', artifacts: { 'linux-x64': build } };
+}
+const webPage = (root: string) => join(root, 'engines', 'probe-web', probe.version, 'index.html');
 const owner = (host: Host, id: string, input: unknown) => host.dispatcher.call({ id, input }, 'owner');
 const listing = (host: Host) => moduleListing.array().parse(host.modules.catalog())[0]!;
 const engineOf = (host: Host) => listing(host).engine!;
@@ -251,3 +261,22 @@ test('closing refuses new downloads and waits for a removal in progress', async 
   await Promise.all([removing, closing]);
   assert.equal(closed, true);
 });
+
+test('a module\'s web files download with its engine as one job and are removed with it', { skip: process.platform === 'win32' }, () => withEngineHost({ web: true }, async ({ host, root, body }) => {
+  assert.equal(engineOf(host).sizeBytes, body.length + page.length);
+  const job = await finished(host, (await startDownload(host)).id);
+  assert.deepEqual([job.state, job.bytes, job.total], ['succeeded', body.length + page.length, body.length + page.length]);
+  assert.deepEqual([await exists(engineFile(root)), await exists(webPage(root))], [true, true]);
+  assert.equal((await stat(webPage(root))).mode & 0o111, 0, 'Web files are not executable.');
+  await rm(webPage(root));
+  assert.equal(engineOf(host).state, 'missing');
+  assert.equal((await finished(host, (await startDownload(host)).id)).state, 'succeeded');
+  assert.ok((await owner(host, 'modules.uninstall', { id: 'fixture' })).ok);
+  assert.deepEqual([await exists(engineFile(root)), await exists(webPage(root))], [false, false]);
+}));
+
+test('with a custom engine only the web files download', { skip: process.platform === 'win32' }, () => withEngineHost({ web: true, custom: true }, async ({ host, root }) => {
+  const job = await finished(host, (await startDownload(host)).id);
+  assert.deepEqual([job.state, job.total], ['succeeded', page.length]);
+  assert.deepEqual([await exists(engineFile(root)), await exists(webPage(root))], [false, true]);
+}));

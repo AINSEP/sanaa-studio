@@ -13,6 +13,7 @@ export const controlActions = {
     reset: 'transport:appearance-preference', remove: 'transport:design-system', showImport: 'transport:design-system', upload: 'transport:design-system',
   },
   'CatalogFeedback.tsx': { retry: 'transport:modules-catalog-refresh' },
+  'EditorFrames.tsx': { 'model.install': 'modules.engine.install' },
   'ModulesPage.tsx': {
     'model.add': 'modules.install', 'model.remove': 'modules.uninstall', request: 'human-decision:modules.uninstall',
     'model.install': 'modules.engine.install', requestInstall: 'human-decision:modules.engine.install', 'model.cancel': 'modules.engine.cancel',

@@ -972,5 +972,11 @@
   "Square 1080p for Instagram": "Square 1080p for Instagram",
   "Personal settings": "Personal settings",
   "Use personal settings": "Use personal settings",
-  "Chats use your own Claude and Codex MCP servers, skills, settings and memory. Turn it off to run chats with Studio tools only. Applies from the next reply.": "Chats use your own Claude and Codex MCP servers, skills, settings and memory. Turn it off to run chats with Studio tools only. Applies from the next reply."
+  "Chats use your own Claude and Codex MCP servers, skills, settings and memory. Turn it off to run chats with Studio tools only. Applies from the next reply.": "Chats use your own Claude and Codex MCP servers, skills, settings and memory. Turn it off to run chats with Studio tools only. Applies from the next reply.",
+  "Controls": "Controls",
+  "AI": "AI",
+  "Editor panel": "Editor panel",
+  "Checking the editor…": "Checking the editor…",
+  "The editor is not installed yet.": "The editor is not installed yet.",
+  "Download editor": "Download editor"
 }

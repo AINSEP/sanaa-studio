@@ -11,6 +11,12 @@ const securedCatalog = z.array(z.object({
 }));
 export type CatalogTool = z.output<typeof securedCatalog>[number];
 
+/** Whether a file Studio serves is there yet, such as an editor page that downloads with its module. */
+export async function fileInstalled(path: string, fetcher: typeof fetch = fetch) {
+  try { return (await fetcher(path, { method: 'HEAD', cache: 'no-store', credentials: 'same-origin' })).ok; }
+  catch { return false; }
+}
+
 export function createApi(fetcher: typeof fetch) {
   const request = (path: string, input: RequestInit = {}) => fetcher(path, { ...input, credentials: 'same-origin' });
   const post = (path: string, input: unknown) => request(path, {

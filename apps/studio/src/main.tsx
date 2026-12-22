@@ -30,6 +30,7 @@ import { LibraryPage } from './pages/LibraryPage.js';
 import { ModulesPage } from './pages/ModulesPage.js';
 import { AppShell } from './shell/AppShell.js';
 import { useDockEscape, useDockWidth } from './shell/dock-state.js';
+import { EditorFrames, useEditorPanel, type EditorPanel } from './editor-frame/index.js';
 import { useNavigation } from './shell/navigation.js';
 import { ModulePageView, SlotHost } from './shell/slots.js';
 import { moduleViews } from './module-views.js';
@@ -56,7 +57,9 @@ function useShell(session: Session) {
   const [open, setOpen] = useState(() => readDockPreference('open', 'false') === 'true');
   const toggleRef = useRef<HTMLButtonElement>(null);
   const expanded = nav.page === '/chat';
-  const dockOpen = open && !expanded;
+  const editor = useEditorPanel(nav.page === nav.workspace.route.path ? nav.workspace.route.editor : undefined);
+  // An editor page shows the assistant over its own right-hand column instead of the dock.
+  const dockOpen = open && !expanded && !editor.site;
   const setDock = useCallback((value: boolean) => {
     setOpen(value);
     saveDockPreference('open', String(value));
@@ -64,13 +67,21 @@ function useShell(session: Session) {
   const closeDock = useCallback(() => { setDock(false); toggleRef.current?.focus(); }, [setDock]);
   useDockEscape(dockOpen, closeDock);
   const expand = () => nav.open('/chat');
-  const closeChat = () => { if (expanded) nav.open(nav.workspacePath); else closeDock(); };
+  const closeChat = () => closeAssistant({ expanded, editor, leave: () => nav.open(nav.workspacePath), closeDock });
+  const toggleDock = () => { if (editor.site) editor.setTab(editor.assistant ? 'controls' : 'ai'); else setDock(!open); };
   const go = (next: string) => {
     nav.open(next);
     const target = nav.table.match(next)?.route;
     if (target?.kind === 'workspace' && target.path === next) void session.invoke('studio.navigate', { route: next }).then(nav.localNavigation);
   };
-  return { nav, dock: useDockWidth(), dockOpen, toggleDock: () => setDock(!open), toggleRef, expand, expanded, closeChat, go };
+  const assistantShown = dockOpen || editor.assistant;
+  return { nav, editor, dock: useDockWidth(), dockOpen, assistantShown, toggleDock, toggleRef, expand, expanded, closeChat, go };
+}
+
+function closeAssistant({ expanded, editor, leave, closeDock }: { expanded: boolean; editor: EditorPanel; leave(): void; closeDock(): void }) {
+  if (expanded) leave();
+  else if (editor.site) editor.setTab('controls');
+  else closeDock();
 }
 
 function Studio({ api }: { api: StudioApi }) {
@@ -78,9 +89,9 @@ function Studio({ api }: { api: StudioApi }) {
   const session = useTools(api);
   const shell = useShell(session);
   const access = useLocalAccess(session);
-  const { nav, dockOpen, expanded } = shell;
+  const { nav, editor, expanded, assistantShown } = shell;
   const diagnostics = useStudioDiagnostics(session, nav.page ?? '');
-  const inventory = useChatInventory(api, dockOpen || expanded || nav.page === '/settings');
+  const inventory = useChatInventory(api, assistantShown || expanded || nav.page === '/settings');
   const appearance = useAppearance();
   const tools = useToolCatalog(api, nav.registryRevision);
   useWebMcp(api, tools, session.refresh);
@@ -89,12 +100,14 @@ function Studio({ api }: { api: StudioApi }) {
       approvals={<Approvals model={diagnostics} session={session}/>}
       page={<main className="studio-main" hidden={expanded}>
         <Workspace session={session} nav={nav}/>
+        <EditorFrames path={nav.page} table={nav.table} panel={editor} session={session}/>
         {(nav.page === '/memory' || nav.page === '/activity') && <DiagnosticsPage model={diagnostics} page={nav.page}/>}
         {nav.page === '/appearance' && <AppearancePage appearance={appearance}/>}
         <PreferencePages access={access} page={nav.page} session={session} changed={nav.refreshRegistry} inventory={inventory} go={shell.go}/>
       </main>}
       assistant={<KitErrorBoundary title={t('The assistant could not be shown.')} incident={{ step: 'Show the assistant dock', operation: 'ui.chat' }}>
-        <AssistantSurface session={session} inventory={inventory} visible={dockOpen || expanded} expanded={expanded} expand={shell.expand} close={shell.closeChat}/>
+        <AssistantSurface session={session} inventory={inventory} visible={assistantShown || expanded} expanded={expanded} column={editor.column}
+          expand={shell.expand} close={shell.closeChat}/>
       </KitErrorBoundary>}/>;
 }
 
@@ -108,14 +121,15 @@ function PreferencePages({ page, session, changed, inventory, go, access }: {
 
 function Workspace({ session, nav }: { session: Session; nav: ReturnType<typeof useNavigation> }) {
   const t = useT();
-  const { path: page, viewKey } = nav.workspace.route;
+  const { path: page, viewKey, editor } = nav.workspace.route;
   const Page = pageView[page];
   const ModuleView = viewKey === undefined ? undefined : moduleViews.pages[viewKey];
   const openCanvas = (slug: string) => nav.open('/canvas/' + slug);
   const { read, followJob } = useHostReads(session.api, session.refresh);
   const calls = useMemo(() => ({ invoke: session.invoke, read, followJob }), [session.invoke, read, followJob]);
   useEffect(() => showPageSnapshot(page === nav.page), [page, nav.page]);
-  return <div hidden={page !== nav.page}><KitErrorBoundary key={page} title={t('This workspace page could not be shown.')}
+  // Editor pages are drawn by the persistent frame layer.
+  return <div hidden={page !== nav.page || editor !== undefined}><KitErrorBoundary key={page} title={t('This workspace page could not be shown.')}
     incident={{ step: 'Show workspace page', operation: 'ui.page' }}>
     {Page && <Page session={session} slug={nav.slug} openCanvas={openCanvas} slots={nav.slots}/>}
     {!Page && ModuleView && <ModulePageView View={ModuleView} calls={calls}/>}

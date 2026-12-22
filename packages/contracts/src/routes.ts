@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { craftEditorPage } from './editors.js';
 
 /** Studio route descriptors: pure, JSON-serializable data shared by the server, Studio and future module manifests. */
 const kebab = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -21,6 +22,8 @@ export const sidebarPlacement = z.object({ group: sidebarGroup, order, icon });
 export const routeDescriptor = z.object({
   path: staticPath, kind: routeKind, label: i18nKey,
   params: z.array(routeParam).max(3).optional(), sidebar: sidebarPlacement.optional(), viewKey: namespacedId.optional(),
+  /** The page is an embedded upstream editor instead of a Studio view. */
+  editor: craftEditorPage.optional(),
 }).superRefine((route, context) => {
   const segments = route.path.split('/').slice(1);
   if (segments[0] === modulesPrefix && segments.length !== 1 && segments.length !== 3) {
