@@ -45,13 +45,13 @@ import { moduleServices } from './bridges/module-services.js';
 export const migrations = [...slices['media-library'].migrations, ...slices.canvas.migrations, ...slices.video.migrations, ...slices.project.migrations, activityMigration, modulesMigration, settingsMigration,
   ...slices.chat.migrations, ...slices.fonts.migrations, ...slices['brand-kit'].migrations].sort((a, b) => a.id.localeCompare(b.id));
 
+/** A fixed catalog, or one built once the host has the services its modules need. */
+type ModuleSource = readonly ModuleDefinition[] | ((editors: LiveEditors) => Promise<readonly ModuleDefinition[]>);
+
 /**
  * `modules` is the module catalog; it defaults to the production catalog. Tests and development pass the fixture here.
  * `engineInstaller` downloads module engines into `root`; tests pass one that serves small local archives.
  */
-type ModuleSource = readonly ModuleDefinition[] | ((editors: LiveEditors) => Promise<readonly ModuleDefinition[]>);
-
-/** A fixed catalog, or one built once the host has the services its modules need. */
 type ComposeOptions = { root: string; path: string; parentPid: number; pid: number; windows: boolean; mediaPlugin?: string; agent?: ChatProvider; pdfLaunch?: EngineLauncher;
   fontCatalog?: FontCatalog; voiceSource?: string; modules?: ModuleSource; engineInstaller?: ModuleInstaller; observability?: ObservabilityPort; agentSelfApproval?: boolean; onLocalAccessLocked?: Parameters<typeof studioTools>[0]['onLocalAccessLocked'] };
 
