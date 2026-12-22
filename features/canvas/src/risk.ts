@@ -15,6 +15,7 @@ export const canvasRisk = {
   'canvas.clipboard.get': 'read',
   'canvas.layer.flags': 'write',
   'canvas.layer.text': 'write',
+  'canvas.layer.style': 'write',
   'canvas.media.links': 'read',
   'canvas.media.relink': 'write',
   'canvas.layers.copy': 'write',
