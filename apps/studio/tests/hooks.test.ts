@@ -7,7 +7,7 @@ import { createApi } from '../src/shared/api.js';
 import { SettingsPage } from '../src/pages/SettingsPage.js';
 import { ModulesPage } from '../src/pages/ModulesPage.js';
 import { dictionaries } from '../src/i18n.js';
-import { ProviderCard, type useChatInventory } from '../src/shared/chat-providers.js';
+import { ProviderCard, switchFailure, type useChatInventory } from '../src/shared/chat-providers.js';
 import { useTools } from '../src/shared/hooks.js';
 import { runHook } from './run-hook.js';
 
@@ -71,4 +71,10 @@ test('navigation and calls already running do not clear a failure; the next acti
   await answer('asset.move', true);
   assert.equal(hook.current.notice, '');
   hook.unmount();
+});
+
+test('a refused CLI switch has a message for the chat', () => {
+  assert.match(switchFailure('select')!, /could not switch the CLI/);
+  assert.equal(switchFailure('check'), undefined);
+  assert.equal(switchFailure(false), undefined);
 });
