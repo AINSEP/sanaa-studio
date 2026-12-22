@@ -107,8 +107,9 @@ function held(signal: AbortSignal, waiting: Set<() => void>) {
 }
 
 async function sourceSize(path: string) {
-  const size = pngSize(await readFile(path));
-  if (!size) throw new Refusal('invalid_input', 'The fake engine reads PNG sources only.');
+  const bytes = await readFile(path);
+  const size = bytes.toString('latin1', 0, 4) === '8BPS' ? { width: bytes.readUInt32BE(18), height: bytes.readUInt32BE(14) } : pngSize(bytes);
+  if (!size) throw new Refusal('invalid_input', 'The fake engine reads PNG and PSD sources only.');
   return size;
 }
 

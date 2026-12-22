@@ -51,7 +51,8 @@ test('the stored Library lists the newest media first, across pages', async () =
 });
 
 test('asset.look points other kinds of file to the tool that can show them', async () => {
-  const hints = { 'video/mp4': /video\.poster/, 'application/pdf': /pdf\.look/, 'audio/mpeg': /nothing to see/ } as const;
+  const hints = { 'video/mp4': /video\.poster/, 'application/pdf': /pdf\.look/, 'audio/mpeg': /nothing to see/,
+    'image/vnd.adobe.photoshop': /photo\.export \(format png\)/ } as const;
   for (const [mime, hint] of Object.entries(hints)) {
     const files = { ...libraryFiles, accept: async () => ({ blob: 'a'.repeat(64), mime: mime as keyof typeof hints, bytes: 24, probe: {} }) };
     const { service } = bindLibrary({ ...createMemoryLibrary(), files, images: libraryImages, clock: () => 42 });

@@ -1,4 +1,4 @@
-import { mediaKindOf, Refusal, requireFound, type Asset, type Folder, type LibraryCounts, type MediaKind, type Records } from '@sanaa/contracts';
+import { mediaKindOf, psdMime, Refusal, requireFound, type Asset, type Folder, type LibraryCounts, type MediaKind, type Records } from '@sanaa/contracts';
 import type { DerivedAsset, LibraryDeps } from './ports.js';
 
 type Scope = { query?: string; folderId?: string | null };
@@ -63,6 +63,7 @@ const unviewable: Partial<Record<MediaKind, string>> = {
 function checkViewable({ mime }: Asset) {
   const kind = mediaKindOf(mime);
   if (kind === 'image' || kind === 'vector') return;
+  if (mime === psdMime) throw new Refusal('invalid_input', 'To see a PSD, save a PNG of it with photo.export (format png), then use asset.look on the PNG.');
   if (mime === 'application/pdf') throw new Refusal('invalid_input', 'Use pdf.look to see the pages of a PDF.');
   throw new Refusal('invalid_input', unviewable[kind] ?? 'asset.look shows only images and SVG, not this kind of file.');
 }
