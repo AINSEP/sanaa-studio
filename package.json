@@ -33,6 +33,7 @@
   },
   "devDependencies": {
     "@sanaa/contracts": "workspace:*",
+    "@sanaa/server": "workspace:*",
     "@types/node": "24.10.1",
     "@typescript-eslint/parser": "8.48.1",
     "esbuild": "0.25.12",

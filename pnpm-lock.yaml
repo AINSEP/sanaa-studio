@@ -64,6 +64,9 @@ importers:
       '@sanaa/contracts':
         specifier: workspace:*
         version: link:packages/contracts
+      '@sanaa/server':
+        specifier: workspace:*
+        version: link:apps/server
       '@types/node':
         specifier: 24.10.1
         version: 24.10.1

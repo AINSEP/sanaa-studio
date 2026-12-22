@@ -36,7 +36,6 @@ export const routeDescriptor = z.object({
 export type RouteDescriptor = z.output<typeof routeDescriptor>;
 
 /** Contribution shapes a module manifest may declare. They stay plain JSON so a host loader can read them without running module code. */
-export const routeContribution = routeDescriptor;
 export const sidebarEntry = z.strictObject({ path: staticPath, label: i18nKey, icon, group: sidebarGroup, order });
 export const slotContribution = z.object({ slotId: namespacedId, id: namespacedId, order, viewKey: namespacedId, label: i18nKey.optional() });
 export type SidebarEntry = z.output<typeof sidebarEntry>;
