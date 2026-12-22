@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { ProviderStatus } from '@sanaa/contracts';
+import { SessionLost, type ProviderStatus } from '@sanaa/contracts';
 import { createInventory } from '../src/inventory.js';
 
 type Result = { providers: ProviderStatus[]; env: NodeJS.ProcessEnv };
@@ -84,7 +84,7 @@ test('the provider picker still waits for a scan once the result is old', async 
 test('after a failed turn the next one waits for a new scan', async () => {
   const { inventory, scans, first } = harness();
   await first('signed-in');
-  inventory.turnFailed({ started: true, cancelled: false });
+  inventory.turnFailed({ started: true, cancelled: false, error: new Error('failed') });
   const waiting = inventory(chat);
   await settled();
   assert.equal(scans.length, 2);
@@ -92,11 +92,12 @@ test('after a failed turn the next one waits for a new scan', async () => {
   assert.equal((await waiting).providers[0]!.auth, 'signed-out');
 });
 
-test('a stopped reply, or a refusal before the CLI started, leaves the next turn on the last scan', async () => {
+test('a stopped reply, a refusal before the CLI started, or a lost session leaves the next turn on the last scan', async () => {
   const { inventory, scans, first } = harness();
   await first('signed-in');
-  inventory.turnFailed({ started: true, cancelled: true });
-  inventory.turnFailed({ started: false, cancelled: false });
+  inventory.turnFailed({ started: true, cancelled: true, error: new Error('stopped') });
+  inventory.turnFailed({ started: false, cancelled: false, error: new Error('refused') });
+  inventory.turnFailed({ started: true, cancelled: false, error: new SessionLost('The CLI exited with code 1.') });
   assert.equal((await inventory(chat)).env.MARK, 'first');
   assert.equal(scans.length, 1);
 });
@@ -106,7 +107,7 @@ test('a refresh that was running when the turn failed is not accepted', async ()
   await first('signed-in');
   later();
   await inventory(chat);
-  inventory.turnFailed({ started: true, cancelled: false });
+  inventory.turnFailed({ started: true, cancelled: false, error: new Error('failed') });
   const waiting = inventory(chat);
   await settled();
   assert.equal(scans.length, 3);

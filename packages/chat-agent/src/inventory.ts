@@ -1,6 +1,6 @@
 import { stripVTControlCharacters } from 'node:util';
 import { createNativeAgentRuntime, resolveAgentExecutable, resolveOnPath, type AuthOnlyDiscoveryOptions } from '@jini-ai/agent-runtime';
-import type { ProviderStatus } from '@sanaa/contracts';
+import { SessionLost, type ProviderStatus } from '@sanaa/contracts';
 import { z } from 'zod';
 import { loginEnvironment, opencodeConfiguredEnv } from './environment.js';
 
@@ -51,9 +51,12 @@ export function createInventory(base: NodeJS.ProcessEnv,
     }
     return !refresh && last && fresh ? last : rescan();
   }
-  /** `started`: the turn reached the CLI. A stopped reply, or a refusal before that, says nothing about sign-in. */
-  function turnFailed({ started, cancelled }: { started: boolean; cancelled: boolean }) {
-    if (started && !cancelled) failures += 1;
+  /**
+   * `started`: the turn reached the CLI. A stopped reply, a refusal before that, or a lost session (retried at once)
+   * says nothing about sign-in.
+   */
+  function turnFailed({ started, cancelled, error }: { started: boolean; cancelled: boolean; error: unknown }) {
+    if (started && !cancelled && !(error instanceof SessionLost)) failures += 1;
   }
   return Object.assign(inventory, { turnFailed });
 }

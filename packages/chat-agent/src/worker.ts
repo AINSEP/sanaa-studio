@@ -96,7 +96,7 @@ async function run({ turn, signal, state, inventory, executors, send, commandGui
     }
     send({ type: 'done', id });
   } catch (error) {
-    inventory.turnFailed({ started, cancelled: signal.aborted });
+    inventory.turnFailed({ started, cancelled: signal.aborted, error });
     send({ type: 'failed', id, ...classifyFailure(error, { env }) });
   }
 }
