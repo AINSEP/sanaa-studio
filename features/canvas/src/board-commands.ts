@@ -1,6 +1,6 @@
 import { Refusal, type Artboard, type Layer } from '@sanaa/contracts';
 import type { z } from 'zod';
-import { arrange, translate } from './arrange.js';
+import { arrange, moveGroup, translate } from './arrange.js';
 import { appendLayers, type Change, type Edit } from './edit.js';
 import type { batchEdit } from './editor-inputs.js';
 import { checkParent, moveIndex, position } from './geometry.js';
@@ -24,7 +24,7 @@ function appliers(deps: CanvasDeps): Apply {
       const layer = editable(board, input.id);
       const moved = position({ ...input, current: layer.bounds });
       if (layer.content.kind === 'group') {
-        translate(board, [layer.id], { x: moved.x - layer.bounds.x, y: moved.y - layer.bounds.y });
+        moveGroup(board, layer.id, { x: moved.x - layer.bounds.x, y: moved.y - layer.bounds.y });
       } else layer.bounds = moved;
       layer.rotation = input.rotation ?? layer.rotation;
     },

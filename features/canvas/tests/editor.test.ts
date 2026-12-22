@@ -63,3 +63,12 @@ test('arrange, order and keyboard nudge share normalized layer geometry', async 
   assert.deepEqual(actual.map(item => item.id), [ids[1], ids[2], ids[0]], 'The requested layer becomes topmost.');
   assert.ok(actual.every(item => Math.abs(item.bounds.x - (0.4 + 10 / 1280)) < 1e-8), 'Aligned layers move 10 artboard pixels together.');
 });
+
+test('moving a group refuses a position that would push a child off the artboard', async () => {
+  const group = shape(0.1, { content: { kind: 'group' } });
+  const child = shape(0.8, { parentId: group.id });
+  const { service, target } = await editor([group, child]);
+  const move = { ...target, revision: 1, id: group.id, y: 0.1, anchor: 'top-left' as const };
+  await assert.rejects(service.transform({ ...move, x: 0.5 }), /outside the artboard/);
+  await service.transform({ ...move, x: 0.2 });
+});
