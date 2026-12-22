@@ -127,6 +127,6 @@ test('the memory repository records history only after the document was replaced
   await repo.insert(stored);
   const before = await repo.history(stored.id);
   const uncloneable = { ...stored, revision: 1, name: (() => 'not data') as unknown as string };
-  await assert.rejects(repo.commit({ next: uncloneable, expected: 0, history: { ...before, undo: [stored] as never } }));
+  await assert.rejects(repo.commit({ next: uncloneable, expected: 0, history: { ...before, past: [{}] as never } }));
   assert.deepEqual(await repo.history(stored.id), before);
 });

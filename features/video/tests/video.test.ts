@@ -72,7 +72,7 @@ test('cancelling silence detection reaches the media engine', async () => {
   const cancel = new AbortController();
   try {
     const tool = videoTools(deps, runner).find(item => item.id === 'video.silence.detect')!;
-    await tool.run({ assetId: exampleId }, { signal: cancel.signal } as never);
+    await tool.execute({ assetId: exampleId }, { signal: cancel.signal } as never);
     assert.equal(seen, cancel.signal);
   } finally { await runner.close(); }
 });
