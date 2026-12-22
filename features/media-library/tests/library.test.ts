@@ -29,3 +29,22 @@ test('kind filters page through matches and counts cover the whole scope', async
   assert.equal((await service.list({ kind: 'video', limit: 50, after: first.next })).items.length, 2);
   assert.deepEqual(await service.counts({ query: 'batch' }), { all: 105, images: 53, videos: 52, trash: 1 });
 });
+
+test('the stored Library lists the newest media first, across pages', async () => {
+  const db = await testDatabase(migrations);
+  try {
+    const repos = createLibraryRepos(db.port);
+    const { service } = bindLibrary({ ...repos, files: libraryFiles, clock: () => 42 });
+    const ids = ['c', 'a', 'd', 'b'].map(digit => '00000000-0000-4000-8000-00000000000' + digit);
+    for (const [index, id] of ids.entries()) {
+      await repos.assets.insert({
+        id, blob: 'a'.repeat(64), bytes: 1, createdAt: [1, 3, 3, 2][index]!, folderId: null, name: 'Shot',
+        mime: 'image/png', probe: {}, provenance: null, trashedAt: null,
+      });
+    }
+    const first = await service.list({ limit: 2 });
+    const rest = await service.list({ limit: 2, after: first.next });
+    assert.deepEqual([...first.items, ...rest.items].map(item => item.id), [ids[2], ids[1], ids[3], ids[0]]);
+    assert.equal(rest.next, undefined);
+  } finally { db.close(); }
+});
