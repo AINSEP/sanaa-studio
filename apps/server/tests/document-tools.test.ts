@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import type { EditorStep, LiveEditorDocument, ModuleAsset, ModulePublication, ModuleServices } from '@sanaa/contracts';
+import { documentTools, type DocumentToolsConfig } from '@sanaa/craft/document-tools';
+import { stem } from '@sanaa/craft/editor';
+
+const ids = { clip: '00000000-0000-4000-8000-000000000001', project: '00000000-0000-4000-8000-000000000002', save: '00000000-0000-4000-8000-000000000003', music: '00000000-0000-4000-8000-000000000004' };
+const config: DocumentToolsConfig = {
+  moduleId: 'demo', version: '1.0.0', label: 'Demo', namespace: 'demo', noun: 'project', accepts: 'a video or project',
+  documentName: asset => asset.name, adds: asset => asset.kind !== 'project', example: { command: 'demo.run', params: {} },
+};
+const encode = (text: string) => new TextEncoder().encode(text);
+
+function fixture(assets: ModuleAsset[], overrides: Partial<DocumentToolsConfig> = {}) {
+  const heard: string[] = [];
+  const published: ModulePublication[] = [];
+  const editor = {
+    open: async ({ name }: { name: string }) => { heard.push('open ' + name); },
+    provide: async ({ name }: { name: string }) => { heard.push('provide ' + name); },
+    save: async () => ({ name: 'Trip.fcproj', bytes: encode('project') }),
+    saved: async (name: string) => { heard.push('saved ' + name); },
+    commands: {
+      run: async (steps: readonly EditorStep[]) => { heard.push('run ' + steps.map(step => step.command).join(',')); return steps.map(() => '{"ok":true}'); },
+      revert: async () => { heard.push('revert'); },
+      look: async () => ({ picture: encode('png'), text: '{"clips":1}' }),
+    },
+  } as unknown as LiveEditorDocument;
+  const services = {
+    staging: async () => {
+      const directory = await mkdtemp(join(tmpdir(), 'sanaa-document-'));
+      return { directory, dispose: () => rm(directory, { recursive: true, force: true }) };
+    },
+    library: {
+      read: async (id: string) => {
+        const found = assets.find(asset => asset.assetId === id);
+        if (!found) throw new Error('missing');
+        return found;
+      },
+      publishMany: async ({ outputs }: { outputs: ModulePublication[] }) => {
+        for (const output of outputs) assert.equal(String(await readFile(output.path)), 'project');
+        published.push(...outputs);
+        return { resultAssetIds: [ids.save], notices: [] };
+      },
+    },
+  } as unknown as ModuleServices;
+  const files = { read: async (path: string) => encode(path), write: async (path: string, bytes: Uint8Array) => { await (await import('node:fs/promises')).writeFile(path, bytes); } };
+  const { tools, derived } = documentTools({ ...config, ...overrides }, { editors: { connect: async () => editor }, files }, { services, signal: new AbortController().signal });
+  const call = (name: string, input: object) => tools.find(tool => tool.id === 'demo.document.' + name)!.execute(input, { caller: 'agent' });
+  return { call, heard, published, tools, derived };
+}
+const file = (assetId: string, name: string, extra: Partial<ModuleAsset> = {}) =>
+  ({ assetId, name, path: '/library/' + name, mime: 'video/mp4', kind: 'video', probe: {}, ...extra }) as ModuleAsset;
+
+test('commands run on the open document, and the answer holds their output, its state and a picture', async () => {
+  const { call, heard } = fixture([]);
+  const { content } = await call('edit', { steps: [{ command: 'clip.add', params: {} }] }) as { content: { text?: string; data?: string }[] };
+  assert.deepEqual(JSON.parse(content[0]!.text!), { note: 'Edited the open project.', state: '{"clips":1}', output: ['{"ok":true}'] });
+  assert.equal(Buffer.from(content[1]!.data!, 'base64').toString(), 'png');
+  await call('revert', {});
+  assert.deepEqual(heard, ['run clip.add', 'revert']);
+});
+
+test('a saved project records every file added to it, under the name the editor gives it', async () => {
+  const { call, heard, published } = fixture([file(ids.clip, 'a.mp4'), file(ids.music, 'b.wav')]);
+  for (const assetId of [ids.clip, ids.music, ids.clip]) await call('open', { assetId });
+  await call('save', { id: ids.save });
+  assert.equal(published[0]!.name, 'Trip.fcproj');
+  assert.deepEqual(published[0]!.provenance.sourceIds, [ids.music, ids.clip]);
+  assert.equal(heard.at(-1), 'saved Trip.fcproj');
+});
+
+test('a project gets the files it was made from first, except ones that are gone, and still records them', async () => {
+  const provenance = { sourceIds: [ids.clip, ids.save], operation: 'demo.document.save', params: {} };
+  const project = file(ids.project, 'Trip.fcproj', { kind: 'project', mime: 'application/x-craft-project', provenance });
+  const { call, heard, published } = fixture([file(ids.clip, 'a.mp4'), project]);
+  await call('open', { assetId: ids.project });
+  assert.deepEqual(heard, ['provide a.mp4', 'open Trip.fcproj']);
+  await call('save', { id: ids.save });
+  assert.deepEqual(published[0]!.provenance.sourceIds, [ids.project, ids.clip]);
+});
+
+test('every tool a module lists is registered with its risk', () => {
+  const { tools, derived } = fixture([]);
+  assert.deepEqual(tools.map(tool => tool.id).sort(), Object.keys(derived).sort());
+  assert.equal(derived['demo.document.look'], 'read');
+  assert.equal(derived['demo.document.edit'], 'write');
+});
+
+test('only a known project ending or a short one is dropped from a name', () => {
+  assert.deepEqual(['Trip.fcproj', 'Logo.vectorcraft', 'a.b.png', 'St. Louis plan'].map(stem), ['Trip', 'Logo', 'a.b', 'St. Louis plan']);
+});

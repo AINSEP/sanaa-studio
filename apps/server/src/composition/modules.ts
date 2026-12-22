@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import type { DocumentAccess } from '@sanaa/craft/document-tools';
 import type { LiveEditors, ModuleDefinition } from '@sanaa/contracts';
 import { designcraftModule, designcraftRelease } from '@sanaa/designcraft';
 import { figcraftModule, figcraftRelease } from '@sanaa/figcraft';
@@ -8,6 +9,7 @@ import { deckcraftModule, deckcraftRelease } from '@sanaa/deckcraft';
 import { filmcraftModule, filmcraftRelease } from '@sanaa/filmcraft';
 import { anicraftModule, anicraftRelease } from '@sanaa/anicraft';
 import type { EngineLauncher } from '../adapters/craft/engine.js';
+import { documentFiles } from '../adapters/craft/files.js';
 import { createDesigncraftEngine } from '../adapters/designcraft/engine.js';
 import { createFigcraftEngine } from '../adapters/figcraft/engine.js';
 import { pdfFiles, type PdfFiles } from '../adapters/pdfcraft/files.js';
@@ -56,6 +58,9 @@ export function productionModules(locations: EngineLocations, pdf = productionPd
     productionDesigncraftModule(locations),
   ];
 }
+
+/** What a module's tools need to work on the document open in its editor page. */
+const documentAccess = (editors: LiveEditors | undefined): DocumentAccess | undefined => editors && { editors, files: documentFiles };
 
 function productionSoundModule({ root, windows, paths, mediaPath = '' }: EngineLocations): ModuleDefinition {
   const override = paths?.soundcraft;
@@ -140,10 +145,10 @@ function productionEffectModule({ root, windows, paths }: EngineLocations): Modu
   return effectcraftModule(engine, override !== undefined);
 }
 
-function productionDeckModule({ root, windows, paths }: EngineLocations): ModuleDefinition {
+function productionDeckModule({ root, windows, paths, editors }: EngineLocations): ModuleDefinition {
   const override = paths?.deckcraft;
   const engine = createDeckcraftEngine({ root, platform: windows ? 'win32' : process.platform, release: deckcraftRelease, override });
-  return deckcraftModule(engine, override !== undefined);
+  return deckcraftModule(engine, override !== undefined, documentAccess(editors));
 }
 
 function productionFilmModule({ root, windows, paths }: EngineLocations): ModuleDefinition {

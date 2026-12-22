@@ -1,4 +1,4 @@
-import { psdMime, type EditorDocumentPort } from '@sanaa/contracts';
+import { pptxMime, psdMime, type EditorDocumentPort } from '@sanaa/contracts';
 import { lazyView } from './shared/lazy-view.js';
 import type { PageViews, PanelViews } from './shell/slots.js';
 
@@ -44,6 +44,8 @@ export type EditorDocuments = {
   openTool: string; saveTool: string;
   /** The Library file types the editor opens. */
   accepts: readonly string[];
+  /** The module whose Craft projects it opens too. */
+  projects?: string;
 };
 /** By module; each module's driver loads with its editor. */
 export const editorDocuments: Readonly<Record<string, EditorDocuments>> = {
@@ -55,5 +57,9 @@ export const editorDocuments: Readonly<Record<string, EditorDocuments>> = {
   pdfcraft: {
     driver: () => import('@sanaa/pdfcraft/ui').then(ui => ui.createEditorDocument),
     openTool: 'pdf.document.open', saveTool: 'pdf.document.save', accepts: ['application/pdf'],
+  },
+  deckcraft: {
+    driver: () => import('@sanaa/deckcraft/ui').then(ui => ui.createEditorDocument),
+    openTool: 'deck.document.open', saveTool: 'deck.document.save', accepts: [pptxMime], projects: 'deckcraft',
   },
 };

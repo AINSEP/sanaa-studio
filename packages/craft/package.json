@@ -29,6 +29,11 @@
       "@sanaa/source": "./src/editor.ts",
       "import": "./dist/src/editor.js"
     },
+    "./document-tools": {
+      "types": "./src/document-tools.ts",
+      "@sanaa/source": "./src/document-tools.ts",
+      "import": "./dist/src/document-tools.js"
+    },
     "./document": {
       "types": "./src/document.ts",
       "@sanaa/source": "./src/document.ts",

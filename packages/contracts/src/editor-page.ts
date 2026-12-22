@@ -1,0 +1,213 @@
+import type { EditorDocument, EditorDocumentEvents, EditorDocumentPort, EditorLook, EditorStep } from './editor-document.js';
+import { until } from './rfd-chooser.js';
+
+/*
+ * What the page drivers of the embedded Craft editors share. A driver runs in Studio's page and works the unmodified
+ * editor in its frame. Names, keys and commands of one editor belong in that module's own driver.
+ */
+
+export type EditorView = Window & typeof globalThis;
+/** Studio's own wait for an editor to load: some are over 200 MB. */
+export const editorLoadMs = 120_000;
+
+export function frameView(frame: HTMLIFrameElement) {
+  const view = frame.contentWindow as EditorView | null;
+  if (!view) throw new Error('The editor is not open.');
+  return view;
+}
+
+/**
+ * Calls to one editor run one at a time, only while the owner can see the tab (the editors draw, and so answer, only
+ * then), and give the keyboard focus back afterwards.
+ */
+export function pageCalls(frame: HTMLIFrameElement) {
+  const studio = frame.ownerDocument;
+  let queue: Promise<unknown> = Promise.resolve();
+  return function run<T>(work: () => Promise<T>): Promise<T> {
+    const result = queue.then(async () => {
+      if (studio.visibilityState !== 'visible') throw new Error('The Studio tab is hidden. Keep it visible and try again.');
+      const focused = studio.activeElement as HTMLElement | null;
+      try { return await work(); }
+      finally { if (focused !== frame) focused?.focus(); }
+    });
+    queue = result.catch(() => undefined);
+    return result;
+  };
+}
+
+export type KeyPress = { key: string; code: string; command?: boolean };
+
+/** One key press on the editor's canvas as if typed there; `command` adds the platform's command key. */
+export function pressKey(view: EditorView, canvas: HTMLElement, { key, code, command = false }: KeyPress) {
+  canvas.focus();
+  const apple = /Mac|iP(hone|ad)/.test(navigator.platform);
+  const init = { key, code, metaKey: command && apple, ctrlKey: command && !apple, bubbles: true, cancelable: true };
+  for (const type of ['keydown', 'keyup']) canvas.dispatchEvent(new view.KeyboardEvent(type, init));
+}
+
+/** Whether the editor would stop the page from being left because of unsaved work. */
+export function guardsLeaving(view: EditorView) {
+  const leaving = new view.Event('beforeunload', { cancelable: true });
+  view.dispatchEvent(leaving);
+  return leaving.defaultPrevented || (leaving as BeforeUnloadEvent).returnValue === false;
+}
+
+/** Take the bytes of the file the editor offers for download after `ask`, without downloading it. */
+export async function captureDownload(view: EditorView, { ask, blocked }: { ask(): unknown; blocked: string }): Promise<EditorDocument> {
+  const urls = view.URL;
+  const createUrl = urls.createObjectURL;
+  const anchor = view.HTMLAnchorElement.prototype;
+  const click = anchor.click;
+  const blobs = new Map<string, Blob>();
+  let download: { name: string; blob: Blob } | undefined;
+  urls.createObjectURL = value => {
+    const url = createUrl.call(urls, value);
+    if (value instanceof view.Blob) blobs.set(url, value);
+    return url;
+  };
+  anchor.click = function (this: HTMLAnchorElement) {
+    const blob = blobs.get(this.href);
+    if (blob && this.download) download = { name: this.download, blob };
+    else click.call(this);
+  };
+  try {
+    await ask();
+    const { name, blob } = await until(() => download, blocked);
+    return { name, bytes: new Uint8Array(await blob.arrayBuffer()) };
+  } finally {
+    urls.createObjectURL = createUrl;
+    anchor.click = click;
+  }
+}
+
+/** The page object several editors publish on their window (`craft-web-api`). */
+export type PageApi = {
+  execute(command: string, params?: Readonly<Record<string, unknown>>): Promise<unknown>;
+  screenshot(params?: object): Promise<Record<string, unknown>>;
+};
+
+/** The editor's page object, once it is there. */
+export const pageApi = <T extends object = PageApi>(view: EditorView, name: string, ms = editorLoadMs) =>
+  until(() => (view as unknown as Record<string, T | undefined>)[name], 'The editor is still loading. Try again in a moment.', ms);
+
+export function decodeBase64(text: string) {
+  const binary = atob(text);
+  return Uint8Array.from(binary, character => character.charCodeAt(0));
+}
+
+/** One open editor whose page takes commands on the open document. */
+export type CommandPage = {
+  /** Resolves false when the editor failed to start. */
+  loaded(): Promise<boolean>;
+  open(document: EditorDocument): Promise<unknown>;
+  provide?(file: EditorDocument): Promise<unknown>;
+  save(): Promise<EditorDocument>;
+  execute(step: EditorStep): Promise<unknown>;
+  /** Where the document's history stands. It differs after every change, and is the same again once that is undone. */
+  mark(): Promise<string>;
+  undo(): Promise<unknown>;
+  look(): Promise<EditorLook>;
+  watch?(events: EditorDocumentEvents): () => void;
+  /** The editor does not say when the owner changes something: look at `mark` after the owner's own input. */
+  silent?: boolean;
+};
+type Last = { before: string; after: string };
+type State = { page: CommandPage; frame: HTMLIFrameElement; last?: Last; filed?: string };
+
+/** How many undo steps one command may take to take back. */
+const undosPerStep = 4;
+const inputPauseMs = 1_000;
+
+/** The document open in an editor whose page takes commands. */
+export function commandDocument(frame: HTMLIFrameElement, page: CommandPage): EditorDocumentPort {
+  const run = pageCalls(frame);
+  const state: State = { frame, page };
+  return {
+    loaded: () => page.loaded(),
+    open: next => run(async () => {
+      await page.open(next);
+      delete state.last;
+      state.filed = await position(page);
+    }),
+    ...page.provide ? { provide: file => run(async () => { await page.provide!(file); }) } : {},
+    save: () => run(async () => {
+      const saved = await page.save();
+      state.filed = await position(page);
+      return saved;
+    }),
+    replace: async () => { throw new Error('This editor changes its open document directly.'); },
+    commands: {
+      run: steps => run(() => runSteps(state, steps)),
+      revert: () => run(() => revert(state)),
+      look: () => run(() => page.look()),
+    },
+    watch: events => watch(state, run, events),
+  };
+}
+
+/** An editor without a document has no history to read. */
+const position = (page: CommandPage) => page.mark().catch(() => '');
+
+async function runSteps(state: State, steps: readonly EditorStep[]) {
+  const { page } = state;
+  const before = await position(page);
+  const results: string[] = [];
+  try {
+    for (const step of steps) results.push(asText(await page.execute(step)));
+  } catch (error) {
+    const done = results.length ? 'The ' + results.length + ' before it ran and can be reverted.' : 'Nothing was changed.';
+    throw new Error('Step ' + (results.length + 1) + ' (' + steps[results.length]!.command + ') failed: ' + reasonOf(error) + '. ' + done);
+  } finally {
+    const after = await position(page);
+    if (after !== before) state.last = { before, after };
+  }
+  return results;
+}
+
+/** The error comes from the frame, so it is no `Error` of this page. */
+const reasonOf = (error: unknown) => String((error as { message?: unknown } | undefined)?.message ?? error).replace(/\.$/, '');
+
+/** Editors answer nothing, plain values or JSON text. */
+const asText = (value: unknown) => typeof value === 'string' ? value : JSON.stringify(value ?? null);
+
+async function revert(state: State) {
+  const { page, last } = state;
+  if (!last) throw new Error('There is no AI edit to take back.');
+  if (await position(page) !== last.after) throw new Error('The document changed after the last AI edit, so it was left as it is.');
+  delete state.last;
+  for (let count = 0; count < undosPerStep * 8; count += 1) {
+    await page.undo();
+    if (await position(page) === last.before) return;
+  }
+  throw new Error('The last AI edit could not be taken back completely. Use Undo in the editor.');
+}
+
+type Run = ReturnType<typeof pageCalls>;
+
+function watch(state: State, run: Run, events: EditorDocumentEvents) {
+  const stops = [state.page.watch?.(events)];
+  if (state.page.silent) stops.push(watchInput(state, run, events));
+  return () => { for (const stop of stops) stop?.(); };
+}
+
+/** After the owner's own input settles, compare the document with what was last opened or saved. */
+function watchInput(state: State, run: Run, events: EditorDocumentEvents) {
+  const view = frameView(state.frame);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const compare = async () => {
+    const now = await position(state.page);
+    state.filed ??= '';
+    if (now !== state.filed) events.changed();
+  };
+  const onInput = (event: Event) => {
+    if (!event.isTrusted) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => { void run(compare).catch(() => undefined); }, inputPauseMs);
+  };
+  const types = ['pointerup', 'keyup'] as const;
+  for (const type of types) view.addEventListener(type, onInput, true);
+  return () => {
+    clearTimeout(timer);
+    for (const type of types) view.removeEventListener(type, onInput, true);
+  };
+}
