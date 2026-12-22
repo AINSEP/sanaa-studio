@@ -3,6 +3,7 @@ import { useT } from '@jini-ai/ui';
 import { localAccessSetting, type LocalAccessMode } from '@sanaa/contracts';
 import { z } from 'zod';
 import type { StudioApi } from '../shared/api.js';
+import { oneAtATime } from '../shared/one-at-a-time.js';
 import type { Session } from '../shared/hooks.js';
 
 const accessStatus = localAccessSetting.extend({ canManage: z.boolean() });
@@ -12,11 +13,11 @@ export function useLocalAccess({ api, stamp }: Pick<Session, 'api' | 'stamp'>) {
   const [status, setStatus] = useState<z.output<typeof accessStatus>>();
   useEffect(() => {
     const stop = new AbortController();
-    const refresh = async () => {
+    const refresh = oneAtATime(async () => {
       const latest = await readAccess(api, stop.signal);
       // One failed poll says nothing new; keep the last answer so the page and its token stay put.
       if (!stop.signal.aborted) setStatus(previous => latest ?? previous);
-    };
+    });
     void refresh();
     const timer = setInterval(refresh, 2000);
     return () => { stop.abort(); clearInterval(timer); };
