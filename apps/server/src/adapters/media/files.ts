@@ -1,7 +1,7 @@
 import { studioLimits } from '@sanaa/contracts';
 import { createHash, randomUUID } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
-import { mkdir, readFile, rename, rm, writeFile, type FileHandle } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, stat, writeFile, type FileHandle } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { fontBytesLimit, maxMediaBytes, Refusal, type Asset, type Probe } from '@sanaa/contracts';
@@ -56,6 +56,13 @@ async function copyAndHash(file: FileHandle, input: { temporary: string; bytes: 
   return digest.digest('hex');
 }
 
+/** Blobs are content addressed, so a complete one is kept. Windows can refuse to rename over a file that is open. */
+async function keepBlob(temporary: string, blob: { path: string; bytes: number }) {
+  const stored = await stat(blob.path).catch(() => undefined);
+  if (stored?.isFile() && stored.size === blob.bytes) return;
+  await rename(temporary, blob.path);
+}
+
 async function sealFile(required: SealOptions & MediaOptions & { path: string; blobs: string }) {
   const { path, blobs, knownProbe, name } = required;
   const temporary = join(blobs, '.' + randomUUID());
@@ -67,7 +74,7 @@ async function sealFile(required: SealOptions & MediaOptions & { path: string; b
     const { mime, bytes } = media;
     const blob = await copyAndHash(file, { temporary, bytes });
     const probe = knownProbe ?? await probeFile({ ...required, media, path: temporary });
-    await rename(temporary, join(blobs, blob));
+    await keepBlob(temporary, { path: join(blobs, blob), bytes });
     const engine = mime === 'application/x-craft-project' ? projectEngine(media.header, name ?? path) : undefined;
     return { file: { mime, bytes, probe, blob }, project: engine ? { engine, originalExtension: extname(name ?? path) } : undefined };
   } finally {

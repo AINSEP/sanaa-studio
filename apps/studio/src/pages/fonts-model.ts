@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useT } from '@jini-ai/ui';
 import { catalogResult, fontBytesLimit, fontList, type FontRecord } from '@sanaa/contracts';
 import { field } from '../shared/controls.js';
-import { invokeFailureNotice, usePageContext, useRead, type Session } from '../shared/hooks.js';
+import { invokeFailureNotice, usePageContext, type Session, useReadState } from '../shared/hooks.js';
 
 export function useFonts(session: Session, useTHook = useT) {
   const t = useTHook();
@@ -11,16 +11,16 @@ export function useFonts(session: Session, useTHook = useT) {
   const [offset, browse] = useState(0);
   const [after, page] = useState<string>();
   const [busy, working] = useState(false);
-  const installed = useRead({ api, stamp, id: 'fonts.list', args: JSON.stringify({ after }), schema: fontList });
+  const installedRead = useReadState({ api, stamp, id: 'fonts.list', args: JSON.stringify({ after }), schema: fontList }), installed = installedRead.value;
   const all = useAllFonts({ api, stamp });
-  const search = useRead({ api, stamp, id: 'fonts.search', args: JSON.stringify({ query, offset, limit: 12 }), schema: catalogResult });
+  const searchRead = useReadState({ api, stamp, id: 'fonts.search', args: JSON.stringify({ query, offset, limit: 12 }), schema: catalogResult }), search = searchRead.value;
   const visible = installed?.items.map(item => item.id) ?? [];
   usePageContext({ api, route: '/fonts', selected: [], visible });
   async function run(action: () => Promise<unknown>) {
     working(true);
     try { await action(); } finally { working(false); }
   }
-  return { t, installed, all, search, after, page, offset, browse, busy,
+  return { failures: [installedRead, searchRead], searching: searchRead.loading, t, installed, all, search, after, page, offset, browse, busy,
     find: (data: FormData) => { setQuery(field(data, 'query')); browse(0); },
     install: (key: string) => run(() => invoke('fonts.install', { id: crypto.randomUUID(), key })),
     remove: (id: string) => run(() => invoke('fonts.remove', { id })),
