@@ -3,8 +3,8 @@ set -euo pipefail
 umask 077
 
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
-out="$here/../out/fixtures"
 name=${1:-}
+out=${2:-"$here/../out/fixtures"}
 mkdir -p -- "$out"
 stage=$(mktemp -d "$out/.fixture.XXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
@@ -31,6 +31,31 @@ case "$name" in
   <path d="M62 150 L120 58 L178 150 Z" fill="#fff4ce"/>
 </svg>
 SVG
+    ;;
+  page.pdf)
+    [[ -s $out/$name ]] && exit 0
+    python3 -B "$here/page.py" "$stage/$name"
+    ;;
+  scene.mp4)
+    # A new background colour each second behind a moving white square.
+    [[ -s $out/$name ]] && exit 0
+    graph=''
+    labels=''
+    index=0
+    for color in 0x1b4f72 0xa93226 0x196f3d 0x6c3483 0xb9770e 0x34495e; do
+      graph+="color=c=$color:s=640x360:r=24:d=1[c$index];"
+      labels+="[c$index]"
+      index=$((index + 1))
+    done
+    graph+="${labels}concat=n=6:v=1:a=0[back];color=c=white:s=90x90:r=24:d=6[box];"
+    graph+="[back][box]overlay=x=20+92*t:y=135+80*sin(2*t):shortest=1,format=yuv420p[video]"
+    ffmpeg -nostdin -hide_banner -loglevel error -y -filter_complex "$graph" -map '[video]' \
+      -c:v libx264 -threads 1 -movflags +faststart "$stage/$name"
+    ;;
+  drawing.dwg)
+    # The header of a CAD drawing, which Studio cannot read, then filler.
+    [[ -s $out/$name ]] && exit 0
+    { printf 'AC1032\0\0\0\0\0'; head -c 400 /dev/zero | tr '\0' '\245'; } >"$stage/$name"
     ;;
   trail.pptx)
     [[ -s $out/$name ]] && exit 0

@@ -1,7 +1,9 @@
 import { readFile, rename, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const out = fileURLToPath(new URL('../out/', import.meta.url));
+export const out = resolve(process.env.CRAFT_E2E_OUT || fileURLToPath(new URL('../out/', import.meta.url)));
+export const repository = fileURLToPath(new URL('../../../', import.meta.url));
 export const readJson = async path => JSON.parse(await readFile(path, 'utf8'));
 
 export async function writeJson(path, data) {

@@ -3,21 +3,21 @@ import { fileURLToPath } from 'node:url';
 
 // Adapter from the runner's driver port to Jini's `jini-driver` CLI (packages/agent-runtime/docs/external-driver.md).
 // The CLI finds the run's private loopback ticket in JINI_DRIVER_DIR by JINI_DRIVER_RUN_ID and sends its bearer itself,
-// so no token passes through this process, the case artifacts, prompts or command arguments. Studio's server and this
-// runner must share JINI_DRIVER_DIR and the OS user. The default directory is per user, so a shared default works too.
+// so no token passes through this process, the case artifacts, prompts or command arguments. The case's Studio and
+// this runner share a new JINI_DRIVER_DIR.
 const cli = process.env.JINI_DRIVER_BIN
-  ?? fileURLToPath(new URL('../../../../node_modules/.bin/jini-driver', import.meta.url));
+  ?? fileURLToPath(new URL('../../../../packages/chat-agent/node_modules/.bin/jini-driver', import.meta.url));
 
 /** The chat options that select Jini's external driver for a Studio turn, and a driver bound to that run. */
-export async function driverForRun({ runId, signal }) {
-  const env = { ...process.env, JINI_DRIVER_RUN_ID: runId };
+export function driverForRun({ runId, driverDir, signal }) {
+  const env = { ...process.env, JINI_DRIVER_DIR: driverDir, JINI_DRIVER_RUN_ID: runId };
   const run = args => invoke(args, { env, signal });
   return {
     chatOptions: { provider: 'external-driver' },
     driver: {
       nextTurn: async () => turnOf(await run(['next'])),
       reply: async (step, answer) => { await run(replyArguments(step, answer)); },
-      toolResults: async step => (await settled(() => run(['result', step]), signal)).results,
+      toolResults: async step => turnOf(await settled(() => run(['result', step]), signal)),
     },
   };
 }
@@ -25,7 +25,7 @@ export async function driverForRun({ runId, signal }) {
 /** A step object becomes a runner turn. `{"pending":true}` (an empty 20 s poll) means no step yet. */
 function turnOf(value) {
   if (value.pending === true) return null;
-  return { turnId: value.step, messages: value.messages, tools: value.tools };
+  return { turnId: value.step, messages: value.messages, tools: value.tools, results: value.results };
 }
 
 /** The CLI submits one tool call per step, so a batch is refused here with a clear message. */

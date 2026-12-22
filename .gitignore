@@ -30,6 +30,5 @@ AGENTS.local.md
 # Browser-test output
 .playwright-mcp/
 
-# Generated Codex Cloud engine overrides
-/development/craft-e2e/cloud/engines.env
-/development/craft-e2e/cloud/.engines.*
+# Craft AI suite: shared engine downloads (CRAFT_E2E_ENGINES)
+/development/craft-e2e/.engines/

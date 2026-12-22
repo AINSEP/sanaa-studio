@@ -1,6 +1,7 @@
-import { mkdir } from 'node:fs/promises';
+import { mkdir, rm } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { describe } from './files.mjs';
+import { fileHash } from './fixtures.mjs';
 import { sampleArtifact } from './previews.mjs';
 import { added, snapshot } from './state.mjs';
 
@@ -17,12 +18,34 @@ function extension(asset) {
   return /^\.[a-z0-9]{1,16}$/.test(suffix) ? suffix : '.bin';
 }
 
-export async function collectOutputs({ studio, baseline, run }) {
+export async function collectOutputs(run) {
+  const { studio, baseline } = run;
   const current = await snapshot(studio);
-  const fresh = added([...baseline.available, ...baseline.trash], current.available);
-  const derived = fresh.filter(asset => !asset.importReceipt);
+  const before = [...baseline.available, ...baseline.trash];
+  const fresh = added(before, current.available);
   await mkdir(join(run.directory, 'files'), { recursive: true });
-  for (const asset of derived) await retainAsset({ studio, asset, run });
+  for (const asset of fresh.filter(row => !row.importReceipt)) await retainAsset({ studio, asset, run });
+  const trashed = added(before, current.trash).map(row => ({ ...row, trashed: true }));
+  for (const asset of [...fresh, ...trashed].filter(row => row.importReceipt)) await checkImport({ studio, asset, run });
+}
+
+/** Imported originals, compared byte for byte with the fixture that was uploaded. */
+async function checkImport({ studio, asset, run }) {
+  const { id, name, bytes, trashed = false, importReceipt } = asset;
+  const fixture = run.fixtureUploads.find(upload => upload.uploadId === importReceipt.uploadId);
+  const row = { id, name, bytes, trashed, fixture: fixture?.name };
+  run.result.imports.push(row);
+  if (trashed || !fixture) return;
+  const path = join(run.directory, 'files', 'import-' + id);
+  try {
+    await studio.download(id, path);
+    row.sha256 = await fileHash(path);
+    row.unchanged = row.sha256 === fixture.sha256;
+  } catch (error) {
+    run.result.errors.push({ stage: 'import', id, message: describe(error) });
+  } finally {
+    await rm(path, { force: true });
+  }
 }
 
 async function retainAsset({ studio, asset, run }) {

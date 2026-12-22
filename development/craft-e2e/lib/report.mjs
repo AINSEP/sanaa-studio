@@ -11,12 +11,13 @@ export async function caseRow(spec) {
   ]);
   const verdict = validateVerdict(review);
   const turns = result?.turns ?? spec.turns.map(() => ({ status: 'not_run', events: [], errors: [] }));
+  const calls = turns.flatMap(turn => turn.calls ?? []);
   return {
     id: spec.id, intent: spec.intent, engines: spec.engines,
     turns: Object.fromEntries(statuses.map(status => [status, turns.filter(turn => turn.status === status).length])),
-    toolCalls: turns.flatMap(turn => turn.events).filter(event => event.kind === 'tool_use' && event.name !== 'studio_approval').length,
+    toolCalls: calls.length, failedToolCalls: calls.filter(call => call.isError).length,
     verdict: verdict.verdict, reasons: [...verdict.reasons, ...caseReasons(result, turns)],
-    cleanupOk: result?.cleanup.ok ?? null, timeMs: result?.timeMs ?? null,
+    timeMs: result?.timeMs ?? null,
   };
 }
 
@@ -41,34 +42,21 @@ function caseReasons(result, turns) {
   ];
   const missing = result.outputChecks.filter(check => !check.present).map(check => check.operation || check.kind);
   if (missing.length) incidents.push('Missing expected artifacts · ' + missing.join(', '));
-  return [...incidents, ...cleanupReasons(result.cleanup)];
+  const changed = result.imports.filter(row => row.unchanged === false).map(row => row.name);
+  if (changed.length) incidents.push('Imported originals changed · ' + changed.join(', '));
+  return incidents;
 }
 
-function cleanupReasons(cleanup) {
-  const reasons = (cleanup.actions ?? []).filter(action => !action.ok)
-    .map(action => action.tool + ' · ' + action.error);
-  if (cleanup.error) reasons.push('Cleanup · ' + cleanup.error);
-  if (cleanup.unconfirmedUploadReleases?.length) {
-    reasons.push('Upload releases unconfirmed · ' + cleanup.unconfirmedUploadReleases.join(', '));
-  }
-  const residual = Object.entries(cleanup.differences ?? {})
-    .filter(([, change]) => Object.values(change).some(ids => ids.length))
-    .map(([key, change]) => key + ' (+' + change.added.length + '/−' + change.missing.length + '/~' + change.changed.length + ')');
-  if (residual.length) reasons.push('State differences · ' + residual.join(', '));
-  return reasons;
-}
-
-export function suiteReport(cases, restart) {
+export function suiteReport(cases) {
+  const total = key => cases.reduce((sum, row) => sum + (row[key] ?? 0), 0);
   return {
-    cases, restart,
+    cases,
     summary: {
       cases: cases.length,
       pass: cases.filter(row => row.verdict === 'pass').length,
       fail: cases.filter(row => row.verdict === 'fail').length,
       unclear: cases.filter(row => row.verdict === 'unclear').length,
-      cleanupOk: cases.filter(row => row.cleanupOk).length,
-      toolCalls: cases.reduce((count, row) => count + row.toolCalls, 0),
-      timeMs: cases.reduce((elapsed, row) => elapsed + (row.timeMs ?? 0), 0),
+      toolCalls: total('toolCalls'), failedToolCalls: total('failedToolCalls'), timeMs: total('timeMs'),
     },
   };
 }
@@ -79,20 +67,18 @@ const seconds = timeMs => timeMs === null ? '—' : (timeMs / 1000).toFixed(2) +
 function markdownRow(row) {
   const { ok, failed, not_run: skipped } = row.turns;
   const failures = row.reasons.map(reason => reason.length > 360 ? reason.slice(0, 357) + '…' : reason);
-  const cleanup = row.cleanupOk === null ? 'Unchecked' : row.cleanupOk ? 'Yes' : 'No';
   return '| ' + [row.id, row.engines.join(', '), [ok, failed, skipped].join(' / '), row.toolCalls,
-    row.verdict, failures.join(' • '), cleanup, seconds(row.timeMs)].map(tableText).join(' | ') + ' |';
+    row.failedToolCalls, row.verdict, failures.join(' • '), seconds(row.timeMs)].map(tableText).join(' | ') + ' |';
 }
 
-export function markdown({ cases, restart, summary }) {
+export function markdown({ cases, summary }) {
   return [
     '# Sanaa Craft AI suite', '',
-    '| Case | Engines and features | Turns OK / failed / skipped | Tool calls | Verdict | Reasons | Cleanup OK | Case time |',
-    '| --- | --- | ---: | ---: | --- | --- | --- | ---: |',
+    '| Case | Engines and features | Turns OK / failed / skipped | Tool calls | Failed calls | Verdict | Reasons | Case time |',
+    '| --- | --- | ---: | ---: | ---: | --- | --- | ---: |',
     ...cases.map(markdownRow),
     '', '## Suite summary', '',
     summary.cases + ' cases · ' + summary.pass + ' pass · ' + summary.fail + ' fail · ' + summary.unclear + ' unclear.',
-    summary.cleanupOk + ' cases matched baseline · ' + summary.toolCalls + ' tool calls · ' + seconds(summary.timeMs) + ' total case time.',
-    restart?.trim() || 'Studio restarts recorded · 0.', '',
+    summary.toolCalls + ' tool calls, ' + summary.failedToolCalls + ' failed · ' + seconds(summary.timeMs) + ' total case time.', '',
   ].join('\n');
 }

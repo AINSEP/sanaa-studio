@@ -1,15 +1,33 @@
-# Codex Cloud Craft AI suite
+# Craft AI suite
 
-Append this line to the existing setup script in the `sanaa-studio` Codex Cloud environment.
+Multi-turn chat cases for Sanaa Studio. A real AI plays the model, Studio runs the real tools, and someone judges what came out. The cases are in `cases/`.
 
-```sh
-bash development/craft-e2e/cloud/setup.sh
-```
+## Run it with a real AI
 
-Setup needs internet access to the npm registry and GitHub release downloads, including GitHub's redirect hosts. Tasks run offline. Setup uses the normal frozen workspace install and adds the engine cache and gitignored `cloud/engines.env`. It leaves system packages alone by default. Use a cloud image with `ffmpeg` and `ffprobe` for generated fixtures and fallback frame sampling, or explicitly opt in to system installation with `CRAFT_INSTALL_FFMPEG=1` on a dedicated environment. `pdftoppm`, when already available, is the fallback PDF rasterizer. Engine setup requires x86-64 Linux and Python 3 with the standard `tarfile` data filter.
+Commands run from the repository root with Node 24. You need `ffmpeg`, `ffprobe` and `python3`. On Linux, Craft engines also need `bubblewrap` and the launcher, built once with `node development/scripts/craft-launcher.mjs`. `pdftoppm` helps with PDF previews.
 
-Paste [cloud/TASK.md](cloud/TASK.md) as the task prompt. To run a subset, name the selected cases in the prompt and pass the same case JSON paths to `node summarize.mjs`. For example, from this directory run `node run-case.mjs cases/07-video-square-revision.json` in the background, drive and judge it as described in the task prompt, and run `node summarize.mjs cases/07-video-square-revision.json`. Each task starts with a fresh output directory and one throwaway Studio data directory. A case ID gets one output directory per task.
+1. `node development/craft-e2e/setup.mjs` downloads the engines the cases use into `development/craft-e2e/.engines` (or `CRAFT_E2E_ENGINES`). Later runs reuse them.
+2. Start one case and leave it running: `node development/craft-e2e/run-case.mjs development/craft-e2e/cases/<id>.json`. It prints `SEAT <dir>`.
+3. Give the AI under test that folder and nothing else: no case file, no id, no criteria, no earlier cases. Tell it:
 
-The driver adapter calls Jini's `jini-driver` CLI as documented in Jini's `packages/agent-runtime/docs/external-driver.md`. It needs an `@jini-ai/agent-runtime` release that ships the CLI (0.7.31 does not), and Studio must offer the `external-driver` provider: an unpackaged test host with `JINI_EXTERNAL_DRIVER=1` and `allowExternalDriver: true`. Runner and server share `JINI_DRIVER_DIR` (default: a per-user temp directory). Keep that directory out of artifacts. Studio's engine discovery also currently rejects Linux before resolving an executable override. Most Craft adapters additionally require the macOS staging-only sandbox. Setup can provision the requested Linux binaries independently of whether this Studio version can use them. Case 09 exercises another known limitation in this revision, which accepts only video Library assets when adding or linking project clips.
+   > You are a creative assistant. Run `node <dir>/seat.mjs` to read what you have been sent, and follow what it says. Call tools with `node <dir>/seat.mjs tool NAME`, JSON arguments on stdin. Answer the user with `node <dir>/seat.mjs say`, your reply on stdin. Carry on until it prints CONVERSATION OVER. Use no other files or commands.
 
-The runner copies case artifacts and creates preview PNGs before asking Studio to move new Library assets to Trash, restore baseline assets that were trashed, and delete new chat conversations. Studio keeps trashed bytes and has no public deletion for Canvas documents, video projects, folders or completed video job records. Unimported uploads expire on the server. Result files expose tracked baseline differences even if the artwork passes. Module activations are shared suite setup. Activity records and in-memory job and UI state can also persist for the lifetime of the throwaway Studio instance and its temporary data directory.
+   Each turn has five minutes, tool calls and jobs included.
+4. Judge `development/craft-e2e/out/<id>/`: read `transcript.md` and `result.json`, open the files in `files/` and `previews/`, and check the case's expected outputs and criteria. For more preview frames run `node development/craft-e2e/frames.mjs <id> 8`. Write `out/<id>/verdict.json`:
+
+   ```json
+   { "verdict": "pass", "reasons": ["what you saw, criterion by criterion"] }
+   ```
+
+   The verdict is `pass`, `fail` or `unclear`.
+5. `node development/craft-e2e/summarize.mjs` writes `out/report.md` and `out/report.json`. Pass case paths to report only those.
+
+The runner plays the owner and approves every approval card. A case with `"decline": true` declines them.
+
+## Parallel runs
+
+Each case gets its own Studio, data folder and seat, and the data folder is deleted afterwards, so cases can run side by side. Set `CRAFT_E2E_OUT` (default `development/craft-e2e/out`) to keep two runs apart, such as `development/craft-e2e/out/first` and `.../out/final`; folders under `out/` stay out of git. Use the same value for `frames.mjs` and `summarize.mjs`. A case's output folder must not exist yet.
+
+## What CI covers
+
+`pnpm test` runs `tests/runner.test.mjs` with no AI, engine downloads or sandbox. It checks that every case is valid and its fixtures can be made, plays a small case through `seat.mjs` against a real Studio with a scripted model, and checks that a model that never answers fails the turn without leaving Studio running. Real engines and real model behaviour are only covered by the runs above.

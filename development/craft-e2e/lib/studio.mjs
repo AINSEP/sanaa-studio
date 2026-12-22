@@ -1,15 +1,10 @@
 import { createWriteStream } from 'node:fs';
 import { readFile, rename, rm } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { basename } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { describe, out } from './files.mjs';
+import { describe } from './files.mjs';
 import { chatFrames } from './sse.mjs';
-
-export async function studioFromRun() {
-  const baseUrl = (await readFile(join(out, 'studio', 'url'), 'utf8')).trim();
-  return createStudio(baseUrl);
-}
 
 export function createStudio(baseUrl) {
   if (!/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(baseUrl)) throw new Error('Studio must use a loopback URL.');
@@ -22,12 +17,11 @@ export function createStudio(baseUrl) {
   };
   return {
     baseUrl, call,
-    health: async () => (await request('/api/health')).ok,
     modules: async () => (await checked(await request('/api/modules'), 'Read module catalog')).json(),
     newConversation: () => call('chat.conversation.create'),
-    async send({ input, signal, record }) {
+    async send({ input, signal, record, approve }) {
       const response = await checked(await request('/api/chat', { ...json(input), signal }), 'Send chat turn');
-      return collect(response, { call, record });
+      return collect(response, { call, record, approve });
     },
     async stage(path) {
       const response = await request('/api/uploads?' + new URLSearchParams({ name: basename(path) }), {
@@ -56,7 +50,7 @@ function refused(action, response, result) {
   return Object.assign(new Error(action + ': ' + (detail || 'HTTP ' + response.status)), { code: result?.code });
 }
 
-async function collect(response, { call, record }) {
+async function collect(response, { call, record, approve }) {
   if (!response.headers.get('content-type')?.startsWith('text/event-stream') || !response.body) {
     throw new Error('Studio did not open a chat SSE stream.');
   }
@@ -64,17 +58,19 @@ async function collect(response, { call, record }) {
     if (event === 'end') return data.status;
     if (event === 'error') throw new Error(data.message);
     if (event === 'text') record.text += data.delta;
-    if (event === 'tool') await observedTool(data, { call, record });
+    if (event === 'tool') await observedTool(data, { call, record, approve });
   }
   throw new Error('Studio closed the chat stream before a terminal event.');
 }
 
-async function observedTool(frame, { call, record }) {
+/** The runner plays the owner and answers approval cards. */
+async function observedTool(frame, { call, record, approve }) {
   record.events.push(frame);
-  if (frame.kind === 'tool_result' && frame.isError) record.errors.push({ toolUseId: frame.toolUseId, message: frame.content });
   if (frame.kind !== 'tool_use' || frame.name !== 'studio_approval') return;
-  try { await call('chat.approval.respond', { id: frame.id, approve: true }); }
-  catch (error) { record.errors.push({ toolUseId: frame.id, message: describe(error) }); }
+  try {
+    await call('chat.approval.respond', { id: frame.id, approve });
+    record.approvals.push({ tool: frame.input?.tool, approved: approve });
+  } catch (error) { record.errors.push({ toolUseId: frame.id, message: describe(error) }); }
 }
 
 async function saveDownload(response, path) {

@@ -32,9 +32,13 @@ export async function finishJobs(studio, jobs) {
 function jobResult(name, event) {
   const tool = name === 'project.render' ? 'video' : name.split('.')[0];
   if (!jobPrefixes.has(tool) || name.includes('.job.') || event.isError) return;
-  const value = toolValue(event);
-  if (value && name === 'project.render') return { tool, id: value.jobId };
-  if (value?.id && (active.has(value.state) || terminal.has(value.state))) return { tool, id: value.id };
+  const id = jobId(name, toolValue(event));
+  if (id) return { tool, id };
+}
+
+function jobId(name, value) {
+  if (name === 'project.render') return value?.jobId;
+  if (active.has(value?.state) || terminal.has(value?.state)) return value.id;
 }
 
 function toolValue(event) {
