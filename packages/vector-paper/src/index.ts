@@ -19,12 +19,29 @@ function storePath(input: { item: paper.PathItem; paint: Paint; artboard: Board 
   const { item, paint, artboard } = input;
   const box = item.bounds;
   const half = paint.stroke ? (paint.strokeWidth ?? 1) / 2 : 0;
-  const viewBox = { x: box.x - half, y: box.y - half, width: box.width + 2 * half, height: box.height + 2 * half };
-  const normalized = bounds.safeParse({ x: Math.max(0, viewBox.x / artboard.width), y: Math.max(0, viewBox.y / artboard.height),
-    width: viewBox.width / artboard.width, height: viewBox.height / artboard.height });
-  const path = vectorPath.safeParse({ kind: 'path', ...paint, d: item.pathData, viewBox });
-  if (!normalized.success || !path.success || viewBox.x < -1e-7 || viewBox.y < -1e-7) throw invalid();
+  const x = onBoard(box.x - half, box.width + 2 * half, artboard.width);
+  const y = onBoard(box.y - half, box.height + 2 * half, artboard.height);
+  const normalized = bounds.safeParse({ x: x.start / artboard.width, y: y.start / artboard.height,
+    width: Math.min(1 - x.start / artboard.width, x.size / artboard.width),
+    height: Math.min(1 - y.start / artboard.height, y.size / artboard.height) });
+  const viewBox = { x: x.start, y: y.start, width: x.size, height: y.size };
+  const path = vectorPath.safeParse({ kind: 'path', ...fitStroke({ d: item.pathData, viewBox, paint }) });
+  if (!normalized.success || !path.success) throw invalid();
   return { bounds: normalized.data, content: path.data };
+}
+
+/** A layer box stays on the artboard. Renderers draw past a viewBox, so cropping it here moves and hides nothing. */
+function onBoard(start: number, size: number, limit: number) {
+  const from = Math.max(0, start);
+  return { start: from, size: Math.min(limit, start + size) - from };
+}
+
+/** The viewBox scales the stroke with the path, so a very wide stroke is stored in smaller units and looks the same. */
+function fitStroke({ d, viewBox, paint }: { d: string; viewBox: Extract<Layer['content'], { kind: 'path' }>['viewBox']; paint: Paint }) {
+  const scale = paint.stroke ? Math.min(1, 1000 / (paint.strokeWidth ?? 1)) : 1;
+  if (scale === 1) return { ...paint, d, viewBox };
+  return { ...paint, strokeWidth: 1000, d: svgpath(d).scale(scale).toString(),
+    viewBox: { x: viewBox.x * scale, y: viewBox.y * scale, width: viewBox.width * scale, height: viewBox.height * scale } };
 }
 
 function importPaths(scope: paper.PaperScope, input: Parameters<VectorGeometry['importSvg']>[0]) {

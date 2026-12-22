@@ -8,7 +8,7 @@ export const providerStatus = z.strictObject({
   /** The one model Studio would launch for this provider, when it has a pin. */
   model: z.string().min(1).max(160).optional(),
 });
-export const providerStatuses = z.array(providerStatus).max(5);
+export const providerStatuses = z.array(providerStatus).max(cliId.options.length);
 export const providerQuery = z.strictObject({ refresh: z.boolean().default(false) });
 export const threadId = '7ac47316-04b8-434c-80b4-100aacae9f08';
 

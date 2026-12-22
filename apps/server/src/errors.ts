@@ -8,13 +8,15 @@ import jiniCore from '@jini-ai/core/package.json' with { type: 'json' };
 import { CraftFailure } from '@sanaa/craft/job';
 import { Refusal, refuse, type Outcome } from '@sanaa/contracts';
 import { z } from 'zod';
+import { withEngineStderr } from './engine-stderr.js';
+import { appVersion } from './version.js';
 
 export function createErrors(optional: { observability?: ObservabilityPort } = {}) {
   const observability = optional.observability ?? createNoopObservabilityPort({});
   const logger = { warn: log, error: log };
   const catalog = createErrorCatalog({ sentences: [], scopes: [] });
   const reporter = createErrorReporter({
-    catalog, logger, observability, versions: { app: '0.1.0', jini: jiniCore.version },
+    catalog, logger, observability: optional.observability ? withEngineStderr(observability, environmentSecrets) : observability, versions: { app: appVersion, jini: jiniCore.version },
     clock: { nowMs: () => Date.now() },
     ids: { newId: () => mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') }) },
   });
@@ -42,12 +44,15 @@ export function reportStartupFailure(error: unknown) {
 
 function startupDetail(error: unknown) {
   const input = error instanceof z.ZodError ? z.prettifyError(error) : error instanceof Error ? error.message : 'Unknown startup error.';
-  const exactSecrets = Object.entries(process.env)
+  // Redact before taking the first line so multiline credentials are matched in full.
+  const [line] = redactSecrets({ input }, { exactSecrets: environmentSecrets() }).split(/\r\n?|\n/, 1);
+  return line?.trim().slice(0, 500) || 'Unknown startup error.';
+}
+
+function environmentSecrets() {
+  return Object.entries(process.env)
     .filter(([key]) => /password|passwd|passphrase|secret|token|credential|auth|cookie|api_?key|private_?key|dsn|database_url/i.test(key))
     .map(([, value]) => value);
-  // Redact before taking the first line so multiline credentials are matched in full.
-  const [line] = redactSecrets({ input }, { exactSecrets }).split(/\r\n?|\n/, 1);
-  return line?.trim().slice(0, 500) || 'Unknown startup error.';
 }
 
 export async function operation<T>(errors: ReturnType<typeof createErrors>, required: {

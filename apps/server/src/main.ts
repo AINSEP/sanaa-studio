@@ -9,6 +9,7 @@ import { craftEnginePaths, type CraftEnginePathVariable, type Invocation } from 
 import { createAgentClient } from '@sanaa/chat-agent';
 import { localTracePath, openTrace as openTraceFile } from '@sanaa/trace-sqlite';
 import { lockDataRoot } from './adapters/sql/database.js';
+import { pageEventsHandler } from './adapters/jini/page-events.js';
 import { publishMcpDescriptor } from './adapters/jini/mcp-descriptor.js';
 import { commandGuidance } from './adapters/jini/command-surface.js';
 import { compose } from './composition/index.js';
@@ -158,8 +159,9 @@ async function listen(required: { host: Awaited<ReturnType<typeof compose>>; con
   const mcpToken = token();
   const studio = resolve(config.SANAA_STUDIO_DIR ?? file('../../studio/dist'));
   let address = '';
+  const pageEvents = pageEventsHandler({ observability: host.errors.observability, sameOrigin: req => localAccessPolicy.acceptsJson(req, address) });
   const server = resources.server = createServer({ requestTimeout: 35_000, headersTimeout: 10_000 }, (req, res) => {
-    void route({ host, ownerSession, mcpToken, studio, address, access: localAccessPolicy }, req, res).catch(error => {
+    void route({ host, ownerSession, mcpToken, studio, address, access: localAccessPolicy, pageEvents }, req, res).catch(error => {
       host.errors.reporter.record({ error, operation: 'http.recover', step: 'Close interrupted request' });
       res.destroy();
     });

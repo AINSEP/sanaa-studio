@@ -9,7 +9,8 @@ export interface CanvasRenderer {
   exportPng(input: CanvasExport): Promise<Asset>;
   exportSvg(input: CanvasExport): Promise<Asset>;
 }
-export interface CanvasRepo extends Records<CanvasDocument> {
+/** A stored document changes only through `commit`, which refuses a stale revision. */
+export interface CanvasRepo extends Omit<Records<CanvasDocument>, 'replace'> {
   commit(input: { next: CanvasDocument; expected: number; history: StoredHistory }): Promise<boolean>;
   history(id: string): Promise<StoredHistory>;
 }

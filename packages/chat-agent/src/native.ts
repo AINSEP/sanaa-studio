@@ -213,7 +213,7 @@ export function pinnedModel(provider: keyof typeof models, preferred: string, ro
 
 // One fixed sentence, so Studio can translate the refusal. It names the opencode pin in `models`.
 function modelUnavailable() {
-  return new ModelUnavailable('OpenCode cannot launch subq/subq-savant-1.4. Check that the CLI lists this model.');
+  return new ModelUnavailable('OpenCode cannot launch ' + models.opencode + '. Check that the CLI lists this model.');
 }
 
 function launchMessage(error: unknown) {

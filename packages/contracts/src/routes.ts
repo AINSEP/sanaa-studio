@@ -31,6 +31,7 @@ export const routeDescriptor = z.object({
   }
   const params = route.params ?? [];
   if (params.some((param, index) => !param.optional && params[index - 1]?.optional)) context.addIssue({ code: 'custom', path: ['params'], message: 'Optional parameters must come last.' });
+  if (new Set(params.map(param => param.name)).size !== params.length) context.addIssue({ code: 'custom', path: ['params'], message: 'Parameter names must differ.' });
 });
 export type RouteDescriptor = z.output<typeof routeDescriptor>;
 
