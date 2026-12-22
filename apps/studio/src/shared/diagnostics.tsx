@@ -5,10 +5,11 @@ import type { MemorySnapshot } from '@sanaa/contracts';
 import { EmptyState, MetricCards, PageHeader, WorkspaceFrame } from './page-chrome.js';
 import { Tabs } from './tabs.js';
 import { approvalTitle, useDecision } from './chat-approval.js';
-import { useRead, type Session } from './hooks.js';
+import { useRead, useReadState, type Session } from './hooks.js';
 import { formatCpu, formatMemory, CpuFigure, MemoryFigure, ProcessName, ResourceWarnings } from './resource-values.js';
 import { useResources } from './resources-state.js';
 import { actionName, activityTime } from './action-names.js';
+import { ReadError } from './read-error.js';
 
 const approvalSchema = z.array(z.object({ id: z.uuid(), tool: z.string(), label: z.string().optional(), input: z.unknown(), expiresAt: z.number() }));
 const eventSchema = z.array(z.object({ id: z.uuid(), occurred: z.number(), tool: z.string(), state: z.string(), caller: z.enum(['owner', 'agent']) }));
@@ -17,14 +18,14 @@ function useDiagnostics(session: Session, page: string, useTHook = useT) {
   const t = useTHook();
   const { api, stamp } = session;
 
-  const activity = useRead({ api, stamp, id: 'activity.list', args: '{}', schema: eventSchema, enabled: page === '/activity' });
+  const activityRead = useReadState({ api, stamp, id: 'activity.list', args: '{}', schema: eventSchema, enabled: page === '/activity' }), activity = activityRead.value;
   const [approvalStamp, tick] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => { if (!document.hidden) tick(value => value + 1); }, 3500);
     return () => clearInterval(timer);
   }, []);
   const approvals = useRead({ api, stamp: stamp + approvalStamp, id: 'studio.approvals.list', args: '{}', schema: approvalSchema });
-  return { t, activity, approvals };
+  return { t, activity, activityRead, approvals };
 }
 
 export function useStudioDiagnostics(session: Session, page: string) {
@@ -74,6 +75,11 @@ function MemorySummary({ memory }: { memory: MemorySnapshot }) {
   ]}/>;
 }
 
+function activityTitle({ value, loading }: Model['activityRead']) {
+  if (value) return 'No recent activity.';
+  return loading ? 'Loading activity…' : 'Activity is unavailable.';
+}
+
 function ActivityPage({ model }: { model: Model }) {
   const [filter, setFilter] = useState<'all' | 'owner' | 'agent'>('all');
   const { t, activity } = model;
@@ -89,6 +95,7 @@ function ActivityPage({ model }: { model: Model }) {
         {panels}
       </section></WorkspaceFrame>
     }>
+      <ReadError reads={[model.activityRead]}/>
       {rows?.length ? <div className="panel table-panel"><table>
         <thead><tr><th scope="col">{t('Operation')}</th><th scope="col">{t('Source')}</th><th scope="col">{t('Status')}</th><th scope="col">{t('Time')}</th></tr></thead>
         <tbody>{rows.map(row => <tr key={row.id}>
@@ -96,7 +103,7 @@ function ActivityPage({ model }: { model: Model }) {
           <td><span className="status-badge" data-state={row.state}>{t(row.state)}</span></td>
           <td className="mono">{activityTime(row.occurred)}</td>
         </tr>)}</tbody>
-      </table></div> : <EmptyState icon="pulse-line" title={activity ? 'No recent activity.' : 'Loading activity…'}/>}
+      </table></div> : <EmptyState icon="pulse-line" title={activityTitle(model.activityRead)}/>}
   </Tabs>;
 }
 

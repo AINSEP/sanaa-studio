@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { brand, fontList, fontOutline, type Artboard } from '@sanaa/contracts';
-import { useRead, type Session } from '../shared/hooks.js';
+import { type Session, useReadState } from '../shared/hooks.js';
 
 type Request = { layerId: string; fontId: string; text: string };
 type Outlines = Record<string, string | null>;
@@ -10,8 +10,8 @@ const activeBrand = brand.nullable();
 
 export function useCanvasTypography(session: Session, board?: Artboard) {
   const { api, stamp } = session;
-  const fonts = useRead({ api, stamp, id: 'fonts.list', args: '{"limit":100}', schema: fontList });
-  const active = useRead({ api, stamp, id: 'brand.get', args: '{}', schema: activeBrand });
+  const fontsRead = useReadState({ api, stamp, id: 'fonts.list', args: '{"limit":100}', schema: fontList }), fonts = fontsRead.value;
+  const activeRead = useReadState({ api, stamp, id: 'brand.get', args: '{}', schema: activeBrand }), active = activeRead.value;
   const requests = JSON.stringify(board?.layers.flatMap(({ id, content }) =>
     content.kind === 'text' && content.fontId ? [{ layerId: id, fontId: content.fontId, text: content.text }] : []) ?? []);
   const [drawn, setDrawn] = useState<{ requests: string; outlines: Outlines }>();
@@ -23,7 +23,7 @@ export function useCanvasTypography(session: Session, board?: Artboard) {
     });
     return () => { active = false; };
   }, [api, requests, (fonts?.items ?? []).map(f => f.id).sort().join(',')]);
-  return { fonts: fonts?.items ?? [], brand: active, outlines: drawn?.requests === requests ? drawn.outlines : none };
+  return { failures: [fontsRead, activeRead], fonts: fonts?.items ?? [], brand: active, outlines: drawn?.requests === requests ? drawn.outlines : none };
 }
 
 async function load(input: { api: Session['api']; requests: Request[]; active(): boolean }) {

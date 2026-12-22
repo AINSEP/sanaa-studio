@@ -3,7 +3,7 @@ import { useT } from '@jini-ai/ui';
 import { asset, ffmpegStatus, job, type Job } from '@sanaa/contracts';
 import { z } from 'zod';
 import { field, listResponse } from '../shared/controls.js';
-import { usePageContext, useRead, type Session } from '../shared/hooks.js';
+import { usePageContext, type Session, useReadState } from '../shared/hooks.js';
 import { streamJob } from '../shared/job-events.js';
 
 const list = listResponse(asset);
@@ -13,9 +13,9 @@ export function useVideo(session: Session, useTHook = useT) {
   const t = useTHook();
   const [selected, select] = useState<string>();
   const [live, setLive] = useState<Job>();
-  const status = useRead({ api, stamp, id: 'media.ffmpeg.status', args: '{}', schema: ffmpegStatus });
-  const assets = useRead({ api, stamp, id: 'library.list', args: '{"kind":"video"}', schema: list })?.items.filter(asset => asset.mime.startsWith('video/')) ?? [];
-  const jobs = useRead({ api, stamp, id: 'video.jobs.list', args: '{}', schema: jobsSchema }) ?? [];
+  const statusRead = useReadState({ api, stamp, id: 'media.ffmpeg.status', args: '{}', schema: ffmpegStatus }), status = statusRead.value;
+  const assetsRead = useReadState({ api, stamp, id: 'library.list', args: '{"kind":"video"}', schema: list }), assets = assetsRead.value?.items.filter(asset => asset.mime.startsWith('video/')) ?? [];
+  const jobsRead = useReadState({ api, stamp, id: 'video.jobs.list', args: '{}', schema: jobsSchema }), jobs = jobsRead.value ?? [];
   const current = reconcileJob(live?.id === selected ? live : undefined, jobs.find(item => item.id === selected));
   usePageContext({ api, route: '/video', selected: selected ? [selected] : [], scope: { jobId: selected }, visible: [...assets, ...jobs].map(value => value.id) });
   useJobEvents({ api, selected, setLive, refresh: session.refresh });
@@ -23,7 +23,7 @@ export function useVideo(session: Session, useTHook = useT) {
     const parsed = job.safeParse(await call);
     if (parsed.success) select(parsed.data.id);
   };
-  return {
+  return { failures: [statusRead, assetsRead, jobsRead],
     t, status, assets, jobs, current, select, refresh: session.refresh,
     install: () => invoke('media.ffmpeg.install', {}),
     probe: (data: FormData) => start(invoke('video.probe', source(data))),
