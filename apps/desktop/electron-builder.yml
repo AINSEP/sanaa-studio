@@ -1,6 +1,6 @@
 appId: studio.sanaa.desktop
 productName: Sanaa Studio
-electronVersion: 39.2.3
+electronVersion: 45.8.2
 npmRebuild: false
 asar: true
 directories:
@@ -9,6 +9,8 @@ directories:
   output: release
 mac:
   icon: build/icon.icns
+  # Electron 44 and later do not run on older macOS.
+  minimumSystemVersion: '13.0'
 win:
   icon: build/icon.ico
 linux:
@@ -16,3 +18,6 @@ linux:
 extraResources:
   - from: out/payload
     to: payload
+  # electron-builder drops a node_modules folder at the top of a copied directory, so it needs its own entry.
+  - from: out/payload/node_modules
+    to: payload/node_modules

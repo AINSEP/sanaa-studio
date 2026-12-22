@@ -46,7 +46,9 @@ export function createDispatcher(required: { registry: ReadonlyMap<string, Tool>
       if (!tool) return refuse('not_found', 'Tool not found. Use search_tools to find an available action.');
       const context = { caller, ...options, activation: activation(tool) };
       const work = () => execute(parsed.data, tool, context);
-      return tool.risk !== 'read' && tool.serialize !== false ? queue.serialize(work) : queue.run(work);
+      // Closing waits for writes and their activity records. A read changes nothing, and a slow one must not hold up quitting.
+      if (tool.risk === 'read') return work();
+      return tool.serialize !== false ? queue.serialize(work) : queue.run(work);
     },
     idle: queue.idle,
   };

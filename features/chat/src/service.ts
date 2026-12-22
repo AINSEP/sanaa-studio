@@ -25,9 +25,10 @@ export interface ChatService {
 }
 
 export function createChat(deps: Dependencies): ChatService {
-  const state: { latest?: Run; pending?: Promise<void>; selected?: ProviderId; closing?: boolean } = {};
+  const state: { latest?: Run; pending?: Promise<void>; selected?: ProviderId } = {};
+  const closing = createClosing();
   const ensureIdle = () => {
-    if (state.pending || state.closing) throw new Refusal('busy', 'Finish the active reply before starting another.');
+    if (state.pending || closing.started()) throw new Refusal('busy', 'Finish the active reply before starting another.');
   };
   const restoreSelection = async () => {
     if (!deps.selection || state.selected !== undefined) return;
@@ -54,7 +55,7 @@ export function createChat(deps: Dependencies): ChatService {
     async delete(id) { ensureIdle(); await history.delete(id); },
     read: id => readHistory(history, id, () => (state.pending ? state.latest : undefined)),
     async inventory(input) {
-      const providers = await deps.provider.inventory(input);
+      const providers = await closing.during(() => deps.provider.inventory(input));
       await restoreSelection();
       return { providers, selected: state.selected ?? preferred(providers) };
     },
@@ -69,7 +70,24 @@ export function createChat(deps: Dependencies): ChatService {
       const run = state.latest;
       return state.pending && run && run.token === token && !run.signal.aborted ? run : undefined;
     },
-    async close() { state.closing = true; if (state.pending) state.latest?.stop(); await state.pending; },
+    async close() { closing.start(); if (state.pending) state.latest?.stop(); await state.pending; },
+  };
+}
+/** A provider check can outlast the time the desktop app allows for a whole shutdown, so closing ends the wait for it. */
+function createClosing() {
+  const stop = new AbortController();
+  const refusal = () => new Refusal('unavailable', 'Studio is closing.');
+  return {
+    started: () => stop.signal.aborted,
+    start: () => { stop.abort(); },
+    async during<T>(work: () => Promise<T>): Promise<T> {
+      if (stop.signal.aborted) throw refusal();
+      let leave = () => {};
+      const closed = new Promise<never>((_resolve, reject) => { leave = () => { reject(refusal()); }; });
+      stop.signal.addEventListener('abort', leave, { once: true });
+      try { return await Promise.race([work(), closed]); }
+      finally { stop.signal.removeEventListener('abort', leave); }
+    },
   };
 }
 function missing() { return new Refusal('not_found', 'This conversation is no longer available.'); }

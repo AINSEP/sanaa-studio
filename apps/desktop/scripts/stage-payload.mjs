@@ -1,7 +1,7 @@
 import { access, cp, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { dirname, join, sep } from 'node:path';
+import { basename, dirname, join, sep } from 'node:path';
 import { stageFfmpeg } from './stage-ffmpeg.mjs';
 
 const desktop = fileURLToPath(new URL('../', import.meta.url));
@@ -29,6 +29,7 @@ await stageNative({ name: 'sharp', from, versions });
 await stageNative({ name: '@jini-ai/platform', from, versions });
 const providers = '@jini-ai/provider-plugins';
 await stageNative({ name: providers, from, versions });
+await stageSqlite();
 await checkTraceProvider();
 
 async function checkTraceProvider() {
@@ -36,6 +37,19 @@ async function checkTraceProvider() {
   const manifest = resolve(providers + '/observability-sqlite-trace');
   if (!manifest.startsWith(join(native, providers) + sep)) throw new Error('Missing SQLite trace provider in the desktop payload.');
   await access(join(dirname(manifest), 'server', 'index.mjs'));
+}
+
+/** The trace provider loads better-sqlite3 at run time and records nothing without it. Its prebuilt binaries fit any Node or Electron. */
+async function stageSqlite() {
+  const name = 'better-sqlite3';
+  const root = await resolveModule({ name, from });
+  if (!root) throw new Error('Missing packaged runtime dependency: ' + name);
+  const destination = join(native, name);
+  for (const part of ['package.json', 'LICENSE', 'lib']) await cp(join(root, part), join(destination, part), { recursive: true });
+  await cp(join(root, 'prebuilds'), join(destination, 'prebuilds'), { recursive: true,
+    filter: path => !path.endsWith('.node') || basename(path).startsWith(process.platform + '-') });
+  const Database = createRequire(join(native, providers, 'package.json'))(name);
+  new Database(':memory:').close();
 }
 
 async function stageNative(input) {

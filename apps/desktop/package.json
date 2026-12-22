@@ -15,7 +15,8 @@
     "zod": "4.6.6"
   },
   "devDependencies": {
-    "electron": "39.2.3",
+    "@jini-ai/platform": "0.7.43",
+    "electron": "45.8.2",
     "electron-builder": "26.15.3"
   }
 }
