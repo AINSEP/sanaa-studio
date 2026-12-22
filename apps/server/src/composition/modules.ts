@@ -151,10 +151,10 @@ function productionDeckModule({ root, windows, paths, editors }: EngineLocations
   return deckcraftModule(engine, override !== undefined, documentAccess(editors));
 }
 
-function productionFilmModule({ root, windows, paths }: EngineLocations): ModuleDefinition {
+function productionFilmModule({ root, windows, paths, editors }: EngineLocations): ModuleDefinition {
   const override = paths?.filmcraft;
   const engine = createFilmcraftEngine({ root, platform: windows ? 'win32' : process.platform, release: filmcraftRelease, override });
-  return filmcraftModule({ engine, customEngine: override !== undefined });
+  return filmcraftModule({ engine, customEngine: override !== undefined, access: documentAccess(editors) });
 }
 
 function productionAnimationModule({ root, windows, paths }: EngineLocations): ModuleDefinition {

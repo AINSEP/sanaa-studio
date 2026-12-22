@@ -62,4 +62,9 @@ export const editorDocuments: Readonly<Record<string, EditorDocuments>> = {
     driver: () => import('@sanaa/deckcraft/ui').then(ui => ui.createEditorDocument),
     openTool: 'deck.document.open', saveTool: 'deck.document.save', accepts: [pptxMime], projects: 'deckcraft',
   },
+  filmcraft: {
+    driver: () => import('@sanaa/filmcraft/ui').then(ui => ui.createEditorDocument),
+    openTool: 'film.document.open', saveTool: 'film.document.save', projects: 'filmcraft',
+    accepts: ['video/mp4', 'video/quicktime', 'video/webm', 'audio/mpeg', 'audio/wav', 'audio/flac', 'audio/ogg', 'audio/mp4', 'audio/aac', 'audio/aiff', 'image/png', 'image/jpeg', 'image/webp'],
+  },
 };

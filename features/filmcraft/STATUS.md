@@ -45,3 +45,18 @@ FilmCraft's only path-check exemption is `text`, which holds literal content in 
 
 - Qualify the pinned macOS release under Seatbelt for codecs, rendering and filesystem behavior. Sanaa's wiring tests use a fake executable and inspect the sandbox profile. No real engine was run for this integration.
 - Evaluate a future Library relink flow for native FilmCraft projects. At present, use a Library-linked OTIO timeline for external clips. Sidecars and any extra files created by catalog steps are discarded with the job.
+
+## Editor page
+
+`/modules/filmcraft/editor` frames FilmCraft's own 0.21.1 web build, unchanged, in its documented embedding mode (`?host=parent`). The chat sits beside it, because the timeline takes the whole width. The tools page keeps its path as "Video tools".
+
+- **Open:** a Library video, sound or picture is imported into the open project. A saved FilmCraft project replaces the open one; its footage is given to FilmCraft first (the Library items the project was made from), and the import used for that is undone.
+- **Save:** Save to Library, `film.document.save` and FilmCraft's own Save file the project as a new `.fcproj` item whose sources are the footage. Footage is not copied into it. Frames and other exports FilmCraft makes go to the Library as their own items.
+- **AI edits:** `film.document.edit` runs FilmCraft's commands on the open project; `film.document.revert` takes the last one back with FilmCraft's Undo. The playhead and selection do not count as changes.
+
+Known limits:
+
+- FilmCraft finds footage by file name. Two different files with one name in the same editor tab, or a project whose footage FilmCraft renamed to `name (2)`, show the wrong or a missing file.
+- FilmCraft replaces an open project with a posted one without asking, so opening a saved project drops unsaved work in the editor.
+- Each new project is called `Untitled` until FilmCraft is told otherwise, so its Library item is `Untitled.fcproj`, and a second untitled project in the same session is recorded with the first one's sources.
+- Opening was tried with MP4 video only; the other Library formats depend on what FilmCraft's browser build decodes.
