@@ -97,10 +97,10 @@ function productionVectorModule({ root, windows, paths }: EngineLocations): Modu
   return vectorcraftModule({ engine, customEngine: override !== undefined });
 }
 
-function productionMaterialModule({ root, windows, paths }: EngineLocations): ModuleDefinition {
+function productionMaterialModule({ root, windows, paths, editors }: EngineLocations): ModuleDefinition {
   const override = paths?.materialcraft;
   const engine = createMaterialcraftEngine({ root, platform: windows ? 'win32' : process.platform, release: materialcraftRelease, override });
-  return materialcraftModule({ engine, customEngine: override !== undefined });
+  return materialcraftModule({ engine, customEngine: override !== undefined, access: documentAccess(editors) });
 }
 
 function productionFigcraftModule({ root, windows, paths }: EngineLocations): ModuleDefinition {

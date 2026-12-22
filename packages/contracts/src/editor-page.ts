@@ -53,7 +53,7 @@ export function guardsLeaving(view: EditorView) {
 }
 
 /** Take the bytes of the file the editor offers for download after `ask`, without downloading it. */
-export async function captureDownload(view: EditorView, { ask, blocked }: { ask(): unknown; blocked: string }): Promise<EditorDocument> {
+export async function captureDownload(view: EditorView, { ask, blocked, ms }: { ask(): unknown; blocked: string; ms?: number }): Promise<EditorDocument> {
   const urls = view.URL;
   const createUrl = urls.createObjectURL;
   const anchor = view.HTMLAnchorElement.prototype;
@@ -74,7 +74,7 @@ export async function captureDownload(view: EditorView, { ask, blocked }: { ask(
   const showPicker = hide(view, 'showSaveFilePicker');
   try {
     await ask();
-    const { name, blob } = await until(() => download, blocked);
+    const { name, blob } = await until(() => download, blocked, ms);
     return { name, bytes: new Uint8Array(await blob.arrayBuffer()) };
   } finally {
     urls.createObjectURL = createUrl;

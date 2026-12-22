@@ -42,3 +42,20 @@ The shared profile allows macOS runtime files, system fonts and color profiles, 
 - The adapter and profile scope were exercised with a fake executable on Linux. Actual execution of the pinned macOS binary in Seatbelt remains to be qualified.
 - External dependencies next to a loose `.sbs` file cannot be resolved from the Library. Use a self-contained `.mcraft` package for those projects.
 - The engine also offers TGA, BMP, EXR and HDR. The Library currently accepts PNG, JPEG and WebP map files.
+
+## Editor page
+
+`/modules/materialcraft/editor` is MaterialCraft's own 0.5.0 web build, unmodified, with the chat beside it (its right-hand column shrinks with the window). The material tools page keeps its path.
+
+- **Driving it.** No embedding mode and no page object. Studio presses Ctrl+O and answers the file picker, and presses Ctrl+S and takes the file the download would have been. `showSaveFilePicker` is hidden only during that capture, then put back.
+- **AI tools.** `material.document.open|look|edit|revert|save` take a `.mcraft` or `.sbs` Library package. `edit` runs catalog commands with the MaterialCraft engine on a copy of the active package and opens the result. `look` returns a PNG rendered by `materialcraft-cli render` (no graphics card needed) and what `session.inspect` says.
+- **Nothing is closed.** The edited package opens beside the earlier one, which stays in the Explorer, as `Name (2).mcraft`, `Name (3).mcraft` and so on; Studio keeps the name `Name.mcraft`. `revert` opens the earlier content again the same way.
+- **`.sbs` files** are converted to `.mcraft` by the engine before they are opened, because the editor saves an `.sbs` package as a ZIP the Library does not take. Saves are `.mcraft`.
+- **Home window.** It takes no shortcuts. Only when a shortcut was not taken and MaterialCraft's settings record the window as open does Studio close it (Shift+Tab, Space).
+
+Known limits:
+- MaterialCraft 0.5.0 does not read a file again when a package of that name is already open; it shows the open one (ArtCraft; to see it, open a file, change it on disk, open it again). If the owner opened a file of the same name with the editor's own Open, Studio's first open of that name shows the owner's copy. A swap checks that the edited bytes are in front and fails otherwise.
+- The active package is the one Ctrl+S would save. If the owner is working in another package, the tools work on that one.
+- It registers no `beforeunload` guard, also when alone (ArtCraft). Studio warns after any click or key in the editor that follows an open or save of its own.
+- The editor's own Save opens the system's save dialog, or downloads where the browser has none; it does not reach the Library. Use Save to Library. Its exports likewise.
+- A package never saved before cannot be saved by Studio: MaterialCraft asks where to save it, Studio closes the question and says so.
