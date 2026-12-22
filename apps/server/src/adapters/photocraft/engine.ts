@@ -10,7 +10,8 @@ import { createCraftEngine, type EngineOptions } from '../craft/engine.js';
 import { photoDiscovery, photoBudgetMessages } from './program.js';
 import { checkOutput, extension, stageSource, type Size, type Source } from './files.js';
 import { runHeadless, type HeadlessRequest } from './headless.js';
-import { documentFiles, editDocument, type DocumentRequest } from './document.js';
+import { documentFiles } from '../craft/files.js';
+import { editDocument, type DocumentRequest } from './document.js';
 
 type RunRequest = { source: Source; output: string; steps: readonly Step[]; format: ExportFormat; quality?: number; signal: AbortSignal; progress(value: number): void };
 type InspectRequest = { source: Source; signal: AbortSignal };

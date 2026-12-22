@@ -50,3 +50,14 @@ test('an editor page shows the Controls and AI tabs, and no frame until its file
 test('a page without an editor renders nothing until an editor has been opened', () => {
   assert.equal(render('/library', undefined), '');
 });
+
+test('a chat placed beside the editor narrows the frame only while the AI tab shows', () => {
+  const beside: CraftEditorPage = { ...site, panel: { width: 250, top: 0, place: 'beside' } };
+  const table: Pick<RouteTable, 'match'> = { match: path => ({ route: { ...route, editor: beside }, path, params: {} }) };
+  const narrowed = (assistant: boolean) => renderToStaticMarkup(createElement(I18nProvider, {
+    dictionaries, initialLocale: 'en',
+    children: createElement(EditorFrames, { path: '/demo', table, panel: { ...panel(beside), assistant }, session, documents: {} }),
+  }));
+  assert.match(narrowed(true), /data-beside="true"/);
+  assert.match(narrowed(false), /data-beside="false"/);
+});

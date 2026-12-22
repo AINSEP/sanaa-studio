@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { useEditorPageContext } from '../src/editor-frame/hooks.js';
+import type { StudioApi } from '../src/shared/api.js';
+import { useTools } from '../src/shared/hooks.js';
+import { runHook } from './run-hook.js';
+
+test('a success notice leaves by itself and a failure stays', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const tools = runHook(() => useTools({} as StudioApi, () => (key: string) => key));
+  const after = async (ms: number) => {
+    await tools.settle();
+    t.mock.timers.tick(ms);
+    await tools.settle();
+    return tools.current.notice;
+  };
+  tools.current.setSuccess('Saved.');
+  assert.equal(await after(1_000), 'Saved.');
+  assert.equal(await after(5_000), '');
+  tools.current.setNotice('Failed.');
+  assert.equal(await after(60_000), 'Failed.');
+  tools.unmount();
+});
+
+test('an editor page tells the assistant that it is where the owner is', async () => {
+  const calls: unknown[] = [];
+  const api = { invoke: async (id: string, input: unknown) => { calls.push([id, input]); return { ok: true }; } } as unknown as StudioApi;
+  const page = runHook(() => useEditorPageContext({ api, route: '/modules/pdfcraft/editor' }));
+  await page.settle();
+  assert.deepEqual(calls, [['studio.context.set', { route: '/modules/pdfcraft/editor', selectedIds: [], visibleIds: [] }]]);
+  page.unmount();
+});

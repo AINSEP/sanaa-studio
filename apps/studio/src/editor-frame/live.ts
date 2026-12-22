@@ -1,45 +1,71 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createFrontendSessionBridge } from '@jini-ai/chat/browser/frontend-session-bridge';
-import { editorCapability, editorRequest, type CraftEditorPage, type EditorDocumentPort } from '@sanaa/contracts';
+import {
+  editorCapability, editorRequest, type CraftEditorPage, type EditorDocumentEvents, type EditorDocumentPort,
+} from '@sanaa/contracts';
 import type { EditorDocuments } from '../module-views.js';
 import type { StudioApi } from '../shared/api.js';
+import { createReporter, editorClaims, frameEditor } from './claims.js';
 import { createUnsavedGuard, type UnsavedGuard } from './unsaved.js';
 
 /**
  * Let server tools reach the document open in this frame, over a Jini frontend session. The newest page wins, so a page
- * reports itself again when the owner returns to it or its session reconnects.
+ * reports itself again when the owner returns to it or its session reconnects. Returns whether the editor still has
+ * nothing to show.
  */
-export function useEditorSession(site: CraftEditorPage, element: HTMLIFrameElement | null, { api, load }: {
-  api: StudioApi; load: EditorDocuments['driver'] | undefined;
+export function useEditorSession(site: CraftEditorPage, element: HTMLIFrameElement | null, { api, load, save }: {
+  api: StudioApi; load: EditorDocuments['driver'] | undefined; save(): unknown;
 }) {
   const { moduleId, version } = site;
+  const saving = useRef(save);
+  saving.current = save;
+  const [loading, setLoading] = useState(true);
   useEffect(() => {
     if (!element || !load) return;
-    let document_: Promise<EditorDocumentPort> | undefined;
-    const port = () => document_ ??= load().then(create => create(element));
+    // Loaded with the frame: a driver that listens to its editor must be there before the editor reports itself.
+    const port = load().then(create => create(element));
+    let current = true;
+    // A driver that fails to load has nothing to wait for.
+    const shown = () => { if (current) setLoading(false); };
+    const loaded = port.then(document_ => document_.loaded?.()).then(result => result !== false, () => false);
+    void loaded.then(shown);
+    let leave!: () => void;
+    const usable = Promise.race([loaded, new Promise<boolean>(resolve => { leave = () => resolve(false); })]);
     const unsaved = createUnsavedGuard(window);
-    const close = connect({ moduleId, version, api, run: async (capability, input) =>
-      perform({ document_: await port(), api, unsaved }, capability, input) });
-    return () => { close(); unsaved.clear(); };
+    const watched = watch(port, { changed: () => unsaved.changed(handEdits), saveRequested: () => { void saving.current(); } });
+    const close = connect({ moduleId, version, api, usable, run: async (capability, input) =>
+      perform({ document_: await port, api, unsaved }, capability, input) });
+    return () => { current = false; leave(); close(); watched(); unsaved.clear(); };
   }, [moduleId, version, element, api, load]);
+  return loading;
+}
+
+/** The guard's entry for edits made by hand in an editor, which does not say which document they are in. */
+const handEdits = '';
+
+function watch(port: Promise<EditorDocumentPort>, events: EditorDocumentEvents) {
+  // A driver that fails to load is reported by the call that needs it.
+  const stop = port.then(document_ => document_.watch?.(events), () => undefined);
+  return () => { void stop.then(done => done?.()); };
+}
+
+/** A tab whose editor is not installed says so, so nothing waits for it to load. */
+export function useAbsentEditor(moduleId: string, absent: boolean) {
+  useEffect(() => absent ? editorClaims.absent(moduleId) : undefined, [moduleId, absent]);
 }
 
 type Connection = {
-  moduleId: string; version: string; api: StudioApi; run(capability: string, input: unknown): Promise<Record<string, unknown>>;
+  moduleId: string; version: string; api: StudioApi; usable: Promise<boolean>;
+  run(capability: string, input: unknown): Promise<Record<string, unknown>>;
 };
 
-function connect({ moduleId, version, api, run }: Connection) {
-  let reported: string | undefined;
-  const report = (again = false) => {
-    const bindToken = bridge.bindToken();
-    if (!bindToken || (!again && bindToken === reported)) return;
-    reported = bindToken;
-    void api.editors.connect({ moduleId, version, bindToken }).catch(() => { reported = undefined; });
-  };
+function connect({ moduleId, version, api, usable, run }: Connection) {
+  const reporter = createReporter({ bindToken: () => bridge.bindToken(), send: bindToken => api.editors.connect({ moduleId, version, bindToken }) });
+  const unmount = editorClaims.mount(moduleId, frameEditor(reporter, usable));
   /** A new token arrives as a stream message, including after a reconnect; listening after the bridge reads it second. */
   const openStream = ({ url }: { url: string }) => {
     const source = new EventSource(url);
-    queueMicrotask(() => source.addEventListener('message', () => report()));
+    queueMicrotask(() => source.addEventListener('message', () => reporter.report()));
     return source;
   };
   let retry: ReturnType<typeof setTimeout> | undefined;
@@ -47,9 +73,10 @@ function connect({ moduleId, version, api, run }: Connection) {
   const lost = () => { clearTimeout(retry); retry = setTimeout(returned, 2_000); };
   const bridge = createFrontendSessionBridge({ baseUrl: location.origin, endpointPrefix: '/api/frontend-sessions', openStream },
     { capabilityIds: Object.values(editorCapability), executors: { 'editor.': run }, onError: lost });
-  const returned = () => { void bridge.rebind().then(() => report(true), () => undefined); };
+  const returned = () => { void bridge.rebind().then(() => reporter.report(true), () => undefined); };
   addEventListener('focus', returned);
   return () => {
+    unmount();
     clearTimeout(retry);
     removeEventListener('focus', returned);
     bridge.close();
@@ -62,6 +89,7 @@ async function perform(page: Page, capability: string, input: unknown) {
   const { document_, api, unsaved } = page;
   if (capability === 'editor.saved') {
     unsaved.saved(editorRequest.saved.parse(input).name);
+    unsaved.saved(handEdits);
     return {};
   }
   if (capability === 'editor.open') {

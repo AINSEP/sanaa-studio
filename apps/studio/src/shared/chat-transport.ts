@@ -3,6 +3,7 @@ import { createFetchSseTransport, mapJsonChatSseFrame } from '@jini-ai/chat/tran
 import { decodeSseStream } from '@jini-ai/core/primitives';
 import { chatEffort, chatEvent, chatInput, failure, id, outcome, providerId } from '@sanaa/contracts';
 import type { useT } from '@jini-ai/ui';
+import { editorClaims } from '../editor-frame/claims.js';
 import type { StudioApi } from './api.js';
 import { parsePageSnapshot } from './page-snapshot.js';
 
@@ -13,6 +14,8 @@ export function makeChatTransport(options: Options): ChatTransport {
     async startRun(input, handlers) {
       const reason = options.blocked?.();
       if (reason) throw new Error(reason);
+      // The AI's editor tools must reach the editors in the tab this chat is in.
+      await editorClaims.claimMounted();
       const runId = crypto.randomUUID();
       const state: StreamState = {};
       const transport = createTransfer({ options, runId, state });

@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
-import { Refusal, type EditorDocument, type EditorDocumentPort } from '@sanaa/contracts';
-import { editOpenDocument, revertOpenDocument } from '../src/documents/edits.js';
+import { Refusal, swapDocument, type DocumentPage, type EditorDocument, type EditorDocumentPort, type ModuleServices } from '@sanaa/contracts';
+import { editorSession } from '@sanaa/craft/editor';
 import { fakePhotoEngine } from '../testing/index.js';
-import { swapDocument, type DocumentPage } from '../ui/document/swap.js';
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 const text = (value: Uint8Array) => Buffer.from(value).toString();
@@ -28,7 +27,17 @@ function editorTab(start: string, afterSave: (tab: { current: EditorDocument }, 
   };
   return { editor, tab };
 }
-const edit = (editor: EditorDocumentPort) => editOpenDocument({ engine: fakePhotoEngine().engine, editor, steps, signal });
+/** The session tools use, over this editor tab. */
+function working(editor: EditorDocumentPort) {
+  const live = { ...editor, saved: async () => undefined };
+  const session = editorSession({ editors: { connect: async () => live }, moduleId: 'photocraft', version: '1.0.0', signal, services: {} as ModuleServices });
+  const { engine } = fakePhotoEngine();
+  return {
+    edit: () => session.run({}, open => session.edit(open, current => engine.document({ bytes: current, steps, signal }))),
+    revert: () => session.run({}, session.revert),
+  };
+}
+const edit = (editor: EditorDocumentPort) => working(editor).edit();
 
 test('a document changed while the AI edit ran gets the edit redone on top of the owner\'s work', async () => {
   const { editor, tab } = editorTab('start', (open, saves) => {
@@ -56,13 +65,15 @@ test('an edit is not carried to another document, and gives up while the documen
 
 test('revert puts back the document before the AI edit, unless it changed since', async () => {
   const { editor, tab } = editorTab('start');
-  const first = await edit(editor);
-  await revertOpenDocument(editor, first.undo);
+  const work = working(editor);
+  await work.edit();
+  await work.revert();
   assert.equal(text(tab.current.bytes), 'start');
+  await assert.rejects(work.revert(), refusedWith(/no AI edit/));
 
-  const second = await edit(editor);
+  await work.edit();
   tab.current = { ...tab.current, bytes: bytes('hand work after the edit') };
-  await assert.rejects(revertOpenDocument(editor, second.undo), refusedWith(/changed after/));
+  await assert.rejects(work.revert(), refusedWith(/changed after/));
   assert.equal(text(tab.current.bytes), 'hand work after the edit');
 });
 

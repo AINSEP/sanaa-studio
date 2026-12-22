@@ -28,7 +28,7 @@ export type DocumentEngine<Input, Inspect, Inspection, Format extends string = s
   read?(work: Omit<DocumentWork<Inspect>, 'sources'>): Promise<Inspection>;
 };
 type Config<Input, Inspect, Inspection, Format extends string> = {
-  definition: Pick<ModuleDefinition, 'manifest' | 'engine'>;
+  definition: Pick<ModuleDefinition, 'manifest' | 'engine' | 'editor'>;
   engine?: DocumentEngine<Input, Inspect, Inspection, Format>;
   catalog: Catalog;
   hygiene?: HygienePolicy;

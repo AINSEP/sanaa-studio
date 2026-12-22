@@ -7,10 +7,6 @@ import { runConfined, type Confinement } from '../craft/confined.js';
 import { infoArgs } from './arguments.js';
 
 /** The files a live document passes through: a checked Library file, or one in a job's private staging folder. */
-export const documentFiles = {
-  read: (path: string): Promise<Uint8Array> => readFile(path),
-  write: (path: string, bytes: Uint8Array) => writeFile(path, bytes, { mode: 0o600 }),
-};
 export type DocumentRequest = { bytes: Uint8Array; steps: readonly CraftStep[]; signal: AbortSignal };
 type Input = { command: string; work: string; request: DocumentRequest; confinement: Confinement };
 type Launch = (args: string[]) => Promise<string>;
