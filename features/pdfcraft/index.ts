@@ -1,6 +1,7 @@
-import { Refusal, type CraftRelease, type LiveEditors, type ModuleActivation, type ModuleContribution, type ModuleDefinition } from '@sanaa/contracts';
+import { Refusal, type CraftRelease, type LiveEditors, type ModuleActivation, type ModuleAsset, type ModuleContribution, type ModuleDefinition } from '@sanaa/contracts';
 import { documentModule, type DocumentEngine } from '@sanaa/craft/document';
 import { pdfHygiene, type PdfFormat, type PdfInspection, type PdfJobInput } from './contracts.js';
+import type { SourceUse } from '@sanaa/craft/document';
 import { pdfcraftEditor } from './editor.js';
 import { pdfcraftEngineArtifact } from './engine-artifact.js';
 import { pdfcraftManifest } from './manifest.js';
@@ -21,6 +22,17 @@ const noFiles: PdfFiles = {
   write: async () => { throw new Refusal('unavailable', 'PdfCraft cannot stage files in this Studio.'); },
 };
 
+const pictureMimes = new Set<ModuleAsset['mime']>(['image/png', 'image/jpeg', 'image/gif']);
+
+function checkSource({ mime, name }: ModuleAsset, { operation }: SourceUse) {
+  if (operation !== 'pdf.from_images') {
+    if (mime !== 'application/pdf') throw new Refusal('invalid_input', 'Choose a PDF from the Library.');
+    return;
+  }
+  if (pictureMimes.has(mime)) return;
+  throw new Refusal('invalid_input', 'PdfCraft makes pages from PNG, JPEG or GIF pictures. "' + name + '" is ' + mime + '; export it as PNG or JPEG first.');
+}
+
 type Options = { engine?: PdfEngine; editors?: LiveEditors; customEngine?: boolean };
 
 export function pdfcraftModule(options: Options = {}): ModuleDefinition {
@@ -32,9 +44,7 @@ export function pdfcraftModule(options: Options = {}): ModuleDefinition {
     engine: options.engine,
     catalog: pdfCatalogs.listingFor(pdfcraftRelease.version),
     hygiene: pdfHygiene,
-    source({ mime }) {
-      if (mime !== 'application/pdf') throw new Refusal('invalid_input', 'Choose a PDF from the Library.');
-    },
+    source: checkSource,
     tools: pdfTools,
   });
   return { ...jobs, contribute: activation => withDocumentTools(jobs, options, activation) };

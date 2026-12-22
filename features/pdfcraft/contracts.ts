@@ -34,6 +34,37 @@ export const exportInput = z.strictObject({
   quality: z.number().int().min(1).max(100).optional(),
 });
 
+/** One page per Library picture. Without a size, each page takes its picture's own proportions. */
+const paperSizes = {
+  a3: { width: 842, height: 1191 }, a4: { width: 595, height: 842 }, a5: { width: 420, height: 595 },
+  letter: { width: 612, height: 792 }, legal: { width: 612, height: 1008 },
+} as const;
+const side = z.number().min(3);
+export const fromImagesInput = z.strictObject({
+  id, stripMetadata: editTarget.stripMetadata,
+  assetIds: z.array(id).min(1).max(64),
+  pageSize: z.enum(['a3', 'a4', 'a5', 'letter', 'legal']).optional(),
+  width: side.optional(), height: side.optional(),
+}).superRefine(({ pageSize, width, height }, context) => {
+  if ((width === undefined) !== (height === undefined)) {
+    context.addIssue({ code: 'custom', path: [width === undefined ? 'width' : 'height'], message: 'Give width and height together.' });
+  }
+  if (pageSize && (width !== undefined || height !== undefined)) {
+    context.addIssue({ code: 'custom', path: ['pageSize'], message: 'Give either pageSize or width and height.' });
+  }
+});
+
+/** The page size in points that the caller asked for, if any. */
+export function requestedPage({ pageSize, width, height }: z.output<typeof fromImagesInput>): PageSize | undefined {
+  if (pageSize) return paperSizes[pageSize];
+  return width !== undefined && height !== undefined ? { width, height } : undefined;
+}
+
+/** A picture of one page of a Library PDF, at most `maxSize` pixels on its longer side. */
+export const lookInput = z.strictObject({
+  assetId: id, page: pageNumber.default(1), maxSize: z.number().int().min(64).max(1568).default(1024),
+});
+
 /** Searchable PDF output. The caller has no control over the recognizer or model settings. */
 export const ocrInput = z.strictObject({
   ...editTarget,
@@ -79,13 +110,19 @@ export const documentEditInput = z.strictObject({ steps: commandSteps, page }).s
 export const documentSaveInput = z.strictObject({ id, name: z.string().trim().min(1).max(120).optional() });
 
 export type PdfFormat = 'pdf' | 'png' | 'jpeg';
-export type PdfJobInput = { documentCommands?: ReadonlySet<string> };
-export type PdfInspection = { assetId: string; mime: string; pages: number; editable: boolean; encrypted: boolean; version: string };
+export type PageSize = { width: number; height: number };
+export type PdfJobInput = { documentCommands?: ReadonlySet<string>; page?: PageSize };
+/** What the engine is asked to read: an asset's properties, or also a picture of one of its pages. */
+export type PdfRead = string | z.output<typeof lookInput>;
+/** `png` (base64) is present only when a page picture was asked for. */
+export type PdfInspection = { assetId: string; mime: string; pages: number; editable: boolean; encrypted: boolean; version: string; png?: string };
 
 export type AnyCommandInput = z.output<typeof anyCommandInput>;
 
 export const pdfToolContracts = {
   'pdf.inspect': { risk: 'read', command: 'file.properties', input: inspectInput },
+  'pdf.look': { risk: 'read', input: lookInput },
+  'pdf.from_images': { risk: 'write', input: fromImagesInput },
   'pdf.merge': { risk: 'write', command: 'page.combine', input: mergeInput },
   'pdf.split': { risk: 'write', command: 'page.split', input: splitInput },
   'pdf.compress': { risk: 'write', command: 'optimize.reduce', input: compressInput },

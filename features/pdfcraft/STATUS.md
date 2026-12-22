@@ -1,6 +1,6 @@
 # PdfCraft module
 
-PdfCraft 0.23.2 is an optional module for Library PDFs. The **PDF tools** page offers compression, splitting and page export. The assistant can also inspect documents, merge selected files and run catalog steps. Outputs are new Library items with source asset IDs in input order, operation, normalized parameters and pinned engine version. Split and image export file their results together in the engine’s reported order. The Library applies its metadata settings on filing.
+PdfCraft 0.23.2 is an optional module for Library PDFs. The **PDF tools** page offers compression, splitting and page export. The assistant can also inspect documents, look at a page without the editor (`pdf.look`), make a PDF from Library pictures (`pdf.from_images`), merge selected files and run catalog steps. Outputs are new Library items with source asset IDs in input order, operation, normalized parameters and pinned engine version. Split and image export file their results together in the engine’s reported order. The Library applies its metadata settings on filing.
 
 ## Installation and commands
 

@@ -1,6 +1,6 @@
 # DeckCraft module
 
-DeckCraft inspects Library presentations, adds slides and exports PDFs. The Studio page lets the owner pick a presentation, inspect it, add a slide, export a PDF, follow the job and download the result. Agents can use `deck.inspect`, `deck.add_slide`, `deck.export` and `deck.run_command` and search the pinned catalog with `deck.list_commands` and `deck.describe_command`. Agents can edit and cancel jobs directly.
+DeckCraft inspects Library presentations, adds slides and pictures and exports PDFs. The Studio page lets the owner pick a presentation, inspect it, add a slide, export a PDF, follow the job and download the result. Agents can use `deck.inspect`, `deck.add_slide`, `deck.add_picture`, `deck.export` and `deck.run_command` and search the pinned catalog with `deck.list_commands` and `deck.describe_command`. Agents can edit and cancel jobs directly.
 
 ## Engine and installation
 

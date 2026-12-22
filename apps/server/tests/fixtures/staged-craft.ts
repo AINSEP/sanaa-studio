@@ -39,6 +39,15 @@ if (args[0] === 'info') {
   process.stdout.write(JSON.stringify({ pages: 2 }));
   process.exit(0);
 }
+if (args[0] === 'render') {
+  assert.equal(name, 'pdfcraft');
+  assert.ok(args[1].includes('/in/'));
+  const out = args[args.indexOf('--out') + 1];
+  assert.ok(out.includes('/home/'));
+  writeFileSync(out, Buffer.from(png, 'base64'));
+  process.stderr.write('rendered page ' + args[args.indexOf('--page') + 1] + ' at ' + args[args.indexOf('--dpi') + 1] + ' dpi');
+  process.exit(0);
+}
 assert.equal(args[0], 'mcp');
 assert.equal(process.env.PATH, '');
 const light = name === 'lightcraft';
@@ -48,6 +57,24 @@ else {
   assert.equal(args[3], '--automation-write-root');
 }
 let opened;
+const placed = [];
+const sizes = [{ width: 875, height: 1240 }, { width: 2000, height: 500 }];
+function pictures(tool, params) {
+  if (tool === 'doc_create' && params.from === 'images') {
+    params.paths.forEach(read);
+    return { doc: 21 };
+  }
+  if (tool === 'doc_create') {
+    placed.push({ width: params.width, height: params.height, pages: params.pages });
+    return { doc: 22 };
+  }
+  if (tool === 'page_add_image') {
+    read(params.path);
+    placed.push(params.rect);
+  }
+  if (tool === 'doc_info') return { pages: sizes };
+  return {};
+}
 function read(path) {
   assert.ok(isAbsolute(path) && path.includes('/in/'));
   return readFileSync(path);
@@ -90,14 +117,16 @@ function pages(command, params) {
 function reply(request) {
   if (request.method === 'initialize') return { serverInfo: { name, version: protocolVersion } };
   const { name: tool, arguments: params } = request.params;
+  if (['doc_create', 'doc_info', 'doc_set_info', 'page_add_image'].includes(tool)) return pictures(tool, params);
   if (tool === 'import' || tool === 'doc_open') {
     opened = params.path ?? params.paths[0];
     read(opened);
     return light ? { imported: [17] } : { doc: 17 };
   }
   if (tool === 'doc_save') {
-    assert.equal(params.doc, 17);
-    output(params.path, Buffer.from(pdf, 'base64'));
+    assert.ok([17, 21, 22].includes(params.doc));
+    const note = params.doc === 17 ? '' : JSON.stringify({ doc: params.doc, placed });
+    output(params.path, Buffer.concat([Buffer.from(pdf, 'base64'), Buffer.from(note)]));
     return {};
   }
   assert.equal(tool, 'command_run');

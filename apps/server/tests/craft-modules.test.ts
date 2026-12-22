@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { asset, craftFinalStates, craftJob, pptxMime } from '@sanaa/contracts';
 import { deckcraftModule, deckcraftRelease } from '@sanaa/deckcraft';
 import { effectcraftModule, effectcraftRelease } from '@sanaa/effectcraft';
+import { pngBytes } from '@sanaa/photocraft/testing';
 import { createDeckcraftEngine } from '../src/adapters/deckcraft/engine.js';
 import { createEffectcraftEngine } from '../src/adapters/effectcraft/engine.js';
 import { createEngineInstaller } from '../src/adapters/engines/installer.js';
@@ -259,6 +260,31 @@ test('DeckCraft inspects, edits and reopens native slides and exports a PDF; Lib
   assert.match(log, /"command":"file.export","params":\{"layout":"handouts","perPage":2,"path":"\/[^"]+\/out\/result.pdf","format":"pdf"}/);
   assert.doesNotMatch(log, /stripMetadata/);
   assert.equal((await importAsset(host, { name: 'PowerPoint.pptx', bytes: powerPoint })).mime, pptxMime);
+}));
+
+test('DeckCraft stages a Library picture and places it clear of the title, on a new or a chosen slide', posix, () => withCraft(cases[1], async (host, context) => {
+  const source = await importAsset(host, cases[1].source);
+  const picture = await importAsset(host, { name: 'Poster.png', bytes: pngBytes(12, 17) });
+  const added = randomUUID();
+  await value(host, 'deck.add_slide', { id: added, assetId: source.id, title: 'Next steps', picture: { assetId: picture.id } });
+  assert.equal((await settle(host, cases[1], added)).state, 'succeeded');
+  assert.deepEqual(asset.parse(await value(host, 'asset.get', { id: added })).provenance?.sourceIds, [source.id, picture.id]);
+  const placed = randomUUID();
+  await value(host, 'deck.add_picture', { id: placed, assetId: added, slide: 2, picture: { assetId: picture.id, rect: [0, 0, 100, 100] } });
+  assert.equal((await settle(host, cases[1], placed)).state, 'succeeded');
+  const calls = (await readFile(context.log, 'utf8')).trim().split('\n')
+    .map(line => z.object({ command: z.string(), params: z.record(z.string(), z.unknown()) }).safeParse(JSON.parse(line)))
+    .flatMap(line => line.success ? [line.data] : []);
+  const [below, inside] = calls.filter(call => call.command === 'shape.setBounds').map(call => call.params as Record<'x' | 'y' | 'w' | 'h', number>);
+  assert.ok(below && inside);
+  // Under the title (y 29 to 133), inside the 960 by 540 slide, in the picture's own proportions.
+  assert.ok(below.y > 133 && below.y + below.h <= 540 && Math.abs(below.x + below.w / 2 - 480) < 0.01);
+  for (const box of [below, inside]) assert.ok(Math.abs(box.w / box.h - 342.94 / 486) < 0.001);
+  assert.ok(Math.abs(inside.h - 100) < 0.01 && Math.abs(inside.x + inside.w / 2 - 50) < 0.01);
+  assert.deepEqual(calls.filter(call => call.command === 'slide.go').map(call => call.params), [{ index: 2 }]);
+  const vector = await importAsset(host, { name: 'Logo.svg', bytes: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>') });
+  const refused = await ask(host, 'deck.add_picture', { id: randomUUID(), assetId: source.id, slide: 0, picture: { assetId: vector.id } });
+  assert.ok(!refused.ok && /PNG, JPEG, WebP or GIF/.test(refused.message), JSON.stringify(refused));
 }));
 
 test('EffectCraft lists effects and passes normalized rendering options to its pinned CLI', posix, () => withCraft(cases[0], async (host, context) => {

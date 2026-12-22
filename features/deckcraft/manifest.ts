@@ -12,5 +12,5 @@ export const deckcraftManifest = {
     sidebar: { group: 'modules', order: 30, icon: 'file-list-3-line' },
   }],
   slots: [],
-  tools: ['deck.inspect', 'deck.export', 'deck.add_slide', 'deck.run_command', 'deck.list_commands', 'deck.describe_command', 'deck.job.get', 'deck.job.cancel'],
+  tools: ['deck.inspect', 'deck.export', 'deck.add_slide', 'deck.add_picture', 'deck.run_command', 'deck.list_commands', 'deck.describe_command', 'deck.job.get', 'deck.job.cancel'],
 } satisfies ModuleManifest;
