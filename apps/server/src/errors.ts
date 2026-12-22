@@ -8,13 +8,14 @@ import jiniCore from '@jini-ai/core/package.json' with { type: 'json' };
 import { CraftFailure } from '@sanaa/craft/job';
 import { Refusal, refuse, type Outcome } from '@sanaa/contracts';
 import { z } from 'zod';
+import { appVersion } from './version.js';
 
 export function createErrors(optional: { observability?: ObservabilityPort } = {}) {
   const observability = optional.observability ?? createNoopObservabilityPort({});
   const logger = { warn: log, error: log };
   const catalog = createErrorCatalog({ sentences: [], scopes: [] });
   const reporter = createErrorReporter({
-    catalog, logger, observability, versions: { app: '0.1.0', jini: jiniCore.version },
+    catalog, logger, observability, versions: { app: appVersion, jini: jiniCore.version },
     clock: { nowMs: () => Date.now() },
     ids: { newId: () => mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') }) },
   });
