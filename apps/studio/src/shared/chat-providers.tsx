@@ -52,6 +52,11 @@ const failures = {
   select: 'Studio could not switch the CLI. Your previous choice is still selected. Try again.',
 };
 
+/** The chat picker goes back silently after a refused switch, so the chat says why. */
+export function switchFailure(failed: ReturnType<typeof useChatInventory>['failed']) {
+  return failed === 'select' ? failures.select : undefined;
+}
+
 /** Saves picks in order, and puts the server's selection back when the latest one is refused. */
 function useProviderSave({ api, setSelection, setFailed }: {
   api: StudioApi; setSelection(next: ChatPaneAgentSelection): void;

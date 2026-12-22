@@ -103,7 +103,9 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   tools.attach([library, bindMediaCache(cache), canvas, video, plugin, chat, fonts, brands, project, mediaReferences({ canvas: canvas.service, project: project.service }), modules.contributor]);
   await modules.start();
   const registry = tools.tools;
-  const dispatcher = createDispatcher({ registry, errors, approvals, activations: modules.activations, audit: input => input.tool === 'studio.context.set' ? Promise.resolve() : activity.append(input) }, queue);
+  // Publishing the page context and moving between pages change nothing, so they are not activity.
+  const audit = async (input: Parameters<typeof activity.append>[0]) => { if (!unaudited.has(input.tool)) await activity.append(input); };
+  const dispatcher = createDispatcher({ registry, errors, approvals, activations: modules.activations, audit }, queue);
   const commands = bindCommands({ tools, dispatcher, approvals });
   return {
     commands, tools, routes, settings, mcp: commandHttp(commands), dispatcher, approvals, voice: createVoice(localSpeech(root, required.voiceSource)),
@@ -113,6 +115,8 @@ async function mountHost(input: HostInput, rollback: Rollback) {
     ]),
   };
 }
+
+const unaudited = new Set(['studio.context.set', 'studio.navigate']);
 
 async function mountMedia(input: HostInput, mediaInput: {
   files: Awaited<ReturnType<typeof libraryMedia>>['files']; installer: ReturnType<typeof createInstaller>; temporary: string;

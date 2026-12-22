@@ -5,7 +5,7 @@ import { fitImageBounds, newLayerBounds } from '@sanaa/canvas/engine';
 import { useT } from '@jini-ai/ui';
 import { z } from 'zod';
 import { field, listResponse } from '../shared/controls.js';
-import { usePageContext, useRead, type Session } from '../shared/hooks.js';
+import { usePageContext, type Session, useReadState } from '../shared/hooks.js';
 import { canvasBasics } from './canvas-basics-model.js';
 import { useEditorReads } from './canvas-reads.js';
 import { useCanvasSave, type SaveCanvas } from './canvas-save.js';
@@ -32,15 +32,15 @@ export function useCanvas(session: Session, options: CanvasOptions = {}) {
   const [documentId, selectDocument] = useState<string>();
   const [boardId, selectBoard] = useState<string>();
   const { latest, queue, status } = useCanvasSave(session.refresh);
-  const listed = useRead({ api, stamp, id: 'canvas.document.list', args: '{}', schema: docs }) ?? [];
+  const listedRead = useReadState({ api, stamp, id: 'canvas.document.list', args: '{}', schema: docs }), listed = listedRead.value ?? [];
   const documents = latest ? merged(listed, latest) : listed;
   const { doc, board, boards } = selection({ documents, documentId, boardId, slug: options.slug });
   const change = coordinates(doc, board);
   const save: SaveCanvas = write => queue(change, write);
   const { interaction, setInteraction, readSelection, marquee } = useInteractionHook(session, change);
   const layer = board?.layers.find(item => item.id === interaction.selection[0]);
-  const images = useImages({ api, stamp });
-  const registry = useRead({ api, stamp: 0, id: 'canvas.engine.list', args: '{}', schema: engines });
+  const { images, imagesRead } = useImages({ api, stamp });
+  const registryRead = useReadState({ api, stamp: 0, id: 'canvas.engine.list', args: '{}', schema: engines }), registry = registryRead.value;
   usePageContext({ api, route: '/canvas', ...boardContext({ documents, doc, board, boards, selected: interaction.selection }),
     scope: { documentId: change.documentId, artboardId: change.artboardId, layerId: layer?.id } });
   const reads = useEditorReads(session, change, !!board?.layers.some(item => item.content.kind === 'image'));
@@ -57,6 +57,7 @@ export function useCanvas(session: Session, options: CanvasOptions = {}) {
     },
     ...inspectorEdits({ invoke, save, change, layer, board, images }),
     ...canvasEdits({ session, interaction, setInteraction, save, marquee, t }),
+    failures: [listedRead, registryRead, imagesRead, ...reads.failures],
   };
 }
 
@@ -70,8 +71,7 @@ function inspectorEdits({ invoke, save, change, layer, board, images }: {
     setFont: (data: FormData) => save(next => invoke('canvas.layer.set_font', { ...next, id: layer?.id, fontId: field(data, 'fontId') || null })),
     applyBrand: (data: FormData) => save(next => invoke('brand.apply_to_canvas', { ...next, brandId: field(data, 'brandId'),
       colorName: field(data, 'colorName') || null, fontId: field(data, 'fontId') || null })),
-    move: (data: FormData) => save(next => invoke('canvas.layer.transform', { ...next, id: layer?.id, x: Number(field(data, 'x')),
-      y: Number(field(data, 'y')), anchor: field(data, 'anchor'), rotation: Number(field(data, 'rotation')) })),
+    move: (data: FormData) => save(next => invoke('canvas.layer.transform', { ...next, id: layer?.id, ...newPosition(data, layer), anchor: field(data, 'anchor'), rotation: Number(field(data, 'rotation')) })),
     order: (data: FormData) => save(next => invoke('canvas.layer.order', { ...next, id: layer?.id, index: Number(field(data, 'order')) })),
     exportPng: () => invoke('canvas.export.png', { documentId: change.documentId, artboardId: change.artboardId, id: crypto.randomUUID() }),
     exportSvg: () => invoke('canvas.export.svg', { documentId: change.documentId, artboardId: change.artboardId, id: crypto.randomUUID() }),
@@ -109,8 +109,16 @@ function newLayer(data: FormData, { board, images }: { board?: Artboard; images:
 }
 
 function useImages({ api, stamp }: Pick<Session, 'api' | 'stamp'>) {
-  return useRead({ api, stamp, id: 'library.list', args: '{"kind":"image","limit":100}', schema: assets })?.items.filter(asset => rasterMime.safeParse(asset.mime).success) ?? [];
+  const imagesRead = useReadState({ api, stamp, id: 'library.list', args: '{"kind":"image","limit":100}', schema: assets });
+  return { imagesRead, images: imagesRead.value?.items.filter(asset => rasterMime.safeParse(asset.mime).success) ?? [] };
 }
 function coordinates(doc?: Doc, board?: { id: string }): Target {
   return { documentId: doc?.id, artboardId: board?.id, revision: doc?.revision };
+}
+
+/** The fields start at the current corner. Sending them unchanged would refuse a layer that hangs off the artboard. */
+export function newPosition(data: FormData, layer?: Pick<Layer, 'bounds'>) {
+  const x = Number(field(data, 'x')), y = Number(field(data, 'y'));
+  const unmoved = field(data, 'anchor') === 'top-left' && x === layer?.bounds.x && y === layer.bounds.y;
+  return unmoved ? {} : { x, y };
 }

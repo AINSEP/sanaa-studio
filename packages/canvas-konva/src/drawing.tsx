@@ -30,7 +30,11 @@ export function Drawing({ view, assetUrl, outline, missing, missingLabel = 'Miss
   const x = -width / 2, y = -height / 2;
   const box = { x, y, width, height };
   switch (content.kind) {
-    case 'image': return <Photo key={content.assetId + (missing ? ':missing' : '')} url={missing ? undefined : assetUrl(content.assetId)} box={box} label={missingLabel}/>;
+    case 'image': {
+      // Keyed by address: a new one must not inherit the loaded picture or failure of the last one.
+      const url = missing ? undefined : assetUrl(content.assetId);
+      return <Photo key={url ?? 'missing'} url={url} box={box} label={missingLabel}/>;
+    }
     case 'text': return editing ? null : <Typography {...box} text={content.text} color={content.color} fontSize={content.fontSize} outline={outline}/>;
     case 'path': return <VectorDrawing box={box} content={content}/>;
     case 'shape': return <ShapeDrawing box={box} content={content}/>;

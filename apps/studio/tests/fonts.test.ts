@@ -37,7 +37,7 @@ test('the model reads every page of installed fonts, not only the page on screen
 
 test('the tab count and the catalog include fonts installed on other pages', () => {
   const noop = async () => undefined;
-  const model = { t: t(), installed: { items: [first], next: first.id }, all: [first, second], offset: 0, busy: false,
+  const model = { t: t(), installed: { items: [first], next: first.id }, all: [first, second], offset: 0, busy: false, failures: [],
     search: { status: 'online', items: [{ key: 'beta', name: 'Beta', license: 'OFL-1.1' }] }, find: noop, install: noop, browse: noop };
   const html = renderToStaticMarkup(createElement(I18nProvider, { dictionaries, initialLocale: 'en', children:
     createElement(FontsPage, { session: {} as Session, useFontsHook: (() => model) as unknown as typeof useFonts }) }));

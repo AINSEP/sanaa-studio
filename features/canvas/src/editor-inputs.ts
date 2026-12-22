@@ -11,7 +11,7 @@ export const relinkInput = z.strictObject({ id, assetId: id });
 export const arrangeMode = z.enum(['left', 'center', 'right', 'top', 'middle', 'bottom', 'distribute-horizontal', 'distribute-vertical']);
 export const arrangeInput = z.strictObject({ ids, mode: arrangeMode });
 const xy = z.number().min(0).max(1);
-const transformInput = z.strictObject({ id, x: xy, y: xy, anchor, rotation: rotation.optional() });
+const transformInput = z.strictObject({ id, x: xy.optional(), y: xy.optional(), anchor, rotation: rotation.optional() });
 const poseInput = z.strictObject({ poses: z.array(pose).min(1).max(studioLimits.canvasLayers) });
 
 export const batchEdit = z.discriminatedUnion('kind', [

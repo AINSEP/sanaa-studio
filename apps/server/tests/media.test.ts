@@ -129,3 +129,20 @@ async function checkOperations(input: { source: string; directory: string; insta
   assert.deepEqual(publications.map(result => result.mime), ['image/png', 'video/mp4', 'video/mp4', 'video/mp4'], 'The output combinations are web media.');
   assert.deepEqual(publications[2]?.sourceIds, [sourceId, sourceId], 'Concat preserves source order in provenance.');
 }
+
+test('sealing the same content again keeps the stored blob', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'sanaa-reseal-'));
+  const files = await createMediaFiles(root);
+  try {
+    const path = join(root, 'dot.png');
+    await writeFile(path, await sharp({ create: { width: 2, height: 2, channels: 3, background: '#123456' } }).png().toBuffer());
+    const first = await files.seal(path);
+    const blob = join(root, 'blobs', first.blob);
+    const before = await stat(blob);
+    assert.deepEqual(await files.seal(path), first);
+    assert.equal((await stat(blob)).ino, before.ino);
+  } finally {
+    await files.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});

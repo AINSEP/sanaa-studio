@@ -24,12 +24,13 @@ import { CommandPalette } from './command-palette/CommandPalette.js';
 import { createApi, type StudioApi } from './shared/api.js';
 import { Approvals, DiagnosticsPage, useStudioDiagnostics } from './shared/diagnostics.js';
 import { ResourcesProvider, useResources } from './shared/resources-state.js';
-import { useHostReads, useTools, type Session } from './shared/hooks.js';
+import { useHostReads, useTools, type Session, ReadProvider } from './shared/hooks.js';
 import { showPageSnapshot } from './shared/page-snapshot.js';
 import { canvasEngines } from './canvas-engines.js';
 import { LibraryPage } from './pages/LibraryPage.js';
 import { ModulesPage } from './pages/ModulesPage.js';
 import { AppShell } from './shell/AppShell.js';
+import { useDisclosureEscape } from './shell/disclosure-escape.js';
 import { useDockEscape } from './shell/dock-state.js';
 import { EditorFrames, useEditorPanel, editorRoutes, type EditorRoute } from './editor-frame/index.js';
 import { agentRoute, useNavigation } from './shell/navigation.js';
@@ -99,6 +100,7 @@ function Studio({ api }: { api: StudioApi }) {
   const shell = useShell(session);
   const { nav, editor, column, narrow, chatShown } = shell;
   const access = useLocalAccess(session);
+  useDisclosureEscape();
   const diagnostics = useStudioDiagnostics(session);
   const bell = useBell(diagnostics, nav.page === '/settings' && nav.tab === 'activity');
   const { memory } = useResources();
@@ -182,7 +184,7 @@ if (root) startStudio(root, createApi(fetch));
 function startStudio(root: HTMLElement, api: StudioApi) {
   createRoot(root).render(<UiKitProvider kit={uiKit}><I18nProvider dictionaries={dictionaries} initialLocale="en">
     <ShellBoundary fallback={<ShellFallback/>}>
-      <ResourcesProvider api={api}><PageSlotsProvider><Studio api={api}/></PageSlotsProvider></ResourcesProvider>
+      <ReadProvider><ResourcesProvider api={api}><PageSlotsProvider><Studio api={api}/></PageSlotsProvider></ResourcesProvider></ReadProvider>
     </ShellBoundary>
   </I18nProvider></UiKitProvider>);
 }

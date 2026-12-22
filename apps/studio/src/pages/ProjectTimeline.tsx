@@ -2,11 +2,12 @@ import { useRef, useState } from 'react';
 import { useT } from '@jini-ai/ui';
 import { framesAtOrBefore, project, projectHistorySummary, timeFraction, type Asset, type Project, type RationalTime } from '@sanaa/contracts';
 import { IndexIntro } from '../shared/page-chrome.js';
-import { useRead, type Session } from '../shared/hooks.js';
+import { useReadState, type Session } from '../shared/hooks.js';
 import { EditControls, SourceControls, TrackControls } from './timeline/TimelineControls.js';
 import { selectionAfterEdit, timelineCall } from './timeline/dispatch.js';
 import { TimelineView } from './timeline/view.js';
 import type { TimelineIntent, TimelineModel } from './timeline/port.js';
+import { ReadError } from '../shared/read-error.js';
 
 type Props = {
   current: Project; session: Session; model: TimelineModel; media: Asset[];
@@ -20,8 +21,8 @@ export function ProjectTimeline(props: Props) {
   const track = model.tracks[pickedTrack]?.index ?? model.tracks[0]?.index;
   const [assetId, setAsset] = useState('');
   const [duration, onDuration] = useState('');
-  const history = useRead({ api: session.api, id: 'project.history.list', schema: projectHistorySummary,
-    args: JSON.stringify({ id: current.id }), stamp: session.stamp });
+  const historyRead = useReadState({ api: session.api, id: 'project.history.list', schema: projectHistorySummary,
+    args: JSON.stringify({ id: current.id }), stamp: session.stamp }), history = historyRead.value;
   const { onIntent, busy, blocked } = useTimelineEdits(props);
   const notice = blocked ? t('That timeline edit was skipped. Please try it again.') : busy ? t('Saving timeline edit…') : '';
   const source = clipSource({ assetId, duration, rate: model.rate });
@@ -39,6 +40,7 @@ export function ProjectTimeline(props: Props) {
     <div>
       <IndexIntro title="Timeline" detail="Drag clips or their edges to edit. Use the ruler to seek the preview."/>
       <div role="status">{notice && <p>{notice}</p>}</div>
+      <ReadError reads={[historyRead]}/>
     </div>
     <EditControls {...controls} undo={!!history?.undo.length} redo={!!history?.redo.length}/>
     <TrackControls {...controls} track={track} onTrack={onTrack}/>

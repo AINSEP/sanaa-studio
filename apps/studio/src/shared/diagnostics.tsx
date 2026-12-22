@@ -5,9 +5,11 @@ import type { MemorySnapshot } from '@sanaa/contracts';
 import { EmptyState, MetricCards, PageHeader, WorkspaceFrame } from './page-chrome.js';
 import { Tabs } from './tabs.js';
 import { approvalTitle, useDecision } from './chat-approval.js';
-import { useRead, type Session } from './hooks.js';
+import { useRead, useReadState, type Session } from './hooks.js';
 import { formatCpu, formatMemory, CpuFigure, MemoryFigure, ProcessName, ResourceWarnings } from './resource-values.js';
 import { useResources } from './resources-state.js';
+import { ReadError } from './read-error.js';
+import { actionName, activityTime } from './action-names.js';
 
 const approvalSchema = z.array(z.object({ id: z.uuid(), tool: z.string(), label: z.string().optional(), input: z.unknown(), expiresAt: z.number() }));
 const eventSchema = z.array(z.object({ id: z.uuid(), occurred: z.number(), tool: z.string(), state: z.string(), caller: z.enum(['owner', 'agent']) }));
@@ -22,8 +24,8 @@ function useDiagnostics(session: Session, useTHook = useT) {
   }, []);
   const approvals = useRead({ api, stamp: stamp + approvalStamp, id: 'studio.approvals.list', args: '{}', schema: approvalSchema });
   // Always read: the bell counts what the assistant did since Activity was last open.
-  const activity = useRead({ api, stamp: stamp + approvalStamp, id: 'activity.list', args: '{}', schema: eventSchema });
-  return { t, activity, approvals };
+  const activityRead = useReadState({ api, stamp: stamp + approvalStamp, id: 'activity.list', args: '{}', schema: eventSchema });
+  return { t, activity: activityRead.value, activityRead, approvals };
 }
 
 export function useStudioDiagnostics(session: Session) {
@@ -73,6 +75,11 @@ function MemorySummary({ memory }: { memory: MemorySnapshot }) {
   ]}/>;
 }
 
+function activityTitle({ value, loading }: Model['activityRead']) {
+  if (value) return 'No recent activity.';
+  return loading ? 'Loading activity…' : 'Activity is unavailable.';
+}
+
 function ActivityPage({ model }: { model: Model }) {
   const [filter, setFilter] = useState<'all' | 'owner' | 'agent'>('all');
   const { t, activity } = model;
@@ -88,14 +95,15 @@ function ActivityPage({ model }: { model: Model }) {
         {panels}
       </section></WorkspaceFrame>
     }>
+      <ReadError reads={[model.activityRead]}/>
       {rows?.length ? <div className="panel table-panel"><table>
         <thead><tr><th scope="col">{t('Operation')}</th><th scope="col">{t('Source')}</th><th scope="col">{t('Status')}</th><th scope="col">{t('Time')}</th></tr></thead>
         <tbody>{rows.map(row => <tr key={row.id}>
-          <td className="mono">{row.tool}</td><td>{t(row.caller === 'owner' ? 'Studio' : 'Assistant')}</td>
+          <td>{actionName(row.tool, t)}</td><td>{t(row.caller === 'owner' ? 'Studio' : 'Assistant')}</td>
           <td><span className="status-badge" data-state={row.state}>{t(row.state)}</span></td>
-          <td className="mono">{new Date(row.occurred).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</td>
+          <td className="mono">{activityTime(row.occurred)}</td>
         </tr>)}</tbody>
-      </table></div> : <EmptyState icon="pulse-line" title={activity ? 'No recent activity.' : 'Loading activity…'}/>}
+      </table></div> : <EmptyState icon="pulse-line" title={activityTitle(model.activityRead)}/>}
   </Tabs>;
 }
 

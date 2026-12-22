@@ -14,7 +14,7 @@ import { useReplyState } from './chat-reply.js';
 import { chatSurfaces } from './chat-surfaces.js';
 import { makeChatTransport } from './chat-transport.js';
 import { readPageSnapshot } from './page-snapshot.js';
-import { providerAgents, type useChatInventory } from './chat-providers.js';
+import { providerAgents, switchFailure, type useChatInventory } from './chat-providers.js';
 import { EmptyState } from './page-chrome.js';
 import type { Session } from './hooks.js';
 
@@ -47,7 +47,7 @@ export function Assistant({ session, inventory, visible, close,
     return registry;
   }, [invoke]);
   const busy = chatBusy(chats.loading, activity);
-  const footer = chatFooter({ chats, busy, t, capped: reply.state === 'capped', splitFailure: fork.error?.message });
+  const footer = chatFooter({ chats, busy, t, capped: reply.state === 'capped', splitFailure: fork.error?.message ?? switchFailure(inventory.failed) });
   const header = <div className="studio-chat-top">
     <AssistantHeader sections={display.sections} model={chats} busy={busy} close={close}/>
   </div>;

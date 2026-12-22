@@ -29,12 +29,11 @@ function editorVariables({ colors = editorColors, menuRow }: CraftEditorPage) {
     ...menuRow && { '--studio-menu-height': menuRow.height + 'px' } } as CSSProperties;
 }
 
-/** The tab's own name when the address names one, otherwise the page's. */
-export function titleLabel(nav: Pick<Nav, 'page' | 'tab' | 'table'>, tabs: readonly MenuItem[], t: (key: string) => string) {
-  const route = nav.page === undefined ? undefined : nav.table.get(nav.page);
-  const alias = nav.tab && nav.table.routes.find(entry => entry.tabOf?.path === nav.page && entry.tabOf?.tab === nav.tab);
-  if (alias) return t(alias.label);
-  return tabs.find(tab => tab.id === nav.tab)?.label ?? t(route?.label ?? 'Sanaa Studio');
+/** The shown name of the open tab, when the address names one. */
+export function tabLabel(nav: Pick<Nav, 'page' | 'tab' | 'table'>, tabs: readonly MenuItem[], t: (key: string) => string) {
+  if (!nav.tab) return undefined;
+  const alias = nav.table.routes.find(entry => entry.tabOf?.path === nav.page && entry.tabOf?.tab === nav.tab);
+  return alias ? t(alias.label) : tabs.find(tab => tab.id === nav.tab)?.label;
 }
 
 export function AppShell(props: ShellProps) {
@@ -42,7 +41,7 @@ export function AppShell(props: ShellProps) {
   const t = useT();
   const column = useRightColumn();
   const { menus, tabs } = usePageMenus();
-  usePageTitle(titleLabel(nav, tabs, t));
+  usePageTitle({ table: nav.table, page: nav.page, t, tab: tabLabel(nav, tabs, t) });
   const site = editor.site;
   const context: MenuContext = {
     t, page: menus, tabs, side: column.side, hasControls: column.hasControls, canBack: nav.canBack, canForward: nav.canForward,
@@ -55,7 +54,7 @@ export function AppShell(props: ShellProps) {
     style={site && editorVariables(site)}>
     <NavBar nav={nav} go={props.go} session={props.session} scheme={props.scheme} bell={props.bell} marks={props.marks}/>
     <MenuRow context={context} active={activeSide({ side: column.side, open: column.open, narrow })} press={press}
-      editor={site && { site, title: titleLabel(nav, [], t), library: editor.library }}/>
+      editor={site && { site, title: t(nav.table.get(nav.page ?? '')?.label ?? 'Sanaa Studio'), library: editor.library }}/>
     <HeadingOutlet/>
     {page}
     <RightColumn side={column.side} chat={assistant} close={column.close} top={site && editor.column?.top}/>

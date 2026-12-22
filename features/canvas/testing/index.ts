@@ -14,7 +14,7 @@ export function createMemoryCanvas(): CanvasRepo {
     commit({ next, expected, history: steps }) {
       const nextWrite = lane.then(async () => {
         if ((await docs.get(next.id))?.revision !== expected) return false;
-        const replaced = docs.replace(next);
+        const replaced = await docs.replace(next);
         history.set(next.id, structuredClone(steps));
         return replaced;
       });

@@ -136,6 +136,6 @@ test('the route reported to the server agrees with the window, so the poll canno
   for (const address of ['/settings', '/canvas/poster']) assert.equal(agentRoute(table, address), undefined, address);
 });
 
-test('the document title names the page', () => {
-  assert.equal(pageTitle('Fonts'), 'Fonts · Sanaa Studio');
+test('the document title names the open tab when the address does', () => {
+  assert.equal(pageTitle({ table, page: '/brand', t: key => key, tab: 'Fonts' }), 'Fonts · Sanaa Studio');
 });

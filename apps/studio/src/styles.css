@@ -30,6 +30,7 @@ video, progress { max-width: 100%; }
 .progress, progress { accent-color: var(--highlight); }
 
 /* Base controls weigh nothing, so any component's own class rule wins. The chat styles its own. */
+/* base controls */
 :where(button:not([role="tab"], .jini-chat-pane *), summary.button-primary),
 :where(input:not([type="hidden"], [type="checkbox"], [type="radio"], [type="range"], .jini-chat-pane *)),
 :where(select:not(.jini-chat-pane *), textarea:not(.jini-chat-pane *)) {
@@ -38,9 +39,10 @@ video, progress { max-width: 100%; }
   background: var(--surface-2); color: var(--fg); font: var(--weight-body) var(--text-base)/1.25 var(--font-ui);
 }
 :where(button:not([role="tab"], .jini-chat-pane *)) { background: var(--surface-3); }
-:where(button:not([role="tab"], .jini-chat-pane *, :disabled)):hover { background: var(--nav-active-bg); color: var(--nav-active-fg); }
+:where(button:not([role="tab"], .jini-chat-pane *, :disabled):hover) { background: var(--nav-active-bg); color: var(--nav-active-fg); }
 :where(button:disabled:not(.jini-chat-pane *)) { opacity: .55; }
-:where(button:not([role="tab"]))[aria-pressed="true"] { background: var(--nav-active-bg); color: var(--nav-active-fg); border-color: var(--selected-ring); }
+:where(button:not([role="tab"], .jini-chat-pane *)[aria-pressed="true"]) { background: var(--nav-active-bg); color: var(--nav-active-fg); border-color: var(--selected-ring); }
+/* end base controls */
 :where(button, summary).button-primary { background: var(--primary); color: var(--primary-ink); border-color: var(--primary); }
 :where(button, summary).button-primary:not(:disabled):hover { background: var(--primary-hover); color: var(--primary-ink); }
 :where(button).button-danger { color: var(--danger); }
