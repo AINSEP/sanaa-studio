@@ -5,7 +5,7 @@ import {
 } from '@sanaa/contracts';
 import type { EditorDocuments } from '../module-views.js';
 import type { StudioApi } from '../shared/api.js';
-import { createReporter, editorClaims } from './claims.js';
+import { createReporter, editorClaims, frameEditor } from './claims.js';
 import { createUnsavedGuard, type UnsavedGuard } from './unsaved.js';
 
 /**
@@ -27,12 +27,15 @@ export function useEditorSession(site: CraftEditorPage, element: HTMLIFrameEleme
     let current = true;
     // A driver that fails to load has nothing to wait for.
     const shown = () => { if (current) setLoading(false); };
-    void port.then(document_ => document_.loaded?.()).then(shown, shown);
+    const loaded = port.then(document_ => document_.loaded?.()).then(result => result !== false, () => false);
+    void loaded.then(shown);
+    let leave!: () => void;
+    const usable = Promise.race([loaded, new Promise<boolean>(resolve => { leave = () => resolve(false); })]);
     const unsaved = createUnsavedGuard(window);
     const watched = watch(port, { changed: () => unsaved.changed(handEdits), saveRequested: () => { void saving.current(); } });
-    const close = connect({ moduleId, version, api, run: async (capability, input) =>
+    const close = connect({ moduleId, version, api, usable, run: async (capability, input) =>
       perform({ document_: await port, api, unsaved }, capability, input) });
-    return () => { current = false; close(); watched(); unsaved.clear(); };
+    return () => { current = false; leave(); close(); watched(); unsaved.clear(); };
   }, [moduleId, version, element, api, load]);
   return loading;
 }
@@ -46,13 +49,19 @@ function watch(port: Promise<EditorDocumentPort>, events: EditorDocumentEvents) 
   return () => { void stop.then(done => done?.()); };
 }
 
+/** A tab whose editor is not installed says so, so nothing waits for it to load. */
+export function useAbsentEditor(moduleId: string, absent: boolean) {
+  useEffect(() => absent ? editorClaims.absent(moduleId) : undefined, [moduleId, absent]);
+}
+
 type Connection = {
-  moduleId: string; version: string; api: StudioApi; run(capability: string, input: unknown): Promise<Record<string, unknown>>;
+  moduleId: string; version: string; api: StudioApi; usable: Promise<boolean>;
+  run(capability: string, input: unknown): Promise<Record<string, unknown>>;
 };
 
-function connect({ moduleId, version, api, run }: Connection) {
+function connect({ moduleId, version, api, usable, run }: Connection) {
   const reporter = createReporter({ bindToken: () => bridge.bindToken(), send: bindToken => api.editors.connect({ moduleId, version, bindToken }) });
-  const unmount = editorClaims.mount(moduleId, reporter.claim);
+  const unmount = editorClaims.mount(moduleId, frameEditor(reporter, usable));
   /** A new token arrives as a stream message, including after a reconnect; listening after the bridge reads it second. */
   const openStream = ({ url }: { url: string }) => {
     const source = new EventSource(url);

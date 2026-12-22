@@ -11,17 +11,18 @@ type Message = { type?: unknown; name?: unknown; bytes?: unknown; dirty?: unknow
 type View = Window & typeof globalThis;
 type State = {
   frame: HTMLIFrameElement; host: View; dirty: boolean; edits: number; ignoreSavesUntil: number;
-  events?: EditorDocumentEvents; waiting?: (message: Message) => void; settled?: () => void;
+  events?: EditorDocumentEvents; waiting?: (message: Message) => void; settled?: (ready: boolean) => void;
 };
 export type PdfPage = DocumentPage & {
   /** How often the owner has started changing a clean document, and whether one is unsaved now. */
   changes(): { edits: number; dirty: boolean };
   watch(events: EditorDocumentEvents): () => void;
-  /** Resolves once PdfCraft has reported how its start went, or the wait for that is over. */
-  loaded(): Promise<void>;
+  /** Resolves once PdfCraft has reported how its start went, or the wait for that is over: false when it failed. */
+  loaded(): Promise<boolean>;
 };
 
-const readyMs = 30_000;
+/** Studio's own wait for an editor to load: PdfCraft is over 100 MB. */
+const readyMs = 120_000;
 const replyMs = 10_000;
 /** PdfCraft does not confirm a close or an open: this is how long a new frame takes to show either. */
 const settleMs = 600;
@@ -37,11 +38,12 @@ export function pdfPage(frame: HTMLIFrameElement): PdfPage {
   const state: State = { frame, host: frame.ownerDocument.defaultView as View, dirty: false, edits: 0, ignoreSavesUntil: 0 };
   const listener = (event: MessageEvent) => receive(state, event);
   state.host.addEventListener('message', listener);
-  const reported = new Promise<void>(resolve => { state.settled = resolve; });
+  const reported = new Promise<boolean>(resolve => { state.settled = resolve; });
   const loaded = async () => {
     const view = state.frame.contentWindow;
     // A page that was ready before this listener existed says nothing more: after the wait, go ahead anyway.
-    if (!view || !ready.has(view)) await Promise.race([reported, pause(state, readyMs)]);
+    if (view && ready.has(view)) return true;
+    return Promise.race([reported, pause(state, readyMs).then(() => true)]);
   };
   return {
     loaded,
@@ -80,7 +82,7 @@ function heard(state: State, view: Window, event: MessageEvent) {
 /** Either report ends the load; only `ready` means PdfCraft takes files. */
 function started(state: State, view: Window, type: unknown) {
   if (type === 'pdfcraft:ready') ready.add(view);
-  if (type === 'pdfcraft:ready' || type === 'pdfcraft:failed') state.settled?.();
+  if (type === 'pdfcraft:ready' || type === 'pdfcraft:failed') state.settled?.(type === 'pdfcraft:ready');
 }
 
 function dirtied(state: State, dirty: boolean) {

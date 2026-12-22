@@ -3,8 +3,13 @@
  * tab's editor. A tab claims its own editor, by connecting it again, right before it asks for a tool that uses it.
  */
 
-/** Connect this tab's editor again, once it has connected at all. */
-type Claim = () => Promise<void>;
+/** One editor frame in this tab, as far as claiming it goes. */
+export type FrameEditor = {
+  /** Connect again once the editor has loaded and connected. Rejects when it never will. */
+  claim(): Promise<void>;
+  /** Connect again now, or nothing when it has not connected yet. */
+  claimNow(): Promise<void> | undefined;
+};
 
 /** One editor frame's connection to Studio: `report` as its session allows, `claim` when this tab is about to use it. */
 export function createReporter(required: { bindToken(): string | undefined; send(bindToken: string): Promise<unknown> }) {
@@ -17,6 +22,9 @@ export function createReporter(required: { bindToken(): string | undefined; send
     catch (error) { reported = undefined; throw error; }
     connected();
   };
+  let isConnected = false;
+  void first.then(() => { isConnected = true; });
+  const claimNow = () => isConnected ? send(required.bindToken()!) : undefined;
   return {
     /** Report a new session token, or the current one `again`. A failure is retried by the next report. */
     report(again = false) {
@@ -25,16 +33,28 @@ export function createReporter(required: { bindToken(): string | undefined; send
     },
     claim: async () => {
       await first;
-      await send(required.bindToken()!);
+      await claimNow();
     },
+    claimNow,
   };
 }
 
-/** The editor frames mounted in this tab, by module. */
+/** A frame's claim: `usable` settles false when its editor fails to load or its page goes away first. */
+export function frameEditor(reporter: ReturnType<typeof createReporter>, usable: Promise<boolean>): FrameEditor {
+  return {
+    claim: async () => {
+      if (!await usable) throw new Error('The editor did not load.');
+      await reporter.claim();
+    },
+    claimNow: reporter.claimNow,
+  };
+}
+
+/** The editor frames of this tab, by module. `absent` marks one whose editor is not installed. */
 export function createEditorClaims(required: { waitMs: number }) {
-  const mounted = new Map<string, Claim>();
+  const frames = new Map<string, FrameEditor | 'absent'>();
   const waiting = new Set<() => void>();
-  /** False when this tab has no connected editor for the module in time. */
+  /** False when this tab's editor cannot be used, or has not loaded and connected within the wait. */
   const claim = (moduleId: string) => new Promise<boolean>(resolve => {
     const done = (claimed: boolean) => {
       clearTimeout(timer);
@@ -42,26 +62,32 @@ export function createEditorClaims(required: { waitMs: number }) {
       resolve(claimed);
     };
     const look = () => {
-      const mine = mounted.get(moduleId);
+      const mine = frames.get(moduleId);
       if (!mine) return;
       waiting.delete(look);
-      mine().then(() => done(true), () => done(false));
+      if (mine === 'absent') return done(false);
+      mine.claim().then(() => done(true), () => done(false));
     };
     const timer = setTimeout(done, required.waitMs, false);
     waiting.add(look);
     look();
   });
+  const put = (moduleId: string, mine: FrameEditor | 'absent') => {
+    frames.set(moduleId, mine);
+    for (const look of [...waiting]) look();
+    return () => { if (frames.get(moduleId) === mine) frames.delete(moduleId); };
+  };
   return {
     claim,
-    /** Claim every editor this tab has open, without waiting on one that is still to be installed or opened. */
-    claimMounted: async () => { await Promise.all([...mounted.keys()].map(claim)); },
-    mount(moduleId: string, mine: Claim) {
-      mounted.set(moduleId, mine);
-      for (const look of [...waiting]) look();
-      return () => { if (mounted.get(moduleId) === mine) mounted.delete(moduleId); };
+    /** Claim every editor this tab has connected, without waiting on one that is still loading or not installed. */
+    claimMounted: async () => {
+      await Promise.all([...frames.values()].map(mine => mine === 'absent' ? undefined : mine.claimNow()?.catch(() => undefined)));
     },
+    mount: put,
+    absent: (moduleId: string) => put(moduleId, 'absent'),
   };
 }
 
-/** This tab's editors. The wait matches the server's own wait for an editor to connect. */
-export const editorClaims = createEditorClaims({ waitMs: 20_000 });
+/** How long a tab waits for its editor to be checked, loaded and connected. PdfCraft alone is over 100 MB. */
+export const editorWaitMs = 120_000;
+export const editorClaims = createEditorClaims({ waitMs: editorWaitMs });

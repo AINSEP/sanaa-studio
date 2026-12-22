@@ -170,6 +170,14 @@ test('the editor counts as loading until PdfCraft reports itself', async () => {
   assert.equal(loaded, true);
 });
 
+test('a PdfCraft that fails to start says so to whoever is waiting for it', async () => {
+  const page = framedPdfCraft();
+  const editor = createEditorDocument(page.frame);
+  const waiting = editor.loaded!();
+  page.post({ type: 'pdfcraft:failed', error: 'no GPU' });
+  assert.equal(await waiting, false);
+});
+
 test('only the framed editor is heard, and a save the owner made asks Studio to file it', async () => {
   const page = framedPdfCraft();
   const editor = createEditorDocument(page.frame);

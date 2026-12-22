@@ -14,12 +14,14 @@ const settleMs = 400;
 
 export function photoPage(view: View) {
   const keys = createKeys(view);
-  const canvas = () => until(() => {
+  const canvas = (ms = 30_000) => until(() => {
     const page = view.document;
     if (page.getElementById('photocraft_stopped')?.hidden === false) throw new Error('PhotoCraft has stopped. Reload Studio.');
     return page.getElementById('photocraft_loading') ? undefined : page.getElementById('photocraft_canvas') ?? undefined;
-  }, 'PhotoCraft is still loading. Try again in a moment.', 30_000);
+  }, 'PhotoCraft is still loading. Try again in a moment.', ms);
   return {
+    /** True once the canvas is there to take a file, false when PhotoCraft stops or does not get there in `ms`. */
+    loaded: (ms: number) => canvas(ms).then(() => true, () => false),
     async open({ name, bytes }: EditorDocument) {
       const target = await canvas();
       const file = new view.File([new Uint8Array(bytes)], name);

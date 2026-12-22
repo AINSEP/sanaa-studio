@@ -8,7 +8,7 @@ import { Tabs } from '../shared/tabs.js';
 import { DocumentActions, type EditorsByModule } from './documents.js';
 import { useEditorFiles } from './files.js';
 import { useDocumentActions, useEditorPageContext } from './hooks.js';
-import { useEditorSession } from './live.js';
+import { useAbsentEditor, useEditorSession } from './live.js';
 import type { EditorPanel, EditorTab } from './panel.js';
 
 type Props = {
@@ -52,6 +52,7 @@ function EditorFrame({ site, title, active, panel, session, documents }: FramePr
   const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
   const actions = useDocumentActions(site.moduleId, documents, session);
   const loading = useEditorSession(site, frame, { api: session.api, load: documents?.driver, save: actions.save });
+  useAbsentEditor(site.moduleId, model.files === 'absent');
   const beside = panel.assistant && site.panel.place === 'beside';
   return <section className="studio-editor" data-active={active} data-beside={beside} inert={!active} aria-label={t(title)}
     style={{ '--studio-editor-panel': site.panel.width + 'px' } as CSSProperties}>

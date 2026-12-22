@@ -2,6 +2,9 @@ import { swapDocument, type EditorDocumentPort } from '@sanaa/contracts';
 import { photoPage, type PhotoPage } from './page.js';
 import { shield } from './shield.js';
 
+/** Studio's own wait for an editor to load. */
+const loadMs = 120_000;
+
 /**
  * The document open in one embedded PhotoCraft. Calls run one at a time, only while the owner can see the tab (the
  * editor draws, and so reads keys, only then), and give the keyboard focus back afterwards.
@@ -21,6 +24,7 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
     return result;
   }
   return {
+    loaded: async () => !!frame.contentWindow && photoPage(frame.contentWindow as Window & typeof globalThis).loaded(loadMs),
     open: next => run(page => page.open(next)),
     save: () => run(page => page.save()),
     replace: request => run(async (page, view) => {
