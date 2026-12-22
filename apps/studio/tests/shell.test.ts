@@ -16,6 +16,7 @@ import { createModuleMenuFocus } from '../src/modules/menu-focus.js';
 import { createModuleHashFocus } from '../src/modules/hash-focus.js';
 import { ModulesPage, useModules } from '../src/pages/ModulesPage.js';
 import { listKey, ModulesList, ModulesListPanel } from '../src/shell/ModulesList.js';
+import { SchemeButton } from '../src/shell/SchemeButton.js';
 import { openAddress } from '../src/shell/address.js';
 import { photocraftPage } from '../../../features/photocraft/manifest.js';
 
@@ -255,4 +256,18 @@ test('opening a module row is a Studio history entry with a position, so Back st
   }
   openAddress('/modules#photocraft');
   assert.deepEqual(calls, [[{ sanaaPosition: 4 }, '', '/modules#photocraft'], 'sanaa:address']);
+});
+
+test('the colour mode button names what a click does and asks for the opposite of the screen', () => {
+  for (const [scheme, next] of [['dark', 'light'], ['light', 'dark']] as const) {
+    const asked: string[] = [];
+    const Clicked = () => {
+      const button = SchemeButton({ scheme, setScheme: value => asked.push(value) });
+      button.props.onClick();
+      return button;
+    };
+    const html = render(createElement(Clicked));
+    assert.match(html, new RegExp('<button type="button"[^>]*aria-label="Switch to ' + next + '"'));
+    assert.deepEqual(asked, [next]);
+  }
 });

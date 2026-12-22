@@ -1053,5 +1053,7 @@
   "Resize copy: {preset}": "Resize copy: {preset}",
   "Brand sections": "Brand sections",
   "New brand…": "New brand…",
-  "Import font…": "Import font…"
+  "Import font…": "Import font…",
+  "Switch to light": "Switch to light",
+  "Switch to dark": "Switch to dark"
 }
