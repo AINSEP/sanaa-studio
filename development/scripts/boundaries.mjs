@@ -159,7 +159,8 @@ function isDatabase(spec) {
   return /^(?:kysely$|node:sqlite$|better-sqlite3$|@jini-ai\/(?:db|[^/]+\/store\/))/.test(spec);
 }
 function checkDatabase({ path, spec }) {
-  if (isDatabase(spec) && !isFeatureMigration(path) && !path.includes('/sql/')) return 'database dependency outside SQL';
+  const sql = path.includes('/sql/') && !/^apps\/(?:studio|desktop)\//.test(path);
+  if (isDatabase(spec) && !isFeatureMigration(path) && !sql) return 'database dependency outside SQL';
 }
 function detectCycles(graph) {
   const active = new Set();

@@ -66,3 +66,9 @@ test('the type check covers the desktop preload script', () => {
   const { include } = JSON.parse(readFileSync('tsconfig.json', 'utf8'));
   assert.ok(include.includes('apps/**/*.cts'));
 });
+
+test('browser and desktop code cannot hold SQL in a folder named sql', () => {
+  for (const path of ['apps/studio/src/sql/query.ts', 'apps/desktop/src/sql/query.ts']) {
+    assert.equal(forbidden({ path, spec: 'kysely' }), 'database dependency outside SQL', path);
+  }
+});
