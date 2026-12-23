@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { appendHistory } from '@sanaa/command-history';
 import { artboard, canvasPage, document, Refusal, studioLimits, type CanvasDocument, type Layer } from '@sanaa/contracts';
 import { z } from 'zod';
@@ -47,12 +48,34 @@ function layerCounts(layers: Layer[]) {
   return counts;
 }
 
-function addsDuplicateLayers(current: CanvasDocument, next: CanvasDocument) {
+function addsDuplicateLayers(current: CanvasDocument, next: CanvasDocument, restored?: string) {
   const boards = new Map(current.pages.flatMap(page => page.artboards.map(board => [board.id, board.layers] as const)));
   return next.pages.some(page => page.artboards.some(board => {
+    if (board.id === restored) return false;
     const before = layerCounts(boards.get(board.id) ?? []);
     return [...layerCounts(board.layers)].some(([id, count]) => count > Math.max(1, before.get(id) ?? 0));
   }));
+}
+
+function deletedArtboard(current: CanvasDocument, before: CanvasDocument, after: CanvasDocument) {
+  const checked = document.safeParse(after);
+  if (!checked.success) return;
+  const live = new Set(current.pages.flatMap(page => page.artboards.map(board => board.id)));
+  const missing = before.pages.flatMap(page => page.artboards.filter(board => !live.has(board.id)));
+  if (missing.length !== 1) return;
+  const id = missing[0]!.id;
+  const pages = before.pages.map(page => ({ ...page, artboards: page.artboards.filter(board => board.id !== id) }));
+  // Only a recorded single-artboard removal may restore a whole board with legacy duplicate IDs.
+  const remaining = { ...before, revision: current.revision, pages };
+  if (isDeepStrictEqual(current, { ...checked.data, revision: current.revision }) &&
+      isDeepStrictEqual(current, remaining)) return id;
+}
+
+function validRestore({ current, next, value }: {
+  current: CanvasDocument; next: CanvasDocument; value: z.infer<typeof entry>;
+}, direction: 'undo' | 'redo') {
+  const restored = direction === 'undo' && value.command === 'artboard.delete' ? deletedArtboard(current, next, value.after) : undefined;
+  return !addsDuplicateLayers(current, next, restored);
 }
 
 export function historyActions(repo: CanvasRepo, get: Get) {
@@ -65,7 +88,7 @@ export function historyActions(repo: CanvasRepo, get: Get) {
     if (!value) throw new Refusal('not_found', 'This canvas has no edit to ' + direction + '.');
     const payload = direction === 'undo' ? value.before : value.after;
     const checked = document.safeParse({ ...payload, revision: current.revision + 1 });
-    if (!checked.success || checked.data.id !== current.id || addsDuplicateLayers(current, checked.data)) {
+    if (!checked.success || checked.data.id !== current.id || !validRestore({ current, next: checked.data, value }, direction)) {
       throw new Refusal('invalid_input', 'The saved canvas history contains a damaged snapshot.');
     }
     from.pop();

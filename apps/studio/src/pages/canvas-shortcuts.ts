@@ -33,7 +33,7 @@ export function ownsKeys(target: EventTarget) {
 }
 
 function shortcutActions(model: ReturnType<typeof useCanvas>, pixels: number) {
-  const selected = (run: () => Promise<unknown>) => model.interaction.selection.length ? run : undefined;
+  const selected = (run: () => Promise<unknown>) => model.selectionAvailable() ? run : undefined;
   return {
     left: selected(() => model.nudge(-pixels, 0)), right: selected(() => model.nudge(pixels, 0)),
     up: selected(() => model.nudge(0, -pixels)), down: selected(() => model.nudge(0, pixels)),

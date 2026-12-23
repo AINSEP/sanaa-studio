@@ -18,7 +18,7 @@ function input(key: string, props: Partial<Event> = {}) {
 function canvas() {
   const actions: unknown[] = [];
   const model = {
-    board: {}, interaction: { selection: ['layer'] },
+    board: {}, selectionAvailable: () => true,
     async nudge(dx: number, dy: number) { actions.push({ dx, dy }); },
     async remove() { actions.push('delete'); },
     async clearSelection() { actions.push('clear'); },

@@ -95,12 +95,13 @@ function interactionViews() {
       }
       const current = read(ref, board);
       const views = boardViews(ref);
-      views.last = ref.view ?? views.last;
+      const changed = changesInteraction(changes);
+      if (!changed || views.last === undefined) views.last = ref.view ?? views.last;
       // A focus claim preserves IDs that undo can bring back.
-      if (!changesInteraction(changes)) return current;
+      if (!changed) return current;
       const next = { selection: [...new Set(selection ?? current.selection)],
         viewport: changes.viewport ?? current.viewport, sketchTool: changes.sketchTool ?? current.sketchTool };
-      rememberView(views.states, views.last, next);
+      rememberView(views.states, ref.view ?? views.last, next);
       return next;
     },
     prune({ id, pages }: CanvasDocument) {

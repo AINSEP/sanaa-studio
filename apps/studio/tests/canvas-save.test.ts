@@ -24,15 +24,16 @@ function editor(respond: (sent: Sent) => unknown) {
   };
   const session = { api: createApi(fetch), notice: '', succeeded: false, setNotice: () => undefined, setSuccess: () => undefined, stamp: 0, refresh: () => undefined, invoke };
   const interaction = { selection: [id(3)], viewport: { x: 0, y: 0, zoom: 1 }, sketchTool: 'draw' as const };
-  let queue: ReturnType<typeof useCanvasSave>['queue'] | undefined;
+  let saving: ReturnType<typeof useCanvasSave> | undefined;
   function Probe() {
-    queue = useCanvasSave(session.refresh).queue;
+    saving = useCanvasSave(session.refresh);
     return null;
   }
   renderToStaticMarkup(createElement(Probe));
-  const save = (write: Parameters<NonNullable<typeof queue>>[1]) => queue!(target, write);
-  return { sent, basics: canvasBasics({ session, target, interaction, save }),
-    edits: canvasEdits({ session, t: key => key, interaction, save, setInteraction: async () => true, marquee: async () => true }) };
+  const save = (write: Parameters<NonNullable<typeof saving>['queue']>[1]) => saving!.queue(target, write);
+  const saveSelection = saving!.selectionQueue(target, async () => interaction.selection);
+  return { sent, basics: canvasBasics({ session, save, saveSelection }),
+    edits: canvasEdits({ session, t: key => key, save, saveSelection, setInteraction: async () => true, marquee: async () => true }) };
 }
 
 function server() {

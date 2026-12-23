@@ -7,9 +7,8 @@ export type Snapshot = { view: CanvasLayerView; node: Konva.Group };
 /** `lean` is how far a descendant turns on the board because its group was stretched unevenly. */
 type Geometry = { center: CanvasPoint; sx: number; sy: number; angle: number; lean?: number };
 
-export function selectionIds(input: { id?: string; ids: readonly string[]; toggle: boolean }) {
+export function selectionIds(input: { id: string; ids: readonly string[]; toggle: boolean }) {
   const { id, ids, toggle } = input;
-  if (!id) return [];
   if (!toggle) return ids.includes(id) ? [...ids] : [id];
   return ids.includes(id) ? ids.filter(value => value !== id) : [...ids, id];
 }

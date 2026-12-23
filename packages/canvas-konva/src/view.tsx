@@ -142,14 +142,11 @@ function useGestures(input: SurfaceGestures) {
   const latest = useRef(input.selection);
   useLayoutEffect(() => { latest.current = input.selection; }, [input.selection]);
   const [guides, show] = useState<ReturnType<typeof snap>['guides']>([]);
-  function select(id: string | undefined, event: KonvaEvent) {
+  function select(id: string, event: KonvaEvent) {
     if ('button' in event.evt && event.evt.button !== 0) return false;
     const toggle = 'shiftKey' in event.evt && (event.evt.shiftKey || event.evt.metaKey || event.evt.ctrlKey);
-    const ids = selectionIds({ id, ids: latest.current, toggle });
-    if (ids.join() !== latest.current.join()) {
-      latest.current = ids;
-      void engine.gesture({ kind: 'select', ids });
-    }
+    latest.current = selectionIds({ id, ids: latest.current, toggle });
+    void engine.gesture({ kind: 'pick', id, toggle });
     return !toggle;
   }
   function snapshots() {
