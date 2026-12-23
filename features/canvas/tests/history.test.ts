@@ -140,13 +140,18 @@ test('an in-range index cannot restore duplicate layer IDs', async t => {
   assert.deepEqual(await read(), saved);
 });
 
-test('a board saved with duplicate layer IDs still opens and can be edited', async t => {
+test('a board saved with duplicate layer IDs still opens, edits, undoes and redoes', async t => {
   const layer = makeLayer();
   const { documentId, service, mutate } = await fixture(t, [layer, { ...layer }]);
-  assert.equal((await service.get(documentId)).pages[0]!.artboards[0]!.layers.length, 2);
+  const original = await service.get(documentId);
+  assert.equal(original.pages[0]!.artboards[0]!.layers.length, 2);
   const edit = await mutate({ documentId, revision: 0 }, draft => { draft.name = 'Renamed'; }, 'batch');
   assert.equal(edit.name, 'Renamed');
   assert.equal(edit.pages[0]!.artboards[0]!.layers.length, 2);
+  const undone = await service.undo({ documentId, revision: 1 });
+  assert.deepEqual(undone, { ...original, revision: 2 });
+  const redone = await service.redo({ documentId, revision: 2 });
+  assert.deepEqual(redone, { ...edit, revision: 3 });
 });
 
 test('invalid legacy envelopes and numeric legacy layers block edits before a write', async t => {

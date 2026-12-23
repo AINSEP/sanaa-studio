@@ -41,8 +41,18 @@ export function record(history: StoredHistory, input: { command: CanvasCommand; 
   });
 }
 
-function hasDuplicateLayers(doc: CanvasDocument) {
-  return doc.pages.some(page => page.artboards.some(board => new Set(board.layers.map(layer => layer.id)).size !== board.layers.length));
+function layerCounts(layers: Layer[]) {
+  const counts = new Map<string, number>();
+  for (const { id } of layers) counts.set(id, (counts.get(id) ?? 0) + 1);
+  return counts;
+}
+
+function addsDuplicateLayers(current: CanvasDocument, next: CanvasDocument) {
+  const boards = new Map(current.pages.flatMap(page => page.artboards.map(board => [board.id, board.layers] as const)));
+  return next.pages.some(page => page.artboards.some(board => {
+    const before = layerCounts(boards.get(board.id) ?? []);
+    return [...layerCounts(board.layers)].some(([id, count]) => count > Math.max(1, before.get(id) ?? 0));
+  }));
 }
 
 export function historyActions(repo: CanvasRepo, get: Get) {
@@ -55,7 +65,7 @@ export function historyActions(repo: CanvasRepo, get: Get) {
     if (!value) throw new Refusal('not_found', 'This canvas has no edit to ' + direction + '.');
     const payload = direction === 'undo' ? value.before : value.after;
     const checked = document.safeParse({ ...payload, revision: current.revision + 1 });
-    if (!checked.success || checked.data.id !== current.id || hasDuplicateLayers(checked.data)) {
+    if (!checked.success || checked.data.id !== current.id || addsDuplicateLayers(current, checked.data)) {
       throw new Refusal('invalid_input', 'The saved canvas history contains a damaged snapshot.');
     }
     from.pop();
