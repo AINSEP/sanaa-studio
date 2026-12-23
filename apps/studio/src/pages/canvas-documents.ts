@@ -42,15 +42,14 @@ export function useCanvasDocuments({ api, stamp }: Session, { slug, openCanvas, 
   const listed = listedRead.value ?? [];
   const [chosen, choose] = useState<{ slug?: string; id: string }>();
   const fromAddress = slug === undefined ? listed[0] : listed.find(item => item.slug === slug);
-  const id = (chosen?.slug === slug ? chosen?.id : undefined) ?? fromAddress?.id;
+  const id = chosen && chosen.slug === slug ? chosen.id : fromAddress?.id;
   useEffect(() => {
     if (id && (chosen?.id !== id || chosen.slug !== slug)) choose({ slug, id });
   }, [chosen, id, slug]);
   const state = useReadState({ api: reader, stamp: pollStamp, id: 'canvas.state.get', args: JSON.stringify({ documentId: id }),
     schema: openDocument, enabled: !!id });
   const doc = displayedDocument(state.value, latest?.id === id ? latest : undefined);
-  const documents = state.value === null ? listed.filter(item => item.id !== id) :
-    doc && !listed.some(item => item.id === id) ? [...listed, summary.parse(doc)] : listed;
+  const documents = menuDocuments(listed, doc, state.value === null ? id : undefined);
 
   function open(item: z.infer<typeof summary>) {
     choose({ id: item.id, slug: openCanvas ? item.slug : slug });
@@ -58,6 +57,12 @@ export function useCanvasDocuments({ api, stamp }: Session, { slug, openCanvas, 
   }
   return { documents, doc, failures: [listedRead, state], open, refreshDocuments: listedRead.retry,
     selectDocument: (id: string) => { const item = documents.find(item => item.id === id); if (item) open(item); } };
+}
+
+function menuDocuments(listed: z.infer<typeof summaries>, doc?: CanvasDocument, deletedId?: string) {
+  if (deletedId) return listed.filter(item => item.id !== deletedId);
+  if (doc && !listed.some(item => item.id === doc.id)) return [...listed, summary.parse(doc)];
+  return listed;
 }
 
 function displayedDocument(read: CanvasDocument | null | undefined, latest?: CanvasDocument) {

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
+import { deferred } from '../../../development/test-support/deferred.js';
 import { type CanvasDocument, exampleId } from '@sanaa/contracts';
 import { useInteraction } from '../src/pages/canvas-edit-model.js';
 import { useCanvas } from '../src/pages/canvas-model.js';
@@ -32,7 +33,7 @@ function browser(context: TestContext) {
 
 test('brand applies to the shown selection while the focus claim is pending', async context => {
   const tab = browser(context);
-  const claim = Promise.withResolvers<Response>();
+  const claim = deferred<Response>();
   const otherSelection = [id(5)];
   let painted: string[] = [];
   const api = createApi(async (_path, request) => {
@@ -104,7 +105,7 @@ test('a focus claim is cancelled on blur and board change, and a failed claim re
   const api = createApi(async (_path, request) => {
     const { id, input } = JSON.parse(String(request?.body));
     if (id !== 'canvas.interaction.set') return ok(interaction);
-    const { promise, resolve } = Promise.withResolvers<Response>();
+    const { promise, resolve } = deferred<Response>();
     claims.push({ artboardId: input.artboardId, signal: request?.signal, reply: resolve });
     return promise;
   });
@@ -132,11 +133,11 @@ test('a focus claim is cancelled on blur and board change, and a failed claim re
   } finally { hook.unmount(); await hook.settle(); }
 });
 
-function interactionRequests(apiCall: string, pending: ReturnType<typeof Promise.withResolvers<Response>>[]) {
+function interactionRequests(apiCall: string, pending: ReturnType<typeof deferred<Response>>[]) {
   const api = createApi(async (_path, request) => {
     const { id } = JSON.parse(String(request?.body));
     if (id !== apiCall) return ok(null);
-    const requestReply = Promise.withResolvers<Response>();
+    const requestReply = deferred<Response>();
     pending.push(requestReply);
     return requestReply.promise;
   });
@@ -144,9 +145,9 @@ function interactionRequests(apiCall: string, pending: ReturnType<typeof Promise
 }
 
 test('a confirmed zoom survives stale poll replies until a later-started read arrives', async () => {
-  const reads: ReturnType<typeof Promise.withResolvers<Response>>[] = [];
+  const reads: ReturnType<typeof deferred<Response>>[] = [];
   const api = interactionRequests('canvas.interaction.get', reads);
-  const write = Promise.withResolvers<unknown>();
+  const write = deferred<unknown>();
   const invoke = async () => write.promise;
   let stamp = 0;
   const hook = runHook(() => useInteraction({ ...useTools(api, translate), stamp, invoke },
@@ -181,8 +182,8 @@ test('a confirmed zoom survives stale poll replies until a later-started read ar
 
 test('an older selection response cannot drop a layer from the next Shift-click', async context => {
   browser(context);
-  const writes: ReturnType<typeof Promise.withResolvers<Response>>[] = [];
-  const pendingRead = Promise.withResolvers<Response>();
+  const writes: ReturnType<typeof deferred<Response>>[] = [];
+  const pendingRead = deferred<Response>();
   let read = false;
   const api = createApi(async (_path, request) => {
     const { id, input } = JSON.parse(String(request?.body));
@@ -194,7 +195,7 @@ test('an older selection response cannot drop a layer from the next Shift-click'
       return ok(interaction);
     }
     if (id !== 'canvas.interaction.set') return ok([]);
-    const reply = Promise.withResolvers<Response>();
+    const reply = deferred<Response>();
     writes.push(reply);
     if (writes.length === 3) reply.resolve(ok({ ...interaction, selection: input.selection }));
     return reply.promise;
