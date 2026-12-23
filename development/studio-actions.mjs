@@ -21,7 +21,9 @@ export const parity = {
   settings: {
     'media.cache.status': ['read cache sizes'], 'media.cache.clear': ['clear all cache kinds'],
     'settings.local_access.get': ['inspect the mode'], 'settings.local_access.set': ['lock immediately', 'confirm reopening'],
-    'studio.settings.get': ['load privacy settings'], 'studio.settings.set': ['owner turns location removal on or off', 'owner turns personal CLI settings on or off'],
+    'studio.settings.get': ['load privacy settings', 'load agent behavior settings'],
+    'studio.settings.set': ['owner turns location removal on or off', 'owner turns personal CLI settings on or off',
+      'owner turns Always on on or off', 'owner turns Stop on exit on or off'],
   },
   chat: {
     'chat.providers': ['load status', 'refresh login'],
@@ -32,7 +34,7 @@ export const parity = {
     'chat.conversation.seed': ['split a chat from a reply'],
     'chat.conversation.rename': ['edit title'], 'chat.conversation.delete': ['confirmed delete', 'confirmed selection by ID'],
     'chat.history': ['load a saved transcript'], 'chat.send': ['stream console', 'stream CLI'],
-    'chat.stop': ['cancel streaming reply'], 'chat.approval.respond': ['approve once', 'decline'],
+    'chat.stop': ['cancel streaming reply', 'close the narrow assistant overlay with Stop on exit enabled'], 'chat.approval.respond': ['approve once', 'decline'],
   },
   library: {
     'library.list': ['all', 'image', 'video', 'folder', 'cursor'], 'library.counts': ['counts across pages'], 'library.find': ['name search'], 'library.trash.list': ['trashed'],
