@@ -18,6 +18,7 @@ export function createFonts(deps: FontDeps) {
     },
     install: (input: { id: string; key: string } | { id: string; uploadId: string }) =>
       'key' in input ? installFamily(deps, input) : importLocal(deps, input),
+    find: (id: string) => records.get(id),
     async remove({ id }: { id: string }) {
       requireFound(await records.get(id), 'Font not found.');
       // Stop future reads before removing the bytes. An in-flight preview can fall back safely.

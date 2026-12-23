@@ -1,6 +1,7 @@
 import { catalogKey, defineTool, exampleId as sample, id, pageSize, pagination } from '@sanaa/contracts';
 import { z } from 'zod';
 import type { createFonts } from './service.js';
+import { removeFont } from './approval-subjects.js';
 
 export function fontTools(service: ReturnType<typeof createFonts>) {
   return [
@@ -15,7 +16,7 @@ export function fontTools(service: ReturnType<typeof createFonts>) {
     defineTool({ id: 'fonts.list', usageNotes: "Pass the returned next as after for the next page of installed fonts.", risk: 'read', keywords: ['installed fonts', 'my fonts', 'font library', 'list typefaces'],
       description: 'List locally installed font families with their IDs, face files, and recorded license metadata.\nUse when: Looking up an installed font\'s UUID for canvas.layer.set_font, brand.create, or fonts.remove.\nDon\'t use when: Searching for downloadable fonts not yet installed — use fonts.search instead.\nArguments: limit (optional integer 1–100, default 50) and after (optional UUID cursor from the previous page\'s next).\nReturns: Object with items (array of FontRecord: id, name, primary, faces, source) and optional next UUID cursor.\nSide effects: None; read-only query.\nFails when: invalid_input if limit is out of range or after is not a UUID.\nExample requests: "show me which fonts are installed"; "list my local fonts and their IDs".',
       input: z.strictObject(pagination), example: {}, run: service.list }),
-    defineTool({ id: 'fonts.remove', usageNotes: "Use an installed font ID from fonts.list, not a catalog key.", risk: 'irreversible', keywords: ['remove font', 'delete typeface', 'uninstall font'],
+    defineTool({ id: 'fonts.remove', approvalSubject: input => removeFont(service, input), usageNotes: "Use an installed font ID from fonts.list, not a catalog key.", risk: 'irreversible', keywords: ['remove font', 'delete typeface', 'uninstall font'],
       description: 'Permanently remove an installed font family and its stored font files from Studio.\nUse when: Deleting a font family you no longer want in the local font library.\nDon\'t use when: Resetting a single text layer back to the default typeface while keeping the font installed — use canvas.layer.set_font instead.\nArguments: id (UUID of an installed font from fonts.list, not a catalog key).\nReturns: Object with id of the removed font.\nSide effects: Deletes the font record from SQLite and removes its stored files; existing text layers referencing it fall back to the default typeface.\nFails when: not_found if id is not an installed font; invalid_input if id is not a UUID.; approval_required if an agent calls without owner approval\nExample requests: "uninstall this font from my library"; "delete the unused typeface".',
       input: z.strictObject({ id }), example: { id: sample }, run: service.remove }),
     defineTool({ id: 'fonts.outline', usageNotes: "Use an installed font ID from fonts.list, not a catalog key.", risk: 'read', keywords: ['text outline', 'vector glyphs', 'font path', 'svg text path'],

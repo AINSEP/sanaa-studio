@@ -9,6 +9,7 @@ import type { ModuleEngines } from './module-engines.js';
 import type { RouteRegistry, StagedRegistry } from './route-registry.js';
 import type { Activations } from './tool-operations.js';
 import type { ToolHandle, ToolSurface } from './wiring.js';
+import { unread, type ApprovalSubject } from '@sanaa/contracts';
 
 type Activation = { manifest: ModuleManifest; token: string; handle: ToolHandle; controller: AbortController; dispose?(): Promise<void> };
 type Required = {
@@ -76,7 +77,8 @@ export function createModules(required: Required) {
         await Promise.all(active.map(activation => release(context, activation)));
       }
     },
-    contributor: lifecycleTools({ install, uninstall, engine: engineActions(context) }),
+    contributor: lifecycleTools({ install, uninstall, engine: engineActions(context),
+      label: id => definitions.get(id) && moduleManifest.parse(definitions.get(id)!.manifest).label }),
   };
 }
 
@@ -256,7 +258,13 @@ function engineActions(context: Context): EngineActions {
   };
 }
 
-type LifecycleActions = { install(id: string, signal?: AbortSignal): Promise<ModuleListing[]>; uninstall(id: string): Promise<ModuleListing[]>; engine: EngineActions };
+type LifecycleActions = { install(id: string, signal?: AbortSignal): Promise<ModuleListing[]>; uninstall(id: string): Promise<ModuleListing[]>; engine: EngineActions;
+  label(id: string): string | undefined };
+
+function uninstallSubject(id: string, label: string | undefined): ApprovalSubject {
+  if (!label) return unread('Uninstall a module that could not be looked up (ID {id})?', id);
+  return { sentence: 'Uninstall the module {module}, including any engine it downloaded?', values: { module: label }, covers: ['id'] };
+}
 
 function lifecycleTools(required: LifecycleActions): Contributor {
   return {
@@ -265,7 +273,7 @@ function lifecycleTools(required: LifecycleActions): Contributor {
       defineTool({ id: 'modules.install', risk: 'write', description: 'Enable an optional Studio catalog module whose engine is already ready.\nUse when: Activating a module from the Studio catalog without downloading an engine archive (or when a custom engine path is configured).\nDon\'t use when: Downloading an engine and enabling its module in one step (use modules.engine.install instead) or removing a module (use modules.uninstall instead).\nArguments: id (kebab-case catalog module ID, e.g. "photo-craft").\nReturns: Updated array of ModuleListing objects (id, label, description, version, installed, optional engine).\nSide effects: Persists the module as installed and publishes its routes, slots, and tools; leaves Studio unchanged if staging fails.\nFails when: unavailable if the module engine is missing; not_found if id is not in the catalog; busy if an engine install/removal is in progress; conflict if module tools clash with the manifest or existing tools; invalid_input if id is malformed.\nExample requests: "enable the fixture module in Studio"; "turn on the photo module using my local engine".',
         keywords: ['install module', 'enable plugin', 'add module', 'activate extension'], usageNotes: 'Use modules.engine.install to download an engine and enable its module in one operation.',
         input: moduleRequest, example: { id: 'example-module' }, run: (input, context) => required.install(input.id, context.signal) }),
-      defineTool({ id: 'modules.uninstall', risk: 'irreversible', description: 'Disable an installed Studio module, detach its routes and tools, and delete any downloaded engine.\nUse when: Removing an optional module you no longer need or freeing disk space from its downloaded engine.\nDon\'t use when: Cancelling an in-progress engine download (use modules.engine.cancel instead) or adding a module (use modules.install or modules.engine.install instead).\nArguments: id (kebab-case module ID).\nReturns: Updated array of ModuleListing objects for the catalog.\nSide effects: Revokes pending approvals for the module, aborts and drains its jobs, removes its stored install record, detaches its UI/tools, and deletes its managed engine directory (custom engine paths are left untouched).\nFails when: busy if an engine install or removal for id is still running; invalid_input if id is malformed.; approval_required if an agent calls without owner approval\nExample requests: "uninstall the photo craft module"; "remove this module and delete its downloaded engine".',
+      defineTool({ id: 'modules.uninstall', approvalSubject: ({ id }) => uninstallSubject(id, required.label(id)), risk: 'irreversible', description: 'Disable an installed Studio module, detach its routes and tools, and delete any downloaded engine.\nUse when: Removing an optional module you no longer need or freeing disk space from its downloaded engine.\nDon\'t use when: Cancelling an in-progress engine download (use modules.engine.cancel instead) or adding a module (use modules.install or modules.engine.install instead).\nArguments: id (kebab-case module ID).\nReturns: Updated array of ModuleListing objects for the catalog.\nSide effects: Revokes pending approvals for the module, aborts and drains its jobs, removes its stored install record, detaches its UI/tools, and deletes its managed engine directory (custom engine paths are left untouched).\nFails when: busy if an engine install or removal for id is still running; invalid_input if id is malformed.; approval_required if an agent calls without owner approval\nExample requests: "uninstall the photo craft module"; "remove this module and delete its downloaded engine".',
         keywords: ['uninstall module', 'remove plugin', 'delete engine', 'disable extension'], input: moduleRequest, example: { id: 'example-module' }, run: input => required.uninstall(input.id) }),
       defineTool({ id: 'modules.engine.install', risk: 'write', description: 'Download a catalog module\'s engine archive if needed and enable the module asynchronously.\nUse when: Installing an engine-backed module from the Modules tab in one operation.\nDon\'t use when: Checking download progress (use modules.engine.job.get instead), cancelling a download (use modules.engine.cancel instead), or enabling a module with no downloadable engine (use modules.install instead).\nArguments: id (kebab-case module ID from the catalog).\nReturns: EngineJob object with id, moduleId, state, phase, bytes, total, message, errorId, updatedAt (returns the active job if one is already running).\nSide effects: Starts a background download, verification, unpack, and module activation that persists the module and attaches its tools once done.\nFails when: unavailable if Studio is closing, the platform has no build, or a custom engine path is set and the module has nothing else to download; not_found if id has no downloadable engine; conflict if the module and engine are already installed; busy if a prior download is stopping or removal is running; invalid_input if id is malformed.\nExample requests: "download and install the photo craft engine"; "install this creative module with its engine".',
         keywords: ['download engine', 'install module engine', 'add extension', 'setup module'], usageNotes: 'Check modules.engine.job.get with the returned job ID. A succeeded job means the module is enabled and its tools are available.',
