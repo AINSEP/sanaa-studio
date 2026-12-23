@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -277,3 +277,16 @@ test('readiness refusal prevents a module from publishing or being saved', () =>
     assert.equal(host.modules.catalog().find(item => item.id === 'fixture')?.installed, false);
   });
 });
+
+test('refocusing a canvas tab does not make activity but changing the view does', () => withHost([], async host => {
+  const call = (id: string, input: unknown) => host.dispatcher.call({ id, input }, 'owner');
+  const target = { documentId: randomUUID(), artboardId: randomUUID(), view: randomUUID() };
+  assert.ok((await call('canvas.document.create', { id: target.documentId, artboardId: target.artboardId, pageId: randomUUID(), name: 'Canvas' })).ok);
+  assert.ok((await call('canvas.interaction.set', target)).ok);
+  assert.ok((await call('canvas.interaction.set', { ...target, viewport: { x: 0, y: 0, zoom: 2 } })).ok);
+  const activity = await call('activity.list', {});
+  assert.ok(activity.ok);
+  assert.equal((activity.value as { tool: string }[]).filter(row => row.tool === 'canvas.interaction.set').length, 1);
+  const descriptor = host.tools.catalog().find(tool => tool.id === 'canvas.interaction.set');
+  assert.ok(descriptor && !('audit' in descriptor));
+}));
