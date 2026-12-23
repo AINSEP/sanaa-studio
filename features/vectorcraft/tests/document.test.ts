@@ -142,3 +142,11 @@ test('a hand edit is noticed from the artwork itself, after the owner\'s own inp
   assert.deepEqual(heard, ['changed']);
   stop();
 });
+
+test('it turns light or dark with Studio by VectorCraft\'s own brightness command', async () => {
+  const sent: unknown[] = [];
+  const editor = createEditorDocument(framedEditor({ api: { vectorcraft: { execute: async (command: string, params: object) => { sent.push([command, params]); } } } }).frame);
+  await editor.theme!('light');
+  await editor.theme!('dark');
+  assert.deepEqual(sent, [['window.brightness', { brightness: 'light' }], ['window.brightness', { brightness: 'mediumDark' }]]);
+});

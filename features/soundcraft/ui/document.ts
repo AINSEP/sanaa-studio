@@ -19,7 +19,7 @@ const polls = 240;
 export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPort {
   const api = () => pageApi<Api>(frameView(frame), 'soundcraft');
   const page: Page = { frame, api, execute: async (command, params = {}) => (await api()).execute(command, params) };
-  return commandDocument(frame, {
+  const port = commandDocument(frame, {
     loaded: () => started(frame).then(async () => { await (await api()).docInspect(); return true; }, () => false),
     open: document => session.test(document.name) ? openSession(page, document) : importSound(page, document),
     opens: document => session.test(document.name) ? 'instead' : 'into',
@@ -33,6 +33,7 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
     }),
     silent: true,
   });
+  return { ...port, theme: scheme => page.execute('ui.theme', { mode: scheme }) };
 }
 
 type Page = { frame: HTMLIFrameElement; api(): Promise<Api>; execute: PageApi['execute'] };

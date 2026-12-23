@@ -37,7 +37,7 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
   const developed = (photo: Photo, path: string, options: object) =>
     host.file(() => light.run('app.export', { ids: [photo.id], path, longEdge: 0, ...options }));
 
-  return commandDocument(frame, {
+  const port = commandDocument(frame, {
     loaded: host.loaded,
     open: async document => {
       if (!await host.loaded()) throw new Error('LightCraft did not start.');
@@ -75,6 +75,7 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
     watch: events => host.watch({ ...events, changed: () => undefined }),
     silent: true,
   });
+  return { ...port, theme: scheme => light.run('view.appearance', { mode: scheme }) };
 }
 
 /** What the driver asks LightCraft. */

@@ -32,7 +32,7 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
   const clean = new Map<number, string>();
   const digest = async () => documentDigest(await fig.bytes());
 
-  return commandDocument(frame, {
+  const port = commandDocument(frame, {
     loaded: host.loaded,
     open: async document => {
       if (!await host.loaded()) throw new Error('FigCraft did not start.');
@@ -64,6 +64,7 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
     watch: host.watch,
     silent: true,
   });
+  return { ...port, theme: scheme => fig.execute(scheme === 'light' ? 'view.themeLight' : 'view.themeDark') };
 }
 
 /** What the driver asks FigCraft. */

@@ -154,3 +154,11 @@ test('the owner\'s Save asks Studio to save, an export is handed over, and other
   page.post({ type: 'deckcraft:save', name: 'Evil.pdf', saveAs: false, ...file }, { source: {} });
   assert.deepEqual(heard, ['changed', 'save', 'save', 'Talk.pdf', 'Talk.pptx']);
 });
+
+test('it turns light or dark with Studio by DeckCraft\'s own view command', async () => {
+  const sent: unknown[] = [];
+  const editor = createEditorDocument(framedEditor({ api: { deckcraft: { execute: async (command: string, params: object) => { sent.push([command, params]); } } } }).frame);
+  await editor.theme!('light');
+  await editor.theme!('dark');
+  assert.deepEqual(sent, [['view.dark', { on: false }], ['view.dark', { on: true }]]);
+});

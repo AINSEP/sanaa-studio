@@ -43,7 +43,8 @@ export function AppShell(props: ShellProps) {
     go: props.go, back: nav.back, forward: nav.forward, show: column.show, find: openCommandPalette,
   };
   const press = (side: 'ai' | 'controls') => narrow && column.open && column.side === side ? column.close() : column.show(side);
-  return <div className="studio-shell" data-editor={!!site} data-side={column.side} data-column-open={column.open}
+  return <div className="studio-shell" data-editor={!!site} data-editor-dark={(!!site && !site.themes) || undefined}
+    data-side={column.side} data-column-open={column.open}
     style={site && editorVariables(site) as CSSProperties}>
     <NavBar nav={nav} go={props.go} session={props.session} scheme={props.scheme} setScheme={props.setScheme} bell={props.bell} marks={props.marks}/>
     <MenuRow context={context} active={activeSide({ side: column.side, open: column.open, narrow })} press={press}

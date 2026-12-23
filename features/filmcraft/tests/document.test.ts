@@ -99,3 +99,11 @@ test('opening a project does not replace one with unsaved changes', async () => 
   await editor.open({ name: 'Other.fcproj', bytes: encode('other') });
   assert.equal(film.path, '/projects/Other.fcproj');
 });
+
+test('it turns light or dark with Studio by FilmCraft\'s own Appearance Mode preference', async () => {
+  const sent: unknown[] = [];
+  const editor = createEditorDocument(framedEditor({ api: { filmcraft: { execute: async (command: string, params: object) => { sent.push([command, params]); } } } }).frame);
+  await editor.theme!('light');
+  await editor.theme!('dark');
+  assert.deepEqual(sent, [['prefs.set', { key: 'appearance.appearanceMode', value: 'light' }], ['prefs.set', { key: 'appearance.appearanceMode', value: 'dark' }]]);
+});

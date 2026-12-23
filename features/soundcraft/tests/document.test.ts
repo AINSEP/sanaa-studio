@@ -99,3 +99,11 @@ test('sound that joins the session is a change, although SoundCraft does not rep
   await editor.open({ name: 'tone.wav', bytes: encode('sound') });
   assert.deepEqual(heard, ['changed']);
 });
+
+test('it turns light or dark with Studio by SoundCraft\'s own theme command', async () => {
+  const sent: unknown[] = [];
+  const editor = createEditorDocument(framedEditor({ api: { soundcraft: { execute: async (command: string, params: object) => { sent.push([command, params]); } } } }).frame);
+  await editor.theme!('light');
+  await editor.theme!('dark');
+  assert.deepEqual(sent, [['ui.theme', { mode: 'light' }], ['ui.theme', { mode: 'dark' }]]);
+});

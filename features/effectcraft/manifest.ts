@@ -13,6 +13,7 @@ export const effectcraftPage = {
   query: 'empty&nosw',
   aliases: [],
   // Preview, Properties and Align make a column of fixed width below the menu and toolbar.
+  themes: true,
   panel: { width: 305, top: 66 },
   colors: { surface: '#232323', field: '#171717' },
 } satisfies CraftEditorPage;

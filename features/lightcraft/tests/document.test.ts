@@ -140,3 +140,11 @@ test('an export from LightCraft\'s own dialog is handed over, not taken for a Sa
   page.post({ type: 'lightcraft:save', name: 'Still.jpg', bytes: encode('x').buffer });
   assert.deepEqual(heard, ['Still.jpg']);
 });
+
+test('it turns light or dark with Studio by LightCraft\'s own Appearance Mode command', async () => {
+  const sent: unknown[] = [];
+  const editor = createEditorDocument(framedEditor({ api: { lightcraft: { command: async (command: string, params: string) => { sent.push([command, JSON.parse(params)]); return 'null'; } } } }).frame);
+  await editor.theme!('light');
+  await editor.theme!('dark');
+  assert.deepEqual(sent, [['view.appearance', { mode: 'light' }], ['view.appearance', { mode: 'dark' }]]);
+});

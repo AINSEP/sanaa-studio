@@ -32,7 +32,7 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
     return info && (info.path ?? posted.get(String(info.uid)) ?? await vector.title());
   };
 
-  return commandDocument(frame, {
+  const port = commandDocument(frame, {
     loaded: host.loaded,
     open: async document => {
       if (!await host.loaded()) throw new Error('VectorCraft did not start.');
@@ -61,6 +61,7 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
     watch: events => host.watch({ ...events, exported: exported => { void handedOver(vector, events, exported); } }),
     silent: true,
   });
+  return { ...port, theme: scheme => vector.execute('window.brightness', { brightness: scheme === 'light' ? 'light' : 'mediumDark' }) };
 }
 
 /** What the driver asks VectorCraft. */

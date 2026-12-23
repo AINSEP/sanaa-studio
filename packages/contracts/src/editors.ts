@@ -41,6 +41,8 @@ export const craftEditorPage = z.object({
   menuRow: z.object({
     place: z.literal('over'), height: z.number().int().positive(), end: z.number().int().nonnegative(), color: hexColor,
   }).optional(),
+  /** The editor follows Studio's light or dark. Absent: it stays dark, and so does what Studio draws over it. */
+  themes: z.boolean().optional(),
   /** Draws a large editor smaller. Absent: 1. */
   zoom: z.number().min(0.25).max(2).optional(),
 });

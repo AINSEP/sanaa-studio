@@ -12,6 +12,7 @@ export const deckcraftPage = {
   query: 'host=parent',
   aliases: [],
   // The ribbon and the slide take the whole width, so the chat sits beside them.
+  themes: true,
   panel: { width: 340, top: 0, place: 'beside' },
 } satisfies CraftEditorPage;
 

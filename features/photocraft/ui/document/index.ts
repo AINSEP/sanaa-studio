@@ -1,4 +1,4 @@
-import { type EditorDocumentPort, editorLoadMs, type EditorView, frameView, holdInput, pageCalls, swapDocument } from '@sanaa/contracts';
+import { type ColorScheme, type EditorDocumentPort, editorLoadMs, type EditorView, frameView, holdInput, pageCalls, swapDocument } from '@sanaa/contracts';
 import { watchHome } from './home.js';
 import { photoPage, type PhotoPage } from './page.js';
 
@@ -12,7 +12,14 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
     const view = frameView(frame);
     return work(photoPage(view), view);
   });
+  // PhotoCraft has no theme command for a web page, and starts every visit in its dark Pro theme.
+  let worn: ColorScheme = 'dark';
   return {
+    theme: async scheme => {
+      if (scheme === worn) return;
+      await run(page => page.brightness(scheme));
+      worn = scheme;
+    },
     loaded: async () => !!frame.contentWindow && photoPage(frame.contentWindow as EditorView).loaded(editorLoadMs),
     watch: events => watchHome(frame, place => events.panel?.(place)),
     open: next => run(page => page.open(next)),

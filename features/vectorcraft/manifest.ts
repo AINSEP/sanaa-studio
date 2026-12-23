@@ -12,6 +12,7 @@ export const vectorcraftPage = {
   query: 'host=parent',
   aliases: [],
   // The chat covers its right-hand column of panels: from below the menu bar to above the two status rows.
+  themes: true,
   panel: { width: 347, top: 33, bottom: 48 },
   colors: { surface: '#535353', field: '#454545', dim: '#c8c8c8' },
 } satisfies CraftEditorPage;

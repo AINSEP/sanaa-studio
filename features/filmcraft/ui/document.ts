@@ -23,7 +23,7 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
   const host = hostPage(frame, { label: 'FilmCraft', prefix: 'filmcraft', documents: project });
   const api = () => pageApi(frameView(frame), 'filmcraft');
   const page: Page = { host, providing: false, execute: async (command, params = {}) => (await api()).execute(command, params) };
-  return commandDocument(frame, {
+  const port = commandDocument(frame, {
     loaded: host.loaded,
     open: async document => {
       if (!await host.loaded()) throw new Error('FilmCraft did not start.');
@@ -41,6 +41,7 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
     }),
     watch: events => host.watch({ ...events, changed: () => { if (!page.providing) events.changed(); } }),
   });
+  return { ...port, theme: scheme => page.execute('prefs.set', { key: 'appearance.appearanceMode', value: scheme }) };
 }
 
 const inspect = async (page: Page) => await page.execute('project.inspect') as Project;
