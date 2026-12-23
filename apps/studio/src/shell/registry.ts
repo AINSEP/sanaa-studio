@@ -8,9 +8,10 @@ type Lifetime = { api: StudioApi; controller: AbortController; disposed: boolean
 
 /**
  * The active route registry. Built-in routes resolve at once from the shared descriptors; the server snapshot
- * replaces them on boot, on window focus and whenever the polled registry revision rises. A refresh asked for while
+ * replaces them on boot, on window focus and whenever the polled registry revision changes. A refresh asked for while
  * one is loading runs again when it settles, so an install that lands mid-request is never missed. Requests and
  * queued reruns belong to the effect that started them: an api replacement or unmount aborts them and drops them.
+ * Loads therefore answer in order, and a lower revision is a restarted server's, which counts from the start again.
  */
 export function useRegistry(api: StudioApi) {
   const [active, setActive] = useState<Active>();
@@ -24,7 +25,6 @@ export function useRegistry(api: StudioApi) {
     void api.request('/api/registry', { signal: current.controller.signal }).then(res => res.json()).then(raw => {
       if (current.disposed) return;
       const value = registrySnapshot.parse(raw);
-      if (applied.current !== undefined && value.revision < applied.current) return;
       applied.current = value.revision;
       setActive({ revision: value.revision, table: createRouteTable(value.routes), slots: value.slots, installed: value.installed });
     }).catch(() => undefined).finally(() => {
@@ -46,7 +46,7 @@ export function useRegistry(api: StudioApi) {
     };
   }, [api, refresh]);
   const observe = useCallback((revision: number) => {
-    if (applied.current === undefined || revision > applied.current) refresh();
+    if (revision !== applied.current) refresh();
   }, [refresh]);
   return {
     table: active?.table ?? builtins, slots: active?.slots ?? [], installed: active?.installed ?? [], ready: active !== undefined,
