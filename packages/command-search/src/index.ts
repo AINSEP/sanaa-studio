@@ -31,8 +31,21 @@ function indexCommands(commands: readonly SearchableCommand[]): Search {
     if (!concepts.length) return baseline;
     findIntent ??= indexIntent(commands);
     const preferred = findIntent({ query, concepts, first: baseline[0] });
-    return preferred ? [preferred, ...baseline.filter(command => command !== preferred)].slice(0, limit) : baseline;
+    if (!preferred || dropsLiteralAction(text, { first: baseline[0], candidate: preferred })) return baseline;
+    return [preferred, ...baseline.filter(command => command !== preferred)].slice(0, limit);
   };
+}
+
+const phrase = (text: string) => ' ' + splitSearchWords({ text }).join(' ') + ' ';
+
+function dropsLiteralAction(query: string, { first, candidate }: { first?: SearchableCommand; candidate: SearchableCommand }) {
+  if (!first) return false;
+  // When the leading label is just the action the user typed, a synonym with more subject words
+  // is weaker evidence than that direct operation.
+  const action = editorWords(first.label);
+  if (!editorConcepts(action).includes(action)) return false;
+  const literal = phrase(first.label);
+  return phrase(query).includes(literal) && !phrase(candidate.id + ' ' + candidate.label).includes(literal);
 }
 
 type EditorQuery = { query: string; concepts: string[]; first: SearchableCommand | undefined };

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { createElement, type ReactNode } from 'react';
+import { WorkspaceBoundary } from '../src/shell/workspace-boundary.js';
 import { initialColumn, useAssistantReveal } from '../src/shell/column-state.js';
 import { createSlotStore, PageSlotsProvider, useControlsPresence, useNoControls, useRightColumn } from '../src/shell/page-slots.js';
 import { runHook } from './run-hook.js';
@@ -101,7 +102,13 @@ test('a page without controls reveals the assistant with Controls saved', contex
 
 test('putting the open chat away counts as an exit, while folding, Controls and an already closed column do not', async context => {
   preferences(context, {});
-  const column = runHook(() => { useControlsPresence(true); return useRightColumn(); },
+  let controls = true;
+  const column = runHook(() => {
+    useControlsPresence(controls);
+    const column = useRightColumn();
+    const chat = useAssistantReveal(column, { narrow: true, page: '/canvas', editor: false });
+    return { ...column, close: () => column.close(chat.shown) };
+  },
     probe => createElement(PageSlotsProvider, { children: probe as ReactNode }));
   context.after(() => column.unmount());
   const exits = async (side: 'ai' | 'controls', leave: 'close' | 'fold') => {
@@ -115,7 +122,30 @@ test('putting the open chat away counts as an exit, while folding, Controls and 
   assert.equal(await exits('ai', 'fold'), 0);
   assert.equal(await exits('controls', 'close'), 0);
   assert.equal(await exits('ai', 'close'), 1);
+  controls = false;
+  column.rerender();
+  await column.settle();
+  assert.equal(await exits('controls', 'close'), 1, 'The assistant was never shown while waiting for controls.');
   column.current.close();
   await column.settle();
   assert.equal(column.current.chatExits, 1);
 });
+
+for (const page of ['/canvas', '/library', '/video']) {
+  test(`a failed ${page} page leaves room for the assistant with Controls saved`, async context => {
+    preferences(context, { 'sanaa.column.side': 'controls' });
+    const column = runHook(() => {
+      const boundary = WorkspaceBoundary({ children: null });
+      const chat = useAssistantReveal(useRightColumn(), { narrow: false, page, editor: false });
+      return { chat, fail: boundary.props.onError, retry: boundary.props.onRetry };
+    }, probe => createElement(PageSlotsProvider, { children: probe }));
+    context.after(() => column.unmount());
+    assert.equal(column.current.chat.shown, page === '/video');
+    column.current.fail(new Error('Page failed'));
+    await column.settle();
+    assert.equal(column.current.chat.shown, true);
+    column.current.retry();
+    await column.settle();
+    assert.equal(column.current.chat.shown, page === '/video');
+  });
+}

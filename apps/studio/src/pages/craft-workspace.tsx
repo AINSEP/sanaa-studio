@@ -1,11 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useT } from '@jini-ai/ui';
-import { asset, craftFinalStates, craftJob, id, type Asset, type ModuleViewHost } from '@sanaa/contracts';
+import { craftFinalStates, craftJob, id, libraryPage, type Asset, type ModuleViewHost } from '@sanaa/contracts';
 import { useFollowJob } from '../shared/job-follower.js';
-import { listResponse, SelectEntity } from '../shared/controls.js';
+import { SelectEntity } from '../shared/controls.js';
 import { PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
 
-const libraryPage = listResponse(asset);
+type CraftAssetList = Asset[] & { incomplete?: true };
 const jobSchema = craftJob.extend({ assetId: id.nullable() }).loose();
 type WorkspaceJob = NonNullable<ReturnType<typeof jobSchema.safeParse>['data']>;
 
@@ -28,8 +28,8 @@ export function useCraftWorkspace(host: ModuleViewHost, tool: string) {
   };
 }
 
-export function useCraftAssets(read: ModuleViewHost['read'], revision: string | undefined, accepts: (asset: Asset) => boolean): Asset[] | undefined {
-  const [value, setValue] = useState<Asset[]>();
+export function useCraftAssets(read: ModuleViewHost['read'], revision: string | undefined, accepts: (asset: Asset) => boolean): CraftAssetList | undefined {
+  const [value, setValue] = useState<CraftAssetList>();
   useEffect(() => {
     const stop = new AbortController();
     void loadAssets({ read, signal: stop.signal, accepts }).then(items => {
@@ -40,23 +40,33 @@ export function useCraftAssets(read: ModuleViewHost['read'], revision: string | 
   return value;
 }
 
-async function loadAssets({ read, signal, accepts }: { read: ModuleViewHost['read']; signal: AbortSignal; accepts(asset: Asset): boolean }): Promise<Asset[]> {
-  const assets: Asset[] = [];
+async function loadAssets({ read, signal, accepts }: { read: ModuleViewHost['read']; signal: AbortSignal; accepts(asset: Asset): boolean }): Promise<CraftAssetList> {
+  const assets: CraftAssetList = [];
+  const cursors = new Set<string>();
   let after: string | undefined;
   do {
-    const page = libraryPage.safeParse(await read('library.list', { limit: 100, after })).data;
-    if (!page || signal.aborted) break;
+    const value = await read('library.list', { limit: 100, after }).catch(() => undefined);
+    if (signal.aborted) break;
+    const page = libraryPage.safeParse(value).data;
+    if (!page || (page.next && cursors.has(page.next))) {
+      assets.incomplete = true;
+      break;
+    }
     assets.push(...page.items.filter(accepts));
     after = page.next;
+    if (after) cursors.add(after);
   } while (after);
   return assets;
 }
 
-export function CraftAssets({ assets }: { assets?: Asset[] }) {
+export function CraftAssets({ assets }: { assets?: CraftAssetList }) {
   const t = useT();
   if (!assets) return <p>{t('Loading Library assets…')}</p>;
-  if (!assets.length) return <p>{t('Import a supported file into the Library to use it here.')}</p>;
-  return <SelectEntity name="assetId" label="Library asset" values={assets}/>;
+  if (!assets.length && !assets.incomplete) return <p>{t('Import a supported file into the Library to use it here.')}</p>;
+  return <>
+    {assets.incomplete && <p role="alert">{t('Studio could not read the complete Library list.')}</p>}
+    {assets.length > 0 && <SelectEntity name="assetId" label="Library asset" values={assets}/>}
+  </>;
 }
 
 export function CraftWorkspace({ title, job, children }: { title: string; job?: WorkspaceJob; children: ReactNode }) {

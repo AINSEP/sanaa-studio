@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useEffectEvent, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useT } from '@jini-ai/ui';
 import { savePreference } from '../shared/preferences.js';
@@ -93,7 +93,7 @@ export function useControlsPresence(present: boolean, editor = false) {
   }, [store, active, present, editor]);
 }
 
-/** The active canvas can also resolve without an artboard or its controls. */
+/** An active page can resolve without a Controls panel. */
 export function useNoControls(confirmed: boolean) {
   const store = useContext(Slots);
   const active = useContext(PageActive);
@@ -168,6 +168,22 @@ export function usePageMenus() {
   };
 }
 
+/** Capture the reply at the close action, before another one can start during rendering. */
+export function useChatExit(onExit: () => void) {
+  const store = useContext(Slots);
+  const notify = useEffectEvent(onExit);
+  useEffect(() => {
+    if (!store) return;
+    let seen = store.get().chatExits;
+    return store.subscribe(() => {
+      const exits = store.get().chatExits;
+      if (seen === exits) return;
+      seen = exits;
+      notify();
+    });
+  }, [store]);
+}
+
 export function useRightColumn(editor?: boolean) {
   const store = useContext(Slots);
   const saved = useSlot(state => state[sideKey(editor ?? state.editors > 0)], 'ai' as Side);
@@ -181,10 +197,9 @@ export function useRightColumn(editor?: boolean) {
     store?.set(() => ({ [key]: side, open: true }));
   }, [store, editor]);
   const chatExits = useSlot(state => state.chatExits, 0);
-  const close = useCallback(() => store?.set(state => {
-    const chat = state.open && effectiveSide(state[sideKey(editor ?? state.editors > 0)], state.panels > 0) === 'ai';
-    return { open: false, chatExits: state.chatExits + Number(chat) };
-  }), [store, editor]);
+  const close = useCallback((chatShown = false) => store?.set(state => ({
+    open: false, chatExits: state.chatExits + Number(state.open && chatShown),
+  })), [store]);
   /** Put the column away because the window became narrow, which is not someone leaving the chat. */
   const fold = useCallback(() => store?.set(() => ({ open: false })), [store]);
   return { side: effectiveSide(saved, hasControls), saved, hasControls, noControls, open, chatExits, show, close, fold };

@@ -9,7 +9,6 @@ const live = (state: string) => state === 'queued' || state === 'running';
 type StreamInput = {
   api: StudioApi; id: string; tool?: string; signal: AbortSignal;
   onUpdate(value: JobEvent): unknown;
-  onDisconnect?(): Promise<boolean>;
 };
 class BodyReadFailure extends Error {}
 const reconnectStartMs = 250;
@@ -26,7 +25,7 @@ export async function streamJob(input: StreamInput) {
   while (!input.signal.aborted) {
     const result = await followConnection(path, input);
     if (input.signal.aborted) return false;
-    if (result === 'terminal' || await input.onDisconnect?.()) return true;
+    if (result === 'terminal') return true;
     delay = nextDelay(result === 'progress' ? 0 : delay);
     await pause(delay, input.signal);
   }
@@ -42,6 +41,7 @@ async function followConnection(path: string, input: StreamInput) {
   }
   if (input.signal.aborted) return 'disconnected';
   if (response.status === 404) throw new Refusal('not_found', 'This job is no longer available. Start a new job if needed.');
+  if (response.status === 429 || response.status >= 500) return 'disconnected';
   if (!response.ok || !response.body) throw new Refusal('unavailable', 'Studio could not open job updates. Refresh to check the job status.');
   try {
     return await followBody(response.body, input);
@@ -115,38 +115,68 @@ async function* bodyChunks(body: ReadableStream<Uint8Array>, signal: AbortSignal
   }
 }
 
-/** Follow a module job and retain its fields if Studio can no longer read its status. */
-export function jobFollower(api: StudioApi, refresh: () => void): ModuleViewHost['followJob'] {
-  return (tool, job, onUpdate) => {
-    const abort = new AbortController();
-    const signal = abort.signal;
-    const id = typeof job === 'string' ? job : job.id;
-    let last = typeof job === 'string' ? undefined : job;
-    const accept = (value: JobEvent) => {
-      if (signal.aborted || newerJob(last, value) !== value) return false;
-      last = value;
-      onUpdate(value);
-      return true;
-    };
-    const onDisconnect = () => readAfterDisconnect({ api, id, tool, accept });
-    void streamJob({ api, id, tool, signal, onUpdate: accept, onDisconnect })
-      .then(ended => { if (ended && !signal.aborted) refresh(); }, (error: unknown) => {
-        if (signal.aborted) return;
-        refresh();
-        if (tool && error instanceof Refusal && (!last || live(last.state))) {
-          onUpdate({ ...last, id, state: 'failed', code: error.code, message: error.message });
-        }
-      });
-    return () => { abort.abort(); };
+type JobListener = { update(value: JobEvent): boolean; finish(error?: unknown): void };
+type SharedJob = { abort: AbortController; listeners: Set<JobListener>; latest?: JobEvent; needsStream: boolean };
+type JobAddress = Pick<StreamInput, 'api' | 'id' | 'tool'>;
+const followedJobs = new WeakMap<StudioApi, Map<string, SharedJob>>();
+
+function followSharedJob(address: JobAddress, shared: SharedJob) {
+  shared.needsStream = false;
+  const onUpdate = (value: JobEvent) => {
+    if (newerJob(shared.latest, value) !== value) return false;
+    let accepted = false;
+    for (const listener of Array.from(shared.listeners)) {
+      if (shared.listeners.has(listener) && listener.update(value)) accepted = true;
+    }
+    if (accepted) shared.latest = value;
+    return accepted;
+  };
+  const finish = (error?: unknown) => {
+    if (error !== undefined) shared.needsStream = true;
+    for (const listener of Array.from(shared.listeners)) {
+      if (shared.listeners.has(listener)) listener.finish(error);
+    }
+  };
+  void streamJob({ ...address, signal: shared.abort.signal, onUpdate })
+    .then(ended => { if (ended) finish(); }, finish);
+}
+
+function joinJob(address: JobAddress, listener: JobListener) {
+  const jobs = followedJobs.get(address.api) ?? new Map<string, SharedJob>();
+  followedJobs.set(address.api, jobs);
+  const key = jobPath(address);
+  const shared: SharedJob = jobs.get(key) ?? { abort: new AbortController(), listeners: new Set<JobListener>(), needsStream: true };
+  jobs.set(key, shared);
+  shared.listeners.add(listener);
+  if (shared.latest) listener.update(shared.latest);
+  if (shared.needsStream) followSharedJob(address, shared);
+  return () => {
+    if (!shared.listeners.delete(listener) || shared.listeners.size) return;
+    jobs.delete(key);
+    shared.abort.abort();
   };
 }
 
-async function readAfterDisconnect({ api, id, tool, accept }: {
-  api: StudioApi; id: string; tool: string; accept(value: JobEvent): boolean;
-}) {
-  const result = await api.invoke(tool || 'video.job.get', { id }).catch(() => undefined);
-  const value = result?.ok ? jobEvent.safeParse(result.value).data : undefined;
-  return !!value && value.id === id && accept(value) && !live(value.state);
+/** Follow a module job and retain its fields if Studio can no longer read its status. */
+export function jobFollower(api: StudioApi, refresh: () => void): ModuleViewHost['followJob'] {
+  return (tool, job, onUpdate) => {
+    const id = typeof job === 'string' ? job : job.id;
+    let last = typeof job === 'string' ? undefined : job;
+    return joinJob({ api, id, tool }, {
+      update(value) {
+        if (newerJob(last, value) !== value) return false;
+        last = value;
+        onUpdate(value);
+        return true;
+      },
+      finish(error) {
+        refresh();
+        if (tool && error instanceof Refusal && error.code === 'not_found' && (!last || live(last.state))) {
+          onUpdate({ ...last, id, state: 'failed', code: error.code, message: error.message });
+        }
+      },
+    });
+  };
 }
 
 type JobVersion = { id: string; state: string; updatedAt?: unknown; progress?: unknown };

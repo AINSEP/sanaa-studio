@@ -5,6 +5,7 @@ import type { useT } from '@jini-ai/ui';
 import { useCachedLoader, useFetchMutation, useFetchQuery, useFetchQueryScope } from '@jini-ai/ui/fetch-query';
 import { settingsDefaults, studioSettings, type StudioSettings } from '@sanaa/contracts';
 import type { ComponentProps, RefObject } from 'react';
+import { useChatExit } from '../shell/page-slots.js';
 import type { Session } from './hooks.js';
 
 type BehaviorKey = 'alwaysOn' | 'stopOnExit';
@@ -12,25 +13,35 @@ type BehaviorPorts = Pick<ComponentProps<typeof ChatSettingsDialog>, BehaviorKey
 type Options = {
   session: Pick<Session, 'api' | 'invoke' | 'stamp'>;
   composer: RefObject<Pick<ChatPaneComposerHandle, 'stopRun'> | null>;
-  /** How many times someone has put the chat away. */
-  exits: number;
+  visible: boolean;
+  activeRun(): string | undefined;
   t: ReturnType<typeof useT>;
 };
 
-export function useAgentBehavior({ session, composer, exits, t }: Options) {
+export function useAgentBehavior({ session, t, ...chat }: Options) {
   const settings = useBehaviorSettings(session);
   const ports: BehaviorPorts = {
     alwaysOn: useBehaviorSwitch({ key: 'alwaysOn', settings, invoke: session.invoke, t }),
     stopOnExit: useBehaviorSwitch({ key: 'stopOnExit', settings, invoke: session.invoke, t }),
   };
-  const stopOnExit = settings.data?.stopOnExit;
-  const seen = useRef(exits);
-  useEffect(() => {
-    if (exits === seen.current) return;
-    seen.current = exits;
-    if (stopOnExit) composer.current?.stopRun();
-  }, [exits, stopOnExit, composer]);
+  useStopOnExit(chat, settings.data?.stopOnExit);
   return { ports, reload: settings.refetch };
+}
+
+function useStopOnExit({ composer, visible, activeRun }: Omit<Options, 'session' | 't'>, enabled?: boolean) {
+  const pending = useRef<string | undefined>(undefined);
+  useChatExit(() => {
+    const run = activeRun();
+    pending.current = enabled === undefined ? run : undefined;
+    if (enabled && run) composer.current?.stopRun();
+  });
+  useEffect(() => {
+    if (visible) pending.current = undefined;
+    if (!pending.current || enabled === undefined) return;
+    const shouldStop = enabled && pending.current === activeRun();
+    pending.current = undefined;
+    if (shouldStop) composer.current?.stopRun();
+  }, [enabled, visible, composer, activeRun]);
 }
 
 function useBehaviorSettings({ api, stamp }: Options['session']) {

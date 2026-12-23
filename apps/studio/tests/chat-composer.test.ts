@@ -21,7 +21,7 @@ const session = { api: createApi(fetch), invoke: async () => undefined, refresh:
 const inventory = { providers: [], selected: 'claude' as const, checking: false, failed: false as const, rescan: async () => undefined };
 
 function render(folder: { available: boolean; reason?: string }, stored = {}, inventoried = { agents, scanningAgents: false }) {
-  const assistant = createElement(Assistant, { session: session as never, inventory, visible: true, exits: 0, close: () => undefined,
+  const assistant = createElement(Assistant, { session: session as never, inventory, visible: true, close: () => undefined,
     useConversationsHook: () => chats as never, Voice: () => createElement('button', { 'aria-label': 'Microphone' }),
     controlHooks: {
       useSettingsHook: () => ({ stored, loaded: true, failed: false as const, save: () => undefined, reload: async () => undefined }),

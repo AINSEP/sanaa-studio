@@ -4,16 +4,17 @@ import { cliText } from './redaction.js';
 
 /** The parts of Jini's `failure` record (on a run's `end` and `error` events) that Studio reports. */
 export type CliRecord = { vendorMessage?: string; stderrTail?: string; exitCode?: number; signal?: string };
-export type CliEvidence = { failure?: CliRecord; stderr?: string; limitReport?: string };
+export type CliReport = { message: string; code?: unknown };
+export type CliEvidence = { failure?: CliRecord; stderr?: string; report?: CliReport };
 type CliSecrets = { env: NodeJS.ProcessEnv; token: string };
 
 /** Keep raw CLI diagnostics in the redacted host record. Show a known usage limit in the chat. */
 export function explainCliFailure(error: unknown, evidence: CliEvidence, secrets: CliSecrets) {
-  if (!(error instanceof Refusal)) return error;
+  if (!(error instanceof Refusal) || error.message === cliSignInMessage) return error;
   const cause = error.cause instanceof Error ? error.cause : undefined;
   const limit = usageNotice(evidence, cause, secrets);
   if (limit) return new CliFailure(limit, cliDetail({ ...evidence, thrown: cause?.message }, secrets));
-  if (error instanceof SessionLost || error.message === cliSignInMessage) return error;
+  if (error instanceof SessionLost) return error;
   if (!evidence.failure && !cause) return error;
   const thrown = cause && cause.name + ': ' + cause.message;
   return new CliFailure(error.message, cliDetail({ ...evidence, thrown }, secrets));
@@ -27,12 +28,12 @@ const iso = String.raw`\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})
 const zone = String.raw`(?:UTC|GMT|[ECMP][SD]T|(?:Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Europe|Indian|Pacific|Etc)/[a-z_+-]{1,30}(?:/[a-z_+-]{1,30})?)`;
 const reset = new RegExp(String.raw`\b(?:resets?(?: at| on)?|try again at)\s+((?:${iso}|${calendar}|${clock})(?: \(${zone}\)| (?:UTC|GMT|[ECMP][SD]T)\b)?)(?![\w:])`, 'i');
 
-function usageNotice({ failure, stderr, limitReport }: CliEvidence, cause: Error | undefined, { env, token }: CliSecrets) {
-  const texts = [limitReport, failure?.vendorMessage, failure?.stderrTail, stderr, cause?.message]
-    .filter((text): text is string => text !== undefined);
+function usageNotice({ report }: CliEvidence, cause: Error | undefined, { env, token }: CliSecrets) {
   const code = cause && 'code' in cause ? cause.code : undefined;
-  if (limitReport === undefined && !texts.some(text => cliUsageLimit(text, code))) return undefined;
-  const reportedTime = texts.map(text => reset.exec(text)?.[1]).find(Boolean);
+  const reported = report && cliUsageLimit(report.message, report.code) ? report.message : undefined;
+  const messageText = cause && cliUsageLimit(cause.message, code) ? cause.message : reported;
+  if (messageText === undefined) return undefined;
+  const reportedTime = reset.exec(messageText)?.[1];
   const time = reportedTime && cliText(reportedTime, env, [token]);
   const message = 'The CLI reached its usage limit.';
   return time ? message + ' Resets at ' + time + '.' : message;

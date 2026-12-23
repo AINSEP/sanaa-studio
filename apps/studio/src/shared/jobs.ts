@@ -1,17 +1,39 @@
 import { useMemo, useState } from 'react';
 import { job, videoJobList, type Job } from '@sanaa/contracts';
-import { useReadState, type Session } from './hooks.js';
+import { ReadFailure, readTool, useReadState, type Session } from './hooks.js';
 import { useFollowJob, useMountedFollow } from './job-follower.js';
 import { jobFollower, newerJob } from './job-events.js';
+import type { StudioApi } from './api.js';
 
 export const jobPending = (value?: Job) => value?.state === 'queued' || value?.state === 'running';
 
-export function useVideoJobs(session: Session, selected?: string) {
+type JobSession = Pick<Session, 'api' | 'stamp' | 'refresh'>;
+
+export function useVideoJobs(session: JobSession, selected?: string) {
   const { api, stamp } = session;
-  const read = useReadState({ api, stamp, id: 'video.jobs.list', args: '{}', schema: videoJobList });
+  const read = useReadState({
+    api, stamp, id: 'video.jobs.list', args: '{}', schema: videoJobList, load: () => readVideoJobs(api),
+  });
   const known = useKnownJobs(session, { rows: read.value, selected });
   const jobs = (read.value ?? []).map(row => known.get(row.id) ?? row);
   return { read, jobs, current: selected ? known.get(selected) : undefined };
+}
+
+async function readVideoJobs(api: StudioApi) {
+  const jobs: Job[] = [];
+  const limit = 100;
+  let after: string | undefined;
+  do {
+    const args = JSON.stringify({ limit, after });
+    const reply = await readTool(api, { id: 'video.jobs.list', args, schema: videoJobList });
+    const page = videoJobList.parse(reply.value);
+    jobs.push(...page);
+    if (page.length < limit) return jobs;
+    const next = page.at(-1)!.id;
+    if (after && next <= after) throw new ReadFailure('Studio could not read the answer.');
+    after = next;
+  } while (after);
+  return jobs;
 }
 
 export function useVideoJob(session: Session, { id, saved }: { id?: string; saved?: Job }) {
@@ -20,7 +42,7 @@ export function useVideoJob(session: Session, { id, saved }: { id?: string; save
   return id ? known.get(id) : undefined;
 }
 
-function useKnownJobs({ api, refresh }: Session, { rows, selected }: { rows?: Job[]; selected?: string }) {
+function useKnownJobs({ api, refresh }: Pick<JobSession, 'api' | 'refresh'>, { rows, selected }: { rows?: Job[]; selected?: string }) {
   const [last, setLast] = useState<{ rows?: Job[]; known: ReadonlyMap<string, Job> }>({ known: new Map() });
   if (last.rows !== rows) setLast({ rows, known: mergeJobs(last.known, rows ?? []) });
   const follower = useMemo(() => jobFollower(api, refresh), [api, refresh]);
