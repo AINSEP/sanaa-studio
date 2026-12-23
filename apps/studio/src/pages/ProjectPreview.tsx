@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type SyntheticEvent } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState, type RefObject, type SyntheticEvent } from 'react';
 import { useT } from '@jini-ai/ui';
 import { job, type Job, type ProjectItem } from '@sanaa/contracts';
 import { IndexIntro } from '../shared/page-chrome.js';
 import type { Session } from '../shared/hooks.js';
+import { PageActive } from '../shell/page-slots.js';
 import { clipBounds, seconds } from './project-timeline.js';
 import { reconcileJob, useJobEvents } from './video-model.js';
 
@@ -84,6 +85,7 @@ function ProxyPlayer({ url, range, atMs }: { url: string; range: { start: number
     setPosition(ms);
   }, []);
   usePlayheadClamp({ atMs, limit, range, seek, setPosition, video: ref });
+  usePauseOffScreen(ref);
   const toggle = () => {
     const video = ref.current;
     if (!video) return;
@@ -115,6 +117,12 @@ function ProxyPlayer({ url, range, atMs }: { url: string; range: { start: number
       <output>{seconds(position)}</output>
     </div>
   </>;
+}
+
+/** The panel stays mounted off screen, where a playing preview would only use the processor. */
+function usePauseOffScreen(video: RefObject<HTMLVideoElement | null>) {
+  const onScreen = useContext(PageActive);
+  useEffect(() => { if (!onScreen) video.current?.pause(); }, [onScreen, video]);
 }
 
 function usePlayheadClamp({ atMs, limit, range, seek, setPosition, video }: {

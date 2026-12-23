@@ -2,6 +2,7 @@ import { transcodePresets } from '@sanaa/contracts';
 import { assetUrl } from '../shared/api.js';
 import { EmptyState, IndexIntro, MetricCards, PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
 import { Tabs } from '../shared/tabs.js';
+import { KeptPanel } from '../shared/kept-panel.js';
 import { Fields, SelectEntity } from '../shared/controls.js';
 import type { Session } from '../shared/hooks.js';
 import { VideoSilence } from './VideoSilence.js';
@@ -20,11 +21,19 @@ export function VideoPage({ session, useVideoHook = useVideo }: { session: Sessi
   const model = useVideoHook(session);
   const [tab, setTab] = useVideoTab();
   const showJob = (id: string) => { model.select(id); setTab('jobs'); };
+  // The project tab keeps the chosen project and unsaved input while another tab is up.
+  const panel = (id: (typeof videoTabs)[number]) => {
+    if (id === 'project') return <KeptPanel shown={tab === id} render={returns =>
+      <ProjectPanel showJob={showJob} session={{ ...session, stamp: session.stamp + returns }} jobs={model.jobs}
+        canProxy={model.status && model.status.source === 'package'}/>}/>;
+    if (id !== tab) return null;
+    return id === 'jobs' ? <VideoJobs model={model}/> : <VideoEditor model={model} session={session}/>;
+  };
   return <Tabs label="Video views" tabs={[
     { id: 'edit', label: 'Edit clips', icon: 'scissors-cut-line' },
     { id: 'project', label: 'Project', icon: 'layout-line' },
     { id: 'jobs', label: 'Jobs', icon: 'history-line', count: model.jobs.length },
-  ]} active={tab} onSelect={setTab} layout={({ list, panels }) =>
+  ]} active={tab} onSelect={setTab} renderPanel={panel} layout={({ list, panels }) =>
     <WorkspaceFrame>
       <section className="page video-page">
         <PageHeader title="Video" subtitle="Make precise cuts and new files without changing the footage." tabs={list}/>
@@ -32,7 +41,7 @@ export function VideoPage({ session, useVideoHook = useVideo }: { session: Sessi
         {panels}
       </section>
     </WorkspaceFrame>
-  }>{tab === 'project' ? <ProjectPanel showJob={showJob} session={session} jobs={model.jobs} canProxy={model.status && model.status.source === 'package'}/> : tab === 'jobs' ? <VideoJobs model={model}/> : <VideoEditor model={model} session={session}/>}</Tabs>;
+  }/>;
 }
 function VideoEditor({ model, session }: { model: ReturnType<typeof useVideo>; session: Session }) {
   const { t, status } = model;
