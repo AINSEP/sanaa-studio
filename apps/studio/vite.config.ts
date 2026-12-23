@@ -1,18 +1,24 @@
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
+import { REMIXICON_STYLESHEET_MARKER } from '@jini-ai/ui';
 import { sketchBuildAssets } from '@sanaa/canvas-sketch/build';
 import { defineConfig } from 'vite';
 import { fontPackages } from './src/themes/fonts.js';
 import { studioAppearance } from './appearance-build.js';
-const iconStyles = createRequire(import.meta.url).resolve('@jini-ai/ui/remixicon.css');
 
 export default defineConfig({
   plugins: [studioAppearance(), {
     name: 'jini-icon-font',
-    async generateBundle() {
-      // Jini loads its icon CSS by URL. Vite does not follow the woff2 reference inside that emitted CSS asset.
-      this.emitFile({ type: 'asset', fileName: 'assets/remixicon.woff2', source: await readFile(join(dirname(iconStyles), 'remixicon.woff2')) });
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, { chunk }) {
+        const [stylesheet] = chunk?.viteMetadata?.importedCss ?? [];
+        if (!stylesheet) return html;
+        // Studio's entry CSS already serves the Jini icon font. Claim it before icons mount.
+        return html.replace(/<link rel="stylesheet"[^>]*>/g, link =>
+          link.includes(`/${stylesheet}"`) ? link.replace('<link ', `<link ${REMIXICON_STYLESHEET_MARKER} `) : link);
+      },
     },
   }, {
     name: 'bundled-theme-font-licenses',
