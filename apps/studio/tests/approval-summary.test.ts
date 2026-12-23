@@ -22,6 +22,12 @@ test('a hostile name stays text, whole, and cannot turn the reading direction', 
   assert.ok(!html.includes('<img') && !html.includes('\u202e'));
 });
 
+test('every embedding and isolate control is written out, so a name cannot end its own box', () => {
+  const html = render(entry('end\u2069 then \u202a\u202b\u202c \u2066\u2067\u2068'));
+  assert.ok(html.includes('end\\u2069 then \\u202a\\u202b\\u202c \\u2066\\u2067\\u2068</bdi>?'), html);
+  assert.ok(!/[\u202a-\u202e\u2066-\u2069]/.test(html));
+});
+
 test('lists, numbers and blank names each read as what they are', () => {
   const html = render({ tool: 'layers.delete', input: {},
     subject: { sentence: 'Delete {count}: {layers}?', values: { count: 2, layers: ['Title', ' '] }, complete: true } });

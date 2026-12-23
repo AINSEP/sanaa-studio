@@ -10,11 +10,13 @@ export function approvalTitle(entry: { tool: string; label?: string }, t: (key: 
   return entry.tool === 'brand.delete' ? t('Delete brand kit') : entry.tool;
 }
 
-/** One answer at a time. Session calls report their own failures, so there is no error to describe. */
-const overrides = /[\u202d\u202e]/g;
-/** A direction override would show text in another order than it is stored in, so it is written out instead. */
+const directionControls = /[\u202a-\u202e\u2066-\u2069]/g;
+/**
+ * Embeddings, overrides and isolates show text in another order than it is stored in, and a stray one can end the box
+ * around a name, so each is written out instead.
+ */
 export function visibleText(text: string) {
-  return text.replace(overrides, char => '\\u' + char.charCodeAt(0).toString(16));
+  return text.replace(directionControls, char => '\\u' + char.charCodeAt(0).toString(16));
 }
 
 /** The owner's own text, boxed off so that it cannot be read as Studio's wording. */
@@ -49,6 +51,7 @@ export function ApprovalSummary({ entry, t }: {
   </>;
 }
 
+/** One answer at a time. Session calls report their own failures, so there is no error to describe. */
 export function useDecision() {
   const { saving, run } = useAsyncAction();
   const send = (action: () => Promise<unknown>) => run({ action: async () => { await action(); }, describeError: () => '' });
