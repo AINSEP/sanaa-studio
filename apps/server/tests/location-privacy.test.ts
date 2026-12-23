@@ -113,10 +113,12 @@ test('the owner and agent see the same activity history', async () => {
   await withEngine(() => Buffer.alloc(0), async host => {
     assert.ok((await call(host, 'studio.settings.set', { keepLocation: true })).ok);
     assert.ok((await ask(host, 'studio.navigate', { route: '/library' })).ok);
+    assert.ok((await call(host, 'studio.context.set', { route: '/library', selectedIds: [], visibleIds: [] })).ok);
     const tools = (rows: unknown) => (rows as { tool: string; caller: string }[]).map(row => row.tool + ':' + row.caller);
     const owner = tools(await value(host, 'activity.list', {}));
     assert.ok(owner.includes('studio.settings.set:owner'), JSON.stringify(owner));
     assert.ok(!owner.some(row => row.startsWith('studio.navigate:')), 'Moving between pages is not activity.');
+    assert.ok(!owner.some(row => row.startsWith('studio.context.set:')), 'Publishing page context is not activity.');
     const seen = await ask(host, 'activity.list', {});
     assert.ok(seen.ok, JSON.stringify(seen));
     const agent = tools(seen.value);

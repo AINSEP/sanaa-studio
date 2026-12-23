@@ -44,7 +44,9 @@ export type Tool = {
   keywords: string[];
   usageNotes?: string;
   risk: Risk;
+  /** Skip the activity log for this tool's writes. */
   audit?: false;
+  /** Let the job-events route follow this read-only tool. */
   jobEvents?: true;
   /** Exact credential values in a secret result, including tokens without a recognizable format. */
   secretValues?(value: unknown): readonly string[];

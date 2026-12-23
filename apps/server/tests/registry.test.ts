@@ -74,6 +74,36 @@ test('the registry revision rises when a tool batch attaches or detaches', async
   } finally { await app.close(); }
 });
 
+test('named job events require a read tool that opts in', async () => {
+  const app = await fixture();
+  const id = randomUUID();
+  const job = { id, state: 'succeeded' };
+  const readJob = { description: 'Read a test job.', input: z.strictObject({ id: z.uuid() }), example: { id }, run: () => job };
+  try {
+    app.host.tools.attach([{ tools: [
+      defineTool({ ...readJob, id: 'test.status', risk: 'read', jobEvents: true }),
+      defineTool({ ...readJob, id: 'test.job.get', risk: 'read' }),
+      defineTool({ ...readJob, id: 'test.write', risk: 'write', jobEvents: true }),
+    ], derived: { 'test.status': 'read', 'test.job.get': 'read', 'test.write': 'write' } }]);
+    const get = (query = '') => fetch(app.address + '/api/job-events/' + id + query, { headers: app.owner });
+    const named = await get('?tool=test.status');
+    assert.equal(named.status, 200);
+    assert.equal(await named.text(), 'data: ' + JSON.stringify(job) + '\n\n');
+    for (const tool of ['test.job.get', 'test.write']) {
+      const response = await get('?tool=' + tool);
+      assert.equal(response.status, 404, tool);
+      assert.equal((await response.json()).message, 'Job events are not available for this tool.');
+    }
+    const fallback = await get();
+    assert.equal(fallback.status, 404);
+    assert.equal((await fallback.json()).message, 'Video job not found.');
+    const catalog = await fetch(app.address + '/api/tools/catalog', { headers: app.owner });
+    assert.equal(catalog.status, 200);
+    const descriptors = await catalog.json() as { id: string }[];
+    for (const tool of descriptors) assert.ok(!('jobEvents' in tool) && !('audit' in tool), tool.id);
+  } finally { await app.close(); }
+});
+
 test('studio.navigate derives from workspace descriptors and refuses shell routes', async () => {
   const app = await fixture();
   try {
