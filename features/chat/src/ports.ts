@@ -7,6 +7,8 @@ export type Turn = {
   conversationId?: string;
   /** Use the owner's personal CLI setup for this turn. The host fills it from its settings. */
   personal?: boolean;
+  /** The host's Always on preference for this turn. */
+  alwaysOn?: boolean;
   /** The owner's pick; absent launches Studio's own default. */
   model?: string;
   workingDirectory?: string;

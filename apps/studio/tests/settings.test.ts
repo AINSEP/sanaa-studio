@@ -25,7 +25,7 @@ function settings(tab?: string) {
     access: { localAccess: 'open', canManage: true },
     usePrivacySettingsHook: () => {
       privacyReads++;
-      return { settings: { keepLocation: false, stripMetadata: false, personalCliTools: true, localAccess: 'open' }, saving: false, failed: false, save: async () => undefined };
+      return { settings: { keepLocation: false, stripMetadata: false, personalCliTools: true, alwaysOn: true, stopOnExit: false, localAccess: 'open' }, saving: false, failed: false, save: async () => undefined };
     },
   };
   const page = createElement(SettingsPage, props as unknown as Parameters<typeof SettingsPage>[0]);

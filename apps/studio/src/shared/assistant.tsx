@@ -7,6 +7,7 @@ import { useComposerVoiceInput } from '@jini-ai/voice/react';
 import { ApprovalCard } from './chat-approval.js';
 import { AssistantVoice } from './assistant-voice.js';
 import { AssistantHeader } from './assistant-header.js';
+import { useAgentBehavior } from './assistant-behavior.js';
 import { useConversations } from './chat-conversations.js';
 import { useChatFork } from './chat-fork.js';
 import { useChatDisplay } from './chat-display.js';
@@ -31,6 +32,7 @@ export function Assistant({ session, inventory, visible, close,
   const display = useChatDisplay(t);
   const { api, invoke, refresh } = session;
   const voice = useComposerVoiceInputHook<ChatPaneComposerHandle>();
+  const behavior = useAgentBehavior({ session, close, composer: voice.composerHandle });
   const chats = useConversationsHook({ api, enabled: visible });
   const reply = useReplyState(chats.active);
   const fork = useChatFork({ api, chats, onMessagesChange: reply.onMessagesChange });
@@ -53,7 +55,7 @@ export function Assistant({ session, inventory, visible, close,
   const busy = chatBusy(chats.loading, activity);
   const footer = chatFooter({ chats, busy, t, capped: reply.state === 'capped', splitError: fork.error, switchFailed: controls.failed });
   const header = <div className="studio-chat-top">
-    <AssistantHeader sections={display.sections} model={chats} busy={busy} close={close}/>
+    <AssistantHeader sections={display.sections} model={chats} busy={busy} behavior={behavior}/>
   </div>;
   return <ChatSurfacesProvider surfaces={chatSurfaces}>
     <JiniChatProvider transport={transport} toolRendererRegistry={registry} i18n={{ t, locale: 'en' }}>

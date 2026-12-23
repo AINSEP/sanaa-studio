@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { resolveAgentExecutable } from '@jini-ai/agent-runtime';
 import { selectCatalogLaunchModel, type CatalogLaunchSelection } from '@jini-ai/agent-runtime/model-discovery';
 import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
-import { isTerminalRunState, resolveRunEnv } from '@jini-ai/daemon';
+import { isTerminalRunState, resolveAlwaysOn, resolveRunEnv } from '@jini-ai/daemon';
 import { extractSessionRefFromEndEvent } from '@jini-ai/daemon/session-coordination';
 import { selectRunHistoryPrompt } from '@jini-ai/daemon/run-start-decisions';
 import { Refusal, SessionLost, type ChatEvent, type WorkerTurn } from '@sanaa/contracts';
@@ -183,8 +183,10 @@ async function cliOptions({ turn, provider, native, agentRuntime, cwd, env, pers
 }) {
   const policy = chatToolOptions(provider, { personal });
   const model = await launchModel({ native, agentRuntime, provider, cwd, env, policy, personal, pick: turn.model });
+  const alwaysOn = resolveAlwaysOn({ hostAllow: true, person: turn.alwaysOn }).value;
+  // Keep the identity when off so Jini can retire the previous live process.
   return {
-    ...(turn.conversationId ? { liveChat: { ...liveChatOwner, chatId: turn.conversationId } } : {}),
+    ...(turn.conversationId ? { liveChat: { ...liveChatOwner, chatId: turn.conversationId, alwaysOn } } : {}),
     model, reasoning: turn.reasoning, env: chatRunEnvironment(provider, env, personal),
     ...imagePaths(native.getAgentDef({ id: provider }), turn.attachments),
     ...policy, resumeSessionId: turn.session,

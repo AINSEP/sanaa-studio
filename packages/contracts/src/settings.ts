@@ -18,12 +18,19 @@ export const studioSettings = z.strictObject({
    * On by default (owner decision 2026-12-20). Off launches the CLIs with an app-only configuration.
    */
   personalCliTools: z.boolean(),
+  /** Keep an agent available between messages where the CLI supports live chat. */
+  alwaysOn: z.boolean(),
+  /** Stop the active reply when the owner closes the narrow assistant overlay. */
+  stopOnExit: z.boolean(),
   localAccess: localAccessMode,
 });
 export type StudioSettings = z.output<typeof studioSettings>;
-export const settingsDefaults: StudioSettings = { keepLocation: false, stripMetadata: true, personalCliTools: true, localAccess: 'open' };
+export const settingsDefaults: StudioSettings = {
+  keepLocation: false, stripMetadata: true, personalCliTools: true, alwaysOn: true, stopOnExit: false, localAccess: 'open',
+};
 /** A change to some settings. Unknown keys are refused, so a typo or a stale client fails instead of storing junk. */
 export const settingsPatch = z.strictObject({
   keepLocation: z.boolean().optional(), stripMetadata: z.boolean().optional(), personalCliTools: z.boolean().optional(),
+  alwaysOn: z.boolean().optional(), stopOnExit: z.boolean().optional(),
 });
 export type SettingsPatch = z.output<typeof settingsPatch>;

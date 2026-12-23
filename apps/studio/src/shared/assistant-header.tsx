@@ -7,6 +7,7 @@ import { RemixIcon, useT } from '@jini-ai/ui';
 import type { ComponentProps } from 'react';
 import { useStudioCleanup } from './chat-cleanup.js';
 import type { useConversations } from './chat-conversations.js';
+import type { useAgentBehavior } from './assistant-behavior.js';
 
 function DockIcon({ label, icon, onClick, disabled, extra = '' }: {
   label: string; icon: ComponentProps<typeof RemixIcon>['name']; onClick(): void; disabled?: boolean; extra?: string;
@@ -18,10 +19,10 @@ function DockIcon({ label, icon, onClick, disabled, extra = '' }: {
 
 type HeaderProps = {
   sections: ComponentProps<typeof ChatSettingsDialog>['displaySections'];
-  model: ReturnType<typeof useConversations>; busy: boolean; close(): void;
+  model: ReturnType<typeof useConversations>; busy: boolean; behavior: ReturnType<typeof useAgentBehavior>;
 };
 
-export function AssistantHeader({ sections, model, busy, close }: HeaderProps) {
+export function AssistantHeader({ sections, model, busy, behavior }: HeaderProps) {
   const t = useT();
   const id = model.active?.id ?? null;
   const title = model.rows.find(row => row.id === id)?.title ?? null;
@@ -34,15 +35,15 @@ export function AssistantHeader({ sections, model, busy, close }: HeaderProps) {
       </h2>
     </div>
     <DockIcon label={t('New chat')} icon="add-line" onClick={model.newChat} disabled={busy}/>
-    <ChatHistory sections={sections} model={model} busy={busy}/>
+    <ChatHistory sections={sections} model={model} busy={busy} behavior={behavior}/>
     {/* The column is always there on a wide window, so only the narrow overlay shows this. */}
-    <DockIcon label={t('Close assistant')} icon="close-line" onClick={close} extra=" studio-column-close"/>
+    <DockIcon label={t('Close assistant')} icon="close-line" onClick={behavior.close} extra=" studio-column-close"/>
   </header>;
 }
 
-type HistoryProps = Pick<HeaderProps, 'model' | 'busy' | 'sections'>;
+type HistoryProps = Pick<HeaderProps, 'model' | 'busy' | 'sections' | 'behavior'>;
 
-function ChatHistory({ model, busy, sections }: HistoryProps) {
+function ChatHistory({ model, busy, sections, behavior }: HistoryProps) {
   const t = useT();
   const saved = model.rows.filter(row => row.title || row.messageCount > 0);
   const select = (id: string) => { if (!busy) void model.select(id); };
@@ -58,12 +59,13 @@ function ChatHistory({ model, busy, sections }: HistoryProps) {
     selectable={selecting} selectedIds={cleanup.selectedIds} onSelectionChange={cleanup.select}
     selectionActions={<ChatCleanupSelectionActions cleanup={cleanup} confirm={confirmation.ask}/>}
     emptyState={t('No conversations yet.')}/>
-    <ChatSettings sections={sections} editable={editable} cleanup={cleanup} confirm={confirmation.ask}/>
+    <ChatSettings behavior={behavior} sections={sections} editable={editable} cleanup={cleanup} confirm={confirmation.ask}/>
     <DeleteConfirmation confirmation={confirmation}/>
   </>;
 }
 
-function ChatSettings({ sections, editable, cleanup, confirm }: {
+function ChatSettings({ sections, editable, cleanup, confirm, behavior }: {
+  behavior: HeaderProps['behavior'];
   sections: HeaderProps['sections']; editable: boolean; cleanup: ReturnType<typeof useStudioCleanup>; confirm: ChatCleanupConfirm;
 }) {
   const t = useT();
@@ -74,7 +76,7 @@ function ChatSettings({ sections, editable, cleanup, confirm }: {
   };
   return <>
     <DockIcon label={t('Chat settings')} icon="settings-3-line" onClick={settings.show}/>
-    <ChatSettingsDialog open={settings.open} onClose={settings.close} displaySections={sections} t={t}
+    <ChatSettingsDialog open={settings.open} onClose={settings.close} displaySections={sections} t={t} {...behavior.ports}
       permissions={{ enabled: false, canEdit: false, capabilities: [], onChange: () => undefined,
         unavailableReason: t('Studio manages CLI permissions outside chat settings.') }}
       displayExtra={editable && <ChatCleanupPanel cleanup={{ ...cleanup, setOpen: startSelection }} confirm={confirm}/>}/>
