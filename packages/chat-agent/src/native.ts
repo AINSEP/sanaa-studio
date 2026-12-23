@@ -131,12 +131,10 @@ async function observeNative({ lifecycle, runId, events, recorder }: {
         recorder.observe(event.payload);
         break;
       case 'error': {
-        const { message, error } = event.payload;
-        const code = error?.code;
         failure = event.payload.failure ?? failure;
-        report = { message, code };
+        report = errorReport(event.payload);
         stderrAfterReport = '';
-        sessionLost ||= cliSessionLost(message);
+        sessionLost ||= cliSessionLost(event.payload.message);
         break;
       }
       case 'stderr':
@@ -149,6 +147,12 @@ async function observeNative({ lifecycle, runId, events, recorder }: {
   return { session: () => session, evidence: () => ({ failure, stderr, report: latest() }), exit: () => ({ ...exit, authFailed: authReport(latest()),
     sessionLost: sessionLost || cliSessionLost(stderr) }),
     unsubscribe: () => { if (subscription.kind === 'ok') subscription.unsubscribe(); } };
+}
+
+function errorReport({ message, error, failure }: { message: string; error?: CliReport; failure?: CliRecord }): CliReport {
+  const texts = [message, error?.message, failure?.vendorMessage, failure?.stderrTail];
+  const useful = texts.find(text => text !== undefined && (cliAuthFailure(text) || cliUsageLimit(text)));
+  return { message: useful ?? message, code: error?.code };
 }
 
 function latestReport(report: CliReport | undefined, stderr: string): CliReport | undefined {

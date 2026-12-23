@@ -147,3 +147,15 @@ test('only account limits get the usage-limit message', async t => {
     assert.equal(error.message, expected, report);
   }
 });
+
+test('a structured provider cause can be more specific than the driver message', async t => {
+  const error = await failedTurn(t, async (lifecycle, runId) => {
+    await lifecycle.emit({ runId, input: { event: 'error', data: {
+      message: 'The run failed.',
+      error: { code: 'AGENT_EXECUTION_FAILED', message: 'You have exhausted your weekly allowance.' },
+    } } });
+    await lifecycle.finish({ runId, status: 'failed', code: 1, signal: null, resumable: false });
+  });
+  assert.ok(error instanceof CliFailure);
+  assert.equal(error.message, 'The CLI reached its usage limit.');
+});
