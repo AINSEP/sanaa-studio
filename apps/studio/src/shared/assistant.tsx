@@ -32,7 +32,7 @@ export function Assistant({ session, inventory, visible, close,
   const display = useChatDisplay(t);
   const { api, invoke, refresh } = session;
   const voice = useComposerVoiceInputHook<ChatPaneComposerHandle>();
-  const behavior = useAgentBehavior({ session, close, composer: voice.composerHandle });
+  const behavior = useAgentBehavior({ session, close, composer: voice.composerHandle, t });
   const chats = useConversationsHook({ api, enabled: visible });
   const reply = useReplyState(chats.active);
   const fork = useChatFork({ api, chats, onMessagesChange: reply.onMessagesChange });

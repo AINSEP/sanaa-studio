@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ChatSettingsDialog } from '@jini-ai/chat/react';
 import type { ChatPaneComposerHandle } from '@jini-ai/chat/react/chat-pane';
+import type { useT } from '@jini-ai/ui';
 import { useCachedLoader, useFetchMutation, useFetchQuery, useFetchQueryScope } from '@jini-ai/ui/fetch-query';
 import { settingsDefaults, studioSettings, type StudioSettings } from '@sanaa/contracts';
 import type { ComponentProps, RefObject } from 'react';
@@ -12,15 +13,16 @@ type Options = {
   session: Pick<Session, 'api' | 'invoke' | 'stamp'>;
   composer: RefObject<Pick<ChatPaneComposerHandle, 'stopRun'> | null>;
   close(): void;
+  t: ReturnType<typeof useT>;
 };
 
-export function useAgentBehavior({ session, composer, close }: Options) {
+export function useAgentBehavior({ session, composer, close, t }: Options) {
   const settings = useBehaviorSettings(session);
   const ports: BehaviorPorts = {
-    alwaysOn: useBehaviorSwitch({ key: 'alwaysOn', settings, invoke: session.invoke }),
-    stopOnExit: useBehaviorSwitch({ key: 'stopOnExit', settings, invoke: session.invoke }),
+    alwaysOn: useBehaviorSwitch({ key: 'alwaysOn', settings, invoke: session.invoke, t }),
+    stopOnExit: useBehaviorSwitch({ key: 'stopOnExit', settings, invoke: session.invoke, t }),
   };
-  return { ports, close: () => {
+  return { ports, reload: settings.refetch, close: () => {
     if (settings.data?.stopOnExit) composer.current?.stopRun();
     close();
   } };
@@ -30,7 +32,7 @@ function useBehaviorSettings({ api, stamp }: Options['session']) {
   const scope = useFetchQueryScope({ owner: api });
   const key = useMemo(() => [scope, 'studio.agent-behavior'], [scope]);
   const cache = useCachedLoader<StudioSettings>({ key });
-  const { data, refetch } = useFetchQuery({ key, fetch: async () => {
+  const { data, error, refetch } = useFetchQuery({ key, fetch: async () => {
     const result = await api.invoke('studio.settings.get', {});
     return studioSettings.parse(result.ok ? result.value : undefined);
   } });
@@ -41,19 +43,26 @@ function useBehaviorSettings({ api, stamp }: Options['session']) {
     seen.current = stamp;
     refetch();
   }, [stamp, refetch]);
-  return { data, cache, refetch };
+  return { data, error, cache, refetch };
 }
 
-function useBehaviorSwitch({ key, settings, invoke }: {
-  key: BehaviorKey; settings: ReturnType<typeof useBehaviorSettings>; invoke: Session['invoke'];
+function useBehaviorSwitch({ key, settings, invoke, t }: {
+  key: BehaviorKey; settings: ReturnType<typeof useBehaviorSettings>; invoke: Session['invoke']; t: Options['t'];
 }) {
   const saved = settings.data?.[key] ?? settingsDefaults[key];
+  const [requested, setRequested] = useState(saved);
   const mutation = useFetchMutation({ run: async ({ input }: { input: boolean }) => {
     const value = studioSettings.parse(await invoke('studio.settings.set', { [key]: input }));
     // Merge only this switch so an overlapping save of the other switch stays visible.
     settings.cache.replace({ value: { ...(settings.cache.peek() ?? value), [key]: value[key] } });
     settings.refetch();
   } });
-  return { on: saved, busy: !settings.data || mutation.status === 'pending',
-    onChange: ({ on }: { on: boolean }) => { void mutation.mutate({ input: on }); } };
+  const pending = mutation.status === 'pending';
+  const error = mutation.error ? t('Studio could not save this setting.')
+    : !settings.data && settings.error ? t('Studio could not load this setting.') : null;
+  return { on: pending ? requested : saved, busy: !settings.data || pending, error,
+    onChange: ({ on }: { on: boolean }) => {
+      setRequested(on);
+      void mutation.mutate({ input: on });
+    } };
 }
