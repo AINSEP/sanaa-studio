@@ -1,5 +1,5 @@
 import { useContext, useEffect, useState } from 'react';
-import { canvasInteraction, document, type CanvasInteraction, type CanvasMode, type CanvasViewport } from '@sanaa/contracts';
+import { canvasInteraction, document as canvasDocument, type CanvasInteraction, type CanvasMode, type CanvasViewport } from '@sanaa/contracts';
 import type { CanvasIntent } from '@sanaa/canvas/engine';
 import { PageActive } from '../shell/page-slots.js';
 import { field } from '../shared/controls.js';
@@ -59,7 +59,7 @@ export function canvasEdits(input: EditInput) {
   const { session: { invoke }, interaction, setInteraction } = input;
   async function commit(write: CanvasWrite) {
     const raw = await input.save(write);
-    return document.safeParse(raw).success;
+    return canvasDocument.safeParse(raw).success;
   }
   return {
     mode: (mode: CanvasMode) => commit(({ documentId, revision }) => invoke('canvas.engine.set', { documentId, revision, mode })),
