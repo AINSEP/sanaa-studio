@@ -90,6 +90,7 @@ export const controlActions = {
     'model.createFolder': 'folder.create', 'model.renameFolder': 'folder.rename', 'model.moveFolder': 'folder.move',
     'model.select': 'studio.context.set', 'model.restore': 'asset.restore', 'model.rename': 'asset.rename',
     'model.move': 'asset.move', 'model.discard': 'asset.trash', field: 'transport:form-serialization',
+    details: 'transport:item-details',
   },
   'documents.tsx': { openIn: 'photo.document.open', 'actions.open': 'photo.document.open', 'actions.save': 'photo.document.save' },
   'BrandPage.tsx': { 'model.create': 'brand.create', 'model.select': 'brand.get', 'model.page': 'brand.list',

@@ -21,6 +21,13 @@
 .library-page .media-shelf { align-content: start; padding: 12px; }
 .library-page .media-shelf .studio-tab-panel { align-content: start; }
 
+/* The selected file's way to its details, over the corner of its picture. A sibling of the card, not inside it. */
+.media-item { display: grid; position: relative; min-width: 0; }
+.media-details {
+  position: absolute; inset-block-start: 10px; inset-inline-end: 10px; display: grid; place-items: center;
+  width: 28px; height: 28px; padding: 0; border-color: var(--border-strong); background: var(--surface-3);
+}
+
 .item-actions audio { width: 100%; }
 .item-actions .fields { display: grid; gap: var(--space-2); align-items: start; }
 .item-actions .fields :is(input, select) { width: 100%; }

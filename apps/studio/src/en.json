@@ -1046,6 +1046,8 @@
   "Window": "Window",
   "The editors' grey with a blue accent.": "The editors' grey with a blue accent.",
   "Item details": "Item details",
+  "Details": "Details",
+  "Details of {name}": "Details of {name}",
   "Select an item to see its details here.": "Select an item to see its details here.",
   "Import media…": "Import media…",
   "New folder…": "New folder…",

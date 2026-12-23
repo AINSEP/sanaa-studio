@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test, { afterEach } from 'node:test';
-import { createElement, type ReactNode } from 'react';
+import { createElement, isValidElement, type ReactElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { I18nProvider } from '@jini-ai/ui';
 import { dictionaries } from '../src/i18n.js';
@@ -13,10 +13,11 @@ import { useVideoTab } from '../src/pages/VideoPage.js';
 import { createApi } from '../src/shared/api.js';
 import { droppedItems, fitHeading } from '../src/shell/HeadingMore.js';
 import type { MenuItem } from '../src/shell/menus.js';
+import { createSlotStore, PageSlotsProvider, useControlsPresence, useRightColumn } from '../src/shell/page-slots.js';
 import { runHook } from './run-hook.js';
 
 const noop = () => undefined;
-const t = (key: string, vars?: Record<string, string | number>) => key.replace('{preset}', String(vars?.preset ?? ''));
+const t = (key: string, vars?: Record<string, string | number>) => key.replace('{preset}', String(vars?.preset ?? '')).replace('{name}', String(vars?.name ?? ''));
 const show = (items: readonly MenuItem[]) => items.map(item => item.label + (item.disabled ? ' (off)' : ''));
 
 /** A heading `room` wide holding parts of the given widths; hidden parts take none. */
@@ -108,6 +109,56 @@ test('item details are page controls, and a PSD is called PSD', () => {
   const chosen = media(libraryModel({ selected: 'one' }));
   const controls = chosen.slice(chosen.indexOf('<aside'));
   for (const button of ['Rename asset', 'Move asset', 'Move to Trash']) assert.ok(controls.includes('>' + button + '</button>'), button);
+});
+
+/** The elements a page asks for, opening the grid's own components, none of which keeps state. */
+function elements(node: ReactNode): ReactElement<Record<string, any>>[] {
+  if (Array.isArray(node)) return node.flatMap(elements);
+  if (!isValidElement<Record<string, any>>(node)) return [];
+  const { type, props } = node;
+  if (typeof type === 'function' && ['AssetGrid', 'MediaResults', 'AssetCard'].includes(type.name)) {
+    return elements((type as (given: object) => ReactNode)(props));
+  }
+  return [node, ...elements(props.children)];
+}
+
+test('one click on a file leaves the chat, and its Details button or a double click shows its details', async context => {
+  const picked: string[] = [];
+  const model = libraryModel({ selected: 'one', select: (id: string) => picked.push(id) });
+  const store = createSlotStore();
+  const window = Object.assign(new EventTarget(), { HTMLIFrameElement: class {} });
+  Object.assign(globalThis, { window });
+  const hook = runHook(() => {
+    useControlsPresence(true);
+    return { column: useRightColumn(), page: LibraryPage({ session: {} as never, useLibraryHook: () => model }) };
+  }, probe => createElement(PageSlotsProvider, { store, children: probe as ReactNode }));
+  context.after(() => hook.unmount());
+  await hook.settle();
+  const find = (name: string, value: string) => elements(hook.current.page).find(element => element.props[name] === value)!.props;
+
+  find('className', 'media-card').onClick();
+  await hook.settle();
+  assert.equal(hook.current.column.side, 'ai');
+
+  for (const press of [() => find('agentHandle', 'library-details-one').onPress(), () => find('className', 'media-card').onDoubleClick()]) {
+    hook.current.column.show('ai');
+    hook.current.column.close();
+    await hook.settle();
+    picked.length = 0;
+    press();
+    await hook.settle();
+    assert.equal(hook.current.column.side, 'controls');
+    assert.equal(hook.current.column.open, true, 'a narrow window shows the column');
+    assert.deepEqual(picked, ['one']);
+  }
+});
+
+test('only the selected file has a Details button, beside its card, in Trash too', () => {
+  assert.doesNotMatch(media(libraryModel()), /Details of/);
+  for (const trash of [false, true]) {
+    const html = media(libraryModel({ selected: 'one', trash }));
+    assert.match(html, /<\/small><\/button><button[^>]*aria-label="Details of Poster\.psd"/);
+  }
 });
 
 test('project menus hold its import, export and history', () => {

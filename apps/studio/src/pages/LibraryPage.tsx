@@ -2,13 +2,14 @@ import { OpenInEditor, type EditorRoute } from '../editor-frame/index.js';
 import { useEffect, useRef, type ChangeEvent, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { acceptedMime, craftInterchange, craftProjectExtensions, mediaKindOf, type Asset, type MediaKind } from '@sanaa/contracts';
 import { RemixIcon } from '@jini-ai/ui';
+import { IconButton } from '@jini-ai/ui-kit/react';
 import { assetUrl } from '../shared/api.js';
 import { Fields, field, SelectEntity } from '../shared/controls.js';
 import type { Session } from '../shared/hooks.js';
 import { EmptyState, PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
 import { Tabs } from '../shared/tabs.js';
 import { importItemId, type MenuItem } from '../shell/menus.js';
-import { PageControls, usePageMenu } from '../shell/page-slots.js';
+import { PageControls, usePageMenu, useRightColumn } from '../shell/page-slots.js';
 import { useLibrary } from './library-model.js';
 import { ReadError } from '../shared/read-error.js';
 
@@ -37,6 +38,9 @@ export function LibraryPage({ session, useLibraryHook = useLibrary, editors = []
   const newFolder = useRef<HTMLDetailsElement>(null);
   usePageMenu(libraryMenus(model, { browse: () => picker.current?.click(), newFolder: () => openNewFolder(folders, newFolder) }));
   const selected = model.assets?.items.find(asset => asset.id === model.selected);
+  const column = useRightColumn();
+  // One click only selects; this is the way from a file to its details, opening the column where it is folded away.
+  const showDetails = (id: string) => { model.select(id); column.show('controls'); };
   return <Tabs label="Media views" tabs={tabs} active={model.tab} onSelect={model.setTab} layout={({ list, panels }) =>
     <WorkspaceFrame>
       <section className="page library-page">
@@ -56,7 +60,7 @@ export function LibraryPage({ session, useLibraryHook = useLibrary, editors = []
         </PageControls>
       </section>
     </WorkspaceFrame>
-  }><AssetGrid model={model}/></Tabs>;
+  }><AssetGrid model={model} details={showDetails}/></Tabs>;
 }
 
 /** File and Edit entries: the same actions as the page's own buttons, off where those are not offered. */
@@ -170,18 +174,18 @@ function FolderButtons({ model, pick }: { model: Model; pick(id?: string): void 
   </div>;
 }
 
-function AssetGrid({ model }: { model: Model }) {
+function AssetGrid({ model, details }: { model: Model; details(id: string): void }) {
   const { t, assets } = model;
   return <div className="library-results">
-    {assets ? <MediaResults model={model}/> : model.loading && <p className="panel muted" role="status">{t('Loading media…')}</p>}
+    {assets ? <MediaResults model={model} details={details}/> : model.loading && <p className="panel muted" role="status">{t('Loading media…')}</p>}
     {model.after && <button type="button" onClick={() => model.page(undefined)}>{t('First page')}</button>}
     {assets?.next && <button type="button" onClick={() => model.page(assets.next)}>{t('Next page')}</button>}
   </div>;
 }
 
-function MediaResults({ model }: { model: Model }) {
+function MediaResults({ model, details }: { model: Model; details(id: string): void }) {
   if (model.assets?.items.length) return <div className="media-grid">
-    {model.assets.items.map(asset => <AssetCard key={asset.id} asset={asset} model={model}/>)}
+    {model.assets.items.map(asset => <AssetCard key={asset.id} asset={asset} model={model} details={details}/>)}
   </div>;
   if (model.query) return <EmptyState icon="search-line" title="No matching media" detail="Try a different search or folder."/>;
   if (model.trash) return <EmptyState icon="delete-bin-line" title="Trash is empty" detail="Items moved here can be restored."/>;
@@ -202,11 +206,18 @@ function FolderForms({ model }: { model: Model }) {
   </details>;
 }
 
-function AssetCard({ asset, model }: { asset: Asset; model: Model }) {
-  return <button type="button" className="media-card" data-agent-element={'asset-' + asset.id} aria-pressed={model.selected === asset.id} onClick={() => model.select(asset.id)}>
-    <AssetPreview asset={asset} trashed={model.trash}/>
-    <strong title={asset.name}>{asset.name}</strong><small>{fileType(asset, model.t)} · {Math.ceil(asset.bytes / 1024)} KiB</small>
-  </button>;
+function AssetCard({ asset, model, details }: { asset: Asset; model: Model; details(id: string): void }) {
+  const { t } = model;
+  const selected = model.selected === asset.id;
+  return <div className="media-item">
+    <button type="button" className="media-card" data-agent-element={'asset-' + asset.id} aria-pressed={selected}
+      onClick={() => model.select(asset.id)} onDoubleClick={() => details(asset.id)}>
+      <AssetPreview asset={asset} trashed={model.trash}/>
+      <strong title={asset.name}>{asset.name}</strong><small>{fileType(asset, t)} · {Math.ceil(asset.bytes / 1024)} KiB</small>
+    </button>
+    {selected && <IconButton className="media-details" label={t('Details of {name}', { name: asset.name })} title={t('Details')}
+      agentHandle={'library-details-' + asset.id} onPress={() => details(asset.id)}><RemixIcon name="information-line" size={16}/></IconButton>}
+  </div>;
 }
 
 export function AssetPreview({ asset, trashed }: { asset: Asset; trashed: boolean }) {
