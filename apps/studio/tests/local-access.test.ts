@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { I18nProvider } from '@jini-ai/ui';
-import { LocalAccess, LocalAccessIndicator, useLocalAccess } from '../src/pages/LocalAccess.js';
+import { LocalAccess, useLocalAccess } from '../src/pages/LocalAccess.js';
 import { createApi } from '../src/shared/api.js';
 import { dictionaries } from '../src/i18n.js';
 import { runHook } from './run-hook.js';
@@ -37,14 +37,11 @@ test('a locked non-owner session gets the pairing instructions without owner con
   assert.doesNotMatch(html, /<button|MCP bearer token/);
 });
 
-test('an open owner session can lock access and the indicator describes the current state', () => {
+test('an open owner session can lock access and the tab says it is open', () => {
   const html = settings({ localAccess: 'open', canManage: true });
   assert.match(html, /<button[^>]*>Lock local access<\/button>/);
   assert.doesNotMatch(html, /MCP bearer token/);
-  const indicator = renderToStaticMarkup(createElement(I18nProvider, { dictionaries, initialLocale: 'en',
-    children: createElement(LocalAccessIndicator, { mode: 'open' }),
-  }));
-  assert.match(indicator, /role="status" title="Local access">Local access open<\/span>/);
+  assert.match(html, /<h2>Local access open<\/h2>/);
 });
 
 test('one failed poll keeps the last local access status', async context => {

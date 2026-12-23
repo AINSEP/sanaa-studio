@@ -1,6 +1,7 @@
 import { useT } from '@jini-ai/ui';
 import { PushToTalkMicButton } from '@jini-ai/voice/react';
-import '@jini-ai/voice/react/styles.css';
+// Loaded only in a browser, so Node tests can render the chat.
+if (typeof document !== 'undefined') void import('@jini-ai/voice/react/styles.css');
 import type { StudioApi } from './api.js';
 import { useVoiceSource } from './voice-source.js';
 

@@ -1,6 +1,6 @@
 import { type ChangeEvent } from 'react';
 import { designDocuments, figDocuments, type Asset, type ModulePageProps } from '@sanaa/contracts';
-import { EmptyState, WorkspaceFrame } from '../../shared/page-chrome.js';
+import { EmptyState, PageHeader, WorkspaceFrame } from '../../shared/page-chrome.js';
 import { craftActions, useCraftActions, useCraftAssets } from './hooks.js';
 import { assetUrl } from '../../shared/api.js';
 
@@ -16,8 +16,8 @@ function CraftDocumentsPage({ host, engine }: ModulePageProps & { engine: 'figcr
   const { t } = host;
   const assets = useCraftAssets(host.read, engine === 'figcraft' ? figDocuments : designDocuments, engine);
   const model = useCraftActions(craftActions(host, engine), host.followJob);
-  return <WorkspaceFrame>
-    <header className="page-heading"><h1>{engine === 'figcraft' ? t('FigCraft') : t('DesignCraft')}</h1></header>
+  return <WorkspaceFrame><section className="page">
+    <PageHeader title={engine === 'figcraft' ? 'FigCraft' : 'DesignCraft'}/>
     {assets?.length === 0 ? <EmptyState icon="file-text-line" title={t('No compatible documents')} detail={t('Import a compatible document in Library to inspect or export it.')}/>
       : <section className="panel">
         <DocumentPicker assets={assets} model={model} t={t}/>
@@ -28,7 +28,7 @@ function CraftDocumentsPage({ host, engine }: ModulePageProps & { engine: 'figcr
         {model.text && <pre className="module-notice">{model.text}</pre>}
         <ExportResult model={model} t={t}/>
       </section>}
-  </WorkspaceFrame>;
+  </section></WorkspaceFrame>;
 }
 
 function DocumentPicker({ assets, model, t }: { assets?: Asset[]; model: ReturnType<typeof useCraftActions>; t: ModulePageProps['host']['t'] }) {

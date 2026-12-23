@@ -1,0 +1,20 @@
+/*
+ * An editor fills the shell's work and right columns. It is hidden, never removed or moved, so its open document
+ * survives. The chat lies over its right end; only the frame's width answers to that.
+ */
+.studio-shell .studio-editor {
+  position: absolute; inset: var(--studio-editor-top) 0 0; display: block; overflow: hidden; color: var(--fg);
+  background: linear-gradient(var(--studio-editor-menu) var(--studio-editor-menu-height), var(--studio-editor-surface) 0);
+}
+.studio-shell .studio-editor[data-active="false"] { visibility: hidden; }
+/* `zoom` scales lengths in pixels but not percentages, hence the division. */
+.studio-shell .studio-editor-frame {
+  position: absolute; inset: 0 auto auto 0; display: block; border: 0; zoom: var(--studio-editor-zoom);
+  width: calc(100% - var(--studio-editor-cut) / var(--studio-editor-zoom)); height: 100%;
+}
+/* Messages stay clear of the whole chat: nothing of the editor's is there to line up with yet. */
+.studio-shell :is(.studio-editor-loading, .studio-editor-missing) {
+  position: absolute; inset: 0 auto 0 0; width: calc(100% - var(--studio-editor-chat)); margin: 0; z-index: 1;
+  display: grid; place-content: center; justify-items: center; gap: var(--space-3); padding: var(--space-4);
+  text-align: center; background: var(--studio-editor-surface);
+}

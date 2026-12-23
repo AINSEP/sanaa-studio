@@ -8,10 +8,10 @@ export const models = { claude: 'sonnet', codex: 'gpt-6.2-sol', opencode: 'subq/
 export const threadDirectory = 'studio-mcp-thread';
 export const accessMode = 'restricted';
 
-/** One provider's resume scope: its own model pin, access policy and resolved thread cwd. A copied workspace cold-starts. */
-export function sessionScope(provider: ProviderId, rest: readonly unknown[]) {
+/** One provider's resume scope: its model, access policy and resolved thread cwd. A copied workspace cold-starts. */
+export function sessionScope(provider: ProviderId, rest: readonly unknown[], model?: string) {
   const pinned = provider in models ? models[provider as keyof typeof models] : undefined;
-  return JSON.stringify(['cli-v1', provider, pinned, ...rest]);
+  return JSON.stringify(['cli-v1', provider, model ?? pinned, ...rest]);
 }
 
 type ChatToolOptions = Pick<RuntimeBuildOptions,

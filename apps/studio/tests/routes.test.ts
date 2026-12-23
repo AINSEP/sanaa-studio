@@ -5,6 +5,7 @@ import {
 } from '@sanaa/contracts';
 
 const table = createRouteTable(builtinRoutes);
+const sections = ['/plugins', '/agent-plugins', '/skills', '/connectors', '/secrets'];
 const adjust = { path: '/modules/photo-tools/adjust', kind: 'workspace', label: 'Adjust', viewKey: 'photo-tools.adjust-page',
   sidebar: { group: 'modules', order: 10, icon: 'image-edit-line' } } as const;
 
@@ -31,10 +32,11 @@ test('lookup returns a typed match and validates parameters', () => {
 
 test('workspace and shell routes stay separate', () => {
   assert.deepEqual(table.workspace.map(route => route.path), ['/library', '/canvas', '/video', '/brand', '/fonts']);
-  for (const path of ['/chat', '/settings', '/appearance', '/memory', '/activity']) assert.equal(table.get(path)?.kind, 'shell', path);
-  assert.equal(workspaceList(table), 'Library, Canvas, Video, Brand Kit or Fonts');
-  assert.deepEqual(table.sidebar.map(entry => entry.path),
-    ['/library', '/canvas', '/video', '/brand', '/fonts', '/modules', '/memory', '/activity', '/appearance', '/settings']);
+  for (const path of ['/chat', '/settings', '/appearance', '/memory', '/activity', ...sections]) assert.equal(table.get(path)?.kind, 'shell', path);
+  assert.equal(workspaceList(table), 'Media, Canvas, Video, Brand or Fonts');
+  assert.deepEqual(table.sidebar.map(entry => entry.path), ['/library', '/canvas', '/video', '/brand', '/modules', ...sections, '/settings']);
+  assert.deepEqual(table.routes.flatMap(route => route.tabOf ? [[route.path, route.tabOf.path, route.tabOf.tab]] : []),
+    [['/fonts', '/brand', 'fonts'], ['/memory', '/settings', 'memory'], ['/activity', '/settings', 'activity'], ['/appearance', '/settings', 'appearance']]);
   assert.equal(table.get('/modules')?.kind, 'shell', 'The Modules tab is a top-level shell page, never a Settings section.');
 });
 

@@ -17,6 +17,18 @@ async function bootScript() {
   return result.outputFiles[0]!.text;
 }
 
+/** The parts of an editor page that wear the default theme's dark tokens: Studio's own, in dark; the editor's frame, always. */
+const editorParts = ':root[data-color-scheme="dark"] .studio-shell[data-editor="true"] :is(.studio-nav, .studio-menu-row, .studio-column, .studio-toast),\n'
+  + '.studio-shell[data-editor="true"] .studio-editor';
+
+/** The default theme's dark block for `editorParts`. The highlight is inherited, so a custom accent still applies; an editor may name its own dim text. */
+export function editorPageCss(css: string) {
+  const dark = /^:root\[data-color-scheme="dark"\] \{([^}]*)\}/m.exec(css)?.[1];
+  if (!dark) throw new Error('The default theme needs a dark block.');
+  return editorParts + ' {' + dark.replace(/^\s*--highlight[\w-]*:.*$/gm, '')
+    .replace(/^(\s*--muted: )(.*);$/m, '$1var(--editor-dim, $2);') + '}\n';
+}
+
 async function appearanceCss() {
   const sheets = await Promise.all(themeIds.map(async theme => {
     const css = await readFile(new URL('./src/themes/' + theme + '/theme.css', import.meta.url), 'utf8');
@@ -26,7 +38,7 @@ async function appearanceCss() {
     const active = css.replace(/^:root/gm, theme === 'ember' ? ':is(' + selector + ', :root[data-theme="custom"])' : selector);
     const preview = css.replace(/^:root/gm, '.theme-preview[data-preview-theme="' + theme + '"]')
       .replaceAll('data-color-scheme', 'data-preview-scheme');
-    return active + preview;
+    return active + preview + (theme === 'ember' ? editorPageCss(css) : '');
   }));
   return themeBridgeCss(defaultAdminTheme) + sheets.join('\n');
 }

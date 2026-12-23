@@ -9,6 +9,8 @@ import { ProjectPreview } from './ProjectPreview.js';
 import { ProjectTimeline } from './ProjectTimeline.js';
 import { clipAtPlayhead, nearestFrame, previewPosition, timelineItem, timelineModel, timelinePlayhead } from './timeline/model.js';
 import { ReadError } from '../shared/read-error.js';
+import type { MenuItem } from '../shell/menus.js';
+import { usePageMenu } from '../shell/page-slots.js';
 
 type Model = ReturnType<typeof useProjects>;
 type PreviewContext = { showJob(id: string): void; session: Session; jobs: Job[]; canProxy?: boolean };
@@ -26,6 +28,7 @@ function ProjectToolbar({ model }: { model: Model }) {
   const { t, list, id, select, pickFile, active, exportFile } = model;
   const file = useRef<HTMLInputElement>(null);
   const browse = () => file.current?.click();
+  usePageMenu({ file: projectFileMenu(model, browse) });
   const upload = (event: ChangeEvent<HTMLInputElement>) => {
     const picked = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
@@ -39,6 +42,13 @@ function ProjectToolbar({ model }: { model: Model }) {
     </select></label>}
     {active && <button type="button" onClick={exportFile}>{t('Export OTIO')}</button>}
   </div>;
+}
+
+export function projectFileMenu({ t, active, exportFile }: Pick<Model, 't' | 'active' | 'exportFile'>, browse: () => void): MenuItem[] {
+  return [
+    { id: 'project.import', label: t('Import OTIO'), run: browse },
+    { id: 'project.export', label: t('Export OTIO'), run: exportFile, disabled: !active },
+  ];
 }
 
 function ProjectContents({ model, active, context }: { model: Model; active: Project; context: PreviewContext }) {

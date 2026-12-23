@@ -1,25 +1,28 @@
 import './palette.css';
-import { RemixIcon, useT } from '@jini-ai/ui';
+import { useT } from '@jini-ai/ui';
 import { ffmpegStatus, type RouteTable } from '@sanaa/contracts';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CatalogTool } from '../shared/api.js';
 import { useRead, type Session } from '../shared/hooks.js';
 import { installToolId, paletteEntries, type PaletteEntry } from './entries.js';
-import { formatShortcut, PaletteDialog, paletteId } from './PaletteDialog.js';
-import { globalShortcuts, matchGlobalShortcut, shellNavigationToolId, swallowed } from './shortcuts.js';
+import { PaletteDialog, paletteId } from './PaletteDialog.js';
+import { matchGlobalShortcut, shellNavigationToolId, swallowed } from './shortcuts.js';
+
+const openEvent = 'sanaa:find';
+/** The menu row's search button and menus ask the palette, which outlives whichever of them is on screen. */
+export const openCommandPalette = () => window.dispatchEvent(new Event(openEvent));
 
 type Props = { table: RouteTable; tools: readonly CatalogTool[]; session: Session; go(route: string): void };
 
 export function CommandPalette({ table, tools, session, go }: Props) {
   const t = useT();
   const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
   const previousFocus = useRef<HTMLElement>(null);
   const status = useRead({ api: session.api, stamp: session.stamp, id: 'media.ffmpeg.status', args: '{}', schema: ffmpegStatus, enabled: open });
-  const show = (source: Element | null) => {
-    previousFocus.current = source instanceof HTMLElement ? source : trigger.current;
+  const show = useCallback((source: Element | null) => {
+    previousFocus.current = source instanceof HTMLElement ? source : null;
     setOpen(true);
-  };
+  }, []);
   const close = () => {
     const previous = previousFocus.current;
     setOpen(false);
@@ -27,25 +30,21 @@ export function CommandPalette({ table, tools, session, go }: Props) {
     requestAnimationFrame(() => {
       if (document.getElementById(paletteId)) return;
       if (previous?.isConnected && !previous.closest('[hidden]')) previous.focus();
-      else trigger.current?.focus();
+      else document.querySelector<HTMLElement>('[data-palette-trigger]')?.focus();
     });
   };
+  useEffect(() => {
+    const request = () => show(document.activeElement);
+    window.addEventListener(openEvent, request);
+    return () => window.removeEventListener(openEvent, request);
+  }, [show]);
   const choose = ({ command }: PaletteEntry) => {
     close();
     runCommand(command, { session, go });
   };
   useGlobalShortcuts({ open, show, go });
-  const openFromToolbar = () => show(trigger.current);
-  const label = t('Open command palette');
-  return <>
-    <button ref={trigger} className="studio-icon-button" type="button" aria-label={label} aria-haspopup="dialog"
-      aria-controls={open ? paletteId : undefined} aria-keyshortcuts="Meta+K Control+K"
-      title={label + ' (' + formatShortcut(globalShortcuts[0], t) + ')'} onClick={openFromToolbar}>
-      <RemixIcon name="search-line" size={19}/>
-    </button>
-    {open && <PaletteDialog close={close} choose={choose}
-      entries={paletteEntries({ table, tools, t, canInstall: !!status?.installerAvailable && !status.ready })}/>}
-  </>;
+  return open ? <PaletteDialog close={close} choose={choose}
+    entries={paletteEntries({ table, tools, t, canInstall: !!status?.installerAvailable && !status.ready })}/> : null;
 }
 
 function runCommand(command: PaletteEntry['command'], { session, go }: Pick<Props, 'session' | 'go'>) {

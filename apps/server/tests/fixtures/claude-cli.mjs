@@ -1,6 +1,6 @@
 // Scripted stream-json fixture. Only the Studio test host receives requests.
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { appendFileSync, existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 
@@ -20,7 +20,10 @@ for await (const line of lines) {
     const models = [{ value: 'sonnet', resolvedModel: model, displayName: 'Sonnet' }];
     emit({ type: 'control_response', response: { subtype: 'success', request_id: frame.request_id, response: { models } } });
   } else {
-    await reply(JSON.stringify(frame.message.content));
+    const prompt = JSON.stringify(frame.message.content);
+    // What this launch and turn were given, for tests that check them.
+    appendFileSync(new URL('./calls.jsonl', import.meta.url), JSON.stringify({ args, cwd: process.cwd(), prompt, pid: process.pid }) + '\n');
+    await reply(prompt);
   }
   break;
 }

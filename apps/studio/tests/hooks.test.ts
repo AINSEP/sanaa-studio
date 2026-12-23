@@ -14,8 +14,8 @@ import { runHook } from './run-hook.js';
 const render = (children: ReactNode) => renderToStaticMarkup(createElement(I18nProvider, { dictionaries, initialLocale: 'en', children }));
 const useFakeT = () => (key: string) => 'fake ' + key;
 const inventory: ReturnType<typeof useChatInventory> = {
-  providers: [{ id: 'codex', installed: false, auth: 'unknown' }], selection: { agentId: 'local' },
-  checking: false, failed: false, rescan: async () => undefined, select: () => undefined,
+  providers: [{ id: 'codex', installed: false, auth: 'unknown' }], selected: 'local',
+  checking: false, failed: false, rescan: async () => undefined,
 };
 
 test('provider rows and setup instructions use the translation hook supplied to the card', () => {
@@ -28,7 +28,8 @@ const session = { api: createApi(fetch), invoke: async () => undefined };
 
 test('Settings uses the injected privacy and translation hooks', () => {
   let calls = 0;
-  const html = render(createElement(SettingsPage, { session, inventory, openAppearance: () => undefined, useTHook: useFakeT,
+  const html = render(createElement(SettingsPage, { session, inventory, useTHook: useFakeT,
+    diagnostics: {} as never, appearance: {} as never,
     usePrivacySettingsHook(input) {
       assert.equal(input, session);
       calls++;
@@ -36,7 +37,7 @@ test('Settings uses the injected privacy and translation hooks', () => {
     },
   }));
   assert.equal(calls, 1);
-  assert.match(html, /fake Open Appearance/);
+  assert.match(html, /<option value="appearance">fake Appearance<\/option>/);
   assert.match(html, /fake CLI providers/);
 });
 

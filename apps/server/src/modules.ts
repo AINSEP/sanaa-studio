@@ -34,8 +34,9 @@ type Context = { required: Required; live: ReturnType<typeof createLive>; defini
  * Module lifecycle. Install validates and stages every contribution, records the module, then publishes its routes,
  * sidebar entries, slots and tools as one change; any failure before publication leaves Studio unchanged. Uninstall
  * closes the activation to new calls, revokes its approvals, aborts its jobs, detaches everything as one change, then
- * waits for the module to finish cleaning up. The owner-only lifecycle tools run in the dispatcher's write lane, so two
- * lifecycle changes never interleave. Module jobs publish their results outside the lane, so this wait cannot deadlock.
+ * waits for the module to finish cleaning up. The lifecycle tools are the owner's and the AI's alike (an AI's uninstall
+ * waits for approval). Writes among them run in the dispatcher's write lane, so two lifecycle changes never interleave.
+ * Module jobs publish their results outside the lane, so this wait cannot deadlock.
  * `modules.engine.install` downloads outside the lane, then enables the module in the lane before the job succeeds.
  * Remove deletes the downloaded engine after the module has stopped.
  */

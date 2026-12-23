@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { RemixIcon, useT } from '@jini-ai/ui';
 import { isAccent, previewFromCss, type Swatch } from '@jini-ai/theming';
-import { PageHeader, WorkspaceFrame, type Glyph } from '../shared/page-chrome.js';
+import type { Glyph } from '../shared/page-chrome.js';
 import { fontChoices, uiFont } from '../themes/fonts.js';
 import { localThemePolicy } from '../themes/custom-package.js';
 import { schemePreferences, themeIds } from '../themes/preference.js';
@@ -36,13 +36,12 @@ export function AppearancePage({ appearance }: { appearance: Appearance }) {
     try { appearance.remove(); setFeedback(t('Design system removed.')); }
     catch { setFeedback(t('The design system could not be removed.')); }
   };
-  return <WorkspaceFrame><section className="page appearance-page">
-    <PageHeader eyebrow="Preferences" title="Appearance" subtitle="How Sanaa looks on this computer. Every change applies at once."/>
+  return <section className="page appearance-page">
     <DesignSystems appearance={appearance} showImport={showImport} remove={remove}/>
     <div className="appearance-row"><ColorMode appearance={appearance}/><Accent appearance={appearance}/></div>
     <Typography appearance={appearance}/>
     <ImportGuide guide={guide} store={store} busy={busy} feedback={feedback}/>
-  </section></WorkspaceFrame>;
+  </section>;
 }
 
 function AppearancePanel({ title, detail, children }: { title: string; detail?: string; children: ReactNode }) {

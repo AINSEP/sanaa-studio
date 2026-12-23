@@ -1,3 +1,4 @@
+import { PageHeader } from '../shared/page-chrome.js';
 import { useState, type FormEvent } from 'react';
 import type { Asset, ModulePageProps } from '@sanaa/contracts';
 import { CraftAssetPicker, CraftJobStatus, useCraftJob } from './craft-controls.js';
@@ -23,7 +24,7 @@ export function EffectCraftPage({ host }: ModulePageProps) {
   };
   const cancel = (id: string) => { void invoke('effect.job.cancel', { id }); };
   return <section className="page craft-page">
-    <h1>{t('EffectCraft')}</h1>
+    <PageHeader title="EffectCraft"/>
     <div className="panel">
       <CraftAssetPicker host={host} kind="video" label="Library video" value={assetId} choose={choose} matches={video}/>
       <form onSubmit={apply}>

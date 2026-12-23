@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { resolveAgentExecutable } from '@jini-ai/agent-runtime';
 import { selectCatalogLaunchModel, type CatalogLaunchSelection } from '@jini-ai/agent-runtime/model-discovery';
@@ -14,6 +14,7 @@ import { ModelUnavailable } from './errors.js';
 import { externalDriver } from './external-driver.js';
 import { cliAuthFailure, cliSessionLost, cliSignInMessage, createNativeEvents } from './native-events.js';
 import type { NativeExecutor, NativeExecutors } from './native-executor.js';
+import { imagePaths, withChatContext } from './chat-context.js';
 import { withPageContext } from './page-context.js';
 import { chatToolOptions, models, threadDirectory } from './profile.js';
 import { incidentDetail } from './redaction.js';
@@ -53,10 +54,21 @@ export async function runNative(required: NativeTurn) {
   }
 }
 
+/** The chosen folder, or Studio's own thread folder. A folder that has gone is refused, never silently replaced. */
+async function turnDirectory(state: string, chosen: string | undefined) {
+  if (!chosen) {
+    const own = join(state, threadDirectory);
+    await mkdir(own, { recursive: true, mode: 0o700 });
+    return own;
+  }
+  const found = await stat(chosen).catch(() => undefined);
+  if (!found?.isDirectory()) throw new Refusal('unavailable', 'The chat folder no longer exists. Choose another folder.');
+  return chosen;
+}
+
 async function executeNative(required: NativeTurn, recorder: ReturnType<typeof traceTurn>) {
   const { turn, state, env, signal, emit } = required;
-  const cwd = join(state, threadDirectory);
-  await mkdir(cwd, { recursive: true, mode: 0o700 });
+  const cwd = await turnDirectory(state, turn.workingDirectory);
   const service = await required.executors.get({ env, endpoint: turn.endpoint });
   const { lifecycle, native } = service;
   // A fresh run id per attempt: the shared lifecycle keeps finished runs, and a stale-session retry reuses the turn id.
@@ -139,7 +151,7 @@ function endFailure({ status, failure }: { status?: string; failure?: CliRecord 
 
 async function launch(required: NativeTurn & { cwd: string; service: NativeExecutor; recorder: ReturnType<typeof traceTurn>; runId: string }) {
   const { cwd, env, turn, signal, service: { native, agentRuntime, executor } } = required;
-  const message = withPageContext(turn.message, turn.page);
+  const message = withChatContext(withPageContext(turn.message, turn.page), turn);
   const coldStartContext = turn.history ? 'Previous Studio conversation (context only):\n' + turn.history + '\n\nCurrent user message:\n' + message : undefined;
   const prompt = selectRunHistoryPrompt({ prompt: message, coldStartContext, resumeSessionId: turn.session, carriesOwnMemory: true });
   const personal = turn.personal === true;
@@ -150,13 +162,18 @@ async function launch(required: NativeTurn & { cwd: string; service: NativeExecu
   required.recorder.start(options.model ?? turn.provider);
   // A live process has nothing to spawn: time this turn from dispatch. A fresh spawn restarts the clock.
   required.spawned();
+  // A turn that starts a fresh session must not reach a live process that still holds an older conversation, model or
+  // folder. Studio drops those sessions, so this closes the matching process too.
+  if (!turn.session && turn.conversationId && native.getAgentDef({ id: turn.provider })?.resumesSessionViaCli) {
+    await executor.closeLiveChats?.({ chatId: turn.conversationId });
+  }
   await executor.run({ runId: required.runId, agentId: turn.provider, prompt, cwd }, { ...options, systemPromptOverlay }).catch(error => {
     signal.throwIfAborted();
     // The CLI may print credentials, local paths or prompt fragments in launch diagnostics.
     const lost = turn.session && error instanceof Error && cliSessionLost(error.message);
     if (lost) throw new SessionLost(launchMessage(error));
     // The cause reaches only the host's record, redacted; see explainCliFailure.
-    throw Object.assign(new Refusal('unavailable', launchMessage(error)), { cause: error });
+    throw Object.assign(new Refusal('unavailable', launchMessage(error, turn.model)), { cause: error });
   });
 }
 
@@ -165,15 +182,16 @@ async function cliOptions({ turn, provider, native, agentRuntime, cwd, env, pers
   cwd: string; env: NodeJS.ProcessEnv; personal: boolean;
 }) {
   const policy = chatToolOptions(provider, { personal });
-  const model = await launchModel({ native, agentRuntime, provider, cwd, env, policy, personal });
+  const model = await launchModel({ native, agentRuntime, provider, cwd, env, policy, personal, pick: turn.model });
   return {
     ...(turn.conversationId ? { liveChat: { ...liveChatOwner, chatId: turn.conversationId } } : {}),
     model, reasoning: turn.reasoning, env: chatRunEnvironment(provider, env, personal),
+    ...imagePaths(native.getAgentDef({ id: provider }), turn.attachments),
     ...policy, resumeSessionId: turn.session,
   };
 }
 
-function chatRunEnvironment(provider: keyof typeof models, env: NodeJS.ProcessEnv, personal: boolean) {
+export function chatRunEnvironment(provider: keyof typeof models, env: NodeJS.ProcessEnv, personal: boolean) {
   // Start with Jini's allowlist. Load the Studio bridge eagerly without Claude's native ToolSearch.
   // The owner's claude.ai connectors are part of their personal setup.
   const base = resolveRunEnv({ input: {}, hostEnv: env });
@@ -181,16 +199,18 @@ function chatRunEnvironment(provider: keyof typeof models, env: NodeJS.ProcessEn
   return provider === 'opencode' ? { ...base, ...opencodeConfiguredEnv(env) } : base;
 }
 
-// The pin is a preference for Claude and Codex: installed CLIs advertise different model lists, so launch the pin
+// The owner's own pick launches as written; Jini checks it against the CLI's list at launch.
+// Without one, the pin is a preference for Claude and Codex: installed CLIs advertise different model lists, so launch the pin
 // only when the CLI lists it, and otherwise the first concrete model the CLI reports. Discovery failures keep the pin.
 // An alias pin such as `sonnet` counts as listed: it is a CLI row of its own, never a concrete one.
 // OpenCode has exactly one supported model, so it never falls back: an unlisted or undiscovered pin is refused.
 async function launchModel(required: {
   native: NativeExecutor['native']; agentRuntime: NativeExecutor['agentRuntime'];
   provider: keyof typeof models; cwd: string; env: NodeJS.ProcessEnv; policy: ReturnType<typeof chatToolOptions>; personal: boolean;
+  pick?: string;
 }) {
-  const { native, agentRuntime, provider, cwd, env, policy, personal } = required;
-  const preferred: string = models[provider];
+  const { native, agentRuntime, provider, policy, personal, pick } = required;
+  const preferred: string = pick ?? models[provider];
   const def = native.getAgentDef({ id: provider });
   if (!def) throw new Refusal('unavailable', 'Studio could not find the selected CLI.');
   // Check before model discovery too. Never resolve an ASK by granting native tools. Personal MCP loads only when
@@ -199,6 +219,15 @@ async function launchModel(required: {
   if (plan.verdict !== 'RUN' || (plan.loadsOwn && !personal) || !plan.bridged) {
     throw new Refusal('unavailable', def.name + ' cannot be restricted to Studio MCP tools. Choose another provider.');
   }
+  if (pick && provider !== 'opencode') return pick;
+  return discoveredModel({ ...required, def, preferred });
+}
+
+async function discoveredModel({ agentRuntime, provider, cwd, env, policy, pick, def, preferred }: {
+  agentRuntime: NativeExecutor['agentRuntime']; provider: keyof typeof models; cwd: string; env: NodeJS.ProcessEnv;
+  policy: ReturnType<typeof chatToolOptions>; pick?: string; preferred: string;
+  def: NonNullable<ReturnType<NativeExecutor['native']['getAgentDef']>>;
+}) {
   try {
     const executable = resolveAgentExecutable({ def }, { env, configuredEnv: opencodeConfiguredEnv(env) }) ?? def.bin;
     const { model } = await agentRuntime.models.resolveForLaunch({ def, context: {
@@ -207,7 +236,7 @@ async function launchModel(required: {
     return model;
   } catch {
     // Claude and Codex keep their pin when discovery fails; OpenCode refuses instead of launching another model.
-    if (provider === 'opencode') throw modelUnavailable();
+    if (provider === 'opencode') throw pick ? pickUnavailable() : modelUnavailable();
     return preferred;
   }
 }
@@ -229,10 +258,13 @@ function modelUnavailable() {
   return new ModelUnavailable('OpenCode cannot launch ' + models.opencode + '. Check that the CLI lists this model.');
 }
 
-function launchMessage(error: unknown) {
+const pickRefused = 'The chosen model is not available for this CLI. Choose another model.';
+function pickUnavailable() { return new ModelUnavailable(pickRefused); }
+
+function launchMessage(error: unknown, pick?: string) {
   const code = error instanceof Error && 'code' in error ? error.code : undefined;
   if (error instanceof Error && cliAuthFailure(error.message, code)) return cliSignInMessage;
-  return code === 'AGENT_MODEL_UNRESOLVED' ? 'The pinned model is not available for this CLI.'
+  return code === 'AGENT_MODEL_UNRESOLVED' ? (pick ? pickRefused : 'The pinned model is not available for this CLI.')
     : 'Studio could not start the CLI with its MCP tools.';
 }
 

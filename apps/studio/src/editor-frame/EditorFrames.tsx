@@ -1,31 +1,39 @@
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { useT } from '@jini-ai/ui';
 import { Button } from '@jini-ai/ui-kit/react';
 import { isModulePath, type CraftEditorPage, type EngineJob, type RouteTable } from '@sanaa/contracts';
 import { megabytes } from '../pages/ModulesPage.js';
 import type { Session } from '../shared/hooks.js';
-import { Tabs } from '../shared/tabs.js';
-import { DocumentActions, type EditorsByModule } from './documents.js';
+import { LibraryPublisher, type EditorsByModule } from './documents.js';
 import { useEditorFiles } from './files.js';
 import { useDocumentActions, useEditorPageContext } from './hooks.js';
+import { frameStyle } from './layout.js';
 import { useAbsentEditor, useEditorSession } from './live.js';
-import type { EditorPanel, EditorTab } from './panel.js';
+import type { EditorPanel } from './panel.js';
+import { clearPlace, publishPlace, useEditorPlace } from './place.js';
+
+// Only where there is a page to style: the tests load this module in Node, which cannot import a stylesheet.
+if (typeof document !== 'undefined') void import('./editor-frame.css');
 
 type Props = {
-  path: string | undefined; table: Pick<RouteTable, 'match'>; panel: EditorPanel; session: Session; documents: EditorsByModule;
+  path: string | undefined; table: Pick<RouteTable, 'match'>; panel: Pick<EditorPanel, 'site'>; session: Session; documents: EditorsByModule;
+  /** The chat is beside or over the editor now: false while Controls shows, or on a narrow window. */
+  chat: boolean;
+  /** Which side of the right column is chosen. */
+  side: 'ai' | 'controls';
 };
 
 /**
  * Editors stay mounted once opened and are only hidden afterwards: a frame that is moved or removed reloads and loses
  * the open document. A frame goes away only when its module's page leaves the registry.
  */
-export function EditorFrames({ path, table, panel, session, documents }: Props) {
+export function EditorFrames({ path, table, panel, session, documents, chat, side }: Props) {
   const [opened, setOpened] = useState<readonly string[]>([]);
   if (panel.site && path && !opened.includes(path)) setOpened([...opened, path]);
   return <>{opened.map(route => {
     const match = table.match(route)?.route;
     return match?.editor && <EditorFrame key={route} site={match.editor} title={match.label}
-      active={path === route} panel={panel} session={session} documents={documents[match.editor.moduleId]}/>;
+      active={path === route} chat={chat} side={side} session={session} documents={documents[match.editor.moduleId]}/>;
   })}{path && opened.includes(path) && isModulePath(path) && <EditorPageContext api={session.api} route={path}/>}</>;
 }
 
@@ -35,36 +43,31 @@ function EditorPageContext({ api, route }: Parameters<typeof useEditorPageContex
 }
 
 type FrameProps = {
-  site: CraftEditorPage; title: string; active: boolean; panel: EditorPanel; session: Session; documents: EditorsByModule[string] | undefined;
+  site: CraftEditorPage; title: string; active: boolean; chat: boolean; side: Props['side']; session: Session;
+  documents: EditorsByModule[string] | undefined;
 };
 
-const editorTabs = [
-  { id: 'controls', label: 'Controls', icon: 'equalizer-line' },
-  { id: 'ai', label: 'AI', icon: 'sparkling-2-line' },
-] as const satisfies readonly { id: EditorTab; label: string; icon: string }[];
-
-/** The tabs sit above the panel column. Their panels are empty: the column itself is the editor or the chat. */
-const tabColumn = ({ list, panels }: { list: ReactNode; panels: ReactNode }) => <div className="studio-editor-tabs">{list}{panels}</div>;
-
-function EditorFrame({ site, title, active, panel, session, documents }: FrameProps) {
+function EditorFrame({ site, title, active, chat, side, session, documents }: FrameProps) {
   const t = useT();
   const model = useEditorFiles(site, session);
   const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
+  // An editor that does not always show its right-hand column says which way it is now.
+  const place = useEditorPlace(site.moduleId);
+  // A frame that goes away takes its report with it.
+  useEffect(() => () => clearPlace(site.moduleId), [site.moduleId]);
   const actions = useDocumentActions(site.moduleId, documents, session);
-  const loading = useEditorSession(site, frame, { api: session.api, load: documents?.driver, save: actions.save, exported: actions.exported });
+  const loading = useEditorSession(site, frame, {
+    api: session.api, load: documents?.driver, save: actions.save, exported: actions.exported, panel: next => { publishPlace(site.moduleId, next); },
+  });
   useAbsentEditor(site.moduleId, model.files === 'absent');
-  const beside = panel.assistant && site.panel.place === 'beside';
-  return <section className="studio-editor" data-active={active} data-beside={beside} inert={!active} aria-label={t(title)}
-    style={{ '--studio-editor-panel': site.panel.width + 'px' } as CSSProperties}>
-    <div className="studio-editor-bar">
-      <span className="studio-editor-title">{t(title)}</span>
-      {model.files === 'ready' && <DocumentActions documents={documents} session={session} actions={actions}/>}
-      <Tabs label="Editor panel" tabs={editorTabs} active={panel.tab} onSelect={panel.setTab} renderPanel={() => null} layout={tabColumn}/>
-    </div>
+  return <section className="studio-editor" data-active={active} data-side={side} inert={!active} aria-label={t(title)}
+    style={frameStyle(site, place ?? site.panel.place ?? 'over', chat) as CSSProperties}>
     {model.files === 'ready'
-      ? <iframe ref={setFrame} className="studio-editor-frame" title={t(title)} src={model.source} allow="fullscreen; clipboard-read; clipboard-write"/>
+      // Named by label, not `title`: the shell turns titles into tooltips, which would float over the whole editor.
+      ? <iframe ref={setFrame} className="studio-editor-frame" aria-label={t(title)} src={model.source} allow="fullscreen; clipboard-read; clipboard-write"/>
       : <EditorMissing site={site} model={model}/>}
     {model.files === 'ready' && loading && <p className="studio-editor-loading" role="status">{t('Loading the editor…')}</p>}
+    {model.files === 'ready' && documents && <LibraryPublisher moduleId={site.moduleId} documents={documents} session={session} actions={actions}/>}
   </section>;
 }
 
