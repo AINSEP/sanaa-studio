@@ -132,8 +132,9 @@ function stage(context: Context, definition: ModuleDefinition): Staged {
       throw new Refusal('conflict', 'The module tools do not match its manifest.');
     }
     if (contribution.tools.some(tool => required.tools.tools.has(tool.id))) throw new Refusal('conflict', 'A module tool ID is already in use.');
-    if (!contribution.derived) throw new Error('The module is missing its independent tool risks.');
-    const change = required.tools.prepare({ detach: live.studio ? [live.studio] : [], attach: [[required.studio(registry.table, () => installable(context))], [contribution]] });
+    const { tools, derived } = contribution;
+    if (!derived) throw new Error('The module is missing its independent tool risks.');
+    const change = required.tools.prepare({ detach: live.studio ? [live.studio] : [], attach: [[required.studio(registry.table, () => installable(context))], [{ tools, derived }]] });
     return { manifest, registry, controller, change, dispose };
   } catch (error) {
     controller.abort();

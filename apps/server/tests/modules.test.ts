@@ -110,6 +110,22 @@ test('a route collision, an unknown slot, a duplicate tool or a taken namespace 
   }), Promise.resolve());
 });
 
+test('module activation reads its independent risks once', () => {
+  const probe = probeModule();
+  let reads = 0;
+  const definition: ModuleDefinition = {
+    ...probe,
+    contribute(context) {
+      const contribution = probe.contribute(context);
+      return { ...contribution, get derived() { reads++; return contribution.derived; } };
+    },
+  };
+  return withHost([definition], async host => {
+    assert.ok((await install(host, 'probe')).ok);
+    assert.equal(reads, 1);
+  });
+});
+
 test('installed modules come back after the server is composed again', async () => {
   const root = await mkdtemp(join(tmpdir(), 'sanaa-modules-'));
   try {
