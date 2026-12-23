@@ -1,6 +1,6 @@
 import { project, projectSummary, Refusal, type SqlPort } from '@sanaa/contracts';
 import { z } from 'zod';
-import { emptyHistory, projectChanged, projectHistory } from '../../history.js';
+import { damagedHistory, emptyHistory, projectChanged, projectHistory } from '../../history.js';
 import type { ProjectRepo } from '../../ports.js';
 
 const row = z.object({ payload: z.string() });
@@ -27,7 +27,12 @@ export function createProjectRepo(sql: SqlPort): ProjectRepo {
       if (!rows[0]) throw new Refusal('not_found', 'The project does not exist.');
       const { revision, history } = z.object({ revision: z.number().int(), history: z.string().nullable() }).parse(rows[0]);
       if (expected !== undefined && revision !== expected) throw projectChanged();
-      return history === null ? emptyHistory() : projectHistory.parse(JSON.parse(history));
+      if (history === null) return emptyHistory();
+      try {
+        return projectHistory.parse(JSON.parse(history));
+      } catch {
+        throw damagedHistory();
+      }
     },
     async commit({ next, expected, history }) {
       const result = await sql.query({ text: 'UPDATE projects SET revision = ?, name = ?, payload = ?, history = ? WHERE id = ? AND revision = ?',
