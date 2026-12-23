@@ -30,13 +30,18 @@ async function checkCapabilities(input: { run: RunProcess; ffmpeg: string; signa
     throw new Refusal('invalid_input', 'This FFmpeg lacks the subtitles filter. Disable caption burning to save a separate SRT file.');
   }
   if (request.plan.audio.length < 2) return false;
-  if (!filters.has('alimiter')) throw new Refusal('unavailable', 'Mixing Audio tracks requires the FFmpeg alimiter filter.');
+  return checkLimiter(input, filters);
+}
+
+export async function checkLimiter({ run, ffmpeg, signal }: { run: RunProcess; ffmpeg: string; signal: AbortSignal }, filters?: ReadonlySet<string>) {
+  const call = (args: string[]) => run({ command: ffmpeg, signal, timeout: 10_000, args: ['-hide_banner', ...args] });
+  const available = filters ?? names(await call(['-filters']));
+  if (!available.has('alimiter')) throw new Refusal('unavailable', 'Mixing Audio tracks requires the FFmpeg alimiter filter.');
   // Older builds cannot compensate the limiter's lookahead delay.
-  const help = await input.run({ command: input.ffmpeg, signal: input.signal, timeout: 10_000, args: ['-hide_banner', '-h', 'filter=alimiter'] });
-  return /^\s+latency\s/m.test(help);
+  return /^\s+latency\s/m.test(await call(['-h', 'filter=alimiter']));
 }
 
 // Only the name column reports capability. Descriptions may mention other filters.
 function names(listing: string) {
-  return new Set(listing.split('\n').map(line => line.trim().split(/\s+/)[1]));
+  return new Set(listing.split('\n').flatMap(line => line.trim().split(/\s+/).slice(1, 2)));
 }

@@ -1,5 +1,5 @@
 import { audioMime, probeAudio } from './audio.js';
-import { mkdir, mkdtemp, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { rename, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { Refusal, type Asset, type JobRequest, type Probe, type RenderPlan } from '@sanaa/contracts';
@@ -12,7 +12,7 @@ import { maxMediaBytes, maxRenderBytes } from './files.js';
 import type { createInstaller } from './installer.js';
 import { createSilenceDetector } from './silence.js';
 import { probeVideo } from './probe.js';
-import type { createMediaCache, MediaWorkspace } from './cache.js';
+import { temporaryWorkspace, type createMediaCache, type MediaWorkspace } from './cache.js';
 import { runProcess, type RunProcess } from './process.js';
 
 export type MediaLibraryPort = {
@@ -131,13 +131,6 @@ function cacheKind(operation: JobRequest['operation']) {
   if (operation === 'proxy') return 'proxies';
   if (operation === 'poster') return 'thumbnails';
   return 'transcodes';
-}
-
-async function temporaryWorkspace<T>(directory: string, work: (path: string) => Promise<T>) {
-  await mkdir(directory, { mode: 0o700, recursive: true });
-  const temp = await mkdtemp(join(directory, 'job-'));
-  try { return await work(temp); }
-  finally { await rm(temp, { force: true, recursive: true }); }
 }
 
 function jobDuration(request: JobRequest, sources: VideoSource[]) {

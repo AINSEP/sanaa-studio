@@ -82,6 +82,8 @@ export const parity = {
   },
   project: {
     'project.list': ['browse saved projects'], 'project.get': ['open project'], 'project.import': ['OTIO file'],
+    'studio.ids.new': ['reserve a caption job ID'], 'project.caption.status': ['check local speech availability'],
+    'project.caption.generate': ['empty caption track', 'confirmed replacement'],
     'project.caption.import': ['replace with SRT', 'replace with WebVTT'],
     'project.caption.export': ['download SRT', 'download WebVTT'], 'project.caption.update': ['save cue list'],
     'project.render': ['render MP4'], 'project.export': ['download OTIO'], 'project.clip.link': ['unlink clip'],

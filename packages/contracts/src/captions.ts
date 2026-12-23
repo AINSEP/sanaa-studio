@@ -1,8 +1,10 @@
 import { z } from 'zod';
+import { id } from './tools.js';
 import { sanaaMetadata, type ProjectMetadata } from './project.js';
 
 export const captionKind = z.enum(['srt', 'vtt']);
 export type CaptionKind = z.infer<typeof captionKind>;
+export const captionPcmRate = 16_000;
 export const captionTextLimit = 48 * 1024;
 export const captionCueLimit = 500;
 export const captionTimeLimit = 999 * 3600000;
@@ -29,3 +31,16 @@ export function projectCaptionData(metadata: ProjectMetadata) {
 export function orderedCues(cues: CaptionCue[]) {
   return [...cues].sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs);
 }
+
+export const captionGenerationInput = z.strictObject({
+  id, revision: z.number().int().nonnegative(), jobId: id, replace: z.literal(true).optional(),
+});
+export const captionGenerationStatus = z.strictObject({
+  available: z.boolean(), reason: z.enum(['unavailable', 'permission']).optional(),
+});
+export const captionGenerationResult = z.strictObject({
+  cues: captionCues, savedRevision: z.number().int().nonnegative().nullable(), failedPieces: z.number().int().nonnegative(),
+});
+export type CaptionGenerationInput = z.infer<typeof captionGenerationInput>;
+export type CaptionGenerationStatus = z.infer<typeof captionGenerationStatus>;
+export type CaptionGenerationResult = z.infer<typeof captionGenerationResult>;

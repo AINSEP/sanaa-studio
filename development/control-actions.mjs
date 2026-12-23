@@ -99,9 +99,13 @@ export const controlActions = {
     'Math.max': 'transport:pagination', 'model.install': 'fonts.install', 'model.remove': 'fonts.remove', 'model.page': 'fonts.list' },
   'ProjectPanel.tsx': { browse: 'transport:project-file-picker', upload: 'project.import', select: 'project.get', exportFile: 'project.export', remove: 'project.delete', link: 'media.relink', 'model.render': 'project.render' },
   'ProjectCaptions.tsx': {
-    save: 'project.caption.update', update: 'transport:caption-draft', add: 'transport:caption-draft', remove: 'transport:caption-draft',
+    save: 'project.caption.update', update: 'transport:caption-draft', 'model.add': 'transport:caption-draft', remove: 'transport:caption-draft',
     browse: 'transport:caption-file-picker', choose: 'transport:caption-file-picker', replace: 'project.caption.import',
     setPending: 'transport:caption-import-confirmation', download: 'project.caption.export',
+  },
+  'ProjectCaptionGeneration.tsx': {
+    start: 'project.caption.generate', replace: 'human-decision:project.caption.generate', keep: 'transport:caption-import-confirmation',
+    cancel: 'video.job.cancel', review: 'transport:caption-draft',
   },
   'ProjectPreview.tsx': { generate: 'video.proxy.create', toggle: 'transport:proxy-playback', seek: 'transport:proxy-scrubbing' },
   'TimelineControls.tsx': { onIntent: 'transport:timeline-intent', split: 'project.clip.split',

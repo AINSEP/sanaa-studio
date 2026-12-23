@@ -18,6 +18,7 @@ import { libraryMedia } from './slices/media-library.js';
 import { createInstaller } from '../adapters/media/installer.js';
 import { createEngineInstaller } from '../adapters/engines/installer.js';
 import { createVoice, localSpeech } from '../adapters/voice/local.js';
+import { prepareCaptionMix } from '../adapters/media/caption-mix.js';
 import { createNativeMedia } from '../adapters/media/engine.js';
 import { activityMigration, createActivity } from '../adapters/sql/activity.js';
 import { createModuleStore, modulesMigration } from '../adapters/sql/modules.js';
@@ -89,7 +90,7 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   rollback.push(() => files.close());
   const temporary = join(root, 'work');
   const queue = createCallQueue();
-  const { library, fonts, canvas, brands, media, video, cache } = await mountMedia(input, { files, installer, temporary, serialize: queue.serialize });
+  const { library, fonts, canvas, brands, media, video, cache, prepareAudio } = await mountMedia(input, { files, installer, temporary, serialize: queue.serialize });
   attachMedia({ files, library });
   rollback.push(() => video.service.close());
   const memory = memoryReader({ ...required, now: clock });
@@ -101,14 +102,16 @@ async function mountHost(input: HostInput, rollback: Rollback) {
     installer: required.engineInstaller ?? createEngineInstaller({ root }), studio: { memory, activity, approvals, settings, onLocalAccessLocked: required.onLocalAccessLocked }, services: moduleServices({ work: temporary, library, files, errors, settings, clock, filing }) });
   rollback.push(() => modules.close());
   const plugin = await mountMediaPlugin(required.mediaPlugin);
-  const project = slices.project.mount(db.port, projectLibrary(library.service), projectRender(video, media.preflight));
+  const voice = createVoice(localSpeech(root, required.voiceSource));
+  const project = slices.project.mount(db.port, { media: projectLibrary(library.service), render: projectRender(video, media.preflight),
+    captionGeneration: { start: video.service.startCaption, prepareAudio, status: voice.captionStatus, transcribe: voice.transcribeCaption } });
   tools.attach([library, bindMediaCache(cache), canvas, video, plugin, chat, fonts, brands, project, mediaReferences({ canvas: canvas.service, project: project.service }), modules.contributor]);
   await modules.start();
   const registry = tools.tools;
   const dispatcher = createDispatcher({ registry, errors, approvals, activations: modules.activations, audit: activity.append }, queue);
   const commands = bindCommands({ tools, dispatcher, approvals });
   return {
-    commands, tools, routes, settings, mcp: commandHttp(commands), dispatcher, approvals, voice: createVoice(localSpeech(root, required.voiceSource)),
+    commands, tools, routes, settings, mcp: commandHttp(commands), dispatcher, approvals, voice,
     chat: chat.service, chatRoutes: chatRuntime.routes(chat.service), library: library.service, proxies: cache.proxies, files, registry, errors, editors, editorLive, navigation: () => state.nav, modules,
     close: () => closeInOrder([
       () => chat.service.close(), () => chatRuntime.close(), () => modules.close(dispatcher.idle), () => video.service.close(), () => files.close(), () => { db.close(); },
@@ -136,6 +139,7 @@ async function mountMedia(input: HostInput, mediaInput: {
   const { required: { root, fontCatalog }, db, errors, clock } = input;
   const { files, installer, temporary, serialize } = mediaInput;
   await rm(temporary, { force: true, recursive: true });
+  await mkdir(temporary, { mode: 0o700, recursive: true });
   const library = slices['media-library'].mount({ sql: db.port, files, clock });
   const fonts = slices.fonts.mount({ sql: db.port, root, clock, fetch, catalog: fontCatalog,
     readUpload: files.readFont, releaseUpload: files.release, serialize,
@@ -145,11 +149,13 @@ async function mountMedia(input: HostInput, mediaInput: {
   const brands = slices['brand-kit'].mount({ sql: db.port, canvas: brandCanvas(canvas),
     requireLogo: canvasDeps.requireImage, requireFont: fonts.service.requireFont });
   const cache = createMediaCache(join(root, 'media-cache'));
-  const media = createNativeMedia({ cache, directory: temporary, installer, library: libraryVideo({ library, files, clock }) });
+  const videoLibrary = libraryVideo({ library, files, clock });
+  const media = createNativeMedia({ cache, directory: temporary, installer, library: videoLibrary });
+  const prepareAudio = prepareCaptionMix({ directory: temporary, installer, library: videoLibrary });
   const video = await slices.video.mount({ sql: db.port, media, clock, report: error => {
     return errors.reporter.record({ error, step: 'Run video job', operation: 'video.job' }).errorId;
   } });
-  return { library, fonts, canvas, brands, media, video, cache };
+  return { library, fonts, canvas, brands, media, video, cache, prepareAudio };
 }
 
 /** Studio's own memory use: the server, its parent and their child processes. */

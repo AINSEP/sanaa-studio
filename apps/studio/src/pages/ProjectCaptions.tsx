@@ -1,24 +1,22 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useT } from '@jini-ai/ui';
 import { projectTextExport, captionCues, captionCueLimit, captionTextLimit, captionTimeLimit, projectCaptionData, captionTrack,
-  type CaptionCue, type CaptionKind, type Project } from '@sanaa/contracts';
+  type CaptionCue, type CaptionKind, type Job, type Project } from '@sanaa/contracts';
 import { IndexIntro } from '../shared/page-chrome.js';
 import type { Session } from '../shared/hooks.js';
 import { downloadProjectText, fileStem } from '../shared/project-download.js';
+import { ProjectCaptionGeneration } from './ProjectCaptionGeneration.js';
 
 type DraftCue = { key: string; startMs: string; endMs: string; text: string };
 type ImportFile = { file: File; kind: CaptionKind };
 const draft = (cue: CaptionCue): DraftCue => ({ key: crypto.randomUUID(), startMs: String(cue.startMs), endMs: String(cue.endMs), text: cue.text });
 const format = (file: File) => file.name.toLowerCase().endsWith('.vtt') ? 'vtt' : 'srt';
 
-export function ProjectCaptions({ project, session }: { project: Project; session: Session }) {
+export function ProjectCaptions({ project, session, jobs }: { project: Project; session: Session; jobs: Job[] }) {
   const t = useT();
   const { invoke, setNotice } = session;
-  const [rows, setRows] = useState(() => {
-    const source = captionTrack.safeParse(projectCaptionData(project.document.metadata));
-    return source.success ? source.data.cues.map(draft) : [];
-  });
-  const [dirty, setDirty] = useState(false);
+  const model = useCaptionDrafts(project);
+  const { rows, dirty } = model;
   const location = { id: project.id, revision: project.revision };
   const save = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -26,24 +24,42 @@ export function ProjectCaptions({ project, session }: { project: Project; sessio
     if (!cues.success) { setNotice(t('Each caption needs text and an end after its start. Blank lines are not supported.')); return; }
     void invoke('project.caption.update', { ...location, cues: cues.data });
   };
-  const update = (key: string, patch: Partial<DraftCue>) => {
-    setDirty(true);
-    setRows(values => values.map(row => row.key === key ? { ...row, ...patch } : row));
-  };
-  const add = () => { setDirty(true); setRows(values => [...values, draft({ startMs: 0, endMs: 1000, text: '' })]); };
-  const remove = (key: string) => { setDirty(true); setRows(values => values.filter(row => row.key !== key)); };
   return <section className="panel type-panel">
     <IndexIntro title="Captions" detail="Edit one project caption track. Times are relative to the start of the project."/>
-    <CaptionFiles {...{ project, session }}/>
+    <CaptionFiles key={JSON.stringify(projectCaptionData(project.document.metadata))} {...{ project, session }}/>
+    <ProjectCaptionGeneration {...{ project, session, jobs }} hasCaptions={model.hasCaptions} review={model.review}/>
     <form className="type-panel" onSubmit={save}>
       {!rows.length && <p className="muted">{t('No caption cues yet.')}</p>}
-      {rows.map((row, index) => <CueEditor key={row.key} {...{ row, index, update, remove }}/>)}
+      {rows.map((row, index) => <CueEditor key={row.key} row={row} index={index} update={model.update} remove={model.remove}/>)}
       <div className="toolbar">
-        <button type="button" onClick={add} disabled={rows.length >= captionCueLimit}>{t('Add cue')}</button>
+        <button type="button" onClick={model.add} disabled={rows.length >= captionCueLimit}>{t('Add cue')}</button>
         <button type="submit" className="button-primary" disabled={!dirty}>{t('Save captions')}</button>
       </div>
     </form>
   </section>;
+}
+
+function useCaptionDrafts(project: Project) {
+  const source = projectCaptionData(project.document.metadata);
+  const key = JSON.stringify(source);
+  const [saved, setSaved] = useState(() => captionDrafts(key, source));
+  const draftState = saved.key === key ? saved : captionDrafts(key, source);
+  if (saved !== draftState) setSaved(draftState);
+  function change(update: (rows: DraftCue[]) => DraftCue[]) {
+    setSaved(current => ({ ...current, dirty: true, rows: update(current.rows) }));
+  }
+  return {
+    rows: draftState.rows, dirty: draftState.dirty, hasCaptions: draftState.hadCaptions || draftState.rows.length > 0,
+    update: (key: string, patch: Partial<DraftCue>) => change(rows => rows.map(row => row.key === key ? { ...row, ...patch } : row)),
+    add: () => change(rows => [...rows, draft({ startMs: 0, endMs: 1000, text: '' })]),
+    remove: (key: string) => change(rows => rows.filter(row => row.key !== key)),
+    review: (cues: CaptionCue[]) => change(() => cues.map(draft)),
+  };
+}
+
+function captionDrafts(key: string | undefined, source: unknown) {
+  const rows = captionTrack.safeParse(source).data?.cues.map(draft) ?? [];
+  return { key, rows, dirty: false, hadCaptions: rows.length > 0 };
 }
 
 function CueEditor({ row, index, update, remove }: {

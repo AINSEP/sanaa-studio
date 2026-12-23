@@ -2,14 +2,15 @@ import { Refusal, renderPresets, type RationalTime, type RenderPlan, type Render
 import type { VideoSource } from '@sanaa/video';
 
 const seconds = (time: RationalTime) => (time.value / time.rate).toFixed(9);
-export const renderDurationMs = (plan: RenderPlan) => 1000 * plan.duration.value / plan.duration.rate;
+export const renderDurationMs = (plan: Pick<RenderPlan, 'duration'>) => 1000 * plan.duration.value / plan.duration.rate;
 
 export function renderAssetIds(plan: RenderPlan) {
   const items = [...plan.video, ...plan.audio.flat()];
   return [...new Set(items.flatMap(item => item.kind === 'clip' ? [item.assetId] : []))];
 }
 
-type Context = { plan: RenderPlan; sources: VideoSource[]; limiterLatency?: boolean };
+type AudioGraph = { plan: Pick<RenderPlan, 'audio' | 'duration'>; sources: VideoSource[]; limiterLatency?: boolean };
+type Context = AudioGraph & { plan: RenderPlan };
 function trim(item: Extract<RenderSegment, { kind: 'clip' }>, sources: VideoSource[], kind: 'v' | 'a') {
   const index = sources.findIndex(source => source.id === item.assetId);
   if (index < 0) throw new Refusal('invalid_input', 'A linked input is missing.');
@@ -35,7 +36,7 @@ export function stereoFilter(probe?: VideoSource['probe']) {
   return probe?.channels === 1 ? 'pan=stereo|c0=c0|c1=c0' : 'aformat=channel_layouts=stereo';
 }
 
-function audioGraph({ plan, sources, limiterLatency }: Context) {
+export function audioGraph({ plan, sources, limiterLatency }: AudioGraph) {
   const tracks = plan.audio.filter(track => track.length > 0);
   const graph = tracks.flatMap((track, index) => {
     const labels = track.map((_, i) => `[a${index}_${i}]`);
