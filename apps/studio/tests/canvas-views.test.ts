@@ -3,7 +3,7 @@ import test, { type TestContext } from 'node:test';
 import { type CanvasDocument, exampleId } from '@sanaa/contracts';
 import { useCanvas } from '../src/pages/canvas-model.js';
 import { createApi } from '../src/shared/api.js';
-import { useTools } from '../src/shared/hooks.js';
+import { usePageContext, useTools } from '../src/shared/hooks.js';
 import { runHook } from './run-hook.js';
 
 const id = (n: number) => exampleId.slice(0, -1) + n;
@@ -61,4 +61,37 @@ test('brand applies to the shown selection while the focus claim is pending', as
     hook.unmount();
     await hook.settle();
   }
+});
+
+test('page context publishes on return and ignores background changes', async context => {
+  const tab = browser(context);
+  const published: string[] = [];
+  const api = createApi(async (_path, request) => {
+    const { input } = JSON.parse(String(request?.body));
+    published.push(input.layerId);
+    return ok(null);
+  });
+  let selected = id(4);
+  const hook = runHook(() => usePageContext({ api, route: '/canvas', selected: [selected],
+    visible: [id(4), id(5)], scope: { layerId: selected } }));
+  try {
+    await hook.settle();
+    tab.focus(true);
+    await hook.settle();
+    tab.focus(false);
+    tab.focus(true);
+    await hook.settle();
+    tab.focus(false);
+    tab.document.visibilityState = 'hidden';
+    selected = id(5);
+    hook.rerender();
+    await hook.settle();
+    tab.focus(true);
+    await hook.settle();
+    assert.deepEqual(published, [id(4), id(4)]);
+    tab.document.visibilityState = 'visible';
+    tab.document.dispatchEvent(new Event('visibilitychange'));
+    await hook.settle();
+    assert.deepEqual(published, [id(4), id(4), id(5)]);
+  } finally { hook.unmount(); await hook.settle(); }
 });
