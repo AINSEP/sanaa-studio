@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useRef, useSt
 import { createPortal } from 'react-dom';
 import { useT } from '@jini-ai/ui';
 import { savePreference } from '../shared/preferences.js';
-import { effectiveSide, initialColumn, type Column, type Side } from './column-state.js';
+import { effectiveSide, initialColumn, sideKey, type Column, type Side } from './column-state.js';
 import type { MenuItem, PageMenus } from './menus.js';
 
 export type { MenuItem } from './menus.js';
@@ -12,13 +12,15 @@ type State = Column & {
   controls: HTMLElement | null;
   /** How many mounted, active pages have controls. */
   panels: number;
+  /** How many of those are editor pages, which keep their own side. */
+  editors: number;
   menus: Readonly<Record<string, PageMenus>>;
   tabs: Readonly<Record<string, readonly MenuItem[]>>;
 };
 export type SlotStore = ReturnType<typeof createSlotStore>;
 
 export function createSlotStore() {
-  let state: State = { ...initialColumn(), heading: null, controls: null, panels: 0, menus: {}, tabs: {} };
+  let state: State = { ...initialColumn(), heading: null, controls: null, panels: 0, editors: 0, menus: {}, tabs: {} };
   const listeners = new Set<() => void>();
   return {
     get: () => state,
@@ -77,14 +79,15 @@ export function HeadingTabList({ children }: { children: ReactNode }) {
 }
 
 /** Makes the Controls side of the right-hand column available while mounted and active. */
-export function useControlsPresence(present: boolean) {
+export function useControlsPresence(present: boolean, editor = false) {
   const store = useContext(Slots);
   const active = useContext(PageActive);
   useEffect(() => {
     if (!store || !active || !present) return;
-    store.set(state => ({ panels: state.panels + 1 }));
-    return () => store.set(state => ({ panels: state.panels - 1 }));
-  }, [store, active, present]);
+    const count = (by: number) => store.set(state => ({ panels: state.panels + by, editors: state.editors + (editor ? by : 0) }));
+    count(1);
+    return () => count(-1);
+  }, [store, active, present, editor]);
 }
 
 export function PageControls({ label, children }: { label: string; children: ReactNode }) {
@@ -153,12 +156,14 @@ export function usePageMenus() {
 
 export function useRightColumn() {
   const store = useContext(Slots);
-  const saved = useSlot(state => state.side, 'ai' as Side);
+  const saved = useSlot(state => state[sideKey(state.editors > 0)], 'ai' as Side);
   const open = useSlot(state => state.open, false);
   const hasControls = useSlot(state => state.panels > 0, false);
   const show = useCallback((side: Side) => {
-    savePreference('column.side', side);
-    store?.set(() => ({ side, open: true }));
+    // Read when pressed: a chat request can arrive in the same commit that changes the page.
+    const key = sideKey(!!store?.get().editors);
+    savePreference('column.' + key, side);
+    store?.set(() => ({ [key]: side, open: true }));
   }, [store]);
   const close = useCallback(() => store?.set(() => ({ open: false })), [store]);
   return { side: effectiveSide(saved, hasControls), hasControls, open, show, close };

@@ -74,7 +74,7 @@ function useShell(session: Session) {
   const column = useRightColumn();
   const narrow = useNarrow();
   // Every editor page has a Controls side: it puts the chat away and gives the editor its own column back.
-  useControlsPresence(!!editor.site);
+  useControlsPresence(!!editor.site, true);
   const closeColumn = useCallback(() => {
     column.close();
     document.querySelector<HTMLElement>('[data-agent-element="column-ai"]')?.focus();

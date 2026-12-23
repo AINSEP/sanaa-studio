@@ -2,16 +2,19 @@ import { useSyncExternalStore } from 'react';
 import { readPreference } from '../shared/preferences.js';
 
 export type Side = 'ai' | 'controls';
-export type Column = { side: Side; open: boolean };
+/** `side` is what ordinary pages last showed; editors keep their own, so they open on the chat whatever another page showed. */
+export type Column = { side: Side; editorSide: Side; open: boolean };
 /** Below this width the right-hand column folds away and opens over the page. */
 export const narrowQuery = '(max-width: 859px)';
 
-export const initialColumn = (): Column => ({ side: readPreference('column.side', 'ai') === 'controls' ? 'controls' : 'ai', open: false });
+export const sideKey = (editor: boolean) => editor ? 'editorSide' as const : 'side' as const;
+const savedSide = (editor: boolean): Side => readPreference('column.' + sideKey(editor), 'ai') === 'controls' ? 'controls' : 'ai';
+export const initialColumn = (): Column => ({ side: savedSide(false), editorSide: savedSide(true), open: false });
 /** A page without controls shows the chat; the saved choice waits for one that has them. */
 export const effectiveSide = (side: Side, hasControls: boolean): Side => hasControls ? side : 'ai';
 
 /** The side whose button is filled, if the column is on screen at all. */
-export function activeSide({ side, open, narrow }: Column & { narrow: boolean }) {
+export function activeSide({ side, open, narrow }: { side: Side; open: boolean; narrow: boolean }) {
   return !narrow || open ? side : undefined;
 }
 
