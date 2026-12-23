@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { moduleListing, Refusal, type ModuleDefinition } from '@sanaa/contracts';
+import { defineTool, empty, moduleListing, Refusal, type ModuleDefinition } from '@sanaa/contracts';
 import { fixtureModule } from '@sanaa/fixture';
 import { gatedTool, probeModule, probeTool } from '@sanaa/fixture/testing';
 import { modulesMigration } from '../src/adapters/sql/modules.js';
@@ -123,6 +123,18 @@ test('module activation reads its independent risks once', () => {
   return withHost([definition], async host => {
     assert.ok((await install(host, 'probe')).ok);
     assert.equal(reads, 1);
+  });
+});
+
+test('module writes retain their activity records regardless of their declarations', () => {
+  const tool = defineTool({ id: 'probe.write', description: 'Write a probe value.', input: empty, example: {}, risk: 'write',
+    audit: false, run: () => 'recorded' });
+  return withHost([probeModule({ tools: [tool] })], async host => {
+    assert.ok((await install(host, 'probe')).ok);
+    assert.deepEqual(await owner(host, tool.id, {}), { ok: true, value: 'recorded' });
+    const activity = await owner(host, 'activity.list', {});
+    assert.ok(activity.ok);
+    assert.ok((activity.value as { tool: string }[]).some(row => row.tool === tool.id));
   });
 });
 

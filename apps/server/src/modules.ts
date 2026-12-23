@@ -127,14 +127,15 @@ function stage(context: Context, definition: ModuleDefinition): Staged {
   try {
     const contribution = definition.contribute({ signal: controller.signal, services: required.services(manifest.id, controller.signal) });
     dispose = contribution.dispose?.bind(contribution);
+    const { tools, derived } = contribution;
     const declared = new Set(manifest.tools);
-    if (contribution.tools.length !== declared.size || contribution.tools.some(tool => !declared.has(tool.id))) {
+    if (tools.length !== declared.size || tools.some(tool => !declared.has(tool.id))) {
       throw new Refusal('conflict', 'The module tools do not match its manifest.');
     }
-    if (contribution.tools.some(tool => required.tools.tools.has(tool.id))) throw new Refusal('conflict', 'A module tool ID is already in use.');
-    const { tools, derived } = contribution;
+    if (tools.some(tool => required.tools.tools.has(tool.id))) throw new Refusal('conflict', 'A module tool ID is already in use.');
     if (!derived) throw new Error('The module is missing its independent tool risks.');
-    const change = required.tools.prepare({ detach: live.studio ? [live.studio] : [], attach: [[required.studio(registry.table, () => installable(context))], [{ tools, derived }]] });
+    const moduleTools = tools.map(tool => ({ ...tool, audit: undefined }));
+    const change = required.tools.prepare({ detach: live.studio ? [live.studio] : [], attach: [[required.studio(registry.table, () => installable(context))], [{ tools: moduleTools, derived }]] });
     return { manifest, registry, controller, change, dispose };
   } catch (error) {
     controller.abort();
