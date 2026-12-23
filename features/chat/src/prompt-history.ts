@@ -32,7 +32,8 @@ function projectRow(row: ChatMessage) {
     ? '[run ' + (row.runStatus === 'canceled' ? 'stopped' : row.runStatus) + ']' : '';
   const tools = (row.events ?? []).map(projectEvent).filter(line => line !== undefined);
   const groups = groupTools(tools);
-  const summary = [content.text, status].filter(Boolean).join(' ');
+  const files = row.attachments?.map(file => file.name).join(', ');
+  const summary = [content.text, files && '[attached ' + files + ']', status].filter(Boolean).join(' ');
   const parts = [summary, ...tools.map(line => annotatedLine(line, groups))].filter(Boolean);
   return { prefix, summary, groups, text: parts.length ? prefix + parts.join(' ') : '',
     clipped: content.clipped || tools.some(line => line.clipped) };

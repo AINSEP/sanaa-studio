@@ -1,12 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
 import type { MemorySnapshot } from '@sanaa/contracts';
-import { approximateMetric, formatCpu, formatMemory } from '../src/shared/resource-values.js';
-import { ResourcesDialog, ResourcesTrigger } from '../src/shell/ResourcesChip.js';
+import { approximateMetric, formatCpu, formatMemory, resourceWarning } from '../src/shared/resource-values.js';
 
-const noAction = () => undefined;
 const normal: MemorySnapshot = {
   metric: 'rss-approx', pollIntervalMs: 5000,
   total: { bytes: 418_000_000, cpuPercent: 4.9, highMemory: false, highCpu: false },
@@ -37,29 +33,10 @@ test('formats decimal memory, rounds CPU and distinguishes missing from zero and
   assert.equal(approximateMetric('private-working-set'), false);
 });
 
-function chip(memory?: MemorySnapshot) {
-  return renderToStaticMarkup(createElement(ResourcesTrigger, { memory, open: false, onOpen: noAction }));
-}
-test('resource chip is an accessible agent-openable button in normal, warning and unavailable states', () => {
-  assert.match(chip(normal), /<button type="button".*data-agent-element="resources-chip".*aria-label="[^"]*~0\.4 GB approx\.[^"]*".*aria-haspopup="dialog"/);
-  assert.match(chip(normal), /data-warning="false"/);
-  assert.doesNotMatch(chip({ ...normal, metric: 'private-working-set' }), /approx\./);
-  assert.match(chip(warning), /data-warning="true".*aria-label="[^"]*~2\.0 GB[^"]*High memory use[^"]*Sustained high CPU use/);
-  assert.match(chip({ ...normal, rows: warning.rows }), /data-warning="true"/);
-  assert.match(chip(), /data-warning="false".*aria-label="[^"]*Memory unavailable/);
-});
-
-function dialog(memory?: MemorySnapshot) {
-  return renderToStaticMarkup(createElement(ResourcesDialog, { memory, open: true, onClose: noAction, onMemory: noAction }));
-}
-test('resources dialog shows totals before indented rows, warnings, unavailable readings and a Memory link', () => {
-  const html = dialog(normal);
-  assert.match(html, /<dialog[^>]*aria-labelledby=/);
-  assert.match(html, /<h2[^>]*>Resources<\/h2>/);
-  assert.match(html, /Total:.*~0\.4 GB.*CPU 5% of one core/);
-  assert.match(html, /resource-total.*Sanaa Studio.*resource-process.*Main process.*123/);
-  assert.match(html, /CPU uses one core as 100%\./);
-  assert.match(html, /href="\/memory">Open Memory page/);
-  assert.match(dialog(warning), /resource-process.*Video tools.*High memory use.*Sustained high CPU use/);
-  assert.match(dialog(), /Total:.*Memory unavailable.*CPU unavailable/);
+test('the Settings mark warns about high memory in total or in one process, and sustained total CPU', () => {
+  assert.equal(resourceWarning(undefined), false);
+  assert.equal(resourceWarning(normal), false);
+  assert.equal(resourceWarning(warning), true);
+  assert.equal(resourceWarning({ ...normal, rows: warning.rows }), true);
+  assert.equal(resourceWarning({ ...normal, total: { ...normal.total, highCpu: true } }), true);
 });

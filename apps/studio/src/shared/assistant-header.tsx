@@ -8,20 +8,20 @@ import type { ComponentProps } from 'react';
 import { useStudioCleanup } from './chat-cleanup.js';
 import type { useConversations } from './chat-conversations.js';
 
-function DockIcon({ label, icon, onClick, disabled }: {
-  label: string; icon: ComponentProps<typeof RemixIcon>['name']; onClick(): void; disabled?: boolean;
+function DockIcon({ label, icon, onClick, disabled, extra = '' }: {
+  label: string; icon: ComponentProps<typeof RemixIcon>['name']; onClick(): void; disabled?: boolean; extra?: string;
 }) {
-  return <button type="button" className="jini-assistant-dock-icon-button" aria-label={label} title={label} onClick={onClick} disabled={disabled}>
+  return <button type="button" className={'jini-assistant-dock-icon-button' + extra} aria-label={label} title={label} onClick={onClick} disabled={disabled}>
     <RemixIcon name={icon} size={16}/>
   </button>;
 }
 
 type HeaderProps = {
   sections: ComponentProps<typeof ChatSettingsDialog>['displaySections'];
-  model: ReturnType<typeof useConversations>; busy: boolean; expanded: boolean; expand(): void; close(): void;
+  model: ReturnType<typeof useConversations>; busy: boolean; close(): void;
 };
 
-export function AssistantHeader({ sections, model, busy, expanded, expand, close }: HeaderProps) {
+export function AssistantHeader({ sections, model, busy, close }: HeaderProps) {
   const t = useT();
   const id = model.active?.id ?? null;
   const title = model.rows.find(row => row.id === id)?.title ?? null;
@@ -35,8 +35,8 @@ export function AssistantHeader({ sections, model, busy, expanded, expand, close
     </div>
     <DockIcon label={t('New chat')} icon="add-line" onClick={model.newChat} disabled={busy}/>
     <ChatHistory sections={sections} model={model} busy={busy}/>
-    {!expanded && <DockIcon label={t('Expand chat')} icon="fullscreen-line" onClick={expand}/>}
-    <DockIcon label={t(expanded ? 'Leave chat' : 'Close assistant')} icon="close-line" onClick={close}/>
+    {/* The column is always there on a wide window, so only the narrow overlay shows this. */}
+    <DockIcon label={t('Close assistant')} icon="close-line" onClick={close} extra=" studio-column-close"/>
   </header>;
 }
 

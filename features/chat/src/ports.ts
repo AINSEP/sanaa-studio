@@ -1,4 +1,4 @@
-import type { ChatEvent, ChatInput, ChatMessage, Conversation, ProviderId, ProviderStatus } from '@sanaa/contracts';
+import type { ChatAgent, ChatAttachmentRef, ChatEvent, ChatInput, ChatMessage, ChatSettings, ClaimedAttachment, Conversation, ProviderId, ProviderStatus } from '@sanaa/contracts';
 
 export type Turn = {
   id: string; provider: ProviderId; message: string; history: string; token: string; session?: string; reasoning?: ChatInput['reasoning'];
@@ -7,11 +7,17 @@ export type Turn = {
   conversationId?: string;
   /** Use the owner's personal CLI setup for this turn. The host fills it from its settings. */
   personal?: boolean;
+  /** The owner's pick; absent launches Studio's own default. */
+  model?: string;
+  workingDirectory?: string;
+  attachments?: ClaimedAttachment[];
 };
 export interface ChatProvider {
   /** Where a saved CLI session may be resumed. A provider that keeps no sessions leaves this out. */
-  sessionScope?(provider: ProviderId, workspace: string): string;
+  sessionScope?(provider: ProviderId, workspace: string, pick?: Omit<SessionKey, 'provider'>): string;
   inventory(required: { refresh: boolean }): Promise<ProviderStatus[]>;
+  /** Runtimes with their models. A provider without it offers no model choice. */
+  agents?(required: { refresh: boolean; personal?: boolean }): Promise<ChatAgent[]>;
   run(required: { turn: Turn; signal: AbortSignal; emit(event: ChatEvent): void; spawned?(): void }): Promise<{ session?: string }>;
 }
 /** The owner's persisted runtime choice, so a restart and a fresh browser restore the same provider. */
@@ -28,6 +34,25 @@ export interface ChatHistory {
   messages(id: string): Promise<ChatMessage[]>;
   recent(id: string, limit: number): Promise<ChatMessage[]>;
   save(conversationId: string, message: ChatMessage): Promise<ChatMessage>;
-  session(conversationId: string, provider: ProviderId): Promise<string | undefined>;
-  setSession(required: { conversationId: string; provider: ProviderId; session?: string }): Promise<void>;
+  session(conversationId: string, key: SessionKey): Promise<string | undefined>;
+  setSession(required: SessionKey & { conversationId: string; session?: string }): Promise<void>;
+  /** Forget the conversation's sessions under every other key: they miss the messages of the turn about to run. */
+  keepSession(required: SessionKey & { conversationId: string }): Promise<void>;
+}
+/** What a CLI session was started with. Only a session with the same key may be resumed. */
+export type SessionKey = { provider: ProviderId; model?: string; folder?: string };
+export interface ChatSettingsStore {
+  get(conversationId: string): Promise<ChatSettings | undefined>;
+  /** `undefined` removes the conversation's row. */
+  put(conversationId: string, settings: ChatSettings | undefined): Promise<void>;
+  /** The owner's latest choice, which a new chat starts with. */
+  last(): Promise<ChatSettings | undefined>;
+  setLast(settings: ChatSettings): Promise<void>;
+  /** Folders conversations use, the latest first. */
+  folders(): Promise<string[]>;
+}
+export interface ChatAttachments {
+  /** Takes the uploads for one run, in order. Each file stays readable until `release`. */
+  claim(required: { attachments: ChatAttachmentRef[]; runId: string }): Promise<ClaimedAttachment[]>;
+  release(runId: string): Promise<void>;
 }

@@ -3,6 +3,11 @@ import type { CraftRelease } from './modules.js';
 
 const relativePath = z.string().max(200).regex(/^(?:[A-Za-z0-9_][A-Za-z0-9._-]*\/)*[A-Za-z0-9_][A-Za-z0-9._-]*\/?$/);
 
+const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+
+/** The colours a page without its own gets: its surface, and the darker one of its fields. */
+export const editorColors = { surface: '#282828', field: '#202020' } as const;
+
 /**
  * An upstream editor's own web build, hosted unmodified as a module page. A module route carries this so Studio can
  * frame it without knowing the app: everything particular to one upstream build belongs in the module that declares it.
@@ -18,14 +23,26 @@ export const craftEditorPage = z.object({
   /** Request prefixes the build asks for that live elsewhere in its own folder. */
   aliases: z.array(z.object({ from: relativePath, to: relativePath })).max(8),
   /**
-   * Where Studio's chat goes, in CSS pixels. It is `width` wide and starts `top` below the Studio bar. By default it
-   * lies `over` the editor's own right-hand column; an editor without such a column has it `beside`, and narrows.
-   * `bottom` keeps it above rows the editor has under that column, such as a status bar.
+   * The editor's own right-hand column, in CSS pixels: `width` wide, its content starting `top` below the top of the
+   * editor. By default Studio's chat lies `over` it; an editor without such a column has the chat `beside`, and narrows.
+   * `bottom` keeps the chat above rows the editor has under that column, such as a status bar.
    */
   panel: z.object({
     width: z.number().int().positive(), top: z.number().int().nonnegative(), bottom: z.number().int().nonnegative().optional(),
     place: z.enum(['over', 'beside']).optional(),
   }),
+  /** What Studio paints around the editor, so the two read as one window. Absent: `editorColors`. */
+  /** `dim`: the colour of dim text, for surfaces too light for the dark theme's own. */
+  colors: z.object({ surface: hexColor, field: hexColor, dim: hexColor.optional() }).optional(),
+  /**
+   * The editor's own menu row, when Studio's buttons can sit over its empty right end: `end` is where its menus stop,
+   * from the editor's left edge. Absent: Studio draws its own row above the editor.
+   */
+  menuRow: z.object({
+    place: z.literal('over'), height: z.number().int().positive(), end: z.number().int().nonnegative(), color: hexColor,
+  }).optional(),
+  /** Draws a large editor smaller. Absent: 1. */
+  zoom: z.number().min(0.25).max(2).optional(),
 });
 export type CraftEditorPage = z.output<typeof craftEditorPage>;
 

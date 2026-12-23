@@ -1,6 +1,7 @@
 import { isAbsolute } from 'node:path';
 import { Refusal, workerReply, workerRequest, type WorkerTurn } from '@sanaa/contracts';
 import { openTrace } from '@sanaa/trace-sqlite';
+import { listAgents } from './agents.js';
 import { z } from 'zod';
 import { classifyFailure } from './failure.js';
 import { runConsole } from './console.js';
@@ -31,6 +32,7 @@ export function startWorker() {
   // The server passes the driver's variables only when it offers the driver.
   const driver = externalDriverEnvironment(process.env);
   const inventory = createInventory(baseEnvironment(process.env), { driver });
+  const agents = createAgentCatalog(inventory);
   // Created once so Jini's live chats keep each conversation's CLI running between turns.
   const executors = createNativeExecutors({ state, driver });
   let active: { id: string; abort: AbortController; done: Promise<void> } | undefined;
@@ -45,11 +47,7 @@ export function startWorker() {
       if (active?.id === request.id) active.abort.abort();
       return;
     }
-    if (request.type === 'inventory') {
-      void inventory(request).then(value => send({ type: 'inventory', id: request.id, providers: value.providers }),
-        error => send({ type: 'failed', id: request.id, ...classifyFailure(error, { message: 'Studio could not check CLI sign-in.' }) }));
-      return;
-    }
+    if (request.type !== 'run') { void answerQuery(request, { inventory, agents, send }); return; }
     const { turn } = request;
     if (active) { send({ type: 'failed', id: turn.id, code: 'busy', message: 'The assistant is already working on a reply.' }); return; }
     const abort = new AbortController();
@@ -69,6 +67,29 @@ export function startWorker() {
   };
   process.once('disconnect', stop);
   process.once('SIGTERM', stop);
+}
+
+/** Model discovery runs each CLI, so one answer serves a minute unless the owner asks again. */
+function createAgentCatalog(inventory: ReturnType<typeof createInventory>) {
+  let last: { at: number; personal: boolean; rows: ReturnType<typeof listAgents> } | undefined;
+  return ({ refresh, personal }: { refresh: boolean; personal: boolean }) => {
+    if (!refresh && last?.personal === personal && Date.now() - last.at < 60_000) return last.rows;
+    const rows = inventory({ refresh }).then(scan => listAgents({ ...scan, personal }));
+    last = { at: Date.now(), personal, rows };
+    rows.catch(() => { last = undefined; });
+    return rows;
+  };
+}
+
+type Query = Exclude<z.output<typeof workerRequest>, { type: 'run' | 'cancel' }>;
+async function answerQuery(request: Query, { inventory, agents, send }: {
+  inventory: ReturnType<typeof createInventory>; agents: ReturnType<typeof createAgentCatalog>; send(raw: unknown): void;
+}) {
+  const { id } = request;
+  try {
+    if (request.type === 'agents') send({ type: 'agents', id, agents: await agents(request) });
+    else send({ type: 'inventory', id, providers: (await inventory(request)).providers });
+  } catch (error) { send({ type: 'failed', id, ...classifyFailure(error, { message: 'Studio could not check CLI sign-in.' }) }); }
 }
 
 function reportTraceFailure(error: unknown) {

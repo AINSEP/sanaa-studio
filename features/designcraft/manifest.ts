@@ -11,6 +11,7 @@ export const designcraftPage = {
   aliases: [],
   // Its right-hand column (Properties and Layers) is 260 px wide at every window size and starts below the menu row.
   panel: { width: 260, top: 33, place: 'over' },
+  colors: { surface: '#535353', field: '#454545', dim: '#c8c8c8' },
 } satisfies CraftEditorPage;
 
 /** The label and description are keys in Studio's English dictionary. */

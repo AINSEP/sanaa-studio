@@ -1,0 +1,20 @@
+/* The work area is the stage: the tool rows on top, the viewport filling the rest. A very short window scrolls once. */
+.workspace-content > .canvas-page { display: flex; flex-direction: column; gap: 0; height: 100%; padding: 0; }
+.canvas-page > .empty { flex: 1; }
+.canvas-space { display: flex; flex: 1; flex-direction: column; min-width: 0; padding: 0; }
+.canvas-space > .canvas-stage-tools { flex: none; justify-content: flex-start; column-gap: 12px; }
+.canvas-space > .canvas-viewport { position: relative; flex: 1 1 0; width: 100%; min-height: 240px; overflow: hidden; touch-action: none; background: var(--surface-2); }
+.canvas-space > p { padding: 12px; }
+
+/* Heading: the two selects shrink first; HeadingMore then takes over what still does not fit. */
+.studio-page-header:has(.canvas-size) .page-heading-actions { flex: 1 1 0; min-width: 0; }
+.page-heading-actions:has(> .canvas-size) > select { flex: 0 1 150px; min-width: 72px; }
+.page-heading-actions:has(> .canvas-size) > * { white-space: nowrap; }
+.page-heading-actions:has(> .canvas-size) > :not(select) { flex: none; }
+.page-heading-actions > .canvas-save { margin-inline-start: auto; }
+.canvas-resize > .workspace-popover { display: grid; width: max-content; }
+
+.page-controls:has(> .canvas-inspector) { gap: 0; padding: 0; }
+.canvas-new-dialog { width: min(20rem, calc(100vw - 32px)); }
+.canvas-new-dialog .fields { display: grid; gap: var(--space-2); align-items: start; margin-block-end: var(--space-2); }
+.canvas-new-dialog label { display: grid; gap: 4px; }

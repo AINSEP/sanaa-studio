@@ -121,11 +121,21 @@ async function owner(runtime: Runtime, input: Request) {
   const { req, res, path } = input;
   if (at(input, '/api/voice')) return voiceRoute(runtime.host.voice, input);
   if (isEditorLivePath(path)) return editorPage(runtime, input);
+  if (chatPaths.has(path)) return chatPage(runtime, input);
   // Jini's route checks the origin and the JSON body itself.
   if (runtime.pageEvents && at(input, pageEventsPath)) return pageEvents(runtime.pageEvents, input);
   if (req.method === 'POST') return ownerPost(runtime, input);
   if (req.method === 'GET' && at(input, '/api/local-access/token')) return mcpCredential(runtime, { req, res });
   return ownerRead(runtime, input);
+}
+
+const chatPaths = new Set(['/api/agents', '/api/agents/rescan', '/api/attachments']);
+
+/** Jini's chat routes. Upload bytes are posted as they are; every other change is JSON. */
+function chatPage(runtime: Runtime, { req, res, path }: Request) {
+  const upload = path === '/api/attachments' && req.method === 'POST';
+  if (!upload && !isRead(req) && !runtime.access.acceptsJson(req, runtime.address)) return unsupportedMedia(res);
+  return runtime.host.chatRoutes({ req, res, path, address: runtime.address });
 }
 
 /** Document bytes are posted as they are; everything else an editor page posts is JSON. */

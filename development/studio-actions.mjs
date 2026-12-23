@@ -24,7 +24,10 @@ export const parity = {
     'studio.settings.get': ['load privacy settings'], 'studio.settings.set': ['owner turns location removal on or off', 'owner turns personal CLI settings on or off'],
   },
   chat: {
-    'chat.providers': ['load status', 'refresh login'], 'chat.provider.select': ['select a CLI', 'select local tool console'],
+    'chat.providers': ['load status', 'refresh login'],
+    'chat.conversation.settings.get': ['open a conversation', 'after a reply'],
+    'chat.conversation.settings.set': ['select a CLI', 'select local tool console', 'pick a model', 'pick an effort', 'choose a folder'],
+    'chat.folder.status': ['chooser availability', 'recent folders', 'folder still there'], 'chat.folder.pick': ['open the folder chooser'],
     'chat.conversation.list': ['browse saved conversations'], 'chat.conversation.create': ['new conversation'],
     'chat.conversation.seed': ['split a chat from a reply'],
     'chat.conversation.rename': ['edit title'], 'chat.conversation.delete': ['confirmed delete', 'confirmed selection by ID'],

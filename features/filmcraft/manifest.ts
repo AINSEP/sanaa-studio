@@ -13,6 +13,7 @@ export const filmcraftPage = {
   aliases: [],
   // The timeline takes the whole width below the monitors, so the chat sits beside the editor.
   panel: { width: 340, top: 0, place: 'beside' },
+  colors: { surface: '#1d1d1d', field: '#0e0e0e' },
 } satisfies CraftEditorPage;
 
 /** The label and description are keys in Studio's English dictionary. */

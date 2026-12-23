@@ -13,6 +13,9 @@ export const pdfcraftPage = {
   aliases: [],
   // PdfCraft has its own tool columns on both sides and none for Studio to cover, so the chat sits beside it.
   panel: { width: 340, top: 0, place: 'beside' },
+  colors: { surface: '#262628', field: '#1c1c1e' },
+  // Its rows need about 900px: at this size they fit beside the chat on a laptop.
+  zoom: 0.8,
 } satisfies CraftEditorPage;
 
 /** The label and description are English dictionary keys. */

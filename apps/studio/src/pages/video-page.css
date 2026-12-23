@@ -1,0 +1,10 @@
+/* Wide things scroll in themselves; no track of the page grows past the work area. */
+.video-page, .video-page .studio-tab-panel, .video-page .type-panel, .video-page .job-ledger { grid-template-columns: minmax(0, 1fr); }
+.video-page fieldset.caption-cue { grid-template-columns: 8rem 8rem minmax(0, 1fr) auto; }
+.video-page .caption-cue textarea { width: 100%; }
+.video-page .project-timeline .timeline-view-toolbar input[type="range"] { flex: 1 1 8rem; min-width: 0; }
+.video-page .timeline-view-toolbar select { max-width: 14rem; }
+@container (max-width: 40rem) {
+  .video-page fieldset.caption-cue { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.video-page label:has(> input[type="checkbox"]) { display: flex; align-items: center; }

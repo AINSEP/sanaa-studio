@@ -1,10 +1,11 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { useT } from '@jini-ai/ui';
-import { isNativeCraftAsset, type Asset, type CraftEditorPage, type RouteTable } from '@sanaa/contracts';
+import { isNativeCraftAsset, type Asset, type RouteTable } from '@sanaa/contracts';
 import type { EditorDocuments } from '../module-views.js';
 import { useCraftAssets } from '../pages/craft-workspace.js';
 import { useHostReads, type Session } from '../shared/hooks.js';
 import { invokeInEditor, unreadyEditor, type useDocumentActions } from './hooks.js';
+import { publishLibrary } from './library.js';
 
 export type EditorsByModule = Readonly<Record<string, EditorDocuments>>;
 
@@ -34,21 +35,19 @@ export function OpenInEditor({ asset, editors, session, openRoute }: {
   </button>)}</>;
 }
 
-/** Open from Library and Save to Library, in the editor's own bar. */
-export function DocumentActions({ documents, session, actions }: {
-  documents: EditorDocuments | undefined; session: Session; actions: ReturnType<typeof useDocumentActions>;
+/** Gives the shell this editor's Open from Library and Save to Library while its frame is mounted. */
+export function LibraryPublisher({ moduleId, documents, session, actions }: {
+  moduleId: string; documents: EditorDocuments; session: Session; actions: ReturnType<typeof useDocumentActions>;
 }) {
-  const t = useT();
   const { read } = useHostReads(session.api, session.refresh);
-  const accepts = useCallback((asset: Asset) => documents !== undefined && opens(documents, asset), [documents]);
+  const accepts = useCallback((asset: Asset) => opens(documents, asset), [documents]);
   const assets = useCraftAssets(read, String(session.stamp), accepts);
-  if (!documents) return null;
-  return <div className="studio-editor-documents">
-    <select aria-label={t('Open from Library')} value="" disabled={actions.busy || !assets?.length}
-      onChange={event => { void actions.open(event.target.value); }}>
-      <option value="">{t('Open from Library')}</option>
-      {assets?.map(asset => <option key={asset.id} value={asset.id}>{asset.name}</option>)}
-    </select>
-    <button type="button" data-agent-element="editor.save-to-library" disabled={actions.busy} onClick={() => { void actions.save(); }}>{t('Save to Library')}</button>
-  </div>;
+  const latest = useRef(actions);
+  latest.current = actions;
+  const { busy } = actions;
+  useEffect(() => publishLibrary(moduleId, {
+    busy, files: (assets ?? []).map(({ id, name }) => ({ id, name })),
+    open: id => { void latest.current.open(id); }, save: () => { void latest.current.save(); },
+  }), [moduleId, busy, assets]);
+  return null;
 }

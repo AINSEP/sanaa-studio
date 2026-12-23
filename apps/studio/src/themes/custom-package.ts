@@ -6,7 +6,7 @@ import { fontChoices } from './fonts.js';
 
 export const customKey = 'sanaa.design-system';
 export const localThemePolicy = { allowedFontImports: [] };
-const systemFamilies = ['system-ui', 'sans-serif', 'serif', 'monospace', 'ui-monospace', 'ui-sans-serif'];
+const systemFamilies = ['Inter', 'system-ui', 'sans-serif', 'serif', 'monospace', 'ui-monospace', 'ui-sans-serif'];
 const monoFamilies = ['JetBrains Mono Variable', 'Geist Mono Variable'];
 const roles = ['--font-ui', '--font-display', '--font-mono'];
 

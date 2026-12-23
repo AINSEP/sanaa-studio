@@ -2,13 +2,13 @@
   width: min(40rem, calc(100% - 2rem));
   max-height: min(34rem, calc(100% - 2rem));
   margin: min(12vh, 6rem) auto auto;
-  padding: var(--space-4);
+  padding: 12px;
   overflow: auto;
-  background: var(--surface);
+  background: var(--popover);
   color: var(--fg);
   border: 1px solid var(--border-strong);
   border-radius: var(--r-lg);
-  box-shadow: 0 1rem 4rem rgb(0 0 0 / 30%);
+  box-shadow: var(--shadow-md);
 }
 
 .command-palette::backdrop { background: rgb(0 0 0 / 42%); }
@@ -16,7 +16,8 @@
 .command-palette-search {
   width: 100%;
   margin-block: var(--space-2) var(--space-3);
-  padding: var(--space-2) var(--space-3);
+  padding: 3px 8px;
+  min-height: 24px;
   border: 1px solid var(--border-strong);
   border-radius: var(--r-control);
   background: var(--surface-2);
@@ -31,12 +32,13 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
+  padding: 4px 8px;
   border: 1px solid transparent;
   border-radius: var(--r-sm);
   cursor: pointer;
 }
-.command-palette-options li[aria-selected='true'] { background: var(--accent-dim); border-color: var(--selected-ring); color: var(--selected-text-on-tint); }
+.command-palette-options li[aria-selected='true'] { background: var(--nav-active-bg); border-color: var(--selected-ring); color: var(--nav-active-fg); }
+.command-palette-options li[aria-selected='true'] small { color: inherit; }
 .command-palette-options li:hover { border-color: var(--selected-ring); }
 .command-palette-options li > span:first-child small { display: block; }
 .command-palette-hints { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }

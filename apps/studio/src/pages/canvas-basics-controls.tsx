@@ -19,16 +19,22 @@ export function SaveBadge({ model }: { model: Model }) {
   </div>;
 }
 
+/** Which edits have nothing to act on; the tool row and the Edit menu agree through this. */
+export function editState({ history, clipboard, interaction }: Pick<Model, 'history' | 'clipboard' | 'interaction'>) {
+  const none = interaction.selection.length === 0;
+  return { undo: !history?.undo.length, redo: !history?.redo.length, copy: none, paste: !clipboard?.count, duplicate: none, remove: none };
+}
+
 export function EditButtons({ model }: { model: Model }) {
-  const { t, history, clipboard, interaction } = model;
-  const selected = interaction.selection.length > 0;
+  const { t } = model;
+  const off = editState(model);
   return <div className="canvas-edit-buttons" role="group" aria-label={t('Edit controls')}>
-    <Button agentHandle="canvas-undo" onPress={model.undo} disabled={!history?.undo.length}>{t('Undo canvas edit')}</Button>
-    <Button agentHandle="canvas-redo" onPress={model.redo} disabled={!history?.redo.length}>{t('Redo canvas edit')}</Button>
-    <Button agentHandle="canvas-copy" variant="ghost" onPress={model.copy} disabled={!selected}>{t('Copy')}</Button>
-    <Button agentHandle="canvas-paste" variant="ghost" onPress={model.paste} disabled={!clipboard?.count}>{t('Paste')}</Button>
-    <Button agentHandle="canvas-duplicate" variant="ghost" onPress={model.duplicate} disabled={!selected}>{t('Duplicate')}</Button>
-    <Button agentHandle="canvas-delete" variant="ghost" onPress={model.remove} disabled={!selected}>{t('Delete')}</Button>
+    <Button agentHandle="canvas-undo" onPress={model.undo} disabled={off.undo}>{t('Undo canvas edit')}</Button>
+    <Button agentHandle="canvas-redo" onPress={model.redo} disabled={off.redo}>{t('Redo canvas edit')}</Button>
+    <Button agentHandle="canvas-copy" variant="ghost" onPress={model.copy} disabled={off.copy}>{t('Copy')}</Button>
+    <Button agentHandle="canvas-paste" variant="ghost" onPress={model.paste} disabled={off.paste}>{t('Paste')}</Button>
+    <Button agentHandle="canvas-duplicate" variant="ghost" onPress={model.duplicate} disabled={off.duplicate}>{t('Duplicate')}</Button>
+    <Button agentHandle="canvas-delete" variant="ghost" onPress={model.remove} disabled={off.remove}>{t('Delete')}</Button>
   </div>;
 }
 

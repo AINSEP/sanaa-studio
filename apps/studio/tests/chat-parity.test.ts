@@ -99,6 +99,23 @@ test('the dock receives the stream refusal code with actionable text exactly onc
     [{ code: 'unavailable', message: message + ' (unavailable)' }]);
 });
 
+test('a run names the picked model, the chat folder and the files on the newest message', async () => {
+  const { makeChatTransport } = await import('../src/shared/chat-transport.js');
+  const captured = deferred<Request>();
+  const api = createApi(async (url, init) => {
+    captured.resolve(new Request('http://127.0.0.1:8031' + url, init));
+    return new Response('event: end\ndata: {"status":"succeeded"}\n\n');
+  });
+  const transport = makeChatTransport({ api, refresh: () => undefined, t: key => key });
+  const file = { path: 'attachment:' + crypto.randomUUID(), name: 'poster.png', kind: 'image' as const, size: 3 };
+  await transport.startRun({ agentId: 'claude', context: { model: 'opus', workingDirectory: '/work' }, signal: AbortSignal.timeout(5000),
+    history: [{ id: 'old', role: 'user', content: 'Earlier', attachments: [{ ...file, name: 'old.png' }] },
+      { id: 'user', role: 'user', content: 'Look', attachments: [file] }] },
+  { onEvent: () => undefined, onError: error => assert.fail(error.message), onDone: () => undefined });
+  const body = await (await captured.promise).json() as Record<string, unknown>;
+  assert.deepEqual([body.model, body.workingDirectory, body.attachments], ['opus', '/work', [file]]);
+});
+
 test('runtime discovery rejects a send without posting to the server', async () => {
   const { makeChatTransport } = await import('../src/shared/chat-transport.js');
   const api = createApi(async () => assert.fail('No chat request while discovering runtimes'));

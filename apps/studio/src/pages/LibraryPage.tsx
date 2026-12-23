@@ -1,12 +1,15 @@
 import { OpenInEditor, type EditorRoute } from '../editor-frame/index.js';
-import { useRef, type ChangeEvent, type ReactNode } from 'react';
+import { useEffect, useRef, type ChangeEvent, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { acceptedMime, craftInterchange, craftProjectExtensions, mediaKindOf, type Asset, type MediaKind } from '@sanaa/contracts';
 import { RemixIcon } from '@jini-ai/ui';
+import { IconButton } from '@jini-ai/ui-kit/react';
 import { assetUrl } from '../shared/api.js';
 import { Fields, field, SelectEntity } from '../shared/controls.js';
 import type { Session } from '../shared/hooks.js';
 import { EmptyState, PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
 import { Tabs } from '../shared/tabs.js';
+import { importItemId, type MenuItem } from '../shell/menus.js';
+import { PageControls, usePageMenu, useRightColumn } from '../shell/page-slots.js';
 import { useLibrary } from './library-model.js';
 import { ReadError } from '../shared/read-error.js';
 
@@ -19,6 +22,10 @@ const importFormats = [...acceptedMime.options.filter(mime => mime !== 'applicat
   ...Object.values(craftInterchange).map(extension => '.' + extension)].join(',');
 const previewIcons = { image: 'image-line', vector: 'image-line', video: 'film-line', audio: 'music-2-line', document: 'file-text-line', project: 'file-line' } as const;
 type Model = ReturnType<typeof useLibrary>;
+type Ref<T> = RefObject<T | null>;
+
+// Only where there is a page to style: the tests load this module in Node, which cannot import a stylesheet.
+if (typeof document !== 'undefined') void import('./library-page.css');
 
 type Props = { session: Session; useLibraryHook?: typeof useLibrary; editors?: readonly EditorRoute[]; openRoute?(path: string): void };
 
@@ -26,30 +33,62 @@ export function LibraryPage({ session, useLibraryHook = useLibrary, editors = []
   const model = useLibraryHook(session);
   const { t, counts } = model;
   const tabs = mediaTabs.map(tab => ({ ...tab, count: counts?.[tab.id] }));
+  const picker = useRef<HTMLInputElement>(null);
+  const folders = useRef<HTMLDetailsElement>(null);
+  const newFolder = useRef<HTMLDetailsElement>(null);
+  usePageMenu(libraryMenus(model, { browse: () => picker.current?.click(), newFolder: () => openNewFolder(folders, newFolder) }));
+  const selected = model.assets?.items.find(asset => asset.id === model.selected);
+  const column = useRightColumn();
+  // One click only selects; this is the way from a file to its details, opening the column where it is folded away.
+  const showDetails = (id: string) => { model.select(id); column.show('controls'); };
   return <Tabs label="Media views" tabs={tabs} active={model.tab} onSelect={model.setTab} layout={({ list, panels }) =>
     <WorkspaceFrame>
       <section className="page library-page">
-        <PageHeader eyebrow="Content" title="Media" subtitle="Browse, organize and reuse your studio assets." actions={!model.trash && <MediaImport model={model}/>}/>
-        <ReadError reads={model.failures}/>
-        {list}
-        <FolderToolbar model={model}/>
-        <div className="panel media-shelf">
-          <div className="section-heading">
-            <div><h2>{t(mediaTabs.find(tab => tab.id === model.tab)?.label ?? 'All')}</h2>
-              <p>{t(model.trash ? 'Restore items you want to keep.' : 'Find the right asset for your next project.')}</p></div>
-            <Fields button="Find" onSubmit={data => model.setQuery(field(data, 'query'))}>
-              <input aria-label={t('Search by name')} name="query" type="search" placeholder={t('Search media…')}/>
-            </Fields>
+        <PageHeader title="Media" subtitle="Browse, organize and reuse your studio assets." tabs={list}
+          actions={<><SearchForm model={model}/>{!model.trash && <MediaImport model={model} input={picker}/>}</>}/>
+        <div className="with-side-list">
+          <FolderColumn model={model} host={folders} newFolder={newFolder}/>
+          <div className="media-shelf">
+            <ReadError reads={model.failures}/>
+            {panels}
           </div>
-          {panels}
         </div>
+        <PageControls label="Item details">
+          {selected ? <AssetActions key={selected.id + selected.name} asset={selected} model={model}
+            actions={asset => <OpenInEditor asset={asset} editors={editors} session={session} openRoute={openRoute}/>}/>
+            : <p className="muted">{t('Select an item to see its details here.')}</p>}
+        </PageControls>
       </section>
     </WorkspaceFrame>
-  }><AssetGrid model={model} actions={asset => <OpenInEditor asset={asset} editors={editors} session={session} openRoute={openRoute}/>}/></Tabs>;
+  }><AssetGrid model={model} details={showDetails}/></Tabs>;
 }
 
-function MediaImport({ model }: { model: Model }) {
-  const input = useRef<HTMLInputElement>(null);
+/** File and Edit entries: the same actions as the page's own buttons, off where those are not offered. */
+export function libraryMenus(model: Model, run: { browse(): void; newFolder(): void }): { file: MenuItem[]; edit: MenuItem[] } {
+  const { t, trash } = model;
+  const none = !model.assets?.items.some(asset => asset.id === model.selected);
+  return {
+    file: [
+      { id: importItemId, label: t('Import media…'), run: run.browse, disabled: trash },
+      { id: 'library.new-folder', label: t('New folder…'), run: run.newFolder, disabled: trash },
+    ],
+    edit: [trash ? { id: 'library.restore', label: t('Restore asset'), run: model.restore, disabled: none }
+      : { id: 'library.trash', label: t('Move to Trash'), run: model.discard, disabled: none }],
+  };
+}
+
+function SearchForm({ model }: { model: Model }) {
+  const { t } = model;
+  const search = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    model.setQuery(field(new FormData(event.currentTarget), 'query'));
+  };
+  return <form role="search" className="media-search" onSubmit={search}>
+    <input aria-label={t('Search by name')} name="query" type="search" enterKeyHint="search" placeholder={t('Search media…')}/>
+  </form>;
+}
+
+function MediaImport({ model, input }: { model: Model; input: Ref<HTMLInputElement> }) {
   const browse = () => input.current?.click();
   const upload = (event: ChangeEvent<HTMLInputElement>) => {
     const data = new FormData();
@@ -65,60 +104,88 @@ function MediaImport({ model }: { model: Model }) {
   </>;
 }
 
-function FolderToolbar({ model }: { model: Model }) {
+function openNewFolder(column: Ref<HTMLDetailsElement>, form: Ref<HTMLDetailsElement>) {
+  if (column.current) column.current.open = true;
+  if (!form.current) return;
+  form.current.open = true;
+  form.current.querySelector('input')?.focus();
+}
+
+/** Rem width under which `.with-side-list` stacks, so the folder list starts collapsed there. */
+const stackedBelow = 32;
+
+/** The folder list is open beside the grid and a collapsed menu above it where there is no room for both. */
+function useCollapsingColumn(column: Ref<HTMLDetailsElement>) {
+  useEffect(() => {
+    const frame = column.current?.parentElement;
+    if (!frame) return;
+    let narrow: boolean | undefined;
+    const observer = new ResizeObserver(([entry]) => {
+      const width = entry?.contentRect.width;
+      if (!width) return;
+      const next = width <= stackedBelow * parseFloat(getComputedStyle(document.documentElement).fontSize);
+      if (next !== narrow && column.current) {
+        column.current.open = !next;
+        column.current.toggleAttribute('data-stacked', next);
+      }
+      narrow = next;
+    });
+    observer.observe(frame);
+    return () => observer.disconnect();
+  }, [column]);
+}
+
+function FolderColumn({ model, host, newFolder }: { model: Model; host: Ref<HTMLDetailsElement>; newFolder: Ref<HTMLDetailsElement> }) {
   const { t, folders, folderId } = model;
-  const menu = useRef<HTMLDetailsElement>(null);
+  useCollapsingColumn(host);
   const picked = folders.find(folder => folder.id === folderId);
   const pick = (id?: string) => {
     model.chooseFolder(id);
-    if (menu.current) menu.current.open = false;
-    menu.current?.querySelector('summary')?.focus();
+    const column = host.current;
+    if (!column?.hasAttribute('data-stacked')) return;
+    column.open = false;
+    column.querySelector('summary')?.focus();
   };
-  return <div className="folder-toolbar">
-    <div className="folder-breadcrumb">
-      <details className="workspace-disclosure" ref={menu}>
-        <summary><RemixIcon name="folder-line" size={16}/>{t('Folders')}<RemixIcon name="arrow-down-s-line" size={15}/></summary>
-        <div className="panel workspace-popover">
-          <div className="folder-list">
-            <button type="button" aria-pressed={!folderId} onClick={() => pick()}>
-              <RemixIcon name="folder-open-line" size={16}/>{t('All folders')}
-            </button>
-            {folders.map(folder => <button type="button" key={folder.id} aria-pressed={folder.id === folderId}
-              data-nested={!!folder.parentId} title={folder.name} onClick={() => pick(folder.id)}>
-              <RemixIcon name={folder.parentId ? 'corner-down-right-line' : 'folder-line'} size={16}/><span>{folder.name}</span>
-            </button>)}
-          </div>
-          {!model.trash && folders.length > 0 && <FolderForms model={model}/>}
-        </div>
-      </details>
-      <span aria-hidden="true">/</span><span>{picked?.name ?? t('All folders')}</span>
-    </div>
-    {!model.trash && <details className="workspace-disclosure folder-create">
+  return <details className="side-list folder-column" ref={host} open>
+    <summary><RemixIcon name="folder-line" size={16}/>{t('Folders')}<span>{picked?.name ?? t('All folders')}</span>
+      <RemixIcon name="arrow-down-s-line" size={15}/></summary>
+    <FolderButtons model={model} pick={pick}/>
+    {!model.trash && folders.length > 0 && <FolderForms model={model}/>}
+    {!model.trash && <details className="workspace-disclosure folder-create" ref={newFolder}>
       <summary><RemixIcon name="add-line" size={16}/>{t('New folder')}</summary>
-      <div className="panel workspace-popover">
-        <Fields button="Create" onSubmit={model.createFolder}>
-          <label>{t('Name')}<input name="name" required maxLength={160}/></label>
-          <SelectEntity name="parentId" label="Parent folder" values={folders} optional/>
-        </Fields>
-      </div>
+      <Fields button="Create" onSubmit={model.createFolder}>
+        <label>{t('Name')}<input name="name" required maxLength={160}/></label>
+        <SelectEntity name="parentId" label="Parent folder" values={folders} optional/>
+      </Fields>
     </details>}
+  </details>;
+}
+
+function FolderButtons({ model, pick }: { model: Model; pick(id?: string): void }) {
+  const { t, folders, folderId } = model;
+  return <div className="folder-list">
+    <button type="button" aria-pressed={!folderId} onClick={() => pick()}>
+      <RemixIcon name="folder-open-line" size={16}/>{t('All folders')}
+    </button>
+    {folders.map(folder => <button type="button" key={folder.id} aria-pressed={folder.id === folderId}
+      data-nested={!!folder.parentId} title={folder.name} onClick={() => pick(folder.id)}>
+      <RemixIcon name={folder.parentId ? 'corner-down-right-line' : 'folder-line'} size={16}/><span>{folder.name}</span>
+    </button>)}
   </div>;
 }
 
-function AssetGrid({ model, actions }: { model: Model; actions(asset: Asset): ReactNode }) {
+function AssetGrid({ model, details }: { model: Model; details(id: string): void }) {
   const { t, assets } = model;
-  const selected = assets?.items.find(asset => asset.id === model.selected);
   return <div className="library-results">
-    {assets ? <MediaResults model={model}/> : model.loading && <p className="panel muted" role="status">{t('Loading media…')}</p>}
+    {assets ? <MediaResults model={model} details={details}/> : model.loading && <p className="panel muted" role="status">{t('Loading media…')}</p>}
     {model.after && <button type="button" onClick={() => model.page(undefined)}>{t('First page')}</button>}
     {assets?.next && <button type="button" onClick={() => model.page(assets.next)}>{t('Next page')}</button>}
-    {selected && <AssetActions key={selected.id + selected.name} asset={selected} model={model} actions={actions}/>}
   </div>;
 }
 
-function MediaResults({ model }: { model: Model }) {
+function MediaResults({ model, details }: { model: Model; details(id: string): void }) {
   if (model.assets?.items.length) return <div className="media-grid">
-    {model.assets.items.map(asset => <AssetCard key={asset.id} asset={asset} model={model}/>)}
+    {model.assets.items.map(asset => <AssetCard key={asset.id} asset={asset} model={model} details={details}/>)}
   </div>;
   if (model.query) return <EmptyState icon="search-line" title="No matching media" detail="Try a different search or folder."/>;
   if (model.trash) return <EmptyState icon="delete-bin-line" title="Trash is empty" detail="Items moved here can be restored."/>;
@@ -139,11 +206,18 @@ function FolderForms({ model }: { model: Model }) {
   </details>;
 }
 
-function AssetCard({ asset, model }: { asset: Asset; model: Model }) {
-  return <button type="button" className="media-card" data-agent-element={'asset-' + asset.id} aria-pressed={model.selected === asset.id} onClick={() => model.select(asset.id)}>
-    <AssetPreview asset={asset} trashed={model.trash}/>
-    <strong title={asset.name}>{asset.name}</strong><small>{fileType(asset, model.t)} · {Math.ceil(asset.bytes / 1024)} KiB</small>
-  </button>;
+function AssetCard({ asset, model, details }: { asset: Asset; model: Model; details(id: string): void }) {
+  const { t } = model;
+  const selected = model.selected === asset.id;
+  return <div className="media-item">
+    <button type="button" className="media-card" data-agent-element={'asset-' + asset.id} aria-pressed={selected}
+      onClick={() => model.select(asset.id)} onDoubleClick={() => details(asset.id)}>
+      <AssetPreview asset={asset} trashed={model.trash}/>
+      <strong title={asset.name}>{asset.name}</strong><small>{fileType(asset, t)} · {Math.ceil(asset.bytes / 1024)} KiB</small>
+    </button>
+    {selected && <IconButton className="media-details" label={t('Details of {name}', { name: asset.name })} title={t('Details')}
+      agentHandle={'library-details-' + asset.id} onPress={() => details(asset.id)}><RemixIcon name="information-line" size={16}/></IconButton>}
+  </div>;
 }
 
 export function AssetPreview({ asset, trashed }: { asset: Asset; trashed: boolean }) {
@@ -164,12 +238,13 @@ function fileType(asset: Asset, t: Model['t']) {
   if (asset.mime === 'image/svg+xml') return 'SVG';
   if (asset.mime === 'application/x-craft-project') return t('Craft project');
   if (asset.mime === 'audio/mp4') return 'M4A';
+  if (asset.mime === 'image/vnd.adobe.photoshop') return 'PSD';
   return asset.mime.split('/').at(-1)?.toUpperCase();
 }
 
 function AssetActions({ asset, model, actions }: { asset: Asset; model: Model; actions(asset: Asset): ReactNode }) {
   const { t } = model;
-  return <div className="panel item-actions">
+  return <div className="item-actions">
     <h2>{asset.name}</h2>
     {!!asset.probe.width && !!asset.probe.height && <p className="mono">{asset.probe.width} × {asset.probe.height}</p>}
     {asset.provenance && <p>{t('Created with')} {asset.provenance.operation}</p>}

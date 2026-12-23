@@ -75,16 +75,22 @@ export type EditorDocumentPort = {
   provide?(file: EditorDocument): Promise<void>;
   /** Only for an editor whose page takes commands. */
   commands?: EditorCommands;
-  /** Page side only, for an editor that reports what the owner does in it. Returns how to stop listening. */
+  /** Page side only, for an editor that reports what happens in it. Returns how to stop listening. */
   watch?(events: EditorDocumentEvents): () => void;
   /** Page side only, for an editor that shows nothing while it loads: resolves once it has something to show. */
   loaded?(): Promise<unknown>;
 };
+/** Where the chat goes on an editor page: `over` the editor's own right-hand column, or `beside` a narrowed editor. */
+export type EditorPanelPlace = 'over' | 'beside';
 /**
  * `changed`: the owner edited by hand. `saveRequested`: the owner used the editor's own Save. `exported`: the editor
  * handed over a file that is not the open document, such as an export, where on its own it would have downloaded it.
+ * `panel`: the editor's right-hand column appeared (`over`) or went away (`beside`), for an editor that does not always
+ * show it.
  */
-export type EditorDocumentEvents = { changed(): void; saveRequested(): void; exported?(file: EditorDocument): void };
+export type EditorDocumentEvents = {
+  changed(): void; saveRequested(): void; exported?(file: EditorDocument): void; panel?(place: EditorPanelPlace): void;
+};
 /** A page's document as the server holds it: `saved` tells the page the Library now has the document of that name. */
 export type LiveEditorDocument = EditorDocumentPort & { saved(name: string): Promise<void> };
 /** How a swap recognises the document it expects: the SHA-256 of its saved bytes. */

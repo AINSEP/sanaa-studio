@@ -1,4 +1,5 @@
 import { type EditorDocumentPort, editorLoadMs, type EditorView, frameView, holdInput, pageCalls, swapDocument } from '@sanaa/contracts';
+import { watchHome } from './home.js';
 import { photoPage, type PhotoPage } from './page.js';
 
 /**
@@ -13,6 +14,7 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
   });
   return {
     loaded: async () => !!frame.contentWindow && photoPage(frame.contentWindow as EditorView).loaded(editorLoadMs),
+    watch: events => watchHome(frame, place => events.panel?.(place)),
     open: next => run(page => page.open(next)),
     save: () => run(page => page.save()),
     replace: request => run(async (page, view) => {

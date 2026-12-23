@@ -13,6 +13,7 @@ export const lightcraftPage = {
   aliases: [],
   // The chat covers its right-hand column, the edit panel and its switcher, from below the top bar.
   panel: { width: 318, top: 42 },
+  colors: { surface: '#2d2d2d', field: '#222222' },
 } satisfies CraftEditorPage;
 
 /** LightCraft's module catalog entry. Studio translates the label and description through en.json. */

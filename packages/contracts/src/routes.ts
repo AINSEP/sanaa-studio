@@ -8,7 +8,7 @@ export const modulesPrefix = 'modules';
 export const kebabId = z.string().max(64).regex(kebab);
 export const routeKind = z.enum(['workspace', 'shell']);
 export const routeParamKind = z.enum(['slug']);
-export const sidebarGroup = z.enum(['workspace', 'modules', 'monitor', 'preferences']);
+export const sidebarGroup = z.enum(['workspace', 'modules', 'sections', 'monitor', 'preferences']);
 /** Namespaced IDs look like `canvas.inspector` or `photo-tools.adjust`: a kebab owner, then kebab names. */
 export const namespacedId = z.string().max(128).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)+$/);
 export const i18nKey = z.string().trim().min(1).max(80);
@@ -22,6 +22,8 @@ export const sidebarPlacement = z.object({ group: sidebarGroup, order, icon });
 export const routeDescriptor = z.object({
   path: staticPath, kind: routeKind, label: i18nKey,
   params: z.array(routeParam).max(3).optional(), sidebar: sidebarPlacement.optional(), viewKey: namespacedId.optional(),
+  /** This page is a tab of another page: its own address still works and redirects there. */
+  tabOf: z.object({ path: staticPath, tab: kebabId }).optional(),
   /** The page is an embedded upstream editor instead of a Studio view. */
   editor: craftEditorPage.optional(),
 }).superRefine((route, context) => {
@@ -47,19 +49,24 @@ export const registrySnapshot = z.strictObject({
 });
 export type RegistrySnapshot = z.output<typeof registrySnapshot>;
 
-/** Built-in pages. Shell routes (Chat, Modules, Settings, Appearance, Memory, Activity) are never agent-navigable. */
+/** Built-in pages. Shell routes (Chat, Modules, the sections, Settings and its tabs) are never agent-navigable. */
 export const builtinRoutes = [
-  { path: '/library', kind: 'workspace', label: 'Library', sidebar: { group: 'workspace', order: 10, icon: 'folder-image-line' } },
+  { path: '/library', kind: 'workspace', label: 'Media', sidebar: { group: 'workspace', order: 10, icon: 'folder-image-line' } },
   { path: '/canvas', kind: 'workspace', label: 'Canvas', params: [{ name: 'slug', kind: 'slug', optional: true }],
     sidebar: { group: 'workspace', order: 20, icon: 'layout-masonry-line' } },
   { path: '/video', kind: 'workspace', label: 'Video', sidebar: { group: 'workspace', order: 30, icon: 'film-line' } },
-  { path: '/brand', kind: 'workspace', label: 'Brand Kit', sidebar: { group: 'workspace', order: 40, icon: 'palette-line' } },
-  { path: '/fonts', kind: 'workspace', label: 'Fonts', sidebar: { group: 'workspace', order: 50, icon: 'font-size' } },
+  { path: '/brand', kind: 'workspace', label: 'Brand', sidebar: { group: 'workspace', order: 40, icon: 'palette-line' } },
+  { path: '/fonts', kind: 'workspace', label: 'Fonts', tabOf: { path: '/brand', tab: 'fonts' } },
   { path: '/modules', kind: 'shell', label: 'Modules', sidebar: { group: 'modules', order: 0, icon: 'apps-2-add-line' } },
+  { path: '/plugins', kind: 'shell', label: 'Plugins', sidebar: { group: 'sections', order: 10, icon: 'plug-line' } },
+  { path: '/agent-plugins', kind: 'shell', label: 'Agent Plugins', sidebar: { group: 'sections', order: 20, icon: 'robot-2-line' } },
+  { path: '/skills', kind: 'shell', label: 'Skills', sidebar: { group: 'sections', order: 30, icon: 'sparkling-line' } },
+  { path: '/connectors', kind: 'shell', label: 'Connectors', sidebar: { group: 'sections', order: 40, icon: 'links-line' } },
+  { path: '/secrets', kind: 'shell', label: 'Secrets', sidebar: { group: 'sections', order: 50, icon: 'key-2-line' } },
   { path: '/chat', kind: 'shell', label: 'Chat' },
-  { path: '/memory', kind: 'shell', label: 'Memory', sidebar: { group: 'monitor', order: 10, icon: 'cpu-line' } },
-  { path: '/activity', kind: 'shell', label: 'Activity', sidebar: { group: 'monitor', order: 20, icon: 'pulse-line' } },
-  { path: '/appearance', kind: 'shell', label: 'Appearance', sidebar: { group: 'preferences', order: 10, icon: 'contrast-2-line' } },
+  { path: '/memory', kind: 'shell', label: 'Memory', tabOf: { path: '/settings', tab: 'memory' } },
+  { path: '/activity', kind: 'shell', label: 'Activity', tabOf: { path: '/settings', tab: 'activity' } },
+  { path: '/appearance', kind: 'shell', label: 'Appearance', tabOf: { path: '/settings', tab: 'appearance' } },
   { path: '/settings', kind: 'shell', label: 'Settings', sidebar: { group: 'preferences', order: 20, icon: 'settings-3-line' } },
 ] as const satisfies readonly z.input<typeof routeDescriptor>[];
 export type BuiltinWorkspacePath = Extract<typeof builtinRoutes[number], { kind: 'workspace' }>['path'];

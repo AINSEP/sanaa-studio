@@ -1,101 +1,59 @@
-import { RemixIcon, useT } from '@jini-ai/ui';
-import type { ComponentProps, CSSProperties, MouseEvent, ReactNode, RefObject } from 'react';
-import type { LocalAccessMode, SidebarEntry } from '@sanaa/contracts';
-import markOnDark from '../favicon.png';
-import markOnLight from '../brand/mark-dark-tile.png';
+import { TooltipLayer, useT } from '@jini-ai/ui';
+import type { CSSProperties, ReactNode } from 'react';
 import version from '../../package.json' with { type: 'json' };
-import { dockMin, type useDockWidth } from './dock-state.js';
-import { LocalAccessIndicator } from '../pages/LocalAccess.js';
-import { ResourcesChip } from './ResourcesChip.js';
-import { ModulesMenu } from './ModulesMenu.js';
+import { openCommandPalette } from '../command-palette/CommandPalette.js';
+import { editorVariables, type EditorPanel } from '../editor-frame/index.js';
 import type { Session } from '../shared/hooks.js';
+import { activeSide } from './column-state.js';
+import type { MenuContext, MenuItem } from './menus.js';
+import { MenuRow } from './MenuRow.js';
+import { NavBar, type NavProps } from './NavBar.js';
 import type { useNavigation } from './navigation.js';
+import { HeadingOutlet, usePageMenus, useRightColumn } from './page-slots.js';
+import { usePageTitle } from './page-title.js';
+import { installedPages, isCurrentPlace, navPlaces } from './places.js';
+import { RightColumn } from './RightColumn.js';
+import { Toast } from './Toast.js';
 
-type Icon = ComponentProps<typeof RemixIcon>['name'];
-/** Sidebar groups render in this order; entries come from the active route registry. */
-const groups = ['workspace', 'modules', 'monitor', 'preferences'] as const;
-type ShellProps = {
-  session: Pick<Session, 'api' | 'invoke'>;
-  localAccess?: LocalAccessMode; scheme: 'light' | 'dark'; nav: ReturnType<typeof useNavigation>; go(next: string): void;
-  dock: ReturnType<typeof useDockWidth>; dockOpen: boolean; toggleDock(): void;
-  /** Whether the assistant is showing somewhere other than the dock, such as an editor's AI tab. */
-  assistantShown?: boolean; toggleRef: RefObject<HTMLButtonElement | null>;
-  palette?: ReactNode; page: ReactNode; assistant: ReactNode; notice: ReactNode; approvals: ReactNode;
+type Nav = ReturnType<typeof useNavigation>;
+export type ShellProps = Omit<NavProps, 'nav' | 'session'> & {
+  session: Pick<Session, 'api' | 'invoke' | 'notice' | 'succeeded' | 'setNotice'>;
+  nav: Nav; editor: Pick<EditorPanel, 'site' | 'library'> & { column?: { top: number } };
+  narrow: boolean; palette?: ReactNode; page: ReactNode; assistant: ReactNode; approvals: ReactNode;
 };
 
+/** The shown name of the open tab, when the address names one. */
+export function tabLabel(nav: Pick<Nav, 'page' | 'tab' | 'table'>, tabs: readonly MenuItem[], t: (key: string) => string) {
+  if (!nav.tab) return undefined;
+  const alias = nav.table.routes.find(entry => entry.tabOf?.path === nav.page && entry.tabOf?.tab === nav.tab);
+  return alias ? t(alias.label) : tabs.find(tab => tab.id === nav.tab)?.label;
+}
+
 export function AppShell(props: ShellProps) {
-  const { nav, dock, dockOpen, page, assistant, notice } = props;
+  const { nav, editor, narrow, page, assistant, approvals } = props;
   const t = useT();
-  return <div className="studio-shell" data-dock={dockOpen}
-    data-chat-page={nav.page === '/chat'} style={{ '--studio-dock-width': dock.width + 'px' } as CSSProperties}>
-    <Sidebar scheme={props.scheme} nav={nav} go={props.go} session={props.session}/>
-    <Toolbar {...props}/>
-    {notice}
-    {page}
-    {dockOpen && <div className="studio-dock-resizer" role="separator" tabIndex={0} aria-orientation="vertical"
-      aria-label={t('Resize assistant')} aria-controls="studio-assistant" aria-valuemin={dockMin} aria-valuemax={dock.max} aria-valuenow={dock.width}
-      onPointerDown={dock.start} onPointerMove={dock.move} onPointerUp={dock.finish} onPointerCancel={dock.finish}
-      onLostPointerCapture={dock.finish} onKeyDown={dock.keyResize}/>}
-    {assistant}
-  </div>;
-}
-
-function Sidebar({ scheme, nav, go, session }: Pick<ShellProps, 'scheme' | 'nav' | 'go' | 'session'>) {
-  const t = useT();
-  const activate = (event: MouseEvent<HTMLAnchorElement>, path: string) => {
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    go(path);
+  const column = useRightColumn();
+  const { menus, tabs } = usePageMenus();
+  usePageTitle({ table: nav.table, page: nav.page, t, tab: tabLabel(nav, tabs, t) });
+  const site = editor.site;
+  const context: MenuContext = {
+    t, page: menus, tabs, side: column.side, hasControls: column.hasControls, canBack: nav.canBack, canForward: nav.canForward,
+    places: navPlaces(nav.sidebar).map(({ path, label }) => ({ path: nav.hrefFor(path), label, current: isCurrentPlace(path, nav.page) })),
+    modules: installedPages(nav.table, nav.page), version: version.version,
+    go: props.go, back: nav.back, forward: nav.forward, show: column.show, find: openCommandPalette,
   };
-  return <aside className="studio-sidebar">
-    <div className="studio-brand" title={t('Sanaa Studio') + ' · ' + version.version}>
-      <img className="studio-mark" data-rail-scheme={scheme} src={scheme === 'dark' ? markOnDark : markOnLight} width="32" height="32" alt=""/>
-    </div>
-    <nav aria-label={t('Workspace routes')}>
-      {groups.map(group => {
-        const entries = nav.sidebar.filter(entry => entry.group === group);
-        return entries.length > 0 && <div key={group} className="studio-nav-group">{entries.map(link)}</div>;
-      })}
-    </nav>
-  </aside>;
-
-  function link({ path, label, icon }: SidebarEntry) {
-    if (path === '/modules') return <ModulesMenu key={path} session={session} changed={nav.refreshRegistry} go={go} current={nav.page === path}/>;
-    return <a key={path} href={path} aria-label={t(label)} title={t(label)}
-        aria-current={nav.page === path ? 'page' : undefined} data-agent-element={'nav-' + path.slice(1).replaceAll('/', '-')} onClick={event => activate(event, path)}>
-        <RemixIcon name={icon as Icon} size={19}/>
-      </a>;
-  }
-}
-
-function Toolbar({ nav, dockOpen, assistantShown = dockOpen, toggleDock, toggleRef, go, approvals, localAccess, palette }: ShellProps) {
-  const t = useT();
-  const settings = () => go('/settings');
-  const activity = () => go('/activity');
-  return <header className="studio-toolbar">
-    <div className="studio-toolbar-group">
-      <ShellButton label={t('Back')} icon="arrow-left-line" onClick={nav.back} disabled={!nav.canBack}/>
-      <ShellButton label={t('Forward')} icon="arrow-right-line" onClick={nav.forward} disabled={!nav.canForward}/>
-    </div>
-    <span className="toolbar-caption">{t('Sanaa Studio')}</span>
-    <div className="studio-toolbar-group">
-      {palette}
-      <ShellButton label={t('Toggle assistant')} icon="sparkling-2-line" onClick={toggleDock} pressed={assistantShown} buttonRef={toggleRef}
-        disabled={nav.page === '/chat'}/>
-      <LocalAccessIndicator mode={localAccess}/>
-      <ResourcesChip openMemory={() => go('/memory')}/>
-      <ShellButton label={t('Settings')} icon="settings-3-line" onClick={settings} pressed={nav.page === '/settings'}/>
-      <ShellButton label={t('Notifications and activity')} icon="notification-3-line" onClick={activity} pressed={nav.page === '/activity'}/>
-    </div>
+  const press = (side: 'ai' | 'controls') => narrow && column.open && column.side === side ? column.close() : column.show(side);
+  return <div className="studio-shell" data-editor={!!site} data-side={column.side} data-column-open={column.open}
+    style={site && editorVariables(site) as CSSProperties}>
+    <NavBar nav={nav} go={props.go} session={props.session} scheme={props.scheme} setScheme={props.setScheme} bell={props.bell} marks={props.marks}/>
+    <MenuRow context={context} active={activeSide({ side: column.side, open: column.open, narrow })} press={press}
+      editor={site && { site, title: t(nav.table.get(nav.page ?? '')?.label ?? 'Sanaa Studio'), library: editor.library }}/>
+    <HeadingOutlet/>
+    {page}
+    <RightColumn side={column.side} chat={assistant} close={column.close} place={site && editor.column}/>
+    <Toast session={props.session}/>
     {approvals}
-  </header>;
-}
-
-function ShellButton({ label, icon, onClick, disabled, pressed, expanded, buttonRef }: {
-  label: string; icon: Icon; onClick(): void; disabled?: boolean; pressed?: boolean; expanded?: boolean; buttonRef?: RefObject<HTMLButtonElement | null>;
-}) {
-  return <button type="button" ref={buttonRef} aria-label={label} title={label} onClick={onClick} disabled={disabled}
-    className="studio-icon-button" aria-pressed={pressed} aria-expanded={expanded}>
-    <RemixIcon name={icon} size={19}/>
-  </button>;
+    {props.palette}
+    <TooltipLayer includeTitleAttributes/>
+  </div>;
 }

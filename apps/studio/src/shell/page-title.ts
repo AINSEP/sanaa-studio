@@ -3,8 +3,10 @@ import type { RouteTable } from '@sanaa/contracts';
 
 const product = 'Sanaa Studio';
 
-export function pageTitle(required: { table: Pick<RouteTable, 'match'>; page: string | undefined; t(key: string): string }) {
-  const { table, page, t } = required;
+/** `tab` is the shown name of the open tab, when the address names one. */
+export function pageTitle(required: { table: Pick<RouteTable, 'match'>; page: string | undefined; t(key: string): string; tab?: string }) {
+  const { table, page, t, tab } = required;
+  if (tab) return tab + ' · ' + product;
   const label = page === undefined ? undefined : table.match(page)?.route.label;
   return label === undefined ? product : t(label) + ' · ' + product;
 }

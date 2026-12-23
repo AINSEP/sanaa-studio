@@ -1,6 +1,6 @@
 // Deliberately scripted CLI wire fixture. It never calls any model API.
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { appendFileSync, existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -15,6 +15,8 @@ function emit(value) { show(JSON.stringify(value)); }
 
 async function reply() {
   const userPrompt = await readPrompt();
+  // What this launch and turn were given, for tests that check them.
+  appendFileSync(new URL('./calls.jsonl', import.meta.url), JSON.stringify({ args, cwd: process.cwd(), prompt: userPrompt, pid: process.pid }) + '\n');
   const config = await readFile(join(process.env.CODEX_HOME, 'config.toml'), 'utf8');
   assertScope(config);
   const stanza = config.split('[mcp_servers.jini]')[1];

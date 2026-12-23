@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useT } from '@jini-ai/ui';
-import { localAccessSetting, type LocalAccessMode } from '@sanaa/contracts';
+import { localAccessSetting } from '@sanaa/contracts';
 import { z } from 'zod';
 import type { StudioApi } from '../shared/api.js';
 import { oneAtATime } from '../shared/one-at-a-time.js';
@@ -30,13 +30,6 @@ async function readAccess(api: StudioApi, signal: AbortSignal) {
     const response = await api.request('/api/local-access', { signal });
     return response.ok ? accessStatus.safeParse(await response.json()).data : undefined;
   } catch { return undefined; }
-}
-
-export function LocalAccessIndicator({ mode }: { mode?: LocalAccessMode }) {
-  const t = useT();
-  return <span className="local-access-indicator" role="status" title={t('Local access')}>
-    {mode === 'locked' ? t('Local access locked') : mode === 'open' ? t('Local access open') : t('Checking local access…')}
-  </span>;
 }
 
 export function LocalAccess({ status, session, useTHook = useT }: {

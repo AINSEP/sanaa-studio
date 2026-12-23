@@ -1,9 +1,12 @@
 import { RemixIcon } from '@jini-ai/ui';
-import { useState } from 'react';
+import { useRef, type RefObject } from 'react';
 import type { Session } from '../shared/hooks.js';
-import { EmptyState, PageHeader, IndexIntro, WorkspaceFrame } from '../shared/page-chrome.js';
+import { EmptyState, IndexIntro } from '../shared/page-chrome.js';
 import { Tabs } from '../shared/tabs.js';
 import { Fields } from '../shared/controls.js';
+import { useAddressTab } from '../shell/address.js';
+import { usePageMenu } from '../shell/page-slots.js';
+import { BrandFrame } from './BrandFrame.js';
 import { useBrand } from './brand-model.js';
 import { ReadError } from '../shared/read-error.js';
 
@@ -11,25 +14,49 @@ type Model = ReturnType<typeof useBrand>;
 
 export function BrandPage({ session, useBrandHook = useBrand }: { session: Session; useBrandHook?: typeof useBrand }) {
   const model = useBrandHook(session);
+  const { current } = model;
+  const creator = useRef<HTMLDetailsElement>(null);
+  const editor = useRef<HTMLDivElement>(null);
+  useBrandMenus({ model, creator, editor });
+  return <BrandFrame active="kit" actions={<div className="toolbar brand-header-tools">
+    <BrandList model={model}/>
+    <NewBrand model={model} creator={creator}/>
+  </div>}>
+    <ReadError reads={model.failures}/>
+    {current ? <BrandDetails key={current.id + ':' + current.revision} model={model} editor={editor}/>
+      : <EmptyState icon="palette-line" title="Choose or create a brand kit" detail="Save your visual identity and make it available on the Canvas."/>}
+  </BrandFrame>;
+}
+
+/** File and Edit reach the same controls the page shows. */
+function useBrandMenus({ model, creator, editor }: {
+  model: Model; creator: RefObject<HTMLDetailsElement | null>; editor: RefObject<HTMLDivElement | null>;
+}) {
   const { t, current } = model;
-  return <WorkspaceFrame>
-    <section className="page">
-      <PageHeader eyebrow="Identity" title="Brands" subtitle="Keep a reusable palette, type system and voice for every brand." actions={<div className="toolbar brand-header-tools">
-      <ReadError reads={model.failures}/>
-        <BrandList model={model}/>
-        <details className="workspace-disclosure brand-create">
-          <summary className="button-primary"><RemixIcon name="add-line" size={16}/>{t('New brand')}</summary>
-          <div className="panel workspace-popover">
-            <Fields button="Create brand" primary onSubmit={model.create}>
-              <label>{t('Brand name')}<input name="name" required maxLength={160} data-agent-element="brand-name"/></label>
-            </Fields>
-          </div>
-        </details>
-      </div>}/>
-      {current ? <BrandDetails key={current.id + ':' + current.revision} model={model}/>
-        : <EmptyState icon="palette-line" title="Choose or create a brand kit" detail="Save your visual identity and make it available on the Canvas."/>}
-    </section>
-  </WorkspaceFrame>;
+  const create = () => {
+    if (!creator.current) return;
+    creator.current.open = true;
+    creator.current.querySelector('input')?.focus();
+  };
+  usePageMenu({
+    file: [
+      { id: 'brand.new', label: t('New brand…'), run: create },
+      { id: 'brand.save', label: t('Save brand kit'), disabled: !current, run: () => editor.current?.closest('form')?.requestSubmit() },
+    ],
+    edit: [{ id: 'brand.delete', label: t('Delete brand kit'), disabled: !current, run: () => model.remove() }],
+  });
+}
+
+function NewBrand({ model, creator }: { model: Model; creator: RefObject<HTMLDetailsElement | null> }) {
+  const { t } = model;
+  return <details ref={creator} className="workspace-disclosure brand-create">
+    <summary className="button-primary"><RemixIcon name="add-line" size={16}/>{t('New brand')}</summary>
+    <div className="panel workspace-popover">
+      <Fields button="Create brand" primary onSubmit={model.create}>
+        <label>{t('Brand name')}<input name="name" required maxLength={160} data-agent-element="brand-name"/></label>
+      </Fields>
+    </div>
+  </details>;
 }
 
 function BrandList({ model }: { model: Model }) {
@@ -37,7 +64,7 @@ function BrandList({ model }: { model: Model }) {
   const entries = current && !kits.some(kit => kit.id === current.id) ? [current, ...kits] : kits;
   if (!entries.length) return null;
   return <div className="toolbar brand-switcher">
-      <label>{t('Choose a brand kit')}<select value={selection ?? ''} onChange={event => model.select(event.currentTarget.value)}>
+      <label><span className="brand-switcher-label">{t('Choose a brand kit')}</span><select value={selection ?? ''} onChange={event => model.select(event.currentTarget.value)}>
         {!selection && <option value="">{t('Choose…')}</option>}
         {entries.map(kit => <option key={kit.id} value={kit.id}>{kit.name}{kit.id === activeId ? ' · ' + t('Active') : ''}</option>)}
       </select></label>
@@ -46,10 +73,10 @@ function BrandList({ model }: { model: Model }) {
   </div>;
 }
 
-function BrandDetails({ model }: { model: Model }) {
-  const [tab, setTab] = useState<'identity' | 'assets'>('identity');
+function BrandDetails({ model, editor }: { model: Model; editor: RefObject<HTMLDivElement | null> }) {
+  const [tab, setTab] = useAddressTab({ route: '/brand', key: 'view', ids: ['identity', 'assets'], initial: 'identity' });
   return <Fields button="Save brand kit" primary onSubmit={model.save}>
-    <div className="brand-editor">
+    <div className="brand-editor" ref={editor}>
       <Tabs label="Brand kit sections" tabs={[
         { id: 'identity', label: 'Brand identity', icon: 'palette-line' },
         { id: 'assets', label: 'Logos and fonts', icon: 'font-size' },

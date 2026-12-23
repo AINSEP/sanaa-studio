@@ -4,7 +4,7 @@ import { externalDriverTools } from '@sanaa/chat-agent';
 import { META_TOOLS } from '@jini-ai/mcp';
 import { providerStatuses } from '@sanaa/contracts';
 import { z } from 'zod';
-import { chatCall, nativeTurn, subprocessFixture } from './fixtures/chat-host.js';
+import { chatCall, nativeTurn, ownerHeaders, subprocessFixture } from './fixtures/chat-host.js';
 import { environment, optedIn } from './fixtures/external-driver.js';
 
 async function studio(context: TestContext, options: { electron?: boolean } = {}) {
@@ -38,6 +38,17 @@ test('the external driver cannot be saved as the selected provider', { timeout: 
   const app = await studio(context);
   const result = await app.host.dispatcher.call({ id: 'chat.provider.select', input: { provider: 'external-driver' } }, 'owner');
   assert.equal(result.ok, false);
+  const settings = await app.host.dispatcher.call({ id: 'chat.conversation.settings.set', input: { provider: 'external-driver' } }, 'owner');
+  assert.equal(settings.ok, false);
+});
+
+test('the model picker\'s list leaves the external driver out', { timeout: 40_000 }, async context => {
+  await optedIn(context);
+  const app = await studio(context);
+  const reply = await fetch(app.address + '/api/agents', { headers: ownerHeaders });
+  const { agents } = z.object({ agents: z.array(z.object({ id: z.string() })) }).parse(await reply.json());
+  assert.ok(agents.some(row => row.id === 'codex'));
+  assert.ok(!agents.some(row => row.id === 'external-driver'));
 });
 
 test('without the variable Studio neither lists nor runs the external driver', { timeout: 40_000 }, async context => {

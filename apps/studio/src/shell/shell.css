@@ -1,0 +1,146 @@
+/* The shell's grid and the pieces around a page. Colours come from the theme variables. */
+.studio-shell {
+  position: relative; display: grid; height: 100dvh; overflow: hidden; background: var(--surface);
+  grid-template-areas: none; grid-template-columns: 40px minmax(0, 1fr) 360px; grid-template-rows: 32px 36px minmax(0, 1fr);
+}
+.studio-shell[data-editor="true"] { grid-template-rows: 32px 0 minmax(0, 1fr); }
+
+.studio-nav {
+  grid-column: 1; grid-row: 1 / -1; z-index: 32; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  min-height: 0; overflow: hidden auto; scrollbar-width: none; background: var(--surface); border-inline-end: 1px solid var(--border);
+}
+.studio-nav > * { flex: none; }
+.studio-logo { display: grid; place-items: center; width: 100%; height: 32px; }
+.studio-logo img { border-radius: var(--r-sm); object-fit: contain; }
+.studio-nav hr { width: 20px; margin: 4px 0; border: 0; border-block-start: 1px solid var(--border-strong); }
+.studio-nav-item {
+  position: relative; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0;
+  border-radius: var(--r-sm); background: none; color: var(--fg-2); cursor: pointer;
+}
+.studio-nav-item:hover { background: var(--surface-3); color: var(--fg); }
+.studio-nav-item[aria-current="page"], .studio-nav-item[aria-expanded="true"] { background: var(--nav-active-bg); color: var(--fg); }
+.studio-nav-item[aria-current="page"] { box-shadow: inset 2px 0 var(--highlight); }
+.studio-nav-item:focus-visible, .studio-menu-row button:focus-visible, .studio-menu-popup button:focus-visible,
+.studio-modules-list :focus-visible { outline: 1px solid var(--focus-ring); outline-offset: -1px; }
+.studio-nav-badge {
+  position: absolute; inset: 0 0 auto auto; min-width: 14px; padding: 0 3px; border-radius: 7px;
+  font-size: 9px; line-height: 14px; text-align: center; background: var(--primary); color: var(--primary-ink);
+}
+.studio-nav-mark { position: absolute; inset: 3px 3px auto auto; width: 7px; height: 7px; border-radius: 50%; background: var(--highlight); }
+
+.studio-menu-row {
+  grid-column: 2 / -1; grid-row: 1; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  height: 32px; min-width: 0; padding-inline: 4px; background: var(--surface); color: var(--fg);
+  border-block-end: 1px solid var(--border); white-space: nowrap;
+}
+.studio-menu-row[data-over] { justify-self: end; max-width: calc(100% - var(--studio-menu-end)); border: 0; justify-content: flex-end; }
+.studio-menu-start, .studio-menu-end, .studio-menubar { display: flex; align-items: center; gap: 2px; }
+.studio-menu-end { position: relative; margin-inline-start: auto; }
+.studio-menu-dropped { position: absolute; visibility: hidden; pointer-events: none; }
+.studio-menu-title { padding-inline: 8px; font-weight: 600; }
+.studio-menu { position: relative; }
+.studio-menu-button {
+  display: inline-flex; align-items: center; justify-content: center; height: 24px; padding: 0 8px; border: 0;
+  border-radius: var(--r-sm); background: none; color: inherit; font: inherit; cursor: pointer;
+}
+.studio-menu-button:not(:disabled):hover, .studio-menu-button[aria-expanded="true"] { background: var(--surface-3); }
+.studio-menu-button:disabled { opacity: .4; cursor: default; }
+.studio-menu-icon { width: 24px; padding: 0; }
+.studio-side-button[aria-pressed="true"], .studio-side-button[aria-pressed="true"]:hover { background: var(--primary); color: var(--primary-ink); }
+.studio-menu-popup {
+  position: absolute; top: calc(100% + 4px); left: 0; z-index: 40; display: grid; min-width: 190px; max-width: min(320px, 90vw);
+  max-height: calc(100dvh - 44px); overflow: auto; padding: 4px; background: var(--popover); color: var(--fg);
+  border: 1px solid var(--border-strong); border-radius: var(--r-md); box-shadow: var(--shadow-md);
+}
+.studio-menu-end .studio-menu-popup { left: auto; right: 0; }
+.studio-menu-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 26px; padding: 0 10px; border: 0;
+  border-radius: var(--r-sm); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.studio-menu-item:hover, .studio-menu-item:focus-visible { background: var(--surface-3); }
+.studio-menu-item[aria-checked="true"]::after { content: '\2713'; }
+.studio-menu-item[aria-disabled="true"] { color: var(--muted); cursor: default; }
+.studio-menu-separator { height: 1px; margin: 4px 0; background: var(--border-strong); }
+.studio-menu-heading, .studio-modules-group { margin: 0; padding: 6px 10px 4px; color: var(--muted); font-size: 11px; }
+
+.studio-heading-row {
+  grid-column: 2 / -1; grid-row: 2; z-index: 5; display: flex; min-width: 0; container-type: inline-size;
+  background: var(--surface); border-block-end: 1px solid var(--border);
+}
+.studio-shell[data-editor="true"] .studio-heading-row { display: none; }
+.studio-heading-slot:not([hidden]) { display: contents; }
+.studio-page-header { flex: 1; display: flex; align-items: center; gap: 12px; min-width: 0; padding-inline: 12px 8px; }
+.studio-page-header h1 { margin: 0; flex: none; font-size: 12px; font-weight: 600; color: var(--fg); }
+.studio-page-header .studio-tabs { flex: none; margin: 0; border: 0; }
+.studio-page-header .page-heading-actions { display: flex; flex: none; align-items: center; gap: 8px; margin-inline-start: auto; }
+/* HeadingMore: what it replaces is hidden, and a popover opened in the heading lies over the page and the column. */
+.studio-page-header .page-heading-actions { flex-wrap: nowrap; }
+.studio-page-header [data-dropped] { display: none !important; }
+.studio-heading-more { flex: none; }
+.studio-heading-more .studio-menu-popup { left: auto; right: 0; width: max-content; }
+.studio-heading-row:has([aria-expanded="true"], details[open]) { z-index: 28; }
+
+.studio-shell > .studio-main {
+  grid-area: auto; grid-column: 2; grid-row: 3; position: relative; min-width: 0; min-height: 0; overflow: auto;
+  container-type: inline-size; background: var(--surface-2);
+}
+/* An editor fills the work and right columns from the top of the window; the chat lies over its right end. */
+.studio-shell[data-editor="true"] > .studio-main { grid-column: 2 / -1; grid-row: 1 / -1; overflow: hidden; }
+
+.studio-column {
+  grid-column: 3; grid-row: 3; z-index: 10; display: flex; flex-direction: column; min-width: 0; min-height: 0;
+  background: var(--surface); border-inline-start: 1px solid var(--border);
+}
+.studio-shell[data-editor="true"] .studio-column { grid-row: 1 / -1; margin-block-start: var(--studio-column-top, 32px); margin-block-end: var(--studio-column-bottom, 0px); }
+.studio-shell[data-editor="true"][data-side="controls"] .studio-column { display: none; }
+.studio-column > .studio-assistant, .studio-controls { flex: 1; min-width: 0; min-height: 0; }
+.studio-column > .studio-assistant[hidden], .studio-controls[hidden] { display: none; }
+.studio-controls { display: flex; flex-direction: column; }
+.studio-controls-head { display: flex; flex: none; align-items: center; justify-content: space-between; height: 36px; padding-inline: 12px; border-block-end: 1px solid var(--border); }
+.studio-controls-head h2 { margin: 0; font-size: 12px; font-weight: 600; }
+.studio-controls-body { flex: 1; min-height: 0; overflow: auto; }
+.studio-shell .studio-column .studio-column-close { display: none; }
+
+.studio-modules-anchor { position: relative; }
+.studio-modules-popover { position: fixed; z-index: 45; padding-inline-start: 6px; }
+.studio-modules-list {
+  display: grid; width: 240px; max-height: calc(100dvh - 16px); overflow: auto; padding: 4px; background: var(--popover);
+  color: var(--fg); border: 1px solid var(--border-strong); border-radius: var(--r-md); box-shadow: var(--shadow-md);
+}
+.studio-modules-list [role="group"] { display: grid; }
+.studio-modules-list [role="menuitem"] {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 28px; padding: 0 10px; border: 0;
+  border-radius: var(--r-sm); background: none; color: inherit; font: inherit; text-align: start; text-decoration: none; cursor: pointer;
+}
+.studio-modules-list [role="menuitem"]:hover, .studio-modules-list [role="menuitem"]:focus-visible { background: var(--surface-3); }
+.studio-modules-list [role="menuitem"][aria-current="page"] { background: var(--nav-active-bg); }
+.studio-modules-list .studio-modules-manage { border-block-start: 1px solid var(--border-strong); }
+.studio-modules-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.studio-modules-size, .studio-modules-note { color: var(--muted); font-size: 11px; }
+.studio-modules-note { margin: 0; padding: 8px 10px; }
+
+.studio-toast {
+  grid-column: 2; grid-row: 3; align-self: end; justify-self: center; z-index: 35; display: flex; align-items: center; gap: 8px;
+  max-width: min(560px, calc(100% - 24px)); margin-block-end: 16px; padding: 8px 12px; overflow-wrap: anywhere;
+  background: var(--popover); color: var(--fg); border: 1px solid var(--danger); border-radius: var(--r-md); box-shadow: var(--shadow-md);
+}
+.studio-toast[data-succeeded="true"] { border-color: var(--border-strong); }
+.studio-shell > .flyout { position: fixed; inset: 36px 8px auto auto; z-index: 50; }
+.jini-tooltip-layer {
+  position: fixed; top: 0; left: 0; z-index: 60; max-width: 320px; padding: 4px 8px; pointer-events: none;
+  background: var(--tooltip-bg); color: var(--tooltip-fg); font-size: 12px; border: 1px solid var(--tooltip-border);
+  border-radius: var(--r-sm); box-shadow: var(--shadow-md);
+}
+.studio-section-intro { margin: 0; color: var(--fg-2); }
+
+@media (max-width: 859px) {
+  .studio-shell { grid-template-columns: 40px minmax(0, 1fr) 0; }
+  .studio-shell .studio-column, .studio-shell[data-editor="true"] .studio-column { display: none; }
+  .studio-shell[data-column-open="true"] .studio-column {
+    display: flex; position: fixed; inset: var(--studio-menu-height, 32px) 0 0 auto; margin: 0; z-index: 25;
+    width: min(360px, calc(100vw - 40px)); box-shadow: var(--shadow-md);
+  }
+  .studio-shell[data-editor="true"][data-side="controls"] .studio-column { display: none; }
+  .studio-shell .studio-column button.studio-column-close { display: inline-flex; }
+}

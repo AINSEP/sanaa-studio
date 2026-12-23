@@ -1,8 +1,7 @@
 .craft-page > .panel {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--space-2);
   max-width: 42rem;
-  padding: 1rem;
   justify-items: start;
 }
 
