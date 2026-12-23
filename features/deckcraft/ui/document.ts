@@ -29,7 +29,7 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
   const api = () => pageApi<Page>(frameView(frame), 'deckcraft');
   const execute = async (command: string, params = {}) => (await api()).execute(command, params);
   const contents = async () => decodeBase64((await execute('file.saveBytes') as { data: string }).data);
-  return commandDocument(frame, {
+  const port = commandDocument(frame, {
     loaded: host.loaded,
     open: async document => {
       if (!await host.loaded()) throw new Error('DeckCraft did not start.');
@@ -49,4 +49,5 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
     }),
     watch: host.watch,
   });
+  return { ...port, theme: scheme => execute('view.dark', { on: scheme === 'dark' }) };
 }

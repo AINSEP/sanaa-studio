@@ -113,3 +113,11 @@ test('a click that changes nothing is not a change, and one that changes somethi
   await wait(1_200);
   assert.deepEqual(heard, ['changed']);
 });
+
+test('it turns light or dark with Studio by EffectCraft\'s own Appearance Mode preference', async () => {
+  const sent: unknown[] = [];
+  const editor = createEditorDocument(framedEditor({ api: { effectcraft: { execute: async (command: string, params: object) => { sent.push([command, params]); } }, effectcraftLoad: { readyMs: 5 } } }).frame);
+  await editor.theme!('light');
+  await editor.theme!('dark');
+  assert.deepEqual(sent, [['prefs.set', { key: 'appearance.appearanceMode', value: 'light' }], ['prefs.set', { key: 'appearance.appearanceMode', value: 'dark' }]]);
+});

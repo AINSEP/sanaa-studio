@@ -12,6 +12,7 @@ export const figcraftPage = {
   query: 'host=parent&control',
   aliases: [],
   // Its right-hand column is narrower than the chat, so the chat sits beside the editor.
+  themes: true,
   panel: { width: 340, top: 0, place: 'beside' },
 } satisfies CraftEditorPage;
 

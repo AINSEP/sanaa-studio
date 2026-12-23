@@ -12,6 +12,7 @@ export const lightcraftPage = {
   query: 'host=parent',
   aliases: [],
   // The chat covers its right-hand column, the edit panel and its switcher, from below the top bar.
+  themes: true,
   panel: { width: 318, top: 42 },
   colors: { surface: '#2d2d2d', field: '#222222' },
 } satisfies CraftEditorPage;

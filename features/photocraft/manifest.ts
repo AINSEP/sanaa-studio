@@ -10,6 +10,7 @@ export const photocraftPage = {
   entry: 'index.html',
   // 0.24.6 loads `app/photocraft-web.js`, which imports `snippets/` relative to `app/`; the zip has it one level up.
   aliases: [{ from: 'app/snippets/', to: 'snippets/' }],
+  themes: true,
   panel: { width: 290, top: 68 },
   colors: { surface: '#282828', field: '#202020' },
   // Help, the last of its menus, ends at 484px in 0.24.5.

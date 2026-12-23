@@ -12,6 +12,7 @@ export const filmcraftPage = {
   query: 'host=parent',
   aliases: [],
   // The timeline takes the whole width below the monitors, so the chat sits beside the editor.
+  themes: true,
   panel: { width: 340, top: 0, place: 'beside' },
   colors: { surface: '#1d1d1d', field: '#0e0e0e' },
 } satisfies CraftEditorPage;

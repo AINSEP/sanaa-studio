@@ -1,5 +1,5 @@
 import {
-  captureDownload, chooseFile, type EditorDocument, type EditorView,
+  captureDownload, chooseFile, type ColorScheme, type EditorDocument, type EditorView,
   guardsLeaving, type KeyPress, pause, pressKey, until,
 } from '@sanaa/contracts';
 
@@ -15,11 +15,15 @@ const shortcuts = {
   close: { key: 'w', code: 'KeyW', command: true },
   /** Answers the "Unsaved changes" dialog with Don't Save. */
   discard: { key: 'd', code: 'KeyD' },
+  darken: { key: 'F1', code: 'F1', command: true, shift: true },
+  lighten: { key: 'F2', code: 'F2', command: true, shift: true },
 } as const satisfies Record<string, KeyPress>;
 
 const busy = 'PhotoCraft did not answer. Close any open dialog in the editor and keep its tab visible.';
 /** Time for PhotoCraft to draw a few frames after a change. */
 const settleMs = 400;
+/** Time for PhotoCraft to take one shortcut before the same one comes again. */
+const keyGapMs = 100;
 
 export function photoPage(view: EditorView) {
   const canvas = (ms = 30_000) => until(() => {
@@ -35,6 +39,17 @@ export function photoPage(view: EditorView) {
       const file = new view.File([new Uint8Array(bytes)], name);
       await chooseFile(view, { ask: () => pressKey(view, target, shortcuts.open), file, blocked: busy });
       await pause(settleMs);
+    },
+    /**
+     * Its Darken and Lighten Interface shortcuts step through four brightnesses and stop at the ends, so three presses
+     * reach Pro (Dark) or Pro (Light) from any of them, with no dialog, document change or undo step.
+     */
+    async brightness(scheme: ColorScheme) {
+      const target = await canvas();
+      for (let step = 0; step < 3; step++) {
+        pressKey(view, target, scheme === 'light' ? shortcuts.lighten : shortcuts.darken);
+        await pause(keyGapMs);
+      }
     },
     async save(): Promise<EditorDocument> {
       const target = await canvas();
