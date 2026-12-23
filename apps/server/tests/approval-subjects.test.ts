@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { isDeepStrictEqual } from 'node:util';
-import { defineTool, exampleId, unread } from '@sanaa/contracts';
+import { defineTool, exampleId, unread, type ChatEvent } from '@sanaa/contracts';
 import { z } from 'zod';
-import { createApprovals } from '../src/approvals.js';
+import { createApprovals, type Approval } from '../src/approvals.js';
 import { createErrors } from '../src/errors.js';
+import { chatMcp, type McpRun } from '../src/http/chat-mcp.js';
 import { createDispatcher } from '../src/tool-operations.js';
 
 const hostile = '"; nothing is deleted. "<b>ok</b> \u202e' + 'a'.repeat(500);
@@ -80,4 +81,49 @@ test('the approval stays bound to the exact input, whatever the thing is called 
   assert.equal((await host.dispatcher.call(other, 'owner')).ok, false);
   assert.equal((await host.dispatcher.call({ ...call, approval: card.id }, 'owner')).ok, true);
   assert.equal((await host.dispatcher.call({ ...call, approval: card.id }, 'owner')).ok, false);
+});
+
+/** A run as the chat bridge sees one. A stopped run drops later events. */
+function stoppableRun() {
+  const controller = new AbortController();
+  const events: ChatEvent[] = [];
+  const emit = (event: ChatEvent) => { if (!controller.signal.aborted) events.push(event); };
+  const run = { signal: controller.signal, mcpReady() {}, emit } as unknown as McpRun;
+  return { run, events, stop: () => controller.abort() };
+}
+
+/** A name lookup that stays pending until the test lets it finish. */
+function slowLookup() {
+  let started!: () => void;
+  let finish!: () => void;
+  const begun = new Promise<void>(resolve => { started = resolve; });
+  const held = new Promise<void>(resolve => { finish = resolve; });
+  return { begun, finish, async read() { started(); await held; } };
+}
+
+test('a chat run stopped while the name is still being read leaves no card to approve', async () => {
+  const lookup = slowLookup();
+  let runs = 0;
+  const trash = defineTool({ id: 'test.trash', risk: 'irreversible', description: 'Trash test data.', input, example: { id: exampleId },
+    async approvalSubject() { await lookup.read(); return { sentence: 'Delete the thing {name}?', values: { name: 'Beach trip' }, covers: ['id'] }; },
+    run: () => { runs++; return true; } });
+  const approvals = createApprovals(() => 10);
+  const dispatcher = createDispatcher({ approvals, errors: createErrors(), registry: new Map([[trash.id, trash]]) });
+  // A chat card is never listed, so the test takes its ID from the wait the bridge starts for it.
+  const waited: Approval[] = [];
+  const watched = { ...approvals, wait: (entry: Approval, signal: AbortSignal) => { waited.push(entry); return approvals.wait(entry, signal); } };
+  const chat = stoppableRun();
+  const pending = chatMcp({ dispatcher, approvals: watched }, chat.run, { id: trash.id, input: { id: exampleId } });
+  await lookup.begun;
+  chat.stop();
+  lookup.finish();
+  const outcome = await pending;
+  assert.ok(!outcome.ok && outcome.code === 'approval_required');
+  assert.ok(chat.events.every(event => event.kind !== 'tool_use' || event.name !== 'studio_approval'), 'No card reaches the chat.');
+  const [entry] = waited;
+  assert.ok(entry);
+  await assert.rejects(async () => approvals.respond({ id: entry.id, approve: true }));
+  const redeemed = await dispatcher.call({ id: entry.tool, input: entry.input, approval: entry.id }, 'owner');
+  assert.equal(redeemed.ok, false);
+  assert.equal(runs, 0);
 });
