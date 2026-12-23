@@ -87,11 +87,13 @@ test('tab views inherit once and only writes change the active view', async () =
   const a = { ...target, view: 'tab-a' }, b = { ...target, view: 'tab-b' };
   const first = await service.setInteraction({ ...a, selection: [layer.id], viewport: { x: 1, y: 2, zoom: 2 } });
   assert.deepEqual(await service.getInteraction(b), first, 'A new tab starts from the active view.');
+  const updated = await service.setInteraction({ ...target, sketchTool: 'select' });
+  assert.deepEqual(await service.getInteraction(a), updated, 'Creating a background view does not claim the active view.');
   const second = await service.setInteraction({ ...b, selection: [], viewport: { x: 0, y: 0, zoom: 3 }, sketchTool: 'pan' });
-  assert.deepEqual(await service.getInteraction(a), first, 'A background read keeps its own camera, selection and tool.');
+  assert.deepEqual(await service.getInteraction(a), updated, 'A background read keeps its own camera, selection and tool.');
   assert.deepEqual(await service.getInteraction(target), second, 'A background read does not claim the active view.');
   await service.setInteraction(a);
-  assert.deepEqual(await service.getInteraction(target), first, 'A focus write claims an existing view without changing it.');
+  assert.deepEqual(await service.getInteraction(target), updated, 'A focus write claims an existing view without changing it.');
   const agent = await service.setInteraction({ ...target, selection: [], sketchTool: 'erase' });
   assert.deepEqual(await service.getInteraction(a), agent);
   assert.deepEqual(await service.getInteraction(b), second);
@@ -105,9 +107,8 @@ test('view storage drops the least recently read or written view', async () => {
     await service.setInteraction({ ...target, view: 'tab-' + index, viewport: { ...viewport, x: index } });
   }
   await service.getInteraction({ ...target, view: 'tab-0' });
-  await service.setInteraction({ ...target, view: 'new-tab', viewport });
-  assert.equal((await service.getInteraction({ ...target, view: 'tab-0' })).viewport.x, 0);
   await service.setInteraction({ ...target, view: 'new-tab', viewport: { ...viewport, x: 20 } });
+  assert.equal((await service.getInteraction({ ...target, view: 'tab-0' })).viewport.x, 0, 'The reread tab keeps its camera.');
   assert.equal((await service.getInteraction({ ...target, view: 'tab-1' })).viewport.x, 20, 'The evicted tab starts from the active view again.');
 });
 
