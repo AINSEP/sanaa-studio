@@ -41,7 +41,7 @@ export function useCanvas(session: Session, options: CanvasOptions = {}) {
   const save: SaveCanvas = write => queue(change, write);
   const { interaction, setInteraction, readSelection, marquee } = useInteractionHook(canvasSession, change);
   const layer = board?.layers.find(item => item.id === interaction.selection[0]);
-  const { images, imagesRead } = useImages({ api, stamp });
+  const { images, imagesRead } = useImages(session);
   const registryRead = useReadState({ api, stamp: 0, id: 'canvas.engine.list', args: '{}', schema: engines }), registry = registryRead.value;
   usePageContext({ api, route: '/canvas', ...boardContext({ documents, doc, board, boards, selected: interaction.selection }),
     scope: { documentId: change.documentId, artboardId: change.artboardId, layerId: layer?.id } });

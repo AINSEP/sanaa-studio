@@ -140,4 +140,6 @@ test('a second tab reads shared edits and drops a deleted layer from its selecti
   await service.deleteLayers({ ...target, revision: 2, ids: [layer.id] });
   assert.deepEqual(await service.layers(watchingTab), []);
   assert.deepEqual((await service.getInteraction(watchingTab)).selection, []);
+  await service.undo({ ...target, revision: 3 });
+  assert.deepEqual((await service.getInteraction(watchingTab)).selection, [layer.id], 'Undo makes the original selection visible again.');
 });

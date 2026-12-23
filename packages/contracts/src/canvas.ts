@@ -23,7 +23,7 @@ export const pose = z.strictObject({ id, bounds, rotation });
 export const canvasViewport = z.strictObject({ x: z.number().min(-32).max(32), y: z.number().min(-32).max(32),
   zoom: z.number().min(0.25).max(8) });
 export const sketchTool = z.enum(['select', 'draw', 'pan', 'erase']);
-export const canvasViewId = z.string().min(1).max(64);
+export const canvasViewId = z.string().min(1).max(64).describe('Leave out view to use the view the person used last.');
 export const canvasInteraction = z.strictObject({ selection: z.array(id).max(studioLimits.canvasLayers), viewport: canvasViewport, sketchTool });
 export const canvasInk = pose.extend({ points: inkPoints });
 export const layerContent = z.discriminatedUnion('kind', [

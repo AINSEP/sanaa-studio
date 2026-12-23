@@ -1,4 +1,4 @@
-import { Refusal, type Artboard, type CanvasInk, type CanvasInteraction, type CanvasMode, type Bounds, type Layer } from '@sanaa/contracts';
+import { Refusal, type Artboard, type CanvasDocument, type CanvasInk, type CanvasInteraction, type CanvasMode, type Bounds, type Layer } from '@sanaa/contracts';
 import { appendLayers, requireBoard, type BoardRef, type Change, type Edit } from './edit.js';
 import type { CanvasDeps, VectorOperation } from './ports.js';
 import type { createMutator } from './edit.js';
@@ -83,7 +83,7 @@ function interactionViews() {
     // A new tab uses the last view as its starting point, so that view has just been read too.
     if (!existing && states.has(last)) rememberView(states, last, current);
     const view = { ...current, selection: existingSelection(board, current.selection) };
-    rememberView(states, id, view);
+    rememberView(states, id, existing ?? view);
     return view;
   }
   return {
@@ -101,7 +101,7 @@ function interactionViews() {
       rememberView(views.states, views.last, next);
       return next;
     },
-    prune({ id, pages }: Awaited<ReturnType<Parameters<typeof createMutator>[1]>>) {
+    prune({ id, pages }: CanvasDocument) {
       const live = new Set(pages.flatMap(page => page.artboards.map(board => key({ documentId: id, artboardId: board.id }))));
       for (const held of boards.keys()) if (held.startsWith(id + '/') && !live.has(held)) boards.delete(held);
     },
