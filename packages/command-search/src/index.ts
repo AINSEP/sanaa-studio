@@ -40,11 +40,12 @@ const phrase = (text: string) => ' ' + splitSearchWords({ text }).join(' ') + ' 
 
 function dropsLiteralAction(query: string, { first, candidate }: { first?: SearchableCommand; candidate: SearchableCommand }) {
   if (!first) return false;
-  // A literal action wins over its synonym when the same command covers the requested subject.
+  // A literal action wins over its synonym. "New" describes the subject, so that command must also cover it.
   const action = editorWords(first.label);
   if (!editorConcepts(action).includes(action)) return false;
   const literal = phrase(first.label);
   if (!phrase(query).includes(literal) || phrase(candidate.id + ' ' + candidate.label).includes(literal)) return false;
+  if (literal !== ' new ') return true;
   const subject = searchTerms(phrase(query).replace(literal, ' '));
   const covered = searchTerms(first.id + ' ' + first.label + ' ' + first.params);
   return subject.every(term => covered.includes(term));
