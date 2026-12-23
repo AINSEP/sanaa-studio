@@ -11,7 +11,7 @@ function tab(visibilityState: 'visible' | 'hidden') {
     visibilityState, addEventListener: (_type: string, listener: () => void) => { listeners.add(listener); },
     removeEventListener: (_type: string, listener: () => void) => { listeners.delete(listener); },
   };
-  const show = () => { page.visibilityState = 'visible'; for (const listener of [...listeners]) listener(); };
+  const show = () => { page.visibilityState = 'visible'; listeners.forEach(listener => listener()); };
   return { page: page as unknown as Document, show };
 }
 

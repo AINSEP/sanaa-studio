@@ -26,14 +26,12 @@ export function useLibrary(session: Session, useTHook = useT) {
     select(undefined);
   }
   const scope = { folderId, query: query || undefined };
-  const kind = mediaKinds[tab];
-  // PSDs are pictures to their owner, though not images a page or a canvas layer can draw.
-  const args = JSON.stringify({ ...scope, kind, includePsd: tab === 'images' || undefined, after });
+  const args = assetsArgs({ scope, tab, after });
   const { api, stamp, invoke } = session;
   const assetsRead = useReadState<{ items: Asset[]; next?: string }>({ api, id: libraryReadId({ trash, query }), args, schema: assetsSchema, stamp }), assets = assetsRead.value;
   const countsRead = useReadState({ api, id: 'library.counts', args: JSON.stringify(scope), schema: libraryCounts, stamp }), counts = countsRead.value;
   const foldersRead = useReadState({ api, id: 'folder.list', args: '{}', schema: foldersSchema, stamp }), folders = foldersRead.value?.items ?? [];
-  usePageContext({ api, route: '/library', selected: selected ? [selected] : [], scope: { folderId: folderId ?? null }, visible: [...folders, ...(assets?.items ?? [])].map(value => value.id) });
+  useLibraryContext({ api, selected, folderId, shown: [...folders, ...(assets?.items ?? [])] });
   const page = (cursor?: string) => { nextPage(cursor); select(undefined); };
   return { failures: [assetsRead, countsRead, foldersRead], loading: assetsRead.loading, t, assets, folders, selected, select, folderId, trash, tab, counts, query, after, page,
     setTab,
@@ -48,6 +46,16 @@ export function useLibrary(session: Session, useTHook = useT) {
     discard: () => invoke('asset.trash', { id: selected }),
     restore: () => invoke('asset.restore', { id: selected }),
   };
+}
+
+/** What the grid asks for. PSDs are pictures to their owner, though not images a page or a canvas layer can draw. */
+function assetsArgs({ scope, tab, after }: { scope: object; tab: LibraryTab; after?: string }) {
+  return JSON.stringify({ ...scope, kind: mediaKinds[tab], includePsd: tab === 'images' || undefined, after });
+}
+
+/** Tells the assistant what the Library shows. */
+function useLibraryContext({ api, selected, folderId, shown }: { api: Session['api']; selected?: string; folderId?: string; shown: { id: string }[] }) {
+  usePageContext({ api, route: '/library', selected: selected ? [selected] : [], scope: { folderId: folderId ?? null }, visible: shown.map(value => value.id) });
 }
 
 function libraryReadId(input: { trash: boolean; query: string }) {

@@ -99,9 +99,9 @@ function plainRows(file: FileHandle, { width, height }: Header, start: number): 
 async function packedRows(file: FileHandle, { channels, height, width }: Header, start: number): Promise<Row> {
   const total = channels * height;
   const sizes = await take(file, start, total * 2);
-  const offsets = new Array<number>(total);
+  const offsets: number[] = [];
   for (let index = 0, at = start + total * 2; index < total; index++) {
-    offsets[index] = at;
+    offsets.push(at);
     at += sizes.readUInt16BE(index * 2);
   }
   return async (channel, y) => {
