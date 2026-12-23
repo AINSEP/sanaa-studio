@@ -71,7 +71,9 @@ test('a query no command matches word for word still answers with the closest co
   const found = actions.list({ query: 'flip sideways', limit: 20 });
   assert.deepEqual([found.commands, found.best?.[0]], [[], catalogEntries[1]]);
   assert.match(found.note ?? '', /best/);
-  for (const query of ['zzz', '??']) assert.deepEqual(actions.list({ query, limit: 20 }), { catalog: '1.0.0', commands: [], next: null });
+  const note = 'No command matches these words. Try other words, or list without a query.';
+  for (const query of ['zzz', '??']) assert.deepEqual(actions.list({ query, limit: 20 }), { catalog: '1.0.0', note, commands: [], next: null });
+  assert.deepEqual(actions.list({ query: 'zzz', cursor: 'edit.crop', limit: 20 }), { catalog: '1.0.0', commands: [], next: null });
 });
 
 test('an unknown command id is refused with the closest ids', () => {

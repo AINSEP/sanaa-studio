@@ -44,7 +44,7 @@ export type DocumentRuntime<Input, Inspect, Inspection, Format extends string = 
   inspect(input: { assetIds: readonly string[]; input: Inspect }, context: Invocation): Promise<Inspection>;
   read(input: Inspect, context: Invocation): Promise<Inspection>;
   jobTools(prefix?: string): readonly Tool[];
-  catalogTools(prefix?: string): readonly Tool[];
+  catalogTools(options?: { hint?: string }): readonly Tool[];
   get(request: { id: string }): DocumentJob;
   cancel(request: { id: string }): DocumentJob;
   dispose(): Promise<void>;
@@ -79,7 +79,7 @@ export function documentRuntime<Input, Inspect, Inspection, Format extends strin
     ...catalog,
     ...jobs,
     jobTools: (prefix = toolNamespace) => jobTools(prefix, jobs, label),
-    catalogTools: (prefix = toolNamespace) => catalogToolset({ prefix, label, catalog: config.catalog }),
+    catalogTools: options => catalogToolset({ prefix: toolNamespace, label, catalog: config.catalog, ...options }),
     inspect: inspections.run,
     read: (input, context) => inspections.run({ input }, context),
     async queue(plan, context) {

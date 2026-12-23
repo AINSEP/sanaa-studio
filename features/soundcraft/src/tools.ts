@@ -45,7 +45,7 @@ export function soundTools(runtime: DocumentRuntime<SoundEdit, SoundInspect, str
       input: anyCommandInput, example: { ...example, steps: [step('sound.mix', { db: -6 })] },
       run: ({ id, assetId, steps, stripMetadata, format = 'wav' }, ctx) => queue({ id, assetId, stripMetadata, operation: 'sound.run_command', format,
         steps, request: {} }, ctx) }),
-    ...runtime.jobTools(), ...runtime.catalogTools(),
+    ...runtime.jobTools(), ...runtime.catalogTools({ hint: effectNotes }),
   ];
   return { tools, derived: toolRisks(tools) };
 }

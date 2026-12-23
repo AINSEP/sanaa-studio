@@ -116,7 +116,7 @@ export const finalStates = craftFinalStates;
 export const commandList = z.strictObject({
   status: engineStatus,
   catalog: z.string().nullable(),
-  /** Only with `best`, when `commands` is empty. */
+  /** On a searched first page whose `commands` is empty; `best` is absent when no command is close. */
   note: z.string().optional(),
   /** Ranked matches with their parameter docs, only on a first page with a query; a match need not hold every word. */
   best: z.array(z.strictObject({ id: z.string(), label: z.string(), params: z.string() })).optional(),

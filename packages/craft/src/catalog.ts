@@ -60,13 +60,14 @@ const closestLimit = 3;
 
 /**
  * What a searched first page adds to the exact word match: `best`, the top ranked commands with their params, and a
- * `note` when no command matched every word, so the empty list is not read as "nothing found". Later pages and requests
- * without a query add nothing. `matched` is the number of exact matches on this page.
+ * `note` when no command matched every word, so the empty list is not read as "nothing found". With nothing close either,
+ * the note carries the module's `hint`. Later pages and requests without a query add nothing. `matched` is the number of
+ * exact matches on this page.
  */
-export function bestCommands(commands: readonly SearchableCommand[], page: { query?: string; cursor?: string }, matched: number) {
-  if (page.query === undefined || page.cursor !== undefined) return {};
+export function bestCommands(commands: readonly SearchableCommand[], page: { query?: string; cursor?: string }, matched: number, hint?: string) {
+  if (!page.query || page.cursor !== undefined) return {};
   const best = rankCommands(commands, page.query, bestLimit);
-  if (!best.length) return {};
+  if (!best.length) return matched ? {} : { note: 'No command matches these words. ' + (hint ?? 'Try other words, or list without a query.') };
   return matched ? { best } : { note: 'No command id or label has every word of the query. best holds the closest commands.', best };
 }
 
@@ -122,12 +123,12 @@ export type CatalogTools = {
   describe(query: z.output<typeof commandQuery>): CatalogEntry & { catalog: string };
 };
 
-export function catalogOperations(catalog: Catalog, label: string): CatalogTools {
+export function catalogOperations(catalog: Catalog, label: string, hint?: string): CatalogTools {
   return {
     list(page) {
       const result = searchCatalog(catalog.commands, page);
       const commands = result.rows.map(({ id, label }) => ({ id, label }));
-      return { catalog: catalog.version, ...bestCommands(catalog.commands, page, commands.length), commands, next: result.next };
+      return { catalog: catalog.version, ...bestCommands(catalog.commands, page, commands.length, hint), commands, next: result.next };
     },
     describe({ command }) {
       const entry = catalog.byId.get(command);
@@ -140,15 +141,19 @@ export function catalogOperations(catalog: Catalog, label: string): CatalogTools
 }
 
 
-export function catalogToolset({ prefix, label, catalog }: { prefix: string; label: string; catalog: Catalog }): readonly Tool[] {
-  const actions = catalogOperations(catalog, label);
+type CatalogToolset = { prefix: string; label: string; catalog: Catalog; hint?: string };
+
+/** `hint` is what a module's commands do not say for themselves; the search tool carries it. */
+export function catalogToolset({ prefix, label, catalog, hint }: CatalogToolset): readonly Tool[] {
+  const actions = catalogOperations(catalog, label, hint);
+  const searchNotes = 'best is ranked and carries params, so a command found there needs no describe_command call; commands is the exact word match and can be empty while best is not. Pass the returned cursor to read the next page (later pages have no best). The engine decides which commands it can run.';
   const [first] = catalog.commands;
   if (!first) throw new Error('The pinned ' + label + ' catalog is empty.');
   return [
     defineTool({ id: prefix + '.list_commands', risk: 'read', input: catalogQuery, example: { limit: 20 },
-      description: 'Search and paginate the pinned ' + label + ' command catalog.\nUse when: Discovering which ' + label + ' engine commands exist, or finding the command for a task and its parameters.\nDon\'t use when: Reading the full parameter documentation for a known command ID — use ' + prefix + '.describe_command instead.\nArguments: query (optional string up to 128 chars; words describing the command or task), cursor (optional last command ID from previous page), limit (optional integer 1–50, default 20).\nReturns: Object with catalog (catalog version string), next (cursor string for the next page, or null), commands (array of { id, label }: the exact word match, every space-separated word of query in the ID or label, ignoring case, in ID order), and on a first page with a query best (up to 5 { id, label, params }, ranked by relevance over ID, label and parameter docs; a match need not hold every word) with note when commands is empty but best is not.\nSide effects: None; read-only search over the pinned catalog.\nFails when: invalid_input if query/cursor exceed 128 chars or limit is outside 1–50; unavailable if the module was removed.\nExample requests: "what commands does ' + label + ' support?"; "search ' + label + ' commands for export".',
+      description: 'Search and paginate the pinned ' + label + ' command catalog.\nUse when: Discovering which ' + label + ' engine commands exist, or finding the command for a task and its parameters.\nDon\'t use when: Reading the full parameter documentation for a known command ID — use ' + prefix + '.describe_command instead.\nArguments: query (optional string up to 128 chars; words describing the command or task), cursor (optional last command ID from previous page), limit (optional integer 1–50, default 20).\nReturns: Object with catalog (catalog version string), next (cursor string for the next page, or null), commands (array of { id, label }: the exact word match, every space-separated word of query in the ID or label, ignoring case, in ID order), and on a first page with a query best (up to 5 { id, label, params }, ranked by relevance over ID, label and parameter docs; a match need not hold every word) and note when commands is empty: best holds the closest commands, or is absent when none is close.\nSide effects: None; read-only search over the pinned catalog.\nFails when: invalid_input if query/cursor exceed 128 chars or limit is outside 1–50; unavailable if the module was removed.\nExample requests: "what commands does ' + label + ' support?"; "search ' + label + ' commands for export".',
       keywords: [label.toLowerCase() + ' commands', 'search catalog', 'list operations', 'available actions'],
-      usageNotes: 'best is ranked and carries params, so a command found there needs no describe_command call; commands is the exact word match and can be empty while best is not. Pass the returned cursor to read the next page (later pages have no best). The engine decides which commands it can run.',
+      usageNotes: hint ? searchNotes + ' ' + hint : searchNotes,
       run: actions.list }),
     defineTool({ id: prefix + '.describe_command', risk: 'read', input: commandQuery, example: { command: first.id },
       description: 'Read the pinned ' + label + ' catalog entry and parameter documentation for a single command.\nUse when: Checking the exact parameters and usage of a specific ' + label + ' command ID found via ' + prefix + '.list_commands.\nDon\'t use when: Browsing or searching for command IDs — use ' + prefix + '.list_commands instead.\nArguments: command (required non-empty command ID string up to 128 chars).\nReturns: Object with catalog (version string), id, label, and params (parameter documentation string).\nSide effects: None; read-only lookup in the pinned catalog.\nFails when: not_found if command is not in the pinned ' + label + ' catalog (the message names the closest IDs); invalid_input if command is empty or over 128 chars; unavailable if the module was removed.\nExample requests: "show parameters for this ' + label + ' command"; "how do I call this ' + label + ' operation?".',

@@ -176,6 +176,19 @@ for (const variant of variants) {
 async function checkCatalog(host: Host, { namespace, command, release }: Variant) {
   const described = await value(host, namespace + '.describe_command', { command });
   assert.ok(described && typeof described === 'object' && 'catalog' in described && described.catalog === release.version);
+  await checkEmptySearch(host, namespace);
+}
+
+/** A search nothing answers: sound adds its own hint about plug-ins, texture has none; a later page adds no note. */
+async function checkEmptySearch(host: Host, namespace: string) {
+  const id = namespace + '.list_commands';
+  const { note } = await value(host, id, { query: 'zzzz' }) as { note: string };
+  if (namespace === 'sound') {
+    assert.match(note, /^No command matches these words\. EQ, compression .* engine\.plugins /);
+    assert.match(host.registry.get(id)?.usageNotes ?? '', /audiosuite\.process/);
+  } else assert.equal(note, 'No command matches these words. Try other words, or list without a query.');
+  const later = await value(host, id, { query: 'zzzz', cursor: 'a' }) as object;
+  assert.ok(!('note' in later) && !('best' in later), JSON.stringify(later));
 }
 
 async function checkCancelTool(host: Host, namespace: string, id: string) {

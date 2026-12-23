@@ -29,7 +29,7 @@ export function animationTools(runtime: Runtime): Contributor {
       keywords: ['run anicraft command', 'edit animation frames', 'sprite catalog steps', 'modify anicraft'],
       run: ({ id, assetId, steps, stripMetadata }, context) => runtime.queue({ id, assetId, sourceIds: [assetId], operation: 'anim.run_command',
         suffix: 'edit', format: 'anicraft', input: { kind: 'project', extension: 'anicraft' }, steps, stripMetadata, request: {} }, context) }),
-    ...runtime.jobTools(), ...runtime.catalogTools(),
+    ...runtime.jobTools(), ...runtime.catalogTools({ hint: stageNotes }),
   ];
   return { tools, derived: toolRisks(tools) };
 }
