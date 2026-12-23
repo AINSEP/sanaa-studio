@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, createElement, type ReactNode } from 'react';
-import { FetchQueryProvider, useFetchQuery, useFetchQueryScope, useInvalidate } from '@jini-ai/ui/fetch-query';
+import { FetchQueryProvider, useCachedLoader, useFetchQuery, useFetchQueryScope, useInvalidate } from '@jini-ai/ui/fetch-query';
 import { useT } from '@jini-ai/ui';
 import type { z } from 'zod';
 import type { BuiltinWorkspacePath, ModulePath } from '@sanaa/contracts';
@@ -85,12 +85,14 @@ export function ReadProvider({ children }: { children?: ReactNode }) {
 }
 
 /** The one door to Jini's fetch cache. A failed re-read keeps the last good value. */
-export function useReadState<T>(required: ReadRequest<T>): ReadState<T> {
+export function useReadState<T>(required: ReadRequest<T> & { pollStamp?: number }): ReadState<T> {
   const { api, id, args, schema, stamp, enabled = true } = required;
   const scope = useFetchQueryScope({ owner: api });
   const fetch = async () => required.load ? { value: await required.load() } : readTool(api, { id, args, schema });
-  const query = useFetchQuery({ key: [scope, id, args], fetch }, { enabled, staleTime: 0 });
-  useReadAgain({ scope, id, args, stamp, enabled });
+  const key = [scope, id, args];
+  const query = useFetchQuery({ key, fetch }, { enabled, staleTime: 0 });
+  const loader = useCachedLoader({ key, fetch }, { staleTime: 0 });
+  useReadAgain({ scope, id, args, stamp, enabled, pollStamp: required.pollStamp, poll: loader.load });
   // The answer is cached as sent, so each caller reads it with its own schema.
   const value = useMemo(() => query.data && schema.safeParse(query.data.value).data, [query.data]); // Schemas are often built inline.
   if (!enabled) return { loading: false, retry: query.refetch };
@@ -99,15 +101,20 @@ export function useReadState<T>(required: ReadRequest<T>): ReadState<T> {
 }
 
 /** A new stamp means something changed: ask again under the same key, so the page does not blank. */
-function useReadAgain({ scope, id, args, stamp, enabled }: { scope: number; id: string; args: string; stamp: number; enabled: boolean }) {
+function useReadAgain({ scope, id, args, stamp, enabled, pollStamp, poll }: {
+  scope: number; id: string; args: string; stamp: number; enabled: boolean; pollStamp?: number; poll(): Promise<unknown>;
+}) {
   const invalidate = useInvalidate();
-  const seen = useRef(stamp);
+  const seen = useRef({ stamp, pollStamp });
   useEffect(() => {
-    if (seen.current === stamp) return;
-    seen.current = stamp;
-    // Invalidating also drops a first load that started before the change.
-    if (enabled) invalidate({ key: [scope, id, args] });
-  }, [invalidate, scope, id, args, stamp, enabled]);
+    const previous = seen.current;
+    seen.current = { stamp, pollStamp };
+    if (!enabled) return;
+    // An edit replaces even a first load that started before the change.
+    if (previous.stamp !== stamp) invalidate({ key: [scope, id, args] });
+    // The cache joins any read already running under this key.
+    else if (pollStamp !== undefined && previous.pollStamp !== pollStamp) void poll().catch(() => undefined);
+  }, [invalidate, scope, id, args, stamp, enabled, pollStamp, poll]);
 }
 
 export async function readTool(api: StudioApi, { id, args, schema }: Pick<ReadRequest<unknown>, 'id' | 'args' | 'schema'>) {

@@ -43,11 +43,11 @@ export function useCanvasDocuments({ api, stamp }: Session, { slug, openCanvas, 
   // The list is large, so the timer reads it only while no drawing is open: an agent may be making the first one.
   const kept = chosen?.slug === slug ? chosen?.id : undefined;
   const isOpen = !!kept && kept !== deletedId;
-  const listedRead = useReadState({ api: reader, stamp: isOpen ? stamp : pollStamp, id: 'canvas.document.list', args: JSON.stringify({ slug }), schema: summaries });
+  const listedRead = useReadState({ api: reader, stamp, pollStamp: isOpen ? undefined : pollStamp, id: 'canvas.document.list', args: JSON.stringify({ slug }), schema: summaries });
   const listed = listedRead.value ?? [];
   const id = kept ?? addressed(listed, slug);
   useEffect(() => { if (id && id !== kept) choose({ slug, id }); }, [kept, id, slug]);
-  const state = useReadState({ api: reader, stamp: pollStamp, id: 'canvas.state.get', args: JSON.stringify({ documentId: id }),
+  const state = useReadState({ api: reader, stamp, pollStamp, id: 'canvas.state.get', args: JSON.stringify({ documentId: id }),
     schema: openDocument, enabled: !!id });
   useEffect(() => { setDeleted(state.value === null ? id : undefined); }, [id, state.value]);
   const doc = displayedDocument(id, state.value, latest);

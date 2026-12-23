@@ -27,13 +27,13 @@ type CanvasOptions = { slug?: string; openCanvas?(slug: string): void; useTHook?
 
 export function useCanvas(session: Session, options: CanvasOptions = {}) {
   const { api, invoke } = session;
-  const stamp = session.stamp + useCanvasPoll();
-  const canvasSession = { ...session, stamp };
+  const pollStamp = useCanvasPoll();
+  const canvasSession = { ...session, stamp: session.stamp + pollStamp };
   const { useTHook = useT, useInteractionHook = useInteraction } = options;
   const t = useTHook();
   const [boardId, selectBoard] = useState<string>();
   const { latest, queue, status } = useCanvasSave(session.refresh);
-  const { documents, doc, failures, open, selectDocument, refreshDocuments } = useCanvasDocuments(session, { ...options, latest }, stamp);
+  const { documents, doc, failures, open, selectDocument, refreshDocuments } = useCanvasDocuments(session, { ...options, latest }, pollStamp);
   const { board, boards } = artboards(doc, boardId);
   const change = coordinates(doc, board);
   const save: SaveCanvas = write => queue(change, write);
@@ -43,7 +43,7 @@ export function useCanvas(session: Session, options: CanvasOptions = {}) {
   const registryRead = useReadState({ api, stamp: 0, id: 'canvas.engine.list', args: '{}', schema: engines }), registry = registryRead.value;
   usePageContext({ api, route: '/canvas', ...boardContext({ documents, doc, board, boards, selected: interaction.selection }),
     scope: { documentId: change.documentId, artboardId: change.artboardId, layerId: layer?.id } });
-  const reads = useEditorReads(session, change, { stamp, hasImages: !!board?.layers.some(item => item.content.kind === 'image') });
+  const reads = useEditorReads(session, change, { pollStamp, hasImages: !!board?.layers.some(item => item.content.kind === 'image') });
   const basics = canvasBasics({ session, target: change, interaction, save });
   return {
     t, documents, doc, boards, board, layer, images, selectBoard, registry, interaction, api, status, ...reads, ...basics, selectAll, clearSelection,

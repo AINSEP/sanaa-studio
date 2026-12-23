@@ -160,6 +160,41 @@ test('a drawing made elsewhere opens while none is open, and an open one stops t
   } finally { hook.unmount(); await hook.settle(); }
 });
 
+test('a Canvas edit replaces a slow read, while a poll waits for the replacement', async context => {
+  browser(context);
+  context.mock.timers.enable({ apis: ['setInterval'] });
+  const reads = [deferred<Response>(), deferred<Response>()];
+  let lists = 0;
+  const api = createApi(async (_path, request) => {
+    const { id } = JSON.parse(String(request?.body));
+    if (id === 'canvas.document.list') return reads[lists++]?.promise ?? ok([drawing]);
+    if (id === 'canvas.state.get') return ok(drawing);
+    return ok(null);
+  });
+  const hook = runHook(() => {
+    const session = useTools(api, translate);
+    return { model: useCanvas(session, { useTHook: translate }), refresh: session.refresh };
+  });
+  const advance = async (ms: number) => { context.mock.timers.tick(ms); await hook.settle(); };
+  try {
+    await hook.settle();
+    assert.equal(lists, 1);
+    await advance(2000);
+    hook.current.refresh();
+    await hook.settle();
+    assert.equal(lists, 2);
+    await advance(2000);
+    assert.equal(lists, 2);
+    await advance(1000);
+    reads[0]!.resolve(ok([{ ...drawing, id: id(7) }]));
+    await hook.settle();
+    assert.deepEqual(hook.current.model.documents, []);
+    reads[1]!.resolve(ok([drawing]));
+    await hook.settle();
+    assert.equal(hook.current.model.doc?.id, drawing.id);
+  } finally { hook.unmount(); await hook.settle(); }
+});
+
 test('canvas offers every Library image and reads the list again only when their number changes', async context => {
   browser(context);
   const photo = (n: number) => ({ id: '30000000-0000-4000-8000-' + String(n).padStart(12, '0'), name: 'Photo ' + n, blob: 'a'.repeat(64),
