@@ -11,7 +11,6 @@ import type { PdfEngine } from '../src/ports.js';
 
 const assetId = '00000000-0000-4000-8000-000000000001';
 const saveId = '00000000-0000-4000-8000-000000000002';
-const bytes = (text: string) => new TextEncoder().encode(text);
 const text = (value: Uint8Array) => Buffer.from(value).toString();
 const files = { read: (path: string) => readFile(path), write: (path: string, value: Uint8Array) => writeFile(path, value) };
 
