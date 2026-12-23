@@ -21,7 +21,8 @@ async function settingsIn(call: ReturnType<StudioApi['invoke']>) {
 export function useChatSettings({ api, conversationId }: { api: StudioApi; conversationId?: string }) {
   const [byId, setById] = useState<ById>({});
   const [failedIn, setFailedIn] = useState<string>();
-  const saves = useRef({ queue: Promise.resolve(), confirmed: {} as ById, latest: {} as Partial<Record<string, number>>, running: 0 });
+  // `latest` counts the picks made in a conversation and `running` those still being saved.
+  const saves = useRef({ queue: Promise.resolve(), confirmed: {} as ById, latest: {} as Partial<Record<string, number>>, running: {} as Partial<Record<string, number>> });
   const show = useCallback((id: string, value: ChatSettings) => setById(previous => ({ ...previous, [id]: value })), []);
   const reload = useCallback(async () => {
     if (!conversationId) return;
@@ -29,7 +30,7 @@ export function useChatSettings({ api, conversationId }: { api: StudioApi; conve
     const picks = state.latest[conversationId];
     const value = await settingsIn(api.invoke('chat.conversation.settings.get', { conversationId }));
     // A pick made while this was being read is newer than what it read.
-    if (state.running || state.latest[conversationId] !== picks) return;
+    if (state.running[conversationId] || state.latest[conversationId] !== picks) return;
     state.confirmed[conversationId] = value ?? state.confirmed[conversationId] ?? {};
     show(conversationId, state.confirmed[conversationId]);
   }, [api, conversationId, show]);
@@ -38,12 +39,12 @@ export function useChatSettings({ api, conversationId }: { api: StudioApi; conve
     if (!conversationId) return;
     const state = saves.current;
     const pick = state.latest[conversationId] = (state.latest[conversationId] ?? 0) + 1;
-    state.running += 1;
+    state.running[conversationId] = (state.running[conversationId] ?? 0) + 1;
     setFailedIn(undefined);
     setById(previous => ({ ...previous, [conversationId]: applyChange(previous[conversationId] ?? {}, change) }));
     state.queue = state.queue.then(async () => {
       const value = await settingsIn(api.invoke('chat.conversation.settings.set', { ...change, conversationId }));
-      state.running -= 1;
+      state.running[conversationId] = (state.running[conversationId] ?? 1) - 1;
       if (value) state.confirmed[conversationId] = value;
       if (pick !== state.latest[conversationId]) return;
       show(conversationId, state.confirmed[conversationId] ?? {});

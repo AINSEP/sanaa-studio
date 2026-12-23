@@ -7,6 +7,7 @@ import { createApi } from '../src/shared/api.js';
 import { useChatControls } from '../src/shared/chat-controls.js';
 import { switchFailure } from '../src/shared/chat-providers.js';
 import { applyChange } from '../src/shared/chat-settings/selection.js';
+import { useChatSettings } from '../src/shared/chat-settings/use-chat-settings.js';
 import { runHook } from './run-hook.js';
 
 // Jini's pane listens for page releases; the bare test window has nowhere to listen.
@@ -163,5 +164,48 @@ test('an earlier refused pick does not undo a later one that saved', async () =>
   await run.settle();
   assert.equal(run.shown().agentId, 'local');
   assert.equal(run.hook.current.controls.failed, false);
+  run.hook.unmount();
+});
+
+/** The settings hook over a server whose replies to one tool wait to be let go. Reads answer with what was stored when asked. */
+function heldSettings(tool: 'get' | 'set') {
+  const saved: Record<string, ChatSettings> = { [first]: { provider: 'claude' }, [second]: { provider: 'claude' } };
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const api = createApi(async (_path, init) => {
+    const { id, input } = JSON.parse(String(init?.body)) as { id: string; input: { conversationId: string } };
+    const { conversationId, ...change } = input;
+    if (id === 'chat.conversation.settings.set') saved[conversationId] = applyChange(saved[conversationId] ?? {}, change);
+    const value = { conversationId, ...saved[conversationId] };
+    if (id === 'chat.conversation.settings.' + tool) await held;
+    return Response.json({ ok: true, value });
+  });
+  const open = { conversationId: first };
+  const hook = runHook(() => useChatSettings({ api, conversationId: open.conversationId }));
+  const settle = async () => { await hook.settle(); hook.rerender(); await hook.settle(); };
+  return { hook, open, release, settle };
+}
+
+test('a chat read while another chat is still saving loads', async () => {
+  const run = heldSettings('set');
+  await run.settle();
+  run.hook.current.save({ provider: 'codex' });
+  run.open.conversationId = second;
+  await run.settle();
+  assert.equal(run.hook.current.loaded, true);
+  assert.deepEqual(run.hook.current.stored, { provider: 'claude' });
+  run.release();
+  await run.settle();
+  run.hook.unmount();
+});
+
+test('a pick made while the same chat is being read wins over what was read', async () => {
+  const run = heldSettings('get');
+  await run.settle();
+  run.hook.current.save({ provider: 'codex' });
+  await run.settle();
+  run.release();
+  await run.settle();
+  assert.deepEqual(run.hook.current.stored, { provider: 'codex' });
   run.hook.unmount();
 });
