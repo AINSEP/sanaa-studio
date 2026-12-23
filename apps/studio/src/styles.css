@@ -7,6 +7,7 @@
 @import "@jini-ai/chat/react/styles/reference.css";
 @import "@jini-ai/chat/react/styles/chat-settings.css";
 @import "./themes/bridge.css";
+@import "./themes/page-surface.css";
 @import "./themes/editor-surface.css";
 @import "./themes/chat.css";
 @import "./themes/appearance-page.css";
