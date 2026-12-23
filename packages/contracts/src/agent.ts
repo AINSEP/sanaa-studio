@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { id, Refusal, refusalCode, toolId } from './tools.js';
+import { approvalSentence } from './approval-subject.js';
 
 export const providerId = z.enum(['claude', 'codex', 'gemini', 'opencode', 'local', 'external-driver']);
 /** What a person or the AI may choose and Studio may save. The external driver is for tests only. */
@@ -87,7 +88,7 @@ export const chatInput = z.strictObject({
   attachments: z.array(chatAttachment).max(chatAttachmentLimit).optional(),
 }).refine(input => input.message || input.attachments?.length, { path: ['message'], message: 'Send a message or a file.' });
 export const approvalDecision = z.strictObject({ id, approve: z.boolean() });
-export const approvalCard = z.strictObject({ id, tool: toolId, label: z.string().max(160).optional(), input: z.json(), expiresAt: z.number() });
+export const approvalCard = z.strictObject({ id, tool: toolId, label: z.string().max(160).optional(), subject: approvalSentence.optional(), input: z.json(), expiresAt: z.number() });
 /** The model the CLI reported for a turn. It rides Jini's `ext` envelope, so stored and streamed turns both keep it. */
 export const modelEvent = z.strictObject({ kind: z.literal('ext'), name: z.literal('model'), data: z.strictObject({ model: z.string().min(1).max(160) }) });
 /** Cost and time as the CLI reported them. Jini works out each turn's charge and the running total from these. */

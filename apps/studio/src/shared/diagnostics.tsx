@@ -1,18 +1,19 @@
 import { useEffect, useState } from 'react';
 import { useT } from '@jini-ai/ui';
 import { z } from 'zod';
-import type { MemorySnapshot } from '@sanaa/contracts';
+import { approvalSentence, type MemorySnapshot } from '@sanaa/contracts';
 import { useAddressTab } from '../shell/address.js';
 import { EmptyState, MetricCards, PageHeader } from './page-chrome.js';
 import { Tabs } from './tabs.js';
-import { approvalTitle, useDecision } from './chat-approval.js';
+import { ApprovalSummary, useDecision } from './chat-approval.js';
 import { useRead, useReadState, type Session } from './hooks.js';
 import { formatCpu, formatMemory, CpuFigure, MemoryFigure, ProcessName, ResourceWarnings } from './resource-values.js';
 import { useResources } from './resources-state.js';
 import { ReadError } from './read-error.js';
 import { actionName, activityTime } from './action-names.js';
 
-const approvalSchema = z.array(z.object({ id: z.uuid(), tool: z.string(), label: z.string().optional(), input: z.unknown(), expiresAt: z.number() }));
+const approvalSchema = z.array(z.object({ id: z.uuid(), tool: z.string(), label: z.string().optional(),
+  subject: approvalSentence.optional(), input: z.unknown(), expiresAt: z.number() }));
 const eventSchema = z.array(z.object({ id: z.uuid(), occurred: z.number(), tool: z.string(), state: z.string(), caller: z.enum(['owner', 'agent']) }));
 
 function useDiagnostics(session: Session, useTHook = useT) {
@@ -133,9 +134,11 @@ export function ApprovalRow({ entry, session, t }: {
   // The owner sends the exact server-reviewed arguments, not a chat summary.
   const approve = () => decision.send(() => invoke(entry.tool, entry.input, entry.id));
   const decline = () => decision.send(() => invoke('chat.approval.respond', { id: entry.id, approve: false }));
-  return <div>
-    <p>{approvalTitle(entry, t)}</p><pre>{JSON.stringify(entry.input, null, 2)}</pre>
-    <button type="button" disabled={decision.pending} onClick={approve}>{t('Approve once')}</button>
-    <button type="button" disabled={decision.pending} onClick={decline}>{t('Decline')}</button>
+  return <div className="approval-row">
+    <ApprovalSummary entry={entry} t={t}/>
+    <div className="approval-row-actions">
+      <button type="button" disabled={decision.pending} onClick={approve}>{t('Approve once')}</button>
+      <button type="button" disabled={decision.pending} onClick={decline}>{t('Decline')}</button>
+    </div>
   </div>;
 }
