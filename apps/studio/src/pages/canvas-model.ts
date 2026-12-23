@@ -33,7 +33,7 @@ export function useCanvas(session: Session, options: CanvasOptions = {}) {
   const t = useTHook();
   const [boardId, selectBoard] = useState<string>();
   const { latest, queue, status } = useCanvasSave(session.refresh);
-  const { documents, doc, failures, open, selectDocument } = useCanvasDocuments(canvasSession, { ...options, latest });
+  const { documents, doc, failures, open, selectDocument, refreshDocuments } = useCanvasDocuments(session, { ...options, latest }, stamp);
   const { board, boards } = artboards(doc, boardId);
   const change = coordinates(doc, board);
   const save: SaveCanvas = write => queue(change, write);
@@ -43,11 +43,11 @@ export function useCanvas(session: Session, options: CanvasOptions = {}) {
   const registryRead = useReadState({ api, stamp: 0, id: 'canvas.engine.list', args: '{}', schema: engines }), registry = registryRead.value;
   usePageContext({ api, route: '/canvas', ...boardContext({ documents, doc, board, boards, selected: interaction.selection }),
     scope: { documentId: change.documentId, artboardId: change.artboardId, layerId: layer?.id } });
-  const reads = useEditorReads(canvasSession, change, !!board?.layers.some(item => item.content.kind === 'image'));
+  const reads = useEditorReads(session, change, { stamp, hasImages: !!board?.layers.some(item => item.content.kind === 'image') });
   const basics = canvasBasics({ session, target: change, interaction, save });
   return {
     t, documents, doc, boards, board, layer, images, selectBoard, registry, interaction, api, status, ...reads, ...basics, selectAll, clearSelection,
-    selectDocument,
+    selectDocument, refreshDocuments,
     async create(data: FormData) {
       const result = await save(() => invoke('canvas.document.create', { id: crypto.randomUUID(), name: field(data, 'name'),
         pageId: crypto.randomUUID(), artboardId: crypto.randomUUID(), mode: field(data, 'mode') }));

@@ -36,9 +36,9 @@ function documentReads(api: StudioApi): StudioApi {
 
 type OpenOptions = { slug?: string; openCanvas?(slug: string): void; latest?: CanvasDocument };
 
-export function useCanvasDocuments({ api, stamp }: Session, { slug, openCanvas, latest }: OpenOptions) {
+export function useCanvasDocuments({ api, stamp }: Session, { slug, openCanvas, latest }: OpenOptions, pollStamp: number) {
   const reader = useMemo(() => documentReads(api), [api]);
-  const listedRead = useReadState({ api: reader, stamp, id: 'canvas.document.list', args: '{}', schema: summaries });
+  const listedRead = useReadState({ api: reader, stamp, id: 'canvas.document.list', args: JSON.stringify({ slug }), schema: summaries });
   const listed = listedRead.value ?? [];
   const [chosen, choose] = useState<{ slug?: string; id: string }>();
   const fromAddress = slug === undefined ? listed[0] : listed.find(item => item.slug === slug);
@@ -46,7 +46,7 @@ export function useCanvasDocuments({ api, stamp }: Session, { slug, openCanvas, 
   useEffect(() => {
     if (id && (chosen?.id !== id || chosen.slug !== slug)) choose({ slug, id });
   }, [chosen, id, slug]);
-  const state = useReadState({ api: reader, stamp, id: 'canvas.state.get', args: JSON.stringify({ documentId: id }),
+  const state = useReadState({ api: reader, stamp: pollStamp, id: 'canvas.state.get', args: JSON.stringify({ documentId: id }),
     schema: openDocument, enabled: !!id });
   const doc = displayedDocument(state.value, latest?.id === id ? latest : undefined);
   const documents = state.value === null ? listed.filter(item => item.id !== id) :
@@ -56,7 +56,7 @@ export function useCanvasDocuments({ api, stamp }: Session, { slug, openCanvas, 
     choose({ id: item.id, slug: openCanvas ? item.slug : slug });
     openCanvas?.(item.slug);
   }
-  return { documents, doc, failures: [listedRead, state], open,
+  return { documents, doc, failures: [listedRead, state], open, refreshDocuments: listedRead.retry,
     selectDocument: (id: string) => { const item = documents.find(item => item.id === id); if (item) open(item); } };
 }
 
