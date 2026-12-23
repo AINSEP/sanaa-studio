@@ -120,6 +120,8 @@ export const workerTurn = z.strictObject({
   token: z.string().regex(/^[0-9a-f]{64}$/), session: z.string().min(1).max(256).optional(),
   /** Launch the CLI with the owner's personal setup (Studio's personalCliTools setting). Absent launches app-only. */
   personal: z.boolean().optional(),
+  /** Allow Jini to keep this conversation live between replies. Absent keeps the existing default. */
+  alwaysOn: z.boolean().optional(),
   trace: z.strictObject({ traceId: z.string().regex(/^[\w-]{1,64}$/), spanId: z.string().regex(/^[\w-]{1,64}$/) }).optional(),
 });
 /** The CLI no longer has the session this turn tried to resume, and nothing ran. Every other failure leaves that session usable. */

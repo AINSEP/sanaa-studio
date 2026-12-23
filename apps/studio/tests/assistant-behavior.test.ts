@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { deferred } from '../../../development/test-support/deferred.js';
+import { settingsDefaults } from '@sanaa/contracts';
+import { createApi } from '../src/shared/api.js';
+import { useAgentBehavior } from '../src/shared/assistant-behavior.js';
+import { runHook } from './run-hook.js';
+
+test('closing the assistant stops the current reply only when the saved switch is on', async t => {
+  const settings = { ...settingsDefaults };
+  const session = { api: createApi(async () => Response.json({ ok: true, value: settings })),
+    stamp: 0, invoke: async () => undefined };
+  const close = t.mock.fn();
+  const stopRun = t.mock.fn();
+  const composer = { current: { stopRun } };
+  const hook = runHook(() => useAgentBehavior({ session, close, composer, t: key => key }));
+  t.after(() => hook.unmount());
+  await hook.settle();
+  hook.current.close();
+  assert.equal(stopRun.mock.callCount(), 0);
+  settings.stopOnExit = true;
+  session.stamp++;
+  hook.rerender();
+  await hook.settle();
+  assert.equal(stopRun.mock.callCount(), 0, 'Refreshing settings does not stop a reply.');
+  hook.current.close();
+  assert.equal(stopRun.mock.callCount(), 1);
+  assert.equal(close.mock.callCount(), 2);
+});
+
+test('a failed switch save clears busy, restores the saved value and shows a sentence on that switch', async t => {
+  const save = deferred<unknown>();
+  const session = {
+    api: createApi(async () => Response.json({ ok: true, value: settingsDefaults })),
+    stamp: 0, invoke: t.mock.fn(() => save.promise),
+  };
+  const hook = runHook(() => useAgentBehavior({ session, close() {}, composer: { current: null }, t: key => key }));
+  t.after(() => hook.unmount());
+  await hook.settle();
+  assert.equal(hook.current.ports.alwaysOn?.on, true);
+  hook.current.ports.alwaysOn?.onChange({ on: false });
+  await hook.settle();
+  assert.deepEqual(session.invoke.mock.calls.map(call => call.arguments), [['studio.settings.set', { alwaysOn: false }]]);
+  assert.equal(hook.current.ports.alwaysOn?.on, false);
+  assert.equal(hook.current.ports.alwaysOn?.busy, true);
+  assert.equal(hook.current.ports.stopOnExit?.busy, false);
+  save.resolve(undefined);
+  await hook.settle();
+  assert.equal(hook.current.ports.alwaysOn?.on, true);
+  assert.equal(hook.current.ports.alwaysOn?.busy, false);
+  assert.equal(hook.current.ports.alwaysOn?.error, 'Studio could not save this setting.');
+  assert.equal(hook.current.ports.stopOnExit?.error, null);
+});

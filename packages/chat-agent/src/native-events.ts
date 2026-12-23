@@ -102,6 +102,11 @@ export function cliAuthFailure(message: string, code?: unknown) {
   return code === 'AUTH_REQUIRED' || code === 'AGENT_AUTH_REQUIRED' || classifyAgentServiceFailure({ text: message }) === 'AGENT_AUTH_REQUIRED';
 }
 
+export function cliUsageLimit(message: string, code?: unknown) {
+  return code === 'RATE_LIMITED' || classifyAgentServiceFailure({ text: message }) === 'RATE_LIMITED'
+    || /\bout of credits\b/i.test(message);
+}
+
 // Jini classifies sign-in, rate-limit and upstream failures, but not a resume id the CLI no longer knows.
 // In order: Claude Code, `codex exec`, Codex app-server through Jini, OpenCode.
 const lostSession = /no conversation found with session id|no rollout found for (?:thread|conversation) id|refused thread\/resume|session not found/i;

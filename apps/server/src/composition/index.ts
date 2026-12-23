@@ -123,7 +123,7 @@ async function mountAssistant({ required, db, errors, clock }: HostInput,
   let library: ChatMedia | undefined;
   const chatRuntime = await createChatRuntime({ root, errors, picker: required.folderPicker, media: () => library! });
   rollback.push(() => chatRuntime.close());
-  const chat = await slices.chat.mount({ db, root, provider: withPersonalSetup(required.agent ?? offline, settings), approvals, errors, clock,
+  const chat = await slices.chat.mount({ db, root, provider: withAgentSettings(required.agent ?? offline, settings), approvals, errors, clock,
     runtime: chatRuntime, selection: { read: () => settings.chatProvider(), save: provider => settings.setChatProvider(provider) } });
   rollback.push(() => chat.service.close());
   return { chat, chatRuntime, attachMedia: (value: ChatMedia) => { library = value; } };
@@ -174,8 +174,8 @@ function mountModules(required: { catalog: readonly ModuleDefinition[]; sql: Sql
   return { tools, routes, state, modules };
 }
 
-/** Each turn carries the owner's Use personal settings choice as it stands when the turn starts. */
-function withPersonalSetup(provider: ChatProvider, settings: Pick<ReturnType<typeof createSettingsStore>, 'read'>): ChatProvider {
+/** Each turn carries the owner's saved agent preferences as they stand when the turn starts. */
+function withAgentSettings(provider: ChatProvider, settings: Pick<ReturnType<typeof createSettingsStore>, 'read'>): ChatProvider {
   const agents = provider.agents?.bind(provider);
   return {
     sessionScope: provider.sessionScope,
@@ -183,8 +183,8 @@ function withPersonalSetup(provider: ChatProvider, settings: Pick<ReturnType<typ
     // Listing models launches each CLI, so it carries the same choice.
     agents: agents && (async input => agents({ ...input, personal: (await settings.read()).personalCliTools })),
     async run(input) {
-      const { personalCliTools } = await settings.read();
-      return provider.run({ ...input, turn: { ...input.turn, personal: personalCliTools } });
+      const { personalCliTools, alwaysOn } = await settings.read();
+      return provider.run({ ...input, turn: { ...input.turn, personal: personalCliTools, alwaysOn } });
     },
   };
 }

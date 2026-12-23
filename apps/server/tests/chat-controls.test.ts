@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { ChatProvider } from '@sanaa/chat';
-import { chatAgent, chatAttachment, chatMessage, conversation, type ChatAttachmentRef } from '@sanaa/contracts';
+import { chatAgent, chatAttachment, chatMessage, conversation, studioSettings, type ChatAttachmentRef } from '@sanaa/contracts';
 import sharp from 'sharp';
 import { z } from 'zod';
 import { createChatAttachments } from '../src/adapters/jini/chat-attachments.js';
@@ -80,6 +80,24 @@ test('settings are per conversation, start new and split chats, survive a restar
   assert.equal(bad.ok, false);
   await app.close();
 });
+test('agent behavior survives a restart and Always on is read for every new worker turn', async context => {
+  const root = await scratch(context, 'agent-behavior');
+  const cli = recorder();
+  const first = await fixture({ root, provider: cli.provider });
+  try {
+    await chatCall(first, 'studio.settings.set', { alwaysOn: false, stopOnExit: true });
+  } finally { await first.close(); }
+  const restarted = await fixture({ root, provider: cli.provider });
+  context.after(() => restarted.close());
+  const saved = studioSettings.parse(await chatCall(restarted, 'studio.settings.get', {}));
+  assert.equal(saved.alwaysOn, false);
+  assert.equal(saved.stopOnExit, true);
+  await send(restarted, { message: 'Always on is off' });
+  await chatCall(restarted, 'studio.settings.set', { alwaysOn: true });
+  await send(restarted, { message: 'Always on is on' });
+  assert.deepEqual(cli.turns.map(turn => turn.alwaysOn), [false, true]);
+});
+
 async function latest(app: HttpFixture) {
   const rows = z.array(conversation).parse(await chatCall(app, 'chat.conversation.list', {}));
   return rows.sort((a, b) => b.updatedAt - a.updatedAt)[0]!.id;
@@ -162,6 +180,12 @@ test('a live Claude process never keeps an old model or folder, and a return doe
   assert.match(seen[4]!.prompt, new RegExp('Chat folder chosen by the owner: ' + folder));
   assert.notEqual(seen[5]!.cwd, folder);
   assert.deepEqual(await readdir(folder), [], 'Studio writes nothing into the chosen folder.');
+  await chatCall(app, 'studio.settings.set', { alwaysOn: false });
+  await turn('seven');
+  await turn('eight');
+  const oneShot = (await calls(app.bin)).slice(6);
+  assert.equal(new Set([seen[5]!.pid, ...oneShot.map(call => call.pid)]).size, 3);
+  assert.throws(() => process.kill(seen[5]!.pid, 0), { code: 'ESRCH' }, 'The worker retires the previously live process.');
 });
 
 test('a chat folder that no longer exists is refused in words', { timeout: 40_000 }, async context => {
