@@ -92,11 +92,11 @@ test('named job events require a read tool that opts in', async () => {
     for (const tool of ['test.job.get', 'test.write']) {
       const response = await get('?tool=' + tool);
       assert.equal(response.status, 404, tool);
-      assert.equal((await response.json()).message, 'Job events are not available for this tool.');
+      assert.deepEqual(await response.json(), { ok: false, code: 'not_found', message: 'Job events are not available for this tool.' });
     }
     const fallback = await get();
     assert.equal(fallback.status, 404);
-    assert.equal((await fallback.json()).message, 'Video job not found.');
+    assert.deepEqual(await fallback.json(), { ok: false, code: 'not_found', message: 'Video job not found.' });
     const catalog = await fetch(app.address + '/api/tools/catalog', { headers: app.owner });
     assert.equal(catalog.status, 200);
     const descriptors = await catalog.json() as { id: string }[];
