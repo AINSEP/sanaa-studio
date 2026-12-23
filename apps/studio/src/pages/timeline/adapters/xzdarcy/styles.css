@@ -1,0 +1,20 @@
+/* Everything this adapter draws, including its overrides of the library's own classes. */
+.timeline-view-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); }
+.timeline-view-toolbar label { display: grid; gap: var(--space-1); }
+.timeline-view-toolbar input[type='number'] { width: 9ch; }
+.timeline-view-toolbar output { align-self: center; color: var(--muted); font-family: var(--font-mono); }
+.xzdarcy-timeline { display: grid; gap: var(--space-2); min-width: 0; }
+.timeline-view-grid { display: grid; grid-template-columns: minmax(6rem, 11rem) minmax(0, 1fr); border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }
+.timeline-lane-labels { display: grid; align-content: start; padding-top: 42px; background: var(--surface); border-inline-end: 1px solid var(--border); }
+.timeline-lane-labels > span { display: block; line-height: 40px; padding-inline: var(--space-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-bottom: 1px solid var(--border); }
+.timeline-view-grid .timeline-editor { background: var(--surface); color: var(--fg); font-family: var(--font-ui); }
+.timeline-view-grid .timeline-editor-time-unit-scale { color: var(--muted); white-space: nowrap; }
+.timeline-view-grid .timeline-editor-edit-row { background: none; border-bottom: 1px solid var(--border); }
+.timeline-view-grid .timeline-editor-action { background: none; }
+.timeline-view-grid .timeline-clip, .timeline-view-grid .timeline-gap { display: block; width: 100%; height: 100%; border-radius: var(--r-sm); padding-inline: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.timeline-view-grid .timeline-clip { color: var(--fg); background: var(--surface-3); border: 1px solid var(--border-strong); cursor: grab; text-align: start; }
+.timeline-view-grid .timeline-clip[aria-pressed='true'] { background: var(--nav-active-bg); border-color: var(--highlight); color: var(--nav-active-fg); }
+.timeline-view-grid .timeline-gap { line-height: 38px; border: 1px dashed var(--border-strong); color: var(--muted); }
+.timeline-view-grid .timeline-editor-cursor { z-index: 2; border-color: var(--highlight); }
+.timeline-view-grid .timeline-editor-edit-area .ReactVirtualized__Grid::-webkit-scrollbar { height: 6px; }
+.timeline-view-grid .timeline-editor-edit-area .ReactVirtualized__Grid::-webkit-scrollbar-thumb { background: var(--border-strong); }

@@ -1,11 +1,10 @@
-import { readFile, readdir } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
+import { sketchBuildAssets } from '@sanaa/canvas-sketch/build';
 import { defineConfig } from 'vite';
 import { fontPackages } from './src/themes/fonts.js';
 import { studioAppearance } from './appearance-build.js';
-const excalidrawEntry = createRequire(new URL('../../packages/canvas-sketch/package.json', import.meta.url)).resolve('@excalidraw/excalidraw');
-const fonts = join(dirname(excalidrawEntry), 'fonts');
 const iconStyles = createRequire(import.meta.url).resolve('@jini-ai/ui/remixicon.css');
 
 export default defineConfig({
@@ -28,11 +27,7 @@ export default defineConfig({
   }, {
     name: 'local-sketch-fonts',
     async generateBundle() {
-      for (const path of await readdir(fonts, { recursive: true })) {
-        if (!path.endsWith('.woff2') && !/license|ofl/i.test(path)) continue;
-        this.emitFile({ type: 'asset', fileName: 'assets/excalidraw/fonts/' + path.split(/[/\\]/).join('/'),
-          source: await readFile(join(fonts, path)) });
-      }
+      for await (const asset of sketchBuildAssets()) this.emitFile({ type: 'asset', ...asset });
     },
   }],
   resolve: { conditions: ['@sanaa/source', 'module', 'browser', 'development|production'] },
