@@ -58,7 +58,7 @@ const pinnedCatalog = (name: keyof typeof pinned): readonly SearchableCommand[] 
   JSON.parse(readFileSync(new URL(`../../../features/${name}/catalog/${pinned[name]}`, import.meta.url), 'utf8')).commands;
 
 for (const [name, examples] of [
-  ['anicraft', [['add a new frame', 'timeline.insert_frame']]],
+  ['anicraft', [['add a new frame', 'timeline.insert_frame'], ['new frame', 'timeline.insert_frame']]],
   ['filmcraft', [
     ['split a clip at the playhead', 'timeline.razor'], ['razor', 'timeline.razor'],
     ['razor audio', 'timeline.razor'], ['razor video', 'timeline.razor'],

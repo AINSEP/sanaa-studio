@@ -134,7 +134,7 @@
 }
 .studio-section-intro { margin: 0; color: var(--fg-2); }
 
-@media (max-width: 859px) {
+@media (max-width: 1023px) {
   .studio-shell { grid-template-columns: 40px minmax(0, 1fr) 0; }
   .studio-shell .studio-column, .studio-shell[data-editor="true"] .studio-column { display: none; }
   .studio-shell[data-column-open="true"] .studio-column {

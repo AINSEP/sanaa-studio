@@ -1,4 +1,5 @@
-import type { RenderPresetId, CaptionCue, CaptionKind, Project, ProjectDocument, ProjectRenderStart, ProjectSummary, ProjectTextExport } from '@sanaa/contracts';
+import type { CaptionGenerationInput, CaptionGenerationStatus, CaptionJobRequest, Job, RenderPlan, RenderPresetId, CaptionCue, CaptionKind, Project, ProjectDocument, ProjectRenderStart, ProjectSummary, ProjectTextExport } from '@sanaa/contracts';
+import type { CaptionRange } from './caption-pieces.js';
 import type { projectMediaLinks } from './media.js';
 import type { ProjectHistory, historyActions } from './history.js';
 import type { timelineActions } from './timeline/service.js';
@@ -23,6 +24,8 @@ export interface ProjectRepo {
 export type Revision = { id: string; revision: number };
 export type ClipLink = Revision & { track: number; item: number; assetId: string | null };
 export interface CaptionService {
+  generate(input: CaptionGenerationInput, signal?: AbortSignal): Promise<Job>;
+  generationStatus(): Promise<CaptionGenerationStatus>;
   update(input: Revision & { cues: CaptionCue[] }): Promise<Project>;
   importFile(input: Revision & { kind: CaptionKind; text: string; replace: true }): Promise<Project>;
   exportFile(input: { id: string; kind: CaptionKind }): Promise<ProjectTextExport>;
@@ -46,9 +49,28 @@ export interface ProjectMedia {
   available(id: string, kind: ProjectMediaKind): Promise<boolean>;
   requireAsset(id: string, kind: ProjectMediaKind): Promise<{ name: string; durationMs?: number }>;
 }
-export type ProjectDeps = { render: ProjectRender; projects: ProjectRepo; format: ProjectFormat; captionFormat: CaptionFormat; media: ProjectMedia };
+export type ProjectDeps = { render: ProjectRender; projects: ProjectRepo; format: ProjectFormat; captionFormat: CaptionFormat; media: ProjectMedia; captionGeneration?: CaptionGeneration };
 /** `jobId` makes a retried call find its first render instead of queueing another. */
 type RenderOptions = { preset: RenderPresetId; burnCaptions: boolean; jobId?: string; name?: string };
 export interface ProjectRender {
   start(input: { project: Project } & RenderOptions): Promise<ProjectRenderStart>;
 }
+
+export type CaptionAudioPlan = Pick<RenderPlan, 'audio' | 'duration'>;
+export type CaptionAudioFile = {
+  levels(signal: AbortSignal): Promise<{ values: ArrayLike<number>; durationMs: number }>;
+  pcm(range: CaptionRange): Promise<Uint8Array>;
+};
+export type CaptionJobWork = {
+  signal: AbortSignal;
+  progress(value: number): void;
+};
+type RunCaptionJob = (work: CaptionJobWork, options: { committing(): void }) => Promise<NonNullable<Job['result']>>;
+export type CaptionGeneration = {
+  start(input: { id: string; request: CaptionJobRequest; prepare(): Promise<RunCaptionJob> }): Promise<Job>;
+  status(): Promise<CaptionGenerationStatus>;
+  prepareAudio(plan: CaptionAudioPlan, signal: AbortSignal): Promise<{
+    mix<T>(work: CaptionJobWork, use: (audio: CaptionAudioFile) => Promise<T>): Promise<T>;
+  }>;
+  transcribe(pcm: Uint8Array, signal: AbortSignal): Promise<string>;
+};

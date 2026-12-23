@@ -3,51 +3,107 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { createNativeMacTranscriptionPort } from '@jini-ai/voice/macos';
-import { Refusal } from '@sanaa/contracts';
+import { buildWavHeader } from '@jini-ai/voice/macos/desktop';
+import { captionPcmRate, Refusal, type CaptionGenerationStatus } from '@sanaa/contracts';
 
 const exec = promisify(execFile);
+const permissionMessage = 'Allow Speech Recognition in macOS System Settings to write captions.';
+const timeoutMessage = 'On-device speech recognition timed out on a piece of audio.';
+const failedMessage = 'On-device speech recognition could not transcribe a piece of audio.';
 const compiler = '/usr/bin/swiftc';
+const notAuthorized = 'speech-recognition-not-authorized:';
+/** macOS has not asked the person yet. Only a transcription asks, so this counts as available. */
+const notAsked = notAuthorized + 'not-determined';
+const helperMs = 10_000;
+/** The helper waits 15 seconds for the person's answer before it starts on the audio. */
+const askingMs = 15_000 + helperMs;
 export const maxRecordingBytes = 2 * 1024 * 1024;
-export type VoicePort = { isAvailable(): Promise<{ available: boolean }>; transcribe(input: { wavBuffer: Uint8Array }): Promise<{ text: string }> };
+export type VoicePort = { isAvailable(): Promise<{ available: boolean; reason?: string }>; transcribe(input: { wavBuffer: Uint8Array }): Promise<{ text: string }> };
 
 export function localSpeech(root: string, sourcePath?: string) {
   if (process.platform !== 'darwin' || !sourcePath) return undefined;
   const directory = join(root, 'voice-cache');
   const failed = () => 'On-device speech recognition is unavailable.';
+  let asks = false;
   return createNativeMacTranscriptionPort({
     binaryPath: join(directory, 'jini-0.7.11-speech'), tempFilePrefix: 'sanaa-voice-',
-    messages: { compilerMissing: failed(), compilerFailed: failed, invalidOutput: failed, cannotTranscribe: failed, recognitionFailed: failed },
+    messages: { compilerMissing: failed(), compilerFailed: failed, invalidOutput: failed, cannotTranscribe: failed, recognitionFailed: recognitionMessage },
   }, {
     sourcePath, compilerPath: compiler,
-    tempFilePath: () => join(directory, randomUUID() + '.wav'),
-    execFileAsync: async ({ file, args }) => exec(file, args, {
-      timeout: file === compiler ? 30_000 : 10_000, maxBuffer: 65_536, env: { PATH: '/usr/bin:/bin' },
-    }),
+    tempFilePath: () => join(root, 'work', 'voice-' + randomUUID() + '.wav'),
+    execFileAsync: async ({ file, args }) => {
+      const run = (timeout: number) => exec(file, args, { timeout, maxBuffer: 65_536, env: { PATH: '/usr/bin:/bin' } });
+      if (file === compiler) return run(30_000);
+      const result = await run(asks ? askingMs : helperMs);
+      // `check` never asks: it says whether the next transcription will.
+      asks = args[0] === 'check' && result.stdout.includes(notAsked);
+      return result;
+    },
   });
 }
 
 export function createVoice(port?: VoicePort) {
-  let busy = false;
+  let dictation: Promise<{ text: string }> | undefined;
+  let caption: Promise<{ text: string }> | undefined;
+  async function record(read: () => Promise<Buffer>) {
+    await caption?.catch(() => undefined);
+    if (!port || !(await availability(port)).available) throw unavailable();
+    const wav = validateWav(await read());
+    return recognize(port, wav).catch(() => { throw unavailable(); });
+  }
   return {
-    async status() { return { available: await probe(port) }; },
+    async status() { return { available: (await availability(port)).available }; },
+    captionStatus: () => availability(port),
     async transcribe(read: () => Promise<Buffer>) {
-      if (busy) throw new Refusal('busy', 'Another voice recording is being transcribed.');
-      busy = true;
-      try {
-        if (!port || !await probe(port)) throw unavailable();
-        const wavBuffer = validateWav(await read());
-        const result = await port.transcribe({ wavBuffer }).catch(() => { throw unavailable(); });
-        if (!result || typeof result.text !== 'string') throw unavailable();
-        return { text: result.text };
-      } finally { busy = false; }
+      if (dictation) throw new Refusal('busy', 'Another voice recording is being transcribed.');
+      dictation = record(read);
+      try { return await dictation; }
+      finally { dictation = undefined; }
+    },
+    async transcribeCaption(pcm: Uint8Array, signal: AbortSignal) {
+      // Reserve the next opening for dictation while a caption piece is in flight.
+      while (dictation || caption) {
+        signal.throwIfAborted();
+        await (dictation ?? caption)?.catch(() => undefined);
+      }
+      signal.throwIfAborted();
+      if (!port) throw unavailable();
+      const header = buildWavHeader({ sampleRate: captionPcmRate, sampleCount: pcm.byteLength / 2 });
+      caption = recognize(port, validateWav(Buffer.concat([header, pcm]))).catch(error => { throw captionFailure(error); });
+      try { return (await caption).text; }
+      finally { caption = undefined; }
     },
   };
 }
 
+async function recognize(port: VoicePort, wavBuffer: Buffer) {
+  const result = await port.transcribe({ wavBuffer });
+  if (!result || typeof result.text !== 'string') throw unavailable();
+  return { text: result.text };
+}
+
+function recognitionMessage({ reason }: { reason: string }) {
+  if (reason.startsWith(notAuthorized)) return permissionMessage;
+  if (reason.startsWith('timed-out-after-')) return timeoutMessage;
+  return failedMessage;
+}
+
+function captionFailure(error: unknown) {
+  if (error instanceof Error && [permissionMessage, timeoutMessage, failedMessage].includes(error.message)) {
+    return new Refusal('unavailable', error.message);
+  }
+  // execFile terminates a helper that exceeds the same deadline used by dictation.
+  const timedOut = error instanceof Error && 'killed' in error && error.killed === true;
+  return new Refusal('unavailable', timedOut ? timeoutMessage : failedMessage);
+}
+
 function unavailable() { return new Refusal('unavailable', 'On-device speech recognition is unavailable.'); }
-async function probe(port?: VoicePort) {
-  try { return (await port?.isAvailable())?.available === true; }
-  catch { return false; }
+
+async function availability(port?: VoicePort): Promise<CaptionGenerationStatus> {
+  const status = await Promise.resolve().then(() => port?.isAvailable()).catch(() => undefined);
+  if (status?.available === true || status?.reason === notAsked) return { available: true };
+  const reason = status?.reason?.startsWith(notAuthorized) ? 'permission' : 'unavailable';
+  return { available: false, reason };
 }
 
 export function validateWav(bytes: Buffer) {

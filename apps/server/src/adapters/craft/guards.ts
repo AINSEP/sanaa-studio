@@ -1,30 +1,10 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { totalmem } from 'node:os';
 import type { Readable } from 'node:stream';
 import { aggregateProcessMemory, selectProcessTree } from '@jini-ai/diagnostics';
 
-export { folderBytes } from '@jini-ai/platform/sandbox';
+import { footprintBytes, type MemoryWatch } from '@jini-ai/platform/sandbox';
 
-/**
- * Watches one running process's memory until `signal` aborts, calling `report` with its size in bytes about every
- * `tickMs`. A watch that cannot measure stays silent; the job's timeout still bounds it.
- */
-export type MemoryWatch = (pid: number, report: (bytes: number) => void, signal: AbortSignal) => void;
-
-/** Budgets for one engine job, and how often they are checked. */
-export type GuardLimits = { memoryBytes: number; diskBytes: number; tickMs: number; diskEntries: number };
-
-const gib = 1024 ** 3;
-
-/** One job may use a quarter of this computer's memory, but never less than 1.5 GB or more than 4 GB. */
-export function memoryBudget(total = totalmem()) {
-  return Math.min(4 * gib, Math.max(1.5 * gib, Math.floor(total / 4)));
-}
-
-/** The default budgets: memory from `memoryBudget`, 2 GB of files in the job's folders, checked every 250 ms. */
-export function guardLimits(): GuardLimits {
-  return { memoryBytes: memoryBudget(), diskBytes: 2 * gib, tickMs: 250, diskEntries: 20_000 };
-}
+export { folderBytes, footprintBytes, guardLimits, memoryBudget, type GuardLimits, type MemoryWatch } from '@jini-ai/platform/sandbox';
 
 /**
  * The memory watch for this platform. On macOS both the engine leader's physical footprint (Activity Monitor's figure,
@@ -69,13 +49,6 @@ function footprintWatch(tickMs: number, fallback: MemoryWatch, executable = '/us
     helper.once('error', ended);
     helper.once('exit', ended);
   };
-}
-
-/** The footprint in one line of `footprint -f bytes` output, such as `name [123]: 64-bit    Footprint: 62611456 B`. */
-export function footprintBytes(line: string) {
-  if (/^\s*Summary/.test(line)) return undefined;
-  const match = /\bFootprint:\s*(\d+)\s*B\b/.exec(line);
-  return match ? Number(match[1]) : undefined;
 }
 
 type StartCensus = () => Pick<ChildProcess, 'once' | 'kill'> & { stdout: Readable };

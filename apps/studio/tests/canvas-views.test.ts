@@ -344,15 +344,13 @@ test('a confirmed zoom survives stale poll replies until a later-started read ar
     await hook.settle();
     write.resolve(zoomed);
     await saved;
-    reads[2]!.resolve(ok(interaction));
+    assert.equal(reads.length, 1, 'Polling skips pending writes.');
     await hook.settle();
     assert.equal(hook.current.interaction.viewport.zoom, 2);
     stamp++;
     hook.rerender();
     await hook.settle();
     reads.at(-1)!.resolve(ok({ ...zoomed, viewport: { x: 0, y: 0, zoom: 3 } }));
-    await hook.settle();
-    reads[1]!.resolve(ok(interaction));
     await hook.settle();
     assert.equal(hook.current.interaction.viewport.zoom, 3);
   } finally { hook.unmount(); await hook.settle(); }
@@ -381,7 +379,7 @@ for (const first of ['marquee', 'failed Shift-click'] as const) {
       const older = first === 'marquee'
         ? hook.current.gesture({ kind: 'marquee', box: { x: 0, y: 0, width: 1, height: 1 }, additive: false })
         : hook.current.selectLayer(id(4), true);
-      const newer = hook.current.selectLayer(id(5), true);
+      const newer = hook.current.gesture({ kind: 'pick', id: id(5), toggle: true });
       await hook.settle();
       const confirmed = first === 'marquee' ? [] : [id(4)];
       assert.deepEqual(writes, [first === 'marquee'
@@ -523,3 +521,37 @@ test('canvas polls the clipboard and open board, while history follows revisions
     assert.equal(calls.filter(id => id === 'canvas.history.list').length, 1);
   } finally { hook.unmount(); await hook.settle(); }
 });
+
+for (const success of [true, false]) {
+  test('selection-dependent edits keep their queue position when selection ' + (success ? 'saves' : 'fails'), async context => {
+    browser(context);
+    const reply = deferred<Response>();
+    const edits: { tool: string; ids?: string[] }[] = [];
+    const api = createApi(async (_path, request) => {
+      const { id, input } = JSON.parse(String(request?.body));
+      if (id === 'canvas.document.list') return ok([drawing]);
+      if (id === 'canvas.state.get') return ok(drawing);
+      if (id === 'canvas.interaction.get') return ok(interaction);
+      if (id === 'canvas.interaction.set') return reply.promise;
+      if (id === 'canvas.layers.delete' || id === 'canvas.layer.text') {
+        edits.push({ tool: id, ids: input.ids });
+        return ok({ ...drawing, revision: input.revision + 1 });
+      }
+      return ok([]);
+    });
+    const hook = runHook(() => useCanvas(useTools(api, translate), { useTHook: translate }));
+    try {
+      await hook.settle();
+      const selected = hook.current.selectLayer(id(5));
+      const remove = hook.current.remove();
+      const edit = hook.current.gesture({ kind: 'text', id: id(4), text: 'Title' });
+      await hook.settle();
+      assert.deepEqual(edits, []);
+      reply.resolve(success ? ok({ ...interaction, selection: [id(5)] })
+        : Response.json({ ok: false, code: 'conflict', message: 'Selection changed.' }));
+      await Promise.all([selected, remove, edit]);
+      assert.deepEqual(edits, [...(success ? [{ tool: 'canvas.layers.delete', ids: [id(5)] }] : []),
+        { tool: 'canvas.layer.text', ids: undefined }]);
+    } finally { hook.unmount(); await hook.settle(); }
+  });
+}

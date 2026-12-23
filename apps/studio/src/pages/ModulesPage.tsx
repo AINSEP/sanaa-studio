@@ -4,7 +4,8 @@ import { useT } from '@jini-ai/ui';
 import { Button, ConfirmDialog } from '@jini-ai/ui-kit/react';
 import { engineJob, moduleListing, type EngineJob, type ModuleListing, type RouteTable } from '@sanaa/contracts';
 import type { Session } from '../shared/hooks.js';
-import { streamJob } from '../shared/job-events.js';
+import { useHostReads, useMountedFollow } from '../shared/hooks.js';
+import { engineJobTool, engineJobUpdate } from '../shared/engine-job.js';
 import { EmptyState, PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
 
 import { useModuleCatalog } from '../modules/catalog.js';
@@ -15,7 +16,7 @@ import { CatalogFeedback } from '../modules/CatalogFeedback.js';
 import { createModuleHashFocus } from '../modules/hash-focus.js';
 
 const listings = z.array(moduleListing);
-const engineJobTool = 'modules.engine.job.get';
+const noRefresh = () => undefined;
 type Model = ReturnType<typeof useModules>;
 /** Where each row finds its module's other pages, and how Studio opens one. */
 export type ModuleLinks = { table: Pick<RouteTable, 'sidebar' | 'get'>; go(address: string): void };
@@ -32,17 +33,28 @@ export function useModules(session: Pick<Session, 'api' | 'invoke'>, changed: ()
   const { api, invoke } = session;
   const { items, status, refresh, setItems } = useModuleCatalog(api);
   const [busy, setBusy] = useState<string>();
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const settle = async (id: string, work: Promise<unknown>) => {
     setBusy(id);
     const next = listings.safeParse(await work).data;
+    if (!mounted.current) return;
     setBusy(undefined);
     if (next) setItems(next);
     changed();
   };
-  const follow = useEngineJobs({ api, setItems, finish: async job => {
+  const onChanged = useRef(changed);
+  onChanged.current = changed;
+  const finish = useCallback(async (next: EngineJob) => {
+    if (next.state !== 'succeeded' || !mounted.current) return;
     await refresh();
-    if (job.state === 'succeeded') changed();
-  } });
+    if (mounted.current) onChanged.current();
+  }, [refresh]);
+  const { followJob } = useHostReads(api, noRefresh);
+  const follow = useEngineJobs(useMountedFollow(followJob), setItems, finish);
   const retry = useCallback(async () => {
     const next = await refresh();
     for (const item of next ?? []) if (item.engine?.state === 'installing' && item.engine.job) follow(item.engine.job);
@@ -54,41 +66,47 @@ export function useModules(session: Pick<Session, 'api' | 'invoke'>, changed: ()
     remove: (id: string) => settle(id, invoke('modules.uninstall', { id })),
     install: async (id: string) => {
       const job = engineJob.safeParse(await invoke('modules.engine.install', { id })).data;
-      if (job) follow(job);
+      if (mounted.current && job) follow(job);
     },
     cancel: async (jobId: string) => {
       const job = engineJob.safeParse(await invoke('modules.engine.cancel', { id: jobId })).data;
-      if (job) setItems(current => withJob(current, job));
+      if (mounted.current && job) { setItems(current => withJob(current, job)); void refresh(); }
     },
   };
 }
 
-/** Follow each engine job once, show its progress in the listing, and hand it to `finish` when it ends. */
-function useEngineJobs(input: { api: Session['api']; setItems(update: (items?: ModuleListing[]) => ModuleListing[] | undefined): void; finish(job: EngineJob): Promise<void> }) {
-  const following = useRef(new Map<string, AbortController>());
-  const latest = useRef(input);
-  latest.current = input;
-  useEffect(() => () => { for (const controller of following.current.values()) controller.abort(); }, []);
+function useEngineJobs(follow: ReturnType<typeof useMountedFollow>, setItems: ReturnType<typeof useModuleCatalog>['setItems'],
+  finish: (job: EngineJob) => Promise<void>) {
+  const following = useRef(new Set<string>());
+  useEffect(() => () => following.current.clear(), []);
   return useCallback((job: EngineJob) => {
-    latest.current.setItems(current => withJob(current, job));
-    if (job.state !== 'running' || following.current.has(job.id)) return;
-    const controller = new AbortController();
-    following.current.set(job.id, controller);
-    let last = job;
-    const onUpdate = (value: unknown) => {
-      const parsed = engineJob.safeParse(value).data;
-      if (parsed) { last = parsed; latest.current.setItems(current => withJob(current, parsed)); }
-    };
-    void streamJob({ api: latest.current.api, id: job.id, tool: engineJobTool, signal: controller.signal, onUpdate })
-      .catch(() => false)
-      .then(() => { following.current.delete(job.id); return controller.signal.aborted ? undefined : latest.current.finish(last); });
-  }, []);
+    if (following.current.has(job.id)) return;
+    setItems(current => withJob(current, job));
+    if (job.state !== 'running') return;
+    following.current.add(job.id);
+    const stop = follow(engineJobTool, job, value => {
+      const next = engineJobUpdate.safeParse(value).data;
+      if (next) setItems(current => withJob(current, next));
+      // A terminal update is followed by the shared refresh before we release this subscription.
+      if (next && next.state !== 'running') queueMicrotask(() => {
+        following.current.delete(job.id);
+        stop();
+        void finish(next);
+      });
+    });
+  }, [follow, setItems, finish]);
 }
 
 function withJob(items: ModuleListing[] | undefined, job: EngineJob) {
   return items?.map(item => item.id === job.moduleId && item.engine
-    ? { ...item, engine: { ...item.engine, job, ...job.state === 'running' ? { state: 'installing' as const } : {} } }
+    ? { ...item, engine: { ...item.engine, job, state: engineState(item, job) } }
     : item);
+}
+
+function engineState(item: ModuleListing, job: EngineJob): Engine['state'] {
+  if (job.state === 'running') return 'installing';
+  if (job.state === 'succeeded') return 'ready';
+  return item.installed ? 'missing' : 'absent';
 }
 
 type ModulesPageProps = { useModulesHook?: typeof useModules; session: Pick<Session, 'api' | 'invoke'>; changed(): void; links?: ModuleLinks };

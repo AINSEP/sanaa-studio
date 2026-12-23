@@ -69,7 +69,6 @@ export const canvasResizeSizes: Record<Exclude<CanvasResizePreset, 'custom'>, { 
 };
 
 export const canvasMediaLinks = z.array(z.object({ layerId: id, assetId: id, state: z.enum(['available', 'missing']) }));
-export type CanvasMediaLinks = z.infer<typeof canvasMediaLinks>;
 
 export const canvasShortcutTools = {
   delete: 'canvas.layers.delete', left: 'canvas.layers.nudge', right: 'canvas.layers.nudge',

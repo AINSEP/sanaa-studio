@@ -4,6 +4,6 @@ import { createProjectRepo } from '@sanaa/project/sql';
 import { otio } from '@sanaa/project-formats';
 import { captions } from '@sanaa/project-formats/captions';
 
-export function mountProject(sql: SqlPort, media: ProjectDeps['media'], render: ProjectDeps['render']): ReturnType<typeof bindProject> {
-  return bindProject({ projects: createProjectRepo(sql), format: otio, captionFormat: captions, render, media });
+export function mountProject(sql: SqlPort, deps: Pick<ProjectDeps, 'media' | 'render' | 'captionGeneration'>): ReturnType<typeof bindProject> {
+  return bindProject({ projects: createProjectRepo(sql), format: otio, captionFormat: captions, ...deps });
 }

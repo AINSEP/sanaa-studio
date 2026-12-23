@@ -14,7 +14,7 @@ function editor(result?: unknown) {
   const interaction = { selection: ['a', 'b'], viewport: { x: 0, y: 0, zoom: 1 }, sketchTool: 'draw' as const };
   const model = canvasEdits({
     t: key => key,
-    interaction,
+    async saveSelection(write) { return write(target, interaction.selection); },
     session: { api: createApi(fetch), stamp: 0, notice: '', succeeded: false, setSuccess: () => undefined, refresh: () => undefined,
       setNotice: value => { notices.push(String(value)); },
       async invoke(id, input) { calls.push({ id, input }); return result; },

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { lstat, mkdir, readdir, rename, rm, unlink } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readdir, rename, rm, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { id, mediaCacheKind, Refusal, type FileRef, type MediaCacheKind } from '@sanaa/contracts';
 import type { MediaCache } from '@sanaa/media-library';
@@ -122,4 +122,11 @@ function createFileLeases() {
       finally { removing.delete(path); }
     },
   };
+}
+
+export async function temporaryWorkspace<T>(directory: string, work: (path: string) => Promise<T>) {
+  await mkdir(directory, { mode: 0o700, recursive: true });
+  const temp = await mkdtemp(join(directory, 'job-'));
+  try { return await work(temp); }
+  finally { await rm(temp, { force: true, recursive: true }); }
 }

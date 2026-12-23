@@ -1,18 +1,17 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { asset, craftFinalStates, craftJob, rasterMime, type Asset, type ModulePageProps } from '@sanaa/contracts';
+import { craftFinalStates, craftJob, rasterMime, type Asset, type ModulePageProps } from '@sanaa/contracts';
 
 export function LightcraftPage({ host }: ModulePageProps) {
-  const { t, read } = host;
+  const { t, readLibrary } = host;
   const [photos, setPhotos] = useState<Asset[]>();
   const model = useDevelop(host);
   useEffect(() => {
     let current = true;
-    void read('library.list', { kind: 'image', limit: 100 }).then(value => {
-      const rows = value as { items?: unknown } | undefined;
-      if (current) setPhotos((asset.array().safeParse(rows?.items).data ?? []).filter(photo => rasterMime.safeParse(photo.mime).success));
+    void readLibrary('image').then(value => {
+      if (current) setPhotos((value ?? []).filter(photo => rasterMime.safeParse(photo.mime).success));
     });
     return () => { current = false; };
-  }, [read]);
+  }, [readLibrary]);
   return <section className="page">
     {photos?.length === 0 && <p>{t('Import a photo into the Library to develop it here.')}</p>}
     <form className="fields" onSubmit={model.submit}>

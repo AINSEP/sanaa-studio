@@ -1,6 +1,5 @@
 export type Entity = { id: string };
 export type FileRef = { path: string; mime: string; bytes: number };
-export type IdSource = () => string;
 export type Clock = () => number;
 
 export interface Records<T extends Entity> {

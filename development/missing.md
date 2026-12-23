@@ -3,9 +3,9 @@
 A parking lot of gaps, compared with what creative suites (Adobe, CapCut and others) offer. We come back to these later; `roadmap.md` holds what's actually scheduled. Stock media libraries are deliberately left out.
 
 **Ground rules:**
-- **Local only:** no paid cloud services.
-- **AI generation runs on the user's machine,** so expect small, low-res models on modest hardware.
-- **Outside services** are reached through agentic plugins, integrations and MCP, never hard-wired into core.
+- **Local Studio:** Studio runs and stores its data on the user's machine.
+- **Hosted AI generation:** image and video generation, voiceover, and background removal send media to hosted providers through Jini.
+- **Other outside services** use plugins, integrations and MCP.
 
 ## Big gaps (nothing built or planned in detail yet)
 - **Photo editing (Photoshop-style):**
@@ -21,16 +21,12 @@ A parking lot of gaps, compared with what creative suites (Adobe, CapCut and oth
 - **Smooth playback:** real-time preview of a timeline with effects, proxy (low-res) files for big footage, hardware decoding, caching.
 - **Color:** color management (ICC profiles), LUTs, color grading wheels, scopes (waveform, histogram), HDR.
 - **Audio (Audition-style):** multi-track mixer, EQ/compression/effects, noise removal, music ducking under voice.
-- **Local AI generation (Firefly-style),** sized for modest hardware:
-  - image generation and generative fill;
-  - low-res video generation where feasible;
-  - text-to-speech and voice;
-  - music and sound effects.
+- **More AI media tools:** generative fill, music and sound effects.
 - **Content Credentials (C2PA):** a signed "how this was made" manifest embedded in exported files, built from our provenance records.
 
 ## Partly planned
 - **Video timeline** (multi-track, split, speed, transitions, effects presets): basics only today (trim, join, convert).
-- **Captions and silence/filler cuts:** planned via whisper.cpp; not built.
+- **Captions and silence/filler cuts:** automatic captions use on-device recognition on macOS. Silence detection is available. Filler cuts are still planned.
 - **Text, titles and motion graphics:** planned (Revideo, Lottie); not built.
 - **Green screen / background removal for video:** FFmpeg chroma key planned; AI cutout not.
 - **Auto-reframe** (landscape to vertical): planned alongside magic resize.
@@ -55,5 +51,5 @@ A parking lot of gaps, compared with what creative suites (Adobe, CapCut and oth
 | Illustrator / Inkscape / Figma | Vector and design | Canvas + vector |
 | Audition / Audacity | Audio editing | Audio |
 | Canva | Templates, brand kits, easy design | Templates, brand kit, resize |
-| Firefly | AI generation | Local AI generation |
+| Firefly | AI generation | Hosted AI generation |
 | Blender | 3D and animation | Out of scope |

@@ -47,12 +47,21 @@ function layerCounts(layers: Layer[]) {
   return counts;
 }
 
-function addsDuplicateLayers(current: CanvasDocument, next: CanvasDocument) {
+function addsDuplicateLayers(current: CanvasDocument, next: CanvasDocument, restored?: string) {
   const boards = new Map(current.pages.flatMap(page => page.artboards.map(board => [board.id, board.layers] as const)));
   return next.pages.some(page => page.artboards.some(board => {
+    if (board.id === restored) return false;
     const before = layerCounts(boards.get(board.id) ?? []);
     return [...layerCounts(board.layers)].some(([id, count]) => count > Math.max(1, before.get(id) ?? 0));
   }));
+}
+
+/** The one artboard an undone deletion brings back. It may hold layer IDs that repeat, as older boards were saved with them. */
+function undeletedBoard({ command }: z.infer<typeof entry>, current: CanvasDocument, next: CanvasDocument) {
+  if (command !== 'artboard.delete') return undefined;
+  const live = new Set(current.pages.flatMap(page => page.artboards.map(board => board.id)));
+  const missing = next.pages.flatMap(page => page.artboards.filter(board => !live.has(board.id)));
+  return missing.length === 1 ? missing[0]!.id : undefined;
 }
 
 export function historyActions(repo: CanvasRepo, get: Get) {
@@ -65,7 +74,8 @@ export function historyActions(repo: CanvasRepo, get: Get) {
     if (!value) throw new Refusal('not_found', 'This canvas has no edit to ' + direction + '.');
     const payload = direction === 'undo' ? value.before : value.after;
     const checked = document.safeParse({ ...payload, revision: current.revision + 1 });
-    if (!checked.success || checked.data.id !== current.id || addsDuplicateLayers(current, checked.data)) {
+    if (!checked.success || checked.data.id !== current.id ||
+        addsDuplicateLayers(current, checked.data, direction === 'undo' ? undeletedBoard(value, current, checked.data) : undefined)) {
       throw new Refusal('invalid_input', 'The saved canvas history contains a damaged snapshot.');
     }
     from.pop();

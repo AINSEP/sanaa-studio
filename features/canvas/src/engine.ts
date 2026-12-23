@@ -94,6 +94,7 @@ function validEditGesture(intent: Exclude<CanvasIntent, { kind: 'pen' }>, known:
     case 'marquee': return Object.values(intent.box).every(Number.isFinite);
     case 'text': return known(intent.id) && intent.text.length <= 1000;
     case 'select': return intent.ids.every(known);
+    case 'pick': return known(intent.id);
     case 'viewport': return canvasViewport.safeParse(intent.viewport).success;
     case 'ink': return intent.remove.every(known) && intent.strokes.every(stroke => canvasInk.safeParse(stroke).success);
     default: return intent.poses.length > 0 && intent.poses.every(value => known(value.id) && pose.safeParse(value).success);

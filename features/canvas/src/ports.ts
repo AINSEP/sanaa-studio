@@ -20,6 +20,7 @@ export type CanvasIntent =
   | { kind: 'pen'; path: PenPath }
   | { kind: 'move' | 'resize' | 'rotate'; poses: readonly CanvasPose[] }
   | { kind: 'select'; ids: readonly string[] }
+  | { kind: 'pick'; id: string; toggle: boolean }
   | { kind: 'marquee'; box: Bounds; additive: boolean }
   | { kind: 'text'; id: string; text: string }
   | { kind: 'viewport'; viewport: CanvasViewport }

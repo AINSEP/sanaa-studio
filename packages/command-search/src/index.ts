@@ -40,12 +40,15 @@ const phrase = (text: string) => ' ' + splitSearchWords({ text }).join(' ') + ' 
 
 function dropsLiteralAction(query: string, { first, candidate }: { first?: SearchableCommand; candidate: SearchableCommand }) {
   if (!first) return false;
-  // When the leading label is just the action the user typed, a synonym with more subject words
-  // is weaker evidence than that direct operation.
+  // A literal action wins over its synonym. "New" describes the subject, so that command must also cover it.
   const action = editorWords(first.label);
   if (!editorConcepts(action).includes(action)) return false;
   const literal = phrase(first.label);
-  return phrase(query).includes(literal) && !phrase(candidate.id + ' ' + candidate.label).includes(literal);
+  if (!phrase(query).includes(literal) || phrase(candidate.id + ' ' + candidate.label).includes(literal)) return false;
+  if (literal !== ' new ') return true;
+  const subject = searchTerms(phrase(query).replace(literal, ' '));
+  const covered = searchTerms(first.id + ' ' + first.label + ' ' + first.params);
+  return subject.every(term => covered.includes(term));
 }
 
 type EditorQuery = { query: string; concepts: string[]; first: SearchableCommand | undefined };
@@ -85,6 +88,8 @@ function keepsSubject(subject: string[], { first, candidate, insertion }: { firs
   if (subject.some(word => strength(word, leading) > 0 && strength(word, next) === 0)) return false;
   if (!insertion) return true;
   if (subject.some(word => strength(word, next) < strength(word, leading))) return false;
+  if (editorConcepts(editorWords(first.label)).includes(editorWords(first.label)) &&
+      subject.length && !subject.some(word => next.title.has(word))) return false;
   // A mention of adding something in the parameter docs cannot break a tie on the subject.
   return editorConcepts(editorWords(candidate.id + ' ' + candidate.label)).includes('insert') ||
     subject.some(word => strength(word, next) > strength(word, leading));

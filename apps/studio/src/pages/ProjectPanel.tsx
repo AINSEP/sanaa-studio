@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ChangeEvent } from 'react';
-import { linkedAsset, projectCaptionData, projectFrameRate, renderPresets, type Job, type Project, type ProjectItem, type ProjectTrack, type RationalTime } from '@sanaa/contracts';
+import { linkedAsset, projectFrameRate, renderPresets, type Job, type Project, type ProjectItem, type ProjectTrack, type RationalTime } from '@sanaa/contracts';
 import { EmptyState, IndexIntro } from '../shared/page-chrome.js';
 import { Fields } from '../shared/controls.js';
 import type { Session } from '../shared/hooks.js';
@@ -69,7 +69,7 @@ function ProjectContents({ model, active, context }: { model: Model; active: Pro
     {edit.preview?.asset && edit.preview.trackKind === 'Video' && !edit.preview.missing && <ProjectPreview key={edit.preview.key + ':' + edit.preview.asset}
       assetId={edit.preview.asset} item={edit.preview.item} atMs={edit.atMs} {...context}/>}
     {selected && <ProjectLink model={model} active={active} clips={edit.clips} selected={selected} select={edit.select}/>}
-    <ProjectCaptions key={JSON.stringify(projectCaptionData(active.document.metadata))} project={active} session={context.session}/>
+    <ProjectCaptions project={active} session={context.session} jobs={context.jobs}/>
     <section className="panel type-panel">
       <Fields button="Render MP4" onSubmit={model.render}>
         <label>{t('Render preset')}<select name="preset">

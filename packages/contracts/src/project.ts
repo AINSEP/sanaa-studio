@@ -32,7 +32,6 @@ export type ProjectDocument = z.infer<typeof projectDocument>;
 export type ProjectMetadata = z.infer<typeof projectMetadata>;
 export type ProjectItem = z.infer<typeof projectItem>;
 export type ProjectTrack = z.infer<typeof projectTrack>;
-export type ProjectMarker = z.infer<typeof projectMarker>;
 export type ProjectRange = z.infer<typeof projectRange>;
 export type RationalTime = z.infer<typeof rationalTime>;
 export type ProjectSummary = z.infer<typeof projectSummary>;

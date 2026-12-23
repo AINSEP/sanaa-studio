@@ -167,3 +167,15 @@ test('invalid legacy envelopes and numeric legacy layers block edits before a wr
     assert.deepEqual(await service.get(documentId), current);
   }
 });
+
+test('undo restores an artboard deleted with legacy duplicate layer IDs', async t => {
+  const layer = makeLayer();
+  const { initial, documentId, service, mutate } = await fixture(t, [layer, { ...layer, name: 'Second layer' }]);
+  const original = await mutate({ documentId, revision: 0 }, draft => {
+    draft.pages[0]!.artboards.push({ id: randomUUID(), name: 'Other', width: 100, height: 100, layers: [] });
+  }, 'artboard.add');
+  const artboardId = initial.pages[0]!.artboards[0]!.id;
+  const removed = await service.deleteBoard({ documentId, artboardId, revision: 1 });
+  assert.equal(removed.pages[0]!.artboards.length, 1);
+  assert.deepEqual(await service.undo({ documentId, revision: 2 }), { ...original, revision: 3 });
+});

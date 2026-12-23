@@ -95,12 +95,12 @@ function interactionViews() {
       }
       const current = read(ref, board);
       const views = boardViews(ref);
-      views.last = ref.view ?? views.last;
+      const changed = changesInteraction(changes);
+      if (!changed || views.last === undefined) views.last = ref.view ?? views.last;
       // A focus claim preserves IDs that undo can bring back.
-      if (!changesInteraction(changes)) return current;
-      const next = { selection: [...new Set(selection ?? current.selection)],
-        viewport: changes.viewport ?? current.viewport, sketchTool: changes.sketchTool ?? current.sketchTool };
-      rememberView(views.states, views.last, next);
+      if (!changed) return current;
+      const next = changedInteraction(current, changes);
+      rememberView(views.states, ref.view ?? views.last, next);
       return next;
     },
     prune({ id, pages }: CanvasDocument) {
@@ -108,6 +108,10 @@ function interactionViews() {
       for (const held of boards.keys()) if (held.startsWith(id + '/') && !live.has(held)) boards.delete(held);
     },
   };
+}
+
+function changedInteraction(current: CanvasInteraction, { selection, viewport, sketchTool }: Partial<CanvasInteraction>): CanvasInteraction {
+  return { selection: [...new Set(selection ?? current.selection)], viewport: viewport ?? current.viewport, sketchTool: sketchTool ?? current.sketchTool };
 }
 
 function changesInteraction({ selection, viewport, sketchTool }: Partial<CanvasInteraction>) {

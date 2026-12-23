@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { asset, craftFinalStates, craftJob, type Asset, type ModulePageProps } from '@sanaa/contracts';
+import { craftFinalStates, craftJob, type Asset, type ModulePageProps } from '@sanaa/contracts';
 
 export function PdfcraftPage({ host }: ModulePageProps) {
   const { t } = host;
-  const files = useDocuments(host.read);
+  const files = useDocuments(host.readLibrary);
   const model = usePdfJobs(host);
   return <section className="page">
     {files?.length === 0 && <p>{t('Import a PDF into the Library to use these tools.')}</p>}
@@ -24,16 +24,15 @@ export function PdfcraftPage({ host }: ModulePageProps) {
   </section>;
 }
 
-function useDocuments(read: ModulePageProps['host']['read']) {
+function useDocuments(readLibrary: ModulePageProps['host']['readLibrary']) {
   const [files, setFiles] = useState<Asset[]>();
   useEffect(() => {
     let current = true;
-    void read('library.list', { kind: 'document', limit: 100 }).then(value => {
-      const rows = value as { items?: unknown } | undefined;
-      if (current) setFiles((asset.array().safeParse(rows?.items).data ?? []).filter(file => file.mime === 'application/pdf'));
+    void readLibrary('document').then(value => {
+      if (current) setFiles((value ?? []).filter(file => file.mime === 'application/pdf'));
     });
     return () => { current = false; };
-  }, [read]);
+  }, [readLibrary]);
   return files;
 }
 

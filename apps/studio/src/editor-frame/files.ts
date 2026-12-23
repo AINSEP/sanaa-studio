@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { editorBasePath, engineJob, type CraftEditorPage, type EngineJob } from '@sanaa/contracts';
 import { fileInstalled } from '../shared/api.js';
-import { useHostReads, type Session } from '../shared/hooks.js';
+import { useHostReads, useMountedFollow, type Session } from '../shared/hooks.js';
+import { useFollowJob } from '../shared/job-follower.js';
+import { engineJobTool, engineJobUpdate } from '../shared/engine-job.js';
 
 export type EditorFiles = 'checking' | 'ready' | 'absent';
 
-export const editorSource = (site: CraftEditorPage) => editorBasePath(site) + site.entry + (site.query ? '?' + site.query : '');
+const editorSource = (site: CraftEditorPage) => editorBasePath(site) + site.entry + (site.query ? '?' + site.query : '');
 
 /** Whether the pinned web files are installed, and the module download that installs them. */
 export function useEditorFiles(site: CraftEditorPage, session: Session) {
@@ -19,20 +21,14 @@ export function useEditorFiles(site: CraftEditorPage, session: Session) {
     void fileInstalled(source).then(found => { if (current) setFiles(found ? 'ready' : 'absent'); });
     return () => { current = false; };
   }, [source, state]);
-  useJobUpdates(followJob, job?.id, setJob);
+  const follow = useMountedFollow(followJob);
+  useFollowJob({ follow, tool: engineJobTool, id: state === 'running' ? job?.id : undefined, seed: job, onUpdate(value) {
+    const next = engineJobUpdate.safeParse(value).data;
+    if (next) setJob(next);
+  } });
   const install = useCallback(async () => {
     const started = engineJob.safeParse(await session.invoke('modules.engine.install', { id: site.moduleId }));
     if (started.success) setJob(started.data);
   }, [session.invoke, site.moduleId]);
   return { files, job, install, source };
-}
-
-function useJobUpdates(followJob: ReturnType<typeof useHostReads>['followJob'], id: string | undefined, update: (job: EngineJob) => void) {
-  useEffect(() => {
-    if (id === undefined) return;
-    return followJob('modules.engine.job.get', id, value => {
-      const next = engineJob.safeParse(value);
-      if (next.success) update(next.data);
-    });
-  }, [followJob, id, update]);
 }

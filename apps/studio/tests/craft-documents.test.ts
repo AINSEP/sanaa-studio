@@ -22,8 +22,11 @@ test('the FigCraft picker uses provenance for JSON and renamed native projects',
 test('the FigCraft picker keeps the documents it read when a later Library page fails', async t => {
   const document = { id: exampleId, name: 'Design', blob: 'a'.repeat(64), mime: 'application/x-figma', bytes: 1,
     folderId: null, trashedAt: null, createdAt: 0, probe: {}, provenance: null };
-  const read = async (_tool: string, input: unknown) =>
-    (input as { after?: string }).after ? undefined : { items: [document], next: exampleId };
+  const read = async (_tool: string, input: unknown) => {
+    const { kind, after } = input as { kind?: string; after?: string };
+    assert.equal(kind, 'project');
+    return after ? undefined : { items: [document], next: exampleId };
+  };
   const hook = runHook(() => useCraftDocuments(read, figDocuments, 'figcraft'));
   t.after(() => hook.unmount());
   await hook.settle();

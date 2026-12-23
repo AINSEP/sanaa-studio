@@ -151,18 +151,23 @@ async function observeNative({ lifecycle, runId, events, recorder }: {
 
 function errorReport({ message, error, failure }: { message: string; error?: CliReport; failure?: CliRecord }): CliReport {
   const texts = [message, error?.message, failure?.vendorMessage, failure?.stderrTail];
-  const useful = texts.find(text => text !== undefined && (cliAuthFailure(text) || cliUsageLimit(text)));
-  return { message: useful ?? message, code: error?.code };
+  return texts.map(text => latestReport(undefined, text ?? '')).find(item => item !== undefined)
+    ?? { message, code: error?.code };
 }
 
 function latestReport(report: CliReport | undefined, stderr: string): CliReport | undefined {
-  // Ordinary diagnostic lines can follow a provider error without superseding it.
-  const message = stderr.split(/\r?\n/).findLast(line => cliAuthFailure(line) || cliUsageLimit(line));
-  return message ? { message } : report;
+  // Keep the continuation for reset times. Only the latest classified line decides the cause.
+  const lines = stderr.split(/\r?\n/);
+  const index = lines.findLastIndex(line => cliAuthFailure(line) || cliUsageLimit(line));
+  if (index < 0) return report && cliUsageLimit(report.message, report.code)
+    ? { ...report, message: report.message + '\n' + stderr } : report;
+  const line = lines[index]!;
+  if (cliAuthFailure(line)) return { message: line, code: 'AUTH_REQUIRED' };
+  return { message: lines.slice(index).join('\n'), code: 'RATE_LIMITED' };
 }
 
 function authReport(report?: CliReport) {
-  return !!report && cliAuthFailure(report.message, report.code);
+  return !!report && report.code !== 'RATE_LIMITED' && report.code !== 'usage_limit_reached' && cliAuthFailure(report.message, report.code);
 }
 
 // A cancelled run reports no failure, even when an earlier error event carried one.

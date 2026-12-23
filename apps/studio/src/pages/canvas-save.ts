@@ -3,7 +3,10 @@ import { document, type CanvasDocument } from '@sanaa/contracts';
 import type { Target } from './canvas-edit-model.js';
 
 export type CanvasWrite = (target: Target) => Promise<unknown>;
+type ReadSelection = () => Promise<string[] | undefined>;
+type SelectionWrite = (target: Target, ids: string[]) => Promise<unknown>;
 export type SaveCanvas = (write: CanvasWrite) => Promise<unknown>;
+export type SaveSelection = (write: SelectionWrite, minimum?: number) => Promise<unknown>;
 
 export function useCanvasSave(refresh: () => void) {
   const [latest, setLatest] = useState<CanvasDocument>();
@@ -32,15 +35,24 @@ export function useCanvasSave(refresh: () => void) {
     } finally {
       markFailed(result === undefined);
       if (result === undefined) refresh();
-      count(value => value - 1);
     }
   }
   /** Edits can outpace the server. Send them in order, each against the revision that the one before it produced. */
-  function queue(target: Target, write: CanvasWrite) {
+  function enqueue(task: () => Promise<unknown>) {
     count(value => value + 1);
-    const result = lane.current.then(() => send(target, write));
+    const result = lane.current.then(task).finally(() => count(value => value - 1));
     lane.current = result.catch(() => undefined);
     return result;
   }
-  return { latest, queue, status: pending ? 'saving' as const : failed ? 'failed' as const : 'saved' as const };
+  const queue = (target: Target, write: CanvasWrite) => enqueue(() => send(target, write));
+  function selectionQueue(target: Target, readSelection: ReadSelection): SaveSelection {
+    return (write, minimum = 1) => {
+      const selection = readSelection();
+      return enqueue(async () => {
+        const ids = await selection;
+        if (ids && ids.length >= minimum) return send(target, next => write(next, ids));
+      });
+    };
+  }
+  return { latest, queue, selectionQueue, status: pending ? 'saving' as const : failed ? 'failed' as const : 'saved' as const };
 }

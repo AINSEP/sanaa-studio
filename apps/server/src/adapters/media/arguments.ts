@@ -110,6 +110,6 @@ function renderTimelineArgs({ sources, output, encoder, filterScript }: Paramete
     '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-movflags', '+faststart', '-f', 'mp4', output];
 }
 
-function timelineInput({ mime, path }: VideoSource) {
+export function timelineInput({ mime, path }: VideoSource) {
   return mime && audioMime(mime) ? safeAudio(mime, path) : safeInput(path);
 }

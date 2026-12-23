@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useT } from '@jini-ai/ui';
-import { craftFinalStates, craftJob, id, libraryPage, type Asset, type ModuleViewHost } from '@sanaa/contracts';
+import { craftFinalStates, craftJob, id, libraryPage, type Asset, type MediaKind, type ModuleViewHost } from '@sanaa/contracts';
 import { useFollowJob } from '../shared/job-follower.js';
 import { SelectEntity } from '../shared/controls.js';
 import { PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
@@ -28,24 +28,24 @@ export function useCraftWorkspace(host: ModuleViewHost, tool: string) {
   };
 }
 
-export function useCraftAssets(read: ModuleViewHost['read'], revision: string | undefined, accepts: (asset: Asset) => boolean): CraftAssetList | undefined {
+export function useCraftAssets(read: ModuleViewHost['read'], revision: string | undefined, { accepts, kind }: { accepts(asset: Asset): boolean; kind?: MediaKind }): CraftAssetList | undefined {
   const [value, setValue] = useState<CraftAssetList>();
   useEffect(() => {
     const stop = new AbortController();
-    void loadAssets({ read, signal: stop.signal, accepts }).then(items => {
+    void loadAssets({ read, signal: stop.signal, accepts, kind }).then(items => {
       if (!stop.signal.aborted) setValue(items);
     });
     return () => stop.abort();
-  }, [read, revision, accepts]);
+  }, [read, revision, accepts, kind]);
   return value;
 }
 
-async function loadAssets({ read, signal, accepts }: { read: ModuleViewHost['read']; signal: AbortSignal; accepts(asset: Asset): boolean }): Promise<CraftAssetList> {
+async function loadAssets({ read, signal, accepts, kind }: { read: ModuleViewHost['read']; signal: AbortSignal; accepts(asset: Asset): boolean; kind?: MediaKind }): Promise<CraftAssetList> {
   const assets: CraftAssetList = [];
   const cursors = new Set<string>();
   let after: string | undefined;
   do {
-    const value = await read('library.list', { limit: 100, after }).catch(() => undefined);
+    const value = await read('library.list', { kind, limit: 100, after }).catch(() => undefined);
     if (signal.aborted) break;
     const page = libraryPage.safeParse(value).data;
     if (!page || (page.next && cursors.has(page.next))) {

@@ -25,7 +25,7 @@ test('a Craft picker keeps assets it read and shows that a later Library page fa
   const read = async (_tool: string, input: unknown) =>
     (input as { after?: string }).after ? undefined : { items: [item], next: exampleId };
   const accepts = () => true;
-  const hook = runHook(() => useCraftAssets(read, undefined, accepts));
+  const hook = runHook(() => useCraftAssets(read, undefined, { accepts }));
   t.after(() => hook.unmount());
   await hook.settle();
   const html = renderToStaticMarkup(createElement(I18nProvider, { dictionaries: { en: {} }, initialLocale: 'en',

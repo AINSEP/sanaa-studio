@@ -80,7 +80,7 @@ test('finishing a pen path through layer.add records one undoable edit', async (
   assert.deepEqual(await service.layers(target), []);
 });
 
-test('tab views inherit once and only writes change the active view', async () => {
+test('tab views inherit once and focus claims change the active view', async () => {
   const service = bindCanvas(canvasTestDeps(createMemoryCanvas())).service;
   const { target, layer } = await fixture(service);
   await service.add({ ...target, revision: 0, layer });
@@ -91,6 +91,8 @@ test('tab views inherit once and only writes change the active view', async () =
   assert.deepEqual(await service.getInteraction(a), updated, 'Creating a background view does not claim the active view.');
   const second = await service.setInteraction({ ...b, selection: [], viewport: { x: 0, y: 0, zoom: 3 }, sketchTool: 'pan' });
   assert.deepEqual(await service.getInteraction(a), updated, 'A background read keeps its own camera, selection and tool.');
+  assert.deepEqual(await service.getInteraction(target), updated, 'A background write does not claim the active view.');
+  await service.setInteraction(b);
   assert.deepEqual(await service.getInteraction(target), second, 'A background read does not claim the active view.');
   await service.setInteraction(a);
   assert.deepEqual(await service.getInteraction(target), updated, 'A focus write claims an existing view without changing it.');
@@ -108,6 +110,7 @@ test('view storage drops the least recently read or written view', async () => {
   }
   await service.getInteraction({ ...target, view: 'tab-0' });
   await service.setInteraction({ ...target, view: 'new-tab', viewport: { ...viewport, x: 20 } });
+  await service.setInteraction({ ...target, view: 'new-tab' });
   assert.equal((await service.getInteraction({ ...target, view: 'tab-0' })).viewport.x, 0, 'The reread tab keeps its camera.');
   assert.equal((await service.getInteraction({ ...target, view: 'tab-1' })).viewport.x, 20, 'The evicted tab starts from the active view again.');
 });

@@ -20,7 +20,7 @@ const fitted = (content: string) => content.length <= seedChars ? content
   : content.slice(0, seedHead) + '…' + content.slice(seedHead + 1 - seedChars);
 
 /** Jini's split-chat ports over Studio's own conversation tools. */
-export function forkPort(api: StudioApi, select: (row: Conversation) => void, source: () => string | undefined = () => undefined) {
+function forkPort(api: StudioApi, select: (row: Conversation) => void, source: () => string | undefined = () => undefined) {
   return {
     async create(title: string) {
       const { id } = conversation.parse(value(await api.invoke('chat.conversation.create', {})));

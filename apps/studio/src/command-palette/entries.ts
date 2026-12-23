@@ -24,6 +24,7 @@ const titleKeys: Partial<Record<string, string>> = {
   'canvas.history.undo': 'Undo canvas edit',
   'canvas.history.redo': 'Redo canvas edit',
   'media.ffmpeg.install': 'Install FFmpeg',
+  'project.caption.generate': 'Write captions automatically',
 };
 
 function navigationCommand(table: RouteTable, route: string): Command {
@@ -45,10 +46,11 @@ function toolEntry(tool: CatalogTool, { table, canInstall, t }: Entries): Palett
   const match = table.match(path);
   if (!match) return [];
   const direct = tool.id === installToolId && canInstall;
+  const route = tool.id === 'project.caption.generate' ? '/video?tab=project' : path;
   return [{
     id: tool.id, title: toolTitle(tool, t), keywords: [...tool.keywords, tool.id, tool.description],
     page: direct ? undefined : t(match.route.label),
-    command: direct ? { toolId: installToolId } : navigationCommand(table, path),
+    command: direct ? { toolId: installToolId } : navigationCommand(table, route),
   }];
 }
 

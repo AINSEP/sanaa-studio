@@ -1,3 +1,4 @@
+import { captionGenerationResult } from './captions.js';
 import { studioLimits } from './studio-limits.js';
 import { renderPlan } from './render.js';
 import { z } from 'zod';
@@ -89,9 +90,13 @@ export const jobRequest = z.discriminatedUnion('operation', [
   z.strictObject({ operation: z.literal('render'), plan: renderPlan }),
 ]);
 export type JobRequest = z.infer<typeof jobRequest>;
+export const captionJobRequest = z.strictObject({
+  operation: z.literal('generate_captions'), projectId: id, revision: z.number().int().nonnegative(), replace: z.literal(true).optional(),
+});
+export type CaptionJobRequest = z.infer<typeof captionJobRequest>;
 export const job = z.strictObject({
-  id, request: jobRequest, state: z.enum(['queued', 'running', 'succeeded', 'failed', 'cancelled']),
-  progress: z.number().min(0).max(1).nullable(), result: z.object({ assetId: id.optional(), previewId: id.optional(), probe: probeMetadata.optional() }).nullable(),
+  id, request: z.discriminatedUnion('operation', [...jobRequest.options, captionJobRequest]), state: z.enum(['queued', 'running', 'succeeded', 'failed', 'cancelled']),
+  progress: z.number().min(0).max(1).nullable(), result: z.object({ assetId: id.optional(), previewId: id.optional(), probe: probeMetadata.optional(), captions: captionGenerationResult.optional() }).nullable(),
   code: refusalCode.optional(), message: z.string().nullable(), errorId: z.string().optional(), updatedAt: z.number(),
 });
 export type Job = z.infer<typeof job>;

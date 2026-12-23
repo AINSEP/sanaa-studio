@@ -1,8 +1,10 @@
-import { Refusal, requireFound, type Job, type JobRequest, type VideoJobList } from '@sanaa/contracts';
-import type { VideoDeps } from './ports.js';
+import { Refusal, requireFound, type CaptionJobRequest, type Job, type JobRequest, type VideoJobList } from '@sanaa/contracts';
+import type { MediaEngine, VideoDeps } from './ports.js';
 import { checkRequest } from './request-check.js';
 
-type Active = { job: Job; abort: AbortController; progress: number | null; committing: boolean };
+type Run = (input: Parameters<MediaEngine['run']>[1], options: { committing(): void }) => ReturnType<MediaEngine['run']>;
+type Start = { id: string; request: Job['request']; prepare(): Promise<Run>; check?(): void };
+type Active = { run: Run; job: Job; abort: AbortController; progress: number | null; committing: boolean };
 const terminal = (job: Job) => !['queued', 'running'].includes(job.state);
 const cancelled = { state: 'cancelled', message: 'The job was cancelled.' } as const;
 
@@ -29,7 +31,7 @@ export function createRunner(deps: VideoDeps) {
   const run = async (work: Active) => {
     try {
       work.job = await persist(work.job, { state: 'running' });
-      const result = await deps.media.run(work.job.request, {
+      const result = await work.run({
         jobId: work.job.id, signal: work.abort.signal,
         progress: progress => { work.progress = Math.max(work.progress ?? 0, progress); },
       }, { committing: () => { work.committing = true; } });
@@ -81,38 +83,53 @@ function bindQueue(required: {
   };
   let reserved = 0;
   /** A slot is held across the awaits, so simultaneous starts cannot pass the cap or outlive a shutdown. */
-  const admit = async (input: { id: string; request: JobRequest }) => {
+  const admit = async ({ id, request, prepare }: Start) => {
     if (required.isClosed() || active.size + reserved >= 8) throw new Refusal('busy', 'The video queue is full or shutting down.');
     reserved += 1;
     try {
-      if (!(await deps.media.status()).ready) throw new Refusal('unavailable', 'FFmpeg and ffprobe are required. Open Video setup to continue.');
-      const job = { ...input, state: 'queued', progress: null, result: null, message: null, updatedAt: deps.clock() } satisfies Job;
-      if (!await deps.jobs.insert(job)) return get(job.id);
+      const run = await prepare();
+      const job = { id, request, state: 'queued', progress: null, result: null, message: null, updatedAt: deps.clock() } satisfies Job;
+      if (!await deps.jobs.insert(job)) return sameRequest(await get(id), request);
       if (required.isClosed()) return persist(job, cancelled);
-      const work = { job, abort: new AbortController(), progress: null, committing: false };
+      const work = { job, run, abort: new AbortController(), progress: null, committing: false };
       active.set(job.id, work);
       pending.push(work);
       startWorker();
       return job;
     } finally { reserved -= 1; }
   };
+  async function submit(input: Start) {
+    const prior = await deps.jobs.get(input.id);
+    if (prior) return sameRequest(await get(input.id), input.request);
+    input.check?.();
+    return admit(input);
+  }
   return {
     get, cancel,
-    async start(input: { id: string; request: JobRequest }) {
-      const prior = await deps.jobs.get(input.id);
-      if (prior) {
-        if (JSON.stringify(prior.request) !== JSON.stringify(input.request)) throw new Refusal('conflict', 'This job ID was already used for a different edit.');
-        return get(prior.id);
-      }
-      checkRequest(input.request);
-      return admit(input);
-    },
+    start: (input: { id: string; request: JobRequest }) => submit(mediaStart(deps.media, input)),
+    startCaption: (input: Start & { request: CaptionJobRequest }) => submit(input),
     async close() {
       required.close();
       for (const id of active.keys()) await cancel(id);
       await required.wait();
     },
   };
+}
+
+function mediaStart(media: MediaEngine, input: { id: string; request: JobRequest }): Start {
+  return { ...input, check: () => checkRequest(input.request), prepare: () => prepareMedia(media, input.request) };
+}
+
+async function prepareMedia(media: MediaEngine, request: JobRequest): Promise<Run> {
+  if (!(await media.status()).ready) throw new Refusal('unavailable', 'FFmpeg and ffprobe are required. Open Video setup to continue.');
+  return (work, options) => media.run(request, work, options);
+}
+
+function sameRequest(job: Job, request: Job['request']) {
+  if (JSON.stringify(job.request) !== JSON.stringify(request)) {
+    throw new Refusal('conflict', 'This job ID was already used for a different edit.');
+  }
+  return job;
 }
 
 export async function reconcileJobs(deps: VideoDeps) {

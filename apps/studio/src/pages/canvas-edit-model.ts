@@ -5,7 +5,7 @@ import { PageActive } from '../shell/page-slots.js';
 import { field } from '../shared/controls.js';
 import type { Session } from '../shared/hooks.js';
 import { useCanvasInteractionState, type InteractionChanges } from './canvas-interaction.js';
-import type { CanvasWrite, SaveCanvas } from './canvas-save.js';
+import type { CanvasWrite, SaveCanvas, SaveSelection } from './canvas-save.js';
 
 export type Target = { documentId?: string; artboardId?: string; revision?: number };
 
@@ -63,10 +63,12 @@ export function useInteraction(session: Session, target: Target) {
   const args = JSON.stringify({ documentId: target.documentId, artboardId: target.artboardId, view: canvasView() });
   const enabled = !!target.artboardId;
   useActivateView(session, args, enabled);
-  const { interaction, setInteraction, write } = useCanvasInteractionState(session, args, enabled);
+  const { interaction, setInteraction, write, readSelection, selectionAvailable } = useCanvasInteractionState(session, args, enabled);
   return {
     interaction,
     setInteraction,
+    readSelection,
+    selectionAvailable,
     marquee: (intent: Extract<CanvasIntent, { kind: 'marquee' }>) =>
       write('canvas.interaction.marquee', { box: intent.box, additive: intent.additive }),
     selectAll: () => write(canvasShortcutTools.selectAll, {}),
@@ -74,12 +76,16 @@ export function useInteraction(session: Session, target: Target) {
   };
 }
 
-type EditInput = { session: Session; interaction: CanvasInteraction; layerId?: string; t(key: string): string;
-  setInteraction(changes: InteractionChanges): Promise<boolean>; save: SaveCanvas;
+type EditInput = { session: Session; t(key: string): string;
+  setInteraction(changes: InteractionChanges): Promise<boolean>; save: SaveCanvas; saveSelection: SaveSelection;
   marquee: ReturnType<typeof useInteraction>['marquee'] };
 
 export function canvasEdits(input: EditInput) {
   const { session: { invoke }, setInteraction } = input;
+  function pick(id: string, toggle: boolean, keep = false) {
+    return setInteraction(current => ({ selection: toggle ? toggleId(current.selection, id)
+      : keep && current.selection.includes(id) ? current.selection : [id] }));
+  }
   async function commit(write: CanvasWrite) {
     const raw = await input.save(write);
     return canvasDocument.safeParse(raw).success;
@@ -87,12 +93,13 @@ export function canvasEdits(input: EditInput) {
   return {
     mode: (mode: CanvasMode) => commit(({ documentId, revision }) => invoke('canvas.engine.set', { documentId, revision, mode })),
     engine: (engine: string) => commit(({ documentId, revision }) => invoke('canvas.engine.set', { documentId, revision, engine })),
-    selectLayer: (id: string, toggle = false) => setInteraction(current => ({ selection: toggle ? toggleId(current.selection, id) : [id] })),
+    selectLayer: (id: string, toggle = false) => pick(id, toggle),
     camera: (viewport: CanvasViewport) => setInteraction({ viewport }),
     sketchTool: (sketchTool: CanvasInteraction['sketchTool']) => setInteraction({ sketchTool }),
     async gesture(intent: CanvasIntent) {
       switch (intent.kind) {
         case 'select': return setInteraction({ selection: [...intent.ids] });
+        case 'pick': return pick(intent.id, intent.toggle, true);
         case 'marquee': return input.marquee(intent);
         case 'text': return commit(next => invoke('canvas.layer.text', { ...next, id: intent.id, text: intent.text }));
         case 'viewport': return setInteraction({ viewport: intent.viewport });
@@ -102,7 +109,7 @@ export function canvasEdits(input: EditInput) {
       }
     },
     ...svgInput(input),
-    ...vectorEdits(input, commit),
+    ...vectorEdits(input),
   };
 }
 
@@ -133,12 +140,13 @@ function toggleId(ids: readonly string[], id: string) {
   return ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id];
 }
 
-function vectorEdits(input: EditInput, commit: (write: CanvasWrite) => Promise<boolean>) {
-  const { session: { invoke }, interaction: { selection } } = input;
-  const vector = (next: Target) => ({ ...next, left: selection[0], right: selection[1], id: crypto.randomUUID() });
+function vectorEdits({ session: { invoke }, saveSelection }: EditInput) {
+  function combine(tool: string) {
+    return saveSelection((next, [left, right]) => invoke(tool, { ...next, left, right, id: crypto.randomUUID() }), 2);
+  }
   return {
-    union: () => commit(next => invoke('canvas.path.union', vector(next))),
-    subtract: () => commit(next => invoke('canvas.path.subtract', vector(next))),
-    intersect: () => commit(next => invoke('canvas.path.intersect', vector(next))),
+    union: () => combine('canvas.path.union'),
+    subtract: () => combine('canvas.path.subtract'),
+    intersect: () => combine('canvas.path.intersect'),
   };
 }

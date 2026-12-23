@@ -159,3 +159,9 @@ test('a structured provider cause can be more specific than the driver message',
   assert.ok(error instanceof CliFailure);
   assert.equal(error.message, 'The CLI reached its usage limit.');
 });
+
+test('the last cause owns the reset time on a following line', async t => {
+  const error = await failedTurn(t, exitsWith("Please sign in.\nYou've hit your usage limit.\nResets at 2pm.\nDebug: " + secret));
+  assert.ok(error instanceof CliFailure);
+  assert.equal(error.message, 'The CLI reached its usage limit. Resets at 2pm.');
+});

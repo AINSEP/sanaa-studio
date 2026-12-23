@@ -41,12 +41,12 @@ export function LibraryPublisher({ moduleId, documents, session, actions }: {
 }) {
   const { read } = useHostReads(session.api, session.refresh);
   const accepts = useCallback((asset: Asset) => opens(documents, asset), [documents]);
-  const assets = useCraftAssets(read, String(session.stamp), accepts);
+  const assets = useCraftAssets(read, String(session.stamp), { accepts });
   const latest = useRef(actions);
   latest.current = actions;
   const { busy } = actions;
   useEffect(() => publishLibrary(moduleId, {
-    busy, files: (assets ?? []).map(({ id, name }) => ({ id, name })),
+    busy, incomplete: assets?.incomplete, files: (assets ?? []).map(({ id, name }) => ({ id, name })),
     open: id => { void latest.current.open(id); }, save: () => { void latest.current.save(); },
   }), [moduleId, busy, assets]);
   return null;

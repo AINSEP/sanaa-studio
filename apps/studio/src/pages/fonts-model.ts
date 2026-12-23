@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useT } from '@jini-ai/ui';
-import { catalogResult, fontBytesLimit, fontList, type FontRecord } from '@sanaa/contracts';
+import { catalogResult, fontBytesLimit, fontList } from '@sanaa/contracts';
+import { useInstalledFonts } from '../shared/font-reads.js';
 import { field } from '../shared/controls.js';
 import { invokeFailureNotice, usePageContext, type Session, useReadState } from '../shared/hooks.js';
 
@@ -12,7 +13,7 @@ export function useFonts(session: Session, useTHook = useT) {
   const [after, page] = useState<string>();
   const [busy, working] = useState(false);
   const installedRead = useReadState({ api, stamp, id: 'fonts.list', args: JSON.stringify({ after }), schema: fontList }), installed = installedRead.value;
-  const all = useAllFonts({ api, stamp });
+  const all = useInstalledFonts({ api, stamp }).value?.items;
   const searchRead = useReadState({ api, stamp, id: 'fonts.search', args: JSON.stringify({ query, offset, limit: 12 }), schema: catalogResult }), search = searchRead.value;
   const visible = installed?.items.map(item => item.id) ?? [];
   usePageContext({ api, route: '/fonts', selected: [], visible });
@@ -26,30 +27,6 @@ export function useFonts(session: Session, useTHook = useT) {
     remove: (id: string) => run(() => invoke('fonts.remove', { id })),
     importLocal: (data: FormData) => run(() => importFile({ session, file: data.get('font'), t })),
   };
-}
-
-/** Every installed font: the list on screen is one page, but the count and the catalog need them all. */
-function useAllFonts({ api, stamp }: Pick<Session, 'api' | 'stamp'>) {
-  const [fonts, setFonts] = useState<FontRecord[]>();
-  useEffect(() => {
-    let live = true;
-    void readAllFonts(api).then(items => { if (live && items) setFonts(items); }).catch(() => undefined);
-    return () => { live = false; };
-  }, [api, stamp]);
-  return fonts;
-}
-
-async function readAllFonts(api: Session['api']) {
-  const fonts: FontRecord[] = [];
-  let after: string | undefined;
-  do {
-    const result = await api.invoke('fonts.list', { limit: 100, after });
-    const page = fontList.safeParse(result.ok ? result.value : undefined).data;
-    if (!page) return undefined;
-    fonts.push(...page.items);
-    after = page.next;
-  } while (after);
-  return fonts;
 }
 
 async function importFile({ session, file, t }: { session: Session; file: FormDataEntryValue | null; t: (key: string) => string }) {

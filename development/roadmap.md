@@ -1,6 +1,6 @@
 # Sanaa Studio roadmap
 
-Local only: no paid cloud services. AI runs on the user's machine. Outside services are reached through agentic plugins, integrations and MCP. Gaps not yet scheduled: `missing.md`.
+Studio runs and stores its data on the user's machine. Image and video generation, voiceover, and background removal send media to hosted providers through Jini. Other outside services use plugins, integrations and MCP. Unscheduled gaps are in `missing.md`.
 
 **Engine rules:**
 - **TypeScript first.** Python only when it's clearly the right tool, and then as an optional external install, never bundled.
@@ -8,7 +8,7 @@ Local only: no paid cloud services. AI runs on the user's machine. Outside servi
 - **FFmpeg is bundled** in the full desktop app (LGPL build). A possible Lite edition may leave it out. Everything else heavy (AI models) is detected or installed on demand, never bundled.
 - **No big external apps.** Sanaa never installs or integrates ComfyUI or Blender.
 - **An interface (port) for everything:**
-  - each engine (Excalidraw, Konva or Fabric for the canvas; native model runners for image AI; FFmpeg for video) is an adapter behind a port that the feature owns;
+  - each engine (Excalidraw, Konva or Fabric for the canvas; Jini media providers for generation; FFmpeg for video) is an adapter behind a port that the feature owns;
   - every adapter passes the same conformance suite, so engines can be swapped or used as fallbacks;
   - layout follows the workspace shape: `features/*` own ports, `packages/*` hold engine adapters, `plugins/*` hold external-tool vendor plugins.
 
@@ -22,12 +22,7 @@ Local only: no paid cloud services. AI runs on the user's machine. Outside servi
 - **Brand kit and fonts.** Multiple kits with an active brand read tool, one-step canvas styling, local TTF/OTF import, and Google Fonts downloads with their notices. [Phase 2c report](reports/phase-2c-brand-fonts.md).
 
 ## Planned
-5. **AI image tools,** local first:
-   - background removal (rembg/BiRefNet, MIT);
-   - object select and erase (SAM 2.1, Apache-2.0, plus inpainting);
-   - upscaling.
-
-   These are optional workers detected at runtime. Results are new library assets with provenance.
+5. **AI image tools.** Object selection, generative erase and upscaling. Results are new Library assets with provenance.
 6. **Templates and magic resize.**
    - Templates: saved designs with editable slots.
    - Resize: one design becomes target sizes (Instagram, TikTok, YouTube and more). Pinned-edge and scale rules come first; then the AI proposes layouts using the canvas locator tools, and the user accepts or undoes each one.

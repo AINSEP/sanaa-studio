@@ -1,4 +1,4 @@
-import { captionCues, captionKind, captionTextLimit, defineTool, exampleId, id, label, pagination, projectText, projectTrack, rationalTime, renderPresetId } from '@sanaa/contracts';
+import { captionGenerationInput, captionCues, captionKind, captionTextLimit, defineTool, exampleId, id, label, pagination, projectText, projectTrack, rationalTime, renderPresetId } from '@sanaa/contracts';
 import { z } from 'zod';
 import type { ProjectService } from './ports.js';
 import { deleteClip, deleteProject, removeTrack } from './approval-subjects.js';
@@ -17,6 +17,16 @@ const editNotes = 'Read project.get for its revision and zero-based track and it
   'When clips use another frame rate, returned ranges can have other rates; value / rate is always seconds.';
 function captionTools(service: ProjectService['captions']) {
   return [
+    defineTool({ id: 'project.caption.generate', risk: 'write',
+      keywords: ['add captions to my video', 'automatic captions', 'transcribe project audio', 'generate subtitles', 'write captions'],
+      usageNotes: 'Read project.get for the current revision. Obtain jobId with studio.ids.new and keep it on retry. Follow with video.job.get.',
+      input: captionGenerationInput, example: { ...atRevision, jobId: '00000000-0000-4000-8000-000000000002' },
+      description: 'Queue on-device recognition to write captions from the mixed sound of a video project.\nUse when: Adding automatic captions to speech in a project with sound on its Audio tracks.\nDon\'t use when: Importing a caption file (use project.caption.import) or editing existing cues directly (use project.caption.update).\nArguments: id (project UUID), revision (from project.get), jobId (fresh UUID from studio.ids.new), and replace: true to replace saved captions.\nReturns: A queued Job. Follow with video.job.get or stop with video.job.cancel. The result contains captions.cues, captions.failedPieces, and captions.savedRevision. A null savedRevision means the project changed and the cues can be applied with project.caption.update.\nSide effects: Mixes project audio in a temporary file, recognizes speech locally, and saves the cues in one undoable edit if the project revision still matches.\nFails when: The project is missing or changed before queueing, replacement was not confirmed, the project has no clips with sound, FFmpeg or local speech recognition is unavailable, permission is missing, or the cues exceed caption limits.\nExample requests: "add captions to my video"; "write subtitles from the dialogue in this project".',
+      run: (input, { signal }) => service.generate(input, signal) }),
+    defineTool({ id: 'project.caption.status', risk: 'read', input: z.strictObject({}), example: {},
+      description: 'Check whether Studio can write automatic captions on this computer.\nUse when: Checking local speech availability before generating project captions.\nDon\'t use when: Starting transcription (use project.caption.generate) or checking a queued job (use video.job.get).\nArguments: None (pass {}).\nReturns: Object with available and an optional reason (unavailable or permission).\nSide effects: Checks the on-device speech helper without recording audio or prompting for permission.\nFails when: Unexpected arguments are supplied.\nExample requests: "can this computer write automatic captions?"',
+      run: service.generationStatus }),
+
     defineTool({ id: 'project.caption.import', usageNotes: "Use the current revision from project.get. File import replaces the full caption track and requires replace: true.", risk: 'write', keywords: ['import subtitles', 'upload srt', 'import vtt', 'replace captions'],
       input: change.extend({ kind: captionKind, text: z.string().max(captionTextLimit), replace: z.literal(true) }),
       example: { ...atRevision, kind: 'srt', text: '1\n00:00:00,100 --> 00:00:01,150\nOpening\n', replace: true },

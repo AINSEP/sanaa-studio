@@ -1,5 +1,5 @@
 import { decodeSseStream } from '@jini-ai/core/primitives';
-import { Refusal, type ModuleViewHost } from '@sanaa/contracts';
+import { outcome, Refusal, type ModuleViewHost } from '@sanaa/contracts';
 import { z } from 'zod';
 import type { StudioApi } from './api.js';
 
@@ -13,6 +13,7 @@ type StreamInput = {
 class BodyReadFailure extends Error {}
 const reconnectStartMs = 250;
 const reconnectMaxMs = 30_000;
+const maxReconnects = 12;
 
 /**
  * Follow one job through Studio's job event stream, reconnecting when the server closes a stream before the job ends.
@@ -22,11 +23,14 @@ const reconnectMaxMs = 30_000;
 export async function streamJob(input: StreamInput) {
   const path = jobPath(input);
   let delay = 0;
+  let reconnects = 0;
   while (!input.signal.aborted) {
     const result = await followConnection(path, input);
     if (input.signal.aborted) return false;
     if (result === 'terminal') return true;
-    delay = nextDelay(result === 'progress' ? 0 : delay);
+    reconnects = result === 'progress' ? 0 : reconnects + 1;
+    if (reconnects > maxReconnects) throw new Refusal('unavailable', 'Studio lost the connection to job updates.');
+    delay = nextDelay(result, delay);
     await pause(delay, input.signal);
   }
   return false;
@@ -62,8 +66,8 @@ function jobPath(input: { id: string; tool?: string }) {
   return '/api/job-events/' + encodeURIComponent(input.id) + (input.tool ? '?tool=' + encodeURIComponent(input.tool) : '');
 }
 
-function nextDelay(delay: number) {
-  return Math.min(delay === 0 ? reconnectStartMs : delay * 2, reconnectMaxMs);
+function nextDelay(result: string, delay: number) {
+  return Math.min(result === 'progress' || delay === 0 ? reconnectStartMs : delay * 2, reconnectMaxMs);
 }
 
 async function followBody(body: ReadableStream<Uint8Array>, input: StreamInput) {
@@ -127,6 +131,37 @@ type SharedJob = { abort: AbortController; listeners: Set<JobListener>; latest?:
 type JobAddress = Pick<StreamInput, 'api' | 'id' | 'tool'>;
 const followedJobs = new WeakMap<StudioApi, Map<string, SharedJob>>();
 
+async function followWithStatus(input: StreamInput) {
+  try {
+    return await streamJob(input);
+  } catch (error) {
+    if (input.signal.aborted) return false;
+    if (error instanceof Refusal && error.code === 'not_found') throw error;
+    return resumeFromStatus(input, error);
+  }
+}
+
+/** Read a job once after its stream `failed`, and follow it again unless that read ended it. */
+async function resumeFromStatus(input: StreamInput, failed: unknown) {
+  const current = await readStatus(input).catch(() => undefined);
+  if (input.signal.aborted) return false;
+  if (!current) throw failed;
+  const accepted = input.onUpdate(current) !== false;
+  if (!live(current.state) && accepted) return true;
+  return streamJob(input);
+}
+
+async function readStatus({ api, id, tool, signal }: StreamInput) {
+  const response = await api.request('/api/tools/call', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ id: tool || 'video.job.get', input: { id } }),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+  });
+  const reply = outcome.safeParse(await response.json()).data;
+  const value = reply?.ok && jobEvent.safeParse(reply.value).data;
+  return value && value.id === id ? value : undefined;
+}
+
 function followSharedJob(address: JobAddress, shared: SharedJob) {
   shared.needsStream = false;
   const onUpdate = (value: JobEvent) => {
@@ -144,7 +179,7 @@ function followSharedJob(address: JobAddress, shared: SharedJob) {
       if (shared.listeners.has(listener)) listener.finish(error);
     }
   };
-  void streamJob({ ...address, signal: shared.abort.signal, onUpdate })
+  void followWithStatus({ ...address, signal: shared.abort.signal, onUpdate })
     .then(ended => { if (ended) finish(); }, finish);
 }
 
@@ -178,8 +213,10 @@ export function jobFollower(api: StudioApi, refresh: () => void): ModuleViewHost
       },
       finish(error) {
         refresh();
-        if (tool && error instanceof Refusal && error.code === 'not_found' && (!last || live(last.state))) {
-          onUpdate({ ...last, id, state: 'failed', code: error.code, message: error.message });
+        if (error !== undefined && (!last || live(last.state))) {
+          const { code, message } = error instanceof Refusal ? error
+            : new Refusal('unavailable', 'Studio could not check the job status.');
+          onUpdate({ ...last, id, state: 'failed', code, message });
         }
       },
     });
