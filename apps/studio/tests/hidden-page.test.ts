@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createElement, useContext, useState } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { I18nProvider } from '@jini-ai/ui';
+import { dictionaries } from '../src/i18n.js';
 import { useMediaPoll } from '../src/pages/canvas-reads.js';
-import { KeptPanel } from '../src/shared/kept-panel.js';
+import { VideoForms } from '../src/pages/VideoPage.js';
+import { KeptPanel, useReadOnReturn } from '../src/shared/kept-panel.js';
 import { pollWhileVisible } from '../src/shared/visible-poll.js';
 import { PageActive } from '../src/shell/page-slots.js';
 import { runHook } from './run-hook.js';
@@ -68,4 +72,28 @@ test('an opened tab keeps its state while another is up, counts as inactive ther
   await show(true);
   assert.deepEqual(seen, { pick: 'second', active: true, returns: 1 });
   hook.unmount();
+});
+
+test('a kept panel reads again on each return, not on its first showing', async () => {
+  let returns = 0, reads = 0;
+  const refresh = () => { reads += 1; };
+  const hook = runHook(() => useReadOnReturn(returns, refresh));
+  const visit = async (value: number) => { returns = value; hook.rerender(); await hook.settle(); };
+  await hook.settle();
+  assert.equal(reads, 0);
+  await visit(1);
+  await visit(1);
+  assert.equal(reads, 1);
+  await visit(2);
+  assert.equal(reads, 2);
+  hook.unmount();
+});
+
+test('the hidden clip forms leave the current job to the Jobs tab', () => {
+  const current = { id: 'job', request: { operation: 'probe', assetId: 'clip' }, state: 'running', progress: 0.5, message: null, updatedAt: 0 };
+  const model = { t: (key: string) => key, assets: [{ id: 'clip', name: 'Clip' }], current } as unknown as Parameters<typeof VideoForms>[0]['model'];
+  const render = (active: boolean) => renderToStaticMarkup(createElement(I18nProvider, { dictionaries, initialLocale: 'en',
+    children: createElement(PageActive, { value: active }, createElement(VideoForms, { model })) }));
+  assert.match(render(true), /video-recent/);
+  assert.doesNotMatch(render(false), /video-recent/);
 });
