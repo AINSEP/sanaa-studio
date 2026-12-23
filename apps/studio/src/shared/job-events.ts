@@ -115,28 +115,67 @@ async function* bodyChunks(body: ReadableStream<Uint8Array>, signal: AbortSignal
   }
 }
 
+type JobListener = { update(value: JobEvent): boolean; finish(error?: unknown): void };
+type SharedJob = { abort: AbortController; listeners: Set<JobListener>; latest?: JobEvent };
+type JobAddress = Pick<StreamInput, 'api' | 'id' | 'tool'>;
+const followedJobs = new WeakMap<StudioApi, Map<string, SharedJob>>();
+
+function openSharedJob(address: JobAddress): SharedJob {
+  const shared: SharedJob = { abort: new AbortController(), listeners: new Set() };
+  const onUpdate = (value: JobEvent) => {
+    if (newerJob(shared.latest, value) !== value) return false;
+    let accepted = false;
+    for (const listener of [...shared.listeners]) {
+      if (shared.listeners.has(listener) && listener.update(value)) accepted = true;
+    }
+    if (accepted) shared.latest = value;
+    return accepted;
+  };
+  const finish = (error?: unknown) => {
+    for (const listener of [...shared.listeners]) {
+      if (shared.listeners.has(listener)) listener.finish(error);
+    }
+  };
+  void streamJob({ ...address, signal: shared.abort.signal, onUpdate })
+    .then(ended => { if (ended) finish(); }, finish);
+  return shared;
+}
+
+function joinJob(address: JobAddress, listener: JobListener) {
+  const jobs = followedJobs.get(address.api) ?? new Map<string, SharedJob>();
+  followedJobs.set(address.api, jobs);
+  const key = jobPath(address);
+  const shared = jobs.get(key) ?? openSharedJob(address);
+  jobs.set(key, shared);
+  shared.listeners.add(listener);
+  if (shared.latest) listener.update(shared.latest);
+  return () => {
+    shared.listeners.delete(listener);
+    if (shared.listeners.size) return;
+    jobs.delete(key);
+    shared.abort.abort();
+  };
+}
+
 /** Follow a module job and retain its fields if Studio can no longer read its status. */
 export function jobFollower(api: StudioApi, refresh: () => void): ModuleViewHost['followJob'] {
   return (tool, job, onUpdate) => {
-    const abort = new AbortController();
-    const signal = abort.signal;
     const id = typeof job === 'string' ? job : job.id;
     let last = typeof job === 'string' ? undefined : job;
-    const accept = (value: JobEvent) => {
-      if (signal.aborted || newerJob(last, value) !== value) return false;
-      last = value;
-      onUpdate(value);
-      return true;
-    };
-    void streamJob({ api, id, tool, signal, onUpdate: accept })
-      .then(ended => { if (ended && !signal.aborted) refresh(); }, (error: unknown) => {
-        if (signal.aborted) return;
+    return joinJob({ api, id, tool }, {
+      update(value) {
+        if (newerJob(last, value) !== value) return false;
+        last = value;
+        onUpdate(value);
+        return true;
+      },
+      finish(error) {
         refresh();
         if (tool && error instanceof Refusal && error.code === 'not_found' && (!last || live(last.state))) {
           onUpdate({ ...last, id, state: 'failed', code: error.code, message: error.message });
         }
-      });
-    return () => { abort.abort(); };
+      },
+    });
   };
 }
 

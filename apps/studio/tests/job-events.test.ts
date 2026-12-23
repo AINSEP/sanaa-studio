@@ -305,3 +305,28 @@ test('a refused module stream preserves the last job state', async () => {
   assert.equal(refreshes, 1);
   stop();
 });
+
+test('followers share one stream and replay its latest snapshot until the last follower leaves', async () => {
+  const running = { id, state: 'running' };
+  const requests: AbortSignal[] = [];
+  const api = createApi(async (_path, init) => {
+    requests.push(init?.signal as AbortSignal);
+    return new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(frame(running)));
+      },
+    }));
+  });
+  const first: unknown[] = [];
+  const second: unknown[] = [];
+  const stopFirst = jobFollower(api, noUpdate)('demo.job.get', id, value => first.push(value));
+  await setImmediate();
+  const stopSecond = jobFollower(api, noUpdate)('demo.job.get', id, value => second.push(value));
+  assert.deepEqual(first, [running]);
+  assert.deepEqual(second, [running]);
+  assert.equal(requests.length, 1);
+  stopFirst();
+  assert.equal(requests[0]?.aborted, false);
+  stopSecond();
+  assert.equal(requests[0]?.aborted, true);
+});
