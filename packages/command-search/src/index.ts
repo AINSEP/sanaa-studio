@@ -1,20 +1,17 @@
 import { createMemoryCatalog } from '@jini-ai/core/tool-catalog-memory';
+import { createToolSearchIndex, parseToolSearchQuery, splitSearchWords, stemSearchWord } from '@jini-ai/core/tool-search-ranker';
+import { editorConcepts, editorWords } from './vocabulary.js';
 
 /** One command of a pinned engine catalog. */
 export type SearchableCommand = { id: string; label: string; params: string };
-
 type Search = (text: string, limit: number) => SearchableCommand[];
 
 const indexes = new WeakMap<readonly SearchableCommand[], Search>();
 
-/**
- * Up to `limit` commands that best match `text` over id, label and parameter docs, most relevant first. Unlike an exact
- * word match, a command need not hold every word. The index is built on the first search of each list and kept with it,
- * so a list that is never searched costs nothing.
- */
+/** Rank plain-language editor commands over their IDs, labels and parameter docs. */
 export function rankCommands(commands: readonly SearchableCommand[], text: string, limit: number): SearchableCommand[] {
   // Jini lists every row for a query without a word, which would rank nothing.
-  if (!/[\p{L}\p{N}]/u.test(text)) return [];
+  if (!/[\p{L}\p{N}]/u.test(text) || limit <= 0) return [];
   let search = indexes.get(commands);
   if (!search) indexes.set(commands, search = indexCommands(commands));
   return search(text, limit);
@@ -23,5 +20,72 @@ export function rankCommands(commands: readonly SearchableCommand[], text: strin
 function indexCommands(commands: readonly SearchableCommand[]): Search {
   const catalog = createMemoryCatalog(commands.map(({ id, label, params }) => ({ id, description: label, usageNotes: params })));
   const byId = new Map(commands.map(command => [command.id, command]));
-  return (text, limit) => catalog.search({ query: text }, { limit }).flatMap(hit => byId.get(hit.id) ?? []);
+  const exactIds = new Set(commands.map(command => command.id.toLowerCase()));
+  let findIntent: ReturnType<typeof indexIntent> | undefined;
+
+  return (text, limit) => {
+    const baseline = catalog.search({ query: text }, { limit }).flatMap(hit => byId.get(hit.id) ?? []);
+    if (exactIds.has(text.trim().toLowerCase())) return baseline;
+    const query = editorWords(text);
+    const concepts = editorConcepts(query);
+    if (!concepts.length) return baseline;
+    findIntent ??= indexIntent(commands);
+    const preferred = findIntent({ query, concepts, first: baseline[0] });
+    if (!preferred || dropsLiteralAction(text, { first: baseline[0], candidate: preferred })) return baseline;
+    return [preferred, ...baseline.filter(command => command !== preferred)].slice(0, limit);
+  };
+}
+
+const phrase = (text: string) => ' ' + splitSearchWords({ text }).join(' ') + ' ';
+
+function dropsLiteralAction(query: string, { first, candidate }: { first?: SearchableCommand; candidate: SearchableCommand }) {
+  if (!first) return false;
+  // When the leading label is just the action the user typed, a synonym with more subject words
+  // is weaker evidence than that direct operation.
+  const action = editorWords(first.label);
+  if (!editorConcepts(action).includes(action)) return false;
+  const literal = phrase(first.label);
+  return phrase(query).includes(literal) && !phrase(candidate.id + ' ' + candidate.label).includes(literal);
+}
+
+type EditorQuery = { query: string; concepts: string[]; first: SearchableCommand | undefined };
+const searchTerms = (query: string) => parseToolSearchQuery({ query }).map(term => term.text);
+
+function indexIntent(commands: readonly SearchableCommand[]) {
+  const rows = commands.map(({ id, label, params }) => ({
+    id: editorWords(id), description: editorWords(label), usageNotes: editorWords(params),
+  }));
+  const vocabularies = rows.map(row => new Set(editorConcepts(Object.values(row).join(' '))));
+  const titles = rows.map(row => new Set(searchTerms(row.id + ' ' + row.description)));
+  const index = createToolSearchIndex({ rows });
+  return ({ query, concepts, first }: EditorQuery) => {
+    const terms = searchTerms(query);
+    const hits = index.search({ query }).filter(hit => concepts.every(concept => vocabularies[hit.index]!.has(concept)));
+    const titleMatches = (index: number) => terms.filter(term => titles[index]!.has(term)).length;
+    // A named operation or target is stronger evidence than a passing mention in parameter docs.
+    const compare = (a: typeof hits[number], b: typeof hits[number]) =>
+      titleMatches(b.index) - titleMatches(a.index) || b.matchedTermCoverage - a.matchedTermCoverage;
+    const best = hits.sort(compare)[0];
+    const existing = hits.find(hit => commands[hit.index] === first);
+    if (!best || (existing && compare(best, existing) >= 0)) return undefined;
+    const candidate = commands[best.index]!;
+    const actions = new Set(concepts.map(word => stemSearchWord({ word })));
+    const subject = terms.filter(term => !actions.has(term));
+    if (first && !keepsSubject(subject, { first, candidate, insertion: concepts.includes('insert') })) return undefined;
+    return candidate;
+  };
+}
+
+function keepsSubject(subject: string[], { first, candidate, insertion }: { first: SearchableCommand; candidate: SearchableCommand; insertion: boolean }) {
+  const words = (text: string) => new Set(splitSearchWords({ text }).map(word => stemSearchWord({ word })));
+  const fields = ({ id, label, params }: SearchableCommand) => ({ title: words(id + ' ' + label), notes: words(params) });
+  const leading = fields(first);
+  const next = fields(candidate);
+  const strength = (word: string, field: ReturnType<typeof fields>) => field.title.has(word) ? 2 : Number(field.notes.has(word));
+  if (subject.some(word => strength(word, leading) > 0 && strength(word, next) === 0)) return false;
+  if (!insertion) return true;
+  if (subject.some(word => strength(word, next) < strength(word, leading))) return false;
+  // A mention of adding something in the parameter docs cannot break a tie on the subject.
+  return editorConcepts(editorWords(candidate.id + ' ' + candidate.label)).includes('insert') ||
+    subject.some(word => strength(word, next) > strength(word, leading));
 }

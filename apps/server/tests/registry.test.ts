@@ -74,6 +74,71 @@ test('the registry revision rises when a tool batch attaches or detaches', async
   } finally { await app.close(); }
 });
 
+test('named job events require a read tool that opts in', async () => {
+  const app = await fixture();
+  const id = randomUUID();
+  const job = { id, state: 'succeeded' };
+  const readJob = { description: 'Read a test job.', input: z.strictObject({ id: z.uuid() }), example: { id }, run: () => job };
+  try {
+    app.host.tools.attach([{ tools: [
+      defineTool({ ...readJob, id: 'test.status', risk: 'read', jobEvents: true }),
+      defineTool({ ...readJob, id: 'test.job.get', risk: 'read' }),
+      defineTool({ ...readJob, id: 'test.write', risk: 'write', jobEvents: true }),
+    ], derived: { 'test.status': 'read', 'test.job.get': 'read', 'test.write': 'write' } }]);
+    const get = (query = '') => fetch(app.address + '/api/job-events/' + id + query, { headers: app.owner });
+    const named = await get('?tool=test.status');
+    assert.equal(named.status, 200);
+    assert.equal(await named.text(), 'data: ' + JSON.stringify(job) + '\n\n');
+    for (const tool of ['test.job.get', 'test.write']) {
+      const response = await get('?tool=' + tool);
+      assert.equal(response.status, 404, tool);
+      assert.deepEqual(await response.json(), { ok: false, code: 'not_found', message: 'Job events are not available for this tool.' });
+    }
+    const fallback = await get();
+    assert.equal(fallback.status, 404);
+    assert.deepEqual(await fallback.json(), { ok: false, code: 'not_found', message: 'Video job not found.' });
+    const catalog = await fetch(app.address + '/api/tools/catalog', { headers: app.owner });
+    assert.equal(catalog.status, 200);
+    const descriptors = await catalog.json() as { id: string }[];
+    for (const tool of descriptors) assert.ok(!('jobEvents' in tool) && !('audit' in tool), tool.id);
+  } finally { await app.close(); }
+});
+
+test('job streams follow replacements only while their declaration still opts in as a read', async () => {
+  const app = await fixture();
+  const id = randomUUID();
+  const toolId = 'test.status';
+  const input = z.strictObject({ id: z.uuid() });
+  const batch = (risk: 'read' | 'write', jobEvents: true | undefined, run: () => unknown) => [{
+    tools: [defineTool({ id: toolId, description: 'Read test job status.', input, example: { id }, risk, jobEvents, run })],
+    derived: { [toolId]: risk },
+  }];
+  try {
+    const url = app.address + '/api/job-events/' + id + '?tool=' + toolId;
+    const surface = app.host.tools;
+    let handle = surface.attach(batch('read', true, () => ({ id, state: 'running', progress: 1 })));
+    const get = () => fetch(url, { headers: app.owner, signal: AbortSignal.timeout(5000) });
+    const running = await get();
+    const reader = running.body!.getReader();
+    const next = async () => new TextDecoder().decode((await reader.read()).value);
+    assert.match(await next(), /"progress":1/);
+    handle = surface.prepare({ detach: [handle], attach: [batch('read', true, () => ({ id, state: 'running', progress: 2 }))] }).commit()[0]!;
+    assert.match(await next(), /"progress":2/);
+    let retiredReads = 0;
+    const retired = () => { retiredReads++; return { id, state: 'succeeded' }; };
+    handle = surface.prepare({ detach: [handle], attach: [batch('read', undefined, retired)] }).commit()[0]!;
+    assert.deepEqual(await reader.read(), { done: true, value: undefined });
+    assert.equal(retiredReads, 0);
+    handle = surface.prepare({ detach: [handle], attach: [batch('read', true, () => ({ id, state: 'running' }))] }).commit()[0]!;
+    const writing = await get();
+    const writingReader = writing.body!.getReader();
+    assert.equal((await writingReader.read()).done, false);
+    surface.prepare({ detach: [handle], attach: [batch('write', true, retired)] }).commit();
+    assert.deepEqual(await writingReader.read(), { done: true, value: undefined });
+    assert.equal(retiredReads, 0);
+  } finally { await app.close(); }
+});
+
 test('studio.navigate derives from workspace descriptors and refuses shell routes', async () => {
   const app = await fixture();
   try {

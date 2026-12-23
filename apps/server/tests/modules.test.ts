@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { moduleListing, Refusal, type ModuleDefinition } from '@sanaa/contracts';
+import { defineTool, empty, moduleListing, Refusal, type ModuleDefinition } from '@sanaa/contracts';
 import { fixtureModule } from '@sanaa/fixture';
 import { gatedTool, probeModule, probeTool } from '@sanaa/fixture/testing';
 import { modulesMigration } from '../src/adapters/sql/modules.js';
@@ -108,6 +108,34 @@ test('a route collision, an unknown slot, a duplicate tool or a taken namespace 
       }, root);
     } finally { await rm(root, { recursive: true, force: true }); }
   }), Promise.resolve());
+});
+
+test('module activation reads its independent risks once', () => {
+  const probe = probeModule();
+  let reads = 0;
+  const definition: ModuleDefinition = {
+    ...probe,
+    contribute(context) {
+      const contribution = probe.contribute(context);
+      return { ...contribution, get derived() { reads++; return contribution.derived; } };
+    },
+  };
+  return withHost([definition], async host => {
+    assert.ok((await install(host, 'probe')).ok);
+    assert.equal(reads, 1);
+  });
+});
+
+test('module writes retain their activity records regardless of their declarations', () => {
+  const tool = defineTool({ id: 'probe.write', description: 'Write a probe value.', input: empty, example: {}, risk: 'write',
+    audit: false, run: () => 'recorded' });
+  return withHost([probeModule({ tools: [tool] })], async host => {
+    assert.ok((await install(host, 'probe')).ok);
+    assert.deepEqual(await owner(host, tool.id, {}), { ok: true, value: 'recorded' });
+    const activity = await owner(host, 'activity.list', {});
+    assert.ok(activity.ok);
+    assert.ok((activity.value as { tool: string }[]).some(row => row.tool === tool.id));
+  });
 });
 
 test('installed modules come back after the server is composed again', async () => {
@@ -249,3 +277,16 @@ test('readiness refusal prevents a module from publishing or being saved', () =>
     assert.equal(host.modules.catalog().find(item => item.id === 'fixture')?.installed, false);
   });
 });
+
+test('refocusing a canvas tab does not make activity but changing the view does', () => withHost([], async host => {
+  const call = (id: string, input: unknown) => host.dispatcher.call({ id, input }, 'owner');
+  const target = { documentId: randomUUID(), artboardId: randomUUID(), view: randomUUID() };
+  assert.ok((await call('canvas.document.create', { id: target.documentId, artboardId: target.artboardId, pageId: randomUUID(), name: 'Canvas' })).ok);
+  assert.ok((await call('canvas.interaction.set', target)).ok);
+  assert.ok((await call('canvas.interaction.set', { ...target, viewport: { x: 0, y: 0, zoom: 2 } })).ok);
+  const activity = await call('activity.list', {});
+  assert.ok(activity.ok);
+  assert.equal((activity.value as { tool: string }[]).filter(row => row.tool === 'canvas.interaction.set').length, 1);
+  const descriptor = host.tools.catalog().find(tool => tool.id === 'canvas.interaction.set');
+  assert.ok(descriptor && !('audit' in descriptor));
+}));

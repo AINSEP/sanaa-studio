@@ -1,46 +1,93 @@
-import { useState } from 'react';
-import { canvasInteraction, document, type CanvasInteraction, type CanvasMode, type CanvasViewport } from '@sanaa/contracts';
+import { useContext, useEffect } from 'react';
+import { canvasShortcutTools, document as canvasDocument, outcome, type CanvasInteraction, type CanvasMode, type CanvasViewport } from '@sanaa/contracts';
 import type { CanvasIntent } from '@sanaa/canvas/engine';
+import { PageActive } from '../shell/page-slots.js';
 import { field } from '../shared/controls.js';
-import { useRead, type Session } from '../shared/hooks.js';
+import type { Session } from '../shared/hooks.js';
+import { useCanvasInteractionState, type InteractionChanges } from './canvas-interaction.js';
 import type { CanvasWrite, SaveCanvas } from './canvas-save.js';
 
 export type Target = { documentId?: string; artboardId?: string; revision?: number };
-const defaultInteraction: CanvasInteraction = { selection: [], viewport: { x: 0, y: 0, zoom: 1 }, sketchTool: 'draw' };
+
+let tabView: string | undefined;
+export function canvasView() {
+  return tabView ??= crypto.randomUUID();
+}
+
+async function claimView(api: Session['api'], args: string, signal: AbortSignal) {
+  // The session's invoke is for edits. The focus claim also needs to cancel the HTTP request.
+  const response = await api.request('/api/tools/call', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, signal,
+    body: JSON.stringify({ id: 'canvas.interaction.set', input: JSON.parse(args) }),
+  });
+  return outcome.safeParse(await response.json()).data?.ok ?? false;
+}
+
+function useActivateView({ api, refresh }: Session, args: string, enabled: boolean) {
+  const onScreen = useContext(PageActive);
+  useEffect(() => {
+    if (!onScreen || !enabled || typeof document === 'undefined') return;
+    let controller: AbortController | undefined;
+    const focused = () => document.hasFocus() && document.visibilityState === 'visible';
+    function blur() {
+      controller?.abort();
+      controller = undefined;
+    }
+    async function claim({ signal }: AbortController) {
+      const attempt = () => claimView(api, args, signal).catch(() => false);
+      let ok = await attempt();
+      if (!ok && !signal.aborted && focused()) ok = await attempt();
+      if (ok && !signal.aborted) refresh();
+    }
+    function focus() {
+      if (controller || !focused()) return;
+      // An empty write claims this view without sending potentially stale interaction values.
+      controller = new AbortController();
+      void claim(controller);
+    }
+    const visibility = () => { if (focused()) focus(); else blur(); };
+    focus();
+    window.addEventListener('focus', focus);
+    window.addEventListener('blur', blur);
+    document.addEventListener('visibilitychange', visibility);
+    return () => {
+      blur();
+      window.removeEventListener('focus', focus);
+      window.removeEventListener('blur', blur);
+      document.removeEventListener('visibilitychange', visibility);
+    };
+  }, [api, refresh, args, enabled, onScreen]);
+}
 
 export function useInteraction(session: Session, target: Target) {
-  const { api, stamp, invoke } = session;
-  const args = JSON.stringify({ documentId: target.documentId, artboardId: target.artboardId });
-  const [receipt, store] = useState<{ key: string; view: CanvasInteraction; stamp: number }>();
-  const viewed = useRead({ api, stamp, args, schema: canvasInteraction, id: 'canvas.interaction.get', enabled: !!target.artboardId });
-  const interaction = receipt?.key === args && receipt.stamp >= stamp ? receipt.view : viewed ?? defaultInteraction;
-  function readSelection(result: unknown) {
-    const parsed = canvasInteraction.safeParse(result);
-    if (!parsed.success) return false;
-    store({ key: args, view: parsed.data, stamp: stamp + 1 });
-    return true;
-  }
-  const setInteraction = (changes: Partial<CanvasInteraction>) =>
-    invoke('canvas.interaction.set', { ...JSON.parse(args), ...changes }).then(readSelection);
-  const marquee = (intent: Extract<CanvasIntent, { kind: 'marquee' }>) =>
-    invoke('canvas.interaction.marquee', { ...JSON.parse(args), box: intent.box, additive: intent.additive }).then(readSelection);
-  return { interaction, setInteraction, readSelection, marquee };
+  const args = JSON.stringify({ documentId: target.documentId, artboardId: target.artboardId, view: canvasView() });
+  const enabled = !!target.artboardId;
+  useActivateView(session, args, enabled);
+  const { interaction, setInteraction, write } = useCanvasInteractionState(session, args, enabled);
+  return {
+    interaction,
+    setInteraction,
+    marquee: (intent: Extract<CanvasIntent, { kind: 'marquee' }>) =>
+      write('canvas.interaction.marquee', { box: intent.box, additive: intent.additive }),
+    selectAll: () => write(canvasShortcutTools.selectAll, {}),
+    clearSelection: () => write(canvasShortcutTools.clear, { selection: [] }),
+  };
 }
 
 type EditInput = { session: Session; interaction: CanvasInteraction; layerId?: string; t(key: string): string;
-  setInteraction(changes: Partial<CanvasInteraction>): Promise<boolean>; save: SaveCanvas;
+  setInteraction(changes: InteractionChanges): Promise<boolean>; save: SaveCanvas;
   marquee: ReturnType<typeof useInteraction>['marquee'] };
 
 export function canvasEdits(input: EditInput) {
-  const { session: { invoke }, interaction, setInteraction } = input;
+  const { session: { invoke }, setInteraction } = input;
   async function commit(write: CanvasWrite) {
     const raw = await input.save(write);
-    return document.safeParse(raw).success;
+    return canvasDocument.safeParse(raw).success;
   }
   return {
     mode: (mode: CanvasMode) => commit(({ documentId, revision }) => invoke('canvas.engine.set', { documentId, revision, mode })),
     engine: (engine: string) => commit(({ documentId, revision }) => invoke('canvas.engine.set', { documentId, revision, engine })),
-    selectLayer: (id: string, toggle = false) => setInteraction({ selection: toggle ? toggleId(interaction.selection, id) : [id] }),
+    selectLayer: (id: string, toggle = false) => setInteraction(current => ({ selection: toggle ? toggleId(current.selection, id) : [id] })),
     camera: (viewport: CanvasViewport) => setInteraction({ viewport }),
     sketchTool: (sketchTool: CanvasInteraction['sketchTool']) => setInteraction({ sketchTool }),
     async gesture(intent: CanvasIntent) {

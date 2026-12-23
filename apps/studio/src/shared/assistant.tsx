@@ -7,6 +7,7 @@ import { useComposerVoiceInput } from '@jini-ai/voice/react';
 import { ApprovalCard } from './chat-approval.js';
 import { AssistantVoice } from './assistant-voice.js';
 import { AssistantHeader } from './assistant-header.js';
+import { useAgentBehavior } from './assistant-behavior.js';
 import { useConversations } from './chat-conversations.js';
 import { useChatFork } from './chat-fork.js';
 import { useChatDisplay } from './chat-display.js';
@@ -45,6 +46,7 @@ export function Assistant({ session, inventory, visible, close,
     // The reply may have changed this chat's model or folder, so they are read again.
     refresh: () => { refresh(); void latest.current.chats.refreshList(); void latest.current.controls.reload(); },
   }), [api, refresh]);
+  const behavior = useAgentBehavior({ session, visible, activeRun: transport.activeRun, composer: voice.composerHandle, t });
   const registry = useMemo(() => {
     const registry = createToolRendererRegistry();
     registry.register({ name: 'studio_approval', renderer: props => <ApprovalCard {...props} invoke={invoke}/> });
@@ -53,7 +55,7 @@ export function Assistant({ session, inventory, visible, close,
   const busy = chatBusy(chats.loading, activity);
   const footer = chatFooter({ chats, busy, t, capped: reply.state === 'capped', splitError: fork.error, switchFailed: controls.failed });
   const header = <div className="studio-chat-top">
-    <AssistantHeader sections={display.sections} model={chats} busy={busy} close={close}/>
+    <AssistantHeader sections={display.sections} model={chats} busy={busy} behavior={behavior} close={close}/>
   </div>;
   return <ChatSurfacesProvider surfaces={chatSurfaces}>
     <JiniChatProvider transport={transport} toolRendererRegistry={registry} i18n={{ t, locale: 'en' }}>

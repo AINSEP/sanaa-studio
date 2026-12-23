@@ -4,15 +4,15 @@ import { asset, canvasMode, document, type Artboard, type CanvasDocument as Doc,
 import { fitImageBounds, newLayerBounds } from '@sanaa/canvas/engine';
 import { useT } from '@jini-ai/ui';
 import { z } from 'zod';
-import { field, listResponse } from '../shared/controls.js';
+import { field } from '../shared/controls.js';
 import { usePageContext, type Session, useReadState } from '../shared/hooks.js';
+import { useLibraryAssets } from '../shared/library-reads.js';
+import { useCanvasDocuments } from './canvas-documents.js';
 import { canvasBasics } from './canvas-basics-model.js';
-import { useEditorReads } from './canvas-reads.js';
+import { useCanvasPoll, useEditorReads } from './canvas-reads.js';
 import { useCanvasSave, type SaveCanvas } from './canvas-save.js';
 import { canvasEdits, useInteraction, type Target } from './canvas-edit-model.js';
 
-const docs = z.array(document);
-const assets = listResponse(asset);
 const engines = z.object({ defaults: z.record(canvasMode, z.string()), options: z.array(z.object({
   id: z.string(), label: z.string(), modes: z.array(canvasMode), ink: z.boolean().optional(),
 })) });
@@ -26,50 +26,49 @@ const content = {
 type CanvasOptions = { slug?: string; openCanvas?(slug: string): void; useTHook?: typeof useT; useInteractionHook?: typeof useInteraction };
 
 export function useCanvas(session: Session, options: CanvasOptions = {}) {
-  const { api, stamp, invoke } = session;
+  const { api, invoke } = session;
+  const pollStamp = useCanvasPoll();
+  const canvasSession = { ...session, stamp: session.stamp + pollStamp };
   const { useTHook = useT, useInteractionHook = useInteraction } = options;
   const t = useTHook();
-  const [documentId, selectDocument] = useState<string>();
   const [boardId, selectBoard] = useState<string>();
   const { latest, queue, status } = useCanvasSave(session.refresh);
-  const listedRead = useReadState({ api, stamp, id: 'canvas.document.list', args: '{}', schema: docs }), listed = listedRead.value ?? [];
-  const documents = latest ? merged(listed, latest) : listed;
-  const { doc, board, boards } = selection({ documents, documentId, boardId, slug: options.slug });
+  const { documents, doc, failures, open, selectDocument, refreshDocuments } = useCanvasDocuments(session, { ...options, latest }, pollStamp);
+  const { board, boards } = artboards(doc, boardId);
   const change = coordinates(doc, board);
   const save: SaveCanvas = write => queue(change, write);
-  const { interaction, setInteraction, readSelection, marquee } = useInteractionHook(session, change);
+  const { interaction, setInteraction, marquee, selectAll, clearSelection } = useInteractionHook(canvasSession, change);
   const layer = board?.layers.find(item => item.id === interaction.selection[0]);
-  const { images, imagesRead } = useImages({ api, stamp });
+  const { images, imagesRead } = useImages(api, pollStamp);
   const registryRead = useReadState({ api, stamp: 0, id: 'canvas.engine.list', args: '{}', schema: engines }), registry = registryRead.value;
   usePageContext({ api, route: '/canvas', ...boardContext({ documents, doc, board, boards, selected: interaction.selection }),
     scope: { documentId: change.documentId, artboardId: change.artboardId, layerId: layer?.id } });
-  const reads = useEditorReads(session, change, !!board?.layers.some(item => item.content.kind === 'image'));
-  const basics = canvasBasics({ session, target: change, interaction, save, readSelection });
-  function open(id: string, slug?: string) { selectDocument(id); if (slug) options.openCanvas?.(slug); }
+  const reads = useEditorReads(session, change, { pollStamp, hasImages: !!board?.layers.some(item => item.content.kind === 'image') });
+  const basics = canvasBasics({ session, target: change, interaction, save });
   return {
-    t, documents, doc, boards, board, layer, images, selectBoard, registry, interaction, api, status, ...reads, ...basics,
-    selectDocument: (id: string) => open(id, documents.find(item => item.id === id)?.slug),
+    t, documents, doc, boards, board, layer, images, selectBoard, registry, interaction, api, status, ...reads, ...basics, selectAll, clearSelection,
+    selectDocument, refreshDocuments,
     async create(data: FormData) {
       const result = await save(() => invoke('canvas.document.create', { id: crypto.randomUUID(), name: field(data, 'name'),
         pageId: crypto.randomUUID(), artboardId: crypto.randomUUID(), mode: field(data, 'mode') }));
       const parsed = document.safeParse(result);
-      if (parsed.success) open(parsed.data.id, parsed.data.slug);
+      if (parsed.success) open(parsed.data);
     },
-    ...inspectorEdits({ invoke, save, change, layer, board, images }),
+    ...inspectorEdits({ invoke, save, change, layer, board, images, layerIds: interaction.selection }),
     ...canvasEdits({ session, interaction, setInteraction, save, marquee, t }),
-    failures: [listedRead, registryRead, imagesRead, ...reads.failures],
+    failures: [...failures, registryRead, imagesRead, ...reads.failures],
   };
 }
 
-function inspectorEdits({ invoke, save, change, layer, board, images }: {
-  invoke: Session['invoke']; save: SaveCanvas; change: Target; layer?: Layer; board?: Artboard; images: z.infer<typeof asset>[];
+function inspectorEdits({ invoke, save, change, layer, board, images, layerIds }: {
+  invoke: Session['invoke']; save: SaveCanvas; change: Target; layer?: Layer; board?: Artboard; images: z.infer<typeof asset>[]; layerIds: string[];
 }) {
   return {
     addBoard: (data: FormData) => save(next => invoke('canvas.artboard.add', boardInput(data, next))),
     resizeCopy: (preset: CanvasResizePreset) => save(next => invoke('canvas.artboard.resize_copy', { ...next, preset })),
     addLayer: (data: FormData) => save(next => invoke('canvas.layer.add', { ...next, layer: newLayer(data, { board, images }) })),
     setFont: (data: FormData) => save(next => invoke('canvas.layer.set_font', { ...next, id: layer?.id, fontId: field(data, 'fontId') || null })),
-    applyBrand: (data: FormData) => save(next => invoke('brand.apply_to_canvas', { ...next, brandId: field(data, 'brandId'),
+    applyBrand: (data: FormData) => save(next => invoke('brand.apply_to_canvas', { ...next, layerIds, brandId: field(data, 'brandId'),
       colorName: field(data, 'colorName') || null, fontId: field(data, 'fontId') || null })),
     move: (data: FormData) => save(next => invoke('canvas.layer.transform', { ...next, id: layer?.id, ...newPosition(data, layer), anchor: field(data, 'anchor'), rotation: Number(field(data, 'rotation')) })),
     order: (data: FormData) => save(next => invoke('canvas.layer.order', { ...next, id: layer?.id, index: Number(field(data, 'order')) })),
@@ -78,16 +77,11 @@ function inspectorEdits({ invoke, save, change, layer, board, images }: {
   };
 }
 
-function merged(items: Doc[], latest: Doc) {
-  return items.some(item => item.id === latest.id) ? items.map(item => item.id === latest.id && item.revision < latest.revision ? latest : item) : [...items, latest];
-}
-
-function selection(input: { documents: Doc[]; documentId?: string; boardId?: string; slug?: string }) {
-  const doc = input.documents.find(doc => doc.slug === input.slug) ?? input.documents.find(doc => doc.id === input.documentId) ?? input.documents[0];
+function artboards(doc?: Doc, boardId?: string) {
   const boards = doc?.pages.flatMap(page => page.artboards) ?? [];
-  return { doc, boards, board: boards.find(item => item.id === input.boardId) ?? boards[0] };
+  return { boards, board: boards.find(item => item.id === boardId) ?? boards[0] };
 }
-function boardContext(input: ReturnType<typeof selection> & { documents: Doc[]; selected: string[] }) {
+function boardContext(input: ReturnType<typeof artboards> & { doc?: Doc; documents: { id: string }[]; selected: string[] }) {
   const { documents, doc, board, boards } = input;
   return { selected: [doc?.id, board?.id, ...input.selected].filter(value => value !== undefined),
     visible: [...documents, ...boards, ...(board?.layers ?? [])].map(value => value.id) };
@@ -108,8 +102,9 @@ function newLayer(data: FormData, { board, images }: { board?: Artboard; images:
     bounds: board && image ? fitImageBounds(box, { image: image.probe, artboard: board }) : box };
 }
 
-function useImages({ api, stamp }: Pick<Session, 'api' | 'stamp'>) {
-  const imagesRead = useReadState({ api, stamp, id: 'library.list', args: '{"kind":"image","limit":100}', schema: assets });
+function useImages(api: Session['api'], pollStamp: number) {
+  // The Library has no change token, and counts miss swaps and renames.
+  const imagesRead = useLibraryAssets({ api, stamp: 0, pollStamp, kind: 'image' });
   return { imagesRead, images: imagesRead.value?.items.filter(asset => rasterMime.safeParse(asset.mime).success) ?? [] };
 }
 function coordinates(doc?: Doc, board?: { id: string }): Target {

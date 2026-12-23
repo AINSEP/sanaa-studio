@@ -16,7 +16,8 @@ const named = new Set(Object.values(canvasShortcutTools));
 const routeTools = new Set();
 // The only files that pass a tool ID through: a new one is a new plumbing path, to be listed here on purpose.
 const dynamicCallers = new Set(['apps/studio/src/editor-frame/hooks.ts', 'apps/studio/src/pages/craft-documents/hooks.ts',
-  'apps/studio/src/shared/diagnostics.tsx', 'apps/studio/src/shared/hooks.ts']);
+  'apps/studio/src/pages/canvas-documents.ts', 'apps/studio/src/pages/canvas-edit-model.ts', 'apps/studio/src/pages/canvas-interaction.ts',
+  'apps/studio/src/shared/diagnostics.tsx', 'apps/studio/src/shared/hooks.ts', 'apps/studio/src/shared/job-events.ts']);
 // Studio views and module UI slices both call tools; module lifecycle tools live beside the server lifecycle.
 const ui = files().filter(file => file.startsWith('apps/studio/src/') || /^features\/[^/]+\/ui\//.test(file));
 const manifests = new Map();

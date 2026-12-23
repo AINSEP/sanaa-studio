@@ -7,7 +7,7 @@ import '@fontsource-variable/geist';
 import '@fontsource-variable/geist-mono';
 import './styles.css';
 import './shell/shell.css';
-import { Component, useCallback, useEffect, useMemo, type ComponentType, type ReactNode } from 'react';
+import { Component, useCallback, useEffect, useMemo, type ComponentProps, type ComponentType, type ReactNode } from 'react';
 import type { SlotContribution } from '@sanaa/contracts';
 import { createRoot } from 'react-dom/client';
 import { I18nProvider, KitErrorBoundary, UiFailureProvider, useT } from '@jini-ai/ui';
@@ -17,7 +17,8 @@ import { uiKit } from '@jini-ai/ui-kit/react/ui-binding';
 import { useAppearance } from './themes/use-appearance.js';
 import { useLocalAccess } from './pages/LocalAccess.js';
 import { AssistantSurface } from './shared/assistant-surface.js';
-import { lazyView } from './shared/lazy-view.js';
+import { startStudioTab } from './shared/studio-tab.js';
+import { lazyView, lazyWorkspace } from './shared/lazy-view.js';
 import { useChatInventory } from './shared/chat-providers.js';
 import { useWebMcp } from './shared/web-mcp.js';
 import { useToolCatalog } from './shared/tool-catalog.js';
@@ -31,24 +32,35 @@ import { canvasEngines } from './canvas-engines.js';
 import { LibraryPage } from './pages/LibraryPage.js';
 import { ModulesPage, type ModuleLinks } from './pages/ModulesPage.js';
 import { AppShell } from './shell/AppShell.js';
+import { WorkspaceBoundary } from './shell/workspace-boundary.js';
 import { useDisclosureEscape } from './shell/disclosure-escape.js';
 import { useDockEscape } from './shell/dock-state.js';
 import { EditorFrames, useEditorPanel, editorRoutes, type EditorRoute } from './editor-frame/index.js';
 import { agentRoute, useNavigation } from './shell/navigation.js';
 import { parseAddress } from './shell/address.js';
 import { useBell } from './shell/bell.js';
-import { focusWhenReady, useNarrow } from './shell/column-state.js';
-import { PageActive, PageSlotsProvider, useControlsPresence, useRightColumn } from './shell/page-slots.js';
+import { focusWhenReady, useAssistantReveal, useNarrow } from './shell/column-state.js';
+import { PageActive, PageSlotsProvider, useControlsPresence, useNoControls, useRightColumn } from './shell/page-slots.js';
 import { resourceWarning } from './shared/resource-values.js';
 import { ModulePageView, SlotHost } from './shell/slots.js';
 import { editorDocuments, moduleViews } from './module-views.js';
 import { dictionaries } from './i18n.js';
 
 const SettingsPage = lazyView('SettingsPage', () => import('./pages/SettingsPage.js').then(page => ({ default: page.SettingsPage })));
-const CanvasPage = lazyView('CanvasPage', () => import('./pages/CanvasPage.js').then(page => ({ default: page.CanvasPage })));
+const CanvasPage = lazyWorkspace('CanvasPage', async () => {
+  const [{ CanvasPage }, { useCanvas }] = await Promise.all([import('./pages/CanvasPage.js'), import('./pages/canvas-model.js')]);
+  function useCanvasWithControls(...args: Parameters<typeof useCanvas>) {
+    const model = useCanvas(...args);
+    // The document list is the first read and decides whether the page can draw an artboard.
+    const [documents] = model.failures;
+    useNoControls(!documents?.loading && !model.board);
+    return model;
+  }
+  return { default: (props: ComponentProps<typeof CanvasPage>) => <CanvasPage {...props} useCanvasHook={useCanvasWithControls}/> };
+});
 const BrandPage = lazyView('BrandPage', () => import('./pages/BrandPage.js').then(page => ({ default: page.BrandPage })));
 const FontsPage = lazyView('FontsPage', () => import('./pages/FontsPage.js').then(page => ({ default: page.FontsPage })));
-const VideoPage = lazyView('VideoPage', () => import('./pages/VideoPage.js').then(page => ({ default: page.VideoPage })));
+const VideoPage = lazyWorkspace('VideoPage', () => import('./pages/VideoPage.js').then(page => ({ default: page.VideoPage })));
 const sectionViews: Partial<Record<string, ComponentType<object>>> = {
   '/plugins': lazyView('PluginsPage', () => import('./sections/plugins/index.js').then(page => ({ default: page.PluginsPage }))),
   '/agent-plugins': lazyView('AgentPluginsPage', () => import('./sections/agent-plugins/index.js').then(page => ({ default: page.AgentPluginsPage }))),
@@ -71,16 +83,17 @@ function CanvasRoute({ slots, ...props }: PageProps) {
 function useShell(session: Session) {
   const nav = useNavigation(session.api);
   const editor = useEditorPanel(nav.page === nav.workspace.route.path ? nav.workspace.route.editor : undefined);
-  const column = useRightColumn();
+  const column = useRightColumn(!!editor.site);
   const narrow = useNarrow();
   // Every editor page has a Controls side: it puts the chat away and gives the editor its own column back.
   useControlsPresence(!!editor.site, true);
+  const { shown: chatShown, opened: chatOpened } = useAssistantReveal(column, { page: nav.page, editor: !!editor.site, narrow });
   const closeColumn = useCallback(() => {
-    column.close();
+    column.close(chatShown);
     document.querySelector<HTMLElement>('[data-agent-element="column-ai"]')?.focus();
-  }, [column.close]);
+  }, [column.close, chatShown]);
   // A window that turns narrow starts with the page in view, whichever side was last pressed.
-  useEffect(() => { if (narrow) column.close(); }, [narrow, column.close]);
+  useEffect(() => { if (narrow) column.fold(); }, [narrow, column.fold]);
   useDockEscape(narrow && column.open, closeColumn);
   useEffect(() => {
     if (!nav.chatRequests) return;
@@ -92,15 +105,14 @@ function useShell(session: Session) {
     const route = agentRoute(nav.table, next);
     if (route) void session.invoke('studio.navigate', { route }).then(nav.localNavigation);
   };
-  const chatShown = column.side === 'ai' && (!narrow || column.open);
-  return { nav, editor, column, narrow, closeColumn, go, chatShown };
+  return { nav, editor, column, narrow, closeColumn, go, chatShown, chatOpened };
 }
 
 function Studio({ api }: { api: StudioApi }) {
   const t = useT();
   const session = useTools(api);
   const shell = useShell(session);
-  const { nav, editor, column, narrow, chatShown } = shell;
+  const { nav, editor, column, narrow, chatShown, chatOpened } = shell;
   const access = useLocalAccess(session);
   useDisclosureEscape();
   const diagnostics = useStudioDiagnostics(session);
@@ -114,7 +126,7 @@ function Studio({ api }: { api: StudioApi }) {
   const appearance = useAppearance();
   const tools = useToolCatalog(api, nav.registryRevision);
   useWebMcp(api, tools, session.refresh);
-  return <AppShell nav={nav} go={shell.go} editor={editor} narrow={narrow} session={session} scheme={appearance.scheme} bell={bell} marks={marks}
+  return <AppShell nav={nav} go={shell.go} editor={editor} narrow={narrow} chatShown={chatShown} session={session} scheme={appearance.scheme} bell={bell} marks={marks}
       setScheme={scheme => appearance.change({ scheme })}
       palette={<CommandPalette table={nav.table} tools={tools} session={session} go={shell.go}/>}
       approvals={<Approvals model={diagnostics} session={session}/>}
@@ -125,7 +137,7 @@ function Studio({ api }: { api: StudioApi }) {
         <ShellPages page={nav.page} tab={nav.tab} session={session} changed={nav.refreshRegistry} links={{ table: nav.table, go: shell.go }}
           access={access} inventory={inventory} diagnostics={diagnostics} appearance={appearance}/>
       </main>}
-      assistant={<KitErrorBoundary title={t('The assistant could not be shown.')} incident={{ step: 'Show the assistant dock', operation: 'ui.chat' }}>
+      assistant={chatOpened && <KitErrorBoundary title={t('The assistant could not be shown.')} incident={{ step: 'Show the assistant dock', operation: 'ui.chat' }}>
         <AssistantSurface session={session} inventory={inventory} visible={chatShown} close={shell.closeColumn}/>
       </KitErrorBoundary>}/>;
 }
@@ -143,7 +155,6 @@ function ShellPages({ page, changed, links, ...props }: ShellPageProps) {
 }
 
 function Workspace({ session, nav }: { session: Session; nav: ReturnType<typeof useNavigation> }) {
-  const t = useT();
   const { path: page, viewKey, editor } = nav.workspace.route;
   const tab = parseAddress(nav.workspaceAddress).searchParams.get('tab');
   const view = page + '?tab=' + tab;
@@ -156,11 +167,10 @@ function Workspace({ session, nav }: { session: Session; nav: ReturnType<typeof 
   useEffect(() => showPageSnapshot(page === nav.page), [page, nav.page]);
   // Editor pages are drawn by the persistent frame layer.
   return <div hidden={!onScreen}><PageActive value={onScreen}>
-    <KitErrorBoundary key={tabView[view] ? view : page} title={t('This workspace page could not be shown.')}
-      incident={{ step: 'Show workspace page', operation: 'ui.page' }}>
+    <WorkspaceBoundary key={tabView[view] ? view : page}>
       {Page && <Page session={session} slug={nav.slug} openCanvas={openCanvas} slots={nav.slots} editors={editorRoutes(nav.table, editorDocuments)} openRoute={nav.open}/>}
       {!Page && ModuleView && <ModulePageView View={ModuleView} calls={calls}/>}
-    </KitErrorBoundary>
+    </WorkspaceBoundary>
   </PageActive></div>;
 }
 
@@ -178,6 +188,7 @@ const root = document.getElementById('root');
 if (root) startStudio(root, createApi(fetch));
 
 function startStudio(root: HTMLElement, api: StudioApi) {
+  startStudioTab();
   const { reporter } = startPageEvents(window);
   createRoot(root).render(<UiFailureProvider reporter={reporter}><UiKitProvider kit={uiKit}><I18nProvider dictionaries={dictionaries} initialLocale="en">
     <ShellBoundary fallback={<ShellFallback/>}>

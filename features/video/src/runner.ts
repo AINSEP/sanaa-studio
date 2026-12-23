@@ -1,4 +1,4 @@
-import { Refusal, requireFound, type Job, type JobRequest } from '@sanaa/contracts';
+import { Refusal, requireFound, type Job, type JobRequest, type VideoJobList } from '@sanaa/contracts';
 import type { VideoDeps } from './ports.js';
 import { checkRequest } from './request-check.js';
 
@@ -20,7 +20,7 @@ export function createRunner(deps: VideoDeps) {
     const work = active.get(id);
     return work ? live(work.job) : requireFound(await deps.jobs.get(id), 'Video job not found.');
   };
-  const list = async (page: Parameters<VideoDeps['jobs']['list']>[0]) => (await deps.jobs.list(page)).map(live);
+  const list = async (page: Parameters<VideoDeps['jobs']['list']>[0]): Promise<VideoJobList> => (await deps.jobs.list(page)).map(live);
   const persist = async (job: Job, patch: Partial<Job>) => {
     const value = { ...job, ...patch, updatedAt: deps.clock() };
     await deps.jobs.replace(value);

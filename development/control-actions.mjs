@@ -56,7 +56,7 @@ export const controlActions = {
     'confirmation.approve': 'human-decision:chat.conversation.delete', 'confirmation.cancel': 'transport:chat-delete-cancel',
     remove: 'chat.conversation.delete', 'confirmation.ask': 'human-decision:chat.conversation.delete',
     onClick: 'transport:dock-button-binding', 'model.newChat': 'chat.conversation.create', expand: 'transport:chat-route',
-    close: 'transport:dock-visibility',
+    close: 'transport:dock-visibility', 'behavior.reload': 'studio.settings.get',
   },
   'assistant.tsx': { 'chats.newChat': 'chat.conversation.create', 'chats.reload': 'chat.conversation.list', 'model.select': 'chat.history' },
   'CanvasPage.tsx': {

@@ -1,12 +1,13 @@
-import type { ModuleViewHost } from '@sanaa/contracts';
-import { useCallback, useEffect, useMemo, useRef, useState, createElement, type ReactNode } from 'react';
-import { FetchQueryProvider, useFetchQuery, useFetchQueryScope, useInvalidate } from '@jini-ai/ui/fetch-query';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, createElement, type ReactNode } from 'react';
+import { FetchQueryProvider, useCachedLoader, useFetchQuery, useFetchQueryScope, useInvalidate } from '@jini-ai/ui/fetch-query';
 import { useT } from '@jini-ai/ui';
 import type { z } from 'zod';
 import type { BuiltinWorkspacePath, ModulePath } from '@sanaa/contracts';
 import { isUnusableReply, type StudioApi } from './api.js';
 import { jobFollower } from './job-events.js';
+import { PageActive } from '../shell/page-slots.js';
 import { recordPageSnapshot } from './page-snapshot.js';
+import { claimStudioTab, isStudioTabInUse, subscribeStudioTab } from './studio-tab.js';
 
 export type Session = ReturnType<typeof useTools>;
 const successNoticeMs = 4_000;
@@ -70,7 +71,7 @@ export function invokeFailureNotice(error: unknown, t: (key: string) => string) 
   return t('Studio could not reach the local server.');
 }
 
-type ReadRequest<T> = { api: StudioApi; id: string; args: string; schema: z.ZodType<T>; stamp: number; enabled?: boolean };
+type ReadRequest<T> = { api: StudioApi; id: string; args: string; schema: z.ZodType<T>; stamp: number; enabled?: boolean; load?: () => Promise<T> };
 export type ReadState<T> = { value?: T; error?: Error; loading: boolean; retry(): void };
 
 /** The server's own reason, or that its answer did not fit. Anything else never reached it. */
@@ -84,12 +85,14 @@ export function ReadProvider({ children }: { children?: ReactNode }) {
 }
 
 /** The one door to Jini's fetch cache. A failed re-read keeps the last good value. */
-export function useReadState<T>(required: ReadRequest<T>): ReadState<T> {
+export function useReadState<T>(required: ReadRequest<T> & { pollStamp?: number }): ReadState<T> {
   const { api, id, args, schema, stamp, enabled = true } = required;
   const scope = useFetchQueryScope({ owner: api });
-  const fetch = () => readTool(api, { id, args, schema });
-  const query = useFetchQuery({ key: [scope, id, args], fetch }, { enabled, staleTime: 0 });
-  useReadAgain({ scope, id, args, stamp, enabled });
+  const fetch = async () => required.load ? { value: await required.load() } : readTool(api, { id, args, schema });
+  const key = [scope, id, args];
+  const query = useFetchQuery({ key, fetch }, { enabled, staleTime: 0 });
+  const loader = useCachedLoader({ key, fetch }, { staleTime: 0 });
+  useReadAgain({ scope, id, args, stamp, enabled, pollStamp: required.pollStamp, poll: loader.load });
   // The answer is cached as sent, so each caller reads it with its own schema.
   const value = useMemo(() => query.data && schema.safeParse(query.data.value).data, [query.data]); // Schemas are often built inline.
   if (!enabled) return { loading: false, retry: query.refetch };
@@ -98,18 +101,23 @@ export function useReadState<T>(required: ReadRequest<T>): ReadState<T> {
 }
 
 /** A new stamp means something changed: ask again under the same key, so the page does not blank. */
-function useReadAgain({ scope, id, args, stamp, enabled }: { scope: number; id: string; args: string; stamp: number; enabled: boolean }) {
+function useReadAgain({ scope, id, args, stamp, enabled, pollStamp, poll }: {
+  scope: number; id: string; args: string; stamp: number; enabled: boolean; pollStamp?: number; poll(): Promise<unknown>;
+}) {
   const invalidate = useInvalidate();
-  const seen = useRef(stamp);
+  const seen = useRef({ stamp, pollStamp });
   useEffect(() => {
-    if (seen.current === stamp) return;
-    seen.current = stamp;
-    // Invalidating also drops a first load that started before the change.
-    if (enabled) invalidate({ key: [scope, id, args] });
-  }, [invalidate, scope, id, args, stamp, enabled]);
+    const previous = seen.current;
+    seen.current = { stamp, pollStamp };
+    if (!enabled) return;
+    // An edit replaces even a first load that started before the change.
+    if (previous.stamp !== stamp) invalidate({ key: [scope, id, args] });
+    // The cache joins any read already running under this key.
+    else if (pollStamp !== undefined && previous.pollStamp !== pollStamp) void poll().catch(() => undefined);
+  }, [invalidate, scope, id, args, stamp, enabled, pollStamp, poll]);
 }
 
-async function readTool(api: StudioApi, { id, args, schema }: Pick<ReadRequest<unknown>, 'id' | 'args' | 'schema'>) {
+export async function readTool(api: StudioApi, { id, args, schema }: Pick<ReadRequest<unknown>, 'id' | 'args' | 'schema'>) {
   const result = await api.invoke(id, JSON.parse(args));
   if (!result.ok) throw new ReadFailure(result.message + (result.errorId ? ' (' + result.errorId + ')' : ''));
   if (!schema.safeParse(result.value).success) throw new ReadFailure('Studio could not read the answer.');
@@ -121,12 +129,19 @@ export function useRead<T>(required: ReadRequest<T>) {
 }
 
 export function usePageContext(required: { api: StudioApi; route: BuiltinWorkspacePath | ModulePath; selected: string[]; visible: string[]; scope?: Record<string, string | null | undefined> }) {
-  const serialized = JSON.stringify({ route: required.route, selectedIds: required.selected, visibleIds: required.visible, ...required.scope });
+  const serialized = JSON.stringify({ route: required.route, selectedIds: required.selected, visibleIds: required.visible.slice(0, 100), ...required.scope });
   const { api } = required;
+  const active = useContext(PageActive);
   useEffect(() => {
-    const invoke = api.invoke;
-    void invoke('studio.context.set', JSON.parse(serialized)).catch(() => undefined);
-  }, [api, serialized]);
+    if (!active) return;
+    function publish() {
+      if (!isStudioTabInUse()) return;
+      void api.invoke('studio.context.set', JSON.parse(serialized)).catch(() => undefined);
+    }
+    claimStudioTab();
+    publish();
+    return subscribeStudioTab(publish);
+  }, [active, api, serialized]);
   const snapshot = JSON.stringify({ route: required.route, selectedIds: required.selected, ...required.scope });
   useEffect(() => recordPageSnapshot(JSON.parse(snapshot)), [snapshot]);
 }
@@ -157,25 +172,4 @@ export function useHostReads(api: StudioApi, refresh: () => void) {
   return { read, followJob };
 }
 
-type Follow = ModuleViewHost['followJob'];
-/** Module views follow jobs through this guard: every subscription stops when the view unmounts, and none start after. */
-export function useMountedFollow(followJob: Follow): Follow {
-  const live = useRef(new Set<() => void>());
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    const subscriptions = live.current;
-    return () => {
-      mounted.current = false;
-      for (const stop of subscriptions) stop();
-      subscriptions.clear();
-    };
-  }, []);
-  return useCallback((tool, job, onUpdate) => {
-    if (!mounted.current) return () => undefined;
-    const stop = followJob(tool, job, onUpdate);
-    const remove = () => { stop(); live.current.delete(remove); };
-    live.current.add(remove);
-    return remove;
-  }, [followJob]);
-}
+export { useMountedFollow } from './job-follower.js';

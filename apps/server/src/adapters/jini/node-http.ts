@@ -3,9 +3,9 @@ import { nodeRequestHeaders, sendWebResponse } from '@jini-ai/http-kit/node-brid
 import { studioLimits } from '@sanaa/contracts';
 import { parseJson, readBytes } from '../../http/io.js';
 
-// Jini 0.7.46 has createNodeMcpHttpHandler. It does not replace this yet: with `bodyLimit`, a client often loses the
-// refusal of an oversized body to a closed connection, and after a garbage collection a disconnect no longer aborts
-// the call. apps/server/tests/mcp-http.test.ts holds a replacement to both.
+// Jini 0.7.47's createNodeMcpHttpHandler delivers the oversized-body refusal with bodyLimit, but a disconnect
+// after garbage collection can still leave the replayed request running. apps/server/tests/mcp-http.test.ts
+// checks both behaviors for this bridge.
 export async function bridgeNodeHttp({ req, res, address }: { req: IncomingMessage; res: ServerResponse; address: string },
   handle: (request: Request, body: unknown) => Promise<Response>) {
   const disconnected = new AbortController();

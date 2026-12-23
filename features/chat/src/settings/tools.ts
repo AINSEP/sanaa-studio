@@ -1,15 +1,10 @@
-import { chatFolder, chatSettingsChange, defineTool, exampleId, id, type Risk } from '@sanaa/contracts';
+import { chatFolder, chatSettingsChange, defineTool, exampleId, id } from '@sanaa/contracts';
 import { z } from 'zod';
 import type { ChatService } from '../service.js';
 import type { ChatFiles, ChatFolders } from './ports.js';
 
 const attachmentId = z.string().regex(/^attachment:[a-f0-9-]{36}$/);
 const sampleAttachment = 'attachment:' + exampleId;
-
-export const settingsRisk = {
-  'chat.conversation.settings.get': 'read', 'chat.conversation.settings.set': 'write', 'chat.folder.status': 'read', 'chat.folder.pick': 'write',
-  'chat.attachment.read': 'read', 'chat.attachment.save_to_library': 'write',
-} satisfies Record<string, Risk>;
 
 export function settingsTools({ chat, folders, files }: { chat: ChatService; folders: ChatFolders; files: ChatFiles }) {
   return [...conversationTools(chat), ...folderTools(chat, folders), ...attachmentTools(chat, files)];

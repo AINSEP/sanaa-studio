@@ -1,8 +1,9 @@
 import { type ChangeEvent } from 'react';
-import { designDocuments, figDocuments, type Asset, type ModulePageProps } from '@sanaa/contracts';
+import { designDocuments, figDocuments, type ModulePageProps } from '@sanaa/contracts';
 import { EmptyState, PageHeader, WorkspaceFrame } from '../../shared/page-chrome.js';
-import { craftActions, useCraftActions, useCraftAssets } from './hooks.js';
+import { craftActions, useCraftActions, useCraftDocuments } from './hooks.js';
 import { assetUrl } from '../../shared/api.js';
+import type { CraftAssetList } from '../craft-workspace.js';
 
 export function FigcraftDocumentsPage({ host }: ModulePageProps) {
   return <CraftDocumentsPage host={host} engine="figcraft"/>;
@@ -14,11 +15,11 @@ export function DesigncraftDocumentsPage({ host }: ModulePageProps) {
 
 function CraftDocumentsPage({ host, engine }: ModulePageProps & { engine: 'figcraft' | 'designcraft' }) {
   const { t } = host;
-  const assets = useCraftAssets(host.read, engine === 'figcraft' ? figDocuments : designDocuments, engine);
+  const assets = useCraftDocuments(host.read, engine === 'figcraft' ? figDocuments : designDocuments, engine);
   const model = useCraftActions(craftActions(host, engine), host.followJob);
   return <WorkspaceFrame><section className="page">
     <PageHeader title={engine === 'figcraft' ? 'FigCraft' : 'DesignCraft'}/>
-    {assets?.length === 0 ? <EmptyState icon="file-text-line" title={t('No compatible documents')} detail={t('Import a compatible document in Library to inspect or export it.')}/>
+    {assets?.length === 0 && !assets.incomplete ? <EmptyState icon="file-text-line" title={t('No compatible documents')} detail={t('Import a compatible document in Library to inspect or export it.')}/>
       : <section className="panel">
         <DocumentPicker assets={assets} model={model} t={t}/>
         <div className="row-actions">
@@ -31,14 +32,17 @@ function CraftDocumentsPage({ host, engine }: ModulePageProps & { engine: 'figcr
   </section></WorkspaceFrame>;
 }
 
-function DocumentPicker({ assets, model, t }: { assets?: Asset[]; model: ReturnType<typeof useCraftActions>; t: ModulePageProps['host']['t'] }) {
+function DocumentPicker({ assets, model, t }: { assets?: CraftAssetList; model: ReturnType<typeof useCraftActions>; t: ModulePageProps['host']['t'] }) {
   const select = (event: ChangeEvent<HTMLSelectElement>) => model.select(event.currentTarget.value);
-  return <label>{t('Library asset')}
-    <select value={model.assetId} onChange={select} disabled={model.waiting || !assets}>
-      <option value="">{assets ? t('Choose a document') : t('Loading documents…')}</option>
-      {assets?.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-    </select>
-  </label>;
+  return <>
+    {assets?.incomplete && <p role="alert">{t('Studio could not read the complete Library list.')}</p>}
+    <label>{t('Library asset')}
+      <select value={model.assetId} onChange={select} disabled={model.waiting || !assets}>
+        <option value="">{assets ? t('Choose a document') : t('Loading documents…')}</option>
+        {assets?.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+      </select>
+    </label>
+  </>;
 }
 
 function ExportResult({ model, t }: { model: ReturnType<typeof useCraftActions>; t: ModulePageProps['host']['t'] }) {

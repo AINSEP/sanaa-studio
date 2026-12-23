@@ -1,5 +1,6 @@
 @import "@jini-ai/ui/styles/variables.css";
 @import "@jini-ai/ui/admin-widgets.css";
+@import "@jini-ai/ui/load-failure.css";
 @import "@jini-ai/ui-kit/react/native/styles.css";
 @import "@jini-ai/ui/remixicon.css";
 @import "@jini-ai/ui/settings-dialog.css";

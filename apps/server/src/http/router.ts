@@ -1,6 +1,6 @@
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 import { finished } from 'node:stream/promises';
-import { editorTransferPath, fontBytesLimit, ok, pageEventsPath, Refusal, refuse, toolCall, type LocalAccessMode } from '@sanaa/contracts';
+import { editorTransferPath, fontBytesLimit, ok, pageEventsPath, Refusal, refuse, toolCall, type LocalAccessMode, type LocalAccessStatus, type McpCredential } from '@sanaa/contracts';
 import { voiceRoute } from './voice.js';
 import { streamChat } from './chat.js';
 import { externalDriverRoute } from './external-driver.js';
@@ -90,7 +90,7 @@ async function api(runtime: Runtime, input: Request) {
   if (await externalDriverRoute(runtime, input)) return;
   const mode = await runtime.host.settings.localAccess();
   if (method === 'GET' && at(input, '/api/local-access')) {
-    return json(res, { localAccess: mode, canManage: ownerAllowed(runtime, req, mode) });
+    return json(res, { localAccess: mode, canManage: ownerAllowed(runtime, req, mode) } satisfies LocalAccessStatus);
   }
   if (method === 'GET' && mode === 'locked' && at(input, ownerPairPath)) return pairOwner(runtime, req, res);
   if (!ownerAllowed(runtime, req, mode)) {
@@ -149,7 +149,7 @@ async function mcpCredential(runtime: Runtime, { req, res }: Pick<Request, 'req'
   // Check the cookie directly as well as the mode so a request admitted in open mode cannot read the credential.
   if (!shellAuthorized(runtime, req)) return json(res, refuse('unavailable', 'The Studio shell cookie is required.'), 403);
   if (await runtime.host.settings.localAccess() !== 'locked') throw new Refusal('not_found', 'Local access is open.');
-  return json(res, { token: runtime.mcpToken });
+  return json(res, { token: runtime.mcpToken } satisfies McpCredential);
 }
 
 async function ownerRead(runtime: Runtime, input: Request) {
@@ -187,20 +187,24 @@ async function sendPreview(library: Runtime['host']['library'], { res, path }: R
 }
 
 async function streamJobEvents({ host, address }: Runtime, { req, res, path }: Request) {
-  const tool = jobTool(host, new URL(req.url ?? '/', address).searchParams.get('tool'));
+  const named = new URL(req.url ?? '/', address).searchParams.get('tool');
+  if (named !== null && !canFollowJob(host, named)) throw new Refusal('not_found', jobEventsUnavailable);
+  const toolId = named ?? 'video.job.get';
   const failed = await jobEvents(res, {
     id: path.slice('/api/job-events/'.length),
-    get: (id, signal) => host.dispatcher.call({ id: tool, input: { id } }, 'owner', { signal }),
+    get: async (id, signal) => {
+      if (!canFollowJob(host, toolId)) return refuse('not_found', jobEventsUnavailable);
+      return host.dispatcher.call({ id: toolId, input: { id } }, 'owner', { signal });
+    },
   });
   if (failed) sendFailure(res, failed, host.errors);
 }
 
-/** Job events follow video jobs by default, or a registered read-only `*.job.get` tool such as `photo.job.get` or `modules.engine.job.get`. */
-function jobTool(host: Runtime['host'], named: string | null) {
-  if (named === null) return 'video.job.get';
-  const tool = host.tools.tools.get(named);
-  if (!tool || tool.risk !== 'read' || !/^[a-z_]+(?:\.[a-z_]+)?\.job\.get$/.test(named)) throw new Refusal('not_found', 'Job events are not available for this tool.');
-  return named;
+const jobEventsUnavailable = 'Job events are not available for this tool.';
+
+function canFollowJob(host: Runtime['host'], toolId: string) {
+  const tool = host.tools.tools.get(toolId);
+  return tool?.risk === 'read' && tool.jobEvents === true;
 }
 
 function ownerState(host: Runtime['host'], path: string): (() => unknown) | undefined {

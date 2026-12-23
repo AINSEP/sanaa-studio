@@ -1,10 +1,10 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useT } from '@jini-ai/ui';
-import { captionCues, captionCueLimit, captionTextLimit, captionTimeLimit, projectCaptionData, captionTrack,
+import { projectTextExport, captionCues, captionCueLimit, captionTextLimit, captionTimeLimit, projectCaptionData, captionTrack,
   type CaptionCue, type CaptionKind, type Project } from '@sanaa/contracts';
 import { IndexIntro } from '../shared/page-chrome.js';
 import type { Session } from '../shared/hooks.js';
-import { fileStem, saveProjectText } from './project-model.js';
+import { downloadProjectText, fileStem } from '../shared/project-download.js';
 
 type DraftCue = { key: string; startMs: string; endMs: string; text: string };
 type ImportFile = { file: File; kind: CaptionKind };
@@ -83,9 +83,9 @@ function CaptionFiles({ project, session }: { project: Project; session: Session
     } catch { setNotice(t('Studio could not read the caption file.')); }
   };
   const download = async (kind: CaptionKind) => {
-    const result = await invoke('project.caption.export', { id: project.id, kind });
-    if (result && typeof result === 'object' && 'text' in result && typeof result.text === 'string') {
-      saveProjectText(result.text, fileStem(project.document.name) + '.' + kind, kind === 'vtt' ? 'text/vtt' : 'application/x-subrip');
+    const result = projectTextExport.safeParse(await invoke('project.caption.export', { id: project.id, kind }));
+    if (result.success) {
+      downloadProjectText(result.data.text, fileStem(project.document.name) + '.' + kind, kind === 'vtt' ? 'text/vtt' : 'application/x-subrip');
     }
   };
   return <>

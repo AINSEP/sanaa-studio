@@ -79,3 +79,81 @@ test('finishing a pen path through layer.add records one undoable edit', async (
   await service.undo({ documentId: target.documentId, revision: 1 });
   assert.deepEqual(await service.layers(target), []);
 });
+
+test('tab views inherit once and only writes change the active view', async () => {
+  const service = bindCanvas(canvasTestDeps(createMemoryCanvas())).service;
+  const { target, layer } = await fixture(service);
+  await service.add({ ...target, revision: 0, layer });
+  const a = { ...target, view: 'tab-a' }, b = { ...target, view: 'tab-b' };
+  const first = await service.setInteraction({ ...a, selection: [layer.id], viewport: { x: 1, y: 2, zoom: 2 } });
+  assert.deepEqual(await service.getInteraction(b), first, 'A new tab starts from the active view.');
+  const updated = await service.setInteraction({ ...target, sketchTool: 'select' });
+  assert.deepEqual(await service.getInteraction(a), updated, 'Creating a background view does not claim the active view.');
+  const second = await service.setInteraction({ ...b, selection: [], viewport: { x: 0, y: 0, zoom: 3 }, sketchTool: 'pan' });
+  assert.deepEqual(await service.getInteraction(a), updated, 'A background read keeps its own camera, selection and tool.');
+  assert.deepEqual(await service.getInteraction(target), second, 'A background read does not claim the active view.');
+  await service.setInteraction(a);
+  assert.deepEqual(await service.getInteraction(target), updated, 'A focus write claims an existing view without changing it.');
+  const agent = await service.setInteraction({ ...target, selection: [], sketchTool: 'erase' });
+  assert.deepEqual(await service.getInteraction(a), agent);
+  assert.deepEqual(await service.getInteraction(b), second);
+});
+
+test('view storage drops the least recently read or written view', async () => {
+  const service = bindCanvas(canvasTestDeps(createMemoryCanvas())).service;
+  const { target } = await fixture(service);
+  const viewport = { x: 0, y: 0, zoom: 2 };
+  for (let index = 0; index < 16; index++) {
+    await service.setInteraction({ ...target, view: 'tab-' + index, viewport: { ...viewport, x: index } });
+  }
+  await service.getInteraction({ ...target, view: 'tab-0' });
+  await service.setInteraction({ ...target, view: 'new-tab', viewport: { ...viewport, x: 20 } });
+  assert.equal((await service.getInteraction({ ...target, view: 'tab-0' })).viewport.x, 0, 'The reread tab keeps its camera.');
+  assert.equal((await service.getInteraction({ ...target, view: 'tab-1' })).viewport.x, 20, 'The evicted tab starts from the active view again.');
+});
+
+test('reading a document after artboard deletion clears all views of the deleted board', async () => {
+  const service = bindCanvas(canvasTestDeps(createMemoryCanvas())).service;
+  const { target, doc } = await fixture(service);
+  const other = { ...target, artboardId: randomUUID() };
+  await service.addBoard({ ...target, revision: 0, pageId: doc.pages[0]!.id,
+    artboard: { id: other.artboardId, name: 'Other', width: 100, height: 100 } });
+  const tab = { ...target, view: 'tab' };
+  await service.setInteraction({ ...tab, viewport: { x: 0, y: 0, zoom: 2 } });
+  await service.setInteraction({ ...target, view: 'second', sketchTool: 'pan' });
+  await service.deleteBoard({ ...target, revision: 1 });
+  await service.getInteraction(other);
+  await service.undo({ ...target, revision: 2 });
+  assert.equal((await service.getInteraction(target)).sketchTool, 'draw', 'The active view was cleared.');
+  assert.equal((await service.getInteraction(tab)).viewport.zoom, 1, 'The inactive view was cleared too.');
+});
+
+test('a second tab reads shared edits and drops a deleted layer from its selection', async () => {
+  const service = bindCanvas(canvasTestDeps(createMemoryCanvas())).service;
+  const { target, layer } = await fixture(service);
+  const editingTab = { ...target, view: 'editing' }, watchingTab = { ...target, view: 'watching' };
+  await service.add({ ...target, revision: 0, layer });
+  await service.setInteraction({ ...editingTab, selection: [layer.id] });
+  assert.deepEqual((await service.getInteraction(watchingTab)).selection, [layer.id]);
+  const moved = { ...layer.bounds, x: 0.4 };
+  await service.pose({ ...target, revision: 1, poses: [{ id: layer.id, bounds: moved, rotation: 0 }] });
+  assert.deepEqual((await service.layers(watchingTab))[0]?.bounds, moved);
+  await service.deleteLayers({ ...target, revision: 2, ids: [layer.id] });
+  assert.deepEqual(await service.layers(watchingTab), []);
+  assert.deepEqual((await service.getInteraction(watchingTab)).selection, []);
+  await service.undo({ ...target, revision: 3 });
+  assert.deepEqual((await service.getInteraction(watchingTab)).selection, [layer.id], 'Undo makes the original selection visible again.');
+});
+
+test('claiming a view with a deleted selection preserves the selection for undo', async () => {
+  const service = bindCanvas(canvasTestDeps(createMemoryCanvas())).service;
+  const { target, layer } = await fixture(service);
+  const view = { ...target, view: 'tab-a' };
+  await service.add({ ...target, revision: 0, layer });
+  await service.setInteraction({ ...view, selection: [layer.id] });
+  await service.deleteLayers({ ...target, revision: 1, ids: [layer.id] });
+  await service.setInteraction({ ...target, view: 'tab-b', selection: [] });
+  assert.deepEqual((await service.setInteraction(view)).selection, []);
+  await service.undo({ documentId: target.documentId, revision: 2 });
+  assert.deepEqual((await service.getInteraction(target)).selection, [layer.id]);
+});

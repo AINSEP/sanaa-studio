@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { createInMemoryEventLog, createRunLifecycle } from '@jini-ai/daemon';
-import { CliFailure, Refusal } from '@sanaa/contracts';
+import { CliFailure, Refusal, type WorkerTurn } from '@sanaa/contracts';
 import { classifyFailure } from '../src/failure.js';
 import { runNative } from '../src/native.js';
 import { cliSignInMessage } from '../src/native-events.js';
@@ -17,7 +17,9 @@ type Lifecycle = ReturnType<typeof createRunLifecycle>;
 type Cli = (lifecycle: Lifecycle, runId: string) => Promise<unknown>;
 
 /** Runs one turn on Jini's real run lifecycle, with `cli` standing in for the launched process. */
-async function failedTurn(t: TestContext, cli: Cli, signal = new AbortController().signal) {
+async function failedTurn(t: TestContext, cli: Cli, { signal = new AbortController().signal, provider = 'claude' }: {
+  signal?: AbortSignal; provider?: Extract<WorkerTurn['provider'], 'claude' | 'codex'>;
+} = {}) {
   const state = await mkdtemp(join(tmpdir(), 'sanaa-cli-failure-'));
   t.after(() => rm(state, { recursive: true, force: true }));
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}, { maxEntriesPerRun: 100 }) }, { slowRunThresholdMs: null });
@@ -28,7 +30,7 @@ async function failedTurn(t: TestContext, cli: Cli, signal = new AbortController
     executor: { run: async ({ runId }: { runId: string }) => { await cli(lifecycle, runId); } },
   };
   return runNative({
-    turn: { id: 'turn', provider: 'claude', message: 'Hello', history: '', token, endpoint: 'http://127.0.0.1:1/mcp' },
+    turn: { id: 'turn', provider, message: 'Hello', history: '', token, endpoint: 'http://127.0.0.1:1/mcp' },
     env: { SERVICE_KEY: secret }, state, signal, emit: () => undefined, spawned: () => undefined, commandGuidance: '',
     executors: { get: async () => service } as unknown as NativeExecutors,
   }).then(() => assert.fail('The turn succeeded'), (error: unknown) => error);
@@ -80,6 +82,80 @@ test('a cancelled turn records nothing', async t => {
     await lifecycle.emit({ runId, input: { event: 'stderr', data: { chunk: 'stopping\n' } } });
     stop.abort();
     await lifecycle.finish({ runId, status: 'cancelled', code: null, signal: 'SIGTERM', resumable: false }).catch(() => undefined);
-  }, stop.signal);
+  }, { signal: stop.signal });
   assert.ok(!(error instanceof CliFailure));
+});
+
+test('Claude usage limits show the reset time and leave CLI diagnostics in the record', async t => {
+  const error = await failedTurn(t, exitsWith("You've hit your limit · resets 2pm (America/New_York)\nDebug: " + secret));
+  assert.ok(error instanceof CliFailure);
+  assert.equal(error.message, 'The CLI reached its usage limit. Resets at 2pm (America/New_York).');
+  assert.equal(classifyFailure(error).message, error.message);
+  assert.doesNotMatch(error.detail, new RegExp(secret));
+});
+
+test('Codex usage limits in structured errors preserve the reset time', async t => {
+  const error = await failedTurn(t, async (lifecycle, runId) => {
+    const message = "You've hit your usage limit. Please try again at Dec 23rd, 2026 3:12 PM.";
+    await lifecycle.emit({ runId, input: { event: 'error', data: { message, error: { code: 'RATE_LIMITED', message } } } });
+    await lifecycle.finish({ runId, status: 'failed', code: 1, signal: null, resumable: false });
+  }, { provider: 'codex' });
+  assert.ok(error instanceof CliFailure);
+  assert.equal(error.message, 'The CLI reached its usage limit. Resets at Dec 23rd, 2026 3:12 PM.');
+});
+
+test('running out of credits shows the usage limit without a reset time', async t => {
+  const error = await failedTurn(t, exitsWith('The account is out of credits.'));
+  assert.ok(error instanceof CliFailure);
+  assert.equal(error.message, 'The CLI reached its usage limit.');
+});
+
+test('the last reported CLI cause decides between a usage limit and sign-in', async t => {
+  const rate = { message: 'Rate limit', code: 'RATE_LIMITED' };
+  const signIn = { message: 'Please sign in.', code: 'AUTH_REQUIRED' };
+  for (const reports of [[rate, signIn], [signIn, rate]]) {
+    const error = await failedTurn(t, async (lifecycle, runId) => {
+      for (const report of reports) {
+        await lifecycle.emit({ runId, input: { event: 'error', data: { message: report.message, error: report } } });
+      }
+      await lifecycle.finish({ runId, status: 'failed', code: 1, signal: null, resumable: false });
+    });
+    assert.ok(error instanceof Refusal);
+    assert.equal(error.message, reports.at(-1) === signIn ? cliSignInMessage : 'The CLI reached its usage limit.');
+  }
+});
+
+test('a final sign-in failure on stderr takes precedence over an earlier rate limit', async t => {
+  const error = await failedTurn(t, async (lifecycle, runId) => {
+    const message = 'Rate limit';
+    await lifecycle.emit({ runId, input: { event: 'error', data: { message, error: { message, code: 'RATE_LIMITED' } } } });
+    await exitsWith('Please sign in.')(lifecycle, runId);
+  });
+  assert.ok(error instanceof Refusal);
+  assert.equal(error.message, cliSignInMessage);
+});
+
+test('only account limits get the usage-limit message', async t => {
+  for (const [report, expected] of [
+    ['Disk quota exceeded', 'The CLI exited with code 1.'],
+    ['Context limit reached', 'The CLI exited with code 1.'],
+    ['usage_limit_reached', 'The CLI reached its usage limit.'],
+    ['You have exhausted your weekly allowance.', 'The CLI reached its usage limit.'],
+  ] as const) {
+    const error = await failedTurn(t, exitsWith(report));
+    assert.ok(error instanceof CliFailure);
+    assert.equal(error.message, expected, report);
+  }
+});
+
+test('a structured provider cause can be more specific than the driver message', async t => {
+  const error = await failedTurn(t, async (lifecycle, runId) => {
+    await lifecycle.emit({ runId, input: { event: 'error', data: {
+      message: 'The run failed.',
+      error: { code: 'AGENT_EXECUTION_FAILED', message: 'You have exhausted your weekly allowance.' },
+    } } });
+    await lifecycle.finish({ runId, status: 'failed', code: 1, signal: null, resumable: false });
+  });
+  assert.ok(error instanceof CliFailure);
+  assert.equal(error.message, 'The CLI reached its usage limit.');
 });

@@ -4,15 +4,15 @@ import { join } from 'node:path';
 import { resolveAgentExecutable } from '@jini-ai/agent-runtime';
 import { selectCatalogLaunchModel, type CatalogLaunchSelection } from '@jini-ai/agent-runtime/model-discovery';
 import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
-import { isTerminalRunState, resolveRunEnv } from '@jini-ai/daemon';
+import { isTerminalRunState, resolveAlwaysOn, resolveRunEnv } from '@jini-ai/daemon';
 import { extractSessionRefFromEndEvent } from '@jini-ai/daemon/session-coordination';
 import { selectRunHistoryPrompt } from '@jini-ai/daemon/run-start-decisions';
 import { Refusal, SessionLost, type ChatEvent, type WorkerTurn } from '@sanaa/contracts';
-import { explainCliFailure, type CliRecord } from './cli-failure.js';
+import { explainCliFailure, type CliRecord, type CliReport } from './cli-failure.js';
 import { opencodeConfiguredEnv } from './environment.js';
 import { ModelUnavailable } from './errors.js';
 import { externalDriver } from './external-driver.js';
-import { cliAuthFailure, cliSessionLost, cliSignInMessage, createNativeEvents } from './native-events.js';
+import { cliAuthFailure, cliSessionLost, cliSignInMessage, cliUsageLimit, createNativeEvents } from './native-events.js';
 import type { NativeExecutor, NativeExecutors } from './native-executor.js';
 import { imagePaths, withChatContext } from './chat-context.js';
 import { withPageContext } from './page-context.js';
@@ -114,10 +114,11 @@ async function observeNative({ lifecycle, runId, events, recorder }: {
 }) {
   let session: string | undefined;
   let exit: { code: number | null; signal?: string | null } | undefined;
-  let authFailed = false;
   let sessionLost = false;
   let stderr = '';
   let failure: CliRecord | undefined;
+  let report: CliReport | undefined;
+  let stderrAfterReport = '';
   const subscription = await lifecycle.stream({ runId, onEvent: event => {
     switch (event.kind) {
       case 'end':
@@ -129,19 +130,39 @@ async function observeNative({ lifecycle, runId, events, recorder }: {
         events.observe(event.payload);
         recorder.observe(event.payload);
         break;
-      case 'error':
+      case 'error': {
         failure = event.payload.failure ?? failure;
-        authFailed ||= cliAuthFailure(event.payload.message, event.payload.error?.code);
+        report = errorReport(event.payload);
+        stderrAfterReport = '';
         sessionLost ||= cliSessionLost(event.payload.message);
         break;
+      }
       case 'stderr':
         stderr = (stderr + event.payload.chunk).slice(-8192);
+        stderrAfterReport = (stderrAfterReport + event.payload.chunk).slice(-8192);
         break;
     }
   } });
-  return { session: () => session, evidence: () => ({ failure, stderr }), exit: () => ({ ...exit, authFailed: authFailed || cliAuthFailure(stderr),
+  const latest = () => latestReport(report, stderrAfterReport);
+  return { session: () => session, evidence: () => ({ failure, stderr, report: latest() }), exit: () => ({ ...exit, authFailed: authReport(latest()),
     sessionLost: sessionLost || cliSessionLost(stderr) }),
     unsubscribe: () => { if (subscription.kind === 'ok') subscription.unsubscribe(); } };
+}
+
+function errorReport({ message, error, failure }: { message: string; error?: CliReport; failure?: CliRecord }): CliReport {
+  const texts = [message, error?.message, failure?.vendorMessage, failure?.stderrTail];
+  const useful = texts.find(text => text !== undefined && (cliAuthFailure(text) || cliUsageLimit(text)));
+  return { message: useful ?? message, code: error?.code };
+}
+
+function latestReport(report: CliReport | undefined, stderr: string): CliReport | undefined {
+  // Ordinary diagnostic lines can follow a provider error without superseding it.
+  const message = stderr.split(/\r?\n/).findLast(line => cliAuthFailure(line) || cliUsageLimit(line));
+  return message ? { message } : report;
+}
+
+function authReport(report?: CliReport) {
+  return !!report && cliAuthFailure(report.message, report.code);
 }
 
 // A cancelled run reports no failure, even when an earlier error event carried one.
@@ -183,8 +204,10 @@ async function cliOptions({ turn, provider, native, agentRuntime, cwd, env, pers
 }) {
   const policy = chatToolOptions(provider, { personal });
   const model = await launchModel({ native, agentRuntime, provider, cwd, env, policy, personal, pick: turn.model });
+  const alwaysOn = resolveAlwaysOn({ hostAllow: true, person: turn.alwaysOn }).value;
+  // Keep the identity when off so Jini can retire the previous live process.
   return {
-    ...(turn.conversationId ? { liveChat: { ...liveChatOwner, chatId: turn.conversationId } } : {}),
+    ...(turn.conversationId ? { liveChat: { ...liveChatOwner, chatId: turn.conversationId, alwaysOn } } : {}),
     model, reasoning: turn.reasoning, env: chatRunEnvironment(provider, env, personal),
     ...imagePaths(native.getAgentDef({ id: provider }), turn.attachments),
     ...policy, resumeSessionId: turn.session,

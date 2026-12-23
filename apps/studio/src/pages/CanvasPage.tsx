@@ -106,7 +106,8 @@ function CanvasActions({ model, more }: { model: CanvasModel; more: HeadingMoreI
 function DocumentPickers({ model }: { model: CanvasModel }) {
   const { t, documents, doc, boards, board } = model;
   return <>
-    {documents.length > 0 && <select aria-label={t('Canvas document')} value={doc?.id ?? ''} onChange={event => model.selectDocument(event.currentTarget.value)}>
+    {documents.length > 0 && <select aria-label={t('Canvas document')} value={doc?.id ?? ''}
+      onFocus={model.refreshDocuments} onChange={event => model.selectDocument(event.currentTarget.value)}>
       {!doc && <option value="">{t('Choose…')}</option>}
       {documents.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
     </select>}
@@ -164,7 +165,7 @@ function CanvasWorkspace({ model, engines, typography }: { model: CanvasModel; e
   if (!doc || !board || !model.registry) return null;
   const mode = doc.mode ?? 'design';
   const key = doc.engine ?? model.registry.defaults[mode];
-  const Editor = engines[key];
+  const Editor = Object.hasOwn(engines, key) ? engines[key as keyof SurfaceOptions] : undefined;
   const target = doc.id + board.id + key;
   const pen = key === 'konva' && penTarget === target;
   return <div className="canvas-space">

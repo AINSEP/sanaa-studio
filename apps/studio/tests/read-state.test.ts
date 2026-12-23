@@ -63,6 +63,22 @@ test('a failed load shows plain words, the reason and a Try again button', () =>
   const html = renderToStaticMarkup(createElement(ReadError, {
     reads: [{ error: new ReadFailure('Disk is full.'), retry: () => undefined }], useTHook: () => (key: string) => key,
   }));
-  assert.match(html, /Studio could not load this\. Disk is full\./);
+  assert.match(html, /role="alert"[^>]*>.*Studio could not load this\..*Disk is full\./);
+  assert.match(html, /jini-load-failure--inline/);
   assert.match(html, /Try again/);
+});
+
+test('the notice retries every failed read and leaves a successful read alone', t => {
+  const failed = t.mock.fn();
+  const anotherFailure = t.mock.fn();
+  const succeeded = t.mock.fn();
+  const notice = ReadError({
+    reads: [{ error: new Error('No connection'), retry: failed },
+      { retry: succeeded }, { error: new ReadFailure('Disk is full.'), retry: anotherFailure }],
+    useTHook: () => key => key,
+  });
+  assert.ok(notice);
+  assert.equal(notice.props.detail, 'Studio could not reach the local server.');
+  notice.props.onRetry();
+  assert.deepEqual([failed.mock.callCount(), anotherFailure.mock.callCount(), succeeded.mock.callCount()], [1, 1, 0]);
 });

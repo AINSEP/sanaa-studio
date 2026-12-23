@@ -1,4 +1,4 @@
-import { defineTool, type Risk, mediaCacheKind, type mediaCacheClearResult, type mediaCacheStatus } from '@sanaa/contracts';
+import { defineTool, mediaCacheKind, type mediaCacheClearResult, type mediaCacheStatus } from '@sanaa/contracts';
 import { z } from 'zod';
 import { clearCache } from './approval-subjects.js';
 
@@ -9,7 +9,7 @@ export interface MediaCache {
 }
 
 export function bindMediaCache(cache: MediaCache) {
-  return { derived: { 'media.cache.status': 'read', 'media.cache.clear': 'irreversible' } satisfies Record<string, Risk>, tools: [
+  return { tools: [
     defineTool({ id: 'media.cache.status', risk: 'read', input: z.strictObject({}), example: {}, keywords: ['cache size', 'disk space', 'storage usage', 'media cache', 'proxies size'],
       description: 'Read derived media cache disk usage in bytes, broken down by cache kind and total.\nUse when: Checking how much disk space proxies, thumbnails, waveforms, transcodes, and previews are using.\nDon\'t use when: Deleting cached files (use media.cache.clear instead) or checking RAM/CPU usage of processes (use diagnostics.memory.get instead).\nArguments: None (pass {}).\nReturns: Object with bytesByKind (counts for proxies, thumbnails, waveforms, transcodes, previews) and totalBytes.\nSide effects: None; read-only disk size scan.\nFails when: invalid_input if unexpected fields are passed.\nExample requests: "how much disk space is the media cache using?"; "check the size of my video proxies and thumbnails".', run: () => cache.status() }),
     defineTool({ id: 'media.cache.clear', approvalSubject: clearCache, risk: 'irreversible', keywords: ['clear cache', 'free disk space', 'delete proxies', 'purge thumbnails'],

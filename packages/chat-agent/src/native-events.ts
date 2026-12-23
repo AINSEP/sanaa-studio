@@ -102,6 +102,14 @@ export function cliAuthFailure(message: string, code?: unknown) {
   return code === 'AUTH_REQUIRED' || code === 'AGENT_AUTH_REQUIRED' || classifyAgentServiceFailure({ text: message }) === 'AGENT_AUTH_REQUIRED';
 }
 
+export function cliUsageLimit(message: string, code?: unknown) {
+  // These CLI wording adjustments can go once Jini knows them.
+  const text = message.replace(/\b(?:disk quota exceeded|context limit reached)\b/gi, '');
+  return code === 'RATE_LIMITED' || code === 'usage_limit_reached'
+    || classifyAgentServiceFailure({ text }) === 'RATE_LIMITED'
+    || /\b(?:out of credits|usage_limit_reached|exhausted your weekly allowance)\b/i.test(text);
+}
+
 // Jini classifies sign-in, rate-limit and upstream failures, but not a resume id the CLI no longer knows.
 // In order: Claude Code, `codex exec`, Codex app-server through Jini, OpenCode.
 const lostSession = /no conversation found with session id|no rollout found for (?:thread|conversation) id|refused thread\/resume|session not found/i;

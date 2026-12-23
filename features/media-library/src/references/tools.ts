@@ -1,4 +1,4 @@
-import { defineTool, type Risk, exampleId, id, pageSize } from '@sanaa/contracts';
+import { defineTool, exampleId, id, pageSize } from '@sanaa/contracts';
 import { z } from 'zod';
 
 const collection = z.enum(['canvas', 'project']);
@@ -22,7 +22,7 @@ export type MediaReferences = {
 };
 
 export function bindMediaReferences(ports: MediaReferences) {
-  return { derived: { 'media.missing.list': 'read', 'media.relink': 'write' } satisfies Record<string, Risk>, tools: [
+  return { tools: [
     defineTool({ id: 'media.missing.list', risk: 'read', input: search, example: { limit: 20 }, keywords: ['missing media', 'broken links', 'offline files', 'missing clips', 'broken images'],
       description: 'List missing Library media links across Canvas documents and saved timeline projects.\nUse when: Finding broken or offline image, video, or audio references across the workspace before relinking them.\nDon\'t use when: Checking links inside one specific Canvas document (use canvas.media.links instead), one specific project (use project.media.links instead), or fixing a missing link (use media.relink instead).\nArguments: cursor (optional { collection: "canvas" | "project", after?: UUID } from previous next) and limit (optional integer 1–100, default 50).\nReturns: Object with items (array of missing canvas or project reference locators with assetId and mediaKind) and optional next cursor.\nSide effects: None; read-only scan across Canvas documents and projects.\nFails when: invalid_input if cursor or limit is invalid.\nExample requests: "find all missing media files across my projects and canvases"; "list broken image or clip links".',
       usageNotes: 'Pass next as cursor until it is absent. A page may have no missing links.',

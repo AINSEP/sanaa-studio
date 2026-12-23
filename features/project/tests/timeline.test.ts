@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { exactTime, exampleId, linkedAsset, timeFraction, trackTimes, type Project, type ProjectDocument } from '@sanaa/contracts';
 import { otio } from '@sanaa/project-formats';
-import { emptyHistory, remember } from '../src/history.js';
+import { emptyHistory, historyActions, remember } from '../src/history.js';
+import { createProjectRepo } from '../src/adapters/sql/repo.js';
+import { migrations } from '../index.js';
+import { testDatabase } from '../../../development/test-support/sql.js';
 import { renderPlan } from '../src/render/plan.js';
 import * as edit from '../src/timeline/edit.js';
 import { rescale } from '../src/timeline/time.js';
@@ -177,4 +180,30 @@ test('an imported timeline past a render limit can be trimmed back but not pushe
   assert.equal(edit.addTrack({ document: imported, kind: 'Audio' }).tracks.length, 4);
   assert.equal(edit.deleteClip({ document: imported, track: 0, item: 1, mode: 'gap' }).tracks.length, 3);
   assert.throws(() => edit.addTrack({ document: imported, kind: 'Video' }), /one Video track/);
+});
+
+test('a malformed old clip can be listed, but cannot be restored', async t => {
+  const db = await testDatabase(migrations);
+  t.after(() => db.close());
+  const repo = createProjectRepo(db.port);
+  const current = { id, revision: 1, document: fixture() };
+  assert.ok(await repo.insert(current));
+  const damaged = fixture();
+  damaged.tracks[0]!.items[1]!.range.duration.value = -1;
+  const edit = { command: 'project.track.add', revision: 1, before: damaged, after: current.document };
+  await db.port.query({ text: 'UPDATE projects SET history = ? WHERE id = ?',
+    args: [JSON.stringify({ past: [edit], future: [] }), id] });
+  const actions = historyActions(repo, async (input, update) => {
+    const saved = await repo.get(input.id);
+    assert.ok(saved);
+    const history = await repo.history(saved.id, input.revision);
+    const result = await update({ document: saved.document, revision: saved.revision, history });
+    const next = { ...saved, document: result.document, revision: saved.revision + 1 };
+    assert.ok(await repo.commit({ next, expected: saved.revision, history: result.history }));
+    return next;
+  });
+  assert.deepEqual((await actions.list({ id })).undo, [{ command: 'project.track.add', revision: 1 }]);
+  await assert.rejects(actions.step({ id, revision: 1, direction: 'undo' }), /saved project history is damaged/);
+  assert.deepEqual(await repo.get(id), current);
+  assert.deepEqual((await repo.history(id)).past, [edit]);
 });

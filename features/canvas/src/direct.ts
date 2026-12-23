@@ -1,4 +1,4 @@
-import { Refusal, type Artboard, type CanvasInk, type CanvasInteraction, type CanvasMode, type Bounds, type Layer } from '@sanaa/contracts';
+import { Refusal, type Artboard, type CanvasDocument, type CanvasInk, type CanvasInteraction, type CanvasMode, type Bounds, type Layer } from '@sanaa/contracts';
 import { appendLayers, requireBoard, type BoardRef, type Change, type Edit } from './edit.js';
 import type { CanvasDeps, VectorOperation } from './ports.js';
 import type { createMutator } from './edit.js';
@@ -24,44 +24,33 @@ export function engineEdits(deps: CanvasDeps, mutate: ReturnType<typeof createMu
 }
 
 export function interactionEdits(get: Parameters<typeof createMutator>[1]) {
-  // Selection and camera belong to the open workspace, not the document's undo history.
-  const views = new Map<string, CanvasInteraction>();
-  const key = (ref: BoardRef) => ref.documentId + '/' + ref.artboardId;
-  const read = (ref: BoardRef) => views.get(key(ref)) ?? initial;
-  // Views of artboards this document no longer has are dropped, so they do not pile up.
-  const prune = ({ id, pages }: Awaited<ReturnType<typeof get>>) => {
-    const live = new Set(pages.flatMap(page => page.artboards.map(board => key({ documentId: id, artboardId: board.id }))));
-    for (const held of views.keys()) if (held.startsWith(id + '/') && !live.has(held)) views.delete(held);
-  };
-  async function getInteraction(ref: BoardRef) {
+  const views = interactionViews();
+  async function load(ref: BoardRef) {
     const document = await get(ref.documentId);
-    prune(document);
-    const board = requireBoard(document, ref.artboardId);
-    const view = read(ref);
-    return { ...view, selection: view.selection.filter(id => board.layers.some(layer => layer.id === id)) };
-  }
-  async function setInteraction(ref: BoardRef & Partial<CanvasInteraction>) {
-    const current = await getInteraction(ref);
-    const board = requireBoard(await get(ref.documentId), ref.artboardId);
-    const selection = ref.selection ?? current.selection;
-    if (selection.some(id => !board.layers.some(layer => layer.id === id))) throw new Refusal('not_found', 'A selected layer no longer exists.');
-    const next = { selection: [...new Set(selection)], viewport: ref.viewport ?? current.viewport, sketchTool: ref.sketchTool ?? current.sketchTool };
-    views.set(key(ref), next);
-    return next;
+    views.prune(document);
+    return { document, board: requireBoard(document, ref.artboardId) };
   }
   return {
-    getInteraction, setInteraction,
-    async selectAll(ref: BoardRef) {
-      const board = requireBoard(await get(ref.documentId), ref.artboardId);
-      const ids = board.layers.filter(layer => selectable(board, layer)).map(layer => layer.id);
-      return setInteraction({ ...ref, selection: ids });
+    async getInteraction(ref: ViewRef) {
+      const { board } = await load(ref);
+      return views.read(ref, board);
     },
-    async marquee(ref: BoardRef & { box: Bounds; additive: boolean }) {
+    async setInteraction(ref: ViewRef & Partial<CanvasInteraction>) {
+      const { board } = await load(ref);
+      return views.write(ref, board, ref);
+    },
+    async selectAll(ref: ViewRef) {
+      const { board } = await load(ref);
+      const selection = board.layers.filter(layer => selectable(board, layer)).map(layer => layer.id);
+      return views.write(ref, board, { selection });
+    },
+    async marquee(ref: ViewRef & { box: Bounds; additive: boolean }) {
+      const { document, board } = await load(ref);
       const engine = createProjectedEngine({ onIntent: () => undefined });
-      const scene = engine.render({ document: await get(ref.documentId), artboardId: ref.artboardId });
+      const scene = engine.render({ document, artboardId: ref.artboardId });
       const ids = scene.layers.filter(view => !view.locked && enclosed(ref.box, outline(view))).map(view => view.layer.id);
-      const prior = ref.additive ? (await getInteraction(ref)).selection : [];
-      return setInteraction({ ...ref, selection: [...new Set([...prior, ...ids])] });
+      const prior = ref.additive ? views.read(ref, board).selection : [];
+      return views.write(ref, board, { selection: [...prior, ...ids] });
     },
     async hit(ref: BoardRef & { x: number; y: number }) {
       const engine = createProjectedEngine({ onIntent: () => undefined });
@@ -70,6 +59,70 @@ export function interactionEdits(get: Parameters<typeof createMutator>[1]) {
       return id ? { id, bounds: engine.bounds(id) } : null;
     },
   };
+}
+
+type ViewRef = BoardRef & { view?: string };
+type BoardViews = { last?: string; states: Map<string | undefined, CanvasInteraction> };
+const maxViewsPerBoard = 16;
+
+function interactionViews() {
+  // Workspace state lives outside document history. Map order tracks view recency.
+  const boards = new Map<string, BoardViews>();
+  const key = (ref: BoardRef) => ref.documentId + '/' + ref.artboardId;
+  function boardViews(ref: BoardRef): BoardViews {
+    const id = key(ref);
+    const views = boards.get(id) ?? { states: new Map() };
+    boards.set(id, views);
+    return views;
+  }
+  function read(ref: ViewRef, board: Artboard) {
+    const { last, states } = boardViews(ref);
+    const id = ref.view ?? last;
+    const existing = states.get(id);
+    const current = existing ?? states.get(last) ?? initial;
+    // A new tab uses the last view as its starting point, so that view has just been read too.
+    if (!existing && states.has(last)) rememberView(states, last, current);
+    const view = { ...current, selection: existingSelection(board, current.selection) };
+    rememberView(states, id, existing ?? view);
+    return view;
+  }
+  return {
+    read,
+    write(ref: ViewRef, board: Artboard, changes: Partial<CanvasInteraction>) {
+      const selection = changes.selection;
+      if (selection && existingSelection(board, selection).length !== selection.length) {
+        throw new Refusal('not_found', 'A selected layer no longer exists.');
+      }
+      const current = read(ref, board);
+      const views = boardViews(ref);
+      views.last = ref.view ?? views.last;
+      // A focus claim preserves IDs that undo can bring back.
+      if (!changesInteraction(changes)) return current;
+      const next = { selection: [...new Set(selection ?? current.selection)],
+        viewport: changes.viewport ?? current.viewport, sketchTool: changes.sketchTool ?? current.sketchTool };
+      rememberView(views.states, views.last, next);
+      return next;
+    },
+    prune({ id, pages }: CanvasDocument) {
+      const live = new Set(pages.flatMap(page => page.artboards.map(board => key({ documentId: id, artboardId: board.id }))));
+      for (const held of boards.keys()) if (held.startsWith(id + '/') && !live.has(held)) boards.delete(held);
+    },
+  };
+}
+
+function changesInteraction({ selection, viewport, sketchTool }: Partial<CanvasInteraction>) {
+  return selection !== undefined || viewport !== undefined || sketchTool !== undefined;
+}
+
+function rememberView(states: BoardViews['states'], id: string | undefined, view: CanvasInteraction) {
+  states.delete(id);
+  states.set(id, view);
+  if (states.size > maxViewsPerBoard) states.delete(states.keys().next().value);
+}
+
+function existingSelection(board: Artboard, selection: string[]) {
+  const ids = new Set(board.layers.map(layer => layer.id));
+  return selection.filter(id => ids.has(id));
 }
 
 function selectable(board: Artboard, layer: Layer) {

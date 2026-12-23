@@ -9,17 +9,30 @@ import { parsePageSnapshot } from './page-snapshot.js';
 
 type Options = { api: StudioApi; refresh(): void; blocked?(): string | undefined; t: ReturnType<typeof useT> };
 
-export function makeChatTransport(options: Options): ChatTransport {
+export function makeChatTransport(options: Options): ChatTransport & { activeRun(): string | undefined } {
+  let active: { id: string; input: StartRunInput } | undefined;
   return {
     async startRun(input, handlers) {
       const reason = options.blocked?.();
       if (reason) throw new Error(reason);
-      // The AI's editor tools must reach the editors in the tab this chat is in.
-      await editorClaims.claimMounted();
       const runId = crypto.randomUUID();
-      const state: StreamState = {};
-      const transport = createTransfer({ options, runId, state });
-      return transport.startRun(input, settle({ options, input, handlers, state }));
+      active = { id: runId, input };
+      const done = () => { if (active?.id === runId) active = undefined; };
+      try {
+        // The AI's editor tools must reach the editors in the tab this chat is in.
+        await editorClaims.claimMounted();
+        const state: StreamState = {};
+        const transport = createTransfer({ options, runId, state });
+        const refresh = () => { done(); options.refresh(); };
+        return await transport.startRun(input, settle({ options: { ...options, refresh }, input, handlers, state }));
+      } catch (error) {
+        done();
+        throw error;
+      }
+    },
+    activeRun() {
+      if (active && !active.input.signal.aborted && !active.input.cancelSignal?.aborted) return active.id;
+      return undefined;
     },
     async reattachRun(_id, handlers) {
       handlers.onError(new Error(options.t('This reply is no longer connected.')));

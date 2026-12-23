@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useEffectEvent, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useT } from '@jini-ai/ui';
 import { savePreference } from '../shared/preferences.js';
@@ -12,15 +12,18 @@ type State = Column & {
   controls: HTMLElement | null;
   /** How many mounted, active pages have controls. */
   panels: number;
+  noControls: boolean;
   /** How many of those are editor pages, which keep their own side. */
   editors: number;
+  /** How many times someone put the open chat away. */
+  chatExits: number;
   menus: Readonly<Record<string, PageMenus>>;
   tabs: Readonly<Record<string, readonly MenuItem[]>>;
 };
 export type SlotStore = ReturnType<typeof createSlotStore>;
 
 export function createSlotStore() {
-  let state: State = { ...initialColumn(), heading: null, controls: null, panels: 0, editors: 0, menus: {}, tabs: {} };
+  let state: State = { ...initialColumn(), heading: null, controls: null, panels: 0, noControls: false, editors: 0, chatExits: 0, menus: {}, tabs: {} };
   const listeners = new Set<() => void>();
   return {
     get: () => state,
@@ -90,6 +93,17 @@ export function useControlsPresence(present: boolean, editor = false) {
   }, [store, active, present, editor]);
 }
 
+/** An active page can resolve without a Controls panel. */
+export function useNoControls(confirmed: boolean) {
+  const store = useContext(Slots);
+  const active = useContext(PageActive);
+  useEffect(() => {
+    if (!store || !active || !confirmed) return;
+    store.set(() => ({ noControls: true }));
+    return () => store.set(() => ({ noControls: false }));
+  }, [store, active, confirmed]);
+}
+
 export function PageControls({ label, children }: { label: string; children: ReactNode }) {
   const t = useT();
   const store = useContext(Slots);
@@ -154,17 +168,39 @@ export function usePageMenus() {
   };
 }
 
-export function useRightColumn() {
+/** Capture the reply at the close action, before another one can start during rendering. */
+export function useChatExit(onExit: () => void) {
   const store = useContext(Slots);
-  const saved = useSlot(state => state[sideKey(state.editors > 0)], 'ai' as Side);
+  const notify = useEffectEvent(onExit);
+  useEffect(() => {
+    if (!store) return;
+    let seen = store.get().chatExits;
+    return store.subscribe(() => {
+      const exits = store.get().chatExits;
+      if (seen === exits) return;
+      seen = exits;
+      notify();
+    });
+  }, [store]);
+}
+
+export function useRightColumn(editor?: boolean) {
+  const store = useContext(Slots);
+  const saved = useSlot(state => state[sideKey(editor ?? state.editors > 0)], 'ai' as Side);
   const open = useSlot(state => state.open, false);
   const hasControls = useSlot(state => state.panels > 0, false);
+  const noControls = useSlot(state => state.noControls, false);
   const show = useCallback((side: Side) => {
     // Read when pressed: a chat request can arrive in the same commit that changes the page.
-    const key = sideKey(!!store?.get().editors);
+    const key = sideKey(editor ?? !!store?.get().editors);
     savePreference('column.' + key, side);
     store?.set(() => ({ [key]: side, open: true }));
-  }, [store]);
-  const close = useCallback(() => store?.set(() => ({ open: false })), [store]);
-  return { side: effectiveSide(saved, hasControls), hasControls, open, show, close };
+  }, [store, editor]);
+  const chatExits = useSlot(state => state.chatExits, 0);
+  const close = useCallback((chatShown = false) => store?.set(state => ({
+    open: false, chatExits: state.chatExits + Number(state.open && chatShown),
+  })), [store]);
+  /** Put the column away because the window became narrow, which is not someone leaving the chat. */
+  const fold = useCallback(() => store?.set(() => ({ open: false })), [store]);
+  return { side: effectiveSide(saved, hasControls), saved, hasControls, noControls, open, chatExits, show, close, fold };
 }

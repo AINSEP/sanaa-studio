@@ -44,8 +44,9 @@ import type { FolderPicker } from '../adapters/jini/folder-picker.js';
 import { createChatRuntime, type ChatMedia } from './chat-runtime.js';
 import { moduleServices } from './bridges/module-services.js';
 
-export const migrations = [...slices['media-library'].migrations, ...slices.canvas.migrations, ...slices.video.migrations, ...slices.project.migrations, activityMigration, modulesMigration, settingsMigration,
-  ...slices.chat.migrations, ...slices.fonts.migrations, ...slices['brand-kit'].migrations].sort((a, b) => a.id.localeCompare(b.id));
+export const migrations = [
+  ...Object.values(slices).flatMap(slice => slice.migrations), activityMigration, modulesMigration, settingsMigration,
+].sort((a, b) => a.id.localeCompare(b.id));
 
 /** A fixed catalog, or one built once the host has the services its modules need. */
 type ModuleSource = readonly ModuleDefinition[] | ((editors: LiveEditors) => Promise<readonly ModuleDefinition[]>);
@@ -104,9 +105,7 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   tools.attach([library, bindMediaCache(cache), canvas, video, plugin, chat, fonts, brands, project, mediaReferences({ canvas: canvas.service, project: project.service }), modules.contributor]);
   await modules.start();
   const registry = tools.tools;
-  // Publishing the page context and moving between pages change nothing, so they are not activity.
-  const audit = async (input: Parameters<typeof activity.append>[0]) => { if (!unaudited.has(input.tool)) await activity.append(input); };
-  const dispatcher = createDispatcher({ registry, errors, approvals, activations: modules.activations, audit }, queue);
+  const dispatcher = createDispatcher({ registry, errors, approvals, activations: modules.activations, audit: activity.append }, queue);
   const commands = bindCommands({ tools, dispatcher, approvals });
   return {
     commands, tools, routes, settings, mcp: commandHttp(commands), dispatcher, approvals, voice: createVoice(localSpeech(root, required.voiceSource)),
@@ -124,12 +123,11 @@ async function mountAssistant({ required, db, errors, clock }: HostInput,
   let library: ChatMedia | undefined;
   const chatRuntime = await createChatRuntime({ root, errors, picker: required.folderPicker, media: () => library! });
   rollback.push(() => chatRuntime.close());
-  const chat = await slices.chat.mount({ db, root, provider: withPersonalSetup(required.agent ?? offline, settings), approvals, errors, clock,
+  const chat = await slices.chat.mount({ db, root, provider: withAgentSettings(required.agent ?? offline, settings), approvals, errors, clock,
     runtime: chatRuntime, selection: { read: () => settings.chatProvider(), save: provider => settings.setChatProvider(provider) } });
   rollback.push(() => chat.service.close());
   return { chat, chatRuntime, attachMedia: (value: ChatMedia) => { library = value; } };
 }
-const unaudited = new Set(['studio.context.set', 'studio.navigate']);
 
 async function mountMedia(input: HostInput, mediaInput: {
   files: Awaited<ReturnType<typeof libraryMedia>>['files']; installer: ReturnType<typeof createInstaller>; temporary: string;
@@ -176,8 +174,8 @@ function mountModules(required: { catalog: readonly ModuleDefinition[]; sql: Sql
   return { tools, routes, state, modules };
 }
 
-/** Each turn carries the owner's Use personal settings choice as it stands when the turn starts. */
-function withPersonalSetup(provider: ChatProvider, settings: Pick<ReturnType<typeof createSettingsStore>, 'read'>): ChatProvider {
+/** Each turn carries the owner's saved agent preferences as they stand when the turn starts. */
+function withAgentSettings(provider: ChatProvider, settings: Pick<ReturnType<typeof createSettingsStore>, 'read'>): ChatProvider {
   const agents = provider.agents?.bind(provider);
   return {
     sessionScope: provider.sessionScope,
@@ -185,8 +183,8 @@ function withPersonalSetup(provider: ChatProvider, settings: Pick<ReturnType<typ
     // Listing models launches each CLI, so it carries the same choice.
     agents: agents && (async input => agents({ ...input, personal: (await settings.read()).personalCliTools })),
     async run(input) {
-      const { personalCliTools } = await settings.read();
-      return provider.run({ ...input, turn: { ...input.turn, personal: personalCliTools } });
+      const { personalCliTools, alwaysOn } = await settings.read();
+      return provider.run({ ...input, turn: { ...input.turn, personal: personalCliTools, alwaysOn } });
     },
   };
 }

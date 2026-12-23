@@ -44,6 +44,10 @@ export type Tool = {
   keywords: string[];
   usageNotes?: string;
   risk: Risk;
+  /** Skip activity for all writes or for inputs the predicate excludes. */
+  audit?: false | ((input: unknown) => boolean);
+  /** Let the job-events route follow this read-only tool. */
+  jobEvents?: true;
   /** Exact credential values in a secret result, including tokens without a recognizable format. */
   secretValues?(value: unknown): readonly string[];
   /** Interrupts work that may already be running in the write lane. */
@@ -61,16 +65,18 @@ export type Contributor = { tools: readonly Tool[]; derived: Readonly<Record<str
 const toolExample = z.record(z.string(), json);
 
 export function defineTool<S extends z.ZodType>(required: {
-  id: string; description: string; input: S; example: z.input<S>; risk: Risk; serialize?: false; approval?: ApprovalPolicy; approvalLabel?: string;
+  id: string; description: string; input: S; example: z.input<S>; risk: Risk; jobEvents?: true; serialize?: false; approval?: ApprovalPolicy; approvalLabel?: string;
+  audit?: false | ((input: z.output<S>) => boolean);
   secretValues?: Tool['secretValues'];
   review?(input: z.output<S>, context: Invocation): boolean | Promise<boolean>;
   approvalSubject?(input: z.output<S>): ApprovalSubject | Promise<ApprovalSubject>;
   keywords?: string[]; usageNotes?: string; run(input: z.output<S>, context: Invocation): unknown;
 }): Tool {
-  const { review, approvalSubject, ...definition } = required;
+  const { audit, review, approvalSubject, ...definition } = required;
   checkDefinition(required);
   return {
     ...definition,
+    audit: typeof audit === 'function' ? input => audit(required.input.parse(input)) : audit,
     review: review && ((input, context) => review(required.input.parse(input), context)),
     approvalSubject: approvalSubject && (async input => approvalSubject(required.input.parse(input))),
     example: toolExample.parse(required.example),

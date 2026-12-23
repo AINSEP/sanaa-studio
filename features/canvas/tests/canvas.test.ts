@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import type { Asset, Layer } from '@sanaa/contracts';
+import { toolRisks, type Asset, type Layer } from '@sanaa/contracts';
 import { ZodError } from 'zod';
 import { bindCanvas, migrations } from '../index.js';
 import { createCanvasRepo } from '../src/adapters/sql/repo.js';
@@ -93,11 +93,11 @@ test('resize copy scales and pins layers, keeps the source and undoes in one ste
 test('canvas.artboard.delete checks revisions, preserves one artboard and supports undo and redo', async () => {
   const db = await testDatabase(migrations);
   try {
-    const { service, tools, derived } = bindCanvas(canvasTestDeps(createCanvasRepo(db.port)));
+    const { service, tools } = bindCanvas(canvasTestDeps(createCanvasRepo(db.port)));
     const toolId = 'canvas.artboard.delete';
     const remove = tools.find(tool => tool.id === toolId)!;
     assert.equal(remove.risk, 'write');
-    assert.equal(derived[toolId], 'write');
+    assert.equal(toolRisks(tools)[toolId], 'write');
     const documentId = randomUUID(), artboardId = randomUUID(), pageId = randomUUID();
     const target = { documentId, artboardId };
     await service.create({ ...target, id: documentId, name: 'Poster', pageId });

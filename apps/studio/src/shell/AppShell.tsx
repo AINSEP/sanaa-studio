@@ -19,7 +19,7 @@ type Nav = ReturnType<typeof useNavigation>;
 export type ShellProps = Omit<NavProps, 'nav' | 'session'> & {
   session: Pick<Session, 'api' | 'invoke' | 'notice' | 'succeeded' | 'setNotice'>;
   nav: Nav; editor: Pick<EditorPanel, 'site' | 'library'> & { column?: { top: number } };
-  narrow: boolean; palette?: ReactNode; page: ReactNode; assistant: ReactNode; approvals: ReactNode;
+  narrow: boolean; chatShown: boolean; palette?: ReactNode; page: ReactNode; assistant: ReactNode; approvals: ReactNode;
 };
 
 /** The shown name of the open tab, when the address names one. */
@@ -32,7 +32,7 @@ export function tabLabel(nav: Pick<Nav, 'page' | 'tab' | 'table'>, tabs: readonl
 export function AppShell(props: ShellProps) {
   const { nav, editor, narrow, page, assistant, approvals } = props;
   const t = useT();
-  const column = useRightColumn();
+  const column = useRightColumn(!!editor.site);
   const { menus, tabs } = usePageMenus();
   usePageTitle({ table: nav.table, page: nav.page, t, tab: tabLabel(nav, tabs, t) });
   const site = editor.site;
@@ -42,7 +42,8 @@ export function AppShell(props: ShellProps) {
     modules: installedPages(nav.table, nav.page), version: version.version,
     go: props.go, back: nav.back, forward: nav.forward, show: column.show, find: openCommandPalette,
   };
-  const press = (side: 'ai' | 'controls') => narrow && column.open && column.side === side ? column.close() : column.show(side);
+  const close = () => column.close(props.chatShown);
+  const press = (side: 'ai' | 'controls') => narrow && column.open && column.side === side ? close() : column.show(side);
   return <div className="studio-shell" data-editor={!!site} data-editor-dark={(!!site && !site.themes) || undefined}
     data-side={column.side} data-column-open={column.open}
     style={site && editorVariables(site) as CSSProperties}>
@@ -51,7 +52,7 @@ export function AppShell(props: ShellProps) {
       editor={site && { site, title: t(nav.table.get(nav.page ?? '')?.label ?? 'Sanaa Studio'), library: editor.library }}/>
     <HeadingOutlet/>
     {page}
-    <RightColumn side={column.side} chat={assistant} close={column.close} place={site && editor.column}/>
+    <RightColumn side={column.side} chat={assistant} close={close} place={site && editor.column}/>
     <Toast session={props.session}/>
     {approvals}
     {props.palette}

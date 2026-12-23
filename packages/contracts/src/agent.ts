@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { id, Refusal, refusalCode, toolId } from './tools.js';
+import { id, Refusal, toolId } from './tools.js';
 import { approvalSentence } from './approval-subject.js';
 
 export const providerId = z.enum(['claude', 'codex', 'gemini', 'opencode', 'local', 'external-driver']);
@@ -120,26 +120,10 @@ export const workerTurn = z.strictObject({
   token: z.string().regex(/^[0-9a-f]{64}$/), session: z.string().min(1).max(256).optional(),
   /** Launch the CLI with the owner's personal setup (Studio's personalCliTools setting). Absent launches app-only. */
   personal: z.boolean().optional(),
+  /** Allow Jini to keep this conversation live between replies. Absent keeps the existing default. */
+  alwaysOn: z.boolean().optional(),
   trace: z.strictObject({ traceId: z.string().regex(/^[\w-]{1,64}$/), spanId: z.string().regex(/^[\w-]{1,64}$/) }).optional(),
 });
-export const workerRequest = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('run'), turn: workerTurn }),
-  z.strictObject({ type: z.literal('inventory'), id, refresh: z.boolean() }),
-  z.strictObject({ type: z.literal('agents'), id, refresh: z.boolean(), personal: z.boolean() }),
-  z.strictObject({ type: z.literal('cancel'), id }),
-]);
-export const workerReply = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('event'), id, event: chatEvent }),
-  z.strictObject({ type: z.literal('spawned'), id }),
-  z.strictObject({ type: z.literal('done'), id, session: workerTurn.shape.session }),
-  z.strictObject({ type: z.literal('inventory'), id, providers: providerStatuses }),
-  z.strictObject({ type: z.literal('agents'), id, agents: z.array(chatAgent).max(8) }),
-  z.strictObject({ type: z.literal('failed'), id, message: z.string().max(250),
-    code: refusalCode.optional(), detail: z.string().max(500).optional(),
-    /** Set only for a `SessionLost`, so the host can tell it from a failure the saved session survives. */
-    sessionLost: z.literal(true).optional() }),
-]);
-
 /** The CLI no longer has the session this turn tried to resume, and nothing ran. Every other failure leaves that session usable. */
 export class SessionLost extends Refusal {
   constructor(message: string) { super('unavailable', message); }

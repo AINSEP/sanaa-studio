@@ -1,12 +1,15 @@
 import { assertToolIsWirable, type AgentToolSideEffect } from '@jini-ai/core';
-import { toolId, type Contributor, type Risk, type Tool } from '@sanaa/contracts';
+import { toolId, toolRisks, type Contributor, type Risk, type Tool } from '@sanaa/contracts';
 import { z } from 'zod';
 
 const sideEffect: Record<Risk, AgentToolSideEffect> = {
   read: 'none', write: 'mutates-durable-state', irreversible: 'deletes-durable-state', secret: 'mints-token', spend: 'mutates-durable-state',
 };
 
-export function buildTools(contributors: readonly Contributor[]): Map<string, Tool> {
+/** Module contributors supply independent risks. The boot test pins the risks of built-in tools. */
+export type ToolBatch = { tools: readonly Tool[]; derived?: Contributor['derived'] };
+
+export function buildTools(contributors: readonly ToolBatch[]): Map<string, Tool> {
   const list = new Map<string, Tool>();
   for (const contribution of contributors) register(list, contribution);
   return list;
@@ -17,7 +20,7 @@ export type ToolHandle = { readonly ids: readonly string[] };
 export type ToolSurface = ReturnType<typeof createToolSurface>;
 
 /** Batches to detach and attach as one change. */
-export type ToolChange = { detach?: readonly ToolHandle[]; attach?: readonly (readonly Contributor[])[] };
+export type ToolChange = { detach?: readonly ToolHandle[]; attach?: readonly (readonly ToolBatch[])[] };
 
 /**
  * The live server tool surface. A change attaches and detaches batches as one synchronous step: the tool map, the
@@ -56,7 +59,7 @@ export function createToolSurface() {
     revision: () => revision,
     catalog: (): readonly ToolDescriptor[] => catalog,
     prepare,
-    attach: (batch: readonly Contributor[]): ToolHandle => prepare({ attach: [batch] }).commit()[0]!,
+    attach: (batch: readonly ToolBatch[]): ToolHandle => prepare({ attach: [batch] }).commit()[0]!,
     detach(handle: ToolHandle) {
       if (!live.has(handle)) return false;
       prepare({ detach: [handle] }).commit();
@@ -74,18 +77,19 @@ export function registryDescriptors(registry: ReadonlyMap<string, Tool>): ToolDe
   }));
 }
 
-function register(list: Map<string, Tool>, contribution: Contributor) {
-  const derived = new Map(Object.entries(contribution.derived).map(([id, risk]) => [id, sideEffect[risk]]));
-  for (const tool of contribution.tools) {
+function register(list: Map<string, Tool>, { tools, derived }: ToolBatch) {
+  const risks = derived ?? toolRisks(tools);
+  const effects = new Map(Object.entries(risks).map(([id, risk]) => [id, sideEffect[risk]]));
+  for (const tool of tools) {
     toolId.parse(tool.id);
     if (list.has(tool.id)) throw new Error('Duplicate tool ID in the composition.');
-    assertToolIsWirable({ toolId: tool.id, derivedRisk: derived, catalogEntry: {
+    assertToolIsWirable({ toolId: tool.id, derivedRisk: effects, catalogEntry: {
       name: tool.id, description: tool.description, inputSchema: z.toJSONSchema(tool.input, { io: 'input' }),
       authorization: { permission: 'sanaa:tools' }, sideEffects: sideEffect[tool.risk],
     } });
-    if (contribution.derived[tool.id] !== tool.risk) throw new Error('The independent tool risk does not agree with its declaration.');
+    if (risks[tool.id] !== tool.risk) throw new Error('The independent tool risk does not agree with its declaration.');
     tool.input.parse(tool.example);
     list.set(tool.id, tool);
   }
-  if (derived.size !== contribution.tools.length) throw new Error('Orphaned derived-risk entry.');
+  if (effects.size !== tools.length) throw new Error('Orphaned derived-risk entry.');
 }
