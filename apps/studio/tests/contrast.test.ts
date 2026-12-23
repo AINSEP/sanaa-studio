@@ -67,11 +67,15 @@ const pairs: Record<string, string[]> = {
 /* Lines that mark the focused, selected or current item, on what they are drawn on. */
 const marks: Record<string, string[]> = { '--focus-ring': ['--surface', '--surface-2'], '--selected-ring': ['--surface', '--surface-2'], '--nav-active-marker': ['--surface'] };
 
+/** The pairs whose contrast is below `least`. */
+function faint(tokens: Tokens, drawn: Record<string, string[]>, least: number) {
+  return Object.entries(drawn).flatMap(([front, backgrounds]) => backgrounds
+    .filter(background => ratio(tokens, front, background) < least)
+    .map(background => front + ' on ' + background + ' ' + ratio(tokens, front, background).toFixed(2)));
+}
+
 function assertReadable(tokens: Tokens, where: string) {
-  const low = Object.entries(pairs).flatMap(([text, backgrounds]) => backgrounds
-    .filter(background => ratio(tokens, text, background) < 4.5)
-    .map(background => text + ' on ' + background + ' ' + ratio(tokens, text, background).toFixed(2)));
-  assert.deepEqual(low, [], where);
+  assert.deepEqual(faint(tokens, pairs, 4.5), [], where);
 }
 
 async function themeTokensFor(id: string, scheme: 'light' | 'dark'): Promise<Tokens> {
@@ -102,9 +106,7 @@ test('on an editor page in light, Studio\'s own parts wear the editor\'s light c
       const tokens = new Map([...page, ...surface, ...inline]);
       assert.equal(resolveToken(tokens, '--surface'), light.surface);
       assertReadable(tokens, editor + ' under ' + id + ' light');
-      for (const [mark, backgrounds] of Object.entries(marks)) for (const background of backgrounds) {
-        assert.ok(ratio(tokens, mark, background) >= 3, [editor, id, mark, background].join(' '));
-      }
+      assert.deepEqual(faint(tokens, marks, 3), [], editor + ' marks under ' + id + ' light');
       // The palest accent a person can pick.
       assertReadable(new Map([...tokens, ['--highlight', '#ffffff']]), editor + ' under ' + id + ' light with a white accent');
     }
