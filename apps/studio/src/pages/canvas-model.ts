@@ -1,6 +1,6 @@
 import { rasterMime } from '@sanaa/contracts';
 import { useState } from 'react';
-import { asset, canvasMode, document, type Artboard, type CanvasDocument as Doc, type CanvasResizePreset, type Layer } from '@sanaa/contracts';
+import { asset, canvasEngineList as engines, document, type Artboard, type CanvasDocument as Doc, type CanvasResizePreset, type Layer } from '@sanaa/contracts';
 import { fitImageBounds, newLayerBounds } from '@sanaa/canvas/engine';
 import { useT } from '@jini-ai/ui';
 import { z } from 'zod';
@@ -13,9 +13,6 @@ import { useCanvasPoll, useEditorReads } from './canvas-reads.js';
 import { useCanvasSave, type SaveCanvas } from './canvas-save.js';
 import { canvasEdits, useInteraction, type Target } from './canvas-edit-model.js';
 
-const engines = z.object({ defaults: z.record(canvasMode, z.string()), options: z.array(z.object({
-  id: z.string(), label: z.string(), modes: z.array(canvasMode), ink: z.boolean().optional(),
-})) });
 const content = {
   shape: (data: FormData) => ({ kind: 'shape', shape: field(data, 'shape') === 'ellipse' ? 'ellipse' : 'rectangle', color: field(data, 'color') }),
   text: (data: FormData) => ({ kind: 'text', text: field(data, 'text'), color: field(data, 'color'), fontId: field(data, 'fontId') || undefined }),

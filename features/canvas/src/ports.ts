@@ -1,4 +1,4 @@
-import type { Artboard, Asset, Bounds, CanvasDocument, CanvasInk, CanvasInteraction, CanvasMode, CanvasPose, CanvasViewport, Layer, Records } from '@sanaa/contracts';
+import type { Artboard, Asset, Bounds, CanvasDocument, CanvasEngineList, CanvasInk, CanvasInteraction, CanvasMode, CanvasPose, CanvasViewport, Layer, Records } from '@sanaa/contracts';
 
 import type { PenPath } from './pen.js';
 import type { StoredHistory } from './history.js';
@@ -61,5 +61,5 @@ export interface VectorGeometry {
 }
 
 /** `ink` says the engine has freehand ink tools. */
-export type CanvasEngineOption = { id: string; label: string; modes: readonly CanvasMode[]; ink?: boolean };
-export type CanvasEngineRegistry = { options: readonly CanvasEngineOption[]; defaults: Record<CanvasMode, string> };
+export type CanvasEngineOption = Omit<CanvasEngineList['options'][number], 'modes'> & { modes: readonly CanvasMode[] };
+export type CanvasEngineRegistry = { options: readonly CanvasEngineOption[]; defaults: CanvasEngineList['defaults'] };

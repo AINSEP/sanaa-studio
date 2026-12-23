@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { project, projectList, projectMediaLinkList, projectRenderStart, projectTextExport, renderPresetId, type Project } from '@sanaa/contracts';
 import { useT } from '@jini-ai/ui';
 import { field } from '../shared/controls.js';
+import { newestCopy } from '../shared/newest-copy.js';
 import { downloadProjectText, fileStem } from '../shared/project-download.js';
 import { type ReadState, type Session, useReadState } from '../shared/hooks.js';
 import { useSavedList } from '../shared/saved-list-read.js';
@@ -15,7 +16,7 @@ export function useProjects(session: Session, showJob: (id: string) => void) {
   const id = picked ?? list[0]?.id;
   const [saved, accept] = useState<Project>();
   const loadedRead = useReadState({ api, id: 'project.get', args: JSON.stringify({ id }), schema: project, stamp, enabled: !!id }), loaded = loadedRead.value;
-  const active = latestProject({ id, saved, loaded });
+  const active = newestCopy(id, loaded, saved);
   useLeaveDeleted({ picked, shown: active?.id, select, accept, say: () => setSuccess(t('This project was deleted.')), listRead, loadedRead });
   const mediaRead = useLibraryAssets({ api, stamp, kind: 'video' }), media = mediaRead.value?.items ?? [];
   const audioRead = useLibraryAssets({ api, stamp, kind: 'audio' }), audio = audioRead.value?.items ?? [];
@@ -82,8 +83,4 @@ function useLeaveDeleted({ picked, shown, select, accept, say, listRead, loadedR
 
 export function renderInput({ id, revision }: Pick<Project, 'id' | 'revision'>, data: FormData) {
   return { id, revision, preset: renderPresetId.parse(field(data, 'preset')), burnCaptions: data.has('burnCaptions') };
-}
-
-function latestProject({ id, saved, loaded }: { id?: string; saved?: Project; loaded?: Project }) {
-  return saved && saved.id === id && saved.revision > (loaded?.revision ?? -1) ? saved : loaded;
 }

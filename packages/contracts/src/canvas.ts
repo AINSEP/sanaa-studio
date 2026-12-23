@@ -90,3 +90,20 @@ const chords = [
 export const canvasShortcuts = chords.map(chord => ({
   action: chord.action, key: chord.key, mod: 'mod' in chord, shift: 'shift' in chord,
 }));
+
+/** What `canvas.shortcuts.list` answers. */
+export const canvasShortcutList: z.ZodType<typeof canvasShortcuts> = z.array(z.object({
+  action: z.enum(['delete', 'left', 'right', 'up', 'down', 'clear', 'selectAll', 'copy', 'paste', 'duplicate', 'undo', 'redo']),
+  key: z.enum(['Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Escape', 'a', 'c', 'v', 'd', 'z', 'y']),
+  mod: z.boolean(), shift: z.boolean(),
+}));
+
+const historyStep = z.object({ command: z.string(), revision: z.number() });
+export const canvasHistory = z.object({ undo: z.array(historyStep), redo: z.array(historyStep), limit: z.number() });
+export type CanvasHistory = z.output<typeof canvasHistory>;
+export const canvasClipboard = z.object({ count: z.number() });
+export type CanvasClipboard = z.output<typeof canvasClipboard>;
+export const canvasEngineList = z.object({ defaults: z.record(canvasMode, z.string()), options: z.array(z.object({
+  id: z.string(), label: z.string(), modes: z.array(canvasMode), ink: z.boolean().optional(),
+})) });
+export type CanvasEngineList = z.output<typeof canvasEngineList>;
