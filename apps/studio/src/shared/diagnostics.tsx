@@ -134,9 +134,11 @@ export function ApprovalRow({ entry, session, t }: {
   // The owner sends the exact server-reviewed arguments, not a chat summary.
   const approve = () => decision.send(() => invoke(entry.tool, entry.input, entry.id));
   const decline = () => decision.send(() => invoke('chat.approval.respond', { id: entry.id, approve: false }));
-  return <div>
+  return <div className="approval-row">
     <ApprovalSummary entry={entry} t={t}/>
-    <button type="button" disabled={decision.pending} onClick={approve}>{t('Approve once')}</button>
-    <button type="button" disabled={decision.pending} onClick={decline}>{t('Decline')}</button>
+    <div className="approval-row-actions">
+      <button type="button" disabled={decision.pending} onClick={approve}>{t('Approve once')}</button>
+      <button type="button" disabled={decision.pending} onClick={decline}>{t('Decline')}</button>
+    </div>
   </div>;
 }

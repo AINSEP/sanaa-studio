@@ -184,6 +184,11 @@ input::file-selector-button {
   background: var(--popover); box-shadow: var(--shadow-md);
 }
 .flyout pre { white-space: pre-wrap; color: var(--muted); }
+/* Each request in the bell panel is set off from the next, so its two buttons are plainly its own. */
+.approval-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); padding-top: 12px; }
+.approval-row > p { margin: 0; }
+.approval-row + .approval-row { margin-top: 12px; border-top: 1px solid var(--border); }
+.approval-row-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 
 .settings-toggle { display: flex; align-items: center; gap: var(--space-2); font-weight: var(--weight-strong); }
 .local-access-settings button, .local-access-settings h3 { margin-top: var(--space-3); }
