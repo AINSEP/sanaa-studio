@@ -52,7 +52,9 @@ async function call(page: Page, { moduleId, capability, input, signal }: Call) {
 
 /** A page's own words for what went wrong reach the caller. */
 function refusal(error: unknown, signal: AbortSignal) {
-  if (signal.aborted) return new Refusal('unavailable', 'The editor page did not answer. Keep the editor tab visible and try again.');
+  // The page is not stopped by this, so what it was asked to run may still happen.
+  if (signal.aborted) return new Refusal('unavailable', 'The editor page did not answer in time and may still be working. '
+    + 'Keep the editor tab visible, and check the document before trying again.');
   return new Refusal('unavailable', error instanceof Error ? error.message : 'The editor page could not finish this.');
 }
 
