@@ -9,7 +9,6 @@ const live = (state: string) => state === 'queued' || state === 'running';
 type StreamInput = {
   api: StudioApi; id: string; tool?: string; signal: AbortSignal;
   onUpdate(value: JobEvent): unknown;
-  onDisconnect?(): Promise<boolean>;
 };
 class BodyReadFailure extends Error {}
 const reconnectStartMs = 250;
@@ -26,7 +25,7 @@ export async function streamJob(input: StreamInput) {
   while (!input.signal.aborted) {
     const result = await followConnection(path, input);
     if (input.signal.aborted) return false;
-    if (result === 'terminal' || await input.onDisconnect?.()) return true;
+    if (result === 'terminal') return true;
     delay = nextDelay(result === 'progress' ? 0 : delay);
     await pause(delay, input.signal);
   }
@@ -128,8 +127,7 @@ export function jobFollower(api: StudioApi, refresh: () => void): ModuleViewHost
       onUpdate(value);
       return true;
     };
-    const onDisconnect = () => readAfterDisconnect({ api, id, tool, accept });
-    void streamJob({ api, id, tool, signal, onUpdate: accept, onDisconnect })
+    void streamJob({ api, id, tool, signal, onUpdate: accept })
       .then(ended => { if (ended && !signal.aborted) refresh(); }, (error: unknown) => {
         if (signal.aborted) return;
         refresh();
@@ -139,14 +137,6 @@ export function jobFollower(api: StudioApi, refresh: () => void): ModuleViewHost
       });
     return () => { abort.abort(); };
   };
-}
-
-async function readAfterDisconnect({ api, id, tool, accept }: {
-  api: StudioApi; id: string; tool: string; accept(value: JobEvent): boolean;
-}) {
-  const result = await api.invoke(tool || 'video.job.get', { id }).catch(() => undefined);
-  const value = result?.ok ? jobEvent.safeParse(result.value).data : undefined;
-  return !!value && value.id === id && accept(value) && !live(value.state);
 }
 
 type JobVersion = { id: string; state: string; updatedAt?: unknown; progress?: unknown };

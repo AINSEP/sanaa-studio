@@ -117,7 +117,7 @@ test('refreshes once and reports a coded failure when a module job disappears', 
     t.mock.timers.tick(30_000);
     await setImmediate();
     assert.deepEqual(requests, Array<string>(streamed ? 2 : 1).fill('/api/job-events/job-1?tool=photo.job.get'));
-    assert.deepEqual(reads, streamed ? [{ id: 'photo.job.get', input: { id } }] : []);
+    assert.deepEqual(reads, []);
     assert.equal(refreshed, 1);
     stop();
   }
@@ -201,7 +201,7 @@ test('a module job follower reconnects after a dropped connection and refreshes 
   t.mock.timers.tick(250);
   await setImmediate();
   assert.equal(requests, 2);
-  assert.deepEqual(reads, [{ id: 'demo.job.get', input: { id } }]);
+  assert.deepEqual(reads, []);
   assert.deepEqual(actions, [terminal, 'refresh']);
   stop();
 });
@@ -229,20 +229,18 @@ test('a subscribed module receives the terminal job then refreshes Studio exactl
   assert.deepEqual(actions, [finished, 'refresh']);
 });
 
-test('a fresh video job read can finish the job after its event stream drops', async () => {
+test('the first event on reconnect can finish a video job', async () => {
   const running = { id, state: 'running', progress: 0.8, updatedAt: 10 };
   const finished = { ...terminal, updatedAt: 11 };
   const actions: unknown[] = [];
   const refreshed = deferred<void>();
-  const api = createApi(async (path, init) => {
+  const api = createApi(async path => {
     actions.push(path);
-    if (path !== '/api/tools/call') return events(JSON.stringify(running));
-    assert.deepEqual(JSON.parse(String(init?.body)), { id: 'video.job.get', input: { id } });
-    return Response.json({ ok: true, value: finished });
+    return events(JSON.stringify(actions.length === 1 ? running : finished));
   });
   jobFollower(api, () => { actions.push('refresh'); refreshed.resolve(); })('', id, update => actions.push(update));
   await refreshed.promise;
-  assert.deepEqual(actions, ['/api/job-events/job-1', running, '/api/tools/call', finished, 'refresh']);
+  assert.deepEqual(actions, ['/api/job-events/job-1', running, '/api/job-events/job-1', finished, 'refresh']);
 });
 
 test('job state keeps newer progress and terminal answers across reads', () => {
