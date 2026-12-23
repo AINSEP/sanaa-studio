@@ -21,25 +21,23 @@ export function useEditorReads(session: Session, target: Target, hasImages: bool
   const historyRead = useReadState({ api, stamp, id: 'canvas.history.list', args: JSON.stringify({ documentId }), schema: historySchema, enabled: !!documentId }), history = historyRead.value;
   const clipboardRead = useReadState({ api, stamp, id: 'canvas.clipboard.get', args: '{}', schema: clipboardSchema, enabled: !!documentId }), clipboard = clipboardRead.value;
   const shortcutsRead = useReadState({ api, stamp: 0, id: 'canvas.shortcuts.list', args: '{}', schema: shortcutsSchema, enabled: !!documentId }), shortcuts = shortcutsRead.value;
-  const ticks = useMediaPoll(hasImages);
-  const links = useRead({ api, stamp: stamp + ticks, id: 'canvas.media.links', args: JSON.stringify({ documentId, artboardId }), schema: canvasMediaLinks,
+  const links = useRead({ api, stamp, id: 'canvas.media.links', args: JSON.stringify({ documentId, artboardId }), schema: canvasMediaLinks,
     enabled: !!artboardId && hasImages });
   return { failures: [historyRead, clipboardRead, shortcutsRead], history, clipboard, shortcuts, links: hasImages ? links ?? [] : [] };
 }
 
-export function useMediaPoll(active: boolean) {
+export function useCanvasPoll() {
   const [ticks, tick] = useState(0);
   const onScreen = useContext(PageActive);
   const missed = useRef(false);
   useEffect(() => {
-    if (!active) return;
     if (!onScreen) { missed.current = true; return; }
     const run = () => tick(value => value + 1);
     // A page shown again reads at once.
     if (missed.current) run();
     missed.current = false;
-    // The library may change outside Studio. Recheck only while an artboard has image links and can be seen.
+    // Other tabs and tools can change the artboard or its media links.
     return pollWhileVisible(run, 4000);
-  }, [active, onScreen]);
+  }, [onScreen]);
   return ticks;
 }

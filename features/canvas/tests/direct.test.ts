@@ -126,3 +126,18 @@ test('reading a document after artboard deletion clears all views of the deleted
   assert.equal((await service.getInteraction(target)).sketchTool, 'draw', 'The active view was cleared.');
   assert.equal((await service.getInteraction(tab)).viewport.zoom, 1, 'The inactive view was cleared too.');
 });
+
+test('a second tab reads shared edits and drops a deleted layer from its selection', async () => {
+  const service = bindCanvas(canvasTestDeps(createMemoryCanvas())).service;
+  const { target, layer } = await fixture(service);
+  const editingTab = { ...target, view: 'editing' }, watchingTab = { ...target, view: 'watching' };
+  await service.add({ ...target, revision: 0, layer });
+  await service.setInteraction({ ...editingTab, selection: [layer.id] });
+  assert.deepEqual((await service.getInteraction(watchingTab)).selection, [layer.id]);
+  const moved = { ...layer.bounds, x: 0.4 };
+  await service.pose({ ...target, revision: 1, poses: [{ id: layer.id, bounds: moved, rotation: 0 }] });
+  assert.deepEqual((await service.layers(watchingTab))[0]?.bounds, moved);
+  await service.deleteLayers({ ...target, revision: 2, ids: [layer.id] });
+  assert.deepEqual(await service.layers(watchingTab), []);
+  assert.deepEqual((await service.getInteraction(watchingTab)).selection, []);
+});
