@@ -29,7 +29,7 @@ export function decodeHistory(value: unknown): StoredHistory {
       }),
     })) })) };
   }
-  const restore = ({ before, after, ...edit }: z.infer<typeof edit>) => ({ ...edit, before: expand(before), after: expand(after) });
+  const restore = ({ before, after, ...metadata }: z.infer<typeof edit>) => ({ ...metadata, before: expand(before), after: expand(after) });
   return { past: past.map(restore), future: future.map(restore) };
 }
 
