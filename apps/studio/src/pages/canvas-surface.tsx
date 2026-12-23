@@ -1,7 +1,7 @@
 import { Suspense, useLayoutEffect, useRef, useState, type DragEvent, type ComponentType } from 'react';
-import type { CanvasSurface } from '@sanaa/canvas/engine';
+import type { CanvasEditorId, CanvasSurface } from '@sanaa/canvas/engine';
 
-export type SurfaceOptions = Readonly<Record<string, ComponentType<CanvasSurface>>>;
+export type SurfaceOptions = Readonly<Record<CanvasEditorId, ComponentType<CanvasSurface>>>;
 type SurfaceProps = Omit<CanvasSurface, 'width' | 'height'>;
 
 export function CanvasStage({ Editor, surface, loading, dropSvg, svgError, label }: {
