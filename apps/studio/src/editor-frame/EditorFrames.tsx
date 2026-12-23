@@ -5,6 +5,7 @@ import { isModulePath, type CraftEditorPage, type EngineJob, type RouteTable } f
 import { megabytes } from '../pages/ModulesPage.js';
 import { claimStudioTab } from '../shared/studio-tab.js';
 import type { Session } from '../shared/hooks.js';
+import { useEditorCrashes } from './crashes/index.js';
 import { LibraryPublisher, type EditorsByModule } from './documents.js';
 import { useEditorFiles } from './files.js';
 import { useDocumentActions, useEditorPageContext } from './hooks.js';
@@ -53,6 +54,7 @@ function EditorFrame({ site, title, active, chat, side, session, documents }: Fr
   const model = useEditorFiles(site, session);
   const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
   useFrameFocus(frame, active);
+  useEditorCrashes(frame, site);
   // An editor that does not always show its right-hand column says which way it is now.
   const place = useEditorPlace(site.moduleId);
   // A frame that goes away takes its report with it.
