@@ -269,3 +269,39 @@ test('a paused job subscription resumes with the last accepted snapshot', () => 
   assert.deepEqual(seeds, [id, running]);
   assert.equal(stopped, 2);
 });
+
+test('keeps a module job running through temporary HTTP failures and caps reconnect delays', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const statuses = [503, 429, 500, 502, 504, 429, 503, 500, 503, 429];
+  const delays = [250, 500, 1000, 2000, 4000, 8000, 16000, 30000, 30000, 30000];
+  let requests = 0;
+  const actions: unknown[] = [];
+  const api = createApi(async () => {
+    const status = statuses[requests++];
+    return status ? new Response(null, { status }) : events(JSON.stringify(terminal));
+  });
+  const stop = jobFollower(api, () => { actions.push('refresh'); })('demo.job.get', { id, state: 'running' }, update => actions.push(update));
+  for (const [index, delay] of delays.entries()) {
+    await setImmediate();
+    t.mock.timers.tick(delay - 1);
+    await setImmediate();
+    assert.equal(requests, index + 1);
+    assert.deepEqual(actions, []);
+    t.mock.timers.tick(1);
+  }
+  await setImmediate();
+  assert.equal(requests, statuses.length + 1);
+  assert.deepEqual(actions, [terminal, 'refresh']);
+  stop();
+});
+
+test('a refused module stream preserves the last job state', async () => {
+  const updates: unknown[] = [];
+  let refreshes = 0;
+  const api = createApi(async () => new Response(null, { status: 403 }));
+  const stop = jobFollower(api, () => { refreshes++; })('demo.job.get', { id, state: 'running' }, update => updates.push(update));
+  await setImmediate();
+  assert.deepEqual(updates, []);
+  assert.equal(refreshes, 1);
+  stop();
+});

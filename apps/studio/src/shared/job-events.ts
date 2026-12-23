@@ -41,6 +41,7 @@ async function followConnection(path: string, input: StreamInput) {
   }
   if (input.signal.aborted) return 'disconnected';
   if (response.status === 404) throw new Refusal('not_found', 'This job is no longer available. Start a new job if needed.');
+  if (response.status === 429 || response.status >= 500) return 'disconnected';
   if (!response.ok || !response.body) throw new Refusal('unavailable', 'Studio could not open job updates. Refresh to check the job status.');
   try {
     return await followBody(response.body, input);
@@ -131,7 +132,7 @@ export function jobFollower(api: StudioApi, refresh: () => void): ModuleViewHost
       .then(ended => { if (ended && !signal.aborted) refresh(); }, (error: unknown) => {
         if (signal.aborted) return;
         refresh();
-        if (tool && error instanceof Refusal && (!last || live(last.state))) {
+        if (tool && error instanceof Refusal && error.code === 'not_found' && (!last || live(last.state))) {
           onUpdate({ ...last, id, state: 'failed', code: error.code, message: error.message });
         }
       });
