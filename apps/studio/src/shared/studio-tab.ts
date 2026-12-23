@@ -2,7 +2,7 @@ const key = 'sanaa.tab.inUse';
 let studioTab: ReturnType<typeof createStudioTab> | undefined;
 
 export function startStudioTab() {
-  studioTab ??= createStudioTab(window);
+  studioTab = createStudioTab(window);
 }
 
 export const isStudioTabInUse = () => studioTab?.inUse() ?? true;
@@ -13,11 +13,14 @@ export const subscribeStudioTab = (listener: () => void) => studioTab?.subscribe
 export function createStudioTab(browser: Window) {
   let inUse = false;
   const listeners = new Set<() => void>();
+  const notify = () => { for (const listener of listeners) listener(); };
   const report = (owned: boolean) => {
     if (inUse === owned) return;
     inUse = owned;
-    for (const listener of listeners) listener();
+    notify();
   };
+  // A return reports again even when nothing changed here: a restarted server has forgotten the page.
+  browser.addEventListener('focus', () => { if (inUse) notify(); });
   const locks = browser.navigator.locks;
   const update = locks ? watchLock(browser, locks, report) : watchStorage(browser, report);
   return {

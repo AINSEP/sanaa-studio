@@ -50,11 +50,11 @@ test('a visible Studio window queues, steals on focus, and rejoins after losing 
   stolen.end.reject(new DOMException('Lock stolen', 'AbortError'));
   await setImmediate();
   await held;
-  assert.deepEqual(reported, [true, false]);
+  assert.deepEqual(reported, [true, true, false]);
   const queued = tab.requests[2]!;
   assert.ok(queued.options.signal);
   const tookOver = queued.grant();
-  assert.deepEqual(reported, [true, false, true]);
+  assert.deepEqual(reported, [true, true, false, true]);
   tab.window.dispatchEvent(new Event('pagehide'));
   await tookOver;
   assert.equal(studio.inUse(), false);

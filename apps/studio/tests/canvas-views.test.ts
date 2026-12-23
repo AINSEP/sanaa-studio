@@ -7,6 +7,7 @@ import { useCanvasDocuments } from '../src/pages/canvas-documents.js';
 import { useCanvas } from '../src/pages/canvas-model.js';
 import { createApi } from '../src/shared/api.js';
 import { usePageContext, useTools } from '../src/shared/hooks.js';
+import { startStudioTab } from '../src/shared/studio-tab.js';
 import { runHook } from './run-hook.js';
 
 const id = (n: number) => exampleId.slice(0, -1) + n;
@@ -21,9 +22,10 @@ const translate = () => (key: string) => key;
 const ok = (value: unknown) => Response.json({ ok: true, value });
 
 function browser(context: TestContext) {
-  const window = Object.assign(new EventTarget(), { HTMLIFrameElement: class {} });
   let focused = false;
   const document = Object.assign(new EventTarget(), { visibilityState: 'visible', hasFocus: () => focused });
+  const window = Object.assign(new EventTarget(), { HTMLIFrameElement: class {}, document, navigator: {} });
+  Object.defineProperty(window, 'localStorage', { get: () => globalThis.localStorage });
   Object.assign(globalThis, { window, document });
   context.after(() => { Reflect.deleteProperty(globalThis, 'window'); Reflect.deleteProperty(globalThis, 'document'); });
   return { window, document, focus(value: boolean) {
@@ -69,6 +71,7 @@ test('brand applies to the shown selection while the focus claim is pending', as
 
 test('page context publishes on return and ignores background changes', async context => {
   const tab = browser(context);
+  startStudioTab();
   const published: string[] = [];
   const api = createApi(async (_path, request) => {
     const { input } = JSON.parse(String(request?.body));
@@ -87,6 +90,7 @@ test('page context publishes on return and ignores background changes', async co
     await hook.settle();
     tab.focus(false);
     tab.document.visibilityState = 'hidden';
+    tab.document.dispatchEvent(new Event('visibilitychange'));
     selected = id(5);
     hook.rerender();
     await hook.settle();
@@ -112,6 +116,8 @@ test('the last used tab reports while another app has focus, and a tab beside it
     if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
     else Reflect.deleteProperty(globalThis, 'localStorage');
   });
+  startStudioTab();
+  const storageChanged = () => tab.window.dispatchEvent(Object.assign(new Event('storage'), { key: null }));
   const published: string[] = [];
   const api = createApi(async (_path, request) => {
     published.push(JSON.parse(String(request?.body)).input.layerId);
@@ -126,9 +132,11 @@ test('the last used tab reports while another app has focus, and a tab beside it
     await select(id(5));
     assert.equal(published.at(-1), id(5));
     for (const key of stored.keys()) stored.set(key, 'another tab');
+    storageChanged();
     await select(id(6));
     assert.equal(published.at(-1), id(5));
     stored.clear();
+    storageChanged();
     await select(id(7));
     assert.equal(published.at(-1), id(7));
   } finally { hook.unmount(); await hook.settle(); }
