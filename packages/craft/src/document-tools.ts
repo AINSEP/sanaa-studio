@@ -1,6 +1,6 @@
 import {
-  defineTool, editorStep, exampleId, id, Refusal, type EditorDocument, type EditorStep, type LiveEditorDocument, type LiveEditors, type ModuleActivation,
-  type ModuleAsset, type ModuleContribution, type ModuleDefinition, type ModuleServices, type Risk, type Tool,
+  defineTool, editorStep, exampleId, id, Refusal, type EditorDocument, type EditorLook, type EditorPicture, type EditorStep, type LiveEditorDocument,
+  type LiveEditors, type ModuleActivation, type ModuleAsset, type ModuleContribution, type ModuleDefinition, type ModuleServices, type Risk, type Tool,
 } from '@sanaa/contracts';
 import { z } from 'zod';
 import { editorSession, type EditorSession } from './editor.js';
@@ -10,14 +10,16 @@ export type DocumentFiles = { read(path: string): Promise<Uint8Array>; write(pat
 export type DocumentAccess = { editors: LiveEditors; files: DocumentFiles };
 
 /** What the AI sees of the open document. */
-export type DocumentView = { picture: Uint8Array; text: string; output?: readonly string[] };
-/** An edit that ran whose picture then failed: there is nothing to show, only why. */
-type Unpictured = { picture?: undefined; text?: undefined; output: readonly string[]; missing: string };
+export type DocumentView = EditorLook & { output?: readonly string[] };
+/** What a tool answers with. An edit whose whole look then failed has no text either, only why. */
+type Shown = EditorPicture & { text?: string; output?: readonly string[] };
 export type ActionContext = { signal: AbortSignal; services: ModuleServices; files: DocumentFiles };
+/** An engine renders the picture itself, before anything changes, so its answer always has one. */
+type Rendered = DocumentView & { picture: Uint8Array };
 /** How a module changes and pictures its open document, when its page takes no commands itself. */
 export type DocumentEngineActions = {
-  look(bytes: Uint8Array, context: ActionContext): Promise<DocumentView>;
-  edit(input: { bytes: Uint8Array; steps: readonly EditorStep[] }, context: ActionContext): Promise<DocumentView & { bytes: Uint8Array }>;
+  look(bytes: Uint8Array, context: ActionContext): Promise<Rendered>;
+  edit(input: { bytes: Uint8Array; steps: readonly EditorStep[] }, context: ActionContext): Promise<Rendered & { bytes: Uint8Array }>;
 };
 
 export type DocumentToolsConfig = {
@@ -85,10 +87,10 @@ function actions({ config: { engine }, services, files, ...session }: Session, e
     if (!commands) throw new Refusal('unavailable', 'This editor page takes no commands.');
     return {
       look: () => commands.look(),
-      // The steps have run by the time the picture is taken, so a failed picture must not read as a failed edit.
+      // The steps have run by the time of the look, so a failed look must not read as a failed edit.
       edit: async (steps: readonly EditorStep[]) => {
         const output = await commands.run(steps);
-        return commands.look().then(view => ({ output, ...view }), (error: unknown): Unpictured => ({ output, missing: reasonOf(error) }));
+        return commands.look().then(view => ({ output, ...view }), (error: unknown): Shown => ({ output, missing: reasonOf(error) }));
       },
       revert: () => commands.revert(),
     };
@@ -106,11 +108,14 @@ const reasonOf = (error: unknown) => error instanceof Error ? error.message : St
 function lookTool(session: Session) {
   const { label, namespace, noun } = session.config;
   return defineTool({ id: namespace + '.document.look', risk: 'read', serialize: false,
-    description: 'See the ' + noun + ' that is open in the ' + label + ' editor right now: a picture and what ' + label + ' says about it.\nUse when: The owner asks about what they have open, or before editing it to learn its parts and their IDs.\nDon\'t use when: Asking about a Library file that is not open; use ' + namespace + '.inspect or ' + namespace + '.list_commands.\nArguments: none.\nReturns: Text describing the ' + noun + ', and a PNG image.\nSide effects: None.\nFails when: ' + notReady + '.\nExample requests: "what do I have open?"; "how does it look now?".',
+    description: 'See the ' + noun + ' that is open in the ' + label + ' editor right now: a picture and what ' + label + ' says about it.\nUse when: The owner asks about what they have open, or before editing it to learn its parts and their IDs.\nDon\'t use when: Asking about a Library file that is not open; use ' + namespace + '.inspect or ' + namespace + '.list_commands.\nArguments: none.\nReturns: Text describing the ' + noun + ', and a PNG image, or why no picture could be taken.\nSide effects: None.\nFails when: ' + notReady + '.\nExample requests: "what do I have open?"; "how does it look now?".',
     keywords: ['see open ' + noun, 'current document', 'look at editor', 'what is open'], usageNotes: liveNotes(label) + seeIt,
     input: noDocument, example: {}, run: (_input, context) => session.run(context, async (editor, signal) =>
-      shown(await actions(session, editor, signal).look(), 'The open ' + noun + '.')) });
+      seen(await actions(session, editor, signal).look(), 'The open ' + noun + '.')) });
 }
+
+const seen = (view: DocumentView, note: string) =>
+  shown(view, view.missing === undefined ? note : note + ' No picture of it could be taken: ' + view.missing + '.');
 
 function editTool(session: Session) {
   const { label, namespace, noun, example, engine, editNote = '' } = session.config;
@@ -124,7 +129,7 @@ function editTool(session: Session) {
     run: ({ steps }, context) => session.run(context, async (editor, signal) => {
       const view = await actions(session, editor, signal).edit(steps);
       const made = 'Edited the open ' + noun + '.';
-      return shown(view, 'missing' in view ? made + ' ' + unpictured(namespace, view.missing) : made);
+      return shown(view, view.missing === undefined ? made : made + ' ' + unpictured(namespace, view.missing));
     }) });
 }
 
@@ -183,7 +188,7 @@ function saveTool(session: Session) {
 }
 
 /** A tool result the model can see: a few facts as text, then the picture as an image block. */
-function shown({ picture, text, output }: DocumentView | Unpictured, note: string) {
+function shown({ picture, text, output }: Shown, note: string) {
   const state = text && text.length > maxText ? text.slice(0, maxText) + '…' : text;
   const summary = JSON.stringify({ note, state, ...output?.length ? { output: output.map(line => line.slice(0, maxText)) } : {} });
   const image = picture ? [{ type: 'image', mimeType: 'image/png', data: Buffer.from(picture).toString('base64') }] : [];

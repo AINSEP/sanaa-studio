@@ -81,8 +81,8 @@ function port(page: Page, moduleId: string, signal: AbortSignal): LiveEditorDocu
       run: async steps => editorReply.run.parse(await run(editorCapability.run, editorRequest.run.parse({ steps }))).results,
       revert: async () => { editorReply.revert.parse(await run(editorCapability.revert, {})); },
       look: () => withTransfer(transfers, undefined, async reply => {
-        const { text } = editorReply.look.parse(await run(editorCapability.look, { reply }));
-        return { text, picture: received(transfers, reply) };
+        const { text, missing } = editorReply.look.parse(await run(editorCapability.look, { reply }));
+        return missing === undefined ? { text, picture: received(transfers, reply) } : { text, missing };
       }),
     },
   };

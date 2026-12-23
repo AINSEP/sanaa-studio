@@ -104,8 +104,12 @@ async function mark(page: Page) {
 }
 
 async function look(page: Page) {
-  const api = await page.api();
-  const frame = await api.renderFrame({}).then(({ png }) => png, async () => String((await api.screenshot()).png));
   const { renderer: _renderer, ...state } = await summary(page);
-  return { picture: decodeBase64(frame), text: JSON.stringify({ project: state, composition: await composition(page) }) };
+  return { text: JSON.stringify({ project: state, composition: await composition(page) }), picture: () => picture(page) };
+}
+
+/** The frame at the current time, or the editor's window while there is no composition to render. */
+async function picture(page: Page) {
+  const api = await page.api();
+  return decodeBase64(await api.renderFrame({}).then(({ png }) => png, async () => String((await api.screenshot()).png)));
 }

@@ -23,18 +23,26 @@ function effectcraft() {
     'comp.info': () => { throw new Error('there is no composition'); },
     'file.saveAs': ({ path }) => { fx.path = String(path); download(fx.path, items().join('|')); },
   };
+  /** What the next screenshots, or commands, fail with. */
+  const faults: { refuses?: string; broken?: string } = {};
   const api = {
-    execute: async (command: string, params: Record<string, unknown>) => commands[command]!(params),
+    execute: async (command: string, params: Record<string, unknown>) => {
+      if (faults.broken) throw new Error(faults.broken);
+      return commands[command]!(params);
+    },
     addFile: async (file: File) => {
       if (!file.name.endsWith('.ecproj')) { fx.files.add(file.name); return change(file.name); }
       Object.assign(fx, { path: '/' + file.name, states: [{ id: 's9', items: (await file.text()).split('|') }], current: 0 });
     },
     renderFrame: async () => { throw new Error('there is no composition'); },
-    screenshot: async () => ({ png: base64('window of ' + items().join('|')) }),
+    screenshot: async () => {
+      if (faults.refuses) throw new Error(faults.refuses);
+      return { png: base64('window of ' + items().join('|')) };
+    },
   };
   const page = framedEditor({ api: { effectcraft: api, effectcraftLoad: { readyMs: 5 } } });
   download = downloads(page.frame.contentWindow as unknown as Record<string, unknown>);
-  return { fx, items, change, page, editor: createEditorDocument(page.frame) };
+  return { fx, items, change, page, faults, editor: createEditorDocument(page.frame) };
 }
 
 /** The browser parts a download goes through. */
@@ -73,12 +81,23 @@ test('commands change the open project and revert takes exactly them back', asyn
   const { items, change, editor } = effectcraft();
   await editor.commands!.run([{ command: 'layer.newText', params: { text: 'a' } }]);
   const look = await editor.commands!.look();
-  assert.equal(decode(look.picture), 'window of a');
+  assert.equal(decode(look.picture!), 'window of a');
   await editor.commands!.revert();
   assert.deepEqual(items(), []);
   await editor.commands!.run([{ command: 'layer.newText', params: { text: 'a' } }]);
   change('by hand');
   await assert.rejects(editor.commands!.revert(), /changed after the last AI edit/);
+});
+
+test('with no composition and no frame to screenshot, a look still says what is open, and why there is no picture', async () => {
+  const { faults, editor } = effectcraft();
+  await editor.open(media('clip.mp4'));
+  faults.refuses = 'no frame was presented (window hidden or display asleep)';
+  const look = await editor.commands!.look();
+  assert.deepEqual([look.picture, look.missing], [undefined, faults.refuses]);
+  assert.deepEqual((JSON.parse(look.text) as { project: { items: string[] }; composition: unknown }).project.items, ['clip.mp4']);
+  faults.broken = 'the project cannot be read';
+  await assert.rejects(editor.commands!.look(), /cannot be read/);
 });
 
 test('a click that changes nothing is not a change, and one that changes something is', async () => {

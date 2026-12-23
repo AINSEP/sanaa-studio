@@ -56,8 +56,7 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
     undo: () => vector.execute('edit.undo'),
     look: async () => {
       const info = await vector.inspect();
-      const picture = await vector.file('png');
-      return { picture, text: JSON.stringify(Object.fromEntries(described.map(key => [key, info[key]]))) };
+      return { text: JSON.stringify(Object.fromEntries(described.map(key => [key, info[key]]))), picture: () => vector.file('png') };
     },
     watch: events => host.watch({ ...events, exported: exported => { void handedOver(vector, events, exported); } }),
     silent: true,

@@ -27,10 +27,10 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
     execute: ({ command, params }) => page.execute(command, params),
     mark: () => mark(page),
     undo: () => page.execute('edit.undo'),
-    look: async () => {
-      const { data } = await (await api()).screenshot();
-      return { picture: decodeBase64(String(data)), text: JSON.stringify(await (await api()).docInspect()) };
-    },
+    look: async () => ({
+      text: JSON.stringify(await (await api()).docInspect()),
+      picture: async () => decodeBase64(String((await (await api()).screenshot()).data)),
+    }),
     silent: true,
   });
 }

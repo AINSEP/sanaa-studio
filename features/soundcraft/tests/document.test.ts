@@ -84,7 +84,7 @@ test('revert takes back the last edit although the view changed since, and keeps
   const add = (name: string) => [{ command: 'track.new', params: { name } }];
   await editor.commands!.run(add('a'));
   studio.zoom = 4;
-  assert.equal(decode((await editor.commands!.look()).picture), 'window of a');
+  assert.equal(decode((await editor.commands!.look()).picture!), 'window of a');
   await editor.commands!.revert();
   assert.equal(studio.tracks.length, 0);
   await editor.commands!.run(add('a'));

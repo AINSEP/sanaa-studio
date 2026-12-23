@@ -77,7 +77,7 @@ test('commands change the front design, and revert undoes exactly the last run o
   const { tab, state, editor } = figcraft();
   await editor.open(mock());
   assert.deepEqual(await editor.commands!.run([step('a'), step('b')]), ['{"id":2}', '{"id":3}']);
-  assert.equal(decode((await editor.commands!.look()).picture), 'picture of box|a|b');
+  assert.equal(decode((await editor.commands!.look()).picture!), 'picture of box|a|b');
   await editor.commands!.revert();
   assert.deepEqual([tab().layers, state.undone], [['box'], ['file', 'file']]);
 });
@@ -85,7 +85,7 @@ test('commands change the front design, and revert undoes exactly the last run o
 test('an empty page is pictured from the screen', async () => {
   const { editor } = figcraft();
   await editor.open(file('Blank.figcraft', 'Blank'));
-  assert.equal(decode((await editor.commands!.look()).picture), 'screen');
+  assert.equal(decode((await editor.commands!.look()).picture!), 'screen');
 });
 
 test('a hand edit is unsaved work; looking at another tab is not', async () => {

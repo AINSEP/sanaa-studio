@@ -38,12 +38,14 @@ export const editorReply = {
   replace: z.object({ replaced: z.boolean(), name: documentName }),
   run: z.object({ results: z.array(z.string()) }),
   revert: z.object({}),
-  look: z.object({ text: z.string() }),
+  look: z.object({ text: z.string(), missing: z.string().optional() }),
 };
 
 export type EditorDocument = { name: string; bytes: Uint8Array };
-/** What the open document looks like: a PNG picture and what the editor says about it. */
-export type EditorLook = { picture: Uint8Array; text: string };
+/** A PNG picture, or why none could be taken. */
+export type EditorPicture = { picture: Uint8Array; missing?: undefined } | { picture?: undefined; missing: string };
+/** What the open document looks like: what the editor says about it, and its picture when one could be taken. */
+export type EditorLook = EditorPicture & { text: string };
 /**
  * For an editor whose page takes commands: they run on the open document itself, so the owner's hand edits and the
  * editor's own undo history stay. `revert` takes back the last `run` while nothing else has changed the document.
