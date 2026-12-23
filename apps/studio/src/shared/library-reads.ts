@@ -5,8 +5,8 @@ import { ReadFailure, readTool, useReadState, type Session } from './hooks.js';
 type LibraryScope = { kind?: MediaKind; folderId?: string; query?: string; includePsd?: boolean; trash?: boolean };
 type LibraryRead = Pick<Session, 'api' | 'stamp'> & LibraryScope;
 
-export function useLibraryAssets({ api, stamp, trash, ...scope }: LibraryRead) {
-  return useLibraryPages<Asset>({ api, stamp, id: listTool(scope, trash), schema: libraryPage, scope });
+export function useLibraryAssets({ api, stamp, pollStamp, trash, ...scope }: LibraryRead & { pollStamp?: number }) {
+  return useLibraryPages<Asset>({ api, stamp, pollStamp, id: listTool(scope, trash), schema: libraryPage, scope });
 }
 
 /** One page for the Library grid, which has its own paging controls. Pickers need the whole list. */
@@ -25,14 +25,14 @@ function listTool(scope: LibraryScope, trash?: boolean) {
 
 type Page<T> = { items: T[]; next?: string };
 type Pages<T> = {
-  api: StudioApi; stamp: number; id: string; scope: object;
+  api: StudioApi; stamp: number; pollStamp?: number; id: string; scope: object;
   schema: import('zod').ZodType<Page<T>>;
 };
 
-function useLibraryPages<T>({ api, stamp, id, schema, scope }: Pages<T>) {
+function useLibraryPages<T>({ api, stamp, pollStamp, id, schema, scope }: Pages<T>) {
   const args = JSON.stringify(scope);
   return useReadState({
-    api, stamp, id, args, schema,
+    api, stamp, pollStamp, id, args, schema,
     load: () => readLibraryPages(async after => {
       const reply = await readTool(api, { id, args: JSON.stringify({ ...scope, limit: 100, after }), schema });
       return schema.parse(reply.value);

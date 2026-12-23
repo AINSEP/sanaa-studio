@@ -1,4 +1,4 @@
-import { libraryCounts, rasterMime } from '@sanaa/contracts';
+import { rasterMime } from '@sanaa/contracts';
 import { useState } from 'react';
 import { asset, canvasMode, document, type Artboard, type CanvasDocument as Doc, type CanvasResizePreset, type Layer } from '@sanaa/contracts';
 import { fitImageBounds, newLayerBounds } from '@sanaa/canvas/engine';
@@ -39,7 +39,7 @@ export function useCanvas(session: Session, options: CanvasOptions = {}) {
   const save: SaveCanvas = write => queue(change, write);
   const { interaction, setInteraction, marquee, selectAll, clearSelection } = useInteractionHook(canvasSession, change);
   const layer = board?.layers.find(item => item.id === interaction.selection[0]);
-  const { images, imagesRead } = useImages(session);
+  const { images, imagesRead } = useImages(api, pollStamp);
   const registryRead = useReadState({ api, stamp: 0, id: 'canvas.engine.list', args: '{}', schema: engines }), registry = registryRead.value;
   usePageContext({ api, route: '/canvas', ...boardContext({ documents, doc, board, boards, selected: interaction.selection }),
     scope: { documentId: change.documentId, artboardId: change.artboardId, layerId: layer?.id } });
@@ -102,10 +102,9 @@ function newLayer(data: FormData, { board, images }: { board?: Artboard; images:
     bounds: board && image ? fitImageBounds(box, { image: image.probe, artboard: board }) : box };
 }
 
-function useImages({ api, stamp }: Pick<Session, 'api' | 'stamp'>) {
-  // Every canvas edit raises the stamp. The whole list is read again only when the number of images changed.
-  const counts = useReadState({ api, stamp, id: 'library.counts', args: '{}', schema: libraryCounts }).value;
-  const imagesRead = useLibraryAssets({ api, stamp: counts?.images ?? 0, kind: 'image' });
+function useImages(api: Session['api'], pollStamp: number) {
+  // The Library has no change token, and counts miss swaps and renames.
+  const imagesRead = useLibraryAssets({ api, stamp: 0, pollStamp, kind: 'image' });
   return { imagesRead, images: imagesRead.value?.items.filter(asset => rasterMime.safeParse(asset.mime).success) ?? [] };
 }
 function coordinates(doc?: Doc, board?: { id: string }): Target {

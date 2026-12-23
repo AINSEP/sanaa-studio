@@ -195,8 +195,9 @@ test('a Canvas edit replaces a slow read, while a poll waits for the replacement
   } finally { hook.unmount(); await hook.settle(); }
 });
 
-test('canvas offers every Library image and reads the list again only when their number changes', async context => {
+test('canvas offers every Library image and notices swaps and renames on a poll', async context => {
   browser(context);
+  context.mock.timers.enable({ apis: ['setInterval'] });
   const photo = (n: number) => ({ id: '30000000-0000-4000-8000-' + String(n).padStart(12, '0'), name: 'Photo ' + n, blob: 'a'.repeat(64),
     mime: 'image/png', bytes: 1, folderId: null, trashedAt: null, createdAt: n, probe: {}, provenance: null });
   const photos = Array.from({ length: 101 }, (_, index) => photo(index));
@@ -204,7 +205,6 @@ test('canvas offers every Library image and reads the list again only when their
   const api = createApi(async (_path, request) => {
     const { id, input } = JSON.parse(String(request?.body));
     switch (id) {
-      case 'library.counts': return ok({ all: photos.length, images: photos.length, videos: 0, trash: 0 });
       case 'library.list':
         lists++;
         return ok(input.after ? { items: photos.slice(100) } : { items: photos.slice(0, 100), next: photos[99]!.id });
@@ -218,18 +218,24 @@ test('canvas offers every Library image and reads the list again only when their
     const session = useTools(api, translate);
     return { model: useCanvas(session, { useTHook: translate }), refresh: session.refresh };
   });
-  const edit = async () => { hook.current.refresh(); await hook.settle(); await hook.settle(); };
-  const count = () => hook.current.model.images.length;
+  const poll = async () => { context.mock.timers.tick(4000); await hook.settle(); };
+  const images = () => hook.current.model.images;
   try {
     await hook.settle();
     await hook.settle();
-    assert.equal(count(), 101);
-    const read = lists;
-    await edit();
-    assert.equal(lists, read);
-    photos.push(photo(101));
-    await edit();
-    assert.equal(count(), 102);
+    assert.equal(images().length, 101);
+    assert.equal(lists, 2, 'The two pages should each be read once.');
+    hook.current.refresh();
+    await hook.settle();
+    assert.equal(lists, 2);
+    photos.splice(100, 1, photo(101));
+    await poll();
+    assert.deepEqual(images().map(image => image.id), photos.map(photo => photo.id));
+    photos[0]!.name = 'Renamed photo';
+    photos.push(photo(102));
+    await poll();
+    assert.equal(images()[0]?.name, 'Renamed photo');
+    assert.equal(images().length, 102);
   } finally { hook.unmount(); await hook.settle(); }
 });
 
@@ -461,7 +467,7 @@ test('canvas polling reads the open board and its links, and history follows rev
     assert.deepEqual(hook.current.history, history);
     calls.length = 0;
     await poll();
-    assert.deepEqual(calls.sort(), ['canvas.interaction.get', 'canvas.media.links', 'canvas.state.get']);
+    assert.deepEqual(calls.sort(), ['canvas.interaction.get', 'canvas.media.links', 'canvas.state.get', 'library.list']);
     calls.length = 0;
     doc.revision++;
     await poll();
