@@ -31,7 +31,7 @@ function editor(respond: (sent: Sent) => unknown) {
   }
   renderToStaticMarkup(createElement(Probe));
   const save = (write: Parameters<NonNullable<typeof queue>>[1]) => queue!(target, write);
-  return { sent, basics: canvasBasics({ session, target, interaction, save, readSelection: () => true }),
+  return { sent, basics: canvasBasics({ session, target, interaction, save }),
     edits: canvasEdits({ session, t: key => key, interaction, save, setInteraction: async () => true, marquee: async () => true }) };
 }
 

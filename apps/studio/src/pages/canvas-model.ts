@@ -39,17 +39,17 @@ export function useCanvas(session: Session, options: CanvasOptions = {}) {
   const { doc, board, boards } = selection({ documents, documentId, boardId, slug: options.slug });
   const change = coordinates(doc, board);
   const save: SaveCanvas = write => queue(change, write);
-  const { interaction, setInteraction, readSelection, marquee } = useInteractionHook(canvasSession, change);
+  const { interaction, setInteraction, marquee, selectAll, clearSelection } = useInteractionHook(canvasSession, change);
   const layer = board?.layers.find(item => item.id === interaction.selection[0]);
   const { images, imagesRead } = useImages(session);
   const registryRead = useReadState({ api, stamp: 0, id: 'canvas.engine.list', args: '{}', schema: engines }), registry = registryRead.value;
   usePageContext({ api, route: '/canvas', ...boardContext({ documents, doc, board, boards, selected: interaction.selection }),
     scope: { documentId: change.documentId, artboardId: change.artboardId, layerId: layer?.id } });
   const reads = useEditorReads(canvasSession, change, !!board?.layers.some(item => item.content.kind === 'image'));
-  const basics = canvasBasics({ session, target: change, interaction, save, readSelection });
+  const basics = canvasBasics({ session, target: change, interaction, save });
   function open(id: string, slug?: string) { selectDocument(id); if (slug) options.openCanvas?.(slug); }
   return {
-    t, documents, doc, boards, board, layer, images, selectBoard, registry, interaction, api, status, ...reads, ...basics,
+    t, documents, doc, boards, board, layer, images, selectBoard, registry, interaction, api, status, ...reads, ...basics, selectAll, clearSelection,
     selectDocument: (id: string) => open(id, documents.find(item => item.id === id)?.slug),
     async create(data: FormData) {
       const result = await save(() => invoke('canvas.document.create', { id: crypto.randomUUID(), name: field(data, 'name'),

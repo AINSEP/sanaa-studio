@@ -130,3 +130,87 @@ test('a focus claim is cancelled on blur and board change, and a failed claim re
     assert.equal(claims.length, 4);
   } finally { hook.unmount(); await hook.settle(); }
 });
+
+function interactionRequests(apiCall: string, pending: ReturnType<typeof Promise.withResolvers<Response>>[]) {
+  const api = createApi(async (_path, request) => {
+    const { id } = JSON.parse(String(request?.body));
+    if (id !== apiCall) return ok(null);
+    const requestReply = Promise.withResolvers<Response>();
+    pending.push(requestReply);
+    return requestReply.promise;
+  });
+  return api;
+}
+
+test('a confirmed zoom survives stale poll replies until a later-started read arrives', async () => {
+  const reads: ReturnType<typeof Promise.withResolvers<Response>>[] = [];
+  const api = interactionRequests('canvas.interaction.get', reads);
+  const write = Promise.withResolvers<unknown>();
+  const invoke = async () => write.promise;
+  let stamp = 0;
+  const hook = runHook(() => useInteraction({ ...useTools(api, translate), stamp, invoke },
+    { documentId: drawing.id, artboardId: id(3) }));
+  const zoomed = { ...interaction, viewport: { x: 0, y: 0, zoom: 2 } };
+  try {
+    await hook.settle();
+    reads[0]!.resolve(ok(interaction));
+    await hook.settle();
+    const saved = hook.current.setInteraction({ viewport: zoomed.viewport });
+    stamp++;
+    hook.rerender();
+    await hook.settle();
+    stamp++;
+    hook.rerender();
+    await hook.settle();
+    write.resolve(zoomed);
+    await saved;
+    reads[2]!.resolve(ok(interaction));
+    await hook.settle();
+    assert.equal(hook.current.interaction.viewport.zoom, 2);
+    stamp++;
+    hook.rerender();
+    await hook.settle();
+    reads.at(-1)!.resolve(ok({ ...zoomed, viewport: { x: 0, y: 0, zoom: 3 } }));
+    await hook.settle();
+    reads[1]!.resolve(ok(interaction));
+    await hook.settle();
+    assert.equal(hook.current.interaction.viewport.zoom, 3);
+  } finally { hook.unmount(); await hook.settle(); }
+});
+
+test('an older selection response cannot drop a layer from the next Shift-click', async context => {
+  browser(context);
+  const writes: ReturnType<typeof Promise.withResolvers<Response>>[] = [];
+  const pendingRead = Promise.withResolvers<Response>();
+  let read = false;
+  const api = createApi(async (_path, request) => {
+    const { id, input } = JSON.parse(String(request?.body));
+    if (id === 'canvas.document.list') return ok([drawing]);
+    if (id === 'canvas.interaction.get') {
+      if (read) return pendingRead.promise;
+      read = true;
+      return ok(interaction);
+    }
+    if (id !== 'canvas.interaction.set') return ok([]);
+    const reply = Promise.withResolvers<Response>();
+    writes.push(reply);
+    if (writes.length === 3) reply.resolve(ok({ ...interaction, selection: input.selection }));
+    return reply.promise;
+  });
+  const hook = runHook(() => useCanvas(useTools(api, translate), { useTHook: translate }));
+  try {
+    await hook.settle();
+    const older = hook.current.selectLayer(id(4), true);
+    const newer = hook.current.selectLayer(id(5), true);
+    const both = { ...interaction, selection: [id(4), id(5)] };
+    writes[1]!.resolve(ok(both));
+    await newer;
+    writes[0]!.resolve(ok({ ...interaction, selection: [] }));
+    await older;
+    await hook.settle();
+    assert.deepEqual(hook.current.interaction.selection, both.selection);
+    await hook.current.selectLayer(id(4), true);
+    await hook.settle();
+    assert.deepEqual(hook.current.interaction.selection, [id(5)]);
+  } finally { hook.unmount(); await hook.settle(); }
+});

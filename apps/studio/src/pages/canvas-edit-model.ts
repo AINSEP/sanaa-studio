@@ -1,9 +1,9 @@
-import { useContext, useEffect, useState } from 'react';
-import { canvasInteraction, document as canvasDocument, outcome, type CanvasInteraction, type CanvasMode, type CanvasViewport } from '@sanaa/contracts';
+import { useContext, useEffect, useMemo, useState } from 'react';
+import { canvasInteraction, canvasShortcutTools, document as canvasDocument, outcome, type CanvasInteraction, type CanvasMode, type CanvasViewport } from '@sanaa/contracts';
 import type { CanvasIntent } from '@sanaa/canvas/engine';
 import { PageActive } from '../shell/page-slots.js';
 import { field } from '../shared/controls.js';
-import { useRead, type Session } from '../shared/hooks.js';
+import type { Session } from '../shared/hooks.js';
 import type { CanvasWrite, SaveCanvas } from './canvas-save.js';
 
 export type Target = { documentId?: string; artboardId?: string; revision?: number };
@@ -59,24 +59,53 @@ function useActivateView({ api, refresh }: Session, args: string, enabled: boole
   }, [api, refresh, args, enabled, onScreen]);
 }
 
-export function useInteraction(session: Session, target: Target) {
-  const { api, stamp, invoke } = session;
-  const args = JSON.stringify({ documentId: target.documentId, artboardId: target.artboardId, view: canvasView() });
-  useActivateView(session, args, !!target.artboardId);
-  const [receipt, store] = useState<{ key: string; view: CanvasInteraction; stamp: number }>();
-  const viewed = useRead({ api, stamp, args, schema: canvasInteraction, id: 'canvas.interaction.get', enabled: !!target.artboardId });
-  const interaction = receipt?.key === args && receipt.stamp >= stamp ? receipt.view : viewed ?? defaultInteraction;
-  function readSelection(result: unknown) {
-    const parsed = canvasInteraction.safeParse(result);
+function useInteractionState({ api, stamp, invoke }: Session, args: string, enabled: boolean) {
+  const scope = useMemo(() => ({ active: true, started: 0, confirmed: 0, lastWrite: 0 }), [api, args]);
+  const [shown, show] = useState<{ scope: typeof scope; interaction: CanvasInteraction }>();
+  useEffect(() => {
+    scope.active = true;
+    return () => { scope.active = false; };
+  }, [scope]);
+  useEffect(() => {
+    if (!enabled) return;
+    let pending = true;
+    const confirmed = scope.confirmed;
+    void api.invoke('canvas.interaction.get', JSON.parse(args)).then(result => {
+      if (!pending || !result.ok || confirmed !== scope.confirmed) return;
+      const parsed = canvasInteraction.safeParse(result.value);
+      if (parsed.success) show({ scope, interaction: parsed.data });
+    }).catch(() => undefined);
+    return () => { pending = false; };
+  }, [api, args, enabled, scope, stamp]);
+
+  async function write(tool: string, changes: object) {
+    const started = ++scope.started;
+    const parsed = canvasInteraction.safeParse(await invoke(tool, { ...JSON.parse(args), ...changes }));
     if (!parsed.success) return false;
-    store({ key: args, view: parsed.data, stamp: stamp + 1 });
+    if (scope.active && started > scope.lastWrite) {
+      scope.lastWrite = started;
+      // Reads already in flight may have observed the old selection or camera.
+      scope.confirmed++;
+      show({ scope, interaction: parsed.data });
+    }
     return true;
   }
-  const setInteraction = (changes: Partial<CanvasInteraction>) =>
-    invoke('canvas.interaction.set', { ...JSON.parse(args), ...changes }).then(readSelection);
-  const marquee = (intent: Extract<CanvasIntent, { kind: 'marquee' }>) =>
-    invoke('canvas.interaction.marquee', { ...JSON.parse(args), box: intent.box, additive: intent.additive }).then(readSelection);
-  return { interaction, setInteraction, readSelection, marquee };
+  return { interaction: shown?.scope === scope ? shown.interaction : defaultInteraction, write };
+}
+
+export function useInteraction(session: Session, target: Target) {
+  const args = JSON.stringify({ documentId: target.documentId, artboardId: target.artboardId, view: canvasView() });
+  const enabled = !!target.artboardId;
+  useActivateView(session, args, enabled);
+  const { interaction, write } = useInteractionState(session, args, enabled);
+  return {
+    interaction,
+    setInteraction: (changes: Partial<CanvasInteraction>) => write('canvas.interaction.set', changes),
+    marquee: (intent: Extract<CanvasIntent, { kind: 'marquee' }>) =>
+      write('canvas.interaction.marquee', { box: intent.box, additive: intent.additive }),
+    selectAll: () => write(canvasShortcutTools.selectAll, {}),
+    clearSelection: () => write(canvasShortcutTools.clear, { selection: [] }),
+  };
 }
 
 type EditInput = { session: Session; interaction: CanvasInteraction; layerId?: string; t(key: string): string;
