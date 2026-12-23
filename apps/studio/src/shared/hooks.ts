@@ -71,7 +71,7 @@ export function invokeFailureNotice(error: unknown, t: (key: string) => string) 
   return t('Studio could not reach the local server.');
 }
 
-type ReadRequest<T> = { api: StudioApi; id: string; args: string; schema: z.ZodType<T>; stamp: number; enabled?: boolean; load?: () => Promise<T> };
+type ReadRequest<T> = { api: StudioApi; id: string; args: string; schema: z.ZodType<T>; stamp: number; pollStamp?: number; enabled?: boolean; load?: () => Promise<T> };
 export type ReadState<T> = { value?: T; error?: Error; loading: boolean; retry(): void };
 
 /** The server's own reason, or that its answer did not fit. Anything else never reached it. */
@@ -85,7 +85,7 @@ export function ReadProvider({ children }: { children?: ReactNode }) {
 }
 
 /** The one door to Jini's fetch cache. A failed re-read keeps the last good value. */
-export function useReadState<T>(required: ReadRequest<T> & { pollStamp?: number }): ReadState<T> {
+export function useReadState<T>(required: ReadRequest<T>): ReadState<T> {
   const { api, id, args, schema, stamp, enabled = true } = required;
   const scope = useFetchQueryScope({ owner: api });
   const fetch = async () => required.load ? { value: await required.load() } : readTool(api, { id, args, schema });

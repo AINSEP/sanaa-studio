@@ -295,13 +295,23 @@ test('keeps a module job running through temporary HTTP failures and caps reconn
   stop();
 });
 
-test('a refused module stream preserves the last job state', async () => {
+test('a refused stream keeps the last job state until status confirms the failure', async () => {
   const updates: unknown[] = [];
   let refreshes = 0;
-  const api = createApi(async () => new Response(null, { status: 403 }));
+  const status = deferred<Response>();
+  const reads: unknown[] = [];
+  const api = createApi(async (path, init) => {
+    if (path !== '/api/tools/call') return new Response(null, { status: 403 });
+    reads.push(JSON.parse(String(init?.body)));
+    return status.promise;
+  });
   const stop = jobFollower(api, () => { refreshes++; })('demo.job.get', { id, state: 'running' }, update => updates.push(update));
   await setImmediate();
   assert.deepEqual(updates, []);
+  assert.deepEqual(reads, [{ id: 'demo.job.get', input: { id } }]);
+  status.resolve(Response.json({ ok: true, value: { id, state: 'failed', message: 'The job failed.' } }));
+  await setImmediate();
+  assert.deepEqual(updates, [{ id, state: 'failed', message: 'The job failed.' }]);
   assert.equal(refreshes, 1);
   stop();
 });
@@ -331,12 +341,13 @@ test('followers share one stream and replay its latest snapshot until the last f
   assert.equal(requests[0]?.aborted, true);
 });
 
-test('a new follower can reopen a refused stream while an earlier follower is still mounted', async t => {
+test('a new follower shares a resumed stream after the status tool reports a running job', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const running = { id, state: 'running' };
   const updated = { ...running, progress: 0.8 };
   let requests = 0;
-  const api = createApi(async () => {
+  const api = createApi(async path => {
+    if (path === '/api/tools/call') return Response.json({ ok: true, value: running });
     requests++;
     if (requests === 1) return events(JSON.stringify(running));
     if (requests === 2) return new Response(null, { status: 403 });
@@ -350,11 +361,33 @@ test('a new follower can reopen a refused stream while an earlier follower is st
   await setImmediate();
   const recent: unknown[] = [];
   const second = follow('demo.job.get', id, value => recent.push(value));
-  assert.deepEqual(recent, [running]);
+  assert.deepEqual(recent, [updated]);
   await setImmediate();
   first();
   second();
   assert.equal(requests, 3);
-  assert.deepEqual(updates, [running, updated]);
-  assert.deepEqual(recent, [running, updated]);
+  assert.deepEqual(updates, [running, running, updated]);
+  assert.deepEqual(recent, [updated]);
+});
+
+test('a malformed video stream checks status once and reports when updates still fail', async () => {
+  const reads: unknown[] = [];
+  let streams = 0;
+  const api = createApi(async (path, init) => {
+    if (path !== '/api/tools/call') { streams++; return events('{'); }
+    reads.push(JSON.parse(String(init?.body)));
+    return Response.json({ ok: true, value: { id, state: 'running', progress: 0.6 } });
+  });
+  const finished = deferred<void>();
+  const updates: unknown[] = [];
+  const stop = jobFollower(api, finished.resolve)('', { id, state: 'running' }, value => updates.push(value));
+  await finished.promise;
+  assert.deepEqual(reads, [{ id: 'video.job.get', input: { id } }]);
+  assert.equal(streams, 2);
+  assert.deepEqual(updates, [
+    { id, state: 'running', progress: 0.6 },
+    { id, state: 'failed', progress: 0.6, code: 'invalid_input',
+      message: 'Studio received an invalid job update. Refresh to check the job status.' },
+  ]);
+  stop();
 });

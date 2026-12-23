@@ -33,8 +33,8 @@ export function useModuleCatalog(api: StudioApi) {
     return refreshModuleCatalog(api, setCatalog, controller.signal);
   }, [api]);
   useEffect(() => () => pending.current?.abort(), [api]);
-  const setItems = (update: SetStateAction<ModuleListing[] | undefined>) => {
+  const setItems = useCallback((update: SetStateAction<ModuleListing[] | undefined>) => {
     setCatalog(current => ({ ...current, items: typeof update === 'function' ? update(current.items) : update }));
-  };
+  }, []);
   return { ...catalog, refresh, setItems };
 }

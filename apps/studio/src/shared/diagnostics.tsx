@@ -10,6 +10,7 @@ import { useRead, useReadState, type Session } from './hooks.js';
 import { formatCpu, formatMemory, CpuFigure, MemoryFigure, ProcessName, ResourceWarnings } from './resource-values.js';
 import { useResources } from './resources-state.js';
 import { ReadError } from './read-error.js';
+import { pollWhileVisible } from './visible-poll.js';
 import { actionName, activityTime } from './action-names.js';
 
 const approvalSchema = z.array(z.object({ id: z.uuid(), tool: z.string(), label: z.string().optional(),
@@ -19,14 +20,11 @@ const eventSchema = z.array(z.object({ id: z.uuid(), occurred: z.number(), tool:
 function useDiagnostics(session: Session, useTHook = useT) {
   const t = useTHook();
   const { api, stamp } = session;
-  const [approvalStamp, tick] = useState(0);
-  useEffect(() => {
-    const timer = setInterval(() => { if (!document.hidden) tick(value => value + 1); }, 3500);
-    return () => clearInterval(timer);
-  }, []);
-  const approvals = useRead({ api, stamp: stamp + approvalStamp, id: 'studio.approvals.list', args: '{}', schema: approvalSchema });
+  const [pollStamp, tick] = useState(0);
+  useEffect(() => pollWhileVisible(() => tick(value => value + 1), 3500), []);
+  const approvals = useRead({ api, stamp, pollStamp, id: 'studio.approvals.list', args: '{}', schema: approvalSchema });
   // Always read: the bell counts what the assistant did since Activity was last open.
-  const activityRead = useReadState({ api, stamp: stamp + approvalStamp, id: 'activity.list', args: '{}', schema: eventSchema });
+  const activityRead = useReadState({ api, stamp, pollStamp, id: 'activity.list', args: '{}', schema: eventSchema });
   return { t, activity: activityRead.value, activityRead, approvals };
 }
 

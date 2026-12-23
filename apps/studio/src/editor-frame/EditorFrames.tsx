@@ -3,6 +3,7 @@ import { useT } from '@jini-ai/ui';
 import { Button } from '@jini-ai/ui-kit/react';
 import { isModulePath, type CraftEditorPage, type EngineJob, type RouteTable } from '@sanaa/contracts';
 import { megabytes } from '../pages/ModulesPage.js';
+import { claimStudioTab } from '../shared/studio-tab.js';
 import type { Session } from '../shared/hooks.js';
 import { LibraryPublisher, type EditorsByModule } from './documents.js';
 import { useEditorFiles } from './files.js';
@@ -51,6 +52,7 @@ function EditorFrame({ site, title, active, chat, side, session, documents }: Fr
   const t = useT();
   const model = useEditorFiles(site, session);
   const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
+  useFrameFocus(frame, active);
   // An editor that does not always show its right-hand column says which way it is now.
   const place = useEditorPlace(site.moduleId);
   // A frame that goes away takes its report with it.
@@ -64,11 +66,31 @@ function EditorFrame({ site, title, active, chat, side, session, documents }: Fr
     style={frameStyle(site, place ?? site.panel.place ?? 'over', chat) as CSSProperties}>
     {model.files === 'ready'
       // Named by label, not `title`: the shell turns titles into tooltips, which would float over the whole editor.
-      ? <iframe ref={setFrame} className="studio-editor-frame" aria-label={t(title)} src={model.source} allow="fullscreen; clipboard-read; clipboard-write"/>
+      ? <iframe ref={setFrame} onFocus={claimStudioTab} className="studio-editor-frame" aria-label={t(title)} src={model.source} allow="fullscreen; clipboard-read; clipboard-write"/>
       : <EditorMissing site={site} model={model}/>}
     {model.files === 'ready' && loading && <p className="studio-editor-loading" role="status">{t('Loading the editor…')}</p>}
     {model.files === 'ready' && documents && <LibraryPublisher moduleId={site.moduleId} documents={documents} session={session} actions={actions}/>}
   </section>;
+}
+
+function useFrameFocus(frame: HTMLIFrameElement | null, active: boolean) {
+  useEffect(() => {
+    if (!frame || !active) return;
+    let child: Window | null = null;
+    const detach = () => {
+      child?.removeEventListener('focus', claimStudioTab);
+      child?.removeEventListener('focusin', claimStudioTab);
+    };
+    function attach() {
+      detach();
+      child = frame!.contentWindow;
+      child?.addEventListener('focus', claimStudioTab);
+      child?.addEventListener('focusin', claimStudioTab);
+    }
+    attach();
+    frame.addEventListener('load', attach);
+    return () => { frame.removeEventListener('load', attach); detach(); };
+  }, [frame, active]);
 }
 
 function EditorMissing({ site, model }: { site: CraftEditorPage; model: ReturnType<typeof useEditorFiles> }) {
