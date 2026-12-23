@@ -74,12 +74,12 @@ test('resize copy covers the destination with full-bleed image and shape layers 
 });
 
 test('resize rules are editable and a stretched text copy scales type uniformly in one undo step', async () => {
-  const { service, tools, derived, target } = await setup();
+  const { service, tools, target } = await setup();
   const text = layer({ kind: 'text', text: 'Title', color: '#ffffff' });
   await service.add({ ...target, revision: 0, layer: text });
   const toolId = 'canvas.layer.resize_rules.set';
   const tool = tools.find(entry => entry.id === toolId)!;
-  assert.equal(derived[toolId], 'write');
+  assert.equal(tool.risk, 'write');
   const resize = { scale: 'stretch', pin: ['top', 'bottom'] };
   const execute = (revision: number, rules: object | null) =>
     tool.execute({ ...target, id: text.id, revision, resize: rules }, { caller: 'agent' });

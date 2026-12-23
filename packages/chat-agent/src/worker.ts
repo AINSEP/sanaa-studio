@@ -1,5 +1,6 @@
 import { isAbsolute } from 'node:path';
-import { Refusal, workerReply, workerRequest, type WorkerTurn } from '@sanaa/contracts';
+import { Refusal, type WorkerTurn } from '@sanaa/contracts';
+import { workerReply, workerRequest } from './worker-messages.js';
 import { openTrace } from '@sanaa/trace-sqlite';
 import { listAgents } from './agents.js';
 import { z } from 'zod';

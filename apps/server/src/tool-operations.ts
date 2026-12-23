@@ -32,10 +32,10 @@ export function createDispatcher(required: { registry: ReadonlyMap<string, Tool>
       try {
         const raw = await tool.execute(parsed.data, { caller, signal });
         const result = failure.safeParse(raw);
-        if (tool.risk !== 'read') await audit(required, { tool: tool.id, caller, state: result.success ? 'failed' : 'completed' });
+        await audit(required, tool, { caller, state: result.success ? 'failed' : 'completed' });
         return result.success ? publicFailure(tool, context, result.data) : ok(secretResult(tool, context, raw));
       } catch (error) {
-        if (tool.risk !== 'read') await audit(required, { tool: tool.id, caller, state: droppedBy(error, signal) ? 'cancelled' : 'failed' });
+        await audit(required, tool, { caller, state: droppedBy(error, signal) ? 'cancelled' : 'failed' });
         return toolError(tool, context, error);
       }
     } });
@@ -122,7 +122,8 @@ function invalidFields(error: ZodError) {
   const reasons = [...new Set(error.issues.filter(issue => issue.code === 'custom').map(issue => issue.message))].slice(0, 3);
   return ['Check these input fields: ' + [...new Set(paths)].slice(0, 8).join(', ') + '.', ...reasons].join(' ');
 }
-async function audit(deps: Parameters<typeof createDispatcher>[0], input: { tool: string; caller: Invocation['caller']; state: string }) {
-  try { await deps.audit?.(input); }
+async function audit(deps: Parameters<typeof createDispatcher>[0], tool: Tool, input: { caller: Invocation['caller']; state: string }) {
+  if (tool.risk === 'read' || tool.audit === false) return;
+  try { await deps.audit?.({ ...input, tool: tool.id }); }
   catch (error) { deps.errors.reporter.record({ error, step: 'Record activity', operation: 'activity.append' }); }
 }

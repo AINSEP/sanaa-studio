@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
-  defineTool, engineJobRequest, exampleId, moduleManifest, moduleRequest, Refusal, type Contributor, type EngineJob, type InstallableModule, type ModuleDefinition, type ModuleListing,
+  defineTool, engineJobRequest, exampleId, moduleManifest, moduleRequest, Refusal, type EngineJob, type InstallableModule, type ModuleDefinition, type ModuleListing,
   type ModuleManifest, type ModuleServices, type RouteTable, unread, type ApprovalSubject,
 } from '@sanaa/contracts';
 import type { createApprovals } from './approvals.js';
@@ -8,7 +8,7 @@ import type { ModuleStore } from './adapters/sql/modules.js';
 import type { ModuleEngines } from './module-engines.js';
 import type { RouteRegistry, StagedRegistry } from './route-registry.js';
 import type { Activations } from './tool-operations.js';
-import type { ToolHandle, ToolSurface } from './wiring.js';
+import type { ToolBatch, ToolHandle, ToolSurface } from './wiring.js';
 
 type Activation = { manifest: ModuleManifest; token: string; handle: ToolHandle; controller: AbortController; dispose?(): Promise<void> };
 type Required = {
@@ -19,7 +19,7 @@ type Required = {
   /** Schedule a completed download's activation in the same write lane as direct lifecycle calls. */
   serialize(work: () => Promise<void>): Promise<void>;
   /** The Studio tool batch, rebuilt for each route table so `studio.navigate` and page context name the active pages. */
-  studio(table: RouteTable, installable: () => readonly InstallableModule[]): Contributor;
+  studio(table: RouteTable, installable: () => readonly InstallableModule[]): ToolBatch;
   /** The host services one activation may use; they refuse once its signal aborts. */
   services(moduleId: string, signal: AbortSignal): ModuleServices;
   report(error: unknown, step: string): void;
@@ -132,6 +132,7 @@ function stage(context: Context, definition: ModuleDefinition): Staged {
       throw new Refusal('conflict', 'The module tools do not match its manifest.');
     }
     if (contribution.tools.some(tool => required.tools.tools.has(tool.id))) throw new Refusal('conflict', 'A module tool ID is already in use.');
+    if (!contribution.derived) throw new Error('The module is missing its independent tool risks.');
     const change = required.tools.prepare({ detach: live.studio ? [live.studio] : [], attach: [[required.studio(registry.table, () => installable(context))], [contribution]] });
     return { manifest, registry, controller, change, dispose };
   } catch (error) {
@@ -265,9 +266,8 @@ function uninstallSubject(id: string, label: string | undefined): ApprovalSubjec
   return { sentence: 'Uninstall the module {module}, including any engine it downloaded?', values: { module: label }, covers: ['id'] };
 }
 
-function lifecycleTools(required: LifecycleActions): Contributor {
+function lifecycleTools(required: LifecycleActions): ToolBatch {
   return {
-    derived: { 'modules.install': 'write', 'modules.uninstall': 'irreversible', 'modules.engine.install': 'write', 'modules.engine.job.get': 'read', 'modules.engine.cancel': 'write' },
     tools: [
       defineTool({ id: 'modules.install', risk: 'write', description: 'Enable an optional Studio catalog module whose engine is already ready.\nUse when: Activating a module from the Studio catalog without downloading an engine archive (or when a custom engine path is configured).\nDon\'t use when: Downloading an engine and enabling its module in one step (use modules.engine.install instead) or removing a module (use modules.uninstall instead).\nArguments: id (kebab-case catalog module ID, e.g. "photo-craft").\nReturns: Updated array of ModuleListing objects (id, label, description, version, installed, optional engine).\nSide effects: Persists the module as installed and publishes its routes, slots, and tools; leaves Studio unchanged if staging fails.\nFails when: unavailable if the module engine is missing; not_found if id is not in the catalog; busy if an engine install/removal is in progress; conflict if module tools clash with the manifest or existing tools; invalid_input if id is malformed.\nExample requests: "enable the fixture module in Studio"; "turn on the photo module using my local engine".',
         keywords: ['install module', 'enable plugin', 'add module', 'activate extension'], usageNotes: 'Use modules.engine.install to download an engine and enable its module in one operation.',
@@ -277,7 +277,7 @@ function lifecycleTools(required: LifecycleActions): Contributor {
       defineTool({ id: 'modules.engine.install', risk: 'write', description: 'Download a catalog module\'s engine archive if needed and enable the module asynchronously.\nUse when: Installing an engine-backed module from the Modules tab in one operation.\nDon\'t use when: Checking download progress (use modules.engine.job.get instead), cancelling a download (use modules.engine.cancel instead), or enabling a module with no downloadable engine (use modules.install instead).\nArguments: id (kebab-case module ID from the catalog).\nReturns: EngineJob object with id, moduleId, state, phase, bytes, total, message, errorId, updatedAt (returns the active job if one is already running).\nSide effects: Starts a background download, verification, unpack, and module activation that persists the module and attaches its tools once done.\nFails when: unavailable if Studio is closing, the platform has no build, or a custom engine path is set and the module has nothing else to download; not_found if id has no downloadable engine; conflict if the module and engine are already installed; busy if a prior download is stopping or removal is running; invalid_input if id is malformed.\nExample requests: "download and install the photo craft engine"; "install this creative module with its engine".',
         keywords: ['download engine', 'install module engine', 'add extension', 'setup module'], usageNotes: 'Check modules.engine.job.get with the returned job ID. A succeeded job means the module is enabled and its tools are available.',
         input: moduleRequest, example: { id: 'example-module' }, run: input => required.engine.install(input.id) }),
-      defineTool({ id: 'modules.engine.job.get', risk: 'read', description: 'Read the current status, phase, and byte progress of a module engine installation job.\nUse when: Polling an engine download started by modules.engine.install until it reaches succeeded, failed, or cancelled.\nDon\'t use when: Starting a download (use modules.engine.install instead) or cancelling one (use modules.engine.cancel instead).\nArguments: id (UUID of the engine job returned by modules.engine.install).\nReturns: EngineJob object with id, moduleId, state, phase (downloading/verifying/unpacking/checking/activating/done), bytes, total, message, errorId, updatedAt.\nSide effects: None; read-only in-memory job lookup.\nFails when: not_found if the job ID does not exist or was pruned; invalid_input if id is not a UUID.\nExample requests: "check if the module download is finished"; "how much of the engine has downloaded?".',
+      defineTool({ id: 'modules.engine.job.get', jobEvents: true, risk: 'read', description: 'Read the current status, phase, and byte progress of a module engine installation job.\nUse when: Polling an engine download started by modules.engine.install until it reaches succeeded, failed, or cancelled.\nDon\'t use when: Starting a download (use modules.engine.install instead) or cancelling one (use modules.engine.cancel instead).\nArguments: id (UUID of the engine job returned by modules.engine.install).\nReturns: EngineJob object with id, moduleId, state, phase (downloading/verifying/unpacking/checking/activating/done), bytes, total, message, errorId, updatedAt.\nSide effects: None; read-only in-memory job lookup.\nFails when: not_found if the job ID does not exist or was pruned; invalid_input if id is not a UUID.\nExample requests: "check if the module download is finished"; "how much of the engine has downloaded?".',
         keywords: ['engine download status', 'install progress', 'poll module job', 'check installation'], input: engineJobRequest, example: { id: exampleId }, run: input => required.engine.get(input.id) }),
       defineTool({ id: 'modules.engine.cancel', risk: 'write', serialize: false, description: 'Request cancellation of a running module engine installation job.\nUse when: Stopping an in-progress engine download or activation started by modules.engine.install.\nDon\'t use when: Checking job progress (use modules.engine.job.get instead) or uninstalling an already-enabled module (use modules.uninstall instead).\nArguments: id (UUID of the engine job returned by modules.engine.install).\nReturns: Current EngineJob object for id (state transitions to cancelled once cleanup completes).\nSide effects: Aborts the active download/activation controller and cleans up partial files; runs outside the serialized write lane.\nFails when: not_found if the job ID does not exist; invalid_input if id is not a UUID.\nExample requests: "cancel the module engine download"; "stop installing this engine".',
         keywords: ['cancel engine install', 'abort download', 'stop module setup'], input: engineJobRequest, example: { id: exampleId }, run: input => required.engine.cancel(input.id) }),

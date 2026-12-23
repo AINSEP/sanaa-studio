@@ -1,23 +1,17 @@
-import { approvalDecision, chatInput, chatTitle, chosenProvider, defineTool, empty, exampleId, id, providerQuery, type Invocation, type Risk } from '@sanaa/contracts';
+import { approvalDecision, chatInput, chatTitle, chosenProvider, defineTool, empty, exampleId, id, providerQuery, type Invocation } from '@sanaa/contracts';
 import { z } from 'zod';
 import type { createChat } from './service.js';
 import type { ChatFiles, ChatFolders } from './settings/ports.js';
-import { settingsRisk, settingsTools } from './settings/tools.js';
+import { settingsTools } from './settings/tools.js';
 import { agentMessage } from './approval-events.js';
 import { deleteChat, sendMessage } from './approval-subjects.js';
-
-const risk = {
-  'chat.providers': 'read', 'chat.provider.select': 'write', 'chat.history': 'read',
-  'chat.conversation.list': 'read', 'chat.conversation.create': 'write', 'chat.conversation.seed': 'write', 'chat.conversation.rename': 'write', 'chat.conversation.delete': 'irreversible',
-  'chat.send': 'write', 'chat.stop': 'write', 'chat.approval.respond': 'write',
-} satisfies Record<string, Risk>;
 
 export function chatTools(required: {
   chat: ReturnType<typeof createChat>; approve(input: z.output<typeof approvalDecision>, caller: Invocation['caller']): unknown;
   folders: ChatFolders; files: ChatFiles;
 }) {
   const { chat, approve } = required;
-  return { derived: { ...risk, ...settingsRisk }, tools: [...settingsTools(required),
+  return { tools: [...settingsTools(required),
     defineTool({ id: 'chat.providers', risk: 'read', description: 'Check installed assistant CLIs, their sign-in status, and which chat provider is currently selected.\nUse when: Verifying which AI CLIs (claude, codex, gemini, opencode) are installed and signed in, or seeing which provider Studio will use next.\nDon\'t use when: Switching the active chat provider — use chat.provider.select instead.\nArguments: refresh (optional boolean, default false; set true to re-probe CLI login status instead of using cached results).\nReturns: Object with providers (array of { id, installed, auth, optional model }) and selected (active providerId, falling back to the first signed-in CLI or "local").\nSide effects: None; read-only provider inventory check.\nFails when: invalid_input if refresh is not a boolean.\nExample requests: "which AI assistants are installed and signed in?"; "refresh my chat CLI login status".', keywords: ['assistant cli', 'chat login', 'ai providers', 'provider setup', 'check sign in'],
       input: providerQuery, example: {}, run: chat.inventory }),
     defineTool({ id: 'chat.provider.select', risk: 'write', description: 'Select which assistant CLI or the local tool console Studio uses for future chat replies.\nUse when: Switching the active chat backend to claude, codex, gemini, opencode, or local.\nDon\'t use when: Checking which providers are installed and signed in — use chat.providers instead.\nArguments: provider (one of "claude", "codex", "gemini", "opencode", "local").\nReturns: Object with selected matching the saved provider ID.\nSide effects: Saves the provider preference in Studio settings and updates in-memory selection; does not affect an already-running reply.\nFails when: invalid_input if provider is not a valid providerId.\nExample requests: "switch Studio chat to Claude"; "use the local tool console for chat".', keywords: ['select provider', 'switch assistant', 'choose cli', 'chat backend'],
