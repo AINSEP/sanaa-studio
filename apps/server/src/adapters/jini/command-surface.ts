@@ -1,5 +1,6 @@
 import { CommandRefusal, COMMAND_SURFACE_GUIDANCE, createMcpHttpHandler, META_TOOLS } from '@jini-ai/mcp';
 import { createCommandSurface } from '@jini-ai/mcp/zod';
+import { studioLimits } from '@sanaa/contracts';
 import { randomUUID } from 'node:crypto';
 import { boundedPreview, chatMcp, type McpOperations, type McpRun } from '../../http/chat-mcp.js';
 import { appVersion } from '../../version.js';
@@ -31,7 +32,7 @@ type Surface = ReturnType<typeof bindCommands>;
 export function commandHttp(surface: Surface) {
   const callers = new WeakMap<Request, CommandCaller>();
   const handle = createMcpHttpHandler<CommandCaller>({ ...surface, call: (call, { context }) => discovery(surface, call, context) }, {
-    serverName: 'sanaa-studio', serverVersion: appVersion,
+    serverName: 'sanaa-studio', serverVersion: appVersion, maxRequestBodyBytes: studioLimits.jsonRequestBytes,
     resolveContext: request => callers.get(request) ?? new Response(null, { status: 401 }),
   });
   return (request: Request, context: CommandCaller) => { callers.set(request, context); return handle(request); };

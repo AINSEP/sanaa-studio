@@ -59,6 +59,21 @@ test('MCP refuses an oversized or malformed body in Studio\'s own words', async 
   assert.deepEqual(await send(''), malformed);
 });
 
+test('MCP takes a call of any size up to the request limit', async context => {
+  const { address } = await studio(context);
+  const call = async (padding: string) => {
+    const body = '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search_tools",'
+      + '"arguments":{"query":"export"},"_meta":{"padding":' + padding + '}}}';
+    const response = await fetch(address + '/mcp', { method: 'POST', headers, body });
+    assert.equal(response.status, 200);
+    const reply = await response.json();
+    assert.ok(reply && typeof reply === 'object' && 'result' in reply, 'The tool answers the call.');
+  };
+  await call('"' + 'x'.repeat(2 * 1024 ** 2) + '"');
+  // Just under the limit as sent, and several times over it if the numbers were written out again.
+  await call('[' + '1e20,'.repeat(Math.floor((studioLimits.jsonRequestBytes - 512) / 5)) + '0]');
+});
+
 test('MCP refuses a caller without the token before it reads the body', { timeout: 30_000 }, async context => {
   const { address, host } = await studio(context);
   await host.settings.setLocalAccess('locked');

@@ -28,7 +28,10 @@ export async function readBytes(req: IncomingMessage, limit: number): Promise<Bu
 }
 
 export async function readJson(req: IncomingMessage) {
-  const bytes = await readBytes(req, studioLimits.jsonRequestBytes);
+  return parseJson(await readBytes(req, studioLimits.jsonRequestBytes));
+}
+
+export function parseJson(bytes: Buffer) {
   try { return JSON.parse(bytes.toString('utf8')) as unknown; }
   catch (error) {
     if (error instanceof SyntaxError) throw new Refusal('invalid_input', 'Send a valid JSON request body.');
