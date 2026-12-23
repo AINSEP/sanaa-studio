@@ -7,7 +7,7 @@ import '@fontsource-variable/geist';
 import '@fontsource-variable/geist-mono';
 import './styles.css';
 import './shell/shell.css';
-import { Component, useCallback, useEffect, useMemo, type ComponentType, type ReactNode } from 'react';
+import { Component, useCallback, useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react';
 import type { SlotContribution } from '@sanaa/contracts';
 import { createRoot } from 'react-dom/client';
 import { I18nProvider, KitErrorBoundary, UiFailureProvider, useT } from '@jini-ai/ui';
@@ -93,14 +93,17 @@ function useShell(session: Session) {
     if (route) void session.invoke('studio.navigate', { route }).then(nav.localNavigation);
   };
   const chatShown = column.side === 'ai' && (!narrow || column.open);
-  return { nav, editor, column, narrow, closeColumn, go, chatShown };
+  const [chatOpened, setChatOpened] = useState(chatShown);
+  // Mount on first reveal and keep the dock mounted so hiding it preserves the current turn.
+  if (chatShown && !chatOpened) setChatOpened(true);
+  return { nav, editor, column, narrow, closeColumn, go, chatShown, chatOpened };
 }
 
 function Studio({ api }: { api: StudioApi }) {
   const t = useT();
   const session = useTools(api);
   const shell = useShell(session);
-  const { nav, editor, column, narrow, chatShown } = shell;
+  const { nav, editor, column, narrow, chatShown, chatOpened } = shell;
   const access = useLocalAccess(session);
   useDisclosureEscape();
   const diagnostics = useStudioDiagnostics(session);
@@ -125,7 +128,7 @@ function Studio({ api }: { api: StudioApi }) {
         <ShellPages page={nav.page} tab={nav.tab} session={session} changed={nav.refreshRegistry} links={{ table: nav.table, go: shell.go }}
           access={access} inventory={inventory} diagnostics={diagnostics} appearance={appearance}/>
       </main>}
-      assistant={<KitErrorBoundary title={t('The assistant could not be shown.')} incident={{ step: 'Show the assistant dock', operation: 'ui.chat' }}>
+      assistant={chatOpened && <KitErrorBoundary title={t('The assistant could not be shown.')} incident={{ step: 'Show the assistant dock', operation: 'ui.chat' }}>
         <AssistantSurface session={session} inventory={inventory} visible={chatShown} close={shell.closeColumn}/>
       </KitErrorBoundary>}/>;
 }
