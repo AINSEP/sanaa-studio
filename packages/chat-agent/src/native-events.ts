@@ -26,11 +26,11 @@ const payload = z.discriminatedUnion('type', [
 type NativeExit = { state: string; code?: number | null; signal?: string | null; authFailed?: boolean; sessionLost?: boolean };
 
 export function createNativeEvents({ emit, token, provider }: { emit(event: ChatEvent): void; token: string; provider: keyof typeof models | typeof externalDriver }) {
-  const native = new Map<string, string>();
   // One redactor per stream, so a credential split across deltas is still caught.
   const policy = { policy: 'exact-only', exactSecrets: [token], marker: '[redacted]' } as const;
   const redactor = createStreamingRedactor(policy);
   const clean = (value: string, max: number) => redactSecrets({ input: value }, policy).slice(0, max);
+  const tools = nativeTools({ clean, provider, publish: value => publishEvent(emit, value) });
   let hasText = false;
   let hasToolActivity = false;
   let stopReason: string | undefined;
@@ -49,23 +49,11 @@ export function createNativeEvents({ emit, token, provider }: { emit(event: Chat
         return text(event.delta);
       case 'tool_use':
         hasToolActivity = true;
-        return toolUse(event);
-      case 'tool_result': {
+        return tools.use(event);
+      case 'tool_result':
         hasToolActivity = true;
-        const id = native.get(event.toolUseId);
-        if (!id) return;
-        native.delete(event.toolUseId);
-        return publish({ kind: 'tool_result', toolUseId: id, content: '', isError: event.isError === true });
-      }
+        return tools.result(event);
     }
-  }
-  function toolUse(event: Extract<z.infer<typeof payload>, { type: 'tool_use' }>) {
-    if (studioTool(event.name, provider)) return;
-    // A missing input or unusable correlation ID must never hide a native call.
-    const id = event.id && event.id.length <= 256 && clean(event.id, 256) === event.id ? event.id : randomUUID();
-    const name = clean(event.name, 160) || 'native tool';
-    if (event.id) native.set(event.id, id);
-    publish({ kind: 'tool_use', id, name, input: null });
   }
   function text(delta: string) {
     hasText ||= delta.trim().length > 0;
@@ -82,6 +70,28 @@ export function createNativeEvents({ emit, token, provider }: { emit(event: Chat
     if (closing) publish({ kind: 'text', text: closing });
   }
   return { observe, finish, hasText: () => hasText };
+}
+
+function nativeTools({ provider, clean, publish }: {
+  provider: keyof typeof models | typeof externalDriver;
+  clean(value: string, max: number): string; publish(value: unknown): void;
+}) {
+  const ids = new Map<string, string>();
+  return {
+    use(event: Extract<z.infer<typeof payload>, { type: 'tool_use' }>) {
+      if (studioTool(event.name, provider)) return;
+      // Keep a separate ID for each call when its original identifier cannot be sent.
+      const id = event.id && event.id.length <= 256 && clean(event.id, 256) === event.id ? event.id : randomUUID();
+      if (event.id) ids.set(event.id, id);
+      publish({ kind: 'tool_use', id, name: clean(event.name, 160) || 'native tool', input: null });
+    },
+    result(event: Extract<z.infer<typeof payload>, { type: 'tool_result' }>) {
+      const id = ids.get(event.toolUseId);
+      if (!id) return;
+      ids.delete(event.toolUseId);
+      publish({ kind: 'tool_result', toolUseId: id, content: '', isError: event.isError === true });
+    },
+  };
 }
 
 function publishEvent(emit: (event: ChatEvent) => void, value: unknown) {

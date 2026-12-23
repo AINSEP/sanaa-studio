@@ -65,7 +65,12 @@ export function useCanvasInteractionState(session: Session, args: string, enable
     void api.invoke('canvas.interaction.get', JSON.parse(args)).then(result => {
       if (read < scope.shownRead || !result.ok || version !== scope.version) return;
       const parsed = canvasInteraction.safeParse(result.value);
-      if (parsed.success) { scope.shownRead = read; scope.confirmed = parsed.data; publish(scope); }
+      if (parsed.success) {
+        scope.shownRead = read;
+        scope.confirmed = parsed.data;
+        scope.selectionFailed = false;
+        publish(scope);
+      }
     }).catch(() => undefined);
   }, [api, args, enabled, scope, stamp]);
 
