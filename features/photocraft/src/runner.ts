@@ -1,8 +1,10 @@
 import { Refusal, type ModuleImage, type ModuleServices } from '@sanaa/contracts';
+import { withShape } from '@sanaa/craft/catalog';
 import { createCraftRunner } from '@sanaa/craft/job';
 import { engineOutput } from '@sanaa/craft/output';
 import { publication } from '@sanaa/craft/plan';
 import type { PhotoJob } from '../contracts.js';
+import { listingFor } from './catalog.js';
 import { outputName, type Plan } from './plan.js';
 import type { PhotoEngine } from './ports.js';
 
@@ -24,7 +26,8 @@ export function createPhotoRunner(deps: Deps) {
       if (!status.ready) throw new Refusal('unavailable', status.message);
       const output = staging.directory + '/result.' + plan.format;
       const shared = { source: { path: image.path, mime: image.mime }, output, format: plan.format, signal, progress };
-      const texts = await run(deps.engine, plan, shared);
+      const texts = await run(deps.engine, plan, shared)
+        .catch((error: unknown) => { throw withShape(error, listingFor(status.engine.version)); });
       commit();
       const item = publication({ plan, output, name: outputName(image.name, plan), distinct: true, engine: status.engine });
       const filed = await deps.services.library.publishMany({ outputs: [item], stripMetadata: plan.stripMetadata });

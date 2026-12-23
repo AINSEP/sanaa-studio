@@ -124,12 +124,14 @@ for (const variant of variants) {
   test(release.id + ' typed 422 and 503 failures keep their message and code through the job', posix, () => withModule(variant, async (host, fake) => {
     await value(host, 'modules.install', { id: release.id });
     const source = await importAsset(host, variant.source, variant.name);
+    const { params } = await value(host, namespace + '.describe_command', { command }) as { params: string };
     for (const status of [422, 503]) {
       const id = randomUUID();
       await value(host, namespace + '.run_command', { id, assetId: source.id, steps: [{ command, params: { fakeStatus: status } }] });
       const job = await settle(host, namespace + '.job.get', id);
       assert.equal(job.state, 'failed');
-      assert.equal(job.message, 'Fake engine said ' + status + '.');
+      // A refused step (422) also says what the command takes.
+      assert.equal(job.message, 'Fake engine said ' + status + '.' + (status === 422 ? '\n' + command + ' takes: ' + params : ''));
       assert.equal(job.code, status === 503 ? 'unavailable' : 'invalid_input');
       assert.equal(Boolean(job.errorId?.startsWith('ERR-')), status === 503);
       assert.deepEqual(job.resultAssetIds, []);
@@ -174,6 +176,19 @@ for (const variant of variants) {
 async function checkCatalog(host: Host, { namespace, command, release }: Variant) {
   const described = await value(host, namespace + '.describe_command', { command });
   assert.ok(described && typeof described === 'object' && 'catalog' in described && described.catalog === release.version);
+  await checkEmptySearch(host, namespace);
+}
+
+/** A search nothing answers: sound adds its own hint about plug-ins, texture has none; a later page adds no note. */
+async function checkEmptySearch(host: Host, namespace: string) {
+  const id = namespace + '.list_commands';
+  const { note } = await value(host, id, { query: 'zzzz' }) as { note: string };
+  if (namespace === 'sound') {
+    assert.match(note, /^No command matches these words\. EQ, compression .* engine\.plugins /);
+    assert.match(host.registry.get(id)?.usageNotes ?? '', /audiosuite\.process/);
+  } else assert.equal(note, 'No command matches these words. Try other words, or list without a query.');
+  const later = await value(host, id, { query: 'zzzz', cursor: 'a' }) as object;
+  assert.ok(!('note' in later) && !('best' in later), JSON.stringify(later));
 }
 
 async function checkCancelTool(host: Host, namespace: string, id: string) {

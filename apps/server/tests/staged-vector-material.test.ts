@@ -116,7 +116,9 @@ for (const config of configurations) {
         await value(host, tool, input);
         const job = await settle(host, config, input.id);
         assert.equal(job.state, 'failed');
-        assert.equal(job.message, 'Exact fake engine refusal.');
+        // A refused step also names the closest ids, when the pinned catalog has any for the fake one.
+        if (status === 422 && config.ns === 'vector') assert.match(job.message ?? '', /^Exact fake engine refusal\.\nClosest ids: [^\n]+\.$/);
+        else assert.equal(job.message, 'Exact fake engine refusal.');
         assert.equal(job.code, status === 503 ? 'unavailable' : 'invalid_input');
         assert.equal(job.errorId?.startsWith('ERR-') ?? false, status === 503);
         assert.deepEqual(job.resultAssetIds, []);
