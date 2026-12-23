@@ -196,6 +196,18 @@ test('swapping keeps one tab per round trip, leaves a newer document alone and r
   assert.deepEqual(broken.names(), ['one']);
 });
 
+test('a swapped document that can no longer be handed over is taken back out', async () => {
+  const late = tabbedPage('one');
+  const delivered: string[] = [];
+  const deliver = async (saved: EditorDocument) => {
+    delivered.push(text(saved.bytes));
+    throw new Error('This transfer has ended.');
+  };
+  const request = { expected: sha(bytes('one')), next: { name: 'Beach.psd', bytes: bytes('two') }, deliver };
+  await assert.rejects(swapDocument(late.page, request), /transfer has ended/);
+  assert.deepEqual([delivered, late.names()], [['two'], ['one']]);
+});
+
 test('a swap that opens the result but cannot save it leaves only the previous document open', async () => {
   const stuck = tabbedPage('one', undefined, 'two');
   await assert.rejects(swapTo(stuck.page, 'one', 'two'), /did not save/);

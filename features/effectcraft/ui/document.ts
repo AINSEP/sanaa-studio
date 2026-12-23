@@ -72,8 +72,11 @@ async function add(page: Page, { name, bytes }: EditorDocument, shown: () => Pro
   throw new Error('EffectCraft did not open ' + name + '.');
 }
 
-const openProject = (page: Page, document: EditorDocument) =>
-  add(page, document, async () => nameOf((await summary(page)).path) === document.name);
+/** The name alone would take an open project of the same name for this one: loading a project also starts a new state. */
+async function openProject(page: Page, document: EditorDocument) {
+  const before = await stateId(page);
+  await add(page, document, async () => await stateId(page) !== before && nameOf((await summary(page)).path) === document.name);
+}
 
 async function importFile(page: Page, document: EditorDocument) {
   const before = await stateId(page);
