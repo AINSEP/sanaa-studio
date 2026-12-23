@@ -24,6 +24,8 @@ export function labelsIn(path, tree) {
     if (manifests.test(path)) extractProperty(node, ['label', 'description'], extract);
     // Tools name the action on the owner's approval card with `approvalLabel`; Studio shows it through t().
     if (toolSources.test(path)) extractProperty(node, ['approvalLabel'], extract);
+    // Tools also give the card its sentence, as a `sentence` field or as the first argument of `unread`.
+    if (toolSources.test(path)) extractSentence(node, extract);
   });
   return keys;
 }
@@ -33,6 +35,10 @@ function extractUi(node, extract) {
     for (const prop of node.properties) extractProperty(prop, ['label'], extract);
   }
   if (ts.isJsxAttribute(node) && labelAttributes.includes(node.name.getText())) extract(node.initializer);
+}
+function extractSentence(node, extract) {
+  extractProperty(node, ['sentence'], extract);
+  if (ts.isCallExpression(node) && node.expression.getText() === 'unread') extract(node.arguments[0]);
 }
 function translates(callee) {
   return (ts.isPropertyAccessExpression(callee) ? callee.name : callee).getText() === 't';

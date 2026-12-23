@@ -6,15 +6,18 @@ import {
 } from '@jini-ai/core/gated-mutations';
 import { Refusal, json, type Invocation, type Risk } from '@sanaa/contracts';
 import { z } from 'zod';
+import type { ApprovalSentence, ApprovalSubject } from '@sanaa/contracts';
 
 /** `label` is an English catalog key that names the action on the owner's approval card. */
-export type Approval = { id: string; tool: string; label?: string; input: z.output<typeof json>; expiresAt: number };
-type Review = { caller: Invocation['caller']; risk: Risk; always?: boolean; tool: string; label?: string; input: unknown; approval?: string; activation?: string; onApproval?(entry: Approval): void };
-type Details = { input: Approval['input']; label?: string; inChat: boolean };
+export type Approval = { id: string; tool: string; label?: string; subject?: ApprovalSentence; input: z.output<typeof json>; expiresAt: number };
+type Review = { caller: Invocation['caller']; risk: Risk; always?: boolean; tool: string; label?: string; input: unknown; approval?: string; activation?: string;
+  subject?(): Promise<ApprovalSubject | undefined>; onApproval?(entry: Approval): void };
+type Details = { input: Approval['input']; label?: string; subject?: ApprovalSentence; inChat: boolean };
 type Reply = { id: string; approve: boolean };
 type CardStore = ReturnType<typeof createPendingApprovalStore<boolean>>;
 type Approvals = {
-  list(): Approval[];
+  /** Only the owner's reading carries each card's sentence. */
+  list(reader?: Invocation['caller']): Approval[];
   decide(review: Review): Promise<void>;
   respond(input: Reply, caller?: Invocation['caller']): Promise<{ accepted: true }>;
   revoke(activation: string): void;
@@ -45,8 +48,25 @@ function needsApproval(input: Review) {
 }
 function details(entry: PendingApprovalCard) { return entry.details as Details; }
 function card(entry: PendingApprovalCard): Approval {
-  const { input, label } = details(entry);
-  return { id: entry.planId, tool: entry.domain, ...(label ? { label } : {}), input, expiresAt: Date.parse(entry.expiresAt) };
+  const { input, label, subject } = details(entry);
+  return { id: entry.planId, tool: entry.domain, ...(label ? { label } : {}), ...(subject ? { subject } : {}), input,
+    expiresAt: Date.parse(entry.expiresAt) };
+}
+
+/** An agent reads which calls are waiting. The sentence, with the owner's record names, stays on the owner's cards. */
+function withoutSubject({ subject: _owners, ...entry }: Approval): Approval {
+  return entry;
+}
+
+/** The tool's sentence for this call. A tool without one, or one that fails, leaves the card with its label and input. */
+async function cardSentence(review: Review): Promise<ApprovalSentence | undefined> {
+  const subject = await review.subject?.().catch(() => undefined);
+  if (!subject) return undefined;
+  const { sentence, values, covers } = subject;
+  const covered = Object.keys(json.parse(review.input) as object).every(key => covers.includes(key));
+  // A thing with no name cannot be recognised from the sentence, so its input starts open too.
+  const named = Object.values(values).flat().every(value => typeof value === 'number' || value.trim() !== '');
+  return { sentence, values, complete: covered && named };
 }
 
 /** Every card has an expiring listing and a held copy; only the owner's approval makes the held copy count. */
@@ -96,25 +116,32 @@ export function createApprovals(now: () => number, options: { agentSelfApproval?
     if (input.approve) approved.add(input.id);
     else book.discard(input.id);
   };
-  const gateway = (review: Review, source: Parameters<typeof gatewayDeps>[0]) => {
+  const gateway = (review: Review, source: Parameters<typeof gatewayDeps>[0], subject?: ApprovalSentence) => {
     const activation = review.activation === undefined ? undefined : activations.activate(scope(review.activation));
-    return { deps: gatewayDeps(source), principalId: ownerPrincipalId, principalKind: 'user' as const, hooks: reviewHooks(review, activation) };
+    const hooks = reviewHooks(review, { activation, subject });
+    return { deps: gatewayDeps(source), principalId: ownerPrincipalId, principalKind: 'user' as const, hooks };
+  };
+  const request = async (review: Review) => {
+    // Named once, as the card is made. Redeeming reads nothing, so a record that is gone by then changes no answer.
+    const subject = await cardSentence(review);
+    const issued = await plan(gateway(review, { clock, store: book.issued }, subject));
+    const entry = book.list().find(entry => entry.planId === issued.planId);
+    if (!entry) throw missingApproval();
+    review.onApproval?.(card(entry));
+    throw new Refusal('approval_required', 'Ask the owner to review approval ' + issued.planId + ' in Studio.');
   };
   return {
-    list: () => book.list().filter(entry => !details(entry).inChat).map(card),
+    list: (reader = 'owner') => {
+      const pending = book.list().filter(entry => !details(entry).inChat).map(card);
+      return reader === 'owner' ? pending : pending.map(withoutSubject);
+    },
     async decide(review) {
       if (review.approval) {
         const { entry, ...source } = book.find(review.approval);
         if (!canConfirm(entry, { review, agentSelfApproval, approved })) throw missingApproval();
         await redeem(gateway(review, source), entry);
         book.discard(entry.planId);
-      } else if (needsApproval(review)) {
-        const issued = await plan(gateway(review, { clock, store: book.issued }));
-        const entry = book.list().find(entry => entry.planId === issued.planId);
-        if (!entry) throw missingApproval();
-        review.onApproval?.(card(entry));
-        throw new Refusal('approval_required', 'Ask the owner to review approval ' + issued.planId + ' in Studio.');
-      }
+      } else if (needsApproval(review)) await request(review);
     },
     async respond(input, caller = 'owner') {
       book.list();
@@ -152,12 +179,12 @@ function canConfirm(entry: PendingApprovalCard | undefined, { review, agentSelfA
 }): entry is PendingApprovalCard {
   return !!entry && (review.caller === 'owner' || agentSelfApproval) && (!details(entry).inChat || approved.has(entry.planId));
 }
-function reviewHooks(review: Review, activation?: ApprovalActivation): GatedMutationHooks<Details, void> {
+function reviewHooks(review: Review, { activation, subject }: { activation?: ApprovalActivation; subject?: ApprovalSentence }): GatedMutationHooks<Details, void> {
   const input = json.parse(review.input);
   return {
     domain: review.tool, scopeId: ownerPrincipalId, readPermission: 'review', mutatePermission: 'approve',
     approvalBinding: { inputDigest: JSON.stringify(input), activation },
-    computePlan: async () => ({ planHash: review.tool, details: { input, label: review.label, inChat: Boolean(review.onApproval) } }),
+    computePlan: async () => ({ planHash: review.tool, details: { input, label: review.label, subject, inChat: Boolean(review.onApproval) } }),
     resolveActorClassIdentity: async () => ownerPrincipalId,
     // Studio's dispatcher runs the tool after the gateway atomically redeems the review.
     executeMutation: async () => undefined,
