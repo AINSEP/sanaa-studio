@@ -1,5 +1,5 @@
 {
-  "extends": "./tsconfig.base.json",
+  "extends": "./tsconfig.dom.base.json",
   "compilerOptions": { "noEmit": true },
   "include": ["apps/**/*.ts", "apps/**/*.tsx", "apps/**/*.cts", "features/**/*.ts", "features/**/*.tsx", "packages/**/*.ts", "packages/**/*.tsx"],
   "exclude": ["**/node_modules", "**/dist"]

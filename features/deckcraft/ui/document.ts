@@ -1,4 +1,5 @@
-import { commandDocument, decodeBase64, encodeBase64, documentDigest, type EditorDocumentPort, frameView, hostPage, type PageApi, pageApi } from '@sanaa/contracts';
+import { documentDigest, type EditorDocumentPort } from '@sanaa/contracts';
+import { commandDocument, decodeBase64, encodeBase64, frameView, hostPage, type PageApi, pageApi } from '@sanaa/contracts/browser';
 
 /*
  * Everything Studio knows about DeckCraft's page. It is opened with `?host=parent`, DeckCraft's documented embedding

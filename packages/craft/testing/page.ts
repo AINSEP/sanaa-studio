@@ -40,5 +40,4 @@ export function framedEditor({ api = {}, opened, elements = {}, pressed }: FakeE
   };
 }
 
-export const encode = (text: string) => new TextEncoder().encode(text);
-export const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+export { decode, encode } from './index.js';

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import type { ModuleServices } from '@sanaa/contracts';
-import { decode, encode } from '@sanaa/craft/testing/page';
+import { decode, encode } from '@sanaa/craft/testing';
 import { materialEditorActions, mcraftFromSbs, type MaterialEngine } from '../src/editor-actions.js';
 
 /** A MaterialCraft engine that notes what it was asked and writes the staged source, marked by the kind of run. */

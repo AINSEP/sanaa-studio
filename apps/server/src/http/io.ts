@@ -12,7 +12,7 @@ export function json(res: ServerResponse, value: unknown, status = 200) {
  * Aborts when the connection closes before the answer is written: the client left, or the server is shutting down. A
  * request body that has been read is not a disconnect, which is why this watches the response.
  */
-export function clientSignal(res: ServerResponse) {
+export function clientSignal(res: ServerResponse): AbortSignal {
   const left = new AbortController();
   const closed = () => { if (!res.writableEnded) left.abort(); };
   if (res.destroyed) closed();
@@ -28,7 +28,10 @@ export async function readBytes(req: IncomingMessage, limit: number): Promise<Bu
 }
 
 export async function readJson(req: IncomingMessage) {
-  const bytes = await readBytes(req, studioLimits.jsonRequestBytes);
+  return parseJson(await readBytes(req, studioLimits.jsonRequestBytes));
+}
+
+export function parseJson(bytes: Buffer) {
   try { return JSON.parse(bytes.toString('utf8')) as unknown; }
   catch (error) {
     if (error instanceof SyntaxError) throw new Refusal('invalid_input', 'Send a valid JSON request body.');

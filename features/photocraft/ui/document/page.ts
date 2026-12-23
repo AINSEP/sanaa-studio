@@ -1,7 +1,5 @@
-import {
-  captureDownload, chooseFile, type ColorScheme, type EditorDocument, type EditorView,
-  guardsLeaving, type KeyPress, pause, pressKey, until,
-} from '@sanaa/contracts';
+import { type ColorScheme, type EditorDocument } from '@sanaa/contracts';
+import { captureDownload, chooseFile, type EditorView, guardsLeaving, type KeyPress, pause, pressKey, until } from '@sanaa/contracts/browser';
 
 /**
  * Everything Sanaa knows about driving the unmodified PhotoCraft web page lives in this folder: the canvas, its

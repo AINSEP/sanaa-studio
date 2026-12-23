@@ -1,4 +1,5 @@
-import { commandDocument, type EditorDocument, type EditorDocumentPort, frameView, type HostPage, hostPage, pageApi } from '@sanaa/contracts';
+import { type EditorDocument, type EditorDocumentPort } from '@sanaa/contracts';
+import { commandDocument, frameView, type HostPage, hostPage, pageApi } from '@sanaa/contracts/browser';
 
 /*
  * Everything Studio knows about LightCraft's page. It is opened with `?host=parent`, LightCraft's embedding mode, which
