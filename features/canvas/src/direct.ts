@@ -96,6 +96,8 @@ function interactionViews() {
       const current = read(ref, board);
       const views = boardViews(ref);
       views.last = ref.view ?? views.last;
+      // A focus claim preserves IDs that undo can bring back.
+      if (!changesInteraction(changes)) return current;
       const next = { selection: [...new Set(selection ?? current.selection)],
         viewport: changes.viewport ?? current.viewport, sketchTool: changes.sketchTool ?? current.sketchTool };
       rememberView(views.states, views.last, next);
@@ -106,6 +108,10 @@ function interactionViews() {
       for (const held of boards.keys()) if (held.startsWith(id + '/') && !live.has(held)) boards.delete(held);
     },
   };
+}
+
+function changesInteraction({ selection, viewport, sketchTool }: Partial<CanvasInteraction>) {
+  return selection !== undefined || viewport !== undefined || sketchTool !== undefined;
 }
 
 function rememberView(states: BoardViews['states'], id: string | undefined, view: CanvasInteraction) {

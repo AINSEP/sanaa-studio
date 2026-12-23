@@ -144,3 +144,16 @@ test('a second tab reads shared edits and drops a deleted layer from its selecti
   await service.undo({ ...target, revision: 3 });
   assert.deepEqual((await service.getInteraction(watchingTab)).selection, [layer.id], 'Undo makes the original selection visible again.');
 });
+
+test('claiming a view with a deleted selection preserves the selection for undo', async () => {
+  const service = bindCanvas(canvasTestDeps(createMemoryCanvas())).service;
+  const { target, layer } = await fixture(service);
+  const view = { ...target, view: 'tab-a' };
+  await service.add({ ...target, revision: 0, layer });
+  await service.setInteraction({ ...view, selection: [layer.id] });
+  await service.deleteLayers({ ...target, revision: 1, ids: [layer.id] });
+  await service.setInteraction({ ...target, view: 'tab-b', selection: [] });
+  assert.deepEqual((await service.setInteraction(view)).selection, []);
+  await service.undo({ documentId: target.documentId, revision: 2 });
+  assert.deepEqual((await service.getInteraction(target)).selection, [layer.id]);
+});
