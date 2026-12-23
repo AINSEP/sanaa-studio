@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import type { ChatAttachment, ChatMessage } from '@jini-ai/chat';
 import { createDaemonAttachmentUploader, type ChatPaneAttachmentUploadOptions } from '@jini-ai/chat/react/chat-pane';
 import { RemixIcon, type useT } from '@jini-ai/ui';
+import type { Asset } from '@sanaa/contracts';
 import type { Session } from '../hooks.js';
 
 type Translate = ReturnType<typeof useT>;
@@ -19,17 +20,28 @@ export function useAttachments(session: Session) {
   return { uploadAttachments, held };
 }
 
-/** Files already in the Library, so saving again after a refusal does not add them twice. */
-const imported = new WeakSet<File>();
+/** The asset each file of an unfinished save became, so trying again does not add it twice. */
+const unfinished = new WeakMap<File, string>();
 
-/** Stages each file not yet imported again and imports it. The first refusal stops and is shown. */
+/** Whether the asset is still in the Library: it may have been sent to Trash since it was imported. */
+async function inLibrary(api: Session['api'], id: string) {
+  const reply = await api.invoke('asset.get', { id });
+  return reply.ok && !(reply.value as Asset).trashedAt;
+}
+
+/** Stages each file again and imports it. The first refusal stops and is shown. */
 export async function saveToLibrary({ api, invoke, setNotice }: Session, files: readonly File[], t: Translate) {
   try {
-    for (const file of files.filter(picked => !imported.has(picked))) {
+    for (const file of files) {
+      const earlier = unfinished.get(file);
+      if (earlier && await inLibrary(api, earlier)) continue;
       const { uploadId } = await api.stage(file);
-      if (!await invoke('asset.import', { id: uploadId, uploadId, name: file.name.slice(0, 160), folderId: null })) return false;
-      imported.add(file);
+      const asset = await invoke('asset.import', { id: uploadId, uploadId, name: file.name.slice(0, 160), folderId: null }) as Asset | undefined;
+      if (!asset) return false;
+      unfinished.set(file, asset.id);
     }
+    // The save is complete: saving these files again is deliberate and imports them again.
+    for (const file of files) unfinished.delete(file);
     return true;
   } catch (error) {
     setNotice(error instanceof Error ? error.message : t('This file could not be imported.'));
