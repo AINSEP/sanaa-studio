@@ -314,41 +314,84 @@ test('a confirmed zoom survives stale poll replies until a later-started read ar
   } finally { hook.unmount(); await hook.settle(); }
 });
 
-test('an older selection response cannot drop a layer from the next Shift-click', async context => {
-  browser(context);
-  const writes: ReturnType<typeof deferred<Response>>[] = [];
-  const pendingRead = deferred<Response>();
-  let read = false;
-  const api = createApi(async (_path, request) => {
-    const { id, input } = JSON.parse(String(request?.body));
-    if (id === 'canvas.document.list') return ok([drawing]);
-    if (id === 'canvas.state.get') return ok(drawing);
-    if (id === 'canvas.interaction.get') {
-      if (read) return pendingRead.promise;
-      read = true;
-      return ok(interaction);
-    }
-    if (id !== 'canvas.interaction.set') return ok([]);
+for (const first of ['marquee', 'failed Shift-click'] as const) {
+  test('a Shift-click uses the confirmed selection after a ' + first, async context => {
+    browser(context);
+    const writes: { tool: string; selection?: string[] }[] = [];
     const reply = deferred<Response>();
-    writes.push(reply);
-    if (writes.length === 3) reply.resolve(ok({ ...interaction, selection: input.selection }));
-    return reply.promise;
+    let selection = interaction.selection;
+    const api = createApi(async (_path, request) => {
+      const { id, input } = JSON.parse(String(request?.body));
+      if (id === 'canvas.document.list') return ok([drawing]);
+      if (id === 'canvas.state.get') return ok(drawing);
+      if (id === 'canvas.interaction.get') return ok({ ...interaction, selection });
+      if (id !== 'canvas.interaction.set' && id !== 'canvas.interaction.marquee') return ok([]);
+      writes.push({ tool: id, selection: input.selection });
+      if (writes.length === 1) return reply.promise;
+      selection = input.selection;
+      return ok({ ...interaction, selection });
+    });
+    const hook = runHook(() => useCanvas(useTools(api, translate), { useTHook: translate }));
+    try {
+      await hook.settle();
+      const older = first === 'marquee'
+        ? hook.current.gesture({ kind: 'marquee', box: { x: 0, y: 0, width: 1, height: 1 }, additive: false })
+        : hook.current.selectLayer(id(4), true);
+      const newer = hook.current.selectLayer(id(5), true);
+      await hook.settle();
+      const confirmed = first === 'marquee' ? [] : [id(4)];
+      assert.deepEqual(writes, [first === 'marquee'
+        ? { tool: 'canvas.interaction.marquee', selection: undefined }
+        : { tool: 'canvas.interaction.set', selection: [] }]);
+      selection = confirmed;
+      reply.resolve(first === 'marquee' ? ok({ ...interaction, selection })
+        : Response.json({ ok: false, code: 'conflict', message: 'Selection changed.' }));
+      assert.equal(await older, first === 'marquee');
+      assert.equal(await newer, true);
+      await hook.settle();
+      assert.deepEqual(writes[1], { tool: 'canvas.interaction.set', selection: [...confirmed, id(5)] });
+      assert.deepEqual(hook.current.interaction.selection, [...confirmed, id(5)]);
+      await hook.current.selectLayer(id(4), true);
+      await hook.settle();
+      assert.deepEqual(hook.current.interaction.selection, first === 'marquee' ? [id(5), id(4)] : [id(5)]);
+    } finally { hook.unmount(); await hook.settle(); }
   });
-  const hook = runHook(() => useCanvas(useTools(api, translate), { useTHook: translate }));
+}
+
+test('a waiting camera replaces intermediate positions and survives older replies', async () => {
+  const reads: ReturnType<typeof deferred<Response>>[] = [];
+  const api = interactionRequests('canvas.interaction.get', reads);
+  const writes: { zoom: number; reply: ReturnType<typeof deferred<unknown>> }[] = [];
+  const invoke = async (_tool: string, input: unknown) => {
+    const viewport = (input as typeof interaction).viewport;
+    const reply = deferred<unknown>();
+    writes.push({ zoom: viewport.zoom, reply });
+    return reply.promise;
+  };
+  const hook = runHook(() => useInteraction({ ...useTools(api, translate), invoke }, { documentId: drawing.id, artboardId: id(3) }));
+  const viewport = (zoom: number) => ({ ...interaction.viewport, zoom });
+  const camera = (zoom: number) => hook.current.setInteraction({ viewport: viewport(zoom) });
   try {
     await hook.settle();
-    const older = hook.current.selectLayer(id(4), true);
-    const newer = hook.current.selectLayer(id(5), true);
-    const both = { ...interaction, selection: [id(4), id(5)] };
-    writes[1]!.resolve(ok(both));
-    await newer;
-    writes[0]!.resolve(ok({ ...interaction, selection: [] }));
-    await older;
+    const first = camera(2);
     await hook.settle();
-    assert.deepEqual(hook.current.interaction.selection, both.selection);
-    await hook.current.selectLayer(id(4), true);
+    const middle = camera(3);
+    const last = camera(4);
+    reads[0]!.resolve(ok(interaction));
     await hook.settle();
-    assert.deepEqual(hook.current.interaction.selection, [id(5)]);
+    assert.deepEqual(writes.map(write => write.zoom), [2]);
+    assert.equal(hook.current.interaction.viewport.zoom, 4);
+    assert.deepEqual(hook.current.interaction.selection, []);
+    writes[0]!.reply.resolve({ ...interaction, viewport: viewport(2) });
+    await first;
+    await hook.settle();
+    assert.deepEqual(writes.map(write => write.zoom), [2, 4]);
+    assert.equal(hook.current.interaction.viewport.zoom, 4);
+    assert.deepEqual(hook.current.interaction.selection, interaction.selection);
+    writes[1]!.reply.resolve({ ...interaction, viewport: viewport(4) });
+    await Promise.all([middle, last]);
+    await hook.settle();
+    assert.equal(hook.current.interaction.viewport.zoom, 4);
   } finally { hook.unmount(); await hook.settle(); }
 });
 

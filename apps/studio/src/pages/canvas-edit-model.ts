@@ -1,13 +1,13 @@
-import { useContext, useEffect, useMemo, useState } from 'react';
-import { canvasInteraction, canvasShortcutTools, document as canvasDocument, outcome, type CanvasInteraction, type CanvasMode, type CanvasViewport } from '@sanaa/contracts';
+import { useContext, useEffect } from 'react';
+import { canvasShortcutTools, document as canvasDocument, outcome, type CanvasInteraction, type CanvasMode, type CanvasViewport } from '@sanaa/contracts';
 import type { CanvasIntent } from '@sanaa/canvas/engine';
 import { PageActive } from '../shell/page-slots.js';
 import { field } from '../shared/controls.js';
 import type { Session } from '../shared/hooks.js';
+import { useCanvasInteractionState, type InteractionChanges } from './canvas-interaction.js';
 import type { CanvasWrite, SaveCanvas } from './canvas-save.js';
 
 export type Target = { documentId?: string; artboardId?: string; revision?: number };
-const defaultInteraction: CanvasInteraction = { selection: [], viewport: { x: 0, y: 0, zoom: 1 }, sketchTool: 'draw' };
 
 let tabView: string | undefined;
 export function canvasView() {
@@ -59,48 +59,14 @@ function useActivateView({ api, refresh }: Session, args: string, enabled: boole
   }, [api, refresh, args, enabled, onScreen]);
 }
 
-function useInteractionState({ api, stamp, invoke }: Session, args: string, enabled: boolean) {
-  const scope = useMemo(() => ({ active: true, started: 0, confirmed: 0, lastWrite: 0 }), [api, args]);
-  const [shown, show] = useState<{ scope: typeof scope; interaction: CanvasInteraction }>();
-  useEffect(() => {
-    scope.active = true;
-    return () => { scope.active = false; };
-  }, [scope]);
-  useEffect(() => {
-    if (!enabled) return;
-    let pending = true;
-    const confirmed = scope.confirmed;
-    void api.invoke('canvas.interaction.get', JSON.parse(args)).then(result => {
-      if (!pending || !result.ok || confirmed !== scope.confirmed) return;
-      const parsed = canvasInteraction.safeParse(result.value);
-      if (parsed.success) show({ scope, interaction: parsed.data });
-    }).catch(() => undefined);
-    return () => { pending = false; };
-  }, [api, args, enabled, scope, stamp]);
-
-  async function write(tool: string, changes: object) {
-    const started = ++scope.started;
-    const parsed = canvasInteraction.safeParse(await invoke(tool, { ...JSON.parse(args), ...changes }));
-    if (!parsed.success) return false;
-    if (scope.active && started > scope.lastWrite) {
-      scope.lastWrite = started;
-      // Reads already in flight may have observed the old selection or camera.
-      scope.confirmed++;
-      show({ scope, interaction: parsed.data });
-    }
-    return true;
-  }
-  return { interaction: shown?.scope === scope ? shown.interaction : defaultInteraction, write };
-}
-
 export function useInteraction(session: Session, target: Target) {
   const args = JSON.stringify({ documentId: target.documentId, artboardId: target.artboardId, view: canvasView() });
   const enabled = !!target.artboardId;
   useActivateView(session, args, enabled);
-  const { interaction, write } = useInteractionState(session, args, enabled);
+  const { interaction, setInteraction, write } = useCanvasInteractionState(session, args, enabled);
   return {
     interaction,
-    setInteraction: (changes: Partial<CanvasInteraction>) => write('canvas.interaction.set', changes),
+    setInteraction,
     marquee: (intent: Extract<CanvasIntent, { kind: 'marquee' }>) =>
       write('canvas.interaction.marquee', { box: intent.box, additive: intent.additive }),
     selectAll: () => write(canvasShortcutTools.selectAll, {}),
@@ -109,11 +75,11 @@ export function useInteraction(session: Session, target: Target) {
 }
 
 type EditInput = { session: Session; interaction: CanvasInteraction; layerId?: string; t(key: string): string;
-  setInteraction(changes: Partial<CanvasInteraction>): Promise<boolean>; save: SaveCanvas;
+  setInteraction(changes: InteractionChanges): Promise<boolean>; save: SaveCanvas;
   marquee: ReturnType<typeof useInteraction>['marquee'] };
 
 export function canvasEdits(input: EditInput) {
-  const { session: { invoke }, interaction, setInteraction } = input;
+  const { session: { invoke }, setInteraction } = input;
   async function commit(write: CanvasWrite) {
     const raw = await input.save(write);
     return canvasDocument.safeParse(raw).success;
@@ -121,7 +87,7 @@ export function canvasEdits(input: EditInput) {
   return {
     mode: (mode: CanvasMode) => commit(({ documentId, revision }) => invoke('canvas.engine.set', { documentId, revision, mode })),
     engine: (engine: string) => commit(({ documentId, revision }) => invoke('canvas.engine.set', { documentId, revision, engine })),
-    selectLayer: (id: string, toggle = false) => setInteraction({ selection: toggle ? toggleId(interaction.selection, id) : [id] }),
+    selectLayer: (id: string, toggle = false) => setInteraction(current => ({ selection: toggle ? toggleId(current.selection, id) : [id] })),
     camera: (viewport: CanvasViewport) => setInteraction({ viewport }),
     sketchTool: (sketchTool: CanvasInteraction['sketchTool']) => setInteraction({ sketchTool }),
     async gesture(intent: CanvasIntent) {
