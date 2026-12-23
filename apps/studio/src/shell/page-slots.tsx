@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useEffectEvent, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useT } from '@jini-ai/ui';
 import { savePreference } from '../shared/preferences.js';
@@ -166,6 +166,22 @@ export function usePageMenus() {
     menus: { file: all.flatMap(entry => entry.file ?? []), edit: all.flatMap(entry => entry.edit ?? []) },
     tabs: Object.values(tabs ?? {}).flat(),
   };
+}
+
+/** Capture the reply at the close action, before another one can start during rendering. */
+export function useChatExit(onExit: () => void) {
+  const store = useContext(Slots);
+  const notify = useEffectEvent(onExit);
+  useEffect(() => {
+    if (!store) return;
+    let seen = store.get().chatExits;
+    return store.subscribe(() => {
+      const exits = store.get().chatExits;
+      if (seen === exits) return;
+      seen = exits;
+      notify();
+    });
+  }, [store]);
 }
 
 export function useRightColumn(editor?: boolean) {

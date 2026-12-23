@@ -138,7 +138,7 @@ function Studio({ api }: { api: StudioApi }) {
           access={access} inventory={inventory} diagnostics={diagnostics} appearance={appearance}/>
       </main>}
       assistant={chatOpened && <KitErrorBoundary title={t('The assistant could not be shown.')} incident={{ step: 'Show the assistant dock', operation: 'ui.chat' }}>
-        <AssistantSurface session={session} inventory={inventory} visible={chatShown} exits={column.chatExits} close={shell.closeColumn}/>
+        <AssistantSurface session={session} inventory={inventory} visible={chatShown} close={shell.closeColumn}/>
       </KitErrorBoundary>}/>;
 }
 

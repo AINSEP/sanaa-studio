@@ -5,6 +5,7 @@ import type { useT } from '@jini-ai/ui';
 import { useCachedLoader, useFetchMutation, useFetchQuery, useFetchQueryScope } from '@jini-ai/ui/fetch-query';
 import { settingsDefaults, studioSettings, type StudioSettings } from '@sanaa/contracts';
 import type { ComponentProps, RefObject } from 'react';
+import { useChatExit } from '../shell/page-slots.js';
 import type { Session } from './hooks.js';
 
 type BehaviorKey = 'alwaysOn' | 'stopOnExit';
@@ -12,8 +13,6 @@ type BehaviorPorts = Pick<ComponentProps<typeof ChatSettingsDialog>, BehaviorKey
 type Options = {
   session: Pick<Session, 'api' | 'invoke' | 'stamp'>;
   composer: RefObject<Pick<ChatPaneComposerHandle, 'stopRun'> | null>;
-  /** How many times someone has put the chat away. */
-  exits: number;
   visible: boolean;
   activeRun(): string | undefined;
   t: ReturnType<typeof useT>;
@@ -29,21 +28,20 @@ export function useAgentBehavior({ session, t, ...chat }: Options) {
   return { ports, reload: settings.refetch };
 }
 
-function useStopOnExit({ composer, exits, visible, activeRun }: Omit<Options, 'session' | 't'>, enabled?: boolean) {
-  const seen = useRef(exits);
+function useStopOnExit({ composer, visible, activeRun }: Omit<Options, 'session' | 't'>, enabled?: boolean) {
   const pending = useRef<string | undefined>(undefined);
-  useEffect(() => {
+  useChatExit(() => {
     const run = activeRun();
+    pending.current = enabled === undefined ? run : undefined;
+    if (enabled && run) composer.current?.stopRun();
+  });
+  useEffect(() => {
     if (visible) pending.current = undefined;
-    if (exits !== seen.current) {
-      seen.current = exits;
-      if (!visible) pending.current = run;
-    }
     if (!pending.current || enabled === undefined) return;
-    const shouldStop = enabled && pending.current === run;
+    const shouldStop = enabled && pending.current === activeRun();
     pending.current = undefined;
     if (shouldStop) composer.current?.stopRun();
-  }, [exits, enabled, visible, composer, activeRun]);
+  }, [enabled, visible, composer, activeRun]);
 }
 
 function useBehaviorSettings({ api, stamp }: Options['session']) {

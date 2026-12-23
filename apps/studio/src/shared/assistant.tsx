@@ -22,10 +22,10 @@ import type { Session } from './hooks.js';
 type AssistantProps = {
   useTHook?: typeof useT; useConversationsHook?: typeof useConversations; useComposerVoiceInputHook?: typeof useComposerVoiceInput;
   controlHooks?: ChatControlHooks; Voice?: typeof AssistantVoice;
-  session: Session; inventory: ReturnType<typeof useChatInventory>; visible: boolean; exits: number; close(): void;
+  session: Session; inventory: ReturnType<typeof useChatInventory>; visible: boolean; close(): void;
 };
 
-export function Assistant({ session, inventory, visible, exits, close,
+export function Assistant({ session, inventory, visible, close,
   useTHook = useT, useConversationsHook = useConversations, useComposerVoiceInputHook = useComposerVoiceInput,
   controlHooks, Voice = AssistantVoice }: AssistantProps) {
   const t = useTHook();
@@ -46,7 +46,7 @@ export function Assistant({ session, inventory, visible, exits, close,
     // The reply may have changed this chat's model or folder, so they are read again.
     refresh: () => { refresh(); void latest.current.chats.refreshList(); void latest.current.controls.reload(); },
   }), [api, refresh]);
-  const behavior = useAgentBehavior({ session, exits, visible, activeRun: transport.activeRun, composer: voice.composerHandle, t });
+  const behavior = useAgentBehavior({ session, visible, activeRun: transport.activeRun, composer: voice.composerHandle, t });
   const registry = useMemo(() => {
     const registry = createToolRendererRegistry();
     registry.register({ name: 'studio_approval', renderer: props => <ApprovalCard {...props} invoke={invoke}/> });
