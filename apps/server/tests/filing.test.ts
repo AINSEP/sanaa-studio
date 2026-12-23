@@ -148,6 +148,7 @@ test('an AVIF photo is an image and a HEIC photo is refused by name, not saved a
     assert.throws(() => mimeType(header), { code: 'invalid_input', message: /HEIC/ });
   }
   assert.equal(mimeType(box('isom', 'mp41')), 'video/mp4');
+  assert.equal(mimeType(box('M4V ', 'M4V ', 'M4A ', 'mp42')), 'video/mp4');
 });
 
 /** An ID3v2.4 tag whose body is `size` zero bytes, followed by `audio`. */

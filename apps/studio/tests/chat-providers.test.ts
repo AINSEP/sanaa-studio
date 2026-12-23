@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import type { ProviderStatus } from '@sanaa/contracts';
 import type { StudioApi } from '../src/shared/api.js';
 import { useChatInventory } from '../src/shared/chat-providers.js';
+import { pickerAgents } from '../src/shared/chat-settings/runtime.js';
 import { runHook } from './run-hook.js';
 
 function inventory(reply: () => Promise<unknown>) {
@@ -25,4 +27,13 @@ test('a sign-in check that fails says so', async () => {
   assert.equal(hook.current.failed, 'check');
   assert.equal(hook.current.checking, false);
   hook.unmount();
+});
+
+test('the picker keeps the retired Gemini row, once, after the model list arrives', () => {
+  const t = ((key: string) => key) as Parameters<typeof pickerAgents>[0]['t'];
+  const providers: ProviderStatus[] = [{ id: 'codex', installed: true, auth: 'signed-in' }, { id: 'gemini', installed: true, auth: 'unsupported' }];
+  const rows = pickerAgents({ agents: [{ id: 'codex', name: 'Codex CLI', available: true }], providers, t });
+  assert.deepEqual(rows.map(row => row.id), ['codex', 'gemini']);
+  assert.equal(rows.at(-1)!.retiredReason, 'Consumer sign-in retired');
+  assert.deepEqual(pickerAgents({ agents: rows, providers, t }).map(row => row.id), ['codex', 'gemini']);
 });

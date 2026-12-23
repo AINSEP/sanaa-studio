@@ -1,5 +1,5 @@
 import type { ChatTransport, RunHandlers, StartRunInput } from '@jini-ai/chat';
-import { createFetchSseTransport, mapJsonChatSseFrame } from '@jini-ai/chat/transports/fetch-sse';
+import { createFetchSseTransport, mapJsonChatSseFrame, type FetchSseOutcome } from '@jini-ai/chat/transports/fetch-sse';
 import { decodeSseStream } from '@jini-ai/core/primitives';
 import { chatAttachment, chatEffort, chatEvent, chatFolder, chatInput, chatModel, chosenProvider, failure, id, outcome } from '@sanaa/contracts';
 import type { useT } from '@jini-ai/ui';
@@ -21,10 +21,8 @@ export function makeChatTransport(options: Options): ChatTransport & { activeRun
       try {
         // The AI's editor tools must reach the editors in the tab this chat is in.
         await editorClaims.claimMounted();
-        const state: StreamState = {};
-        const transport = createTransfer({ options, runId, state });
         const refresh = () => { done(); options.refresh(); };
-        return await transport.startRun(input, settle({ options: { ...options, refresh }, input, handlers, state }));
+        return await startTransfer({ options: { ...options, refresh }, runId, input, handlers });
       } catch (error) {
         done();
         throw error;
@@ -53,9 +51,22 @@ class ChatStreamError extends Error {
   }
 }
 
-type StreamState = { terminal?: 'succeeded' | 'failed' | 'canceled'; failure?: Error };
+type Delivery = { input: StartRunInput; handlers: RunHandlers };
+type Ending = Delivery & { events: Parameters<RunHandlers['onDone']>[0] };
 
-function createTransfer({ options: { api, t }, runId, state }: { options: Options; runId: string; state: StreamState }) {
+/** Jini names one outcome after the stream stops, so the pane hears a single ending, after the refresh. */
+function startTransfer({ options, runId, input, handlers }: Delivery & { options: Options; runId: string }) {
+  let events: Ending['events'] = [];
+  const transfer = createTransfer({ options, runId, settled(outcome) {
+    options.refresh();
+    deliver({ input, handlers, events }, { outcome, t: options.t });
+  } });
+  return transfer.startRun(input, { ...handlers, onError: () => undefined, onDone: all => { events = all; } });
+}
+
+function createTransfer({ options: { api, t }, runId, settled }: {
+  options: Options; runId: string; settled(outcome: FetchSseOutcome): void;
+}) {
   return createFetchSseTransport({
     endpoint: '/api/chat', agentId: 'local', ids: () => runId, decode: decodeSseStream,
     fetch: (url, init) => request({ api, t, url }, init),
@@ -67,12 +78,12 @@ function createTransfer({ options: { api, t }, runId, state }: { options: Option
         userMessageId: id.safeParse(input.userMessageId).data, assistantMessageId: id.safeParse(input.assistantMessageId).data })),
     }),
     maxHistoryMessages: 0, maxHistoryMessageChars: 1000,
-    frameMapper: ({ frame }) => mapFrame({ frame, state, t }),
+    frameMapper: ({ frame }) => mapFrame({ frame, t }),
     copy: {
       noUserMessage: t('Enter a message.'), missingBody: t('The assistant reply was empty.'),
       requestFailed: ({ status }) => status === 429 ? t('Finish the active reply before starting another.') : t('The assistant could not reach the local server.'),
     },
-  });
+  }, { onSettled: ({ outcome }) => settled(outcome) });
 }
 
 /** What this run names; anything absent comes from the conversation's saved settings on the server. */
@@ -96,9 +107,7 @@ async function request({ api, t, url }: Pick<Options, 'api' | 't'> & { url: stri
   return response;
 }
 
-function mapFrame({ frame, state, t }: {
-  frame: Parameters<typeof mapJsonChatSseFrame>[0]['frame']; state: StreamState; t: Options['t'];
-}) {
+function mapFrame({ frame, t }: { frame: Parameters<typeof mapJsonChatSseFrame>[0]['frame']; t: Options['t'] }) {
   const streamError = t('The assistant stream ended unexpectedly.');
   try {
     if (frame.event === 'tool') return { event: chatEvent.parse(JSON.parse(frame.data)) };
@@ -106,42 +115,26 @@ function mapFrame({ frame, state, t }: {
       const refusal = streamFailure.safeParse(JSON.parse(frame.data)).data;
       if (refusal) return { error: new ChatStreamError(t(refusal.message), refusal.code, refusal.errorId), done: true };
     }
-    if (frame.event === 'end') state.terminal = endStatus(JSON.parse(frame.data).status);
     return mapJsonChatSseFrame({ frame, directiveEventName: 'studio', streamError });
   } catch {
     throw new Error(streamError);
   }
 }
 
-function endStatus(status: unknown) {
-  if (status === 'failed') return 'failed';
-  return status === 'canceled' ? 'canceled' : 'succeeded';
+function deliver(ending: Ending, { outcome, t }: { outcome: FetchSseOutcome; t: Options['t'] }) {
+  if (outcome.kind === 'completed') return ending.handlers.onDone(ending.events);
+  if (outcome.kind === 'canceled') return deliverCanceled(ending);
+  const failed = outcome.kind === 'failed' ? outcome.error : undefined;
+  ending.handlers.onError(failed instanceof ChatStreamError ? failed
+    : new Error(t(failed?.message ?? 'The assistant stream ended unexpectedly.')));
 }
 
-function settle({ options: { refresh, t }, input, handlers, state }: {
-  options: Options; input: StartRunInput; handlers: RunHandlers; state: StreamState;
-}): RunHandlers {
-  // The published fetch adapter also calls onDone after onError and on bare EOF.
-  return { ...handlers, onError: error => { state.failure ??= error; }, onDone(events) {
-    refresh();
-    const canceled = state.terminal ? state.terminal === 'canceled' : input.cancelSignal?.aborted;
-    if (canceled) handlers.onTerminal?.({ status: 'canceled', events });
-    if (streamEnded(state, input)) {
-      handlers.onDone(events);
-    } else {
-      handlers.onError(state.failure instanceof ChatStreamError ? state.failure
-        : new Error(t(state.failure?.message ?? 'The assistant stream ended unexpectedly.')));
-    }
-  } };
-}
-
-function streamEnded(state: StreamState, input: StartRunInput) {
-  if (state.terminal) return state.terminal !== 'failed';
-  return input.signal.aborted || input.cancelSignal?.aborted;
+/** A pane that only stops reading did not stop the run, so it hears no terminal status. */
+function deliverCanceled({ input, handlers, events }: Ending) {
+  if (!input.signal.aborted || input.cancelSignal?.aborted) handlers.onTerminal?.({ status: 'canceled', events });
+  handlers.onDone(events);
 }
 
 export function providerFor(agentId?: string) {
-  // Jini's generic picker filters the literal "gemini". Keep the installed CLI visible with
-  // its retired-sign-in label and map the picker identity back at the server boundary.
-  return chosenProvider.parse(agentId === 'gemini-cli' ? 'gemini' : agentId ?? 'local');
+  return chosenProvider.parse(agentId ?? 'local');
 }

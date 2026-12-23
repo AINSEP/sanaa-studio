@@ -87,7 +87,8 @@ function ftypBrands(bytes: Buffer) {
 
 function hasAudioBrand(bytes: Buffer) {
   const brands = ftypBrands(bytes);
-  return brands[0] !== 'qt  ' && brands.some(brand => audioBrands.has(brand));
+  // A movie names its own major brand first, though it lists M4A among the compatible ones.
+  return brands[0] !== 'qt  ' && brands[0] !== 'M4V ' && brands.some(brand => audioBrands.has(brand));
 }
 
 /** MP3 files usually open with ID3v2 tags, which some taggers also put in front of AAC or FLAC audio. */

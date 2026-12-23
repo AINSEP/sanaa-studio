@@ -1,25 +1,17 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { nodeRequestHeaders, sendWebResponse } from '@jini-ai/http-kit/node-bridge';
-import { studioLimits } from '@sanaa/contracts';
-import { parseJson, readBytes } from '../../http/io.js';
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { createNodeMcpHttpHandler } from '@jini-ai/mcp';
+import { refuse, studioLimits } from '@sanaa/contracts';
 
-// Jini 0.7.47's createNodeMcpHttpHandler delivers the oversized-body refusal with bodyLimit, but a disconnect
-// after garbage collection can still leave the replayed request running. apps/server/tests/mcp-http.test.ts
-// checks both behaviors for this bridge.
-export async function bridgeNodeHttp({ req, res, address }: { req: IncomingMessage; res: ServerResponse; address: string },
-  handle: (request: Request, body: unknown) => Promise<Response>) {
-  const disconnected = new AbortController();
-  const abort = () => disconnected.abort();
-  res.once('close', abort);
-  try {
-    const bytes = await readBytes(req, studioLimits.jsonRequestBytes);
-    const body = parseJson(bytes);
-    const headers = nodeRequestHeaders({ incoming: req });
-    headers.delete('content-length');
-    const request = new Request(new URL(req.url ?? '/mcp', address), {
-      // The bytes accepted above, not a re-serialisation: the handler behind holds them to the same limit.
-      method: 'POST', headers, body: new Uint8Array(bytes), signal: disconnected.signal,
-    });
-    await sendWebResponse({ response: await handle(request, body), res });
-  } finally { res.off('close', abort); }
+const refusals = { too_large: 'The request is too large.', invalid_json: 'Send a valid JSON request body.' };
+
+/** Jini's node:http mount: it bounds the body, answers a bad one in Studio's words and aborts when the client leaves. */
+export function serveNodeMcp(required: {
+  req: IncomingMessage; res: ServerResponse; reporter: Pick<ErrorReporter, 'record'>; handle(request: Request): Promise<Response>;
+}) {
+  const listener = createNodeMcpHttpHandler(required.handle, {
+    bodyLimit: studioLimits.jsonRequestBytes, reporter: required.reporter,
+    rejectRequestBody: ({ reason }) => Response.json(refuse('invalid_input', refusals[reason]), { status: 400 }),
+  });
+  return listener(required.req, required.res);
 }

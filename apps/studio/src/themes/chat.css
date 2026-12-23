@@ -39,6 +39,8 @@
   --jini-chat-settings-selected-bg: var(--accent-dim);
   --jini-chat-settings-selected-text: var(--selected-text-on-tint);
   --jini-chat-settings-selected-ring: var(--selected-ring);
+  --jini-chat-send-fill: var(--primary);
+  --jini-chat-send-ink: var(--primary-ink);
   font-size: var(--text-base);
   background: var(--surface);
 }
@@ -124,7 +126,6 @@
 }
 .studio-assistant .jini-chat-pane .jini-composer-footer :is(.jini-runtime-trigger, .jini-runtime-dropup-trigger):is(:hover, [aria-expanded="true"]) { background: var(--surface-3); }
 .studio-assistant .jini-chat-pane .jini-composer-send { width: 26px; height: 26px; border-radius: var(--r-control); }
-.studio-assistant .jini-chat-pane .jini-composer-send--send:not(:disabled) { background: var(--primary); color: var(--primary-ink); }
 .studio-assistant .jini-chat-pane .jini-composer-send--send:not(:disabled):hover { background: var(--primary-hover); }
 .studio-assistant .jini-chat-pane__suggestion { color: var(--fg-2); }
 

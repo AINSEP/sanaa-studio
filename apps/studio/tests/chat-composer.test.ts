@@ -67,5 +67,6 @@ test('without a folder chooser the folder button stays in place, disabled, sayin
 test('a saved folder is named on its button and marked on the chat', () => {
   const html = render({ available: true }, { folder: '/work/posters' });
   assert.match(html, /title="\/work\/posters"/);
+  assert.match(html, /ri-folder-upload-line/);
   assert.match(html, /studio-chat-has-folder/);
 });

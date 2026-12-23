@@ -53,7 +53,7 @@ test('the transport forwards conversation identity and sends Stop using the same
   const terminal = deferred<string>();
   let done = 0;
   const conversationId = crypto.randomUUID();
-  const { runId } = await transport.startRun({ agentId: 'gemini-cli', conversationId, context: { reasoning: 'medium' },
+  const { runId } = await transport.startRun({ agentId: 'gemini', conversationId, context: { reasoning: 'medium' },
     history: [{ id: 'user', role: 'user', content: 'Hello' }], signal: AbortSignal.timeout(5000) }, {
     onTerminal: event => terminal.resolve(event.status), onError: terminal.reject, onEvent: () => undefined,
     onDone: () => { done++; },
@@ -82,6 +82,28 @@ for (const fixture of [
   await settled.promise;
   assert.deepEqual(errors, [fixture.expected]);
   assert.equal(dones, 0);
+});
+
+for (const fixture of [
+  { abort: 'signal', terminals: [] },
+  { abort: 'cancelSignal', terminals: ['canceled'] },
+]) test('aborting ' + fixture.abort + ' mid-reply ends it with the matching terminal status', async () => {
+  const { makeChatTransport } = await import('../src/shared/chat-transport.js');
+  const open = new ReadableStream<Uint8Array>({ start(controller) {
+    controller.enqueue(new TextEncoder().encode('event: text\ndata: {"delta":"partial"}\n\n'));
+  } });
+  const api = createApi(async () => new Response(open));
+  const abort = new AbortController();
+  const terminals: string[] = [];
+  const done = deferred<void>();
+  const transport = makeChatTransport({ api, refresh: () => undefined, t: key => key });
+  await transport.startRun({ history: [{ id: 'user', role: 'user', content: 'Hello' }],
+    signal: fixture.abort === 'signal' ? abort.signal : AbortSignal.timeout(5000),
+    ...(fixture.abort === 'cancelSignal' ? { cancelSignal: abort.signal } : {}) }, {
+    onEvent: () => abort.abort(), onTerminal: event => terminals.push(event.status), onDone: () => done.resolve(), onError: done.reject,
+  });
+  await done.promise;
+  assert.deepEqual(terminals, fixture.terminals);
 });
 
 test('the dock receives the stream refusal code with actionable text exactly once', async () => {

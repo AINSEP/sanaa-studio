@@ -10,6 +10,7 @@ import { setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
 import { studioLimits } from '@sanaa/contracts';
 import { compose } from '../src/composition/index.js';
+import { createErrors } from '../src/errors.js';
 import { localAccessPolicy } from '../src/http/access.js';
 import { serveMcp } from '../src/http/mcp.js';
 import { createOwnerSession } from '../src/http/owner-session.js';
@@ -88,16 +89,15 @@ test('MCP refuses a caller without the token before it reads the body', { timeou
 test('a client that leaves aborts its MCP call, also after a garbage collection', { timeout: 30_000 }, async context => {
   let started: (signal: AbortSignal) => void = () => {};
   const running = new Promise<AbortSignal>(resolve => { started = resolve; });
-  let address = '';
   const server = createServer((req, res) => {
-    void serveMcp({ req, res, address, caller: { kind: 'external-agent' }, async mount(incoming) {
+    void serveMcp({ req, res, caller: { kind: 'external-agent' }, reporter: createErrors().reporter, async mount(incoming) {
       started(incoming.signal);
       await once(incoming.signal, 'abort');
       // The call holds its request while it runs, as a tool call does.
       return new Response(incoming.method);
     } });
   });
-  address = await listen(context, server);
+  const address = await listen(context, server);
   const client = request(address + '/mcp', { method: 'POST', headers });
   client.on('error', () => {});
   client.end(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call' }));

@@ -128,6 +128,16 @@ test('usage keeps the cost and time the CLI reported and makes none up', () => {
   ]);
 });
 
+test('Codex usage keeps the last call input and the mark for totals that count earlier replies', () => {
+  const { events, native } = collect();
+  native.observe({ type: 'usage', usage: { input_tokens: 90, output_tokens: 8 }, lastCallInputTokens: 40, includesEarlierTurns: true });
+  native.observe({ type: 'usage', usage: { input_tokens: 5 }, lastCallInputTokens: -1, includesEarlierTurns: 'yes' });
+  assert.deepEqual(JSON.parse(JSON.stringify(events)), [
+    { kind: 'usage', inputTokens: 90, outputTokens: 8, lastCallInputTokens: 40, includesEarlierTurns: true },
+    { kind: 'usage', inputTokens: 5 },
+  ]);
+});
+
 test('native usage retains token counts and the step cap without forwarding arbitrary CLI metadata', () => {
   const events: unknown[] = [];
   const native = createNativeEvents({ emit: event => events.push(event), token: 'private', provider: 'claude' });

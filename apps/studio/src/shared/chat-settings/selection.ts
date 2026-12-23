@@ -5,12 +5,9 @@ import { providerFor } from '../chat-transport.js';
 export type Change = Omit<ChatSettingsChange, 'conversationId'>;
 type Selection = ChatPaneAgentSelection;
 
-/** The picker's id for a provider: Jini drops the literal `gemini`. */
-export const pickerId = (provider: ProviderId) => provider === 'gemini' ? 'gemini-cli' : provider;
-
 /** What the conversation asks the picker for. Jini resolves it against each model list. */
 export function requested({ provider, model, reasoning }: ChatSettings, selected: ProviderId, agents: readonly ChatPaneAgent[]): Selection {
-  const agentId = pickerId(provider ?? selected);
+  const agentId = provider ?? selected;
   // Jini's picker lists an alias such as `opus` under the model it stands for.
   const listed = agents.find(agent => agent.id === agentId)?.models?.find(option => option.id === model);
   const named = listed?.resolvedId ?? model;
@@ -45,5 +42,5 @@ export function applyChange(current: ChatSettings, change: Change): ChatSettings
 
 /** A run names a model only when the person picked one: the stored one, or the fallback shown while it is missing. */
 export function runModel(stored: ChatSettings, shown: Selection) {
-  return stored.model && stored.provider && pickerId(stored.provider) === shown.agentId ? shown.model : undefined;
+  return stored.model && stored.provider === shown.agentId ? shown.model : undefined;
 }

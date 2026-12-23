@@ -95,7 +95,8 @@ export const modelEvent = z.strictObject({ kind: z.literal('ext'), name: z.liter
 const usageEvent = z.strictObject({ kind: z.literal('usage'), inputTokens: z.number().int().nonnegative().optional(),
   outputTokens: z.number().int().nonnegative().optional(), stopReason: z.literal('max_tool_turns').optional(),
   costUsd: z.number().nonnegative().optional(), cumulativeCostUsd: z.number().nonnegative().optional(),
-  costSessionId: z.string().min(1).max(256).optional(), durationMs: z.number().nonnegative().optional() });
+  costSessionId: z.string().min(1).max(256).optional(), durationMs: z.number().nonnegative().optional(),
+  lastCallInputTokens: z.number().int().nonnegative().optional(), includesEarlierTurns: z.literal(true).optional() });
 export const chatEvent = z.discriminatedUnion('kind', [
   usageEvent,
   z.strictObject({ kind: z.literal('text'), text: z.string().max(24_000) }),
