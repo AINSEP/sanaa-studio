@@ -18,7 +18,7 @@ import { useAppearance } from './themes/use-appearance.js';
 import { useLocalAccess } from './pages/LocalAccess.js';
 import { AssistantSurface } from './shared/assistant-surface.js';
 import { startStudioTab } from './shared/studio-tab.js';
-import { lazyView } from './shared/lazy-view.js';
+import { lazyView, lazyWorkspace } from './shared/lazy-view.js';
 import { useChatInventory } from './shared/chat-providers.js';
 import { useWebMcp } from './shared/web-mcp.js';
 import { useToolCatalog } from './shared/tool-catalog.js';
@@ -32,6 +32,7 @@ import { canvasEngines } from './canvas-engines.js';
 import { LibraryPage } from './pages/LibraryPage.js';
 import { ModulesPage, type ModuleLinks } from './pages/ModulesPage.js';
 import { AppShell } from './shell/AppShell.js';
+import { WorkspaceBoundary } from './shell/workspace-boundary.js';
 import { useDisclosureEscape } from './shell/disclosure-escape.js';
 import { useDockEscape } from './shell/dock-state.js';
 import { EditorFrames, useEditorPanel, editorRoutes, type EditorRoute } from './editor-frame/index.js';
@@ -46,7 +47,7 @@ import { editorDocuments, moduleViews } from './module-views.js';
 import { dictionaries } from './i18n.js';
 
 const SettingsPage = lazyView('SettingsPage', () => import('./pages/SettingsPage.js').then(page => ({ default: page.SettingsPage })));
-const CanvasPage = lazyView('CanvasPage', async () => {
+const CanvasPage = lazyWorkspace('CanvasPage', async () => {
   const [{ CanvasPage }, { useCanvas }] = await Promise.all([import('./pages/CanvasPage.js'), import('./pages/canvas-model.js')]);
   function useCanvasWithControls(...args: Parameters<typeof useCanvas>) {
     const model = useCanvas(...args);
@@ -59,7 +60,7 @@ const CanvasPage = lazyView('CanvasPage', async () => {
 });
 const BrandPage = lazyView('BrandPage', () => import('./pages/BrandPage.js').then(page => ({ default: page.BrandPage })));
 const FontsPage = lazyView('FontsPage', () => import('./pages/FontsPage.js').then(page => ({ default: page.FontsPage })));
-const VideoPage = lazyView('VideoPage', () => import('./pages/VideoPage.js').then(page => ({ default: page.VideoPage })));
+const VideoPage = lazyWorkspace('VideoPage', () => import('./pages/VideoPage.js').then(page => ({ default: page.VideoPage })));
 const sectionViews: Partial<Record<string, ComponentType<object>>> = {
   '/plugins': lazyView('PluginsPage', () => import('./sections/plugins/index.js').then(page => ({ default: page.PluginsPage }))),
   '/agent-plugins': lazyView('AgentPluginsPage', () => import('./sections/agent-plugins/index.js').then(page => ({ default: page.AgentPluginsPage }))),
@@ -154,7 +155,6 @@ function ShellPages({ page, changed, links, ...props }: ShellPageProps) {
 }
 
 function Workspace({ session, nav }: { session: Session; nav: ReturnType<typeof useNavigation> }) {
-  const t = useT();
   const { path: page, viewKey, editor } = nav.workspace.route;
   const tab = parseAddress(nav.workspaceAddress).searchParams.get('tab');
   const view = page + '?tab=' + tab;
@@ -167,11 +167,10 @@ function Workspace({ session, nav }: { session: Session; nav: ReturnType<typeof 
   useEffect(() => showPageSnapshot(page === nav.page), [page, nav.page]);
   // Editor pages are drawn by the persistent frame layer.
   return <div hidden={!onScreen}><PageActive value={onScreen}>
-    <KitErrorBoundary key={tabView[view] ? view : page} title={t('This workspace page could not be shown.')}
-      incident={{ step: 'Show workspace page', operation: 'ui.page' }}>
+    <WorkspaceBoundary key={tabView[view] ? view : page}>
       {Page && <Page session={session} slug={nav.slug} openCanvas={openCanvas} slots={nav.slots} editors={editorRoutes(nav.table, editorDocuments)} openRoute={nav.open}/>}
       {!Page && ModuleView && <ModulePageView View={ModuleView} calls={calls}/>}
-    </KitErrorBoundary>
+    </WorkspaceBoundary>
   </PageActive></div>;
 }
 

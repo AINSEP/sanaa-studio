@@ -93,7 +93,7 @@ export function useControlsPresence(present: boolean, editor = false) {
   }, [store, active, present, editor]);
 }
 
-/** The active canvas can also resolve without an artboard or its controls. */
+/** An active page can resolve without a Controls panel. */
 export function useNoControls(confirmed: boolean) {
   const store = useContext(Slots);
   const active = useContext(PageActive);

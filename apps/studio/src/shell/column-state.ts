@@ -24,7 +24,7 @@ type ColumnPage = { page?: string; editor: boolean };
 function waitsForControls({ saved, hasControls, noControls }: RightColumn, { page, editor }: ColumnPage) {
   if (!page) return true;
   if (saved === 'ai' || hasControls) return false;
-  return editor || page === '/library' || (page === '/canvas' && !noControls);
+  return editor || (!noControls && (page === '/library' || page === '/canvas'));
 }
 
 export function useAssistantReveal(column: RightColumn, { narrow, ...page }: ColumnPage & { narrow: boolean }) {
