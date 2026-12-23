@@ -8,5 +8,5 @@
     ".": { "types": "./src/otio.ts", "@sanaa/source": "./src/otio.ts", "import": "./dist/src/otio.js" },
     "./captions": { "types": "./src/captions.ts", "@sanaa/source": "./src/captions.ts", "import": "./dist/src/captions.js" }
   },
-  "dependencies": { "@jini-ai/file-processor": "0.7.47", "@sanaa/contracts": "workspace:*", "zod": "4.6.6" }
+  "dependencies": { "@jini-ai/file-processor": "0.7.48", "@sanaa/contracts": "workspace:*", "zod": "4.6.6" }
 }

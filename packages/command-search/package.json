@@ -11,5 +11,5 @@
       "import": "./dist/index.js"
     }
   },
-  "dependencies": { "@jini-ai/core": "0.7.47" }
+  "dependencies": { "@jini-ai/core": "0.7.48" }
 }
