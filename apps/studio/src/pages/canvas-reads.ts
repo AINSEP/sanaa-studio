@@ -19,7 +19,7 @@ export function useEditorReads(session: Session, target: Target, poll: { pollSta
   const { api, stamp } = session;
   const { documentId, artboardId } = target;
   const historyRead = useReadState({ api, stamp: target.revision ?? 0, id: 'canvas.history.list', args: JSON.stringify({ documentId }), schema: historySchema, enabled: !!documentId }), history = historyRead.value;
-  const clipboardRead = useReadState({ api, stamp, id: 'canvas.clipboard.get', args: '{}', schema: clipboardSchema, enabled: !!documentId }), clipboard = clipboardRead.value;
+  const clipboardRead = useReadState({ api, stamp, pollStamp: poll.pollStamp, id: 'canvas.clipboard.get', args: '{}', schema: clipboardSchema, enabled: !!documentId }), clipboard = clipboardRead.value;
   const shortcutsRead = useReadState({ api, stamp: 0, id: 'canvas.shortcuts.list', args: '{}', schema: shortcutsSchema, enabled: !!documentId }), shortcuts = shortcutsRead.value;
   const links = useReadState({ api, stamp, pollStamp: poll.pollStamp, id: 'canvas.media.links', args: JSON.stringify({ documentId, artboardId }), schema: canvasMediaLinks,
     enabled: !!artboardId && poll.hasImages }).value;

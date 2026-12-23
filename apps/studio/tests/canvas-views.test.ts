@@ -438,13 +438,14 @@ test('a canvas named in the address stays open beyond the first document page', 
   } finally { hook.unmount(); await hook.settle(); }
 });
 
-test('canvas polling reads the open board and its links, and history follows revisions', async context => {
+test('canvas polls the clipboard and open board, while history follows revisions', async context => {
   browser(context);
   context.mock.timers.enable({ apis: ['setInterval'] });
   const doc = structuredClone(drawing);
   doc.pages[0]!.artboards[0]!.layers[0]!.content = { kind: 'image', assetId: id(8) };
   const calls: string[] = [];
   const history = { undo: [], redo: [], limit: 50 };
+  let clipboardCount = 0;
   const api = createApi(async (_path, request) => {
     const { id } = JSON.parse(String(request?.body));
     calls.push(id);
@@ -453,6 +454,7 @@ test('canvas polling reads the open board and its links, and history follows rev
       case 'canvas.state.get': return ok(doc);
       case 'canvas.interaction.get': return ok(interaction);
       case 'canvas.history.list': return ok(history);
+      case 'canvas.clipboard.get': return ok({ count: clipboardCount });
       case 'canvas.layers.nudge': doc.revision++; return ok(doc);
       default: return ok([]);
     }
@@ -465,9 +467,12 @@ test('canvas polling reads the open board and its links, and history follows rev
   try {
     await hook.settle();
     assert.deepEqual(hook.current.history, history);
+    assert.equal(hook.current.clipboard?.count, 0);
     calls.length = 0;
+    clipboardCount = 1;
     await poll();
-    assert.deepEqual(calls.sort(), ['canvas.interaction.get', 'canvas.media.links', 'canvas.state.get', 'library.list']);
+    assert.equal(hook.current.clipboard?.count, 1);
+    assert.deepEqual(calls.sort(), ['canvas.clipboard.get', 'canvas.interaction.get', 'canvas.media.links', 'canvas.state.get', 'library.list']);
     calls.length = 0;
     doc.revision++;
     await poll();
