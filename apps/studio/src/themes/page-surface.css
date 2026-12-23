@@ -1,0 +1,19 @@
+/* In light, Studio's own parts (nav, menu row, page heading, chat and Controls) and the bars and side lists inside a page
+   take the page's grey, so the window reads as one surface; fields on them, cards and menus keep the lighter colour.
+   Over an editor that turns light, editor-surface.css wins with that editor's colours. */
+.studio-shell { --page-surface: var(--surface-2); --page-field: var(--surface); }
+:root[data-color-scheme="light"] .studio-shell :is(.studio-nav, .studio-menu-row, .studio-heading-row, .studio-column),
+:root[data-color-scheme="light"] .studio-shell:not([data-editor="true"]) .studio-main :is(.bar, .side-list, .side-list-menu, .canvas-stage-tools) {
+  --surface: var(--page-surface);
+  --surface-2: var(--page-field);
+  --surface-3: color-mix(in srgb, var(--page-surface) 94%, black);
+  --focus-ring: var(--accent-text);
+  --selected-ring: var(--accent-text);
+  --nav-active-marker: color-mix(in srgb, var(--highlight) 50%, black);
+  --chat-user-bubble: var(--surface-3);
+  /* Jini derived these at :root; derive them again from the tokens above. */
+  --jini-bg: var(--surface);
+  --jini-surface: var(--surface);
+  --jini-bg-panel: var(--surface);
+  --jini-bg-subtle: var(--surface-2);
+}

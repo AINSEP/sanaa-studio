@@ -87,6 +87,19 @@ for (const id of themeIds) test(id + ' keeps text at 4.5:1 in both schemes', asy
   for (const scheme of ['light', 'dark'] as const) assertReadable(await themeTokensFor(id, scheme), id + ' ' + scheme);
 });
 
+test('in light, Studio\'s own parts wear the page\'s grey at 4.5:1, under every theme', async () => {
+  const css = await sheet('page-surface.css');
+  for (const id of themeIds) {
+    const page = await themeTokensFor(id, 'light');
+    // Set on the shell, above the parts that use them, so they keep the page's own values.
+    const shell = declarations(css, /^\.studio-shell$/).map(([name, value]) => [name, resolveToken(page, value.slice(4, -1))] as [string, string]);
+    const tokens = new Map([...page, ...declarations(css, /\.studio-nav\b/), ...shell]);
+    assert.equal(resolveToken(tokens, '--surface'), resolveToken(page, '--surface-2'));
+    assertReadable(tokens, id + ' light');
+    assert.deepEqual(faint(tokens, marks, 3), [], id + ' light marks');
+  }
+});
+
 /* The editor-page rules for Studio's own parts in dark. They also dress the editor's frame in both schemes. */
 const darkEditorParts = /^:root\[data-color-scheme="dark"\] \.studio-shell(\.studio-shell)?\[data-editor="true"\]/;
 /* The editor-page rules for the same parts in light, over an editor that turns light. */
