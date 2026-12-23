@@ -8,6 +8,7 @@ import { UiKitProvider } from '@jini-ai/ui/react-kit';
 import { uiKit } from '@jini-ai/ui-kit/react/ui-binding';
 import { createApi } from '../src/shared/api.js';
 import { Assistant } from '../src/shared/assistant.js';
+import { ReadProvider } from '../src/shared/hooks.js';
 import { dictionaries } from '../src/i18n.js';
 
 const id = '00000000-0000-4000-8000-000000000001';
@@ -28,7 +29,7 @@ function render(folder: { available: boolean; reason?: string }, stored = {}, in
       useFolderStatusHook: () => folder,
     } });
   return renderToStaticMarkup(createElement(UiKitProvider, { kit: uiKit, children:
-    createElement(I18nProvider, { dictionaries, initialLocale: 'en', children: assistant }) }));
+    createElement(I18nProvider, { dictionaries, initialLocale: 'en', children: createElement(ReadProvider, null, assistant) }) }));
 }
 /** The composer's buttons, in document order, by accessible name. */
 function footer(html: string) {

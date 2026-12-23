@@ -183,7 +183,7 @@ function browser(address: string) {
     location: { get pathname() { return url().pathname; }, get search() { return url().search; }, get hash() { return ''; } },
     history: { state: null, pushState: push, replaceState: push },
     window: Object.assign(new EventTarget(), { HTMLIFrameElement: class {} }),
-    document: { hidden: true },
+    document: Object.assign(new EventTarget(), { hidden: true, visibilityState: 'hidden' }),
   };
   for (const [name, value] of Object.entries(stubs)) {
     const before = Object.getOwnPropertyDescriptor(globalThis, name);
