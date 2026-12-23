@@ -15,13 +15,15 @@ type State = Column & {
   noControls: boolean;
   /** How many of those are editor pages, which keep their own side. */
   editors: number;
+  /** How many times someone put the open chat away. */
+  chatExits: number;
   menus: Readonly<Record<string, PageMenus>>;
   tabs: Readonly<Record<string, readonly MenuItem[]>>;
 };
 export type SlotStore = ReturnType<typeof createSlotStore>;
 
 export function createSlotStore() {
-  let state: State = { ...initialColumn(), heading: null, controls: null, panels: 0, noControls: false, editors: 0, menus: {}, tabs: {} };
+  let state: State = { ...initialColumn(), heading: null, controls: null, panels: 0, noControls: false, editors: 0, chatExits: 0, menus: {}, tabs: {} };
   const listeners = new Set<() => void>();
   return {
     get: () => state,
@@ -178,6 +180,12 @@ export function useRightColumn(editor?: boolean) {
     savePreference('column.' + key, side);
     store?.set(() => ({ [key]: side, open: true }));
   }, [store, editor]);
-  const close = useCallback(() => store?.set(() => ({ open: false })), [store]);
-  return { side: effectiveSide(saved, hasControls), saved, hasControls, noControls, open, show, close };
+  const chatExits = useSlot(state => state.chatExits, 0);
+  const close = useCallback(() => store?.set(state => {
+    const chat = state.open && effectiveSide(state[sideKey(editor ?? state.editors > 0)], state.panels > 0) === 'ai';
+    return { open: false, chatExits: state.chatExits + Number(chat) };
+  }), [store, editor]);
+  /** Put the column away because the window became narrow, which is not someone leaving the chat. */
+  const fold = useCallback(() => store?.set(() => ({ open: false })), [store]);
+  return { side: effectiveSide(saved, hasControls), saved, hasControls, noControls, open, chatExits, show, close, fold };
 }

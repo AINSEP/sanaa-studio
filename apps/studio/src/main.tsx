@@ -90,7 +90,7 @@ function useShell(session: Session) {
     document.querySelector<HTMLElement>('[data-agent-element="column-ai"]')?.focus();
   }, [column.close]);
   // A window that turns narrow starts with the page in view, whichever side was last pressed.
-  useEffect(() => { if (narrow) column.close(); }, [narrow, column.close]);
+  useEffect(() => { if (narrow) column.fold(); }, [narrow, column.fold]);
   useDockEscape(narrow && column.open, closeColumn);
   useEffect(() => {
     if (!nav.chatRequests) return;
@@ -136,7 +136,7 @@ function Studio({ api }: { api: StudioApi }) {
           access={access} inventory={inventory} diagnostics={diagnostics} appearance={appearance}/>
       </main>}
       assistant={chatOpened && <KitErrorBoundary title={t('The assistant could not be shown.')} incident={{ step: 'Show the assistant dock', operation: 'ui.chat' }}>
-        <AssistantSurface session={session} inventory={inventory} visible={chatShown} close={shell.closeColumn}/>
+        <AssistantSurface session={session} inventory={inventory} visible={chatShown} exits={column.chatExits} close={shell.closeColumn}/>
       </KitErrorBoundary>}/>;
 }
 

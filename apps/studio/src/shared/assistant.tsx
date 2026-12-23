@@ -22,17 +22,17 @@ import type { Session } from './hooks.js';
 type AssistantProps = {
   useTHook?: typeof useT; useConversationsHook?: typeof useConversations; useComposerVoiceInputHook?: typeof useComposerVoiceInput;
   controlHooks?: ChatControlHooks; Voice?: typeof AssistantVoice;
-  session: Session; inventory: ReturnType<typeof useChatInventory>; visible: boolean; close(): void;
+  session: Session; inventory: ReturnType<typeof useChatInventory>; visible: boolean; exits: number; close(): void;
 };
 
-export function Assistant({ session, inventory, visible, close,
+export function Assistant({ session, inventory, visible, exits, close,
   useTHook = useT, useConversationsHook = useConversations, useComposerVoiceInputHook = useComposerVoiceInput,
   controlHooks, Voice = AssistantVoice }: AssistantProps) {
   const t = useTHook();
   const display = useChatDisplay(t);
   const { api, invoke, refresh } = session;
   const voice = useComposerVoiceInputHook<ChatPaneComposerHandle>();
-  const behavior = useAgentBehavior({ session, close, composer: voice.composerHandle, t });
+  const behavior = useAgentBehavior({ session, exits, composer: voice.composerHandle, t });
   const chats = useConversationsHook({ api, enabled: visible });
   const reply = useReplyState(chats.active);
   const fork = useChatFork({ api, chats, onMessagesChange: reply.onMessagesChange });
@@ -55,7 +55,7 @@ export function Assistant({ session, inventory, visible, close,
   const busy = chatBusy(chats.loading, activity);
   const footer = chatFooter({ chats, busy, t, capped: reply.state === 'capped', splitError: fork.error, switchFailed: controls.failed });
   const header = <div className="studio-chat-top">
-    <AssistantHeader sections={display.sections} model={chats} busy={busy} behavior={behavior}/>
+    <AssistantHeader sections={display.sections} model={chats} busy={busy} behavior={behavior} close={close}/>
   </div>;
   return <ChatSurfacesProvider surfaces={chatSurfaces}>
     <JiniChatProvider transport={transport} toolRendererRegistry={registry} i18n={{ t, locale: 'en' }}>

@@ -98,3 +98,24 @@ test('a page without controls reveals the assistant with Controls saved', contex
   context.after(() => chat.unmount());
   assert.deepEqual(chat.current, { shown: true, opened: true });
 });
+
+test('putting the open chat away counts as an exit, while folding, Controls and an already closed column do not', async context => {
+  preferences(context, {});
+  const column = runHook(() => { useControlsPresence(true); return useRightColumn(); },
+    probe => createElement(PageSlotsProvider, { children: probe as ReactNode }));
+  context.after(() => column.unmount());
+  const exits = async (side: 'ai' | 'controls', leave: 'close' | 'fold') => {
+    column.current.show(side);
+    await column.settle();
+    column.current[leave]();
+    await column.settle();
+    assert.equal(column.current.open, false);
+    return column.current.chatExits;
+  };
+  assert.equal(await exits('ai', 'fold'), 0);
+  assert.equal(await exits('controls', 'close'), 0);
+  assert.equal(await exits('ai', 'close'), 1);
+  column.current.close();
+  await column.settle();
+  assert.equal(column.current.chatExits, 1);
+});

@@ -10,22 +10,22 @@ test('closing the assistant stops the current reply only when the saved switch i
   const settings = { ...settingsDefaults };
   const session = { api: createApi(async () => Response.json({ ok: true, value: settings })),
     stamp: 0, invoke: async () => undefined };
-  const close = t.mock.fn();
   const stopRun = t.mock.fn();
   const composer = { current: { stopRun } };
-  const hook = runHook(() => useAgentBehavior({ session, close, composer, t: key => key }));
+  let exits = 0;
+  const hook = runHook(() => useAgentBehavior({ session, exits, composer, t: key => key }));
+  const leave = async () => { exits++; hook.rerender(); await hook.settle(); };
   t.after(() => hook.unmount());
   await hook.settle();
-  hook.current.close();
+  await leave();
   assert.equal(stopRun.mock.callCount(), 0);
   settings.stopOnExit = true;
   session.stamp++;
   hook.rerender();
   await hook.settle();
-  assert.equal(stopRun.mock.callCount(), 0, 'Refreshing settings does not stop a reply.');
-  hook.current.close();
+  assert.equal(stopRun.mock.callCount(), 0, 'Turning the switch on does not stop a reply.');
+  await leave();
   assert.equal(stopRun.mock.callCount(), 1);
-  assert.equal(close.mock.callCount(), 2);
 });
 
 test('a failed switch save clears busy, restores the saved value and shows a sentence on that switch', async t => {
@@ -34,7 +34,7 @@ test('a failed switch save clears busy, restores the saved value and shows a sen
     api: createApi(async () => Response.json({ ok: true, value: settingsDefaults })),
     stamp: 0, invoke: t.mock.fn(() => save.promise),
   };
-  const hook = runHook(() => useAgentBehavior({ session, close() {}, composer: { current: null }, t: key => key }));
+  const hook = runHook(() => useAgentBehavior({ session, exits: 0, composer: { current: null }, t: key => key }));
   t.after(() => hook.unmount());
   await hook.settle();
   assert.equal(hook.current.ports.alwaysOn?.on, true);
