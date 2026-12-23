@@ -5,12 +5,13 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { maxDocumentBytes, maxMediaBytes, Refusal } from '@sanaa/contracts';
-import { catalogOperations, createCatalogs, searchCatalog } from '@sanaa/craft/catalog';
+import { atStep, catalogOperations, createCatalogs, sameStep, searchCatalog, withShape } from '@sanaa/craft/catalog';
 import { stepIssues } from '@sanaa/craft/hygiene';
 import { CraftFailure, jobFailure } from '@sanaa/craft/job';
 import { engineOutput } from '@sanaa/craft/output';
 import { catalogEntries, fakeCraftEngine } from '@sanaa/craft/testing';
 import { createConfinement } from '../src/adapters/craft/confined.js';
+import { runSteps } from '../src/adapters/craft/document.js';
 import type { DiscoveryDescriptor } from '../src/adapters/craft/discovery.js';
 import { createCraftEngine } from '../src/adapters/craft/engine.js';
 import { readCatalog, type HeadlessProtocol } from '../src/adapters/craft/headless.js';
@@ -78,6 +79,34 @@ test('an unknown command id is refused with the closest ids', () => {
   assert.throws(() => actions.describe({ command: 'edit.flip_image' }),
     { code: 'not_found', message: /not in the pinned TestCraft catalog\. Closest ids: edit\.flip, / });
   assert.throws(() => actions.describe({ command: 'zzz' }), { code: 'not_found', message: /catalog\.$/ });
+});
+
+test('a refused step keeps the engine reason whole and says what the command takes within the failure limit', () => {
+  const catalog = createCatalogs('test-craft', [{ engine: 'test-craft', version: '1.0.0', commands: [...catalogEntries] }]).listingFor('1.0.0');
+  const shaped = (reason: string, command: string) => {
+    const error = withShape(atStep(new Refusal('invalid_input', reason), command), catalog);
+    assert.ok(error instanceof Refusal && error.code === 'invalid_input');
+    return error.message;
+  };
+  assert.equal(shaped('Bad width.', 'edit.crop'), 'Bad width.\nedit.crop takes: width, height');
+  assert.equal(shaped('x'.repeat(581), 'edit.crop'), 'x'.repeat(581) + '\nedit.crop takes: …', 'Only the added text is cut.');
+  for (const length of [599, 601]) assert.equal(shaped('x'.repeat(length), 'edit.crop'), 'x'.repeat(length));
+  assert.match(shaped('Unknown command.', 'edit.flip_image'), /^Unknown command\.\nClosest ids: edit\.flip, /);
+  assert.equal(shaped('Refused.', 'read.size'), 'Refused.', 'A command without parameters adds nothing.');
+});
+
+test('only a marked step refusal gains the command shape, and a rebuilt error keeps the mark', async () => {
+  const catalog = createCatalogs('test-craft', [{ engine: 'test-craft', version: '1.0.0', commands: [...catalogEntries] }]).listingFor('1.0.0');
+  const unmarked = new Refusal('invalid_input', 'Bad input.');
+  const unavailable = atStep(new CraftFailure('unavailable', 'Timed out.', 503), 'edit.crop');
+  for (const error of [unmarked, unavailable]) assert.equal(withShape(error, catalog), error);
+  const failed = new CraftFailure('invalid_input', 'Bad axis.', 422);
+  const steps = [{ command: 'edit.flip', params: {} }];
+  const thrown = await runSteps({ steps, signal: new AbortController().signal, progress: () => {} },
+    { command: async () => { throw failed; }, redact: text => text }).catch((error: unknown) => error);
+  const rebuilt = withShape(sameStep(thrown, new CraftFailure('invalid_input', 'Bad axis.', 422)), catalog);
+  assert.ok(rebuilt instanceof CraftFailure && rebuilt.status === 422);
+  assert.equal(rebuilt.message, 'Bad axis.\nedit.flip takes: axis');
 });
 
 test('catalogs accept extra engine and command metadata', () => {

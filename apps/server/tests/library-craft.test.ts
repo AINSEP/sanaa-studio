@@ -124,12 +124,14 @@ for (const variant of variants) {
   test(release.id + ' typed 422 and 503 failures keep their message and code through the job', posix, () => withModule(variant, async (host, fake) => {
     await value(host, 'modules.install', { id: release.id });
     const source = await importAsset(host, variant.source, variant.name);
+    const { params } = await value(host, namespace + '.describe_command', { command }) as { params: string };
     for (const status of [422, 503]) {
       const id = randomUUID();
       await value(host, namespace + '.run_command', { id, assetId: source.id, steps: [{ command, params: { fakeStatus: status } }] });
       const job = await settle(host, namespace + '.job.get', id);
       assert.equal(job.state, 'failed');
-      assert.equal(job.message, 'Fake engine said ' + status + '.');
+      // A refused step (422) also says what the command takes.
+      assert.equal(job.message, 'Fake engine said ' + status + '.' + (status === 422 ? '\n' + command + ' takes: ' + params : ''));
       assert.equal(job.code, status === 503 ? 'unavailable' : 'invalid_input');
       assert.equal(Boolean(job.errorId?.startsWith('ERR-')), status === 503);
       assert.deepEqual(job.resultAssetIds, []);

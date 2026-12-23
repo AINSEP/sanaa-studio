@@ -3,7 +3,8 @@ import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { craftRasterLimits, mediaKindOf, Refusal, type Asset, type CraftRelease } from '@sanaa/contracts';
 import type { DocumentEdit, DocumentEngine, DocumentResult, DocumentWork } from '@sanaa/craft/document';
-import { CraftFailure } from '@sanaa/craft/job';
+import { atStep, sameStep } from '@sanaa/craft/catalog';
+import { CraftFailure, failureChars } from '@sanaa/craft/job';
 import type { CraftStep } from '@sanaa/craft/ports';
 import { fileLimit, inspectMedia, uploadByteLimit } from '../media/inspect.js';
 import { projectEngine } from '../media/projects.js';
@@ -289,7 +290,7 @@ function cliFolders(folders: HeadlessFolders, scope: CliScope) {
 function cliRefusal(error: unknown): Refusal | undefined {
   if (!(error instanceof ProgramFailure) || !error.message.includes(' exited with code ')) return;
   const message = /^error:\s*([^\r\n]+)/im.exec(error.stderr)?.[1];
-  if (message) return new Refusal('invalid_input', message.slice(0, 600));
+  if (message) return new Refusal('invalid_input', message.slice(0, failureChars));
 }
 
 async function remainingBudget(confinement: Confinement, { input }: HeadlessFolders): Promise<Confinement> {
@@ -304,8 +305,8 @@ function jobRedactor(command: string, folders: HeadlessFolders) {
 }
 
 function redactFailure(error: unknown, redact: (text: string) => string): unknown {
-  if (error instanceof CraftFailure) return new CraftFailure(error.code, redact(error.message), error.status);
-  if (error instanceof Refusal) return new Refusal(error.code, redact(error.message));
+  if (error instanceof CraftFailure) return sameStep(error, new CraftFailure(error.code, redact(error.message), error.status));
+  if (error instanceof Refusal) return sameStep(error, new Refusal(error.code, redact(error.message)));
   return error;
 }
 
@@ -313,7 +314,9 @@ export async function runSteps(input: { steps: readonly CraftStep[]; signal: Abo
   const texts: string[] = [];
   for (const [index, step] of input.steps.entries()) {
     input.signal.throwIfAborted();
-    texts.push(redact(await command(step, 'Step ' + (index + 1) + ' (' + step.command + ')')));
+    const reply = await command(step, 'Step ' + (index + 1) + ' (' + step.command + ')')
+      .catch((error: unknown) => { throw atStep(error, step.command); });
+    texts.push(redact(reply));
     input.progress((index + 1) / (input.steps.length + 1));
   }
   return texts;

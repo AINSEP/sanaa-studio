@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { rankCommands, type SearchableCommand } from '@sanaa/command-search';
 import { defineTool, Refusal, type Tool } from '@sanaa/contracts';
+import { CraftFailure, failureChars } from './job.js';
 
 export const catalogEntry = z.object({ id: z.string(), label: z.string(), params: z.string() });
 export const catalogFile = z.object({ engine: z.string(), version: z.string(), commands: z.array(catalogEntry) });
@@ -73,6 +74,45 @@ export function bestCommands(commands: readonly SearchableCommand[], page: { que
 export function closestIds(commands: readonly SearchableCommand[], id: string) {
   const ids = rankCommands(commands, id, closestLimit).map(command => command.id);
   return ids.length ? ' Closest ids: ' + ids.join(', ') + '.' : '';
+}
+
+const failedSteps = new WeakMap<object, string>();
+/** Failures that the command's parameter docs can help with; a timeout or a missing engine is left as it is. */
+const shapedCodes: ReadonlySet<string> = new Set(['invalid_input', 'not_found']);
+
+const failedStep = (error: unknown) => typeof error === 'object' && error !== null ? failedSteps.get(error) : undefined;
+
+/** Mark `error` as raised by `command`, one step of a run, so the module can add that command's parameter docs. */
+export function atStep<E>(error: E, command: string | undefined): E {
+  if (command !== undefined && typeof error === 'object' && error !== null) failedSteps.set(error, command);
+  return error;
+}
+
+/** An error rebuilt from `original` (redacted, say) keeps its step mark. */
+export const sameStep = <E>(original: unknown, rebuilt: E): E => atStep(rebuilt, failedStep(original));
+
+/**
+ * A failed step's error with what its command takes, or the closest ids when the catalog lacks the command. The
+ * engine's reason is kept whole: only the added text is cut to fit `failureChars`. Other errors pass through.
+ */
+export function withShape(error: unknown, catalog: Pick<Catalog, 'commands' | 'byId'>): unknown {
+  const command = failedStep(error);
+  if (command === undefined || !(error instanceof Refusal || error instanceof CraftFailure) || !shapedCodes.has(error.code)) return error;
+  const message = fitted(error.message, shapeOf(command, catalog));
+  return error instanceof CraftFailure ? new CraftFailure(error.code, message, error.status) : new Refusal(error.code, message);
+}
+
+function shapeOf(command: string, { commands, byId }: Pick<Catalog, 'commands' | 'byId'>) {
+  const entry = byId.get(command);
+  if (!entry) return closestIds(commands, command).trim();
+  return entry.params && command + ' takes: ' + entry.params;
+}
+
+/** `reason`, then on a new line as much of `added` as fits. */
+function fitted(reason: string, added: string) {
+  const room = failureChars - reason.length - 1;
+  if (!added || room < 2) return reason;
+  return reason + '\n' + (added.length > room ? added.slice(0, room - 1) + '…' : added);
 }
 
 export type CatalogTools = {

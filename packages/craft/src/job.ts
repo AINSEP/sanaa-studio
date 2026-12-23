@@ -1,5 +1,8 @@
 import { craftFinalStates, defineTool, engineJobRequest, exampleId, Refusal, type CraftJob, type ModuleServices, type ModuleStaging, type Tool } from '@sanaa/contracts';
 
+/** The longest engine failure a job carries. */
+export const failureChars = 600;
+
 /** A typed failure from an engine or adapter. The engine's message and Sanaa code survive the job boundary. */
 export class CraftFailure extends Error {
   constructor(readonly code: NonNullable<CraftJob['code']>, message: string, readonly status: number) { super(message); }

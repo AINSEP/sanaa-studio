@@ -1,6 +1,7 @@
 import { mkdir, rename, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { atStep } from '@sanaa/craft/catalog';
 import type { CraftRun } from '@sanaa/craft/ports';
 import type { ExportFormat } from '@sanaa/photocraft/contracts';
 import { type Confinement } from '../craft/confined.js';
@@ -46,7 +47,8 @@ async function script(call: HeadlessCall, { request, source, result }: { request
   const total = request.steps.length + 1;
   const texts: string[] = [];
   for (const [index, step] of request.steps.entries()) {
-    texts.push(await tool(call, { name: 'command_run', arguments: { id: step.command, params: step.params } }, 'Step ' + (index + 1) + ' (' + step.command + ')'));
+    texts.push(await tool(call, { name: 'command_run', arguments: { id: step.command, params: step.params } }, 'Step ' + (index + 1) + ' (' + step.command + ')')
+      .catch((error: unknown) => { throw atStep(error, step.command); }));
     request.progress((index + 1) / total);
   }
   await tool(call, { name: 'doc_export', arguments: { path: result, format: request.format, index: 0 } }, 'Export');

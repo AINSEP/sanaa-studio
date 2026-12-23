@@ -1,7 +1,7 @@
 import { craftJob, id, Refusal, type Contributor, type CraftEngineStatus, type Invocation,
   type ModuleActivation, type ModuleAsset, type ModuleDefinition, type ModulePublication, type ModuleServices, type Tool } from '@sanaa/contracts';
 import { z } from 'zod';
-import { catalogOperations, catalogToolset, type Catalog, type CatalogTools } from './catalog.js';
+import { catalogOperations, catalogToolset, withShape, type Catalog, type CatalogTools } from './catalog.js';
 import { checkSteps, type HygienePolicy } from './hygiene.js';
 import { createCraftRunner, jobTools } from './job.js';
 import { engineOutput } from './output.js';
@@ -123,7 +123,9 @@ function documentRunner<Input, Inspect, Inspection, Format extends string>(confi
     async edit({ plan, source, signal, staging, progress, commit }) {
       const links = new Set<string>();
       const readLinked = linkedReader(services, signal, links);
-      const result = await config.engine.edit({ directory: staging.directory, sources: source, plan, signal, progress, readLinked });
+      const result = await config.engine.edit({ directory: staging.directory, sources: source, plan, signal, progress, readLinked })
+        // Only run_command steps are the caller's own; a typed tool's commands are not something the caller can correct.
+        .catch((error: unknown) => { throw plan.operation.endsWith('.run_command') ? withShape(error, config.catalog) : error; });
       const engine = await requireReady(config.engine, signal);
       const sources = [...new Set([...sourceIds(plan), ...links])];
       const outputs = await publications({ plan, result, engine, name: source[0]?.name ?? label, sources });
