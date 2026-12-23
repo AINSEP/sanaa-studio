@@ -97,8 +97,9 @@ for (const fixture of [
   const terminals: string[] = [];
   const done = deferred<void>();
   const transport = makeChatTransport({ api, refresh: () => undefined, t: key => key });
-  await transport.startRun({ history: [{ id: 'user', role: 'user', content: 'Hello' }], signal: AbortSignal.timeout(5000),
-    ...(fixture.abort === 'signal' ? { signal: abort.signal } : { cancelSignal: abort.signal }) }, {
+  await transport.startRun({ history: [{ id: 'user', role: 'user', content: 'Hello' }],
+    signal: fixture.abort === 'signal' ? abort.signal : AbortSignal.timeout(5000),
+    ...(fixture.abort === 'cancelSignal' ? { cancelSignal: abort.signal } : {}) }, {
     onEvent: () => abort.abort(), onTerminal: event => terminals.push(event.status), onDone: () => done.resolve(), onError: done.reject,
   });
   await done.promise;
