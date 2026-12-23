@@ -67,4 +67,5 @@ test('contribution schemas are plain JSON and namespaced', () => {
   assert.equal(slotContribution.safeParse({ ...slot, order: 1.5 }).success, false);
   const snapshot = { revision: 1, routes: table.routes, sidebar: table.sidebar, installed: [], slots: [] };
   assert.deepEqual(registrySnapshot.parse(JSON.parse(JSON.stringify(snapshot))), JSON.parse(JSON.stringify(snapshot)));
+  assert.deepEqual(registrySnapshot.parse({ ...snapshot, sidebar: [] }).sidebar, table.sidebar, 'The routes decide the sidebar.');
 });
