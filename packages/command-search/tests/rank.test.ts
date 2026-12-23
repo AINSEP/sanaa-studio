@@ -59,7 +59,12 @@ const pinnedCatalog = (name: keyof typeof pinned): readonly SearchableCommand[] 
 
 for (const [name, examples] of [
   ['anicraft', [['add a new frame', 'timeline.insert_frame']]],
-  ['filmcraft', [['split a clip at the playhead', 'timeline.razor'], ['slow down a clip', 'clip.speedDuration'], ['equalizer', 'essentialSound.set']]],
+  ['filmcraft', [
+    ['split a clip at the playhead', 'timeline.razor'], ['razor', 'timeline.razor'],
+    ['razor audio', 'timeline.razor'], ['razor video', 'timeline.razor'],
+    ['insert video', 'source.insert'], ['insert audio', 'source.insert'],
+    ['slow down a clip', 'clip.speedDuration'], ['equalizer', 'essentialSound.set'],
+  ]],
   ['soundcraft', [['add clip effects', 'clip.effects_set'], ['add an effect to a clip', 'clip.effects_set']]],
   ['photocraft', [['add blur', 'filter.blur.blur'], ['add a color stop', 'gradient.presets.stop']]],
   ['deckcraft', [['add transition', 'transition.set'], ['insert transition', 'transition.set'], ['new transition', 'transition.set']]],
