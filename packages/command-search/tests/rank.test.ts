@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { rankCommands, type SearchableCommand } from '../src/index.js';
 
@@ -44,3 +45,28 @@ test('exact IDs and established label matches keep their ranking', () => {
   ] as const) assert.equal(rankCommands(commands, query, 1)[0]?.id, id, query);
   assert.deepEqual(rankCommands(commands.filter(command => command.id !== 'audio.dynamics'), 'compressor', 3), []);
 });
+
+const pinned = {
+  anicraft: '0.3.0.json',
+  filmcraft: '0.21.1.json',
+  soundcraft: '0.21.0.json',
+  photocraft: '0.24.6.json',
+  deckcraft: '0.20.0.json',
+  texturecraft: '0.7.4.json',
+};
+const pinnedCatalog = (name: keyof typeof pinned): readonly SearchableCommand[] =>
+  JSON.parse(readFileSync(new URL(`../../../features/${name}/catalog/${pinned[name]}`, import.meta.url), 'utf8')).commands;
+
+for (const [name, examples] of [
+  ['anicraft', [['add a new frame', 'timeline.insert_frame']]],
+  ['filmcraft', [['split a clip at the playhead', 'timeline.razor'], ['slow down a clip', 'clip.speedDuration'], ['equalizer', 'essentialSound.set']]],
+  ['soundcraft', [['add clip effects', 'clip.effects_set'], ['add an effect to a clip', 'clip.effects_set']]],
+  ['photocraft', [['add blur', 'filter.blur.blur'], ['add a color stop', 'gradient.presets.stop']]],
+  ['deckcraft', [['add transition', 'transition.set'], ['insert transition', 'transition.set'], ['new transition', 'transition.set']]],
+  ['texturecraft', [['add stroke', 'tool.stroke']]],
+] as const) {
+  test(`editor commands match the requested subjects and actions in ${name}`, () => {
+    const catalog = pinnedCatalog(name);
+    for (const [query, id] of examples) assert.equal(rankCommands(catalog, query, 1)[0]?.id, id, query);
+  });
+}
