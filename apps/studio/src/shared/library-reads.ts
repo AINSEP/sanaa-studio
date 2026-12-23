@@ -6,12 +6,21 @@ type LibraryScope = { kind?: MediaKind; folderId?: string; query?: string; inclu
 type LibraryRead = Pick<Session, 'api' | 'stamp'> & LibraryScope;
 
 export function useLibraryAssets({ api, stamp, trash, ...scope }: LibraryRead) {
-  const id = trash ? 'library.trash.list' : scope.query ? 'library.find' : 'library.list';
-  return useLibraryPages<Asset>({ api, stamp, id, schema: libraryPage, scope });
+  return useLibraryPages<Asset>({ api, stamp, id: listTool(scope, trash), schema: libraryPage, scope });
+}
+
+/** One page for the Library grid, which has its own paging controls. Pickers need the whole list. */
+export function useLibraryPage({ api, stamp, trash, after, ...scope }: LibraryRead & { after?: string }) {
+  return useReadState({ api, stamp, id: listTool(scope, trash), args: JSON.stringify({ ...scope, limit: 50, after }), schema: libraryPage });
 }
 
 export function useLibraryFolders({ api, stamp }: Pick<Session, 'api' | 'stamp'>) {
   return useLibraryPages<Folder>({ api, stamp, id: 'folder.list', schema: folderPage, scope: {} });
+}
+
+function listTool(scope: LibraryScope, trash?: boolean) {
+  if (trash) return 'library.trash.list';
+  return scope.query ? 'library.find' : 'library.list';
 }
 
 type Page<T> = { items: T[]; next?: string };

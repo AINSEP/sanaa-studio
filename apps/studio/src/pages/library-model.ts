@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { useAddressTab } from '../shell/address.js';
-import { libraryCounts, type LibraryPage } from '@sanaa/contracts';
+import { libraryCounts } from '@sanaa/contracts';
 import { useT } from '@jini-ai/ui';
 import { field, optionalId } from '../shared/controls.js';
-import { useLibraryAssets, useLibraryFolders } from '../shared/library-reads.js';
+import { useLibraryFolders, useLibraryPage } from '../shared/library-reads.js';
 import { usePageContext, type Session, useReadState } from '../shared/hooks.js';
 
 export const libraryTabs = ['all', 'images', 'videos', 'trash'] as const;
@@ -26,11 +26,11 @@ export function useLibrary(session: Session, useTHook = useT) {
   }
   const scope = { folderId, query: query || undefined };
   const { api, stamp, invoke } = session;
-  const assetsRead = useLibraryAssets({ api, stamp, ...scope, kind: mediaKinds[tab], includePsd: tab === 'images' || undefined, trash });
-  const assets = displayPage(assetsRead.value, after);
+  const assetsRead = useLibraryPage({ api, stamp, ...scope, after, kind: mediaKinds[tab], includePsd: tab === 'images' || undefined, trash });
+  const assets = assetsRead.value;
   const countsRead = useReadState({ api, id: 'library.counts', args: JSON.stringify(scope), schema: libraryCounts, stamp }), counts = countsRead.value;
   const foldersRead = useLibraryFolders({ api, stamp }), folders = foldersRead.value?.items ?? [];
-  useLibraryContext({ api, selected, folderId, shown: [...folders, ...(assets?.items ?? [])] });
+  useLibraryContext({ api, selected, folderId, shown: [...(assets?.items ?? []), ...folders] });
   const page = (cursor?: string) => { nextPage(cursor); select(undefined); };
   return { failures: [assetsRead, countsRead, foldersRead], loading: assetsRead.loading, t, assets, folders, selected, select, folderId, trash, tab, counts, query, after, page,
     setTab,
@@ -45,13 +45,6 @@ export function useLibrary(session: Session, useTHook = useT) {
     discard: () => invoke('asset.trash', { id: selected }),
     restore: () => invoke('asset.restore', { id: selected }),
   };
-}
-
-function displayPage(list?: LibraryPage, after?: string): LibraryPage | undefined {
-  if (!list) return undefined;
-  const start = after ? list.items.findIndex(asset => asset.id === after) + 1 : 0;
-  const items = list.items.slice(start, start + 50);
-  return { items, next: start + items.length < list.items.length ? items.at(-1)?.id : undefined };
 }
 
 /** Tells the assistant what the Library shows. */
