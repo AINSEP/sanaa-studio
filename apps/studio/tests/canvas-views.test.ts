@@ -39,6 +39,7 @@ test('brand applies to the shown selection while the focus claim is pending', as
     const { id, input } = JSON.parse(String(request?.body));
     switch (id) {
       case 'canvas.document.list': return ok([drawing]);
+      case 'canvas.state.get': return ok(drawing);
       case 'canvas.interaction.get': return ok(interaction);
       case 'canvas.interaction.set': return claim.promise;
       case 'brand.apply_to_canvas':
@@ -186,6 +187,7 @@ test('an older selection response cannot drop a layer from the next Shift-click'
   const api = createApi(async (_path, request) => {
     const { id, input } = JSON.parse(String(request?.body));
     if (id === 'canvas.document.list') return ok([drawing]);
+    if (id === 'canvas.state.get') return ok(drawing);
     if (id === 'canvas.interaction.get') {
       if (read) return pendingRead.promise;
       read = true;
@@ -212,5 +214,42 @@ test('an older selection response cannot drop a layer from the next Shift-click'
     await hook.current.selectLayer(id(4), true);
     await hook.settle();
     assert.deepEqual(hook.current.interaction.selection, [id(5)]);
+  } finally { hook.unmount(); await hook.settle(); }
+});
+
+test('a canvas named in the address stays open beyond the first document page', async context => {
+  browser(context);
+  const firstPage = Array.from({ length: 50 }, (_, index) => ({
+    ...drawing, id: '10000000-0000-4000-8000-' + String(index).padStart(12, '0'), slug: 'other-' + index,
+  }));
+  const wanted = { ...drawing, id: '20000000-0000-4000-8000-000000000000' };
+  let listed = true;
+  let deleted = false;
+  const api = createApi(async (_path, request) => {
+    const { id, input } = JSON.parse(String(request?.body));
+    if (id === 'canvas.document.list') return ok(input.after ? listed ? [wanted] : [] : firstPage);
+    if (id === 'canvas.state.get') {
+      assert.equal(input.documentId, wanted.id);
+      return deleted ? Response.json({ ok: false, code: 'not_found', message: 'Canvas document not found.' }) : ok(wanted);
+    }
+    if (id === 'canvas.interaction.get') return ok(interaction);
+    return ok([]);
+  });
+  const hook = runHook(() => {
+    const session = useTools(api, translate);
+    return { model: useCanvas(session, { slug: wanted.slug, useTHook: translate }), refresh: session.refresh };
+  });
+  try {
+    await hook.settle();
+    assert.equal(hook.current.model.doc?.id, wanted.id);
+    assert.equal(hook.current.model.documents.length, 51);
+    listed = false;
+    hook.current.refresh();
+    await hook.settle();
+    assert.equal(hook.current.model.doc?.id, wanted.id);
+    deleted = true;
+    hook.current.refresh();
+    await hook.settle();
+    assert.equal(hook.current.model.doc, undefined);
   } finally { hook.unmount(); await hook.settle(); }
 });

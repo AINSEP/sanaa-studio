@@ -6,12 +6,12 @@ import { useT } from '@jini-ai/ui';
 import { z } from 'zod';
 import { field, listResponse } from '../shared/controls.js';
 import { usePageContext, type Session, useReadState } from '../shared/hooks.js';
+import { useCanvasDocuments } from './canvas-documents.js';
 import { canvasBasics } from './canvas-basics-model.js';
 import { useCanvasPoll, useEditorReads } from './canvas-reads.js';
 import { useCanvasSave, type SaveCanvas } from './canvas-save.js';
 import { canvasEdits, useInteraction, type Target } from './canvas-edit-model.js';
 
-const docs = z.array(document);
 const assets = listResponse(asset);
 const engines = z.object({ defaults: z.record(canvasMode, z.string()), options: z.array(z.object({
   id: z.string(), label: z.string(), modes: z.array(canvasMode), ink: z.boolean().optional(),
@@ -31,12 +31,10 @@ export function useCanvas(session: Session, options: CanvasOptions = {}) {
   const canvasSession = { ...session, stamp };
   const { useTHook = useT, useInteractionHook = useInteraction } = options;
   const t = useTHook();
-  const [documentId, selectDocument] = useState<string>();
   const [boardId, selectBoard] = useState<string>();
   const { latest, queue, status } = useCanvasSave(session.refresh);
-  const listedRead = useReadState({ api, stamp, id: 'canvas.document.list', args: '{}', schema: docs }), listed = listedRead.value ?? [];
-  const documents = latest ? merged(listed, latest) : listed;
-  const { doc, board, boards } = selection({ documents, documentId, boardId, slug: options.slug });
+  const { documents, doc, failures, open, selectDocument } = useCanvasDocuments(canvasSession, { ...options, latest });
+  const { board, boards } = artboards(doc, boardId);
   const change = coordinates(doc, board);
   const save: SaveCanvas = write => queue(change, write);
   const { interaction, setInteraction, marquee, selectAll, clearSelection } = useInteractionHook(canvasSession, change);
@@ -47,19 +45,18 @@ export function useCanvas(session: Session, options: CanvasOptions = {}) {
     scope: { documentId: change.documentId, artboardId: change.artboardId, layerId: layer?.id } });
   const reads = useEditorReads(canvasSession, change, !!board?.layers.some(item => item.content.kind === 'image'));
   const basics = canvasBasics({ session, target: change, interaction, save });
-  function open(id: string, slug?: string) { selectDocument(id); if (slug) options.openCanvas?.(slug); }
   return {
     t, documents, doc, boards, board, layer, images, selectBoard, registry, interaction, api, status, ...reads, ...basics, selectAll, clearSelection,
-    selectDocument: (id: string) => open(id, documents.find(item => item.id === id)?.slug),
+    selectDocument,
     async create(data: FormData) {
       const result = await save(() => invoke('canvas.document.create', { id: crypto.randomUUID(), name: field(data, 'name'),
         pageId: crypto.randomUUID(), artboardId: crypto.randomUUID(), mode: field(data, 'mode') }));
       const parsed = document.safeParse(result);
-      if (parsed.success) open(parsed.data.id, parsed.data.slug);
+      if (parsed.success) open(parsed.data);
     },
     ...inspectorEdits({ invoke, save, change, layer, board, images, layerIds: interaction.selection }),
     ...canvasEdits({ session, interaction, setInteraction, save, marquee, t }),
-    failures: [listedRead, registryRead, imagesRead, ...reads.failures],
+    failures: [...failures, registryRead, imagesRead, ...reads.failures],
   };
 }
 
@@ -80,16 +77,11 @@ function inspectorEdits({ invoke, save, change, layer, board, images, layerIds }
   };
 }
 
-function merged(items: Doc[], latest: Doc) {
-  return items.some(item => item.id === latest.id) ? items.map(item => item.id === latest.id && item.revision < latest.revision ? latest : item) : [...items, latest];
-}
-
-function selection(input: { documents: Doc[]; documentId?: string; boardId?: string; slug?: string }) {
-  const doc = input.documents.find(doc => doc.slug === input.slug) ?? input.documents.find(doc => doc.id === input.documentId) ?? input.documents[0];
+function artboards(doc?: Doc, boardId?: string) {
   const boards = doc?.pages.flatMap(page => page.artboards) ?? [];
-  return { doc, boards, board: boards.find(item => item.id === input.boardId) ?? boards[0] };
+  return { boards, board: boards.find(item => item.id === boardId) ?? boards[0] };
 }
-function boardContext(input: ReturnType<typeof selection> & { documents: Doc[]; selected: string[] }) {
+function boardContext(input: ReturnType<typeof artboards> & { doc?: Doc; documents: { id: string }[]; selected: string[] }) {
   const { documents, doc, board, boards } = input;
   return { selected: [doc?.id, board?.id, ...input.selected].filter(value => value !== undefined),
     visible: [...documents, ...boards, ...(board?.layers ?? [])].map(value => value.id) };
