@@ -1,9 +1,9 @@
 import { OpenInEditor, type EditorRoute } from '../editor-frame/index.js';
 import { useEffect, useRef, type ChangeEvent, type FormEvent, type ReactNode, type RefObject } from 'react';
-import { acceptedMime, craftInterchange, craftProjectExtensions, mediaKindOf, type Asset, type MediaKind } from '@sanaa/contracts';
+import { acceptedMime, craftInterchange, craftProjectExtensions, mediaKindOf, psdMime, type Asset, type MediaKind } from '@sanaa/contracts';
 import { RemixIcon } from '@jini-ai/ui';
 import { IconButton } from '@jini-ai/ui-kit/react';
-import { assetUrl } from '../shared/api.js';
+import { assetPreviewUrl, assetUrl } from '../shared/api.js';
 import { Fields, field, SelectEntity } from '../shared/controls.js';
 import type { Session } from '../shared/hooks.js';
 import { EmptyState, PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
@@ -224,8 +224,13 @@ export function AssetPreview({ asset, trashed }: { asset: Asset; trashed: boolea
   const kind = mediaKindOf(asset.mime);
   return <span className="media-preview" data-artboard={asset.provenance?.operation === 'canvas.export.png'}>
     <RemixIcon name={previewIcons[kind]} size={26}/>
-    {!trashed && <PreviewMedia kind={kind} url={assetUrl(asset.id)}/>}
+    {!trashed && <PreviewMedia {...previewSource(asset, kind)}/>}
   </span>;
+}
+
+/** A PSD's card shows the picture inside the file; without one the image fails to load and the icon stays. */
+function previewSource(asset: Asset, kind: MediaKind): { kind: MediaKind; url: string } {
+  return asset.mime === psdMime ? { kind: 'image', url: assetPreviewUrl(asset.id) } : { kind, url: assetUrl(asset.id) };
 }
 
 function PreviewMedia({ kind, url }: { kind: MediaKind; url: string }) {
@@ -238,7 +243,7 @@ function fileType(asset: Asset, t: Model['t']) {
   if (asset.mime === 'image/svg+xml') return 'SVG';
   if (asset.mime === 'application/x-craft-project') return t('Craft project');
   if (asset.mime === 'audio/mp4') return 'M4A';
-  if (asset.mime === 'image/vnd.adobe.photoshop') return 'PSD';
+  if (asset.mime === psdMime) return 'PSD';
   return asset.mime.split('/').at(-1)?.toUpperCase();
 }
 

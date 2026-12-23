@@ -55,8 +55,17 @@ function environmentSecrets() {
     .map(([, value]) => value);
 }
 
+/**
+ * Whether this is the request's own abort: its signal is aborted, and what was thrown is the reason itself or the
+ * AbortError an API raises for it. Any other failure that happens after the caller left is still a failure.
+ */
+export function droppedBy(error: unknown, signal: AbortSignal | undefined) {
+  if (!signal?.aborted) return false;
+  return error === signal.reason || (error instanceof Error && (error.name === 'AbortError' || error.cause === signal.reason));
+}
+
 export async function operation<T>(errors: ReturnType<typeof createErrors>, required: {
-  name: string; work(): Promise<Outcome<T>>;
+  name: string; signal?: AbortSignal; work(): Promise<Outcome<T>>;
 }): Promise<Outcome<T>> {
   const run = await runOperation({
     deps: errors, operation: required.name, step: 'Complete the requested action', scope: 'studio',
@@ -70,6 +79,7 @@ export async function operation<T>(errors: ReturnType<typeof createErrors>, requ
       }
     },
     classify: value => ({ outcome: value.ok ? 'completed' : 'refused', failed: false }),
+    settle: error => droppedBy(error, required.signal) ? { outcome: 'cancelled', failed: false } : undefined,
   }, { audience: 'authorized' });
   if (run.ok) return run.value;
   if ('cancelled' in run) return refuse('unavailable', 'The request was cancelled.');

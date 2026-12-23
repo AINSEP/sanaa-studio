@@ -115,3 +115,11 @@ test('the owner\'s Save asks Studio to save and an export is handed over', () =>
   save('Mock.fig', false);
   assert.deepEqual(heard, ['save', 'Mock.png', 'Mock.fig']);
 });
+
+test('it turns light or dark with Studio by FigCraft\'s own theme commands', async () => {
+  const sent: unknown[] = [];
+  const editor = createEditorDocument(framedEditor({ api: { figcraft: { execute: async (command: string, params: object) => { sent.push([command, params]); } } } }).frame);
+  await editor.theme!('light');
+  await editor.theme!('dark');
+  assert.deepEqual(sent, [['view.themeLight', {}], ['view.themeDark', {}]]);
+});

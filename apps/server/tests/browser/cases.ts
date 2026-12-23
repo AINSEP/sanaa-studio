@@ -1,4 +1,4 @@
-import type { EditorStep } from '@sanaa/contracts';
+import type { CraftEditorPage, EditorStep } from '@sanaa/contracts';
 
 /** What the browser suite does in each module's editor page. */
 export type EditorCase = {
@@ -12,13 +12,19 @@ export type EditorCase = {
   sameLook?: true;
   /** Before its first command there is nothing to render, only the editor's window, which may not be pictured. */
   blankStart?: true;
+  /** It opens on a screen with no column of its own, so the chat sits beside it, in light too. */
+  opensBeside?: true;
   /** The type and ending the saved document has in the Library. */
   saved?: { mime: string; name: RegExp };
 };
+/** What the module's own manifest says about its editor page. */
+export const editorPage = async (id: string) =>
+  (await import(`@sanaa/${id}/manifest`) as Record<string, CraftEditorPage>)[id + 'Page']!;
+
 const project = 'application/x-craft-project';
 
 export const editorCases: readonly EditorCase[] = [
-  { id: 'photocraft', namespace: 'photo', sample: 'still.png', steps: [{ command: 'image.adjustments.invert', params: {} }],
+  { id: 'photocraft', namespace: 'photo', sample: 'still.png', steps: [{ command: 'image.adjustments.invert', params: {} }], opensBeside: true,
     saved: { mime: 'image/vnd.adobe.photoshop', name: /\.psd$/ } },
   { id: 'pdfcraft', namespace: 'pdf', sample: 'page.pdf', steps: [{ command: 'page.rotate', params: { pages: [1], degrees: 90 } }],
     saved: { mime: 'application/pdf', name: /\.pdf$/ } },

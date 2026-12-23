@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { asset, engineJob } from '@sanaa/contracts';
-import { chromium, type Browser, type Page } from 'playwright-core';
+import { chromium, type Browser, type Locator, type Page } from 'playwright-core';
 
 /** Studio's built server on a throwaway data folder, driven over HTTP as its owner's page does. */
 export type Studio = Awaited<ReturnType<typeof startStudio>>;
@@ -71,7 +71,8 @@ export const launchBrowser = () => chromium.launch({
 export async function openPage({ browser, studio, path, viewport = { width: 1440, height: 900 } }: {
   browser: Browser; studio: Studio; path: string; viewport?: { width: number; height: number };
 }) {
-  const context = await browser.newContext({ viewport, acceptDownloads: true });
+  // No emulated light or dark, which would overrule the frame's color-scheme that an editor can follow.
+  const context = await browser.newContext({ viewport, acceptDownloads: true, colorScheme: null });
   const page = await context.newPage();
   await page.goto(studio.address + path);
   return page;
@@ -86,18 +87,28 @@ export async function editorReady(page: Page, moduleId: string) {
   return frame;
 }
 
-/** The share of pixels that differ from the most common colour: a blank editor has next to none. */
-export async function drawnShare(page: Page, moduleId: string) {
-  const picture = await page.locator(`iframe[src*="/editors/${moduleId}/"]`).screenshot();
+/** The editor's frame alone: what Studio lays over it is left out of the picture. */
+export const editorPicture = (page: Page, moduleId: string) => picture(page, page.locator(`iframe[src*="/editors/${moduleId}/"]`),
+  '.studio-column, .studio-menu-row, .studio-toast { opacity: 0 !important }');
+
+/**
+ * One element as it shows. `drawn` is the share of pixels that differ from the most common colour: a blank editor has
+ * next to none. `brightness` is the mean, from 0 to 255.
+ */
+export async function picture(page: Page, target: Locator, style?: string) {
+  const shot = await target.screenshot(style ? { style } : {});
   return page.evaluate(async bytes => {
     const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes)]));
     const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
     const context = canvas.getContext('2d')!;
     context.drawImage(bitmap, 0, 0);
-    const pixels = new Uint32Array(context.getImageData(0, 0, bitmap.width, bitmap.height).data.buffer);
+    const { buffer } = context.getImageData(0, 0, bitmap.width, bitmap.height).data;
+    const pixels = new Uint32Array(buffer);
     const counts = new Map<number, number>();
     for (const pixel of pixels) counts.set(pixel, (counts.get(pixel) ?? 0) + 1);
-    return 1 - Math.max(...counts.values()) / pixels.length;
-  }, [...picture]);
+    const channels = new Uint8Array(buffer);
+    let light = 0;
+    for (let at = 0; at < channels.length; at += 4) light += 0.2126 * channels[at]! + 0.7152 * channels[at + 1]! + 0.0722 * channels[at + 2]!;
+    return { drawn: 1 - Math.max(...counts.values()) / pixels.length, brightness: light / pixels.length };
+  }, [...shot]);
 }
-

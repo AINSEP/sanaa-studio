@@ -2,7 +2,7 @@ import { mediaKindOf, psdMime, Refusal, requireFound, type Asset, type Folder, t
 import type { DerivedAsset, LibraryDeps } from './ports.js';
 
 type Scope = { query?: string; folderId?: string | null };
-type ListInput = Scope & { after?: string; limit: number; trash?: boolean; kind?: MediaKind };
+type ListInput = Scope & { after?: string; limit: number; trash?: boolean; kind?: MediaKind; includePsd?: boolean };
 
 type Page<T> = { items: T[]; next?: string };
 
@@ -87,6 +87,10 @@ function bindAssets(deps: LibraryDeps) {
       const data = await deps.images.png(files.locate(asset), maxSize);
       return { content: [{ type: 'image', mimeType: 'image/png', data }] };
     },
+    async preview(id: string) {
+      const asset = await available(id);
+      return asset.mime === psdMime ? deps.images.psdPreview(files.locate(asset)) : undefined;
+    },
     import: (input: ImportInput) => importOnce(deps, input, { checkFolder }),
     derived(input: DerivedAsset): Promise<Asset> {
       const value = { ...input, createdAt: clock(), trashedAt: null, folderId: null };
@@ -112,6 +116,8 @@ export interface LibraryService {
   available(id: string): Promise<Asset>;
   locate: LibraryDeps['files']['locate'];
   look(input: { id: string; maxSize: number }): Promise<{ content: { type: string; mimeType: string; data: string }[] }>;
+  /** A JPEG card picture for a file a browser cannot draw itself (PSD), when the file holds one. */
+  preview(id: string): Promise<Buffer | undefined>;
   import(input: ImportInput): Promise<Asset>;
   derived(input: DerivedAsset): Promise<Asset>;
   update(input: { id: string; name?: string; folderId?: string | null }): Promise<Asset>;
@@ -131,10 +137,18 @@ export function createLibrary(deps: LibraryDeps): LibraryService {
     list: input => listMatching({
       ...input, repo: deps.assets, match: asset =>
         (asset.trashedAt !== null) === (input.trash ?? false) && inScope(asset, input)
-        && (!input.kind || mediaKindOf(asset.mime) === input.kind),
+        && ofKind(asset, input),
     }),
     counts: scope => countAssets(deps.assets, scope),
   };
+}
+
+/**
+ * A PSD stays a project (editors open it, and no canvas layer or web page can draw the file itself), but it is a
+ * picture to its owner: the Images tab asks for it beside the images, and counts it there.
+ */
+function ofKind(asset: Asset, { kind, includePsd }: ListInput) {
+  return !kind || mediaKindOf(asset.mime) === kind || (!!includePsd && kind === 'image' && asset.mime === psdMime);
 }
 
 function inScope(asset: Asset, scope: Scope) {
@@ -157,7 +171,7 @@ function addCount(counts: LibraryCounts, asset: Asset) {
   if (asset.trashedAt !== null) { counts.trash++; return; }
   counts.all++;
   const kind = mediaKindOf(asset.mime);
-  if (kind === 'image') counts.images++;
+  if (kind === 'image' || asset.mime === psdMime) counts.images++;
   else if (kind === 'video') counts.videos++;
 }
 

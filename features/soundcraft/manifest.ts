@@ -11,6 +11,7 @@ export const soundcraftPage = {
   // No demo session.
   query: 'empty',
   aliases: [],
+  themes: true,
   // Its right-hand column, the clip list, is narrower than the chat, so the chat sits beside the editor.
   panel: { width: 340, top: 0, place: 'beside' },
   colors: { surface: '#252525', field: '#1c1c1c' },

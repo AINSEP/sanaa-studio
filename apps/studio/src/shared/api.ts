@@ -122,3 +122,5 @@ export function studioResponseFailure(value: unknown) {
 }
 
 export function assetUrl(id: string) { return '/api/assets/' + encodeURIComponent(id); }
+/** The server's card picture of a file the browser cannot draw itself (PSD); 404 when the file holds none. */
+export function assetPreviewUrl(id: string) { return '/api/asset-previews/' + encodeURIComponent(id); }

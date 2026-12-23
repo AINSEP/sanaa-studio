@@ -31,7 +31,7 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
   };
   const execute = async (command: string, params = {}) => (await api()).execute(command, params);
   const page: Page = { api, execute, view: () => frameView(frame) };
-  return commandDocument(frame, {
+  const port = commandDocument(frame, {
     loaded,
     open: document => project.test(document.name) ? openProject(page, document) : importFile(page, document),
     opens: document => project.test(document.name) ? 'instead' : 'into',
@@ -43,6 +43,7 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
     look: () => look(page),
     silent: true,
   });
+  return { ...port, theme: scheme => execute('prefs.set', { key: 'appearance.appearanceMode', value: scheme }) };
 }
 
 type Page = { api(): Promise<Api>; execute(command: string, params?: object): Promise<unknown>; view(): EditorView };

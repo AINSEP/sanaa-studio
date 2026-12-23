@@ -1,6 +1,6 @@
 import { failure, ok, refuse, Refusal, toolCall, type Failure, type Invocation, type Outcome, type Tool } from '@sanaa/contracts';
 import { createApprovals, type Approval } from './approvals.js';
-import { operation, type createErrors } from './errors.js';
+import { droppedBy, operation, type createErrors } from './errors.js';
 import { redactValue } from '@jini-ai/core/redaction';
 import type { ZodError } from 'zod';
 
@@ -24,16 +24,17 @@ export function createDispatcher(required: { registry: ReadonlyMap<string, Tool>
     if (context.signal?.aborted) return refuse('unavailable', 'This agent run is no longer active.');
     const parsed = tool.input.safeParse(call.input);
     if (!parsed.success) return refuse('invalid_input', invalidFields(parsed.error));
-    return operation(required.errors, { name: tool.id, work: async () => {
+    const signal = callSignal(context.signal, signalOf(context.activation));
+    return operation(required.errors, { name: tool.id, signal, work: async () => {
       await required.approvals.decide({ caller, risk: tool.risk, always: await reviewed(tool, context, parsed.data), tool: tool.id, label: tool.approvalLabel,
         input: parsed.data, approval: call.approval, activation: context.activation, onApproval: context.onApproval });
       try {
-        const raw = await tool.execute(parsed.data, { caller, signal: callSignal(context.signal, signalOf(context.activation)) });
+        const raw = await tool.execute(parsed.data, { caller, signal });
         const result = failure.safeParse(raw);
         if (tool.risk !== 'read') await audit(required, { tool: tool.id, caller, state: result.success ? 'failed' : 'completed' });
         return result.success ? publicFailure(tool, context, result.data) : ok(secretResult(tool, context, raw));
       } catch (error) {
-        if (tool.risk !== 'read') await audit(required, { tool: tool.id, caller, state: 'failed' });
+        if (tool.risk !== 'read') await audit(required, { tool: tool.id, caller, state: droppedBy(error, signal) ? 'cancelled' : 'failed' });
         return toolError(tool, context, error);
       }
     } });

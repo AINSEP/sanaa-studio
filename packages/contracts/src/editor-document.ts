@@ -63,6 +63,9 @@ export type ReplaceRequest = { expected: string; next: EditorDocument; deliver?(
 /** `saved` is the new document as the editor saves it; `current` is the newer document that was left alone. */
 export type ReplaceResult = { replaced: true; saved: EditorDocument } | { replaced: false; current: EditorDocument };
 
+/** Studio's light or dark, as an editor page is asked to wear it. */
+export type ColorScheme = 'light' | 'dark';
+
 /**
  * The active document of one editor. The page side implements it over the embedded editor; the server side implements it
  * over the page's session. `replace` swaps the document only if it still saves as the bytes with SHA-256 `expected`.
@@ -79,6 +82,11 @@ export type EditorDocumentPort = {
   watch?(events: EditorDocumentEvents): () => void;
   /** Page side only, for an editor that shows nothing while it loads: resolves once it has something to show. */
   loaded?(): Promise<unknown>;
+  /**
+   * Turn the editor's own interface light or dark, once its page is loaded and when Studio's theme changes. It is a
+   * setting of the editor, never an edit: no document change, undo step, dialog or reload.
+   */
+  theme?(scheme: ColorScheme): Promise<unknown>;
 };
 /** Where the chat goes on an editor page: `over` the editor's own right-hand column, or `beside` a narrowed editor. */
 export type EditorPanelPlace = 'over' | 'beside';

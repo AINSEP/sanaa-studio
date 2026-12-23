@@ -153,7 +153,7 @@ async function mcpCredential(runtime: Runtime, { req, res }: Pick<Request, 'req'
 }
 
 async function ownerRead(runtime: Runtime, input: Request) {
-  const { req, res, path, matched } = input;
+  const { req, res, path } = input;
   const { host } = runtime;
   if (isRead(req) && under(input, '/api/video-previews/')) {
     res.setHeader('cache-control', 'no-store');
@@ -163,12 +163,27 @@ async function ownerRead(runtime: Runtime, input: Request) {
     const asset = await host.library.available(assetPathId(path));
     return sendFile(req, res, await availableAssetFile(host.library.locate(asset)));
   }
-  if (req.method === 'GET') {
-    const state = ownerState(host, path);
-    if (state) { matched(path); return json(res, state()); }
-    if (under(input, '/api/job-events/')) return streamJobEvents(runtime, input);
-  }
-  throw new Refusal('not_found', 'Route not found.');
+  if (isRead(req) && under(input, '/api/asset-previews/')) return sendPreview(host.library, input);
+  if (req.method === 'GET') return ownerFeed(runtime, input);
+  throw noRoute();
+}
+
+const noRoute = () => new Refusal('not_found', 'Route not found.');
+
+/** What an open page follows: the state of one part of Studio, or a job's events. */
+function ownerFeed(runtime: Runtime, input: Request) {
+  const { res, path, matched } = input;
+  const state = ownerState(runtime.host, path);
+  if (state) { matched(path); return json(res, state()); }
+  if (under(input, '/api/job-events/')) return streamJobEvents(runtime, input);
+  throw noRoute();
+}
+
+async function sendPreview(library: Runtime['host']['library'], { res, path }: Request) {
+  const picture = await library.preview(assetPathId(path));
+  if (!picture) throw new Refusal('not_found', 'This file holds no preview picture.');
+  res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': picture.length, 'x-content-type-options': 'nosniff',
+    'cache-control': 'private, max-age=86400' }).end(picture);
 }
 
 async function streamJobEvents({ host, address }: Runtime, { req, res, path }: Request) {

@@ -25,7 +25,8 @@ export function useTools(api: StudioApi, useTHook = useT) {
       const result = await api.invoke(id, input, approval);
       if (!result.ok) {
         if (result.code === 'approval_required') refresh();
-        fail(result.message + (result.errorId ? ' (' + result.errorId + ')' : ''));
+        const message = refusalNotice(result, approval);
+        if (message !== undefined) fail(message);
         return;
       }
       // Only a later action clears a failure. Navigation and calls already running say nothing about it.
@@ -37,6 +38,15 @@ export function useTools(api: StudioApi, useTHook = useT) {
     }
   }, [api, refresh, t, setNotice]);
   return { api, notice, succeeded, setNotice, setSuccess, stamp, invoke, refresh };
+}
+
+/**
+ * The failure notice for a refused call. None for the owner's own call that now waits for them: the refreshed card asks,
+ * and the server's text is for agents. A refused approval (expired, or for other input) is a failure like any other.
+ */
+function refusalNotice({ code, message, errorId }: { code: string; message: string; errorId?: string }, approval?: string) {
+  if (code === 'approval_required' && !approval) return undefined;
+  return message + (errorId ? ' (' + errorId + ')' : '');
 }
 
 function useNotice() {

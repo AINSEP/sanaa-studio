@@ -6,6 +6,7 @@ import {
 import type { EditorDocuments } from '../module-views.js';
 import type { StudioApi } from '../shared/api.js';
 import { createReporter, editorClaims, frameEditor } from './claims.js';
+import { useEditorTheme } from './theme.js';
 import { createUnsavedGuard, type UnsavedGuard } from './unsaved.js';
 
 /**
@@ -25,6 +26,8 @@ export function useEditorSession(site: CraftEditorPage, element: HTMLIFrameEleme
   const placing = useRef(panel);
   placing.current = panel;
   const [loading, setLoading] = useState(true);
+  const [ready, setReady] = useState<EditorDocumentPort>();
+  useEditorTheme(ready);
   useEffect(() => {
     if (!element || !load) return;
     // Loaded with the frame: a driver that listens to its editor must be there before the editor reports itself.
@@ -34,6 +37,7 @@ export function useEditorSession(site: CraftEditorPage, element: HTMLIFrameEleme
     const shown = () => { if (current) setLoading(false); };
     const loaded = port.then(document_ => document_.loaded?.()).then(result => result !== false, () => false);
     void loaded.then(shown);
+    void loaded.then(async usable => { if (usable && current) setReady(await port); });
     let leave!: () => void;
     const usable = Promise.race([loaded, new Promise<boolean>(resolve => { leave = () => resolve(false); })]);
     const unsaved = createUnsavedGuard(window);

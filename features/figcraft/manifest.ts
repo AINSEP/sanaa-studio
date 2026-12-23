@@ -11,6 +11,7 @@ export const figcraftPage = {
   // FigCraft's embedding mode opens and saves through messages; `control` publishes `window.figcraft` for commands.
   query: 'host=parent&control',
   aliases: [],
+  themes: true,
   // Its right-hand column is narrower than the chat, so the chat sits beside the editor.
   panel: { width: 340, top: 0, place: 'beside' },
 } satisfies CraftEditorPage;

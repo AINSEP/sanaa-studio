@@ -40,11 +40,12 @@ export function useChatControls(required: Required, { useSettingsHook = useChatS
     const { stored } = live.current.settings;
     return { reasoning: selection.reasoning, model: runModel(stored, selection), workingDirectory: stored.folder, page: readPageSnapshot() };
   }
+  // Until the first model list, the row holds the room of the model and effort, so the agent icon does not jump.
+  const reading = runtime.scanningAgents && !runtime.agents.length;
   const pane = {
-    ...folder.pane, agents, selection: shown, onSelectionChange, runContext, uploadAttachments,
+    ...folder.pane, className: [folder.pane.className, reading && 'studio-chat-reading-models'].filter(Boolean).join(' '), agents, selection: shown, onSelectionChange, runContext, uploadAttachments,
     scanningAgents: runtime.scanningAgents, onRescanAgents: () => { void runtime.rescanAgents(); void inventory.rescan(); },
-    composerSlots: { footerLeadingAccessory: <>{folder.unavailable}{required.mic}
-      <UnavailableButton label={t('Coming later')} tooltip={t('Coming later')} icon="apps-2-line"/></> },
+    composerSlots: { footerLeadingAccessory: <>{folder.unavailable}{required.mic}</> },
   } satisfies Partial<ChatPaneProps>;
   const actions = (message: ChatMessage) => <SaveAttachments message={message} held={held} session={session} t={t}/>;
   return { pane, actions, loaded: settings.loaded, failed: settings.failed, reload: settings.reload };
@@ -64,6 +65,6 @@ function useFolderControls({ session, status, settings: { stored, save }, t }: {
       onChangeWorkingDirectory: (folder: string | null) => save({ folder }),
       className: stored.folder ? 'studio-chat-has-folder' : '',
     },
-    unavailable: missing ? <UnavailableButton label={t('Set working directory')} tooltip={tooltip} icon="folder-line" className="studio-composer-folder"/> : null,
+    unavailable: missing ? <UnavailableButton label={t('Set working directory')} tooltip={tooltip} icon="folder-upload-line" className="studio-composer-folder"/> : null,
   };
 }

@@ -127,7 +127,7 @@
 .studio-assistant .jini-chat-pane .jini-composer-send--send:not(:disabled):hover { background: var(--primary-hover); }
 .studio-assistant .jini-chat-pane__suggestion { color: var(--fg-2); }
 
-/* One footer row at the column's width: + folder mic Coming-later, then model, effort and send. */
+/* One footer row at the column's width: + folder mic, then agent, model, effort and send. */
 .studio-assistant .jini-chat-pane .jini-composer-footer { flex-wrap: nowrap; justify-content: flex-start; min-width: 0; }
 .studio-assistant .jini-composer-footer > * { flex: none; }
 /* Jini draws its folder button after the slot; the slot's buttons belong after it. */
@@ -139,6 +139,8 @@
 .studio-assistant .jini-composer-footer .jini-runtime-picker > .jini-runtime-dropup-trigger:not(.jini-runtime-dropup-trigger--effort) { flex: 0 1 auto; min-width: 0; }
 .studio-assistant .jini-composer-footer .jini-runtime-dropup-trigger__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .studio-assistant .jini-composer-footer .jini-composer-send-group { flex: none; }
+/* The agent icon, a short model name and an effort: 28 + 87 + 67. It gives way in a narrower column. */
+.studio-assistant .studio-chat-reading-models .jini-composer-footer .jini-runtime-picker:not(:has(.jini-runtime-dropup-trigger)) { width: 182px; }
 .studio-assistant .jini-composer-footer .studio-composer-unavailable { opacity: .4; cursor: default; }
 .studio-assistant .jini-chat-pane .jini-composer-footer .studio-composer-unavailable:hover { background: transparent; }
 .studio-assistant .studio-chat-has-folder .jini-composer-workdir { position: relative; }

@@ -7,7 +7,7 @@ export const rasterMime = z.enum(['image/png', 'image/jpeg', 'image/webp', 'imag
 export const figDocuments = {
   'application/x-figma': 'fig', 'application/x-penpot': 'penpot', 'application/json': 'json',
 } as const;
-/** A layered photo document. Stored and served as is; Studio shows an icon for it. */
+/** A layered photo document. Stored and served as is; Studio shows the picture inside the file, or an icon. */
 export const psdMime = 'image/vnd.adobe.photoshop';
 export const designDocuments = { 'application/vnd.adobe.indesign-idml-package': 'idml' } as const;
 export const craftInterchange = { ...figDocuments, ...designDocuments, 'application/xml': 'xml' } as const;
