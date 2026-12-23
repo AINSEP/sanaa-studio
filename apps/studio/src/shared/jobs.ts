@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import { job, videoJobList, type Job } from '@sanaa/contracts';
-import { ReadFailure, readTool, useReadState, type Session } from './hooks.js';
+import type { Session } from './hooks.js';
+import { useSavedList } from './saved-list-read.js';
 import { useFollowJob, useMountedFollow } from './job-follower.js';
 import { jobFollower, newerJob } from './job-events.js';
-import type { StudioApi } from './api.js';
 
 export const jobPending = (value?: Job) => value?.state === 'queued' || value?.state === 'running';
 
@@ -11,29 +11,10 @@ type JobSession = Pick<Session, 'api' | 'stamp' | 'refresh'>;
 
 export function useVideoJobs(session: JobSession, selected?: string) {
   const { api, stamp } = session;
-  const read = useReadState({
-    api, stamp, id: 'video.jobs.list', args: '{}', schema: videoJobList, load: () => readVideoJobs(api),
-  });
+  const read = useSavedList({ api, stamp, id: 'video.jobs.list', schema: videoJobList, limit: 100 });
   const known = useKnownJobs(session, { rows: read.value, selected });
   const jobs = (read.value ?? []).map(row => known.get(row.id) ?? row);
   return { read, jobs, current: selected ? known.get(selected) : undefined };
-}
-
-async function readVideoJobs(api: StudioApi) {
-  const jobs: Job[] = [];
-  const limit = 100;
-  let after: string | undefined;
-  do {
-    const args = JSON.stringify({ limit, after });
-    const reply = await readTool(api, { id: 'video.jobs.list', args, schema: videoJobList });
-    const page = videoJobList.parse(reply.value);
-    jobs.push(...page);
-    if (page.length < limit) return jobs;
-    const next = page.at(-1)!.id;
-    if (after && next <= after) throw new ReadFailure('Studio could not read the answer.');
-    after = next;
-  } while (after);
-  return jobs;
 }
 
 export function useVideoJob(session: Session, { id, saved }: { id?: string; saved?: Job }) {

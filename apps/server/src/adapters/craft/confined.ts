@@ -1,8 +1,8 @@
 import { join } from 'node:path';
-import { confine as confineProgram, SandboxUnavailable, type Sandbox as ProgramSandbox } from '@jini-ai/platform/sandbox';
+import { confine as confineProgram, guardLimits, SandboxUnavailable, type GuardLimits, type MemoryWatch, type Sandbox as ProgramSandbox } from '@jini-ai/platform/sandbox';
 import { Refusal, type CraftSandboxPolicy } from '@sanaa/contracts';
 import { runProgram, type ProgramRequest } from '../process.js';
-import { guardLimits, platformMemoryWatch, type GuardLimits, type MemoryWatch } from './guards.js';
+import { platformMemoryWatch } from './guards.js';
 import { platformSandbox, type Launch, type Sandbox, type SandboxScope } from './sandbox.js';
 
 /** What confines every engine launch: the OS sandbox, the memory watch and the job's budgets. */

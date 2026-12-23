@@ -7,7 +7,6 @@ import { useLibraryFolders, useLibraryPage } from '../shared/library-reads.js';
 import { usePageContext, type Session, useReadState } from '../shared/hooks.js';
 
 export const libraryTabs = ['all', 'images', 'videos', 'trash'] as const;
-export type LibraryTab = typeof libraryTabs[number];
 const mediaKinds = { all: undefined, images: 'image', videos: 'video', trash: undefined } as const;
 export function useLibrary(session: Session, useTHook = useT) {
   const t = useTHook();
