@@ -1,8 +1,10 @@
+import { useContext } from 'react';
 import { transcodePresets } from '@sanaa/contracts';
 import { assetUrl } from '../shared/api.js';
 import { EmptyState, IndexIntro, MetricCards, PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
 import { Tabs } from '../shared/tabs.js';
-import { KeptPanel } from '../shared/kept-panel.js';
+import { KeptPanel, useReadOnReturn } from '../shared/kept-panel.js';
+import { PageActive } from '../shell/page-slots.js';
 import { Fields, SelectEntity } from '../shared/controls.js';
 import type { Session } from '../shared/hooks.js';
 import { VideoSilence } from './VideoSilence.js';
@@ -21,13 +23,13 @@ export function VideoPage({ session, useVideoHook = useVideo }: { session: Sessi
   const model = useVideoHook(session);
   const [tab, setTab] = useVideoTab();
   const showJob = (id: string) => { model.select(id); setTab('jobs'); };
-  // The project tab keeps the chosen project and unsaved input while another tab is up.
+  // The edit and project tabs keep their choices and unsaved input while another tab is up.
   const panel = (id: (typeof videoTabs)[number]) => {
-    if (id === 'project') return <KeptPanel shown={tab === id} render={returns =>
-      <ProjectPanel showJob={showJob} session={{ ...session, stamp: session.stamp + returns }} jobs={model.jobs}
+    if (id === 'jobs') return id === tab ? <VideoJobs model={model}/> : null;
+    return <KeptPanel shown={tab === id} render={returns => id === 'edit'
+      ? <VideoEditor model={model} session={session} returns={returns}/>
+      : <ProjectPanel showJob={showJob} session={{ ...session, stamp: session.stamp + returns }} jobs={model.jobs}
         canProxy={model.status && model.status.source === 'package'}/>}/>;
-    if (id !== tab) return null;
-    return id === 'jobs' ? <VideoJobs model={model}/> : <VideoEditor model={model} session={session}/>;
   };
   return <Tabs label="Video views" tabs={[
     { id: 'edit', label: 'Edit clips', icon: 'scissors-cut-line' },
@@ -43,8 +45,9 @@ export function VideoPage({ session, useVideoHook = useVideo }: { session: Sessi
     </WorkspaceFrame>
   }/>;
 }
-function VideoEditor({ model, session }: { model: ReturnType<typeof useVideo>; session: Session }) {
+function VideoEditor({ model, session, returns }: { model: ReturnType<typeof useVideo>; session: Session; returns: number }) {
   const { t, status } = model;
+  useReadOnReturn(returns, model.refresh);
   if (status?.ready) return <ReadyVideo model={model} session={session}/>;
   return <div className="panel setup">
     <h2>{t(status ? 'Set up FFmpeg' : 'Checking video tools…')}</h2>
@@ -62,8 +65,10 @@ function ReadyVideo({ model, session }: { model: ReturnType<typeof useVideo>; se
     {status?.source === 'package' && model.assets.length > 0 && <VideoSilence session={session} assets={model.assets}/>}
   </>;
 }
-function VideoForms({ model }: { model: ReturnType<typeof useVideo> }) {
+export function VideoForms({ model }: { model: ReturnType<typeof useVideo> }) {
   const { t, assets, current } = model;
+  // Behind the Jobs tab these forms stay mounted, and that tab shows the current job itself.
+  const onScreen = useContext(PageActive);
   if (!assets.length) return <EmptyState icon="film-line" title="No source clips yet" detail="Import video in the Library to queue an edit."/>;
   return <><div className="operations">
     {assets.length > 0 && <>
@@ -90,7 +95,7 @@ function VideoForms({ model }: { model: ReturnType<typeof useVideo> }) {
         </select></label>
       </Fields>
     </>}
-  </div>{current && <div className="panel video-recent"><JobDetails model={model}/></div>}</>;
+  </div>{onScreen && current && <div className="panel video-recent"><JobDetails model={model}/></div>}</>;
 }
 function VideoJobs({ model }: { model: ReturnType<typeof useVideo> }) {
   const { t, jobs } = model;

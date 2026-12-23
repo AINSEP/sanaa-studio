@@ -29,12 +29,13 @@ export function createGoogleFontCatalog(deps: CatalogDeps) {
       const { cache, status } = await snapshot();
       return { status, items: cache?.entries.map(entry => entry.family) ?? [] };
     },
-    async download(key: string) {
+    async download(key: string, cancel?: AbortSignal) {
+      // The index is shared with other callers, so cancelling stops only this family's files.
       const { cache } = await snapshot();
       if (!cache) throw catalogUnavailable();
       const entry = cache.entries.find(item => item.family.key === key);
       if (!entry) throw new Refusal('not_found', 'No downloadable family matches this catalog key.');
-      return download(deps.fetch, { entry, commit: cache.commit });
+      return download(deps.fetch, { entry, commit: cache.commit, cancel });
     },
   };
 }
@@ -49,8 +50,9 @@ async function load(fetcher: typeof fetch) {
   return buildIndex(JSON.parse(source.toString('utf8')), { names });
 }
 
-async function download(fetcher: typeof fetch, { entry, commit }: { entry: CatalogEntry; commit: string }) {
-  const signal = AbortSignal.timeout(30_000);
+async function download(fetcher: typeof fetch, { entry, commit, cancel }: { entry: CatalogEntry; commit: string; cancel?: AbortSignal }) {
+  const timeout = AbortSignal.timeout(30_000);
+  const signal = cancel ? AbortSignal.any([timeout, cancel]) : timeout;
   const read = async <T extends { name: string; size: number }>(file: T) => {
     const url = raw + commit + '/' + entry.directory + '/' + encodeURIComponent(file.name);
     const bytes = await fetchBytes(fetcher, { url, limit: file.size, signal });
@@ -63,6 +65,7 @@ async function download(fetcher: typeof fetch, { entry, commit }: { entry: Catal
     for (const file of entry.files) files.push(await read(file));
     return { family: entry.family, files, notice };
   } catch (error) {
+    cancel?.throwIfAborted();
     if (error instanceof Refusal) throw error;
     throw catalogUnavailable();
   }

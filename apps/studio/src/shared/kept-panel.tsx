@@ -1,4 +1,4 @@
-import { useContext, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useState, type ReactNode } from 'react';
 import { PageActive } from '../shell/page-slots.js';
 
 /**
@@ -12,4 +12,9 @@ export function KeptPanel({ shown, render }: { shown: boolean; render(returns: n
   if (seen.shown !== shown) setSeen({ shown, visits: seen.visits + (shown ? 1 : 0) });
   if (!seen.visits) return null;
   return <PageActive value={active && shown}>{render(seen.visits - 1)}</PageActive>;
+}
+
+/** For a kept panel whose data the page reads: reads it again each time the panel comes back. */
+export function useReadOnReturn(returns: number, refresh: () => void) {
+  useEffect(() => { if (returns) refresh(); }, [returns, refresh]);
 }

@@ -6,7 +6,7 @@ export type CatalogPackage = {
 };
 export interface FontCatalog {
   browse(): Promise<{ items: CatalogFamily[]; status: CatalogResult['status'] }>;
-  download(key: string): Promise<CatalogPackage>;
+  download(key: string, cancel?: AbortSignal): Promise<CatalogPackage>;
 }
 export interface FontStorage {
   save(input: { id: string; files: FontFile[] }): Promise<void>;
@@ -29,4 +29,6 @@ export type FontDeps = {
   readUpload(id: string): Promise<Uint8Array>;
   releaseUpload(id: string): Promise<void>;
   report(error: unknown): void;
+  /** Runs a library write in Studio's write lane. Work already holding the lane must never install a font, or it waits for itself. */
+  serialize<T>(work: () => Promise<T>): Promise<T>;
 };

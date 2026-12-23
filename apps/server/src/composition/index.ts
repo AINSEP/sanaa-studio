@@ -87,11 +87,11 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   const { files, filing } = await libraryMedia({ root, windows: required.windows, installer, pdfLaunch: required.pdfLaunch ?? pdfEngine().launch });
   rollback.push(() => files.close());
   const temporary = join(root, 'work');
-  const { library, fonts, canvas, brands, media, video, cache } = await mountMedia(input, { files, installer, temporary });
+  const queue = createCallQueue();
+  const { library, fonts, canvas, brands, media, video, cache } = await mountMedia(input, { files, installer, temporary, serialize: queue.serialize });
   attachMedia({ files, library });
   rollback.push(() => video.service.close());
   const memory = memoryReader({ ...required, now: clock });
-  const queue = createCallQueue();
   const editorLive = createEditorLive({ report: (error, step) => errors.reporter.record({ error, step, operation: 'editor.live' }).errorId });
   const catalog = typeof required.modules === 'function' ? await required.modules(editorLive.editors)
     : required.modules ?? productionModules({ ...locations, editors: editorLive.editors }, pdfEngine());
@@ -133,13 +133,14 @@ const unaudited = new Set(['studio.context.set', 'studio.navigate']);
 
 async function mountMedia(input: HostInput, mediaInput: {
   files: Awaited<ReturnType<typeof libraryMedia>>['files']; installer: ReturnType<typeof createInstaller>; temporary: string;
+  serialize: ReturnType<typeof createCallQueue>['serialize'];
 }) {
   const { required: { root, fontCatalog }, db, errors, clock } = input;
-  const { files, installer, temporary } = mediaInput;
+  const { files, installer, temporary, serialize } = mediaInput;
   await rm(temporary, { force: true, recursive: true });
   const library = slices['media-library'].mount({ sql: db.port, files, clock });
   const fonts = slices.fonts.mount({ sql: db.port, root, clock, fetch, catalog: fontCatalog,
-    readUpload: files.readFont, releaseUpload: files.release,
+    readUpload: files.readFont, releaseUpload: files.release, serialize,
     report: error => { errors.reporter.record({ error, step: 'Clean up font files', operation: 'fonts.cleanup' }); } });
   const canvasDeps = canvasLibrary({ root: temporary, library, files, outline: fonts.service.outline });
   const canvas = slices.canvas.mount({ sql: db.port, ...canvasDeps, requireFont: fonts.service.requireFont });
