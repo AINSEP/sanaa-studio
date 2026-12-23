@@ -5,7 +5,7 @@ export type Side = 'ai' | 'controls';
 /** `side` is what ordinary pages last showed; editors keep their own, so they open on the chat whatever another page showed. */
 export type Column = { side: Side; editorSide: Side; open: boolean };
 /** Below this width the right-hand column folds away and opens over the page. */
-export const narrowQuery = '(max-width: 859px)';
+export const narrowQuery = '(max-width: 1023px)';
 
 export const sideKey = (editor: boolean) => editor ? 'editorSide' as const : 'side' as const;
 const savedSide = (editor: boolean): Side => readPreference('column.' + sideKey(editor), 'ai') === 'controls' ? 'controls' : 'ai';
