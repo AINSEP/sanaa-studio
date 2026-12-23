@@ -72,7 +72,7 @@ test('layers and properties are page controls', () => {
   const model = canvasModel({ board, boards: [board], doc: { id: 'd', name: 'Poster', revision: 0 }, documents: [], images: [], links: [],
     failures: [], status: 'saved', interaction: { selection: [] } });
   const html = renderToStaticMarkup(createElement(I18nProvider, { dictionaries, initialLocale: 'en', children: createElement(CanvasPage, {
-    session: {} as never, engines: {}, useCanvasHook: () => model, useInspectorContextHook: () => ({}) as never,
+    session: {} as never, engines: { konva: () => null, excalidraw: () => null }, useCanvasHook: () => model, useInspectorContextHook: () => ({}) as never,
     useTypographyHook: () => ({ fonts: [], failures: [], outlines: {}, brand: undefined }) as never,
   }) }));
   const controls = html.slice(html.indexOf('<aside class="page-controls" aria-label="Layers and properties">'));

@@ -4,7 +4,7 @@ import { createElement, useContext, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { I18nProvider } from '@jini-ai/ui';
 import { dictionaries } from '../src/i18n.js';
-import { useMediaPoll } from '../src/pages/canvas-reads.js';
+import { useCanvasPoll } from '../src/pages/canvas-reads.js';
 import { VideoForms } from '../src/pages/VideoPage.js';
 import { KeptPanel, useReadOnReturn } from '../src/shared/kept-panel.js';
 import { pollWhileVisible } from '../src/shared/visible-poll.js';
@@ -31,10 +31,10 @@ test('a poll rests while the window is hidden and reads as soon as it is shown',
   assert.deepEqual([runs, listeners.size], [2, 0]);
 });
 
-test('the image link poll stops behind another page and catches up on return', async context => {
+test('the canvas poll stops behind another page and catches up on return', async context => {
   context.mock.timers.enable({ apis: ['setInterval'] });
   let onScreen = true;
-  const hook = runHook(() => useMediaPoll(true), probe => createElement(PageActive, { value: onScreen }, probe));
+  const hook = runHook(() => useCanvasPoll(), probe => createElement(PageActive, { value: onScreen }, probe));
   const show = async (value: boolean) => { onScreen = value; hook.rerender(); await hook.settle(); };
   await hook.settle();
   assert.equal(hook.current, 0);

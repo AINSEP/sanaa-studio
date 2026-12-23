@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { field, listResponse } from '../shared/controls.js';
 import { usePageContext, type Session, useReadState } from '../shared/hooks.js';
 import { canvasBasics } from './canvas-basics-model.js';
-import { useEditorReads } from './canvas-reads.js';
+import { useCanvasPoll, useEditorReads } from './canvas-reads.js';
 import { useCanvasSave, type SaveCanvas } from './canvas-save.js';
 import { canvasEdits, useInteraction, type Target } from './canvas-edit-model.js';
 
@@ -26,7 +26,9 @@ const content = {
 type CanvasOptions = { slug?: string; openCanvas?(slug: string): void; useTHook?: typeof useT; useInteractionHook?: typeof useInteraction };
 
 export function useCanvas(session: Session, options: CanvasOptions = {}) {
-  const { api, stamp, invoke } = session;
+  const { api, invoke } = session;
+  const stamp = session.stamp + useCanvasPoll();
+  const canvasSession = { ...session, stamp };
   const { useTHook = useT, useInteractionHook = useInteraction } = options;
   const t = useTHook();
   const [documentId, selectDocument] = useState<string>();
@@ -37,13 +39,13 @@ export function useCanvas(session: Session, options: CanvasOptions = {}) {
   const { doc, board, boards } = selection({ documents, documentId, boardId, slug: options.slug });
   const change = coordinates(doc, board);
   const save: SaveCanvas = write => queue(change, write);
-  const { interaction, setInteraction, readSelection, marquee } = useInteractionHook(session, change);
+  const { interaction, setInteraction, readSelection, marquee } = useInteractionHook(canvasSession, change);
   const layer = board?.layers.find(item => item.id === interaction.selection[0]);
-  const { images, imagesRead } = useImages({ api, stamp });
+  const { images, imagesRead } = useImages(session);
   const registryRead = useReadState({ api, stamp: 0, id: 'canvas.engine.list', args: '{}', schema: engines }), registry = registryRead.value;
   usePageContext({ api, route: '/canvas', ...boardContext({ documents, doc, board, boards, selected: interaction.selection }),
     scope: { documentId: change.documentId, artboardId: change.artboardId, layerId: layer?.id } });
-  const reads = useEditorReads(session, change, !!board?.layers.some(item => item.content.kind === 'image'));
+  const reads = useEditorReads(canvasSession, change, !!board?.layers.some(item => item.content.kind === 'image'));
   const basics = canvasBasics({ session, target: change, interaction, save, readSelection });
   function open(id: string, slug?: string) { selectDocument(id); if (slug) options.openCanvas?.(slug); }
   return {

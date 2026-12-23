@@ -8,3 +8,4 @@ export { effectiveFlags } from './src/layer-state.js';
 export { canvasLayerColors, fitImageBounds, newLayerBounds } from './src/layer-defaults.js';
 export { buildPenPath, dragPenHandle, maxPenAnchors, penPathData, penStroke } from './src/pen.js';
 export type { PenAnchor, PenPath } from './src/pen.js';
+export type { CanvasEditorId } from './src/editor-registry.js';
