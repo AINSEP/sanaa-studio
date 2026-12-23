@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { Timeline, type TimelineEditor, type TimelineState } from '@xzdarcy/react-timeline-editor';
 import '@xzdarcy/react-timeline-editor/dist/react-timeline-editor.css';
+import './styles.css';
 import { compareTime, framesAtOrBefore, frameValue, subtractTime, timeFraction } from '@sanaa/contracts';
 import { seconds } from '../../../project-timeline.js';
 import { timelineItem } from '../../model.js';

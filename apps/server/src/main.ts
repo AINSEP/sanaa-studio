@@ -153,6 +153,9 @@ function legacyRunning(pid: number) {
   catch (error) { return (error as NodeJS.ErrnoException).code !== 'ESRCH'; }
 }
 
+/** Node counts the whole request body against this, and a large video read from a slow drive takes minutes. */
+const uploadPatienceMs = 15 * 60_000;
+
 async function listen(required: { host: Awaited<ReturnType<typeof compose>>; config: z.output<typeof env>; root: string; resources: StartupResources; ownerSession: OwnerSession; bound(address: string): void }) {
   const { host, config, root, resources, ownerSession } = required;
   const locked = await host.settings.localAccess() === 'locked';
@@ -160,7 +163,7 @@ async function listen(required: { host: Awaited<ReturnType<typeof compose>>; con
   const studio = resolve(config.SANAA_STUDIO_DIR ?? file('../../studio/dist'));
   let address = '';
   const pageEvents = pageEventsHandler({ observability: host.errors.observability, sameOrigin: req => localAccessPolicy.acceptsJson(req, address) });
-  const server = resources.server = createServer({ requestTimeout: 35_000, headersTimeout: 10_000 }, (req, res) => {
+  const server = resources.server = createServer({ requestTimeout: uploadPatienceMs, headersTimeout: 10_000 }, (req, res) => {
     void route({ host, ownerSession, mcpToken, studio, address, access: localAccessPolicy, pageEvents }, req, res).catch(error => {
       host.errors.reporter.record({ error, operation: 'http.recover', step: 'Close interrupted request' });
       res.destroy();

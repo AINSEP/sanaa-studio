@@ -1,6 +1,8 @@
 import { defineTool, exampleId, psdMime, Refusal, type LiveEditors, type ModuleAsset, type ModuleServices, type Risk } from '@sanaa/contracts';
+import { atStep, withShape } from '@sanaa/craft/catalog';
 import { editorSession, stem, type EditorSession } from '@sanaa/craft/editor';
 import { documentEditInput, documentInput, documentOpenInput, documentSaveInput, type EditedDocument } from '../../contracts.js';
+import { listingFor } from '../catalog.js';
 import { checkSteps } from '../command-checks.js';
 import type { PhotoEngine } from '../ports.js';
 
@@ -37,7 +39,10 @@ function changeTools(session: Session) {
       input: documentEditInput, example: { steps: [{ command: 'image.adjustments.invert', params: {} }] },
       run: ({ steps }, context) => session.run(context, async (editor, signal) => {
         checkSteps(steps);
-        const result = await session.edit(editor, bytes => session.deps.engine.document({ bytes, steps, signal }));
+        // Several steps run in one engine launch, so the failed one is known only when there is one.
+        const only = steps.length === 1 ? steps[0]?.command : undefined;
+        const result = await session.edit(editor, bytes => session.deps.engine.document({ bytes, steps, signal }))
+          .catch((error: unknown) => { throw withShape(atStep(error, only), listingFor(session.deps.version)); });
         return picture(result, 'Edited the open document.');
       }) }),
     defineTool({ id: 'photo.document.revert', risk: 'write', serialize: false,

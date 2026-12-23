@@ -33,12 +33,11 @@ export function framedEditor({ api = {}, opened, elements = {}, pressed }: FakeE
     frame: frame as unknown as HTMLIFrameElement,
     /** A message from the editor, or from elsewhere. */
     post: (data: object, from: { origin?: string; source?: unknown } = {}) => {
-      for (const listener of [...listeners]) listener({ data, origin: from.origin ?? origin, source: from.source ?? view });
+      for (const listener of Array.from(listeners)) listener({ data, origin: from.origin ?? origin, source: from.source ?? view });
     },
     /** The owner's own click or key in the editor. */
     touch: (type: 'pointerup' | 'keyup') => { for (const listener of input.get(type) ?? []) listener({ isTrusted: true }); },
   };
 }
 
-export const encode = (text: string) => new TextEncoder().encode(text);
-export const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+export { decode, encode } from './index.js';

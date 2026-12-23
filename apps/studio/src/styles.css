@@ -184,6 +184,11 @@ input::file-selector-button {
   background: var(--popover); box-shadow: var(--shadow-md);
 }
 .flyout pre { white-space: pre-wrap; color: var(--muted); }
+/* Each request in the bell panel is set off from the next, so its two buttons are plainly its own. */
+.approval-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); padding-top: 12px; }
+.approval-row > p { margin: 0; }
+.approval-row + .approval-row { margin-top: 12px; border-top: 1px solid var(--border); }
+.approval-row-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 
 .settings-toggle { display: flex; align-items: center; gap: var(--space-2); font-weight: var(--weight-strong); }
 .local-access-settings button, .local-access-settings h3 { margin-top: var(--space-3); }
@@ -211,6 +216,13 @@ input::file-selector-button {
 .type-list li > span { display: grid; min-width: 0; }
 .chat-providers p { margin: var(--space-2) 0; }
 .chat-setup code, .chat-approval pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* A long name or input scrolls inside its own box, so the card's buttons stay in reach. */
+.approval-sentence { max-height: 25vh; overflow: auto; overflow-wrap: anywhere; }
+.approval-input pre { max-height: 20vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.approval-name {
+  unicode-bidi: isolate; white-space: pre-wrap; padding: 0 4px; font-family: var(--font-mono);
+  border: 1px solid var(--border-strong); border-radius: var(--r-control); background: var(--surface-2); box-decoration-break: clone;
+}
 
 .table-panel { padding: 0; overflow: auto; }
 .table-panel table { border-collapse: collapse; width: 100%; }
@@ -295,25 +307,6 @@ input::file-selector-button {
 
 /* Timeline and video project */
 .project-timeline { min-width: 0; }
-.timeline-view-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); }
-.timeline-view-toolbar label { display: grid; gap: var(--space-1); }
-.timeline-view-toolbar input[type='number'] { width: 9ch; }
-.timeline-view-toolbar output { align-self: center; color: var(--muted); font-family: var(--font-mono); }
-.xzdarcy-timeline { display: grid; gap: var(--space-2); min-width: 0; }
-.timeline-view-grid { display: grid; grid-template-columns: minmax(6rem, 11rem) minmax(0, 1fr); border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }
-.timeline-lane-labels { display: grid; align-content: start; padding-top: 42px; background: var(--surface); border-inline-end: 1px solid var(--border); }
-.timeline-lane-labels > span { display: block; line-height: 40px; padding-inline: var(--space-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-bottom: 1px solid var(--border); }
-.timeline-view-grid .timeline-editor { background: var(--surface); color: var(--fg); font-family: var(--font-ui); }
-.timeline-view-grid .timeline-editor-time-unit-scale { color: var(--muted); white-space: nowrap; }
-.timeline-view-grid .timeline-editor-edit-row { background: none; border-bottom: 1px solid var(--border); }
-.timeline-view-grid .timeline-editor-action { background: none; }
-.timeline-view-grid .timeline-clip, .timeline-view-grid .timeline-gap { display: block; width: 100%; height: 100%; border-radius: var(--r-sm); padding-inline: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.timeline-view-grid .timeline-clip { color: var(--fg); background: var(--surface-3); border: 1px solid var(--border-strong); cursor: grab; text-align: start; }
-.timeline-view-grid .timeline-clip[aria-pressed='true'] { background: var(--nav-active-bg); border-color: var(--highlight); color: var(--nav-active-fg); }
-.timeline-view-grid .timeline-gap { line-height: 38px; border: 1px dashed var(--border-strong); color: var(--muted); }
-.timeline-view-grid .timeline-editor-cursor { z-index: 2; border-color: var(--highlight); }
-.timeline-view-grid .timeline-editor-edit-area .ReactVirtualized__Grid::-webkit-scrollbar { height: 6px; }
-.timeline-view-grid .timeline-editor-edit-area .ReactVirtualized__Grid::-webkit-scrollbar-thumb { background: var(--border-strong); }
 .project-preview video { display: block; max-width: 100%; max-height: 27rem; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-sm); }
 .project-player { display: flex; align-items: end; flex-wrap: wrap; gap: var(--space-3); }
 .project-player label { flex: 1; min-width: min(10rem, 100%); }

@@ -1,7 +1,10 @@
+import { useContext } from 'react';
 import { transcodePresets } from '@sanaa/contracts';
 import { assetUrl } from '../shared/api.js';
 import { EmptyState, IndexIntro, MetricCards, PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
 import { Tabs } from '../shared/tabs.js';
+import { KeptPanel, useReadOnReturn } from '../shared/kept-panel.js';
+import { PageActive } from '../shell/page-slots.js';
 import { Fields, SelectEntity } from '../shared/controls.js';
 import type { Session } from '../shared/hooks.js';
 import { VideoSilence } from './VideoSilence.js';
@@ -20,11 +23,19 @@ export function VideoPage({ session, useVideoHook = useVideo }: { session: Sessi
   const model = useVideoHook(session);
   const [tab, setTab] = useVideoTab();
   const showJob = (id: string) => { model.select(id); setTab('jobs'); };
+  // The edit and project tabs keep their choices and unsaved input while another tab is up.
+  const panel = (id: (typeof videoTabs)[number]) => {
+    if (id === 'jobs') return id === tab ? <VideoJobs model={model}/> : null;
+    return <KeptPanel shown={tab === id} render={returns => id === 'edit'
+      ? <VideoEditor model={model} session={session} returns={returns}/>
+      : <ProjectPanel showJob={showJob} session={{ ...session, stamp: session.stamp + returns }} jobs={model.jobs}
+        canProxy={model.status && model.status.source === 'package'}/>}/>;
+  };
   return <Tabs label="Video views" tabs={[
     { id: 'edit', label: 'Edit clips', icon: 'scissors-cut-line' },
     { id: 'project', label: 'Project', icon: 'layout-line' },
     { id: 'jobs', label: 'Jobs', icon: 'history-line', count: model.jobs.length },
-  ]} active={tab} onSelect={setTab} layout={({ list, panels }) =>
+  ]} active={tab} onSelect={setTab} renderPanel={panel} layout={({ list, panels }) =>
     <WorkspaceFrame>
       <section className="page video-page">
         <PageHeader title="Video" subtitle="Make precise cuts and new files without changing the footage." tabs={list}/>
@@ -32,10 +43,11 @@ export function VideoPage({ session, useVideoHook = useVideo }: { session: Sessi
         {panels}
       </section>
     </WorkspaceFrame>
-  }>{tab === 'project' ? <ProjectPanel showJob={showJob} session={session} jobs={model.jobs} canProxy={model.status && model.status.source === 'package'}/> : tab === 'jobs' ? <VideoJobs model={model}/> : <VideoEditor model={model} session={session}/>}</Tabs>;
+  }/>;
 }
-function VideoEditor({ model, session }: { model: ReturnType<typeof useVideo>; session: Session }) {
+function VideoEditor({ model, session, returns }: { model: ReturnType<typeof useVideo>; session: Session; returns: number }) {
   const { t, status } = model;
+  useReadOnReturn(returns, model.refresh);
   if (status?.ready) return <ReadyVideo model={model} session={session}/>;
   return <div className="panel setup">
     <h2>{t(status ? 'Set up FFmpeg' : 'Checking video tools…')}</h2>
@@ -53,8 +65,10 @@ function ReadyVideo({ model, session }: { model: ReturnType<typeof useVideo>; se
     {status?.source === 'package' && model.assets.length > 0 && <VideoSilence session={session} assets={model.assets}/>}
   </>;
 }
-function VideoForms({ model }: { model: ReturnType<typeof useVideo> }) {
+export function VideoForms({ model }: { model: ReturnType<typeof useVideo> }) {
   const { t, assets, current } = model;
+  // Behind the Jobs tab these forms stay mounted, and that tab shows the current job itself.
+  const onScreen = useContext(PageActive);
   if (!assets.length) return <EmptyState icon="film-line" title="No source clips yet" detail="Import video in the Library to queue an edit."/>;
   return <><div className="operations">
     {assets.length > 0 && <>
@@ -81,7 +95,7 @@ function VideoForms({ model }: { model: ReturnType<typeof useVideo> }) {
         </select></label>
       </Fields>
     </>}
-  </div>{current && <div className="panel video-recent"><JobDetails model={model}/></div>}</>;
+  </div>{onScreen && current && <div className="panel video-recent"><JobDetails model={model}/></div>}</>;
 }
 function VideoJobs({ model }: { model: ReturnType<typeof useVideo> }) {
   const { t, jobs } = model;

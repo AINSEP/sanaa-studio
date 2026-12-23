@@ -165,6 +165,7 @@ test('the agent can lock and reopen local access, and reopening shows the owner 
   assert.ok(!requested.ok && requested.code === 'approval_required');
   const [card] = app.host.approvals.list();
   assert.ok(card);
+  assert.deepEqual(card.subject, { sentence: 'Let apps on this computer reach Studio without a token?', values: {}, complete: true });
   const approval = { ...request, approval: card.id };
   const replay = await dispatch(approval, 'agent');
   assert.ok(!replay.ok && replay.code === 'approval_required');

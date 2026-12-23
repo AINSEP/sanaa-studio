@@ -1,4 +1,4 @@
-import type { EditorDocument, EditorDocumentEvents, EditorDocumentPort, EditorLook, EditorStep } from './editor-document.js';
+import type { EditorDocument, EditorDocumentEvents, EditorDocumentPort, EditorLook, EditorStep } from '../editor-document.js';
 import { until } from './rfd-chooser.js';
 
 /*

@@ -1,4 +1,5 @@
 import type { ChatEvent, ChatMessage } from '@sanaa/contracts';
+import { agentEvent } from './approval-events.js';
 
 export const HISTORY_ROWS = 24;
 const HISTORY_CHARS = 12_000;
@@ -50,7 +51,7 @@ function rowContent(row: ChatMessage) {
 
 function projectEvent(event: ChatEvent): ToolLine | undefined {
   if (event.kind === 'tool_use') {
-    const input = clip(JSON.stringify(event.input), TOOL_INPUT_CHARS);
+    const input = clip(JSON.stringify(agentEvent(event).input), TOOL_INPUT_CHARS);
     return { id: event.id, kind: event.kind, text: 'tool_use ' + event.name + ' [' + event.id + '] ' + input.text, clipped: input.clipped };
   }
   if (event.kind === 'tool_result') {

@@ -1,7 +1,5 @@
-import {
-  chooseFile, type DocumentPage, type EditorDocument, type EditorDocumentEvents,
-  frameView, hostPage, type HostPage, type KeyPress, pressKey,
-} from '@sanaa/contracts';
+import { type DocumentPage, type EditorDocument, type EditorDocumentEvents } from '@sanaa/contracts';
+import { chooseFile, frameView, hostPage, type HostPage, type KeyPress, pressKey } from '@sanaa/contracts/browser';
 
 /*
  * Everything Studio knows about PdfCraft's page. It is opened with `?host=parent`, PdfCraft's documented embedding

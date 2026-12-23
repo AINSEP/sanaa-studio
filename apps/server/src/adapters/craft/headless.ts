@@ -1,7 +1,7 @@
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { Refusal, refusalCode } from '@sanaa/contracts';
-import { CraftFailure } from '@sanaa/craft/job';
+import { CraftFailure, failureChars } from '@sanaa/craft/job';
 import { engineJson } from '@sanaa/craft/output';
 import type { ProgramInput, ProgramRequest } from '../process.js';
 import { confine, type Confinement } from './confined.js';
@@ -17,7 +17,7 @@ type Setup = { command: string; folders: HeadlessFolders; signal: AbortSignal; c
 export type HeadlessCall = { (method: string, params: object, label: string): Promise<unknown>; notify(method: string): void };
 
 /** Whole-job and per-request timeouts, stdout bounds, the longest engine message passed on, and the wait for a clean exit. */
-const limits = { jobMs: 180_000, requestMs: 60_000, stdout: 8 * 1024 * 1024, lineChars: 2 * 1024 * 1024, messageChars: 600, closeMs: 1500 };
+const limits = { jobMs: 180_000, requestMs: 60_000, stdout: 8 * 1024 * 1024, lineChars: 2 * 1024 * 1024, messageChars: failureChars, closeMs: 1500 };
 const protocolVersion = '2025-06-18';
 const rpcMessage = z.looseObject({ id: z.unknown().optional(), method: z.string().optional(), result: z.unknown().optional(), error: z.unknown().optional() });
 type RpcMessage = z.output<typeof rpcMessage>;

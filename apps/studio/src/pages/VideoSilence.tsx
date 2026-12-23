@@ -8,23 +8,24 @@ import { IndexIntro } from '../shared/page-chrome.js';
 export function VideoSilence({ session, assets }: { session: Session; assets: { id: string; name: string }[] }) {
   const t = useT();
   const [busy, setBusy] = useState(false);
-  const [suggestions, setSuggestions] = useState<{ result: SilenceResult; source: string }>();
+  const [suggestions, setSuggestions] = useState<{ result: SilenceResult; assetId: string }>();
+  // A clip deleted since takes its suggestions with it.
+  const source = assets.find(asset => asset.id === suggestions?.assetId)?.name;
   async function analyze(data: FormData) {
     if (busy) return;
     setBusy(true);
     setSuggestions(undefined);
     try {
       const assetId = field(data, 'assetId');
-      const source = assets.find(asset => asset.id === assetId)?.name;
       const reply = silenceResult.safeParse(await session.invoke('video.silence.detect', { assetId }));
-      if (reply.success && source) setSuggestions({ result: reply.data, source });
+      if (reply.success) setSuggestions({ result: reply.data, assetId });
     } finally { setBusy(false); }
   }
   return <section className="panel type-panel">
     <IndexIntro title="Silence suggestions" detail="Find quiet regions without cutting the source clip."/>
     <Fields button="Find silence" onSubmit={analyze}><SelectEntity name="assetId" label="Source clip" values={assets}/></Fields>
     {busy && <p role="status">{t('Analyzing audio…')}</p>}
-    {suggestions && <><p>{t('Analyzed clip')} · {suggestions.source}</p><SilenceRanges result={suggestions.result}/></>}
+    {suggestions && source !== undefined && <><p>{t('Analyzed clip')} · {source}</p><SilenceRanges result={suggestions.result}/></>}
   </section>;
 }
 

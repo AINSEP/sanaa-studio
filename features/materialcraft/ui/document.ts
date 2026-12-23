@@ -1,7 +1,8 @@
+import { documentDigest, type EditorDocument, type EditorDocumentPort, type ReplaceRequest, swapDocument } from '@sanaa/contracts';
 import {
-  captureDownload, chooseFile, documentDigest, type EditorDocument, type EditorDocumentPort, editorLoadMs, type EditorView, frameView,
-  holdInput, ownerChanges, pageCalls, pause, pressKey, type ReplaceRequest, swapDocument, until,
-} from '@sanaa/contracts';
+  captureDownload, chooseFile, editorLoadMs, type EditorView, frameView, holdInput, ownerChanges, pageCalls, pause,
+  pressKey, until,
+} from '@sanaa/contracts/browser';
 
 /*
  * Everything Studio knows about MaterialCraft's page. It has no embedding mode and no page object: Studio types its

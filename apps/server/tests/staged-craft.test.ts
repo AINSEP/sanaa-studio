@@ -102,6 +102,7 @@ for (const entry of engines) {
     withFake(entry, context => sharedTools(context, entry)));
   test(ns + ' preserves typed 422 and 503 failures and reports only the 503 as an incident', posixOnly, () =>
     withFake(entry, async ({ host, source }) => {
+      const { params } = await value(host, ns + '.describe_command', { command }) as { params: string };
       for (const failure of [
         { status: 503, code: 'unavailable', message: 'Fake engine temporarily unavailable' },
         { status: 422, code: 'invalid_input', message: 'Fake engine refused the settings' },
@@ -109,7 +110,9 @@ for (const entry of engines) {
         const id = randomUUID();
         await value(host, edit, { id, assetId: source, steps: [{ command, params: { testFailure: failure } }] });
         const job = await finished(host, ns, id);
-        assert.deepEqual({ state: job.state, code: job.code, message: job.message }, { state: 'failed', code: failure.code, message: failure.message });
+        // A refused step (422) also says what the command takes.
+        const message = failure.message + (failure.status === 422 ? '\n' + command + ' takes: ' + params : '');
+        assert.deepEqual({ state: job.state, code: job.code, message: job.message }, { state: 'failed', code: failure.code, message });
         if (failure.status === 503) assert.match(job.errorId ?? '', /^ERR-/);
         else assert.equal(job.errorId, null);
       }

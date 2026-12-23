@@ -76,6 +76,7 @@
     }
   },
   "dependencies": {
+    "@sanaa/command-search": "workspace:*",
     "@sanaa/contracts": "workspace:*",
     "zod": "4.6.6"
   }

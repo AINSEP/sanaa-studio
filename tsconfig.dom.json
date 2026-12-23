@@ -1,0 +1,19 @@
+{
+  "extends": "./tsconfig.dom.base.json",
+  "compilerOptions": { "noEmit": true },
+  "include": [
+    "apps/studio",
+    "apps/server/tests/browser",
+    "features/*/ui",
+    "features/*/tests/document.test.ts",
+    "features/photocraft/tests/adjust-panel.test.ts",
+    "features/photocraft/tests/home.test.ts",
+    "features/photocraft/tests/theme.test.ts",
+    "packages/canvas-konva",
+    "packages/canvas-sketch",
+    "packages/craft/testing/keyed.ts",
+    "packages/craft/testing/page.ts",
+    "packages/contracts/src/browser"
+  ],
+  "exclude": ["**/node_modules", "**/dist"]
+}

@@ -1,6 +1,5 @@
-import {
-  captureDownload, commandDocument, decodeBase64, type EditorDocument, type EditorDocumentPort, editorLoadMs, frameView, pageApi, type PageApi, pause, until,
-} from '@sanaa/contracts';
+import { type EditorDocument, type EditorDocumentPort } from '@sanaa/contracts';
+import { captureDownload, commandDocument, decodeBase64, editorLoadMs, frameView, pageApi, type PageApi, pause, until } from '@sanaa/contracts/browser';
 
 /*
  * Everything Studio knows about SoundCraft's page. It publishes `window.soundcraft` for commands, takes a file dropped

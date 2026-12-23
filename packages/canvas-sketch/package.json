@@ -15,6 +15,10 @@
       "@sanaa/source": "./src/assets.ts",
       "import": "./dist/assets.js"
     },
+    "./build": {
+      "types": "./build.d.mts",
+      "default": "./build.mjs"
+    },
     "./view": {
       "types": "./src/view.tsx",
       "@sanaa/source": "./src/view.tsx",

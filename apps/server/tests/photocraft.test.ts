@@ -223,10 +223,19 @@ test('describe and run name a command the same way', () => withPhoto({}, async h
 test('list_commands pages and searches the catalog, and describe_command shows parameter docs for any command', () => withPhoto({ version: '0.24.6' }, async host => {
   const first = commandList.parse(await value(host, 'photo.list_commands', { query: 'blur', limit: 3 }));
   assert.equal(first.commands.length, 3);
+  assert.equal(first.best?.length, 5, 'The ranked matches come with the first page, past its limit.');
   assert.equal(first.catalog, '0.24.6');
   assert.ok(first.next);
   const second = commandList.parse(await value(host, 'photo.list_commands', { query: 'blur', limit: 3, cursor: first.next }));
   assert.ok(second.commands.every(row => row.id > first.next!));
+  assert.equal(second.best, undefined);
+  const worded = commandList.parse(await value(host, 'photo.list_commands', { query: 'blur the background' }));
+  assert.deepEqual(worded.commands, []);
+  assert.ok(worded.best?.some(row => row.id.startsWith('filter.blur.') && row.params !== ''));
+  assert.match(worded.note ?? '', /best/);
+  const near = await call(host, 'photo.describe_command', { command: 'filter.gaussianBlur' });
+  assert.ok(!near.ok);
+  assert.match(near.message, /Closest ids: filter\.blur\.gaussianBlur/);
   const blur = await value(host, 'photo.describe_command', { command: 'filter.blur.gaussianBlur' }) as Record<string, unknown>;
   assert.match(String(blur.params), /radius/);
   assert.equal('allowed' in blur, false);

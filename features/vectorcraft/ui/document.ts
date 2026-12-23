@@ -1,7 +1,5 @@
-import {
-  commandDocument, decodeBase64, documentDigest, type EditorDocument, type EditorDocumentEvents, type EditorDocumentPort, frameView, type HostPage,
-  hostPage, pageApi,
-} from '@sanaa/contracts';
+import { documentDigest, type EditorDocument, type EditorDocumentEvents, type EditorDocumentPort } from '@sanaa/contracts';
+import { commandDocument, decodeBase64, frameView, type HostPage, hostPage, pageApi } from '@sanaa/contracts/browser';
 
 /*
  * Everything Studio knows about VectorCraft's page. It is opened with `?host=parent`, VectorCraft's embedding mode,

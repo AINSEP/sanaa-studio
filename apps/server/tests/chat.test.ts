@@ -9,13 +9,16 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { ChatProvider } from '@sanaa/chat';
 import { runChatProviderContractTests } from '@sanaa/chat/testing';
-import { chatMessage, defineTool, empty, failure, Refusal, type ProviderStatus, type WorkerTurn } from '@sanaa/contracts';
+import { chatMessage, defineTool, empty, failure, outcome, Refusal, type ProviderStatus, type WorkerTurn } from '@sanaa/contracts';
 import sharp from 'sharp';
 import { z } from 'zod';
 import { createApprovals } from '../src/approvals.js';
 import { createErrors } from '../src/errors.js';
 import { createDispatcher } from '../src/tool-operations.js';
 import { chatCall, fixture, mcpToken, nativeTurn, ownerHeaders, subprocessFixture, type HttpFixture } from './fixtures/chat-host.js';
+
+/** A tool call's reply over HTTP, checked against its contract. */
+const answer = async (reply: Promise<Response>) => outcome.parse(await (await reply).json());
 
 const inventory: ProviderStatus[] = [
   { id: 'claude', installed: true, auth: 'signed-in' }, { id: 'codex', installed: false, auth: 'unknown' },
@@ -105,7 +108,11 @@ async function chatRoundTrip(harness: Awaited<ReturnType<typeof fakeHarness>>) {
     assert.ok(trashed.ok);
     assert.match(JSON.stringify(trashed.value), new RegExp(assetId));
     const history = { id: 'chat.history', input: {} };
-    assert.deepEqual(await app.host.dispatcher.call(history, 'agent'), await app.host.dispatcher.call(history, 'owner'));
+    const [forAgent, forOwner] = [await app.host.dispatcher.call(history, 'agent'), await app.host.dispatcher.call(history, 'owner')];
+    assert.ok(forAgent.ok && forOwner.ok);
+    assert.match(JSON.stringify(forOwner.value), /"subject":/, 'The owner reads what each card asked.');
+    const withoutSentences = JSON.stringify(forOwner.value, (key, value: unknown) => key === 'subject' ? undefined : value);
+    assert.deepEqual(JSON.parse(JSON.stringify(forAgent.value)), JSON.parse(withoutSentences), 'The agent reads all of it but those sentences.');
   } finally { await app.close(); }
 }
 
@@ -119,9 +126,9 @@ test('stopping a run cancels its delegated approval before owner re-dispatch', {
     const runId = randomUUID();
     const response = await app.post('/api/chat', { message: assetId, provider: 'claude', runId }, AbortSignal.timeout(12_000));
     const wire = await readReview(response, async id => {
-      assert.ok((await (await app.post('/api/tools/call', { id: 'chat.stop', input: { id: runId } })).json()).ok);
-      const approved = await app.post('/api/tools/call', { id: 'chat.approval.respond', input: { id, approve: true } });
-      assert.equal((await approved.json()).ok, false, 'The held approval was canceled.');
+      assert.ok((await answer(app.post('/api/tools/call', { id: 'chat.stop', input: { id: runId } }))).ok);
+      const approved = await answer(app.post('/api/tools/call', { id: 'chat.approval.respond', input: { id, approve: true } }));
+      assert.equal(approved.ok, false, 'The held approval was canceled.');
     });
     assert.match(wire, /"status":"canceled"/);
     const trash = await app.host.dispatcher.call({ id: 'library.trash.list', input: {} }, 'owner');
@@ -237,8 +244,8 @@ async function respond({ app, id, approve }: { app: Awaited<ReturnType<typeof fi
   assert.deepEqual(await denied.json(), {
     ok: false, code: 'approval_self_response', message: 'Only the owner can answer an approval card.',
   });
-  assert.equal((await (await app.post('/api/tools/call', request)).json()).ok, true);
-  assert.equal((await (await app.post('/api/tools/call', request)).json()).ok, false, 'A decision cannot be reused.');
+  assert.equal((await answer(app.post('/api/tools/call', request))).ok, true);
+  assert.equal((await answer(app.post('/api/tools/call', request))).ok, false, 'A decision cannot be reused.');
 }
 
 runChatProviderContractTests({ name: 'Separate worker adapter', async setup() {

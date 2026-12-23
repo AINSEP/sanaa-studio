@@ -67,6 +67,18 @@ test('the type check covers the desktop preload script', () => {
   assert.ok(include.includes('apps/**/*.cts'));
 });
 
+// Node code is checked without browser types. tsconfig.json keeps every file, with them: editors and tsx read it, and tsx
+// only applies its JSX setting to the files it includes.
+test('server code is type-checked without browser types, and browser code is checked with them', () => {
+  const read = path => JSON.parse(readFileSync(path, 'utf8'));
+  const [all, node, dom] = ['tsconfig.json', 'tsconfig.node.json', 'tsconfig.dom.json'].map(read);
+  assert.deepEqual(read('tsconfig.base.json').compilerOptions.lib, ['ES2023']);
+  assert.equal(node.extends, './tsconfig.base.json');
+  assert.deepEqual(node.include, all.include);
+  // Every path the Node check leaves out is in the browser check.
+  assert.deepEqual(node.exclude, ['**/node_modules', '**/dist', ...dom.include]);
+});
+
 test('browser and desktop code cannot hold SQL in a folder named sql', () => {
   for (const path of ['apps/studio/src/sql/query.ts', 'apps/desktop/src/sql/query.ts']) {
     assert.equal(forbidden({ path, spec: 'kysely' }), 'database dependency outside SQL', path);

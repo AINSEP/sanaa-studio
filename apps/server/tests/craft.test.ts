@@ -5,12 +5,13 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { maxDocumentBytes, maxMediaBytes, Refusal } from '@sanaa/contracts';
-import { createCatalogs, searchCatalog } from '@sanaa/craft/catalog';
+import { atStep, catalogOperations, createCatalogs, sameStep, searchCatalog, withShape } from '@sanaa/craft/catalog';
 import { stepIssues } from '@sanaa/craft/hygiene';
 import { CraftFailure, jobFailure } from '@sanaa/craft/job';
 import { engineOutput } from '@sanaa/craft/output';
 import { catalogEntries, fakeCraftEngine } from '@sanaa/craft/testing';
 import { createConfinement } from '../src/adapters/craft/confined.js';
+import { runSteps } from '../src/adapters/craft/document.js';
 import type { DiscoveryDescriptor } from '../src/adapters/craft/discovery.js';
 import { createCraftEngine } from '../src/adapters/craft/engine.js';
 import { readCatalog, type HeadlessProtocol } from '../src/adapters/craft/headless.js';
@@ -45,6 +46,80 @@ test('catalog pages search by all words and a missing version falls back to the 
   assert.equal(first.next, 'edit.crop');
   const second = searchCatalog(catalog.commands, { query: 'edit image', cursor: first.next ?? undefined, limit: 1 });
   assert.deepEqual(second, { rows: [catalogEntries[1]], next: null });
+});
+
+const listing = () => {
+  const catalogs = createCatalogs('test-craft', [{ engine: 'test-craft', version: '1.0.0', commands: [...catalogEntries] }]);
+  return catalogOperations(catalogs.listingFor('1.0.0'), { prefix: 'test', label: 'TestCraft' });
+};
+
+test('a searched first page adds ranked matches with params; the word match and its paging stay as they are', () => {
+  const actions = listing();
+  const rows = catalogEntries.map(({ id, label }) => ({ id, label }));
+  assert.deepEqual(actions.list({ limit: 20 }), { catalog: '1.0.0', commands: rows, next: null }, 'No query, no ranked matches.');
+
+  const first = actions.list({ query: 'image', limit: 1 });
+  assert.deepEqual([first.commands, first.next, first.note], [[rows[0]], 'edit.crop', undefined]);
+  assert.deepEqual(first.best?.toSorted((a, b) => a.id.localeCompare(b.id)), catalogEntries, 'The page limit does not cut best.');
+
+  const second = actions.list({ query: 'image', cursor: 'edit.crop', limit: 1 });
+  assert.deepEqual(second, { catalog: '1.0.0', commands: [rows[1]], next: 'edit.flip' }, 'A later page has no ranked matches.');
+});
+
+test('a query no command matches word for word still answers with the closest commands and says so', () => {
+  const actions = listing();
+  const found = actions.list({ query: 'flip sideways', limit: 20 });
+  assert.deepEqual([found.commands, found.best?.[0]], [[], catalogEntries[1]]);
+  assert.match(found.note ?? '', /best/);
+  const note = 'No command matches these words. Try other words, or list without a query.';
+  for (const query of ['zzz', '??']) assert.deepEqual(actions.list({ query, limit: 20 }), { catalog: '1.0.0', note, commands: [], next: null });
+  assert.deepEqual(actions.list({ query: 'zzz', cursor: 'edit.crop', limit: 20 }), { catalog: '1.0.0', commands: [], next: null });
+});
+
+test('best cuts long parameter docs and names the tool that has them; describe keeps the whole text', () => {
+  const long = { id: 'script.run', label: 'Run script', params: 'x'.repeat(4000) };
+  const short = { id: 'script.stop', label: 'Stop script', params: 'y'.repeat(1500) };
+  const catalogs = createCatalogs('test-craft', [{ engine: 'test-craft', version: '1.0.0', commands: [long, short] }]);
+  const actions = catalogOperations(catalogs.listingFor('1.0.0'), { prefix: 'test', label: 'TestCraft' });
+  const best = actions.list({ query: 'script', limit: 20 }).best ?? [];
+  assert.deepEqual(best.toSorted((a, b) => a.id.localeCompare(b.id)),
+    [{ ...long, params: 'x'.repeat(1500) + '… (cut; test.describe_command has all of it)' }, short]);
+  assert.equal(actions.describe({ command: 'script.run' }).params, long.params);
+});
+
+test('an unknown command id is refused with the closest ids', () => {
+  const actions = listing();
+  assert.throws(() => actions.describe({ command: 'edit.flip_image' }),
+    { code: 'not_found', message: /not in the pinned TestCraft catalog\. Closest ids: edit\.flip, / });
+  assert.throws(() => actions.describe({ command: 'zzz' }), { code: 'not_found', message: /catalog\.$/ });
+});
+
+test('a refused step keeps the engine reason whole and says what the command takes within the failure limit', () => {
+  const catalog = createCatalogs('test-craft', [{ engine: 'test-craft', version: '1.0.0', commands: [...catalogEntries] }]).listingFor('1.0.0');
+  const shaped = (reason: string, command: string) => {
+    const error = withShape(atStep(new Refusal('invalid_input', reason), command), catalog);
+    assert.ok(error instanceof Refusal && error.code === 'invalid_input');
+    return error.message;
+  };
+  assert.equal(shaped('Bad width.', 'edit.crop'), 'Bad width.\nedit.crop takes: width, height');
+  assert.equal(shaped('x'.repeat(581), 'edit.crop'), 'x'.repeat(581) + '\nedit.crop takes: …', 'Only the added text is cut.');
+  for (const length of [599, 601]) assert.equal(shaped('x'.repeat(length), 'edit.crop'), 'x'.repeat(length));
+  assert.match(shaped('Unknown command.', 'edit.flip_image'), /^Unknown command\.\nClosest ids: edit\.flip, /);
+  assert.equal(shaped('Refused.', 'read.size'), 'Refused.', 'A command without parameters adds nothing.');
+});
+
+test('only a marked step refusal gains the command shape, and a rebuilt error keeps the mark', async () => {
+  const catalog = createCatalogs('test-craft', [{ engine: 'test-craft', version: '1.0.0', commands: [...catalogEntries] }]).listingFor('1.0.0');
+  const unmarked = new Refusal('invalid_input', 'Bad input.');
+  const unavailable = atStep(new CraftFailure('unavailable', 'Timed out.', 503), 'edit.crop');
+  for (const error of [unmarked, unavailable]) assert.equal(withShape(error, catalog), error);
+  const failed = new CraftFailure('invalid_input', 'Bad axis.', 422);
+  const steps = [{ command: 'edit.flip', params: {} }];
+  const thrown = await runSteps({ steps, signal: new AbortController().signal, progress: () => {} },
+    { command: async () => { throw failed; }, redact: text => text }).catch((error: unknown) => error);
+  const rebuilt = withShape(sameStep(thrown, new CraftFailure('invalid_input', 'Bad axis.', 422)), catalog);
+  assert.ok(rebuilt instanceof CraftFailure && rebuilt.status === 422);
+  assert.equal(rebuilt.message, 'Bad axis.\nedit.flip takes: axis');
 });
 
 test('catalogs accept extra engine and command metadata', () => {

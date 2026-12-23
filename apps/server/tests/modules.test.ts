@@ -143,6 +143,8 @@ test('the agent can install a module and must request approval before removing i
   const [card] = host.approvals.list();
   assert.equal(card?.tool, 'modules.uninstall');
   assert.deepEqual(card?.input, input);
+  assert.deepEqual(card?.subject, { sentence: 'Uninstall the module {module}, including any engine it downloaded?',
+    values: { module: 'Fixture module' }, complete: true });
 }));
 
 test('uninstalling a module revokes its pending approvals, aborts its jobs and refuses stale approvals after a reinstall', () => {

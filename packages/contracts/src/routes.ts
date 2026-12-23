@@ -43,10 +43,17 @@ export const slotContribution = z.object({ slotId: namespacedId, id: namespacedI
 export type SidebarEntry = z.output<typeof sidebarEntry>;
 export type SlotContribution = z.output<typeof slotContribution>;
 
+/** The sidebar a set of routes describes, in display order. */
+function sidebarOf(routes: readonly RouteDescriptor[]): SidebarEntry[] {
+  return routes.flatMap(route => route.sidebar ? [{ path: route.path, label: route.label, ...route.sidebar }] : [])
+    .sort((a, b) => groupRank(a.group) - groupRank(b.group) || a.order - b.order || a.path.localeCompare(b.path));
+}
+
 export const registrySnapshot = z.strictObject({
   revision: z.number().int().nonnegative(), routes: z.array(routeDescriptor), sidebar: z.array(sidebarEntry),
   installed: z.array(kebabId), slots: z.array(slotContribution),
-});
+  // `routes` is the one source: a parsed snapshot's sidebar is always the one they describe.
+}).transform(snapshot => ({ ...snapshot, sidebar: sidebarOf(snapshot.routes) }));
 export type RegistrySnapshot = z.output<typeof registrySnapshot>;
 
 /** Built-in pages. Shell routes (Chat, Modules, the sections, Settings and its tabs) are never agent-navigable. */
@@ -93,8 +100,7 @@ export function createRouteTable(input: readonly z.input<typeof routeDescriptor>
   const routes = z.array(routeDescriptor).max(200).parse(input);
   assertDisjoint(routes);
   const byPath = new Map(routes.map(route => [route.path, route]));
-  const sidebar = routes.flatMap(route => route.sidebar ? [{ path: route.path, label: route.label, ...route.sidebar }] : [])
-    .sort((a, b) => groupRank(a.group) - groupRank(b.group) || a.order - b.order || a.path.localeCompare(b.path));
+  const sidebar = sidebarOf(routes);
   return {
     routes: routes as readonly RouteDescriptor[],
     sidebar: sidebar as readonly SidebarEntry[],

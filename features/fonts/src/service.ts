@@ -16,8 +16,10 @@ export function createFonts(deps: FontDeps) {
       return { items: matches.slice(offset, offset + limit), status,
         next: matches.length > offset + limit ? offset + limit : undefined };
     },
-    install: (input: { id: string; key: string } | { id: string; uploadId: string }) =>
-      'key' in input ? installFamily(deps, input) : importLocal(deps, input),
+    install: (input: { id: string; key: string } | { id: string; uploadId: string }, cancel?: AbortSignal) =>
+      'key' in input ? installFamily(deps, input, cancel)
+        : deps.serialize(async () => { cancel?.throwIfAborted(); return importLocal(deps, input); }),
+    find: (id: string) => records.get(id),
     async remove({ id }: { id: string }) {
       requireFound(await records.get(id), 'Font not found.');
       // Stop future reads before removing the bytes. An in-flight preview can fall back safely.
@@ -34,15 +36,29 @@ export function createFonts(deps: FontDeps) {
   };
 }
 
-async function installFamily(deps: FontDeps, { id, key }: { id: string; key: string }) {
+async function installFamily(deps: FontDeps, { id, key }: { id: string; key: string }, cancel?: AbortSignal) {
+  const before = await installedFamily(deps, { id, key });
+  if (before) return before;
+  // The download can take most of a minute, so only the save takes the write lane.
+  const { family, files, notice } = await deps.catalog.download(key, cancel);
+  cancel?.throwIfAborted();
+  const primary = choosePrimary(files);
+  for (const file of files) deps.engine.inspect(file.bytes);
+  const record: FontRecord = { id, name: family.name, primary, faces: files.map(file => file.name),
+    source: { kind: 'catalog', key, license: family.license, licenseFile: notice.name } };
+  return deps.serialize(async () => {
+    cancel?.throwIfAborted();
+    // Ask again: another write may have taken the family or the ID, and publishing replaces the files under the ID.
+    return await installedFamily(deps, { id, key }) ?? publish(deps, { record, files: [...files, notice] });
+  });
+}
+
+/** The answer when there is nothing to save: the family is already installed, or the ID is taken. */
+async function installedFamily(deps: FontDeps, { id, key }: { id: string; key: string }) {
   const existing = await deps.records.byCatalog(key);
   if (existing) return existing;
   if (await deps.records.get(id)) throw new Refusal('conflict', 'This font library ID is already in use.');
-  const { family, files, notice } = await deps.catalog.download(key);
-  const primary = choosePrimary(files);
-  for (const file of files) deps.engine.inspect(file.bytes);
-  return publish(deps, { record: { id, name: family.name, primary, faces: files.map(file => file.name),
-    source: { kind: 'catalog', key, license: family.license, licenseFile: notice.name } }, files: [...files, notice] });
+  return undefined;
 }
 
 function choosePrimary(files: FontFile[]) {

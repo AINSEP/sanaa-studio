@@ -74,7 +74,7 @@ export function createEditorClaims(required: { waitMs: number }) {
   });
   const put = (moduleId: string, mine: FrameEditor | 'absent') => {
     frames.set(moduleId, mine);
-    for (const look of [...waiting]) look();
+    for (const look of Array.from(waiting)) look();
     return () => { if (frames.get(moduleId) === mine) frames.delete(moduleId); };
   };
   return {

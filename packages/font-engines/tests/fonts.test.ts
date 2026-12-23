@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { bindFonts, type CatalogPackage } from '@sanaa/fonts';
+import { bindFonts, type CatalogPackage, type FontDeps } from '@sanaa/fonts';
+import { deferred } from '../../../development/test-support/deferred.js';
 import { fixtureCatalog, memoryFontRepo, memoryFontStorage, runFontCatalogContract, runFontEngineContract, runFontStorageContract } from '@sanaa/fonts/testing';
 import { createDiskFontStorage, createGoogleFontCatalog, createOpenTypeEngine } from '../src/index.js';
 import { buildIndex } from '../src/catalog-index.js';
@@ -55,7 +56,7 @@ test('local fonts work offline and catalog installs preserve licenses', async ()
   const storage = memoryFontStorage();
   const { service } = bindFonts({ catalog: fixtureCatalog([abel], { isOffline: () => offline }),
     records: memoryFontRepo(), storage, engine: createOpenTypeEngine(), readUpload: async () => bytes,
-    releaseUpload: async () => undefined, report: assert.fail });
+    releaseUpload: async () => undefined, report: assert.fail, serialize: work => work() });
   const id = crypto.randomUUID();
   assert.equal((await service.search({ query: '', offset: 0, limit: 50 })).status, 'offline', 'An offline search has an explicit status.');
   const local = await service.install({ id, uploadId: crypto.randomUUID() });
@@ -75,7 +76,7 @@ function installer(upload: Uint8Array) {
   const released: string[] = [];
   const { service } = bindFonts({ catalog: fixtureCatalog([abel]), records: memoryFontRepo(), storage,
     engine: createOpenTypeEngine(), readUpload: async () => upload,
-    releaseUpload: async uploadId => { released.push(uploadId); }, report: assert.fail });
+    releaseUpload: async uploadId => { released.push(uploadId); }, report: assert.fail, serialize: work => work() });
   return { service, storage, released };
 }
 
@@ -92,6 +93,88 @@ test('a refused local font releases its upload', async () => {
   const uploadId = crypto.randomUUID();
   await assert.rejects(service.install({ id: crypto.randomUUID(), uploadId }), { code: 'invalid_input' });
   assert.deepEqual(released, [uploadId], 'The staged file is not kept for a font that cannot be installed.');
+});
+
+/** One write at a time, as Studio's write lane runs them. */
+function writeLane(): FontDeps['serialize'] {
+  let lane: Promise<unknown> = Promise.resolve();
+  return work => {
+    const next = lane.then(work);
+    lane = next.catch(() => undefined);
+    return next;
+  };
+}
+
+/** An installer whose catalog downloads wait until the test releases them, as a slow network would. */
+function slowInstaller({ downloads = 1, serialize = writeLane() } = {}) {
+  const started = deferred<void>();
+  const finish = deferred<void>();
+  const storage = memoryFontStorage();
+  const fixtures = fixtureCatalog([abel]);
+  let waiting = downloads;
+  const { service } = bindFonts({ records: memoryFontRepo(), storage, engine: createOpenTypeEngine(), readUpload: async () => bytes,
+    releaseUpload: async () => undefined, report: assert.fail, serialize, catalog: { ...fixtures, download: async key => {
+      if (--waiting === 0) started.resolve();
+      await finish.promise;
+      return fixtures.download(key);
+    } } });
+  return { service, storage, started: started.promise, release: () => finish.resolve() };
+}
+
+test('a font imported under the same ID during a download keeps its files, and the download is refused', async () => {
+  const { service, storage, started, release } = slowInstaller();
+  const id = crypto.randomUUID();
+  const download = service.install({ id, key: 'abel' });
+  await started;
+  const local = await service.install({ id, uploadId: crypto.randomUUID() });
+  release();
+  await assert.rejects(download, { code: 'conflict' });
+  assert.deepEqual([...(await storage.read({ id, name: local.primary }))!], [...bytes]);
+});
+
+test('two installs of one family at once save it once, and both answer with it', async () => {
+  const { service, storage, started, release } = slowInstaller({ downloads: 2 });
+  const ids = [crypto.randomUUID(), crypto.randomUUID()];
+  const installs = ids.map(id => service.install({ id, key: 'abel' }));
+  await started;
+  release();
+  const [first, second] = await Promise.all(installs);
+  assert.deepEqual(second, first);
+  assert.equal((await service.list({ limit: 50 })).items.length, 1);
+  assert.equal(await storage.read({ id: ids.find(id => id !== first!.id)!, name: 'OFL.txt' }), undefined);
+});
+
+test('a catalog install cancelled during its download, or before its save, leaves no record and no files', async () => {
+  for (const when of ['download', 'save'] as const) {
+    const cancel = new AbortController();
+    const lane = writeLane();
+    const { service, storage, started, release } = slowInstaller({ serialize: work => {
+      if (when === 'save') cancel.abort();
+      return lane(work);
+    } });
+    const id = crypto.randomUUID();
+    const install = service.install({ id, key: 'abel' }, cancel.signal);
+    await started;
+    if (when === 'download') cancel.abort();
+    release();
+    await assert.rejects(install, { name: 'AbortError' });
+    assert.deepEqual((await service.list({ limit: 50 })).items, []);
+    assert.equal(await storage.read({ id, name: 'OFL.txt' }), undefined);
+  }
+});
+
+test('cancelling stops a catalog download that is under way', async () => {
+  const started = deferred<void>();
+  const catalog = createGoogleFontCatalog({ now: () => 1, fetch: async (url, init) => {
+    if (!String(url).includes('/' + commit + '/')) return catalogResponse(String(url));
+    started.resolve();
+    return new Promise<never>((_, reject) => init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason)));
+  } });
+  const cancel = new AbortController();
+  const download = catalog.download('abel', cancel.signal);
+  await started.promise;
+  cancel.abort();
+  await assert.rejects(download, { name: 'AbortError' });
 });
 
 test('one invalid catalog family is skipped without losing the others', () => {
