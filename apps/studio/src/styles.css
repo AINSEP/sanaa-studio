@@ -155,7 +155,7 @@ input::file-selector-button {
   border: 1px solid transparent; border-radius: var(--r-md); background: transparent;
 }
 .media-card:not(:disabled):hover { background: var(--surface-3); color: var(--fg); }
-.media-card[aria-pressed="true"] { background: var(--surface-3); border-color: var(--highlight); color: var(--fg); }
+.media-card[aria-pressed="true"] { background: var(--surface-3); border-color: var(--selected-ring); color: var(--fg); }
 .media-card strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-body); }
 .media-card small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .media-preview {

@@ -19,14 +19,14 @@
 }
 .studio-nav-item:hover { background: var(--surface-3); color: var(--fg); }
 .studio-nav-item[aria-current="page"], .studio-nav-item[aria-expanded="true"] { background: var(--nav-active-bg); color: var(--fg); }
-.studio-nav-item[aria-current="page"] { box-shadow: inset 2px 0 var(--highlight); }
+.studio-nav-item[aria-current="page"] { box-shadow: inset 2px 0 var(--nav-active-marker); }
 .studio-nav-item:focus-visible, .studio-menu-row button:focus-visible, .studio-menu-popup button:focus-visible,
 .studio-modules-list :focus-visible { outline: 1px solid var(--focus-ring); outline-offset: -1px; }
 .studio-nav-badge {
   position: absolute; inset: 0 0 auto auto; min-width: 14px; padding: 0 3px; border-radius: 7px;
   font-size: 9px; line-height: 14px; text-align: center; background: var(--primary); color: var(--primary-ink);
 }
-.studio-nav-mark { position: absolute; inset: 3px 3px auto auto; width: 7px; height: 7px; border-radius: 50%; background: var(--highlight); }
+.studio-nav-mark { position: absolute; inset: 3px 3px auto auto; width: 7px; height: 7px; border-radius: 50%; background: var(--nav-active-marker); }
 
 .studio-menu-row {
   grid-column: 2 / -1; grid-row: 1; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -91,6 +91,8 @@
 .studio-column {
   grid-column: 3; grid-row: 3; z-index: 10; display: flex; flex-direction: column; min-width: 0; min-height: 0;
   background: var(--surface); border-inline-start: 1px solid var(--border);
+  /* Inherited: the browser's own track is near white, whatever the surface. */
+  scrollbar-color: var(--border-strong) transparent;
 }
 .studio-shell[data-editor="true"] .studio-column { grid-row: 1 / -1; margin-block-start: var(--studio-column-top, 32px); margin-block-end: var(--studio-column-bottom, 0px); }
 .studio-shell[data-editor="true"][data-side="controls"] .studio-column { display: none; }

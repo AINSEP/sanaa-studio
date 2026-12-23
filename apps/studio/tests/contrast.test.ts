@@ -64,6 +64,9 @@ const pairs: Record<string, string[]> = {
   '--tooltip-fg': ['--tooltip-bg'],
 };
 
+/* Lines that mark the focused, selected or current item, on what they are drawn on. */
+const marks: Record<string, string[]> = { '--focus-ring': ['--surface', '--surface-2'], '--selected-ring': ['--surface', '--surface-2'], '--nav-active-marker': ['--surface'] };
+
 function assertReadable(tokens: Tokens, where: string) {
   const low = Object.entries(pairs).flatMap(([text, backgrounds]) => backgrounds
     .filter(background => ratio(tokens, text, background) < 4.5)
@@ -99,6 +102,9 @@ test('on an editor page in light, Studio\'s own parts wear the editor\'s light c
       const tokens = new Map([...page, ...surface, ...inline]);
       assert.equal(resolveToken(tokens, '--surface'), light.surface);
       assertReadable(tokens, editor + ' under ' + id + ' light');
+      for (const [mark, backgrounds] of Object.entries(marks)) for (const background of backgrounds) {
+        assert.ok(ratio(tokens, mark, background) >= 3, [editor, id, mark, background].join(' '));
+      }
       // The palest accent a person can pick.
       assertReadable(new Map([...tokens, ['--highlight', '#ffffff']]), editor + ' under ' + id + ' light with a white accent');
     }

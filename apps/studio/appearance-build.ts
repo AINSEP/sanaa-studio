@@ -21,13 +21,13 @@ async function bootScript() {
  * The parts of an editor page that wear the default theme's dark tokens: in dark, Studio's own and the editor's frame;
  * in light too, the frame of an editor that stays dark and the menu row over it.
  */
-const editorParts = ':root[data-color-scheme="dark"] .studio-shell[data-editor="true"] :is(.studio-nav, .studio-menu-row, .studio-column, .studio-toast),\n'
+const editorParts = ':root[data-color-scheme="dark"] .studio-shell[data-editor="true"] :is(.studio-nav, .studio-menu-row, .studio-column, .studio-toast, .command-palette, .flyout),\n'
   + ':root[data-color-scheme="dark"] .studio-shell[data-editor="true"] .studio-editor,\n'
   + '.studio-shell[data-editor="true"] .studio-editor[data-dark],\n'
   + '.studio-shell[data-editor="true"][data-editor-dark] .studio-menu-row';
 
 /** The same parts in light, over an editor that turns light with Studio. */
-const lightEditorParts = ':root[data-color-scheme="light"] .studio-shell[data-editor="true"]:not([data-editor-dark]) :is(.studio-nav, .studio-menu-row, .studio-column, .studio-toast, .studio-editor)';
+const lightEditorParts = ':root[data-color-scheme="light"] .studio-shell[data-editor="true"]:not([data-editor-dark]) :is(.studio-nav, .studio-menu-row, .studio-column, .studio-toast, .command-palette, .flyout, .studio-editor)';
 
 /**
  * The default theme's dark block for `editorParts`, and its light values of the same tokens for `lightEditorParts`.
