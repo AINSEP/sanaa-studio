@@ -106,10 +106,7 @@ function bindQueue(required: {
   }
   return {
     get, cancel,
-    start: (input: { id: string; request: JobRequest }) => submit({
-      ...input, check: () => checkRequest(input.request),
-      prepare: () => prepareMedia(deps.media, input.request),
-    }),
+    start: (input: { id: string; request: JobRequest }) => submit(mediaStart(deps.media, input)),
     startCaption: (input: Start & { request: CaptionJobRequest }) => submit(input),
     async close() {
       required.close();
@@ -117,6 +114,10 @@ function bindQueue(required: {
       await required.wait();
     },
   };
+}
+
+function mediaStart(media: MediaEngine, input: { id: string; request: JobRequest }): Start {
+  return { ...input, check: () => checkRequest(input.request), prepare: () => prepareMedia(media, input.request) };
 }
 
 async function prepareMedia(media: MediaEngine, request: JobRequest): Promise<Run> {

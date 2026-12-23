@@ -91,7 +91,12 @@ function CaptionJobStatus({ current, cancel, review }: { current?: Job; cancel()
     <button type="button" onClick={cancel}>{t('Cancel job')}</button>
   </div>;
   const result = current.result?.captions;
-  if (!result) return <p role="status">{current.message ?? t('Caption generation did not finish.')}</p>;
+  return result ? <CaptionResult result={result} review={review}/>
+    : <p role="status">{current.message ?? t('Caption generation did not finish.')}</p>;
+}
+
+function CaptionResult({ result, review }: { result: NonNullable<NonNullable<Job['result']>['captions']>; review(cues: CaptionCue[]): void }) {
+  const t = useT();
   return <div className="caption-confirm type-panel">
     <p role="status">{result.savedRevision === null
       ? t('The project changed while captions were being written. Review the generated cues before saving them.')

@@ -25,14 +25,18 @@ function speechSpans(levels: ArrayLike<number>) {
   return spans;
 }
 
+/** The quiet between two neighbours, or Infinity when they cannot be one piece. */
+function joinGap(left?: Span, right?: Span) {
+  return left && right && right.end - left.start <= longest ? right.start - left.end : Infinity;
+}
+
 function joinShort(spans: Span[]) {
   const joined: Span[] = [];
   for (let index = 0; index < spans.length; index++) {
     const span = spans[index]!;
     const left = joined.at(-1);
     const right = spans[index + 1];
-    const toLeft = left && span.end - left.start <= longest ? span.start - left.end : Infinity;
-    const toRight = right && right.end - span.start <= longest ? right.start - span.end : Infinity;
+    const toLeft = joinGap(left, span), toRight = joinGap(span, right);
     if (span.end - span.start >= shortest || Math.min(toLeft, toRight) === Infinity) joined.push(span);
     else if (left && toLeft <= toRight) left.end = span.end;
     else if (right) right.start = span.start;

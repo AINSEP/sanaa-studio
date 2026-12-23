@@ -30,7 +30,7 @@ export async function streamJob(input: StreamInput) {
     if (result === 'terminal') return true;
     reconnects = result === 'progress' ? 0 : reconnects + 1;
     if (reconnects > maxReconnects) throw new Refusal('unavailable', 'Studio lost the connection to job updates.');
-    delay = nextDelay(result === 'progress' ? 0 : delay);
+    delay = nextDelay(result, delay);
     await pause(delay, input.signal);
   }
   return false;
@@ -66,8 +66,8 @@ function jobPath(input: { id: string; tool?: string }) {
   return '/api/job-events/' + encodeURIComponent(input.id) + (input.tool ? '?tool=' + encodeURIComponent(input.tool) : '');
 }
 
-function nextDelay(delay: number) {
-  return Math.min(delay === 0 ? reconnectStartMs : delay * 2, reconnectMaxMs);
+function nextDelay(result: string, delay: number) {
+  return Math.min(result === 'progress' || delay === 0 ? reconnectStartMs : delay * 2, reconnectMaxMs);
 }
 
 async function followBody(body: ReadableStream<Uint8Array>, input: StreamInput) {
@@ -137,13 +137,18 @@ async function followWithStatus(input: StreamInput) {
   } catch (error) {
     if (input.signal.aborted) return false;
     if (error instanceof Refusal && error.code === 'not_found') throw error;
-    const current = await readStatus(input).catch(() => undefined);
-    if (input.signal.aborted) return false;
-    if (!current) throw error;
-    const accepted = input.onUpdate(current) !== false;
-    if (!live(current.state) && accepted) return true;
-    return streamJob(input);
+    return resumeFromStatus(input, error);
   }
+}
+
+/** Read a job once after its stream `failed`, and follow it again unless that read ended it. */
+async function resumeFromStatus(input: StreamInput, failed: unknown) {
+  const current = await readStatus(input).catch(() => undefined);
+  if (input.signal.aborted) return false;
+  if (!current) throw failed;
+  const accepted = input.onUpdate(current) !== false;
+  if (!live(current.state) && accepted) return true;
+  return streamJob(input);
 }
 
 async function readStatus({ api, id, tool, signal }: StreamInput) {
