@@ -45,7 +45,7 @@ export function editorVariables({ colors = editorColors, light, menuRow }: Craft
   return {
     '--editor-surface': colors.surface, '--editor-field': colors.field,
     ...'dim' in colors && colors.dim ? { '--editor-dim': colors.dim } : {},
-    ...light ? { '--editor-light-surface': light.surface, '--editor-light-field': light.field, '--editor-light-menu': light.menu ?? light.surface } : {},
+    ...light ? { '--editor-light-surface': light.surface, '--editor-light-field': light.field } : {},
     ...menuRow ? { '--studio-menu-height': menuRow.height + 'px' } : {},
   };
 }

@@ -43,10 +43,10 @@ export const craftEditorPage = z.object({
   }).optional(),
   /**
    * The editor follows Studio's light or dark, and these are its colours in light, for what Studio paints around it.
-   * `menu` is its own menu row's; absent, that of `surface`. Without `light` the editor stays dark, and so does what
-   * Studio draws over it.
+   * Its own menu row (`menuRow`) is tinted to `surface`. Without `light` the editor stays dark, and so does what Studio
+   * draws over it.
    */
-  light: z.object({ surface: hexColor, field: hexColor, menu: hexColor.optional() }).optional(),
+  light: z.object({ surface: hexColor, field: hexColor }).optional(),
   /** Draws a large editor smaller. Absent: 1. */
   zoom: z.number().min(0.25).max(2).optional(),
 });

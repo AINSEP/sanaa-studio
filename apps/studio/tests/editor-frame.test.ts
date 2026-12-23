@@ -100,14 +100,12 @@ test('a frame that reports the chat beside it moves the column up under the top 
   panel.unmount();
 });
 
-test('the shell hands an editor\'s light colours to its style sheet, its menu row\'s being those of its surface unless named', () => {
+test('the shell hands an editor\'s light colours to its style sheet', () => {
   assert.equal('--editor-light-surface' in editorVariables(site), false);
   const light = { surface: '#e6e6e6', field: '#fafafa' };
   const variables = editorVariables({ ...site, light });
   assert.equal(variables['--editor-light-surface'], '#e6e6e6');
   assert.equal(variables['--editor-light-field'], '#fafafa');
-  assert.equal(variables['--editor-light-menu'], '#e6e6e6');
-  assert.equal(editorVariables({ ...site, light: { ...light, menu: '#f0f0f0' } })['--editor-light-menu'], '#f0f0f0');
   assert.match(render('/demo', site), /data-dark="true"/);
   assert.doesNotMatch(render('/demo', { ...site, light }), /data-dark/);
 });
