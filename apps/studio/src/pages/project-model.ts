@@ -1,27 +1,22 @@
 import { useEffect, useState } from 'react';
-import { asset, project, projectMediaLink, projectSummary, renderPresetId, type Project } from '@sanaa/contracts';
+import { libraryPage, project, projectList, projectMediaLinkList, projectRenderStart, projectTextExport, renderPresetId, type Project } from '@sanaa/contracts';
 import { useT } from '@jini-ai/ui';
-import { z } from 'zod';
-import { field, listResponse } from '../shared/controls.js';
+import { field } from '../shared/controls.js';
 import { type ReadState, type Session, useReadState } from '../shared/hooks.js';
 
-const projects = z.array(projectSummary);
-const assets = listResponse(asset);
-const mediaLinks = z.array(projectMediaLink);
-const exported = z.object({ text: z.string() });
 export function useProjects(session: Session, showJob: (id: string) => void) {
   const { api, invoke, stamp, setNotice, setSuccess } = session;
   const t = useT();
   const [picked, select] = useState<string>();
-  const listRead = useReadState({ api, id: 'project.list', args: '{}', schema: projects, stamp }), list = listRead.value ?? [];
+  const listRead = useReadState({ api, id: 'project.list', args: '{}', schema: projectList, stamp }), list = listRead.value ?? [];
   const id = picked ?? list[0]?.id;
   const [saved, accept] = useState<Project>();
   const loadedRead = useReadState({ api, id: 'project.get', args: JSON.stringify({ id }), schema: project, stamp, enabled: !!id }), loaded = loadedRead.value;
   const active = latestProject({ id, saved, loaded });
   useLeaveDeleted({ picked, shown: active?.id, select, accept, say: () => setSuccess(t('This project was deleted.')), listRead, loadedRead });
-  const mediaRead = useReadState({ api, id: 'library.list', args: '{"kind":"video","limit":100}', schema: assets, stamp }), media = mediaRead.value?.items ?? [];
-  const audioRead = useReadState({ api, id: 'library.list', args: '{"kind":"audio","limit":100}', schema: assets, stamp }), audio = audioRead.value?.items ?? [];
-  const linksRead = useReadState({ api, id: 'project.media.links', args: JSON.stringify({ id }), schema: mediaLinks, stamp, enabled: !!id }), links = linksRead.value;
+  const mediaRead = useReadState({ api, id: 'library.list', args: '{"kind":"video","limit":100}', schema: libraryPage, stamp }), media = mediaRead.value?.items ?? [];
+  const audioRead = useReadState({ api, id: 'library.list', args: '{"kind":"audio","limit":100}', schema: libraryPage, stamp }), audio = audioRead.value?.items ?? [];
+  const linksRead = useReadState({ api, id: 'project.media.links', args: JSON.stringify({ id }), schema: projectMediaLinkList, stamp, enabled: !!id }), links = linksRead.value;
   return {
     list, id, active, media, audio, links, select, t, accept, failures: [listRead, loadedRead, mediaRead, audioRead, linksRead],
     async pickFile(file: File) {
@@ -36,12 +31,12 @@ export function useProjects(session: Session, showJob: (id: string) => void) {
     },
     async exportFile() {
       if (!active) return;
-      const result = exported.safeParse(await invoke('project.export', { id: active.id }));
+      const result = projectTextExport.safeParse(await invoke('project.export', { id: active.id }));
       if (result.success) saveProjectText(result.data.text, fileStem(active.document.name) + '.otio', 'application/json');
     },
     async render(data: FormData) {
       if (!active) return;
-      const result = z.object({ jobId: z.uuid() }).safeParse(await invoke('project.render', renderInput(active, data)));
+      const result = projectRenderStart.safeParse(await invoke('project.render', renderInput(active, data)));
       if (result.success) showJob(result.data.jobId);
     },
     async link(data: FormData) {

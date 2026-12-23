@@ -1,10 +1,8 @@
-import { mediaKindOf, psdMime, Refusal, requireFound, type Asset, type Folder, type LibraryCounts, type MediaKind, type Records } from '@sanaa/contracts';
+import { mediaKindOf, psdMime, Refusal, requireFound, type Asset, type Folder, type FolderPage, type LibraryPage, type LibraryCounts, type MediaKind, type Records } from '@sanaa/contracts';
 import type { DerivedAsset, LibraryDeps } from './ports.js';
 
 type Scope = { query?: string; folderId?: string | null };
 type ListInput = Scope & { after?: string; limit: number; trash?: boolean; kind?: MediaKind; includePsd?: boolean };
-
-type Page<T> = { items: T[]; next?: string };
 
 async function listMatching<T extends { id: string }>(required: {
   repo: Records<T>; match(value: T): boolean; after?: string; limit: number;
@@ -40,7 +38,7 @@ function bindFolders({ folders }: LibraryDeps) {
     }
   };
   return {
-    list: (input: { after?: string; limit: number; parentId?: string | null }): Promise<Page<Folder>> => listMatching({
+    list: (input: { after?: string; limit: number; parentId?: string | null }): Promise<FolderPage> => listMatching({
       ...input, repo: folders, match: value => input.parentId === undefined || value.parentId === input.parentId,
     }),
     async create(value: Folder) {
@@ -122,10 +120,10 @@ export interface LibraryService {
   derived(input: DerivedAsset): Promise<Asset>;
   update(input: { id: string; name?: string; folderId?: string | null }): Promise<Asset>;
   trash(input: { id: string; restore: boolean }): Promise<Asset>;
-  list(input: ListInput): Promise<Page<Asset>>;
+  list(input: ListInput): Promise<LibraryPage>;
   counts(input: Scope): Promise<LibraryCounts>;
   folders: {
-    list(input: { after?: string; limit: number; parentId?: string | null }): Promise<Page<Folder>>;
+    list(input: { after?: string; limit: number; parentId?: string | null }): Promise<FolderPage>;
     create(folder: Folder): Promise<Folder>;
     update(input: { id: string; name?: string; parentId?: string | null }): Promise<Folder>;
   };

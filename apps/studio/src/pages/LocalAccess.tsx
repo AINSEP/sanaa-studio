@@ -1,17 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useT } from '@jini-ai/ui';
-import { localAccessSetting } from '@sanaa/contracts';
-import { z } from 'zod';
+import { localAccessStatus, mcpCredential, type LocalAccessStatus } from '@sanaa/contracts';
 import type { StudioApi } from '../shared/api.js';
 import { oneAtATime } from '../shared/one-at-a-time.js';
 import { pollWhileVisible } from '../shared/visible-poll.js';
 import type { Session } from '../shared/hooks.js';
 
-const accessStatus = localAccessSetting.extend({ canManage: z.boolean() });
-const credential = z.object({ token: z.string() });
-
 export function useLocalAccess({ api, stamp }: Pick<Session, 'api' | 'stamp'>) {
-  const [status, setStatus] = useState<z.output<typeof accessStatus>>();
+  const [status, setStatus] = useState<LocalAccessStatus>();
   useEffect(() => {
     const stop = new AbortController();
     const refresh = oneAtATime(async () => {
@@ -29,12 +25,12 @@ export function useLocalAccess({ api, stamp }: Pick<Session, 'api' | 'stamp'>) {
 async function readAccess(api: StudioApi, signal: AbortSignal) {
   try {
     const response = await api.request('/api/local-access', { signal });
-    return response.ok ? accessStatus.safeParse(await response.json()).data : undefined;
+    return response.ok ? localAccessStatus.safeParse(await response.json()).data : undefined;
   } catch { return undefined; }
 }
 
 export function LocalAccess({ status, session, useTHook = useT }: {
-  status?: z.output<typeof accessStatus>; session: Pick<Session, 'api' | 'invoke'>; useTHook?: typeof useT;
+  status?: LocalAccessStatus; session: Pick<Session, 'api' | 'invoke'>; useTHook?: typeof useT;
 }) {
   const t = useTHook();
   const [saving, setSaving] = useState(false);
@@ -63,7 +59,7 @@ function McpCredential({ api, useTHook }: { api: StudioApi; useTHook: typeof use
     const stop = new AbortController();
     void api.request('/api/local-access/token', { signal: stop.signal }).then(async response => {
       if (!response.ok) return;
-      const value = credential.safeParse(await response.json()).data;
+      const value = mcpCredential.safeParse(await response.json()).data;
       if (!stop.signal.aborted) setToken(value?.token);
     }).catch(() => undefined);
     return () => stop.abort();

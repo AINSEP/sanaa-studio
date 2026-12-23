@@ -1,4 +1,4 @@
-import type { RenderPresetId, CaptionCue, CaptionKind, Project, ProjectDocument, ProjectSummary } from '@sanaa/contracts';
+import type { RenderPresetId, CaptionCue, CaptionKind, Project, ProjectDocument, ProjectRenderStart, ProjectSummary, ProjectTextExport } from '@sanaa/contracts';
 import type { projectMediaLinks } from './media.js';
 import type { ProjectHistory, historyActions } from './history.js';
 import type { timelineActions } from './timeline/service.js';
@@ -25,10 +25,10 @@ export type ClipLink = Revision & { track: number; item: number; assetId: string
 export interface CaptionService {
   update(input: Revision & { cues: CaptionCue[] }): Promise<Project>;
   importFile(input: Revision & { kind: CaptionKind; text: string; replace: true }): Promise<Project>;
-  exportFile(input: { id: string; kind: CaptionKind }): Promise<{ text: string }>;
+  exportFile(input: { id: string; kind: CaptionKind }): Promise<ProjectTextExport>;
 }
 export interface ProjectService {
-  render(input: Revision & RenderOptions): Promise<{ jobId: string }>;
+  render(input: Revision & RenderOptions): Promise<ProjectRenderStart>;
   create(input: { id: string; name: string; frameRate?: number }): Promise<Project>;
   remove(input: Revision): Promise<{ id: string }>;
   get(input: { id: string }): Promise<Project>;
@@ -37,7 +37,7 @@ export interface ProjectService {
   timeline: ReturnType<typeof timelineActions>;
   history: ReturnType<typeof historyActions>;
   importProject(input: { id: string; text: string }): Promise<Project>;
-  exportProject(input: { id: string }): Promise<{ text: string }>;
+  exportProject(input: { id: string }): Promise<ProjectTextExport>;
   mediaLinks(project: Project): ReturnType<typeof projectMediaLinks>;
   link(input: ClipLink): Promise<Project>;
 }
@@ -50,5 +50,5 @@ export type ProjectDeps = { render: ProjectRender; projects: ProjectRepo; format
 /** `jobId` makes a retried call find its first render instead of queueing another. */
 type RenderOptions = { preset: RenderPresetId; burnCaptions: boolean; jobId?: string; name?: string };
 export interface ProjectRender {
-  start(input: { project: Project } & RenderOptions): Promise<{ jobId: string }>;
+  start(input: { project: Project } & RenderOptions): Promise<ProjectRenderStart>;
 }

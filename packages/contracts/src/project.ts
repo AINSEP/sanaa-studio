@@ -60,3 +60,10 @@ export const projectMediaLink = z.strictObject({
   mediaKind: z.enum(['video', 'audio']), state: z.enum(['available', 'missing']),
 });
 export type ProjectMediaLink = z.infer<typeof projectMediaLink>;
+
+export const projectList = z.array(projectSummary);
+export const projectMediaLinkList = z.array(projectMediaLink);
+export const projectTextExport = z.object({ text: z.string() });
+export type ProjectTextExport = z.output<typeof projectTextExport>;
+export const projectRenderStart = z.object({ jobId: id });
+export type ProjectRenderStart = z.output<typeof projectRenderStart>;

@@ -27,3 +27,8 @@ export const settingsPatch = z.strictObject({
   keepLocation: z.boolean().optional(), stripMetadata: z.boolean().optional(), personalCliTools: z.boolean().optional(),
 });
 export type SettingsPatch = z.output<typeof settingsPatch>;
+
+export const localAccessStatus = localAccessSetting.extend({ canManage: z.boolean() });
+export type LocalAccessStatus = z.output<typeof localAccessStatus>;
+export const mcpCredential = z.object({ token: z.string() });
+export type McpCredential = z.output<typeof mcpCredential>;

@@ -1,10 +1,8 @@
 import { useState, type SetStateAction } from 'react';
 import { useT } from '@jini-ai/ui';
-import { asset, brand, brandFields, brandList, fontList, type Asset, type Brand, type FontRecord } from '@sanaa/contracts';
-import { field, listResponse } from '../shared/controls.js';
+import { brand, brandFields, brandList, fontList, libraryPage, type Asset, type Brand, type FontRecord } from '@sanaa/contracts';
+import { field } from '../shared/controls.js';
 import { usePageContext, type Session, useReadState, type ReadState } from '../shared/hooks.js';
-
-const assets = listResponse(asset);
 
 export function useBrand(session: Session, useTHook = useT) {
   const t = useTHook();
@@ -78,7 +76,7 @@ function serialize(data: FormData) {
 }
 
 function useBrandAssets({ api, stamp }: Pick<Session, 'api' | 'stamp'>): { images: Asset[]; fonts: FontRecord[]; failures: ReadState<unknown>[] } {
-  const imagesRead = useReadState({ api, stamp, id: 'library.list', args: '{"kind":"image","limit":100}', schema: assets }), images = imagesRead.value?.items ?? [];
+  const imagesRead = useReadState({ api, stamp, id: 'library.list', args: '{"kind":"image","limit":100}', schema: libraryPage }), images = imagesRead.value?.items ?? [];
   const fontsRead = useReadState({ api, stamp, id: 'fonts.list', args: '{"limit":100}', schema: fontList }), fonts = fontsRead.value?.items ?? [];
   return { images, fonts, failures: [imagesRead, fontsRead] };
 }

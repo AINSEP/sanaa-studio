@@ -1,6 +1,6 @@
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 import { finished } from 'node:stream/promises';
-import { editorTransferPath, fontBytesLimit, ok, pageEventsPath, Refusal, refuse, toolCall, type LocalAccessMode } from '@sanaa/contracts';
+import { editorTransferPath, fontBytesLimit, ok, pageEventsPath, Refusal, refuse, toolCall, type LocalAccessMode, type LocalAccessStatus, type McpCredential } from '@sanaa/contracts';
 import { voiceRoute } from './voice.js';
 import { streamChat } from './chat.js';
 import { externalDriverRoute } from './external-driver.js';
@@ -90,7 +90,7 @@ async function api(runtime: Runtime, input: Request) {
   if (await externalDriverRoute(runtime, input)) return;
   const mode = await runtime.host.settings.localAccess();
   if (method === 'GET' && at(input, '/api/local-access')) {
-    return json(res, { localAccess: mode, canManage: ownerAllowed(runtime, req, mode) });
+    return json(res, { localAccess: mode, canManage: ownerAllowed(runtime, req, mode) } satisfies LocalAccessStatus);
   }
   if (method === 'GET' && mode === 'locked' && at(input, ownerPairPath)) return pairOwner(runtime, req, res);
   if (!ownerAllowed(runtime, req, mode)) {
@@ -149,7 +149,7 @@ async function mcpCredential(runtime: Runtime, { req, res }: Pick<Request, 'req'
   // Check the cookie directly as well as the mode so a request admitted in open mode cannot read the credential.
   if (!shellAuthorized(runtime, req)) return json(res, refuse('unavailable', 'The Studio shell cookie is required.'), 403);
   if (await runtime.host.settings.localAccess() !== 'locked') throw new Refusal('not_found', 'Local access is open.');
-  return json(res, { token: runtime.mcpToken });
+  return json(res, { token: runtime.mcpToken } satisfies McpCredential);
 }
 
 async function ownerRead(runtime: Runtime, input: Request) {
