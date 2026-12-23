@@ -77,15 +77,16 @@ function useFrameFocus(frame: HTMLIFrameElement | null, active: boolean) {
   useEffect(() => {
     if (!frame || !active) return;
     let child: Window | null = null;
-    const detach = () => {
-      child?.removeEventListener('focus', claimStudioTab);
-      child?.removeEventListener('focusin', claimStudioTab);
+    const listen = (change: 'addEventListener' | 'removeEventListener') => {
+      // The browser's own error page is another origin, which refuses both.
+      try { for (const type of ['focus', 'focusin']) child?.[change](type, claimStudioTab); }
+      catch { child = null; }
     };
+    const detach = () => { listen('removeEventListener'); };
     function attach() {
       detach();
       child = frame!.contentWindow;
-      child?.addEventListener('focus', claimStudioTab);
-      child?.addEventListener('focusin', claimStudioTab);
+      listen('addEventListener');
     }
     attach();
     frame.addEventListener('load', attach);

@@ -11,6 +11,12 @@ const permissionMessage = 'Allow Speech Recognition in macOS System Settings to 
 const timeoutMessage = 'On-device speech recognition timed out on a piece of audio.';
 const failedMessage = 'On-device speech recognition could not transcribe a piece of audio.';
 const compiler = '/usr/bin/swiftc';
+const notAuthorized = 'speech-recognition-not-authorized:';
+/** macOS has not asked the person yet. Only a transcription asks, so this counts as available. */
+const notAsked = notAuthorized + 'not-determined';
+const helperMs = 10_000;
+/** The helper waits 15 seconds for the person's answer before it starts on the audio. */
+const askingMs = 15_000 + helperMs;
 export const maxRecordingBytes = 2 * 1024 * 1024;
 export type VoicePort = { isAvailable(): Promise<{ available: boolean; reason?: string }>; transcribe(input: { wavBuffer: Uint8Array }): Promise<{ text: string }> };
 
@@ -18,15 +24,21 @@ export function localSpeech(root: string, sourcePath?: string) {
   if (process.platform !== 'darwin' || !sourcePath) return undefined;
   const directory = join(root, 'voice-cache');
   const failed = () => 'On-device speech recognition is unavailable.';
+  let asks = false;
   return createNativeMacTranscriptionPort({
     binaryPath: join(directory, 'jini-0.7.11-speech'), tempFilePrefix: 'sanaa-voice-',
     messages: { compilerMissing: failed(), compilerFailed: failed, invalidOutput: failed, cannotTranscribe: failed, recognitionFailed: recognitionMessage },
   }, {
     sourcePath, compilerPath: compiler,
     tempFilePath: () => join(root, 'work', 'voice-' + randomUUID() + '.wav'),
-    execFileAsync: async ({ file, args }) => exec(file, args, {
-      timeout: file === compiler ? 30_000 : 10_000, maxBuffer: 65_536, env: { PATH: '/usr/bin:/bin' },
-    }),
+    execFileAsync: async ({ file, args }) => {
+      const run = (timeout: number) => exec(file, args, { timeout, maxBuffer: 65_536, env: { PATH: '/usr/bin:/bin' } });
+      if (file === compiler) return run(30_000);
+      const result = await run(asks ? askingMs : helperMs);
+      // `check` never asks: it says whether the next transcription will.
+      asks = args[0] === 'check' && result.stdout.includes(notAsked);
+      return result;
+    },
   });
 }
 
@@ -71,7 +83,7 @@ async function recognize(port: VoicePort, wavBuffer: Buffer) {
 }
 
 function recognitionMessage({ reason }: { reason: string }) {
-  if (reason.startsWith('speech-recognition-not-authorized:')) return permissionMessage;
+  if (reason.startsWith(notAuthorized)) return permissionMessage;
   if (reason.startsWith('timed-out-after-')) return timeoutMessage;
   return failedMessage;
 }
@@ -89,8 +101,8 @@ function unavailable() { return new Refusal('unavailable', 'On-device speech rec
 
 async function availability(port?: VoicePort): Promise<CaptionGenerationStatus> {
   const status = await Promise.resolve().then(() => port?.isAvailable()).catch(() => undefined);
-  if (status?.available === true) return { available: true };
-  const reason = status?.reason?.startsWith('speech-recognition-not-authorized:') ? 'permission' : 'unavailable';
+  if (status?.available === true || status?.reason === notAsked) return { available: true };
+  const reason = status?.reason?.startsWith(notAuthorized) ? 'permission' : 'unavailable';
   return { available: false, reason };
 }
 

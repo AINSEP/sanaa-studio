@@ -3,6 +3,7 @@ import { document, type CanvasDocument } from '@sanaa/contracts';
 import { z } from 'zod';
 import type { StudioApi } from '../shared/api.js';
 import { type Session, useReadState } from '../shared/hooks.js';
+import { newestCopy } from '../shared/newest-copy.js';
 import { useSavedList } from '../shared/saved-list-read.js';
 
 const summary = document.pick({ id: true, name: true, slug: true }).strip();
@@ -73,6 +74,5 @@ function menuDocuments(listed: z.infer<typeof summaries>, doc?: CanvasDocument, 
 
 function displayedDocument(id: string | undefined, read: CanvasDocument | null | undefined, latest?: CanvasDocument) {
   if (read === null) return undefined;
-  if (latest?.id === id && latest && (!read || read.revision < latest.revision)) return latest;
-  return read;
+  return newestCopy(id, read, latest);
 }

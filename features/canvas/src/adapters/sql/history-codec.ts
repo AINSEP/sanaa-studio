@@ -1,11 +1,11 @@
 import { artboard, canvasPage, document, Refusal, studioLimits, type CanvasDocument, type Layer } from '@sanaa/contracts';
 import { z } from 'zod';
-import { historyRecord, historyLimit, storedHistory, type StoredHistory } from '../../history.js';
+import { historyEntry, historyLimit, storedHistory, type StoredHistory } from '../../history.js';
 
 const board = artboard.extend({ layers: z.array(z.number().int().nonnegative()).max(studioLimits.canvasLayers) });
 const page = canvasPage.extend({ artboards: z.array(board).max(studioLimits.canvasArtboards) });
 const snapshot = document.extend({ pages: z.array(page).max(studioLimits.canvasPages) });
-const edit = historyRecord.extend({ before: snapshot, after: snapshot });
+const edit = historyEntry.extend({ before: snapshot, after: snapshot });
 const encodedHistory = z.strictObject({
   v: z.literal(2), parts: z.custom<Layer[]>(Array.isArray), past: z.array(edit).max(historyLimit), future: z.array(edit).max(historyLimit),
 });

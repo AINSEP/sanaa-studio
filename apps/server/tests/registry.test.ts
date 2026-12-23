@@ -63,14 +63,17 @@ test('the registry revision rises when a tool batch attaches or detaches', async
   const app = await fixture();
   try {
     const revision = async () => (await (await fetch(app.address + '/api/navigation', { headers: app.owner })).json() as { registryRevision: number }).registryRevision;
-    const catalog = async () => (await (await fetch(app.address + '/api/tools/catalog', { headers: app.owner })).json() as { id: string }[]).map(tool => tool.id);
+    const published = async () => await (await fetch(app.address + '/api/tools/catalog', { headers: app.owner })).json() as { revision: number; tools: { id: string }[] };
+    const catalog = async () => (await published()).tools.map(tool => tool.id);
     const before = await revision();
     const handle = app.host.tools.attach([{ derived: { 'test.module': 'read' }, tools: [fixtureTool('test.module')] }]);
     assert.ok(await revision() > before);
     assert.ok((await catalog()).includes('test.module'), 'The published catalog is reseeded on attach.');
+    assert.equal((await published()).revision, await revision(), 'The list carries the revision the page follows.');
     app.host.tools.detach(handle);
     assert.ok(await revision() > before + 1);
     assert.ok(!(await catalog()).includes('test.module'), 'The published catalog is reseeded on detach.');
+    assert.equal((await published()).revision, await revision());
   } finally { await app.close(); }
 });
 
@@ -99,7 +102,7 @@ test('named job events require a read tool that opts in', async () => {
     assert.deepEqual(await fallback.json(), { ok: false, code: 'not_found', message: 'Video job not found.' });
     const catalog = await fetch(app.address + '/api/tools/catalog', { headers: app.owner });
     assert.equal(catalog.status, 200);
-    const descriptors = await catalog.json() as { id: string }[];
+    const { tools: descriptors } = await catalog.json() as { tools: { id: string }[] };
     for (const tool of descriptors) assert.ok(!('jobEvents' in tool) && !('audit' in tool), tool.id);
   } finally { await app.close(); }
 });

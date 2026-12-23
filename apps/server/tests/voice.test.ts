@@ -52,3 +52,16 @@ test('voice does not read a recording when on-device authorization is unavailabl
   assert.deepEqual(await voice.status(), { available: false });
   await assert.rejects(voice.transcribe(async () => assert.fail('Read unavailable recording')), /unavailable/);
 });
+
+test('voice is available until macOS has asked, as only a transcription asks, and not once it is refused', async () => {
+  const speech = (state: string) => createVoice({
+    isAvailable: async () => ({ available: false, reason: 'speech-recognition-not-authorized:' + state }),
+    transcribe: async () => ({ text: 'Allowed' }),
+  });
+  const fresh = speech('not-determined');
+  assert.deepEqual(await fresh.captionStatus(), { available: true });
+  assert.deepEqual(await fresh.transcribe(async () => wave), { text: 'Allowed' });
+  const refused = speech('denied');
+  assert.deepEqual(await refused.captionStatus(), { available: false, reason: 'permission' });
+  await assert.rejects(refused.transcribe(async () => assert.fail('Read refused recording')), /unavailable/);
+});

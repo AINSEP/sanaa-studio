@@ -10,6 +10,10 @@ mac:
   icon: build/icon.icns
   # Electron 44 and later do not run on older macOS.
   minimumSystemVersion: '13.0'
+  # macOS stops a program that asks for either without saying why.
+  extendInfo:
+    NSMicrophoneUsageDescription: Sanaa Studio records your voice when you dictate a message.
+    NSSpeechRecognitionUsageDescription: Sanaa Studio writes down what is said, on this Mac, for dictation and captions.
 win:
   icon: build/icon.ico
 linux:

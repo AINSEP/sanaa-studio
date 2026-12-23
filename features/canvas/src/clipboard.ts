@@ -1,4 +1,4 @@
-import { Refusal, type Artboard, type Layer } from '@sanaa/contracts';
+import { Refusal, type Artboard, type CanvasClipboard, type Layer } from '@sanaa/contracts';
 import { appendLayers, type BoardRef, type Change, type Edit } from './edit.js';
 import { findLayer, withDescendants } from './layer-state.js';
 
@@ -25,7 +25,7 @@ export function clipboardActions(deps: { board(input: BoardRef): Promise<Artboar
   // The clipboard is shared by the local Studio and its tools, not written into any project.
   let clipboard: Layer[] = [];
   return {
-    clipboardGet: () => ({ count: clipboard.length }),
+    clipboardGet: () => ({ count: clipboard.length }) satisfies CanvasClipboard,
     async copy(input: BoardRef & { ids: string[] }) {
       clipboard = cloneSet(await deps.board(input), input.ids);
       return { count: clipboard.length };

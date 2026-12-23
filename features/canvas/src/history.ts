@@ -1,7 +1,5 @@
-import { createHash } from 'node:crypto';
-import { isDeepStrictEqual } from 'node:util';
 import { appendHistory } from '@sanaa/command-history';
-import { artboard, canvasPage, document, Refusal, studioLimits, type Artboard, type CanvasDocument, type Layer } from '@sanaa/contracts';
+import { artboard, canvasPage, document, Refusal, studioLimits, type CanvasDocument, type CanvasHistory, type Layer } from '@sanaa/contracts';
 import { z } from 'zod';
 import type { RevisionRef } from './edit.js';
 import type { CanvasRepo } from './ports.js';
@@ -19,8 +17,7 @@ const storedBoard = artboard.extend({
 });
 const storedPage = canvasPage.extend({ artboards: z.array(storedBoard).max(studioLimits.canvasArtboards) });
 export const storedDocument = document.extend({ pages: z.array(storedPage).max(studioLimits.canvasPages) });
-export const historyRecord = historyEntry.extend({ deletedDigest: z.string().regex(/^[a-f0-9]{64}$/).optional() });
-const entry = historyRecord.extend({ before: storedDocument, after: storedDocument });
+const entry = historyEntry.extend({ before: storedDocument, after: storedDocument });
 export const storedHistory = z.object({ past: z.array(entry).max(historyLimit), future: z.array(entry).max(historyLimit) });
 export type StoredHistory = z.infer<typeof storedHistory>;
 export const emptyHistory: StoredHistory = { past: [], future: [] };
@@ -36,9 +33,7 @@ export async function saveRevision(repo: CanvasRepo, required: { next: CanvasDoc
 }
 
 export function record(history: StoredHistory, input: { command: CanvasCommand; before: CanvasDocument; after: CanvasDocument }): StoredHistory {
-  const removed = input.command === 'artboard.delete' ? deletedArtboard(input.before, input.after) : undefined;
-  const proof = removed && { deletedDigest: boardDigest(removed) };
-  return appendHistory(history, { ...input, ...proof, revision: input.after.revision }, {
+  return appendHistory(history, { ...input, revision: input.after.revision }, {
     // The SQL codec measures the shared layers and entries together.
     entryLimit: historyLimit, byteLimit: Number.MAX_SAFE_INTEGER,
     measureEntry: () => 0,
@@ -61,32 +56,12 @@ function addsDuplicateLayers(current: CanvasDocument, next: CanvasDocument, rest
   }));
 }
 
-function deletedArtboard(before: CanvasDocument, after: CanvasDocument) {
-  const live = new Set(after.pages.flatMap(page => page.artboards.map(board => board.id)));
-  const missing = before.pages.flatMap(page => page.artboards.filter(board => !live.has(board.id)));
-  if (missing.length !== 1) return;
-  const removed = missing[0]!;
-  const pages = before.pages.map(page => ({ ...page, artboards: page.artboards.filter(board => board.id !== removed.id) }));
-  if (isDeepStrictEqual(after, { ...before, revision: after.revision, pages })) return removed;
-}
-
-function boardDigest(board: Artboard) {
-  return createHash('sha256').update(JSON.stringify(artboard.parse(board))).digest('hex');
-}
-
-function deletionRestore({ current, next, value }: { current: CanvasDocument; next: CanvasDocument; value: z.infer<typeof entry> }) {
-  const after = document.safeParse(value.after);
-  if (!after.success || !isDeepStrictEqual(current, { ...after.data, revision: current.revision })) return;
-  const removed = deletedArtboard(next, current);
-  // Older deletion records lack a checksum. Their before/after pair still has to show exactly one removed board.
-  if (removed && (!value.deletedDigest || boardDigest(removed) === value.deletedDigest)) return removed.id;
-}
-
-function validRestore(input: { current: CanvasDocument; next: CanvasDocument; value: z.infer<typeof entry> }, direction: 'undo' | 'redo') {
-  const { current, next, value } = input;
-  if (direction !== 'undo' || value.command !== 'artboard.delete') return !addsDuplicateLayers(current, next);
-  const restored = deletionRestore(input);
-  return restored !== undefined && !addsDuplicateLayers(current, next, restored);
+/** The one artboard an undone deletion brings back. It may hold layer IDs that repeat, as older boards were saved with them. */
+function undeletedBoard({ command }: z.infer<typeof entry>, current: CanvasDocument, next: CanvasDocument) {
+  if (command !== 'artboard.delete') return undefined;
+  const live = new Set(current.pages.flatMap(page => page.artboards.map(board => board.id)));
+  const missing = next.pages.flatMap(page => page.artboards.filter(board => !live.has(board.id)));
+  return missing.length === 1 ? missing[0]!.id : undefined;
 }
 
 export function historyActions(repo: CanvasRepo, get: Get) {
@@ -99,7 +74,8 @@ export function historyActions(repo: CanvasRepo, get: Get) {
     if (!value) throw new Refusal('not_found', 'This canvas has no edit to ' + direction + '.');
     const payload = direction === 'undo' ? value.before : value.after;
     const checked = document.safeParse({ ...payload, revision: current.revision + 1 });
-    if (!checked.success || checked.data.id !== current.id || !validRestore({ current, next: checked.data, value }, direction)) {
+    if (!checked.success || checked.data.id !== current.id ||
+        addsDuplicateLayers(current, checked.data, direction === 'undo' ? undeletedBoard(value, current, checked.data) : undefined)) {
       throw new Refusal('invalid_input', 'The saved canvas history contains a damaged snapshot.');
     }
     from.pop();
@@ -111,7 +87,7 @@ export function historyActions(repo: CanvasRepo, get: Get) {
       await get(input.documentId);
       const { past, future } = await repo.history(input.documentId);
       const summary = ({ command, revision }: z.infer<typeof entry>) => ({ command, revision });
-      return { undo: past.toReversed().map(summary), redo: future.toReversed().map(summary), limit: historyLimit };
+      return { undo: past.toReversed().map(summary), redo: future.toReversed().map(summary), limit: historyLimit } satisfies CanvasHistory;
     },
     undo: (input: RevisionRef) => step(input, 'undo'),
     redo: (input: RevisionRef) => step(input, 'redo'),

@@ -17,7 +17,7 @@ type Source = {
 export function createCaptionGeneration(generation: CaptionGeneration | undefined, source: Source) {
   return {
     generationStatus: () => generation?.status() ?? Promise.resolve({ available: false, reason: 'unavailable' } as const),
-    async generate(input: CaptionGenerationInput, signal = new AbortController().signal) {
+    async generate(input: CaptionGenerationInput, signal: AbortSignal = new AbortController().signal): ReturnType<CaptionGeneration['start']> {
       if (!generation) throw speechUnavailable();
       const { id, revision, jobId, replace } = input;
       return generation.start({ id: jobId, request: { operation: 'generate_captions', projectId: id, revision, replace },

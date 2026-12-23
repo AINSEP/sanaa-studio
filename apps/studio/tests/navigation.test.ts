@@ -38,7 +38,7 @@ function fakeBrowser(address: string) {
     Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
     cleanups.push(() => before ? Object.defineProperty(globalThis, name, before) : Reflect.deleteProperty(globalThis, name));
   }
-  return { address: () => entries[at]!.address, count: () => entries.length };
+  return { address: () => entries[at]!.address, count: () => entries.length, show: () => { stubs.document.hidden = false; } };
 }
 
 /** A mounted hook, unmounted before the stubbed browser goes away so its timers stop. */
@@ -50,6 +50,27 @@ async function mounted<Value>(useHook: () => Value) {
   return { get current() { return hook.current; }, after: async (act: () => void) => { act(); await settle(); } };
 }
 const offline = () => createApi(async () => new Response('offline', { status: 503 }));
+
+/** A server's navigation and registry answers. `hold` keeps the next navigation answer back until it is released. */
+function fakeServer(state: { route: string; version: number; revision: number }) {
+  let held: Promise<Response> | undefined;
+  const api = createApi(async path => {
+    if (path !== '/api/navigation') {
+      return Response.json({ revision: state.revision, routes: table.routes, sidebar: table.sidebar, installed: [], slots: [] });
+    }
+    const late = held;
+    held = undefined;
+    return late ?? Response.json({ route: state.route, version: state.version, registryRevision: state.revision });
+  });
+  return {
+    api, state,
+    hold() {
+      let release!: (answer: Response) => void;
+      held = new Promise(resolve => { release = resolve; });
+      return release;
+    },
+  };
+}
 
 test('every old address leads to its new home, keeping its query', () => {
   const to = (address: string) => redirectAddress(table, address).address;
@@ -158,4 +179,43 @@ test('each Settings tab has an address that survives a reload, Back and Forward'
   assert.deepEqual([reloaded.current.page, reloaded.current.tab], ['/settings', 'memory']);
   await hook.after(() => openAddress(tabAddress({ address: browser.address(), id: 'runtimes', initial: 'runtimes' })));
   assert.equal(browser.address(), '/settings');
+});
+
+test('a restarted server, counting from the start again, leaves the window where it is and is followed from there', async context => {
+  context.mock.timers.enable({ apis: ['setInterval'] });
+  const browser = fakeBrowser('/library');
+  browser.show();
+  const server = fakeServer({ route: '/library', version: 5, revision: 9 });
+  const hook = await mounted(() => useNavigation(server.api));
+  const poll = () => hook.after(() => context.mock.timers.tick(1500));
+  await hook.after(() => hook.current.open('/canvas'));
+  assert.equal(hook.current.registryRevision, 9);
+  Object.assign(server.state, { route: '/library', version: 0, revision: 2 });
+  await poll();
+  assert.deepEqual([browser.address(), hook.current.registryRevision], ['/canvas', 2]);
+  Object.assign(server.state, { route: '/video', version: 1 });
+  await poll();
+  assert.equal(browser.address(), '/video');
+});
+
+test('a late poll that crosses the owner\'s own navigation moves nothing', async context => {
+  context.mock.timers.enable({ apis: ['setInterval'] });
+  const browser = fakeBrowser('/library');
+  browser.show();
+  const server = fakeServer({ route: '/video', version: 3, revision: 1 });
+  const hook = await mounted(() => useNavigation(server.api));
+  const poll = () => hook.after(() => context.mock.timers.tick(1500));
+  const release = server.hold();
+  await poll();
+  await hook.after(() => {
+    hook.current.open('/canvas');
+    hook.current.localNavigation({ route: '/canvas', version: 4 });
+  });
+  await hook.after(() => release(Response.json({ route: '/video', version: 3, registryRevision: 1 })));
+  assert.equal(browser.address(), '/canvas');
+  // The owner's own version still counts, so hearing it again does not pull them back.
+  await hook.after(() => hook.current.open('/brand'));
+  Object.assign(server.state, { route: '/canvas', version: 4 });
+  await poll();
+  assert.equal(browser.address(), '/brand');
 });
