@@ -12,7 +12,7 @@ import { explainCliFailure, type CliRecord } from './cli-failure.js';
 import { opencodeConfiguredEnv } from './environment.js';
 import { ModelUnavailable } from './errors.js';
 import { externalDriver } from './external-driver.js';
-import { cliAuthFailure, cliSessionLost, cliSignInMessage, createNativeEvents } from './native-events.js';
+import { cliAuthFailure, cliSessionLost, cliSignInMessage, cliUsageLimit, createNativeEvents } from './native-events.js';
 import type { NativeExecutor, NativeExecutors } from './native-executor.js';
 import { imagePaths, withChatContext } from './chat-context.js';
 import { withPageContext } from './page-context.js';
@@ -118,6 +118,7 @@ async function observeNative({ lifecycle, runId, events, recorder }: {
   let sessionLost = false;
   let stderr = '';
   let failure: CliRecord | undefined;
+  let limitReport: string | undefined;
   const subscription = await lifecycle.stream({ runId, onEvent: event => {
     switch (event.kind) {
       case 'end':
@@ -131,6 +132,7 @@ async function observeNative({ lifecycle, runId, events, recorder }: {
         break;
       case 'error':
         failure = event.payload.failure ?? failure;
+        if (cliUsageLimit(event.payload.message, event.payload.error?.code)) limitReport = event.payload.message;
         authFailed ||= cliAuthFailure(event.payload.message, event.payload.error?.code);
         sessionLost ||= cliSessionLost(event.payload.message);
         break;
@@ -139,7 +141,7 @@ async function observeNative({ lifecycle, runId, events, recorder }: {
         break;
     }
   } });
-  return { session: () => session, evidence: () => ({ failure, stderr }), exit: () => ({ ...exit, authFailed: authFailed || cliAuthFailure(stderr),
+  return { session: () => session, evidence: () => ({ failure, stderr, limitReport }), exit: () => ({ ...exit, authFailed: authFailed || cliAuthFailure(stderr),
     sessionLost: sessionLost || cliSessionLost(stderr) }),
     unsubscribe: () => { if (subscription.kind === 'ok') subscription.unsubscribe(); } };
 }
