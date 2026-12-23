@@ -69,7 +69,7 @@ function interactionViews() {
   // Workspace state lives outside document history. Map order tracks view recency.
   const boards = new Map<string, BoardViews>();
   const key = (ref: BoardRef) => ref.documentId + '/' + ref.artboardId;
-  function boardViews(ref: BoardRef) {
+  function boardViews(ref: BoardRef): BoardViews {
     const id = key(ref);
     const views = boards.get(id) ?? { states: new Map() };
     boards.set(id, views);
