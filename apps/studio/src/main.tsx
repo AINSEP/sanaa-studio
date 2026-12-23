@@ -17,6 +17,7 @@ import { uiKit } from '@jini-ai/ui-kit/react/ui-binding';
 import { useAppearance } from './themes/use-appearance.js';
 import { useLocalAccess } from './pages/LocalAccess.js';
 import { AssistantSurface } from './shared/assistant-surface.js';
+import { startStudioTab } from './shared/studio-tab.js';
 import { lazyView } from './shared/lazy-view.js';
 import { useChatInventory } from './shared/chat-providers.js';
 import { useWebMcp } from './shared/web-mcp.js';
@@ -188,6 +189,7 @@ const root = document.getElementById('root');
 if (root) startStudio(root, createApi(fetch));
 
 function startStudio(root: HTMLElement, api: StudioApi) {
+  startStudioTab();
   const { reporter } = startPageEvents(window);
   createRoot(root).render(<UiFailureProvider reporter={reporter}><UiKitProvider kit={uiKit}><I18nProvider dictionaries={dictionaries} initialLocale="en">
     <ShellBoundary fallback={<ShellFallback/>}>

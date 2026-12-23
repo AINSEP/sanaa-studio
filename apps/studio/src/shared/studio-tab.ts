@@ -1,28 +1,96 @@
 const key = 'sanaa.tab.inUse';
-let own: string | undefined;
+let studioTab: ReturnType<typeof createStudioTab> | undefined;
 
-function lastUsed() {
-  try { return localStorage.getItem(key); }
-  catch { return null; }
+export function startStudioTab() {
+  studioTab ??= createStudioTab(window);
 }
 
-/**
- * Whether this is the Studio tab in use: the focused one, or, while the person works in another app, the last one that
- * was focused. An agent in a terminal can move that tab, and must then read the page it shows.
- */
-export function isStudioTabInUse(tab: Pick<Document, 'visibilityState' | 'hasFocus'> | undefined = globalThis.document) {
-  if (!tab) return true;
-  if (tab.visibilityState !== 'visible') return false;
-  own ??= crypto.randomUUID();
-  if (!tab.hasFocus()) return [null, own].includes(lastUsed());
-  try { localStorage.setItem(key, own); }
-  catch { /* Without storage every visible tab counts as in use. */ }
-  return true;
+export const isStudioTabInUse = () => studioTab?.inUse() ?? true;
+export const subscribeStudioTab = (listener: () => void) => studioTab?.subscribe(listener) ?? (() => undefined);
+
+/** The last focused Studio window keeps reporting even while the person works in another app. */
+export function createStudioTab(browser: Window) {
+  let inUse = false;
+  const listeners = new Set<() => void>();
+  const report = (owned: boolean) => {
+    if (inUse === owned) return;
+    inUse = owned;
+    for (const listener of listeners) listener();
+  };
+  const locks = browser.navigator.locks;
+  if (locks) watchLock(browser, locks, report);
+  else watchStorage(browser, report);
+  return {
+    inUse: () => inUse,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+  };
 }
 
-/** A closed tab must not keep the others from reporting. */
-export function releaseStudioTab() {
-  if (!own || lastUsed() !== own) return;
-  try { localStorage.removeItem(key); }
-  catch { /* Nothing was recorded. */ }
+type Claim = { waiting?: AbortController; release?: () => void };
+
+function watchLock(browser: Window, locks: LockManager, report: (owned: boolean) => void) {
+  let claim: Claim | undefined;
+  const drop = () => {
+    const old = claim;
+    claim = undefined;
+    old?.waiting?.abort();
+    old?.release?.();
+    report(false);
+  };
+  const visible = () => browser.document.visibilityState === 'visible';
+  let onPage = true;
+  const request = (steal: boolean) => {
+    if (!onPage || !visible()) return drop();
+    if (claim && (!steal || !claim.waiting)) return;
+    drop();
+    const attempt: Claim = { waiting: steal ? undefined : new AbortController() };
+    claim = attempt;
+    const options = attempt.waiting ? { signal: attempt.waiting.signal } : { steal: true };
+    void locks.request(key, options, async () => {
+      if (claim !== attempt) return;
+      attempt.waiting = undefined;
+      const held = new Promise<void>(resolve => { attempt.release = resolve; });
+      report(true);
+      await held;
+    }).catch((error: unknown) => {
+      if (claim !== attempt) return;
+      drop();
+      // A steal rejects request() even though the previous owner's callback is still running.
+      if (error instanceof DOMException && error.name === 'AbortError') request(false);
+    });
+  };
+  const resume = () => request(browser.document.hasFocus());
+  browser.addEventListener('focus', () => request(true));
+  browser.document.addEventListener('visibilitychange', resume);
+  browser.addEventListener('pagehide', () => { onPage = false; drop(); });
+  browser.addEventListener('pageshow', () => { onPage = true; resume(); });
+  resume();
+}
+
+function watchStorage(browser: Window, report: (owned: boolean) => void) {
+  const own = crypto.getRandomValues(new Uint32Array(4)).join('-');
+  let onPage = true;
+  const update = () => {
+    if (!onPage || browser.document.visibilityState !== 'visible') return report(false);
+    try {
+      const storage = browser.localStorage;
+      if (browser.document.hasFocus()) storage.setItem(key, own);
+      report([null, own].includes(storage.getItem(key)));
+    } catch { report(true); }
+  };
+  browser.addEventListener('focus', update);
+  browser.addEventListener('storage', event => { if (event.key === key || event.key === null) update(); });
+  browser.document.addEventListener('visibilitychange', update);
+  browser.addEventListener('pageshow', () => { onPage = true; update(); });
+  browser.addEventListener('pagehide', () => {
+    onPage = false;
+    report(false);
+    try {
+      if (browser.localStorage.getItem(key) === own) browser.localStorage.removeItem(key);
+    } catch { /* Storage may be disabled. */ }
+  });
+  update();
 }
