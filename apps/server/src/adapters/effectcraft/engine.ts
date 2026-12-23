@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { createDocumentEngine, runSteps, type EngineSession } from '../craft/document.js';
 import type { EngineOptions } from '../craft/engine.js';
 import { pinnedProtocol } from '../craft/pinned.js';
+import { applyingSettings } from './settings.js';
 
 const extensions = new Map([['video/mp4', 'mp4'], ['video/quicktime', 'mov'], ['video/webm', 'webm']]);
 const imported = z.object({ items: z.array(z.number()).default([]), errors: z.array(z.string()).default([]) });
@@ -50,7 +51,7 @@ async function render(work: DocumentEdit<EffectEdit, EffectFormat>, session: Eng
     if (!result.items.length || result.errors.length) {
       throw new Refusal('invalid_input', result.errors[0]?.slice(0, 600) ?? 'EffectCraft could not import the Library video.');
     }
-    const texts = await runSteps({ ...work, steps: plan.steps }, commands);
+    const texts = await runSteps({ ...work, steps: plan.steps }, applyingSettings(commands));
     await commands.command({ command: 'renderQueue.add', params: { ...plan.input, format: plan.format, output } });
     await commands.command({ command: 'renderQueue.render', params: { wait: true } });
     return texts;

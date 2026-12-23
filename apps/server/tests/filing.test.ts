@@ -149,3 +149,53 @@ test('an AVIF photo is an image and a HEIC photo is refused by name, not saved a
   }
   assert.equal(mimeType(box('isom', 'mp41')), 'video/mp4');
 });
+
+/** An ID3v2.4 tag whose body is `size` zero bytes, followed by `audio`. */
+function tagged(size: number, audio = Buffer.alloc(0), header = [4, 0, 0]) {
+  const length = [21, 14, 7, 0].map(shift => (size >> shift) & 127);
+  return Buffer.concat([Buffer.from('ID3'), Buffer.from([...header, ...length]), Buffer.alloc(size), audio]);
+}
+
+const frame = Buffer.from('fffb9064', 'hex');
+
+test('an ID3 tag counts as audio only with a valid header and audio, or nothing, behind it', () => {
+  assert.equal(mimeType(tagged(20, frame)), 'audio/mpeg');
+  assert.equal(mimeType(tagged(20, Buffer.concat([Buffer.alloc(300), frame]))), 'audio/mpeg', 'padding past the tag');
+  assert.equal(mimeType(tagged(20, tagged(5, frame))), 'audio/mpeg', 'two tags');
+  assert.equal(mimeType(tagged(20, Buffer.from('fff15080', 'hex'))), 'audio/aac');
+  assert.equal(mimeType(tagged(20, Buffer.from('fLaC\0\0\0\x22', 'latin1'))), 'audio/flac');
+  assert.equal(mimeType(tagged(200_000).subarray(0, 64 * 1024)), 'audio/mpeg', 'cover art larger than the read');
+  assert.equal(mimeType(tagged(64 * 1024 - 12, Buffer.from([0, 0]))), 'audio/mpeg', 'the read stops in the padding');
+  for (const bytes of [
+    tagged(20, Buffer.from('not audio at all')),
+    tagged(20, Buffer.alloc(40)),
+    tagged(0, frame, [9, 0, 0]),
+    tagged(0, frame, [4, 0xff, 0]),
+    tagged(0, frame, [4, 0, 1]),
+    Buffer.from('ID3\x04\0\0\0\0\0\x80', 'latin1'),
+    Buffer.from('ID3 is a music tag format.'),
+  ]) assert.throws(() => mimeType(bytes), { code: 'invalid_input' }, bytes.toString('hex'));
+});
+
+/** MPEG-1 layer III at 128 kbit/s and 44.1 kHz: 417 bytes a frame. */
+const mp3Frames = (count: number) => Buffer.concat(Array.from({ length: count }, () => Buffer.concat([frame, Buffer.alloc(413, 0x55)])));
+const aacFrames = Buffer.concat(Array.from({ length: 2 }, () => Buffer.concat([Buffer.from('fff150800400fc', 'hex'), Buffer.alloc(25, 0x55)])));
+
+test('a tagged file with junk or a wrong tag size is still the audio it holds', () => {
+  const junk = Buffer.from('left over by a tagger');
+  assert.equal(mimeType(tagged(20, Buffer.concat([junk, mp3Frames(2)]))), 'audio/mpeg', 'junk, or a tag size too small');
+  assert.equal(mimeType(tagged(20, Buffer.concat([junk, aacFrames]))), 'audio/aac');
+  const chance = Buffer.from('fff150800400fc78', 'hex');
+  assert.equal(mimeType(tagged(20, Buffer.concat([chance, mp3Frames(2)]))), 'audio/mpeg', 'a lone sync in junk does not name the file');
+  assert.equal(mimeType(tagged(20, Buffer.concat([junk, frame]))), 'audio/mpeg', 'a last frame');
+  assert.equal(mimeType(tagged(20, Buffer.concat([junk, Buffer.from('fLaC')]))), 'audio/flac');
+  const long = tagged(120, mp3Frames(3));
+  // The tag states 120 bytes and holds 20, so its stated end is inside the first frame.
+  assert.equal(mimeType(Buffer.concat([long.subarray(0, 30), long.subarray(130)])), 'audio/mpeg', 'a tag size too large');
+});
+
+test('a tagged file with no frame is refused only when it was read whole', () => {
+  const noise = tagged(20, Buffer.alloc(64 * 1024, 'x'));
+  assert.equal(mimeType(noise.subarray(0, 64 * 1024)), 'audio/mpeg');
+  assert.throws(() => mimeType(noise.subarray(0, 1024)), { code: 'invalid_input' });
+});

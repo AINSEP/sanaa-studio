@@ -26,7 +26,7 @@ export function createPhotoRunner(deps: Deps) {
       const shared = { source: { path: image.path, mime: image.mime }, output, format: plan.format, signal, progress };
       const texts = await run(deps.engine, plan, shared);
       commit();
-      const item = publication({ plan, output, name: outputName(image.name, plan), engine: status.engine });
+      const item = publication({ plan, output, name: outputName(image.name, plan), distinct: true, engine: status.engine });
       const filed = await deps.services.library.publishMany({ outputs: [item], stripMetadata: plan.stripMetadata });
       return { ...filed, engineOutput: texts };
     },

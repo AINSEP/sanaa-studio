@@ -163,6 +163,9 @@ export function decodeBase64(text: string) {
   return Uint8Array.from(binary, character => character.charCodeAt(0));
 }
 
+/** What the editor says about the document, and how to take its picture, which can fail on its own. */
+export type PageLook = { text: string; picture(): Promise<Uint8Array> };
+
 /** One open editor whose page takes commands on the open document. */
 export type CommandPage = {
   /** Resolves false when the editor failed to start. */
@@ -177,7 +180,7 @@ export type CommandPage = {
   document?(): Promise<string>;
   /** Take back one step. `target` is the mark being returned to, for an editor that puts it back instead of undoing. */
   undo(target: string): Promise<unknown>;
-  look(): Promise<EditorLook>;
+  look(): Promise<PageLook>;
   watch?(events: EditorDocumentEvents): () => void;
   /**
    * Where a file goes: `beside` the open document unless said otherwise, `instead` of the one document the editor holds,
@@ -214,10 +217,17 @@ export function commandDocument(frame: HTMLIFrameElement, page: CommandPage): Ed
     commands: {
       run: steps => run(() => runSteps(state, steps)),
       revert: () => run(() => revert(state)),
-      look: () => run(() => page.look()),
+      look: () => run(() => look(page)),
     },
     watch: events => watch(state, run, events),
   };
+}
+
+/** A picture that cannot be taken costs only the picture: the answer keeps the text and says why. */
+async function look(page: CommandPage): Promise<EditorLook> {
+  const { text, picture } = await page.look();
+  try { return { text, picture: await picture() }; }
+  catch (error) { return { text, missing: reasonOf(error) }; }
 }
 
 async function open(state: State, next: EditorDocument) {

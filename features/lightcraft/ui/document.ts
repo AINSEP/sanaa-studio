@@ -67,9 +67,9 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
     },
     look: async () => {
       const photo = await light.active();
-      const { bytes } = await developed(photo, 'look.png', { format: 'png', longEdge: lookEdge, dontEnlarge: true });
       const { file_name, width, height, rating, flag, history, develop } = photo;
-      return { picture: bytes, text: JSON.stringify({ file_name, width, height, rating, flag, history, develop }) };
+      const picture = async () => (await developed(photo, 'look.png', { format: 'png', longEdge: lookEdge, dontEnlarge: true })).bytes;
+      return { text: JSON.stringify({ file_name, width, height, rating, flag, history, develop }), picture };
     },
     // LightCraft's `dirty` message is about its own library still being written to the browser, not about edits.
     watch: events => host.watch({ ...events, changed: () => undefined }),

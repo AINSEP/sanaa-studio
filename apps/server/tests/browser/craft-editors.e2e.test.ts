@@ -70,8 +70,13 @@ async function workOnDocument(entry: EditorCase, page: Page) {
   const call = (name: string, input: object) => studio.call(entry.namespace + '.document.' + name, input);
   const source = await sourceOf(entry);
   if (source) await call('open', { assetId: source.id });
-  const look = async (name: string, input: object) => (await call(name, input) as Looked).content.map(part => part.text ?? part.data);
-  const [text, picture] = await look('look', {});
+  // Only the first look at a blankStart editor may go unpictured; after the edit there must be a picture.
+  const look = async (name: string, input: object, mayLackPicture = false) => {
+    const [said, seen] = (await call(name, input) as Looked).content;
+    if (!seen) assert.ok(mayLackPicture, entry.id + ' ' + name + ' gave no picture: ' + said?.text);
+    return [said?.text, seen?.data];
+  };
+  const [text, picture] = await look('look', {}, entry.blankStart);
   const [editedText, editedPicture] = await look('edit', { steps: entry.steps });
   assert.notEqual(editedText, text, 'The command changes what the editor says.');
   if (!entry.sameLook) assert.notEqual(editedPicture, picture, 'The command changes the picture.');

@@ -257,3 +257,26 @@ async function checkAudioTrack(host: Host, id: string) {
     { ...clip, at: { value: 30, rate: 30 }, revision: 1, track: 1, assetId: video.id }));
   assert.deepEqual(both.document.tracks[1]?.items.map(item => linkedAsset(item.metadata)), [sound.id, video.id]);
 }
+
+test('project.delete needs the current revision and the owner\'s approval, and leaves the Library alone', async context => {
+  const root = await mkdtemp(resolve('.cache', 'sanaa-delete-'));
+  context.after(() => rm(root, { force: true, recursive: true }));
+  const host = await compose({ root, path: '', windows: false, parentPid: process.pid, pid: process.pid });
+  try {
+    const id = exampleId;
+    await projectCall(host, 'project.create', { id, name: 'Teaser' });
+    await checkAudioTrack(host, id);
+    const { revision } = project.parse(await projectCall(host, 'project.get', { id }));
+    const assets = await host.library.list({ limit: 100 });
+    const input = { id, revision };
+    const asked = await host.dispatcher.call({ id: 'project.delete', input }, 'agent');
+    assert.ok(!asked.ok && asked.code === 'approval_required', 'An agent cannot delete directly.');
+    const [ticket] = await projectCall(host, 'studio.approvals.list', {}) as { id: string; tool: string }[];
+    assert.equal(ticket?.tool, 'project.delete');
+    const approved = await host.dispatcher.call({ id: 'project.delete', input, approval: ticket.id }, 'owner');
+    assert.ok(approved.ok, JSON.stringify(approved));
+    assert.deepEqual(approved.value, { id });
+    assert.deepEqual(await projectCall(host, 'project.list', {}), []);
+    assert.deepEqual(await host.library.list({ limit: 100 }), assets);
+  } finally { await host.close(); }
+});

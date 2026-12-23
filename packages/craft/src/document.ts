@@ -18,7 +18,8 @@ export type DocumentEdit<Input, Format extends string = string> = Omit<DocumentW
   progress(value: number): void;
   readLinked: ModuleServices['library']['read'];
 };
-type File = { path: string; key: string; extension: string; suffix?: string; name?: string };
+/** `named`: the caller chose `name`, so it is kept even when the Library already uses it. */
+type File = { path: string; key: string; extension: string; suffix?: string; name?: string; named?: boolean };
 export type DocumentResult<FileType extends File = File> = { files: readonly FileType[]; texts?: readonly string[]; notices?: readonly string[] };
 type Status = { status(signal: AbortSignal): Promise<CraftEngineStatus> };
 
@@ -154,7 +155,7 @@ async function publications({ plan, result, engine, name, sources }: {
   return Promise.all(result.files.map(async (file, index) => {
     const id = index === 0 ? plan.id : await mapId(plan.id, file.key);
     if (id === plan.assetId || sources.includes(id)) throw new Refusal('invalid_input', 'Choose a fresh ID for the result.');
-    return publication({ plan: { ...plan, id }, sourceIds: sources, output: file.path, engine,
+    return publication({ plan: { ...plan, id }, sourceIds: sources, output: file.path, engine, distinct: !file.named,
       name: file.name ?? outputName({ source: name, suffix: file.suffix ?? plan.suffix, extension: file.extension, fallback: 'document' }) });
   }));
 }

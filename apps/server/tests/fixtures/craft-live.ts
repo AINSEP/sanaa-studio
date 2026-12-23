@@ -8,6 +8,7 @@ import { asset, craftFinalStates, engineJob } from '@sanaa/contracts';
 import { z } from 'zod';
 import { compose } from '../../src/composition/index.js';
 import { checkOutput, createSource, type CraftCase } from './craft-live-media.js';
+import type { Studio } from './craft-live-proofs.js';
 
 type Host = Awaited<ReturnType<typeof compose>>;
 const active = z.object({ id: z.string(), state: z.string() });
@@ -74,6 +75,22 @@ async function runCraftJob(host: Host, entry: CraftCase, context: { root: string
   assert.equal(bytes.equals(source ?? Buffer.alloc(0)), false);
   await checkOutput(entry, { path, bytes });
   report('output', 'pass');
+  if (assetId) await entry.proof?.(studio(host, assetId));
+}
+
+function studio(host: Host, sourceId: string): Studio {
+  return {
+    sourceId,
+    call: (tool, input) => call(host, tool, input),
+    async job(tool, input) {
+      const id = randomUUID();
+      await call(host, tool, { id, ...input });
+      const read = () => call(host, tool.split('.')[0] + '.job.get', { id });
+      const { state, message } = await poll(completed.loose(), read, job => craftFinalStates.includes(job.state));
+      return { id, state, message };
+    },
+    path: async assetId => host.library.locate(asset.parse(await call(host, 'asset.get', { id: assetId }))).path,
+  };
 }
 
 export async function probeCraft(entry: CraftCase, report: Report) {

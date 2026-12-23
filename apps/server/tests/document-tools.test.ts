@@ -49,7 +49,7 @@ function fixture(assets: ModuleAsset[], overrides: Partial<DocumentToolsConfig> 
   const files = { read: async (path: string) => encode(path), write: async (path: string, bytes: Uint8Array) => { await (await import('node:fs/promises')).writeFile(path, bytes); } };
   const { tools, derived } = documentTools({ ...config, ...overrides }, { editors: { connect: async () => editor }, files }, { services, signal: new AbortController().signal });
   const call = (name: string, input: object) => tools.find(tool => tool.id === 'demo.document.' + name)!.execute(input, { caller: 'agent' });
-  return { call, heard, published, tools, derived };
+  return { call, heard, published, tools, derived, editor };
 }
 const file = (assetId: string, name: string, extra: Partial<ModuleAsset> = {}) =>
   ({ assetId, name, path: '/library/' + name, mime: 'video/mp4', kind: 'video', probe: {}, ...extra }) as ModuleAsset;
@@ -59,6 +59,49 @@ test('commands run on the open document, and the answer holds their output, its 
   const { content } = await call('edit', { steps: [{ command: 'clip.add', params: {} }] }) as { content: { text?: string; data?: string }[] };
   assert.deepEqual(JSON.parse(content[0]!.text!), { note: 'Edited the open project.', state: '{"clips":1}', output: ['{"ok":true}'] });
   assert.equal(Buffer.from(content[1]!.data!, 'base64').toString(), 'png');
+  await call('revert', {});
+  assert.deepEqual(heard, ['run clip.add', 'revert']);
+});
+
+type Answer = { content: { text?: string }[] };
+const addClip = { steps: [{ command: 'clip.add', params: {} }] };
+const unpicturedEdit = 'Edited the open project. The edit was made, but no picture of it could be taken: no frame was presented. ' +
+  'Do not run the steps again; call demo.document.look to see the result.';
+
+test('a look without a picture still answers with the text and says why there is none', async () => {
+  const { call, editor } = fixture([]);
+  editor.commands!.look = async () => ({ text: '{"clips":1}', missing: 'no frame was presented' });
+  const { content } = await call('look', {}) as Answer;
+  assert.equal(content.length, 1);
+  assert.deepEqual(JSON.parse(content[0]!.text!),
+    { note: 'The open project. No picture of it could be taken: no frame was presented.', state: '{"clips":1}' });
+});
+
+test('an edit without a picture is reported as made with the state afterwards, and can be taken back', async () => {
+  const { call, heard, editor } = fixture([]);
+  editor.commands!.look = async () => ({ text: '{"clips":2}', missing: 'no frame was presented' });
+  const { content } = await call('edit', addClip) as Answer;
+  assert.equal(content.length, 1);
+  assert.deepEqual(JSON.parse(content[0]!.text!), { note: unpicturedEdit, state: '{"clips":2}', output: ['{"ok":true}'] });
+  assert.deepEqual(await call('revert', {}), { reverted: true });
+  assert.deepEqual(heard, ['run clip.add', 'revert']);
+});
+
+test('a failed command or revert is still an error', async () => {
+  const { call, editor } = fixture([]);
+  editor.commands!.run = async () => { throw new Error('unknown command'); };
+  editor.commands!.revert = async () => { throw new Error('there is no AI edit'); };
+  await assert.rejects(call('edit', addClip), /unknown command/);
+  await assert.rejects(call('revert', {}), /there is no AI edit/);
+});
+
+test('an edit whose whole look fails is reported as made, says why, and can still be taken back', async () => {
+  const { call, heard, editor } = fixture([]);
+  editor.commands!.look = async () => { throw new Error('no frame was presented'); };
+  const { content } = await call('edit', addClip) as Answer;
+  assert.equal(content.length, 1);
+  assert.deepEqual(JSON.parse(content[0]!.text!), { note: unpicturedEdit, output: ['{"ok":true}'] });
+  await assert.rejects(call('look', {}), /no frame was presented/);
   await call('revert', {});
   assert.deepEqual(heard, ['run clip.add', 'revert']);
 });

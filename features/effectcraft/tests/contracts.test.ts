@@ -44,6 +44,13 @@ test('typed inputs accept native selectors and render options', () => {
   assert.equal(exportInput.parse(exampleVideoTarget).format, 'h264');
 });
 
+test('effect.apply takes settings for the effect, checked like other text', () => {
+  const apply = { ...exampleVideoTarget, effect: 'Gaussian Blur', settings: { blurriness: 20, repeatEdge: true, color: [1, 0, 0, 1] } };
+  assert.deepEqual(applyInput.parse(apply), apply);
+  assert.equal(applyInput.safeParse({ ...apply, settings: { blurriness: { nested: 1 } } }).success, false);
+  assert.equal(applyInput.safeParse({ ...apply, settings: { name: '/etc/passwd' } }).success, false);
+});
+
 test('typed inputs reject hidden text, caller paths, invalid selectors and unsupported formats', () => {
   assert.equal(listInput.safeParse({ filter: 'blur\u200B' }).success, false);
   assert.equal(applyInput.safeParse({ ...exampleVideoTarget, effect: '/etc/passwd' }).success, false);

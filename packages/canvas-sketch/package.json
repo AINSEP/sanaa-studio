@@ -10,6 +10,11 @@
       "@sanaa/source": "./src/index.ts",
       "import": "./dist/index.js"
     },
+    "./assets": {
+      "types": "./src/assets.ts",
+      "@sanaa/source": "./src/assets.ts",
+      "import": "./dist/assets.js"
+    },
     "./view": {
       "types": "./src/view.tsx",
       "@sanaa/source": "./src/view.tsx",
