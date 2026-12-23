@@ -7,7 +7,7 @@ const accepts = ({ mime }: Asset) => ['image/svg+xml', 'application/pdf', 'image
 export function VectorCraftPage({ host }: ModulePageProps) {
   const { t, invoke, read } = host;
   const { job, busy, run } = useCraftWorkspace(host, 'vector.job.get');
-  const assets = useCraftAssets(read, job?.state === 'succeeded' ? job.id : undefined, accepts);
+  const assets = useCraftAssets(read, job?.state === 'succeeded' ? job.id : undefined, { accepts });
   const convert = (data: FormData) => run(() => invoke('vector.convert', {
     id: crypto.randomUUID(), assetId: field(data, 'assetId'), format: field(data, 'format'),
   }));

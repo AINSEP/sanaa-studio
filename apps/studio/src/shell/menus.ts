@@ -1,7 +1,7 @@
 /** Menu data and the rules of the menu row, free of React so they can be tested on their own. */
 export type MenuItem = { id: string; label: string; run(): void; disabled?: boolean; checked?: boolean };
 /** What an editor page offers the Library menu. */
-export type LibraryMenu = { busy: boolean; files: readonly { id: string; name: string }[]; open(id: string): void; save(): void };
+export type LibraryMenu = { busy: boolean; incomplete?: boolean; files: readonly { id: string; name: string }[]; open(id: string): void; save(): void };
 export type MenuEntry = MenuItem | { id: string; separator: true } | { id: string; heading: string };
 export type Menu = { id: string; label: string; items: readonly MenuEntry[] };
 export type PageMenus = Partial<Record<'file' | 'edit', readonly MenuItem[]>>;
@@ -99,7 +99,8 @@ export function editorLibraryMenu(context: MenuContext, library: LibraryMenu | u
     { id: 'save', label: t('Save to Library'), disabled: library.busy, run: library.save },
     separator('library-open'),
     { id: 'open-heading', heading: t('Open from Library') },
-    ...files.length ? files : [none],
+    ...library.incomplete ? [{ id: 'library-incomplete', heading: t('Studio could not read the complete Library list.') }] : [],
+    ...files.length || library.incomplete ? files : [none],
   ];
 }
 

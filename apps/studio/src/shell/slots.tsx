@@ -1,6 +1,7 @@
 import { Suspense, useMemo, type ComponentType } from 'react';
 import { KitErrorBoundary, useT } from '@jini-ai/ui';
-import type { CanvasInspectorContext, CanvasInspectorPanelProps, ModulePageProps, ModuleViewHost, SlotContribution, SlotId } from '@sanaa/contracts';
+import { libraryPage, type CanvasInspectorContext, type CanvasInspectorPanelProps, type ModulePageProps, type ModuleViewHost, type SlotContribution, type SlotId } from '@sanaa/contracts';
+import { readLibraryPages } from '../shared/library-reads.js';
 import { useMountedFollow, useMountedInvoke } from '../shared/hooks.js';
 
 export type PanelViews = Readonly<Record<string, ComponentType<CanvasInspectorPanelProps>>>;
@@ -42,7 +43,12 @@ function SlotPanel({ entry, View, context }: { entry: SlotContribution; View: Co
 export function ModulePageView({ View, calls }: { View: ComponentType<ModulePageProps>; calls: Calls }) {
   const t = useT();
   const guarded = useGuardedCalls(calls);
-  const host = useMemo(() => ({ t, ...guarded }), [t, guarded]);
+  const host = useMemo<ModulePageProps['host']>(() => ({
+    t, ...guarded,
+    readLibrary: kind => readLibraryPages(async after =>
+      libraryPage.parse(await guarded.read('library.list', { kind, limit: 100, after })))
+      .then(page => page.items, () => undefined),
+  }), [t, guarded]);
   return <Suspense fallback={<p className="inspector-hint">{t('Loading page')}</p>}><View host={host}/></Suspense>;
 }
 

@@ -29,7 +29,7 @@ export function craftActions(host: ModuleViewHost, engine: 'figcraft' | 'designc
 
 export function useCraftDocuments(read: ModuleViewHost['read'], formats: Readonly<Record<string, string>>, engine: string) {
   const accepts = useCallback((item: Asset) => isCraftPageAsset(item, { formats, engine }), [formats, engine]);
-  return useCraftAssets(read, undefined, accepts);
+  return useCraftAssets(read, undefined, { accepts, kind: 'project' });
 }
 
 export function isCraftPageAsset(item: Pick<Asset, 'mime' | 'name' | 'provenance'>, { formats, engine }: { formats: Readonly<Record<string, string>>; engine: string }) {

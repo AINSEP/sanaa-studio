@@ -139,3 +139,14 @@ test('native usage retains token counts and the step cap without forwarding arbi
   ]);
   assert.equal(native.hasText(), false);
 });
+
+test('model, tool and usage strings redact the exact token without losing tool correlation', () => {
+  const { events, native } = collect();
+  native.observe({ type: 'status', label: 'observed_model', model: 'model-secret' });
+  native.observe({ type: 'tool_use', name: 'tool-secret', id: 'call-secret' });
+  native.observe({ type: 'tool_result', toolUseId: 'call-secret' });
+  native.observe({ type: 'usage', costSessionId: 'session-secret' });
+  assert.deepEqual(events.map(event => event.kind), ['ext', 'tool_use', 'tool_result', 'usage']);
+  assert.doesNotMatch(JSON.stringify(events), /secret/);
+  assert.equal(events[1]?.kind === 'tool_use' && events[1].id, events[2]?.kind === 'tool_result' && events[2].toolUseId);
+});

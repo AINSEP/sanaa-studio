@@ -1,5 +1,6 @@
+import { useInstalledFonts } from '../shared/font-reads.js';
 import { useEffect, useState } from 'react';
-import { brand, fontList, fontOutline, type Artboard } from '@sanaa/contracts';
+import { brand, fontOutline, type Artboard } from '@sanaa/contracts';
 import { type Session, useReadState } from '../shared/hooks.js';
 
 type Request = { layerId: string; fontId: string; text: string };
@@ -10,7 +11,7 @@ const activeBrand = brand.nullable();
 
 export function useCanvasTypography(session: Session, board?: Artboard) {
   const { api, stamp } = session;
-  const fontsRead = useReadState({ api, stamp, id: 'fonts.list', args: '{"limit":100}', schema: fontList }), fonts = fontsRead.value;
+  const fontsRead = useInstalledFonts({ api, stamp }), fonts = fontsRead.value;
   const activeRead = useReadState({ api, stamp, id: 'brand.get', args: '{}', schema: activeBrand }), active = activeRead.value;
   const requests = JSON.stringify(board?.layers.flatMap(({ id, content }) =>
     content.kind === 'text' && content.fontId ? [{ layerId: id, fontId: content.fontId, text: content.text }] : []) ?? []);
