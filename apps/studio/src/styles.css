@@ -211,6 +211,13 @@ input::file-selector-button {
 .type-list li > span { display: grid; min-width: 0; }
 .chat-providers p { margin: var(--space-2) 0; }
 .chat-setup code, .chat-approval pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* A long name or input scrolls inside its own box, so the card's buttons stay in reach. */
+.approval-sentence { max-height: 25vh; overflow: auto; overflow-wrap: anywhere; }
+.approval-input pre { max-height: 20vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.approval-name {
+  unicode-bidi: isolate; white-space: pre-wrap; padding: 0 4px; font-family: var(--font-mono);
+  border: 1px solid var(--border-strong); border-radius: var(--r-control); background: var(--surface-2); box-decoration-break: clone;
+}
 
 .table-panel { padding: 0; overflow: auto; }
 .table-panel table { border-collapse: collapse; width: 100%; }
