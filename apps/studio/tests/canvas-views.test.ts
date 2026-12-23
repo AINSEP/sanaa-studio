@@ -134,14 +134,17 @@ test('the last used tab reports while another app has focus, and a tab beside it
   } finally { hook.unmount(); await hook.settle(); }
 });
 
-test('a drawing made elsewhere opens while none is open, and an open one stops the list reads', async context => {
+test('a new drawing opens from the list, and deleting it opens the next drawing', async context => {
   browser(context);
   let drawings: CanvasDocument[] = [];
+  let deleted = false;
+  const next = { ...drawing, id: id(7), slug: 'next' };
   let lists = 0;
   const api = createApi(async (_path, request) => {
-    const { id } = JSON.parse(String(request?.body));
+    const { id, input } = JSON.parse(String(request?.body));
     if (id === 'canvas.document.list') { lists++; return ok(drawings); }
-    return ok(drawing);
+    if (input.documentId === next.id) return ok(next);
+    return deleted ? Response.json({ ok: false, code: 'not_found', message: 'Canvas document not found.' }) : ok(drawing);
   });
   let poll = 0;
   const hook = runHook(() => useCanvasDocuments(useTools(api, translate), {}, poll));
@@ -150,13 +153,18 @@ test('a drawing made elsewhere opens while none is open, and an open one stops t
   try {
     await hook.settle();
     assert.equal(openId(), undefined);
-    drawings = [drawing];
+    drawings = [drawing, next];
     await tick();
     assert.equal(openId(), drawing.id);
     const read = lists;
     await tick();
     await tick();
     assert.ok(lists <= read + 1, 'The timer kept reading the list.');
+    // The state read can report the deletion before the list catches up.
+    deleted = true;
+    await tick();
+    assert.equal(openId(), next.id);
+    assert.deepEqual(hook.current.documents.map(item => item.id), [next.id]);
   } finally { hook.unmount(); await hook.settle(); }
 });
 

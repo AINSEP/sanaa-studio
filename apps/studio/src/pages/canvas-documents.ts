@@ -39,17 +39,21 @@ type OpenOptions = { slug?: string; openCanvas?(slug: string): void; latest?: Ca
 export function useCanvasDocuments({ api, stamp }: Session, { slug, openCanvas, latest }: OpenOptions, pollStamp: number) {
   const reader = useMemo(() => documentReads(api), [api]);
   const [chosen, choose] = useState<{ slug?: string; id: string }>();
-  const [deletedId, setDeleted] = useState<string>();
+  const [deleted, setDeleted] = useState(() => new Set<string>());
   // The list is large, so the timer reads it only while no drawing is open: an agent may be making the first one.
   const kept = chosen?.slug === slug ? chosen?.id : undefined;
-  const isOpen = !!kept && kept !== deletedId;
+  const isOpen = !!kept && !deleted.has(kept);
   const listedRead = useReadState({ api: reader, stamp, pollStamp: isOpen ? undefined : pollStamp, id: 'canvas.document.list', args: JSON.stringify({ slug }), schema: summaries });
-  const listed = listedRead.value ?? [];
-  const id = kept ?? addressed(listed, slug);
+  const listed = (listedRead.value ?? []).filter(item => !deleted.has(item.id));
+  const id = (isOpen || slug !== undefined ? kept : undefined) ?? addressed(listed, slug);
   useEffect(() => { if (id && id !== kept) choose({ slug, id }); }, [kept, id, slug]);
   const state = useReadState({ api: reader, stamp, pollStamp, id: 'canvas.state.get', args: JSON.stringify({ documentId: id }),
     schema: openDocument, enabled: !!id });
-  useEffect(() => { setDeleted(state.value === null ? id : undefined); }, [id, state.value]);
+  useEffect(() => {
+    if (!id || state.value === undefined) return;
+    // The list may still contain a drawing after its state reports that it is gone.
+    setDeleted(previous => markDeleted(previous, id, state.value === null));
+  }, [id, state.value]);
   const doc = displayedDocument(id, state.value, latest);
   const documents = menuDocuments(listed, doc, state.value === null ? id : undefined);
 
@@ -59,6 +63,14 @@ export function useCanvasDocuments({ api, stamp }: Session, { slug, openCanvas, 
   }
   return { documents, doc, failures: [listedRead, state], open, refreshDocuments: listedRead.retry,
     selectDocument: (id: string) => { const item = documents.find(item => item.id === id); if (item) open(item); } };
+}
+
+function markDeleted(previous: Set<string>, id: string, deleted: boolean) {
+  if (previous.has(id) === deleted) return previous;
+  const next = new Set(previous);
+  if (deleted) next.add(id);
+  else next.delete(id);
+  return next;
 }
 
 function addressed(listed: z.infer<typeof summaries>, slug?: string) {
