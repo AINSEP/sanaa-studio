@@ -59,13 +59,13 @@ export type ReplaceRequest = { expected: string; next: EditorDocument };
 /** `saved` is the new document as the editor saves it; `current` is the newer document that was left alone. */
 export type ReplaceResult = { replaced: true; saved: EditorDocument } | { replaced: false; current: EditorDocument };
 
+/** Studio's light or dark, as an editor page is asked to wear it. */
+export type ColorScheme = 'light' | 'dark';
+
 /**
  * The active document of one editor. The page side implements it over the embedded editor; the server side implements it
  * over the page's session. `replace` swaps the document only if it still saves as the bytes with SHA-256 `expected`.
  */
-/** Studio's light or dark, as an editor page is asked to wear it. */
-export type ColorScheme = 'light' | 'dark';
-
 export type EditorDocumentPort = {
   open(document: EditorDocument): Promise<void>;
   save(): Promise<EditorDocument>;

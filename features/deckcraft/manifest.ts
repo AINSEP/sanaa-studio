@@ -11,8 +11,8 @@ export const deckcraftPage = {
   // DeckCraft's own embedding mode: it opens and saves through messages with the page that frames it.
   query: 'host=parent',
   aliases: [],
-  // The ribbon and the slide take the whole width, so the chat sits beside them.
   themes: true,
+  // The ribbon and the slide take the whole width, so the chat sits beside them.
   panel: { width: 340, top: 0, place: 'beside' },
 } satisfies CraftEditorPage;
 
