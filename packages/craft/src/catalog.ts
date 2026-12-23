@@ -71,8 +71,8 @@ function brief(command: SearchableCommand, describe: string): SearchableCommand 
  * the note carries the module's `hint`. Later pages and requests without a query add nothing. `matched` is the number of
  * exact matches on this page. `describe` names the tool that has the whole of any params `best` cuts.
  */
-export function bestCommands(commands: readonly SearchableCommand[], page: { query?: string; cursor?: string }, matched: number,
-  { describe, hint }: { describe: string; hint?: string }) {
+export function bestCommands(commands: readonly SearchableCommand[], page: { query?: string; cursor?: string },
+  { matched, describe, hint }: { matched: number; describe: string; hint?: string }) {
   if (!page.query || page.cursor !== undefined) return {};
   const best = rankCommands(commands, page.query, bestLimit).map(command => brief(command, describe));
   if (!best.length) return matched ? {} : { note: 'No command matches these words. ' + (hint ?? 'Try other words, or list without a query.') };
@@ -139,7 +139,7 @@ export function catalogOperations(catalog: Catalog, { prefix, label, hint }: Cat
     list(page) {
       const result = searchCatalog(catalog.commands, page);
       const commands = result.rows.map(({ id, label }) => ({ id, label }));
-      return { catalog: catalog.version, ...bestCommands(catalog.commands, page, commands.length, search), commands, next: result.next };
+      return { catalog: catalog.version, ...bestCommands(catalog.commands, page, { ...search, matched: commands.length }), commands, next: result.next };
     },
     describe({ command }) {
       const entry = catalog.byId.get(command);
