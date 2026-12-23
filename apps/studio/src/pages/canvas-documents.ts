@@ -17,14 +17,15 @@ function documentReads(api: StudioApi): StudioApi {
   } };
 }
 
+type Choice = { slug?: string; id: string };
 type OpenOptions = { slug?: string; openCanvas?(slug: string): void; latest?: CanvasDocument };
 
 export function useCanvasDocuments({ api, stamp }: Session, { slug, openCanvas, latest }: OpenOptions, pollStamp: number) {
   const reader = useMemo(() => documentReads(api), [api]);
-  const [chosen, choose] = useState<{ slug?: string; id: string }>();
+  const [chosen, choose] = useState<Choice>();
   const [deleted, setDeleted] = useState(() => new Set<string>());
   // The list is large, so the timer reads it only while no drawing is open: an agent may be making the first one.
-  const kept = chosen?.slug === slug ? chosen?.id : undefined;
+  const kept = chosenId(chosen, slug);
   const isOpen = !!kept && !deleted.has(kept);
   const listedRead = useSavedList({ api, stamp, pollStamp: isOpen ? undefined : pollStamp, id: 'canvas.document.list', args: JSON.stringify({ slug }), schema: summaries });
   const listed = (listedRead.value ?? []).filter(item => !deleted.has(item.id));
@@ -54,6 +55,10 @@ function markDeleted(previous: Set<string>, id: string, deleted: boolean) {
   if (deleted) next.add(id);
   else next.delete(id);
   return next;
+}
+
+function chosenId(chosen: Choice | undefined, slug?: string) {
+  return chosen?.slug === slug ? chosen?.id : undefined;
 }
 
 function addressed(listed: z.infer<typeof summaries>, slug?: string) {

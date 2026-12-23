@@ -40,15 +40,22 @@ async function followConnection(path: string, input: StreamInput) {
     return 'disconnected';
   }
   if (input.signal.aborted) return 'disconnected';
-  if (response.status === 404) throw new Refusal('not_found', 'This job is no longer available. Start a new job if needed.');
-  if (response.status === 429 || response.status >= 500) return 'disconnected';
-  if (!response.ok || !response.body) throw new Refusal('unavailable', 'Studio could not open job updates. Refresh to check the job status.');
+  const body = streamBody(response);
+  if (!body) return 'disconnected';
   try {
-    return await followBody(response.body, input);
+    return await followBody(body, input);
   } catch (error) {
     if (input.signal.aborted || error instanceof BodyReadFailure) return 'disconnected';
     throw error;
   }
+}
+
+/** The stream to follow, or `undefined` when a busy or failing server is worth another try. */
+function streamBody(response: Response) {
+  if (response.status === 404) throw new Refusal('not_found', 'This job is no longer available. Start a new job if needed.');
+  if (response.status === 429 || response.status >= 500) return undefined;
+  if (!response.ok || !response.body) throw new Refusal('unavailable', 'Studio could not open job updates. Refresh to check the job status.');
+  return response.body;
 }
 
 function jobPath(input: { id: string; tool?: string }) {

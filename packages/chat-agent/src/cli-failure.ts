@@ -28,10 +28,14 @@ const iso = String.raw`\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})
 const zone = String.raw`(?:UTC|GMT|[ECMP][SD]T|(?:Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Europe|Indian|Pacific|Etc)/[a-z_+-]{1,30}(?:/[a-z_+-]{1,30})?)`;
 const reset = new RegExp(String.raw`\b(?:resets?(?: at| on)?|try again at)\s+((?:${iso}|${calendar}|${clock})(?: \(${zone}\)| (?:UTC|GMT|[ECMP][SD]T)\b)?)(?![\w:])`, 'i');
 
-function usageNotice({ report }: CliEvidence, cause: Error | undefined, { env, token }: CliSecrets) {
+function limitText(report: CliReport | undefined, cause: Error | undefined) {
   const code = cause && 'code' in cause ? cause.code : undefined;
-  const reported = report && cliUsageLimit(report.message, report.code) ? report.message : undefined;
-  const messageText = cause && cliUsageLimit(cause.message, code) ? cause.message : reported;
+  if (cause && cliUsageLimit(cause.message, code)) return cause.message;
+  return report && cliUsageLimit(report.message, report.code) ? report.message : undefined;
+}
+
+function usageNotice({ report }: CliEvidence, cause: Error | undefined, { env, token }: CliSecrets) {
+  const messageText = limitText(report, cause);
   if (messageText === undefined) return undefined;
   const reportedTime = reset.exec(messageText)?.[1];
   const time = reportedTime && cliText(reportedTime, env, [token]);
