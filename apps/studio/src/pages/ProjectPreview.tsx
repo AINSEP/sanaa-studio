@@ -4,7 +4,8 @@ import { job, type Job, type ProjectItem } from '@sanaa/contracts';
 import { IndexIntro } from '../shared/page-chrome.js';
 import type { Session } from '../shared/hooks.js';
 import { PageActive } from '../shell/page-slots.js';
-import { clipBounds, seconds } from './project-timeline.js';
+import { formatSeconds } from '../shared/time-format.js';
+import { clipBounds } from './project-timeline.js';
 import { newerJob } from '../shared/job-events.js';
 import { jobPending, useVideoJob } from '../shared/jobs.js';
 
@@ -115,7 +116,7 @@ function ProxyPlayer({ url, range, atMs }: { url: string; range: { start: number
       <button type="button" disabled={failed || limit <= range.start} onClick={toggle}>{t(playing ? 'Pause preview' : 'Play preview')}</button>
       <label>{t('Scrub preview')}<input type="range" min={range.start} max={limit} step={1} disabled={failed || limit <= range.start}
         value={position} onChange={event => seek(event.currentTarget.valueAsNumber)}/></label>
-      <output>{seconds(position)}</output>
+      <output>{formatSeconds(position)}</output>
     </div>
   </>;
 }

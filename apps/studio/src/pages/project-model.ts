@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { project, projectList, projectMediaLinkList, projectRenderStart, projectTextExport, renderPresetId, type Project } from '@sanaa/contracts';
 import { useT } from '@jini-ai/ui';
 import { field } from '../shared/controls.js';
+import { downloadProjectText, fileStem } from '../shared/project-download.js';
 import { type ReadState, type Session, useReadState } from '../shared/hooks.js';
 
 export function useProjects(session: Session, showJob: (id: string) => void) {
@@ -33,7 +34,7 @@ export function useProjects(session: Session, showJob: (id: string) => void) {
     async exportFile() {
       if (!active) return;
       const result = projectTextExport.safeParse(await invoke('project.export', { id: active.id }));
-      if (result.success) saveProjectText(result.data.text, fileStem(active.document.name) + '.otio', 'application/json');
+      if (result.success) downloadProjectText(result.data.text, fileStem(active.document.name) + '.otio', 'application/json');
     },
     async render(data: FormData) {
       if (!active) return;
@@ -76,17 +77,6 @@ function useLeaveDeleted({ picked, shown, select, accept, say, listRead, loadedR
     accept(undefined);
     say();
   }, [gone]); // `say` is built inline.
-}
-
-export function fileStem(name: string) {
-  return name.trim().replace(/[^a-z0-9_-]+/gi, '-').replace(/^-|-$/g, '').slice(0, 100) || 'project';
-}
-
-export function saveProjectText(text: string, filename: string, mime: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: mime }));
-  const link = Object.assign(document.createElement('a'), { href: url, download: filename });
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export function renderInput({ id, revision }: Pick<Project, 'id' | 'revision'>, data: FormData) {

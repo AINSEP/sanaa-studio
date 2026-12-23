@@ -3,7 +3,7 @@ import { Timeline, type TimelineEditor, type TimelineState } from '@xzdarcy/reac
 import '@xzdarcy/react-timeline-editor/dist/react-timeline-editor.css';
 import './styles.css';
 import { compareTime, framesAtOrBefore, frameValue, subtractTime, timeFraction } from '@sanaa/contracts';
-import { seconds } from '../../../project-timeline.js';
+import { formatSeconds } from '../../../../shared/time-format.js';
 import { timelineItem } from '../../model.js';
 import { timelineSourceType, type TimelineIntent, type TimelineModel, type TimelineView, type TimelineViewProps } from '../../port.js';
 import { snapTime } from './snap.js';
@@ -52,7 +52,7 @@ export const XzdarcyTimeline: TimelineView = props => {
         minScaleCount={Math.max(6, Math.ceil(frameValue(model.duration, model.rate) / scale) + 2)} autoScroll autoReRender={false}
         disableDrag={props.disabled} onChange={unchanged} onScroll={position => { scroll.current = position.scrollLeft; }}
         onClickTimeArea={focusSeek} onCursorDrag={seek} onCursorDragEnd={seek} {...handlers}
-        getScaleRender={value => seconds(value / model.rate * 1000)}
+        getScaleRender={value => formatSeconds(value / model.rate * 1000)}
         getActionRender={action => renderAction(action, props)}/>
     </div>
   </div>;
@@ -67,7 +67,7 @@ function ViewControls({ model, t, zoom, setZoom, scale, seek, lastFrame }: Pick<
     <button type="button" disabled={zoom <= -4 || scale <= 1} onClick={() => setZoom(zoom - 1)}>{t('Zoom in')}</button>
     <input type="range" aria-label={t('Timeline playhead')} min={0} max={lastFrame} step={1}
       value={model.playhead.value} disabled={lastFrame === 0} onChange={slide}/>
-    <output>{seconds(model.playhead.value / model.rate * 1000)}</output>
+    <output>{formatSeconds(model.playhead.value / model.rate * 1000)}</output>
     {model.captionCount > 0 && <span>{model.captionCount} {t('Caption cues')}</span>}
   </div>;
 }
