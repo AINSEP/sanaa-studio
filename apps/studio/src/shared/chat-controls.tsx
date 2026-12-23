@@ -51,6 +51,8 @@ export function useChatControls(required: Required, { useSettingsHook = useChatS
   return { pane, actions, loaded: settings.loaded, failed: settings.failed, reload: settings.reload };
 }
 
+const folderIcon = 'folder-upload-line';
+
 /** Jini's folder button in the composer, or a disabled one saying why this computer has no chooser. */
 function useFolderControls({ session, status, settings: { stored, save }, t }: {
   session: Session; status: ReturnType<typeof useFolderStatus>; settings: ReturnType<typeof useChatSettings>; t: ReturnType<typeof useT>;
@@ -60,11 +62,11 @@ function useFolderControls({ session, status, settings: { stored, save }, t }: {
   const tooltip = missing && status.reason ? t(status.reason) : t('Set working directory');
   return {
     pane: {
-      workingDirectoryAccess: access, workingDirectory: stored.folder ?? null,
+      workingDirectoryAccess: access, workingDirectory: stored.folder ?? null, workingDirectoryIcon: folderIcon,
       workingDirectoryControlPlacement: missing ? 'none' as const : 'composer' as const,
       onChangeWorkingDirectory: (folder: string | null) => save({ folder }),
       className: stored.folder ? 'studio-chat-has-folder' : '',
     },
-    unavailable: missing ? <UnavailableButton label={t('Set working directory')} tooltip={tooltip} icon="folder-upload-line" className="studio-composer-folder"/> : null,
+    unavailable: missing ? <UnavailableButton label={t('Set working directory')} tooltip={tooltip} icon={folderIcon} className="studio-composer-folder"/> : null,
   };
 }
