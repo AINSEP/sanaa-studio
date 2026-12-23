@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import test from 'node:test';
-import { toolRisks } from '@sanaa/contracts';
+import test, { type TestContext } from 'node:test';
+import { toolRisks, type ModuleServices } from '@sanaa/contracts';
 import { compose, migrations } from '../src/composition/index.js';
+import { productionModules } from '../src/composition/modules.js';
 import { slices } from '../src/composition/manifest.js';
+import moduleToolRisks from './fixtures/module-tool-risks.json' with { type: 'json' };
 import builtInToolRisks from './fixtures/built-in-tool-risks.json' with { type: 'json' };
 
 test('the migration IDs are unique and retain their application order', () => {
@@ -35,4 +37,45 @@ test('boot mounts each manifest slice and attaches tools with the reviewed risks
   } finally {
     await host.close();
   }
+});
+
+async function moduleDeclarations(root: string, t: TestContext) {
+  const engine = join(root, 'presence-only');
+  await writeFile(engine, '', { mode: 0o700 });
+  const unexpected = () => { throw new Error('Reading declarations must not call a module service.'); };
+  const services: ModuleServices = {
+    library: { read: unexpected, publishMany: unexpected }, staging: unexpected, report: unexpected,
+  };
+  const editors = { connect: unexpected };
+  const definitions = productionModules({ root, windows: false });
+  const paths = Object.fromEntries(definitions.map(definition => [definition.manifest.id, engine]));
+  const controller = new AbortController();
+  const contributions = productionModules({ root, windows: false, paths, editors }).map(definition => {
+    const contribution = definition.contribute({ signal: controller.signal, services });
+    assert.deepEqual(contribution.tools.map(tool => tool.id).sort(), [...definition.manifest.tools].sort());
+    return contribution;
+  });
+  t.after(async () => {
+    controller.abort();
+    await Promise.all(contributions.map(contribution => contribution.dispose?.()));
+  });
+  return contributions;
+}
+
+test('shipped declarations pin every module risk and the tools that can stream jobs', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'sanaa-declarations-'));
+  try {
+    const contributions = await moduleDeclarations(root, t);
+    const moduleTools = contributions.flatMap(contribution => contribution.tools);
+    const host = await compose({ root, path: '', pid: process.pid, parentPid: process.pid, windows: false, modules: [] });
+    try {
+      const followable = [...host.registry.values(), ...moduleTools].filter(tool => tool.risk === 'read' && tool.jobEvents).map(tool => tool.id).sort();
+      assert.deepEqual(followable, [
+        'anim.job.get', 'deck.job.get', 'design.job.get', 'effect.job.get', 'fig.job.get', 'film.job.get', 'light.job.get',
+        'material.job.get', 'modules.engine.job.get', 'pdf.job.get', 'photo.job.get', 'sound.job.get', 'texture.job.get', 'vector.job.get', 'video.job.get',
+      ]);
+      assert.deepEqual(toolRisks(moduleTools), moduleToolRisks);
+      assert.deepEqual(Object.assign({}, ...contributions.map(contribution => contribution.derived)), moduleToolRisks);
+    } finally { await host.close(); }
+  } finally { await rm(root, { recursive: true, force: true }); }
 });
