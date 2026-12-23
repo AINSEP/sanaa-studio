@@ -269,5 +269,5 @@ async function mcp(runtime: Runtime, req: IncomingMessage, res: ServerResponse) 
   }
   if (req.method !== 'POST') { res.writeHead(405, { allow: 'POST' }).end(); return; }
   if (!runtime.access.acceptsJson(req, runtime.address)) return unsupportedMedia(res);
-  return serveMcp({ req, res, address: runtime.address, mount: runtime.host.mcp, caller: run ?? { kind: 'external-agent' } });
+  return serveMcp({ req, res, mount: runtime.host.mcp, caller: run ?? { kind: 'external-agent' }, reporter: runtime.host.errors.reporter });
 }

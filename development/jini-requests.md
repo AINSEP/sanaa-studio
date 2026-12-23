@@ -13,7 +13,7 @@ All Jini dependencies resolve from npm at 0.7.8. Sketch now consumes the publish
 | Desktop memory support exposes a private sampler and resource views but does not provide one command for the app's process and job ownership model | Use Jini process inventory and private sampling. The app owns process grouping, CPU warnings and the shared read tool. Treat RSS totals as estimates because shared memory can be counted more than once. |
 | ChatPane imports browser model-selection helpers from an optional peer | Declare the published agent-runtime peer explicitly in Studio so production bundlers can resolve it. No native CLI runtime is loaded in the browser. |
 | Jini UI, agentic and chat peers expect Zod 3 while the app schemas use Zod 4 | Resolved in 0.7.46 and verified in 0.7.47. The published packages take Zod 4, so the pnpm hook is gone. |
-| Node MCP request bridge | In 0.7.47, the Node adapter delivers the oversized-body refusal in the local check. It still loses the disconnect signal after garbage collection when replaying the bounded POST body, so Studio keeps its bridge. |
+| Node MCP request bridge | Resolved in 0.7.48. Studio mounts Jini's Node listener, which bounds the body, takes Studio's refusal words and keeps the disconnect signal after garbage collection. |
 
 The shims in this repository are original app code, not copies of another product's implementation. FFmpeg, SQLite and SVG rendering remain replaceable at their ports.
 
