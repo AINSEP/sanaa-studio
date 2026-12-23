@@ -24,8 +24,8 @@ export async function listAgents({ providers, env, personal }: Scan): Promise<Ch
 
 async function agentRow(row: CliStatus, scan: { runtime: Runtime; env: NodeJS.ProcessEnv; personal: boolean }): Promise<ChatAgent> {
   const base = { id: row.id, name: names[row.id], available: row.installed, authStatus: authStatus[row.auth] };
-  // Jini's route and picker drop the literal `gemini`; the installed CLI stays visible under its retired label.
-  if (row.id === 'gemini') return { ...base, id: 'gemini-cli', version: 'Consumer sign-in retired' };
+  // The installed CLI stays visible, and the picker does not offer it.
+  if (row.id === 'gemini') return { ...base, retiredReason: 'Consumer sign-in retired' };
   if (!row.installed) return base;
   return chatAgent.parse({ ...base, ...await catalog(row.id, scan) });
 }

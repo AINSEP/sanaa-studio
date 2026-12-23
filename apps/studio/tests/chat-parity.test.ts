@@ -53,7 +53,7 @@ test('the transport forwards conversation identity and sends Stop using the same
   const terminal = deferred<string>();
   let done = 0;
   const conversationId = crypto.randomUUID();
-  const { runId } = await transport.startRun({ agentId: 'gemini-cli', conversationId, context: { reasoning: 'medium' },
+  const { runId } = await transport.startRun({ agentId: 'gemini', conversationId, context: { reasoning: 'medium' },
     history: [{ id: 'user', role: 'user', content: 'Hello' }], signal: AbortSignal.timeout(5000) }, {
     onTerminal: event => terminal.resolve(event.status), onError: terminal.reject, onEvent: () => undefined,
     onDone: () => { done++; },

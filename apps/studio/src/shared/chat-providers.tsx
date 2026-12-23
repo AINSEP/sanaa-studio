@@ -57,7 +57,7 @@ export function providerAgents({ providers, t }: { providers: ProviderStatus[]; 
 /** A row before Jini's model list arrives. */
 function runtimeAgent(row: ProviderStatus, t: Translate): ChatPaneAgent {
   const name = t(names[row.id]);
-  if (row.id === 'gemini') return { id: 'gemini-cli', name, version: t('Consumer sign-in retired') };
+  if (row.id === 'gemini') return { id: row.id, name, retiredReason: t('Consumer sign-in retired') };
   return { id: row.id, name, version: modelStatus(row, t) };
 }
 

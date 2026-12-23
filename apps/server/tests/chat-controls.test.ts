@@ -205,7 +205,7 @@ test('the agents route lists models without paths, environment or credentials, t
   assert.equal(response.status, 200, body);
   const { agents } = z.object({ agents: z.array(chatAgent) }).parse(JSON.parse(body));
   assert.deepEqual(agents.map(agent => agent.id).slice(0, 4), ['local', 'claude', 'codex', 'opencode']);
-  assert.ok(agents.some(agent => agent.id === 'gemini-cli' && agent.version === 'Consumer sign-in retired'));
+  assert.ok(agents.some(agent => agent.id === 'gemini' && agent.retiredReason === 'Consumer sign-in retired'));
   const claude = agents.find(agent => agent.id === 'claude')!;
   assert.ok(claude.models?.some(model => model.id === 'sonnet'), body);
   assert.ok(claude.reasoningOptions?.length);

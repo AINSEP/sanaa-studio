@@ -136,7 +136,5 @@ function deliverCanceled({ input, handlers, events }: Ending) {
 }
 
 export function providerFor(agentId?: string) {
-  // Jini's generic picker filters the literal "gemini". Keep the installed CLI visible with
-  // its retired-sign-in label and map the picker identity back at the server boundary.
-  return chosenProvider.parse(agentId === 'gemini-cli' ? 'gemini' : agentId ?? 'local');
+  return chosenProvider.parse(agentId ?? 'local');
 }

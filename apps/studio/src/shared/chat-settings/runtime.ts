@@ -43,7 +43,7 @@ function labelled(agent: ChatAgent, providers: ProviderStatus[], t: Translate): 
   const { authStatus: _, available: __, ...rest } = agent;
   const base = rest as ChatPaneAgent;
   if (agent.id === 'local') return { ...base, name: t('Local tool console') };
-  if (agent.id === 'gemini-cli') return { ...base, name: t(providerName('gemini')), version: t('Consumer sign-in retired') };
+  if (agent.id === 'gemini') return { ...base, name: t(providerName('gemini')), retiredReason: t('Consumer sign-in retired') };
   const row = providers.find(entry => entry.id === agent.id);
   return {
     ...base,
