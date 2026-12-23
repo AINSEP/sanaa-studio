@@ -19,12 +19,12 @@ const agents = [{ id: 'claude', name: 'Claude Code', available: true,
 const session = { api: createApi(fetch), invoke: async () => undefined, refresh: () => undefined, setNotice: () => undefined };
 const inventory = { providers: [], selected: 'claude' as const, checking: false, failed: false as const, rescan: async () => undefined };
 
-function render(folder: { available: boolean; reason?: string }, stored = {}) {
+function render(folder: { available: boolean; reason?: string }, stored = {}, inventoried = { agents, scanningAgents: false }) {
   const assistant = createElement(Assistant, { session: session as never, inventory, visible: true, close: () => undefined,
     useConversationsHook: () => chats as never, Voice: () => createElement('button', { 'aria-label': 'Microphone' }),
     controlHooks: {
       useSettingsHook: () => ({ stored, loaded: true, failed: false as const, save: () => undefined, reload: async () => undefined }),
-      useRuntimeHook: () => ({ agents, scanningAgents: false, rescanAgents: async () => undefined }) as never,
+      useRuntimeHook: () => ({ ...inventoried, rescanAgents: async () => undefined }) as never,
       useFolderStatusHook: () => folder,
     } });
   return renderToStaticMarkup(createElement(UiKitProvider, { kit: uiKit, children:
@@ -36,10 +36,17 @@ function footer(html: string) {
   return [...composer.matchAll(/<button[^>]*?aria-label="([^"]*)"/g)].map(match => match[1]);
 }
 
-test('the composer has every control, the mic and Coming later in the leading slot, then model, effort and send', () => {
+test('the composer has every control, the mic in the leading slot, then model, effort and send', () => {
   const html = render({ available: true });
-  assert.deepEqual(footer(html), ['Attach files', 'Microphone', 'Coming later', 'Set working directory', 'Choose agent', 'Model: Sonnet', 'Reasoning: High', 'Send']);
-  assert.match(html, /aria-disabled="true" aria-label="Coming later" title="Coming later"/);
+  assert.deepEqual(footer(html), ['Attach files', 'Microphone', 'Set working directory', 'Choose agent', 'Model: Sonnet', 'Reasoning: High', 'Send']);
+});
+
+test('the row holds the model and effort room only until the first model list', async () => {
+  assert.match(render({ available: true }, {}, { agents: [], scanningAgents: true }), /studio-chat-reading-models/);
+  assert.doesNotMatch(render({ available: true }, {}, { agents, scanningAgents: true }), /studio-chat-reading-models/);
+  assert.doesNotMatch(render({ available: true }, {}, { agents: [], scanningAgents: false }), /studio-chat-reading-models/);
+  const css = await readFile(new URL('../src/themes/chat.css', import.meta.url), 'utf8');
+  assert.match(css, /\.studio-chat-reading-models [^{]*:not\(:has\(\.jini-runtime-dropup-trigger\)\) \{ width: 182px; \}/);
 });
 
 test('Jini draws the folder button after the slot, so the sheet orders it back beside the attach button', async () => {
@@ -51,7 +58,8 @@ test('Jini draws the folder button after the slot, so the sheet orders it back b
 test('without a folder chooser the folder button stays in place, disabled, saying why', () => {
   const reason = 'No folder chooser on this computer.';
   const html = render({ available: false, reason });
-  assert.deepEqual(footer(html).slice(0, 4), ['Attach files', 'Set working directory', 'Microphone', 'Coming later']);
+  assert.deepEqual(footer(html).slice(0, 3), ['Attach files', 'Set working directory', 'Microphone']);
+  assert.match(html, /ri-folder-upload-line/);
   assert.match(html, new RegExp('aria-disabled="true" aria-label="Set working directory" title="' + reason.replace('.', '\\.') + '"'));
 });
 
