@@ -1,6 +1,7 @@
+import { useLibraryAssets } from '../shared/library-reads.js';
 import { useEffect, useState } from 'react';
 import { useT } from '@jini-ai/ui';
-import { ffmpegStatus, job, libraryPage, videoJobList, type Job } from '@sanaa/contracts';
+import { ffmpegStatus, job, videoJobList, type Job } from '@sanaa/contracts';
 import { field } from '../shared/controls.js';
 import { usePageContext, type Session, useReadState } from '../shared/hooks.js';
 import { streamJob } from '../shared/job-events.js';
@@ -11,7 +12,7 @@ export function useVideo(session: Session, useTHook = useT) {
   const [selected, select] = useState<string>();
   const [live, setLive] = useState<Job>();
   const statusRead = useReadState({ api, stamp, id: 'media.ffmpeg.status', args: '{}', schema: ffmpegStatus }), status = statusRead.value;
-  const assetsRead = useReadState({ api, stamp, id: 'library.list', args: '{"kind":"video"}', schema: libraryPage }), assets = assetsRead.value?.items.filter(asset => asset.mime.startsWith('video/')) ?? [];
+  const assetsRead = useLibraryAssets({ api, stamp, kind: 'video' }), assets = assetsRead.value?.items.filter(asset => asset.mime.startsWith('video/')) ?? [];
   const jobsRead = useReadState({ api, stamp, id: 'video.jobs.list', args: '{}', schema: videoJobList }), jobs = jobsRead.value ?? [];
   const current = reconcileJob(live?.id === selected ? live : undefined, jobs.find(item => item.id === selected));
   usePageContext({ api, route: '/video', selected: selected ? [selected] : [], scope: { jobId: selected }, visible: [...assets, ...jobs].map(value => value.id) });

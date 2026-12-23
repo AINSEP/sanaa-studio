@@ -1,5 +1,6 @@
+import { useLibraryAssets } from '../shared/library-reads.js';
 import { useEffect, useState } from 'react';
-import { libraryPage, project, projectList, projectMediaLinkList, projectRenderStart, projectTextExport, renderPresetId, type Project } from '@sanaa/contracts';
+import { project, projectList, projectMediaLinkList, projectRenderStart, projectTextExport, renderPresetId, type Project } from '@sanaa/contracts';
 import { useT } from '@jini-ai/ui';
 import { field } from '../shared/controls.js';
 import { type ReadState, type Session, useReadState } from '../shared/hooks.js';
@@ -14,8 +15,8 @@ export function useProjects(session: Session, showJob: (id: string) => void) {
   const loadedRead = useReadState({ api, id: 'project.get', args: JSON.stringify({ id }), schema: project, stamp, enabled: !!id }), loaded = loadedRead.value;
   const active = latestProject({ id, saved, loaded });
   useLeaveDeleted({ picked, shown: active?.id, select, accept, say: () => setSuccess(t('This project was deleted.')), listRead, loadedRead });
-  const mediaRead = useReadState({ api, id: 'library.list', args: '{"kind":"video","limit":100}', schema: libraryPage, stamp }), media = mediaRead.value?.items ?? [];
-  const audioRead = useReadState({ api, id: 'library.list', args: '{"kind":"audio","limit":100}', schema: libraryPage, stamp }), audio = audioRead.value?.items ?? [];
+  const mediaRead = useLibraryAssets({ api, stamp, kind: 'video' }), media = mediaRead.value?.items ?? [];
+  const audioRead = useLibraryAssets({ api, stamp, kind: 'audio' }), audio = audioRead.value?.items ?? [];
   const linksRead = useReadState({ api, id: 'project.media.links', args: JSON.stringify({ id }), schema: projectMediaLinkList, stamp, enabled: !!id }), links = linksRead.value;
   return {
     list, id, active, media, audio, links, select, t, accept, failures: [listRead, loadedRead, mediaRead, audioRead, linksRead],
