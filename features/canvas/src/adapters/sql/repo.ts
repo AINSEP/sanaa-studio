@@ -1,5 +1,5 @@
 import { document, Refusal, type SqlPort } from '@sanaa/contracts';
-import { emptyHistory, storedHistory } from '../../history.js';
+import { emptyHistory, storedDocument, storedHistory } from '../../history.js';
 import type { CanvasRepo } from '../../ports.js';
 import { z } from 'zod';
 import { damagedHistory, decodeHistory, encodeHistory } from './history-codec.js';
@@ -14,8 +14,8 @@ function readJournal(value: unknown) {
   if (history !== null) return decodeHistory(JSON.parse(history));
   // Upgrade the last pre-history undo slot without rewriting documents on open.
   if (previous === null) return structuredClone(emptyHistory);
-  const after = decode({ payload });
-  const before = decode({ payload: previous });
+  const after = storedDocument.parse(JSON.parse(payload));
+  const before = storedDocument.parse(JSON.parse(previous));
   return storedHistory.parse({ past: [{ command: 'legacy', revision: after.revision, before, after }], future: [] });
 }
 

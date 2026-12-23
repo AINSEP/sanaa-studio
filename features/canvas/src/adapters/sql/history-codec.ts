@@ -1,4 +1,4 @@
-import { artboard, canvasPage, document, layer, Refusal, studioLimits, type CanvasDocument, type Layer } from '@sanaa/contracts';
+import { artboard, canvasPage, document, Refusal, studioLimits, type CanvasDocument, type Layer } from '@sanaa/contracts';
 import { z } from 'zod';
 import { historyEntry, historyLimit, storedHistory, type StoredHistory } from '../../history.js';
 
@@ -7,7 +7,7 @@ const page = canvasPage.extend({ artboards: z.array(board).max(studioLimits.canv
 const snapshot = document.extend({ pages: z.array(page).max(studioLimits.canvasPages) });
 const edit = historyEntry.extend({ before: snapshot, after: snapshot });
 const encodedHistory = z.strictObject({
-  v: z.literal(2), parts: z.array(layer), past: z.array(edit).max(historyLimit), future: z.array(edit).max(historyLimit),
+  v: z.literal(2), parts: z.custom<Layer[]>(Array.isArray), past: z.array(edit).max(historyLimit), future: z.array(edit).max(historyLimit),
 });
 
 const budget = 12_000_000;

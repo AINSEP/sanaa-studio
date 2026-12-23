@@ -1,5 +1,5 @@
 import { appendHistory } from '@sanaa/command-history';
-import { document, Refusal, type CanvasDocument } from '@sanaa/contracts';
+import { artboard, canvasPage, document, Refusal, studioLimits, type CanvasDocument, type Layer } from '@sanaa/contracts';
 import { z } from 'zod';
 import type { RevisionRef } from './edit.js';
 import type { CanvasRepo } from './ports.js';
@@ -10,7 +10,13 @@ const command = z.enum(['legacy', 'artboard.add', 'artboard.resize_copy', 'artbo
   'layers.delete', 'layers.nudge', 'layers.paste', 'layers.duplicate', 'layers.arrange', 'media.relink', 'batch']);
 export type CanvasCommand = z.infer<typeof command>;
 export const historyEntry = z.object({ command, revision: z.number().int() });
-const entry = historyEntry.extend({ before: document, after: document });
+// Old snapshots keep their layer data untouched until it is restored.
+const storedBoard = artboard.extend({
+  layers: z.custom<Layer[]>(value => Array.isArray(value) && value.length <= studioLimits.canvasLayers),
+});
+const storedPage = canvasPage.extend({ artboards: z.array(storedBoard).max(studioLimits.canvasArtboards) });
+export const storedDocument = document.extend({ pages: z.array(storedPage).max(studioLimits.canvasPages) });
+const entry = historyEntry.extend({ before: storedDocument, after: storedDocument });
 export const storedHistory = z.object({ past: z.array(entry).max(historyLimit), future: z.array(entry).max(historyLimit) });
 export type StoredHistory = z.infer<typeof storedHistory>;
 export const emptyHistory: StoredHistory = { past: [], future: [] };
@@ -40,18 +46,23 @@ export function historyActions(repo: CanvasRepo, get: Get) {
     checkRevision(current, input.revision);
     const history = await repo.history(current.id);
     const [from, to] = direction === 'undo' ? [history.past, history.future] : [history.future, history.past];
-    const value = from.pop();
+    const value = from.at(-1);
     if (!value) throw new Refusal('not_found', 'This canvas has no edit to ' + direction + '.');
-    to.push(value);
     const payload = direction === 'undo' ? value.before : value.after;
-    return saveRevision(repo, { next: { ...payload, revision: current.revision + 1 }, expected: current.revision, history });
+    const checked = document.safeParse({ ...payload, revision: current.revision + 1 });
+    if (!checked.success || checked.data.id !== current.id) {
+      throw new Refusal('invalid_input', 'The saved canvas history contains a damaged snapshot.');
+    }
+    from.pop();
+    to.push(value);
+    return saveRevision(repo, { next: checked.data, expected: current.revision, history });
   }
   return {
     async historyList(input: { documentId: string }) {
       await get(input.documentId);
       const { past, future } = await repo.history(input.documentId);
       const summary = ({ command, revision }: z.infer<typeof entry>) => ({ command, revision });
-      return { undo: past.reverse().map(summary), redo: future.reverse().map(summary), limit: historyLimit };
+      return { undo: past.toReversed().map(summary), redo: future.toReversed().map(summary), limit: historyLimit };
     },
     undo: (input: RevisionRef) => step(input, 'undo'),
     redo: (input: RevisionRef) => step(input, 'redo'),
