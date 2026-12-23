@@ -1,7 +1,7 @@
 import { studioLimits } from '@sanaa/contracts';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { defineTool, empty, fallbackPath, id, localAccessSetting, memoryRequest, pageSize, settingsPatch, workspaceList, type InstallableModule, type Invocation, type LocalAccessMode, type SettingsPatch, type Risk, type RouteTable, type ApprovalSubject } from '@sanaa/contracts';
+import { defineTool, empty, fallbackPath, id, localAccessSetting, memoryRequest, pageSize, settingsPatch, workspaceList, type InstallableModule, type Invocation, type LocalAccessMode, type SettingsPatch, type RouteTable, type ApprovalSubject } from '@sanaa/contracts';
 import type { createApprovals } from './approvals.js';
 import type { createActivity } from './adapters/sql/activity.js';
 import type { SettingsStore } from './adapters/sql/settings.js';
@@ -24,12 +24,6 @@ export function createStudioState(): StudioState {
   return { context: { route: fallbackPath, selectedIds: [], visibleIds: [] }, nav: { route: fallbackPath, version: 0 } };
 }
 const studioSettingsPatch = settingsPatch.extend({ localAccess: localAccessSetting.shape.localAccess.optional() });
-const studioRisk = {
-  'get_page_context': 'read', 'studio.ids.new': 'read', 'studio.context.set': 'write', 'studio.navigate': 'write', 'studio.shell.navigate': 'read',
-  'diagnostics.memory.get': 'read', 'activity.list': 'read', 'studio.approvals.list': 'read',
-  'studio.settings.get': 'read', 'studio.settings.set': 'write',
-  'settings.local_access.get': 'read', 'settings.local_access.set': 'write',
-} satisfies Record<string, Risk>;
 
 export function studioTools(required: {
   memory: ReturnType<typeof createMemoryReader>; activity: ReturnType<typeof createActivity>; approvals: ReturnType<typeof createApprovals>;
@@ -43,7 +37,7 @@ export function studioTools(required: {
   // so a Studio that already followed it is not moved off the page it is on.
   if (!route.safeParse(state.context.route).success) state.context = createStudioState().context;
   if (!route.safeParse(state.nav.route).success) state.nav = { ...state.nav, route: fallbackPath };
-  return { derived: studioRisk, tools: [
+  return { tools: [
     defineTool({ id: 'studio.ids.new', risk: 'read', description: 'Generate 1 to 256 fresh UUID v4 identifiers for new objects, jobs, or outputs.\nUse when: Creating a new item, job, or output that requires a caller-supplied UUID, or preparing stable IDs before retrying a request.\nDon\'t use when: Looking up an existing asset, document, project, or job ID — use get_page_context, library.list, canvas.document.list, or project.list instead.\nArguments: count (integer 1–256, required) specifying how many UUIDs to generate.\nReturns: Object with ids (array of count UUID strings).\nSide effects: None; pure read-only UUID generation.\nFails when: invalid_input if count is missing, not an integer, below 1, or above 20.\nExample requests: "give me three fresh IDs for new layers"; "generate a new unique ID before I create an asset".',
       usageNotes: 'Use one ID per new object, request or result. Reuse it when retrying the same operation. Look up existing IDs in Studio.',
       keywords: ['uuid', 'generate id', 'new identifier', 'fresh id', 'request id', 'unique id'], input: z.strictObject({ count: z.number().int().min(1).max(studioLimits.uuidBatch) }), example: { count: 3 },

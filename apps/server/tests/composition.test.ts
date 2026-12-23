@@ -3,8 +3,10 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { toolRisks } from '@sanaa/contracts';
 import { compose, migrations } from '../src/composition/index.js';
 import { slices } from '../src/composition/manifest.js';
+import builtInToolRisks from './fixtures/built-in-tool-risks.json' with { type: 'json' };
 
 test('the migration IDs are unique and retain their application order', () => {
   const ids = migrations.map(migration => migration.id);
@@ -17,7 +19,7 @@ test('the migration IDs are unique and retain their application order', () => {
   assert.equal(new Set(ids).size, ids.length);
 });
 
-test('boot mounts each manifest slice and attaches its declared tools', async t => {
+test('boot mounts each manifest slice and attaches tools with the reviewed risks', async t => {
   const mounts = Object.entries(slices).map(([id, slice]) => [id, t.mock.method(slice, 'mount')] as const);
   const root = await mkdtemp(join(tmpdir(), 'sanaa-composition-'));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -29,6 +31,7 @@ test('boot mounts each manifest slice and attaches its declared tools', async t 
       assert.ok(slice?.tools.length, id);
       for (const tool of slice.tools) assert.equal(host.registry.get(tool.id), tool, tool.id);
     }
+    assert.deepEqual(toolRisks([...host.registry.values()]), builtInToolRisks);
   } finally {
     await host.close();
   }
