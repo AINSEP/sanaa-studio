@@ -44,8 +44,9 @@ import type { FolderPicker } from '../adapters/jini/folder-picker.js';
 import { createChatRuntime, type ChatMedia } from './chat-runtime.js';
 import { moduleServices } from './bridges/module-services.js';
 
-export const migrations = [...slices['media-library'].migrations, ...slices.canvas.migrations, ...slices.video.migrations, ...slices.project.migrations, activityMigration, modulesMigration, settingsMigration,
-  ...slices.chat.migrations, ...slices.fonts.migrations, ...slices['brand-kit'].migrations].sort((a, b) => a.id.localeCompare(b.id));
+export const migrations = [
+  ...Object.values(slices).flatMap(slice => slice.migrations), activityMigration, modulesMigration, settingsMigration,
+].sort((a, b) => a.id.localeCompare(b.id));
 
 /** A fixed catalog, or one built once the host has the services its modules need. */
 type ModuleSource = readonly ModuleDefinition[] | ((editors: LiveEditors) => Promise<readonly ModuleDefinition[]>);
