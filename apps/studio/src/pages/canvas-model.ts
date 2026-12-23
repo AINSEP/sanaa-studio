@@ -57,21 +57,21 @@ export function useCanvas(session: Session, options: CanvasOptions = {}) {
       const parsed = document.safeParse(result);
       if (parsed.success) open(parsed.data.id, parsed.data.slug);
     },
-    ...inspectorEdits({ invoke, save, change, layer, board, images }),
+    ...inspectorEdits({ invoke, save, change, layer, board, images, layerIds: interaction.selection }),
     ...canvasEdits({ session, interaction, setInteraction, save, marquee, t }),
     failures: [listedRead, registryRead, imagesRead, ...reads.failures],
   };
 }
 
-function inspectorEdits({ invoke, save, change, layer, board, images }: {
-  invoke: Session['invoke']; save: SaveCanvas; change: Target; layer?: Layer; board?: Artboard; images: z.infer<typeof asset>[];
+function inspectorEdits({ invoke, save, change, layer, board, images, layerIds }: {
+  invoke: Session['invoke']; save: SaveCanvas; change: Target; layer?: Layer; board?: Artboard; images: z.infer<typeof asset>[]; layerIds: string[];
 }) {
   return {
     addBoard: (data: FormData) => save(next => invoke('canvas.artboard.add', boardInput(data, next))),
     resizeCopy: (preset: CanvasResizePreset) => save(next => invoke('canvas.artboard.resize_copy', { ...next, preset })),
     addLayer: (data: FormData) => save(next => invoke('canvas.layer.add', { ...next, layer: newLayer(data, { board, images }) })),
     setFont: (data: FormData) => save(next => invoke('canvas.layer.set_font', { ...next, id: layer?.id, fontId: field(data, 'fontId') || null })),
-    applyBrand: (data: FormData) => save(next => invoke('brand.apply_to_canvas', { ...next, brandId: field(data, 'brandId'),
+    applyBrand: (data: FormData) => save(next => invoke('brand.apply_to_canvas', { ...next, layerIds, brandId: field(data, 'brandId'),
       colorName: field(data, 'colorName') || null, fontId: field(data, 'fontId') || null })),
     move: (data: FormData) => save(next => invoke('canvas.layer.transform', { ...next, id: layer?.id, ...newPosition(data, layer), anchor: field(data, 'anchor'), rotation: Number(field(data, 'rotation')) })),
     order: (data: FormData) => save(next => invoke('canvas.layer.order', { ...next, id: layer?.id, index: Number(field(data, 'order')) })),
