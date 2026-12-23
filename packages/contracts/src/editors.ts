@@ -31,7 +31,7 @@ export const craftEditorPage = z.object({
     width: z.number().int().positive(), top: z.number().int().nonnegative(), bottom: z.number().int().nonnegative().optional(),
     place: z.enum(['over', 'beside']).optional(),
   }),
-  /** What Studio paints around the editor, so the two read as one window. Absent: `editorColors`. */
+  /** What Studio paints around the editor in dark, so the two read as one window. Absent: `editorColors`. */
   /** `dim`: the colour of dim text, for surfaces too light for the dark theme's own. */
   colors: z.object({ surface: hexColor, field: hexColor, dim: hexColor.optional() }).optional(),
   /**
@@ -41,8 +41,12 @@ export const craftEditorPage = z.object({
   menuRow: z.object({
     place: z.literal('over'), height: z.number().int().positive(), end: z.number().int().nonnegative(), color: hexColor,
   }).optional(),
-  /** The editor follows Studio's light or dark. Absent: it stays dark, and so does what Studio draws over it. */
-  themes: z.boolean().optional(),
+  /**
+   * The editor follows Studio's light or dark, and these are its colours in light, for what Studio paints around it.
+   * `menu` is its own menu row's; absent, that of `surface`. Without `light` the editor stays dark, and so does what
+   * Studio draws over it.
+   */
+  light: z.object({ surface: hexColor, field: hexColor, menu: hexColor.optional() }).optional(),
   /** Draws a large editor smaller. Absent: 1. */
   zoom: z.number().min(0.25).max(2).optional(),
 });

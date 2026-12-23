@@ -2,6 +2,16 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { effectiveTokens, resolveToken } from '@jini-ai/theming';
+import type { CraftEditorPage } from '@sanaa/contracts';
+import { deckcraftPage } from '../../../features/deckcraft/manifest.js';
+import { effectcraftPage } from '../../../features/effectcraft/manifest.js';
+import { figcraftPage } from '../../../features/figcraft/manifest.js';
+import { filmcraftPage } from '../../../features/filmcraft/manifest.js';
+import { lightcraftPage } from '../../../features/lightcraft/manifest.js';
+import { pdfcraftPage } from '../../../features/pdfcraft/manifest.js';
+import { photocraftPage } from '../../../features/photocraft/manifest.js';
+import { soundcraftPage } from '../../../features/soundcraft/manifest.js';
+import { vectorcraftPage } from '../../../features/vectorcraft/manifest.js';
 import { editorPageCss } from '../appearance-build.js';
 import { themeIds } from '../src/themes/preference.js';
 
@@ -72,14 +82,34 @@ for (const id of themeIds) test(id + ' keeps text at 4.5:1 in both schemes', asy
 
 /* The editor-page rules for Studio's own parts in dark. They also dress the editor's frame in both schemes. */
 const darkEditorParts = /^:root\[data-color-scheme="dark"\] \.studio-shell(\.studio-shell)?\[data-editor="true"\]/;
-/* Any editor-page rule for those parts that is not limited to dark, so that it reaches them in light too. */
-const lightEditorParts = /(^|,\s*)\.studio-shell[^,]*\[data-editor="true"\] :is\([^)]*\.studio-nav\b/;
+/* The editor-page rules for the same parts in light, over an editor that turns light. */
+const lightEditorParts = /(^|,\s*):root\[data-color-scheme="light"\] \.studio-shell(\.studio-shell)?\[data-editor="true"\]:not\(\[data-editor-dark\]\) :is\(/;
 
-test('on an editor page in light, Studio\'s own parts keep the app\'s light colours at 4.5:1', async () => {
+const lightEditors = Object.entries({
+  deckcraftPage, effectcraftPage, figcraftPage, filmcraftPage, lightcraftPage, pdfcraftPage, photocraftPage, soundcraftPage, vectorcraftPage,
+}) satisfies [string, CraftEditorPage][];
+
+test('on an editor page in light, Studio\'s own parts wear the editor\'s light colours at 4.5:1, under every theme accent', async () => {
   const sheets = [editorPageCss(await sheet('ember/theme.css')), await sheet('editor-surface.css')];
   const surface = sheets.flatMap(css => declarations(css, lightEditorParts));
-  assert.deepEqual(surface, []);
-  for (const id of themeIds) assertReadable(new Map([...await themeTokensFor(id, 'light'), ...surface]), 'editor page under ' + id + ' light');
+  for (const id of themeIds) {
+    const page = await themeTokensFor(id, 'light');
+    for (const [editor, { light }] of lightEditors) {
+      const inline: [string, string][] = [['--editor-light-surface', light.surface], ['--editor-light-field', light.field]];
+      const tokens = new Map([...page, ...surface, ...inline]);
+      assert.equal(resolveToken(tokens, '--surface'), light.surface);
+      assertReadable(tokens, editor + ' under ' + id + ' light');
+      // The palest accent a person can pick.
+      assertReadable(new Map([...tokens, ['--highlight', '#ffffff']]), editor + ' under ' + id + ' light with a white accent');
+    }
+  }
+});
+
+test('over an editor that stays dark, Studio\'s own parts keep the app\'s light colours', async () => {
+  const sheets = [editorPageCss(await sheet('ember/theme.css')), await sheet('editor-surface.css')];
+  // A rule for those parts that is not limited to a scheme would reach them in light too.
+  const anyScheme = /(^|,\s*)\.studio-shell[^,]*\[data-editor="true"\] :is\([^)]*\.studio-nav\b/;
+  assert.deepEqual(sheets.flatMap(css => declarations(css, anyScheme)), []);
 });
 
 test('the editor-page colours keep text at 4.5:1 for both editors, under every theme accent', async () => {

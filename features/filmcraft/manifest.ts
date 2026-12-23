@@ -11,7 +11,7 @@ export const filmcraftPage = {
   // FilmCraft's own embedding mode: it opens and saves through messages with the page that frames it.
   query: 'host=parent',
   aliases: [],
-  themes: true,
+  light: { surface: '#e8e8e8', field: '#fafafa' },
   // The timeline takes the whole width below the monitors, so the chat sits beside the editor.
   panel: { width: 340, top: 0, place: 'beside' },
   colors: { surface: '#1d1d1d', field: '#0e0e0e' },

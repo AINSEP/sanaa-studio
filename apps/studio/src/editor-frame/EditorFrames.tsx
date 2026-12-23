@@ -62,7 +62,7 @@ function EditorFrame({ site, title, active, chat, side, session, documents }: Fr
     api: session.api, load: documents?.driver, save: actions.save, exported: actions.exported, panel: next => { publishPlace(site.moduleId, next); },
   });
   useAbsentEditor(site.moduleId, model.files === 'absent');
-  return <section className="studio-editor" data-dark={!site.themes || undefined} data-active={active} data-side={side} inert={!active} aria-label={t(title)}
+  return <section className="studio-editor" data-dark={!site.light || undefined} data-active={active} data-side={side} inert={!active} aria-label={t(title)}
     style={frameStyle(site, place ?? site.panel.place ?? 'over', chat) as CSSProperties}>
     {model.files === 'ready'
       // Named by label, not `title`: the shell turns titles into tooltips, which would float over the whole editor.

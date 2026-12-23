@@ -41,10 +41,11 @@ export function frameStyle(site: CraftEditorPage, place: EditorPanelPlace, chat:
 }
 
 /** What `editor-surface.css` and the menu row take from the open editor's manifest. */
-export function editorVariables({ colors = editorColors, menuRow }: CraftEditorPage): Record<`--${string}`, string> {
+export function editorVariables({ colors = editorColors, light, menuRow }: CraftEditorPage): Record<`--${string}`, string> {
   return {
     '--editor-surface': colors.surface, '--editor-field': colors.field,
     ...'dim' in colors && colors.dim ? { '--editor-dim': colors.dim } : {},
+    ...light ? { '--editor-light-surface': light.surface, '--editor-light-field': light.field, '--editor-light-menu': light.menu ?? light.surface } : {},
     ...menuRow ? { '--studio-menu-height': menuRow.height + 'px' } : {},
   };
 }

@@ -44,7 +44,7 @@ export function AppShell(props: ShellProps) {
   };
   const close = () => column.close(props.chatShown);
   const press = (side: 'ai' | 'controls') => narrow && column.open && column.side === side ? close() : column.show(side);
-  return <div className="studio-shell" data-editor={!!site} data-editor-dark={(!!site && !site.themes) || undefined}
+  return <div className="studio-shell" data-editor={!!site} data-editor-dark={(!!site && !site.light) || undefined}
     data-side={column.side} data-column-open={column.open}
     style={site && editorVariables(site) as CSSProperties}>
     <NavBar nav={nav} go={props.go} session={props.session} scheme={props.scheme} setScheme={props.setScheme} bell={props.bell} marks={props.marks}/>

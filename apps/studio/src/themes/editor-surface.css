@@ -1,8 +1,9 @@
-/* Editor pages in dark: nav, menu row, chat and toast wear the open editor's colours; in light they wear the app's own.
-   So does the frame around the editor (.studio-editor, with its loading and failure screens). An editor that cannot turn
-   light (no `themes` in its manifest) stays dark in both, with the menu row over it. The build derives the palette from the default theme's dark tokens (appearance-build.ts); this adds
-   what comes from the editor and what is computed from those tokens. The shell sets --editor-surface, --editor-field and,
-   where named, --editor-dim from the editor's manifest, and the menu row --studio-menu-color. */
+/* Editor pages: nav, menu row, chat, toast and the frame around the editor (.studio-editor, with its loading and failure
+   screens) wear the open editor's colours, dark or light with Studio. An editor that cannot turn light (no `light` in its
+   manifest) stays dark in both, with the menu row over it; the rest is then the app's own light. The build derives both
+   palettes from the default theme's tokens (appearance-build.ts); this adds what comes from the editor and what is computed
+   from those tokens. The shell sets --editor-surface, --editor-field, --editor-light-surface, --editor-light-field,
+   --editor-light-menu and, where named, --editor-dim from the editor's manifest, and the menu row --studio-menu-color. */
 :root[data-color-scheme="dark"] .studio-shell.studio-shell[data-editor="true"] :is(.studio-nav, .studio-menu-row, .studio-column, .studio-toast),
 :root[data-color-scheme="dark"] .studio-shell.studio-shell[data-editor="true"] .studio-editor,
 .studio-shell.studio-shell[data-editor="true"] .studio-editor[data-dark],
@@ -11,8 +12,31 @@
   --bg: var(--editor-surface);
   --surface: var(--editor-surface);
   --surface-2: var(--editor-field);
-  --faint: var(--muted);
   --accent-text: color-mix(in srgb, var(--highlight) 64%, white);
+  --nav-bg: var(--editor-surface);
+  --popover: color-mix(in srgb, var(--surface) 98%, var(--fg));
+}
+/* Editors' light greys run from near white to a middle grey, so lines and fills are steps darker than the surface,
+   and accent text is dark enough for any accent on the darkest of them. */
+:root[data-color-scheme="light"] .studio-shell.studio-shell[data-editor="true"]:not([data-editor-dark]) :is(.studio-nav, .studio-menu-row, .studio-column, .studio-toast, .studio-editor) {
+  color-scheme: light;
+  --bg: var(--editor-light-surface);
+  --surface: var(--editor-light-surface);
+  --surface-2: var(--editor-light-field);
+  --surface-3: color-mix(in srgb, var(--surface) 92%, black);
+  --border: color-mix(in srgb, var(--surface) 87%, black);
+  --border-strong: color-mix(in srgb, var(--surface) 57%, black);
+  --accent-text: color-mix(in srgb, var(--highlight) 34%, black);
+  --nav-bg: var(--editor-light-surface);
+  --nav-active-bg: color-mix(in srgb, var(--surface) 86%, black);
+  --popover: color-mix(in srgb, var(--surface) 50%, white);
+}
+:root[data-color-scheme="dark"] .studio-shell.studio-shell[data-editor="true"] :is(.studio-nav, .studio-menu-row, .studio-column, .studio-toast),
+:root[data-color-scheme="dark"] .studio-shell.studio-shell[data-editor="true"] .studio-editor,
+.studio-shell.studio-shell[data-editor="true"] .studio-editor[data-dark],
+.studio-shell.studio-shell[data-editor="true"][data-editor-dark] .studio-menu-row,
+:root[data-color-scheme="light"] .studio-shell.studio-shell[data-editor="true"]:not([data-editor-dark]) :is(.studio-nav, .studio-menu-row, .studio-column, .studio-toast, .studio-editor) {
+  --faint: var(--muted);
   --accent-dim: color-mix(in srgb, var(--highlight) 16%, var(--surface));
   --primary-hover: color-mix(in srgb, var(--primary) 88%, black);
   --primary-dim: var(--surface-3);
@@ -20,11 +44,9 @@
   --selected-ring: var(--highlight);
   --selected-text: var(--fg);
   --selected-text-on-tint: var(--fg);
-  --nav-bg: var(--editor-surface);
   --nav-border: var(--border);
   --nav-active-fg: var(--fg-strong);
   --nav-active-marker: var(--highlight);
-  --popover: color-mix(in srgb, var(--surface) 98%, var(--fg));
   --chat-user-bubble: var(--surface-3);
   --chat-user-bubble-ink: var(--fg);
   color: var(--fg);
@@ -63,11 +85,14 @@
 :root[data-accent-override] .studio-shell.studio-shell[data-editor="true"][data-editor-dark] .studio-menu-row {
   --accent-text: color-mix(in srgb, var(--highlight) 42%, white);
 }
-/* The row over an editor's own menu row is only as wide as its buttons; in dark it takes that menu row's colour. */
+/* The row over an editor's own menu row is only as wide as its buttons; it takes that menu row's colour. */
 :root[data-color-scheme="dark"] .studio-menu-row[data-over],
 .studio-shell[data-editor-dark] .studio-menu-row[data-over] { background: var(--studio-menu-color); }
-/* An editor that follows Studio, in light. The frame's color-scheme is what an editor that follows the system reads. */
-:root[data-color-scheme="light"] .studio-shell .studio-editor:not([data-dark]) { color-scheme: light; background: var(--bg); }
+:root[data-color-scheme="light"] .studio-shell:not([data-editor-dark]) .studio-menu-row[data-over] { background: var(--editor-light-menu); }
+/* An editor in light. The frame's color-scheme, set above, is what an editor that follows the system reads. */
+:root[data-color-scheme="light"] .studio-shell .studio-editor:not([data-dark]) {
+  background: linear-gradient(var(--editor-light-menu) var(--studio-editor-menu-height), var(--bg) 0);
+}
 :root[data-color-scheme="light"] .studio-shell .studio-editor:not([data-dark]) :is(.studio-editor-loading, .studio-editor-missing) {
   background: var(--bg);
 }

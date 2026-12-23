@@ -45,3 +45,12 @@ test('the dark colours reach Studio\'s own parts over an editor that stays dark,
     '.studio-shell[data-editor="true"][data-editor-dark] .studio-menu-row',
   ]);
 });
+
+test('the light colours reach Studio\'s own parts only over an editor that turns light, without the highlight or the type', async () => {
+  const css = editorPageCss(await readFile(new URL('../src/themes/ember/theme.css', import.meta.url), 'utf8'));
+  const [, light] = css.split('}\n');
+  assert.ok(light!.startsWith(':root[data-color-scheme="light"] .studio-shell[data-editor="true"]:not([data-editor-dark]) :is('), light);
+  assert.match(light!, /--fg: #1f1f1f;/);
+  assert.match(light!, /--muted: color-mix\(in srgb, #515151 80%, black\);/);
+  assert.doesNotMatch(light!, /--highlight[\w-]*:|--font-|--space-/);
+});
