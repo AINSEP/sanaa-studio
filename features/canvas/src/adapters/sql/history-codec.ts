@@ -18,7 +18,7 @@ export function damagedHistory() {
 }
 
 export function decodeHistory(value: unknown): StoredHistory {
-  if (!(value && typeof value === 'object' && 'v' in value)) return storedHistory.parse(value);
+  if (!(value && typeof value === 'object' && ('v' in value || 'parts' in value))) return storedHistory.parse(value);
   const { parts, past, future } = encodedHistory.parse(value);
   function expand(doc: z.infer<typeof snapshot>): CanvasDocument {
     return { ...doc, pages: doc.pages.map(page => ({ ...page, artboards: page.artboards.map(board => ({

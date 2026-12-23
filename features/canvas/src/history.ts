@@ -12,7 +12,8 @@ export type CanvasCommand = z.infer<typeof command>;
 export const historyEntry = z.object({ command, revision: z.number().int() });
 // Old snapshots keep their layer data untouched until it is restored.
 const storedBoard = artboard.extend({
-  layers: z.custom<Layer[]>(value => Array.isArray(value) && value.length <= studioLimits.canvasLayers),
+  layers: z.custom<Layer[]>(value => Array.isArray(value) && value.length <= studioLimits.canvasLayers &&
+    value.every(layer => layer !== null && typeof layer === 'object' && !Array.isArray(layer))),
 });
 const storedPage = canvasPage.extend({ artboards: z.array(storedBoard).max(studioLimits.canvasArtboards) });
 export const storedDocument = document.extend({ pages: z.array(storedPage).max(studioLimits.canvasPages) });
@@ -40,6 +41,10 @@ export function record(history: StoredHistory, input: { command: CanvasCommand; 
   });
 }
 
+function hasDuplicateLayers(doc: CanvasDocument) {
+  return doc.pages.some(page => page.artboards.some(board => new Set(board.layers.map(layer => layer.id)).size !== board.layers.length));
+}
+
 export function historyActions(repo: CanvasRepo, get: Get) {
   async function step(input: RevisionRef, direction: 'undo' | 'redo') {
     const current = await get(input.documentId);
@@ -50,7 +55,7 @@ export function historyActions(repo: CanvasRepo, get: Get) {
     if (!value) throw new Refusal('not_found', 'This canvas has no edit to ' + direction + '.');
     const payload = direction === 'undo' ? value.before : value.after;
     const checked = document.safeParse({ ...payload, revision: current.revision + 1 });
-    if (!checked.success || checked.data.id !== current.id) {
+    if (!checked.success || checked.data.id !== current.id || hasDuplicateLayers(checked.data)) {
       throw new Refusal('invalid_input', 'The saved canvas history contains a damaged snapshot.');
     }
     from.pop();
