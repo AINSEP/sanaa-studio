@@ -105,7 +105,11 @@ async function chatRoundTrip(harness: Awaited<ReturnType<typeof fakeHarness>>) {
     assert.ok(trashed.ok);
     assert.match(JSON.stringify(trashed.value), new RegExp(assetId));
     const history = { id: 'chat.history', input: {} };
-    assert.deepEqual(await app.host.dispatcher.call(history, 'agent'), await app.host.dispatcher.call(history, 'owner'));
+    const [forAgent, forOwner] = [await app.host.dispatcher.call(history, 'agent'), await app.host.dispatcher.call(history, 'owner')];
+    assert.ok(forAgent.ok && forOwner.ok);
+    assert.match(JSON.stringify(forOwner.value), /"subject":/, 'The owner reads what each card asked.');
+    const withoutSentences = JSON.stringify(forOwner.value, (key, value: unknown) => key === 'subject' ? undefined : value);
+    assert.deepEqual(JSON.parse(JSON.stringify(forAgent.value)), JSON.parse(withoutSentences), 'The agent reads all of it but those sentences.');
   } finally { await app.close(); }
 }
 
