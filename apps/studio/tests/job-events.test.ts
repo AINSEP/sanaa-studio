@@ -330,3 +330,31 @@ test('followers share one stream and replay its latest snapshot until the last f
   stopSecond();
   assert.equal(requests[0]?.aborted, true);
 });
+
+test('a new follower can reopen a refused stream while an earlier follower is still mounted', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const running = { id, state: 'running' };
+  const updated = { ...running, progress: 0.8 };
+  let requests = 0;
+  const api = createApi(async () => {
+    requests++;
+    if (requests === 1) return events(JSON.stringify(running));
+    if (requests === 2) return new Response(null, { status: 403 });
+    return events(JSON.stringify(updated));
+  });
+  const updates: unknown[] = [];
+  const follow = jobFollower(api, () => undefined);
+  const first = follow('demo.job.get', id, value => updates.push(value));
+  await setImmediate();
+  t.mock.timers.tick(250);
+  await setImmediate();
+  const recent: unknown[] = [];
+  const second = follow('demo.job.get', id, value => recent.push(value));
+  assert.deepEqual(recent, [running]);
+  await setImmediate();
+  first();
+  second();
+  assert.equal(requests, 3);
+  assert.deepEqual(updates, [running, updated]);
+  assert.deepEqual(recent, [running, updated]);
+});

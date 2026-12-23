@@ -116,42 +116,42 @@ async function* bodyChunks(body: ReadableStream<Uint8Array>, signal: AbortSignal
 }
 
 type JobListener = { update(value: JobEvent): boolean; finish(error?: unknown): void };
-type SharedJob = { abort: AbortController; listeners: Set<JobListener>; latest?: JobEvent };
+type SharedJob = { abort: AbortController; listeners: Set<JobListener>; latest?: JobEvent; needsStream: boolean };
 type JobAddress = Pick<StreamInput, 'api' | 'id' | 'tool'>;
 const followedJobs = new WeakMap<StudioApi, Map<string, SharedJob>>();
 
-function openSharedJob(address: JobAddress): SharedJob {
-  const shared: SharedJob = { abort: new AbortController(), listeners: new Set() };
+function followSharedJob(address: JobAddress, shared: SharedJob) {
+  shared.needsStream = false;
   const onUpdate = (value: JobEvent) => {
     if (newerJob(shared.latest, value) !== value) return false;
     let accepted = false;
-    for (const listener of [...shared.listeners]) {
+    for (const listener of Array.from(shared.listeners)) {
       if (shared.listeners.has(listener) && listener.update(value)) accepted = true;
     }
     if (accepted) shared.latest = value;
     return accepted;
   };
   const finish = (error?: unknown) => {
-    for (const listener of [...shared.listeners]) {
+    if (error !== undefined) shared.needsStream = true;
+    for (const listener of Array.from(shared.listeners)) {
       if (shared.listeners.has(listener)) listener.finish(error);
     }
   };
   void streamJob({ ...address, signal: shared.abort.signal, onUpdate })
     .then(ended => { if (ended) finish(); }, finish);
-  return shared;
 }
 
 function joinJob(address: JobAddress, listener: JobListener) {
   const jobs = followedJobs.get(address.api) ?? new Map<string, SharedJob>();
   followedJobs.set(address.api, jobs);
   const key = jobPath(address);
-  const shared = jobs.get(key) ?? openSharedJob(address);
+  const shared: SharedJob = jobs.get(key) ?? { abort: new AbortController(), listeners: new Set<JobListener>(), needsStream: true };
   jobs.set(key, shared);
   shared.listeners.add(listener);
   if (shared.latest) listener.update(shared.latest);
+  if (shared.needsStream) followSharedJob(address, shared);
   return () => {
-    shared.listeners.delete(listener);
-    if (shared.listeners.size) return;
+    if (!shared.listeners.delete(listener) || shared.listeners.size) return;
     jobs.delete(key);
     shared.abort.abort();
   };
