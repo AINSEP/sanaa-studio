@@ -4,12 +4,13 @@ import { z } from 'zod';
 /** `studio.navigate` results and the server's navigation state. The route is checked against the active registry where it is used. */
 export const navigation = z.object({ route: z.string(), version: z.number() });
 export const navigationState = navigation.extend({ registryRevision: z.number().int().nonnegative() });
-const securedCatalog = z.array(z.object({
+/** The tool list and the registry revision it belongs to, the same counter as `registryRevision` above. */
+const securedCatalog = z.object({ revision: z.number().int().nonnegative(), tools: z.array(z.object({
   id: z.string(), description: z.string(), inputSchema: z.unknown(), risk: z.string(),
   purpose: z.string().optional(), usageNotes: z.string().optional(),
   keywords: z.array(z.string()).default([]), page: z.string().optional(),
-}));
-export type CatalogTool = z.output<typeof securedCatalog>[number];
+})) });
+export type CatalogTool = z.output<typeof securedCatalog>['tools'][number];
 
 /** Whether a file Studio serves is there yet, such as an editor page that downloads with its module. */
 export async function fileInstalled(path: string, fetcher: typeof fetch = fetch) {

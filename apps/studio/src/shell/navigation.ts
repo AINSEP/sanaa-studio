@@ -123,6 +123,19 @@ function workspaceRoute(table: RouteTable, memory: RefObject<string>): RouteMatc
   return library;
 }
 
+/**
+ * Records a polled navigation version and says whether to open its page. `before` is what had been seen when the request
+ * was sent. A lower version, with nothing seen meanwhile, is a restarted server's: counting starts again from it without
+ * opening its page, since a fresh server reports the Library and the owner must stay where they are.
+ */
+function hearVersion(seen: RefObject<number | undefined>, before: number | undefined, version: number) {
+  const last = seen.current;
+  const restarted = last !== undefined && last === before && version < last;
+  if (!restarted && last !== undefined && version <= last) return false;
+  seen.current = version;
+  return !restarted && last !== undefined;
+}
+
 function useNavigationPoll(required: {
   api: StudioApi; open(next: string): void; seen: RefObject<number | undefined>; table: RefObject<RouteTable>; observe(revision: number): void;
 }) {
@@ -130,14 +143,14 @@ function useNavigationPoll(required: {
   useEffect(() => {
     let active = true;
     const poll = oneAtATime(async () => {
+      const before = seen.current;
       if (!document.hidden) await api.request('/api/navigation').then(res => res.json()).then(raw => {
         if (!active) return;
         const value = navigationState.parse(raw);
         observe(value.registryRevision);
-        if (seen.current !== undefined && value.version <= seen.current) return;
+        if (!hearVersion(seen, before, value.version)) return;
         const target = redirectAddress(table.current, value.route).address;
-        if (seen.current !== undefined && !isShowing(table.current, target, currentAddress())) open(target);
-        seen.current = value.version;
+        if (!isShowing(table.current, target, currentAddress())) open(target);
       }).catch(() => undefined);
     });
     void poll();

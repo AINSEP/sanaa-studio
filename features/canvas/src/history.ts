@@ -1,5 +1,5 @@
 import { appendHistory } from '@sanaa/command-history';
-import { artboard, canvasPage, document, Refusal, studioLimits, type CanvasDocument, type Layer } from '@sanaa/contracts';
+import { artboard, canvasPage, document, Refusal, studioLimits, type CanvasDocument, type CanvasHistory, type Layer } from '@sanaa/contracts';
 import { z } from 'zod';
 import type { RevisionRef } from './edit.js';
 import type { CanvasRepo } from './ports.js';
@@ -77,7 +77,7 @@ export function historyActions(repo: CanvasRepo, get: Get) {
       await get(input.documentId);
       const { past, future } = await repo.history(input.documentId);
       const summary = ({ command, revision }: z.infer<typeof entry>) => ({ command, revision });
-      return { undo: past.toReversed().map(summary), redo: future.toReversed().map(summary), limit: historyLimit };
+      return { undo: past.toReversed().map(summary), redo: future.toReversed().map(summary), limit: historyLimit } satisfies CanvasHistory;
     },
     undo: (input: RevisionRef) => step(input, 'undo'),
     redo: (input: RevisionRef) => step(input, 'redo'),

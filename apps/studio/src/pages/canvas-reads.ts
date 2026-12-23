@@ -1,19 +1,9 @@
 import { useContext, useEffect, useRef, useState } from 'react';
-import { canvasMediaLinks, canvasShortcuts } from '@sanaa/contracts';
-import { z } from 'zod';
+import { canvasClipboard as clipboardSchema, canvasHistory as historySchema, canvasMediaLinks, canvasShortcutList as shortcutsSchema } from '@sanaa/contracts';
 import { type Session, useReadState } from '../shared/hooks.js';
 import { pollWhileVisible } from '../shared/visible-poll.js';
 import { PageActive } from '../shell/page-slots.js';
 import type { Target } from './canvas-edit-model.js';
-
-const entry = z.object({ command: z.string(), revision: z.number() });
-const historySchema = z.object({ undo: z.array(entry), redo: z.array(entry), limit: z.number() });
-const shortcutsSchema: z.ZodType<typeof canvasShortcuts> = z.array(z.object({
-  action: z.enum(['delete', 'left', 'right', 'up', 'down', 'clear', 'selectAll', 'copy', 'paste', 'duplicate', 'undo', 'redo']),
-  key: z.enum(['Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Escape', 'a', 'c', 'v', 'd', 'z', 'y']),
-  mod: z.boolean(), shift: z.boolean(),
-}));
-const clipboardSchema = z.object({ count: z.number() });
 
 export function useEditorReads(session: Session, target: Target, poll: { pollStamp: number; hasImages: boolean }) {
   const { api, stamp } = session;
