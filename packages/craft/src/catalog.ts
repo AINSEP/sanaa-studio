@@ -57,16 +57,24 @@ export const commandQuery = z.strictObject({ command: z.string().min(1).max(128)
 const bestLimit = 5;
 /** How many ids an unknown command is answered with. */
 const closestLimit = 3;
+/** The most of one command's parameter docs a `best` row carries; a few commands document tens of thousands. */
+const bestParamsChars = 1500;
+
+function brief(command: SearchableCommand, describe: string): SearchableCommand {
+  if (command.params.length <= bestParamsChars) return command;
+  return { ...command, params: command.params.slice(0, bestParamsChars) + '… (cut; ' + describe + ' has all of it)' };
+}
 
 /**
  * What a searched first page adds to the exact word match: `best`, the top ranked commands with their params, and a
  * `note` when no command matched every word, so the empty list is not read as "nothing found". With nothing close either,
  * the note carries the module's `hint`. Later pages and requests without a query add nothing. `matched` is the number of
- * exact matches on this page.
+ * exact matches on this page. `describe` names the tool that has the whole of any params `best` cuts.
  */
-export function bestCommands(commands: readonly SearchableCommand[], page: { query?: string; cursor?: string }, matched: number, hint?: string) {
+export function bestCommands(commands: readonly SearchableCommand[], page: { query?: string; cursor?: string }, matched: number,
+  { describe, hint }: { describe: string; hint?: string }) {
   if (!page.query || page.cursor !== undefined) return {};
-  const best = rankCommands(commands, page.query, bestLimit);
+  const best = rankCommands(commands, page.query, bestLimit).map(command => brief(command, describe));
   if (!best.length) return matched ? {} : { note: 'No command matches these words. ' + (hint ?? 'Try other words, or list without a query.') };
   return matched ? { best } : { note: 'No command id or label has every word of the query. best holds the closest commands.', best };
 }
@@ -123,12 +131,15 @@ export type CatalogTools = {
   describe(query: z.output<typeof commandQuery>): CatalogEntry & { catalog: string };
 };
 
-export function catalogOperations(catalog: Catalog, label: string, hint?: string): CatalogTools {
+type CatalogNames = { prefix: string; label: string; hint?: string };
+
+export function catalogOperations(catalog: Catalog, { prefix, label, hint }: CatalogNames): CatalogTools {
+  const search = { describe: prefix + '.describe_command', hint };
   return {
     list(page) {
       const result = searchCatalog(catalog.commands, page);
       const commands = result.rows.map(({ id, label }) => ({ id, label }));
-      return { catalog: catalog.version, ...bestCommands(catalog.commands, page, commands.length, hint), commands, next: result.next };
+      return { catalog: catalog.version, ...bestCommands(catalog.commands, page, commands.length, search), commands, next: result.next };
     },
     describe({ command }) {
       const entry = catalog.byId.get(command);
@@ -141,12 +152,12 @@ export function catalogOperations(catalog: Catalog, label: string, hint?: string
 }
 
 
-type CatalogToolset = { prefix: string; label: string; catalog: Catalog; hint?: string };
+type CatalogToolset = CatalogNames & { catalog: Catalog };
 
 /** `hint` is what a module's commands do not say for themselves; the search tool carries it. */
 export function catalogToolset({ prefix, label, catalog, hint }: CatalogToolset): readonly Tool[] {
-  const actions = catalogOperations(catalog, label, hint);
-  const searchNotes = 'best is ranked and carries params, so a command found there needs no describe_command call; commands is the exact word match and can be empty while best is not. Pass the returned cursor to read the next page (later pages have no best). The engine decides which commands it can run.';
+  const actions = catalogOperations(catalog, { prefix, label, hint });
+  const searchNotes = 'best is ranked and carries params, so a command found there needs no describe_command call unless its params are cut; commands is the exact word match and can be empty while best is not. Pass the returned cursor to read the next page (later pages have no best). The engine decides which commands it can run.';
   const [first] = catalog.commands;
   if (!first) throw new Error('The pinned ' + label + ' catalog is empty.');
   return [

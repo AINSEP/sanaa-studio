@@ -73,7 +73,7 @@ export function documentRuntime<Input, Inspect, Inspection, Format extends strin
   const { label, toolNamespace } = config.definition.manifest;
   const runner = documentRunner(config, activation);
   const inspections = inspectionTracker(config, activation);
-  const catalog = catalogOperations(config.catalog, label);
+  const catalog = catalogOperations(config.catalog, { prefix: toolNamespace, label });
   const jobs = { get: ({ id }: { id: string }) => runner.get(id), cancel: ({ id }: { id: string }) => runner.cancel(id) };
   return {
     ...catalog,

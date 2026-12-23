@@ -50,7 +50,7 @@ test('catalog pages search by all words and a missing version falls back to the 
 
 const listing = () => {
   const catalogs = createCatalogs('test-craft', [{ engine: 'test-craft', version: '1.0.0', commands: [...catalogEntries] }]);
-  return catalogOperations(catalogs.listingFor('1.0.0'), 'TestCraft');
+  return catalogOperations(catalogs.listingFor('1.0.0'), { prefix: 'test', label: 'TestCraft' });
 };
 
 test('a searched first page adds ranked matches with params; the word match and its paging stay as they are', () => {
@@ -74,6 +74,17 @@ test('a query no command matches word for word still answers with the closest co
   const note = 'No command matches these words. Try other words, or list without a query.';
   for (const query of ['zzz', '??']) assert.deepEqual(actions.list({ query, limit: 20 }), { catalog: '1.0.0', note, commands: [], next: null });
   assert.deepEqual(actions.list({ query: 'zzz', cursor: 'edit.crop', limit: 20 }), { catalog: '1.0.0', commands: [], next: null });
+});
+
+test('best cuts long parameter docs and names the tool that has them; describe keeps the whole text', () => {
+  const long = { id: 'script.run', label: 'Run script', params: 'x'.repeat(4000) };
+  const short = { id: 'script.stop', label: 'Stop script', params: 'y'.repeat(1500) };
+  const catalogs = createCatalogs('test-craft', [{ engine: 'test-craft', version: '1.0.0', commands: [long, short] }]);
+  const actions = catalogOperations(catalogs.listingFor('1.0.0'), { prefix: 'test', label: 'TestCraft' });
+  const best = actions.list({ query: 'script', limit: 20 }).best ?? [];
+  assert.deepEqual(best.toSorted((a, b) => a.id.localeCompare(b.id)),
+    [{ ...long, params: 'x'.repeat(1500) + '… (cut; test.describe_command has all of it)' }, short]);
+  assert.equal(actions.describe({ command: 'script.run' }).params, long.params);
 });
 
 test('an unknown command id is refused with the closest ids', () => {
