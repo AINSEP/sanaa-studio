@@ -13,7 +13,10 @@ export const libraryFiles: LibraryDeps['files'] = {
   locate(asset) { return { path: '/fixture/' + asset.blob, mime: asset.mime, bytes: asset.bytes }; },
 };
 
-export const libraryImages: LibraryDeps['images'] = { async png(file, maxSize) { return Buffer.from(file.path + ' ' + maxSize).toString('base64'); } };
+export const libraryImages: LibraryDeps['images'] = {
+  async png(file, maxSize) { return Buffer.from(file.path + ' ' + maxSize).toString('base64'); },
+  async psdPreview(file) { return Buffer.from('preview ' + file.path); },
+};
 
 export async function runLibraryContract(repos: Pick<LibraryDeps, 'assets' | 'folders'>) {
   const initial = { id: exampleId, name: 'Root', parentId: null };

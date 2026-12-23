@@ -163,12 +163,20 @@ async function ownerRead(runtime: Runtime, input: Request) {
     const asset = await host.library.available(assetPathId(path));
     return sendFile(req, res, await availableAssetFile(host.library.locate(asset)));
   }
+  if (isRead(req) && under(input, '/api/asset-previews/')) return sendPreview(host.library, input);
   if (req.method === 'GET') {
     const state = ownerState(host, path);
     if (state) { matched(path); return json(res, state()); }
     if (under(input, '/api/job-events/')) return streamJobEvents(runtime, input);
   }
   throw new Refusal('not_found', 'Route not found.');
+}
+
+async function sendPreview(library: Runtime['host']['library'], { res, path }: Request) {
+  const picture = await library.preview(assetPathId(path));
+  if (!picture) throw new Refusal('not_found', 'This file holds no preview picture.');
+  res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': picture.length, 'x-content-type-options': 'nosniff',
+    'cache-control': 'private, max-age=86400' }).end(picture);
 }
 
 async function streamJobEvents({ host, address }: Runtime, { req, res, path }: Request) {

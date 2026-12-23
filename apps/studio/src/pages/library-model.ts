@@ -27,7 +27,8 @@ export function useLibrary(session: Session, useTHook = useT) {
   }
   const scope = { folderId, query: query || undefined };
   const kind = mediaKinds[tab];
-  const args = JSON.stringify({ ...scope, kind, after });
+  // PSDs are pictures to their owner, though not images a page or a canvas layer can draw.
+  const args = JSON.stringify({ ...scope, kind, includePsd: tab === 'images' || undefined, after });
   const { api, stamp, invoke } = session;
   const assetsRead = useReadState<{ items: Asset[]; next?: string }>({ api, id: libraryReadId({ trash, query }), args, schema: assetsSchema, stamp }), assets = assetsRead.value;
   const countsRead = useReadState({ api, id: 'library.counts', args: JSON.stringify(scope), schema: libraryCounts, stamp }), counts = countsRead.value;

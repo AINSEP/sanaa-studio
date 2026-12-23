@@ -3,6 +3,7 @@ import sharp from 'sharp';
 import { Refusal, type FileRef } from '@sanaa/contracts';
 import type { LibraryImages } from '@sanaa/media-library';
 import { openMediaFile } from './inspect.js';
+import { psdPreview } from './psd-preview.js';
 import { svgSanitizer } from './svg.js';
 
 /** The passive drawing of an SVG: no scripts, outside links, DTDs or entities reach the rasteriser. */
@@ -23,6 +24,7 @@ async function passiveSvg(path: string) {
 /** Only the first frame of an animation is decoded. */
 export function createLibraryImages(): LibraryImages {
   return {
+    psdPreview: ({ path }: FileRef) => psdPreview(path),
     async png({ path, mime }: FileRef, maxSize: number) {
       try {
         const source = mime === 'image/svg+xml' ? await passiveSvg(path) : path;

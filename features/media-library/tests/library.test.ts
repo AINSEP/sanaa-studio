@@ -60,3 +60,16 @@ test('asset.look points other kinds of file to the tool that can show them', asy
     await assert.rejects(service.look({ id: exampleId, maxSize: 100 }), hint);
   }
 });
+
+test('a PSD stays a project, and is counted with the images and listed with them when asked', async () => {
+  const repo = createMemoryLibrary();
+  const { service } = bindLibrary({ ...repo, files: libraryFiles, images: libraryImages, clock: () => 42 });
+  for (const [id, mime] of [['1', 'image/png'], ['2', 'image/vnd.adobe.photoshop']] as const) {
+    await repo.assets.insert({ id, blob: 'a'.repeat(64), bytes: 1, createdAt: 1, folderId: null, name: 'Art', mime, probe: {}, provenance: null, trashedAt: null });
+  }
+  const ids = async (input: Parameters<typeof service.list>[0]) => (await service.list(input)).items.map(item => item.id).sort();
+  assert.deepEqual(await ids({ limit: 10, kind: 'image' }), ['1'], 'Pickers of images never get a file a page cannot draw.');
+  assert.deepEqual(await ids({ limit: 10, kind: 'image', includePsd: true }), ['1', '2']);
+  assert.deepEqual(await ids({ limit: 10, kind: 'project' }), ['2']);
+  assert.equal((await service.counts({})).images, 2);
+});
