@@ -187,19 +187,24 @@ async function sendPreview(library: Runtime['host']['library'], { res, path }: R
 }
 
 async function streamJobEvents({ host, address }: Runtime, { req, res, path }: Request) {
-  const tool = jobTool(host, new URL(req.url ?? '/', address).searchParams.get('tool'));
+  const named = new URL(req.url ?? '/', address).searchParams.get('tool');
+  if (named !== null && !canFollowJob(host, named)) throw new Refusal('not_found', jobEventsUnavailable);
+  const toolId = named ?? 'video.job.get';
   const failed = await jobEvents(res, {
     id: path.slice('/api/job-events/'.length),
-    get: (id, signal) => host.dispatcher.call({ id: tool, input: { id } }, 'owner', { signal }),
+    get: async (id, signal) => {
+      if (!canFollowJob(host, toolId)) return refuse('not_found', jobEventsUnavailable);
+      return host.dispatcher.call({ id: toolId, input: { id } }, 'owner', { signal });
+    },
   });
   if (failed) sendFailure(res, failed, host.errors);
 }
 
-function jobTool(host: Runtime['host'], named: string | null) {
-  if (named === null) return 'video.job.get';
-  const tool = host.tools.tools.get(named);
-  if (!tool || tool.risk !== 'read' || tool.jobEvents !== true) throw new Refusal('not_found', 'Job events are not available for this tool.');
-  return named;
+const jobEventsUnavailable = 'Job events are not available for this tool.';
+
+function canFollowJob(host: Runtime['host'], toolId: string) {
+  const tool = host.tools.tools.get(toolId);
+  return tool?.risk === 'read' && tool.jobEvents === true;
 }
 
 function ownerState(host: Runtime['host'], path: string): (() => unknown) | undefined {
