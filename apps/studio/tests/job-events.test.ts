@@ -3,7 +3,7 @@ import { setImmediate } from 'node:timers/promises';
 import test from 'node:test';
 import { deferred } from '../../../development/test-support/deferred.js';
 import { createApi } from '../src/shared/api.js';
-import { jobFollower, streamJob } from '../src/shared/job-events.js';
+import { jobFollower, jobSubscription, newerJob, streamJob } from '../src/shared/job-events.js';
 
 const id = 'job-1';
 const terminal = { id, state: 'succeeded' };
@@ -95,9 +95,14 @@ test('refreshes once and reports a coded failure when a module job disappears', 
   const running = { ...initial, state: 'running', progress: 0.5 };
   for (const streamed of [false, true]) {
     const requests: string[] = [];
+    const reads: unknown[] = [];
     let refreshed = 0;
     const updates: unknown[] = [];
-    const api = createApi(async path => {
+    const api = createApi(async (path, init) => {
+      if (path === '/api/tools/call') {
+        reads.push(JSON.parse(String(init?.body)));
+        return Response.json({ ok: false, code: 'not_found', message: 'Job not found.' });
+      }
       requests.push(String(path));
       return requests.length === 1 && streamed ? events(JSON.stringify(running)) : new Response(null, { status: 404 });
     });
@@ -112,6 +117,7 @@ test('refreshes once and reports a coded failure when a module job disappears', 
     t.mock.timers.tick(30_000);
     await setImmediate();
     assert.deepEqual(requests, Array<string>(streamed ? 2 : 1).fill('/api/job-events/job-1?tool=photo.job.get'));
+    assert.deepEqual(reads, streamed ? [{ id: 'photo.job.get', input: { id } }] : []);
     assert.equal(refreshed, 1);
     stop();
   }
@@ -179,7 +185,12 @@ test('unsubscribing during an update aborts the connection without refreshing', 
 test('a module job follower reconnects after a dropped connection and refreshes only when the job ends', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   let requests = 0;
-  const api = createApi(async () => {
+  const reads: unknown[] = [];
+  const api = createApi(async (path, init) => {
+    if (path === '/api/tools/call') {
+      reads.push(JSON.parse(String(init?.body)));
+      throw new Error('Status read also disconnected');
+    }
     if (++requests === 1) throw new Error('Connection dropped');
     return events(JSON.stringify(terminal));
   });
@@ -190,6 +201,7 @@ test('a module job follower reconnects after a dropped connection and refreshes 
   t.mock.timers.tick(250);
   await setImmediate();
   assert.equal(requests, 2);
+  assert.deepEqual(reads, [{ id: 'demo.job.get', input: { id } }]);
   assert.deepEqual(actions, [terminal, 'refresh']);
   stop();
 });
@@ -215,4 +227,47 @@ test('a subscribed module receives the terminal job then refreshes Studio exactl
   jobFollower(api, () => { actions.push('refresh'); refreshed.resolve(); })('demo.job.get', id, update => actions.push(update));
   await refreshed.promise;
   assert.deepEqual(actions, [finished, 'refresh']);
+});
+
+test('a fresh video job read can finish the job after its event stream drops', async () => {
+  const running = { id, state: 'running', progress: 0.8, updatedAt: 10 };
+  const finished = { ...terminal, updatedAt: 11 };
+  const actions: unknown[] = [];
+  const refreshed = deferred<void>();
+  const api = createApi(async (path, init) => {
+    actions.push(path);
+    if (path !== '/api/tools/call') return events(JSON.stringify(running));
+    assert.deepEqual(JSON.parse(String(init?.body)), { id: 'video.job.get', input: { id } });
+    return Response.json({ ok: true, value: finished });
+  });
+  jobFollower(api, () => { actions.push('refresh'); refreshed.resolve(); })('', id, update => actions.push(update));
+  await refreshed.promise;
+  assert.deepEqual(actions, ['/api/job-events/job-1', running, '/api/tools/call', finished, 'refresh']);
+});
+
+test('job state keeps newer progress and terminal answers across reads', () => {
+  const running = { id, state: 'running', progress: 0.8, updatedAt: 10 };
+  const finished = { ...terminal, progress: 1, updatedAt: 11 };
+  assert.equal(newerJob(running, { ...running, updatedAt: 9 }), running);
+  assert.equal(newerJob(running, { ...running, progress: 0.4 }), running);
+  assert.equal(newerJob(running, { ...finished, updatedAt: 9 }), running);
+  assert.equal(newerJob(running, finished), finished);
+  assert.equal(newerJob(finished, { ...running, updatedAt: 12 }), finished);
+});
+
+test('a paused job subscription resumes with the last accepted snapshot', () => {
+  const running = { id, state: 'running', progress: 0.8 };
+  const seeds: unknown[] = [];
+  let stopped = 0;
+  const show = jobSubscription((_tool, seed, onUpdate) => {
+    seeds.push(seed);
+    onUpdate(running);
+    return () => { stopped++; };
+  }, ['video.job.get', id, () => undefined]);
+  show(true);
+  show(false);
+  show(true);
+  show(false);
+  assert.deepEqual(seeds, [id, running]);
+  assert.equal(stopped, 2);
 });

@@ -1,15 +1,14 @@
 import { useState } from 'react';
 import { useAddressTab } from '../shell/address.js';
-import { asset, folder, libraryCounts, type Asset } from '@sanaa/contracts';
+import { libraryCounts, type LibraryPage } from '@sanaa/contracts';
 import { useT } from '@jini-ai/ui';
-import { field, listResponse, optionalId } from '../shared/controls.js';
+import { field, optionalId } from '../shared/controls.js';
+import { useLibraryAssets, useLibraryFolders } from '../shared/library-reads.js';
 import { usePageContext, type Session, useReadState } from '../shared/hooks.js';
 
-const assetsSchema = listResponse(asset);
 export const libraryTabs = ['all', 'images', 'videos', 'trash'] as const;
 export type LibraryTab = typeof libraryTabs[number];
 const mediaKinds = { all: undefined, images: 'image', videos: 'video', trash: undefined } as const;
-const foldersSchema = listResponse(folder);
 export function useLibrary(session: Session, useTHook = useT) {
   const t = useTHook();
   const [query, setQuery] = useState('');
@@ -26,11 +25,11 @@ export function useLibrary(session: Session, useTHook = useT) {
     select(undefined);
   }
   const scope = { folderId, query: query || undefined };
-  const args = assetsArgs({ scope, tab, after });
   const { api, stamp, invoke } = session;
-  const assetsRead = useReadState<{ items: Asset[]; next?: string }>({ api, id: libraryReadId({ trash, query }), args, schema: assetsSchema, stamp }), assets = assetsRead.value;
+  const assetsRead = useLibraryAssets({ api, stamp, ...scope, kind: mediaKinds[tab], includePsd: tab === 'images' || undefined, trash });
+  const assets = displayPage(assetsRead.value, after);
   const countsRead = useReadState({ api, id: 'library.counts', args: JSON.stringify(scope), schema: libraryCounts, stamp }), counts = countsRead.value;
-  const foldersRead = useReadState({ api, id: 'folder.list', args: '{}', schema: foldersSchema, stamp }), folders = foldersRead.value?.items ?? [];
+  const foldersRead = useLibraryFolders({ api, stamp }), folders = foldersRead.value?.items ?? [];
   useLibraryContext({ api, selected, folderId, shown: [...folders, ...(assets?.items ?? [])] });
   const page = (cursor?: string) => { nextPage(cursor); select(undefined); };
   return { failures: [assetsRead, countsRead, foldersRead], loading: assetsRead.loading, t, assets, folders, selected, select, folderId, trash, tab, counts, query, after, page,
@@ -48,19 +47,16 @@ export function useLibrary(session: Session, useTHook = useT) {
   };
 }
 
-/** What the grid asks for. PSDs are pictures to their owner, though not images a page or a canvas layer can draw. */
-function assetsArgs({ scope, tab, after }: { scope: object; tab: LibraryTab; after?: string }) {
-  return JSON.stringify({ ...scope, kind: mediaKinds[tab], includePsd: tab === 'images' || undefined, after });
+function displayPage(list?: LibraryPage, after?: string): LibraryPage | undefined {
+  if (!list) return undefined;
+  const start = after ? list.items.findIndex(asset => asset.id === after) + 1 : 0;
+  const items = list.items.slice(start, start + 50);
+  return { items, next: start + items.length < list.items.length ? items.at(-1)?.id : undefined };
 }
 
 /** Tells the assistant what the Library shows. */
 function useLibraryContext({ api, selected, folderId, shown }: { api: Session['api']; selected?: string; folderId?: string; shown: { id: string }[] }) {
   usePageContext({ api, route: '/library', selected: selected ? [selected] : [], scope: { folderId: folderId ?? null }, visible: shown.map(value => value.id) });
-}
-
-function libraryReadId(input: { trash: boolean; query: string }) {
-  if (input.trash) return 'library.trash.list';
-  return input.query ? 'library.find' : 'library.list';
 }
 
 async function importFile({ session, data, folderId, t }: { session: Session; data: FormData; folderId?: string; t: ReturnType<typeof useT> }) {

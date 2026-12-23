@@ -1,4 +1,3 @@
-import type { ModuleViewHost } from '@sanaa/contracts';
 import { useCallback, useEffect, useMemo, useRef, useState, createElement, type ReactNode } from 'react';
 import { FetchQueryProvider, useFetchQuery, useFetchQueryScope, useInvalidate } from '@jini-ai/ui/fetch-query';
 import { useT } from '@jini-ai/ui';
@@ -70,7 +69,7 @@ export function invokeFailureNotice(error: unknown, t: (key: string) => string) 
   return t('Studio could not reach the local server.');
 }
 
-type ReadRequest<T> = { api: StudioApi; id: string; args: string; schema: z.ZodType<T>; stamp: number; enabled?: boolean };
+type ReadRequest<T> = { api: StudioApi; id: string; args: string; schema: z.ZodType<T>; stamp: number; enabled?: boolean; load?: () => Promise<T> };
 export type ReadState<T> = { value?: T; error?: Error; loading: boolean; retry(): void };
 
 /** The server's own reason, or that its answer did not fit. Anything else never reached it. */
@@ -87,7 +86,7 @@ export function ReadProvider({ children }: { children?: ReactNode }) {
 export function useReadState<T>(required: ReadRequest<T>): ReadState<T> {
   const { api, id, args, schema, stamp, enabled = true } = required;
   const scope = useFetchQueryScope({ owner: api });
-  const fetch = () => readTool(api, { id, args, schema });
+  const fetch = async () => required.load ? { value: await required.load() } : readTool(api, { id, args, schema });
   const query = useFetchQuery({ key: [scope, id, args], fetch }, { enabled, staleTime: 0 });
   useReadAgain({ scope, id, args, stamp, enabled });
   // The answer is cached as sent, so each caller reads it with its own schema.
@@ -109,7 +108,7 @@ function useReadAgain({ scope, id, args, stamp, enabled }: { scope: number; id: 
   }, [invalidate, scope, id, args, stamp, enabled]);
 }
 
-async function readTool(api: StudioApi, { id, args, schema }: Pick<ReadRequest<unknown>, 'id' | 'args' | 'schema'>) {
+export async function readTool(api: StudioApi, { id, args, schema }: Pick<ReadRequest<unknown>, 'id' | 'args' | 'schema'>) {
   const result = await api.invoke(id, JSON.parse(args));
   if (!result.ok) throw new ReadFailure(result.message + (result.errorId ? ' (' + result.errorId + ')' : ''));
   if (!schema.safeParse(result.value).success) throw new ReadFailure('Studio could not read the answer.');
@@ -121,7 +120,7 @@ export function useRead<T>(required: ReadRequest<T>) {
 }
 
 export function usePageContext(required: { api: StudioApi; route: BuiltinWorkspacePath | ModulePath; selected: string[]; visible: string[]; scope?: Record<string, string | null | undefined> }) {
-  const serialized = JSON.stringify({ route: required.route, selectedIds: required.selected, visibleIds: required.visible, ...required.scope });
+  const serialized = JSON.stringify({ route: required.route, selectedIds: required.selected, visibleIds: required.visible.slice(0, 100), ...required.scope });
   const { api } = required;
   useEffect(() => {
     const invoke = api.invoke;
@@ -157,25 +156,4 @@ export function useHostReads(api: StudioApi, refresh: () => void) {
   return { read, followJob };
 }
 
-type Follow = ModuleViewHost['followJob'];
-/** Module views follow jobs through this guard: every subscription stops when the view unmounts, and none start after. */
-export function useMountedFollow(followJob: Follow): Follow {
-  const live = useRef(new Set<() => void>());
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    const subscriptions = live.current;
-    return () => {
-      mounted.current = false;
-      for (const stop of subscriptions) stop();
-      subscriptions.clear();
-    };
-  }, []);
-  return useCallback((tool, job, onUpdate) => {
-    if (!mounted.current) return () => undefined;
-    const stop = followJob(tool, job, onUpdate);
-    const remove = () => { stop(); live.current.delete(remove); };
-    live.current.add(remove);
-    return remove;
-  }, [followJob]);
-}
+export { useMountedFollow } from './job-follower.js';

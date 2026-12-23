@@ -1,0 +1,43 @@
+import { useMemo, useState } from 'react';
+import { job, videoJobList, type Job } from '@sanaa/contracts';
+import { useReadState, type Session } from './hooks.js';
+import { useFollowJob, useMountedFollow } from './job-follower.js';
+import { jobFollower, newerJob } from './job-events.js';
+
+export const jobPending = (value?: Job) => value?.state === 'queued' || value?.state === 'running';
+
+export function useVideoJobs(session: Session, selected?: string) {
+  const { api, stamp } = session;
+  const read = useReadState({ api, stamp, id: 'video.jobs.list', args: '{}', schema: videoJobList });
+  const known = useKnownJobs(session, { rows: read.value, selected });
+  const jobs = (read.value ?? []).map(row => known.get(row.id) ?? row);
+  return { read, jobs, current: selected ? known.get(selected) : undefined };
+}
+
+export function useVideoJob(session: Session, { id, saved }: { id?: string; saved?: Job }) {
+  const rows = useMemo(() => saved ? [saved] : undefined, [saved]);
+  const known = useKnownJobs(session, { rows, selected: id });
+  return id ? known.get(id) : undefined;
+}
+
+function useKnownJobs({ api, refresh }: Session, { rows, selected }: { rows?: Job[]; selected?: string }) {
+  const [last, setLast] = useState<{ rows?: Job[]; known: ReadonlyMap<string, Job> }>({ known: new Map() });
+  if (last.rows !== rows) setLast({ rows, known: mergeJobs(last.known, rows ?? []) });
+  const follower = useMemo(() => jobFollower(api, refresh), [api, refresh]);
+  const follow = useMountedFollow(follower);
+  const current = selected ? last.known.get(selected) : undefined;
+  useFollowJob({ follow, tool: '', id: !current || jobPending(current) ? selected : undefined, seed: current, onUpdate: value => {
+    const update = job.safeParse(value).data;
+    if (update) setLast(previous => ({ ...previous, known: mergeJobs(previous.known, [update]) }));
+  } });
+  return last.known;
+}
+
+function mergeJobs(known: ReadonlyMap<string, Job>, updates: Job[]) {
+  const next = new Map(known);
+  for (const row of updates) {
+    const latest = newerJob(next.get(row.id), row);
+    if (latest) next.set(row.id, latest);
+  }
+  return next;
+}

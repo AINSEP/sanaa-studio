@@ -8,7 +8,3 @@ export function clipBounds(item: ProjectItem) {
   const start = milliseconds(item.range.start);
   return { start: Math.max(0, start), end: Math.max(0, start + milliseconds(item.range.duration)) };
 }
-
-export function seconds(ms: number) {
-  return (ms / 1000).toFixed(2) + ' s';
-}

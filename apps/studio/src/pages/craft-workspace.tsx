@@ -1,6 +1,7 @@
-import { useEffect, useEffectEvent, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useT } from '@jini-ai/ui';
 import { asset, craftFinalStates, craftJob, id, type Asset, type ModuleViewHost } from '@sanaa/contracts';
+import { useFollowJob } from '../shared/job-follower.js';
 import { listResponse, SelectEntity } from '../shared/controls.js';
 import { PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
 
@@ -12,15 +13,10 @@ export function useCraftWorkspace(host: ModuleViewHost, tool: string) {
   const [job, setJob] = useState<WorkspaceJob>();
   const [submitting, setSubmitting] = useState(false);
   const active = job !== undefined && !craftFinalStates.includes(job.state);
-  const id = active ? job.id : undefined;
-  const currentJob = useEffectEvent(() => job);
-  const { followJob } = host;
-  useEffect(() => {
-    if (id) return followJob(tool, currentJob() ?? id, value => {
-      const next = jobSchema.safeParse(value).data;
-      if (next) setJob(next);
-    });
-  }, [followJob, id, tool]);
+  useFollowJob({ follow: host.followJob, tool, id: active ? job.id : undefined, seed: job, onUpdate: value => {
+    const next = jobSchema.safeParse(value).data;
+    if (next) setJob(current => current?.id === next.id ? next : current);
+  } });
   return {
     job, busy: submitting || active,
     async run(action: () => Promise<unknown>) {

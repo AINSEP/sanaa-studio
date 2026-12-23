@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { asset, craftFinalStates, craftJob, isNativeCraftAsset, type Asset, type ModuleViewHost } from '@sanaa/contracts';
 import { z } from 'zod';
+import { useFollowJob } from '../../shared/job-follower.js';
+import { newerJob } from '../../shared/job-events.js';
 
 const items = z.object({ items: z.array(asset), next: z.string().optional() });
 const inspection = z.object({ text: z.string() });
@@ -56,13 +58,13 @@ export function useCraftActions(actions: DocumentActions, follow: ModuleViewHost
   const [text, setText] = useState<string>();
   const [job, setJob] = useState<z.output<typeof jobValue>>();
   const [waiting, setWaiting] = useState(false);
-  const stop = useRef<() => void>(undefined);
-  useEffect(() => () => stop.current?.(), []);
   const running = job !== undefined && !craftFinalStates.includes(job.state);
+  useFollowJob({ follow, tool: actions.jobTool, id: running ? job.id : undefined, seed: job, onUpdate: update => {
+    const parsed = jobValue.safeParse(update).data;
+    if (parsed) setJob(current => current?.id === parsed.id ? newerJob(current, parsed) : current);
+  } });
   const busy = waiting || running;
   const select = (value: string) => {
-    stop.current?.();
-    stop.current = undefined;
     setAssetId(value);
     setText(undefined);
     setJob(undefined);
@@ -76,13 +78,7 @@ export function useCraftActions(actions: DocumentActions, follow: ModuleViewHost
     setWaiting(true);
     try {
       const queued = jobValue.safeParse(await actions.exportPdf(assetId)).data;
-      if (!queued) return;
-      setJob(queued);
-      stop.current?.();
-      stop.current = follow(actions.jobTool, queued, update => {
-        const parsed = jobValue.safeParse(update).data;
-        if (parsed) setJob(current => current?.id === parsed.id ? parsed : current);
-      });
+      if (queued) setJob(queued);
     } finally { setWaiting(false); }
   };
   const cancel = () => cancelExport({ job, running, actions, setJob, setWaiting });
@@ -100,7 +96,7 @@ async function cancelExport({ job, running, actions, setWaiting, setJob }: {
   try {
     const stopped = jobValue.safeParse(await actions.cancel(job.id)).data;
     if (stopped && craftFinalStates.includes(stopped.state)) {
-      setJob(current => current?.id === stopped.id ? stopped : current);
+      setJob(current => current?.id === stopped.id ? newerJob(current, stopped) : current);
     }
   } finally { setWaiting(false); }
 }
