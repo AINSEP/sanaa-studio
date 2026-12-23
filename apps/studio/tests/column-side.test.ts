@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { createElement, type ReactNode } from 'react';
-import { initialColumn } from '../src/shell/column-state.js';
-import { createSlotStore, PageSlotsProvider, useControlsPresence, useRightColumn } from '../src/shell/page-slots.js';
+import { initialColumn, useAssistantReveal } from '../src/shell/column-state.js';
+import { createSlotStore, PageSlotsProvider, useControlsPresence, useNoControls, useRightColumn } from '../src/shell/page-slots.js';
 import { runHook } from './run-hook.js';
 
 /** The tab's saved preferences, as the browser would keep them. */
@@ -45,4 +45,56 @@ test('an editor opens on the chat whatever an ordinary page last showed, and eac
   assert.equal(saved.get('sanaa.column.side'), 'ai');
   column.current.show('controls');
   assert.deepEqual(initialColumn(), { side: 'ai', editorSide: 'controls', open: false });
+});
+
+test('a saved Controls side waits for the page to report whether it has controls', async context => {
+  preferences(context, { 'sanaa.column.side': 'controls' });
+  const store = createSlotStore();
+  let controls: boolean | undefined;
+  const reveals: boolean[] = [];
+  const column = runHook(() => {
+    useControlsPresence(controls === true);
+    useNoControls(controls === false);
+    const column = useRightColumn();
+    const chat = useAssistantReveal(column, { narrow: false, page: '/canvas', editor: false });
+    reveals.push(chat.opened);
+    return column;
+  }, probe => createElement(PageSlotsProvider, { store, children: probe }));
+  context.after(() => column.unmount());
+  assert.deepEqual(reveals, [false]);
+  controls = true;
+  column.rerender();
+  await column.settle();
+  assert.ok(reveals.every(opened => !opened));
+  controls = undefined;
+  column.rerender();
+  await column.settle();
+  assert.ok(reveals.every(opened => !opened));
+  controls = false;
+  column.rerender();
+  await column.settle();
+  assert.equal(reveals.at(-1), true);
+});
+
+test('the AI button can reveal the assistant before controls are known', async context => {
+  preferences(context, { 'sanaa.column.side': 'controls' });
+  const column = runHook(() => {
+    const column = useRightColumn();
+    const chat = useAssistantReveal(column, { narrow: true, page: '/canvas', editor: false });
+    return { ...column, chat };
+  }, probe => createElement(PageSlotsProvider, { children: probe }));
+  context.after(() => column.unmount());
+  assert.equal(column.current.chat.opened, false);
+  column.current.show('ai');
+  await column.settle();
+  assert.equal(column.current.chat.shown, true);
+  assert.equal(column.current.chat.opened, true);
+});
+
+test('a page without controls reveals the assistant with Controls saved', context => {
+  preferences(context, { 'sanaa.column.side': 'controls' });
+  const chat = runHook(() => useAssistantReveal(useRightColumn(), { narrow: false, page: '/settings', editor: false }),
+    probe => createElement(PageSlotsProvider, { children: probe }));
+  context.after(() => chat.unmount());
+  assert.deepEqual(chat.current, { shown: true, opened: true });
 });
