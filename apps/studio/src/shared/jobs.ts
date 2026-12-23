@@ -42,7 +42,7 @@ export function useVideoJob(session: Session, { id, saved }: { id?: string; save
   return id ? known.get(id) : undefined;
 }
 
-function useKnownJobs({ api, refresh }: Session, { rows, selected }: { rows?: Job[]; selected?: string }) {
+function useKnownJobs({ api, refresh }: Pick<JobSession, 'api' | 'refresh'>, { rows, selected }: { rows?: Job[]; selected?: string }) {
   const [last, setLast] = useState<{ rows?: Job[]; known: ReadonlyMap<string, Job> }>({ known: new Map() });
   if (last.rows !== rows) setLast({ rows, known: mergeJobs(last.known, rows ?? []) });
   const follower = useMemo(() => jobFollower(api, refresh), [api, refresh]);
