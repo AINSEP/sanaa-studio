@@ -214,9 +214,10 @@ function ownerState(host: Runtime['host'], path: string): (() => unknown) | unde
   if (path === '/api/modules') return host.modules.catalog;
 }
 
+/** The list and its revision are read in one synchronous step. The revision is the one `/api/registry` and `/api/navigation` report. */
 function toolCatalog(host: Runtime['host']) {
   const pages = host.modules.toolPages();
-  return host.tools.catalog().map(tool => ({ ...tool, page: pages.get(tool.id) }));
+  return { revision: host.routes.revision(), tools: host.tools.catalog().map(tool => ({ ...tool, page: pages.get(tool.id) })) };
 }
 
 async function ownerPost(runtime: Runtime, input: Request) {
