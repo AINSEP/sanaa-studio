@@ -105,6 +105,9 @@ test('agents read and change known settings, including local access', async () =
     assert.deepEqual(await ask(host, 'studio.settings.set', { stripMetadata: false }), { ok: true, value: { keepLocation: false, stripMetadata: false, personalCliTools: true, alwaysOn: true, stopOnExit: false, localAccess: 'open' } });
     assert.deepEqual(await value(host, 'studio.settings.set', { keepLocation: true }), { keepLocation: true, stripMetadata: false, personalCliTools: true, alwaysOn: true, stopOnExit: false, localAccess: 'open' });
     assert.deepEqual(await ask(host, 'studio.settings.set', { localAccess: 'locked' }), { ok: true, value: { keepLocation: true, stripMetadata: false, personalCliTools: true, alwaysOn: true, stopOnExit: false, localAccess: 'locked' } });
+    const updated = { keepLocation: true, stripMetadata: false, personalCliTools: true, alwaysOn: false, stopOnExit: true, localAccess: 'locked' };
+    assert.deepEqual(await ask(host, 'studio.settings.set', { alwaysOn: false, stopOnExit: true }), { ok: true, value: updated });
+    assert.deepEqual(await ask(host, 'studio.settings.get', {}), { ok: true, value: updated });
     assert.equal(host.registry.has('studio.settings.set'), true);
   });
 });
