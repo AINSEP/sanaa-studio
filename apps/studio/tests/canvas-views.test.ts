@@ -1,0 +1,398 @@
+import assert from 'node:assert/strict';
+import test, { type TestContext } from 'node:test';
+import { deferred } from '../../../development/test-support/deferred.js';
+import { type CanvasDocument, exampleId } from '@sanaa/contracts';
+import { useInteraction } from '../src/pages/canvas-edit-model.js';
+import { useCanvasDocuments } from '../src/pages/canvas-documents.js';
+import { useCanvas } from '../src/pages/canvas-model.js';
+import { createApi } from '../src/shared/api.js';
+import { usePageContext, useTools } from '../src/shared/hooks.js';
+import { runHook } from './run-hook.js';
+
+const id = (n: number) => exampleId.slice(0, -1) + n;
+const drawing: CanvasDocument = { id: id(1), slug: 'drawing', name: 'Drawing', revision: 0, pages: [{
+  id: id(2), name: 'Page', artboards: [{ id: id(3), name: 'Board', width: 640, height: 480,
+    layers: [id(4), id(5)].map(id => ({ id, name: 'Shape', parentId: null, rotation: 0,
+      bounds: { x: 0, y: 0, width: 0.25, height: 0.25 }, content: { kind: 'shape', shape: 'rectangle', color: '#000000' } })),
+  }],
+}] };
+const interaction = { selection: [id(4)], viewport: { x: 0, y: 0, zoom: 1 }, sketchTool: 'draw' as const };
+const translate = () => (key: string) => key;
+const ok = (value: unknown) => Response.json({ ok: true, value });
+
+function browser(context: TestContext) {
+  const window = Object.assign(new EventTarget(), { HTMLIFrameElement: class {} });
+  let focused = false;
+  const document = Object.assign(new EventTarget(), { visibilityState: 'visible', hasFocus: () => focused });
+  Object.assign(globalThis, { window, document });
+  context.after(() => { Reflect.deleteProperty(globalThis, 'window'); Reflect.deleteProperty(globalThis, 'document'); });
+  return { window, document, focus(value: boolean) {
+    focused = value;
+    window.dispatchEvent(new Event(value ? 'focus' : 'blur'));
+  } };
+}
+
+test('brand applies to the shown selection while the focus claim is pending', async context => {
+  const tab = browser(context);
+  const claim = deferred<Response>();
+  const otherSelection = [id(5)];
+  let painted: string[] = [];
+  const api = createApi(async (_path, request) => {
+    const { id, input } = JSON.parse(String(request?.body));
+    switch (id) {
+      case 'canvas.document.list': return ok([drawing]);
+      case 'canvas.state.get': return ok(drawing);
+      case 'canvas.interaction.get': return ok(interaction);
+      case 'canvas.interaction.set': return claim.promise;
+      case 'brand.apply_to_canvas':
+        painted = input.layerIds ?? otherSelection;
+        return ok({ ...drawing, revision: 1 });
+      default: return ok([]);
+    }
+  });
+  const hook = runHook(() => useCanvas(useTools(api, translate), { useTHook: translate }));
+  try {
+    await hook.settle();
+    assert.deepEqual(hook.current.interaction.selection, interaction.selection);
+    tab.focus(true);
+    const form = new FormData();
+    form.set('brandId', id(6));
+    form.set('colorName', 'Accent');
+    await hook.current.applyBrand(form);
+    assert.deepEqual(painted, [id(4)]);
+  } finally {
+    claim.resolve(ok(interaction));
+    hook.unmount();
+    await hook.settle();
+  }
+});
+
+test('page context publishes on return and ignores background changes', async context => {
+  const tab = browser(context);
+  const published: string[] = [];
+  const api = createApi(async (_path, request) => {
+    const { input } = JSON.parse(String(request?.body));
+    published.push(input.layerId);
+    return ok(null);
+  });
+  let selected = id(4);
+  const hook = runHook(() => usePageContext({ api, route: '/canvas', selected: [selected],
+    visible: [id(4), id(5)], scope: { layerId: selected } }));
+  try {
+    await hook.settle();
+    tab.focus(true);
+    await hook.settle();
+    tab.focus(false);
+    tab.focus(true);
+    await hook.settle();
+    tab.focus(false);
+    tab.document.visibilityState = 'hidden';
+    selected = id(5);
+    hook.rerender();
+    await hook.settle();
+    tab.focus(true);
+    await hook.settle();
+    assert.deepEqual(published, [id(4), id(4), id(4)]);
+    tab.document.visibilityState = 'visible';
+    tab.document.dispatchEvent(new Event('visibilitychange'));
+    await hook.settle();
+    assert.deepEqual(published, [id(4), id(4), id(4), id(5)]);
+  } finally { hook.unmount(); await hook.settle(); }
+});
+
+test('the last used tab reports while another app has focus, and a tab beside it does not', async context => {
+  const tab = browser(context);
+  const stored = new Map<string, string>();
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => stored.set(key, value),
+    removeItem: (key: string) => stored.delete(key),
+  } });
+  context.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
+    else Reflect.deleteProperty(globalThis, 'localStorage');
+  });
+  const published: string[] = [];
+  const api = createApi(async (_path, request) => {
+    published.push(JSON.parse(String(request?.body)).input.layerId);
+    return ok(null);
+  });
+  let selected = id(4);
+  const hook = runHook(() => usePageContext({ api, route: '/canvas', selected: [selected], visible: [], scope: { layerId: selected } }));
+  const select = async (next: string) => { selected = next; hook.rerender(); await hook.settle(); };
+  try {
+    tab.focus(true);
+    tab.focus(false);
+    await select(id(5));
+    assert.equal(published.at(-1), id(5));
+    for (const key of stored.keys()) stored.set(key, 'another tab');
+    await select(id(6));
+    assert.equal(published.at(-1), id(5));
+    stored.clear();
+    await select(id(7));
+    assert.equal(published.at(-1), id(7));
+  } finally { hook.unmount(); await hook.settle(); }
+});
+
+test('a drawing made elsewhere opens while none is open, and an open one stops the list reads', async context => {
+  browser(context);
+  let drawings: CanvasDocument[] = [];
+  let lists = 0;
+  const api = createApi(async (_path, request) => {
+    const { id } = JSON.parse(String(request?.body));
+    if (id === 'canvas.document.list') { lists++; return ok(drawings); }
+    return ok(drawing);
+  });
+  let poll = 0;
+  const hook = runHook(() => useCanvasDocuments(useTools(api, translate), {}, poll));
+  const tick = async () => { poll++; hook.rerender(); await hook.settle(); };
+  const openId = () => hook.current.doc?.id;
+  try {
+    await hook.settle();
+    assert.equal(openId(), undefined);
+    drawings = [drawing];
+    await tick();
+    assert.equal(openId(), drawing.id);
+    const read = lists;
+    await tick();
+    await tick();
+    assert.ok(lists <= read + 1, 'The timer kept reading the list.');
+  } finally { hook.unmount(); await hook.settle(); }
+});
+
+test('canvas offers every Library image and reads the list again only when their number changes', async context => {
+  browser(context);
+  const photo = (n: number) => ({ id: '30000000-0000-4000-8000-' + String(n).padStart(12, '0'), name: 'Photo ' + n, blob: 'a'.repeat(64),
+    mime: 'image/png', bytes: 1, folderId: null, trashedAt: null, createdAt: n, probe: {}, provenance: null });
+  const photos = Array.from({ length: 101 }, (_, index) => photo(index));
+  let lists = 0;
+  const api = createApi(async (_path, request) => {
+    const { id, input } = JSON.parse(String(request?.body));
+    switch (id) {
+      case 'library.counts': return ok({ all: photos.length, images: photos.length, videos: 0, trash: 0 });
+      case 'library.list':
+        lists++;
+        return ok(input.after ? { items: photos.slice(100) } : { items: photos.slice(0, 100), next: photos[99]!.id });
+      case 'canvas.document.list': return ok([drawing]);
+      case 'canvas.state.get': return ok(drawing);
+      case 'canvas.interaction.get': return ok(interaction);
+      default: return ok([]);
+    }
+  });
+  const hook = runHook(() => {
+    const session = useTools(api, translate);
+    return { model: useCanvas(session, { useTHook: translate }), refresh: session.refresh };
+  });
+  const edit = async () => { hook.current.refresh(); await hook.settle(); await hook.settle(); };
+  const count = () => hook.current.model.images.length;
+  try {
+    await hook.settle();
+    await hook.settle();
+    assert.equal(count(), 101);
+    const read = lists;
+    await edit();
+    assert.equal(lists, read);
+    photos.push(photo(101));
+    await edit();
+    assert.equal(count(), 102);
+  } finally { hook.unmount(); await hook.settle(); }
+});
+
+test('a focus claim is cancelled on blur and board change, and a failed claim retries once', async context => {
+  const tab = browser(context);
+  const claims: { artboardId: string; signal?: AbortSignal | null; reply: (value: Response) => void }[] = [];
+  const api = createApi(async (_path, request) => {
+    const { id, input } = JSON.parse(String(request?.body));
+    if (id !== 'canvas.interaction.set') return ok(interaction);
+    const { promise, resolve } = deferred<Response>();
+    claims.push({ artboardId: input.artboardId, signal: request?.signal, reply: resolve });
+    return promise;
+  });
+  let artboardId = id(3);
+  const hook = runHook(() => useInteraction(useTools(api, translate), { documentId: drawing.id, artboardId }));
+  try {
+    tab.focus(true);
+    tab.focus(false);
+    assert.equal(claims[0]?.signal?.aborted, true);
+    claims[0]!.reply(Response.error());
+    tab.focus(true);
+    await hook.settle();
+    assert.equal(claims.length, 2);
+    artboardId = id(7);
+    hook.rerender();
+    await hook.settle();
+    assert.equal(claims[1]?.signal?.aborted, true);
+    assert.equal(claims[2]?.artboardId, artboardId);
+    claims[2]!.reply(Response.error());
+    await hook.settle();
+    assert.equal(claims[3]?.artboardId, artboardId);
+    claims[3]!.reply(Response.error());
+    await hook.settle();
+    assert.equal(claims.length, 4);
+  } finally { hook.unmount(); await hook.settle(); }
+});
+
+function interactionRequests(apiCall: string, pending: ReturnType<typeof deferred<Response>>[]) {
+  const api = createApi(async (_path, request) => {
+    const { id } = JSON.parse(String(request?.body));
+    if (id !== apiCall) return ok(null);
+    const requestReply = deferred<Response>();
+    pending.push(requestReply);
+    return requestReply.promise;
+  });
+  return api;
+}
+
+test('a confirmed zoom survives stale poll replies until a later-started read arrives', async () => {
+  const reads: ReturnType<typeof deferred<Response>>[] = [];
+  const api = interactionRequests('canvas.interaction.get', reads);
+  const write = deferred<unknown>();
+  const invoke = async () => write.promise;
+  let stamp = 0;
+  const hook = runHook(() => useInteraction({ ...useTools(api, translate), stamp, invoke },
+    { documentId: drawing.id, artboardId: id(3) }));
+  const zoomed = { ...interaction, viewport: { x: 0, y: 0, zoom: 2 } };
+  try {
+    await hook.settle();
+    reads[0]!.resolve(ok(interaction));
+    await hook.settle();
+    const saved = hook.current.setInteraction({ viewport: zoomed.viewport });
+    stamp++;
+    hook.rerender();
+    await hook.settle();
+    stamp++;
+    hook.rerender();
+    await hook.settle();
+    write.resolve(zoomed);
+    await saved;
+    reads[2]!.resolve(ok(interaction));
+    await hook.settle();
+    assert.equal(hook.current.interaction.viewport.zoom, 2);
+    stamp++;
+    hook.rerender();
+    await hook.settle();
+    reads.at(-1)!.resolve(ok({ ...zoomed, viewport: { x: 0, y: 0, zoom: 3 } }));
+    await hook.settle();
+    reads[1]!.resolve(ok(interaction));
+    await hook.settle();
+    assert.equal(hook.current.interaction.viewport.zoom, 3);
+  } finally { hook.unmount(); await hook.settle(); }
+});
+
+test('an older selection response cannot drop a layer from the next Shift-click', async context => {
+  browser(context);
+  const writes: ReturnType<typeof deferred<Response>>[] = [];
+  const pendingRead = deferred<Response>();
+  let read = false;
+  const api = createApi(async (_path, request) => {
+    const { id, input } = JSON.parse(String(request?.body));
+    if (id === 'canvas.document.list') return ok([drawing]);
+    if (id === 'canvas.state.get') return ok(drawing);
+    if (id === 'canvas.interaction.get') {
+      if (read) return pendingRead.promise;
+      read = true;
+      return ok(interaction);
+    }
+    if (id !== 'canvas.interaction.set') return ok([]);
+    const reply = deferred<Response>();
+    writes.push(reply);
+    if (writes.length === 3) reply.resolve(ok({ ...interaction, selection: input.selection }));
+    return reply.promise;
+  });
+  const hook = runHook(() => useCanvas(useTools(api, translate), { useTHook: translate }));
+  try {
+    await hook.settle();
+    const older = hook.current.selectLayer(id(4), true);
+    const newer = hook.current.selectLayer(id(5), true);
+    const both = { ...interaction, selection: [id(4), id(5)] };
+    writes[1]!.resolve(ok(both));
+    await newer;
+    writes[0]!.resolve(ok({ ...interaction, selection: [] }));
+    await older;
+    await hook.settle();
+    assert.deepEqual(hook.current.interaction.selection, both.selection);
+    await hook.current.selectLayer(id(4), true);
+    await hook.settle();
+    assert.deepEqual(hook.current.interaction.selection, [id(5)]);
+  } finally { hook.unmount(); await hook.settle(); }
+});
+
+test('a canvas named in the address stays open beyond the first document page', async context => {
+  browser(context);
+  const firstPage = Array.from({ length: 50 }, (_, index) => ({
+    ...drawing, id: '10000000-0000-4000-8000-' + String(index).padStart(12, '0'), slug: 'other-' + index,
+  }));
+  const wanted = { ...drawing, id: '20000000-0000-4000-8000-000000000000' };
+  let listed = true;
+  let deleted = false;
+  const api = createApi(async (_path, request) => {
+    const { id, input } = JSON.parse(String(request?.body));
+    if (id === 'canvas.document.list') return ok(input.after ? listed ? [wanted] : [] : firstPage);
+    if (id === 'canvas.state.get') {
+      assert.equal(input.documentId, wanted.id);
+      return deleted ? Response.json({ ok: false, code: 'not_found', message: 'Canvas document not found.' }) : ok(wanted);
+    }
+    if (id === 'canvas.interaction.get') return ok(interaction);
+    return ok([]);
+  });
+  const hook = runHook(() => {
+    const session = useTools(api, translate);
+    return { model: useCanvas(session, { slug: wanted.slug, useTHook: translate }), refresh: session.refresh };
+  });
+  try {
+    await hook.settle();
+    assert.equal(hook.current.model.doc?.id, wanted.id);
+    assert.equal(hook.current.model.documents.length, 51);
+    listed = false;
+    hook.current.refresh();
+    await hook.settle();
+    assert.equal(hook.current.model.doc?.id, wanted.id);
+    deleted = true;
+    hook.current.refresh();
+    await hook.settle();
+    assert.equal(hook.current.model.doc, undefined);
+  } finally { hook.unmount(); await hook.settle(); }
+});
+
+test('canvas polling reads the open board and its links, and history follows revisions', async context => {
+  browser(context);
+  context.mock.timers.enable({ apis: ['setInterval'] });
+  const doc = structuredClone(drawing);
+  doc.pages[0]!.artboards[0]!.layers[0]!.content = { kind: 'image', assetId: id(8) };
+  const calls: string[] = [];
+  const history = { undo: [], redo: [], limit: 50 };
+  const api = createApi(async (_path, request) => {
+    const { id } = JSON.parse(String(request?.body));
+    calls.push(id);
+    switch (id) {
+      case 'canvas.document.list': return ok([doc]);
+      case 'canvas.state.get': return ok(doc);
+      case 'canvas.interaction.get': return ok(interaction);
+      case 'canvas.history.list': return ok(history);
+      case 'canvas.layers.nudge': doc.revision++; return ok(doc);
+      default: return ok([]);
+    }
+  });
+  const hook = runHook(() => useCanvas(useTools(api, translate), { useTHook: translate }));
+  const poll = async () => {
+    context.mock.timers.tick(4000);
+    await hook.settle();
+  };
+  try {
+    await hook.settle();
+    assert.deepEqual(hook.current.history, history);
+    calls.length = 0;
+    await poll();
+    assert.deepEqual(calls.sort(), ['canvas.interaction.get', 'canvas.media.links', 'canvas.state.get']);
+    calls.length = 0;
+    doc.revision++;
+    await poll();
+    assert.equal(hook.current.doc?.revision, 1);
+    assert.equal(calls.filter(id => id === 'canvas.history.list').length, 1);
+    calls.length = 0;
+    await hook.current.nudge(1, 0);
+    await hook.settle();
+    assert.equal(hook.current.doc?.revision, 2);
+    assert.equal(calls.filter(id => id === 'canvas.history.list').length, 1);
+  } finally { hook.unmount(); await hook.settle(); }
+});

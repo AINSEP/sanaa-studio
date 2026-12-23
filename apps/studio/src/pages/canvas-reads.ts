@@ -15,15 +15,15 @@ const shortcutsSchema: z.ZodType<typeof canvasShortcuts> = z.array(z.object({
 }));
 const clipboardSchema = z.object({ count: z.number() });
 
-export function useEditorReads(session: Session, target: Target, hasImages: boolean) {
+export function useEditorReads(session: Session, target: Target, poll: { stamp: number; hasImages: boolean }) {
   const { api, stamp } = session;
   const { documentId, artboardId } = target;
-  const historyRead = useReadState({ api, stamp, id: 'canvas.history.list', args: JSON.stringify({ documentId }), schema: historySchema, enabled: !!documentId }), history = historyRead.value;
+  const historyRead = useReadState({ api, stamp: target.revision ?? 0, id: 'canvas.history.list', args: JSON.stringify({ documentId }), schema: historySchema, enabled: !!documentId }), history = historyRead.value;
   const clipboardRead = useReadState({ api, stamp, id: 'canvas.clipboard.get', args: '{}', schema: clipboardSchema, enabled: !!documentId }), clipboard = clipboardRead.value;
   const shortcutsRead = useReadState({ api, stamp: 0, id: 'canvas.shortcuts.list', args: '{}', schema: shortcutsSchema, enabled: !!documentId }), shortcuts = shortcutsRead.value;
-  const links = useRead({ api, stamp, id: 'canvas.media.links', args: JSON.stringify({ documentId, artboardId }), schema: canvasMediaLinks,
-    enabled: !!artboardId && hasImages });
-  return { failures: [historyRead, clipboardRead, shortcutsRead], history, clipboard, shortcuts, links: hasImages ? links ?? [] : [] };
+  const links = useRead({ api, stamp: poll.stamp, id: 'canvas.media.links', args: JSON.stringify({ documentId, artboardId }), schema: canvasMediaLinks,
+    enabled: !!artboardId && poll.hasImages });
+  return { failures: [historyRead, clipboardRead, shortcutsRead], history, clipboard, shortcuts, links: poll.hasImages ? links ?? [] : [] };
 }
 
 export function useCanvasPoll() {

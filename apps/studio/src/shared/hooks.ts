@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState, createElement, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, createElement, type ReactNode } from 'react';
 import { FetchQueryProvider, useFetchQuery, useFetchQueryScope, useInvalidate } from '@jini-ai/ui/fetch-query';
 import { useT } from '@jini-ai/ui';
 import type { z } from 'zod';
 import type { BuiltinWorkspacePath, ModulePath } from '@sanaa/contracts';
 import { isUnusableReply, type StudioApi } from './api.js';
 import { jobFollower } from './job-events.js';
+import { PageActive } from '../shell/page-slots.js';
 import { recordPageSnapshot } from './page-snapshot.js';
+import { isStudioTabInUse, releaseStudioTab } from './studio-tab.js';
 
 export type Session = ReturnType<typeof useTools>;
 const successNoticeMs = 4_000;
@@ -122,10 +124,25 @@ export function useRead<T>(required: ReadRequest<T>) {
 export function usePageContext(required: { api: StudioApi; route: BuiltinWorkspacePath | ModulePath; selected: string[]; visible: string[]; scope?: Record<string, string | null | undefined> }) {
   const serialized = JSON.stringify({ route: required.route, selectedIds: required.selected, visibleIds: required.visible.slice(0, 100), ...required.scope });
   const { api } = required;
+  const active = useContext(PageActive);
   useEffect(() => {
-    const invoke = api.invoke;
-    void invoke('studio.context.set', JSON.parse(serialized)).catch(() => undefined);
-  }, [api, serialized]);
+    if (!active) return;
+    const tab = globalThis.document;
+    const browser = globalThis.window;
+    function publish() {
+      if (!isStudioTabInUse(tab)) return;
+      void api.invoke('studio.context.set', JSON.parse(serialized)).catch(() => undefined);
+    }
+    publish();
+    browser?.addEventListener?.('focus', publish);
+    browser?.addEventListener?.('pagehide', releaseStudioTab);
+    tab?.addEventListener('visibilitychange', publish);
+    return () => {
+      browser?.removeEventListener?.('focus', publish);
+      browser?.removeEventListener?.('pagehide', releaseStudioTab);
+      tab?.removeEventListener('visibilitychange', publish);
+    };
+  }, [active, api, serialized]);
   const snapshot = JSON.stringify({ route: required.route, selectedIds: required.selected, ...required.scope });
   useEffect(() => recordPageSnapshot(JSON.parse(snapshot)), [snapshot]);
 }
