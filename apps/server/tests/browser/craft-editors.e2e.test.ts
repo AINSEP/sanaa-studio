@@ -71,7 +71,7 @@ for (const entry of cases) {
 const lighter = 25;
 
 /** An editor with `themes` turns light and back with Studio; any other stays dark, and so does the menu row over it. */
-async function wearsScheme({ id }: EditorCase, page: Page) {
+async function wearsScheme({ id, opensBeside }: EditorCase, page: Page) {
   const turn = async (scheme: 'light' | 'dark') => {
     await page.locator('[data-agent-element="nav-scheme"]').click();
     await page.locator(`html[data-color-scheme="${scheme}"]`).waitFor();
@@ -87,9 +87,16 @@ async function wearsScheme({ id }: EditorCase, page: Page) {
   const dark = await reading(frame, (now, before) => Math.abs(now - before) < 1, id + ' never held still');
   await turn('light');
   await reading(frame, now => now > dark + lighter, id + ' did not turn light from ' + dark);
+  if (opensBeside) await assertBeside(page, id);
   await turn('dark');
   await reading(frame, now => now < dark + lighter / 2, id + ' did not turn back to ' + dark);
   assert.equal(await asksBeforeLeaving(page), false, 'A theme change is not an edit.');
+}
+
+async function assertBeside(page: Page, id: string) {
+  const editor = (await page.locator(`iframe[src*="/editors/${id}/"]`).boundingBox())!;
+  const chat = (await page.locator('.studio-column').boundingBox())!;
+  assert.ok(editor.x + editor.width <= chat.x + 1, 'The chat covers part of ' + id);
 }
 
 /** Read until a reading passes, and give it. */
