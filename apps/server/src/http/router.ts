@@ -195,11 +195,10 @@ async function streamJobEvents({ host, address }: Runtime, { req, res, path }: R
   if (failed) sendFailure(res, failed, host.errors);
 }
 
-/** Job events follow video jobs by default, or a registered read-only `*.job.get` tool such as `photo.job.get` or `modules.engine.job.get`. */
 function jobTool(host: Runtime['host'], named: string | null) {
   if (named === null) return 'video.job.get';
   const tool = host.tools.tools.get(named);
-  if (!tool || tool.risk !== 'read' || !/^[a-z_]+(?:\.[a-z_]+)?\.job\.get$/.test(named)) throw new Refusal('not_found', 'Job events are not available for this tool.');
+  if (!tool || tool.risk !== 'read' || tool.jobEvents !== true) throw new Refusal('not_found', 'Job events are not available for this tool.');
   return named;
 }
 

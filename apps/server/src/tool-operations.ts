@@ -32,10 +32,10 @@ export function createDispatcher(required: { registry: ReadonlyMap<string, Tool>
       try {
         const raw = await tool.execute(parsed.data, { caller, signal });
         const result = failure.safeParse(raw);
-        if (tool.risk !== 'read') await audit(required, { tool: tool.id, caller, state: result.success ? 'failed' : 'completed' });
+        if (tool.risk !== 'read' && tool.audit !== false) await audit(required, { tool: tool.id, caller, state: result.success ? 'failed' : 'completed' });
         return result.success ? publicFailure(tool, context, result.data) : ok(secretResult(tool, context, raw));
       } catch (error) {
-        if (tool.risk !== 'read') await audit(required, { tool: tool.id, caller, state: droppedBy(error, signal) ? 'cancelled' : 'failed' });
+        if (tool.risk !== 'read' && tool.audit !== false) await audit(required, { tool: tool.id, caller, state: droppedBy(error, signal) ? 'cancelled' : 'failed' });
         return toolError(tool, context, error);
       }
     } });

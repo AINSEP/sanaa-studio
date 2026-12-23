@@ -44,6 +44,8 @@ export type Tool = {
   keywords: string[];
   usageNotes?: string;
   risk: Risk;
+  audit?: false;
+  jobEvents?: true;
   /** Exact credential values in a secret result, including tokens without a recognizable format. */
   secretValues?(value: unknown): readonly string[];
   /** Interrupts work that may already be running in the write lane. */
@@ -61,7 +63,7 @@ export type Contributor = { tools: readonly Tool[]; derived: Readonly<Record<str
 const toolExample = z.record(z.string(), json);
 
 export function defineTool<S extends z.ZodType>(required: {
-  id: string; description: string; input: S; example: z.input<S>; risk: Risk; serialize?: false; approval?: ApprovalPolicy; approvalLabel?: string;
+  id: string; description: string; input: S; example: z.input<S>; risk: Risk; audit?: false; jobEvents?: true; serialize?: false; approval?: ApprovalPolicy; approvalLabel?: string;
   secretValues?: Tool['secretValues'];
   review?(input: z.output<S>, context: Invocation): boolean | Promise<boolean>;
   approvalSubject?(input: z.output<S>): ApprovalSubject | Promise<ApprovalSubject>;
