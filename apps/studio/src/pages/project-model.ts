@@ -5,12 +5,13 @@ import { useT } from '@jini-ai/ui';
 import { field } from '../shared/controls.js';
 import { downloadProjectText, fileStem } from '../shared/project-download.js';
 import { type ReadState, type Session, useReadState } from '../shared/hooks.js';
+import { useSavedList } from '../shared/saved-list-read.js';
 
 export function useProjects(session: Session, showJob: (id: string) => void) {
   const { api, invoke, stamp, setNotice, setSuccess } = session;
   const t = useT();
   const [picked, select] = useState<string>();
-  const listRead = useReadState({ api, id: 'project.list', args: '{}', schema: projectList, stamp }), list = listRead.value ?? [];
+  const listRead = useSavedList({ api, id: 'project.list', schema: projectList, stamp }), list = listRead.value ?? [];
   const id = picked ?? list[0]?.id;
   const [saved, accept] = useState<Project>();
   const loadedRead = useReadState({ api, id: 'project.get', args: JSON.stringify({ id }), schema: project, stamp, enabled: !!id }), loaded = loadedRead.value;

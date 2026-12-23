@@ -2,32 +2,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { document, type CanvasDocument } from '@sanaa/contracts';
 import { z } from 'zod';
 import type { StudioApi } from '../shared/api.js';
-import { ReadFailure, type Session, useReadState } from '../shared/hooks.js';
+import { type Session, useReadState } from '../shared/hooks.js';
+import { useSavedList } from '../shared/saved-list-read.js';
 
 const summary = document.pick({ id: true, name: true, slug: true }).strip();
 const summaries = z.array(summary);
 const openDocument = document.nullable();
-const pageSize = 50;
-
-async function listDocuments(api: StudioApi) {
-  const documents: z.infer<typeof summaries> = [];
-  let after: string | undefined;
-  for (;;) {
-    const result = await api.invoke('canvas.document.list', { limit: pageSize, after });
-    if (!result.ok) return result;
-    const page = summaries.safeParse(result.value);
-    if (!page.success) throw new ReadFailure('Studio could not read the answer.');
-    documents.push(...page.data);
-    if (page.data.length < pageSize) return { ok: true as const, value: documents };
-    const next = page.data.at(-1)!.id;
-    if (after === next) throw new ReadFailure('Studio could not read the answer.');
-    after = next;
-  }
-}
 
 function documentReads(api: StudioApi): StudioApi {
   return { ...api, async invoke(id, input, approval) {
-    if (id === 'canvas.document.list') return listDocuments(api);
     const result = await api.invoke(id, input, approval);
     if (id === 'canvas.state.get' && !result.ok && result.code === 'not_found') return { ok: true, value: null };
     return result;
@@ -43,7 +26,7 @@ export function useCanvasDocuments({ api, stamp }: Session, { slug, openCanvas, 
   // The list is large, so the timer reads it only while no drawing is open: an agent may be making the first one.
   const kept = chosen?.slug === slug ? chosen?.id : undefined;
   const isOpen = !!kept && !deleted.has(kept);
-  const listedRead = useReadState({ api: reader, stamp, pollStamp: isOpen ? undefined : pollStamp, id: 'canvas.document.list', args: JSON.stringify({ slug }), schema: summaries });
+  const listedRead = useSavedList({ api, stamp, pollStamp: isOpen ? undefined : pollStamp, id: 'canvas.document.list', args: JSON.stringify({ slug }), schema: summaries });
   const listed = (listedRead.value ?? []).filter(item => !deleted.has(item.id));
   const id = (isOpen || slug !== undefined ? kept : undefined) ?? addressed(listed, slug);
   useEffect(() => { if (id && id !== kept) choose({ slug, id }); }, [kept, id, slug]);
