@@ -25,7 +25,9 @@ export function useTools(api: StudioApi, useTHook = useT) {
       const result = await api.invoke(id, input, approval);
       if (!result.ok) {
         if (result.code === 'approval_required') refresh();
-        fail(result.message + (result.errorId ? ' (' + result.errorId + ')' : ''));
+        // The owner's own call that now waits for them did not fail: the refreshed card asks, and the server's text is
+        // for agents. A refused approval (expired, or for other input) is a failure like any other.
+        if (result.code !== 'approval_required' || approval) fail(result.message + (result.errorId ? ' (' + result.errorId + ')' : ''));
         return;
       }
       // Only a later action clears a failure. Navigation and calls already running say nothing about it.

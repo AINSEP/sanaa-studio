@@ -4,14 +4,17 @@ import type { EditorPanelPlace } from '@sanaa/contracts';
  * Whether PhotoCraft is showing its Home screen, which has no right-hand column, or a picture, which has one. Its page
  * says neither: the title, the storage and the DOM are the same, the wasm exports nothing, egui draws no accessibility
  * tree and `beforeunload` only tells unsaved work apart. So this reads a thin column near the left edge of its canvas,
- * right after it draws. Home has one flat colour there; a picture has the options bar, the tabs and the tools, divided
- * by lines. That holds in every theme. A frame that cannot be read keeps the last answer.
+ * right after it draws. Home has one flat grey there, which PhotoCraft dithers in its light themes (214 with rows of 213);
+ * a picture has the options bar, the tabs and the tools, divided by lines that differ far more in all four of its
+ * brightnesses. A frame that cannot be read keeps the last answer.
  */
 
 /** The column read, in the editor's CSS pixels: below the menu row, through where a picture has its bars. */
 const column = { x: 10, top: 32, height: 90 };
 /** How long after input its drawing is still read, once a picture is showing. */
 const recentMs = 5_000;
+/** How far a channel of the flat grey strays. A picture's tab strip differs by 9 or more, its dividers by 17 or more. */
+const dither = 3;
 type View = Window & typeof globalThis;
 
 /** `pixels` are the column's RGBA values. Nothing drawn (transparent) says nothing. */
@@ -19,7 +22,7 @@ export function readPlace(pixels: ArrayLike<number>): EditorPanelPlace | undefin
   let flat = true;
   for (let at = 0; at < pixels.length; at += 4) {
     if (pixels[at + 3] === 0) return undefined;
-    flat &&= pixels[at] === pixels[0] && pixels[at + 1] === pixels[1] && pixels[at + 2] === pixels[2];
+    for (let channel = 0; channel < 3; channel++) flat &&= Math.abs(pixels[at + channel]! - pixels[channel]!) <= dither;
   }
   return pixels.length ? (flat ? 'beside' : 'over') : undefined;
 }

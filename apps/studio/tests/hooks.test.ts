@@ -10,6 +10,8 @@ import { dictionaries } from '../src/i18n.js';
 import { ProviderCard, switchFailure, type useChatInventory } from '../src/shared/chat-providers.js';
 import { useTools } from '../src/shared/hooks.js';
 import { runHook } from './run-hook.js';
+import { useProjects } from '../src/pages/project-model.js';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 const render = (children: ReactNode) => renderToStaticMarkup(createElement(I18nProvider, { dictionaries, initialLocale: 'en', children }));
 const useFakeT = () => (key: string) => 'fake ' + key;
@@ -71,6 +73,36 @@ test('navigation and calls already running do not clear a failure; the next acti
   void hook.current.invoke('asset.move', {});
   await answer('asset.move', true);
   assert.equal(hook.current.notice, '');
+  hook.unmount();
+});
+
+test('the owner\'s call that waits for them shows no failure and reads again; a refused approval does show one', async () => {
+  const api = createApi(async () => Response.json({ ok: false, code: 'approval_required', message: 'Refused.' }));
+  const hook = runHook(() => useTools(api, useFakeT));
+  await hook.current.invoke('project.delete', {});
+  await hook.settle();
+  assert.equal(hook.current.notice, '');
+  assert.equal(hook.current.stamp, 1);
+  await hook.current.invoke('project.delete', {}, 'card');
+  await hook.settle();
+  assert.equal(hook.current.notice, 'Refused.');
+  assert.equal(hook.current.succeeded, false);
+  hook.unmount();
+});
+
+test('a deleted project is said as a success', async () => {
+  const api = createApi(async (_url, init) => {
+    const { id } = JSON.parse(String(init?.body)) as { id: string };
+    return Response.json(id === 'project.get' ? { ok: false, code: 'not_found', message: 'Project not found.' } : { ok: true, value: [] });
+  });
+  const hook = runHook(() => {
+    const session = useTools(api, useFakeT);
+    return { session, projects: useProjects(session, () => undefined) };
+  });
+  hook.current.projects.select('gone');
+  for (let tries = 0; tries < 100 && !hook.current.session.notice; tries++) await sleep(5);
+  assert.equal(hook.current.session.notice, 'This project was deleted.');
+  assert.equal(hook.current.session.succeeded, true);
   hook.unmount();
 });
 
