@@ -21,6 +21,7 @@ export const controlActions = {
   },
   'MenuRow.tsx': { run: 'transport:shell-navigation', barKey: 'transport:shell-navigation', 'context.find': 'transport:command-palette', press: 'transport:column-side' },
   'NavBar.tsx': { go: 'transport:shell-navigation', followLink: 'transport:shell-navigation' },
+  'SchemeButton.tsx': { setScheme: 'transport:appearance-preference' },
   'RightColumn.tsx': { close: 'transport:column-side' },
   'Toast.tsx': { 'session.setNotice': 'transport:dismiss-notice' },
   'ModulesList.tsx': { popupKey: 'transport:shell-navigation', triggerKey: 'transport:shell-navigation', later: 'transport:shell-navigation', show: 'transport:modules-menu', visit: 'transport:modules-route' },

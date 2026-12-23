@@ -17,8 +17,9 @@ async function bootScript() {
   return result.outputFiles[0]!.text;
 }
 
-/** The parts of an editor page Studio draws around the editor. They wear the default theme's dark tokens in either scheme. */
-const editorParts = '.studio-shell[data-editor="true"] :is(.studio-nav, .studio-menu-row, .studio-column, .studio-toast, .studio-editor)';
+/** The parts of an editor page that wear the default theme's dark tokens: Studio's own, in dark; the editor's frame, always. */
+const editorParts = ':root[data-color-scheme="dark"] .studio-shell[data-editor="true"] :is(.studio-nav, .studio-menu-row, .studio-column, .studio-toast),\n'
+  + '.studio-shell[data-editor="true"] .studio-editor';
 
 /** The default theme's dark block for `editorParts`. The highlight is inherited, so a custom accent still applies; an editor may name its own dim text. */
 export function editorPageCss(css: string) {

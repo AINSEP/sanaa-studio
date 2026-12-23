@@ -49,7 +49,7 @@ function overEditor(editor: MenuRowProps['editor']) {
   const menu = editor?.site.menuRow;
   if (!menu) return undefined;
   const end = menu.end * (editor.site.zoom ?? 1);
-  return { end, style: { background: menu.color, height: menu.height, '--studio-menu-end': end + 'px' } as CSSProperties };
+  return { end, style: { '--studio-menu-color': menu.color, height: menu.height, '--studio-menu-end': end + 'px' } as CSSProperties };
 }
 
 /** Studio's menus on its own pages; an editor without a menu row to share gets its name. */

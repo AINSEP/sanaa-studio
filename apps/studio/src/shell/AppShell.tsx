@@ -45,7 +45,7 @@ export function AppShell(props: ShellProps) {
   const press = (side: 'ai' | 'controls') => narrow && column.open && column.side === side ? column.close() : column.show(side);
   return <div className="studio-shell" data-editor={!!site} data-side={column.side} data-column-open={column.open}
     style={site && editorVariables(site) as CSSProperties}>
-    <NavBar nav={nav} go={props.go} session={props.session} scheme={props.scheme} bell={props.bell} marks={props.marks}/>
+    <NavBar nav={nav} go={props.go} session={props.session} scheme={props.scheme} setScheme={props.setScheme} bell={props.bell} marks={props.marks}/>
     <MenuRow context={context} active={activeSide({ side: column.side, open: column.open, narrow })} press={press}
       editor={site && { site, title: t(nav.table.get(nav.page ?? '')?.label ?? 'Sanaa Studio'), library: editor.library }}/>
     <HeadingOutlet/>
