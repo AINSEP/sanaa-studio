@@ -1,4 +1,4 @@
-import { commandDocument, decodeBase64, encodeBase64, documentDigest, type EditorDocumentPort, frameView, hostPage, pageApi } from '@sanaa/contracts';
+import { commandDocument, decodeBase64, encodeBase64, documentDigest, type EditorDocumentPort, frameView, hostPage, type PageApi, pageApi } from '@sanaa/contracts';
 
 /*
  * Everything Studio knows about DeckCraft's page. It is opened with `?host=parent`, DeckCraft's documented embedding
@@ -8,10 +8,25 @@ import { commandDocument, decodeBase64, encodeBase64, documentDigest, type Edito
 const picture = /\.(png|jpe?g)$/i;
 /** DeckCraft shows an opened file a few frames after it is posted, and does not confirm it. */
 const settleMs = 1_000;
+/** `request` reaches any method of DeckCraft's control channel. */
+type Page = PageApi & { request(method: string, params: object): Promise<unknown> };
+
+/**
+ * A screenshot needs a frame the page has just drawn, which a hidden window or a headless browser does not give.
+ * DeckCraft then renders the current slide itself, with its `ui.render` method.
+ */
+async function pictureOf(page: Page) {
+  try {
+    return String((await page.screenshot()).data);
+  } catch (error) {
+    if (!String(error).includes('no frame was presented')) throw error;
+    return (await page.request('ui.render', {}) as { png: string }).png;
+  }
+}
 
 export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPort {
   const host = hostPage(frame, { label: 'DeckCraft', prefix: 'deckcraft', documents: /\.(deckcraft|pptx|potx|ppsx)$/i });
-  const api = () => pageApi(frameView(frame), 'deckcraft');
+  const api = () => pageApi<Page>(frameView(frame), 'deckcraft');
   const execute = async (command: string, params = {}) => (await api()).execute(command, params);
   const contents = async () => decodeBase64((await execute('file.saveBytes') as { data: string }).data);
   return commandDocument(frame, {
@@ -28,10 +43,10 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
     // DeckCraft lists no history, but writes the same presentation as the same bytes.
     mark: async () => documentDigest(await contents()),
     undo: () => execute('edit.undo'),
-    look: async () => {
-      const { data } = await (await api()).screenshot();
-      return { picture: decodeBase64(String(data)), text: JSON.stringify(await execute('document.inspect')) };
-    },
+    look: async () => ({
+      text: JSON.stringify(await execute('document.inspect')),
+      picture: async () => decodeBase64(await pictureOf(await api())),
+    }),
     watch: host.watch,
   });
 }

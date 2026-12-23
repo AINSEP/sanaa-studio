@@ -76,7 +76,7 @@ test('revert takes back the last edit although the playhead moved since', async 
   await editor.commands!.run([{ command: 'graphics.newText', params: { text: 'a' } }]);
   film.playhead = 5;
   const look = await editor.commands!.look();
-  assert.equal(decode(look.picture), 'picture of clip.mp4|title|a');
+  assert.equal(decode(look.picture!), 'picture of clip.mp4|title|a');
   await editor.commands!.revert();
   assert.deepEqual(film.items, ['clip.mp4', 'title']);
 });

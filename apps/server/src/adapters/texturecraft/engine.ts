@@ -55,7 +55,8 @@ async function editProject(work: DocumentEdit<TextureEdit, TextureFormat>, sessi
   });
   if (format !== 'tcraft') return { files: await rasterFiles(session, name, format), texts };
   return { files: [{ path, mime: projectMime, native: 'texturecraft', extension: 'tcraft', key: 'project',
-    name: source ? undefined : projectName(work.plan.request.name, 'tcraft') ?? 'TextureCraft project.tcraft' }], texts };
+    name: source ? undefined : projectName(work.plan.request.name, 'tcraft') ?? 'TextureCraft project.tcraft',
+    named: !source && projectName(work.plan.request.name, 'tcraft') !== undefined }], texts };
 }
 
 /** The project's mesh from its default camera, path traced on the processor so no graphics card is needed. */

@@ -26,7 +26,8 @@ export function renderPlan(input: Parameters<ProjectRender['start']>[0], duratio
   const video = picture.segments;
   if (video.length === 0) video.push({ kind: 'gap', start: { value: 0, rate: fps }, duration });
   const result = schema.safeParse({ projectId: id, revision, preset, fps, duration, video,
-    audio: sound.map(track => track.segments), captions: readCaptions(document), burnCaptions });
+    audio: sound.map(track => track.segments), captions: readCaptions(document), burnCaptions,
+    title: document.name, ...input.name !== undefined && { fileName: input.name } });
   if (result.success) return result.data;
   throw new Refusal('invalid_input', 'Check the timeline duration and frame rate (maximum 120 fps).');
 }

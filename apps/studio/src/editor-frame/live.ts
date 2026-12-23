@@ -125,7 +125,8 @@ const handlers: Readonly<Record<string, Handler>> = {
   },
   [editorCapability.look]: async ({ document_, api }, input) => {
     const { reply } = editorRequest.look.parse(input);
-    const { picture, text } = await commandsOf(document_).look();
+    const { picture, text, missing } = await commandsOf(document_).look();
+    if (!picture) return { text, missing };
     await api.editors.write(reply, picture);
     return { text };
   },

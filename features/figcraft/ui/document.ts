@@ -101,7 +101,7 @@ async function opened(host: HostPage, fig: Calls, file: EditorDocument) {
 async function look(fig: Calls) {
   const front = await fig.doc();
   // A page with nothing on it has no picture of its own.
-  const picture = await fig.execute('file.export', { format: 'png' })
+  const picture = () => fig.execute('file.export', { format: 'png' })
     .then(exported => decodeBase64((exported as { data: string }).data), () => fig.screenshot());
-  return { picture, text: JSON.stringify(Object.fromEntries(described.map(key => [key, front[key]]))) };
+  return { text: JSON.stringify(Object.fromEntries(described.map(key => [key, front[key]]))), picture };
 }

@@ -1,6 +1,6 @@
 import {
-  defineTool, editorStep, exampleId, id, Refusal, type EditorDocument, type EditorStep, type LiveEditorDocument, type LiveEditors, type ModuleActivation,
-  type ModuleAsset, type ModuleContribution, type ModuleDefinition, type ModuleServices, type Risk, type Tool,
+  defineTool, editorStep, exampleId, id, Refusal, type EditorDocument, type EditorLook, type EditorPicture, type EditorStep, type LiveEditorDocument,
+  type LiveEditors, type ModuleActivation, type ModuleAsset, type ModuleContribution, type ModuleDefinition, type ModuleServices, type Risk, type Tool,
 } from '@sanaa/contracts';
 import { z } from 'zod';
 import { editorSession, type EditorSession } from './editor.js';
@@ -10,12 +10,16 @@ export type DocumentFiles = { read(path: string): Promise<Uint8Array>; write(pat
 export type DocumentAccess = { editors: LiveEditors; files: DocumentFiles };
 
 /** What the AI sees of the open document. */
-export type DocumentView = { picture: Uint8Array; text: string; output?: readonly string[] };
+export type DocumentView = EditorLook & { output?: readonly string[] };
+/** What a tool answers with. An edit whose whole look then failed has no text either, only why. */
+type Shown = EditorPicture & { text?: string; output?: readonly string[] };
 export type ActionContext = { signal: AbortSignal; services: ModuleServices; files: DocumentFiles };
+/** An engine renders the picture itself, before anything changes, so its answer always has one. */
+type Rendered = DocumentView & { picture: Uint8Array };
 /** How a module changes and pictures its open document, when its page takes no commands itself. */
 export type DocumentEngineActions = {
-  look(bytes: Uint8Array, context: ActionContext): Promise<DocumentView>;
-  edit(input: { bytes: Uint8Array; steps: readonly EditorStep[] }, context: ActionContext): Promise<DocumentView & { bytes: Uint8Array }>;
+  look(bytes: Uint8Array, context: ActionContext): Promise<Rendered>;
+  edit(input: { bytes: Uint8Array; steps: readonly EditorStep[] }, context: ActionContext): Promise<Rendered & { bytes: Uint8Array }>;
 };
 
 export type DocumentToolsConfig = {
@@ -83,7 +87,11 @@ function actions({ config: { engine }, services, files, ...session }: Session, e
     if (!commands) throw new Refusal('unavailable', 'This editor page takes no commands.');
     return {
       look: () => commands.look(),
-      edit: async (steps: readonly EditorStep[]) => ({ output: await commands.run(steps), ...await commands.look() }),
+      // The steps have run by the time of the look, so a failed look must not read as a failed edit.
+      edit: async (steps: readonly EditorStep[]) => {
+        const output = await commands.run(steps);
+        return commands.look().then(view => ({ output, ...view }), (error: unknown): Shown => ({ output, missing: reasonOf(error) }));
+      },
       revert: () => commands.revert(),
     };
   }
@@ -95,14 +103,19 @@ function actions({ config: { engine }, services, files, ...session }: Session, e
   };
 }
 
+const reasonOf = (error: unknown) => error instanceof Error ? error.message : String(error);
+
 function lookTool(session: Session) {
   const { label, namespace, noun } = session.config;
   return defineTool({ id: namespace + '.document.look', risk: 'read', serialize: false,
-    description: 'See the ' + noun + ' that is open in the ' + label + ' editor right now: a picture and what ' + label + ' says about it.\nUse when: The owner asks about what they have open, or before editing it to learn its parts and their IDs.\nDon\'t use when: Asking about a Library file that is not open; use ' + namespace + '.inspect or ' + namespace + '.list_commands.\nArguments: none.\nReturns: Text describing the ' + noun + ', and a PNG image.\nSide effects: None.\nFails when: ' + notReady + '.\nExample requests: "what do I have open?"; "how does it look now?".',
+    description: 'See the ' + noun + ' that is open in the ' + label + ' editor right now: a picture and what ' + label + ' says about it.\nUse when: The owner asks about what they have open, or before editing it to learn its parts and their IDs.\nDon\'t use when: Asking about a Library file that is not open; use ' + namespace + '.inspect or ' + namespace + '.list_commands.\nArguments: none.\nReturns: Text describing the ' + noun + ', and a PNG image, or why no picture could be taken.\nSide effects: None.\nFails when: ' + notReady + '.\nExample requests: "what do I have open?"; "how does it look now?".',
     keywords: ['see open ' + noun, 'current document', 'look at editor', 'what is open'], usageNotes: liveNotes(label) + seeIt,
     input: noDocument, example: {}, run: (_input, context) => session.run(context, async (editor, signal) =>
-      shown(await actions(session, editor, signal).look(), 'The open ' + noun + '.')) });
+      seen(await actions(session, editor, signal).look(), 'The open ' + noun + '.')) });
 }
+
+const seen = (view: DocumentView, note: string) =>
+  shown(view, view.missing === undefined ? note : note + ' No picture of it could be taken: ' + view.missing + '.');
 
 function editTool(session: Session) {
   const { label, namespace, noun, example, engine, editNote = '' } = session.config;
@@ -110,12 +123,18 @@ function editTool(session: Session) {
     ? 'Replaces the open ' + noun + ' with the edited one, so the editor\'s own undo history starts over; ' + namespace + '.document.revert takes this edit back.'
     : 'Changes the open ' + noun + ' in place. The editor\'s own Undo and ' + namespace + '.document.revert take it back.';
   return defineTool({ id: namespace + '.document.edit', risk: 'write', serialize: false,
-    description: 'Run ' + label + ' commands on the ' + noun + ' that is open in the editor, keeping the owner\'s unsaved hand edits.\nUse when: The owner asks for a change to what they are working on.\nDon\'t use when: Making a new Library item from a Library file; use ' + namespace + '.run_command.\nArguments: steps, 1 to 8 of { command, params }; any command from ' + namespace + '.list_commands.\nReturns: Text with each command\'s own output and the state afterwards, and a PNG image of the result. Check the picture.\nSide effects: ' + effects + ' Nothing is saved to the Library.' + (editNote && ' ' + editNote) + '\nFails when: ' + notReady + ', or with ' + label + '\'s own message if it refuses a command.\nExample requests: "change this for me"; "add that to what I have open".',
+    description: 'Run ' + label + ' commands on the ' + noun + ' that is open in the editor, keeping the owner\'s unsaved hand edits.\nUse when: The owner asks for a change to what they are working on.\nDon\'t use when: Making a new Library item from a Library file; use ' + namespace + '.run_command.\nArguments: steps, 1 to 8 of { command, params }; any command from ' + namespace + '.list_commands.\nReturns: Text with each command\'s own output and the state afterwards, and a PNG image of the result. Check the picture. If the text says no picture could be taken, the edit was still made: do not repeat it.\nSide effects: ' + effects + ' Nothing is saved to the Library.' + (editNote && ' ' + editNote) + '\nFails when: ' + notReady + ', or with ' + label + '\'s own message if it refuses a command.\nExample requests: "change this for me"; "add that to what I have open".',
     keywords: ['edit open ' + noun, 'change current ' + noun, 'run command in editor', 'apply to open document'], usageNotes: liveNotes(label) + seeIt,
     input: editInput, example: { steps: [{ command: example.command, params: example.params as Record<string, never> }] },
-    run: ({ steps }, context) => session.run(context, async (editor, signal) =>
-      shown(await actions(session, editor, signal).edit(steps), 'Edited the open ' + noun + '.')) });
+    run: ({ steps }, context) => session.run(context, async (editor, signal) => {
+      const view = await actions(session, editor, signal).edit(steps);
+      const made = 'Edited the open ' + noun + '.';
+      return shown(view, view.missing === undefined ? made : made + ' ' + unpictured(namespace, view.missing));
+    }) });
 }
+
+const unpictured = (namespace: string, reason: string) => 'The edit was made, but no picture of it could be taken: ' + reason +
+  '. Do not run the steps again; call ' + namespace + '.document.look to see the result.';
 
 function revertTool(session: Session) {
   const { label, namespace, noun } = session.config;
@@ -169,8 +188,9 @@ function saveTool(session: Session) {
 }
 
 /** A tool result the model can see: a few facts as text, then the picture as an image block. */
-function shown({ picture, text, output }: DocumentView, note: string) {
-  const state = text.length > maxText ? text.slice(0, maxText) + '…' : text;
+function shown({ picture, text, output }: Shown, note: string) {
+  const state = text && text.length > maxText ? text.slice(0, maxText) + '…' : text;
   const summary = JSON.stringify({ note, state, ...output?.length ? { output: output.map(line => line.slice(0, maxText)) } : {} });
-  return { content: [{ type: 'text', text: summary }, { type: 'image', mimeType: 'image/png', data: Buffer.from(picture).toString('base64') }] };
+  const image = picture ? [{ type: 'image', mimeType: 'image/png', data: Buffer.from(picture).toString('base64') }] : [];
+  return { content: [{ type: 'text', text: summary }, ...image] };
 }

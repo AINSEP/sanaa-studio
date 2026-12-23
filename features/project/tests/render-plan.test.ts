@@ -81,3 +81,10 @@ test('the host can raise the concat budget without changing existing input valid
     { env: { ...process.env, SANAA_LIMIT_CONCAT_CLIPS: '65' }, encoding: 'utf8' });
   assert.equal(result, '65');
 });
+
+test('a render plan carries the project name, and a file name only when the caller gave one', () => {
+  const input = fixture();
+  assert.equal(renderPlan(input).title, input.project.document.name);
+  assert.equal('fileName' in renderPlan(input), false);
+  assert.equal(renderPlan({ ...input, name: 'Final cut' }).fileName, 'Final cut');
+});

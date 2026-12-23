@@ -2,7 +2,7 @@ import { studioLimits } from './studio-limits.js';
 import { z } from 'zod';
 import { captionCues } from './captions.js';
 import { rationalTime } from './project.js';
-import { id } from './tools.js';
+import { id, label } from './tools.js';
 
 export const renderPresets = {
   'landscape-1080p': { width: 1920, height: 1080, description: 'Widescreen 1080p' },
@@ -21,6 +21,8 @@ export const renderPlan = z.strictObject({
   projectId: id, revision: z.number().int().nonnegative(), preset: renderPresetId, fps: z.number().positive().max(120),
   duration: rationalTime, video: z.array(renderSegment).min(1).max(studioLimits.renderSegments),
   audio: z.array(z.array(renderSegment).max(studioLimits.renderSegments)).max(studioLimits.projectTracks), captions: captionCues, burnCaptions: z.boolean(),
+  /** The project's name, and the file name the caller asked for; the render is named after one of them. */
+  title: z.string().max(160).optional(), fileName: label.optional(),
 });
 export type RenderPlan = z.infer<typeof renderPlan>;
 export type RenderSegment = z.infer<typeof renderSegment>;

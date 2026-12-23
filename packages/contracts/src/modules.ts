@@ -45,7 +45,8 @@ export type ModuleManifest = z.output<typeof moduleManifest>;
 export type ModuleImage = { assetId: string; name: string; path: string; mime: string; width: number; height: number };
 /** A Library file resolved from its stored asset and checked by the host. */
 export type ModuleAsset = { assetId: string; name: string; path: string; mime: Asset['mime']; kind: MediaKind; probe: Probe; provenance?: Asset['provenance'] };
-export const modulePublication = z.strictObject({ id, name: label, path: z.string().min(1), provenance });
+/** `distinct` marks a name nobody chose: it is numbered when the Library already uses it. */
+export const modulePublication = z.strictObject({ id, name: label, path: z.string().min(1), provenance, distinct: z.boolean().optional() });
 export type ModulePublication = z.input<typeof modulePublication>;
 /** A private, empty directory for one job. `dispose` removes it and is safe to call more than once. */
 export type ModuleStaging = { directory: string; dispose(): Promise<void> };

@@ -66,9 +66,12 @@ function libraryServices(required: Required, live: () => void): ModuleServices['
       const saved = await required.settings.read();
       const settings = { ...saved, stripMetadata: stripMetadata ?? saved.stripMetadata };
       const published = [];
+      const taken = new Set<string>();
       for (const output of batch) {
         live();
-        published.push(await sealOutput({ required, output, settings }));
+        const name = output.distinct ? await required.library.repos.freeName(output.name, taken) : output.name;
+        taken.add(name);
+        published.push(await sealOutput({ required, output: { ...output, name }, settings }));
       }
       live();
       const resultAssetIds = await required.library.repos.insertDerived(published.map(output => output.asset));

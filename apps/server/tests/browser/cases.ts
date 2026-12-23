@@ -10,6 +10,8 @@ export type EditorCase = {
   steps?: readonly EditorStep[];
   /** The command changes the document but not its picture. */
   sameLook?: true;
+  /** Before its first command there is nothing to render, only the editor's window, which may not be pictured. */
+  blankStart?: true;
   /** The type and ending the saved document has in the Library. */
   saved?: { mime: string; name: RegExp };
 };
@@ -25,7 +27,7 @@ export const editorCases: readonly EditorCase[] = [
   { id: 'filmcraft', namespace: 'film', sample: 'clip.mp4', steps: [
     { command: 'file.newSequence', params: { name: 'Main', width: 640, height: 360 } }, { command: 'graphics.newText', params: { text: 'Title' } },
   ], saved: { mime: project, name: /\.fcproj$/ } },
-  { id: 'effectcraft', namespace: 'effect', sample: 'clip.mp4', steps: [{ command: 'file.newCompFromSelection', params: {} }],
+  { id: 'effectcraft', namespace: 'effect', sample: 'clip.mp4', steps: [{ command: 'file.newCompFromSelection', params: {} }], blankStart: true,
     saved: { mime: project, name: /\.ecproj$/ } },
   { id: 'soundcraft', namespace: 'sound', sample: 'tone.wav', steps: [{ command: 'track.new', params: { count: 1, name: 'Voice' } }],
     saved: { mime: project, name: /\.scraftz$/ } },

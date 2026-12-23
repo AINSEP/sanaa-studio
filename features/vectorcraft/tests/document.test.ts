@@ -86,7 +86,7 @@ test('commands change the front artwork, and revert takes back exactly the last 
   await editor.open(logo());
   assert.deepEqual(await editor.commands!.run([step('a'), step('b')]), ['{"id":2}', '{"id":3}']);
   const look = await editor.commands!.look();
-  assert.equal(decode(look.picture), 'picture of dot|a|b');
+  assert.equal(decode(look.picture!), 'picture of dot|a|b');
   assert.deepEqual(Object.keys(JSON.parse(look.text)), ['fileInfoTitle', 'history']);
   await editor.commands!.revert();
   assert.deepEqual(tab().shapes, ['dot']);
