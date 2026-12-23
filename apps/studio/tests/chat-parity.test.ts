@@ -84,6 +84,27 @@ for (const fixture of [
   assert.equal(dones, 0);
 });
 
+for (const fixture of [
+  { abort: 'signal', terminals: [] },
+  { abort: 'cancelSignal', terminals: ['canceled'] },
+]) test('aborting ' + fixture.abort + ' mid-reply ends it with the matching terminal status', async () => {
+  const { makeChatTransport } = await import('../src/shared/chat-transport.js');
+  const open = new ReadableStream<Uint8Array>({ start(controller) {
+    controller.enqueue(new TextEncoder().encode('event: text\ndata: {"delta":"partial"}\n\n'));
+  } });
+  const api = createApi(async () => new Response(open));
+  const abort = new AbortController();
+  const terminals: string[] = [];
+  const done = deferred<void>();
+  const transport = makeChatTransport({ api, refresh: () => undefined, t: key => key });
+  await transport.startRun({ history: [{ id: 'user', role: 'user', content: 'Hello' }], signal: AbortSignal.timeout(5000),
+    ...(fixture.abort === 'signal' ? { signal: abort.signal } : { cancelSignal: abort.signal }) }, {
+    onEvent: () => abort.abort(), onTerminal: event => terminals.push(event.status), onDone: () => done.resolve(), onError: done.reject,
+  });
+  await done.promise;
+  assert.deepEqual(terminals, fixture.terminals);
+});
+
 test('the dock receives the stream refusal code with actionable text exactly once', async () => {
   const { makeChatTransport } = await import('../src/shared/chat-transport.js');
   const message = 'The assistant did not return a reply. Try again.';
