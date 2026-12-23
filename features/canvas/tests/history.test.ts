@@ -126,3 +126,39 @@ test('bad indexes block listing and editing, while an invalid layer blocks its r
   assert.deepEqual(await service.get(documentId), current);
   assert.deepEqual(await read(), beforeRestore);
 });
+
+test('an in-range index cannot restore duplicate layer IDs', async t => {
+  const { documentId, read, write, service, mutate } = await fixture(t, [makeLayer(), makeLayer()]);
+  const current = await mutate({ documentId, revision: 0 }, draft => { draft.name += '!'; }, 'batch');
+  const journal: Journal = JSON.parse((await read()).history);
+  const layers = journal.past[0]!.before.pages[0]!.artboards[0]!.layers;
+  layers[1] = layers[0]!;
+  await write(JSON.stringify(journal), null, current);
+  const saved = await read();
+  await assert.rejects(service.undo({ documentId, revision: 1 }), /damaged snapshot/);
+  assert.deepEqual(await service.get(documentId), current);
+  assert.deepEqual(await read(), saved);
+});
+
+test('a board saved with duplicate layer IDs still opens and can be edited', async t => {
+  const layer = makeLayer();
+  const { documentId, service, mutate } = await fixture(t, [layer, { ...layer }]);
+  assert.equal((await service.get(documentId)).pages[0]!.artboards[0]!.layers.length, 2);
+  const edit = await mutate({ documentId, revision: 0 }, draft => { draft.name = 'Renamed'; }, 'batch');
+  assert.equal(edit.name, 'Renamed');
+  assert.equal(edit.pages[0]!.artboards[0]!.layers.length, 2);
+});
+
+test('invalid legacy envelopes and numeric legacy layers block edits before a write', async t => {
+  const { documentId, read, write, service, mutate } = await fixture(t, [makeLayer()]);
+  const rename = (revision: number) => mutate({ documentId, revision }, draft => { draft.name += '!'; }, 'batch');
+  const current = await rename(0);
+  const { parts, past, future }: Journal = JSON.parse((await read()).history);
+  for (const malformed of [{ parts, past: [], future }, { past, future }]) {
+    const history = JSON.stringify(malformed);
+    await write(history, null, current);
+    await assert.rejects(rename(1), /saved canvas history is damaged/);
+    assert.equal((await read()).history, history);
+    assert.deepEqual(await service.get(documentId), current);
+  }
+});

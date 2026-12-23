@@ -1,5 +1,5 @@
 import { createMemoryCatalog } from '@jini-ai/core/tool-catalog-memory';
-import { createToolSearchIndex, parseToolSearchQuery } from '@jini-ai/core/tool-search-ranker';
+import { createToolSearchIndex, parseToolSearchQuery, splitSearchWords, stemSearchWord } from '@jini-ai/core/tool-search-ranker';
 import { editorConcepts, editorWords } from './vocabulary.js';
 
 /** One command of a pinned engine catalog. */
@@ -36,16 +36,17 @@ function indexCommands(commands: readonly SearchableCommand[]): Search {
 }
 
 type EditorQuery = { query: string; concepts: string[]; first: SearchableCommand | undefined };
+const searchTerms = (query: string) => parseToolSearchQuery({ query }).map(term => term.text);
 
 function indexIntent(commands: readonly SearchableCommand[]) {
   const rows = commands.map(({ id, label, params }) => ({
     id: editorWords(id), description: editorWords(label), usageNotes: editorWords(params),
   }));
   const vocabularies = rows.map(row => new Set(editorConcepts(Object.values(row).join(' '))));
-  const titles = rows.map(row => new Set(parseToolSearchQuery({ query: row.id + ' ' + row.description }).map(term => term.text)));
+  const titles = rows.map(row => new Set(searchTerms(row.id + ' ' + row.description)));
   const index = createToolSearchIndex({ rows });
   return ({ query, concepts, first }: EditorQuery) => {
-    const terms = parseToolSearchQuery({ query }).map(term => term.text);
+    const terms = searchTerms(query);
     const hits = index.search({ query }).filter(hit => concepts.every(concept => vocabularies[hit.index]!.has(concept)));
     const titleMatches = (index: number) => terms.filter(term => titles[index]!.has(term)).length;
     // A named operation or target is stronger evidence than a passing mention in parameter docs.
@@ -54,6 +55,24 @@ function indexIntent(commands: readonly SearchableCommand[]) {
     const best = hits.sort(compare)[0];
     const existing = hits.find(hit => commands[hit.index] === first);
     if (!best || (existing && compare(best, existing) >= 0)) return undefined;
-    return commands[best.index];
+    const candidate = commands[best.index]!;
+    const actions = new Set(concepts.map(word => stemSearchWord({ word })));
+    const subject = terms.filter(term => !actions.has(term));
+    if (first && !keepsSubject(subject, { first, candidate, insertion: concepts.includes('insert') })) return undefined;
+    return candidate;
   };
+}
+
+function keepsSubject(subject: string[], { first, candidate, insertion }: { first: SearchableCommand; candidate: SearchableCommand; insertion: boolean }) {
+  const words = (text: string) => new Set(splitSearchWords({ text }).map(word => stemSearchWord({ word })));
+  const fields = ({ id, label, params }: SearchableCommand) => ({ title: words(id + ' ' + label), notes: words(params) });
+  const leading = fields(first);
+  const next = fields(candidate);
+  const strength = (word: string, field: ReturnType<typeof fields>) => field.title.has(word) ? 2 : Number(field.notes.has(word));
+  if (subject.some(word => strength(word, leading) > 0 && strength(word, next) === 0)) return false;
+  if (!insertion) return true;
+  if (subject.some(word => strength(word, next) < strength(word, leading))) return false;
+  // A mention of adding something in the parameter docs cannot break a tie on the subject.
+  return editorConcepts(editorWords(candidate.id + ' ' + candidate.label)).includes('insert') ||
+    subject.some(word => strength(word, next) > strength(word, leading));
 }

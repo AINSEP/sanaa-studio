@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { readPreference } from '../shared/preferences.js';
 
 export type Side = 'ai' | 'controls';
@@ -16,6 +16,24 @@ export const effectiveSide = (side: Side, hasControls: boolean): Side => hasCont
 /** The side whose button is filled, if the column is on screen at all. */
 export function activeSide({ side, open, narrow }: { side: Side; open: boolean; narrow: boolean }) {
   return !narrow || open ? side : undefined;
+}
+
+type RightColumn = { side: Side; saved: Side; open: boolean; hasControls: boolean; noControls: boolean };
+type ColumnPage = { page?: string; editor: boolean };
+
+function waitsForControls({ saved, hasControls, noControls }: RightColumn, { page, editor }: ColumnPage) {
+  if (!page) return true;
+  if (saved === 'ai' || hasControls) return false;
+  return editor || page === '/library' || (page === '/canvas' && !noControls);
+}
+
+export function useAssistantReveal(column: RightColumn, { narrow, ...page }: ColumnPage & { narrow: boolean }) {
+  const requested = column.open && column.saved === 'ai';
+  const shown = activeSide({ ...column, narrow }) === 'ai' && (requested || !waitsForControls(column, page));
+  const [opened, setOpened] = useState(shown);
+  // Keep the dock mounted after its first reveal so hiding it preserves the current turn.
+  if (shown && !opened) setOpened(true);
+  return { shown, opened };
 }
 
 export function useNarrow() {

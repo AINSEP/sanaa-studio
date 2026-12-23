@@ -32,7 +32,7 @@ export function tabLabel(nav: Pick<Nav, 'page' | 'tab' | 'table'>, tabs: readonl
 export function AppShell(props: ShellProps) {
   const { nav, editor, narrow, page, assistant, approvals } = props;
   const t = useT();
-  const column = useRightColumn();
+  const column = useRightColumn(!!editor.site);
   const { menus, tabs } = usePageMenus();
   usePageTitle({ table: nav.table, page: nav.page, t, tab: tabLabel(nav, tabs, t) });
   const site = editor.site;

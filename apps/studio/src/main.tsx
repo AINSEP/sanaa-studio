@@ -7,7 +7,7 @@ import '@fontsource-variable/geist';
 import '@fontsource-variable/geist-mono';
 import './styles.css';
 import './shell/shell.css';
-import { Component, useCallback, useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react';
+import { Component, useCallback, useEffect, useMemo, type ComponentProps, type ComponentType, type ReactNode } from 'react';
 import type { SlotContribution } from '@sanaa/contracts';
 import { createRoot } from 'react-dom/client';
 import { I18nProvider, KitErrorBoundary, UiFailureProvider, useT } from '@jini-ai/ui';
@@ -37,15 +37,25 @@ import { EditorFrames, useEditorPanel, editorRoutes, type EditorRoute } from './
 import { agentRoute, useNavigation } from './shell/navigation.js';
 import { parseAddress } from './shell/address.js';
 import { useBell } from './shell/bell.js';
-import { focusWhenReady, useNarrow } from './shell/column-state.js';
-import { PageActive, PageSlotsProvider, useControlsPresence, useRightColumn } from './shell/page-slots.js';
+import { focusWhenReady, useAssistantReveal, useNarrow } from './shell/column-state.js';
+import { PageActive, PageSlotsProvider, useControlsPresence, useNoControls, useRightColumn } from './shell/page-slots.js';
 import { resourceWarning } from './shared/resource-values.js';
 import { ModulePageView, SlotHost } from './shell/slots.js';
 import { editorDocuments, moduleViews } from './module-views.js';
 import { dictionaries } from './i18n.js';
 
 const SettingsPage = lazyView('SettingsPage', () => import('./pages/SettingsPage.js').then(page => ({ default: page.SettingsPage })));
-const CanvasPage = lazyView('CanvasPage', () => import('./pages/CanvasPage.js').then(page => ({ default: page.CanvasPage })));
+const CanvasPage = lazyView('CanvasPage', async () => {
+  const [{ CanvasPage }, { useCanvas }] = await Promise.all([import('./pages/CanvasPage.js'), import('./pages/canvas-model.js')]);
+  function useCanvasWithControls(...args: Parameters<typeof useCanvas>) {
+    const model = useCanvas(...args);
+    // The document list is the first read and decides whether the page can draw an artboard.
+    const [documents] = model.failures;
+    useNoControls(!documents?.loading && !model.board);
+    return model;
+  }
+  return { default: (props: ComponentProps<typeof CanvasPage>) => <CanvasPage {...props} useCanvasHook={useCanvasWithControls}/> };
+});
 const BrandPage = lazyView('BrandPage', () => import('./pages/BrandPage.js').then(page => ({ default: page.BrandPage })));
 const FontsPage = lazyView('FontsPage', () => import('./pages/FontsPage.js').then(page => ({ default: page.FontsPage })));
 const VideoPage = lazyView('VideoPage', () => import('./pages/VideoPage.js').then(page => ({ default: page.VideoPage })));
@@ -71,7 +81,7 @@ function CanvasRoute({ slots, ...props }: PageProps) {
 function useShell(session: Session) {
   const nav = useNavigation(session.api);
   const editor = useEditorPanel(nav.page === nav.workspace.route.path ? nav.workspace.route.editor : undefined);
-  const column = useRightColumn();
+  const column = useRightColumn(!!editor.site);
   const narrow = useNarrow();
   // Every editor page has a Controls side: it puts the chat away and gives the editor its own column back.
   useControlsPresence(!!editor.site, true);
@@ -92,10 +102,7 @@ function useShell(session: Session) {
     const route = agentRoute(nav.table, next);
     if (route) void session.invoke('studio.navigate', { route }).then(nav.localNavigation);
   };
-  const chatShown = column.side === 'ai' && (!narrow || column.open);
-  const [chatOpened, setChatOpened] = useState(chatShown);
-  // Mount on first reveal and keep the dock mounted so hiding it preserves the current turn.
-  if (chatShown && !chatOpened) setChatOpened(true);
+  const { shown: chatShown, opened: chatOpened } = useAssistantReveal(column, { page: nav.page, editor: !!editor.site, narrow });
   return { nav, editor, column, narrow, closeColumn, go, chatShown, chatOpened };
 }
 
