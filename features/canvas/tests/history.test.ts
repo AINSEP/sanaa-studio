@@ -126,4 +126,3 @@ test('bad indexes block listing and editing, while an invalid layer blocks its r
   assert.deepEqual(await service.get(documentId), current);
   assert.deepEqual(await read(), beforeRestore);
 });
-

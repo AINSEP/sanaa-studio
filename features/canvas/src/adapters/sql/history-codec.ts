@@ -96,4 +96,3 @@ function encodePast(edits: StoredHistory['past'], { encode, parts, limit }: Past
   }
   return entries.reverse();
 }
-
