@@ -41,18 +41,16 @@ export function useCanvasDocuments({ api, stamp }: Session, { slug, openCanvas, 
   const [chosen, choose] = useState<{ slug?: string; id: string }>();
   const [deletedId, setDeleted] = useState<string>();
   // The list is large, so the timer reads it only while no drawing is open: an agent may be making the first one.
-  const isOpen = !!chosen && chosen.slug === slug && chosen.id !== deletedId;
+  const kept = chosen?.slug === slug ? chosen?.id : undefined;
+  const isOpen = !!kept && kept !== deletedId;
   const listedRead = useReadState({ api: reader, stamp: isOpen ? stamp : pollStamp, id: 'canvas.document.list', args: JSON.stringify({ slug }), schema: summaries });
   const listed = listedRead.value ?? [];
-  const fromAddress = slug === undefined ? listed[0] : listed.find(item => item.slug === slug);
-  const id = chosen && chosen.slug === slug ? chosen.id : fromAddress?.id;
-  useEffect(() => {
-    if (id && (chosen?.id !== id || chosen.slug !== slug)) choose({ slug, id });
-  }, [chosen, id, slug]);
+  const id = kept ?? addressed(listed, slug);
+  useEffect(() => { if (id && id !== kept) choose({ slug, id }); }, [kept, id, slug]);
   const state = useReadState({ api: reader, stamp: pollStamp, id: 'canvas.state.get', args: JSON.stringify({ documentId: id }),
     schema: openDocument, enabled: !!id });
   useEffect(() => { setDeleted(state.value === null ? id : undefined); }, [id, state.value]);
-  const doc = displayedDocument(state.value, latest?.id === id ? latest : undefined);
+  const doc = displayedDocument(id, state.value, latest);
   const documents = menuDocuments(listed, doc, state.value === null ? id : undefined);
 
   function open(item: z.infer<typeof summary>) {
@@ -63,14 +61,18 @@ export function useCanvasDocuments({ api, stamp }: Session, { slug, openCanvas, 
     selectDocument: (id: string) => { const item = documents.find(item => item.id === id); if (item) open(item); } };
 }
 
+function addressed(listed: z.infer<typeof summaries>, slug?: string) {
+  return (slug === undefined ? listed[0] : listed.find(item => item.slug === slug))?.id;
+}
+
 function menuDocuments(listed: z.infer<typeof summaries>, doc?: CanvasDocument, deletedId?: string) {
   if (deletedId) return listed.filter(item => item.id !== deletedId);
   if (doc && !listed.some(item => item.id === doc.id)) return [...listed, summary.parse(doc)];
   return listed;
 }
 
-function displayedDocument(read: CanvasDocument | null | undefined, latest?: CanvasDocument) {
+function displayedDocument(id: string | undefined, read: CanvasDocument | null | undefined, latest?: CanvasDocument) {
   if (read === null) return undefined;
-  if (latest && (!read || read.revision < latest.revision)) return latest;
+  if (latest?.id === id && latest && (!read || read.revision < latest.revision)) return latest;
   return read;
 }
