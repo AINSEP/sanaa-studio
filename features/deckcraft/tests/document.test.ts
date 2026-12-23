@@ -6,16 +6,25 @@ import { createEditorDocument } from '../ui/document.js';
 
 const base64 = (text: string) => Buffer.from(text).toString('base64');
 
-/** DeckCraft with one presentation, whose slides are its content. */
+type Deck = { name: string; slides: string[]; saved: boolean };
+
+/** DeckCraft with its presentations, whose slides are their content. `deck` is the one in front. */
 function deckcraft() {
-  const deck = { name: 'Presentation1.deckcraft', slides: ['title'], redo: 0 };
+  const deck: Deck = { name: 'Presentation1.deckcraft', slides: ['title'], saved: false };
+  const behind: Deck[] = [];
+  const bringUp = (next: Deck) => { behind.push({ ...deck }); Object.assign(deck, next); };
   const commands: Record<string, (params: Record<string, unknown>) => unknown> = {
     'file.saveBytes': () => ({ data: base64(deck.slides.join('|')) }),
-    'file.save': () => page.post({ type: 'deckcraft:save', name: deck.name, saveAs: false, bytes: encode(deck.slides.join('|')).buffer }),
+    'file.save': () => {
+      deck.saved = true;
+      page.post({ type: 'deckcraft:save', name: deck.name, saveAs: false, bytes: encode(deck.slides.join('|')).buffer });
+    },
+    'file.new': () => bringUp({ name: 'Presentation' + (behind.length + 2) + '.deckcraft', slides: ['title'], saved: false }),
+    'window.next': () => { const next = behind.shift(); if (next) bringUp(next); },
     'slide.new': ({ title }) => { deck.slides.push(String(title)); return { index: deck.slides.length - 1 }; },
     'insert.picture': ({ data, name }) => { deck.slides.push(name + ':' + Buffer.from(String(data), 'base64').toString()); return { id: 9 }; },
     'edit.undo': () => { deck.slides.pop(); return null; },
-    'document.inspect': () => ({ slides: deck.slides }),
+    'document.inspect': () => ({ slides: deck.slides, title: deck.name.replace(/\.[^.]*$/, ''), path: deck.saved ? deck.name : null }),
   };
   /** What the next screenshots fail with, as DeckCraft words it. */
   const window_: { refuses?: string } = {};
@@ -30,6 +39,7 @@ function deckcraft() {
         if (window_.refuses) throw new Error(window_.refuses);
         return { data: base64('picture of ' + deck.slides.join('|')) };
       },
+      uiInspect: async () => ({ documents: [...behind, deck] }),
       request: async (method: string) => {
         assert.equal(method, 'ui.render');
         return { png: base64('slide render of ' + deck.slides.join('|')) };
@@ -37,7 +47,7 @@ function deckcraft() {
     } },
     opened: ({ type, name, bytes }) => {
       assert.equal(type, 'deckcraft:open');
-      Object.assign(deck, { name, slides: decode(new Uint8Array(bytes)).split('|') });
+      Object.assign(deck, { name, slides: decode(new Uint8Array(bytes)).split('|'), saved: true });
     },
   });
   const editor = createEditorDocument(page.frame);
@@ -75,6 +85,24 @@ test('commands change the open presentation, and revert takes back exactly the l
   await editor.commands!.revert();
   assert.deepEqual(deck.slides, ['one', 'two']);
   await assert.rejects(editor.commands!.revert(), /no AI edit/);
+});
+
+test('revert is refused, and undoes nothing, once a run opened or switched to another presentation', async () => {
+  const { deck, editor } = deckcraft();
+  await editor.open(talk());
+  await editor.commands!.run([{ command: 'file.new', params: {} }, { command: 'slide.new', params: { title: 'a' } }]);
+  await assert.rejects(editor.commands!.revert(), /opened or switched to another document/);
+  assert.deepEqual(deck.slides, ['title', 'a']);
+  await editor.commands!.run([{ command: 'window.next', params: {} }]);
+  await assert.rejects(editor.commands!.revert(), /opened or switched to another document/);
+  assert.deepEqual(deck.slides, ['one', 'two']);
+});
+
+test('saving a new presentation for the first time does not read as a switch to another', async () => {
+  const { deck, editor } = deckcraft();
+  await editor.commands!.run([{ command: 'slide.new', params: { title: 'a' } }, { command: 'file.save', params: {} }]);
+  await editor.commands!.revert();
+  assert.deepEqual(deck.slides, ['title']);
 });
 
 test('a page that draws no frame is pictured by rendering its slide', async () => {

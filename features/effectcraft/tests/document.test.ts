@@ -32,7 +32,9 @@ function effectcraft() {
     },
     addFile: async (file: File) => {
       if (!file.name.endsWith('.ecproj')) { fx.files.add(file.name); return change(file.name); }
-      Object.assign(fx, { path: '/' + file.name, states: [{ id: 's9', items: (await file.text()).split('|') }], current: 0 });
+      const loaded = (await file.text()).split('|');
+      // As the engine does: the file is read after `addFile` has answered, and the new project has a state of its own.
+      setTimeout(() => Object.assign(fx, { path: '/' + file.name, states: [{ id: 's' + fx.next++, items: loaded }], current: 0 }), 10);
     },
     renderFrame: async () => { throw new Error('there is no composition'); },
     screenshot: async () => {
@@ -67,6 +69,16 @@ test('footage is added once, a project opens, and a save takes the file it offer
   await editor.open({ name: 'Intro.ecproj', bytes: encode('a|b') });
   assert.deepEqual([fx.path, items()], ['/Intro.ecproj', ['a', 'b']]);
   assert.equal((await editor.save()).name, 'Intro.ecproj');
+});
+
+test('a project named like the open one counts as open only once it has loaded', async () => {
+  const { items, editor } = effectcraft();
+  await editor.open({ name: 'Intro.ecproj', bytes: encode('a') });
+  await editor.open({ name: 'Intro.ecproj', bytes: encode('b') });
+  assert.deepEqual(items(), ['b']);
+  // The saved mark is the new project's, so it does not read as unsaved work and another project opens.
+  await editor.open({ name: 'Next.ecproj', bytes: encode('c') });
+  assert.deepEqual(items(), ['c']);
 });
 
 test('footage provided for a project leaves the open project as it was', async () => {

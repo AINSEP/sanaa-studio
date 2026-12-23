@@ -9,7 +9,20 @@ const picture = /\.(png|jpe?g)$/i;
 /** DeckCraft shows an opened file a few frames after it is posted, and does not confirm it. */
 const settleMs = 1_000;
 /** `request` reaches any method of DeckCraft's control channel. */
-type Page = PageApi & { request(method: string, params: object): Promise<unknown> };
+type Page = PageApi & {
+  request(method: string, params: object): Promise<unknown>;
+  uiInspect(): Promise<{ documents: readonly unknown[] }>;
+};
+
+/**
+ * DeckCraft 0.20.0 gives a presentation no id, so the one in front is told by its file name and by how many are open.
+ * One that was never saved is named as its first Save will call it, so that saving does not read as a switch.
+ */
+async function inFront(page: Page) {
+  const { path, title } = await page.execute('document.inspect') as { path?: string | null; title: string };
+  const { documents } = await page.uiInspect();
+  return JSON.stringify([path ?? title + '.deckcraft', documents.length]);
+}
 
 /**
  * A screenshot needs a frame the page has just drawn, which a hidden window or a headless browser does not give.
@@ -42,6 +55,7 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
     execute: ({ command, params }) => execute(command, params),
     // DeckCraft lists no history, but writes the same presentation as the same bytes.
     mark: async () => documentDigest(await contents()),
+    document: async () => inFront(await api()),
     undo: () => execute('edit.undo'),
     look: async () => ({
       text: JSON.stringify(await execute('document.inspect')),

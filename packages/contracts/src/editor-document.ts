@@ -55,7 +55,11 @@ export type EditorCommands = {
   revert(): Promise<void>;
   look(): Promise<EditorLook>;
 };
-export type ReplaceRequest = { expected: string; next: EditorDocument };
+/**
+ * `deliver` hands the swapped-in document to whoever asked, as part of the swap: one they cannot take is undone, for
+ * they record no undo for it.
+ */
+export type ReplaceRequest = { expected: string; next: EditorDocument; deliver?(saved: EditorDocument): Promise<unknown> };
 /** `saved` is the new document as the editor saves it; `current` is the newer document that was left alone. */
 export type ReplaceResult = { replaced: true; saved: EditorDocument } | { replaced: false; current: EditorDocument };
 
@@ -118,21 +122,26 @@ const sameBytes: Unchanged = async (current, expected) => await documentDigest(c
  * Swap the active document for `next` if it still is the one the caller edited; otherwise hand back what is there now.
  * An editor whose saves differ byte for byte says for itself what `unchanged` means.
  */
-export async function swapDocument(page: DocumentPage, { expected, next }: ReplaceRequest, unchanged = sameBytes): Promise<ReplaceResult> {
+export async function swapDocument(page: DocumentPage, { expected, next, deliver }: ReplaceRequest, unchanged = sameBytes): Promise<ReplaceResult> {
   const current = await page.save();
   if (!await unchanged(current, expected)) return { replaced: false, current };
   await page.close();
-  return { replaced: true, saved: await openOrRestore(page, next, current) };
+  return { replaced: true, saved: await openOrRestore(page, { next, deliver }, current) };
 }
 
 /** Either way a failure leaves only the previous document open, so what the caller is told matches the screen. */
-async function openOrRestore(page: DocumentPage, next: EditorDocument, previous: EditorDocument) {
+async function openOrRestore(page: DocumentPage, { next, deliver }: Omit<ReplaceRequest, 'expected'>, previous: EditorDocument) {
   const restore = async (error: unknown): Promise<never> => {
     await page.open(previous);
     throw error;
   };
   await page.open(next).catch(restore);
-  return page.save().catch(async (error: unknown) => {
+  const saved = async () => {
+    const document = await page.save();
+    await deliver?.(document);
+    return document;
+  };
+  return saved().catch(async (error: unknown) => {
     await page.close();
     return restore(error);
   });
