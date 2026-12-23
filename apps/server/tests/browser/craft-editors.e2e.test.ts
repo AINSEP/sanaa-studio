@@ -7,13 +7,13 @@ import test, { after, before } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import { asset, craftJob, job } from '@sanaa/contracts';
 import type { Browser, Page } from 'playwright-core';
-import { editorCases, type EditorCase } from './cases.js';
+import { editorCases, editorPage, type EditorCase } from './cases.js';
 import { pixels, writeSamples } from './samples.js';
-import { drawnShare, editorReady, installModule, launchBrowser, openPage, startStudio, type Studio } from './studio.js';
+import { editorPicture, editorReady, installModule, launchBrowser, openPage, picture, startStudio, type Studio } from './studio.js';
 
 /*
- * Every pinned editor in Studio, in a real browser: it installs, draws, and where Studio supports it opens a Library
- * file, takes a command and saves. One browser and one Studio for all cases, a fresh context for each.
+ * Every pinned editor in Studio, in a real browser: it installs, draws, follows Studio's light and dark where its
+ * manifest says so, and where Studio supports it opens a Library file, takes a command and saves. One browser and one Studio for all cases, a fresh context for each.
  * `SANAA_EDITORS=deckcraft,pdfcraft` runs some of them.
  */
 const chosen = process.env.SANAA_EDITORS?.split(',');
@@ -56,14 +56,52 @@ for (const entry of cases) {
     const refused = policyErrors(page);
     try {
       await editorReady(page, entry.id);
-      const drawn = await drawnShare(page, entry.id);
+      const { drawn } = await editorPicture(page, entry.id);
       assert.ok(drawn > 0.02, 'The editor drew next to nothing: ' + drawn);
+      await wearsScheme(entry, page);
       if (entry.steps) await workOnDocument(entry, page);
       assert.deepEqual(refused, []);
     } finally {
       await page.context().close();
     }
   });
+}
+
+/** The rise in mean brightness, of 255, that counts as light. A page or picture that stays as it is leaves ample room. */
+const lighter = 25;
+
+/** An editor with `themes` turns light and back with Studio; any other stays dark, and so does the menu row over it. */
+async function wearsScheme({ id }: EditorCase, page: Page) {
+  const turn = async (scheme: 'light' | 'dark') => {
+    await page.locator('[data-agent-element="nav-scheme"]').click();
+    await page.locator(`html[data-color-scheme="${scheme}"]`).waitFor();
+  };
+  if (!(await editorPage(id)).themes) {
+    await turn('light');
+    const { brightness } = await picture(page, page.locator('.studio-menu-row'));
+    assert.ok(brightness < 128, id + ' has a light menu row over its dark editor: ' + brightness);
+    return turn('dark');
+  }
+  const frame = async () => (await editorPicture(page, id)).brightness;
+  // The editor was asked to be dark when its page got ready; start once it holds still.
+  const dark = await reading(frame, (now, before) => Math.abs(now - before) < 1, id + ' never held still');
+  await turn('light');
+  await reading(frame, now => now > dark + lighter, id + ' did not turn light from ' + dark);
+  await turn('dark');
+  await reading(frame, now => now < dark + lighter / 2, id + ' did not turn back to ' + dark);
+  assert.equal(await asksBeforeLeaving(page), false, 'A theme change is not an edit.');
+}
+
+/** Read until a reading passes, and give it. */
+async function reading(read: () => Promise<number>, passes: (now: number, before: number) => boolean, failure: string) {
+  const deadline = Date.now() + 30_000;
+  for (let before = await read();;) {
+    await wait(250);
+    const now = await read();
+    if (passes(now, before)) return now;
+    assert.ok(Date.now() < deadline, failure + ': ' + now);
+    before = now;
+  }
 }
 
 async function workOnDocument(entry: EditorCase, page: Page) {

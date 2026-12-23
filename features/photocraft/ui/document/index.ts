@@ -13,12 +13,13 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
     return work(photoPage(view), view);
   });
   // PhotoCraft has no theme command for a web page, and starts every visit in its dark Pro theme.
-  let worn: ColorScheme = 'dark';
+  let asked: ColorScheme | undefined = 'dark';
   return {
     theme: async scheme => {
-      if (scheme === worn) return;
-      await run(page => page.brightness(scheme));
-      worn = scheme;
+      if (scheme === asked) return;
+      // Noted before the keys are pressed: Studio can turn back while they still are.
+      asked = scheme;
+      await run(page => page.brightness(scheme)).catch((error: unknown) => { asked = undefined; throw error; });
     },
     loaded: async () => !!frame.contentWindow && photoPage(frame.contentWindow as EditorView).loaded(editorLoadMs),
     watch: events => watchHome(frame, place => events.panel?.(place)),
