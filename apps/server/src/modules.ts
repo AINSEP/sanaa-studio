@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   defineTool, engineJobRequest, exampleId, moduleManifest, moduleRequest, Refusal, type Contributor, type EngineJob, type InstallableModule, type ModuleDefinition, type ModuleListing,
-  type ModuleManifest, type ModuleServices, type RouteTable,
+  type ModuleManifest, type ModuleServices, type RouteTable, unread, type ApprovalSubject,
 } from '@sanaa/contracts';
 import type { createApprovals } from './approvals.js';
 import type { ModuleStore } from './adapters/sql/modules.js';
@@ -9,7 +9,6 @@ import type { ModuleEngines } from './module-engines.js';
 import type { RouteRegistry, StagedRegistry } from './route-registry.js';
 import type { Activations } from './tool-operations.js';
 import type { ToolHandle, ToolSurface } from './wiring.js';
-import { unread, type ApprovalSubject } from '@sanaa/contracts';
 
 type Activation = { manifest: ModuleManifest; token: string; handle: ToolHandle; controller: AbortController; dispose?(): Promise<void> };
 type Required = {

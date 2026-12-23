@@ -1,12 +1,11 @@
 import { studioLimits } from '@sanaa/contracts';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { defineTool, empty, fallbackPath, id, localAccessSetting, memoryRequest, pageSize, settingsPatch, workspaceList, type InstallableModule, type Invocation, type LocalAccessMode, type SettingsPatch, type Risk, type RouteTable } from '@sanaa/contracts';
+import { defineTool, empty, fallbackPath, id, localAccessSetting, memoryRequest, pageSize, settingsPatch, workspaceList, type InstallableModule, type Invocation, type LocalAccessMode, type SettingsPatch, type Risk, type RouteTable, type ApprovalSubject } from '@sanaa/contracts';
 import type { createApprovals } from './approvals.js';
 import type { createActivity } from './adapters/sql/activity.js';
 import type { SettingsStore } from './adapters/sql/settings.js';
 import type { createMemoryReader } from './memory.js';
-import type { ApprovalSubject } from '@sanaa/contracts';
 
 /** Workspace routes only: shell pages such as Settings or Memory are never agent-navigable. */
 function workspaceRoute(routes: RouteTable) {

@@ -4,9 +4,8 @@ import {
   confirm, createApprovalScopes, createPendingApprovalStore, execute, ForbiddenError, InMemoryTokenStore, plan,
   PlanStaleError, TokenAlreadyRedeemedError, TokenExpiredError, type ApprovalActivation, type GatewayDeps, type GatedMutationHooks, type PendingApprovalCard,
 } from '@jini-ai/core/gated-mutations';
-import { Refusal, json, type Invocation, type Risk } from '@sanaa/contracts';
+import { Refusal, json, type ApprovalSentence, type ApprovalSubject, type Invocation, type Risk } from '@sanaa/contracts';
 import { z } from 'zod';
-import type { ApprovalSentence, ApprovalSubject } from '@sanaa/contracts';
 
 /** `label` is an English catalog key that names the action on the owner's approval card. */
 export type Approval = { id: string; tool: string; label?: string; subject?: ApprovalSentence; input: z.output<typeof json>; expiresAt: number };

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useT } from '@jini-ai/ui';
 import { z } from 'zod';
-import type { MemorySnapshot } from '@sanaa/contracts';
+import { approvalSentence, type MemorySnapshot } from '@sanaa/contracts';
 import { useAddressTab } from '../shell/address.js';
 import { EmptyState, MetricCards, PageHeader } from './page-chrome.js';
 import { Tabs } from './tabs.js';
@@ -11,7 +11,6 @@ import { formatCpu, formatMemory, CpuFigure, MemoryFigure, ProcessName, Resource
 import { useResources } from './resources-state.js';
 import { ReadError } from './read-error.js';
 import { actionName, activityTime } from './action-names.js';
-import { approvalSentence } from '@sanaa/contracts';
 
 const approvalSchema = z.array(z.object({ id: z.uuid(), tool: z.string(), label: z.string().optional(),
   subject: approvalSentence.optional(), input: z.unknown(), expiresAt: z.number() }));
