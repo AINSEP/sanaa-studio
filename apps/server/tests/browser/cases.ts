@@ -1,4 +1,4 @@
-import type { EditorStep } from '@sanaa/contracts';
+import type { CraftEditorPage, EditorStep } from '@sanaa/contracts';
 
 /** What the browser suite does in each module's editor page. */
 export type EditorCase = {
@@ -15,6 +15,10 @@ export type EditorCase = {
   /** The type and ending the saved document has in the Library. */
   saved?: { mime: string; name: RegExp };
 };
+/** What the module's own manifest says about its editor page. */
+export const editorPage = async (id: string) =>
+  (await import(`@sanaa/${id}/manifest`) as Record<string, CraftEditorPage>)[id + 'Page']!;
+
 const project = 'application/x-craft-project';
 
 export const editorCases: readonly EditorCase[] = [
