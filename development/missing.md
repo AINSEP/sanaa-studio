@@ -30,7 +30,7 @@ A parking lot of gaps, compared with what creative suites (Adobe, CapCut and oth
 
 ## Partly planned
 - **Video timeline** (multi-track, split, speed, transitions, effects presets): basics only today (trim, join, convert).
-- **Captions and silence/filler cuts:** planned via whisper.cpp; not built.
+- **Captions and silence/filler cuts:** automatic captions use on-device recognition on macOS. Silence detection is available. Filler cuts are still planned.
 - **Text, titles and motion graphics:** planned (Revideo, Lottie); not built.
 - **Green screen / background removal for video:** FFmpeg chroma key planned; AI cutout not.
 - **Auto-reframe** (landscape to vertical): planned alongside magic resize.
