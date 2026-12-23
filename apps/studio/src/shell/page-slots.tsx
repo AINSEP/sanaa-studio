@@ -181,10 +181,9 @@ export function useRightColumn(editor?: boolean) {
     store?.set(() => ({ [key]: side, open: true }));
   }, [store, editor]);
   const chatExits = useSlot(state => state.chatExits, 0);
-  const close = useCallback(() => store?.set(state => {
-    const chat = state.open && effectiveSide(state[sideKey(editor ?? state.editors > 0)], state.panels > 0) === 'ai';
-    return { open: false, chatExits: state.chatExits + Number(chat) };
-  }), [store, editor]);
+  const close = useCallback((chatShown = false) => store?.set(state => ({
+    open: false, chatExits: state.chatExits + Number(state.open && chatShown),
+  })), [store]);
   /** Put the column away because the window became narrow, which is not someone leaving the chat. */
   const fold = useCallback(() => store?.set(() => ({ open: false })), [store]);
   return { side: effectiveSide(saved, hasControls), saved, hasControls, noControls, open, chatExits, show, close, fold };

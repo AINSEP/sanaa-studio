@@ -86,10 +86,11 @@ function useShell(session: Session) {
   const narrow = useNarrow();
   // Every editor page has a Controls side: it puts the chat away and gives the editor its own column back.
   useControlsPresence(!!editor.site, true);
+  const { shown: chatShown, opened: chatOpened } = useAssistantReveal(column, { page: nav.page, editor: !!editor.site, narrow });
   const closeColumn = useCallback(() => {
-    column.close();
+    column.close(chatShown);
     document.querySelector<HTMLElement>('[data-agent-element="column-ai"]')?.focus();
-  }, [column.close]);
+  }, [column.close, chatShown]);
   // A window that turns narrow starts with the page in view, whichever side was last pressed.
   useEffect(() => { if (narrow) column.fold(); }, [narrow, column.fold]);
   useDockEscape(narrow && column.open, closeColumn);
@@ -103,7 +104,6 @@ function useShell(session: Session) {
     const route = agentRoute(nav.table, next);
     if (route) void session.invoke('studio.navigate', { route }).then(nav.localNavigation);
   };
-  const { shown: chatShown, opened: chatOpened } = useAssistantReveal(column, { page: nav.page, editor: !!editor.site, narrow });
   return { nav, editor, column, narrow, closeColumn, go, chatShown, chatOpened };
 }
 
@@ -125,7 +125,7 @@ function Studio({ api }: { api: StudioApi }) {
   const appearance = useAppearance();
   const tools = useToolCatalog(api, nav.registryRevision);
   useWebMcp(api, tools, session.refresh);
-  return <AppShell nav={nav} go={shell.go} editor={editor} narrow={narrow} session={session} scheme={appearance.scheme} bell={bell} marks={marks}
+  return <AppShell nav={nav} go={shell.go} editor={editor} narrow={narrow} chatShown={chatShown} session={session} scheme={appearance.scheme} bell={bell} marks={marks}
       setScheme={scheme => appearance.change({ scheme })}
       palette={<CommandPalette table={nav.table} tools={tools} session={session} go={shell.go}/>}
       approvals={<Approvals model={diagnostics} session={session}/>}

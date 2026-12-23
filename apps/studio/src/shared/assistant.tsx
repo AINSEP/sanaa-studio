@@ -32,7 +32,6 @@ export function Assistant({ session, inventory, visible, exits, close,
   const display = useChatDisplay(t);
   const { api, invoke, refresh } = session;
   const voice = useComposerVoiceInputHook<ChatPaneComposerHandle>();
-  const behavior = useAgentBehavior({ session, exits, composer: voice.composerHandle, t });
   const chats = useConversationsHook({ api, enabled: visible });
   const reply = useReplyState(chats.active);
   const fork = useChatFork({ api, chats, onMessagesChange: reply.onMessagesChange });
@@ -47,6 +46,7 @@ export function Assistant({ session, inventory, visible, exits, close,
     // The reply may have changed this chat's model or folder, so they are read again.
     refresh: () => { refresh(); void latest.current.chats.refreshList(); void latest.current.controls.reload(); },
   }), [api, refresh]);
+  const behavior = useAgentBehavior({ session, exits, visible, activeRun: transport.activeRun, composer: voice.composerHandle, t });
   const registry = useMemo(() => {
     const registry = createToolRendererRegistry();
     registry.register({ name: 'studio_approval', renderer: props => <ApprovalCard {...props} invoke={invoke}/> });

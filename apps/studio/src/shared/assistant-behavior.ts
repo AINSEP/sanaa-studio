@@ -14,23 +14,36 @@ type Options = {
   composer: RefObject<Pick<ChatPaneComposerHandle, 'stopRun'> | null>;
   /** How many times someone has put the chat away. */
   exits: number;
+  visible: boolean;
+  activeRun(): string | undefined;
   t: ReturnType<typeof useT>;
 };
 
-export function useAgentBehavior({ session, composer, exits, t }: Options) {
+export function useAgentBehavior({ session, t, ...chat }: Options) {
   const settings = useBehaviorSettings(session);
   const ports: BehaviorPorts = {
     alwaysOn: useBehaviorSwitch({ key: 'alwaysOn', settings, invoke: session.invoke, t }),
     stopOnExit: useBehaviorSwitch({ key: 'stopOnExit', settings, invoke: session.invoke, t }),
   };
-  const stopOnExit = settings.data?.stopOnExit;
-  const seen = useRef(exits);
-  useEffect(() => {
-    if (exits === seen.current) return;
-    seen.current = exits;
-    if (stopOnExit) composer.current?.stopRun();
-  }, [exits, stopOnExit, composer]);
+  useStopOnExit(chat, settings.data?.stopOnExit);
   return { ports, reload: settings.refetch };
+}
+
+function useStopOnExit({ composer, exits, visible, activeRun }: Omit<Options, 'session' | 't'>, enabled?: boolean) {
+  const seen = useRef(exits);
+  const pending = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const run = activeRun();
+    if (visible) pending.current = undefined;
+    if (exits !== seen.current) {
+      seen.current = exits;
+      if (!visible) pending.current = run;
+    }
+    if (!pending.current || enabled === undefined) return;
+    const shouldStop = enabled && pending.current === run;
+    pending.current = undefined;
+    if (shouldStop) composer.current?.stopRun();
+  }, [exits, enabled, visible, composer, activeRun]);
 }
 
 function useBehaviorSettings({ api, stamp }: Options['session']) {

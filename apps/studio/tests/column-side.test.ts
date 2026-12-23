@@ -101,7 +101,13 @@ test('a page without controls reveals the assistant with Controls saved', contex
 
 test('putting the open chat away counts as an exit, while folding, Controls and an already closed column do not', async context => {
   preferences(context, {});
-  const column = runHook(() => { useControlsPresence(true); return useRightColumn(); },
+  let controls = true;
+  const column = runHook(() => {
+    useControlsPresence(controls);
+    const column = useRightColumn();
+    const chat = useAssistantReveal(column, { narrow: true, page: '/canvas', editor: false });
+    return { ...column, close: () => column.close(chat.shown) };
+  },
     probe => createElement(PageSlotsProvider, { children: probe as ReactNode }));
   context.after(() => column.unmount());
   const exits = async (side: 'ai' | 'controls', leave: 'close' | 'fold') => {
@@ -115,6 +121,10 @@ test('putting the open chat away counts as an exit, while folding, Controls and 
   assert.equal(await exits('ai', 'fold'), 0);
   assert.equal(await exits('controls', 'close'), 0);
   assert.equal(await exits('ai', 'close'), 1);
+  controls = false;
+  column.rerender();
+  await column.settle();
+  assert.equal(await exits('controls', 'close'), 1, 'The assistant was never shown while waiting for controls.');
   column.current.close();
   await column.settle();
   assert.equal(column.current.chatExits, 1);
