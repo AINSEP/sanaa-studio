@@ -11,7 +11,7 @@ export const vectorcraftPage = {
   // VectorCraft's embedding mode: it opens and saves through messages with the page that frames it.
   query: 'host=parent',
   aliases: [],
-  themes: true,
+  light: { surface: '#d6d6d6', field: '#e2e2e2' },
   // The chat covers its right-hand column of panels: from below the menu bar to above the two status rows.
   panel: { width: 347, top: 33, bottom: 48 },
   colors: { surface: '#535353', field: '#454545', dim: '#c8c8c8' },

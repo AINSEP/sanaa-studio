@@ -98,6 +98,7 @@
 .studio-assistant .jini-chat-pane .jini-message-agent { color: var(--muted); font-size: var(--text-2xs); font-weight: var(--weight-heading); }
 .studio-assistant .jini-chat-pane :is(.jini-message-error, .jini-message-pending) { font-size: var(--text-base); }
 .studio-assistant .jini-chat-pane .jini-message-usage { color: var(--muted); font-size: var(--text-2xs); }
+.studio-assistant .jini-chat-pane .jini-message-usage-dot { color: var(--ok); }
 .studio-assistant .studio-turn-model { color: var(--muted); font-size: var(--text-2xs); }
 .studio-assistant .jini-message-assistant .jini-message-content pre { background: var(--surface-2); border-radius: var(--r-md); }
 

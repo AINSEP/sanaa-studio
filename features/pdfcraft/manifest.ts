@@ -11,7 +11,7 @@ export const pdfcraftPage = {
   // PdfCraft's own embedding mode: it opens and saves through messages with the page that frames it.
   query: 'host=parent',
   aliases: [],
-  themes: true,
+  light: { surface: '#f1f1f3', field: '#ffffff' },
   // PdfCraft has its own tool columns on both sides and none for Studio to cover, so the chat sits beside it.
   panel: { width: 340, top: 0, place: 'beside' },
   colors: { surface: '#262628', field: '#1c1c1e' },

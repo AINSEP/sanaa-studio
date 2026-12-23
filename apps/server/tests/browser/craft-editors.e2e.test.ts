@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, before } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
-import { asset, craftJob, job } from '@sanaa/contracts';
+import { asset, craftJob, editorColors, job } from '@sanaa/contracts';
 import type { Browser, Page } from 'playwright-core';
 import { editorCases, editorPage, type EditorCase } from './cases.js';
 import { pixels, writeSamples } from './samples.js';
@@ -70,13 +70,14 @@ for (const entry of cases) {
 /** The rise in mean brightness, of 255, that counts as light. A page or picture that stays as it is leaves ample room. */
 const lighter = 25;
 
-/** An editor with `themes` turns light and back with Studio; any other stays dark, and so does the menu row over it. */
+/** An editor with `light` colours turns light and back with Studio; any other stays dark, and so does the menu row over it. */
 async function wearsScheme({ id, opensBeside }: EditorCase, page: Page) {
   const turn = async (scheme: 'light' | 'dark') => {
     await page.locator('[data-agent-element="nav-scheme"]').click();
     await page.locator(`html[data-color-scheme="${scheme}"]`).waitFor();
   };
-  if (!(await editorPage(id)).themes) {
+  const { light, colors = editorColors } = await editorPage(id);
+  if (!light) {
     await turn('light');
     const { brightness } = await picture(page, page.locator('.studio-menu-row'));
     assert.ok(brightness < 128, id + ' has a light menu row over its dark editor: ' + brightness);
@@ -87,10 +88,20 @@ async function wearsScheme({ id, opensBeside }: EditorCase, page: Page) {
   const dark = await reading(frame, (now, before) => Math.abs(now - before) < 1, id + ' never held still');
   await turn('light');
   await reading(frame, now => now > dark + lighter, id + ' did not turn light from ' + dark);
+  await wearsSurface(page, light.surface);
   if (opensBeside) await assertBeside(page, id);
   await turn('dark');
   await reading(frame, now => now < dark + lighter / 2, id + ' did not turn back to ' + dark);
+  await wearsSurface(page, colors.surface);
   assert.equal(await asksBeforeLeaving(page), false, 'A theme change is not an edit.');
+}
+
+/** Studio's navigation and chat are painted in the open editor's own colour. */
+async function wearsSurface(page: Page, surface: string) {
+  const rgb = 'rgb(' + [1, 3, 5].map(index => Number.parseInt(surface.slice(index, index + 2), 16)).join(', ') + ')';
+  for (const part of ['.studio-nav', '.studio-column']) {
+    assert.equal(await page.locator(part).evaluate(element => getComputedStyle(element).backgroundColor), rgb, part);
+  }
 }
 
 async function assertBeside(page: Page, id: string) {
