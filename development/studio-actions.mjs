@@ -88,7 +88,7 @@ export const parity = {
     'project.clip.trim': ['clip edge drag', 'trim to playhead'], 'project.clip.split': ['toolbar', 'keyboard'],
     'project.clip.delete': ['leave gap', 'ripple'], 'project.track.add': ['Video', 'Audio'],
     'project.track.remove': ['remove selected track'], 'project.history.list': ['load undo and redo availability'],
-    'project.history.step': ['undo', 'redo'],
+    'project.history.step': ['undo', 'redo'], 'project.delete': ['delete the open project'],
   },
   modules: {
     'modules.install': ['owner adds a catalog module'], 'modules.uninstall': ['owner removes an installed module and its downloaded engine'],

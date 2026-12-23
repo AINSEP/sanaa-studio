@@ -25,7 +25,7 @@ export function ProjectPanel(context: PreviewContext) {
 }
 
 function ProjectToolbar({ model }: { model: Model }) {
-  const { t, list, id, select, pickFile, active, exportFile } = model;
+  const { t, list, id, select, pickFile, active, exportFile, remove } = model;
   const file = useRef<HTMLInputElement>(null);
   const browse = () => file.current?.click();
   usePageMenu({ file: projectFileMenu(model, browse) });
@@ -38,9 +38,11 @@ function ProjectToolbar({ model }: { model: Model }) {
     <input ref={file} type="file" name="projectFile" accept=".otio,application/json" hidden onChange={upload}/>
     <button type="button" className="button-primary" onClick={browse}>{t('Import OTIO')}</button>
     {list.length > 0 && <label>{t('Saved project')}<select value={id} onChange={event => select(event.currentTarget.value)}>
+      {!id && <option value="">{t('Choose a project')}</option>}
       {list.map(row => <option key={row.id} value={row.id}>{row.name || t('Untitled project')}</option>)}
     </select></label>}
     {active && <button type="button" onClick={exportFile}>{t('Export OTIO')}</button>}
+    {active && <button type="button" onClick={remove}>{t('Delete project')}</button>}
   </div>;
 }
 
