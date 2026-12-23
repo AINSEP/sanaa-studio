@@ -9,6 +9,7 @@ import { photocraftPage } from '../../../features/photocraft/manifest.js';
 import { chatColumn, EditorFrames, editorVariables, useEditorPanel } from '../src/editor-frame/index.js';
 import { frameCut } from '../src/editor-frame/layout.js';
 import { publishLibrary } from '../src/editor-frame/library.js';
+import { publishPlace } from '../src/editor-frame/place.js';
 import type { LibraryMenu } from '../src/shell/menus.js';
 import { createApi } from '../src/shared/api.js';
 import type { Session } from '../src/shared/hooks.js';
@@ -77,6 +78,26 @@ test('an editor starts at the top under its own menu row, or below Studio\'s, in
   assert.match(pdf, /--studio-editor-zoom:0.8/);
   assert.match(pdf, /--studio-editor-surface:#262628/);
   assert.match(render('/demo', site), /--studio-editor-zoom:1;--studio-editor-surface:#282828/);
+});
+
+test('a frame that reports the chat beside it moves the column up under the top row, for that editor only', () => {
+  assert.deepEqual(chatColumn(photocraftPage, 'beside'), { top: 32 });
+  assert.deepEqual(chatColumn(photocraftPage, 'over'), { top: 68 });
+  assert.deepEqual(chatColumn({ ...site, panel: { ...site.panel, bottom: 48 } }, 'beside'), { top: 32 });
+  const panel = runHook(() => useEditorPanel(site));
+  const elsewhere = publishPlace('another', 'beside');
+  panel.rerender();
+  assert.deepEqual(panel.current.column, { top: 72 });
+  const stop = publishPlace('demo', 'beside');
+  panel.rerender();
+  assert.deepEqual(panel.current.column, { top: 32 });
+  // The frame makes room by the same report the column is placed by.
+  assert.match(render('/demo', site, true), /--studio-editor-cut:360px/);
+  stop();
+  elsewhere();
+  panel.rerender();
+  assert.deepEqual(panel.current.column, { top: 72 });
+  panel.unmount();
 });
 
 test('the shell hands an editor\'s dim text colour to its style sheet only when the editor names one', () => {

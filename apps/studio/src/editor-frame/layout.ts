@@ -10,9 +10,11 @@ const editorTop = (site: Pick<CraftEditorPage, 'menuRow'>) => site.menuRow ? 0 :
 
 /**
  * The chat's place in the right column of this editor page: level with the editor's own right-hand column, and above
- * any rows the editor has under that column.
+ * any rows the editor has under that column. `reported` is what the frame says it shows now.
  */
-export function chatColumn({ menuRow, panel, zoom = 1 }: CraftEditorPage): { top: number; bottom?: number } {
+export function chatColumn({ menuRow, panel, zoom = 1 }: CraftEditorPage, reported?: EditorPanelPlace): { top: number; bottom?: number } {
+  // Beside the editor there is no panel under the chat to line up with: it starts right under the top row.
+  if (reported === 'beside') return { top: menuRow?.height ?? menuRowHeight };
   return { top: editorTop({ menuRow }) + panel.top * zoom, ...panel.bottom ? { bottom: panel.bottom * zoom } : {} };
 }
 

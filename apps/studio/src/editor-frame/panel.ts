@@ -1,5 +1,6 @@
 import type { CraftEditorPage } from '@sanaa/contracts';
 import { chatColumn } from './layout.js';
+import { useEditorPlace } from './place.js';
 import type { LibraryMenu } from '../shell/menus.js';
 import { useLibraryMenu } from './library.js';
 
@@ -15,5 +16,6 @@ export type EditorPanel = {
 
 export function useEditorPanel(site: CraftEditorPage | undefined): EditorPanel {
   const library = useLibraryMenu(site?.moduleId);
-  return { site, library, column: site && chatColumn(site) };
+  const place = useEditorPlace(site?.moduleId);
+  return { site, library, column: site && chatColumn(site, place) };
 }

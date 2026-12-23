@@ -1,7 +1,7 @@
-import { useState, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { useT } from '@jini-ai/ui';
 import { Button } from '@jini-ai/ui-kit/react';
-import { isModulePath, type CraftEditorPage, type EditorPanelPlace, type EngineJob, type RouteTable } from '@sanaa/contracts';
+import { isModulePath, type CraftEditorPage, type EngineJob, type RouteTable } from '@sanaa/contracts';
 import { megabytes } from '../pages/ModulesPage.js';
 import type { Session } from '../shared/hooks.js';
 import { LibraryPublisher, type EditorsByModule } from './documents.js';
@@ -10,6 +10,7 @@ import { useDocumentActions, useEditorPageContext } from './hooks.js';
 import { frameStyle } from './layout.js';
 import { useAbsentEditor, useEditorSession } from './live.js';
 import type { EditorPanel } from './panel.js';
+import { clearPlace, publishPlace, useEditorPlace } from './place.js';
 
 // Only where there is a page to style: the tests load this module in Node, which cannot import a stylesheet.
 if (typeof document !== 'undefined') void import('./editor-frame.css');
@@ -51,10 +52,12 @@ function EditorFrame({ site, title, active, chat, side, session, documents }: Fr
   const model = useEditorFiles(site, session);
   const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
   // An editor that does not always show its right-hand column says which way it is now.
-  const [place, setPlace] = useState<EditorPanelPlace>();
+  const place = useEditorPlace(site.moduleId);
+  // A frame that goes away takes its report with it.
+  useEffect(() => () => clearPlace(site.moduleId), [site.moduleId]);
   const actions = useDocumentActions(site.moduleId, documents, session);
   const loading = useEditorSession(site, frame, {
-    api: session.api, load: documents?.driver, save: actions.save, exported: actions.exported, panel: setPlace,
+    api: session.api, load: documents?.driver, save: actions.save, exported: actions.exported, panel: next => { publishPlace(site.moduleId, next); },
   });
   useAbsentEditor(site.moduleId, model.files === 'absent');
   return <section className="studio-editor" data-active={active} data-side={side} inert={!active} aria-label={t(title)}
