@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { maxDocumentBytes, maxMediaBytes, Refusal } from '@sanaa/contracts';
-import { createCatalogs, searchCatalog } from '@sanaa/craft/catalog';
+import { catalogOperations, createCatalogs, searchCatalog } from '@sanaa/craft/catalog';
 import { stepIssues } from '@sanaa/craft/hygiene';
 import { CraftFailure, jobFailure } from '@sanaa/craft/job';
 import { engineOutput } from '@sanaa/craft/output';
@@ -45,6 +45,39 @@ test('catalog pages search by all words and a missing version falls back to the 
   assert.equal(first.next, 'edit.crop');
   const second = searchCatalog(catalog.commands, { query: 'edit image', cursor: first.next ?? undefined, limit: 1 });
   assert.deepEqual(second, { rows: [catalogEntries[1]], next: null });
+});
+
+const listing = () => {
+  const catalogs = createCatalogs('test-craft', [{ engine: 'test-craft', version: '1.0.0', commands: [...catalogEntries] }]);
+  return catalogOperations(catalogs.listingFor('1.0.0'), 'TestCraft');
+};
+
+test('a searched first page adds ranked matches with params; the word match and its paging stay as they are', () => {
+  const actions = listing();
+  const rows = catalogEntries.map(({ id, label }) => ({ id, label }));
+  assert.deepEqual(actions.list({ limit: 20 }), { catalog: '1.0.0', commands: rows, next: null }, 'No query, no ranked matches.');
+
+  const first = actions.list({ query: 'image', limit: 1 });
+  assert.deepEqual([first.commands, first.next, first.note], [[rows[0]], 'edit.crop', undefined]);
+  assert.deepEqual(first.best?.toSorted((a, b) => a.id.localeCompare(b.id)), catalogEntries, 'The page limit does not cut best.');
+
+  const second = actions.list({ query: 'image', cursor: 'edit.crop', limit: 1 });
+  assert.deepEqual(second, { catalog: '1.0.0', commands: [rows[1]], next: 'edit.flip' }, 'A later page has no ranked matches.');
+});
+
+test('a query no command matches word for word still answers with the closest commands and says so', () => {
+  const actions = listing();
+  const found = actions.list({ query: 'flip sideways', limit: 20 });
+  assert.deepEqual([found.commands, found.best?.[0]], [[], catalogEntries[1]]);
+  assert.match(found.note ?? '', /best/);
+  for (const query of ['zzz', '??']) assert.deepEqual(actions.list({ query, limit: 20 }), { catalog: '1.0.0', commands: [], next: null });
+});
+
+test('an unknown command id is refused with the closest ids', () => {
+  const actions = listing();
+  assert.throws(() => actions.describe({ command: 'edit.flip_image' }),
+    { code: 'not_found', message: /not in the pinned TestCraft catalog\. Closest ids: edit\.flip, / });
+  assert.throws(() => actions.describe({ command: 'zzz' }), { code: 'not_found', message: /catalog\.$/ });
 });
 
 test('catalogs accept extra engine and command metadata', () => {

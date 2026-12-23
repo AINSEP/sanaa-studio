@@ -16,8 +16,9 @@ const moduleDataEntries = ['/manifest', '/contracts'];
 const moduleData = /^features\/[^/]+\/(?:manifest|contracts)\.ts$/;
 const moduleUiImports = new Set(['react', '@sanaa/contracts', '@sanaa/contracts/browser', '@jini-ai/ui', '../contracts.js', '../manifest.js']);
 const errors = [];
-// Adapter packages that pure code may import. Command history is a dependency-free undo stack the canvas and project cores share.
-const coreAdapters = new Set(['packages/command-history']);
+// Adapter packages that pure code may import. Command history is a dependency-free undo stack the canvas and project cores
+// share; command search is an in-memory ranking of catalog rows the Craft catalogs use. Neither reaches the host.
+const coreAdapters = new Set(['packages/command-history', 'packages/command-search']);
 // The project feature's OTIO fixture is read through the format adapter it declares as a dev dependency.
 const featureTestAdapters = new Set(['features/project packages/project-formats']);
 // Jini publishes only the packages that changed, so each package has its own exact pin: its pnpm-workspace override.

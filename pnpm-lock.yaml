@@ -813,6 +813,12 @@ importers:
         specifier: 0.7.46
         version: 0.7.46
 
+  packages/command-search:
+    dependencies:
+      '@jini-ai/core':
+        specifier: 0.7.46
+        version: 0.7.46
+
   packages/contracts:
     dependencies:
       zod:
@@ -821,6 +827,9 @@ importers:
 
   packages/craft:
     dependencies:
+      '@sanaa/command-search':
+        specifier: workspace:*
+        version: link:../command-search
       '@sanaa/contracts':
         specifier: workspace:*
         version: link:../contracts

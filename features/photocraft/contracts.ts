@@ -111,11 +111,15 @@ export const finalStates = craftFinalStates;
 
 /**
  * One page of `photo.list_commands`: whether the engine is ready, which committed catalog is listed (`null` when only
- * the typed commands are), matching commands, and the cursor for the next page.
+ * the typed commands are), matching commands, ranked matches, and the cursor for the next page.
  */
 export const commandList = z.strictObject({
   status: engineStatus,
   catalog: z.string().nullable(),
+  /** Only with `best`, when `commands` is empty. */
+  note: z.string().optional(),
+  /** Ranked matches with their parameter docs, only on a first page with a query; a match need not hold every word. */
+  best: z.array(z.strictObject({ id: z.string(), label: z.string(), params: z.string() })).optional(),
   commands: z.array(z.strictObject({ id: z.string(), label: z.string() })),
   next: z.string().nullable(),
 });
