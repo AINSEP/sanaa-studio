@@ -112,3 +112,4 @@ export type LibraryPage = z.output<typeof libraryPage>;
 export const folderPage = z.object({ items: z.array(folder), next: id.optional() });
 export type FolderPage = z.output<typeof folderPage>;
 export const videoJobList = z.array(job);
+export type VideoJobList = z.output<typeof videoJobList>;

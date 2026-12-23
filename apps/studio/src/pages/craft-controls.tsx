@@ -1,6 +1,7 @@
-import { useEffect, useEffectEvent, useState, type ChangeEvent } from 'react';
+import { useEffect, useState, type ChangeEvent } from 'react';
 import { asset, craftFinalStates, craftJob, type Asset, type CraftJob, type MediaKind, type ModuleViewHost } from '@sanaa/contracts';
 import './craft-pages.css';
+import { useFollowJob } from '../shared/job-follower.js';
 import { assetUrl } from '../shared/api.js';
 import { z } from 'zod';
 
@@ -48,11 +49,11 @@ export function CraftAssetPicker({ host, value, choose, label, kind, matches }: 
 export function useCraftJob(host: ModuleViewHost, tool: string) {
   const [job, setJob] = useState<CraftJob>();
   const [starting, setStarting] = useState(false);
-  const { followJob } = host;
-  const id = job?.id;
-  const currentJob = useEffectEvent(() => job);
   const running = job !== undefined && !craftFinalStates.includes(job.state);
-  useEffect(() => id && running ? followJob(tool, currentJob() ?? id, update) : undefined, [id, running, tool, followJob]);
+  useFollowJob({ follow: host.followJob, tool, id: running ? job.id : undefined, seed: job, onUpdate: value => {
+    const parsed = craftJob.loose().safeParse(value).data;
+    if (parsed) setJob(current => current?.id === parsed.id ? parsed : current);
+  } });
   function update(value: unknown) {
     const parsed = craftJob.loose().safeParse(value);
     if (parsed.success) setJob(parsed.data);

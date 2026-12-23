@@ -1,6 +1,7 @@
 import { asset, craftFinalStates, craftJob, isNativeCraftAsset, type Asset, type CraftJob, type MediaKind, type ModulePageProps, type ModuleViewHost } from '@sanaa/contracts';
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { z } from 'zod';
+import { useFollowJob } from '../shared/job-follower.js';
 import { field, Fields, listResponse, SelectEntity } from '../shared/controls.js';
 import { PageHeader } from '../shared/page-chrome.js';
 
@@ -82,15 +83,11 @@ async function loadAssets({ host, kind, after }: { host: ModuleViewHost; kind: M
 function useCraftActions({ host, jobTool, inspect, exportAsset }: Page) {
   const [inspectResult, setInspectResult] = useState('');
   const [job, setJob] = useState<CraftJob>();
-  const jobId = job?.id;
-  const currentJob = useEffectEvent(() => job);
-  useEffect(() => {
-    if (!jobId) return;
-    return host.followJob(jobTool, currentJob() ?? jobId, value => {
-      const parsed = craftJobView.safeParse(value);
-      if (parsed.success) setJob(parsed.data);
-    });
-  }, [host, jobId, jobTool]);
+  const id = job && !craftFinalStates.includes(job.state) ? job.id : undefined;
+  useFollowJob({ follow: host.followJob, tool: jobTool, id, seed: job, onUpdate: value => {
+    const parsed = craftJobView.safeParse(value).data;
+    if (parsed) setJob(current => current?.id === parsed.id ? parsed : current);
+  } });
   return {
     inspectResult, job,
     async inspectAsset(data: FormData) {

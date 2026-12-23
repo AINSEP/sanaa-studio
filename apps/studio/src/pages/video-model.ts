@@ -1,22 +1,19 @@
 import { useLibraryAssets } from '../shared/library-reads.js';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useT } from '@jini-ai/ui';
-import { ffmpegStatus, job, videoJobList, type Job } from '@sanaa/contracts';
+import { ffmpegStatus, job } from '@sanaa/contracts';
 import { field } from '../shared/controls.js';
 import { usePageContext, type Session, useReadState } from '../shared/hooks.js';
-import { streamJob } from '../shared/job-events.js';
+import { useVideoJobs } from '../shared/jobs.js';
 
 export function useVideo(session: Session, useTHook = useT) {
   const { api, stamp, invoke } = session;
   const t = useTHook();
   const [selected, select] = useState<string>();
-  const [live, setLive] = useState<Job>();
   const statusRead = useReadState({ api, stamp, id: 'media.ffmpeg.status', args: '{}', schema: ffmpegStatus }), status = statusRead.value;
   const assetsRead = useLibraryAssets({ api, stamp, kind: 'video' }), assets = assetsRead.value?.items.filter(asset => asset.mime.startsWith('video/')) ?? [];
-  const jobsRead = useReadState({ api, stamp, id: 'video.jobs.list', args: '{}', schema: videoJobList }), jobs = jobsRead.value ?? [];
-  const current = reconcileJob(live?.id === selected ? live : undefined, jobs.find(item => item.id === selected));
+  const { read: jobsRead, jobs, current } = useVideoJobs(session, selected);
   usePageContext({ api, route: '/video', selected: selected ? [selected] : [], scope: { jobId: selected }, visible: [...assets, ...jobs].map(value => value.id) });
-  useJobEvents({ api, selected, setLive, refresh: session.refresh });
   const start = async (call: Promise<unknown>) => {
     const parsed = job.safeParse(await call);
     if (parsed.success) select(parsed.data.id);
@@ -36,30 +33,3 @@ export function useVideo(session: Session, useTHook = useT) {
   };
 }
 const source = (data: FormData) => ({ id: crypto.randomUUID(), assetId: field(data, 'assetId') });
-
-export function useJobEvents(required: { api: Session['api']; selected?: string; setLive(value: Job): void; refresh(): void }) {
-  const { api, selected, setLive, refresh } = required;
-  useEffect(() => {
-    if (!selected) return;
-    const abort = new AbortController();
-    void follow({ api, selected, setLive, refresh, signal: abort.signal }).catch(() => { if (!abort.signal.aborted) refresh(); });
-    return () => { abort.abort(); };
-  }, [api, selected, setLive, refresh]);
-}
-const unfinished = (value: Job) => value.state === 'queued' || value.state === 'running';
-
-/**
- * Reconcile a streamed job with the same job from a refreshed listing. A stream can end without a final event
- * (an error or a cancellation), so a finished listing row replaces a stale streamed running copy. A streamed
- * final event, or a different (newer) ID, is kept.
- */
-export function reconcileJob(live: Job | undefined, saved: Job | undefined): Job | undefined {
-  if (!live || !saved || live.id !== saved.id) return live ?? saved;
-  return unfinished(live) && !unfinished(saved) ? saved : live;
-}
-
-async function follow(input: { api: Session['api']; selected: string; setLive(value: Job): void; refresh(): void; signal: AbortSignal }) {
-  const update = (value: unknown) => { if (!input.signal.aborted) input.setLive(job.parse(value)); };
-  const ended = await streamJob({ api: input.api, id: input.selected, signal: input.signal, onUpdate: update });
-  if (ended || !input.signal.aborted) input.refresh();
-}

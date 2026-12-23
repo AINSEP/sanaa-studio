@@ -5,7 +5,8 @@ import { IndexIntro } from '../shared/page-chrome.js';
 import type { Session } from '../shared/hooks.js';
 import { PageActive } from '../shell/page-slots.js';
 import { clipBounds, seconds } from './project-timeline.js';
-import { reconcileJob, useJobEvents } from './video-model.js';
+import { newerJob } from '../shared/job-events.js';
+import { jobPending, useVideoJob } from '../shared/jobs.js';
 
 export function ProjectPreview({ item, assetId, session, jobs, canProxy, atMs }: {
   item: ProjectItem; assetId: string; jobs: Job[]; session: Session; canProxy?: boolean; atMs?: number;
@@ -36,12 +37,12 @@ function useProxy({ session, jobs, assetId }: { session: Session; jobs: Job[]; a
   const [live, setLive] = useState<Job>();
   const [queueing, setQueueing] = useState(false);
   const proxy = (item: Job) => item.request.operation === 'proxy' && item.request.assetId === assetId;
-  const saved = jobs.find(item => proxy(item) && item.id === live?.id) ?? jobs.find(proxy);
-  const current = reconcileJob(live, saved);
+  const seed = live && proxy(live) ? live : jobs.find(proxy);
+  const saved = jobs.find(item => item.id === seed?.id);
+  const current = useVideoJob(session, { id: seed?.id, saved: newerJob(seed, saved) });
   const { pending, result } = proxyState(current);
   const cached = useCachedProxy(session, result?.previewId);
   const url = result?.assetId ? session.api.assetUrl(result.assetId) : cached;
-  useJobEvents({ api: session.api, selected: pending ? current?.id : undefined, setLive, refresh: session.refresh });
   const generate = async () => {
     setQueueing(true);
     try {
@@ -53,7 +54,7 @@ function useProxy({ session, jobs, assetId }: { session: Session; jobs: Job[]; a
 }
 
 function proxyState(current?: Job) {
-  const pending = current?.state === 'queued' || current?.state === 'running';
+  const pending = jobPending(current);
   const result = current?.state === 'succeeded' ? current.result : undefined;
   return { pending, result };
 }
