@@ -5,7 +5,7 @@ import { useFollowJob } from '../shared/job-follower.js';
 import { SelectEntity } from '../shared/controls.js';
 import { PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
 
-type CraftAssetList = Asset[] & { incomplete?: true };
+export type CraftAssetList = Asset[] & { incomplete?: true };
 const jobSchema = craftJob.extend({ assetId: id.nullable() }).loose();
 type WorkspaceJob = NonNullable<ReturnType<typeof jobSchema.safeParse>['data']>;
 

@@ -21,6 +21,7 @@ function browser() {
   const window = Object.assign(new EventTarget(), { document, navigator: { locks } });
   return {
     window: window as unknown as Window, requests,
+    focusFrame() { focused = true; },
     focus() { focused = true; window.dispatchEvent(new Event('focus')); },
     hide() { visible = false; focused = false; document.dispatchEvent(new Event('visibilitychange')); },
     show() { visible = true; document.dispatchEvent(new Event('visibilitychange')); },
@@ -69,4 +70,21 @@ test('a hidden Studio window cancels its wait and joins the queue when visible a
   assert.equal(studio.inUse(), false);
   tab.show();
   assert.ok(tab.requests[1]?.options.signal);
+});
+
+test('a Studio window focused through its editor frame takes over without a focus event', async () => {
+  const tab = browser();
+  const studio = createStudioTab(tab.window);
+  studio.claim();
+  assert.equal(tab.requests.length, 1);
+  tab.focusFrame();
+  studio.claim();
+  const stolen = tab.requests[1]!;
+  assert.equal(stolen.options.steal, true);
+  const held = stolen.grant();
+  assert.equal(studio.inUse(), true);
+  studio.claim();
+  assert.equal(tab.requests.length, 2);
+  tab.window.dispatchEvent(new Event('pagehide'));
+  await held;
 });

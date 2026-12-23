@@ -7,7 +7,7 @@ import { isUnusableReply, type StudioApi } from './api.js';
 import { jobFollower } from './job-events.js';
 import { PageActive } from '../shell/page-slots.js';
 import { recordPageSnapshot } from './page-snapshot.js';
-import { isStudioTabInUse, subscribeStudioTab } from './studio-tab.js';
+import { claimStudioTab, isStudioTabInUse, subscribeStudioTab } from './studio-tab.js';
 
 export type Session = ReturnType<typeof useTools>;
 const successNoticeMs = 4_000;
@@ -138,6 +138,7 @@ export function usePageContext(required: { api: StudioApi; route: BuiltinWorkspa
       if (!isStudioTabInUse()) return;
       void api.invoke('studio.context.set', JSON.parse(serialized)).catch(() => undefined);
     }
+    claimStudioTab();
     publish();
     return subscribeStudioTab(publish);
   }, [active, api, serialized]);

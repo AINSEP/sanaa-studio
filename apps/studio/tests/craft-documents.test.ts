@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { designDocuments, exampleId, figDocuments, type ModuleViewHost } from '@sanaa/contracts';
 import { commandDocument } from '@sanaa/contracts/browser';
-import { craftActions, isCraftPageAsset } from '../src/pages/craft-documents/hooks.js';
+import { craftActions, isCraftPageAsset, useCraftDocuments } from '../src/pages/craft-documents/hooks.js';
+import { runHook } from './run-hook.js';
 
 test('the FigCraft picker uses provenance for JSON and renamed native projects', () => {
   const fig = { engine: 'figcraft', formats: figDocuments };
@@ -16,6 +17,18 @@ test('the FigCraft picker uses provenance for JSON and renamed native projects',
   assert.equal(isCraftPageAsset(authored, fig), true);
   assert.equal(isCraftPageAsset(authored, design), false);
   assert.equal(isCraftPageAsset(native, fig), true);
+});
+
+test('the FigCraft picker keeps the documents it read when a later Library page fails', async t => {
+  const document = { id: exampleId, name: 'Design', blob: 'a'.repeat(64), mime: 'application/x-figma', bytes: 1,
+    folderId: null, trashedAt: null, createdAt: 0, probe: {}, provenance: null };
+  const read = async (_tool: string, input: unknown) =>
+    (input as { after?: string }).after ? undefined : { items: [document], next: exampleId };
+  const hook = runHook(() => useCraftDocuments(read, figDocuments, 'figcraft'));
+  t.after(() => hook.unmount());
+  await hook.settle();
+  assert.deepEqual(hook.current?.map(item => item.id), [exampleId]);
+  assert.equal(hook.current?.incomplete, true);
 });
 
 test('cancelling a Studio export calls its engine job tool with the active ID', async () => {

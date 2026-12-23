@@ -937,6 +937,7 @@
   "Generate a material": "Generate a material",
   "Import a supported file into the Library to use it here.": "Import a supported file into the Library to use it here.",
   "Loading Library assets…": "Loading Library assets…",
+  "Studio could not read the complete Library list.": "Studio could not read the complete Library list.",
   "PBR": "PBR",
   "PDF": "PDF",
   "Run MaterialCraft commands": "Run MaterialCraft commands",

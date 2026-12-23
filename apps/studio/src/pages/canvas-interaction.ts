@@ -9,6 +9,8 @@ type Scope = {
   active: boolean;
   pending: number;
   version: number;
+  reads: number;
+  shownRead: number;
   confirmed: CanvasInteraction;
   camera?: Camera;
   waiting?: { camera: Camera; sent: Promise<boolean> };
@@ -19,7 +21,7 @@ export function useCanvasInteractionState(session: Session, args: string, enable
   const { api, stamp } = session;
   const writes = useSerialWrites();
   const scopes = useMemo(() => new Map<string, Scope>(), [api]);
-  const scope = useMemo<Scope>(() => scopes.get(args) ?? { active: true, pending: 0, version: 0, confirmed: initial }, [scopes, args]);
+  const scope = useMemo<Scope>(() => scopes.get(args) ?? { active: true, pending: 0, version: 0, reads: 0, shownRead: 0, confirmed: initial }, [scopes, args]);
   const [shown, show] = useState<{ scope: Scope; interaction: CanvasInteraction }>();
   const release = () => { if (!scope.active && !scope.pending) scopes.delete(args); };
   const publish = () => {
@@ -35,14 +37,14 @@ export function useCanvasInteractionState(session: Session, args: string, enable
 
   useEffect(() => {
     if (!enabled) return;
-    let current = true;
+    // The poll starts a new read every few seconds. A slow answer still counts unless a later read was shown first.
+    const read = ++scope.reads;
     const { version, pending } = scope;
     void api.invoke('canvas.interaction.get', JSON.parse(args)).then(result => {
-      if (!current || !result.ok || pending || version !== scope.version) return;
+      if (read < scope.shownRead || !result.ok || pending || version !== scope.version) return;
       const parsed = canvasInteraction.safeParse(result.value);
-      if (parsed.success) { scope.confirmed = parsed.data; publish(); }
+      if (parsed.success) { scope.shownRead = read; scope.confirmed = parsed.data; publish(); }
     }).catch(() => undefined);
-    return () => { current = false; };
   }, [api, args, enabled, scope, stamp]);
 
   const actions = interactionWrites({ scope, args, invoke: session.invoke, writes, publish, release });

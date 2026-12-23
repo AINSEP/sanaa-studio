@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
-import { asset, craftFinalStates, craftJob, isNativeCraftAsset, type Asset, type ModuleViewHost } from '@sanaa/contracts';
+import { useCallback, useState } from 'react';
+import { craftFinalStates, craftJob, isNativeCraftAsset, type Asset, type ModuleViewHost } from '@sanaa/contracts';
 import { z } from 'zod';
 import { useFollowJob } from '../../shared/job-follower.js';
 import { newerJob } from '../../shared/job-events.js';
+import { useCraftAssets } from '../craft-workspace.js';
 
-const items = z.object({ items: z.array(asset), next: z.string().optional() });
 const inspection = z.object({ text: z.string() });
 const jobValue = craftJob.loose();
 
@@ -27,25 +27,9 @@ export function craftActions(host: ModuleViewHost, engine: 'figcraft' | 'designc
   };
 }
 
-export function useCraftAssets(read: ModuleViewHost['read'], formats: Readonly<Record<string, string>>, engine: string) {
-  const [assets, setAssets] = useState<Asset[]>();
-  useEffect(() => {
-    let live = true;
-    async function list() {
-      const documents: Asset[] = [];
-      let after: string | undefined;
-      do {
-        const page = items.safeParse(await read('library.list', { kind: 'project', limit: 100, after })).data;
-        if (!live || !page) return;
-        documents.push(...page.items.filter(item => isCraftPageAsset(item, { formats, engine })));
-        after = page.next;
-      } while (after);
-      setAssets(documents);
-    }
-    void list();
-    return () => { live = false; };
-  }, [read, formats, engine]);
-  return assets;
+export function useCraftDocuments(read: ModuleViewHost['read'], formats: Readonly<Record<string, string>>, engine: string) {
+  const accepts = useCallback((item: Asset) => isCraftPageAsset(item, { formats, engine }), [formats, engine]);
+  return useCraftAssets(read, undefined, accepts);
 }
 
 export function isCraftPageAsset(item: Pick<Asset, 'mime' | 'name' | 'provenance'>, { formats, engine }: { formats: Readonly<Record<string, string>>; engine: string }) {

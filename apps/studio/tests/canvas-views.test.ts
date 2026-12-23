@@ -292,6 +292,28 @@ function interactionRequests(apiCall: string, pending: ReturnType<typeof deferre
   return api;
 }
 
+test('a selection read slower than the poll still shows, and an older answer cannot replace it', async () => {
+  const reads: ReturnType<typeof deferred<Response>>[] = [];
+  const api = interactionRequests('canvas.interaction.get', reads);
+  let stamp = 0;
+  const hook = runHook(() => useInteraction({ ...useTools(api, translate), stamp },
+    { documentId: drawing.id, artboardId: id(3) }));
+  const zoom = (value: number) => ok({ ...interaction, viewport: { x: 0, y: 0, zoom: value } });
+  const poll = async () => { stamp++; hook.rerender(); await hook.settle(); };
+  try {
+    await hook.settle();
+    await poll();
+    await poll();
+    assert.equal(reads.length, 3);
+    reads[1]!.resolve(zoom(2));
+    await hook.settle();
+    assert.equal(hook.current.interaction.viewport.zoom, 2);
+    reads[0]!.resolve(zoom(3));
+    await hook.settle();
+    assert.equal(hook.current.interaction.viewport.zoom, 2);
+  } finally { hook.unmount(); await hook.settle(); }
+});
+
 test('a confirmed zoom survives stale poll replies until a later-started read arrives', async () => {
   const reads: ReturnType<typeof deferred<Response>>[] = [];
   const api = interactionRequests('canvas.interaction.get', reads);

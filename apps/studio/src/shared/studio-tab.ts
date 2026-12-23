@@ -6,6 +6,7 @@ export function startStudioTab() {
 }
 
 export const isStudioTabInUse = () => studioTab?.inUse() ?? true;
+export const claimStudioTab = () => studioTab?.claim();
 export const subscribeStudioTab = (listener: () => void) => studioTab?.subscribe(listener) ?? (() => undefined);
 
 /** The last focused Studio window keeps reporting even while the person works in another app. */
@@ -18,10 +19,11 @@ export function createStudioTab(browser: Window) {
     for (const listener of listeners) listener();
   };
   const locks = browser.navigator.locks;
-  if (locks) watchLock(browser, locks, report);
-  else watchStorage(browser, report);
+  const update = locks ? watchLock(browser, locks, report) : watchStorage(browser, report);
   return {
     inUse: () => inUse,
+    /** Clicking straight into an editor frame focuses this window without a focus event here. */
+    claim() { if (!inUse && browser.document.hasFocus()) update(); },
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
@@ -68,6 +70,7 @@ function watchLock(browser: Window, locks: LockManager, report: (owned: boolean)
   browser.addEventListener('pagehide', () => { onPage = false; drop(); });
   browser.addEventListener('pageshow', () => { onPage = true; resume(); });
   resume();
+  return resume;
 }
 
 function watchStorage(browser: Window, report: (owned: boolean) => void) {
@@ -93,4 +96,5 @@ function watchStorage(browser: Window, report: (owned: boolean) => void) {
     } catch { /* Storage may be disabled. */ }
   });
   update();
+  return update;
 }
