@@ -130,12 +130,15 @@ async function observeNative({ lifecycle, runId, events, recorder }: {
         events.observe(event.payload);
         recorder.observe(event.payload);
         break;
-      case 'error':
+      case 'error': {
+        const { message, error } = event.payload;
+        const code = error?.code;
         failure = event.payload.failure ?? failure;
-        if (cliUsageLimit(event.payload.message, event.payload.error?.code)) limitReport = event.payload.message;
-        authFailed ||= cliAuthFailure(event.payload.message, event.payload.error?.code);
-        sessionLost ||= cliSessionLost(event.payload.message);
+        if (cliUsageLimit(message, code)) limitReport = message;
+        authFailed ||= cliAuthFailure(message, code);
+        sessionLost ||= cliSessionLost(message);
         break;
+      }
       case 'stderr':
         stderr = (stderr + event.payload.chunk).slice(-8192);
         break;

@@ -1,5 +1,5 @@
 import { CliFailure, Refusal, SessionLost } from '@sanaa/contracts';
-import { cliResetTime, cliSignInMessage, cliUsageLimit } from './native-events.js';
+import { cliSignInMessage, cliUsageLimit } from './native-events.js';
 import { cliText } from './redaction.js';
 
 /** The parts of Jini's `failure` record (on a run's `end` and `error` events) that Studio reports. */
@@ -19,13 +19,21 @@ export function explainCliFailure(error: unknown, evidence: CliEvidence, secrets
   return new CliFailure(error.message, cliDetail({ ...evidence, thrown }, secrets));
 }
 
+// Read only the CLI's reset date/time, so the notice never quotes its surrounding diagnostics.
+const clock = String.raw`(?:\d{1,2}:\d{2}(?::\d{2})?(?:[ \t]?[ap]m)?|\d{1,2}[ \t]?[ap]m)`;
+const month = String.raw`(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)`;
+const calendar = String.raw`${month} \d{1,2}(?:st|nd|rd|th)?(?:, \d{4})?(?:,? (?:at )?${clock})?`;
+const iso = String.raw`\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})?)?`;
+const zone = String.raw`(?:UTC|GMT|[ECMP][SD]T|(?:Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Europe|Indian|Pacific|Etc)/[a-z_+-]{1,30}(?:/[a-z_+-]{1,30})?)`;
+const reset = new RegExp(String.raw`\b(?:resets?(?: at| on)?|try again at)\s+((?:${iso}|${calendar}|${clock})(?: \(${zone}\)| (?:UTC|GMT|[ECMP][SD]T)\b)?)(?![\w:])`, 'i');
+
 function usageNotice({ failure, stderr, limitReport }: CliEvidence, cause: Error | undefined, { env, token }: CliSecrets) {
   const texts = [limitReport, failure?.vendorMessage, failure?.stderrTail, stderr, cause?.message]
     .filter((text): text is string => text !== undefined);
   const code = cause && 'code' in cause ? cause.code : undefined;
-  if (limitReport === undefined && code !== 'RATE_LIMITED' && !texts.some(text => cliUsageLimit(text))) return undefined;
-  const reset = texts.map(cliResetTime).find(Boolean);
-  const time = reset && cliText(reset, env, [token]);
+  if (limitReport === undefined && !texts.some(text => cliUsageLimit(text, code))) return undefined;
+  const reportedTime = texts.map(text => reset.exec(text)?.[1]).find(Boolean);
+  const time = reportedTime && cliText(reportedTime, env, [token]);
   const message = 'The CLI reached its usage limit.';
   return time ? message + ' Resets at ' + time + '.' : message;
 }

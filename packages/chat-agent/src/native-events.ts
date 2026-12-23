@@ -107,18 +107,6 @@ export function cliUsageLimit(message: string, code?: unknown) {
     || /\bout of credits\b/i.test(message);
 }
 
-// Read only the CLI's reset date/time, so the notice never quotes its surrounding diagnostics.
-const clock = String.raw`(?:\d{1,2}:\d{2}(?::\d{2})?(?:[ \t]?[ap]m)?|\d{1,2}[ \t]?[ap]m)`;
-const month = String.raw`(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)`;
-const calendar = String.raw`${month} \d{1,2}(?:st|nd|rd|th)?(?:, \d{4})?(?:,? (?:at )?${clock})?`;
-const iso = String.raw`\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})?)?`;
-const zone = String.raw`(?:UTC|GMT|[ECMP][SD]T|(?:Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Europe|Indian|Pacific|Etc)/[a-z_+-]{1,30}(?:/[a-z_+-]{1,30})?)`;
-const reset = new RegExp(String.raw`\b(?:resets?(?: at| on)?|try again at)\s+((?:${iso}|${calendar}|${clock})(?: \(${zone}\)| (?:UTC|GMT|[ECMP][SD]T)\b)?)(?![\w:])`, 'i');
-
-export function cliResetTime(message: string) {
-  return reset.exec(message)?.[1];
-}
-
 // Jini classifies sign-in, rate-limit and upstream failures, but not a resume id the CLI no longer knows.
 // In order: Claude Code, `codex exec`, Codex app-server through Jini, OpenCode.
 const lostSession = /no conversation found with session id|no rollout found for (?:thread|conversation) id|refused thread\/resume|session not found/i;
