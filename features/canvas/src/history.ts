@@ -4,13 +4,13 @@ import { z } from 'zod';
 import type { RevisionRef } from './edit.js';
 import type { CanvasRepo } from './ports.js';
 
-const historyLimit = 50;
-const budget = 12_000_000;
+export const historyLimit = 50;
 const command = z.enum(['legacy', 'artboard.add', 'artboard.resize_copy', 'artboard.delete', 'engine.set', 'layer.add', 'layer.transform', 'layer.order',
   'layer.set_font', 'layer.resize_rules.set', 'layer.style', 'layers.pose', 'ink.edit', 'svg.import', 'path.boolean', 'layer.flags', 'layer.text',
   'layers.delete', 'layers.nudge', 'layers.paste', 'layers.duplicate', 'layers.arrange', 'media.relink', 'batch']);
 export type CanvasCommand = z.infer<typeof command>;
-const entry = z.object({ command, revision: z.number().int(), before: document, after: document });
+export const historyEntry = z.object({ command, revision: z.number().int() });
+const entry = historyEntry.extend({ before: document, after: document });
 export const storedHistory = z.object({ past: z.array(entry).max(historyLimit), future: z.array(entry).max(historyLimit) });
 export type StoredHistory = z.infer<typeof storedHistory>;
 export const emptyHistory: StoredHistory = { past: [], future: [] };
@@ -27,8 +27,9 @@ export async function saveRevision(repo: CanvasRepo, required: { next: CanvasDoc
 
 export function record(history: StoredHistory, input: { command: CanvasCommand; before: CanvasDocument; after: CanvasDocument }): StoredHistory {
   return appendHistory(history, { ...input, revision: input.after.revision }, {
-    entryLimit: historyLimit, byteLimit: budget,
-    measureEntry: value => JSON.stringify(value).length,
+    // The SQL codec measures the shared layers and entries together.
+    entryLimit: historyLimit, byteLimit: Number.MAX_SAFE_INTEGER,
+    measureEntry: () => 0,
     stackOverhead: () => 0,
   });
 }
