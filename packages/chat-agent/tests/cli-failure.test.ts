@@ -109,3 +109,41 @@ test('running out of credits shows the usage limit without a reset time', async 
   assert.ok(error instanceof CliFailure);
   assert.equal(error.message, 'The CLI reached its usage limit.');
 });
+
+test('the last reported CLI cause decides between a usage limit and sign-in', async t => {
+  const rate = { message: 'Rate limit', code: 'RATE_LIMITED' };
+  const signIn = { message: 'Please sign in.', code: 'AUTH_REQUIRED' };
+  for (const reports of [[rate, signIn], [signIn, rate]]) {
+    const error = await failedTurn(t, async (lifecycle, runId) => {
+      for (const report of reports) {
+        await lifecycle.emit({ runId, input: { event: 'error', data: { message: report.message, error: report } } });
+      }
+      await lifecycle.finish({ runId, status: 'failed', code: 1, signal: null, resumable: false });
+    });
+    assert.ok(error instanceof Refusal);
+    assert.equal(error.message, reports.at(-1) === signIn ? cliSignInMessage : 'The CLI reached its usage limit.');
+  }
+});
+
+test('a final sign-in failure on stderr takes precedence over an earlier rate limit', async t => {
+  const error = await failedTurn(t, async (lifecycle, runId) => {
+    const message = 'Rate limit';
+    await lifecycle.emit({ runId, input: { event: 'error', data: { message, error: { message, code: 'RATE_LIMITED' } } } });
+    await exitsWith('Please sign in.')(lifecycle, runId);
+  });
+  assert.ok(error instanceof Refusal);
+  assert.equal(error.message, cliSignInMessage);
+});
+
+test('only account limits get the usage-limit message', async t => {
+  for (const [report, expected] of [
+    ['Disk quota exceeded', 'The CLI exited with code 1.'],
+    ['Context limit reached', 'The CLI exited with code 1.'],
+    ['usage_limit_reached', 'The CLI reached its usage limit.'],
+    ['You have exhausted your weekly allowance.', 'The CLI reached its usage limit.'],
+  ] as const) {
+    const error = await failedTurn(t, exitsWith(report));
+    assert.ok(error instanceof CliFailure);
+    assert.equal(error.message, expected, report);
+  }
+});
