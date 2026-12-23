@@ -19,12 +19,16 @@ export function useAttachments(session: Session) {
   return { uploadAttachments, held };
 }
 
-/** Stages each file again and imports it. The first refusal stops and is shown. */
+/** Files already in the Library, so saving again after a refusal does not add them twice. */
+const imported = new WeakSet<File>();
+
+/** Stages each file not yet imported again and imports it. The first refusal stops and is shown. */
 export async function saveToLibrary({ api, invoke, setNotice }: Session, files: readonly File[], t: Translate) {
   try {
-    for (const file of files) {
+    for (const file of files.filter(picked => !imported.has(picked))) {
       const { uploadId } = await api.stage(file);
       if (!await invoke('asset.import', { id: uploadId, uploadId, name: file.name.slice(0, 160), folderId: null })) return false;
+      imported.add(file);
     }
     return true;
   } catch (error) {
