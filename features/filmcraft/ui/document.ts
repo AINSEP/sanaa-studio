@@ -1,4 +1,5 @@
-import { commandDocument, decodeBase64, type EditorDocument, type EditorDocumentPort, frameView, hostPage, type HostPage, pageApi } from '@sanaa/contracts';
+import { type EditorDocument, type EditorDocumentPort } from '@sanaa/contracts';
+import { commandDocument, decodeBase64, frameView, hostPage, type HostPage, pageApi } from '@sanaa/contracts/browser';
 
 /*
  * Everything Studio knows about FilmCraft's page. It is opened with `?host=parent`, FilmCraft's documented embedding

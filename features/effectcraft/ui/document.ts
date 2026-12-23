@@ -1,6 +1,5 @@
-import {
-  captureDownload, commandDocument, decodeBase64, type EditorDocument, type EditorDocumentPort, editorLoadMs, type EditorView, frameView, pageApi, pause, until,
-} from '@sanaa/contracts';
+import { type EditorDocument, type EditorDocumentPort } from '@sanaa/contracts';
+import { captureDownload, commandDocument, decodeBase64, editorLoadMs, type EditorView, frameView, pageApi, pause, until } from '@sanaa/contracts/browser';
 
 /*
  * Everything Studio knows about EffectCraft's page. It publishes `window.effectcraft`: commands, and `addFile`, which

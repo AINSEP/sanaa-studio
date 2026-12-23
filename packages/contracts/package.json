@@ -11,6 +11,11 @@
       "types": "./src/index.ts",
       "@sanaa/source": "./src/index.ts",
       "import": "./dist/index.js"
+    },
+    "./browser": {
+      "types": "./src/browser/index.ts",
+      "@sanaa/source": "./src/browser/index.ts",
+      "import": "./dist/browser/index.js"
     }
   }
 }

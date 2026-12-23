@@ -1,4 +1,4 @@
-import type { EditorDocument, EditorDocumentEvents } from './editor-document.js';
+import type { EditorDocument, EditorDocumentEvents } from '../editor-document.js';
 import { editorLoadMs, type EditorView } from './editor-page.js';
 
 /*

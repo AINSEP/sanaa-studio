@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import type { ModuleServices } from '@sanaa/contracts';
-import { decode, encode } from '@sanaa/craft/testing/page';
+import { decode, encode } from '@sanaa/craft/testing';
 import { textureEditorActions, type TextureEngine } from '../src/editor-actions.js';
 
 test('an edit runs the commands on a copy and pictures a render of the result', async () => {

@@ -1,4 +1,5 @@
-import { documentDigest, type EditorDocument, type EditorDocumentPort, pageCalls, swapDocument, type Unchanged } from '@sanaa/contracts';
+import { documentDigest, type EditorDocument, type EditorDocumentPort, swapDocument, type Unchanged } from '@sanaa/contracts';
+import { pageCalls } from '@sanaa/contracts/browser';
 import { pdfPage, type PdfPage } from './bridge.js';
 
 /** The last bytes PdfCraft handed over, and how many edits it had reported by then. */

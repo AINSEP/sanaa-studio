@@ -21,3 +21,7 @@ export function fakeCraftEngine<T>(run: (request: CraftRun) => Promise<T>) {
   };
   return { engine, requests };
 }
+
+/** Document bytes as text and back, for fake engines and fake editors. */
+export const encode = (text: string) => new TextEncoder().encode(text);
+export const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);

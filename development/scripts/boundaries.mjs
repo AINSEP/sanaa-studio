@@ -14,7 +14,7 @@ const moduleEntries = { '': 'apps/server/src/composition/modules.ts', '/ui': 'ap
 // A module's manifest and contracts are pure data any app may read: zod, @sanaa/contracts, shared pure Craft hygiene and each other only.
 const moduleDataEntries = ['/manifest', '/contracts'];
 const moduleData = /^features\/[^/]+\/(?:manifest|contracts)\.ts$/;
-const moduleUiImports = new Set(['react', '@sanaa/contracts', '@jini-ai/ui', '../contracts.js', '../manifest.js']);
+const moduleUiImports = new Set(['react', '@sanaa/contracts', '@sanaa/contracts/browser', '@jini-ai/ui', '../contracts.js', '../manifest.js']);
 const errors = [];
 // Adapter packages that pure code may import. Command history is a dependency-free undo stack the canvas and project cores share.
 const coreAdapters = new Set(['packages/command-history']);
@@ -140,7 +140,7 @@ function checkModuleUi(path, node) {
   if (!moduleUi(path) || testPath(path)) return;
   const spec = importSpec(node);
   if (spec && ts.isStringLiteral(spec) && !(moduleUiImports.has(spec.text) || spec.text.startsWith('./'))) {
-    errors.push(path + ' → ' + spec.text + ' · module UI may import only react, @sanaa/contracts, @jini-ai/ui, its data files and its own ui/ files');
+    errors.push(path + ' → ' + spec.text + ' · module UI may import only react, @sanaa/contracts (and /browser), @jini-ai/ui, its data files and its own ui/ files');
   }
   if (ts.isIdentifier(node) && ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'process', 'require'].includes(node.text)) {
     errors.push(path + ' · module UI calls tools through the host, never ' + node.text);

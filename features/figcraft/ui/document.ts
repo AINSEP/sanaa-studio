@@ -1,6 +1,5 @@
-import {
-  commandDocument, decodeBase64, documentDigest, type EditorDocument, type EditorDocumentPort, frameView, type HostPage, hostPage, pageApi,
-} from '@sanaa/contracts';
+import { documentDigest, type EditorDocument, type EditorDocumentPort } from '@sanaa/contracts';
+import { commandDocument, decodeBase64, frameView, type HostPage, hostPage, pageApi } from '@sanaa/contracts/browser';
 
 /*
  * Everything Studio knows about FigCraft's page. It is opened with `?host=parent&control`: its embedding mode, which

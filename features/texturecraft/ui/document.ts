@@ -1,7 +1,8 @@
+import { type EditorDocument, type EditorDocumentPort, swapDocument } from '@sanaa/contracts';
 import {
-  captureDownload, chooseFile, type EditorDocument, type EditorDocumentPort, editorLoadMs, type EditorView, frameView, guardsLeaving,
-  holdInput, pageCalls, pause, pressKey, swapDocument, until,
-} from '@sanaa/contracts';
+  captureDownload, chooseFile, editorLoadMs, type EditorView, frameView, guardsLeaving, holdInput, pageCalls, pause,
+  pressKey, until,
+} from '@sanaa/contracts/browser';
 
 /*
  * Everything Studio knows about TextureCraft's page. It has no embedding mode and no page object: Studio types its

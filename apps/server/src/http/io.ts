@@ -12,7 +12,7 @@ export function json(res: ServerResponse, value: unknown, status = 200) {
  * Aborts when the connection closes before the answer is written: the client left, or the server is shutting down. A
  * request body that has been read is not a disconnect, which is why this watches the response.
  */
-export function clientSignal(res: ServerResponse) {
+export function clientSignal(res: ServerResponse): AbortSignal {
   const left = new AbortController();
   const closed = () => { if (!res.writableEnded) left.abort(); };
   if (res.destroyed) closed();

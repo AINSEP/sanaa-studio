@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { commandDocument, designDocuments, exampleId, figDocuments, type ModuleViewHost } from '@sanaa/contracts';
+import { designDocuments, exampleId, figDocuments, type ModuleViewHost } from '@sanaa/contracts';
+import { commandDocument } from '@sanaa/contracts/browser';
 import { craftActions, isCraftPageAsset } from '../src/pages/craft-documents/hooks.js';
 
 test('the FigCraft picker uses provenance for JSON and renamed native projects', () => {

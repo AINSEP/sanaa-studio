@@ -1,4 +1,5 @@
-import { type ColorScheme, type EditorDocumentPort, editorLoadMs, type EditorView, frameView, holdInput, pageCalls, swapDocument } from '@sanaa/contracts';
+import { type ColorScheme, type EditorDocumentPort, swapDocument } from '@sanaa/contracts';
+import { editorLoadMs, type EditorView, frameView, holdInput, pageCalls } from '@sanaa/contracts/browser';
 import { watchHome } from './home.js';
 import { photoPage, type PhotoPage } from './page.js';
 
