@@ -64,7 +64,7 @@ test('the canvas reports an unconfirmed inline text edit as unsuccessful', async
 test('an unfocused canvas reads its view and claims that same view on focus', async context => {
   const browser = Object.assign(new EventTarget(), { HTMLIFrameElement: class {} });
   let focused = false;
-  Object.assign(globalThis, { window: browser, document: { hasFocus: () => focused, visibilityState: 'visible' } });
+  Object.assign(globalThis, { window: browser, document: Object.assign(new EventTarget(), { hasFocus: () => focused, visibilityState: 'visible' }) });
   context.after(() => { Reflect.deleteProperty(globalThis, 'window'); Reflect.deleteProperty(globalThis, 'document'); });
   const calls: { id: string; input: { view: string } }[] = [];
   const api = createApi(async (_path, request) => {

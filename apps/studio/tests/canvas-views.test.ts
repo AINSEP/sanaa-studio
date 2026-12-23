@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { type CanvasDocument, exampleId } from '@sanaa/contracts';
+import { useInteraction } from '../src/pages/canvas-edit-model.js';
 import { useCanvas } from '../src/pages/canvas-model.js';
 import { createApi } from '../src/shared/api.js';
 import { usePageContext, useTools } from '../src/shared/hooks.js';
@@ -93,5 +94,39 @@ test('page context publishes on return and ignores background changes', async co
     tab.document.dispatchEvent(new Event('visibilitychange'));
     await hook.settle();
     assert.deepEqual(published, [id(4), id(4), id(5)]);
+  } finally { hook.unmount(); await hook.settle(); }
+});
+
+test('a focus claim is cancelled on blur and board change, and a failed claim retries once', async context => {
+  const tab = browser(context);
+  const claims: { artboardId: string; signal?: AbortSignal | null; reply: (value: Response) => void }[] = [];
+  const api = createApi(async (_path, request) => {
+    const { id, input } = JSON.parse(String(request?.body));
+    if (id !== 'canvas.interaction.set') return ok(interaction);
+    const { promise, resolve } = Promise.withResolvers<Response>();
+    claims.push({ artboardId: input.artboardId, signal: request?.signal, reply: resolve });
+    return promise;
+  });
+  let artboardId = id(3);
+  const hook = runHook(() => useInteraction(useTools(api, translate), { documentId: drawing.id, artboardId }));
+  try {
+    tab.focus(true);
+    tab.focus(false);
+    assert.equal(claims[0]?.signal?.aborted, true);
+    claims[0]!.reply(Response.error());
+    tab.focus(true);
+    await hook.settle();
+    assert.equal(claims.length, 2);
+    artboardId = id(7);
+    hook.rerender();
+    await hook.settle();
+    assert.equal(claims[1]?.signal?.aborted, true);
+    assert.equal(claims[2]?.artboardId, artboardId);
+    claims[2]!.reply(Response.error());
+    await hook.settle();
+    assert.equal(claims[3]?.artboardId, artboardId);
+    claims[3]!.reply(Response.error());
+    await hook.settle();
+    assert.equal(claims.length, 4);
   } finally { hook.unmount(); await hook.settle(); }
 });

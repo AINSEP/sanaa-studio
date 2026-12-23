@@ -1,5 +1,5 @@
 import { useContext, useEffect, useState } from 'react';
-import { canvasInteraction, document as canvasDocument, type CanvasInteraction, type CanvasMode, type CanvasViewport } from '@sanaa/contracts';
+import { canvasInteraction, document as canvasDocument, outcome, type CanvasInteraction, type CanvasMode, type CanvasViewport } from '@sanaa/contracts';
 import type { CanvasIntent } from '@sanaa/canvas/engine';
 import { PageActive } from '../shell/page-slots.js';
 import { field } from '../shared/controls.js';
@@ -14,20 +14,48 @@ export function canvasView() {
   return tabView ??= crypto.randomUUID();
 }
 
+async function claimView(api: Session['api'], args: string, signal: AbortSignal) {
+  // The session's invoke is for edits. The focus claim also needs to cancel the HTTP request.
+  const response = await api.request('/api/tools/call', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, signal,
+    body: JSON.stringify({ id: 'canvas.interaction.set', input: JSON.parse(args) }),
+  });
+  return outcome.safeParse(await response.json()).data?.ok ?? false;
+}
+
 function useActivateView({ api, refresh }: Session, args: string, enabled: boolean) {
   const onScreen = useContext(PageActive);
   useEffect(() => {
-    if (!onScreen || !enabled) return;
-    let active = true;
-    function focus() {
-      if (!document.hasFocus() || document.visibilityState !== 'visible') return;
-      // An empty write claims this view without sending potentially stale interaction values.
-      void api.invoke('canvas.interaction.set', JSON.parse(args))
-        .then(result => { if (active && result.ok) refresh(); }).catch(() => undefined);
+    if (!onScreen || !enabled || typeof document === 'undefined') return;
+    let controller: AbortController | undefined;
+    const focused = () => document.hasFocus() && document.visibilityState === 'visible';
+    function blur() {
+      controller?.abort();
+      controller = undefined;
     }
+    async function claim({ signal }: AbortController) {
+      const attempt = () => claimView(api, args, signal).catch(() => false);
+      let ok = await attempt();
+      if (!ok && !signal.aborted && focused()) ok = await attempt();
+      if (ok && !signal.aborted) refresh();
+    }
+    function focus() {
+      if (controller || !focused()) return;
+      // An empty write claims this view without sending potentially stale interaction values.
+      controller = new AbortController();
+      void claim(controller);
+    }
+    const visibility = () => { if (focused()) focus(); else blur(); };
     focus();
     window.addEventListener('focus', focus);
-    return () => { active = false; window.removeEventListener('focus', focus); };
+    window.addEventListener('blur', blur);
+    document.addEventListener('visibilitychange', visibility);
+    return () => {
+      blur();
+      window.removeEventListener('focus', focus);
+      window.removeEventListener('blur', blur);
+      document.removeEventListener('visibilitychange', visibility);
+    };
   }, [api, refresh, args, enabled, onScreen]);
 }
 
