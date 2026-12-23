@@ -4,6 +4,7 @@ import { localAccessSetting } from '@sanaa/contracts';
 import { z } from 'zod';
 import type { StudioApi } from '../shared/api.js';
 import { oneAtATime } from '../shared/one-at-a-time.js';
+import { pollWhileVisible } from '../shared/visible-poll.js';
 import type { Session } from '../shared/hooks.js';
 
 const accessStatus = localAccessSetting.extend({ canManage: z.boolean() });
@@ -19,8 +20,8 @@ export function useLocalAccess({ api, stamp }: Pick<Session, 'api' | 'stamp'>) {
       if (!stop.signal.aborted) setStatus(previous => latest ?? previous);
     });
     void refresh();
-    const timer = setInterval(refresh, 2000);
-    return () => { stop.abort(); clearInterval(timer); };
+    const stopPoll = pollWhileVisible(refresh, 2000);
+    return () => { stop.abort(); stopPoll(); };
   }, [api, stamp]);
   return status;
 }

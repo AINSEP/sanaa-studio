@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { canvasMediaLinks, canvasShortcuts } from '@sanaa/contracts';
 import { z } from 'zod';
 import { useRead, type Session, useReadState } from '../shared/hooks.js';
+import { pollWhileVisible } from '../shared/visible-poll.js';
+import { PageActive } from '../shell/page-slots.js';
 import type { Target } from './canvas-edit-model.js';
 
 const entry = z.object({ command: z.string(), revision: z.number() });
@@ -25,13 +27,19 @@ export function useEditorReads(session: Session, target: Target, hasImages: bool
   return { failures: [historyRead, clipboardRead, shortcutsRead], history, clipboard, shortcuts, links: hasImages ? links ?? [] : [] };
 }
 
-function useMediaPoll(active: boolean) {
+export function useMediaPoll(active: boolean) {
   const [ticks, tick] = useState(0);
+  const onScreen = useContext(PageActive);
+  const missed = useRef(false);
   useEffect(() => {
     if (!active) return;
-    // The library may change outside Studio. Recheck only while an artboard has image links.
-    const poll = setInterval(() => tick(value => value + 1), 4000);
-    return () => clearInterval(poll);
-  }, [active]);
+    if (!onScreen) { missed.current = true; return; }
+    const run = () => tick(value => value + 1);
+    // A page shown again reads at once.
+    if (missed.current) run();
+    missed.current = false;
+    // The library may change outside Studio. Recheck only while an artboard has image links and can be seen.
+    return pollWhileVisible(run, 4000);
+  }, [active, onScreen]);
   return ticks;
 }
