@@ -54,8 +54,8 @@ export function providerAgents({ providers, t }: { providers: ProviderStatus[]; 
   // The external driver is for tests, so the picker never lists it.
   return [local, ...providers.filter(row => row.id !== 'external-driver').map(row => runtimeAgent(row, t))];
 }
-/** A row before Jini's model list arrives. */
-function runtimeAgent(row: ProviderStatus, t: Translate): ChatPaneAgent {
+/** A row built from sign-in status alone: before Jini's model list arrives, and for a retired CLI. */
+export function runtimeAgent(row: ProviderStatus, t: Translate): ChatPaneAgent {
   const name = t(names[row.id]);
   if (row.id === 'gemini') return { id: row.id, name, retiredReason: t('Consumer sign-in retired') };
   return { id: row.id, name, version: modelStatus(row, t) };

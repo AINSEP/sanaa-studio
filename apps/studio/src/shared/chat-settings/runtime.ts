@@ -4,7 +4,7 @@ import { useChatPaneRuntimeInventory, type ChatPaneAgent, type ChatPaneRuntimeAc
 import { chatAgent, type ChatAgent, type ProviderStatus } from '@sanaa/contracts';
 import { z } from 'zod';
 import type { StudioApi } from '../api.js';
-import { modelStatus, providerAgents, providerName } from '../chat-providers.js';
+import { modelStatus, providerAgents, providerName, runtimeAgent } from '../chat-providers.js';
 
 const inventory = z.object({ agents: z.array(chatAgent) });
 
@@ -34,7 +34,10 @@ type Translate = ReturnType<typeof useT>;
 /** Jini's rows under Studio's names, each with Studio's model pin and sign-in status. */
 export function pickerAgents({ agents, providers, t }: { agents: readonly ChatPaneAgent[]; providers: ProviderStatus[]; t: Translate }) {
   if (!agents.length) return providerAgents({ providers, t });
-  return agents.map(agent => labelled(agent as ChatAgent, providers, t));
+  const rows = agents.map(agent => labelled(agent as ChatAgent, providers, t));
+  // Jini's agents route drops a retired runtime, so the page adds that row from the sign-in status.
+  const retired = providers.filter(row => row.id === 'gemini' && !rows.some(listed => listed.id === row.id));
+  return [...rows, ...retired.map(row => runtimeAgent(row, t))];
 }
 function labelled(agent: ChatAgent, providers: ProviderStatus[], t: Translate): ChatPaneAgent {
   const efforts = <Row extends { label: string }>(rows?: readonly Row[]) => rows?.map(row => ({ ...row, label: t(row.label) }));
@@ -43,7 +46,6 @@ function labelled(agent: ChatAgent, providers: ProviderStatus[], t: Translate): 
   const { authStatus: _, available: __, ...rest } = agent;
   const base = rest as ChatPaneAgent;
   if (agent.id === 'local') return { ...base, name: t('Local tool console') };
-  if (agent.id === 'gemini') return { ...base, name: t(providerName('gemini')), retiredReason: t('Consumer sign-in retired') };
   const row = providers.find(entry => entry.id === agent.id);
   return {
     ...base,

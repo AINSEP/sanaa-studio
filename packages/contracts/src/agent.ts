@@ -58,8 +58,6 @@ export const chatAgent = z.object({
   version: z.string().max(80).optional(), models: z.array(chatModelOption).optional(), reasoningOptions: z.array(option).optional(),
   defaultReasoning: z.string().max(160).optional(), supportsCustomModel: z.boolean().optional(),
   supportsConcreteModelSelection: z.boolean().optional(),
-  /** Why this CLI cannot be picked. The picker shows its row disabled, with these words. */
-  retiredReason: z.string().max(80).optional(),
   /** Where the model list came from, so the picker can tell a live list from a fallback. */
   modelCatalog: z.object({ source: z.enum(['cli', 'rpc', 'provider-api', 'cli-cache', 'config-file', 'history', 'offline-fallback']), freshness: z.enum(['fresh', 'stale', 'offline-fallback']), fetchedAt: z.string(), expiresAt: z.string(),
     coverage: z.enum(['account', 'provider', 'configured', 'observed']), launchFingerprint: z.string().max(200),
