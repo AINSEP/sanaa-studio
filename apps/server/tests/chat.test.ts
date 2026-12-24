@@ -255,18 +255,24 @@ runChatProviderContractTests({ name: 'Separate worker adapter', async setup() {
 } });
 
 for (const cli of ['claude', 'codex'] as const) {
-  test(cli + ' chats use the owner\'s personal setup by default, without native tools', { timeout: 40_000 }, async context => {
-    const app = await subprocessFixture(cli);
-    context.after(() => app.close());
-    const reply = await nativeTurn(app, cli);
-    assert.match(reply, /"name":"get_page_context"/);
-    assert.match(reply, /Started fixture at \/library/);
-    assert.match(reply, /event: end\ndata: \{"status":"succeeded"\}/);
-  });
+  for (const [behaviour, options] of [
+    ['chats have full CLI access and the owner\'s personal setup by default', {}],
+    ['chats keep full CLI access with personal settings off', { personal: false }],
+    ['chats with Full CLI access off use the owner\'s personal setup without native tools', { fullAccess: false }],
+  ] as const) {
+    test(cli + ' ' + behaviour, { timeout: 40_000 }, async context => {
+      const app = await subprocessFixture(cli, options);
+      context.after(() => app.close());
+      const reply = await nativeTurn(app, cli);
+      assert.match(reply, /"name":"get_page_context"/);
+      assert.match(reply, /Started fixture at \/library/);
+      assert.match(reply, /event: end\ndata: \{"status":"succeeded"\}/);
+    });
+  }
 }
 
-test('with personal settings off, Codex completes a turn with only Studio MCP tools even when personal MCP is configured', { timeout: 40_000 }, async context => {
-  const app = await subprocessFixture('codex', { personal: false });
+test('with personal settings and Full CLI access off, Codex completes a turn with only Studio MCP tools even when personal MCP is configured', { timeout: 40_000 }, async context => {
+  const app = await subprocessFixture('codex', { personal: false, fullAccess: false });
   context.after(() => app.close());
   const reply = await nativeTurn(app);
   assert.match(reply, /"name":"get_page_context"/);
@@ -275,7 +281,7 @@ test('with personal settings off, Codex completes a turn with only Studio MCP to
 });
 
 test('bundled agent scopes MCP, resumes the native CLI and terminates its child on Stop', { timeout: 40_000 }, async () => {
-  const app = await subprocessFixture('claude', { personal: false });
+  const app = await subprocessFixture('claude', { personal: false, fullAccess: false });
   try {
     const first = await nativeTurn(app, 'claude');
     assert.match(first, /"name":"get_page_context"/);

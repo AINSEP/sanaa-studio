@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { I18nProvider } from '@jini-ai/ui';
-import type { MemorySnapshot } from '@sanaa/contracts';
+import { settingsDefaults, type MemorySnapshot } from '@sanaa/contracts';
 import { dictionaries } from '../src/i18n.js';
 import { SettingsPage } from '../src/pages/SettingsPage.js';
 import { createApi } from '../src/shared/api.js';
@@ -25,7 +25,7 @@ function settings(tab?: string) {
     access: { localAccess: 'open', canManage: true },
     usePrivacySettingsHook: () => {
       privacyReads++;
-      return { settings: { keepLocation: false, stripMetadata: false, personalCliTools: true, alwaysOn: true, stopOnExit: false, localAccess: 'open' }, saving: false, failed: false, save: async () => undefined };
+      return { settings: { ...settingsDefaults, stripMetadata: false, localAccess: 'open' }, saving: false, failed: false, save: async () => undefined };
     },
   };
   const page = createElement(SettingsPage, props as unknown as Parameters<typeof SettingsPage>[0]);

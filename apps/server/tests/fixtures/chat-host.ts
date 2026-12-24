@@ -54,9 +54,10 @@ export async function nativeTurn(app: Awaited<ReturnType<typeof subprocessFixtur
 /**
  * The bundled worker drives a scripted CLI. Keep HOME isolated for OpenCode model discovery and the Codex
  * personal MCP fixture. The worker copies HOME when it starts, so keep it set until close.
- * Use personal settings keeps Studio's default (on) unless `personal` is false.
+ * Use personal settings and Full CLI access keep Studio's defaults (on) unless `personal` or `fullAccess` is false.
  */
-export async function subprocessFixture(cli: FixtureCli = 'codex', { personal = true, electron = false }: { personal?: boolean; electron?: boolean } = {}) {
+export async function subprocessFixture(cli: FixtureCli = 'codex',
+  { personal = true, fullAccess = true, electron = false }: { personal?: boolean; fullAccess?: boolean; electron?: boolean } = {}) {
   const root = await mkdtemp(resolve('.cache/chat-worker-'));
   const bin = join(root, 'bin');
   await mkdir(bin);
@@ -64,8 +65,7 @@ export async function subprocessFixture(cli: FixtureCli = 'codex', { personal = 
   await copyFile('apps/server/tests/fixtures/' + cli + '-cli.sh', fake);
   await copyFile('apps/server/tests/fixtures/' + cli + '-cli.mjs', fake + '.mjs');
   await chmod(fake, 0o700);
-  // The scripted CLI reads this marker to know which launch it must see.
-  if (personal) await writeFile(join(bin, 'personal'), '');
+  await writeMarkers(bin, { personal, full: fullAccess });
   if (cli === 'claude') {
     // The scripted CLI checks that Jini staged only the Studio server despite project config.
     const cwd = join(root, 'agent-state', threadDirectory);
@@ -81,13 +81,24 @@ export async function subprocessFixture(cli: FixtureCli = 'codex', { personal = 
     path: [bin, process.env.PATH ?? ''].join(delimiter), endpoint: () => address + '/mcp', commandGuidance });
   const app = await fixture({ provider, root });
   address = app.address;
-  if (!personal) await chatCall(app, 'studio.settings.set', { personalCliTools: false });
+  await saveSwitchedOff(app, { personalCliTools: personal, fullCliAccess: fullAccess });
   return { ...app, provider, bin, async close() {
     await app.close();
     await provider.stop();
     home?.restore();
     await rm(root, { recursive: true, force: true });
   } };
+}
+
+// The scripted CLI reads these markers to know which launch it must see.
+async function writeMarkers(bin: string, markers: Record<string, boolean>) {
+  for (const [name, on] of Object.entries(markers)) if (on) await writeFile(join(bin, name), '');
+}
+
+// Both settings default on, so a test saves only the ones it turns off.
+async function saveSwitchedOff(app: HttpFixture, switches: Record<string, boolean>) {
+  const off = Object.fromEntries(Object.entries(switches).filter(([, on]) => !on));
+  if (Object.keys(off).length) await chatCall(app, 'studio.settings.set', off);
 }
 
 async function isolatedHome(root: string, cli: 'codex' | 'opencode') {

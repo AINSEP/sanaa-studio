@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { claudeAgentDef, codexAgentDef, opencodeAgentDef, planRun } from '@jini-ai/agent-runtime';
-import { baseEnvironment } from '../src/environment.js';
+import { settingsDefaults } from '@sanaa/contracts';
+import { baseEnvironment, createShellEnvironment } from '../src/environment.js';
 import { chatToolOptions } from '../src/profile.js';
 
 for (const provider of ['claude', 'codex', 'opencode'] as const) {
@@ -71,4 +72,69 @@ test('the chat environment drops CLI configuration overrides', () => {
   const env = baseEnvironment(overrides);
   const values: Record<string, string | undefined> = env;
   for (const key of Object.keys(overrides)) assert.equal(values[key], undefined);
+});
+
+const fullAccess = settingsDefaults.cliCapabilities;
+const claudeArgs = (options: ReturnType<typeof chatToolOptions>) => claudeAgentDef.buildArgs(
+  { prompt: '', imagePaths: [] }, { options, runtimeContext: { mcpJsonPath: 'bridge.json' } });
+
+test('Full CLI access is on by default', () => {
+  assert.equal(settingsDefaults.fullCliAccess, true);
+  assert.ok(Object.values(fullAccess).every(value => value === true));
+});
+
+for (const def of [claudeAgentDef, codexAgentDef, opencodeAgentDef]) {
+  test(def.id + ' runs with its own tools under Full CLI access', () => {
+    const options = chatToolOptions(def.id as 'claude' | 'codex' | 'opencode', { personal: true, fullAccess });
+    assert.equal(options.permissionMode, 'bypass');
+    assert.equal(options.cliParity, true);
+    assert.equal(options.nativeToolAccess, true);
+    assert.equal(options.disallowedTools, undefined);
+    const plan = planRun({ def, policy: options });
+    assert.ok(plan.verdict === 'RUN' && plan.bridged);
+  });
+}
+
+test('Full CLI access lets Claude bypass prompts and denies none of its tools', () => {
+  const args = claudeArgs(chatToolOptions('claude', { personal: true, fullAccess }));
+  assert.equal(args[args.indexOf('--permission-mode') + 1], 'bypassPermissions');
+  // With nothing switched off there is no deny list at all: not Bash, Read, Write, WebFetch, SendMessage or ListAgents.
+  assert.ok(!args.includes('--disallowedTools'), args.join(' '));
+  assert.ok(!args.includes('--strict-mcp-config') && !args.includes('--setting-sources'));
+});
+
+test('one ability switched off is denied and the others stay', () => {
+  const args = claudeArgs(chatToolOptions('claude', { personal: true, fullAccess: { ...fullAccess, shell: false } }));
+  const start = args.indexOf('--disallowedTools') + 1;
+  const end = args.findIndex((arg, index) => index >= start && arg.startsWith('--'));
+  const denied = args.slice(start, end < 0 ? undefined : end);
+  for (const tool of ['Bash', 'PowerShell', 'Monitor', 'REPL']) assert.ok(denied.includes(tool), tool);
+  for (const tool of ['Read', 'Write', 'WebFetch', 'SendMessage', 'ListAgents']) assert.ok(!denied.includes(tool), tool);
+});
+
+test('personal settings stay their own switch under Full CLI access', () => {
+  const options = chatToolOptions('claude', { fullAccess });
+  assert.equal(options.nativeCapabilities?.userMcp, false);
+  const args = claudeArgs(options);
+  assert.ok(args.includes('--strict-mcp-config'));
+  assert.equal(args[args.indexOf('--setting-sources') + 1], '');
+  assert.ok(!args.includes('--disallowedTools'));
+});
+
+test('the main switch off launches the locked options', () => {
+  for (const personal of [false, true]) {
+    assert.deepEqual(chatToolOptions('claude', { personal, fullAccess: undefined }), chatToolOptions('claude', { personal }));
+  }
+  assert.equal(chatToolOptions('claude').permissionMode, 'restricted');
+});
+
+test('the full-access shell environment is read once and leaves credential-named variables out', async () => {
+  let reads = 0;
+  const shell = createShellEnvironment({}, async () => {
+    reads++;
+    return { EDITOR: 'vi', PATH: '/bin', EXAMPLE_API_KEY: 'a', EXAMPLE_TOKEN: 'b', EXAMPLE_SECRET: 'c' };
+  });
+  assert.deepEqual(await shell(), { EDITOR: 'vi', PATH: '/bin' });
+  assert.deepEqual(await shell(), { EDITOR: 'vi', PATH: '/bin' });
+  assert.equal(reads, 1);
 });

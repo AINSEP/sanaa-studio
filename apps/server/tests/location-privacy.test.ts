@@ -5,13 +5,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import test from 'node:test';
-import { asset } from '@sanaa/contracts';
+import { asset, settingsDefaults } from '@sanaa/contracts';
 import { finalStates, photoJob } from '@sanaa/photocraft/contracts';
 import { fakePhotoEngine, photocraftModule, pngBytes } from '@sanaa/photocraft/testing';
 import { locationLeaks } from '../src/adapters/images/location.js';
 import { createSettingsStore } from '../src/adapters/sql/settings.js';
 import { compose } from '../src/composition/index.js';
 import { latitudeBytes, locatedJpeg, marks } from './fixtures/exif.js';
+
+const { fullCliAccess, cliCapabilities } = settingsDefaults;
 
 type Host = Awaited<ReturnType<typeof compose>>;
 const call = (host: Host, id: string, input: unknown) => host.dispatcher.call({ id, input }, 'owner');
@@ -56,7 +58,7 @@ const filed = async (host: Host, id: string) => readFile(host.library.locate(ass
 test('an edited photo is filed without its location by default and unchanged once the owner keeps location', async () => {
   const located = await locatedJpeg();
   await withEngine(() => located, async (host, source) => {
-    assert.deepEqual(await value(host, 'studio.settings.get', {}), { keepLocation: false, stripMetadata: true, personalCliTools: true, alwaysOn: true, stopOnExit: false, localAccess: 'open' });
+    assert.deepEqual(await value(host, 'studio.settings.get', {}), { keepLocation: false, stripMetadata: true, personalCliTools: true, fullCliAccess, cliCapabilities, alwaysOn: true, stopOnExit: false, localAccess: 'open' });
     const scrubbed = await exportJpeg(host, source, false);
     assert.equal(scrubbed.state, 'succeeded', scrubbed.message ?? '');
     const clean = await filed(host, scrubbed.resultAssetIds[0] ?? '');
@@ -64,7 +66,7 @@ test('an edited photo is filed without its location by default and unchanged onc
     assert.equal(clean.includes(latitudeBytes('II')) || clean.includes(Buffer.from(marks.place)), false);
     assert.ok(clean.includes(Buffer.from(marks.date)), 'the capture date stays');
 
-    assert.deepEqual(await value(host, 'studio.settings.set', { keepLocation: true }), { keepLocation: true, stripMetadata: true, personalCliTools: true, alwaysOn: true, stopOnExit: false, localAccess: 'open' });
+    assert.deepEqual(await value(host, 'studio.settings.set', { keepLocation: true }), { keepLocation: true, stripMetadata: true, personalCliTools: true, fullCliAccess, cliCapabilities, alwaysOn: true, stopOnExit: false, localAccess: 'open' });
     const kept = await exportJpeg(host, source, true);
     assert.equal(kept.state, 'succeeded', kept.message ?? '');
     assert.deepEqual(await filed(host, kept.resultAssetIds[0] ?? ''), located, 'the engine output is filed byte for byte');
@@ -97,15 +99,15 @@ test('a valid edited photo is saved with a notice when the scrubber cannot write
 test('agents read and change known settings, including local access', async () => {
   await withEngine(() => Buffer.alloc(0), async host => {
     assert.deepEqual(await ask(host, 'studio.settings.get', {}), {
-      ok: true, value: { keepLocation: false, stripMetadata: true, personalCliTools: true, alwaysOn: true, stopOnExit: false, localAccess: 'open' },
+      ok: true, value: { keepLocation: false, stripMetadata: true, personalCliTools: true, fullCliAccess, cliCapabilities, alwaysOn: true, stopOnExit: false, localAccess: 'open' },
     });
     const unknown = await call(host, 'studio.settings.set', { keepLocation: true, uploadEverything: true });
     assert.equal(!unknown.ok && unknown.code, 'invalid_input');
-    assert.deepEqual(await value(host, 'studio.settings.get', {}), { keepLocation: false, stripMetadata: true, personalCliTools: true, alwaysOn: true, stopOnExit: false, localAccess: 'open' });
-    assert.deepEqual(await ask(host, 'studio.settings.set', { stripMetadata: false }), { ok: true, value: { keepLocation: false, stripMetadata: false, personalCliTools: true, alwaysOn: true, stopOnExit: false, localAccess: 'open' } });
-    assert.deepEqual(await value(host, 'studio.settings.set', { keepLocation: true }), { keepLocation: true, stripMetadata: false, personalCliTools: true, alwaysOn: true, stopOnExit: false, localAccess: 'open' });
-    assert.deepEqual(await ask(host, 'studio.settings.set', { localAccess: 'locked' }), { ok: true, value: { keepLocation: true, stripMetadata: false, personalCliTools: true, alwaysOn: true, stopOnExit: false, localAccess: 'locked' } });
-    const updated = { keepLocation: true, stripMetadata: false, personalCliTools: true, alwaysOn: false, stopOnExit: true, localAccess: 'locked' };
+    assert.deepEqual(await value(host, 'studio.settings.get', {}), { keepLocation: false, stripMetadata: true, personalCliTools: true, fullCliAccess, cliCapabilities, alwaysOn: true, stopOnExit: false, localAccess: 'open' });
+    assert.deepEqual(await ask(host, 'studio.settings.set', { stripMetadata: false }), { ok: true, value: { keepLocation: false, stripMetadata: false, personalCliTools: true, fullCliAccess, cliCapabilities, alwaysOn: true, stopOnExit: false, localAccess: 'open' } });
+    assert.deepEqual(await value(host, 'studio.settings.set', { keepLocation: true }), { keepLocation: true, stripMetadata: false, personalCliTools: true, fullCliAccess, cliCapabilities, alwaysOn: true, stopOnExit: false, localAccess: 'open' });
+    assert.deepEqual(await ask(host, 'studio.settings.set', { localAccess: 'locked' }), { ok: true, value: { keepLocation: true, stripMetadata: false, personalCliTools: true, fullCliAccess, cliCapabilities, alwaysOn: true, stopOnExit: false, localAccess: 'locked' } });
+    const updated = { keepLocation: true, stripMetadata: false, personalCliTools: true, fullCliAccess, cliCapabilities, alwaysOn: false, stopOnExit: true, localAccess: 'locked' };
     assert.deepEqual(await ask(host, 'studio.settings.set', { alwaysOn: false, stopOnExit: true }), { ok: true, value: updated });
     assert.deepEqual(await ask(host, 'studio.settings.get', {}), { ok: true, value: updated });
     assert.equal(host.registry.has('studio.settings.set'), true);

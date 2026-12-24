@@ -6,8 +6,18 @@ import { providerStatuses } from '@sanaa/contracts';
 import { z } from 'zod';
 import { chatCall, nativeTurn, subprocessFixture } from './fixtures/chat-host.js';
 
-test('opencode refuses native access even when signed in to SubQ', { timeout: 40_000 }, async () => {
+test('opencode runs with Full CLI access, and says why when a single ability is off', { timeout: 40_000 }, async context => {
   const app = await subprocessFixture('opencode');
+  context.after(() => app.close());
+  assert.match(await nativeTurn(app, 'opencode'), /Started fixture at \/library with subq\/subq-savant-1\.4/);
+  await chatCall(app, 'studio.settings.set', { personalCliTools: false });
+  const refused = await nativeTurn(app, 'opencode');
+  assert.match(refused, /OpenCode cannot switch single abilities off/);
+  assert.doesNotMatch(refused, /Started fixture|Resumed fixture/);
+});
+
+test('opencode with Full CLI access off refuses to run even when signed in to SubQ', { timeout: 40_000 }, async () => {
+  const app = await subprocessFixture('opencode', { fullAccess: false });
   try {
     const first = await nativeTurn(app, 'opencode');
     assert.match(first, /OpenCode cannot be restricted to Studio MCP tools/);
@@ -20,7 +30,7 @@ test('opencode refuses native access even when signed in to SubQ', { timeout: 40
 });
 
 test('opencode checks isolation before discovering the missing pinned model', { timeout: 40_000 }, async () => {
-  const app = await subprocessFixture('opencode');
+  const app = await subprocessFixture('opencode', { fullAccess: false });
   try {
     await writeFile(join(app.bin, 'opencode-no-savant'), '');
     const reply = await nativeTurn(app, 'opencode');
@@ -30,7 +40,7 @@ test('opencode checks isolation before discovering the missing pinned model', { 
 });
 
 test('opencode inventory respects the executable override without granting native access', { timeout: 40_000 }, async context => {
-  const app = await subprocessFixture('opencode');
+  const app = await subprocessFixture('opencode', { fullAccess: false });
   context.after(() => app.close());
   const pathBinary = join(app.bin, 'opencode');
   const override = join(app.bin, 'owner opencode.sh');
