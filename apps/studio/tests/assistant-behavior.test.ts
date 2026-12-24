@@ -55,6 +55,35 @@ test('a failed switch save clears busy, restores the saved value and shows a sen
   assert.equal(hook.current.ports.stopOnExit?.error, null);
 });
 
+test('Agent permissions saves the main switch, one ability and personal settings, each on its own', async t => {
+  let saved = { ...settingsDefaults };
+  const invoke = t.mock.fn(async (_tool: string, patch: unknown) => {
+    saved = { ...saved, ...patch as Partial<typeof saved> };
+    return saved;
+  });
+  const session = { api: createApi(async () => Response.json({ ok: true, value: saved })), stamp: 0, invoke };
+  const hook = runHook(() => useAgentBehavior({ session, visible: true, activeRun: () => undefined, composer: { current: null }, t: key => key }));
+  t.after(() => hook.unmount());
+  const port = () => hook.current.ports.permissions;
+  const change = async (input: { key?: string; enabled: boolean }) => { port().onChange(input); await hook.settle(); };
+  await hook.settle();
+  assert.equal(port().enabled, true);
+  assert.deepEqual(port().capabilities.map(row => [row.key, row.enabled]),
+    ['shell', 'fileWrite', 'web', 'subagents', 'workflows', 'loginEnvironment'].map(key => [key, true]));
+  await change({ key: 'web', enabled: false });
+  await change({ enabled: false });
+  assert.ok(port().capabilities.every(row => !row.enabled));
+  await change({ key: 'shell', enabled: false });
+  port().personalCliTools?.onChange({ enabled: false });
+  await hook.settle();
+  assert.deepEqual(invoke.mock.calls.map(call => call.arguments[1]), [
+    { cliCapabilities: { ...settingsDefaults.cliCapabilities, web: false } },
+    { fullCliAccess: false },
+    { personalCliTools: false },
+  ], 'An ability changed under an off main switch is not saved.');
+  assert.equal(port().personalCliTools?.enabled, false);
+});
+
 for (const change of ['none', 'finished', 'new run', 'reopened'] as const) {
   test(`a close before settings load only stops the same run if still hidden (${change})`, async t => {
     const settings = deferred<Response>();

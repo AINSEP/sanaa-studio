@@ -6,7 +6,7 @@ import { listAgents } from './agents.js';
 import { z } from 'zod';
 import { classifyFailure } from './failure.js';
 import { runConsole } from './console.js';
-import { baseEnvironment } from './environment.js';
+import { baseEnvironment, createShellEnvironment } from './environment.js';
 import { externalDriver, externalDriverEnvironment } from './external-driver.js';
 import { createInventory } from './inventory.js';
 import { runNative } from './native.js';
@@ -32,7 +32,9 @@ export function startWorker() {
   }, reportTraceFailure) : undefined;
   // The server passes the driver's variables only when it offers the driver.
   const driver = externalDriverEnvironment(process.env);
-  const inventory = createInventory(baseEnvironment(process.env), { driver });
+  const base = baseEnvironment(process.env);
+  const inventory = createInventory(base, { driver });
+  const shell = createShellEnvironment(base);
   const agents = createAgentCatalog(inventory);
   // Created once so Jini's live chats keep each conversation's CLI running between turns.
   const executors = createNativeExecutors({ state, driver });
@@ -52,7 +54,7 @@ export function startWorker() {
     const { turn } = request;
     if (active) { send({ type: 'failed', id: turn.id, code: 'busy', message: 'The assistant is already working on a reply.' }); return; }
     const abort = new AbortController();
-    const done = run({ turn, signal: abort.signal, state, inventory, executors, send, commandGuidance, trace: trace?.get() })
+    const done = run({ turn, signal: abort.signal, state, inventory, shell, executors, send, commandGuidance, trace: trace?.get() })
       .finally(() => { active = undefined; });
     active = { id: turn.id, abort, done };
   });
@@ -97,9 +99,9 @@ function reportTraceFailure(error: unknown) {
   process.stderr.write(JSON.stringify({ event: 'trace-failure', name: error instanceof Error ? error.name : 'Error' }) + '\n');
 }
 
-async function run({ turn, signal, state, inventory, executors, send, commandGuidance, trace }: {
+async function run({ turn, signal, state, inventory, shell, executors, send, commandGuidance, trace }: {
   turn: WorkerTurn; signal: AbortSignal; state: string; inventory: ReturnType<typeof createInventory>; executors: NativeExecutors;
-  send(raw: unknown): void;
+  shell: ReturnType<typeof createShellEnvironment>; send(raw: unknown): void;
   commandGuidance: string; trace?: PendingTrace;
 }) {
   const { id, provider } = turn;
@@ -110,12 +112,13 @@ async function run({ turn, signal, state, inventory, executors, send, commandGui
     if (provider === 'local') emit({ kind: 'text', text: await runConsole(turn, signal) });
     else {
       const { env: loginEnv, providers } = await inventory({ refresh: false, turn: provider });
-      env = loginEnv;
+      const loginShell = turn.fullAccess?.loginEnvironment === true;
+      env = loginShell ? { ...await shell(), ...loginEnv } : loginEnv;
       signal.throwIfAborted();
       if (provider === 'gemini') throw new Refusal('unavailable', 'Gemini CLI no longer serves individual subscriptions.');
       requireSignedIn(providers.find(entry => entry.id === provider), provider);
       const sink = trace ? (await trace)?.aiTrace : undefined;
-      const result = await runNative({ turn: { ...turn, provider }, signal, state, env, emit, commandGuidance, executors,
+      const result = await runNative({ turn: { ...turn, provider }, signal, state, env, loginShell, emit, commandGuidance, executors,
         trace: sink, spawned: () => { started = provider !== externalDriver; send({ type: 'spawned', id }); } });
       return send({ type: 'done', id, session: result.session });
     }

@@ -189,8 +189,9 @@ function withAgentSettings(provider: ChatProvider, settings: Pick<ReturnType<typ
     // Listing models launches each CLI, so it carries the same choice.
     agents: agents && (async input => agents({ ...input, personal: (await settings.read()).personalCliTools })),
     async run(input) {
-      const { personalCliTools, alwaysOn } = await settings.read();
-      return provider.run({ ...input, turn: { ...input.turn, personal: personalCliTools, alwaysOn } });
+      const { personalCliTools, alwaysOn, fullCliAccess, cliCapabilities } = await settings.read();
+      const access = fullCliAccess ? { fullAccess: cliCapabilities } : {};
+      return provider.run({ ...input, turn: { ...input.turn, personal: personalCliTools, alwaysOn, ...access } });
     },
   };
 }

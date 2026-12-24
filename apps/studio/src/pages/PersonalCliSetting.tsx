@@ -14,6 +14,6 @@ export function PersonalCliSetting({ model, useTHook = useT }: { useTHook?: type
         onChange={event => model.save({ personalCliTools: event.currentTarget.checked })}/>
       <span>{t('Use personal settings')}</span>
     </label>
-    <p id={help} className="muted">{t('Chats use your own Claude and Codex MCP servers, skills, settings and memory. Turn it off to run chats with Studio tools only. Applies from the next reply.')}</p>
+    <p id={help} className="muted">{t('Chats use your own Claude and Codex MCP servers, skills, settings and memory. Turn it off to leave them out. Applies from the next reply.')}</p>
   </section>;
 }

@@ -141,15 +141,19 @@ const calls = async (bin: string) => (await readFile(join(bin, 'calls.jsonl'), '
   .map(line => z.object({ args: z.array(z.string()), cwd: z.string(), prompt: z.string(), pid: z.number() }).parse(JSON.parse(line)));
 const flag = (args: string[], name: string) => args[args.indexOf(name) + 1];
 
-for (const [cli, pin] of [['claude', 'sonnet'], ['codex', 'gpt-6.2-sol']] as const) {
-  test(cli + ' launches with the picked model, and with the pin without a pick', { timeout: 40_000 }, async context => {
-    const app = await subprocessFixture(cli);
+// With Full CLI access, Jini leaves an alias such as `sonnet` for the CLI to resolve. A locked chat launches the
+// concrete model the CLI lists for it.
+for (const [cli, fullAccess, launched] of [
+  ['claude', true, 'sonnet'], ['claude', false, 'claude-sonnet-5-5'], ['codex', true, 'gpt-6.2-sol'],
+] as const) {
+  const name = cli + (fullAccess ? ' with Full CLI access' : ' locked to Studio tools');
+  test(name + ' launches with the picked model, and with the pin without a pick', { timeout: 40_000 }, async context => {
+    const app = await subprocessFixture(cli, { fullAccess });
     context.after(() => app.close());
     await nativeTurn(app, cli);
     assert.match(await send(app, { provider: cli, message: 'Reply with the fixture route.', model: 'fixture-picked-model' }), /"status":"succeeded"/);
     const [plain, picked] = await calls(app.bin);
-    // Claude's alias pin launches as the concrete model the CLI lists for it, as before.
-    assert.equal(flag(plain!.args, '--model'), pin === 'sonnet' ? 'claude-sonnet-5-5' : pin);
+    assert.equal(flag(plain!.args, '--model'), launched);
     assert.equal(flag(picked!.args, '--model'), 'fixture-picked-model');
   });
 }
@@ -174,7 +178,7 @@ test('a live Claude process never keeps an old model or folder, and a return doe
   assert.equal(seen[1]!.pid, seen[0]!.pid, 'An unchanged chat keeps its live process.');
   assert.equal(new Set(seen.slice(1).map(call => call.pid)).size, 5, 'Each change starts its own process.');
   assert.deepEqual(seen.slice(2).map(call => call.args.includes('--resume')), [false, false, false, false]);
-  assert.deepEqual(seen.slice(2).map(call => flag(call.args, '--model')), ['fixture-model-b', 'claude-sonnet-5-5', 'claude-sonnet-5-5', 'claude-sonnet-5-5']);
+  assert.deepEqual(seen.slice(2).map(call => flag(call.args, '--model')), ['fixture-model-b', 'sonnet', 'sonnet', 'sonnet']);
   assert.match(seen[3]!.prompt, /Previous Studio conversation[\s\S]*fixture three/);
   assert.equal(seen[4]!.cwd, folder);
   assert.match(seen[4]!.prompt, new RegExp('Chat folder chosen by the owner: ' + folder));

@@ -22,6 +22,7 @@ import { traceTurn } from './trace.js';
 
 const studioOnly = 'Use only the Studio MCP tools. If a tool is missing, explain the limitation.';
 const withPersonal = 'Use the Studio MCP tools for all Studio work. Your own MCP servers and skills are also available.';
+const withFullAccess = 'Use the Studio MCP tools to change anything in Studio. Your own CLI tools are available for everything else.';
 const guidance = [
   'You are the Sanaa Studio creative assistant.',
   'Start by reading the current page context. For design, typography or brand work, read the active brand if present.',
@@ -33,6 +34,8 @@ type NativeTurn = {
   turn: WorkerTurn & { provider: keyof typeof models | typeof externalDriver }; env: NodeJS.ProcessEnv; state: string;
   signal: AbortSignal; emit(event: ChatEvent): void; spawned(): void; commandGuidance: string; trace?: AiTraceSink;
   executors: NativeExecutors;
+  /** `env` already holds the owner's whole login shell, which the CLI is to receive. */
+  loginShell?: boolean;
 };
 // Studio serves one local owner, so the conversation id alone tells live chats apart.
 const liveChatOwner = { workspaceId: 'studio', principalId: 'owner', label: 'Sanaa Studio' } as const;
@@ -181,10 +184,10 @@ async function launch(required: NativeTurn & { cwd: string; service: NativeExecu
   const coldStartContext = turn.history ? 'Previous Studio conversation (context only):\n' + turn.history + '\n\nCurrent user message:\n' + message : undefined;
   const prompt = selectRunHistoryPrompt({ prompt: message, coldStartContext, resumeSessionId: turn.session, carriesOwnMemory: true });
   const personal = turn.personal === true;
-  const systemPromptOverlay = [guidance, personal ? withPersonal : studioOnly, required.commandGuidance].join(' ');
+  const systemPromptOverlay = promptOverlay(turn, required.commandGuidance);
   // The external driver starts no CLI, so it has no model, launch environment, live chat or native-tool policy.
   const options: Partial<Awaited<ReturnType<typeof cliOptions>>> = turn.provider === externalDriver ? {}
-    : await cliOptions({ turn, provider: turn.provider, native, agentRuntime, cwd, env, personal });
+    : await cliOptions({ turn, provider: turn.provider, native, agentRuntime, cwd, env, personal, loginShell: required.loginShell });
   required.recorder.start(options.model ?? turn.provider);
   // A live process has nothing to spawn: time this turn from dispatch. A fresh spawn restarts the clock.
   required.spawned();
@@ -203,17 +206,24 @@ async function launch(required: NativeTurn & { cwd: string; service: NativeExecu
   });
 }
 
-async function cliOptions({ turn, provider, native, agentRuntime, cwd, env, personal }: {
+function promptOverlay(turn: WorkerTurn, commandGuidance: string) {
+  const locked = turn.personal === true ? withPersonal : studioOnly;
+  return [guidance, turn.fullAccess ? withFullAccess : locked, commandGuidance].join(' ');
+}
+
+async function cliOptions({ turn, provider, native, agentRuntime, cwd, env, personal, loginShell }: {
   turn: WorkerTurn; provider: keyof typeof models; native: NativeExecutor['native']; agentRuntime: NativeExecutor['agentRuntime'];
-  cwd: string; env: NodeJS.ProcessEnv; personal: boolean;
+  cwd: string; env: NodeJS.ProcessEnv; personal: boolean; loginShell?: boolean;
 }) {
-  const policy = chatToolOptions(provider, { personal });
-  const model = await launchModel({ native, agentRuntime, provider, cwd, env, policy, personal, pick: turn.model });
+  const policy = chatToolOptions(provider, { personal, fullAccess: turn.fullAccess });
+  const locked = !turn.fullAccess;
+  const model = await launchModel({ native, agentRuntime, provider, cwd, env, policy, locked, personal, pick: turn.model });
   const alwaysOn = resolveAlwaysOn({ hostAllow: true, person: turn.alwaysOn }).value;
   // Keep the identity when off so Jini can retire the previous live process.
   return {
     ...(turn.conversationId ? { liveChat: { ...liveChatOwner, chatId: turn.conversationId, alwaysOn } } : {}),
-    model, reasoning: turn.reasoning, env: chatRunEnvironment(provider, env, personal),
+    // Studio's launch values win over the same names in the owner's shell.
+    model, reasoning: turn.reasoning, env: { ...(loginShell ? env : {}), ...chatRunEnvironment(provider, env, personal) },
     ...imagePaths(native.getAgentDef({ id: provider }), turn.attachments),
     ...policy, resumeSessionId: turn.session,
   };
@@ -234,21 +244,26 @@ export function chatRunEnvironment(provider: keyof typeof models, env: NodeJS.Pr
 // OpenCode has exactly one supported model, so it never falls back: an unlisted or undiscovered pin is refused.
 async function launchModel(required: {
   native: NativeExecutor['native']; agentRuntime: NativeExecutor['agentRuntime'];
-  provider: keyof typeof models; cwd: string; env: NodeJS.ProcessEnv; policy: ReturnType<typeof chatToolOptions>; personal: boolean;
-  pick?: string;
+  provider: keyof typeof models; cwd: string; env: NodeJS.ProcessEnv; policy: ReturnType<typeof chatToolOptions>;
+  locked: boolean; personal: boolean; pick?: string;
 }) {
-  const { native, agentRuntime, provider, policy, personal, pick } = required;
+  const { native, agentRuntime, provider, policy, locked, personal, pick } = required;
   const preferred: string = pick ?? models[provider];
   const def = native.getAgentDef({ id: provider });
   if (!def) throw new Refusal('unavailable', 'Studio could not find the selected CLI.');
-  // Check before model discovery too. Never resolve an ASK by granting native tools. Personal MCP loads only when
-  // the owner's Use personal settings switch is on.
+  // Check before model discovery too. Never resolve an ASK by granting more than the settings say. A locked chat
+  // loads personal MCP only when the owner's Use personal settings switch is on. Every chat needs Studio's MCP tools.
   const plan = agentRuntime.launch.planRun({ def, policy });
-  if (plan.verdict !== 'RUN' || (plan.loadsOwn && !personal) || !plan.bridged) {
-    throw new Refusal('unavailable', def.name + ' cannot be restricted to Studio MCP tools. Choose another provider.');
+  if (plan.verdict !== 'RUN' || (locked && plan.loadsOwn && !personal) || !plan.bridged) {
+    throw new Refusal('unavailable', refusedLaunch(def.name, locked));
   }
   if (pick && provider !== 'opencode') return pick;
   return discoveredModel({ ...required, def, preferred });
+}
+
+function refusedLaunch(cli: string, locked: boolean) {
+  return cli + (locked ? ' cannot be restricted to Studio MCP tools. Choose another provider.'
+    : ' cannot switch single abilities off. In Chat settings, turn every Agent permissions switch on, or choose another provider.');
 }
 
 async function discoveredModel({ agentRuntime, provider, cwd, env, policy, pick, def, preferred }: {

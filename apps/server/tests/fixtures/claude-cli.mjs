@@ -9,6 +9,8 @@ const session = 'a13b9415-dcb9-4d76-a87b-6e318e9cde73';
 const model = 'claude-sonnet-5-5';
 // The test host leaves this marker beside the script when Use personal settings is on.
 const personal = existsSync(new URL('./personal', import.meta.url));
+// And this one when Full CLI access is on.
+const full = existsSync(new URL('./full', import.meta.url));
 const lines = createInterface({ input: process.stdin });
 for await (const line of lines) {
   const frame = JSON.parse(line);
@@ -38,11 +40,10 @@ async function reply(prompt) {
   assert.match(prompt, /fixture/);
   assert.equal(option('--allowedTools'), 'mcp__jini__*');
   assert.equal(process.env.ENABLE_TOOL_SEARCH, 'false');
-  assert.ok(!args.includes('bypassPermissions'));
+  if (full) assertFullAccess();
+  else assertLocked();
   if (personal) assertPersonalSetup();
   else assertStudioOnly();
-  const denied = args.slice(args.indexOf('--disallowedTools') + 1, args.indexOf('--allowedTools'));
-  for (const tool of ['Bash', 'Read', 'Write', 'WebFetch', 'REPL']) assert.ok(denied.includes(tool), tool);
   const { mcpServers } = JSON.parse(await readFile(option('--mcp-config'), 'utf8'));
   // Jini merges the chat folder's own .mcp.json into the staged file only when personal settings are on.
   assert.deepEqual(Object.keys(mcpServers).sort(), personal ? ['jini', 'personal'] : ['jini']);
@@ -71,10 +72,20 @@ function fail(message) {
   process.exit(1);
 }
 
+function assertFullAccess() {
+  assert.equal(option('--permission-mode'), 'bypassPermissions');
+  assert.ok(!args.includes('--disallowedTools'), args.join(' '));
+}
+function assertLocked() {
+  assert.ok(!args.includes('bypassPermissions'));
+  const denied = args.slice(args.indexOf('--disallowedTools') + 1, args.indexOf('--allowedTools'));
+  for (const tool of ['Bash', 'Read', 'Write', 'WebFetch', 'REPL']) assert.ok(denied.includes(tool), tool);
+}
 function assertStudioOnly() {
   assert.ok(args.includes('--strict-mcp-config'));
   assert.equal(process.env.ENABLE_CLAUDEAI_MCP_SERVERS, 'false');
-  assert.ok(JSON.parse(option('--settings')).disableAllHooks);
+  // A locked chat also stages settings that disable hooks; a full one only drops the owner's setting sources.
+  if (!full) assert.ok(JSON.parse(option('--settings')).disableAllHooks);
 }
 // Without these flags the real CLI reads the owner's own MCP servers, settings, skills and connectors.
 function assertPersonalSetup() {

@@ -7,6 +7,8 @@ import { join } from 'node:path';
 const args = process.argv.slice(2);
 // The test host leaves this marker beside the script when Use personal settings is on.
 const personal = existsSync(new URL('./personal', import.meta.url));
+// And this one when Full CLI access is on.
+const full = existsSync(new URL('./full', import.meta.url));
 if (args.includes('exec')) await reply();
 else process.exitCode = 1;
 
@@ -49,12 +51,15 @@ async function reply() {
   }
   emit({ type: 'turn.completed', usage: { input_tokens: 3, output_tokens: 7 } });
 }
-// Native tools stay off either way. The owner's MCP servers, plugins and apps follow the setting.
+// Native tools follow Full CLI access. The owner's MCP servers, plugins and apps follow Use personal settings.
 function assertScope(config) {
   const servers = [...config.matchAll(/^\[mcp_servers\.([\w-]+)\]$/gm)].map(match => match[1]);
   assert.deepEqual(servers.sort(), personal ? ['jini', 'personal'] : ['jini']);
-  assert.ok(args.includes('sandbox_mode="read-only"'));
-  for (const feature of ['shell_tool', 'unified_exec']) assert.ok(args.includes('features.' + feature + '=false'), feature);
+  if (full) {
+    assert.ok(args.includes('sandbox_mode="danger-full-access"') || args.includes('danger-full-access'), args.join(' '));
+    assert.ok(args.includes('approval_policy="never"'));
+  } else assert.ok(args.includes('sandbox_mode="read-only"'));
+  for (const feature of ['shell_tool', 'unified_exec']) assert.equal(args.includes('features.' + feature + '=false'), !full, feature);
   for (const feature of ['plugins', 'apps', 'skill_mcp_dependency_install']) {
     assert.equal(args.includes('features.' + feature + '=false'), !personal, feature);
   }

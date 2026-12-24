@@ -1,4 +1,4 @@
-import type { ChatAgent, ChatAttachmentRef, ChatEvent, ChatInput, ChatMessage, ChatSettings, ClaimedAttachment, Conversation, ProviderId, ProviderStatus } from '@sanaa/contracts';
+import type { ChatAgent, ChatAttachmentRef, ChatEvent, ChatInput, ChatMessage, ChatSettings, ClaimedAttachment, CliCapabilities, Conversation, ProviderId, ProviderStatus } from '@sanaa/contracts';
 
 export type Turn = {
   id: string; provider: ProviderId; message: string; history: string; token: string; session?: string; reasoning?: ChatInput['reasoning'];
@@ -7,6 +7,8 @@ export type Turn = {
   conversationId?: string;
   /** Use the owner's personal CLI setup for this turn. The host fills it from its settings. */
   personal?: boolean;
+  /** Full native CLI access with these abilities; absent keeps the CLI to Studio's MCP tools. The host fills it. */
+  fullAccess?: CliCapabilities;
   /** The host's Always on preference for this turn. */
   alwaysOn?: boolean;
   /** The owner's pick; absent launches Studio's own default. */
