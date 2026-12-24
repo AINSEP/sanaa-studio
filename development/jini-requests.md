@@ -58,3 +58,8 @@ Jini 0.7.7 provides app-owned Codex rollouts and an isolated SQLite index throug
 
 - Jini 0.7.8 `TabBar` supports icons, counts and roving keyboard focus, but does not expose tab IDs, `aria-controls` or a panel slot. Export those associations so hosts can connect panels without wrapping the keyboard primitives. Studio renders the associated tabs and panels using the published keyboard rules for its horizontal tab strips.
 - Expose composable Appearance sections and an early browser boot helper for multiple validated, host-scoped themes. Studio keeps its local preferences and one optional WOFF2-only import in browser storage. It reuses the validator, token parser, accent contrast helper and fallback bridge without installing a second appearance service.
+
+## Full CLI access
+
+- **Let the `shell` capability cover every Claude command tool.** In 0.7.48 `nativeCapabilities.shell: false` denies `Bash`, `BashOutput` and `KillShell`, while `PowerShell`, `Monitor` and `REPL` are only denied by the MCP-only presets. Studio adds those three to `disallowedTools` when Terminal commands is off.
+- **Accept single abilities off for OpenCode, or say which can be.** `planRun` asks for consent whenever any native ability is off for a runtime without per-tool denies, so Studio refuses such a turn with its own message.
