@@ -77,8 +77,6 @@ function ChatSettings({ sections, editable, cleanup, confirm, behavior }: {
   return <>
     <DockIcon label={t('Chat settings')} icon="settings-3-line" onClick={() => { behavior.reload(); settings.show(); }}/>
     <ChatSettingsDialog open={settings.open} onClose={settings.close} displaySections={sections} t={t} {...behavior.ports}
-      permissions={{ enabled: false, canEdit: false, capabilities: [], onChange: () => undefined,
-        unavailableReason: t('Studio manages CLI permissions outside chat settings.') }}
       displayExtra={editable && <ChatCleanupPanel cleanup={{ ...cleanup, setOpen: startSelection }} confirm={confirm}/>}/>
   </>;
 }

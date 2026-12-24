@@ -6,10 +6,10 @@ import { useCachedLoader, useFetchMutation, useFetchQuery, useFetchQueryScope } 
 import { settingsDefaults, studioSettings, type StudioSettings } from '@sanaa/contracts';
 import type { ComponentProps, RefObject } from 'react';
 import { useChatExit } from '../shell/page-slots.js';
+import { permissionsPort } from './assistant-permissions.js';
 import type { Session } from './hooks.js';
 
-type BehaviorKey = 'alwaysOn' | 'stopOnExit';
-type BehaviorPorts = Pick<ComponentProps<typeof ChatSettingsDialog>, BehaviorKey>;
+type BehaviorPorts = Pick<ComponentProps<typeof ChatSettingsDialog>, 'alwaysOn' | 'stopOnExit' | 'permissions'>;
 type Options = {
   session: Pick<Session, 'api' | 'invoke' | 'stamp'>;
   composer: RefObject<Pick<ChatPaneComposerHandle, 'stopRun'> | null>;
@@ -20,9 +20,11 @@ type Options = {
 
 export function useAgentBehavior({ session, t, ...chat }: Options) {
   const settings = useBehaviorSettings(session);
+  const options = { settings, invoke: session.invoke, t };
   const ports: BehaviorPorts = {
-    alwaysOn: useBehaviorSwitch({ key: 'alwaysOn', settings, invoke: session.invoke, t }),
-    stopOnExit: useBehaviorSwitch({ key: 'stopOnExit', settings, invoke: session.invoke, t }),
+    alwaysOn: useBehaviorSwitch({ key: 'alwaysOn', ...options }),
+    stopOnExit: useBehaviorSwitch({ key: 'stopOnExit', ...options }),
+    permissions: permissionsPort({ access: useSettingSave(options), personal: useSettingSave(options), t }),
   };
   useStopOnExit(chat, settings.data?.stopOnExit);
   return { ports, reload: settings.refetch };
@@ -62,23 +64,32 @@ function useBehaviorSettings({ api, stamp }: Options['session']) {
   return { data, error, cache, refetch };
 }
 
-function useBehaviorSwitch({ key, settings, invoke, t }: {
-  key: BehaviorKey; settings: ReturnType<typeof useBehaviorSettings>; invoke: Session['invoke']; t: Options['t'];
-}) {
-  const saved = settings.data?.[key] ?? settingsDefaults[key];
-  const [requested, setRequested] = useState(saved);
-  const mutation = useFetchMutation({ run: async ({ input }: { input: boolean }) => {
-    const value = studioSettings.parse(await invoke('studio.settings.set', { [key]: input }));
-    // Merge only this switch so an overlapping save of the other switch stays visible.
-    settings.cache.replace({ value: { ...(settings.cache.peek() ?? value), [key]: value[key] } });
+export type SettingSave = ReturnType<typeof useSettingSave>;
+type SwitchOptions = { settings: ReturnType<typeof useBehaviorSettings>; invoke: Session['invoke']; t: Options['t'] };
+
+/** One saver for the switches that share a busy state and an error line. */
+function useSettingSave({ settings, invoke, t }: SwitchOptions) {
+  const [requested, setRequested] = useState<Partial<StudioSettings>>({});
+  const mutation = useFetchMutation({ run: async ({ input }: { input: Partial<StudioSettings> }) => {
+    const value = studioSettings.parse(await invoke('studio.settings.set', input));
+    // Merge only what was saved so an overlapping save of another switch stays visible.
+    const saved = Object.fromEntries(Object.keys(input).map(key => [key, value[key as keyof StudioSettings]]));
+    settings.cache.replace({ value: { ...(settings.cache.peek() ?? value), ...saved } });
     settings.refetch();
   } });
   const pending = mutation.status === 'pending';
   const error = mutation.error ? t('Studio could not save this setting.')
     : !settings.data && settings.error ? t('Studio could not load this setting.') : null;
-  return { on: pending ? requested : saved, busy: !settings.data || pending, error,
-    onChange: ({ on }: { on: boolean }) => {
-      setRequested(on);
-      void mutation.mutate({ input: on });
+  const current = { ...settingsDefaults, ...settings.data, ...(pending ? requested : {}) };
+  return { current, loaded: Boolean(settings.data), pending, error,
+    save(patch: Partial<StudioSettings>) {
+      setRequested(patch);
+      void mutation.mutate({ input: patch });
     } };
+}
+
+function useBehaviorSwitch({ key, ...options }: SwitchOptions & { key: 'alwaysOn' | 'stopOnExit' }) {
+  const setting = useSettingSave(options);
+  return { on: setting.current[key], busy: !setting.loaded || setting.pending, error: setting.error,
+    onChange: ({ on }: { on: boolean }) => setting.save({ [key]: on }) };
 }
