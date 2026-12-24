@@ -31,6 +31,20 @@ export async function loginEnvironment(base: NodeJS.ProcessEnv): Promise<NodeJS.
   return env;
 }
 
+/**
+ * The owner's whole login shell, for a chat with Full CLI access. Studio's own variables and credential-named ones
+ * stay out. Read once per worker: a profile that makes a new value on each read would restart the live CLI every turn.
+ */
+export function createShellEnvironment(base: NodeJS.ProcessEnv, read = readLoginShellEnvironment) {
+  let pending: Promise<NodeJS.ProcessEnv> | undefined;
+  return (): Promise<NodeJS.ProcessEnv> => pending ??= read({ baseEnv: base, excludedPrefixes: ['SANAA_', 'JINI_'], excludedKeys: [] })
+    .then(env => withoutCredentialEnv({ env }))
+    .catch(() => {
+      pending = undefined;
+      return {};
+    });
+}
+
 export function opencodeConfiguredEnv(env: NodeJS.ProcessEnv): Record<string, string> {
   const binary = env.OPENCODE_BIN?.trim();
   return binary && isAbsolute(binary) ? { OPENCODE_BIN: binary } : {};

@@ -1,11 +1,12 @@
 import { resolveNativeToolPolicy } from '@jini-ai/agent-runtime/native-tool-policy';
 import type { RuntimeBuildOptions } from '@jini-ai/core/contracts/agents';
-import type { ProviderId } from '@sanaa/contracts';
+import type { CliCapabilities, ProviderId } from '@sanaa/contracts';
 
 // The selector offers providers, not arbitrary CLI arguments or model names.
 export const models = { claude: 'sonnet', codex: 'gpt-6.2-sol', opencode: 'subq/subq-savant-1.4' } as const;
 // Keep the cwd stable across resumes, separate from the old shell-writable thread directory.
 export const threadDirectory = 'studio-mcp-thread';
+/** Part of every resume scope. It keeps its value whatever a turn may use, so saved chats continue. */
 export const accessMode = 'restricted';
 
 /** One provider's resume scope: its model, access policy and resolved thread cwd. A copied workspace cold-starts. */
@@ -20,13 +21,16 @@ type ChatToolOptions = Pick<RuntimeBuildOptions,
 >;
 
 /**
- * Studio chats run Studio's MCP tools without native shell, file, web or read tools. With `personal` on (owner decision
- * 2026-12-20) the CLI also loads the owner's own MCP servers, skills, settings and memory: Studio's bridge stays
- * preapproved and other tools follow the owner's own CLI permission rules. Jini reads native tools locked as a whole
- * as personal config off, so that path switches each native capability off on its own instead; the switches deny the
- * same shell and file tools, and Codex keeps its read-only sandbox. Off keeps the app-only configuration.
+ * With `fullAccess` (Studio's Full CLI access setting, on by default) the CLI runs as it does in a terminal. Without
+ * it the chat is locked to Studio's MCP tools, with no native shell, file, web or read tools. There, with `personal`
+ * on (owner decision 2026-12-20), the CLI also loads the owner's own MCP servers, skills, settings and memory:
+ * Studio's bridge stays preapproved and other tools follow the owner's own CLI permission rules. Jini reads native
+ * tools locked as a whole as personal config off, so that path switches each native capability off on its own
+ * instead; the switches deny the same shell and file tools, and Codex keeps its read-only sandbox.
  */
-export function chatToolOptions(provider: keyof typeof models, { personal = false }: { personal?: boolean } = {}): ChatToolOptions {
+export function chatToolOptions(provider: keyof typeof models,
+  { personal = false, fullAccess }: { personal?: boolean; fullAccess?: CliCapabilities } = {}): ChatToolOptions {
+  if (fullAccess) return fullAccessOptions(provider, { personal, fullAccess });
   if (provider === 'claude') {
     const isolated = resolveNativeToolPolicy({ def: { id: provider }, policy: { allowedTools: ['mcp__jini__*'] } }, { preset: 'mcp-only' });
     if (!personal) return isolated;
@@ -45,6 +49,24 @@ export function chatToolOptions(provider: keyof typeof models, { personal = fals
       shell: false, fileWrite: false, web: false, workflows: false, subagents: false,
       userMcp: personal, userSettings: personal, loginEnvironment: false,
     },
+  };
+}
+
+/**
+ * The CLI's own tools run without its permission prompts, and each ability the owner switched off is denied.
+ * `personal` decides the owner's MCP servers, skills, settings and memory, as it does for a locked chat.
+ */
+function fullAccessOptions(provider: keyof typeof models,
+  { personal, fullAccess }: { personal: boolean; fullAccess: CliCapabilities }): ChatToolOptions {
+  // Studio builds the CLI's environment itself, and Jini refuses some CLIs for any native ability that is off.
+  const { loginEnvironment: _environment, ...abilities } = fullAccess;
+  return {
+    permissionMode: 'bypass', cliParity: true, nativeToolAccess: true,
+    nativeCapabilities: { ...abilities, userMcp: personal, userSettings: personal },
+    ...(provider === 'claude' ? { allowedTools: ['mcp__jini__*'] } : {}),
+    // Jini's shell switch names only Bash; these Claude tools run commands too.
+    ...(provider === 'claude' && !abilities.shell ? { disallowedTools: ['PowerShell', 'Monitor', 'REPL'] } : {}),
+    ...(personal ? {} : { settingSources: [] }),
   };
 }
 
