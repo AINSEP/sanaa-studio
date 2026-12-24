@@ -104,8 +104,9 @@ function StudioMenus({ context, row }: { context: MenuContext; row: MenuRowState
   </div>;
 }
 
+/** No `title`: its tooltip would cover the two arrows. */
 function HistoryButton({ label, icon, run, enabled }: { label: string; icon: 'arrow-left-line' | 'arrow-right-line'; run(): void; enabled: boolean }) {
-  return <button type="button" className="studio-menu-button studio-menu-icon" aria-label={label} title={label} onClick={run} disabled={!enabled}>
+  return <button type="button" className="studio-menu-button studio-menu-icon" aria-label={label} onClick={run} disabled={!enabled}>
     <RemixIcon name={icon} size={15}/>
   </button>;
 }
