@@ -55,6 +55,7 @@ export function chatToolOptions(provider: keyof typeof models,
 /**
  * The CLI's own tools run without its permission prompts, and each ability the owner switched off is denied.
  * `personal` decides the owner's MCP servers, skills, settings and memory, as it does for a locked chat.
+ * With `cliParity`, Jini also hands a model alias such as `sonnet` to the CLI as written instead of resolving it.
  */
 function fullAccessOptions(provider: keyof typeof models,
   { personal, fullAccess }: { personal: boolean; fullAccess: CliCapabilities }): ChatToolOptions {
