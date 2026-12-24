@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { id, Refusal, toolId } from './tools.js';
 import { approvalSentence } from './approval-subject.js';
+import { cliCapabilities } from './settings.js';
 
 export const providerId = z.enum(['claude', 'codex', 'gemini', 'opencode', 'local', 'external-driver']);
 /** What a person or the AI may choose and Studio may save. The external driver is for tests only. */
@@ -121,6 +122,8 @@ export const workerTurn = z.strictObject({
   token: z.string().regex(/^[0-9a-f]{64}$/), session: z.string().min(1).max(256).optional(),
   /** Launch the CLI with the owner's personal setup (Studio's personalCliTools setting). Absent launches app-only. */
   personal: z.boolean().optional(),
+  /** Launch the CLI with full native access, limited to these abilities. Absent locks it to Studio's MCP tools. */
+  fullAccess: cliCapabilities.optional(),
   /** Allow Jini to keep this conversation live between replies. Absent keeps the existing default. */
   alwaysOn: z.boolean().optional(),
   trace: z.strictObject({ traceId: z.string().regex(/^[\w-]{1,64}$/), spanId: z.string().regex(/^[\w-]{1,64}$/) }).optional(),
