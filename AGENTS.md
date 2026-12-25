@@ -31,3 +31,9 @@ Otherwise stay quiet: no per-commit, per-CI-run or per-heartbeat updates, no "st
 - **Delegate heavy research** to the Codex or Antigravity CLIs, not Claude subagents.
 - **5 Whys before every fix.** Root-cause each AI test failure, repeated bug, or bug seen in more than one app: ask "why?" from the symptom until you reach a structural cause, backing each step with evidence (log, tool call, file:line). "The model made a mistake" is never the root. Name the layer (app, Jini or template) and fix shared causes once at that layer.
 - Every bug-fix commit carries one `Root: …` line. The full rule and a worked example are in the private template (path in `AGENTS.local.md`).
+
+## Bug records (JPL)
+JPL is the owner's private bug database, shared by all their apps. It lives outside this repo; never copy its contents or row numbers here.
+
+- **Save every fix (2026-12-24).** When you fix a bug, save it in JPL in the same session, before you call it done: `root_cause` (why it happened, not the symptom), `fix` (what changed, with the commit or PR) and `verified_how`. Add `five_whys` when the cause was not obvious, the bug came back, or other apps could have it. If the bug has no row yet, add one. Test failures that are not product defects are not bug rows.
+- Command: `jpl update bug#N --status fixed --root-cause "…" --fix "…" --verified-how "…"` (`jpl columns bug` lists the fields).
