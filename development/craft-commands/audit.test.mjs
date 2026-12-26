@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { deflateSync } from 'node:zlib';
 import { checkPdf } from '../../apps/server/tests/fixtures/craft-live-media.ts';
-import { catalog, digest, disagreements, sample, textList } from './catalog.mjs';
+import { failure } from './attempt.mjs';
+import { catalog, digest, disagreements, readOnlyIds, sample, textList } from './catalog.mjs';
 import { runCommand, runControls } from './direct.mjs';
 import { evidence, indexFinal, replyLimitBytes } from './log.mjs';
 
@@ -110,3 +111,15 @@ test('the list of commands which cannot run has to agree with the engine in both
   assert.ok((await catalog('photocraft')).unavailable.includes('layer.exportAs'));
   assert.deepEqual((await catalog('soundcraft')).unavailable, []);
 });
+
+test('a failed check keeps the issues it lists as its reason', () => {
+  const reply = { ok: false, issues: [{ code: 'noCut', message: 'No cut lines are in the selection.' }, { code: 'bare' }] };
+  assert.equal(failure(JSON.stringify(reply)), 'No cut lines are in the selection. {"code":"bare"}');
+  assert.equal(failure(JSON.stringify({ ok: false, issues: [] })), 'Engine reported failure.');
+});
+
+test('takes read-only commands from what the live catalog says, not from their names', () => {
+  const list = [{ id: 'a.list', read_only: true }, { id: 'b.get', mutates: false }, { id: 'c.list', mutates: true }, { id: 'd.info' }, 'e.text'];
+  assert.deepEqual(readOnlyIds(list), ['a.list', 'b.get']);
+});
+

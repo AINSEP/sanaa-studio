@@ -1,6 +1,6 @@
 import { lstat } from 'node:fs/promises';
 import { lost, neverRuns, parse, tool, transcript } from './attempt.mjs';
-import { digest, difference, textList } from './catalog.mjs';
+import { digest, difference, readOnlyIds, textList } from './catalog.mjs';
 import { verifyFile } from './fixture.mjs';
 
 const value = async (source, context) => typeof source === 'function' ? source(context) : source;
@@ -20,7 +20,7 @@ export async function compareCatalog(run, { ids, stage, log }) {
       if (!live || !live.length || live.some(id => typeof id !== 'string') || new Set(live).size !== live.length) {
         throw new Error('The live catalog did not return unique command IDs.');
       }
-      return { ...difference(ids, live), liveCount: live.length, liveVersion: session.version };
+      return { ...difference(ids, live), liveCount: live.length, liveVersion: session.version, readOnly: readOnlyIds(list) };
     });
     await log({ kind: 'catalog', ...result, attempts: trace.attempts });
     return result;

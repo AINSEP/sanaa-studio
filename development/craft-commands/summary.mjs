@@ -24,6 +24,9 @@ export async function joinLogs(entries, settings) {
       const coverage = content.find(row => row.kind === 'coverage') ?? {};
       if (missing.length) diagnostics.push(entry.engine + ': ' + missing.length + ' missing final rows.');
       diagnostics.push(...disagreementLines(entry.engine, coverage.unavailableDisagreements));
+      if (coverage.readOnlyChanged?.length) {
+        diagnostics.push(entry.engine + ': read-only in its catalog but changed the document: ' + coverage.readOnlyChanged.join(', '));
+      }
       ok = ok && !missing.length && complete(coverage) && catalogMatches(content);
       rows += seen.size;
       report.push(tableRow(entry, seen));
