@@ -50,6 +50,8 @@ video, progress { max-width: 100%; }
 :root button:disabled:disabled:not([role="tab"], .studio-icon-button, .studio-menu-button, .jini-chat-pane *) {
   background: var(--surface-3); border-color: var(--border);
 }
+/* The browser fades a field that cannot be used; that left it a shade off the page, so it only greys its text. */
+:root :is(input, select, textarea):disabled:disabled:not(.jini-chat-pane *) { opacity: 1; color: var(--muted); }
 :where(button, summary).button-primary { background: var(--primary); color: var(--primary-ink); border-color: var(--primary); }
 :where(button, summary).button-primary:not(:disabled):hover { background: var(--primary-hover); color: var(--primary-ink); }
 :where(button).button-danger { color: var(--danger); }
