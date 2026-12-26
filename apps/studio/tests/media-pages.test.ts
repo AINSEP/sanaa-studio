@@ -9,7 +9,7 @@ import { libraryMenus, LibraryPage } from '../src/pages/LibraryPage.js';
 import { useLibrary } from '../src/pages/library-model.js';
 import { projectFileMenu } from '../src/pages/ProjectPanel.js';
 import { historyMenu } from '../src/pages/ProjectTimeline.js';
-import { useVideoTab } from '../src/pages/VideoPage.js';
+import { ReadyVideo, useVideoTab } from '../src/pages/VideoPage.js';
 import { createApi } from '../src/shared/api.js';
 import { droppedItems, fitHeading } from '../src/shell/HeadingMore.js';
 import type { MenuItem } from '../src/shell/menus.js';
@@ -214,6 +214,14 @@ test('the Media tab is read from the address and written back to it', async () =
   assert.equal(hook.current.selected, undefined);
   await hook.after(() => hook.current.setTab('all'));
   assert.equal(address(), '/library');
+});
+
+test('a PATH FFmpeg still leaves Studio\'s own install on offer', () => {
+  const page = (source: 'PATH' | 'package') => renderToStaticMarkup(createElement(I18nProvider, { dictionaries, initialLocale: 'en',
+    children: createElement(ReadyVideo, { session: {} as never, model: { t, assets: [], install: noop,
+      status: { ready: true, missing: [], installerAvailable: true, source } } as never }) }));
+  assert.ok(page('PATH').includes('Install FFmpeg'));
+  assert.ok(!page('package').includes('Install FFmpeg'));
 });
 
 test('the Video tab is read from the address and written back to it', async () => {

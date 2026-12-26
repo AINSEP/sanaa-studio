@@ -91,6 +91,13 @@ export async function mustRun(context, command, params = {}) {
   return parse(result.text);
 }
 
+/** What a command which only reads the document replies, for comparing the document before and after. */
+export async function reading(context, command, params = {}) {
+  const result = await context.trace.invoke(context.session, context.session.command(command, params), 'inspection');
+  if (result.reason !== undefined) throw new Error(command + ': ' + result.reason);
+  return result.text;
+}
+
 export async function mustCall(context, name, args = {}) {
   const result = await context.trace.invoke(context.session, tool(name, args), 'setup');
   if (result.reason !== undefined) throw new Error(name + ': ' + result.reason);

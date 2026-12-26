@@ -123,3 +123,22 @@ test('takes read-only commands from what the live catalog says, not from their n
   assert.deepEqual(readOnlyIds(list), ['a.list', 'b.get']);
 });
 
+
+test('a change only the saved document shows counts, and a document which saves differently each time does not', async () => {
+  const run = sessionWith(async (request, observer) => {
+    observer.sent();
+    observer.reply('{}');
+    return JSON.stringify({ result: null });
+  });
+  const judged = async saves => {
+    let at = 0;
+    const recipe = { inspection: () => wire('document.inspect'), snapshot: () => saves[at++] };
+    return runCommand({ run, engine: 'designcraft' }, 'object.opacity', recipe);
+  };
+  const changed = await judged(['old', 'old', 'new', 'new']);
+  assert.deepEqual([changed.checked, changed.compared.savedChanged], ['changed', true]);
+  const same = await judged(['old', 'old', 'old', 'old']);
+  assert.deepEqual([same.checked, same.compared.savedChanged], ['not-checked', false]);
+  const unstable = await judged(['first', 'second', 'third', 'fourth']);
+  assert.deepEqual([unstable.checked, unstable.compared.savedChanged], ['not-checked', undefined]);
+});

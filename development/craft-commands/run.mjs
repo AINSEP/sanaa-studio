@@ -69,7 +69,7 @@ async function audit({ entry, input, selection, root, write, settings }) {
   const controls = await runControls({ run, stage, log: write }, input.controls(join(root, 'outside-audit-control')));
   const rows = [];
   for (const command of selection) {
-    const context = { run, engine, stage, observe: input.observe, signatures: entry.signatures };
+    const context = { run, engine, stage, observe: input.observe, snapshot: input.snapshot, signatures: entry.signatures };
     const row = await auditCommand(context, command, input);
     rows.push(row);
     await write(row);

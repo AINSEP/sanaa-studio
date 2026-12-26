@@ -55,6 +55,10 @@ steps, and passes the replies through the product's redaction and length limits.
 fields which differ by design. A long reply is compared over the part Studio keeps.
 A case with `saved` is judged instead by the Library names of the files saved beside the document, in order.
 
+Where a module exports `snapshot`, the whole saved document is compared too whenever no recipe judges the result, so a
+change the inspection does not show still counts as `changed`. It is read twice each time; a document which saves
+differently without a command is left out.
+
 The first JSON Lines row records the pinned version, checked-out commit, workflow run link when available,
 selection, seed and clipping limit. An engine reply records the exact JSON-RPC line received over stdout,
 excluding its newline delimiter, with an 8,192-byte UTF-8 prefix and SHA-256 of the complete line.

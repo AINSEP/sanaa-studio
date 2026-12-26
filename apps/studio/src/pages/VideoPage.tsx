@@ -58,13 +58,20 @@ function VideoEditor({ model, session, returns }: { model: ReturnType<typeof use
       <Button variant="secondary" agentHandle="video-recheck" onPress={model.refresh}>{t('Recheck')}</Button></div></>}
   </div>;
 }
-function ReadyVideo({ model, session }: { model: ReturnType<typeof useVideo>; session: Session }) {
+export function ReadyVideo({ model, session }: { model: ReturnType<typeof useVideo>; session: Session }) {
   const { t, status } = model;
   return <>
     {status?.source && <p className="muted" role="status">{t('FFmpeg')} {status.version ?? t('Version unavailable')} · {t(status.source === 'package' ? 'Verified package' : 'System PATH')}</p>}
+    <StudioCopyOffer model={model}/>
     <VideoForms model={model}/>
     {status?.source === 'package' && model.assets.length > 0 && <VideoSilence session={session} assets={model.assets}/>}
   </>;
+}
+/** A PATH FFmpeg makes Video ready, and Studio's own copy stays on offer beside it. */
+function StudioCopyOffer({ model }: { model: ReturnType<typeof useVideo> }) {
+  const { t, status } = model;
+  if (status?.source !== 'PATH' || !status.installerAvailable) return null;
+  return <div className="toolbar"><Button variant="secondary" agentHandle="video-install-ffmpeg" onPress={model.install}>{t('Install FFmpeg')}</Button></div>;
 }
 export function VideoForms({ model }: { model: ReturnType<typeof useVideo> }) {
   const { t, assets, current } = model;
