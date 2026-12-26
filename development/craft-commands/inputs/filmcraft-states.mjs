@@ -37,8 +37,14 @@ const sourced = async context => {
 };
 const captioned = [['captions.newTrack', { format: 'Subtitle' }], ['captions.add', { text: 'Sample', seconds: 0 }],
   ['captions.add', { text: 'Second', seconds: 4 }], ['playhead.set', { seconds: 0 }]];
-const marked = [['markers.markIn', { seconds: 0.1 }], ['markers.markOut', { seconds: 0.6 }],
-  ['markers.markIn', { seconds: 0.1, target: 'source' }], ['markers.markOut', { seconds: 0.6, target: 'source' }]];
+// In and Out on the sequence and on the generated clip opened in the Source monitor.
+const marked = async context => {
+  await sourced(context);
+  for (const target of ['program', 'source']) {
+    await call(context, 'markers.markIn', { seconds: 0.1, target });
+    await call(context, 'markers.markOut', { seconds: 0.6, target });
+  }
+};
 
 /** What a refused generated command is given to work on. */
 export const states = [
