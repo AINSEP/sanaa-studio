@@ -1,7 +1,9 @@
+import type { Asset } from '@sanaa/contracts';
+
 /** Menu data and the rules of the menu row, free of React so they can be tested on their own. */
 export type MenuItem = { id: string; label: string; run(): void; disabled?: boolean; checked?: boolean; focusEditor?: boolean };
 /** What an editor page offers the Library menu. */
-export type LibraryMenu = { busy: boolean; incomplete?: boolean; files: readonly { id: string; name: string }[]; open(id: string): void; save(): void };
+export type LibraryMenu = { busy: boolean; incomplete?: boolean; files: readonly Pick<Asset, 'id' | 'name' | 'createdAt'>[]; open(id: string): void; save(): void };
 export type MenuEntry = MenuItem | { id: string; separator: true } | { id: string; heading: string };
 export type Menu = { id: string; label: string; items: readonly MenuEntry[] };
 export type PageMenus = Partial<Record<'file' | 'edit', readonly MenuItem[]>>;
@@ -93,8 +95,10 @@ export function studioLibraryMenu(context: MenuContext): MenuEntry[] {
 export function editorLibraryMenu(context: MenuContext, library: LibraryMenu | undefined): MenuEntry[] {
   if (!library) return studioLibraryMenu(context);
   const { t } = context;
+  // The Library already orders all pages newest first, including its tie-breaker.
   const files: MenuEntry[] = library.files.map(file => ({
-    id: 'file-' + file.id, label: file.name, disabled: library.busy, focusEditor: true, run: () => library.open(file.id),
+    id: 'file-' + file.id, disabled: library.busy, focusEditor: true, run: () => library.open(file.id),
+    label: t('{name} — {saved}', { name: file.name, saved: new Date(file.createdAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'medium' }) }),
   }));
   const none: MenuItem = { id: 'no-files', label: t('Nothing in the Library opens here'), disabled: true, run: () => undefined };
   return [

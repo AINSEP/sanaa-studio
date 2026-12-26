@@ -46,7 +46,7 @@ export function LibraryPublisher({ moduleId, documents, session, actions }: {
   latest.current = actions;
   const { busy } = actions;
   useEffect(() => publishLibrary(moduleId, {
-    busy, incomplete: assets?.incomplete, files: (assets ?? []).map(({ id, name }) => ({ id, name })),
+    busy, incomplete: assets?.incomplete, files: (assets ?? []).map(({ id, name, createdAt }) => ({ id, name, createdAt })),
     open: id => { void latest.current.open(id); }, save: () => { void latest.current.save(); },
   }), [moduleId, busy, assets]);
   return null;

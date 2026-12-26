@@ -7,6 +7,7 @@
   "Studio could not check for unsaved work.": "Studio could not check for unsaved work.",
   "Studio could not save all of the unsaved work to the Library.": "Studio could not save all of the unsaved work to the Library.",
   "OK": "OK",
+  "{name} — {saved}": "{name} — {saved}",
   "Write captions automatically": "Write captions automatically",
   "Allow Speech Recognition in macOS System Settings to write captions.": "Allow Speech Recognition in macOS System Settings to write captions.",
   "Writing captions automatically replaces the saved cues and any unsaved edits.": "Writing captions automatically replaces the saved cues and any unsaved edits.",

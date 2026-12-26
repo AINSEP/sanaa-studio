@@ -32,7 +32,7 @@ test('the shell reads the active editor\'s Library menu and where its chat start
   const panel = runHook(() => useEditorPanel(site));
   assert.equal(panel.current.library, undefined);
   assert.deepEqual(panel.current.column, { top: 72 });
-  const menu: LibraryMenu = { busy: false, files: [{ id: 'a', name: 'Dune.png' }], open: () => undefined, save: () => undefined };
+  const menu: LibraryMenu = { busy: false, files: [{ id: 'a', name: 'Dune.png', createdAt: 1 }], open: () => undefined, save: () => undefined };
   const stop = publishLibrary('demo', menu);
   panel.rerender();
   assert.equal(panel.current.library, menu);

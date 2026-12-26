@@ -11,7 +11,7 @@ import { activeSide, effectiveSide } from '../src/shell/column-state.js';
 
 const noop = () => undefined;
 const context = (extra: Partial<MenuContext> = {}): MenuContext => ({
-  t: (key, vars) => key.replace('{version}', String(vars?.version ?? '')),
+  t: (key, vars) => key.replace(/\{(\w+)\}/g, (_, name: string) => String(vars?.[name] ?? '')),
   page: {}, tabs: [], side: 'ai', hasControls: false, canBack: true, canForward: false,
   places: [{ path: '/library', label: 'Media', current: true }, { path: '/settings', label: 'Settings', current: false }],
   modules: [], version: '1.2.3', go: noop, back: noop, forward: noop, show: noop, find: noop, ...extra,
@@ -49,14 +49,32 @@ test('pages add their items and tabs, and the Library menu picks up an import ac
 
 test('an editor\'s Library menu saves and opens, and waits while busy', () => {
   const opened: string[] = [];
-  const menu = editorLibraryMenu(context(), { busy: false, files: [{ id: 'a', name: 'Dune.png' }], open: id => opened.push(id), save: noop });
-  assert.deepEqual(menu.map(show), ['Save to Library', '-', '# Open from Library', 'Dune.png']);
+  const menu = editorLibraryMenu(context(), { busy: false, files: [{ id: 'a', name: 'Dune.png', createdAt: 1 }], open: id => opened.push(id), save: noop });
+  assert.deepEqual(menu.map(show), ['Save to Library', '-', '# Open from Library', 'Dune.png — ' + localTime(1)]);
   const file = menu.at(-1)!;
   assert.ok('run' in file);
   file.run();
   assert.deepEqual(opened, ['a']);
   const busy = editorLibraryMenu(context(), { busy: true, files: [], open: noop, save: noop });
   assert.deepEqual(busy.map(show), ['Save to Library (off)', '-', '# Open from Library', 'Nothing in the Library opens here (off)']);
+});
+
+const localTime = (at: number) => new Date(at).toLocaleString([], { dateStyle: 'short', timeStyle: 'medium' });
+
+test('same-named Library entries show their local save times and keep the Library order and IDs', () => {
+  const older = Date.UTC(2026, 9, 12, 23, 59, 20);
+  const newer = older + 1_000;
+  const files = [{ id: 'z', name: 'Dune.png', createdAt: newer }, { id: 'a', name: 'Dune.png', createdAt: older }];
+  const opened: string[] = [];
+  const menu = editorLibraryMenu(context(), { busy: false, files, open: id => opened.push(id), save: noop });
+  const entries = menu.slice(-2);
+  assert.deepEqual(entries.map(show), ['Dune.png — ' + localTime(newer), 'Dune.png — ' + localTime(older)]);
+  assert.notEqual(show(entries[0]!), show(entries[1]!));
+  for (const entry of entries) {
+    assert.ok('run' in entry);
+    entry.run();
+  }
+  assert.deepEqual(opened, ['z', 'a']);
 });
 
 test('More holds what did not fit, and on editor pages always the way around Studio', () => {
@@ -71,7 +89,7 @@ test('More holds what did not fit, and on editor pages always the way around Stu
 });
 
 test('choosing Save or Open from the Library gives the keyboard to the active editor frame', () => {
-  const library = editorLibraryMenu(context(), { busy: false, files: [{ id: 'a', name: 'Dune.png' }], open: noop, save: noop });
+  const library = editorLibraryMenu(context(), { busy: false, files: [{ id: 'a', name: 'Dune.png', createdAt: 1 }], open: noop, save: noop });
   const calls: string[] = [];
   const frame = { focus: () => calls.push('frame') };
   const trigger = { focus: () => calls.push('trigger'), ownerDocument: { querySelector: (selector: string) => {
