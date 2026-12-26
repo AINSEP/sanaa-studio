@@ -1,5 +1,5 @@
-// Starts the packaged desktop app the way a user does, checks that Studio renders and its local server answers,
-// then quits it. Unit tests cannot show a desktop app that fails to start.
+// Starts the packaged desktop app the way a user does, checks that Studio renders and its local server answers, walks
+// its menus (smoke-shell.mjs), then quits it. Unit tests cannot show a desktop app that fails to start.
 // Usage: node apps/desktop/scripts/smoke-launch.mjs   (after electron-builder --dir)
 import { ProgramFailure, runProgram } from '@jini-ai/platform/process';
 import { access, mkdtemp, rm } from 'node:fs/promises';
@@ -7,11 +7,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { checkShell } from './smoke-shell.mjs';
 
 const release = fileURLToPath(new URL('../release/', import.meta.url));
+const pictures = fileURLToPath(new URL('../out/smoke-pictures/', import.meta.url));
 const port = '9333';
 // One deadline for opening and rendering.
 const startMs = 60_000;
+// The walk over the window, including one engine download.
+const shellMs = 8 * 60_000;
 const quitMs = 15_000;
 // The app ends its server by force after 7 s, so a quit that takes this long was not clean.
 const forcedMs = 7_000;
@@ -21,16 +25,18 @@ const deadline = Date.now() + startMs;
 const data = await mkdtemp(join(tmpdir(), 'sanaa-smoke-'));
 const stop = new AbortController();
 let appPid;
+let failures = [];
 const running = runProgram({
   command: await packagedApp(), args: process.platform === 'linux' ? ['--no-sandbox'] : [],
   env: { ...process.env, SANAA_DATA_DIR: data, SANAA_AUTOMATION_PORT: port },
-  signal: stop.signal, started: pid => { appPid = pid; }, timeout: startMs + quitMs, label: 'Sanaa Studio', maxStdout: 16 * 1024 * 1024,
+  signal: stop.signal, started: pid => { appPid = pid; }, timeout: startMs + shellMs + quitMs, label: 'Sanaa Studio', maxStdout: 16 * 1024 * 1024,
   output: text => process.stdout.write(text), refuses: () => false,
   messages: { timeout: 'The app did not quit.', overflow: 'The app printed too much.', refused: 'The app refused to start.' },
 });
 try {
   // The app only closes by itself this early when it failed, so whichever ends first decides.
   await Promise.race([useStudio(), running.then(() => { throw new Error('The app closed before Studio opened.'); })]);
+  failures = await Promise.race([checkShell({ port, pictures }), running.then(() => { throw new Error('The app closed while its menus were checked.'); })]);
   const quitting = Date.now();
   await Promise.all([running, quitApp()]);
   const quitTook = Date.now() - quitting;
@@ -46,6 +52,7 @@ try {
   await running.catch(() => undefined);
   await rm(data, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
 }
+if (failures.length) throw new Error(failures.length + ' checks of the window failed:\n' + failures.join('\n'));
 
 // runProgram reports the app's error output only when the app exits without being stopped by it, so end the app directly.
 async function appErrors() {

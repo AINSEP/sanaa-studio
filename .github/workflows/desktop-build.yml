@@ -40,11 +40,33 @@ jobs:
       - if: runner.os != 'macOS'
         run: node apps/desktop/scripts/stage-payload.mjs --path-only
       - run: pnpm --filter @sanaa/desktop exec electron-builder --dir --publish never
-      # Start the packaged app once: a build can succeed and still not open.
-      - if: runner.os != 'Linux'
+      # The launch check installs an editor, whose engine runs in Bubblewrap; this runner allows that only to a named profile.
+      - name: Let Bubblewrap make user namespaces
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap
+          if [[ $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0) == 1 ]]; then
+            sudo apparmor_parser -r <<'PROFILE'
+          abi <abi/4.0>,
+          include <tunables/global>
+          profile bwrap /usr/bin/bwrap flags=(unconfined) {
+            userns,
+          }
+          PROFILE
+          fi
+      # Start the packaged app once: a build can succeed and still not open, or open without its menus.
+      - if: ${{ !cancelled() && runner.os != 'Linux' }}
         run: node apps/desktop/scripts/smoke-launch.mjs
-      - if: runner.os == 'Linux'
-        run: xvfb-run --auto-servernum node apps/desktop/scripts/smoke-launch.mjs
+      - if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: xvfb-run --auto-servernum --server-args='-screen 0 1600x1000x24' node apps/desktop/scripts/smoke-launch.mjs
+      # The window in each state, for a person to look at.
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-pictures-${{ matrix.os }}
+          path: apps/desktop/out/smoke-pictures/
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         with:
           name: studio-${{ matrix.os }}${{ runner.os != 'macOS' && '-path-only' || '' }}

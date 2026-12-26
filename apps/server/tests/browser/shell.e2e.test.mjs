@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import test from 'node:test';
 import { resolve } from 'node:path';
 import { launchBrowser, startStudio } from './studio.ts';
-import { assertComposer, assertRail } from './shell-layout.mjs';
+import { assertComposer, assertRail } from '../../../../development/test-support/shell-layout.mjs';
 import { sampleAnswer, sampleTitle, shellFixture } from './shell-fixture.mjs';
 import { snapshots } from './shell-picture.mjs';
 
