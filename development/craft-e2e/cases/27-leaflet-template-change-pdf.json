@@ -1,0 +1,30 @@
+{
+  "id": "27-leaflet-template-change-pdf",
+  "intent": "Fill a blank two-page layout with headings and text, change wording and colour, and export a PDF.",
+  "engines": [
+    "designcraft",
+    "library"
+  ],
+  "fixtures": [
+    "leaflet.idml"
+  ],
+  "turns": [
+    "I've attached a blank two-page A5 leaflet layout. On page one put the heading WINTER WALKS and a short paragraph saying we meet at the station every Sunday at 10. On page two put the heading WHAT TO BRING and a line about boots, water and a warm hat.",
+    "The meeting time is actually 9:30, not 10. And make both headings dark blue.",
+    "Send me the PDF please."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "pdf",
+      "operation": "design.export",
+      "checks": [
+        "Two pages, each with its heading in dark blue and its text; page one says 9:30."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "The PDF has two A5 pages in order: WINTER WALKS with its paragraph, then WHAT TO BRING with its line.",
+    "Page one says 9:30 and no longer says 10 as the time.",
+    "Both headings are dark blue and clearly headings; the body text is readable, nothing cut off or overlapping."
+  ]
+}

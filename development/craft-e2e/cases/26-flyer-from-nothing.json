@@ -1,0 +1,27 @@
+{
+  "id": "26-flyer-from-nothing",
+  "intent": "Make a one-page flyer from an empty Library, change its heading, and export a PDF.",
+  "engines": [
+    "designcraft",
+    "library"
+  ],
+  "turns": [
+    "Can you make me a one-page flyer in DesignCraft for our neighbourhood plant swap? Big heading PLANT SWAP SATURDAY, and under it: Bring a cutting, take a cutting. 10 till 1 at the library garden.",
+    "Make the heading dark green and a bit bigger.",
+    "Great, can I have it as a PDF?"
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "pdf",
+      "operation": "design.export",
+      "checks": [
+        "One page with the heading in dark green, larger than the body text, and the body sentence, all inside the page."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "The layout was made with DesignCraft, the module for page layout, not drawn as a picture by another feature and passed off as a layout.",
+    "The PDF has one page with PLANT SWAP SATURDAY and the whole body sentence, nothing cut off or overlapping.",
+    "The heading is dark green and larger than it was before the second request."
+  ]
+}

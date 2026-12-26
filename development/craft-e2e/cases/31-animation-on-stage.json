@@ -1,0 +1,30 @@
+{
+  "id": "31-animation-on-stage",
+  "intent": "Animate a shape on an attached empty stage, slow and recolour it, and export a GIF.",
+  "engines": [
+    "anicraft",
+    "library"
+  ],
+  "fixtures": [
+    "stage.anicraft"
+  ],
+  "turns": [
+    "I've attached an empty animation stage. Make a red square slide from the left edge to the right edge over two seconds.",
+    "Make it take four seconds instead, and turn the square blue.",
+    "Give me a GIF of it."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "gif",
+      "operation": "anim.export",
+      "checks": [
+        "An animated GIF of a blue square sliding left to right in about four seconds."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "The GIF lasts about 4 seconds (3.5 to 4.5) and has many distinct frames.",
+    "A blue square starts near the left edge and ends near the right edge, moving steadily and staying whole inside the stage.",
+    "No red shape or second square is left in the GIF."
+  ]
+}

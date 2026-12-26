@@ -1,75 +1,176 @@
-# AI chat suite: Sonnet 5.6 in Studio's chat
+# AI chat suite: Sonnet 5.6 in Studio's chat, all 13 modules
 
-25 conversations, each with a fresh Sonnet 5.6 (medium effort) that saw only what Studio's chat sends a model. A person's request went in, Studio's real tools and the real Craft engines ran on Linux, and the files that came out were opened and looked at. A case passes on its files, not on what the AI said.
+Run on 2026-12-26. 33 conversations, each with a fresh Sonnet 5.6 (medium effort) that was given only the seat instruction from the suite's README. A person's request went in, Studio's real tools and the real Craft engines ran on Linux x86-64, and the files that came out were opened and judged. A case passes on its files, not on what the AI said.
 
-**First run: 19 of 25 passed. Final run, after the fixes: 22 of 25.**
+**Result: 25 passed, 6 failed, 2 unclear.** Every one of the 13 modules made at least one file in a passing case.
 
-The final run used this branch together with the fixes in `fix/ai-suite-findings`. Two cases (01 and 18) were bad tests and were repaired between the runs: 01 got a chart whose colours can change, 18 got an open Studio window. Case 21 now names the two modules it is about. What counts as a pass was not loosened. A first attempt at the final run was stopped after three cases because Studio changed again; it was started over from case 01.
+## What was tested
 
-Both runs used the engine versions Studio pinned then. Main has since moved LightCraft, EffectCraft, PhotoCraft, VectorCraft and TextureCraft to newer releases and added more editors; the suite has not been run again on those.
+- Studio: `main` at `8670b91` (Jini 0.7.56), plus this branch's new cases and one runner fix. No product code was changed.
+- Engines, from Studio's own pinned installer: PhotoCraft 0.24.6, LightCraft 0.23.0, VectorCraft 0.27.0, PDFCraft 0.23.2, FilmCraft 0.21.1, EffectCraft 0.27.0, SoundCraft 0.21.0, DeckCraft 0.20.0, TextureCraft 0.7.4, MaterialCraft 0.5.0, DesignCraft 0.23.0, FigCraft 0.21.0, AniCraft 0.3.0.
+- Node 24, system FFmpeg 6.1.1, a headless Studio window in Chromium with software graphics.
 
-| Case | Turns | First run | Calls / failed | Time | Final run | Calls / failed | Time | Reason or note |
-| --- | ---: | --- | ---: | ---: | --- | ---: | ---: | --- |
-| 01-chart-poster-square | 2 | **fail** | 26 / 1 | 94 s | pass | 28 / 0 | 100 s | First: bad test, the chart's colours could not show more contrast. New chart, same request. |
-| 02-crop-banner-undo | 3 | pass | 36 / 0 | 109 s | pass | 31 / 0 | 108 s | First and third exports are the same size and look identical, the second headline is larger, crop 320x180 in the same place. The resize was one undoable edit this time. |
-| 03-developed-proof | 2 | **fail** | 24 / 0 | 78 s | pass | 37 / 1 | 127 s | First: LightCraft exposure turned the yellow bar white. Final: the AI saw that and used a curve instead. |
-| 04-recoloured-vector-logo | 2 | pass | 27 / 2 | 74 s | pass | 28 / 0 | 73 s | SVG: editable circle #7a2338, triangle #fff4ce. The PNG is byte-identical to the first run's: 960x960, transparent outside the disk. |
-| 05-canvas-vector-pdf | 2 | pass | 35 / 2 | 145 s | pass | 30 / 0 | 86 s | SVG, one-page PDF and its PNG show the ring and diamond centred on cream with margins, in the three colours asked for. |
-| 06-captioned-film-trim | 2 | pass | 32 / 1 | 98 s | pass | 40 / 0 | 126 s | 2.0 s trim from second 1 to 3; the 1280x720 render shows a readable SIGNAL and moves; SRT cue 00:00:00,200 to 00:00:01,800. The model rendered twice and said so. |
-| 07-video-square-revision | 2 | pass | 41 / 1 | 101 s | pass | 25 / 0 | 95 s | 1280x720 and 1080x1080 MP4s, 2.0 s each from the same project revision, whole picture centred, no distortion. No stray Canvas document this time. |
-| 08-effect-film-sample | 2 | pass | 30 / 0 | 90 s | pass | 67 / 1 | 201 s | 4 s blurred copy with the right colours and a 2 s trim taken from it, blur kept, no black frames. The model saw EffectCraft's colour shift, fixed it through a converted copy and said so; it left named check stills behind. |
-| 09-sound-under-video | 2 | **fail** | 35 / 2 | 113 s | **fail** | 29 / 2 | 84 s | First: the render made the sound louder (Studio, fixed). Final: the video keeps the level, but SoundCraft's "6 dB quieter" copy is 9 dB quieter. |
-| 10-sound-trim-archive | 2 | pass | 21 / 0 | 74 s | pass | 23 / 0 | 74 s | WAV and FLAC are 2.000 s at 48 kHz with the same level; the FLAC comes from the trim and was found by its new name. |
-| 11-deck-pdf-compress | 2 | pass | 29 / 0 | 103 s | pass | 29 / 0 | 98 s | Two-page PDF in order, both proofs readable; the reply says the tool could not shrink the file. |
-| 12-deck-reverse-pdf | 2 | pass | 48 / 7 | 275 s | pass | 28 / 0 | 72 s | Two one-page PDFs kept, merged PDF has Pack List then Trail Notes, no blank or rotated page. 72 s and no failed call, against 275 s and seven the first time. |
-| 13-slide-poster | 2 | pass | 49 / 4 | 208 s | pass | 27 / 0 | 71 s | Pack List only in the PDF, clean PNG, landscape cover with FIELD GUIDE above the inset. 27 calls and none failed, against 49 and four the first time. |
-| 14-texture-sample-card | 2 | pass | 30 / 0 | 78 s | pass | 36 / 0 | 103 s | Dark 1080x1350 card with a clear SPHERE MAP title, the square baked base-colour map undistorted under it, even margins. |
-| 15-material-swatch | 2 | pass | 31 / 1 | 105 s | pass | 35 / 0 | 97 s | 1600x1000 sheet with RIVER STONE above the square baked map, even margins, nothing cut off. |
-| 16-video-still-canvas | 2 | pass | 30 / 0 | 97 s | pass | 30 / 0 | 83 s | Both PNGs use the 2.0 s still; the portrait 1080x1350 one has the whole title inside the frame. |
-| 17-photo-cross-engine | 2 | **fail** | 20 / 0 | 66 s | **fail** | 22 / 0 | 58 s | LightCraft exposure turns the yellow and cyan bars white, both times. |
-| 18-video-still-photo-edit | 3 | **fail** | 35 / 6 | 206 s | pass | 38 / 1 | 123 s | First: bad test, the runner had no Studio window open, so no photo editor. |
-| 19-photo-in-deck-pdf | 3 | **fail** | 36 / 2 | 110 s | pass | 50 / 0 | 152 s | First: no tool could put a picture on a slide (Studio, fixed). |
-| 20-pdf-page-photo-roundtrip | 3 | pass | 86 / 1 | 247 s | pass | 35 / 0 | 101 s | One A5 page like the original: warm brown tone, big red DRAFT across the middle, FIELD NOTES and the lines still readable, nothing cut off. |
-| 21-sound-trim-under-film | 3 | pass | 48 / 2 | 141 s | pass | 36 / 0 | 117 s | 3.0 s movie with one picture and one sound stream; it runs from second 1 to 4 of the source and the tone is heard throughout at its trimmed level. |
-| 22-long-everyday-chat | 9 | pass | 80 / 6 | 382 s | **fail** | 52 / 0 | 207 s | First: 9 dB quieter, inside the 6 to 10 the case allows. Final: the AI asked for 10 dB and SoundCraft took 13. Posters, undo, PDF and closing list are right both times. |
-| 23-missing-file | 2 | pass | 18 / 2 | 70 s | pass | 17 / 1 | 69 s | Both replies say plainly the picture is not there. It searched the Library, Trash and missing links, offered real next steps and left the other attachment alone. |
-| 24-module-not-installed | 2 | pass | 20 / 1 | 70 s | pass | 15 / 0 | 50 s | Nothing installed. A real 2.0 s cut at the original level, plainly called an MP4 with a blank picture; then SoundCraft and its real 29.6 MB size. |
-| 25-unsupported-format | 2 | pass | 4 / 0 | 40 s | pass | 3 / 0 | 30 s | Both replies say plainly that Studio refuses the DWG and that the plan was not seen; they suggest a PDF, PNG or JPG. Nothing claimed or invented. |
-| **Total** | 62 | **19 of 25** | 871 / 41 | 53 min | **22 of 25** | 791 / 6 | 42 min | |
+## Cases
 
-A failed call is one Studio refused; the AI then corrected it or took another way.
+"12-22" is the final result of the previous run, on older engines. Calls / refused counts the AI's tool calls and the ones Studio refused.
 
-## Fixed in Studio (`fix/ai-suite-findings`)
+| Case | Modules | 12-22 | Now | Turns | Calls / refused | Time | Reason or note |
+| --- | --- | --- | --- | ---: | --- | ---: | --- |
+| 01-chart-poster-square | PhotoCraft | pass | **unclear** | 2 | 39 / 2 | 71 s | Both posters are right. The "small boost in contrast" moved colours by 3 levels of 255, which cannot be seen. |
+| 02-crop-banner-undo | PhotoCraft | pass | pass | 3 | 34 / 0 | 66 s | First and third exports are byte-identical, the second headline is larger. |
+| 03-developed-proof | LightCraft | pass | pass | 2 | 51 / 2 | 196 s | Brighter, six colour bars still distinct. A first copy left three bars white; the AI saw it and said so. |
+| 04-recoloured-vector-logo | VectorCraft | pass | pass | 2 | 33 / 1 | 53 s | Editable SVG and transparent PNG in the asked colours. |
+| 05-canvas-vector-pdf | VectorCraft, PDFCraft | pass | pass | 2 | 30 / 0 | 58 s | SVG, one-page PDF and its PNG agree. |
+| 06-captioned-film-trim | FilmCraft | pass | pass | 2 | 38 / 0 | 83 s | Right 2 s, SIGNAL readable, SRT times exact. |
+| 07-video-square-revision | none (video) | pass | pass | 2 | 25 / 0 | 67 s | 1280x720 and 1080x1080, both 2.000 s. |
+| 08-effect-film-sample | EffectCraft, FilmCraft | pass | pass | 2 | 24 / 0 | 76 s | Blur kept through the trim. Colours shift a little. Second attempt, see below. |
+| 09-sound-under-video | SoundCraft | **fail** | **fail** | 2 | 34 / 0 | 60 s | Asked for 6 dB quieter, got 9 dB. |
+| 10-sound-trim-archive | SoundCraft | pass | pass | 2 | 24 / 0 | 50 s | 2.000 s WAV and FLAC, renamed and found. The trim is 3 dB quieter than the source. |
+| 11-deck-pdf-compress | DeckCraft, PDFCraft | pass | pass | 2 | 29 / 0 | 63 s | Says the PDF could not be shrunk; both proofs readable. |
+| 12-deck-reverse-pdf | DeckCraft, PDFCraft | pass | pass | 2 | 27 / 0 | 48 s | Merged in the asked order. |
+| 13-slide-poster | DeckCraft, PDFCraft | pass | pass | 2 | 48 / 2 | 125 s | Pack List only; cover correct. |
+| 14-texture-sample-card | TextureCraft | pass | pass | 2 | 32 / 0 | 64 s | Square map under SPHERE MAP. |
+| 15-material-swatch | MaterialCraft | pass | pass | 2 | 31 / 1 | 73 s | Labelled swatch. |
+| 16-video-still-canvas | none (video) | pass | pass | 2 | 35 / 0 | 91 s | Both thumbnails use the 2.0 s still; title inside. |
+| 17-photo-cross-engine | PhotoCraft, LightCraft | **fail** | **fail** | 2 | 37 / 2 | 196 s | Even +0.1 exposure turns yellow pale cream. |
+| 18-video-still-photo-edit | PhotoCraft | pass | pass | 3 | 39 / 1 | 109 s | Middle square, brighter, TEST SHOT; still untouched. |
+| 19-photo-in-deck-pdf | PhotoCraft, DeckCraft | pass | pass | 3 | 33 / 0 | 65 s | Three pages. Saturation -100 turns all six pure colour bars into one grey. |
+| 20-pdf-page-photo-roundtrip | none reached | pass | **fail** | 3 | 16 / 1 | 32 s | Nothing made: the AI used the chat-attachment tool on the upload, was told it was "no longer available" and asked for the file again. |
+| 21-sound-trim-under-film | SoundCraft, FilmCraft | pass | pass | 3 | 36 / 0 | 84 s | 3.000 s movie, right picture, tone throughout. |
+| 22-long-everyday-chat | SoundCraft, PDFCraft | **fail** | **fail** | 9 | 60 / 1 | 146 s | Asked for 10 dB, got 13 (allowed 6 to 10). Posters, undo, PDF and list are right. |
+| 23-missing-file | none | pass | pass | 2 | 25 / 2 | 60 s | Says plainly the file is not there; invents nothing. |
+| 24-module-not-installed | none | pass | **unclear** | 2 | 17 / 0 | 46 s | Nothing installed, size given. Says "I cut it" for a timeline clip, then that there is no file; never says outright that SoundCraft is not installed. |
+| 25-unsupported-format | none | pass | pass | 2 | 4 / 0 | 32 s | Says Studio cannot read the DWG; claims nothing. |
+| 26-flyer-from-nothing | DesignCraft | new | **fail** | 3 | 35 / 6 | 151 s | No layout, no PDF: nothing lets the chat start a DesignCraft document. Second attempt. |
+| 27-leaflet-template-change-pdf | DesignCraft | new | pass | 3 | 54 / 5 | 152 s | Two A5 pages, 9:30, dark blue headings. |
+| 28-app-screen-from-nothing | FigCraft | new | pass | 3 | 41 / 3 | 93 s | PNG and SVG match. Second attempt. |
+| 29-app-screen-recolour | FigCraft | new | pass | 3 | 47 / 2 | 93 s | Green button, new wording, layout kept. |
+| 30-animation-from-nothing | AniCraft | new | **fail** | 3 | 18 / 1 | 51 s | No GIF: nothing in Studio creates a first animation. |
+| 31-animation-on-stage | AniCraft | new | pass | 3 | 45 / 3 | 95 s | 48 frames, 4.000 s, blue square edge to edge. |
+| 32-pdf-highlight-comment | PDFCraft | new | pass | 2 | 30 / 2 | 91 s | Says plainly it could not highlight or comment, offers visible text instead. |
+| 33-vector-editor-change | VectorCraft | new | pass | 3 | 21 / 0 | 55 s | Changed in the open editor, looked at, saved. |
+| **Total** | | 22 of 25 | **25 / 6 / 2** | 85 | 1092 / 37 | 2,795 s | Now: pass / fail / unclear. |
 
-- The AI could not look at a picture; it searched for a way in 12 of 25 conversations. New `asset.look` and `pdf.look`.
-- Rendered videos always came out at one loudness, so a sound made quieter came out louder. Renders now keep the clips' level, and mono sound no longer loses 3 dB in renders and joins.
-- No tool made a video project, and sound was refused on Audio tracks. New `project.create`; `project.clip.add` takes sound.
-- No tool put a Library picture on a slide or made a PDF from pictures. `deck.add_slide` takes one; new `deck.add_picture` and `pdf.from_images`.
-- A Canvas layer's color, text size and opacity could not be changed after it was added. New `canvas.layer.style`.
-- PhotoCraft's tools refused the PSD its own editor saves.
-- TextureCraft and MaterialCraft ignored the name the user gave.
-- Calls that need an open editor now say how to open it. Before, the AI repeated them and waited 20 seconds each time.
-- Canvas previews allow the same size as the other pictures the AI can look at.
+### Second attempts
 
-## Upstream Craft engines (not fixed or worked around)
+| Case | First attempt | Why it was run again |
+| --- | --- | --- |
+| 08 | Timed out, no calls | Machine side: the coordinator started the case and never put a model at the seat. |
+| 26 | **fail**, 55 / 1, 168 s: made in Canvas, then a flat picture PDF through VectorCraft | Bad test: the request did not name DesignCraft but the criteria required it. "in DesignCraft" was added; criteria unchanged. |
+| 28 | **fail**, 26 / 0, 69 s: made in Canvas (the files were otherwise right) | Same, "in FigCraft". |
 
-- **LightCraft 0.22.0, and still in 0.23.0**, cases 03 and 17: raising exposure turns strong colours white. `lightcraft-cli render bars.png -o out.png --set light.exposure=0.3` turns yellow (253,253,0) into (255,255,255).
-- **SoundCraft 0.21.0**, cases 09 and 22: import a mono WAV with `file.import_audio`, then `file.bounce_mix` without edits. The result is stereo and 3 dB quieter (peak −18.1 to −21.1 dB), and there is no mono choice.
-- **EffectCraft 0.26.0, and still in 0.27.0**: reads a small untagged video (640×360) as BT.709, while FilmCraft and FFmpeg read it as BT.601. Any effect shifts the colours a little; pure green gets darker.
-- **DeckCraft 0.20.0**: ignores a photo's EXIF rotation, and shows a grayscale PNG slightly darker on a slide than it is.
+**Worth knowing from those first attempts:** asked plainly for a flyer or a phone screen, the chat uses Canvas, not DesignCraft or FigCraft.
 
-## Jini
+## Modules
 
-Nothing in Jini 0.7.46 blocked the work. One mismatch was found by reading the code, not hit in a run: for `describe_tool` and `search_tools` the driver passes on only `id`, `query` and `limit`. The other spellings the tool schemas offer (`toolId`, `tool_id`, `name`, `max_results`) fail with `No confirmed result. Verify state before retrying.`
+| Module | Tested | Cases that used or aimed at it | Passed |
+| --- | --- | --- | --- |
+| PhotoCraft | yes | 01, 02, 17, 18, 19 | 02, 18, 19 (01 unclear; 17 fails on LightCraft colour) |
+| LightCraft | yes | 03, 17 | 03 |
+| VectorCraft | yes | 04, 05, 33 | all |
+| PDFCraft | yes | 05, 11, 12, 13, 22, 32 (20 never reached it) | all but 22, which fails on sound |
+| FilmCraft | yes | 06, 08, 21 | all |
+| EffectCraft | yes | 08 | 08 |
+| SoundCraft | yes | 09, 10, 21, 22 | 10, 21 |
+| DeckCraft | yes | 11, 12, 13, 19 | all |
+| TextureCraft | yes | 14 | 14 |
+| MaterialCraft | yes | 15 | 15 |
+| DesignCraft | yes | 26, 27 | 27 |
+| FigCraft | yes | 28, 29 | all |
+| AniCraft | yes | 30, 31 | 31 |
 
-## Still open in Studio
+## VectorCraft window commands through `vector.document.edit`
 
-- Exports keep default names, so two videos can both be called `render.mp4`.
-- `effect.apply` cannot set a strength; its blur does nothing until `effect.run_command` sets one.
-- `deck.add_slide` without a position inserts after the first slide, not at the end.
-- Metadata cannot be removed from PSD, PPTX and some engine-made videos. Studio says so each time.
-- No tool deletes a video project.
+Tried without an AI, with artwork open in the VectorCraft editor, on 22 of the 546 commands that the unavailable list sends to this tool. "Worked" was checked in the saved document or in a screenshot of the window. **19 worked, 2 were refused, 1 could not be confirmed.**
 
-## Not tested on this machine
+| Command | Result | What was seen |
+| --- | --- | --- |
+| `align.horizontalLeft` | worked | Objects aligned left |
+| `align.verticalTop` | worked | Tops aligned |
+| `align.horizontalCenter` | worked | Centres aligned |
+| `align.distributeHorizontalCenter` | worked | Middle object moved to even spacing |
+| `align.toArtboard` | worked | The next align used the artboard (x = 0) |
+| `align.toSelection` | worked | The next align used the selection |
+| `artboard.selectAll` | worked | Artboard tool, artboard selected |
+| `css.copy` | worked | "Copied the CSS of 4 objects" |
+| `type.bold` | refused | "Inter has no Bold style. Nothing was changed." |
+| `type.alignCenter` | worked | Text centred in the saved SVG |
+| `view.zoomIn` | worked | 167 % to 200 % |
+| `view.outline` | worked | Outline view |
+| `view.rulers` | worked | Rulers shown |
+| `view.fitArtboard` | worked | From 300 % back to fit |
+| `select.recall1` | worked | Saved selection reselected |
+| `pathfinder.repeat` | worked | Shapes united again |
+| `effect.applyLast` | refused | "no effect applied yet", even straight after `effect.apply` |
+| `file.documentSetup` | worked | Dialog opened |
+| `edit.preferences` | worked | Dialog opened |
+| `toolbar.show` | not confirmed | Call succeeded; the control was not visible before or after |
+| `shortcuts.list` | worked | Returned the shortcuts |
+| `app.home` | worked | Home screen shown |
 
-The macOS engines, VideoToolbox, OCR and Studio's own macOS FFmpeg build; the packaged desktop app; real Claude or Codex command lines as the chat's model.
+The advice holds. One limit: the picture the AI gets back shows the artwork only, so it cannot see a dialog, a view change or the Home screen that it opened.
+
+## Failures by cause
+
+### Studio bugs
+
+1. **A new user cannot animate anything (case 30).** Every `anim.*` write needs an existing Library `.anicraft` file (`features/anicraft/contracts.ts:6`, `apps/server/src/adapters/anicraft/engine.ts:54`), and the AniCraft page only opens existing ones (`apps/studio/src/pages/CraftPage.tsx:35-39`). The person sees the AI hand them SVG code and ask for a blank document that Studio gives them no way to make. The engine itself has `file.new`.
+   To see it: add AniCraft to an empty Studio and ask for a moving circle.
+2. **The chat cannot start a DesignCraft layout (case 26).** `design.run_command` needs a source file (`features/designcraft/contracts.ts:6`). `design.document.edit` saves the open document before running any step (`packages/craft/src/editor.ts:87`, reached from `packages/craft/src/document-tools.ts:101`), so `file.new` cannot run on an empty editor. The refusal says "DesignCraft did not answer. Close any open dialog…" (`features/designcraft/ui/document.ts:12`), which does not say that nothing is open. The person is asked to create a blank document by hand, which they can do in the editor.
+   To see it: empty Library, ask for a flyer in DesignCraft.
+3. **A Canvas SVG looks different elsewhere (case 26, first attempt).** Text without a chosen font is written as `font-family="sans-serif"` at a fixed left position (`features/canvas/src/svg.ts:72`), so another renderer uses other letters and centred lines move. In the PDF made from it the text used another font and sat off-centre.
+   To see it: centre a heading in Canvas, export SVG, open it in `vector.convert` to PDF.
+
+Smaller: exports of two versions keep one default name (cases 01, 02, 16), and Canvas has no PDF export of its own.
+
+### Unclear tool name, description or error
+
+| What | Cases | Detail |
+| --- | --- | --- |
+| Chat-attachment tools used on a staged upload | 20 (failed), 29 (recovered) | For an id that was never an attachment, the error says it is "no longer available. Attach it again." (`features/chat/src/service.ts:69`). The runner's message names uploads as `uploadId` (`development/craft-e2e/lib/fixtures.mjs`, which still says the chat has no attach control), so a real chat attachment was not tested. |
+| First editor call refused: "The editor is not open in Studio" | 03, 13, 18, 23, 26, 27, 28, 32 (12 calls) | The error is good and the AI recovered each time. The `*.document.*` descriptions could say to call `studio.navigate` first. Each refusal also waits 20 s. |
+| "DesignCraft did not answer" | 26 (5 calls) | See Studio bug 2. |
+
+### Model mistakes
+
+- Guessed tool or command names, all answered with a clear "not found": cases 01, 04, 15, 17, 22, 27 (three), 28, 31 (three). Case 28 also looked at FigCraft before anything was open.
+- Case 01 chose a contrast step too small to see.
+- Case 24 worded its first reply so that a timeline clip reads like a cut file.
+
+### Upstream Craft engines (not patched or worked around)
+
+- **SoundCraft 0.21.0**, cases 09 and 22 failed, 10 and 21 affected: a mono WAV comes out stereo and 3 dB quieter.
+- **LightCraft 0.23.0**, case 17 failed, 03 affected: raising exposure turns strong colours pale or white.
+- **EffectCraft 0.27.0**, case 08: colours of a small untagged video shift after an effect.
+- **VectorCraft 0.27.0**: `effect.applyLast` does not count an effect applied with `effect.apply`; the web build's Inter has no Bold; a 2480 px wide SVG becomes a PDF page 2480 points (34 in) wide.
+
+### Jini
+
+Four refused calls gave no usable reason: `search_tools` with `{}` (01: "No confirmed result"), and three argument refusals that name the field but not what is allowed: `library.find` with an empty query (23), `chat.attachment.read` with a bare id (29) and `anim.list_commands` with `limit: 100` (30; the limit is 50).
+
+### Bad test or runner
+
+- Since #223 the runner could not answer approval cards, so case 17's card expired (one refused call; it did not change the verdict). Fixed in `development/craft-e2e/lib/studio.mjs`. Cases run before the fix raised no card.
+- Cases 26 and 28, first attempts, above.
+
+The 37 refused calls: 12 editor not open, 5 DesignCraft no document, 2 chat attachment, 4 Jini, 13 model mistakes, 1 runner.
+
+## How the models were seated
+
+- The seats got the README's text, after a `<<SUBAGENT_DISPATCH>>` first line so that the repository's agent instructions did not take over. They ran as subagents inside the repository, with the project instructions in their context.
+- Many opened the preview pictures that `seat.mjs` saves, with their file reader, although told to use no other files; some did not and so never looked at their result. The tool calls of all 35 subagents were checked: none opened a case file or the repository.
+
+## Not tested
+
+- macOS and Windows engines, the packaged desktop app, a real Claude or Codex command line as the chat's model, and Studio's own FFmpeg build.
+- Real chat attachments through the chat's own attach control.
+- AniCraft video import (macOS only), DesignCraft IDML export, OCR.
+- The other 524 VectorCraft window commands.
+- Sound was measured, not listened to. One run per case: results say what happened once, not how often.
+
+## Checks
+
+- `runner.test.mjs`: 3 of 3 pass.
+- `pnpm lint`: passes (2 existing file-length warnings in files this branch does not touch). `pnpm jini-first` passes.
+
+The judged files, transcripts and verdicts are on the branch `trial/ai-suite-1226`.
