@@ -20,8 +20,8 @@ const exported = (steps, command, file, after = []) => async context => {
 const fromFile = (setup, check) => on(setup, path => ({ path }), check);
 
 // One kind of saved preset: its export, delete and import round trip.
-const presets = (kind, file, listed = true) => {
-  const check = change => listed ? change(kind + '.list', name) : undefined;
+const presets = (kind, file, list = kind + '.list') => {
+  const check = change => change(list, name);
   const save = [kind + '.save', { name }];
   const drop = [kind + '.delete', { name }];
   return {
@@ -61,8 +61,7 @@ const icon = '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect
 
 export const reviewed = {
   ...presets('flattener.presets', 'audit.vcflattener'),
-  // Saved tracing presets have no list command.
-  ...presets('imageTrace.presets', 'audit.vctracepresets', false),
+  ...presets('imageTrace.presets', 'audit.vctracepresets', 'imageTrace.presets'),
   ...presets('perspective.presets', 'audit.vcperspective'),
   ...presets('print.presets', 'audit.vcprintpresets'),
   ...presets('pdf.preset', 'audit.vcpdfpresets'),

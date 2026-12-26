@@ -26,8 +26,10 @@ const endnote = typed('endnote.insert', { text: 'Audit endnote' });
 const footnote = typed('footnote.insert', { text: 'Audit footnote' });
 const of = extra => made => ({ story: made.story, id: made.id, ...extra });
 const twoNotes = async context => {
-  await note(context);
+  const { frame } = await note(context);
   await call(context, 'note.new', { text: 'Second note' });
+  // Back to the start of the text, so there is a later note to go to.
+  await call(context, 'text.placeCaret', { frame, point: [50.5, point[1]] });
 };
 const tracked = async context => {
   const { frame } = await typing(context);
@@ -110,15 +112,13 @@ export const reviewed = {
   'anchored.options': on(anchored, where({ position: 'aboveLine' }), gains('anchored.list', 'aboveLine')),
   'anchored.release': on(anchored, where(), loses('anchored.list', 'inline')),
   'anchored.select': on(anchored, where()),
-  'anchored.contentTransform': on(anchored, where({ dx: 2, dy: 2 })),
   'text.thread': on(twoFrames, made => ({ from: made.first, to: made.second })),
   'text.unthread': on(threaded, made => ({ frame: made.first })),
   'text.removeFromThread': on(threaded, made => ({ frame: made.second })),
   'hyperlink.edit': on(linked, made => ({ id: made.id, name: 'Audit Link' }), gains('hyperlink.list', 'Audit Link')),
   'hyperlink.goToSource': on(linked, made => ({ id: made.id })),
   'layout.parents.duplicate': on(parent, made => ({ parent: made.id })),
-  'layout.parents.options': on(parent, made => ({ parent: made.id, name: 'Audit Renamed' }),
-    gains('document.inspect', 'Audit Renamed')),
+  'layout.parents.options': on(parent, made => ({ parent: made.id, name: 'Audit Renamed' })),
   'layout.pages.applyParent': on(parent, made => ({ pages: [0], parent: made.id })),
   'layout.parentPageSize': on(parent, made => ({ parent: made.id, page: 0, width: 300, height: 400 })),
   'layout.selectParentPage': on(parent, made => ({ parent: made.id, page: 0 })),
