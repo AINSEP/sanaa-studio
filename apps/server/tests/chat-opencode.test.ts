@@ -6,14 +6,21 @@ import { providerStatuses, settingsDefaults } from '@sanaa/contracts';
 import { z } from 'zod';
 import { chatCall, nativeTurn, subprocessFixture } from './fixtures/chat-host.js';
 
+// The reply's text may arrive in several deltas, split anywhere, so it is compared whole.
+function spoken(reply: string) {
+  return [...reply.matchAll(/^event: text\ndata: (.*)$/gm)]
+    .map(match => z.object({ delta: z.string() }).parse(JSON.parse(match[1] ?? '')).delta).join('');
+}
+
 test('opencode runs with Full CLI access, and says why when a single ability is off', { timeout: 40_000 }, async context => {
   const app = await subprocessFixture('opencode');
   context.after(() => app.close());
-  assert.match(await nativeTurn(app, 'opencode'), /Started fixture at \/library with subq\/subq-savant-1\.4/);
+  assert.match(spoken(await nativeTurn(app, 'opencode')), /Started fixture at \/library with subq\/subq-savant-1\.4/);
   await chatCall(app, 'studio.settings.set', { personalCliTools: false });
   const refused = await nativeTurn(app, 'opencode');
   assert.match(refused, /OpenCode cannot switch single abilities off/);
   assert.doesNotMatch(refused, /Started fixture|Resumed fixture/);
+  assert.doesNotMatch(spoken(refused), /Started fixture|Resumed fixture/);
 });
 
 test('the CLI uses the owner’s data and configuration directories even with login environment off', { timeout: 40_000 }, async context => {
@@ -30,7 +37,7 @@ test('the CLI uses the owner’s data and configuration directories even with lo
   Object.assign(process.env, paths);
   await writeFile(join(app.bin, 'xdg-expectation.json'), JSON.stringify(paths));
   await chatCall(app, 'studio.settings.set', { cliCapabilities: { ...settingsDefaults.cliCapabilities, loginEnvironment: false } });
-  assert.match(await nativeTurn(app, 'opencode'), /Started fixture at \/library/);
+  assert.match(spoken(await nativeTurn(app, 'opencode')), /Started fixture at \/library/);
 });
 
 test('opencode with Full CLI access off refuses to run even when signed in to SubQ', { timeout: 40_000 }, async () => {
@@ -39,6 +46,7 @@ test('opencode with Full CLI access off refuses to run even when signed in to Su
     const first = await nativeTurn(app, 'opencode');
     assert.match(first, /OpenCode cannot be restricted to Studio MCP tools/);
     assert.doesNotMatch(first, /Started fixture|Resumed fixture/);
+    assert.doesNotMatch(spoken(first), /Started fixture|Resumed fixture/);
     await writeFile(join(app.bin, 'opencode-signed-out'), '');
     const { providers } = z.object({ providers: providerStatuses }).parse(await chatCall(app, 'chat.providers', { refresh: true }));
     assert.equal(providers.find(row => row.id === 'opencode')?.auth, 'signed-out');
@@ -53,6 +61,7 @@ test('opencode checks isolation before discovering the missing pinned model', { 
     const reply = await nativeTurn(app, 'opencode');
     assert.match(reply, /OpenCode cannot be restricted to Studio MCP tools/);
     assert.doesNotMatch(reply, /Started fixture/, 'No other model is launched in its place.');
+    assert.doesNotMatch(spoken(reply), /Started fixture/, 'No other model is launched in its place.');
   } finally { await app.close(); }
 });
 
