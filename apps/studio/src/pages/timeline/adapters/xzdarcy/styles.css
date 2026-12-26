@@ -20,5 +20,7 @@
 .timeline-view-grid .timeline-clip[aria-pressed='true'] { background: var(--nav-active-bg); border-color: var(--highlight); color: var(--nav-active-fg); }
 .timeline-view-grid .timeline-gap { line-height: 38px; border: 1px dashed var(--border-strong); color: var(--muted); }
 .timeline-view-grid .timeline-editor-cursor { z-index: 2; border-color: var(--highlight); }
+/* The library hides and sizes these with ::-webkit-scrollbar, which Chromium ignores once scrollbar-color is set. */
+.timeline-view-grid .timeline-editor .ReactVirtualized__Grid { scrollbar-color: auto; }
 .timeline-view-grid .timeline-editor-edit-area .ReactVirtualized__Grid::-webkit-scrollbar { height: 6px; }
 .timeline-view-grid .timeline-editor-edit-area .ReactVirtualized__Grid::-webkit-scrollbar-thumb { background: var(--border-strong); }
