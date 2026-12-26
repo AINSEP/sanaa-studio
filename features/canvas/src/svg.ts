@@ -1,4 +1,4 @@
-import { defaultTextFamilies, Refusal, textLineHeight, wrapText, type Artboard, type Layer } from '@sanaa/contracts';
+import { defaultTextFamilies, Refusal, textLayout, textLineHeight, wrapText, type Artboard, type Layer } from '@sanaa/contracts';
 import { maxLayerDepth } from './geometry.js';
 
 function escaped(text: string) {
@@ -9,7 +9,7 @@ const dimensions = (board: Artboard, layer: Layer) => ({
   width: layer.bounds.width * board.width, height: layer.bounds.height * board.height,
 });
 type ResolveImage = (id: string) => Promise<string>;
-export type ResolveText = (input: { id: string; text: string }) => Promise<string | null>;
+export type ResolveText = (input: { id: string; text: string; width?: number }) => Promise<string | null>;
 /** Path data, in ems, for one line in the default typeface; null when the line has to stay as text. */
 export type OutlineLine = (line: string) => Promise<string | null>;
 type Paint = { board: Artboard; image: ResolveImage; text?: ResolveText; line?: OutlineLine };
@@ -71,12 +71,12 @@ async function drawLayerText(content: Extract<Layer['content'], { kind: 'text' }
   if (invalidXmlText.test(content.text)) {
     throw new Refusal('invalid_input', 'Canvas text contains a character that SVG cannot represent. Remove it and try again.');
   }
-  const size = content.fontSize ?? box.height * 0.8;
+  const { size, width } = textLayout(box, content.fontSize);
   const x = box.x, y = box.y + size;
-  const outline = content.fontId && box.text ? await box.text({ id: content.fontId, text: content.text }) : null;
+  const outline = content.fontId && box.text ? await box.text({ id: content.fontId, text: content.text, width }) : null;
   if (outline !== null) return outlinePath(outline, { x, y, size, color: content.color });
   const parts: string[] = [];
-  for (const [index, line] of wrapText(content.text, box.width / size).entries()) {
+  for (const [index, line] of wrapText(content.text, width).entries()) {
     const at = { x, y: y + size * textLineHeight * index, size, color: content.color };
     parts.push(await drawLine(line, at, box.line));
   }

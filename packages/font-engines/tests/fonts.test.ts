@@ -7,6 +7,8 @@ import { deferred } from '../../../development/test-support/deferred.js';
 import { fixtureCatalog, memoryFontRepo, memoryFontStorage, runFontCatalogContract, runFontEngineContract, runFontStorageContract } from '@sanaa/fonts/testing';
 import { createDiskFontStorage, createGoogleFontCatalog, createOpenTypeEngine } from '../src/index.js';
 import { buildIndex } from '../src/catalog-index.js';
+import { create, type Font } from 'fontkit';
+import { wrapText } from '@sanaa/contracts';
 import { fetchBytes } from '../src/http.js';
 
 const bytes = await readFile(new URL('../../../features/fonts/tests/fixtures/Abel-Regular.ttf', import.meta.url));
@@ -50,6 +52,17 @@ test('disk font storage conforms', async () => {
   try { await runFontStorageContract(createDiskFontStorage(root)); } finally { await rm(root, { recursive: true, force: true }); }
 });
 test('OpenType engine conforms against a real typeface', () => runFontEngineContract(createOpenTypeEngine(), { name: 'Abel', bytes }));
+
+test('a chosen typeface breaks lines by its own letter widths, not those of the default typeface', () => {
+  const engine = createOpenTypeEngine();
+  const face = create(Buffer.from(bytes)) as Font;
+  const words = 'Studio Studio';
+  // Abel is narrow: a box just wide enough for it here is too narrow for the default typeface.
+  const width = face.layout(words).advanceWidth / face.unitsPerEm + 0.05;
+  assert.deepEqual(wrapText(words, width), ['Studio', 'Studio']);
+  assert.equal(engine.outline({ bytes, text: words, width }), engine.outline({ bytes, text: words }));
+  assert.equal(engine.outline({ bytes, text: words, width: width - 0.2 }), engine.outline({ bytes, text: 'Studio\nStudio' }));
+});
 
 test('local fonts work offline and catalog installs preserve licenses', async () => {
   let offline = true;

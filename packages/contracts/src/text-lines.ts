@@ -9,7 +9,7 @@ export const defaultTextFamilies = 'Arimo, sans-serif';
 export const hardLines = (text: string) => text.split(/\r\n?|\n/);
 
 // Helvetica and Arial advance widths from space to tilde, in thousandths of the font size. The export runs without a
-// browser and cannot measure text, so the canvas and the export both break lines by this table.
+// browser and cannot measure text, so the canvas and the export both break lines of the default typeface by this table.
 const widths = [
   278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556,
   556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778,
@@ -25,13 +25,16 @@ function advance(glyph: string) {
   const known = widths[glyph.normalize('NFD').charCodeAt(0) - 32];
   return known ?? (wide.test(glyph) ? 1000 : 600);
 }
-const measure = (glyphs: string[]) => glyphs.reduce((sum, glyph) => sum + advance(glyph), 0);
+/** How wide a run of text is, in thousandths of the font size. */
+type Measure = (run: string) => number;
+const defaultWidth: Measure = run => split(run).reduce((sum, glyph) => sum + advance(glyph), 0);
 
 /** Collects the lines of one paragraph and tracks how much of the last one is used. */
 function lineWriter(limit: number) {
   const lines = [''];
   let used = 0;
-  const full = (size: number) => lines.at(-1) !== '' && used + size > limit;
+  const over = (size: number) => used + size > limit;
+  const full = (size: number) => lines.at(-1) !== '' && over(size);
   function wrap() {
     lines.push('');
     used = 0;
@@ -40,26 +43,37 @@ function lineWriter(limit: number) {
     lines[lines.length - 1] += text;
     used += size;
   }
-  return { lines, full, wrap, add };
+  return { lines, over, full, wrap, add };
 }
 
-function wrapLine(line: string, limit: number) {
-  const { lines, full, wrap, add } = lineWriter(limit);
+function wrapLine(line: string, limit: number, measure: Measure) {
+  const { lines, over, full, wrap, add } = lineWriter(limit);
   for (const [, gap = '', word = ''] of line.matchAll(/( *)([^ -]*-*)/g)) {
-    const glyphs = split(word), space = measure(split(gap));
-    if (word && full(space + measure(glyphs))) wrap();
+    const space = measure(gap), size = measure(word);
+    if (word && full(space + size)) wrap();
     else add(gap, space);
-    // A word that is wider than the whole box breaks between letters.
-    for (const glyph of glyphs) {
-      const size = advance(glyph);
-      if (full(size)) wrap();
-      add(glyph, size);
+    // A word that fits is added as it was measured, because a typeface may set its letters closer together than one
+    // by one. A word that is wider than the whole box breaks between letters.
+    if (!over(size)) add(word, size);
+    else for (const glyph of split(word)) {
+      const width = measure(glyph);
+      if (full(width)) wrap();
+      add(glyph, width);
     }
   }
   return lines;
 }
 
-/** Break text into the lines that fit a box. `width` is the box width as a multiple of the font size. */
-export function wrapText(text: string, width: number) {
-  return hardLines(text).flatMap(line => wrapLine(line, Math.round(width * 1000)));
+/**
+ * Break text into the lines that fit a box. `width` is the box width as a multiple of the font size. Text in a chosen
+ * typeface passes that typeface's `measure`.
+ */
+export function wrapText(text: string, width: number, measure: Measure = defaultWidth) {
+  return hardLines(text).flatMap(line => wrapLine(line, Math.round(width * 1000), measure));
+}
+
+/** The font size of a text layer in its box, and the width its lines break at as a multiple of that size. */
+export function textLayout(box: { width: number; height: number }, fontSize?: number) {
+  const size = fontSize ?? box.height * 0.8;
+  return { size, width: box.width / size };
 }
