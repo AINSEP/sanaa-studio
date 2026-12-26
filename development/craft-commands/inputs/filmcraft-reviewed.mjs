@@ -23,7 +23,7 @@ const layered = async context => {
   await timeline(context);
   await call(context, 'playhead.set', { seconds: 0.2 });
   const { clip } = await call(context, 'graphics.newText', { text: 'Sample' });
-  await call(context, 'graphics.newRectangle', { clip, size: [20, 20], position: [10, 10] });
+  await call(context, 'graphics.newRectangle', { clip, size: [20, 20], position: [20, 20] });
   await call(context, 'graphics.newRectangle', { clip, size: [16, 16], position: [40, 40] });
   await call(context, 'graphics.selectLayer', { clip, layers: [0, 1, 2] });
   return clip;
@@ -47,7 +47,7 @@ const cuts = ['cutToCamera', 'selectCamera'].flatMap(name => Array.from({ length
 const scripted = async context => {
   await call(context, ...project);
   const source = await importedItem(context);
-  const { item } = await call(context, 'script.importText', { name: 'Sample Script', text: 'INT. ROOM - DAY\nSample line.' });
+  const { item } = await call(context, 'script.importText', { name: 'Sample Script', text: 'INT. ROOM - DAY\nSample line.\nThird line.\nFourth line.' });
   const { slate } = await call(context, 'script.addSlate', { item, name: 'Audit Slate' });
   return { item, slate, source };
 };
@@ -102,8 +102,9 @@ const animated = async context => {
   await call(context, 'effects.addKeyframe', { ...target, time: halfSecond });
   return target;
 };
-const onEffect = (setup, params = {}) => on(setup, target => ({ ...target, ...params }));
-const onKeyframe = params => onEffect(animated, { mediaTime: halfSecond, ...params });
+const onEffect = (setup, params = {}, check = {}) => on(setup, target => ({ ...target, ...params }), check);
+const onKeyframe = (params, check) => on(animated, target => ({ ...target, mediaTime: halfSecond, ...params }), check);
+const effectShown = differs('sequence.inspect');
 
 const captioned = async context => {
   await timeline(context);
@@ -206,15 +207,12 @@ const sending = mixing(['mixer.addSend', { strip: 'A1', target: 'S1' }]);
 const automated = mixing(['mixer.setKeyframe', { strip: 'A1', time: 0, value: -6 }]);
 const onMixer = (setup, params) => on(setup, params, differs('mixer.inspect'));
 
-// The third track of each kind is targeted and patched, so that targets can move in both directions.
-const retargeted = then(['sequence.addTracks', { video: 4, audio: 4 }],
-  ['timeline.setTargeting', { track: 'V1', targeted: false, sourcePatch: false }],
-  ['timeline.setTargeting', { track: 'V3', targeted: true, sourcePatch: true }],
-  ['timeline.setTargeting', { track: 'A1', targeted: false, sourcePatch: false }],
-  ['timeline.setTargeting', { track: 'A3', targeted: true, sourcePatch: true }]);
+// Only the third track of each kind is targeted and patched, so that targets can move in both directions.
+const retargeted = then(['sequence.addTracks', { video: 4, audio: 4 }], ...['V', 'A'].flatMap(kind => [1, 2, 3, 4, 5]
+  .map(number => ['timeline.setTargeting', { track: `${kind}${number}`, targeted: number === 3, sourcePatch: number === 3 }])));
 const selected = [['sequence.addTracks', { video: 2, audio: 2 }], ['edit.selectAll', {}]];
 
-const firstClip = kind => async context => (await call(context, 'sequence.inspect', {}))[kind][0].items[0].id;
+const firstClip = kind => async context => (await call(context, 'sequence.inspect', {}))[kind][0].items[0].clip;
 const videoClip = async context => {
   await timeline(context);
   return firstClip('video')(context);
@@ -260,10 +258,10 @@ export const reviewed = {
   'masks.select': onMask({}),
 
   'effects.addKeyframe': onEffect(blurred, { time: halfSecond }),
-  'effects.toggleAnimation': onEffect(blurred),
-  'effects.setParam': onEffect(blurred, { value: 12 }),
+  'effects.toggleAnimation': onEffect(blurred, {}, differs('sequence.inspect')),
+  'effects.setParam': onEffect(blurred, { value: 12 }, differs('sequence.inspect')),
   'effects.resetParam': onEffect(blurred),
-  'effects.deleteKeyframe': onKeyframe({}),
+  'effects.deleteKeyframe': onKeyframe({}, effectShown),
   'effects.moveKeyframe': onKeyframe({ to: halfSecond * 2 }),
   'effects.setKeyframe': onKeyframe({ value: 30 }),
   'effects.setInterpolation': onKeyframe({ interpolation: 'linear' }),
@@ -339,7 +337,11 @@ export const reviewed = {
   'clipMixer.set': on(audioClip, clip => ({ clip, effect: 'volume', param: 'level', value: -6 })),
   'effects.select': on(blurred, ({ clip, effect }) => ({ clip, effect })),
   'lumetri.exportCube': {
-    setup: videoClip, params: context => ({ clip: context.setup, path: output(context.session, 'audit.cube'), size: 5 }),
+    setup: async context => {
+      const clip = await videoClip(context);
+      await call(context, 'lumetri.applyPreset', { name: 'Teal Shadows, Warm Skin', clips: [clip] });
+      return clip;
+    }, params: context => ({ clip: context.setup, path: output(context.session, 'audit.cube'), size: 5 }),
     files: [{ file: 'audit.cube', mime: 'text/plain' }],
   },
   'timeline.slipPreview': onClip({ delta: 0 }),
