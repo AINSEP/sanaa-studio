@@ -12,7 +12,7 @@ export function useFFmpeg({ api, stamp, invoke }: Tools) {
   const [installing, setInstalling] = useState(false);
   const install = async () => {
     setInstalling(true);
-    // A refusal is shown by the session's notice; either way the status is read again.
+    // The session reads the status again after a success or a request for approval; a refusal shows in its notice.
     await invoke('media.ffmpeg.install', {});
     setInstalling(false);
   };
