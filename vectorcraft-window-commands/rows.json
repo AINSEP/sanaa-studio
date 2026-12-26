@@ -1,0 +1,8 @@
+[
+ {
+  "command": "select.recall1",
+  "ok": true,
+  "said": "{\"note\":\"Edited the open artwork.\",\"state\":\"{\\\"fileInfoTitle\\\":\\\"art.svg\\\",\\\"dirty\\\":true,\\\"units\\\":\\\"Pixels\\\",\\\"colorMode\\\":\\\"Rgb\\\",\\\"tool\\\":\\\"selection\\\",\\\"artboards\\\":[{\\\"height\\\":300,\\\"name\\\":\\\"Artboard 1\\\",\\\"width\\\":400,\\\"x\\\":0,\\\"y\\\":0}],\\\"currentLayer\\\":1,\\\"selection\\\":[2,3,4,5],\\\"history\\\":[\\\"Save Selection\\\"],\\\"layers\\\":[{\\\"bounds\\\":{\\\"height\\\":216.75390625,\\\"width\\\":275,\\\"x\\\":60,\\\"y\\\":50},\\\"children\\\":[{\\\"bounds\\\":{\\\"height\\\":33.87890625,\\\"width\\\":234.4453125,\\\"x\\\":70,\\\"y\\\":232.875},\\\"fill\\\":\\\"#111111\\\",\\\"id\\\":5,\\\"kind\\\":\\\"Type\\\",\\\"locked\\\":false,\\\"name\\\":\\\"Probe words here\\\",\\\"stroke\\\":\\\"None\\\",\\\"strokeOptions\\\":{\\\"align\\\":\\\"center\\\",\\\"alignDashes\\\":false,\\\"arrowAlign\\\":\\\"extend\\\",\\\"cap\\\":\\\"butt\\\",\\\"dash\\\":null,\\\"dashOffset\\\":0,\\\"endArrow\\\":null,\\\"gradientMode\\\":\\\"within\\\",\\\"join\\\":\\\"miter\\\",\\\"miterLimit\\\":10,\\\"profile\\\":\\\"uniform\\\",\\\"profileStart\\\":0,\\\"startArrow\\\":null,\\\"widt",
+  "documentChanged": false
+ }
+]

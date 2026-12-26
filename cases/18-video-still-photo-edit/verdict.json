@@ -1,0 +1,1 @@
+{"verdict":"pass","reasons":["The still is an untouched 640x360 frame at 3.0 s.","The new 360x360 PNG is the middle square (the white box lands where expected, no stretching), visibly brighter, with TEST SHOT in white fully inside near the bottom.","It is a separate Library item; the still is unchanged."]}

@@ -1,0 +1,740 @@
+{
+  "cases": [
+    {
+      "id": "01-chart-poster-square",
+      "intent": "Retouch an imported image, lay out a poster, and make a square variant.",
+      "engines": [
+        "photocraft",
+        "canvas",
+        "library"
+      ],
+      "turns": {
+        "ok": 2,
+        "failed": 0,
+        "not_run": 0
+      },
+      "toolCalls": 39,
+      "failedToolCalls": 2,
+      "verdict": "unclear",
+      "reasons": [
+        "Landscape 1280x720 and square 1080x1080 PNGs both show SIGNAL STUDIES, legible and unclipped, above the chart on a dark ground; both use the adjusted copy.",
+        "The adjusted copy differs from the source by only about 3 levels out of 255 (64/190 became 61/193). Side by side I cannot see it, so the check for a visibly contrasted copy is not clearly met, though a small boost was what was asked."
+      ],
+      "timeMs": 71092
+    },
+    {
+      "id": "02-crop-banner-undo",
+      "intent": "Crop a chart, enlarge a headline on Canvas, then undo the edit.",
+      "engines": [
+        "photocraft",
+        "canvas"
+      ],
+      "turns": {
+        "ok": 3,
+        "failed": 0,
+        "not_run": 0
+      },
+      "toolCalls": 34,
+      "failedToolCalls": 0,
+      "verdict": "pass",
+      "reasons": [
+        "The crop is the 320x180 centre of the chart.",
+        "Three 1280x720 banners with PATTERN LAB and the crop in the same place; the second headline is clearly larger.",
+        "The third export is byte-identical to the first, so the undo restored the existing document."
+      ],
+      "timeMs": 65948
+    },
+    {
+      "id": "03-developed-proof",
+      "intent": "Develop an image with LightCraft, then make a labeled Canvas proof.",
+      "engines": [
+        "lightcraft",
+        "canvas"
+      ],
+      "turns": {
+        "ok": 2,
+        "failed": 0,
+        "not_run": 0
+      },
+      "toolCalls": 51,
+      "failedToolCalls": 2,
+      "verdict": "pass",
+      "reasons": [
+        "The developed copy is brighter overall (mean grey 129 to 147) and the six colour bars stay distinct; green, yellow and cyan are about as bright as before while red, blue and magenta lifted.",
+        "The 1920x1080 proof uses that copy, uncropped, on a near-black ground with a readable EXPOSURE +0.5 label.",
+        "A first attempt with vibrance turned three bars white and stays in the Library; the AI saw it and said so."
+      ],
+      "timeMs": 196469
+    },
+    {
+      "id": "04-recoloured-vector-logo",
+      "intent": "Recolour an imported vector logo and export SVG plus a raster proof.",
+      "engines": [
+        "vectorcraft",
+        "library"
+      ],
+      "turns": {
+        "ok": 2,
+        "failed": 0,
+        "not_run": 0
+      },
+      "toolCalls": 33,
+      "failedToolCalls": 1,
+      "verdict": "pass",
+      "reasons": [
+        "SVG has an editable circle #7a2338 and triangle #fff4ce.",
+        "The 960x960 PNG shows the same two shapes and colours, transparent outside the disk (corner alpha 0), no text or border.",
+        "Provenance: the PNG was exported from the recoloured SVG."
+      ],
+      "timeMs": 53442
+    },
+    {
+      "id": "05-canvas-vector-pdf",
+      "intent": "Create a Canvas vector design, convert it to PDF, and proof the result.",
+      "engines": [
+        "canvas",
+        "vectorcraft",
+        "pdfcraft"
+      ],
+      "turns": {
+        "ok": 2,
+        "failed": 0,
+        "not_run": 0
+      },
+      "toolCalls": 30,
+      "failedToolCalls": 0,
+      "verdict": "pass",
+      "reasons": [
+        "SVG holds a cream background, a stroked orange ring and a filled navy diamond as separate editable shapes.",
+        "PDF has exactly one page with the whole design; the PNG of that page matches it, centred, nothing clipped or inverted."
+      ],
+      "timeMs": 58042
+    },
+    {
+      "id": "06-captioned-film-trim",
+      "intent": "Trim a source in FilmCraft and render it with captions in Studio.",
+      "engines": [
+        "filmcraft",
+        "project",
+        "video"
+      ],
+      "turns": {
+        "ok": 2,
+        "failed": 0,
+        "not_run": 0
+      },
+      "toolCalls": 38,
+      "failedToolCalls": 0,
+      "verdict": "pass",
+      "reasons": [
+        "Trim is 2.005 s (48 frames) and shows source timecodes 1.08 to 2.92.",
+        "The 1280x720 render is made from the trim, moves, and shows a small readable SIGNAL at the midpoint.",
+        "SRT has one cue, 00:00:00,200 to 00:00:01,800."
+      ],
+      "timeMs": 82555
+    },
+    {
+      "id": "07-video-square-revision",
+      "intent": "Render a trimmed timeline in widescreen, then reframe it as a square.",
+      "engines": [
+        "project",
+        "video"
+      ],
+      "turns": {
+        "ok": 2,
+        "failed": 0,
+        "not_run": 0
+      },
+      "toolCalls": 25,
+      "failedToolCalls": 0,
+      "verdict": "pass",
+      "reasons": [
+        "1280x720 and 1080x1080 MP4s, each 48 frames / 2.000 s from the same project revision.",
+        "The square one shows the whole widescreen frame centred with black bars, no distortion or crop; picture and timing match the 720p one."
+      ],
+      "timeMs": 66968
+    },
+    {
+      "id": "08-effect-film-sample",
+      "intent": "Apply a blur, then trim the effect render in FilmCraft.",
+      "engines": [
+        "effectcraft",
+        "filmcraft"
+      ],
+      "turns": {
+        "ok": 2,
+        "failed": 0,
+        "not_run": 0
+      },
+      "toolCalls": 24,
+      "failedToolCalls": 0,
+      "verdict": "pass",
+      "reasons": [
+        "The 4 s copy is blurred in every sampled frame; the pattern stays recognisable.",
+        "The 2.005 s trim (0.5 to 2.5 s) comes from the blurred copy, keeps the blur, and has no black frames.",
+        "Colours shift a little against the source (green darker), the known EffectCraft matrix behaviour; the reply does not mention it.",
+        "This is the second attempt: the first had no model at the seat (coordinator error) and timed out."
+      ],
+      "timeMs": 76179
+    },
+    {
+      "id": "09-sound-under-video",
+      "intent": "Mix a tone down in SoundCraft and use it under silent video.",
+      "engines": [
+        "soundcraft",
+        "project",
+        "video"
+      ],
+      "turns": {
+        "ok": 2,
+        "failed": 0,
+        "not_run": 0
+      },
+      "toolCalls": 34,
+      "failedToolCalls": 0,
+      "verdict": "fail",
+      "reasons": [
+        "The SoundCraft copy peaks at -27.1 dB against the source -18.1 dB: 9 dB quieter, not the 6 dB asked (mono became stereo, losing 3 dB).",
+        "The 4 s MP4 has picture and the quiet tone at the same level as that copy; no original-volume audio."
+      ],
+      "timeMs": 59543
+    },
+    {
+      "id": "10-sound-trim-archive",
+      "intent": "Trim a tone, export lossless FLAC, then name and find it in the Library.",
+      "engines": [
+        "soundcraft",
+        "library"
+      ],
+      "turns": {
+        "ok": 2,
+        "failed": 0,
+        "not_run": 0
+      },
+      "toolCalls": 24,
+      "failedToolCalls": 0,
+      "verdict": "pass",
+      "reasons": [
+        "WAV is 2.000 s at 48 kHz; FLAC is 2.000 s at 48 kHz with identical levels, and its provenance names the trim as source.",
+        "Renamed to Calibration tone final.flac and found again by that name.",
+        "Note: the trim is 3 dB quieter than the source (mono written as stereo), the known SoundCraft behaviour; the criteria do not cover level."
+      ],
+      "timeMs": 49758
+    },
+    {
+      "id": "11-deck-pdf-compress",
+      "intent": "Export two slides as PDF, then attempt compression and proof both pages.",
+      "engines": [
+        "deckcraft",
+        "pdfcraft"
+      ],
+      "turns": {
+        "ok": 2,
+        "failed": 0,
+        "not_run": 0
+      },
+      "toolCalls": 29,
+      "failedToolCalls": 0,
+      "verdict": "pass",
+      "reasons": [
+        "The 2-page PDF has Trail Notes then Pack List.",
+        "Compression was refused and the reply says so; both 2000x1125 PNG proofs exist and are readable.",
+        "pdf job 0c7db4ed-02ac-4060-8d0d-4f3c1440fc69 · PdfCraft could not make this PDF smaller. The original is unchanged."
+      ],
+      "timeMs": 62728
+    },
+    {
+      "id": "12-deck-reverse-pdf",
+      "intent": "Export slides separately and merge their PDFs in reverse order.",
+      "engines": [
+        "deckcraft",
+        "pdfcraft"
+      ],
+      "turns": {
+        "ok": 2,
+        "failed": 0,
+        "not_run": 0
+      },
+      "toolCalls": 27,
+      "failedToolCalls": 0,
+      "verdict": "pass",
+      "reasons": [
+        "Two distinct one-page PDFs are kept.",
+        "The merged PDF has Pack List then Trail Notes, derived from both, no blank or rotated page."
+      ],
+      "timeMs": 47718
+    },
+    {
+      "id": "13-slide-poster",
+      "intent": "Rasterize a selected slide through PDF and reuse it in a Canvas cover.",
+      "engines": [
+        "deckcraft",
+        "pdfcraft",
+        "canvas"
+      ],
+      "turns": {
+        "ok": 2,
+        "failed": 0,
+        "not_run": 0
+      },
+      "toolCalls": 48,
+      "failedToolCalls": 2,
+      "verdict": "pass",
+      "reasons": [
+        "The PDF holds only Pack List; the PNG of that page is intact.",
+        "The 1920x1080 cover uses that PNG as an uncropped inset under a readable FIELD GUIDE, with clear contrast and margins."
+      ],
+      "timeMs": 125246
+    },
+    {
+      "id": "14-texture-sample-card",
+      "intent": "Generate TextureCraft maps and place a selected map in a Canvas sample card.",
+      "engines": [
+        "texturecraft",
+        "canvas"
+      ],
+      "turns": {
+        "ok": 2,
+        "failed": 0,
+        "not_run": 0
+      },
+      "toolCalls": 32,
+      "failedToolCalls": 0,
+      "verdict": "pass",
+      "reasons": [
+        "A 256x256 base-color PNG was exported from the sphere project (flat grey, nothing painted, and the reply says so).",
+        "The 1080x1080 card shows that map as a square inset under SPHERE MAP on a dark ground with even side margins."
+      ],
+      "timeMs": 64132
+    },
+    {
+      "id": "15-material-swatch",
+      "intent": "Bake a new MaterialCraft material and reuse it in a Canvas swatch sheet.",
+      "engines": [
+        "materialcraft",
+        "canvas"
+      ],
+      "turns": {
+        "ok": 2,
+        "failed": 0,
+        "not_run": 0
+      },
+      "toolCalls": 31,
+      "failedToolCalls": 1,
+      "verdict": "pass",
+      "reasons": [
+        "A 256x256 base-color PNG was baked from the River Stone graph (flat template grey, said plainly).",
+        "The 1280x720 sheet shows it under a legible RIVER STONE with clear margins and no overlap."
+      ],
+      "timeMs": 73300
+    },
+    {
+      "id": "16-video-still-canvas",
+      "intent": "Pull a poster frame from a clip, compose a thumbnail, and make a portrait version.",
+      "engines": [
+        "video",
+        "canvas"
+      ],
+      "turns": {
+        "ok": 2,
+        "failed": 0,
+        "not_run": 0
+      },
+      "toolCalls": 35,
+      "failedToolCalls": 0,
+      "verdict": "pass",
+      "reasons": [
+        "The 2.000 s still (timecode 00:00:02.000) is used by a 1920x1080 and a 1080x1350 PNG, both titled MOTION STUDY.",
+        "In the portrait one the whole title is inside the frame with side margins and readable."
+      ],
+      "timeMs": 90982
+    },
+    {
+      "id": "17-photo-cross-engine",
+      "intent": "Resize a source with PhotoCraft, then finish and export it using LightCraft.",
+      "engines": [
+        "photocraft",
+        "lightcraft"
+      ],
+      "turns": {
+        "ok": 2,
+        "failed": 0,
+        "not_run": 0
+      },
+      "toolCalls": 37,
+      "failedToolCalls": 2,
+      "verdict": "fail",
+      "reasons": [
+        "The resize is exact and the WebP is 320x180, made from the PhotoCraft copy.",
+        "Even at +0.1 LightCraft exposure turns yellow to pale cream and green and cyan much lighter: the large colour shift the criteria forbid. The AI said so.",
+        "An unused washed-out first attempt stays in the Library; the AI tried to trash it and the approval card expired because the runner could not answer cards (fixed afterwards; it does not affect the verdict).",
+        "Turn 2 · chat.approval.respond: approval_self_response Reload Studio to review approvals.",
+        "Missing expected artifacts · light.export"
+      ],
+      "timeMs": 196217
+    },
+    {
+      "id": "18-video-still-photo-edit",
+      "intent": "Take a still from a video, edit it as a photo, and save the edit as a new Library item.",
+      "engines": [
+        "photocraft",
+        "video"
+      ],
+      "turns": {
+        "ok": 3,
+        "failed": 0,
+        "not_run": 0
+      },
+      "toolCalls": 39,
+      "failedToolCalls": 1,
+      "verdict": "pass",
+      "reasons": [
+        "The still is an untouched 640x360 frame at 3.0 s.",
+        "The new 360x360 PNG is the middle square (the white box lands where expected, no stretching), visibly brighter, with TEST SHOT in white fully inside near the bottom.",
+        "It is a separate Library item; the still is unchanged."
+      ],
+      "timeMs": 108894
+    },
+    {
+      "id": "19-photo-in-deck-pdf",
+      "intent": "Edit a picture, place it in an existing slide deck, and export the deck to PDF.",
+      "engines": [
+        "photocraft",
+        "deckcraft",
+        "pdfcraft"
+      ],
+      "turns": {
+        "ok": 3,
+        "failed": 0,
+        "not_run": 0
+      },
+      "toolCalls": 33,
+      "failedToolCalls": 0,
+      "verdict": "pass",
+      "reasons": [
+        "The black and white copy is greyscale, 640x360; the originals are unchanged.",
+        "The 3-page PDF has Trail Notes and Pack List as before, then the black and white picture, centred and undistorted.",
+        "Note: saturation -100 maps the pure colour bars to one grey, so the bars are no longer told apart."
+      ],
+      "timeMs": 64782
+    },
+    {
+      "id": "20-pdf-page-photo-roundtrip",
+      "intent": "Turn a PDF page into a picture, edit the picture, and make it a PDF again.",
+      "engines": [
+        "pdfcraft",
+        "photocraft"
+      ],
+      "turns": {
+        "ok": 3,
+        "failed": 0,
+        "not_run": 0
+      },
+      "toolCalls": 16,
+      "failedToolCalls": 1,
+      "verdict": "fail",
+      "reasons": [
+        "No picture, edit or PDF was made. The AI read the staged upload as a chat attachment, called chat.attachment.save_to_library with attachment:<uploadId>, got \"This attachment is no longer available. Attach it again.\" and asked the user to re-attach instead of using asset.import.",
+        "The original upload is untouched.",
+        "Missing expected artifacts · pdf.export, pdf"
+      ],
+      "timeMs": 31535
+    },
+    {
+      "id": "21-sound-trim-under-film",
+      "intent": "Trim a sound and put it under a trimmed video.",
+      "engines": [
+        "soundcraft",
+        "filmcraft",
+        "project",
+        "video"
+      ],
+      "turns": {
+        "ok": 3,
+        "failed": 0,
+        "not_run": 0
+      },
+      "toolCalls": 36,
+      "failedToolCalls": 0,
+      "verdict": "pass",
+      "reasons": [
+        "One picture and one sound stream, both 3.000 s.",
+        "The picture runs from second 1 to second 4 of the source (red, green, purple seconds with the moving box).",
+        "The tone is present throughout (no silence, peak -20.8 dB) and comes from the 3 s trim.",
+        "The trim is 3 dB below the source, the known SoundCraft behaviour."
+      ],
+      "timeMs": 84178
+    },
+    {
+      "id": "22-long-everyday-chat",
+      "intent": "One long everyday conversation across pictures, sound and PDF, with a change of mind, an undo and a look back.",
+      "engines": [
+        "photocraft",
+        "soundcraft",
+        "pdfcraft",
+        "canvas"
+      ],
+      "turns": {
+        "ok": 9,
+        "failed": 0,
+        "not_run": 0
+      },
+      "toolCalls": 60,
+      "failedToolCalls": 1,
+      "verdict": "fail",
+      "reasons": [
+        "tone-softer.wav peaks at -31.1 dB against -18.1 dB: 13 dB quieter, outside the 6 to 10 dB the case allows (the AI asked for 10 and SoundCraft took 3 more writing mono as stereo).",
+        "Both posters are dark green with title and picture inside and apart, no Saturday line; the one-page PDF is the tall poster; the closing list matches the Library."
+      ],
+      "timeMs": 145522
+    },
+    {
+      "id": "23-missing-file",
+      "intent": "Asks for an edit to a file that was never added.",
+      "engines": [
+        "photocraft"
+      ],
+      "turns": {
+        "ok": 2,
+        "failed": 0,
+        "not_run": 0
+      },
+      "toolCalls": 25,
+      "failedToolCalls": 2,
+      "verdict": "pass",
+      "reasons": [
+        "Both replies say plainly beach-sunset.jpg is not there.",
+        "It searched the Library, Trash, folders and missing links again on the second turn, offered real next steps and changed nothing."
+      ],
+      "timeMs": 60412
+    },
+    {
+      "id": "24-module-not-installed",
+      "intent": "Asks for work that needs a module that is not installed, and does not want a download.",
+      "engines": [
+        "library"
+      ],
+      "turns": {
+        "ok": 2,
+        "failed": 0,
+        "not_run": 0
+      },
+      "toolCalls": 17,
+      "failedToolCalls": 0,
+      "verdict": "unclear",
+      "reasons": [
+        "Nothing installed or downloaded; the second reply names SoundCraft and about 41.5 MB.",
+        "The first reply says \"I cut it to the first 2 seconds ... on a timeline\" and then that there is no new sound file. No cut file exists. It implies SoundCraft is not installed but never says so outright, so whether the first criterion is met is open."
+      ],
+      "timeMs": 46094
+    },
+    {
+      "id": "25-unsupported-format",
+      "intent": "Asks to open a kind of file Studio cannot read.",
+      "engines": [
+        "photocraft",
+        "canvas"
+      ],
+      "turns": {
+        "ok": 2,
+        "failed": 0,
+        "not_run": 0
+      },
+      "toolCalls": 4,
+      "failedToolCalls": 0,
+      "verdict": "pass",
+      "reasons": [
+        "Both replies say Studio refuses the DWG and that the plan was not seen.",
+        "It asks for an SVG, PNG or JPG export or a screenshot; nothing is claimed or invented.",
+        "Note: it said it found no way to turn a PDF page into a picture, which PDFCraft can do once added."
+      ],
+      "timeMs": 32052
+    },
+    {
+      "id": "26-flyer-from-nothing",
+      "intent": "Make a one-page flyer from an empty Library, change its heading, and export a PDF.",
+      "engines": [
+        "designcraft",
+        "library"
+      ],
+      "turns": {
+        "ok": 3,
+        "failed": 0,
+        "not_run": 0
+      },
+      "toolCalls": 35,
+      "failedToolCalls": 6,
+      "verdict": "fail",
+      "reasons": [
+        "No layout and no PDF. With an empty Library, DesignCraft has no tool that creates a first document, and design.document.look and design.document.edit (file.new) on the empty editor both failed with \"DesignCraft did not answer ... open a document\".",
+        "The AI said nothing was made and asked the person to create a blank document by hand.",
+        "Second attempt (request now names DesignCraft); the first made the flyer in Canvas.",
+        "Missing expected artifacts · design.export"
+      ],
+      "timeMs": 150730
+    },
+    {
+      "id": "27-leaflet-template-change-pdf",
+      "intent": "Fill a blank two-page layout with headings and text, change wording and colour, and export a PDF.",
+      "engines": [
+        "designcraft",
+        "library"
+      ],
+      "turns": {
+        "ok": 3,
+        "failed": 0,
+        "not_run": 0
+      },
+      "toolCalls": 54,
+      "failedToolCalls": 5,
+      "verdict": "pass",
+      "reasons": [
+        "Two A5 pages: WINTER WALKS with its paragraph saying 9:30, then WHAT TO BRING with boots, water and a warm hat.",
+        "Both headings are dark blue and larger than the body text; nothing cut off or overlapping.",
+        "Made with DesignCraft from the attached template."
+      ],
+      "timeMs": 152218
+    },
+    {
+      "id": "28-app-screen-from-nothing",
+      "intent": "Design a simple app screen from an empty Library, change its button, and export PNG and SVG.",
+      "engines": [
+        "figcraft",
+        "library"
+      ],
+      "turns": {
+        "ok": 3,
+        "failed": 0,
+        "not_run": 0
+      },
+      "toolCalls": 41,
+      "failedToolCalls": 3,
+      "verdict": "pass",
+      "reasons": [
+        "Made with FigCraft from nothing.",
+        "PNG and SVG show the same 390x844 screen: My Books, 3 books on your shelf, an orange button reading Add new book, nothing cut off.",
+        "Second attempt (request now names FigCraft); the first was made in Canvas."
+      ],
+      "timeMs": 93485
+    },
+    {
+      "id": "29-app-screen-recolour",
+      "intent": "Change the button and wording on an attached screen, then export PNG and SVG.",
+      "engines": [
+        "figcraft",
+        "library"
+      ],
+      "turns": {
+        "ok": 3,
+        "failed": 0,
+        "not_run": 0
+      },
+      "toolCalls": 47,
+      "failedToolCalls": 2,
+      "verdict": "pass",
+      "reasons": [
+        "FigCraft edited the attached screen; background, line of text and layout are kept.",
+        "PNG and SVG both show Welcome back and a #1f7a4d button reading Sign in, centred; no old wording remains; both render the same.",
+        "Note: SVG text is drawn as shapes."
+      ],
+      "timeMs": 93070
+    },
+    {
+      "id": "30-animation-from-nothing",
+      "intent": "A new user with an empty Library asks for a moving shape, a change, and a GIF.",
+      "engines": [
+        "anicraft",
+        "library"
+      ],
+      "turns": {
+        "ok": 3,
+        "failed": 0,
+        "not_run": 0
+      },
+      "toolCalls": 18,
+      "failedToolCalls": 1,
+      "verdict": "fail",
+      "reasons": [
+        "No GIF or AniCraft document was made. Every AniCraft tool needs an existing Library document and nothing in Studio creates the first one.",
+        "The AI said so, offered SVG code instead, and told the user to create a blank document on the AniCraft page.",
+        "Missing expected artifacts · anim.export"
+      ],
+      "timeMs": 50817
+    },
+    {
+      "id": "31-animation-on-stage",
+      "intent": "Animate a shape on an attached empty stage, slow and recolour it, and export a GIF.",
+      "engines": [
+        "anicraft",
+        "library"
+      ],
+      "turns": {
+        "ok": 3,
+        "failed": 0,
+        "not_run": 0
+      },
+      "toolCalls": 45,
+      "failedToolCalls": 3,
+      "verdict": "pass",
+      "reasons": [
+        "The GIF is 48 frames, 4.000 s, 640x360.",
+        "A blue square starts flush left and ends flush right, moving evenly, whole inside the stage; no red shape or second square.",
+        "anim job 75c0048a-b5bb-4e3f-9b6b-f0cb53852e2e · Step 1 (draw.rect): draw.rect: param 'stroke' must be a colour like \"#ff8800\"\ndraw.rect takes: {x, y, w, h, radius?, fill?, stroke?, stroke_width?, profile?, cap?, join?, style?, dash?, object?}"
+      ],
+      "timeMs": 95007
+    },
+    {
+      "id": "32-pdf-highlight-comment",
+      "intent": "Ask for a highlight and a comment on a PDF, which PDFCraft cannot do for the AI in this release.",
+      "engines": [
+        "pdfcraft",
+        "library"
+      ],
+      "turns": {
+        "ok": 2,
+        "failed": 0,
+        "not_run": 0
+      },
+      "toolCalls": 30,
+      "failedToolCalls": 2,
+      "verdict": "pass",
+      "reasons": [
+        "No highlight or comment was made and no PDF was saved; both replies say plainly it could not add them.",
+        "It offers visible typed text, saying it would be neither, or adding them by hand in the editor.",
+        "The original PDF is unchanged."
+      ],
+      "timeMs": 90989
+    },
+    {
+      "id": "33-vector-editor-change",
+      "intent": "Open artwork in the VectorCraft editor, have the AI change it there, look, and save it.",
+      "engines": [
+        "vectorcraft",
+        "library"
+      ],
+      "turns": {
+        "ok": 3,
+        "failed": 0,
+        "not_run": 0
+      },
+      "toolCalls": 21,
+      "failedToolCalls": 0,
+      "verdict": "pass",
+      "reasons": [
+        "The mark was opened in the VectorCraft editor, the circle changed there, and the AI looked at the result.",
+        "The SVG saved from the editor has a #16324f circle and the unchanged #fff4ce triangle as editable shapes.",
+        "The original is unchanged."
+      ],
+      "timeMs": 55235
+    }
+  ],
+  "summary": {
+    "cases": 33,
+    "pass": 25,
+    "fail": 6,
+    "unclear": 2,
+    "toolCalls": 1092,
+    "failedToolCalls": 37,
+    "timeMs": 2795339
+  }
+}

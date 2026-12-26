@@ -1,0 +1,1 @@
+{"verdict":"pass","reasons":["One picture and one sound stream, both 3.000 s.","The picture runs from second 1 to second 4 of the source (red, green, purple seconds with the moving box).","The tone is present throughout (no silence, peak -20.8 dB) and comes from the 3 s trim.","The trim is 3 dB below the source, the known SoundCraft behaviour."]}

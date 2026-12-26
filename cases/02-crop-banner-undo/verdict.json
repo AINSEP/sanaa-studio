@@ -1,0 +1,1 @@
+{"verdict":"pass","reasons":["The crop is the 320x180 centre of the chart.","Three 1280x720 banners with PATTERN LAB and the crop in the same place; the second headline is clearly larger.","The third export is byte-identical to the first, so the undo restored the existing document."]}

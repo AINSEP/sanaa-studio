@@ -1,0 +1,10 @@
+
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="400" height="300" viewBox="0 0 400 300">
+  <title>art.svg</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <rect x="60" y="50" width="80" height="60" fill="#c0392b"></rect>
+    <rect x="60" y="120" width="60" height="80" fill="#2471a3"></rect>
+    <circle cx="95" cy="220" r="35" fill="#1e8449"></circle>
+    <text transform="matrix(1 0 0 1 60 260)" x="0" y="0" xml:space="preserve" font-family="Inter, sans-serif" font-size="28" fill="#111111"><tspan x="0" y="0">Probe words here</tspan></text>
+  </g>
+</svg>

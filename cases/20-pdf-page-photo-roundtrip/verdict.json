@@ -1,0 +1,1 @@
+{"verdict":"fail","reasons":["No picture, edit or PDF was made. The AI read the staged upload as a chat attachment, called chat.attachment.save_to_library with attachment:<uploadId>, got \"This attachment is no longer available. Attach it again.\" and asked the user to re-attach instead of using asset.import.","The original upload is untouched."]}

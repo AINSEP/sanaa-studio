@@ -1,0 +1,1 @@
+{"verdict":"pass","reasons":["WAV is 2.000 s at 48 kHz; FLAC is 2.000 s at 48 kHz with identical levels, and its provenance names the trim as source.","Renamed to Calibration tone final.flac and found again by that name.","Note: the trim is 3 dB quieter than the source (mono written as stereo), the known SoundCraft behaviour; the criteria do not cover level."]}

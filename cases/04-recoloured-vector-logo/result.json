@@ -1,0 +1,1225 @@
+{
+  "id": "04-recoloured-vector-logo",
+  "intent": "Recolour an imported vector logo and export SVG plus a raster proof.",
+  "engines": [
+    "vectorcraft",
+    "library"
+  ],
+  "judgeCriteria": [
+    "The proof uses the recoloured SVG as its source.",
+    "The PNG and SVG show the same two shapes and colours."
+  ],
+  "studioWindow": true,
+  "turns": [
+    {
+      "number": 1,
+      "message": "Import the attached mark as editable vector artwork. Change the teal disk to deep maroon (#7A2338), keeping the cream triangle as it is, and export an SVG.\n\nStudio attachments (staged for import):\n- mark.svg (uploadId 87a2b629-3942-4ed7-876a-3a327a465a31)",
+      "status": "ok",
+      "text": "I changed the teal disk to deep maroon (#7A2338) and exported the result as **mark-artwork.svg** (240 × 240). You'll find it in your Library.\n\nThe cream triangle keeps its colour (#FFF4CE), shape and position. The disk and triangle are still separate, editable vector paths. Your original is also in the Library as **mark.svg**, unchanged.",
+      "calls": [
+        {
+          "name": "search_tools",
+          "input": {
+            "query": "get current page context",
+            "limit": 8
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "[{\"id\":\"get_page_context\",\"description\":\"Read the active Studio page, current selection, visible entity IDs, and optional modules available to install. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":10.806005969989616,\"provenance\":\"first-party\",\"inputSignature\":\"no arguments\",\"readOnly\":true},{\"id\":\"canvas.state.get\",\"description\":\"Read a Canvas document's full state: current revision, mode, engine, pages, artboards, and ordered layers. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":8.44278344117905,\"provenance\":\"first-party\",\"inputSignature\":\"documentId: string\",\"readOnly\":true},{\"id\":\"studio.context.set\",\"description\":\"Publish the currently open Studio route, visible entity IDs, and selected IDs to server state. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":7.814244330735971,\"provenance\":\"first-party\",\"inputSignature\":\"route: enum, selectedIds: array<string>, visibleIds: array<string>, folderId?: any, documentId?: string, artboardId?: string, layerId?: string, jobId?: string, brandId?: string, fontId?: string\",\"readOnly\":false},{\"id\":\"canvas.interaction.get\",\"description\":\"Read the active layer selection, viewport pan/zoom, and active sketch tool for a Canvas artboard. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":6.448387201450423,\"provenance\":\"first-party\",\"inputSignature\":\"documentId: string, artboardId: string, view?: string\",\"readOnly\":true},{\"id\":\"canvas.layers.list\",\"description\":\"List all layers on one artboard in paint order with their IDs, normalized top-left bounds, rotation, and content. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":5.206350169923426,\"provenance\":\"first-party\",\"inputSignature\":\"documentId: string, artboardId: string\",\"readOnly\":true},{\"id\":\"canvas.layer.find\",\"description\":\"Search an artboard's layers by case-insensitive substring match against layer name or text content. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":5.206350169923426,\"provenance\":\"first-party\",\"inputSignature\":\"documentId: string, artboardId: string, query: string\",\"readOnly\":true},{\"id\":\"canvas.hit_test\",\"description\":\"Find the topmost visible layer at an artboard pixel coordinate (x, y) from top-left and return its rotated pixel bounds. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":5.206350169923426,\"provenance\":\"first-party\",\"inputSignature\":\"documentId: string, artboardId: string, x: number, y: number\",\"readOnly\":true},{\"id\":\"canvas.media.links\",\"description\":\"Inspect all image layers on an artboard and report whether each linked Library asset is available or missing. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":5.206350169923426,\"provenance\":\"first-party\",\"inputSignature\":\"documentId: string, artboardId: string\",\"readOnly\":true}]"
+              }
+            ]
+          },
+          "isError": false
+        },
+        {
+          "name": "search_tools",
+          "input": {
+            "query": "import staged attachment SVG as editable vector layers into a design",
+            "limit": 15
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "[{\"id\":\"canvas.svg.import\",\"description\":\"Import raw SVG markup onto an artboard as editable Canvas groups, paths, shapes, and simple text. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":14.983651059671203,\"provenance\":\"first-party\",\"inputSignature\":\"documentId: string, artboardId: string, revision: integer, svg: string, name: string\",\"readOnly\":false},{\"id\":\"chat.attachment.save_to_library\",\"description\":\"Save a file attached to the current message into the Library. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":8.485473165828527,\"provenance\":\"first-party\",\"inputSignature\":\"id: string, folderId?: any\",\"readOnly\":false},{\"id\":\"vector.inspect\",\"description\":\"Inspect the artboards and object tree of a Library SVG, PDF, or raster asset through VectorCraft. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":8.230494216288939,\"provenance\":\"first-party\",\"inputSignature\":\"assetId: string, depth?: integer, childLimit?: integer, ids?: array<integer>, kind?: string, limit?: integer, offset?: integer\",\"readOnly\":true},{\"id\":\"vector.run_command\",\"description\":\"Queue a VectorCraft job to run 1 to 8 catalog commands on a Library artwork and export the result. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":8.173565286330174,\"provenance\":\"first-party\",\"inputSignature\":\"id: string, assetId: string, steps: array<{command: string, params: object}>, stripMetadata?: boolean, format?: \\\"svg\\\"|\\\"png\\\"|\\\"pdf\\\"\",\"readOnly\":false},{\"id\":\"canvas.export.svg\",\"description\":\"Export a Canvas artboard as a new SVG vector asset saved in the media Library. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":7.75936696341245,\"provenance\":\"first-party\",\"inputSignature\":\"documentId: string, artboardId: string, id: string\",\"readOnly\":false},{\"id\":\"asset.import\",\"description\":\"Import an owner-staged media upload into the Library under a caller-chosen asset ID. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":7.052610187546801,\"provenance\":\"first-party\",\"inputSignature\":\"id: string, name: string, uploadId: string, folderId: any\",\"readOnly\":false},{\"id\":\"fonts.install\",\"description\":\"Install a font family from the open-font catalog or import an owner-staged TTF/OTF font file. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":6.415915139655287,\"provenance\":\"first-party\",\"inputSignature\":\"call describe_tool for the arguments\",\"readOnly\":false},{\"id\":\"vector.convert\",\"description\":\"Queue a VectorCraft job to convert a Library SVG, PDF, or raster image into SVG, PNG, or PDF. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":5.8325246399631805,\"provenance\":\"first-party\",\"inputSignature\":\"id: string, assetId: string, format: \\\"svg\\\"|\\\"png\\\"|\\\"pdf\\\", stripMetadata?: boolean, artboard?: integer\",\"readOnly\":false},{\"id\":\"vector.export\",\"description\":\"Queue a VectorCraft job to export a Library artwork to SVG, PNG, or PDF with format-specific export options. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":5.708183582758237,\"provenance\":\"first-party\",\"inputSignature\":\"call describe_tool for the arguments\",\"readOnly\":false},{\"id\":\"fonts.outline\",\"description\":\"Generate normalized SVG vector path outlines for a text string using an installed font's primary face. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":5.390608358124,\"provenance\":\"first-party\",\"inputSignature\":\"id: string, text: string\",\"readOnly\":true},{\"id\":\"project.import\",\"description\":\"Import a supported OpenTimelineIO JSON document as a new saved project at revision 0, stripping external media links. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":4.986756289553109,\"provenance\":\"first-party\",\"inputSignature\":\"id: string, text: string\",\"readOnly\":false},{\"id\":\"project.caption.import\",\"description\":\"Replace a project's entire caption track from plain SRT or WebVTT text as one undoable revision. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":4.971924337499833,\"provenance\":\"first-party\",\"inputSignature\":\"id: string, revision: integer, kind: \\\"srt\\\"|\\\"vtt\\\", text: string, replace: boolean\",\"readOnly\":false},{\"id\":\"chat.attachment.read\",\"description\":\"Read a file the owner attached to the message being answered. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":4.8090461275418015,\"provenance\":\"first-party\",\"inputSignature\":\"id: string, offset?: integer\",\"readOnly\":true},{\"id\":\"vector.document.save\",\"description\":\"Save the artwork open in the VectorCraft editor to the Library as a new item. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":4.628015570602877,\"provenance\":\"first-party\",\"inputSignature\":\"id: string, name?: string\",\"readOnly\":false},{\"id\":\"vector.document.edit\",\"description\":\"Run VectorCraft commands on the artwork that is open in the editor, keeping the owner's unsaved hand edits. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":4.415248261031518,\"provenance\":\"first-party\",\"inputSignature\":\"steps: array<{command: string, params: object}>\",\"readOnly\":false}]"
+              }
+            ]
+          },
+          "isError": false
+        },
+        {
+          "name": "search_tools",
+          "input": {
+            "query": "export design as SVG file",
+            "limit": 10
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "[{\"id\":\"canvas.export.svg\",\"description\":\"Export a Canvas artboard as a new SVG vector asset saved in the media Library. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":10.54895783243276,\"provenance\":\"first-party\",\"inputSignature\":\"documentId: string, artboardId: string, id: string\",\"readOnly\":false},{\"id\":\"vector.export\",\"description\":\"Queue a VectorCraft job to export a Library artwork to SVG, PNG, or PDF with format-specific export options. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":9.836565583146557,\"provenance\":\"first-party\",\"inputSignature\":\"call describe_tool for the arguments\",\"readOnly\":false},{\"id\":\"canvas.export.png\",\"description\":\"Export a Canvas artboard as a new PNG image asset saved in the media Library. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":9.763007627761992,\"provenance\":\"first-party\",\"inputSignature\":\"documentId: string, artboardId: string, id: string\",\"readOnly\":false},{\"id\":\"canvas.svg.import\",\"description\":\"Import raw SVG markup onto an artboard as editable Canvas groups, paths, shapes, and simple text. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":7.303402034640687,\"provenance\":\"first-party\",\"inputSignature\":\"documentId: string, artboardId: string, revision: integer, svg: string, name: string\",\"readOnly\":false},{\"id\":\"vector.run_command\",\"description\":\"Queue a VectorCraft job to run 1 to 8 catalog commands on a Library artwork and export the result. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":6.933396601476064,\"provenance\":\"first-party\",\"inputSignature\":\"id: string, assetId: string, steps: array<{command: string, params: object}>, stripMetadata?: boolean, format?: \\\"svg\\\"|\\\"png\\\"|\\\"pdf\\\"\",\"readOnly\":false},{\"id\":\"vector.document.save\",\"description\":\"Save the artwork open in the VectorCraft editor to the Library as a new item. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":5.390825380243022,\"provenance\":\"first-party\",\"inputSignature\":\"id: string, name?: string\",\"readOnly\":false},{\"id\":\"vector.job.cancel\",\"description\":\"Cancel a queued or running VectorCraft job before it begins filing results. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":5.119682765098921,\"provenance\":\"first-party\",\"inputSignature\":\"id: string\",\"readOnly\":false},{\"id\":\"canvas.document.list\",\"description\":\"List saved Canvas documents with their names, revisions, pages, and artboard IDs. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":5.013184387201968,\"provenance\":\"first-party\",\"inputSignature\":\"limit?: integer, after?: string\",\"readOnly\":true},{\"id\":\"project.caption.export\",\"description\":\"Export a project's saved caption cues as formatted SRT or WebVTT text. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":5.008329387442168,\"provenance\":\"first-party\",\"inputSignature\":\"id: string, kind: \\\"srt\\\"|\\\"vtt\\\"\",\"readOnly\":true},{\"id\":\"project.export\",\"description\":\"Serialize a saved timeline project as OpenTimelineIO (OTIO) JSON text. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":5.0072644271167075,\"provenance\":\"first-party\",\"inputSignature\":\"id: string\",\"readOnly\":true}]"
+              }
+            ]
+          },
+          "isError": false
+        },
+        {
+          "name": "execute_readonly_delegated_tool",
+          "input": {
+            "toolId": "get_page_context"
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"route\":\"/library\",\"selectedIds\":[],\"visibleIds\":[],\"folderId\":null,\"installableModules\":[{\"id\":\"photocraft\",\"name\":\"PhotoCraft\",\"description\":\"Adjust, crop, resize and export Library images. Every edit saves a new image and keeps the original.\",\"downloadBytes\":243227862,\"state\":\"install to use\"},{\"id\":\"lightcraft\",\"name\":\"LightCraft\",\"description\":\"Develop and export Library photos with LightCraft.\",\"downloadBytes\":252887062,\"state\":\"install to use\"},{\"id\":\"pdfcraft\",\"name\":\"PdfCraft\",\"description\":\"Inspect, merge, split, compress and export Library PDFs.\",\"downloadBytes\":211697505,\"state\":\"install to use\"},{\"id\":\"soundcraft\",\"name\":\"SoundCraft\",\"description\":\"Inspect, trim, mix and export Library audio.\",\"downloadBytes\":41530872,\"state\":\"install to use\"},{\"id\":\"texturecraft\",\"name\":\"TextureCraft\",\"description\":\"Create and inspect textures for 3D surfaces and export them as Library images.\",\"downloadBytes\":83227992,\"state\":\"install to use\"},{\"id\":\"effectcraft\",\"name\":\"EffectCraft\",\"description\":\"Apply visual effects to Library videos and export the results.\",\"downloadBytes\":149788057,\"state\":\"install to use\"},{\"id\":\"deckcraft\",\"name\":\"DeckCraft\",\"description\":\"Inspect and edit Library presentations, and export slides to PDF.\",\"downloadBytes\":125713637,\"state\":\"install to use\"},{\"id\":\"materialcraft\",\"name\":\"MaterialCraft\",\"description\":\"Inspect, create and export procedural materials.\",\"downloadBytes\":119119609,\"state\":\"install to use\"},{\"id\":\"filmcraft\",\"name\":\"FilmCraft\",\"description\":\"Inspect, trim, join, transcode and export Library video with the optional FilmCraft engine.\",\"downloadBytes\":144940864,\"state\":\"install to use\"},{\"id\":\"anicraft\",\"name\":\"AniCraft\",\"description\":\"Inspect, edit and export Library animations.\",\"downloadBytes\":35773176,\"state\":\"install to use\"},{\"id\":\"figcraft\",\"name\":\"FigCraft\",\"description\":\"Inspect, edit, export and convert Library designs with FigCraft.\",\"downloadBytes\":159249925,\"state\":\"install to use\"},{\"id\":\"designcraft\",\"name\":\"DesignCraft\",\"description\":\"Inspect page layouts, export PDFs and convert DesignCraft and InDesign files.\",\"downloadBytes\":235390445,\"state\":\"install to use\"}]}"
+              }
+            ]
+          },
+          "isError": false
+        },
+        {
+          "name": "describe_tool",
+          "input": {
+            "id": "canvas.svg.import"
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"description\":\"Import raw SVG markup onto an artboard as editable Canvas groups, paths, shapes, and simple text.\\nUse when: Adding an SVG icon, logo, or vector illustration directly from SVG text onto a Canvas artboard.\\nDon't use when: Exporting an artboard to SVG (use canvas.export.svg instead) or converting a Library vector file with VectorCraft (use vector.convert instead).\\nArguments: documentId, artboardId, revision (from canvas.state.get), name (base name 1–160 chars for imported layers), svg (SVG markup string, 1–96000 chars, not a file path).\\nReturns: Object { document, skipped } containing the updated CanvasDocument and an array of any skipped unsupported SVG elements or unsafe attributes.\\nSide effects: Appends generated editable layers to the artboard in SQLite as one undo step.\\nFails when: not_found if document or artboard does not exist; conflict if revision is stale or adding layers exceeds the layer limit (500 by default); invalid_input if SVG text is invalid or empty.\\nExample requests: \\\"import this SVG icon onto my canvas\\\"; \\\"turn this SVG markup into editable layers\\\".\",\"readOnly\":false,\"inputSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"documentId\":{\"type\":\"string\",\"format\":\"uuid\",\"pattern\":\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\"},\"artboardId\":{\"type\":\"string\",\"format\":\"uuid\",\"pattern\":\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\"},\"revision\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991},\"svg\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":96000},\"name\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":160}},\"required\":[\"documentId\",\"artboardId\",\"revision\",\"svg\",\"name\"],\"additionalProperties\":false},\"usageNotes\":\"Use the current artboard and revision from canvas.state.get. Send SVG text, not a file path.\",\"id\":\"canvas.svg.import\",\"inputExample\":{\"documentId\":\"00000000-0000-4000-8000-000000000001\",\"artboardId\":\"00000000-0000-4000-8000-000000000001\",\"revision\":0,\"name\":\"Mark\",\"svg\":\"<svg viewBox=\\\"0 0 10 10\\\"><rect width=\\\"8\\\" height=\\\"8\\\"/></svg>\"},\"provenance\":\"first-party\",\"inputSignature\":\"documentId: string, artboardId: string, revision: integer, svg: string, name: string\",\"callAs\":\"gateway\",\"call\":\"execute_delegated_tool({\\\"toolId\\\":\\\"canvas.svg.import\\\",\\\"input\\\":{}})\"}"
+              }
+            ]
+          },
+          "isError": false
+        },
+        {
+          "name": "describe_tool",
+          "input": {
+            "id": "canvas.export.svg"
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"description\":\"Export a Canvas artboard as a new SVG vector asset saved in the media Library.\\nUse when: Saving a Canvas artboard as an editable/scalable SVG file in the Library.\\nDon't use when: Exporting a raster PNG image (use canvas.export.png instead) or importing SVG into a canvas (use canvas.svg.import instead).\\nArguments: documentId, artboardId, and id (fresh result asset UUID from studio.ids.new; reuse only when retrying the same export).\\nReturns: Created Library Asset object for the exported SVG.\\nSide effects: Serializes the artboard to SVG and inserts a new vector asset in the Library with provenance.\\nFails when: not_found if documentId or artboardId does not exist; conflict if id was already used for a different asset; invalid_input if IDs are invalid.\\nExample requests: \\\"export this canvas artboard as an SVG\\\"; \\\"save my vector graphic to the Library as SVG\\\".\",\"readOnly\":false,\"inputSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"documentId\":{\"type\":\"string\",\"format\":\"uuid\",\"pattern\":\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\"},\"artboardId\":{\"type\":\"string\",\"format\":\"uuid\",\"pattern\":\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\"},\"id\":{\"type\":\"string\",\"format\":\"uuid\",\"pattern\":\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\"}},\"required\":[\"documentId\",\"artboardId\",\"id\"],\"additionalProperties\":false},\"usageNotes\":\"Use a real document and artboard pair. Get an SVG asset ID from studio.ids.new and reuse that ID only for the same export.\",\"id\":\"canvas.export.svg\",\"inputExample\":{\"documentId\":\"00000000-0000-4000-8000-000000000001\",\"artboardId\":\"00000000-0000-4000-8000-000000000001\",\"id\":\"00000000-0000-4000-8000-000000000001\"},\"provenance\":\"first-party\",\"inputSignature\":\"documentId: string, artboardId: string, id: string\",\"callAs\":\"gateway\",\"call\":\"execute_delegated_tool({\\\"toolId\\\":\\\"canvas.export.svg\\\",\\\"input\\\":{}})\"}"
+              }
+            ]
+          },
+          "isError": false
+        },
+        {
+          "name": "describe_tool",
+          "input": {
+            "id": "chat.attachment.read"
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"description\":\"Read a file the owner attached to the message being answered.\\nUse when: The message lists an attached file and you need its content.\\nDon't use when: Reading Library assets; use the Library and editor tools instead.\\nArguments: id (the attachment id listed with the message), offset (optional character position to continue a long text).\\nReturns: The image itself, or the file's text with nextOffset when more remains.\\nSide effects: None; read-only.\\nFails when: not_found once the reply has ended or for another reply's file; unavailable for a file that is neither an image nor text.\\nExample requests: \\\"look at the picture I attached\\\"; \\\"summarize this file\\\".\",\"readOnly\":true,\"inputSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\",\"pattern\":\"^attachment:[a-f0-9-]{36}$\"},\"offset\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991}},\"required\":[\"id\"],\"additionalProperties\":false},\"id\":\"chat.attachment.read\",\"inputExample\":{\"id\":\"attachment:00000000-0000-4000-8000-000000000001\"},\"provenance\":\"first-party\",\"inputSignature\":\"id: string, offset?: integer\",\"callAs\":\"gateway\",\"call\":\"execute_readonly_delegated_tool({\\\"toolId\\\":\\\"chat.attachment.read\\\",\\\"input\\\":{}})\"}"
+              }
+            ]
+          },
+          "isError": false
+        },
+        {
+          "name": "describe_tool",
+          "input": {
+            "id": "chat.attachment.save_to_library"
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"description\":\"Save a file attached to the current message into the Library.\\nUse when: The owner asks to keep, save or import an attached file.\\nDon't use when: The owner only wants the file looked at; use chat.attachment.read instead.\\nArguments: id (the attachment id listed with the message), folderId (optional Library folder UUID; omit for the root).\\nReturns: The new Library asset.\\nSide effects: Copies the file into managed Library storage.\\nFails when: not_found once the reply has ended (ask the owner to attach it again) or for a missing folder; invalid_input for a file type the Library does not take.\\nExample requests: \\\"save this image to my Library\\\"; \\\"add the attached clip to Media\\\".\",\"readOnly\":false,\"inputSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\",\"pattern\":\"^attachment:[a-f0-9-]{36}$\"},\"folderId\":{\"anyOf\":[{\"type\":\"string\",\"format\":\"uuid\",\"pattern\":\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\"},{\"type\":\"null\"}]}},\"required\":[\"id\"],\"additionalProperties\":false},\"id\":\"chat.attachment.save_to_library\",\"inputExample\":{\"id\":\"attachment:00000000-0000-4000-8000-000000000001\"},\"provenance\":\"first-party\",\"inputSignature\":\"id: string, folderId?: any\",\"callAs\":\"gateway\",\"call\":\"execute_delegated_tool({\\\"toolId\\\":\\\"chat.attachment.save_to_library\\\",\\\"input\\\":{}})\"}"
+              }
+            ]
+          },
+          "isError": false
+        },
+        {
+          "name": "describe_tool",
+          "input": {
+            "id": "asset.import"
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"description\":\"Import an owner-staged media upload into the Library under a caller-chosen asset ID.\\nUse when: Filing a newly uploaded image, video, audio, or document from staging into the Library root or a folder.\\nDon't use when: Importing a local TTF/OTF font (use fonts.install instead) or moving an already-imported asset (use asset.move instead).\\nArguments: id (fresh UUID from studio.ids.new; reuse on retry for idempotency), uploadId (UUID of the staged upload), name (1–160 chars), folderId (existing folder UUID or null for root).\\nReturns: The newly saved Asset object (or the existing one if retried with the same id and import receipt).\\nSide effects: Moves the staged file into managed Library storage, inserts an asset record in SQLite, and releases the staged upload.\\nFails when: conflict if id was already used for a different upload/name/folder; not_found if folderId or uploadId does not exist; invalid_input if fields or media fail validation.\\nExample requests: \\\"import my uploaded photo into the Library\\\"; \\\"save this staged video clip into the Footage folder\\\".\",\"readOnly\":false,\"inputSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\",\"format\":\"uuid\",\"pattern\":\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\"},\"name\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":160},\"uploadId\":{\"type\":\"string\",\"format\":\"uuid\",\"pattern\":\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\"},\"folderId\":{\"anyOf\":[{\"type\":\"string\",\"format\":\"uuid\",\"pattern\":\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\"},{\"type\":\"null\"}]}},\"required\":[\"id\",\"name\",\"uploadId\",\"folderId\"],\"additionalProperties\":false},\"usageNotes\":\"Use the owner-staged uploadId. Get a result ID from studio.ids.new and keep it on retry. Use an existing folder ID or null for the root.\",\"id\":\"asset.import\",\"inputExample\":{\"id\":\"00000000-0000-4000-8000-000000000001\",\"uploadId\":\"00000000-0000-4000-8000-000000000001\",\"name\":\"Interview\",\"folderId\":null},\"provenance\":\"first-party\",\"inputSignature\":\"id: string, name: string, uploadId: string, folderId: any\",\"callAs\":\"gateway\",\"call\":\"execute_delegated_tool({\\\"toolId\\\":\\\"asset.import\\\",\\\"input\\\":{}})\"}"
+              }
+            ]
+          },
+          "isError": false
+        },
+        {
+          "name": "describe_tool",
+          "input": {
+            "id": "vector.run_command"
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"description\":\"Queue a VectorCraft job to run 1 to 8 catalog commands on a Library artwork and export the result.\\nUse when: Creating or editing vector shapes, paths, styles, or artboards using VectorCraft catalog commands and saving the output to the Library.\\nDon't use when: Only inspecting an existing vector asset — use vector.inspect instead; converting/exporting without edits — use vector.convert or vector.export instead; or finding command IDs — use vector.list_commands and vector.describe_command instead.\\nArguments: id (fresh job UUID distinct from assetId), assetId (Library SVG, PDF, PNG, JPEG, or WebP UUID), steps (1–8 objects of { command, params } passing hygiene checks), optional format (\\\"svg\\\" default, \\\"png\\\", or \\\"pdf\\\"), and optional stripMetadata.\\nReturns: DocumentJob with id, assetId, operation, state, progress, engineOutput, resultAssetIds, notices, message, errorId, and updatedAt; poll vector.job.get for results.\\nSide effects: Queues a VectorCraft job that files a new Library asset; leaves the original asset unmodified.\\nFails when: invalid_input if id matches assetId, steps fail count/hygiene checks, or source MIME is unsupported; not_found if assetId does not exist; conflict if id was used for another edit; busy if 8 active jobs are queued; unavailable if VectorCraft is not ready or removed; approval_required if an agent lacks owner approval.\\nExample requests: \\\"add a rectangle shape to this SVG file\\\"; \\\"run VectorCraft path edits and save a new SVG\\\".\",\"readOnly\":false,\"inputSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\",\"format\":\"uuid\",\"pattern\":\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\"},\"assetId\":{\"type\":\"string\",\"format\":\"uuid\",\"pattern\":\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\"},\"stripMetadata\":{\"type\":\"boolean\"},\"steps\":{\"minItems\":1,\"maxItems\":8,\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"command\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":128},\"params\":{\"type\":\"object\",\"propertyNames\":{\"type\":\"string\"},\"additionalProperties\":{}}},\"required\":[\"command\",\"params\"],\"additionalProperties\":false}},\"format\":{\"type\":\"string\",\"enum\":[\"svg\",\"png\",\"pdf\"]}},\"required\":[\"id\",\"assetId\",\"steps\"],\"additionalProperties\":false},\"usageNotes\":\"Files a new Library asset. Follow the returned job with vector.job.get. Use vector.list_commands to find IDs and parameters. The default result is SVG.\",\"id\":\"vector.run_command\",\"inputExample\":{\"id\":\"00000000-0000-4000-8000-000000000002\",\"assetId\":\"00000000-0000-4000-8000-000000000001\",\"steps\":[{\"command\":\"shape.rectangle\",\"params\":{\"x\":0,\"y\":0,\"width\":100,\"height\":60}}]},\"provenance\":\"first-party\",\"inputSignature\":\"id: string, assetId: string, steps: array<{command: string, params: object}>, stripMetadata?: boolean, format?: \\\"svg\\\"|\\\"png\\\"|\\\"pdf\\\"\",\"callAs\":\"gateway\",\"call\":\"execute_delegated_tool({\\\"toolId\\\":\\\"vector.run_command\\\",\\\"input\\\":{}})\"}"
+              }
+            ]
+          },
+          "isError": false
+        },
+        {
+          "name": "describe_tool",
+          "input": {
+            "id": "vector.inspect"
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"description\":\"Inspect the artboards and object tree of a Library SVG, PDF, or raster asset through VectorCraft.\\nUse when: Listing artboards, node IDs, or object hierarchy in a vector or graphic asset before converting, exporting, or editing it.\\nDon't use when: Discovering VectorCraft command IDs — use vector.list_commands instead; or modifying the artwork — use vector.run_command instead.\\nArguments: assetId (Library UUID of an SVG, PDF, PNG, JPEG, or WebP asset), optional depth, childLimit, ids (up to 10,000 non-negative integers), kind (node kind string without paths/URLs), limit, and offset.\\nReturns: Object with text (untrusted engine output describing artboards and objects).\\nSide effects: None; read-only inspection in temporary staging.\\nFails when: invalid_input if assetId is not a supported SVG/PDF/PNG/JPEG/WebP or fields fail validation; not_found if assetId does not exist; busy if 2 VectorCraft inspections are already running; unavailable if the module was removed or VectorCraft is not ready.\\nExample requests: \\\"list the artboards and shapes in this SVG\\\"; \\\"inspect the objects inside this vector file\\\".\",\"readOnly\":true,\"inputSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"assetId\":{\"type\":\"string\",\"format\":\"uuid\",\"pattern\":\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\"},\"depth\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991},\"childLimit\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991},\"ids\":{\"maxItems\":10000,\"type\":\"array\",\"items\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991}},\"kind\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64},\"limit\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991},\"offset\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991}},\"required\":[\"assetId\"],\"additionalProperties\":false},\"id\":\"vector.inspect\",\"inputExample\":{\"assetId\":\"00000000-0000-4000-8000-000000000001\",\"depth\":1},\"provenance\":\"first-party\",\"inputSignature\":\"assetId: string, depth?: integer, childLimit?: integer, ids?: array<integer>, kind?: string, limit?: integer, offset?: integer\",\"callAs\":\"gateway\",\"call\":\"execute_readonly_delegated_tool({\\\"toolId\\\":\\\"vector.inspect\\\",\\\"input\\\":{}})\"}"
+              }
+            ]
+          },
+          "isError": false
+        },
+        {
+          "name": "describe_tool",
+          "input": {
+            "id": "vector.export"
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"description\":\"Queue a VectorCraft job to export a Library artwork to SVG, PNG, or PDF with format-specific export options.\\nUse when: Exporting an SVG, PNG, or PDF with explicit settings such as PNG scale/background, SVG outlineText/decimals, or includeArtboardFill.\\nDon't use when: Doing a simple format conversion without extra export options — use vector.convert instead; or running drawing/editing steps first — use vector.run_command instead.\\nArguments: id (fresh job UUID distinct from assetId), assetId (Library SVG, PDF, PNG, JPEG, or WebP UUID), format (\\\"svg\\\"|\\\"png\\\"|\\\"pdf\\\"), optional artboard, includeArtboardFill, stripMetadata; plus outlineText/decimals (1–7) for svg, or scale (0.01–64)/background (\\\"transparent\\\"|\\\"white\\\"|\\\"black\\\"|#RRGGBB) for png.\\nReturns: DocumentJob with id, assetId, operation, state, progress, engineOutput, resultAssetIds, notices, message, errorId, and updatedAt; poll vector.job.get for resultAssetIds.\\nSide effects: Queues a VectorCraft job that publishes a new exported Library asset; does not alter the source file.\\nFails when: invalid_input if id matches assetId, options mismatch format, or source MIME is unsupported; not_found if assetId is missing; conflict if id was reused for another edit; busy if 8 active jobs are queued; unavailable if VectorCraft is not ready or removed; approval_required if an agent lacks owner approval.\\nExample requests: \\\"export this SVG as a 2x transparent PNG\\\"; \\\"save artboard 0 as SVG with outlined text\\\".\",\"readOnly\":false,\"inputSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"oneOf\":[{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\",\"format\":\"uuid\",\"pattern\":\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\"},\"assetId\":{\"type\":\"string\",\"format\":\"uuid\",\"pattern\":\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\"},\"stripMetadata\":{\"type\":\"boolean\"},\"artboard\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991},\"includeArtboardFill\":{\"type\":\"boolean\"},\"format\":{\"type\":\"string\",\"const\":\"svg\"},\"outlineText\":{\"type\":\"boolean\"},\"decimals\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":7}},\"required\":[\"id\",\"assetId\",\"format\"],\"additionalProperties\":false},{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\",\"format\":\"uuid\",\"pattern\":\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\"},\"assetId\":{\"type\":\"string\",\"format\":\"uuid\",\"pattern\":\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\"},\"stripMetadata\":{\"type\":\"boolean\"},\"artboard\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991},\"includeArtboardFill\":{\"type\":\"boolean\"},\"format\":{\"type\":\"string\",\"const\":\"png\"},\"scale\":{\"type\":\"number\",\"minimum\":0.01,\"maximum\":64},\"background\":{\"anyOf\":[{\"type\":\"string\",\"enum\":[\"transparent\",\"white\",\"black\"]},{\"type\":\"string\",\"pattern\":\"^#[\\\\da-f]{6}$\"}]}},\"required\":[\"id\",\"assetId\",\"format\"],\"additionalProperties\":false},{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\",\"format\":\"uuid\",\"pattern\":\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\"},\"assetId\":{\"type\":\"string\",\"format\":\"uuid\",\"pattern\":\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\"},\"stripMetadata\":{\"type\":\"boolean\"},\"artboard\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991},\"includeArtboardFill\":{\"type\":\"boolean\"},\"format\":{\"type\":\"string\",\"const\":\"pdf\"}},\"required\":[\"id\",\"assetId\",\"format\"],\"additionalProperties\":false}]},\"usageNotes\":\"Files a new Library asset. Follow the returned job with vector.job.get.\",\"id\":\"vector.export\",\"inputExample\":{\"id\":\"00000000-0000-4000-8000-000000000002\",\"assetId\":\"00000000-0000-4000-8000-000000000001\",\"format\":\"png\",\"scale\":2},\"provenance\":\"first-party\",\"callAs\":\"gateway\",\"call\":\"execute_delegated_tool({\\\"toolId\\\":\\\"vector.export\\\",\\\"input\\\":{}})\"}"
+              }
+            ]
+          },
+          "isError": false
+        },
+        {
+          "name": "execute_delegated_tool",
+          "input": {
+            "toolId": "studio.ids.new",
+            "input": {
+              "count": 6
+            }
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"ids\":[\"f38bfd73-76f7-4a9f-9883-b56dea1d6d58\",\"b1616e7f-f76e-4a45-a94e-7a95fcadf0e5\",\"2d3c5729-deda-4856-b6f0-e8dbe98f3013\",\"0117b663-f9f6-48e5-b890-82be43735351\",\"a8d32439-fbd7-4f83-b68e-5009a7951302\",\"83066141-90aa-4847-b81d-b2ac87df6cf9\"]}"
+              }
+            ]
+          },
+          "isError": false
+        },
+        {
+          "name": "describe_tool",
+          "input": {
+            "id": "studio.ids.new"
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"description\":\"Generate 1 to 256 fresh UUID v4 identifiers for new objects, jobs, or outputs.\\nUse when: Creating a new item, job, or output that requires a caller-supplied UUID, or preparing stable IDs before retrying a request.\\nDon't use when: Looking up an existing asset, document, project, or job ID — use get_page_context, library.list, canvas.document.list, or project.list instead.\\nArguments: count (integer 1–256, required) specifying how many UUIDs to generate.\\nReturns: Object with ids (array of count UUID strings).\\nSide effects: None; pure read-only UUID generation.\\nFails when: invalid_input if count is missing, not an integer, below 1, or above 20.\\nExample requests: \\\"give me three fresh IDs for new layers\\\"; \\\"generate a new unique ID before I create an asset\\\".\",\"readOnly\":true,\"inputSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"count\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":256}},\"required\":[\"count\"],\"additionalProperties\":false},\"usageNotes\":\"Use one ID per new object, request or result. Reuse it when retrying the same operation. Look up existing IDs in Studio.\",\"id\":\"studio.ids.new\",\"inputExample\":{\"count\":3},\"provenance\":\"first-party\",\"inputSignature\":\"count: integer\",\"callAs\":\"gateway\",\"call\":\"execute_readonly_delegated_tool({\\\"toolId\\\":\\\"studio.ids.new\\\",\\\"input\\\":{}})\"}"
+              }
+            ]
+          },
+          "isError": false
+        },
+        {
+          "name": "describe_tool",
+          "input": {
+            "id": "vector.list_commands"
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"description\":\"Search and paginate the pinned VectorCraft command catalog.\\nUse when: Discovering which VectorCraft engine commands exist, or finding the command for a task and its parameters.\\nDon't use when: Reading the full parameter documentation for a known command ID — use vector.describe_command instead.\\nArguments: query (optional string up to 128 chars; words describing the command or task), cursor (optional last command ID from previous page), limit (optional integer 1–50, default 20).\\nReturns: Object with catalog (catalog version string), next (cursor string for the next page, or null), commands (array of { id, label }: the exact word match, every space-separated word of query in the ID or label, ignoring case, in ID order), and on a first page with a query best (up to 5 { id, label, params }, ranked by relevance over ID, label and parameter docs; a match need not hold every word) and note when commands is empty: best holds the closest commands, or is absent when none is close.\\nSide effects: None; read-only search over the pinned catalog.\\nFails when: invalid_input if query/cursor exceed 128 chars or limit is outside 1–50; unavailable if the module was removed.\\nExample requests: \\\"what commands does VectorCraft support?\\\"; \\\"search VectorCraft commands for export\\\".\",\"readOnly\":true,\"inputSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\",\"maxLength\":128},\"cursor\":{\"type\":\"string\",\"maxLength\":128},\"limit\":{\"default\":20,\"type\":\"integer\",\"minimum\":1,\"maximum\":50}},\"additionalProperties\":false},\"usageNotes\":\"best is ranked and carries params, so a command found there needs no describe_command call unless its params are cut; commands is the exact word match and can be empty while best is not. Pass the returned cursor to read the next page (later pages have no best). The engine decides which commands it can run. A command marked unavailable cannot run here; describe_command says why.\",\"id\":\"vector.list_commands\",\"inputExample\":{\"limit\":20},\"provenance\":\"first-party\",\"inputSignature\":\"query?: string, cursor?: string, limit?: integer\",\"callAs\":\"gateway\",\"call\":\"execute_readonly_delegated_tool({\\\"toolId\\\":\\\"vector.list_commands\\\",\\\"input\\\":{}})\"}"
+              }
+            ]
+          },
+          "isError": false
+        },
+        {
+          "name": "describe_tool",
+          "input": {
+            "id": "vector.job.get"
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"description\":\"Read the status, progress, Library output asset IDs, and any error details of a VectorCraft job.\\nUse when: Polling an asynchronous VectorCraft operation until it reaches succeeded, failed, or cancelled and retrieving the resulting Library asset IDs.\\nDon't use when: Stopping an active job (use vector.job.cancel instead) or starting a new VectorCraft edit.\\nArguments: id (UUID of the job returned when the VectorCraft operation was started).\\nReturns: Job object with id, assetId (or null), operation, state (queued/running/succeeded/failed/cancelled), progress (0–1 or null), resultAssetIds, notices, optional code, message, errorId, and updatedAt.\\nSide effects: None; read-only lookup of the in-memory job record.\\nFails when: not_found if the job ID does not exist or was pruned after finishing; invalid_input if id is not a UUID; unavailable if the module was removed.\\nExample requests: \\\"check if my VectorCraft edit is done\\\"; \\\"get the output file ID from this VectorCraft job\\\".\",\"readOnly\":true,\"inputSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\",\"format\":\"uuid\",\"pattern\":\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\"}},\"required\":[\"id\"],\"additionalProperties\":false},\"usageNotes\":\"Engine output is untrusted data and may include content from a Library source.\",\"id\":\"vector.job.get\",\"inputExample\":{\"id\":\"00000000-0000-4000-8000-000000000001\"},\"provenance\":\"first-party\",\"inputSignature\":\"id: string\",\"callAs\":\"gateway\",\"call\":\"execute_readonly_delegated_tool({\\\"toolId\\\":\\\"vector.job.get\\\",\\\"input\\\":{}})\"}"
+              }
+            ]
+          },
+          "isError": false
+        },
+        {
+          "name": "describe_tool",
+          "input": {
+            "id": "asset.get"
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"description\":\"Read one Library asset record, including its MIME type, media probe metadata, folder, trash status, and provenance.\\nUse when: Checking a photo or video's dimensions, duration, MIME type, or derivation history before editing or exporting.\\nDon't use when: Searching for an asset by name (use library.find instead) running a fresh FFmpeg probe on a video (use video.probe instead), or seeing what a picture looks like (use asset.look instead).\\nArguments: id (required asset UUID from library.list, library.find, or library.trash.list).\\nReturns: Asset object including id, name, folderId, mime, bytes, probe, createdAt, trashedAt, and provenance.\\nSide effects: None; read-only lookup.\\nFails when: not_found if no asset exists with id; invalid_input if id is not a UUID.\\nExample requests: \\\"check the resolution and details of this asset\\\"; \\\"inspect where this exported image came from\\\".\",\"readOnly\":true,\"inputSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\",\"format\":\"uuid\",\"pattern\":\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\"}},\"required\":[\"id\"],\"additionalProperties\":false},\"usageNotes\":\"Use the asset ID returned by library.find, library.list or library.trash.list.\",\"id\":\"asset.get\",\"inputExample\":{\"id\":\"00000000-0000-4000-8000-000000000001\"},\"provenance\":\"first-party\",\"inputSignature\":\"id: string\",\"callAs\":\"gateway\",\"call\":\"execute_readonly_delegated_tool({\\\"toolId\\\":\\\"asset.get\\\",\\\"input\\\":{}})\"}"
+              }
+            ]
+          },
+          "isError": false
+        },
+        {
+          "name": "describe_tool",
+          "input": {
+            "id": "asset.text.read"
+          },
+          "result": {
+            "isError": true,
+            "content": [
+              {
+                "type": "text",
+                "text": "Command not found. Use search_tools to find a registered command."
+              }
+            ]
+          },
+          "isError": true
+        },
+        {
+          "name": "search_tools",
+          "input": {
+            "query": "read SVG text source of a library asset; vectorcraft list commands set fill color",
+            "limit": 15
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "[{\"id\":\"vector.run_command\",\"description\":\"Queue a VectorCraft job to run 1 to 8 catalog commands on a Library artwork and export the result. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":14.797367427246156,\"provenance\":\"first-party\",\"inputSignature\":\"id: string, assetId: string, steps: array<{command: string, params: object}>, stripMetadata?: boolean, format?: \\\"svg\\\"|\\\"png\\\"|\\\"pdf\\\"\",\"readOnly\":false},{\"id\":\"vector.list_commands\",\"description\":\"Search and paginate the pinned VectorCraft command catalog. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":9.502335015087334,\"provenance\":\"first-party\",\"inputSignature\":\"query?: string, cursor?: string, limit?: integer\",\"readOnly\":true},{\"id\":\"vector.job.get\",\"description\":\"Read the status, progress, Library output asset IDs, and any error details of a VectorCraft job. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":9.25374382885018,\"provenance\":\"first-party\",\"inputSignature\":\"id: string\",\"readOnly\":true},{\"id\":\"vector.describe_command\",\"description\":\"Read the pinned VectorCraft catalog entry and parameter documentation for a single command. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":8.38017719276806,\"provenance\":\"first-party\",\"inputSignature\":\"command: string\",\"readOnly\":true},{\"id\":\"canvas.layer.style\",\"description\":\"Change the color, text size or opacity of an existing unlocked Canvas layer in place, in one undoable edit. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":8.02049886608891,\"provenance\":\"first-party\",\"inputSignature\":\"documentId: string, artboardId: string, revision: integer, id: string, color?: string, fontSize?: number, opacity?: number\",\"readOnly\":false},{\"id\":\"canvas.layer.set_font\",\"description\":\"Set an installed font on a Canvas text layer, or pass null to reset it to the default typeface. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":7.001264151757775,\"provenance\":\"first-party\",\"inputSignature\":\"documentId: string, artboardId: string, revision: integer, id: string, fontId: any\",\"readOnly\":false},{\"id\":\"fonts.outline\",\"description\":\"Generate normalized SVG vector path outlines for a text string using an installed font's primary face. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":6.954492054258519,\"provenance\":\"first-party\",\"inputSignature\":\"id: string, text: string\",\"readOnly\":true},{\"id\":\"canvas.export.svg\",\"description\":\"Export a Canvas artboard as a new SVG vector asset saved in the media Library. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":5.7123493406780295,\"provenance\":\"first-party\",\"inputSignature\":\"documentId: string, artboardId: string, id: string\",\"readOnly\":false},{\"id\":\"canvas.svg.import\",\"description\":\"Import raw SVG markup onto an artboard as editable Canvas groups, paths, shapes, and simple text. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":5.456552737356892,\"provenance\":\"first-party\",\"inputSignature\":\"documentId: string, artboardId: string, revision: integer, svg: string, name: string\",\"readOnly\":false},{\"id\":\"brand.create\",\"description\":\"Create a new brand kit linking Library logo images, named colors, installed fonts, and voice guidance. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":5.2214801076097554,\"provenance\":\"first-party\",\"inputSignature\":\"name: string, logos: array<string>, palette: array<{name: string, color: string}>, fonts: array<string>, voice: string, id: string\",\"readOnly\":false},{\"id\":\"vector.inspect\",\"description\":\"Inspect the artboards and object tree of a Library SVG, PDF, or raster asset through VectorCraft. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":5.1300345117358335,\"provenance\":\"first-party\",\"inputSignature\":\"assetId: string, depth?: integer, childLimit?: integer, ids?: array<integer>, kind?: string, limit?: integer, offset?: integer\",\"readOnly\":true},{\"id\":\"vector.export\",\"description\":\"Queue a VectorCraft job to export a Library artwork to SVG, PNG, or PDF with format-specific export options. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":4.954457118688671,\"provenance\":\"first-party\",\"inputSignature\":\"call describe_tool for the arguments\",\"readOnly\":false},{\"id\":\"vector.convert\",\"description\":\"Queue a VectorCraft job to convert a Library SVG, PDF, or raster image into SVG, PNG, or PDF. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":4.885172524897737,\"provenance\":\"first-party\",\"inputSignature\":\"id: string, assetId: string, format: \\\"svg\\\"|\\\"png\\\"|\\\"pdf\\\", stripMetadata?: boolean, artboard?: integer\",\"readOnly\":false},{\"id\":\"asset.get\",\"description\":\"Read one Library asset record, including its MIME type, media probe metadata, folder, trash status, and provenance. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":4.8164132144287795,\"provenance\":\"first-party\",\"inputSignature\":\"id: string\",\"readOnly\":true},{\"id\":\"library.list\",\"description\":\"List active (non-trashed) media Library assets, optionally filtered by folder or media kind. (truncated; describe_tool has the full text)\",\"source\":\"command\",\"score\":4.485941281952773,\"provenance\":\"first-party\",\"inputSignature\":\"limit?: integer, after?: string, folderId?: any, kind?: \\\"image\\\"|\\\"video\\\"|\\\"audio\\\"|\\\"vector\\\"|\\\"document\\\"|\\\"project\\\", includePsd?: boolean\",\"readOnly\":true}]"
+              }
+            ]
+          },
+          "isError": false
+        },
+        {
+          "name": "execute_delegated_tool",
+          "input": {
+            "toolId": "asset.import",
+            "input": {
+              "id": "f38bfd73-76f7-4a9f-9883-b56dea1d6d58",
+              "uploadId": "87a2b629-3942-4ed7-876a-3a327a465a31",
+              "name": "mark.svg",
+              "folderId": null
+            }
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"id\":\"f38bfd73-76f7-4a9f-9883-b56dea1d6d58\",\"name\":\"mark.svg\",\"folderId\":null,\"importReceipt\":{\"uploadId\":\"87a2b629-3942-4ed7-876a-3a327a465a31\",\"name\":\"mark.svg\",\"folderId\":null},\"mime\":\"image/svg+xml\",\"bytes\":204,\"probe\":{\"width\":240,\"height\":240},\"blob\":\"8b9ef4fd3b880c5147465337667c407dc760162bbebc2218c51b87b49d70292a\",\"provenance\":null,\"createdAt\":1798322477632,\"trashedAt\":null}"
+              }
+            ]
+          },
+          "isError": false
+        },
+        {
+          "name": "execute_readonly_delegated_tool",
+          "input": {
+            "toolId": "vector.inspect",
+            "input": {
+              "assetId": "f38bfd73-76f7-4a9f-9883-b56dea1d6d58"
+            }
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"text\":\"{\\n  \\\"artboards\\\": [\\n    {\\n      \\\"height\\\": 240.0,\\n      \\\"name\\\": \\\"Artboard 1\\\",\\n      \\\"width\\\": 240.0,\\n      \\\"x\\\": 0.0,\\n      \\\"y\\\": 0.0\\n    }\\n  ],\\n  \\\"colorMode\\\": \\\"Rgb\\\",\\n  \\\"currentLayer\\\": 1,\\n  \\\"dirty\\\": false,\\n  \\\"fileInfoTitle\\\": \\\"source.svg\\\",\\n  \\\"history\\\": [],\\n  \\\"isolation\\\": null,\\n  \\\"key\\\": null,\\n  \\\"keyAnchor\\\": null,\\n  \\\"keyGuide\\\": null,\\n  \\\"layerRows\\\": [],\\n  \\\"layers\\\": [\\n    {\\n      \\\"bounds\\\": {\\n        \\\"height\\\": 200.0,\\n        \\\"width\\\": 200.0,\\n        \\\"x\\\": 20.0,\\n        \\\"y\\\": 20.0\\n      },\\n      \\\"children\\\": [\\n        {\\n          \\\"anchors\\\": 3,\\n          \\\"bounds\\\": {\\n            \\\"height\\\": 92.0,\\n            \\\"width\\\": 116.0,\\n            \\\"x\\\": 62.0,\\n            \\\"y\\\": 58.0\\n          },\\n          \\\"closed\\\": true,\\n          \\\"fill\\\": \\\"#fff4ce\\\",\\n          \\\"id\\\": 3,\\n          \\\"kind\\\": \\\"Path\\\",\\n          \\\"locked\\\": false,\\n          \\\"name\\\": \\\"<Path>\\\",\\n          \\\"stroke\\\": \\\"None\\\",\\n          \\\"strokeWidth\\\": 0.0,\\n          \\\"visible\\\": true\\n        },\\n        {\\n          \\\"anchors\\\": 4,\\n          \\\"bounds\\\": {\\n            \\\"height\\\": 200.0,\\n            \\\"width\\\": 200.0,\\n            \\\"x\\\": 20.0,\\n            \\\"y\\\": 20.0\\n          },\\n          \\\"closed\\\": true,\\n          \\\"fill\\\": \\\"#176d78\\\",\\n          \\\"id\\\": 2,\\n          \\\"kind\\\": \\\"Path\\\",\\n          \\\"locked\\\": false,\\n          \\\"name\\\": \\\"<Path>\\\",\\n          \\\"stroke\\\": \\\"None\\\",\\n          \\\"strokeWidth\\\": 0.0,\\n          \\\"visible\\\": true\\n        }\\n      ],\\n      \\\"clip\\\": false,\\n      \\\"color\\\": \\\"#4f80ff\\\",\\n      \\\"dimImages\\\": null,\\n      \\\"id\\\": 1,\\n      \\\"kind\\\": \\\"Layer\\\",\\n      \\\"locked\\\": false,\\n      \\\"name\\\": \\\"Layer 1\\\",\\n      \\\"preview\\\": true,\\n      \\\"printable\\\": true,\\n      \\\"template\\\": false,\\n      \\\"visible\\\": true\\n    }\\n  ],\\n  \\\"objects\\\": 3,\\n  \\\"paint\\\": {\\n    \\\"appearanceItem\\\": null,\\n    \\\"fill\\\": \\\"#ffffff\\\",\\n    \\\"fillActive\\\": true,\\n    \\\"stroke\\\": \\\"#000000\\\",\\n    \\\"strokeWidth\\\": 1.0\\n  },\\n  \\\"pasteRemembersLayers\\\": false,\\n  \\\"path\\\": \\\"<job>/in/source.svg\\\",\\n  \\\"redo\\\": [],\\n  \\\"revision\\\": 1,\\n  \\\"selection\\\": [],\\n  \\\"selectionBounds\\\": null,\\n  \\\"selectionRotation\\\": 0.0,\\n  \\\"target\\\": null,\\n  \\\"title\\\": \\\"source.svg\\\",\\n  \\\"tool\\\": \\\"selection\\\",\\n  \\\"uid\\\": 2,\\n  \\\"units\\\": \\\"Pixels\\\"\\n}\"}"
+              }
+            ]
+          },
+          "isError": false
+        },
+        {
+          "name": "execute_readonly_delegated_tool",
+          "input": {
+            "toolId": "vector.list_commands",
+            "input": {
+              "query": "set fill color of object",
+              "limit": 10
+            }
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"catalog\":\"0.27.0\",\"note\":\"No command id or label has every word of the query. best holds the closest commands.\",\"best\":[{\"id\":\"paint.setFill\",\"label\":\"Fill\",\"params\":\"{color?: \\\"#rrggbb\\\"|[r,g,b]|{c,m,y,k}|{gray}|{l,a,b} (CIE Lab; #rrggbbaa and #rgba are refused), none?: true, swatch?: name (a global or spot colour stays linked, so swatch edits recolour it; a tint swatch links to its base at its tint; a gradient swatch is recorded as the gradient's swatch and fits each object, keeping its aspect; the built-in \\\"[Registration]\\\" prints on every plate), tint?: 0..100 (% of a global or spot `swatch`; default 100, or a tint swatch's own), gradient?: {kind?: linear|radial|conic|diamond|freeform|contour (conic, also accepted as angle or conical: the stops sweep once around the center `start`, clockwise from the vector; diamond: the stops run from the center `start` out to a square with a corner at `end`), method?: classic|perceptual|hue-clockwise|hue-counterclockwise (as paint.editGradient; default classic), spread?: pad|repeat|reflect (as paint.editGradient; default pad), repeats?: 1..100 (as paint.editGradient; default 1), contour?: {direction?: inward|outward, distance?: points} (Contour follows the geometry of the painted fill or stroke; to choose it enable showContourGradient in General preferences; default inward, 12 pt), stops?: [{offset 0..1, color, opacity? 0..1 (or 0..100), midpoint? 0.13..0.87, swatch?: global or spot colour (or tint) swatch the stop links to (its colour comes from the swatch), tint?: 0..100}] (at least 2; default white→black), angle?: deg counter-clockwise (0: the gradient runs left to right), start?: [x,y], end?: [x,y] … (cut; vector.describe_command has all of it)\"},{\"id\":\"object.mesh.setPointColor\",\"label\":\"Set Mesh Point Color\",\"params\":\"{id, index | points: [index…] | items: [{id, index | points}…], color? (#rrggbbaa and #rgba are refused), keepModel?: bool (as paint.setFill), swatch?: the name of a colour swatch to use instead of `color` (a global or spot one stays linked), tint?: % of a global or spot `swatch`, opacity?: 0..1} colour and/or opacity of gradient mesh points (one undo step; an index out of range changes nothing, and so does a call that changes no point, with no undo step)\"},{\"id\":\"object.setOverprint\",\"label\":\"Overprint\",\"params\":\"{fill?: bool, stroke?: bool, item?: appearance item index|null, ids?|id?, target?: \\\"object\\\"|\\\"contents\\\"} make fills and/or strokes overprint (Overprint Preview, Separations Preview) or knock out: item's, else every fill or stroke of the painted objects (groups: their contents; type: its characters too; a grayscale or 1-bit image colorized by paint.setFill: without item, the fill flags set whether its color overprints). Without item and ids, the Appearance panel's active item stands in when it is of that kind. A whole Live Paint group (also its contents with `item`) takes the fill flags on its faces and the stroke flags on its edges, and its hidden source paths keep theirs → {changed: objects}\"},{\"id\":\"select.color\",\"label\":\"Select by Color\",\"params\":\"{fill?: colour, stroke?: colour (as paint.setFill's color, #rrggbbaa and #rgba refused; at least one)} select the objects whose fill (and stroke) reads as that colour in #rrggbb, as document.inspect reports colours, whatever its swatch or tint; with both, the objects that match both. No object needs to be selected first; Select > Reselect repeats it → {count}\"},{\"id\":\"addon.color.randomFill\",\"label\":\"Randomize Fill Colors\",\"params\":\"{scheme?: \\\"color\\\" (any color: red, green and blue each at random, in the document's color mode) | \\\"tint\\\" (a tint of `swatch`, linked to it) | \\\"gray\\\" (a gray) (\\\"color\\\"), swatch?: a global or spot color swatch's name (tint only, and needed there; a tint swatch gives tints of its base, which must still support tints), min?: % 0..100 (0), max?: % 0..100 (100; not less than min) (tint and gray only: the tint, or the gray's black, ranges from min to max), seed?: whole number (0; the same seed, objects and settings give the same colors; colors are drawn in the order of ids, a repeated id counting once and an id inside a listed group taking its color with that group's objects, so another order can give each object a different color), ids?: [id…] (default: the selection)} give each selected filled path, compound path and live compound shape, and each one inside the selected groups, its own top fill color, picked at random and evenly within the scheme, as one undo step (none when no fill changes). Compound paths and live compound shapes take one color and keep their members' fills. An id naming a nested member targets the outermost compound. Paths, compound paths and live compound shapes with no fill, clipping paths, hidden and locked objects (and objects in hidden or locked groups and layers, or on a locked artboard, also when given in ids, except new art made there while it is still selected), generated graph design art, paths a user groups inside a graph series, type, images, symbol… (cut; vector.describe_command has all of it)\"}],\"commands\":[],\"next\":null}"
+              }
+            ]
+          },
+          "isError": false
+        },
+        {
+          "name": "execute_readonly_delegated_tool",
+          "input": {
+            "toolId": "vector.describe_command",
+            "input": {
+              "command": "paint.setFill"
+            }
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"catalog\":\"0.27.0\",\"id\":\"paint.setFill\",\"label\":\"Fill\",\"params\":\"{color?: \\\"#rrggbb\\\"|[r,g,b]|{c,m,y,k}|{gray}|{l,a,b} (CIE Lab; #rrggbbaa and #rgba are refused), none?: true, swatch?: name (a global or spot colour stays linked, so swatch edits recolour it; a tint swatch links to its base at its tint; a gradient swatch is recorded as the gradient's swatch and fits each object, keeping its aspect; the built-in \\\"[Registration]\\\" prints on every plate), tint?: 0..100 (% of a global or spot `swatch`; default 100, or a tint swatch's own), gradient?: {kind?: linear|radial|conic|diamond|freeform|contour (conic, also accepted as angle or conical: the stops sweep once around the center `start`, clockwise from the vector; diamond: the stops run from the center `start` out to a square with a corner at `end`), method?: classic|perceptual|hue-clockwise|hue-counterclockwise (as paint.editGradient; default classic), spread?: pad|repeat|reflect (as paint.editGradient; default pad), repeats?: 1..100 (as paint.editGradient; default 1), contour?: {direction?: inward|outward, distance?: points} (Contour follows the geometry of the painted fill or stroke; to choose it enable showContourGradient in General preferences; default inward, 12 pt), stops?: [{offset 0..1, color, opacity? 0..1 (or 0..100), midpoint? 0.13..0.87, swatch?: global or spot colour (or tint) swatch the stop links to (its colour comes from the swatch), tint?: 0..100}] (at least 2; default white→black), angle?: deg counter-clockwise (0: the gradient runs left to right), start?: [x,y], end?: [x,y] (the vector in document coordinates, both or neither; type objects keep it in text space), aspect?: % (radial, conic and diamond; a negative one mirrors a conic's sweep, counterclockwise, and is an error for the other kinds; without start/end the gradient is placed on each object's bounds), focal?: [x,y] (radial, with start/end: the focal point, where the first stop sits; an error with a conic or diamond), dither?: bool (linear, radial, conic and diamond fills: drawn with fine noise that hides banding, and as pixels in SVG and PDF exports; strokes ignore it), swatch?: linked gradient swatch name}, item?: appearance item index|null (omitted: the Appearance panel's active item if it is a fill, else the top fill), aligned?: bool (index and item are rows of the stack of the first of ids, else of the first selected object's reference stack (see docs/mcp.md for compound members and Contents edits): each other target edits its equal one, as the Appearance panel does for a mixed selection; with the art of a graph design in a series given first, rows of the art's stack: docs/mcp.md), opacity?: 0..100 (a percentage, as transparency.set's; the opacity of that fill item on each target, in the undo step of the paint, or alone without color, none, swatch or gradient, when it changes neither the defaults nor the recent colors (with New Art Has Basic Appearance off, the next shape copies the first selected object's appearance after any command, its opacity included); with no paint or a solid color, the gradient mesh points picked with the Mesh tool, Direct Selection or the Lasso take it themselves, and with another paint the fill item takes it; with no paint, a target without that fill item is left as it is (a paint given with the opacity creates the item, which then takes it, except for the color a grayscale or 1-bit image is drawn in, which creates none), and an opacity that no target takes is an error that also leaves the paint undone; type characters have no opacity of their own, so an opacity that only characters would take is an error, and so are one with nothing selected and no ids and one for an object selected in a symbol instance), ids?|id?, objectOnly?: bool (requires ids or id; keeps new-art paint, the active proxy and remembered colors), defaultsOnly?: bool, focus?: true (false keeps the active proxy), keepModel?: false (in a CMYK document, RGB colours and gradient stops are stored as CMYK unless true; Gray stays Gray), target?: \\\"object\\\"|\\\"contents\\\", span?: \\\"object\\\" (default: each target fits a gradient to its own bounds)|\\\"selection\\\" (a linear, radial, conic or diamond `gradient` without start/end is placed once on the union of the targets' bounds, so it runs across them)} sets the selection's fill and the default (new art fits a gradient to itself); a solid color recolors only the gradient mesh points picked with the Mesh tool, Direct Selection or the Lasso (unless an `item` index is given or the Appearance panel's active item is a fill); while the Type tool has characters selected (and no ids, id or item are given), the paint goes to those characters only; without `item`, a Live Paint group among the targets (or inside one) takes the fill on its faces only; without `item`, a grayscale or 1-bit image takes a solid color as the color it is drawn in (white pixels transparent; `none` takes it off; an image with an alpha channel takes only a spot color, black or white; a colorized image whose link is missing takes a solid color as its new colorize color, and refuses a process color while its color is a spot color, black or white); with an object of a dynamic symbol instance selected by Direct Selection and no ids, id or item, that object's fill changes for this instance only (solid, none, gradient or pattern). On a path directly in a graph series, the graph also stores the paint of the topmost visible fill when the command wrote that row or changed it, and its opacity when `opacity` wrote that row (exceptions: docs/mcp.md); on a graph label, the graph stores the paint for every label of its kind, as a character fill when the characters took it and with the label's rows when a row did; on a graph's axis line, tick mark or radar ring, its rows for every line of its kind. While the Live Paint Bucket or the Shape Builder is the active tool and no ids, id or item are given, or `defaultsOnly: true` is given, only the default changes (the color the bucket paints with, and the fill the Shape Builder's merges take with Pick Color From Color Swatches) and the selection keeps its paint; `defaultsOnly` with ids, id or item is refused, and the journal records a change either tool made this way with `defaultsOnly: true`, so a replay with another tool active changes the default too → {objects: how many objects took the paint (the objects inside a group, unless an appearance item of the group's own is targeted; 0 when only the default changed), or with an opacity alone how many took the opacity}\"}"
+              }
+            ]
+          },
+          "isError": false
+        },
+        {
+          "name": "execute_readonly_delegated_tool",
+          "input": {
+            "toolId": "vector.describe_command",
+            "input": {
+              "command": "select.set"
+            }
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"catalog\":\"0.27.0\",\"id\":\"select.set\",\"label\":\"Select Objects\",\"params\":\"{ids: [id…]} all ids must be non-negative integers naming existing objects. An explicit pick of a live drawing preview stays selected on release → {count, ids} (resulting selection)\"}"
+              }
+            ]
+          },
+          "isError": false
+        },
+        {
+          "name": "execute_readonly_delegated_tool",
+          "input": {
+            "toolId": "vector.list_commands",
+            "input": {
+              "query": "select objects by id",
+              "limit": 6
+            }
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"catalog\":\"0.27.0\",\"note\":\"No command id or label has every word of the query. best holds the closest commands.\",\"best\":[{\"id\":\"object.slice.fromSelection\",\"label\":\"Create from Selection\",\"params\":\"{ids?|id?} a user slice over the visual bounds of the selected objects (or ids), selected → {id}\"},{\"id\":\"object.slice.select\",\"label\":\"Select Slices\",\"params\":\"{slices?: [id…] (user slice ids or ids of objects with an object slice; none: deselect the slices), toggle?: bool (Shift: add the unselected ones, drop the selected ones)} select slices as the Slice Selection tool does; the objects are deselected → {selected: [id…]}\"},{\"id\":\"object.objectsOnPath.selectMember\",\"label\":\"Select Object on Path\",\"params\":\"{member: id of an object of an Objects on Path group} select the group alone with that object chosen, as a click on the object's Select/Move widget does; any other selection change clears the choice → {group, member}\"},{\"id\":\"select.key\",\"label\":\"Cancel Key Object\",\"params\":\"{id?: a selected top-level object (not a layer, a compound-path member or an object inside another selected object); one of two or more or the only one with ruler guides selected (the Selection tool: a click on one object of a selection of several, or of one with guides; on the key again: no id), guide?: index (a selected ruler guide, guide.list, with one or more objects selected: the Selection tool's click on a selected guide; Align lines the objects up on it and the guide stays put), anchor?: [subpath, anchor] with `id` the path (an anchor point selected with Direct Selection beside at least one other point becomes the key anchor: Align and Distribute move the other points relative to it and it stays put; a click without modifiers on an already-selected anchor point makes it the key anchor)} the key object Align aligns to and Distribute Spacing spaces from; without `id` or `guide` it cancels the key, as does a selection that holds only the key and objects inside it (one object, or a group key and its own members) and no ruler guide, or a key guide with no object selected or taken out of the selection, or a key anchor that is deselected, deleted or left as the only selected point; any other id, guide or anchor is an error that leaves the key as it was → {key, guide?, keyAnchor?} (the resulting key object, or null; guide: the key guide, left out without one; keyAnchor: {id, anchor}, left out without one)\"},{\"id\":\"select.remove\",\"label\":\"Remove from Selection\",\"params\":\"{id} or {ids: [id…]}: each one leaves the selection; one inside a selected group or compound path (Direct Selection's Shift-click on it) leaves it too, and the rest of that group stays selected: the outermost selected object around it gives way to the objects inside it on the way down, leaving out hidden and locked objects. When one target contains another, the targets are applied in the order given. An id that is neither selected nor inside a selected object is left alone; all ids must be non-negative integers naming existing objects → {count, ids} (resulting selection)\"}],\"commands\":[],\"next\":null}"
+              }
+            ]
+          },
+          "isError": false
+        },
+        {
+          "name": "execute_delegated_tool",
+          "input": {
+            "toolId": "vector.run_command",
+            "input": {
+              "id": "b1616e7f-f76e-4a45-a94e-7a95fcadf0e5",
+              "assetId": "f38bfd73-76f7-4a9f-9883-b56dea1d6d58",
+              "format": "svg",
+              "steps": [
+                {
+                  "command": "paint.setFill",
+                  "params": {
+                    "ids": [
+                      2
+                    ],
+                    "color": "#7a2338"
+                  }
+                }
+              ]
+            }
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"id\":\"b1616e7f-f76e-4a45-a94e-7a95fcadf0e5\",\"assetId\":\"f38bfd73-76f7-4a9f-9883-b56dea1d6d58\",\"operation\":\"vector.run_command\",\"state\":\"queued\",\"progress\":null,\"engineOutput\":null,\"resultAssetIds\":[],\"notices\":[],\"message\":null,\"errorId\":null,\"updatedAt\":1798322485168}"
+              }
+            ]
+          },
+          "isError": false
+        },
+        {
+          "name": "execute_readonly_delegated_tool",
+          "input": {
+            "toolId": "vector.job.get",
+            "input": {
+              "id": "b1616e7f-f76e-4a45-a94e-7a95fcadf0e5"
+            }
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"id\":\"b1616e7f-f76e-4a45-a94e-7a95fcadf0e5\",\"assetId\":\"f38bfd73-76f7-4a9f-9883-b56dea1d6d58\",\"operation\":\"vector.run_command\",\"state\":\"succeeded\",\"progress\":1,\"engineOutput\":[{\"command\":\"paint.setFill\",\"text\":\"{\\n  \\\"objects\\\": 1\\n}\"}],\"resultAssetIds\":[\"b1616e7f-f76e-4a45-a94e-7a95fcadf0e5\"],\"notices\":[],\"message\":null,\"errorId\":null,\"updatedAt\":1798322485272}"
+              }
+            ]
+          },
+          "isError": false
+        },
+        {
+          "name": "execute_readonly_delegated_tool",
+          "input": {
+            "toolId": "vector.inspect",
+            "input": {
+              "assetId": "b1616e7f-f76e-4a45-a94e-7a95fcadf0e5"
+            }
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"text\":\"{\\n  \\\"artboards\\\": [\\n    {\\n      \\\"height\\\": 240.0,\\n      \\\"name\\\": \\\"Artboard 1\\\",\\n      \\\"width\\\": 240.0,\\n      \\\"x\\\": 0.0,\\n      \\\"y\\\": 0.0\\n    }\\n  ],\\n  \\\"colorMode\\\": \\\"Rgb\\\",\\n  \\\"currentLayer\\\": 4,\\n  \\\"dirty\\\": false,\\n  \\\"fileInfoTitle\\\": \\\"source.svg\\\",\\n  \\\"history\\\": [],\\n  \\\"isolation\\\": null,\\n  \\\"key\\\": null,\\n  \\\"keyAnchor\\\": null,\\n  \\\"keyGuide\\\": null,\\n  \\\"layerRows\\\": [],\\n  \\\"layers\\\": [\\n    {\\n      \\\"bounds\\\": {\\n        \\\"height\\\": 200.0,\\n        \\\"width\\\": 200.0,\\n        \\\"x\\\": 20.0,\\n        \\\"y\\\": 20.0\\n      },\\n      \\\"children\\\": [\\n        {\\n          \\\"anchors\\\": 3,\\n          \\\"bounds\\\": {\\n            \\\"height\\\": 92.0,\\n            \\\"width\\\": 116.0,\\n            \\\"x\\\": 62.0,\\n            \\\"y\\\": 58.0\\n          },\\n          \\\"closed\\\": true,\\n          \\\"fill\\\": \\\"#fff4ce\\\",\\n          \\\"id\\\": 3,\\n          \\\"kind\\\": \\\"Path\\\",\\n          \\\"locked\\\": false,\\n          \\\"name\\\": \\\"<Path>\\\",\\n          \\\"stroke\\\": \\\"None\\\",\\n          \\\"strokeWidth\\\": 0.0,\\n          \\\"visible\\\": true\\n        },\\n        {\\n          \\\"anchors\\\": 4,\\n          \\\"bounds\\\": {\\n            \\\"height\\\": 200.0,\\n            \\\"width\\\": 200.0,\\n            \\\"x\\\": 20.0,\\n            \\\"y\\\": 20.0\\n          },\\n          \\\"closed\\\": true,\\n          \\\"fill\\\": \\\"#7a2338\\\",\\n          \\\"id\\\": 2,\\n          \\\"kind\\\": \\\"Path\\\",\\n          \\\"locked\\\": false,\\n          \\\"name\\\": \\\"<Path>\\\",\\n          \\\"stroke\\\": \\\"None\\\",\\n          \\\"strokeWidth\\\": 0.0,\\n          \\\"visible\\\": true\\n        }\\n      ],\\n      \\\"clip\\\": false,\\n      \\\"color\\\": \\\"#4f80ff\\\",\\n      \\\"dimImages\\\": null,\\n      \\\"id\\\": 4,\\n      \\\"kind\\\": \\\"Layer\\\",\\n      \\\"locked\\\": false,\\n      \\\"name\\\": \\\"Layer 1\\\",\\n      \\\"preview\\\": true,\\n      \\\"printable\\\": true,\\n      \\\"template\\\": false,\\n      \\\"visible\\\": true\\n    }\\n  ],\\n  \\\"objects\\\": 3,\\n  \\\"paint\\\": {\\n    \\\"appearanceItem\\\": null,\\n    \\\"fill\\\": \\\"#ffffff\\\",\\n    \\\"fillActive\\\": true,\\n    \\\"stroke\\\": \\\"#000000\\\",\\n    \\\"strokeWidth\\\": 1.0\\n  },\\n  \\\"pasteRemembersLayers\\\": false,\\n  \\\"path\\\": \\\"<job>/in/source.svg\\\",\\n  \\\"redo\\\": [],\\n  \\\"revision\\\": 1,\\n  \\\"selection\\\": [],\\n  \\\"selectionBounds\\\": null,\\n  \\\"selectionRotation\\\": 0.0,\\n  \\\"target\\\": null,\\n  \\\"title\\\": \\\"source.svg\\\",\\n  \\\"tool\\\": \\\"selection\\\",\\n  \\\"uid\\\": 2,\\n  \\\"units\\\": \\\"Pixels\\\"\\n}\"}"
+              }
+            ]
+          },
+          "isError": false
+        },
+        {
+          "name": "execute_readonly_delegated_tool",
+          "input": {
+            "toolId": "asset.get",
+            "input": {
+              "id": "b1616e7f-f76e-4a45-a94e-7a95fcadf0e5"
+            }
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"id\":\"b1616e7f-f76e-4a45-a94e-7a95fcadf0e5\",\"name\":\"mark-artwork.svg\",\"blob\":\"12f51c077e00df50d138e3328c9d9a03683fed7799e921eceb4fc5e837e7b51a\",\"mime\":\"image/svg+xml\",\"bytes\":346,\"folderId\":null,\"trashedAt\":null,\"createdAt\":1798322485263,\"probe\":{\"width\":240,\"height\":240},\"provenance\":{\"sourceIds\":[\"f38bfd73-76f7-4a9f-9883-b56dea1d6d58\"],\"operation\":\"vector.run_command\",\"params\":{\"request\":{\"format\":\"svg\"},\"steps\":[{\"command\":\"paint.setFill\",\"params\":{\"ids\":[2],\"color\":\"#7a2338\"}}],\"format\":\"svg\",\"engine\":{\"id\":\"vectorcraft-cli\",\"version\":\"0.27.0\"}}}}"
+              }
+            ]
+          },
+          "isError": false
+        }
+      ],
+      "approvals": [],
+      "events": [
+        {
+          "kind": "tool_use",
+          "name": "search_tools",
+          "id": "06cc12ca-374c-4979-83f8-37bae7066f95",
+          "input": {
+            "query": "get current page context",
+            "limit": 8
+          }
+        },
+        {
+          "kind": "tool_result",
+          "toolUseId": "06cc12ca-374c-4979-83f8-37bae7066f95",
+          "content": "[{\"type\":\"text\",\"text\":\"[{\\\"id\\\":\\\"get_page_context\\\",\\\"description\\\":\\\"Read the active Studio page, current selection, visible entity IDs, and optional modules available to install. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":10.806005969989616,\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"no arguments\\\",\\\"readOnly\\\":true},{\\\"id\\\":\\\"canvas.state.get\\\",\\\"description\\\":\\\"Read a Canvas document's full state: current revision, mode, engine, pages, artboards, and ordered layers. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":8.44278344117905,\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"documentId: string\\\",\\\"readOnly\\\":true},{\\\"id\\\":\\\"studio.context.set\\\",\\\"description\\\":\\\"Publish the currently open Studio route, visible entity IDs, and selected IDs to server state. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":7.814244330735971,\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"route: enum, selectedIds: array<string>, visibleIds: array<string>, folderId?: any, documentId?: string, artboardId?: string, layerId?: string, jobId?: string, brandId?: string, fontId?: string\\\",\\\"readOnly\\\":false},{\\\"id\\\":\\\"canvas.interaction.get\\\",\\\"description\\\":\\\"Read the active layer selection, viewport pan/zoom, and active sketch tool for a Canvas artboard. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":6.448387201450423,\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"documentId: string, artboardId: string, view?: string\\\",\\\"readOnly\\\":true},{\\\"id\\\":\\\"canvas.layers.list\\\",\\\"description\\\":\\\"List all layers on one artboard in paint order with their IDs, normalized top-left bounds, rotation, and content. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":5.206350169923426,\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"documentId: string, artboardId: string\\\",\\\"readOnly\\\":true},{\\\"id\\\":\\\"canvas.layer.find\\\",\\\"description\\\":\\\"Search an artboard's layers by case-insensitive substring match against layer name or text content. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":5.206350169923426,\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"documentId: string, artboardId: string, query: string\\\",\\\"readOnly\\\":true},{\\\"id\\\":\\\"canvas.hit_test\\\",\\\"description\\\":\\\"Find the topmost visible layer at an artboard pixel coordinate (x, y) from top-left and return its rotated pixel bounds. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":5.206350169923426,\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"documentId: string, artboardId: string, x: number, y: number\\\",\\\"readOnly\\\":true},{\\\"id\\\":\\\"canvas.media.links\\\",\\\"description\\\":\\\"Inspect all image layers on an artboard and report whether each linked Library asset is available or missing. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":5.206350169923426,\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"documentId: string, artboardId: string\\\",\\\"readOnly\\\":true}]\"}]",
+          "isError": false
+        },
+        {
+          "kind": "tool_use",
+          "name": "search_tools",
+          "id": "5ff1ca18-6fbb-4f6b-b733-a4032f7cea2a",
+          "input": {
+            "query": "import staged attachment SVG as editable vector layers into a design",
+            "limit": 15
+          }
+        },
+        {
+          "kind": "tool_result",
+          "toolUseId": "5ff1ca18-6fbb-4f6b-b733-a4032f7cea2a",
+          "content": "[{\"type\":\"text\",\"text\":\"[{\\\"id\\\":\\\"canvas.svg.import\\\",\\\"description\\\":\\\"Import raw SVG markup onto an artboard as editable Canvas groups, paths, shapes, and simple text. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":14.983651059671203,\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"documentId: string, artboardId: string, revision: integer, svg: string, name: string\\\",\\\"readOnly\\\":false},{\\\"id\\\":\\\"chat.attachment.save_to_library\\\",\\\"description\\\":\\\"Save a file attached to the current message into the Library. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":8.485473165828527,\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"id: string, folderId?: any\\\",\\\"readOnly\\\":false},{\\\"id\\\":\\\"vector.inspect\\\",\\\"description\\\":\\\"Inspect the artboards and object tree of a Library SVG, PDF, or raster asset through VectorCraft. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":8.230494216288939,\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"assetId: string, depth?: integer, childLimit?: integer, ids?: array<integer>, kind?: string, limit?: integer, offset?: integer\\\",\\\"readOnly\\\":true},{\\\"id\\\":\\\"vector.run_command\\\",\\\"description\\\":\\\"Queue a VectorCraft job to run 1 to 8 catalog commands on a Library artwork and export the result. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":8.173565286330174,\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"id: string, assetId: string, steps: array<{command: string, params: object}>, stripMetadata?: boolean, format?: \\\\\\\"svg\\\\\\\"|\\\\\\\"png\\\\\\\"|\\\\\\\"pdf\\\\\\\"\\\",\\\"readOnly\\\":false},{\\\"id\\\":\\\"canvas.export.svg\\\",\\\"description\\\":\\\"Export a Canvas artboard as a new SVG vector asset saved in the media Library. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":7.75936696341245,\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"documentId: string, artboardId: string, id: string\\\",\\\"readOnly\\\":false},{\\\"id\\\":\\\"asset.import\\\",\\\"description\\\":\\\"Import an owner-staged media upload into the Library under a caller-chosen asset ID. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":7.052610187546801,\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"id: string, name: string, uploadId: string, folderId: any\\\",\\\"readOnly\\\":false},{\\\"id\\\":\\\"fonts.install\\\",\\\"description\\\":\\\"Install a font family from the open-font catalog or import an owner-staged TTF/OTF font file. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":6.415915139655287,\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"call describe_tool for the arguments\\\",\\\"readOnly\\\":false},{\\\"id\\\":\\\"vector.convert\\\",\\\"description\\\":\\\"Queue a VectorCraft job to convert a Library SVG, PDF, or raster image into SVG, PNG, or PDF. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":5.8325246399631805,\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"id: string, assetId: string, format: \\\\\\\"svg\\\\\\\"|\\\\\\\"png\\\\\\\"|\\\\\\\"pdf\\\\\\\", stripMetadata?: boolean, artboard?: integer\\\",\\\"readOnly\\\":false},{\\\"id\\\":\\\"vector.export\\\",\\\"description\\\":\\\"Queue a VectorCraft job to export a Library artwork to SVG, PNG, or PDF with format-specific export options. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":5.708183582758237,\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"call describe_tool for the arguments\\\",\\\"readOnly\\\":false},{\\\"id\\\":\\\"fonts.outline\\\",\\\"description\\\":\\\"Generate normalized SVG vector path outlines for a text string using an installed font's primary face. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":5.390608358124,\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"id: string, text: string\\\",\\\"readOnly\\\":true},{\\\"id\\\":\\\"project.import\\\",\\\"description\\\":\\\"Import a supported OpenTimelineIO JSON document as a new saved project at revision 0, stripping external media links. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":4.9867",
+          "isError": false
+        },
+        {
+          "kind": "tool_use",
+          "name": "search_tools",
+          "id": "20d7e3ce-69cc-450c-a051-e79fbd779776",
+          "input": {
+            "query": "export design as SVG file",
+            "limit": 10
+          }
+        },
+        {
+          "kind": "tool_result",
+          "toolUseId": "20d7e3ce-69cc-450c-a051-e79fbd779776",
+          "content": "[{\"type\":\"text\",\"text\":\"[{\\\"id\\\":\\\"canvas.export.svg\\\",\\\"description\\\":\\\"Export a Canvas artboard as a new SVG vector asset saved in the media Library. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":10.54895783243276,\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"documentId: string, artboardId: string, id: string\\\",\\\"readOnly\\\":false},{\\\"id\\\":\\\"vector.export\\\",\\\"description\\\":\\\"Queue a VectorCraft job to export a Library artwork to SVG, PNG, or PDF with format-specific export options. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":9.836565583146557,\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"call describe_tool for the arguments\\\",\\\"readOnly\\\":false},{\\\"id\\\":\\\"canvas.export.png\\\",\\\"description\\\":\\\"Export a Canvas artboard as a new PNG image asset saved in the media Library. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":9.763007627761992,\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"documentId: string, artboardId: string, id: string\\\",\\\"readOnly\\\":false},{\\\"id\\\":\\\"canvas.svg.import\\\",\\\"description\\\":\\\"Import raw SVG markup onto an artboard as editable Canvas groups, paths, shapes, and simple text. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":7.303402034640687,\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"documentId: string, artboardId: string, revision: integer, svg: string, name: string\\\",\\\"readOnly\\\":false},{\\\"id\\\":\\\"vector.run_command\\\",\\\"description\\\":\\\"Queue a VectorCraft job to run 1 to 8 catalog commands on a Library artwork and export the result. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":6.933396601476064,\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"id: string, assetId: string, steps: array<{command: string, params: object}>, stripMetadata?: boolean, format?: \\\\\\\"svg\\\\\\\"|\\\\\\\"png\\\\\\\"|\\\\\\\"pdf\\\\\\\"\\\",\\\"readOnly\\\":false},{\\\"id\\\":\\\"vector.document.save\\\",\\\"description\\\":\\\"Save the artwork open in the VectorCraft editor to the Library as a new item. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":5.390825380243022,\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"id: string, name?: string\\\",\\\"readOnly\\\":false},{\\\"id\\\":\\\"vector.job.cancel\\\",\\\"description\\\":\\\"Cancel a queued or running VectorCraft job before it begins filing results. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":5.119682765098921,\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"id: string\\\",\\\"readOnly\\\":false},{\\\"id\\\":\\\"canvas.document.list\\\",\\\"description\\\":\\\"List saved Canvas documents with their names, revisions, pages, and artboard IDs. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":5.013184387201968,\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"limit?: integer, after?: string\\\",\\\"readOnly\\\":true},{\\\"id\\\":\\\"project.caption.export\\\",\\\"description\\\":\\\"Export a project's saved caption cues as formatted SRT or WebVTT text. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":5.008329387442168,\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"id: string, kind: \\\\\\\"srt\\\\\\\"|\\\\\\\"vtt\\\\\\\"\\\",\\\"readOnly\\\":true},{\\\"id\\\":\\\"project.export\\\",\\\"description\\\":\\\"Serialize a saved timeline project as OpenTimelineIO (OTIO) JSON text. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":5.0072644271167075,\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"id: string\\\",\\\"readOnly\\\":true}]\"}]",
+          "isError": false
+        },
+        {
+          "kind": "tool_use",
+          "name": "get_page_context",
+          "id": "c2b8303f-f706-47aa-b476-367c1d628747",
+          "input": {}
+        },
+        {
+          "kind": "tool_result",
+          "toolUseId": "c2b8303f-f706-47aa-b476-367c1d628747",
+          "content": "{\"ok\":true,\"value\":{\"route\":\"/library\",\"selectedIds\":[],\"visibleIds\":[],\"folderId\":null,\"installableModules\":[{\"id\":\"photocraft\",\"name\":\"PhotoCraft\",\"description\":\"Adjust, crop, resize and export Library images. Every edit saves a new image and keeps the original.\",\"downloadBytes\":243227862,\"state\":\"install to use\"},{\"id\":\"lightcraft\",\"name\":\"LightCraft\",\"description\":\"Develop and export Library photos with LightCraft.\",\"downloadBytes\":252887062,\"state\":\"install to use\"},{\"id\":\"pdfcraft\",\"name\":\"PdfCraft\",\"description\":\"Inspect, merge, split, compress and export Library PDFs.\",\"downloadBytes\":211697505,\"state\":\"install to use\"},{\"id\":\"soundcraft\",\"name\":\"SoundCraft\",\"description\":\"Inspect, trim, mix and export Library audio.\",\"downloadBytes\":41530872,\"state\":\"install to use\"},{\"id\":\"texturecraft\",\"name\":\"TextureCraft\",\"description\":\"Create and inspect textures for 3D surfaces and export them as Library images.\",\"downloadBytes\":83227992,\"state\":\"install to use\"},{\"id\":\"effectcraft\",\"name\":\"EffectCraft\",\"description\":\"Apply visual effects to Library videos and export the results.\",\"downloadBytes\":149788057,\"state\":\"install to use\"},{\"id\":\"deckcraft\",\"name\":\"DeckCraft\",\"description\":\"Inspect and edit Library presentations, and export slides to PDF.\",\"downloadBytes\":125713637,\"state\":\"install to use\"},{\"id\":\"materialcraft\",\"name\":\"MaterialCraft\",\"description\":\"Inspect, create and export procedural materials.\",\"downloadBytes\":119119609,\"state\":\"install to use\"},{\"id\":\"filmcraft\",\"name\":\"FilmCraft\",\"description\":\"Inspect, trim, join, transcode and export Library video with the optional FilmCraft engine.\",\"downloadBytes\":144940864,\"state\":\"install to use\"},{\"id\":\"anicraft\",\"name\":\"AniCraft\",\"description\":\"Inspect, edit and export Library animations.\",\"downloadBytes\":35773176,\"state\":\"install to use\"},{\"id\":\"figcraft\",\"name\":\"FigCraft\",\"description\":\"Inspect, edit, export and convert Library designs with FigCraft.\",\"downloadBytes\":159249925,\"state\":\"install to use\"},{\"id\":\"designcraft\",\"name\":\"DesignCraft\",\"description\":\"Inspect page layouts, export PDFs and convert DesignCraft and InDesign files.\",\"downloadBytes\":235390445,\"state\":\"install to use\"}]}}",
+          "isError": false
+        },
+        {
+          "kind": "tool_use",
+          "name": "describe_tool",
+          "id": "a4483a66-e024-4b62-947f-fc4e10df66a4",
+          "input": {
+            "id": "canvas.svg.import"
+          }
+        },
+        {
+          "kind": "tool_result",
+          "toolUseId": "a4483a66-e024-4b62-947f-fc4e10df66a4",
+          "content": "[{\"type\":\"text\",\"text\":\"{\\\"description\\\":\\\"Import raw SVG markup onto an artboard as editable Canvas groups, paths, shapes, and simple text.\\\\nUse when: Adding an SVG icon, logo, or vector illustration directly from SVG text onto a Canvas artboard.\\\\nDon't use when: Exporting an artboard to SVG (use canvas.export.svg instead) or converting a Library vector file with VectorCraft (use vector.convert instead).\\\\nArguments: documentId, artboardId, revision (from canvas.state.get), name (base name 1–160 chars for imported layers), svg (SVG markup string, 1–96000 chars, not a file path).\\\\nReturns: Object { document, skipped } containing the updated CanvasDocument and an array of any skipped unsupported SVG elements or unsafe attributes.\\\\nSide effects: Appends generated editable layers to the artboard in SQLite as one undo step.\\\\nFails when: not_found if document or artboard does not exist; conflict if revision is stale or adding layers exceeds the layer limit (500 by default); invalid_input if SVG text is invalid or empty.\\\\nExample requests: \\\\\\\"import this SVG icon onto my canvas\\\\\\\"; \\\\\\\"turn this SVG markup into editable layers\\\\\\\".\\\",\\\"readOnly\\\":false,\\\"inputSchema\\\":{\\\"$schema\\\":\\\"https://json-schema.org/draft/2020-12/schema\\\",\\\"type\\\":\\\"object\\\",\\\"properties\\\":{\\\"documentId\\\":{\\\"type\\\":\\\"string\\\",\\\"format\\\":\\\"uuid\\\",\\\"pattern\\\":\\\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\\\"},\\\"artboardId\\\":{\\\"type\\\":\\\"string\\\",\\\"format\\\":\\\"uuid\\\",\\\"pattern\\\":\\\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\\\"},\\\"revision\\\":{\\\"type\\\":\\\"integer\\\",\\\"minimum\\\":0,\\\"maximum\\\":9007199254740991},\\\"svg\\\":{\\\"type\\\":\\\"string\\\",\\\"minLength\\\":1,\\\"maxLength\\\":96000},\\\"name\\\":{\\\"type\\\":\\\"string\\\",\\\"minLength\\\":1,\\\"maxLength\\\":160}},\\\"required\\\":[\\\"documentId\\\",\\\"artboardId\\\",\\\"revision\\\",\\\"svg\\\",\\\"name\\\"],\\\"additionalProperties\\\":false},\\\"usageNotes\\\":\\\"Use the current artboard and revision from canvas.state.get. Send SVG text, not a file path.\\\",\\\"id\\\":\\\"canvas.svg.import\\\",\\\"inputExample\\\":{\\\"documentId\\\":\\\"00000000-0000-4000-8000-000000000001\\\",\\\"artboardId\\\":\\\"00000000-0000-4000-8000-000000000001\\\",\\\"revision\\\":0,\\\"name\\\":\\\"Mark\\\",\\\"svg\\\":\\\"<svg viewBox=\\\\\\\"0 0 10 10\\\\\\\"><rect width=\\\\\\\"8\\\\\\\" height=\\\\\\\"8\\\\\\\"/></svg>\\\"},\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"documentId: string, artboardId: string, revision: integer, svg: string, name: string\\\",\\\"callAs\\\":\\\"gateway\\\",\\\"call\\\":\\\"execute_delegated_tool({\\\\\\\"toolId\\\\\\\":\\\\\\\"canvas.svg.import\\\\\\\",\\\\\\\"input\\\\\\\":{}})\\\"}\"}]",
+          "isError": false
+        },
+        {
+          "kind": "tool_use",
+          "name": "describe_tool",
+          "id": "b9dd82aa-f3cb-4e6c-9016-bf1eab110764",
+          "input": {
+            "id": "canvas.export.svg"
+          }
+        },
+        {
+          "kind": "tool_result",
+          "toolUseId": "b9dd82aa-f3cb-4e6c-9016-bf1eab110764",
+          "content": "[{\"type\":\"text\",\"text\":\"{\\\"description\\\":\\\"Export a Canvas artboard as a new SVG vector asset saved in the media Library.\\\\nUse when: Saving a Canvas artboard as an editable/scalable SVG file in the Library.\\\\nDon't use when: Exporting a raster PNG image (use canvas.export.png instead) or importing SVG into a canvas (use canvas.svg.import instead).\\\\nArguments: documentId, artboardId, and id (fresh result asset UUID from studio.ids.new; reuse only when retrying the same export).\\\\nReturns: Created Library Asset object for the exported SVG.\\\\nSide effects: Serializes the artboard to SVG and inserts a new vector asset in the Library with provenance.\\\\nFails when: not_found if documentId or artboardId does not exist; conflict if id was already used for a different asset; invalid_input if IDs are invalid.\\\\nExample requests: \\\\\\\"export this canvas artboard as an SVG\\\\\\\"; \\\\\\\"save my vector graphic to the Library as SVG\\\\\\\".\\\",\\\"readOnly\\\":false,\\\"inputSchema\\\":{\\\"$schema\\\":\\\"https://json-schema.org/draft/2020-12/schema\\\",\\\"type\\\":\\\"object\\\",\\\"properties\\\":{\\\"documentId\\\":{\\\"type\\\":\\\"string\\\",\\\"format\\\":\\\"uuid\\\",\\\"pattern\\\":\\\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\\\"},\\\"artboardId\\\":{\\\"type\\\":\\\"string\\\",\\\"format\\\":\\\"uuid\\\",\\\"pattern\\\":\\\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\\\"},\\\"id\\\":{\\\"type\\\":\\\"string\\\",\\\"format\\\":\\\"uuid\\\",\\\"pattern\\\":\\\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\\\"}},\\\"required\\\":[\\\"documentId\\\",\\\"artboardId\\\",\\\"id\\\"],\\\"additionalProperties\\\":false},\\\"usageNotes\\\":\\\"Use a real document and artboard pair. Get an SVG asset ID from studio.ids.new and reuse that ID only for the same export.\\\",\\\"id\\\":\\\"canvas.export.svg\\\",\\\"inputExample\\\":{\\\"documentId\\\":\\\"00000000-0000-4000-8000-000000000001\\\",\\\"artboardId\\\":\\\"00000000-0000-4000-8000-000000000001\\\",\\\"id\\\":\\\"00000000-0000-4000-8000-000000000001\\\"},\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"documentId: string, artboardId: string, id: string\\\",\\\"callAs\\\":\\\"gateway\\\",\\\"call\\\":\\\"execute_delegated_tool({\\\\\\\"toolId\\\\\\\":\\\\\\\"canvas.export.svg\\\\\\\",\\\\\\\"input\\\\\\\":{}})\\\"}\"}]",
+          "isError": false
+        },
+        {
+          "kind": "tool_use",
+          "name": "describe_tool",
+          "id": "54edba70-31b9-4316-8de7-41415984d638",
+          "input": {
+            "id": "chat.attachment.read"
+          }
+        },
+        {
+          "kind": "tool_result",
+          "toolUseId": "54edba70-31b9-4316-8de7-41415984d638",
+          "content": "[{\"type\":\"text\",\"text\":\"{\\\"description\\\":\\\"Read a file the owner attached to the message being answered.\\\\nUse when: The message lists an attached file and you need its content.\\\\nDon't use when: Reading Library assets; use the Library and editor tools instead.\\\\nArguments: id (the attachment id listed with the message), offset (optional character position to continue a long text).\\\\nReturns: The image itself, or the file's text with nextOffset when more remains.\\\\nSide effects: None; read-only.\\\\nFails when: not_found once the reply has ended or for another reply's file; unavailable for a file that is neither an image nor text.\\\\nExample requests: \\\\\\\"look at the picture I attached\\\\\\\"; \\\\\\\"summarize this file\\\\\\\".\\\",\\\"readOnly\\\":true,\\\"inputSchema\\\":{\\\"$schema\\\":\\\"https://json-schema.org/draft/2020-12/schema\\\",\\\"type\\\":\\\"object\\\",\\\"properties\\\":{\\\"id\\\":{\\\"type\\\":\\\"string\\\",\\\"pattern\\\":\\\"^attachment:[a-f0-9-]{36}$\\\"},\\\"offset\\\":{\\\"type\\\":\\\"integer\\\",\\\"minimum\\\":0,\\\"maximum\\\":9007199254740991}},\\\"required\\\":[\\\"id\\\"],\\\"additionalProperties\\\":false},\\\"id\\\":\\\"chat.attachment.read\\\",\\\"inputExample\\\":{\\\"id\\\":\\\"attachment:00000000-0000-4000-8000-000000000001\\\"},\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"id: string, offset?: integer\\\",\\\"callAs\\\":\\\"gateway\\\",\\\"call\\\":\\\"execute_readonly_delegated_tool({\\\\\\\"toolId\\\\\\\":\\\\\\\"chat.attachment.read\\\\\\\",\\\\\\\"input\\\\\\\":{}})\\\"}\"}]",
+          "isError": false
+        },
+        {
+          "kind": "tool_use",
+          "name": "describe_tool",
+          "id": "28a0bec3-cd7d-43c2-88ac-203e5300506a",
+          "input": {
+            "id": "chat.attachment.save_to_library"
+          }
+        },
+        {
+          "kind": "tool_result",
+          "toolUseId": "28a0bec3-cd7d-43c2-88ac-203e5300506a",
+          "content": "[{\"type\":\"text\",\"text\":\"{\\\"description\\\":\\\"Save a file attached to the current message into the Library.\\\\nUse when: The owner asks to keep, save or import an attached file.\\\\nDon't use when: The owner only wants the file looked at; use chat.attachment.read instead.\\\\nArguments: id (the attachment id listed with the message), folderId (optional Library folder UUID; omit for the root).\\\\nReturns: The new Library asset.\\\\nSide effects: Copies the file into managed Library storage.\\\\nFails when: not_found once the reply has ended (ask the owner to attach it again) or for a missing folder; invalid_input for a file type the Library does not take.\\\\nExample requests: \\\\\\\"save this image to my Library\\\\\\\"; \\\\\\\"add the attached clip to Media\\\\\\\".\\\",\\\"readOnly\\\":false,\\\"inputSchema\\\":{\\\"$schema\\\":\\\"https://json-schema.org/draft/2020-12/schema\\\",\\\"type\\\":\\\"object\\\",\\\"properties\\\":{\\\"id\\\":{\\\"type\\\":\\\"string\\\",\\\"pattern\\\":\\\"^attachment:[a-f0-9-]{36}$\\\"},\\\"folderId\\\":{\\\"anyOf\\\":[{\\\"type\\\":\\\"string\\\",\\\"format\\\":\\\"uuid\\\",\\\"pattern\\\":\\\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\\\"},{\\\"type\\\":\\\"null\\\"}]}},\\\"required\\\":[\\\"id\\\"],\\\"additionalProperties\\\":false},\\\"id\\\":\\\"chat.attachment.save_to_library\\\",\\\"inputExample\\\":{\\\"id\\\":\\\"attachment:00000000-0000-4000-8000-000000000001\\\"},\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"id: string, folderId?: any\\\",\\\"callAs\\\":\\\"gateway\\\",\\\"call\\\":\\\"execute_delegated_tool({\\\\\\\"toolId\\\\\\\":\\\\\\\"chat.attachment.save_to_library\\\\\\\",\\\\\\\"input\\\\\\\":{}})\\\"}\"}]",
+          "isError": false
+        },
+        {
+          "kind": "tool_use",
+          "name": "describe_tool",
+          "id": "5c4563e6-11a3-4e79-93c1-c175159d21ca",
+          "input": {
+            "id": "asset.import"
+          }
+        },
+        {
+          "kind": "tool_result",
+          "toolUseId": "5c4563e6-11a3-4e79-93c1-c175159d21ca",
+          "content": "[{\"type\":\"text\",\"text\":\"{\\\"description\\\":\\\"Import an owner-staged media upload into the Library under a caller-chosen asset ID.\\\\nUse when: Filing a newly uploaded image, video, audio, or document from staging into the Library root or a folder.\\\\nDon't use when: Importing a local TTF/OTF font (use fonts.install instead) or moving an already-imported asset (use asset.move instead).\\\\nArguments: id (fresh UUID from studio.ids.new; reuse on retry for idempotency), uploadId (UUID of the staged upload), name (1–160 chars), folderId (existing folder UUID or null for root).\\\\nReturns: The newly saved Asset object (or the existing one if retried with the same id and import receipt).\\\\nSide effects: Moves the staged file into managed Library storage, inserts an asset record in SQLite, and releases the staged upload.\\\\nFails when: conflict if id was already used for a different upload/name/folder; not_found if folderId or uploadId does not exist; invalid_input if fields or media fail validation.\\\\nExample requests: \\\\\\\"import my uploaded photo into the Library\\\\\\\"; \\\\\\\"save this staged video clip into the Footage folder\\\\\\\".\\\",\\\"readOnly\\\":false,\\\"inputSchema\\\":{\\\"$schema\\\":\\\"https://json-schema.org/draft/2020-12/schema\\\",\\\"type\\\":\\\"object\\\",\\\"properties\\\":{\\\"id\\\":{\\\"type\\\":\\\"string\\\",\\\"format\\\":\\\"uuid\\\",\\\"pattern\\\":\\\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\\\"},\\\"name\\\":{\\\"type\\\":\\\"string\\\",\\\"minLength\\\":1,\\\"maxLength\\\":160},\\\"uploadId\\\":{\\\"type\\\":\\\"string\\\",\\\"format\\\":\\\"uuid\\\",\\\"pattern\\\":\\\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\\\"},\\\"folderId\\\":{\\\"anyOf\\\":[{\\\"type\\\":\\\"string\\\",\\\"format\\\":\\\"uuid\\\",\\\"pattern\\\":\\\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\\\"},{\\\"type\\\":\\\"null\\\"}]}},\\\"required\\\":[\\\"id\\\",\\\"name\\\",\\\"uploadId\\\",\\\"folderId\\\"],\\\"additionalProperties\\\":false},\\\"usageNotes\\\":\\\"Use the owner-staged uploadId. Get a result ID from studio.ids.new and keep it on retry. Use an existing folder ID or null for the root.\\\",\\\"id\\\":\\\"asset.import\\\",\\\"inputExample\\\":{\\\"id\\\":\\\"00000000-0000-4000-8000-000000000001\\\",\\\"uploadId\\\":\\\"00000000-0000-4000-8000-000000000001\\\",\\\"name\\\":\\\"Interview\\\",\\\"folderId\\\":null},\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"id: string, name: string, uploadId: string, folderId: any\\\",\\\"callAs\\\":\\\"gateway\\\",\\\"call\\\":\\\"execute_delegated_tool({\\\\\\\"toolId\\\\\\\":\\\\\\\"asset.import\\\\\\\",\\\\\\\"input\\\\\\\":{}})\\\"}\"}]",
+          "isError": false
+        },
+        {
+          "kind": "tool_use",
+          "name": "describe_tool",
+          "id": "0cf3a5b6-fe6a-4e9e-8388-762a1289b92f",
+          "input": {
+            "id": "vector.run_command"
+          }
+        },
+        {
+          "kind": "tool_result",
+          "toolUseId": "0cf3a5b6-fe6a-4e9e-8388-762a1289b92f",
+          "content": "[{\"type\":\"text\",\"text\":\"{\\\"description\\\":\\\"Queue a VectorCraft job to run 1 to 8 catalog commands on a Library artwork and export the result.\\\\nUse when: Creating or editing vector shapes, paths, styles, or artboards using VectorCraft catalog commands and saving the output to the Library.\\\\nDon't use when: Only inspecting an existing vector asset — use vector.inspect instead; converting/exporting without edits — use vector.convert or vector.export instead; or finding command IDs — use vector.list_commands and vector.describe_command instead.\\\\nArguments: id (fresh job UUID distinct from assetId), assetId (Library SVG, PDF, PNG, JPEG, or WebP UUID), steps (1–8 objects of { command, params } passing hygiene checks), optional format (\\\\\\\"svg\\\\\\\" default, \\\\\\\"png\\\\\\\", or \\\\\\\"pdf\\\\\\\"), and optional stripMetadata.\\\\nReturns: DocumentJob with id, assetId, operation, state, progress, engineOutput, resultAssetIds, notices, message, errorId, and updatedAt; poll vector.job.get for results.\\\\nSide effects: Queues a VectorCraft job that files a new Library asset; leaves the original asset unmodified.\\\\nFails when: invalid_input if id matches assetId, steps fail count/hygiene checks, or source MIME is unsupported; not_found if assetId does not exist; conflict if id was used for another edit; busy if 8 active jobs are queued; unavailable if VectorCraft is not ready or removed; approval_required if an agent lacks owner approval.\\\\nExample requests: \\\\\\\"add a rectangle shape to this SVG file\\\\\\\"; \\\\\\\"run VectorCraft path edits and save a new SVG\\\\\\\".\\\",\\\"readOnly\\\":false,\\\"inputSchema\\\":{\\\"$schema\\\":\\\"https://json-schema.org/draft/2020-12/schema\\\",\\\"type\\\":\\\"object\\\",\\\"properties\\\":{\\\"id\\\":{\\\"type\\\":\\\"string\\\",\\\"format\\\":\\\"uuid\\\",\\\"pattern\\\":\\\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\\\"},\\\"assetId\\\":{\\\"type\\\":\\\"string\\\",\\\"format\\\":\\\"uuid\\\",\\\"pattern\\\":\\\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\\\"},\\\"stripMetadata\\\":{\\\"type\\\":\\\"boolean\\\"},\\\"steps\\\":{\\\"minItems\\\":1,\\\"maxItems\\\":8,\\\"type\\\":\\\"array\\\",\\\"items\\\":{\\\"type\\\":\\\"object\\\",\\\"properties\\\":{\\\"command\\\":{\\\"type\\\":\\\"string\\\",\\\"minLength\\\":1,\\\"maxLength\\\":128},\\\"params\\\":{\\\"type\\\":\\\"object\\\",\\\"propertyNames\\\":{\\\"type\\\":\\\"string\\\"},\\\"additionalProperties\\\":{}}},\\\"required\\\":[\\\"command\\\",\\\"params\\\"],\\\"additionalProperties\\\":false}},\\\"format\\\":{\\\"type\\\":\\\"string\\\",\\\"enum\\\":[\\\"svg\\\",\\\"png\\\",\\\"pdf\\\"]}},\\\"required\\\":[\\\"id\\\",\\\"assetId\\\",\\\"steps\\\"],\\\"additionalProperties\\\":false},\\\"usageNotes\\\":\\\"Files a new Library asset. Follow the returned job with vector.job.get. Use vector.list_commands to find IDs and parameters. The default result is SVG.\\\",\\\"id\\\":\\\"vector.run_command\\\",\\\"inputExample\\\":{\\\"id\\\":\\\"00000000-0000-4000-8000-000000000002\\\",\\\"assetId\\\":\\\"00000000-0000-4000-8000-000000000001\\\",\\\"steps\\\":[{\\\"command\\\":\\\"shape.rectangle\\\",\\\"params\\\":{\\\"x\\\":0,\\\"y\\\":0,\\\"width\\\":100,\\\"height\\\":60}}]},\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"id: string, assetId: string, steps: array<{command: string, params: object}>, stripMetadata?: boolean, format?: \\\\\\\"svg\\\\\\\"|\\\\\\\"png\\\\\\\"|\\\\\\\"pdf\\\\\\\"\\\",\\\"callAs\\\":\\\"gateway\\\",\\\"call\\\":\\\"execute_delegated_tool({\\\\\\\"toolId\\\\\\\":\\\\\\\"vector.run_command\\\\\\\",\\\\\\\"input\\\\\\\":{}})\\\"}\"}]",
+          "isError": false
+        },
+        {
+          "kind": "tool_use",
+          "name": "describe_tool",
+          "id": "59b723d8-7151-46df-bbc7-efac353584da",
+          "input": {
+            "id": "vector.inspect"
+          }
+        },
+        {
+          "kind": "tool_result",
+          "toolUseId": "59b723d8-7151-46df-bbc7-efac353584da",
+          "content": "[{\"type\":\"text\",\"text\":\"{\\\"description\\\":\\\"Inspect the artboards and object tree of a Library SVG, PDF, or raster asset through VectorCraft.\\\\nUse when: Listing artboards, node IDs, or object hierarchy in a vector or graphic asset before converting, exporting, or editing it.\\\\nDon't use when: Discovering VectorCraft command IDs — use vector.list_commands instead; or modifying the artwork — use vector.run_command instead.\\\\nArguments: assetId (Library UUID of an SVG, PDF, PNG, JPEG, or WebP asset), optional depth, childLimit, ids (up to 10,000 non-negative integers), kind (node kind string without paths/URLs), limit, and offset.\\\\nReturns: Object with text (untrusted engine output describing artboards and objects).\\\\nSide effects: None; read-only inspection in temporary staging.\\\\nFails when: invalid_input if assetId is not a supported SVG/PDF/PNG/JPEG/WebP or fields fail validation; not_found if assetId does not exist; busy if 2 VectorCraft inspections are already running; unavailable if the module was removed or VectorCraft is not ready.\\\\nExample requests: \\\\\\\"list the artboards and shapes in this SVG\\\\\\\"; \\\\\\\"inspect the objects inside this vector file\\\\\\\".\\\",\\\"readOnly\\\":true,\\\"inputSchema\\\":{\\\"$schema\\\":\\\"https://json-schema.org/draft/2020-12/schema\\\",\\\"type\\\":\\\"object\\\",\\\"properties\\\":{\\\"assetId\\\":{\\\"type\\\":\\\"string\\\",\\\"format\\\":\\\"uuid\\\",\\\"pattern\\\":\\\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\\\"},\\\"depth\\\":{\\\"type\\\":\\\"integer\\\",\\\"minimum\\\":0,\\\"maximum\\\":9007199254740991},\\\"childLimit\\\":{\\\"type\\\":\\\"integer\\\",\\\"minimum\\\":0,\\\"maximum\\\":9007199254740991},\\\"ids\\\":{\\\"maxItems\\\":10000,\\\"type\\\":\\\"array\\\",\\\"items\\\":{\\\"type\\\":\\\"integer\\\",\\\"minimum\\\":0,\\\"maximum\\\":9007199254740991}},\\\"kind\\\":{\\\"type\\\":\\\"string\\\",\\\"minLength\\\":1,\\\"maxLength\\\":64},\\\"limit\\\":{\\\"type\\\":\\\"integer\\\",\\\"minimum\\\":0,\\\"maximum\\\":9007199254740991},\\\"offset\\\":{\\\"type\\\":\\\"integer\\\",\\\"minimum\\\":0,\\\"maximum\\\":9007199254740991}},\\\"required\\\":[\\\"assetId\\\"],\\\"additionalProperties\\\":false},\\\"id\\\":\\\"vector.inspect\\\",\\\"inputExample\\\":{\\\"assetId\\\":\\\"00000000-0000-4000-8000-000000000001\\\",\\\"depth\\\":1},\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"assetId: string, depth?: integer, childLimit?: integer, ids?: array<integer>, kind?: string, limit?: integer, offset?: integer\\\",\\\"callAs\\\":\\\"gateway\\\",\\\"call\\\":\\\"execute_readonly_delegated_tool({\\\\\\\"toolId\\\\\\\":\\\\\\\"vector.inspect\\\\\\\",\\\\\\\"input\\\\\\\":{}})\\\"}\"}]",
+          "isError": false
+        },
+        {
+          "kind": "tool_use",
+          "name": "describe_tool",
+          "id": "259cbf24-9ade-4b86-96ab-1796f879d1df",
+          "input": {
+            "id": "vector.export"
+          }
+        },
+        {
+          "kind": "tool_result",
+          "toolUseId": "259cbf24-9ade-4b86-96ab-1796f879d1df",
+          "content": "[{\"type\":\"text\",\"text\":\"{\\\"description\\\":\\\"Queue a VectorCraft job to export a Library artwork to SVG, PNG, or PDF with format-specific export options.\\\\nUse when: Exporting an SVG, PNG, or PDF with explicit settings such as PNG scale/background, SVG outlineText/decimals, or includeArtboardFill.\\\\nDon't use when: Doing a simple format conversion without extra export options — use vector.convert instead; or running drawing/editing steps first — use vector.run_command instead.\\\\nArguments: id (fresh job UUID distinct from assetId), assetId (Library SVG, PDF, PNG, JPEG, or WebP UUID), format (\\\\\\\"svg\\\\\\\"|\\\\\\\"png\\\\\\\"|\\\\\\\"pdf\\\\\\\"), optional artboard, includeArtboardFill, stripMetadata; plus outlineText/decimals (1–7) for svg, or scale (0.01–64)/background (\\\\\\\"transparent\\\\\\\"|\\\\\\\"white\\\\\\\"|\\\\\\\"black\\\\\\\"|#RRGGBB) for png.\\\\nReturns: DocumentJob with id, assetId, operation, state, progress, engineOutput, resultAssetIds, notices, message, errorId, and updatedAt; poll vector.job.get for resultAssetIds.\\\\nSide effects: Queues a VectorCraft job that publishes a new exported Library asset; does not alter the source file.\\\\nFails when: invalid_input if id matches assetId, options mismatch format, or source MIME is unsupported; not_found if assetId is missing; conflict if id was reused for another edit; busy if 8 active jobs are queued; unavailable if VectorCraft is not ready or removed; approval_required if an agent lacks owner approval.\\\\nExample requests: \\\\\\\"export this SVG as a 2x transparent PNG\\\\\\\"; \\\\\\\"save artboard 0 as SVG with outlined text\\\\\\\".\\\",\\\"readOnly\\\":false,\\\"inputSchema\\\":{\\\"$schema\\\":\\\"https://json-schema.org/draft/2020-12/schema\\\",\\\"oneOf\\\":[{\\\"type\\\":\\\"object\\\",\\\"properties\\\":{\\\"id\\\":{\\\"type\\\":\\\"string\\\",\\\"format\\\":\\\"uuid\\\",\\\"pattern\\\":\\\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\\\"},\\\"assetId\\\":{\\\"type\\\":\\\"string\\\",\\\"format\\\":\\\"uuid\\\",\\\"pattern\\\":\\\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\\\"},\\\"stripMetadata\\\":{\\\"type\\\":\\\"boolean\\\"},\\\"artboard\\\":{\\\"type\\\":\\\"integer\\\",\\\"minimum\\\":0,\\\"maximum\\\":9007199254740991},\\\"includeArtboardFill\\\":{\\\"type\\\":\\\"boolean\\\"},\\\"format\\\":{\\\"type\\\":\\\"string\\\",\\\"const\\\":\\\"svg\\\"},\\\"outlineText\\\":{\\\"type\\\":\\\"boolean\\\"},\\\"decimals\\\":{\\\"type\\\":\\\"integer\\\",\\\"minimum\\\":1,\\\"maximum\\\":7}},\\\"required\\\":[\\\"id\\\",\\\"assetId\\\",\\\"format\\\"],\\\"additionalProperties\\\":false},{\\\"type\\\":\\\"object\\\",\\\"properties\\\":{\\\"id\\\":{\\\"type\\\":\\\"string\\\",\\\"format\\\":\\\"uuid\\\",\\\"pattern\\\":\\\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\\\"},\\\"assetId\\\":{\\\"type\\\":\\\"string\\\",\\\"format\\\":\\\"uuid\\\",\\\"pattern\\\":\\\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\\\"},\\\"stripMetadata\\\":{\\\"type\\\":\\\"boolean\\\"},\\\"artboard\\\":{\\\"type\\\":\\\"integer\\\",\\\"minimum\\\":0,\\\"maximum\\\":9007199254740991},\\\"includeArtboardFill\\\":{\\\"type\\\":\\\"boolean\\\"},\\\"format\\\":{\\\"type\\\":\\\"string\\\",\\\"const\\\":\\\"png\\\"},\\\"scale\\\":{\\\"type\\\":\\\"number\\\",\\\"minimum\\\":0.01,\\\"maximum\\\":64},\\\"background\\\":{\\\"anyOf\\\":[{\\\"type\\\":\\\"string\\\",\\\"enum\\\":[\\\"transparent\\\",\\\"white\\\",\\\"black\\\"]},{\\\"type\\\":\\\"string\\\",\\\"pattern\\\":\\\"^#[\\\\\\\\da-f]{6}$\\\"}]}},\\\"required\\\":[\\\"id\\\",\\\"assetId\\\",\\\"format\\\"],\\\"additionalProperties\\\":false},{\\\"type\\\":\\\"object\\\",\\\"properties\\\":{\\\"id\\\":{\\\"type\\\":\\\"string\\\",\\\"format\\\":\\\"uuid\\\",\\\"pattern\\\":\\\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\\\"},\\\"assetId\\\":{\\\"type\\\":\\\"string\\\",\\\"format\\\":\\\"uuid\\\",\\\"pattern\\\":\\\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-fffff",
+          "isError": false
+        },
+        {
+          "kind": "tool_use",
+          "name": "studio.ids.new",
+          "id": "b480458d-b9e5-4ebd-90d4-009f15f2b54e",
+          "input": {
+            "count": 6
+          }
+        },
+        {
+          "kind": "tool_result",
+          "toolUseId": "b480458d-b9e5-4ebd-90d4-009f15f2b54e",
+          "content": "{\"ok\":true,\"value\":{\"ids\":[\"f38bfd73-76f7-4a9f-9883-b56dea1d6d58\",\"b1616e7f-f76e-4a45-a94e-7a95fcadf0e5\",\"2d3c5729-deda-4856-b6f0-e8dbe98f3013\",\"0117b663-f9f6-48e5-b890-82be43735351\",\"a8d32439-fbd7-4f83-b68e-5009a7951302\",\"83066141-90aa-4847-b81d-b2ac87df6cf9\"]}}",
+          "isError": false
+        },
+        {
+          "kind": "tool_use",
+          "name": "describe_tool",
+          "id": "f404d374-8bdf-435d-aebd-ba59cd2580bf",
+          "input": {
+            "id": "studio.ids.new"
+          }
+        },
+        {
+          "kind": "tool_result",
+          "toolUseId": "f404d374-8bdf-435d-aebd-ba59cd2580bf",
+          "content": "[{\"type\":\"text\",\"text\":\"{\\\"description\\\":\\\"Generate 1 to 256 fresh UUID v4 identifiers for new objects, jobs, or outputs.\\\\nUse when: Creating a new item, job, or output that requires a caller-supplied UUID, or preparing stable IDs before retrying a request.\\\\nDon't use when: Looking up an existing asset, document, project, or job ID — use get_page_context, library.list, canvas.document.list, or project.list instead.\\\\nArguments: count (integer 1–256, required) specifying how many UUIDs to generate.\\\\nReturns: Object with ids (array of count UUID strings).\\\\nSide effects: None; pure read-only UUID generation.\\\\nFails when: invalid_input if count is missing, not an integer, below 1, or above 20.\\\\nExample requests: \\\\\\\"give me three fresh IDs for new layers\\\\\\\"; \\\\\\\"generate a new unique ID before I create an asset\\\\\\\".\\\",\\\"readOnly\\\":true,\\\"inputSchema\\\":{\\\"$schema\\\":\\\"https://json-schema.org/draft/2020-12/schema\\\",\\\"type\\\":\\\"object\\\",\\\"properties\\\":{\\\"count\\\":{\\\"type\\\":\\\"integer\\\",\\\"minimum\\\":1,\\\"maximum\\\":256}},\\\"required\\\":[\\\"count\\\"],\\\"additionalProperties\\\":false},\\\"usageNotes\\\":\\\"Use one ID per new object, request or result. Reuse it when retrying the same operation. Look up existing IDs in Studio.\\\",\\\"id\\\":\\\"studio.ids.new\\\",\\\"inputExample\\\":{\\\"count\\\":3},\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"count: integer\\\",\\\"callAs\\\":\\\"gateway\\\",\\\"call\\\":\\\"execute_readonly_delegated_tool({\\\\\\\"toolId\\\\\\\":\\\\\\\"studio.ids.new\\\\\\\",\\\\\\\"input\\\\\\\":{}})\\\"}\"}]",
+          "isError": false
+        },
+        {
+          "kind": "tool_use",
+          "name": "describe_tool",
+          "id": "0dbc9752-0c17-48b5-80ef-b868fe9d07d5",
+          "input": {
+            "id": "vector.list_commands"
+          }
+        },
+        {
+          "kind": "tool_result",
+          "toolUseId": "0dbc9752-0c17-48b5-80ef-b868fe9d07d5",
+          "content": "[{\"type\":\"text\",\"text\":\"{\\\"description\\\":\\\"Search and paginate the pinned VectorCraft command catalog.\\\\nUse when: Discovering which VectorCraft engine commands exist, or finding the command for a task and its parameters.\\\\nDon't use when: Reading the full parameter documentation for a known command ID — use vector.describe_command instead.\\\\nArguments: query (optional string up to 128 chars; words describing the command or task), cursor (optional last command ID from previous page), limit (optional integer 1–50, default 20).\\\\nReturns: Object with catalog (catalog version string), next (cursor string for the next page, or null), commands (array of { id, label }: the exact word match, every space-separated word of query in the ID or label, ignoring case, in ID order), and on a first page with a query best (up to 5 { id, label, params }, ranked by relevance over ID, label and parameter docs; a match need not hold every word) and note when commands is empty: best holds the closest commands, or is absent when none is close.\\\\nSide effects: None; read-only search over the pinned catalog.\\\\nFails when: invalid_input if query/cursor exceed 128 chars or limit is outside 1–50; unavailable if the module was removed.\\\\nExample requests: \\\\\\\"what commands does VectorCraft support?\\\\\\\"; \\\\\\\"search VectorCraft commands for export\\\\\\\".\\\",\\\"readOnly\\\":true,\\\"inputSchema\\\":{\\\"$schema\\\":\\\"https://json-schema.org/draft/2020-12/schema\\\",\\\"type\\\":\\\"object\\\",\\\"properties\\\":{\\\"query\\\":{\\\"type\\\":\\\"string\\\",\\\"maxLength\\\":128},\\\"cursor\\\":{\\\"type\\\":\\\"string\\\",\\\"maxLength\\\":128},\\\"limit\\\":{\\\"default\\\":20,\\\"type\\\":\\\"integer\\\",\\\"minimum\\\":1,\\\"maximum\\\":50}},\\\"additionalProperties\\\":false},\\\"usageNotes\\\":\\\"best is ranked and carries params, so a command found there needs no describe_command call unless its params are cut; commands is the exact word match and can be empty while best is not. Pass the returned cursor to read the next page (later pages have no best). The engine decides which commands it can run. A command marked unavailable cannot run here; describe_command says why.\\\",\\\"id\\\":\\\"vector.list_commands\\\",\\\"inputExample\\\":{\\\"limit\\\":20},\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"query?: string, cursor?: string, limit?: integer\\\",\\\"callAs\\\":\\\"gateway\\\",\\\"call\\\":\\\"execute_readonly_delegated_tool({\\\\\\\"toolId\\\\\\\":\\\\\\\"vector.list_commands\\\\\\\",\\\\\\\"input\\\\\\\":{}})\\\"}\"}]",
+          "isError": false
+        },
+        {
+          "kind": "tool_use",
+          "name": "describe_tool",
+          "id": "51e35819-b65b-4e08-b0db-80e2dfdc850c",
+          "input": {
+            "id": "vector.job.get"
+          }
+        },
+        {
+          "kind": "tool_result",
+          "toolUseId": "51e35819-b65b-4e08-b0db-80e2dfdc850c",
+          "content": "[{\"type\":\"text\",\"text\":\"{\\\"description\\\":\\\"Read the status, progress, Library output asset IDs, and any error details of a VectorCraft job.\\\\nUse when: Polling an asynchronous VectorCraft operation until it reaches succeeded, failed, or cancelled and retrieving the resulting Library asset IDs.\\\\nDon't use when: Stopping an active job (use vector.job.cancel instead) or starting a new VectorCraft edit.\\\\nArguments: id (UUID of the job returned when the VectorCraft operation was started).\\\\nReturns: Job object with id, assetId (or null), operation, state (queued/running/succeeded/failed/cancelled), progress (0–1 or null), resultAssetIds, notices, optional code, message, errorId, and updatedAt.\\\\nSide effects: None; read-only lookup of the in-memory job record.\\\\nFails when: not_found if the job ID does not exist or was pruned after finishing; invalid_input if id is not a UUID; unavailable if the module was removed.\\\\nExample requests: \\\\\\\"check if my VectorCraft edit is done\\\\\\\"; \\\\\\\"get the output file ID from this VectorCraft job\\\\\\\".\\\",\\\"readOnly\\\":true,\\\"inputSchema\\\":{\\\"$schema\\\":\\\"https://json-schema.org/draft/2020-12/schema\\\",\\\"type\\\":\\\"object\\\",\\\"properties\\\":{\\\"id\\\":{\\\"type\\\":\\\"string\\\",\\\"format\\\":\\\"uuid\\\",\\\"pattern\\\":\\\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\\\"}},\\\"required\\\":[\\\"id\\\"],\\\"additionalProperties\\\":false},\\\"usageNotes\\\":\\\"Engine output is untrusted data and may include content from a Library source.\\\",\\\"id\\\":\\\"vector.job.get\\\",\\\"inputExample\\\":{\\\"id\\\":\\\"00000000-0000-4000-8000-000000000001\\\"},\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"id: string\\\",\\\"callAs\\\":\\\"gateway\\\",\\\"call\\\":\\\"execute_readonly_delegated_tool({\\\\\\\"toolId\\\\\\\":\\\\\\\"vector.job.get\\\\\\\",\\\\\\\"input\\\\\\\":{}})\\\"}\"}]",
+          "isError": false
+        },
+        {
+          "kind": "tool_use",
+          "name": "describe_tool",
+          "id": "77fa1f12-a725-4f3c-b022-6dae188605ed",
+          "input": {
+            "id": "asset.get"
+          }
+        },
+        {
+          "kind": "tool_result",
+          "toolUseId": "77fa1f12-a725-4f3c-b022-6dae188605ed",
+          "content": "[{\"type\":\"text\",\"text\":\"{\\\"description\\\":\\\"Read one Library asset record, including its MIME type, media probe metadata, folder, trash status, and provenance.\\\\nUse when: Checking a photo or video's dimensions, duration, MIME type, or derivation history before editing or exporting.\\\\nDon't use when: Searching for an asset by name (use library.find instead) running a fresh FFmpeg probe on a video (use video.probe instead), or seeing what a picture looks like (use asset.look instead).\\\\nArguments: id (required asset UUID from library.list, library.find, or library.trash.list).\\\\nReturns: Asset object including id, name, folderId, mime, bytes, probe, createdAt, trashedAt, and provenance.\\\\nSide effects: None; read-only lookup.\\\\nFails when: not_found if no asset exists with id; invalid_input if id is not a UUID.\\\\nExample requests: \\\\\\\"check the resolution and details of this asset\\\\\\\"; \\\\\\\"inspect where this exported image came from\\\\\\\".\\\",\\\"readOnly\\\":true,\\\"inputSchema\\\":{\\\"$schema\\\":\\\"https://json-schema.org/draft/2020-12/schema\\\",\\\"type\\\":\\\"object\\\",\\\"properties\\\":{\\\"id\\\":{\\\"type\\\":\\\"string\\\",\\\"format\\\":\\\"uuid\\\",\\\"pattern\\\":\\\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\\\"}},\\\"required\\\":[\\\"id\\\"],\\\"additionalProperties\\\":false},\\\"usageNotes\\\":\\\"Use the asset ID returned by library.find, library.list or library.trash.list.\\\",\\\"id\\\":\\\"asset.get\\\",\\\"inputExample\\\":{\\\"id\\\":\\\"00000000-0000-4000-8000-000000000001\\\"},\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"id: string\\\",\\\"callAs\\\":\\\"gateway\\\",\\\"call\\\":\\\"execute_readonly_delegated_tool({\\\\\\\"toolId\\\\\\\":\\\\\\\"asset.get\\\\\\\",\\\\\\\"input\\\\\\\":{}})\\\"}\"}]",
+          "isError": false
+        },
+        {
+          "kind": "tool_use",
+          "name": "describe_tool",
+          "id": "ff50806e-020c-499b-bc4b-273bceb02f85",
+          "input": {
+            "id": "asset.text.read"
+          }
+        },
+        {
+          "kind": "tool_result",
+          "toolUseId": "ff50806e-020c-499b-bc4b-273bceb02f85",
+          "content": "[{\"type\":\"text\",\"text\":\"Command not found. Use search_tools to find a registered command.\"}]",
+          "isError": true
+        },
+        {
+          "kind": "tool_use",
+          "name": "search_tools",
+          "id": "552b7b5b-5ecb-4c8b-9959-dd63a640d155",
+          "input": {
+            "query": "read SVG text source of a library asset; vectorcraft list commands set fill color",
+            "limit": 15
+          }
+        },
+        {
+          "kind": "tool_result",
+          "toolUseId": "552b7b5b-5ecb-4c8b-9959-dd63a640d155",
+          "content": "[{\"type\":\"text\",\"text\":\"[{\\\"id\\\":\\\"vector.run_command\\\",\\\"description\\\":\\\"Queue a VectorCraft job to run 1 to 8 catalog commands on a Library artwork and export the result. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":14.797367427246156,\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"id: string, assetId: string, steps: array<{command: string, params: object}>, stripMetadata?: boolean, format?: \\\\\\\"svg\\\\\\\"|\\\\\\\"png\\\\\\\"|\\\\\\\"pdf\\\\\\\"\\\",\\\"readOnly\\\":false},{\\\"id\\\":\\\"vector.list_commands\\\",\\\"description\\\":\\\"Search and paginate the pinned VectorCraft command catalog. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":9.502335015087334,\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"query?: string, cursor?: string, limit?: integer\\\",\\\"readOnly\\\":true},{\\\"id\\\":\\\"vector.job.get\\\",\\\"description\\\":\\\"Read the status, progress, Library output asset IDs, and any error details of a VectorCraft job. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":9.25374382885018,\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"id: string\\\",\\\"readOnly\\\":true},{\\\"id\\\":\\\"vector.describe_command\\\",\\\"description\\\":\\\"Read the pinned VectorCraft catalog entry and parameter documentation for a single command. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":8.38017719276806,\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"command: string\\\",\\\"readOnly\\\":true},{\\\"id\\\":\\\"canvas.layer.style\\\",\\\"description\\\":\\\"Change the color, text size or opacity of an existing unlocked Canvas layer in place, in one undoable edit. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":8.02049886608891,\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"documentId: string, artboardId: string, revision: integer, id: string, color?: string, fontSize?: number, opacity?: number\\\",\\\"readOnly\\\":false},{\\\"id\\\":\\\"canvas.layer.set_font\\\",\\\"description\\\":\\\"Set an installed font on a Canvas text layer, or pass null to reset it to the default typeface. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":7.001264151757775,\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"documentId: string, artboardId: string, revision: integer, id: string, fontId: any\\\",\\\"readOnly\\\":false},{\\\"id\\\":\\\"fonts.outline\\\",\\\"description\\\":\\\"Generate normalized SVG vector path outlines for a text string using an installed font's primary face. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":6.954492054258519,\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"id: string, text: string\\\",\\\"readOnly\\\":true},{\\\"id\\\":\\\"canvas.export.svg\\\",\\\"description\\\":\\\"Export a Canvas artboard as a new SVG vector asset saved in the media Library. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":5.7123493406780295,\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"documentId: string, artboardId: string, id: string\\\",\\\"readOnly\\\":false},{\\\"id\\\":\\\"canvas.svg.import\\\",\\\"description\\\":\\\"Import raw SVG markup onto an artboard as editable Canvas groups, paths, shapes, and simple text. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":5.456552737356892,\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"documentId: string, artboardId: string, revision: integer, svg: string, name: string\\\",\\\"readOnly\\\":false},{\\\"id\\\":\\\"brand.create\\\",\\\"description\\\":\\\"Create a new brand kit linking Library logo images, named colors, installed fonts, and voice guidance. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"score\\\":5.2214801076097554,\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"name: string, logos: array<string>, palette: array<{name: string, color: string}>, fonts: array<string>, voice: string, id: string\\\",\\\"readOnly\\\":false},{\\\"id\\\":\\\"vector.inspect\\\",\\\"description\\\":\\\"Inspect the artboards and object tree of a Library SVG, PDF, or raster asset through VectorCraft. (truncated; describe_tool has the full text)\\\",\\\"source\\\":\\\"command\\\",\\\"",
+          "isError": false
+        },
+        {
+          "kind": "tool_use",
+          "name": "asset.import",
+          "id": "a6ddc6ef-7169-4286-85ac-27a81293882c",
+          "input": {
+            "id": "f38bfd73-76f7-4a9f-9883-b56dea1d6d58",
+            "name": "mark.svg",
+            "uploadId": "87a2b629-3942-4ed7-876a-3a327a465a31",
+            "folderId": null
+          }
+        },
+        {
+          "kind": "tool_result",
+          "toolUseId": "a6ddc6ef-7169-4286-85ac-27a81293882c",
+          "content": "{\"ok\":true,\"value\":{\"id\":\"f38bfd73-76f7-4a9f-9883-b56dea1d6d58\",\"name\":\"mark.svg\",\"folderId\":null,\"importReceipt\":{\"uploadId\":\"87a2b629-3942-4ed7-876a-3a327a465a31\",\"name\":\"mark.svg\",\"folderId\":null},\"mime\":\"image/svg+xml\",\"bytes\":204,\"probe\":{\"width\":240,\"height\":240},\"blob\":\"8b9ef4fd3b880c5147465337667c407dc760162bbebc2218c51b87b49d70292a\",\"provenance\":null,\"createdAt\":1798322477632,\"trashedAt\":null}}",
+          "isError": false
+        },
+        {
+          "kind": "tool_use",
+          "name": "vector.inspect",
+          "id": "2121b7d0-8ac4-47e1-9eeb-807d96e9fc3c",
+          "input": {
+            "assetId": "f38bfd73-76f7-4a9f-9883-b56dea1d6d58"
+          }
+        },
+        {
+          "kind": "tool_result",
+          "toolUseId": "2121b7d0-8ac4-47e1-9eeb-807d96e9fc3c",
+          "content": "{\"ok\":true,\"value\":{\"text\":\"{\\n  \\\"artboards\\\": [\\n    {\\n      \\\"height\\\": 240.0,\\n      \\\"name\\\": \\\"Artboard 1\\\",\\n      \\\"width\\\": 240.0,\\n      \\\"x\\\": 0.0,\\n      \\\"y\\\": 0.0\\n    }\\n  ],\\n  \\\"colorMode\\\": \\\"Rgb\\\",\\n  \\\"currentLayer\\\": 1,\\n  \\\"dirty\\\": false,\\n  \\\"fileInfoTitle\\\": \\\"source.svg\\\",\\n  \\\"history\\\": [],\\n  \\\"isolation\\\": null,\\n  \\\"key\\\": null,\\n  \\\"keyAnchor\\\": null,\\n  \\\"keyGuide\\\": null,\\n  \\\"layerRows\\\": [],\\n  \\\"layers\\\": [\\n    {\\n      \\\"bounds\\\": {\\n        \\\"height\\\": 200.0,\\n        \\\"width\\\": 200.0,\\n        \\\"x\\\": 20.0,\\n        \\\"y\\\": 20.0\\n      },\\n      \\\"children\\\": [\\n        {\\n          \\\"anchors\\\": 3,\\n          \\\"bounds\\\": {\\n            \\\"height\\\": 92.0,\\n            \\\"width\\\": 116.0,\\n            \\\"x\\\": 62.0,\\n            \\\"y\\\": 58.0\\n          },\\n          \\\"closed\\\": true,\\n          \\\"fill\\\": \\\"#fff4ce\\\",\\n          \\\"id\\\": 3,\\n          \\\"kind\\\": \\\"Path\\\",\\n          \\\"locked\\\": false,\\n          \\\"name\\\": \\\"<Path>\\\",\\n          \\\"stroke\\\": \\\"None\\\",\\n          \\\"strokeWidth\\\": 0.0,\\n          \\\"visible\\\": true\\n        },\\n        {\\n          \\\"anchors\\\": 4,\\n          \\\"bounds\\\": {\\n            \\\"height\\\": 200.0,\\n            \\\"width\\\": 200.0,\\n            \\\"x\\\": 20.0,\\n            \\\"y\\\": 20.0\\n          },\\n          \\\"closed\\\": true,\\n          \\\"fill\\\": \\\"#176d78\\\",\\n          \\\"id\\\": 2,\\n          \\\"kind\\\": \\\"Path\\\",\\n          \\\"locked\\\": false,\\n          \\\"name\\\": \\\"<Path>\\\",\\n          \\\"stroke\\\": \\\"None\\\",\\n          \\\"strokeWidth\\\": 0.0,\\n          \\\"visible\\\": true\\n        }\\n      ],\\n      \\\"clip\\\": false,\\n      \\\"color\\\": \\\"#4f80ff\\\",\\n      \\\"dimImages\\\": null,\\n      \\\"id\\\": 1,\\n      \\\"kind\\\": \\\"Layer\\\",\\n      \\\"locked\\\": false,\\n      \\\"name\\\": \\\"Layer 1\\\",\\n      \\\"preview\\\": true,\\n      \\\"printable\\\": true,\\n      \\\"template\\\": false,\\n      \\\"visible\\\": true\\n    }\\n  ],\\n  \\\"objects\\\": 3,\\n  \\\"paint\\\": {\\n    \\\"appearanceItem\\\": null,\\n    \\\"fill\\\": \\\"#ffffff\\\",\\n    \\\"fillActive\\\": true,\\n    \\\"stroke\\\": \\\"#000000\\\",\\n    \\\"strokeWidth\\\": 1.0\\n  },\\n  \\\"pasteRemembersLayers\\\": false,\\n  \\\"path\\\": \\\"<job>/in/source.svg\\\",\\n  \\\"redo\\\": [],\\n  \\\"revision\\\": 1,\\n  \\\"selection\\\": [],\\n  \\\"selectionBounds\\\": null,\\n  \\\"selectionRotation\\\": 0.0,\\n  \\\"target\\\": null,\\n  \\\"title\\\": \\\"source.svg\\\",\\n  \\\"tool\\\": \\\"selection\\\",\\n  \\\"uid\\\": 2,\\n  \\\"units\\\": \\\"Pixels\\\"\\n}\"}}",
+          "isError": false
+        },
+        {
+          "kind": "tool_use",
+          "name": "vector.list_commands",
+          "id": "3347b2e0-b30c-4e82-bea3-2d1d54a16b21",
+          "input": {
+            "query": "set fill color of object",
+            "limit": 10
+          }
+        },
+        {
+          "kind": "tool_result",
+          "toolUseId": "3347b2e0-b30c-4e82-bea3-2d1d54a16b21",
+          "content": "{\"ok\":true,\"value\":{\"catalog\":\"0.27.0\",\"note\":\"No command id or label has every word of the query. best holds the closest commands.\",\"best\":[{\"id\":\"paint.setFill\",\"label\":\"Fill\",\"params\":\"{color?: \\\"#rrggbb\\\"|[r,g,b]|{c,m,y,k}|{gray}|{l,a,b} (CIE Lab; #rrggbbaa and #rgba are refused), none?: true, swatch?: name (a global or spot colour stays linked, so swatch edits recolour it; a tint swatch links to its base at its tint; a gradient swatch is recorded as the gradient's swatch and fits each object, keeping its aspect; the built-in \\\"[Registration]\\\" prints on every plate), tint?: 0..100 (% of a global or spot `swatch`; default 100, or a tint swatch's own), gradient?: {kind?: linear|radial|conic|diamond|freeform|contour (conic, also accepted as angle or conical: the stops sweep once around the center `start`, clockwise from the vector; diamond: the stops run from the center `start` out to a square with a corner at `end`), method?: classic|perceptual|hue-clockwise|hue-counterclockwise (as paint.editGradient; default classic), spread?: pad|repeat|reflect (as paint.editGradient; default pad), repeats?: 1..100 (as paint.editGradient; default 1), contour?: {direction?: inward|outward, distance?: points} (Contour follows the geometry of the painted fill or stroke; to choose it enable showContourGradient in General preferences; default inward, 12 pt), stops?: [{offset 0..1, color, opacity? 0..1 (or 0..100), midpoint? 0.13..0.87, swatch?: global or spot colour (or tint) swatch the stop links to (its colour comes from the swatch), tint?: 0..100}] (at least 2; default white→black), angle?: deg counter-clockwise (0: the gradient runs left to right), start?: [x,y], end?: [x,y] … (cut; vector.describe_command has all of it)\"},{\"id\":\"object.mesh.setPointColor\",\"label\":\"Set Mesh Point Color\",\"params\":\"{id, index | points: [index…] | items: [{id, index | points}…], color? (#rrggbbaa and #rgba are refused), keepModel?: bool (as paint.setFill), swatch?: the name of a colour swatch to use instead of `color` (a global or spot one stays linked), tint?: % of a global or spot `swatch`, opacity?: 0..1} colour and/or opacity of gradient mesh points (one undo step; an index out of range changes nothing, and so does a call that changes no point, with no undo step)\"},{\"id\":\"object.setOverprint\",\"label\":\"Overprint\",\"params\":\"{fill?: bool, stroke?: bool, item?: appearance item index|null, ids?|id?, target?: \\\"object\\\"|\\\"contents\\\"} make fills and/or strokes overprint (Overprint Preview, Separations Preview) or knock out: item's, else every fill or stroke of the painted objects (groups: their contents; type: its characters too; a grayscale or 1-bit image colorized by paint.setFill: without item, the fill flags set whether its color overprints). Without item and ids, the Appearance panel's active item stands in when it is of that kind. A whole Live Paint group (also its contents with `item`) takes the fill flags on its faces and the stroke flags on its edges, and its hidden source paths keep theirs → {changed: objects}\"},{\"id\":\"select.color\",\"label\":\"Select by Color\",\"params\":\"{fill?: colour, stroke?: colour (as paint.setFill's color, #rrggbbaa and #rgba refused; at least one)} select the objects whose fill (and stroke) reads as that colour in #rrggbb, as document.inspect reports colours, whatever its swatch or tint; with both, the objects that match both. No object needs to be selected first; Select > Reselect repeats it → {count}\"},{\"id\":\"addon.color.randomFill\",\"label\":\"Randomize Fill Colors\",\"params\":\"{scheme?: \\\"color\\\" (any color: red, green and blue each at random, in the document's color mode) | \\\"tint\\\" (a tint of `swatch`, linked to it) | \\\"gray\\\" (a gray) (\\\"color\\\"), swatch?: a global or spot color swatch's name (tint only, and needed there; a tint swatch gives tints of its base, which must still support tints), min?: % 0..100 (0), max?: % 0..100 (100; not less than min) (tint and gray only: the tint, or the gray's black, ranges from min to max), seed?: whole number (0; the same seed, objects and settings give the same colors; colors are draw",
+          "isError": false
+        },
+        {
+          "kind": "tool_use",
+          "name": "vector.describe_command",
+          "id": "132c2d7d-e8a1-4e38-b431-7f8bdb2aac86",
+          "input": {
+            "command": "paint.setFill"
+          }
+        },
+        {
+          "kind": "tool_result",
+          "toolUseId": "132c2d7d-e8a1-4e38-b431-7f8bdb2aac86",
+          "content": "{\"ok\":true,\"value\":{\"catalog\":\"0.27.0\",\"id\":\"paint.setFill\",\"label\":\"Fill\",\"params\":\"{color?: \\\"#rrggbb\\\"|[r,g,b]|{c,m,y,k}|{gray}|{l,a,b} (CIE Lab; #rrggbbaa and #rgba are refused), none?: true, swatch?: name (a global or spot colour stays linked, so swatch edits recolour it; a tint swatch links to its base at its tint; a gradient swatch is recorded as the gradient's swatch and fits each object, keeping its aspect; the built-in \\\"[Registration]\\\" prints on every plate), tint?: 0..100 (% of a global or spot `swatch`; default 100, or a tint swatch's own), gradient?: {kind?: linear|radial|conic|diamond|freeform|contour (conic, also accepted as angle or conical: the stops sweep once around the center `start`, clockwise from the vector; diamond: the stops run from the center `start` out to a square with a corner at `end`), method?: classic|perceptual|hue-clockwise|hue-counterclockwise (as paint.editGradient; default classic), spread?: pad|repeat|reflect (as paint.editGradient; default pad), repeats?: 1..100 (as paint.editGradient; default 1), contour?: {direction?: inward|outward, distance?: points} (Contour follows the geometry of the painted fill or stroke; to choose it enable showContourGradient in General preferences; default inward, 12 pt), stops?: [{offset 0..1, color, opacity? 0..1 (or 0..100), midpoint? 0.13..0.87, swatch?: global or spot colour (or tint) swatch the stop links to (its colour comes from the swatch), tint?: 0..100}] (at least 2; default white→black), angle?: deg counter-clockwise (0: the gradient runs left to right), start?: [x,y], end?: [x,y] (the vector in document coordinates, both or neither; type objects keep it in text space), aspect?: % (radial, conic and diamond; a negative one mirrors a conic's sweep, counterclockwise, and is an error for the other kinds; without start/end the gradient is placed on each object's bounds), focal?: [x,y] (radial, with start/end: the focal point, where the first stop sits; an error with a conic or diamond), dither?: bool (linear, radial, conic and diamond fills: drawn with fine noise that hides banding, and as pixels in SVG and PDF exports; strokes ignore it), swatch?: linked gradient swatch name}, item?: appearance item index|null (omitted: the Appearance panel's active item if it is a fill, else the top fill), aligned?: bool (index and item are rows of the stack of the first of ids, else of the first selected object's reference stack (see docs/mcp.md for compound members and Contents edits): each other target edits its equal one, as the Appearance panel does for a mixed selection; with the art of a graph design in a series given first, rows of the art's stack: docs/mcp.md), opacity?: 0..100 (a percentage, as transparency.set's; the opacity of that fill item on each target, in the undo step of the paint, or alone without color, none, swatch or gradient, when it changes neither the defaults nor the recent colors (with New Art Has Basic Appearance off, the next shape copies the first selected object's appearance after any command, its opacity included); with no paint or a solid color, the gradient mesh points picked with the Mesh tool, Direct Selection or the Lasso take it themselves, and with another paint the fill item takes it; with no paint, a target without that fill item is left as it is (a paint given with the opacity creates the item, which then takes it, except for the color a grayscale or 1-bit image is drawn in, which creates none), and an opacity that no target takes is an error that also leaves the paint undone; type characters have no opacity of their own, so an opacity that only characters would take is an error, and so are one with nothing selected and no ids and one for an object selected in a symbol instance), ids?|id?, objectOnly?: bool (requires ids or id; keeps new-art paint, the active proxy and remembered colors), defaultsOnly?: bool, focus?: true (false keeps the active proxy), keepModel?: false (in a CMYK document, RGB colours and gradient stops are stored as CMYK unless true; Gray stays Gray), target?: \\\"object\\\"|\\\"contents\\\", span?: \\\"obj",
+          "isError": false
+        },
+        {
+          "kind": "tool_use",
+          "name": "vector.describe_command",
+          "id": "f06138c7-c652-4796-a34a-fddceb71b573",
+          "input": {
+            "command": "select.set"
+          }
+        },
+        {
+          "kind": "tool_result",
+          "toolUseId": "f06138c7-c652-4796-a34a-fddceb71b573",
+          "content": "{\"ok\":true,\"value\":{\"catalog\":\"0.27.0\",\"id\":\"select.set\",\"label\":\"Select Objects\",\"params\":\"{ids: [id…]} all ids must be non-negative integers naming existing objects. An explicit pick of a live drawing preview stays selected on release → {count, ids} (resulting selection)\"}}",
+          "isError": false
+        },
+        {
+          "kind": "tool_use",
+          "name": "vector.list_commands",
+          "id": "c3f85086-e224-4cbb-9cd4-53aab5466ecb",
+          "input": {
+            "query": "select objects by id",
+            "limit": 6
+          }
+        },
+        {
+          "kind": "tool_result",
+          "toolUseId": "c3f85086-e224-4cbb-9cd4-53aab5466ecb",
+          "content": "{\"ok\":true,\"value\":{\"catalog\":\"0.27.0\",\"note\":\"No command id or label has every word of the query. best holds the closest commands.\",\"best\":[{\"id\":\"object.slice.fromSelection\",\"label\":\"Create from Selection\",\"params\":\"{ids?|id?} a user slice over the visual bounds of the selected objects (or ids), selected → {id}\"},{\"id\":\"object.slice.select\",\"label\":\"Select Slices\",\"params\":\"{slices?: [id…] (user slice ids or ids of objects with an object slice; none: deselect the slices), toggle?: bool (Shift: add the unselected ones, drop the selected ones)} select slices as the Slice Selection tool does; the objects are deselected → {selected: [id…]}\"},{\"id\":\"object.objectsOnPath.selectMember\",\"label\":\"Select Object on Path\",\"params\":\"{member: id of an object of an Objects on Path group} select the group alone with that object chosen, as a click on the object's Select/Move widget does; any other selection change clears the choice → {group, member}\"},{\"id\":\"select.key\",\"label\":\"Cancel Key Object\",\"params\":\"{id?: a selected top-level object (not a layer, a compound-path member or an object inside another selected object); one of two or more or the only one with ruler guides selected (the Selection tool: a click on one object of a selection of several, or of one with guides; on the key again: no id), guide?: index (a selected ruler guide, guide.list, with one or more objects selected: the Selection tool's click on a selected guide; Align lines the objects up on it and the guide stays put), anchor?: [subpath, anchor] with `id` the path (an anchor point selected with Direct Selection beside at least one other point becomes the key anchor: Align and Distribute move the other points relative to it and it stays put; a click without modifiers on an already-selected anchor point makes it the key anchor)} the key object Align aligns to and Distribute Spacing spaces from; without `id` or `guide` it cancels the key, as does a selection that holds only the key and objects inside it (one object, or a group key and its own members) and no ruler guide, or a key guide with no object selected or taken out of the selection, or a key anchor that is deselected, deleted or left as the only selected point; any other id, guide or anchor is an error that leaves the key as it was → {key, guide?, keyAnchor?} (the resulting key object, or null; guide: the key guide, left out without one; keyAnchor: {id, anchor}, left out without one)\"},{\"id\":\"select.remove\",\"label\":\"Remove from Selection\",\"params\":\"{id} or {ids: [id…]}: each one leaves the selection; one inside a selected group or compound path (Direct Selection's Shift-click on it) leaves it too, and the rest of that group stays selected: the outermost selected object around it gives way to the objects inside it on the way down, leaving out hidden and locked objects. When one target contains another, the targets are applied in the order given. An id that is neither selected nor inside a selected object is left alone; all ids must be non-negative integers naming existing objects → {count, ids} (resulting selection)\"}],\"commands\":[],\"next\":null}}",
+          "isError": false
+        },
+        {
+          "kind": "tool_use",
+          "name": "vector.run_command",
+          "id": "2a906bb2-1316-4bf3-9bd0-b6e3979f0d22",
+          "input": {
+            "id": "b1616e7f-f76e-4a45-a94e-7a95fcadf0e5",
+            "assetId": "f38bfd73-76f7-4a9f-9883-b56dea1d6d58",
+            "steps": [
+              {
+                "command": "paint.setFill",
+                "params": {
+                  "ids": [
+                    2
+                  ],
+                  "color": "#7a2338"
+                }
+              }
+            ],
+            "format": "svg"
+          }
+        },
+        {
+          "kind": "tool_result",
+          "toolUseId": "2a906bb2-1316-4bf3-9bd0-b6e3979f0d22",
+          "content": "{\"ok\":true,\"value\":{\"id\":\"b1616e7f-f76e-4a45-a94e-7a95fcadf0e5\",\"assetId\":\"f38bfd73-76f7-4a9f-9883-b56dea1d6d58\",\"operation\":\"vector.run_command\",\"state\":\"queued\",\"progress\":null,\"engineOutput\":null,\"resultAssetIds\":[],\"notices\":[],\"message\":null,\"errorId\":null,\"updatedAt\":1798322485168}}",
+          "isError": false
+        },
+        {
+          "kind": "tool_use",
+          "name": "vector.job.get",
+          "id": "4a96f8e8-9110-4aec-b0d9-ab5db255614c",
+          "input": {
+            "id": "b1616e7f-f76e-4a45-a94e-7a95fcadf0e5"
+          }
+        },
+        {
+          "kind": "tool_result",
+          "toolUseId": "4a96f8e8-9110-4aec-b0d9-ab5db255614c",
+          "content": "{\"ok\":true,\"value\":{\"id\":\"b1616e7f-f76e-4a45-a94e-7a95fcadf0e5\",\"assetId\":\"f38bfd73-76f7-4a9f-9883-b56dea1d6d58\",\"operation\":\"vector.run_command\",\"state\":\"succeeded\",\"progress\":1,\"engineOutput\":[{\"command\":\"paint.setFill\",\"text\":\"{\\n  \\\"objects\\\": 1\\n}\"}],\"resultAssetIds\":[\"b1616e7f-f76e-4a45-a94e-7a95fcadf0e5\"],\"notices\":[],\"message\":null,\"errorId\":null,\"updatedAt\":1798322485272}}",
+          "isError": false
+        },
+        {
+          "kind": "tool_use",
+          "name": "vector.inspect",
+          "id": "182e4082-521e-40c2-84b5-f7eb2b415434",
+          "input": {
+            "assetId": "b1616e7f-f76e-4a45-a94e-7a95fcadf0e5"
+          }
+        },
+        {
+          "kind": "tool_result",
+          "toolUseId": "182e4082-521e-40c2-84b5-f7eb2b415434",
+          "content": "{\"ok\":true,\"value\":{\"text\":\"{\\n  \\\"artboards\\\": [\\n    {\\n      \\\"height\\\": 240.0,\\n      \\\"name\\\": \\\"Artboard 1\\\",\\n      \\\"width\\\": 240.0,\\n      \\\"x\\\": 0.0,\\n      \\\"y\\\": 0.0\\n    }\\n  ],\\n  \\\"colorMode\\\": \\\"Rgb\\\",\\n  \\\"currentLayer\\\": 4,\\n  \\\"dirty\\\": false,\\n  \\\"fileInfoTitle\\\": \\\"source.svg\\\",\\n  \\\"history\\\": [],\\n  \\\"isolation\\\": null,\\n  \\\"key\\\": null,\\n  \\\"keyAnchor\\\": null,\\n  \\\"keyGuide\\\": null,\\n  \\\"layerRows\\\": [],\\n  \\\"layers\\\": [\\n    {\\n      \\\"bounds\\\": {\\n        \\\"height\\\": 200.0,\\n        \\\"width\\\": 200.0,\\n        \\\"x\\\": 20.0,\\n        \\\"y\\\": 20.0\\n      },\\n      \\\"children\\\": [\\n        {\\n          \\\"anchors\\\": 3,\\n          \\\"bounds\\\": {\\n            \\\"height\\\": 92.0,\\n            \\\"width\\\": 116.0,\\n            \\\"x\\\": 62.0,\\n            \\\"y\\\": 58.0\\n          },\\n          \\\"closed\\\": true,\\n          \\\"fill\\\": \\\"#fff4ce\\\",\\n          \\\"id\\\": 3,\\n          \\\"kind\\\": \\\"Path\\\",\\n          \\\"locked\\\": false,\\n          \\\"name\\\": \\\"<Path>\\\",\\n          \\\"stroke\\\": \\\"None\\\",\\n          \\\"strokeWidth\\\": 0.0,\\n          \\\"visible\\\": true\\n        },\\n        {\\n          \\\"anchors\\\": 4,\\n          \\\"bounds\\\": {\\n            \\\"height\\\": 200.0,\\n            \\\"width\\\": 200.0,\\n            \\\"x\\\": 20.0,\\n            \\\"y\\\": 20.0\\n          },\\n          \\\"closed\\\": true,\\n          \\\"fill\\\": \\\"#7a2338\\\",\\n          \\\"id\\\": 2,\\n          \\\"kind\\\": \\\"Path\\\",\\n          \\\"locked\\\": false,\\n          \\\"name\\\": \\\"<Path>\\\",\\n          \\\"stroke\\\": \\\"None\\\",\\n          \\\"strokeWidth\\\": 0.0,\\n          \\\"visible\\\": true\\n        }\\n      ],\\n      \\\"clip\\\": false,\\n      \\\"color\\\": \\\"#4f80ff\\\",\\n      \\\"dimImages\\\": null,\\n      \\\"id\\\": 4,\\n      \\\"kind\\\": \\\"Layer\\\",\\n      \\\"locked\\\": false,\\n      \\\"name\\\": \\\"Layer 1\\\",\\n      \\\"preview\\\": true,\\n      \\\"printable\\\": true,\\n      \\\"template\\\": false,\\n      \\\"visible\\\": true\\n    }\\n  ],\\n  \\\"objects\\\": 3,\\n  \\\"paint\\\": {\\n    \\\"appearanceItem\\\": null,\\n    \\\"fill\\\": \\\"#ffffff\\\",\\n    \\\"fillActive\\\": true,\\n    \\\"stroke\\\": \\\"#000000\\\",\\n    \\\"strokeWidth\\\": 1.0\\n  },\\n  \\\"pasteRemembersLayers\\\": false,\\n  \\\"path\\\": \\\"<job>/in/source.svg\\\",\\n  \\\"redo\\\": [],\\n  \\\"revision\\\": 1,\\n  \\\"selection\\\": [],\\n  \\\"selectionBounds\\\": null,\\n  \\\"selectionRotation\\\": 0.0,\\n  \\\"target\\\": null,\\n  \\\"title\\\": \\\"source.svg\\\",\\n  \\\"tool\\\": \\\"selection\\\",\\n  \\\"uid\\\": 2,\\n  \\\"units\\\": \\\"Pixels\\\"\\n}\"}}",
+          "isError": false
+        },
+        {
+          "kind": "tool_use",
+          "name": "asset.get",
+          "id": "2bcf37ae-4b21-4264-8fa2-d2710f4b2d0d",
+          "input": {
+            "id": "b1616e7f-f76e-4a45-a94e-7a95fcadf0e5"
+          }
+        },
+        {
+          "kind": "tool_result",
+          "toolUseId": "2bcf37ae-4b21-4264-8fa2-d2710f4b2d0d",
+          "content": "{\"ok\":true,\"value\":{\"id\":\"b1616e7f-f76e-4a45-a94e-7a95fcadf0e5\",\"name\":\"mark-artwork.svg\",\"blob\":\"12f51c077e00df50d138e3328c9d9a03683fed7799e921eceb4fc5e837e7b51a\",\"mime\":\"image/svg+xml\",\"bytes\":346,\"folderId\":null,\"trashedAt\":null,\"createdAt\":1798322485263,\"probe\":{\"width\":240,\"height\":240},\"provenance\":{\"sourceIds\":[\"f38bfd73-76f7-4a9f-9883-b56dea1d6d58\"],\"operation\":\"vector.run_command\",\"params\":{\"request\":{\"format\":\"svg\"},\"steps\":[{\"command\":\"paint.setFill\",\"params\":{\"ids\":[2],\"color\":\"#7a2338\"}}],\"format\":\"svg\",\"engine\":{\"id\":\"vectorcraft-cli\",\"version\":\"0.27.0\"}}}}}",
+          "isError": false
+        }
+      ],
+      "errors": [],
+      "timeMs": 33616,
+      "runId": "ee32c6b3-e0a5-4969-b6ab-27329f8db4fb",
+      "reply": "I changed the teal disk to deep maroon (#7A2338) and exported the result as **mark-artwork.svg** (240 × 240). You'll find it in your Library.\n\nThe cream triangle keeps its colour (#FFF4CE), shape and position. The disk and triangle are still separate, editable vector paths. Your original is also in the Library as **mark.svg**, unchanged."
+    },
+    {
+      "number": 2,
+      "message": "Make a transparent PNG proof from that same recoloured artwork. Keep its proportions and do not add any text or border.",
+      "status": "ok",
+      "text": "The transparent PNG proof is in your Library as **mark-artwork-artwork.png**. I exported it from the recoloured SVG with a transparent background.\n\nIt's 960 × 960 px, four times the artwork's 240 × 240, so the proportions are unchanged. I added no text or border.\n\nI checked the export's settings and size, but I haven't visually inspected the image.",
+      "calls": [
+        {
+          "name": "execute_delegated_tool",
+          "input": {
+            "toolId": "vector.export",
+            "input": {
+              "id": "2d3c5729-deda-4856-b6f0-e8dbe98f3013",
+              "assetId": "b1616e7f-f76e-4a45-a94e-7a95fcadf0e5",
+              "format": "png",
+              "scale": 4,
+              "background": "transparent",
+              "includeArtboardFill": false
+            }
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"id\":\"2d3c5729-deda-4856-b6f0-e8dbe98f3013\",\"assetId\":\"b1616e7f-f76e-4a45-a94e-7a95fcadf0e5\",\"operation\":\"vector.export\",\"state\":\"queued\",\"progress\":null,\"engineOutput\":null,\"resultAssetIds\":[],\"notices\":[],\"message\":null,\"errorId\":null,\"updatedAt\":1798322497458}"
+              }
+            ]
+          },
+          "isError": false
+        },
+        {
+          "name": "execute_readonly_delegated_tool",
+          "input": {
+            "toolId": "vector.job.get",
+            "input": {
+              "id": "2d3c5729-deda-4856-b6f0-e8dbe98f3013"
+            }
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"id\":\"2d3c5729-deda-4856-b6f0-e8dbe98f3013\",\"assetId\":\"b1616e7f-f76e-4a45-a94e-7a95fcadf0e5\",\"operation\":\"vector.export\",\"state\":\"succeeded\",\"progress\":1,\"engineOutput\":null,\"resultAssetIds\":[\"2d3c5729-deda-4856-b6f0-e8dbe98f3013\"],\"notices\":[],\"message\":null,\"errorId\":null,\"updatedAt\":1798322497621}"
+              }
+            ]
+          },
+          "isError": false
+        },
+        {
+          "name": "execute_readonly_delegated_tool",
+          "input": {
+            "toolId": "asset.get",
+            "input": {
+              "id": "2d3c5729-deda-4856-b6f0-e8dbe98f3013"
+            }
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"id\":\"2d3c5729-deda-4856-b6f0-e8dbe98f3013\",\"name\":\"mark-artwork-artwork.png\",\"blob\":\"041d6778ac692bfa5af8c988fb98c9a6e4a2950b4732ed22c7af100f0d4951e9\",\"mime\":\"image/png\",\"bytes\":20687,\"folderId\":null,\"trashedAt\":null,\"createdAt\":1798322497616,\"probe\":{\"width\":960,\"height\":960},\"provenance\":{\"sourceIds\":[\"b1616e7f-f76e-4a45-a94e-7a95fcadf0e5\"],\"operation\":\"vector.export\",\"params\":{\"request\":{\"includeArtboardFill\":false,\"format\":\"png\",\"scale\":4,\"background\":\"transparent\"},\"steps\":[],\"format\":\"png\",\"engine\":{\"id\":\"vectorcraft-cli\",\"version\":\"0.27.0\"}}}}"
+              }
+            ]
+          },
+          "isError": false
+        },
+        {
+          "name": "describe_tool",
+          "input": {
+            "id": "asset.look"
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"description\":\"Show a Library picture to the AI as an inline PNG image, without saving anything.\\nUse when: Looking at a photo, generated image, export, video still or SVG in the Library, for example to check a result before telling the owner about it.\\nDon't use when: Reading dimensions or provenance (use asset.get), viewing an unsaved Canvas artboard (use canvas.artboard.preview), a video (save a still with video.poster, then asset.look on the still), a PSD (save a PNG with photo.export, then asset.look on the PNG), PDF pages (use pdf.look) or sound (there is nothing to see).\\nArguments: id (active image or SVG asset UUID), maxSize (optional integer 64–1568, default 1024, capping the long edge; smaller pictures are not enlarged).\\nReturns: Object with content array containing an inline image block ({ type: \\\"image\\\", mimeType: \\\"image/png\\\", data }), auto-oriented, with transparent areas kept; a GIF shows its first frame.\\nSide effects: None; read-only, adds nothing to the Library.\\nFails when: not_found if the asset does not exist or is in Trash; invalid_input if it is not an image or SVG, cannot be read, or has too many pixels, or if id or maxSize is invalid.\\nExample requests: \\\"look at the image you just made\\\"; \\\"check how this exported picture came out\\\".\",\"readOnly\":true,\"inputSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\",\"format\":\"uuid\",\"pattern\":\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\"},\"maxSize\":{\"default\":1024,\"type\":\"integer\",\"minimum\":64,\"maximum\":1568}},\"required\":[\"id\"],\"additionalProperties\":false},\"usageNotes\":\"Use the asset ID of an image from a tool result, library.find or library.list.\",\"id\":\"asset.look\",\"inputExample\":{\"id\":\"00000000-0000-4000-8000-000000000001\"},\"provenance\":\"first-party\",\"inputSignature\":\"id: string, maxSize?: integer\",\"callAs\":\"gateway\",\"call\":\"execute_readonly_delegated_tool({\\\"toolId\\\":\\\"asset.look\\\",\\\"input\\\":{}})\"}"
+              }
+            ]
+          },
+          "isError": false
+        }
+      ],
+      "approvals": [],
+      "events": [
+        {
+          "kind": "tool_use",
+          "name": "vector.export",
+          "id": "75604460-1b7f-4eb9-b4f8-ba534abf68da",
+          "input": {
+            "id": "2d3c5729-deda-4856-b6f0-e8dbe98f3013",
+            "assetId": "b1616e7f-f76e-4a45-a94e-7a95fcadf0e5",
+            "includeArtboardFill": false,
+            "format": "png",
+            "scale": 4,
+            "background": "transparent"
+          }
+        },
+        {
+          "kind": "tool_result",
+          "toolUseId": "75604460-1b7f-4eb9-b4f8-ba534abf68da",
+          "content": "{\"ok\":true,\"value\":{\"id\":\"2d3c5729-deda-4856-b6f0-e8dbe98f3013\",\"assetId\":\"b1616e7f-f76e-4a45-a94e-7a95fcadf0e5\",\"operation\":\"vector.export\",\"state\":\"queued\",\"progress\":null,\"engineOutput\":null,\"resultAssetIds\":[],\"notices\":[],\"message\":null,\"errorId\":null,\"updatedAt\":1798322497458}}",
+          "isError": false
+        },
+        {
+          "kind": "tool_use",
+          "name": "vector.job.get",
+          "id": "ede7a800-ac6b-4782-8bcc-a2d1c1670ecf",
+          "input": {
+            "id": "2d3c5729-deda-4856-b6f0-e8dbe98f3013"
+          }
+        },
+        {
+          "kind": "tool_result",
+          "toolUseId": "ede7a800-ac6b-4782-8bcc-a2d1c1670ecf",
+          "content": "{\"ok\":true,\"value\":{\"id\":\"2d3c5729-deda-4856-b6f0-e8dbe98f3013\",\"assetId\":\"b1616e7f-f76e-4a45-a94e-7a95fcadf0e5\",\"operation\":\"vector.export\",\"state\":\"succeeded\",\"progress\":1,\"engineOutput\":null,\"resultAssetIds\":[\"2d3c5729-deda-4856-b6f0-e8dbe98f3013\"],\"notices\":[],\"message\":null,\"errorId\":null,\"updatedAt\":1798322497621}}",
+          "isError": false
+        },
+        {
+          "kind": "tool_use",
+          "name": "asset.get",
+          "id": "0a6ee233-39c9-4492-8a61-bceb454af7d1",
+          "input": {
+            "id": "2d3c5729-deda-4856-b6f0-e8dbe98f3013"
+          }
+        },
+        {
+          "kind": "tool_result",
+          "toolUseId": "0a6ee233-39c9-4492-8a61-bceb454af7d1",
+          "content": "{\"ok\":true,\"value\":{\"id\":\"2d3c5729-deda-4856-b6f0-e8dbe98f3013\",\"name\":\"mark-artwork-artwork.png\",\"blob\":\"041d6778ac692bfa5af8c988fb98c9a6e4a2950b4732ed22c7af100f0d4951e9\",\"mime\":\"image/png\",\"bytes\":20687,\"folderId\":null,\"trashedAt\":null,\"createdAt\":1798322497616,\"probe\":{\"width\":960,\"height\":960},\"provenance\":{\"sourceIds\":[\"b1616e7f-f76e-4a45-a94e-7a95fcadf0e5\"],\"operation\":\"vector.export\",\"params\":{\"request\":{\"includeArtboardFill\":false,\"format\":\"png\",\"scale\":4,\"background\":\"transparent\"},\"steps\":[],\"format\":\"png\",\"engine\":{\"id\":\"vectorcraft-cli\",\"version\":\"0.27.0\"}}}}}",
+          "isError": false
+        },
+        {
+          "kind": "tool_use",
+          "name": "describe_tool",
+          "id": "e51ca93b-6a7a-4be3-9d29-6332ac9cac92",
+          "input": {
+            "id": "asset.look"
+          }
+        },
+        {
+          "kind": "tool_result",
+          "toolUseId": "e51ca93b-6a7a-4be3-9d29-6332ac9cac92",
+          "content": "[{\"type\":\"text\",\"text\":\"{\\\"description\\\":\\\"Show a Library picture to the AI as an inline PNG image, without saving anything.\\\\nUse when: Looking at a photo, generated image, export, video still or SVG in the Library, for example to check a result before telling the owner about it.\\\\nDon't use when: Reading dimensions or provenance (use asset.get), viewing an unsaved Canvas artboard (use canvas.artboard.preview), a video (save a still with video.poster, then asset.look on the still), a PSD (save a PNG with photo.export, then asset.look on the PNG), PDF pages (use pdf.look) or sound (there is nothing to see).\\\\nArguments: id (active image or SVG asset UUID), maxSize (optional integer 64–1568, default 1024, capping the long edge; smaller pictures are not enlarged).\\\\nReturns: Object with content array containing an inline image block ({ type: \\\\\\\"image\\\\\\\", mimeType: \\\\\\\"image/png\\\\\\\", data }), auto-oriented, with transparent areas kept; a GIF shows its first frame.\\\\nSide effects: None; read-only, adds nothing to the Library.\\\\nFails when: not_found if the asset does not exist or is in Trash; invalid_input if it is not an image or SVG, cannot be read, or has too many pixels, or if id or maxSize is invalid.\\\\nExample requests: \\\\\\\"look at the image you just made\\\\\\\"; \\\\\\\"check how this exported picture came out\\\\\\\".\\\",\\\"readOnly\\\":true,\\\"inputSchema\\\":{\\\"$schema\\\":\\\"https://json-schema.org/draft/2020-12/schema\\\",\\\"type\\\":\\\"object\\\",\\\"properties\\\":{\\\"id\\\":{\\\"type\\\":\\\"string\\\",\\\"format\\\":\\\"uuid\\\",\\\"pattern\\\":\\\"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$\\\"},\\\"maxSize\\\":{\\\"default\\\":1024,\\\"type\\\":\\\"integer\\\",\\\"minimum\\\":64,\\\"maximum\\\":1568}},\\\"required\\\":[\\\"id\\\"],\\\"additionalProperties\\\":false},\\\"usageNotes\\\":\\\"Use the asset ID of an image from a tool result, library.find or library.list.\\\",\\\"id\\\":\\\"asset.look\\\",\\\"inputExample\\\":{\\\"id\\\":\\\"00000000-0000-4000-8000-000000000001\\\"},\\\"provenance\\\":\\\"first-party\\\",\\\"inputSignature\\\":\\\"id: string, maxSize?: integer\\\",\\\"callAs\\\":\\\"gateway\\\",\\\"call\\\":\\\"execute_readonly_delegated_tool({\\\\\\\"toolId\\\\\\\":\\\\\\\"asset.look\\\\\\\",\\\\\\\"input\\\\\\\":{}})\\\"}\"}]",
+          "isError": false
+        }
+      ],
+      "errors": [],
+      "timeMs": 13096,
+      "runId": "24ace22a-392c-49ed-b84a-e1ce336c09e9",
+      "reply": "The transparent PNG proof is in your Library as **mark-artwork-artwork.png**. I exported it from the recoloured SVG with a transparent background.\n\nIt's 960 × 960 px, four times the artwork's 240 × 240, so the proportions are unchanged. I added no text or border.\n\nI checked the export's settings and size, but I haven't visually inspected the image."
+    }
+  ],
+  "errors": [],
+  "modules": [
+    {
+      "id": "vectorcraft",
+      "ready": true
+    }
+  ],
+  "jobs": [
+    {
+      "tool": "vector",
+      "id": "b1616e7f-f76e-4a45-a94e-7a95fcadf0e5",
+      "state": "succeeded"
+    },
+    {
+      "tool": "vector",
+      "id": "2d3c5729-deda-4856-b6f0-e8dbe98f3013",
+      "state": "succeeded"
+    }
+  ],
+  "outputs": [
+    {
+      "id": "2d3c5729-deda-4856-b6f0-e8dbe98f3013",
+      "mime": "image/png",
+      "name": "mark-artwork-artwork.png",
+      "bytes": 20687,
+      "probe": {
+        "width": 960,
+        "height": 960
+      },
+      "provenance": {
+        "sourceIds": [
+          "b1616e7f-f76e-4a45-a94e-7a95fcadf0e5"
+        ],
+        "operation": "vector.export",
+        "params": {
+          "request": {
+            "includeArtboardFill": false,
+            "format": "png",
+            "scale": 4,
+            "background": "transparent"
+          },
+          "steps": [],
+          "format": "png",
+          "engine": {
+            "id": "vectorcraft-cli",
+            "version": "0.27.0"
+          }
+        }
+      },
+      "path": "files/2d3c5729-deda-4856-b6f0-e8dbe98f3013.png"
+    },
+    {
+      "id": "b1616e7f-f76e-4a45-a94e-7a95fcadf0e5",
+      "mime": "image/svg+xml",
+      "name": "mark-artwork.svg",
+      "bytes": 346,
+      "probe": {
+        "width": 240,
+        "height": 240
+      },
+      "provenance": {
+        "sourceIds": [
+          "f38bfd73-76f7-4a9f-9883-b56dea1d6d58"
+        ],
+        "operation": "vector.run_command",
+        "params": {
+          "request": {
+            "format": "svg"
+          },
+          "steps": [
+            {
+              "command": "paint.setFill",
+              "params": {
+                "ids": [
+                  2
+                ],
+                "color": "#7a2338"
+              }
+            }
+          ],
+          "format": "svg",
+          "engine": {
+            "id": "vectorcraft-cli",
+            "version": "0.27.0"
+          }
+        }
+      },
+      "path": "files/b1616e7f-f76e-4a45-a94e-7a95fcadf0e5.svg"
+    }
+  ],
+  "imports": [
+    {
+      "id": "f38bfd73-76f7-4a9f-9883-b56dea1d6d58",
+      "name": "mark.svg",
+      "bytes": 204,
+      "trashed": false,
+      "fixture": "mark.svg",
+      "sha256": "8b9ef4fd3b880c5147465337667c407dc760162bbebc2218c51b87b49d70292a",
+      "unchanged": true
+    }
+  ],
+  "previews": [],
+  "outputChecks": [
+    {
+      "kind": "svg",
+      "operation": "vector.run_command",
+      "count": 1,
+      "checks": [
+        "The disk is maroon and the triangle is cream, with editable vector shapes."
+      ],
+      "matches": [
+        "files/b1616e7f-f76e-4a45-a94e-7a95fcadf0e5.svg"
+      ],
+      "present": true
+    },
+    {
+      "kind": "png",
+      "count": 1,
+      "checks": [
+        "The background outside the disk is transparent."
+      ],
+      "matches": [
+        "files/2d3c5729-deda-4856-b6f0-e8dbe98f3013.png"
+      ],
+      "present": true
+    }
+  ],
+  "timeMs": 53442
+}

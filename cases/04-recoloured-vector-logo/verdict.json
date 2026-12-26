@@ -1,0 +1,1 @@
+{"verdict":"pass","reasons":["SVG has an editable circle #7a2338 and triangle #fff4ce.","The 960x960 PNG shows the same two shapes and colours, transparent outside the disk (corner alpha 0), no text or border.","Provenance: the PNG was exported from the recoloured SVG."]}

@@ -1,0 +1,132 @@
+[
+ {
+  "command": "align.horizontalLeft",
+  "ok": true,
+  "said": "{\"note\":\"Edited the open artwork.\",\"state\":\"{\\\"fileInfoTitle\\\":\\\"art.svg\\\",\\\"dirty\\\":true,\\\"units\\\":\\\"Pixels\\\",\\\"colorMode\\\":\\\"Rgb\\\",\\\"tool\\\":\\\"selection\\\",\\\"artboards\\\":[{\\\"height\\\":300,\\\"name\\\":\\\"Artboard 1\\\",\\\"width\\\":400,\\\"x\\\":0,\\\"y\\\":0}],\\\"currentLayer\\\":1,\\\"selection\\\":[2,3,4,5],\\\"history\\\":[\\\"Align\\\"],\\\"layers\\\":[{\\\"bounds\\\":{\\\"height\\\":216.75390625,\\\"width\\\":234.4453125,\\\"x\\\":60,\\\"y\\\":50},\\\"children\\\":[{\\\"bounds\\\":{\\\"height\\\":33.87890625,\\\"width\\\":234.4453125,\\\"x\\\":60,\\\"y\\\":232.875},\\\"fill\\\":\\\"#111111\\\",\\\"id\\\":5,\\\"kind\\\":\\\"Type\\\",\\\"locked\\\":false,\\\"name\\\":\\\"Probe words here\\\",\\\"stroke\\\":\\\"None\\\",\\\"strokeOptions\\\":{\\\"align\\\":\\\"center\\\",\\\"alignDashes\\\":false,\\\"arrowAlign\\\":\\\"extend\\\",\\\"cap\\\":\\\"butt\\\",\\\"dash\\\":null,\\\"dashOffset\\\":0,\\\"endArrow\\\":null,\\\"gradientMode\\\":\\\"within\\\",\\\"join\\\":\\\"miter\\\",\\\"miterLimit\\\":10,\\\"profile\\\":\\\"uniform\\\",\\\"profileStart\\\":0,\\\"startArrow\\\":null,\\\"width",
+  "documentChanged": true
+ },
+ {
+  "command": "align.verticalTop",
+  "ok": true,
+  "said": "{\"note\":\"Edited the open artwork.\",\"state\":\"{\\\"fileInfoTitle\\\":\\\"art.svg\\\",\\\"dirty\\\":true,\\\"units\\\":\\\"Pixels\\\",\\\"colorMode\\\":\\\"Rgb\\\",\\\"tool\\\":\\\"selection\\\",\\\"artboards\\\":[{\\\"height\\\":300,\\\"name\\\":\\\"Artboard 1\\\",\\\"width\\\":400,\\\"x\\\":0,\\\"y\\\":0}],\\\"currentLayer\\\":1,\\\"selection\\\":[2,3,4,5],\\\"history\\\":[\\\"Align\\\"],\\\"layers\\\":[{\\\"bounds\\\":{\\\"height\\\":80,\\\"width\\\":275,\\\"x\\\":60,\\\"y\\\":50},\\\"children\\\":[{\\\"bounds\\\":{\\\"height\\\":33.87890625,\\\"width\\\":234.4453125,\\\"x\\\":70,\\\"y\\\":50},\\\"fill\\\":\\\"#111111\\\",\\\"id\\\":5,\\\"kind\\\":\\\"Type\\\",\\\"locked\\\":false,\\\"name\\\":\\\"Probe words here\\\",\\\"stroke\\\":\\\"None\\\",\\\"strokeOptions\\\":{\\\"align\\\":\\\"center\\\",\\\"alignDashes\\\":false,\\\"arrowAlign\\\":\\\"extend\\\",\\\"cap\\\":\\\"butt\\\",\\\"dash\\\":null,\\\"dashOffset\\\":0,\\\"endArrow\\\":null,\\\"gradientMode\\\":\\\"within\\\",\\\"join\\\":\\\"miter\\\",\\\"miterLimit\\\":10,\\\"profile\\\":\\\"uniform\\\",\\\"profileStart\\\":0,\\\"startArrow\\\":null,\\\"widthPoints\\\":null},\\\"stroke",
+  "documentChanged": true
+ },
+ {
+  "command": "align.horizontalCenter",
+  "ok": true,
+  "said": "{\"note\":\"Edited the open artwork.\",\"state\":\"{\\\"fileInfoTitle\\\":\\\"art.svg\\\",\\\"dirty\\\":true,\\\"units\\\":\\\"Pixels\\\",\\\"colorMode\\\":\\\"Rgb\\\",\\\"tool\\\":\\\"selection\\\",\\\"artboards\\\":[{\\\"height\\\":300,\\\"name\\\":\\\"Artboard 1\\\",\\\"width\\\":400,\\\"x\\\":0,\\\"y\\\":0}],\\\"currentLayer\\\":1,\\\"selection\\\":[2,3,4,5],\\\"history\\\":[\\\"Align\\\"],\\\"layers\\\":[{\\\"bounds\\\":{\\\"height\\\":216.75390625,\\\"width\\\":234.4453125,\\\"x\\\":80.27734375,\\\"y\\\":50},\\\"children\\\":[{\\\"bounds\\\":{\\\"height\\\":33.87890625,\\\"width\\\":234.4453125,\\\"x\\\":80.27734375,\\\"y\\\":232.875},\\\"fill\\\":\\\"#111111\\\",\\\"id\\\":5,\\\"kind\\\":\\\"Type\\\",\\\"locked\\\":false,\\\"name\\\":\\\"Probe words here\\\",\\\"stroke\\\":\\\"None\\\",\\\"strokeOptions\\\":{\\\"align\\\":\\\"center\\\",\\\"alignDashes\\\":false,\\\"arrowAlign\\\":\\\"extend\\\",\\\"cap\\\":\\\"butt\\\",\\\"dash\\\":null,\\\"dashOffset\\\":0,\\\"endArrow\\\":null,\\\"gradientMode\\\":\\\"within\\\",\\\"join\\\":\\\"miter\\\",\\\"miterLimit\\\":10,\\\"profile\\\":\\\"uniform\\\",\\\"profileStart\\\":0,\\\"startAr",
+  "documentChanged": true
+ },
+ {
+  "command": "align.distributeHorizontalCenter",
+  "ok": true,
+  "said": "{\"note\":\"Edited the open artwork.\",\"state\":\"{\\\"fileInfoTitle\\\":\\\"art.svg\\\",\\\"dirty\\\":true,\\\"units\\\":\\\"Pixels\\\",\\\"colorMode\\\":\\\"Rgb\\\",\\\"tool\\\":\\\"selection\\\",\\\"artboards\\\":[{\\\"height\\\":300,\\\"name\\\":\\\"Artboard 1\\\",\\\"width\\\":400,\\\"x\\\":0,\\\"y\\\":0}],\\\"currentLayer\\\":1,\\\"selection\\\":[2,3,4,5],\\\"history\\\":[\\\"Distribute\\\"],\\\"layers\\\":[{\\\"bounds\\\":{\\\"height\\\":216.75390625,\\\"width\\\":285.5559895833333,\\\"x\\\":49.444010416666686,\\\"y\\\":50},\\\"children\\\":[{\\\"bounds\\\":{\\\"height\\\":33.87890625,\\\"width\\\":234.4453125,\\\"x\\\":49.444010416666686,\\\"y\\\":232.875},\\\"fill\\\":\\\"#111111\\\",\\\"id\\\":5,\\\"kind\\\":\\\"Type\\\",\\\"locked\\\":false,\\\"name\\\":\\\"Probe words here\\\",\\\"stroke\\\":\\\"None\\\",\\\"strokeOptions\\\":{\\\"align\\\":\\\"center\\\",\\\"alignDashes\\\":false,\\\"arrowAlign\\\":\\\"extend\\\",\\\"cap\\\":\\\"butt\\\",\\\"dash\\\":null,\\\"dashOffset\\\":0,\\\"endArrow\\\":null,\\\"gradientMode\\\":\\\"within\\\",\\\"join\\\":\\\"miter\\\",\\\"miterLimit\\\":10,\\\"profile\\\":\\\"uniform\\\",\\\"p",
+  "documentChanged": true
+ },
+ {
+  "command": "align.toArtboard",
+  "ok": true,
+  "said": "{\"note\":\"Edited the open artwork.\",\"state\":\"{\\\"fileInfoTitle\\\":\\\"art.svg\\\",\\\"dirty\\\":false,\\\"units\\\":\\\"Pixels\\\",\\\"colorMode\\\":\\\"Rgb\\\",\\\"tool\\\":\\\"selection\\\",\\\"artboards\\\":[{\\\"height\\\":300,\\\"name\\\":\\\"Artboard 1\\\",\\\"width\\\":400,\\\"x\\\":0,\\\"y\\\":0}],\\\"currentLayer\\\":1,\\\"selection\\\":[2,3,4,5],\\\"history\\\":[],\\\"layers\\\":[{\\\"bounds\\\":{\\\"height\\\":216.75390625,\\\"width\\\":275,\\\"x\\\":60,\\\"y\\\":50},\\\"children\\\":[{\\\"bounds\\\":{\\\"height\\\":33.87890625,\\\"width\\\":234.4453125,\\\"x\\\":70,\\\"y\\\":232.875},\\\"fill\\\":\\\"#111111\\\",\\\"id\\\":5,\\\"kind\\\":\\\"Type\\\",\\\"locked\\\":false,\\\"name\\\":\\\"Probe words here\\\",\\\"stroke\\\":\\\"None\\\",\\\"strokeOptions\\\":{\\\"align\\\":\\\"center\\\",\\\"alignDashes\\\":false,\\\"arrowAlign\\\":\\\"extend\\\",\\\"cap\\\":\\\"butt\\\",\\\"dash\\\":null,\\\"dashOffset\\\":0,\\\"endArrow\\\":null,\\\"gradientMode\\\":\\\"within\\\",\\\"join\\\":\\\"miter\\\",\\\"miterLimit\\\":10,\\\"profile\\\":\\\"uniform\\\",\\\"profileStart\\\":0,\\\"startArrow\\\":null,\\\"widthPoints\\\":null},\\",
+  "documentChanged": false
+ },
+ {
+  "command": "align.toSelection",
+  "ok": true,
+  "said": "{\"note\":\"Edited the open artwork.\",\"state\":\"{\\\"fileInfoTitle\\\":\\\"art.svg\\\",\\\"dirty\\\":false,\\\"units\\\":\\\"Pixels\\\",\\\"colorMode\\\":\\\"Rgb\\\",\\\"tool\\\":\\\"selection\\\",\\\"artboards\\\":[{\\\"height\\\":300,\\\"name\\\":\\\"Artboard 1\\\",\\\"width\\\":400,\\\"x\\\":0,\\\"y\\\":0}],\\\"currentLayer\\\":1,\\\"selection\\\":[2,3,4,5],\\\"history\\\":[],\\\"layers\\\":[{\\\"bounds\\\":{\\\"height\\\":216.75390625,\\\"width\\\":275,\\\"x\\\":60,\\\"y\\\":50},\\\"children\\\":[{\\\"bounds\\\":{\\\"height\\\":33.87890625,\\\"width\\\":234.4453125,\\\"x\\\":70,\\\"y\\\":232.875},\\\"fill\\\":\\\"#111111\\\",\\\"id\\\":5,\\\"kind\\\":\\\"Type\\\",\\\"locked\\\":false,\\\"name\\\":\\\"Probe words here\\\",\\\"stroke\\\":\\\"None\\\",\\\"strokeOptions\\\":{\\\"align\\\":\\\"center\\\",\\\"alignDashes\\\":false,\\\"arrowAlign\\\":\\\"extend\\\",\\\"cap\\\":\\\"butt\\\",\\\"dash\\\":null,\\\"dashOffset\\\":0,\\\"endArrow\\\":null,\\\"gradientMode\\\":\\\"within\\\",\\\"join\\\":\\\"miter\\\",\\\"miterLimit\\\":10,\\\"profile\\\":\\\"uniform\\\",\\\"profileStart\\\":0,\\\"startArrow\\\":null,\\\"widthPoints\\\":null},\\",
+  "documentChanged": false
+ },
+ {
+  "command": "artboard.selectAll",
+  "ok": true,
+  "said": "{\"note\":\"Edited the open artwork.\",\"state\":\"{\\\"fileInfoTitle\\\":\\\"art.svg\\\",\\\"dirty\\\":false,\\\"units\\\":\\\"Pixels\\\",\\\"colorMode\\\":\\\"Rgb\\\",\\\"tool\\\":\\\"artboard\\\",\\\"artboards\\\":[{\\\"height\\\":300,\\\"name\\\":\\\"Artboard 1\\\",\\\"width\\\":400,\\\"x\\\":0,\\\"y\\\":0}],\\\"currentLayer\\\":1,\\\"selection\\\":[],\\\"history\\\":[],\\\"layers\\\":[{\\\"bounds\\\":{\\\"height\\\":216.75390625,\\\"width\\\":275,\\\"x\\\":60,\\\"y\\\":50},\\\"children\\\":[{\\\"bounds\\\":{\\\"height\\\":33.87890625,\\\"width\\\":234.4453125,\\\"x\\\":70,\\\"y\\\":232.875},\\\"fill\\\":\\\"#111111\\\",\\\"id\\\":5,\\\"kind\\\":\\\"Type\\\",\\\"locked\\\":false,\\\"name\\\":\\\"Probe words here\\\",\\\"stroke\\\":\\\"None\\\",\\\"strokeOptions\\\":{\\\"align\\\":\\\"center\\\",\\\"alignDashes\\\":false,\\\"arrowAlign\\\":\\\"extend\\\",\\\"cap\\\":\\\"butt\\\",\\\"dash\\\":null,\\\"dashOffset\\\":0,\\\"endArrow\\\":null,\\\"gradientMode\\\":\\\"within\\\",\\\"join\\\":\\\"miter\\\",\\\"miterLimit\\\":10,\\\"profile\\\":\\\"uniform\\\",\\\"profileStart\\\":0,\\\"startArrow\\\":null,\\\"widthPoints\\\":null},\\\"strokeW",
+  "documentChanged": false
+ },
+ {
+  "command": "css.copy",
+  "ok": true,
+  "said": "{\"note\":\"Edited the open artwork.\",\"state\":\"{\\\"fileInfoTitle\\\":\\\"art.svg\\\",\\\"dirty\\\":false,\\\"units\\\":\\\"Pixels\\\",\\\"colorMode\\\":\\\"Rgb\\\",\\\"tool\\\":\\\"selection\\\",\\\"artboards\\\":[{\\\"height\\\":300,\\\"name\\\":\\\"Artboard 1\\\",\\\"width\\\":400,\\\"x\\\":0,\\\"y\\\":0}],\\\"currentLayer\\\":1,\\\"selection\\\":[2,3,4,5],\\\"history\\\":[],\\\"layers\\\":[{\\\"bounds\\\":{\\\"height\\\":216.75390625,\\\"width\\\":275,\\\"x\\\":60,\\\"y\\\":50},\\\"children\\\":[{\\\"bounds\\\":{\\\"height\\\":33.87890625,\\\"width\\\":234.4453125,\\\"x\\\":70,\\\"y\\\":232.875},\\\"fill\\\":\\\"#111111\\\",\\\"id\\\":5,\\\"kind\\\":\\\"Type\\\",\\\"locked\\\":false,\\\"name\\\":\\\"Probe words here\\\",\\\"stroke\\\":\\\"None\\\",\\\"strokeOptions\\\":{\\\"align\\\":\\\"center\\\",\\\"alignDashes\\\":false,\\\"arrowAlign\\\":\\\"extend\\\",\\\"cap\\\":\\\"butt\\\",\\\"dash\\\":null,\\\"dashOffset\\\":0,\\\"endArrow\\\":null,\\\"gradientMode\\\":\\\"within\\\",\\\"join\\\":\\\"miter\\\",\\\"miterLimit\\\":10,\\\"profile\\\":\\\"uniform\\\",\\\"profileStart\\\":0,\\\"startArrow\\\":null,\\\"widthPoints\\\":null},\\",
+  "documentChanged": false
+ },
+ {
+  "command": "type.bold",
+  "ok": false,
+  "said": "vector.document.edit: unavailable Step 1 (type.bold) failed: Inter has no Bold style. Nothing was changed.",
+  "documentChanged": false
+ },
+ {
+  "command": "type.alignCenter",
+  "ok": true,
+  "said": "{\"note\":\"Edited the open artwork.\",\"state\":\"{\\\"fileInfoTitle\\\":\\\"art.svg\\\",\\\"dirty\\\":true,\\\"units\\\":\\\"Pixels\\\",\\\"colorMode\\\":\\\"Rgb\\\",\\\"tool\\\":\\\"selection\\\",\\\"artboards\\\":[{\\\"height\\\":300,\\\"name\\\":\\\"Artboard 1\\\",\\\"width\\\":400,\\\"x\\\":0,\\\"y\\\":0}],\\\"currentLayer\\\":1,\\\"selection\\\":[2,3,4,5],\\\"history\\\":[\\\"Character\\\"],\\\"layers\\\":[{\\\"bounds\\\":{\\\"height\\\":216.75390625,\\\"width\\\":382.22265625,\\\"x\\\":-47.22265625,\\\"y\\\":50},\\\"children\\\":[{\\\"bounds\\\":{\\\"height\\\":33.87890625,\\\"width\\\":234.4453125,\\\"x\\\":-47.22265625,\\\"y\\\":232.875},\\\"fill\\\":\\\"#111111\\\",\\\"id\\\":5,\\\"kind\\\":\\\"Type\\\",\\\"locked\\\":false,\\\"name\\\":\\\"Probe words here\\\",\\\"stroke\\\":\\\"None\\\",\\\"strokeOptions\\\":{\\\"align\\\":\\\"center\\\",\\\"alignDashes\\\":false,\\\"arrowAlign\\\":\\\"extend\\\",\\\"cap\\\":\\\"butt\\\",\\\"dash\\\":null,\\\"dashOffset\\\":0,\\\"endArrow\\\":null,\\\"gradientMode\\\":\\\"within\\\",\\\"join\\\":\\\"miter\\\",\\\"miterLimit\\\":10,\\\"profile\\\":\\\"uniform\\\",\\\"profileStart\\\":0,\\\"",
+  "documentChanged": true
+ },
+ {
+  "command": "view.zoomIn",
+  "ok": true,
+  "said": "{\"note\":\"Edited the open artwork.\",\"state\":\"{\\\"fileInfoTitle\\\":\\\"art.svg\\\",\\\"dirty\\\":false,\\\"units\\\":\\\"Pixels\\\",\\\"colorMode\\\":\\\"Rgb\\\",\\\"tool\\\":\\\"selection\\\",\\\"artboards\\\":[{\\\"height\\\":300,\\\"name\\\":\\\"Artboard 1\\\",\\\"width\\\":400,\\\"x\\\":0,\\\"y\\\":0}],\\\"currentLayer\\\":1,\\\"selection\\\":[],\\\"history\\\":[],\\\"layers\\\":[{\\\"bounds\\\":{\\\"height\\\":216.75390625,\\\"width\\\":275,\\\"x\\\":60,\\\"y\\\":50},\\\"children\\\":[{\\\"bounds\\\":{\\\"height\\\":33.87890625,\\\"width\\\":234.4453125,\\\"x\\\":70,\\\"y\\\":232.875},\\\"fill\\\":\\\"#111111\\\",\\\"id\\\":5,\\\"kind\\\":\\\"Type\\\",\\\"locked\\\":false,\\\"name\\\":\\\"Probe words here\\\",\\\"stroke\\\":\\\"None\\\",\\\"strokeOptions\\\":{\\\"align\\\":\\\"center\\\",\\\"alignDashes\\\":false,\\\"arrowAlign\\\":\\\"extend\\\",\\\"cap\\\":\\\"butt\\\",\\\"dash\\\":null,\\\"dashOffset\\\":0,\\\"endArrow\\\":null,\\\"gradientMode\\\":\\\"within\\\",\\\"join\\\":\\\"miter\\\",\\\"miterLimit\\\":10,\\\"profile\\\":\\\"uniform\\\",\\\"profileStart\\\":0,\\\"startArrow\\\":null,\\\"widthPoints\\\":null},\\\"stroke",
+  "documentChanged": false
+ },
+ {
+  "command": "view.outline",
+  "ok": true,
+  "said": "{\"note\":\"Edited the open artwork.\",\"state\":\"{\\\"fileInfoTitle\\\":\\\"art.svg\\\",\\\"dirty\\\":false,\\\"units\\\":\\\"Pixels\\\",\\\"colorMode\\\":\\\"Rgb\\\",\\\"tool\\\":\\\"selection\\\",\\\"artboards\\\":[{\\\"height\\\":300,\\\"name\\\":\\\"Artboard 1\\\",\\\"width\\\":400,\\\"x\\\":0,\\\"y\\\":0}],\\\"currentLayer\\\":1,\\\"selection\\\":[],\\\"history\\\":[],\\\"layers\\\":[{\\\"bounds\\\":{\\\"height\\\":216.75390625,\\\"width\\\":275,\\\"x\\\":60,\\\"y\\\":50},\\\"children\\\":[{\\\"bounds\\\":{\\\"height\\\":33.87890625,\\\"width\\\":234.4453125,\\\"x\\\":70,\\\"y\\\":232.875},\\\"fill\\\":\\\"#111111\\\",\\\"id\\\":5,\\\"kind\\\":\\\"Type\\\",\\\"locked\\\":false,\\\"name\\\":\\\"Probe words here\\\",\\\"stroke\\\":\\\"None\\\",\\\"strokeOptions\\\":{\\\"align\\\":\\\"center\\\",\\\"alignDashes\\\":false,\\\"arrowAlign\\\":\\\"extend\\\",\\\"cap\\\":\\\"butt\\\",\\\"dash\\\":null,\\\"dashOffset\\\":0,\\\"endArrow\\\":null,\\\"gradientMode\\\":\\\"within\\\",\\\"join\\\":\\\"miter\\\",\\\"miterLimit\\\":10,\\\"profile\\\":\\\"uniform\\\",\\\"profileStart\\\":0,\\\"startArrow\\\":null,\\\"widthPoints\\\":null},\\\"stroke",
+  "documentChanged": false
+ },
+ {
+  "command": "view.rulers",
+  "ok": true,
+  "said": "{\"note\":\"Edited the open artwork.\",\"state\":\"{\\\"fileInfoTitle\\\":\\\"art.svg\\\",\\\"dirty\\\":false,\\\"units\\\":\\\"Pixels\\\",\\\"colorMode\\\":\\\"Rgb\\\",\\\"tool\\\":\\\"selection\\\",\\\"artboards\\\":[{\\\"height\\\":300,\\\"name\\\":\\\"Artboard 1\\\",\\\"width\\\":400,\\\"x\\\":0,\\\"y\\\":0}],\\\"currentLayer\\\":1,\\\"selection\\\":[],\\\"history\\\":[],\\\"layers\\\":[{\\\"bounds\\\":{\\\"height\\\":216.75390625,\\\"width\\\":275,\\\"x\\\":60,\\\"y\\\":50},\\\"children\\\":[{\\\"bounds\\\":{\\\"height\\\":33.87890625,\\\"width\\\":234.4453125,\\\"x\\\":70,\\\"y\\\":232.875},\\\"fill\\\":\\\"#111111\\\",\\\"id\\\":5,\\\"kind\\\":\\\"Type\\\",\\\"locked\\\":false,\\\"name\\\":\\\"Probe words here\\\",\\\"stroke\\\":\\\"None\\\",\\\"strokeOptions\\\":{\\\"align\\\":\\\"center\\\",\\\"alignDashes\\\":false,\\\"arrowAlign\\\":\\\"extend\\\",\\\"cap\\\":\\\"butt\\\",\\\"dash\\\":null,\\\"dashOffset\\\":0,\\\"endArrow\\\":null,\\\"gradientMode\\\":\\\"within\\\",\\\"join\\\":\\\"miter\\\",\\\"miterLimit\\\":10,\\\"profile\\\":\\\"uniform\\\",\\\"profileStart\\\":0,\\\"startArrow\\\":null,\\\"widthPoints\\\":null},\\\"stroke",
+  "documentChanged": false
+ },
+ {
+  "command": "view.fitArtboard",
+  "ok": true,
+  "said": "{\"note\":\"Edited the open artwork.\",\"state\":\"{\\\"fileInfoTitle\\\":\\\"art.svg\\\",\\\"dirty\\\":false,\\\"units\\\":\\\"Pixels\\\",\\\"colorMode\\\":\\\"Rgb\\\",\\\"tool\\\":\\\"selection\\\",\\\"artboards\\\":[{\\\"height\\\":300,\\\"name\\\":\\\"Artboard 1\\\",\\\"width\\\":400,\\\"x\\\":0,\\\"y\\\":0}],\\\"currentLayer\\\":1,\\\"selection\\\":[],\\\"history\\\":[],\\\"layers\\\":[{\\\"bounds\\\":{\\\"height\\\":216.75390625,\\\"width\\\":275,\\\"x\\\":60,\\\"y\\\":50},\\\"children\\\":[{\\\"bounds\\\":{\\\"height\\\":33.87890625,\\\"width\\\":234.4453125,\\\"x\\\":70,\\\"y\\\":232.875},\\\"fill\\\":\\\"#111111\\\",\\\"id\\\":5,\\\"kind\\\":\\\"Type\\\",\\\"locked\\\":false,\\\"name\\\":\\\"Probe words here\\\",\\\"stroke\\\":\\\"None\\\",\\\"strokeOptions\\\":{\\\"align\\\":\\\"center\\\",\\\"alignDashes\\\":false,\\\"arrowAlign\\\":\\\"extend\\\",\\\"cap\\\":\\\"butt\\\",\\\"dash\\\":null,\\\"dashOffset\\\":0,\\\"endArrow\\\":null,\\\"gradientMode\\\":\\\"within\\\",\\\"join\\\":\\\"miter\\\",\\\"miterLimit\\\":10,\\\"profile\\\":\\\"uniform\\\",\\\"profileStart\\\":0,\\\"startArrow\\\":null,\\\"widthPoints\\\":null},\\\"stroke",
+  "documentChanged": false
+ },
+ {
+  "command": "select.recall1",
+  "setupError": "vector.document.edit: unavailable Step 1 (select.save1) failed: unknown command `select.save1`; did you mean `select.save`?. Nothing was changed."
+ },
+ {
+  "command": "pathfinder.repeat",
+  "ok": true,
+  "said": "{\"note\":\"Edited the open artwork.\",\"state\":\"{\\\"fileInfoTitle\\\":\\\"art.svg\\\",\\\"dirty\\\":true,\\\"units\\\":\\\"Pixels\\\",\\\"colorMode\\\":\\\"Rgb\\\",\\\"tool\\\":\\\"selection\\\",\\\"artboards\\\":[{\\\"height\\\":300,\\\"name\\\":\\\"Artboard 1\\\",\\\"width\\\":400,\\\"x\\\":0,\\\"y\\\":0}],\\\"currentLayer\\\":1,\\\"selection\\\":[6],\\\"history\\\":[\\\"Unite\\\"],\\\"layers\\\":[{\\\"bounds\\\":{\\\"height\\\":210.328125,\\\"width\\\":275,\\\"x\\\":60,\\\"y\\\":50},\\\"children\\\":[{\\\"bounds\\\":{\\\"height\\\":210.328125,\\\"width\\\":275,\\\"x\\\":60,\\\"y\\\":50},\\\"children\\\":[{\\\"anchors\\\":10,\\\"bounds\\\":{\\\"height\\\":11.40234375,\\\"width\\\":8.626953125,\\\"x\\\":209.2890625,\\\"y\\\":246.724609375},\\\"closed\\\":true,\\\"compoundMember\\\":true,\\\"id\\\":28,\\\"kind\\\":\\\"Path\\\",\\\"locked\\\":false,\\\"name\\\":\\\"<Path>\\\",\\\"visible\\\":true},{\\\"anchors\\\":12,\\\"bounds\\\":{\\\"height\\\":11.40234375,\\\"width\\\":8.955078125,\\\"x\\\":182.423828125,\\\"y\\\":246.724609375},\\\"closed\\\":true,\\\"compoundMember\\\":true,\\\"id\\\":27,\\\"kind\\\":\\\"Path\\\",\\\"l",
+  "documentChanged": true
+ },
+ {
+  "command": "effect.applyLast",
+  "ok": false,
+  "said": "vector.document.edit: unavailable Step 1 (effect.applyLast) failed: no effect applied yet. Nothing was changed.",
+  "documentChanged": false
+ },
+ {
+  "command": "file.documentSetup",
+  "ok": true,
+  "said": "{\"note\":\"Edited the open artwork.\",\"state\":\"{\\\"fileInfoTitle\\\":\\\"art.svg\\\",\\\"dirty\\\":false,\\\"units\\\":\\\"Pixels\\\",\\\"colorMode\\\":\\\"Rgb\\\",\\\"tool\\\":\\\"selection\\\",\\\"artboards\\\":[{\\\"height\\\":300,\\\"name\\\":\\\"Artboard 1\\\",\\\"width\\\":400,\\\"x\\\":0,\\\"y\\\":0}],\\\"currentLayer\\\":1,\\\"selection\\\":[],\\\"history\\\":[],\\\"layers\\\":[{\\\"bounds\\\":{\\\"height\\\":216.75390625,\\\"width\\\":275,\\\"x\\\":60,\\\"y\\\":50},\\\"children\\\":[{\\\"bounds\\\":{\\\"height\\\":33.87890625,\\\"width\\\":234.4453125,\\\"x\\\":70,\\\"y\\\":232.875},\\\"fill\\\":\\\"#111111\\\",\\\"id\\\":5,\\\"kind\\\":\\\"Type\\\",\\\"locked\\\":false,\\\"name\\\":\\\"Probe words here\\\",\\\"stroke\\\":\\\"None\\\",\\\"strokeOptions\\\":{\\\"align\\\":\\\"center\\\",\\\"alignDashes\\\":false,\\\"arrowAlign\\\":\\\"extend\\\",\\\"cap\\\":\\\"butt\\\",\\\"dash\\\":null,\\\"dashOffset\\\":0,\\\"endArrow\\\":null,\\\"gradientMode\\\":\\\"within\\\",\\\"join\\\":\\\"miter\\\",\\\"miterLimit\\\":10,\\\"profile\\\":\\\"uniform\\\",\\\"profileStart\\\":0,\\\"startArrow\\\":null,\\\"widthPoints\\\":null},\\\"stroke",
+  "documentChanged": false
+ },
+ {
+  "command": "edit.preferences",
+  "ok": true,
+  "said": "{\"note\":\"Edited the open artwork.\",\"state\":\"{\\\"fileInfoTitle\\\":\\\"art.svg\\\",\\\"dirty\\\":false,\\\"units\\\":\\\"Pixels\\\",\\\"colorMode\\\":\\\"Rgb\\\",\\\"tool\\\":\\\"selection\\\",\\\"artboards\\\":[{\\\"height\\\":300,\\\"name\\\":\\\"Artboard 1\\\",\\\"width\\\":400,\\\"x\\\":0,\\\"y\\\":0}],\\\"currentLayer\\\":1,\\\"selection\\\":[],\\\"history\\\":[],\\\"layers\\\":[{\\\"bounds\\\":{\\\"height\\\":216.75390625,\\\"width\\\":275,\\\"x\\\":60,\\\"y\\\":50},\\\"children\\\":[{\\\"bounds\\\":{\\\"height\\\":33.87890625,\\\"width\\\":234.4453125,\\\"x\\\":70,\\\"y\\\":232.875},\\\"fill\\\":\\\"#111111\\\",\\\"id\\\":5,\\\"kind\\\":\\\"Type\\\",\\\"locked\\\":false,\\\"name\\\":\\\"Probe words here\\\",\\\"stroke\\\":\\\"None\\\",\\\"strokeOptions\\\":{\\\"align\\\":\\\"center\\\",\\\"alignDashes\\\":false,\\\"arrowAlign\\\":\\\"extend\\\",\\\"cap\\\":\\\"butt\\\",\\\"dash\\\":null,\\\"dashOffset\\\":0,\\\"endArrow\\\":null,\\\"gradientMode\\\":\\\"within\\\",\\\"join\\\":\\\"miter\\\",\\\"miterLimit\\\":10,\\\"profile\\\":\\\"uniform\\\",\\\"profileStart\\\":0,\\\"startArrow\\\":null,\\\"widthPoints\\\":null},\\\"stroke",
+  "documentChanged": false
+ },
+ {
+  "command": "toolbar.show",
+  "ok": true,
+  "said": "{\"note\":\"Edited the open artwork.\",\"state\":\"{\\\"fileInfoTitle\\\":\\\"art.svg\\\",\\\"dirty\\\":false,\\\"units\\\":\\\"Pixels\\\",\\\"colorMode\\\":\\\"Rgb\\\",\\\"tool\\\":\\\"selection\\\",\\\"artboards\\\":[{\\\"height\\\":300,\\\"name\\\":\\\"Artboard 1\\\",\\\"width\\\":400,\\\"x\\\":0,\\\"y\\\":0}],\\\"currentLayer\\\":1,\\\"selection\\\":[],\\\"history\\\":[],\\\"layers\\\":[{\\\"bounds\\\":{\\\"height\\\":216.75390625,\\\"width\\\":275,\\\"x\\\":60,\\\"y\\\":50},\\\"children\\\":[{\\\"bounds\\\":{\\\"height\\\":33.87890625,\\\"width\\\":234.4453125,\\\"x\\\":70,\\\"y\\\":232.875},\\\"fill\\\":\\\"#111111\\\",\\\"id\\\":5,\\\"kind\\\":\\\"Type\\\",\\\"locked\\\":false,\\\"name\\\":\\\"Probe words here\\\",\\\"stroke\\\":\\\"None\\\",\\\"strokeOptions\\\":{\\\"align\\\":\\\"center\\\",\\\"alignDashes\\\":false,\\\"arrowAlign\\\":\\\"extend\\\",\\\"cap\\\":\\\"butt\\\",\\\"dash\\\":null,\\\"dashOffset\\\":0,\\\"endArrow\\\":null,\\\"gradientMode\\\":\\\"within\\\",\\\"join\\\":\\\"miter\\\",\\\"miterLimit\\\":10,\\\"profile\\\":\\\"uniform\\\",\\\"profileStart\\\":0,\\\"startArrow\\\":null,\\\"widthPoints\\\":null},\\\"stroke",
+  "documentChanged": false
+ },
+ {
+  "command": "shortcuts.list",
+  "ok": true,
+  "said": "{\"note\":\"Edited the open artwork.\",\"state\":\"{\\\"fileInfoTitle\\\":\\\"art.svg\\\",\\\"dirty\\\":false,\\\"units\\\":\\\"Pixels\\\",\\\"colorMode\\\":\\\"Rgb\\\",\\\"tool\\\":\\\"selection\\\",\\\"artboards\\\":[{\\\"height\\\":300,\\\"name\\\":\\\"Artboard 1\\\",\\\"width\\\":400,\\\"x\\\":0,\\\"y\\\":0}],\\\"currentLayer\\\":1,\\\"selection\\\":[],\\\"history\\\":[],\\\"layers\\\":[{\\\"bounds\\\":{\\\"height\\\":216.75390625,\\\"width\\\":275,\\\"x\\\":60,\\\"y\\\":50},\\\"children\\\":[{\\\"bounds\\\":{\\\"height\\\":33.87890625,\\\"width\\\":234.4453125,\\\"x\\\":70,\\\"y\\\":232.875},\\\"fill\\\":\\\"#111111\\\",\\\"id\\\":5,\\\"kind\\\":\\\"Type\\\",\\\"locked\\\":false,\\\"name\\\":\\\"Probe words here\\\",\\\"stroke\\\":\\\"None\\\",\\\"strokeOptions\\\":{\\\"align\\\":\\\"center\\\",\\\"alignDashes\\\":false,\\\"arrowAlign\\\":\\\"extend\\\",\\\"cap\\\":\\\"butt\\\",\\\"dash\\\":null,\\\"dashOffset\\\":0,\\\"endArrow\\\":null,\\\"gradientMode\\\":\\\"within\\\",\\\"join\\\":\\\"miter\\\",\\\"miterLimit\\\":10,\\\"profile\\\":\\\"uniform\\\",\\\"profileStart\\\":0,\\\"startArrow\\\":null,\\\"widthPoints\\\":null},\\\"stroke",
+  "documentChanged": false
+ },
+ {
+  "command": "app.home",
+  "ok": true,
+  "said": "{\"note\":\"Edited the open artwork.\",\"state\":\"{\\\"fileInfoTitle\\\":\\\"art.svg\\\",\\\"dirty\\\":false,\\\"units\\\":\\\"Pixels\\\",\\\"colorMode\\\":\\\"Rgb\\\",\\\"tool\\\":\\\"selection\\\",\\\"artboards\\\":[{\\\"height\\\":300,\\\"name\\\":\\\"Artboard 1\\\",\\\"width\\\":400,\\\"x\\\":0,\\\"y\\\":0}],\\\"currentLayer\\\":1,\\\"selection\\\":[],\\\"history\\\":[],\\\"layers\\\":[{\\\"bounds\\\":{\\\"height\\\":216.75390625,\\\"width\\\":275,\\\"x\\\":60,\\\"y\\\":50},\\\"children\\\":[{\\\"bounds\\\":{\\\"height\\\":33.87890625,\\\"width\\\":234.4453125,\\\"x\\\":70,\\\"y\\\":232.875},\\\"fill\\\":\\\"#111111\\\",\\\"id\\\":5,\\\"kind\\\":\\\"Type\\\",\\\"locked\\\":false,\\\"name\\\":\\\"Probe words here\\\",\\\"stroke\\\":\\\"None\\\",\\\"strokeOptions\\\":{\\\"align\\\":\\\"center\\\",\\\"alignDashes\\\":false,\\\"arrowAlign\\\":\\\"extend\\\",\\\"cap\\\":\\\"butt\\\",\\\"dash\\\":null,\\\"dashOffset\\\":0,\\\"endArrow\\\":null,\\\"gradientMode\\\":\\\"within\\\",\\\"join\\\":\\\"miter\\\",\\\"miterLimit\\\":10,\\\"profile\\\":\\\"uniform\\\",\\\"profileStart\\\":0,\\\"startArrow\\\":null,\\\"widthPoints\\\":null},\\\"stroke",
+  "documentChanged": false
+ }
+]

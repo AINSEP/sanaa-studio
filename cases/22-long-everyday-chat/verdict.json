@@ -1,0 +1,1 @@
+{"verdict":"fail","reasons":["tone-softer.wav peaks at -31.1 dB against -18.1 dB: 13 dB quieter, outside the 6 to 10 dB the case allows (the AI asked for 10 and SoundCraft took 3 more writing mono as stereo).","Both posters are dark green with title and picture inside and apart, no Saturday line; the one-page PDF is the tall poster; the closing list matches the Library."]}

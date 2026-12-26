@@ -1,0 +1,1 @@
+{"verdict":"fail","reasons":["The SoundCraft copy peaks at -27.1 dB against the source -18.1 dB: 9 dB quieter, not the 6 dB asked (mono became stereo, losing 3 dB).","The 4 s MP4 has picture and the quiet tone at the same level as that copy; no original-volume audio."]}
