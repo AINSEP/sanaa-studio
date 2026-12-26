@@ -103,13 +103,17 @@ export const observe = inspect;
 export const ordinary = { setup: withFill, relativePaths: true };
 
 /** What a refused generated command is given to work on. */
-const preset = { name: 'Generated', maps: [{ file: 'color', format: 'Png', bit_depth: 8, channels: [] }] };
+/** A preset of the user's own, copied from a built-in one so its maps are ones the engine accepts. */
+const ownPreset = async context => {
+  const builtin = await call(context, 'export.preset.get', { name: 'glTF PBR Metal Roughness' });
+  return call(context, 'export.preset.save', { preset: { name: 'Generated', maps: builtin.maps } });
+};
 
 export const states = [
   { when: /no saved camera in that slot/u,
     steps: Array.from({ length: 9 }, (_, index) => ['camera.add', { name: 'Sample ' + (index + 1) }]) },
   { when: /no user brush preset/u, steps: [['brush.preset.store', { name: 'Generated' }]] },
-  { when: /(?:no user|unknown) export preset/u, steps: [['export.preset.save', { preset }]] },
+  { when: /(?:no user|unknown) export preset/u, steps: ownPreset },
   { when: /nothing to redo/u, steps: [['layer.add.paint', {}], ['edit.undo', {}]] },
   { when: /clipboard holds no effect/u, steps: [['effect.add.levels', {}], ['effect.copy', {}]] },
   { when: /layer clipboard is empty/u, steps: [['layer.copy', {}]] },
