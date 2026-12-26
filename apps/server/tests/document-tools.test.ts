@@ -144,3 +144,11 @@ test('a project belongs to its engine whether a file, an editor or a job of that
   assert.equal(made({ format: 'tcraft', engine: { id: 'texturecraft-cli', version: '0.7.4' } }), true);
   assert.equal(made({ format: 'tcraft', engine: { id: 'deckcraft-cli', version: '0.20.0' } }, 'Cube.texturecraft'), false);
 });
+
+test('each tool that needs the editor page says how to open it', () => {
+  const { tools } = fixture([]);
+  for (const name of ['open', 'look', 'edit', 'save']) {
+    const description = tools.find(tool => tool.id === 'demo.document.' + name)!.description;
+    assert.match(description, /studio\.navigate \(route "\/modules\/demo\/editor"\)/, name);
+  }
+});
