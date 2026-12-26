@@ -47,12 +47,15 @@ jobs:
           persist-credentials: false
       - uses: ./development/craft-commands/setup
       - name: Run confined catalog commands and Studio samples
+        if: ${{ !cancelled() }}
+        # Below the job's limit: a job timeout cancels the upload, a step timeout does not.
+        timeout-minutes: 310
         env:
           ENGINE: ${{ matrix.engine }}
         run: |
           node --conditions=@sanaa/source --import tsx development/craft-commands/run.mjs run --engine "$ENGINE" --dir out/craft-audit
       - name: Upload raw audit evidence
-        if: always()
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: craft-audit-${{ matrix.engine }}
@@ -61,7 +64,7 @@ jobs:
 
   join:
     needs: sweep
-    if: always() && !cancelled()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -81,6 +84,7 @@ jobs:
           path: out/craft-audit
           merge-multiple: true
       - name: Check catalog coverage and write the job summary
+        if: ${{ !cancelled() }}
         run: |
           engine=()
           if [[ -n "$CRAFT_AUDIT_ENGINE" ]]; then engine=(--engine "$CRAFT_AUDIT_ENGINE"); fi
@@ -88,7 +92,7 @@ jobs:
 
   replay:
     needs: sweep
-    if: always() && !cancelled()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 330
     steps:
@@ -102,6 +106,8 @@ jobs:
           path: out/craft-audit
           merge-multiple: true
       - name: Replay five percent with a recorded seed
+        if: ${{ !cancelled() }}
+        timeout-minutes: 310
         run: |
           engine=()
           if [[ -n "$CRAFT_AUDIT_ENGINE" ]]; then engine=(--engine "$CRAFT_AUDIT_ENGINE"); fi
@@ -110,7 +116,7 @@ jobs:
           node --conditions=@sanaa/source --import tsx development/craft-commands/run.mjs replay --seed "$seed" \
             --baseline out/craft-audit --dir out/craft-replay "${engine[@]}"
       - name: Upload raw replay evidence
-        if: always()
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: craft-replay
