@@ -7,6 +7,14 @@ export type MenuRowState = { open: string | undefined; setOpen(id: string | unde
 
 const noDocument = { activeElement: null, body: null } as unknown as DocumentFocus;
 
+/** In-editor actions hand back the keyboard. Dialogs can use the trigger as their return point. */
+export function focusAfterMenuAction(item: Pick<MenuItem, 'focusEditor'>, trigger: HTMLButtonElement | null) {
+  if (!trigger) return;
+  const frame = item.focusEditor && trigger.ownerDocument.querySelector<HTMLIFrameElement>(
+    '.studio-editor[data-active="true"] .studio-editor-frame');
+  (frame || trigger).focus();
+}
+
 export function MenuButton({ menu, row, className = 'studio-menu-button', children, tooltip, inBar, tabIndex }: {
   menu: Menu; row: MenuRowState; className?: string; children?: ReactNode; tooltip?: string; inBar?: boolean; tabIndex?: number;
 }) {
@@ -30,8 +38,9 @@ export function MenuButton({ menu, row, className = 'studio-menu-button', childr
   };
   const choose = (item: MenuItem) => {
     if (item.disabled) return;
-    leave();
-    // Run once the menu has gone, so whatever opens next remembers the button and not a vanished entry.
+    focusAfterMenuAction(item, triggerRef.current);
+    row.setOpen(undefined);
+    // Run once the menu has gone, so whatever opens next can remember its focus target.
     setTimeout(item.run);
   };
   return <div className="studio-menu" data-menu={menu.id}>

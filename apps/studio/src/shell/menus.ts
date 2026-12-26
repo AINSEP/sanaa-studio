@@ -1,5 +1,5 @@
 /** Menu data and the rules of the menu row, free of React so they can be tested on their own. */
-export type MenuItem = { id: string; label: string; run(): void; disabled?: boolean; checked?: boolean };
+export type MenuItem = { id: string; label: string; run(): void; disabled?: boolean; checked?: boolean; focusEditor?: boolean };
 /** What an editor page offers the Library menu. */
 export type LibraryMenu = { busy: boolean; incomplete?: boolean; files: readonly { id: string; name: string }[]; open(id: string): void; save(): void };
 export type MenuEntry = MenuItem | { id: string; separator: true } | { id: string; heading: string };
@@ -93,10 +93,12 @@ export function studioLibraryMenu(context: MenuContext): MenuEntry[] {
 export function editorLibraryMenu(context: MenuContext, library: LibraryMenu | undefined): MenuEntry[] {
   if (!library) return studioLibraryMenu(context);
   const { t } = context;
-  const files: MenuEntry[] = library.files.map(file => ({ id: 'file-' + file.id, label: file.name, disabled: library.busy, run: () => library.open(file.id) }));
+  const files: MenuEntry[] = library.files.map(file => ({
+    id: 'file-' + file.id, label: file.name, disabled: library.busy, focusEditor: true, run: () => library.open(file.id),
+  }));
   const none: MenuItem = { id: 'no-files', label: t('Nothing in the Library opens here'), disabled: true, run: () => undefined };
   return [
-    { id: 'save', label: t('Save to Library'), disabled: library.busy, run: library.save },
+    { id: 'save', label: t('Save to Library'), disabled: library.busy, focusEditor: true, run: library.save },
     separator('library-open'),
     { id: 'open-heading', heading: t('Open from Library') },
     ...library.incomplete ? [{ id: 'library-incomplete', heading: t('Studio could not read the complete Library list.') }] : [],

@@ -6,7 +6,7 @@ import { menuFocusIndex } from '@jini-ai/ui/browser';
 import {
   editorLibraryMenu, fitItems, mainMenus, menubarKey, modulesMenu, moreMenu, studioLibraryMenu, type MenuContext, type MenuEntry,
 } from '../src/shell/menus.js';
-import { MenuEntries } from '../src/shell/MenuButton.js';
+import { focusAfterMenuAction, MenuEntries } from '../src/shell/MenuButton.js';
 import { activeSide, effectiveSide } from '../src/shell/column-state.js';
 
 const noop = () => undefined;
@@ -68,6 +68,31 @@ test('More holds what did not fit, and on editor pages always the way around Stu
   const narrow = moreMenu(context({ hasControls: true }), { hidden: ['find', 'modules', 'library', 'controls'], editor: false, library });
   assert.deepEqual(narrow.map(show), ['-', '# Modules', 'Get more modules', '-', '# Library', 'Open the Library', 'Controls', 'Find tools and commands']);
   assert.equal(new Set(narrow.map(entry => entry.id)).size, narrow.length);
+});
+
+test('choosing Save or Open from the Library gives the keyboard to the active editor frame', () => {
+  const library = editorLibraryMenu(context(), { busy: false, files: [{ id: 'a', name: 'Dune.png' }], open: noop, save: noop });
+  const calls: string[] = [];
+  const frame = { focus: () => calls.push('frame') };
+  const trigger = { focus: () => calls.push('trigger'), ownerDocument: { querySelector: (selector: string) => {
+    assert.equal(selector, '.studio-editor[data-active="true"] .studio-editor-frame');
+    return frame;
+  } } } as unknown as HTMLButtonElement;
+  for (const item of library) {
+    if ('run' in item && !item.disabled) focusAfterMenuAction(item, trigger);
+  }
+  assert.deepEqual(calls, ['frame', 'frame']);
+});
+
+test('the finder in an editor menu remembers the trigger for when it closes', () => {
+  const finder = moreMenu(context(), { hidden: [], editor: true, library: [] }).find(item => item.id === 'find');
+  assert.ok(finder && 'run' in finder);
+  let focused = false;
+  const trigger = { focus: () => { focused = true; }, ownerDocument: {
+    querySelector: () => { assert.fail('The finder should open from the menu trigger.'); },
+  } } as unknown as HTMLButtonElement;
+  focusAfterMenuAction(finder, trigger);
+  assert.equal(focused, true);
 });
 
 test('buttons drop from the front, search first and AI last', () => {
