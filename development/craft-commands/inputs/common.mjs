@@ -51,7 +51,7 @@ export const becomes = ({ read, params = {}, pick }, expected) => ({
   },
 });
 
-const asks = (command, params = {}) => context => context.session.command(command, params);
+const asks = (command, params = {}) => context => context.session.command(command, resolve(params, context.setup, context));
 /** `name` is in what `command` replies only after the command under test. */
 export const gains = (command, name, params) => ({
   inspection: asks(command, params), compare: results => contains(results, name),

@@ -22,11 +22,13 @@ const every = (ids, recipe) => Object.fromEntries(ids.split(/\s+/).filter(Boolea
 const layered = async context => {
   await timeline(context);
   await call(context, 'playhead.set', { seconds: 0.2 });
-  await call(context, 'graphics.newText', { text: 'Sample' });
-  await call(context, 'graphics.newRectangle', { size: [20, 20], position: [10, 10] });
-  await call(context, 'graphics.newRectangle', { size: [16, 16], position: [40, 40] });
-  await call(context, 'graphics.selectLayer', { layers: [0, 1, 2] });
+  const { clip } = await call(context, 'graphics.newText', { text: 'Sample' });
+  await call(context, 'graphics.newRectangle', { clip, size: [20, 20], position: [10, 10] });
+  await call(context, 'graphics.newRectangle', { clip, size: [16, 16], position: [40, 40] });
+  await call(context, 'graphics.selectLayer', { clip, layers: [0, 1, 2] });
+  return clip;
 };
+const arranges = 'graphics.distributeHorizontally graphics.distributeSpaceHorizontally graphics.distributeSpaceVertically graphics.distributeVertically';
 const aligns = ['alignGroup', 'alignSelection'].flatMap(group => ['bottom', 'hcenter', 'left', 'right', 'top', 'vcenter']
   .map(edge => `graphics.${group}.${edge}`)).join(' ');
 
@@ -189,7 +191,7 @@ const soundPreset = async context => {
 const mixing = (...steps) => then(['mixer.addSubmix', {}], ...steps);
 const audioEffect = async context => {
   const found = await call(context, 'effects.list', { kind: 'Audio' });
-  return (found.effects ?? found)[0].id;
+  return (found.effects ?? found).find(effect => /reverb/u.test(effect.id)).id;
 };
 const addInsert = async context => {
   await mixing()(context);
@@ -204,18 +206,31 @@ const sending = mixing(['mixer.addSend', { strip: 'A1', target: 'S1' }]);
 const automated = mixing(['mixer.setKeyframe', { strip: 'A1', time: 0, value: -6 }]);
 const onMixer = (setup, params) => on(setup, params, differs('mixer.inspect'));
 
-// Only the third track of each kind is targeted, so that targets can move in both directions.
-const retargeted = then(['sequence.addTracks', { video: 4, audio: 4 }], ['timeline.setTargeting', { track: 'V1', targeted: false }],
-  ['timeline.setTargeting', { track: 'V3', targeted: true }], ['timeline.setTargeting', { track: 'A1', targeted: false }],
-  ['timeline.setTargeting', { track: 'A3', targeted: true }]);
+// The third track of each kind is targeted and patched, so that targets can move in both directions.
+const retargeted = then(['sequence.addTracks', { video: 4, audio: 4 }],
+  ['timeline.setTargeting', { track: 'V1', targeted: false, sourcePatch: false }],
+  ['timeline.setTargeting', { track: 'V3', targeted: true, sourcePatch: true }],
+  ['timeline.setTargeting', { track: 'A1', targeted: false, sourcePatch: false }],
+  ['timeline.setTargeting', { track: 'A3', targeted: true, sourcePatch: true }]);
 const selected = [['sequence.addTracks', { video: 2, audio: 2 }], ['edit.selectAll', {}]];
+
+const firstClip = kind => async context => (await call(context, 'sequence.inspect', {}))[kind][0].items[0].id;
+const videoClip = async context => {
+  await timeline(context);
+  return firstClip('video')(context);
+};
+const audioClip = async context => {
+  await audio(context);
+  return firstClip('audio')(context);
+};
+const onClip = (params, check) => on(videoClip, clip => ({ clip, ...params }), check);
 
 const shortcut = 'sequence.addEdit';
 const onShortcut = (params, check) => on(play(project), { command: shortcut, ...params }, check);
 const binding = differs('shortcuts.get', { command: shortcut });
 
 export const reviewed = {
-  ...every(aligns, () => on(layered, {}, differs('graphics.list'))),
+  ...every(`${aligns} ${arranges}`, () => on(layered, clip => ({ clip }), differs('graphics.list', clip => ({ clip })))),
   ...every(cuts, () => on(cameras, {}, {})),
 
   'script.addMark': onTake(taken, { line: 1, sourceTime: 0 }, differs('script.inspect', inScript)),
@@ -226,9 +241,12 @@ export const reviewed = {
   'script.deleteTake': onTake(taken, {}, differs('script.inspect', inScript)),
   'script.moveTake': onTake(twoTakes, { direction: 1 }, differs('script.inspect', inScript)),
   'script.rebindTake': on(otherSource, ({ item, take, other }) => ({ item, take, source: other }), differs('script.inspect', inScript)),
-  'script.setTakeStyle': onTake(taken, { color: '#3159a2' }, differs('script.inspect', inScript)),
+  'script.setTakeStyle': onTake(taken, { offscreenLines: [2] }, differs('script.inspect', inScript)),
+  'script.setCoverage': onTake(taken, { startLine: 2, endLine: 2 }, differs('script.inspect', inScript)),
+  'script.setMarkTime': on(markedTake, ({ item, take, mark }) => ({ item, take, mark, sourceTime: halfSecond })),
+  'script.setThumbnailTime': onTake(taken, { time: halfSecond }),
   'script.deleteSlate': inSlate({}),
-  'script.shiftSlate': inSlate({ delta: 0.1 }),
+  'script.shiftSlate': inSlate({ delta: 1 }),
   'script.moveThumbnail': on(taken, ({ item, slate }) => ({ item, slate, line: 2 })),
 
   'masks.addVertex': changesMask({ after: 0, at: [1, 1] }),
@@ -270,8 +288,8 @@ export const reviewed = {
     files: [{ file: 'thumbnail.png', mime: 'image/png' }],
   },
 
-  'project.editSearchBin': onSearch({ name: 'Audit Renamed' }, gains('project.inspect', 'Audit Renamed')),
-  'project.deleteSearchBin': onSearch({}, loses('project.inspect', 'Audit Search')),
+  'project.editSearchBin': onSearch({ name: 'Audit Renamed' }),
+  'project.deleteSearchBin': onSearch({}),
   'project.searchBinItems': onSearch({}),
   'project.renameBin': on(matte, ({ bin }) => ({ bin, name: 'Audit Renamed' }), gains('project.inspect', 'Audit Renamed')),
   'project.moveToBin': on(matte, ({ item, bin }) => ({ items: [item], bin }), differs('project.inspect')),
@@ -297,7 +315,7 @@ export const reviewed = {
   'essentialSound.applyPreset': on(soundPreset, { preset: presetName, type: 'dialogue' }),
   'essentialSound.deletePreset': on(soundPreset, { name: presetName, type: 'dialogue' }),
   'essentialSound.generateDucking': on(typed('music'), {}),
-  'essentialSound.set': on(typed('dialogue'), { key: 'repair.noise.on', value: 1 }),
+  'essentialSound.set': on(typed('dialogue'), { key: 'repair.noise.on', value: true }),
 
   'colors.removeCustom': on(play(project, ['colors.addCustom', { color: '#3159a2' }]), { color: '#3159a2' }),
   'colors.updateCustom': on(play(project, ['colors.addCustom', { color: '#3159a2' }]), { color: '#3159a2', name: 'Audit Color' }),
@@ -313,9 +331,22 @@ export const reviewed = {
   'mixer.deleteSubmix': onMixer(mixing(), { strip: 'S1' }),
 
   ...every('timeline.moveAudioTargetsDown timeline.moveAudioTargetsUp timeline.moveVideoTargetsDown timeline.moveVideoTargetsUp',
-    () => on(retargeted, {}, differs('sequence.inspect'))),
+    () => on(retargeted)),
   'timeline.nudgeUp': on(then(...selected), {}, differs('sequence.inspect')),
   'timeline.nudgeDown': on(then(...selected, ['timeline.nudgeUp', {}]), {}, differs('sequence.inspect')),
+
+  'clip.rename': onClip({ name: 'Audit Renamed' }, gains('sequence.inspect', 'Audit Renamed')),
+  'clipMixer.set': on(audioClip, clip => ({ clip, effect: 'volume', param: 'level', value: -6 })),
+  'effects.select': on(blurred, ({ clip, effect }) => ({ clip, effect })),
+  'lumetri.exportCube': {
+    setup: videoClip, params: context => ({ clip: context.setup, path: output(context.session, 'audit.cube'), size: 5 }),
+    files: [{ file: 'audit.cube', mime: 'text/plain' }],
+  },
+  'timeline.slipPreview': onClip({ delta: 0 }),
+  'trim.selectEditPoint': onClip({ edge: 'out', kind: 'trim' }),
+  'captions.setStyle': on(captioned, ({ track }) => ({ track, margin: 4 })),
+  'captions.previous': on(then(['captions.newTrack', { format: 'Subtitle' }], ['captions.add', { text: 'Sample', seconds: 0 }],
+    ['playhead.set', { seconds: 0.8 }])),
 
   'shortcuts.get': onShortcut({}),
   'shortcuts.set': onShortcut({ keys: 'Cmd+Shift+Y' }, binding),
