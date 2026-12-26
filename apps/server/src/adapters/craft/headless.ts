@@ -24,6 +24,8 @@ export type HeadlessCall = { (method: string, params: object, label: string): Pr
 
 /** Whole-job and per-request timeouts, stdout bounds, the longest engine message passed on, and the wait for a clean exit. */
 const limits = { jobMs: 180_000, requestMs: 60_000, stdout: 8 * 1024 * 1024, lineChars: 2 * 1024 * 1024, messageChars: failureChars, closeMs: 1500 };
+/** A reply past `lineChars`: the session is lost, and the caller can say which request caused it. */
+export class LongReply extends Error {}
 const protocolVersion = '2025-06-18';
 const rpcMessage = z.looseObject({ id: z.unknown().optional(), method: z.string().optional(), result: z.unknown().optional(), error: z.unknown().optional() });
 type RpcMessage = z.output<typeof rpcMessage>;
@@ -151,7 +153,7 @@ function createChannel({ broken, send, observeReply, label: engine }: { label: s
     pending.clear();
   };
   const breaks = (error: unknown) => { fail(error); broken(error); };
-  const overflow = () => breaks(new Error(engine + ' sent a line longer than ' + limits.lineChars + ' characters.'));
+  const overflow = () => breaks(new LongReply(engine + ' sent a line longer than ' + limits.lineChars + ' characters.'));
   const reply = (message: RpcMessage, line: string) => {
     const waiter = typeof message.id === 'number' ? pending.get(message.id) : undefined;
     if (!waiter) return breaks(new Error(engine + ' answered a request Sanaa did not send.'));

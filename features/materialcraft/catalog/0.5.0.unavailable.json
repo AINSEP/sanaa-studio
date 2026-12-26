@@ -1,0 +1,22 @@
+{
+  "engine": "materialcraft-cli",
+  "version": "0.5.0",
+  "groups": [
+    { "reason": "MaterialCraft cannot write to a folder here. Use material.export to bake the maps into the Library.", "ids": [
+      "file.export"
+    ] },
+    { "reason": "MaterialCraft cannot read files by path here. material.run_command opens the Library package named by assetId.", "ids": [
+      "file.open", "file.reload"
+    ] },
+    { "reason": "MaterialCraft cannot write files by path here. material.run_command saves its result to the Library.", "ids": [
+      "file.save", "file.saveAll", "file.saveAs", "file.saveCopyAs"
+    ] },
+    { "reason": "It copies what the MaterialCraft window shows, and none is open here.", "ids": [
+      "view.2d.copyImage"
+    ] },
+    { "reason": "It needs a file on this computer, which MaterialCraft does not allow here.", "ids": [
+      "file.exportMaterial", "file.importBitmap", "file.importVector", "file.sendToTextureCraft",
+      "view.3d.exportGeometry", "view.3d.loadMesh", "view.3d.loadState", "view.3d.saveRender", "view.3d.saveState"
+    ] }
+  ]
+}

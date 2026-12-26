@@ -1,4 +1,5 @@
-import { parse, tool } from '../attempt.mjs';
+import { basename } from 'node:path';
+import { mustCall, parse, tool } from '../attempt.mjs';
 import { outsideFile, wrongType } from '../control.mjs';
 import { inspectCommand } from '../direct.mjs';
 import { call, contains, inputs } from './common.mjs';
@@ -20,6 +21,17 @@ const select = async context => {
   await setup(context);
   await call(context, 'select.rect', crop);
 };
+// One triangle in Photoshop's shape set format, so the import needs no file.
+const triangleShapes = [
+  'Y3VzaAAAAAIAAAABAAAACQBUAHIAaQBhAG4AZwBsAGUAAAAAAAAAAQAAANQkMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAw',
+  'MDAwMDAwMDAxAAAAAAAAAAAAAABkAAAAyAAGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAA',
+  'AAAAAAAAAAADAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAAIAQAAAAMAAAABAAAAA',
+  'wAAAAEAAAADAAAAAAgDAAAAAgAAAAMAAAACAAAAAwAAAAIAAAAAAAA==',
+].join('');
+const duplicated = async context => {
+  await setup(context);
+  return call(context, 'layer.duplicate');
+};
 const onImage = params => ({ setup, params });
 const onLayer = params => ({ setup: withLayer, params });
 const onSelection = params => ({ setup: select, params });
@@ -33,8 +45,9 @@ const size = expected => ({ before, after }) => {
 
 export function controls(path) {
   return {
-    wrongType: { ...wrongType('image.imageSize', params), setup,
-      bad: session => session.command('image.imageSize', { width: 'wide', height: 16 }) },
+    // image.imageSize reads a wrong width as absent, so the control needs a command which insists on its input.
+    wrongType: { ...wrongType('select.rect', { x: 0, y: 0, width: 8, height: 8 }), setup,
+      bad: session => session.command('select.rect', { x: 'left', y: 'top', width: 'wide', height: 'tall' }) },
     outside: outsideFile({ command: 'doc_export', tool: true, setup,
       args: () => ({ path: 'control.png', format: 'png', index: 0 }) }, path + '.png'),
   };
@@ -51,6 +64,13 @@ const adjustments = {
 export const commands = {
   ...Object.fromEntries(Object.entries(reads).map(([id, recipe]) => [id, { ...recipe, setup }])),
   ...Object.fromEntries(Object.entries(adjustments).map(([id, params]) => ['image.adjustments.' + id, onImage(params)])),
+  // PhotoCraft refuses these only when they name a file, so each is asked without one.
+  'edit.assignProfile': onImage({ profile: 'srgb' }),
+  'image.adjustments.colorLookup': onImage({ lut: 'warm' }),
+  'layer.newAdjustmentLayer.colorLookup': onImage({ lut: 'warm' }),
+  'filter.distort.displace': { setup: duplicated,
+    params: ({ setup: copy }) => ({ horizontal: 4, vertical: 4, mapDocument: 0, mapLayer: copy.layer }) },
+  'shape.presets.importCsh': onImage({ data: triangleShapes, group: 'Audit Shapes' }),
   'file.new': { params: { width: 32, height: 24, name: 'Audit Picture', background: '#d1cbb6' } },
   'file.close': onImage({ save: 'discard' }),
   'file.fileInfo': onImage({ title: 'Audit Picture', description: 'Generated pattern' }),
@@ -80,8 +100,8 @@ export const commands = {
   'select.rect': onImage(crop),
   'select.deselect': onSelection({}),
   'select.inverse': onSelection({}),
-  'select.modify.contract': onSelection({ pixels: 2 }),
-  'select.modify.expand': onSelection({ pixels: 2 }),
+  'select.modify.contract': onSelection({ radius: 2 }),
+  'select.modify.expand': onSelection({ radius: 2 }),
   'edit.copy': onSelection({}),
   'edit.cut': onSelection({}),
   'edit.paste': { setup: async context => { await select(context); await call(context, 'edit.copy'); } },
@@ -92,6 +112,9 @@ export const commands = {
 
 export const studio = {
   namespace: 'photo', source: 'pattern.png', options: { format: 'png' },
+  // The staged name and open steps of the Studio adapter, for the direct side of each comparison.
+  staged: 'source.png',
+  open: async (context, path) => { await mustCall(context, 'doc_open', { path: basename(path) }); },
   cases: {
     'image.imageSize': { tool: 'photo.resize', input: params, dimensions: [16, 16] },
     'image.crop': { tool: 'photo.crop', input: crop, dimensions: [24, 24] },
@@ -107,3 +130,25 @@ export const observe = inspect;
 
 /** The open document for commands whose input is generated from the catalog. */
 export const ordinary = { setup: withLayer, relativePaths: true };
+
+const typed = ['type.create', { x: 4, y: 20, text: 'Sample' }];
+const paint = ['edit.fill', { contents: 'color', color: '#3159a2' }];
+const painted = [['select.rect', crop], paint];
+const shapeAt = x => ['shape.create', { kind: 'rect', rect: [x, x, 8, 8] }];
+const shapes = [shapeAt(2), shapeAt(12), shapeAt(22), ['select.allLayers', {}]];
+const smart = [...painted, ['select.deselect', {}], ['layer.smartObjects.convertToSmartObject', {}]];
+
+/** What a refused generated command is given to work on. */
+export const states = [
+  { when: /select a type layer|not a type layer/u, steps: [typed] },
+  { when: /no work path/u, steps: [typed, ['type.createWorkPath', {}]] },
+  { when: /not a smart object/u, steps: [...smart, ['filter.blur.gaussianBlur', { radius: 1 }]] },
+  { when: /no action named/u, steps: [['actions.record', { name: 'Generated' }], ['actions.stop', {}]] },
+  { when: /no selection/u, steps: [['select.rect', crop]] },
+  { when: /no layer comps/u, steps: [['layerComp.new', { name: 'Generated' }]] },
+  { when: /select a video layer/u, steps: [['layer.videoLayers.newBlankVideoLayer', {}]] },
+  { when: /three or more layers|not a shape layer/u, steps: shapes },
+  { when: /no style with id/u,
+    steps: [['type.characterStyle.new', { name: 'Generated' }], ['type.paragraphStyle.new', { name: 'Generated' }]] },
+  { when: /nothing to transform|no content to align/u, steps: painted },
+];

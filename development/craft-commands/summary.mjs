@@ -4,8 +4,8 @@ import { sample } from './catalog.mjs';
 import { indexFinal, readLog, totals } from './log.mjs';
 
 const firstLine = '| Engine | Catalog | Rows | Generated inputs | Passed + confirmed | Passed, unchecked | Wrong | Engine failed '
-  + '| Studio failed | Input failed | Unknown | Generated input refused | Skipped |';
-const rule = '|---|' + '---:|'.repeat(12);
+  + '| Studio failed | Input failed | Unknown | Generated input refused | Unavailable | Skipped |';
+const rule = '|---|' + '---:|'.repeat(13);
 // GitHub drops a step summary over 1 MiB, so a longer list is cut here; the uploaded logs keep every row.
 const listedFailures = 3000;
 const reasonChars = 160;
@@ -21,10 +21,10 @@ export async function joinLogs(entries, settings) {
     try {
       const content = await load(entry, settings.dir, settings);
       const { seen, missing } = indexFinal(content, entry.ids);
-      const coverage = content.find(row => row.kind === 'coverage');
+      const coverage = content.find(row => row.kind === 'coverage') ?? {};
       if (missing.length) diagnostics.push(entry.engine + ': ' + missing.length + ' missing final rows.');
-      const complete = coverage?.controls && coverage?.studio && !coverage?.unknownFailures?.length;
-      ok = ok && !missing.length && Boolean(complete) && catalogMatches(content);
+      diagnostics.push(...disagreementLines(entry.engine, coverage.unavailableDisagreements));
+      ok = ok && !missing.length && complete(coverage) && catalogMatches(content);
       rows += seen.size;
       report.push(tableRow(entry, seen));
       failures.push(...engineFailures(entry.engine, seen));
@@ -42,6 +42,15 @@ export async function joinLogs(entries, settings) {
   process.stdout.write(markdown);
   if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, markdown);
   return ok && rows === expected && (Boolean(settings.engine) || expected === 7927);
+}
+
+function complete({ controls, studio, unknownFailures, unavailableDisagreements }) {
+  return Boolean(controls && studio) && !unknownFailures?.length && !unavailableDisagreements?.length;
+}
+
+function disagreementLines(engine, rows = []) {
+  return rows.map(({ command, listed, ran }) => '- ' + engine + ' `' + command + '` '
+    + (listed ? 'is listed as unavailable but was ' + ran + '.' : 'cannot run but is not listed as unavailable.'));
 }
 
 function tableRow({ engine, ids }, seen) {

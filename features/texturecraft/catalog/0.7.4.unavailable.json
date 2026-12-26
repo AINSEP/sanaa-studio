@@ -1,0 +1,25 @@
+{
+  "engine": "texturecraft-cli",
+  "version": "0.7.4",
+  "groups": [
+    { "reason": "TextureCraft cannot write to a folder here. Use texture.export to save the maps to the Library.", "ids": [
+      "file.exportTextures"
+    ] },
+    { "reason": "TextureCraft cannot read mesh files here. Use texture.generate to start a project on a built-in mesh.", "ids": [
+      "file.new"
+    ] },
+    { "reason": "TextureCraft cannot read files by path here. texture.run_command opens the Library project named by assetId.", "ids": [
+      "file.open"
+    ] },
+    { "reason": "TextureCraft cannot write files by path here. texture.run_command saves its result to the Library.", "ids": [
+      "file.save", "file.saveAs", "file.saveCopy"
+    ] },
+    { "reason": "It reads or writes files on this computer, which TextureCraft does not allow here.", "ids": [
+      "bake.cage.set", "bake.highPoly.add", "brush.preset.export", "brush.preset.load", "brush.preset.save",
+      "file.changeMesh", "file.exportMesh", "file.importMaterialX", "file.importPbrFolder", "file.scanPbrFolder",
+      "mask.export", "mask.smart.create", "material.link.saveSource", "material.load", "material.save",
+      "project.autosave.discard", "project.autosaves", "resource.export", "resource.import", "resource.relink",
+      "resource.status", "resource.update", "textureSet.meshMap.import"
+    ] }
+  ]
+}

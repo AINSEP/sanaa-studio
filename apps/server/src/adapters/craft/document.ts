@@ -13,7 +13,7 @@ import { runConfined, type Confinement } from './confined.js';
 import { createCraftEngine, type EngineLauncher, type EngineOptions } from './engine.js';
 import { checkOutputFile, copySource, redactor } from './files.js';
 import { folderBytes, guardLimits } from './guards.js';
-import { callTool, homeEnv, runSession, type HeadlessFolders, type HeadlessProtocol } from './headless.js';
+import { callTool, homeEnv, LongReply, runSession, type HeadlessFolders, type HeadlessProtocol } from './headless.js';
 import { readImageHeader } from './image-header.js';
 import { pinnedProgram, pinnedVersion } from './pinned.js';
 
@@ -310,12 +310,20 @@ function redactFailure(error: unknown, redact: (text: string) => string): unknow
   return error;
 }
 
+// A step's reply too long to read would otherwise be an incident, which tells the AI nothing it can change.
+function tooLong(error: unknown, command: string, index: number) {
+  if (!(error instanceof LongReply)) return error;
+  return new Refusal('invalid_input', 'Step ' + (index + 1) + ' (' + command + '): ' + error.message + ' Studio cannot read it,'
+    + ' so this job saved nothing. Run the job without this command: one which returns a whole file in its reply cannot be'
+    + ' used here. To get a file, use the Studio export tool.');
+}
+
 export async function runSteps(input: { steps: readonly CraftStep[]; signal: AbortSignal; progress(value: number): void }, { command, redact }: Pick<Commands, 'command' | 'redact'>): Promise<string[]> {
   const texts: string[] = [];
   for (const [index, step] of input.steps.entries()) {
     input.signal.throwIfAborted();
     const reply = await command(step, 'Step ' + (index + 1) + ' (' + step.command + ')')
-      .catch((error: unknown) => { throw atStep(error, step.command); });
+      .catch((error: unknown) => { throw atStep(tooLong(error, step.command, index), step.command); });
     texts.push(redact(reply));
     input.progress((index + 1) / (input.steps.length + 1));
   }

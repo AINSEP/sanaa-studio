@@ -8,6 +8,7 @@ import { figcraftEngineArtifact } from './engine-artifact.js';
 import { figcraftManifest } from './manifest.js';
 import { figHygiene, figSourceExtension, type FigCraftEdit, type FigCraftFormat, type FigCraftInspect } from './contracts.js';
 import catalog from './catalog/0.21.0.json' with { type: 'json' };
+import unavailable from './catalog/0.21.0.unavailable.json' with { type: 'json' };
 import notices from './release-notices.json' with { type: 'json' };
 import { figTools } from './src/tools.js';
 
@@ -17,7 +18,7 @@ export { figcraftManifest } from './manifest.js';
 export { figcraftToolContracts } from './contracts.js';
 
 export const figcraftRelease: CraftRelease = { ...engineArtifact.parse({ ...figcraftEngineArtifact, sandbox: 'staging-only' }), notices };
-const catalogs = createCatalogs(catalog.engine, [catalog]);
+const catalogs = createCatalogs(catalog.engine, [catalog], [unavailable]);
 
 type Options = {
   engine?: DocumentEngine<FigCraftEdit, FigCraftInspect, { assetId: string; text: string }, FigCraftFormat>; customEngine?: boolean; access?: DocumentAccess;

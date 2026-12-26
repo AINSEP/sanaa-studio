@@ -14,7 +14,7 @@ import { createConfinement } from '../src/adapters/craft/confined.js';
 import { runSteps } from '../src/adapters/craft/document.js';
 import type { DiscoveryDescriptor } from '../src/adapters/craft/discovery.js';
 import { createCraftEngine } from '../src/adapters/craft/engine.js';
-import { readCatalog, type HeadlessProtocol } from '../src/adapters/craft/headless.js';
+import { LongReply, readCatalog, type HeadlessProtocol } from '../src/adapters/craft/headless.js';
 import { macSandbox, unconfined } from '../src/adapters/craft/sandbox.js';
 import { parseEngineVersion } from '../src/adapters/craft/version.js';
 import { inspectMedia } from '../src/adapters/media/inspect.js';
@@ -180,6 +180,13 @@ test('a headless descriptor supplies launch arguments, identity and the catalog 
     const errorProtocol = { ...protocol, catalog: { ...protocol.catalog, arguments: { typedStatus: 503 } } };
     await assert.rejects(readCatalog({ ...setup, protocol: errorProtocol }),
       { code: 'unavailable', message: 'Engine-specific failure.', status: 503 });
+    const longProtocol = { ...protocol, catalog: { ...protocol.catalog, arguments: { longReply: true } } };
+    const long = await readCatalog({ ...setup, protocol: longProtocol }).catch((error: unknown) => error);
+    assert.ok(long instanceof LongReply);
+    const steps = [{ command: 'file.printBooklet', params: {} }];
+    await assert.rejects(runSteps({ steps, signal: setup.signal, progress: () => {} },
+      { command: async () => { throw long; }, redact: text => text }),
+    { code: 'invalid_input', message: /^Step 1 \(file\.printBooklet\): .*longer than 2097152 characters.*saved nothing.*export tool/ });
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 

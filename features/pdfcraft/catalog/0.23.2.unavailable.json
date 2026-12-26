@@ -1,0 +1,45 @@
+{
+  "engine": "pdfcraft-cli",
+  "version": "0.23.2",
+  "groups": [
+    { "reason": "It has no headless tool in this release, so it cannot run here. Use pdf.from_images to make a PDF from Library pictures.", "ids": [
+      "create.images"
+    ] },
+    { "reason": "It has no headless tool in this release, so it cannot run here. pdf.run_command already saves its result to the Library as a new file.", "ids": [
+      "file.save_as"
+    ] },
+    { "reason": "It has no headless tool in this release, so it cannot run here.", "ids": [
+      "a11y.autotag", "actions.distribution", "actions.optimize_scans", "app.preferences", "bookmark.add",
+      "bookmark.from_structure", "bookmark.from_text_styles", "comment.arrow", "comment.attach", "comment.callout",
+      "comment.caret", "comment.circle", "comment.cloud", "comment.copy", "comment.eraser", "comment.export",
+      "comment.flatten", "comment.freehand_highlight", "comment.freetext", "comment.highlight", "comment.import",
+      "comment.ink", "comment.line", "comment.list", "comment.note", "comment.paste", "comment.polygon",
+      "comment.polyline", "comment.replace", "comment.square", "comment.squiggly", "comment.strikeout",
+      "comment.underline", "create.blank", "create.clipboard", "create.file", "create.multiple_separate",
+      "edit.advanced_search", "edit.background.remove", "edit.background.update", "edit.bates", "edit.copy",
+      "edit.header_footer.remove", "edit.header_footer.update", "edit.snapshot", "edit.watermark.remove",
+      "edit.watermark.update", "export.html", "export.pptx", "export.rtf", "file.clear_recent", "file.close_all",
+      "file.open_recent", "file.pin_folder", "file.revert", "form.add.button", "form.add.checkbox",
+      "form.add.combo", "form.add.date", "form.add.image", "form.add.list", "form.add.radio", "form.add.signature",
+      "form.add.text", "form.clear", "form.export_data", "form.field.properties", "form.fields", "form.flatten",
+      "form.import_data", "form.tab_order.column", "form.tab_order.row", "form.tab_order.structure", "help.about",
+      "help.app_page", "help.check_updates", "help.discord", "help.github", "help.shortcuts", "help.website",
+      "optimize.audit", "page.copy", "page.crop", "page.cut", "page.number", "page.organize", "page.paste",
+      "page.properties", "page.rotate_ccw", "page.rotate_dialog", "prepress.marks.remove", "print.dialog",
+      "protect.properties", "protect.remove_hidden", "protect.unlock", "redact.apply", "redact.clear",
+      "redact.mark", "redact.pages", "redact.properties", "redact.sanitize", "redact.search", "sign.certify",
+      "sign.certify_invisible", "sign.fill.check", "sign.fill.cross", "sign.fill.date", "sign.fill.dot",
+      "sign.fill.initials", "sign.fill.initials.change", "sign.fill.initials.remove", "sign.fill.line",
+      "sign.fill.signature", "sign.fill.signature.change", "sign.fill.signature.remove", "sign.panel",
+      "sign.validate", "ui.dock.reset", "view.continuous", "view.first_page", "view.fit_one_page",
+      "view.fit_visible", "view.fit_width_scrolling", "view.focus_page_input", "view.full_screen",
+      "view.full_screen_with_menu_bar", "view.hand_tool", "view.last_page", "view.layout.cover",
+      "view.layout.single", "view.layout.two_up", "view.marquee_zoom", "view.next_page", "view.next_tab",
+      "view.next_view", "view.page_gaps", "view.palette", "view.previous_page", "view.previous_tab",
+      "view.previous_view", "view.read_mode", "view.rotate.ccw", "view.rotate.cw", "view.rulers",
+      "view.select_tool", "view.side_panel", "view.split", "view.theme", "view.theme.dark", "view.theme.light",
+      "view.theme.system", "view.toggle_interface", "view.tools_pane", "view.zoom.actual_size",
+      "view.zoom.fit_width", "view.zoom.in", "view.zoom.out", "view.zoom.page_level"
+    ] }
+  ]
+}

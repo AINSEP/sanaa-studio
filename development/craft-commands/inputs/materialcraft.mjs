@@ -1,4 +1,5 @@
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
+import { mustCall } from '../attempt.mjs';
 import { inspectTool } from '../direct.mjs';
 import { outsideFile, wrongType } from '../control.mjs';
 import { call, contains, file, inputs, play, png, project } from './common.mjs';
@@ -7,7 +8,16 @@ const graph = { template: 'atomics', name: 'Audit Surface', size: 32, height: 32
 export const media = ['pattern.png', 'shape.svg'];
 const create = play(['file.new', graph]);
 const select = play(['file.new', graph], ['edit.selectAll']);
-const save = play(['file.new', graph], ['file.saveAs', { path: 'audit.mcraft' }]);
+// The engine's file commands are disabled for automation; setups use its own file tools.
+async function savePackage(context, path) {
+  await create(context);
+  await mustCall(context, 'package_save', { path });
+}
+const save = context => savePackage(context, 'audit.mcraft');
+const bitmap = async context => {
+  await create(context);
+  await mustCall(context, 'bitmap_import', { path: 'pattern.png', name: 'Sample Bitmap' });
+};
 const preset = play(['file.new', graph], ['graph.preset.save', { name: 'Audit Preset' }]);
 const comment = play(['file.new', graph], ['graph.comment.add', { text: 'Draft note', at: [12, 24] }]);
 const frame = play(['file.new', graph], ['graph.frame.add', { title: 'Draft frame', rect: [0, 0, 180, 120] }]);
@@ -20,7 +30,8 @@ const type = 'graph.size';
 export function controls(path) {
   return {
     wrongType: { ...wrongType(type, { width: 64, height: 64 }), setup: create },
-    outside: outsideFile({ command: 'file.saveCopyAs', setup: create, args: () => ({ path: 'control.mcraft' }) }, path + '.mcraft'),
+    // The file commands are disabled for automation, so the folder limit is tried on the engine's own file tool.
+    outside: outsideFile({ command: 'package_save', tool: true, setup: create, args: () => ({ path: 'control.mcraft' }) }, path + '.mcraft'),
   };
 }
 
@@ -39,14 +50,20 @@ const edit = (params, expected, setup = create) => ({
 const saveAs = { setup: create, params: { path: 'result.mcraft' }, files: file('result.mcraft', project) };
 const saveView = { setup: create, params: { path: 'view.json' }, files: file('view.json', 'application/json') };
 
-async function savedInput(context, command, name) {
-  await create(context);
-  await call(context, command, { path: name });
+async function savedInput(context, name) {
+  await savePackage(context, name);
   return { path: join(context.session.folders.output, name) };
 }
 
+// Only processor, FX-map and instance nodes hold a graph which can be opened for editing.
+const processor = async context => {
+  await create(context);
+  const { id } = await call(context, 'graph.node.add', { def: 'pixel_processor', at: [120, 80] });
+  await call(context, 'graph.select', { ids: [id] });
+};
+
 function editNode(context) {
-  return { id: identifier(context.setup), param: 'randomseed' };
+  return { id: identifier(context.setup), param: 'color' };
 }
 
 const node = play(['file.new', graph], ['graph.node.add', { def: 'uniform', at: [120, 80] }]);
@@ -60,13 +77,14 @@ const withSetup = (ids, setup, params = {}) =>
 
 export const commands = {
   ...starter(`
-    edit.finish edit.selectAll explorer.copy graph.cook graph.delete graph.duplicate graph.node.edit
+    edit.finish edit.selectAll explorer.copy graph.cook graph.delete graph.duplicate
     graph.properties graph.templates library.cache.clear library.reload material.info session.inspect
-    view.2d.copyImage view.3d.frame view.3d.outputs view.3d.reset view.3d.resetCamera view.3d.resetEnvironment
+    view.3d.frame view.3d.outputs view.3d.reset view.3d.resetCamera view.3d.resetEnvironment
     view.3d.resetLights view.3d.resetMaterial
   `),
   ...withSetup('edit.copy edit.cut edit.delete edit.deleteRelink edit.duplicate edit.duplicateWithoutLinks edit.selectNone', select),
   ...withSetup('graph.node.disable graph.selectDownstream graph.selectUpstream', select),
+  'graph.node.edit': { setup: processor },
   'edit.paste': { setup: play(['file.new', graph], ['edit.selectAll'], ['edit.copy']), params: { at: [220, 220] } },
   'edit.pasteWithoutLinks': { setup: play(['file.new', graph], ['edit.selectAll'], ['edit.copy']), params: { at: [220, 220], snapToGrid: true } },
   'edit.undo': { setup: undoStep, inspection: inspect, compare: context => contains(context, graph.name) },
@@ -84,7 +102,7 @@ export const commands = {
   'file.new': { params: graph, inspection: inspect, compare: context => contains(context, graph.name) },
   'file.newAtomicSample': {},
   'file.newPackage': { params: { name: 'Audit Package' } },
-  'file.open': { setup: context => savedInput(context, 'file.saveAs', 'open.mcraft'), params: context => context.setup },
+  'file.open': { setup: context => savedInput(context, 'open.mcraft'), params: context => context.setup },
   'file.reload': { setup: save, params: { discard: true } },
   'file.save': saveAs,
   'file.saveAll': { setup: async context => { await save(context); await call(context, 'graph.rename', { name: 'Changed Surface' }); },
@@ -97,7 +115,7 @@ export const commands = {
   'folder.rename': edit({ folder: 'Samples', name: 'Swatches' }, 'Swatches', folder),
   'graph.align': { setup: select, params: { mode: 'left' } },
   'graph.annotation.select': { ...annotation(comment, { kind: 'comment' }) },
-  'graph.attributes': edit({ label: 'Surface Sample', tags: ['synthetic'] }, 'Surface Sample'),
+  'graph.attributes': edit({ label: 'Surface Sample', tags: 'synthetic' }, 'Surface Sample'),
   'graph.comment.add': edit({ text: 'Inspect this sample', at: [16, 24] }, 'Inspect this sample'),
   'graph.comment.delete': annotation(comment),
   'graph.comment.edit': annotation(comment, { text: 'Final note' }),
@@ -120,14 +138,16 @@ export const commands = {
   'graph.node.rename': annotation(node, { label: 'Renamed node' }),
   'graph.node.reset': annotation(node),
   'graph.open': { setup: create, params: { graph: 0 } },
-  'graph.pin.add': edit({ name: 'Sample view', description: 'Graph origin', at: [0, 0] }, 'Sample view'),
+  // The inspection names a pin only as the annotation selection.
+  'graph.pin.add': { setup: create, params: { name: 'Sample view', description: 'Graph origin', at: [0, 0] },
+    inspection: inspect, compare: context => contains(context, { id: context.reply.id, kind: 'pin' }) },
   'graph.pin.delete': annotation(pin),
   'graph.pin.edit': annotation(pin, { description: 'Reference point', at: [16, 32] }),
   ...withSetup('graph.preset.apply graph.preset.delete', preset, { name: 'Audit Preset' }),
   'graph.preset.save': { setup: create, params: { name: 'Audit Preset' } },
   'graph.rename': edit({ name: 'Final Surface' }, 'Final Surface'),
   'graph.resource.add': {
-    setup: play(['file.new', graph], ['file.importBitmap', { path: 'pattern.png', name: 'Sample Bitmap' }]),
+    setup: bitmap,
     params: { resource: 'Sample Bitmap', at: [32, 64] },
   },
   'graph.seed': { setup: create, params: { seed: 19, inheritance: 'absolute' } },
@@ -138,16 +158,19 @@ export const commands = {
   'library.list': { params: { filter: 'uniform' } },
   'library.tree': { params: { canvas: 'material' } },
   'material.cook': { setup: create, params: { size: 32 } },
-  'package.activate': { setup: document, params: context => ({ document: identifier(context.setup) }) },
+  // A new package takes the focus; package 0 is the one which was open before it.
+  'package.activate': { setup: document, params: { document: 0 } },
   ...withSetup('package.close package.closeAll', create, { discard: true }),
   'session.environment': { setup: create, params: { timeSeconds: 0.25, uvTile: [0, 0] } },
   'session.history': { setup: create, params: { undoLimit: 24 } },
   'view.2d': { setup: create, params: { channel: 'rgba', tiled: true, sampler: [0.5, 0.5] } },
   'view.3d': { setup: create, params: { scene: 'sphere', exposure: 1, renderResolution: [32, 32] } },
-  'view.3d.assign': { setup: select, params: { channel: 'baseColor' } },
+  'view.2d.copyImage': { setup: play(['file.new', graph], ['view.2d', { channel: 'rgba' }]) },
+  'view.3d.assign': { setup: node, params: context => ({ node: identifier(context.setup), channel: 'baseColor' }) },
   'view.3d.clear': { setup: play(['file.new', graph], ['view.3d.outputs', { reset: true }]) },
   'view.3d.exportGeometry': { setup: create, params: { path: 'mesh.obj' }, files: file('mesh.obj', 'text/x-obj') },
-  'view.3d.loadState': { setup: context => savedInput(context, 'view.3d.saveState', 'view.json'), params: context => context.setup },
+  // Saving a view state is disabled too, so there is no state file to prepare.
+  'view.3d.loadState': { setup: create, params: { path: 'view.json' } },
   'view.3d.saveDefault': { setup: play(['file.new', graph], ['view.3d', { scene: 'sphere' }]) },
   'view.3d.saveRender': { setup: create, params: { path: 'preview.png' }, files: file('preview.png', png) },
   'view.3d.saveState': saveView,
@@ -157,6 +180,9 @@ export const commands = {
 
 export const studio = {
   namespace: 'material',
+  // The staged name and open steps of the Studio adapter, for the direct side of each comparison.
+  staged: 'source.mcraft',
+  open: async (context, path) => { await mustCall(context, 'package_open', { path: basename(path) }); },
   source: { tool: 'material.generate', input: graph },
   cases: {
     'file.new': { tool: 'material.generate', input: graph, noSource: true },
@@ -172,3 +198,18 @@ export const observe = inspectTool('session_inspect');
 
 /** The open document for commands whose input is generated from the catalog. */
 export const ordinary = { setup: select, relativePaths: true };
+
+const opened = def => async context => {
+  const { id } = await call(context, 'graph.node.add', { def, at: [200, 80] });
+  await call(context, 'graph.select', { ids: [id] });
+  return { id };
+};
+
+/** What a refused generated command is given to work on. */
+export const states = [
+  { when: /no Function Graph is open/u, steps: async context => {
+    const { id } = await opened('pixel_processor')(context);
+    await call(context, 'graph.node.edit', { id, param: 'color' });
+  } },
+  { when: /not an FX-Map/u, steps: opened('fx_map') },
+];

@@ -1,4 +1,4 @@
-import { parse, tool } from '../attempt.mjs';
+import { mustCall, parse, tool } from '../attempt.mjs';
 import { outsideFile, wrongType } from '../control.mjs';
 import { inspectCommand } from '../direct.mjs';
 import { call, contains, file, inputs, output, png } from './common.mjs';
@@ -68,8 +68,9 @@ export const commands = {
     compare: context => contains(context, 'Sample Chart') },
   'photo.setGps': withPhoto({ lat: 0.5, lon: -0.5 }),
   'develop.set': { ...withPhoto(update), inspection: inspect, compare: ({ before, after }) => {
-    const a = before?.values?.['light.exposure'] ?? before?.['light.exposure'];
-    const b = after?.values?.['light.exposure'] ?? after?.['light.exposure'];
+    // A control named `light.exposure` reads back nested under `light`.
+    const a = before?.light?.exposure;
+    const b = after?.light?.exposure;
     return { ok: b === 1 && a !== b, before: a, after: b, expected: 1 };
   } },
   'develop.adjust': withPhoto({ control: 'light.contrast', delta: 12 }),
@@ -93,6 +94,9 @@ export const commands = {
 
 export const studio = {
   namespace: 'light', source: 'pattern.png', options: { format: 'png' },
+  // The staged name and open steps of the Studio adapter, for the direct side of each comparison.
+  staged: 'source.png',
+  open: async (context, path) => { await mustCall(context, 'import', { paths: [path], mode: 'add' }); },
   cases: {
     'app.export': { tool: 'light.run_command', input: {
       format: 'png', steps: [{ command: 'photo.inspect', params: {} }],
@@ -110,3 +114,29 @@ export const observe = inspectCommand('photo.inspect');
 
 /** The open document for commands whose input is generated from the catalog. */
 export const ordinary = { setup };
+
+// A virtual copy shares the file: `photo.duplicate` would write beside the original, which is read-only here.
+const twoPhotos = async (context, photo) => {
+  const { ids } = await call(context, 'photo.virtualCopy', {});
+  await call(context, 'library.selectAll');
+  return [photo, ...ids];
+};
+const custom = ['print.set', { layout: { style: 'customPackage' } }];
+
+/** What a refused generated command is given to work on. */
+export const states = [
+  { when: /no mask selected/u, steps: [['mask.add', { kind: 'radial', center: [0.5, 0.5], rx: 0.2, ry: 0.2 }]] },
+  // These three kinds of item have string identifiers, which the new item's reply gives.
+  { when: /(?:develop\.profile|preset\.\w+)`?: missing id/u, steps: [['preset.create', { name: 'Generated' }]] },
+  { when: /a template id from/u, steps: [['slideshow.templates.save', { name: 'Generated' }]] },
+  { when: /no stacked photo/u, steps: async (context, photo) => {
+    await call(context, 'stack.group', { ids: await twoPhotos(context, photo) });
+  } },
+  { when: /fewer than 2 photos/u, steps: async (context, photo) => { await twoPhotos(context, photo); } },
+  { when: /cells exist only|no cell/u, steps: [custom, ['print.cell.add', { width: 2, height: 2 }]] },
+  { when: /no such version/u, steps: [['version.create', { name: 'Generated' }]] },
+  { when: /no keyword/u, steps: [['keyword.create', { name: 'Generated' }]] },
+  { when: /no saved location/u, steps: [['map.location.add', { name: 'Generated', lat: 10, lon: 10 }]] },
+  { when: /no spot selected/u, steps: [['spot.add', { mode: 'heal', points: [[0.5, 0.5]] }]] },
+  { when: /no such album/u, steps: [['album.create', { name: 'Generated', addSelected: true }]] },
+];

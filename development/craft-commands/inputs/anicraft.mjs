@@ -28,8 +28,9 @@ export function controls(path) {
 export const commands = {
   ...withDoc(`
     actions.list bone.info camera.info data.list doc.info ease.list file.export_formats file.recent_list
-    file.recovery_list script.list swatch.list view.aids
+    script.list swatch.list view.aids
   `),
+  'file.recovery_list': { setup, params: ({ session }) => ({ dir: session.folders.input }) },
   'file.new': { params: stage },
   'file.save': saved,
   'file.save_as': saved,
@@ -82,6 +83,9 @@ export const commands = {
 
 export const studio = {
   namespace: 'anim',
+  // The staged name and open steps of the Studio adapter, for the direct side of each comparison.
+  staged: 'source.anicraft',
+  open: (context, path) => call(context, 'file.open', { path }).then(() => undefined),
   sourceDocument: { sourceRecipe: drawing, save: context => ({ command: 'file.save_as', params: save(context), file: 'audit.anicraft' }), mime: project },
   cases: {
     'file.export_png': { tool: 'anim.export', input: { format: 'png', frame: 0 } },
@@ -96,3 +100,36 @@ export const observe = inspect;
 
 /** The open document for commands whose input is generated from the catalog. */
 export const ordinary = { setup: layer };
+
+// Three drawing objects, all selected. Their reply names the last one.
+const objects = async context => {
+  let made;
+  for (const x of [8, 40, 72]) made = await call(context, 'draw.rect', { x, y: 12, w: 24, h: 24, object: true });
+  await call(context, 'edit.select_all');
+  return { id: made.result.element, element: made.result.element };
+};
+const box = ['draw.rect', { x: 8, y: 8, w: 32, h: 32 }];
+const tween = command => [box, [command, {}]];
+
+/** What a refused generated command is given to work on. */
+export const states = [
+  { when: /clipboard is empty/u, steps: async context => { await objects(context); await call(context, 'edit.copy'); } },
+  { when: /nothing is selected|select two or more|select at least|select a shape|select something/u, steps: objects },
+  { when: /is not in a motion tween/u, steps: tween('timeline.create_motion_tween') },
+  { when: /is not in a shape tween/u, steps: tween('timeline.create_shape_tween') },
+  { when: /has no tween/u, steps: tween('timeline.create_tween') },
+  { when: /is not on the active layer/u, steps: objects },
+  { when: /no bone with id/u, steps: async context => {
+    const from = await objects(context);
+    const to = await call(context, 'draw.ellipse', { x: 40, y: 56, w: 24, h: 24, object: true });
+    return call(context, 'bone.add', { from: from.id, to: to.result.element });
+  } },
+  { when: /no data table named/u, steps: [['data.set_table', { name: 'Generated', columns: [{ name: 'Generated', values: [1, 2] }] }]] },
+  { when: /no symbol with id/u, steps: async context => {
+    await objects(context);
+    return call(context, 'modify.convert_to_symbol', { name: 'Sample Symbol' });
+  } },
+  { when: /Discard unsaved changes/u, steps: async context => {
+    await call(context, 'file.save_as', save(context));
+  } },
+];

@@ -4,6 +4,7 @@ import { documentModule, type DocumentEngine } from '@sanaa/craft/document';
 import { withDocumentTools, type DocumentAccess } from '@sanaa/craft/document-tools';
 import { stem } from '@sanaa/craft/editor';
 import catalog from './catalog/0.27.0.json' with { type: 'json' };
+import unavailable from './catalog/0.27.0.unavailable.json' with { type: 'json' };
 import { effectcraftEditor } from './editor.js';
 import { effectcraftEngineArtifact } from './engine-artifact.js';
 import { effectcraftManifest } from './manifest.js';
@@ -40,7 +41,7 @@ export function effectcraftModule(engine: EffectEngine, custom: boolean, access?
       manifest: effectcraftManifest, editor: effectcraftEditor,
       engine: { artifact: effectcraftRelease, files: effectcraftEditor.files, custom },
     },
-    catalog: createCatalogs(catalog.engine, [catalog]).listingFor(catalog.version),
+    catalog: createCatalogs(catalog.engine, [catalog], [unavailable]).listingFor(catalog.version),
     hygiene: effectHygiene, source: checkVideo, engine, tools: effectTools,
   });
   return withDocumentTools(jobs, {

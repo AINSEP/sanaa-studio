@@ -1,0 +1,15 @@
+{
+  "engine": "figcraft-cli",
+  "version": "0.21.0",
+  "groups": [
+    { "reason": "FigCraft's project library belongs to its desktop app, which Studio does not run, so this cannot run here.", "ids": [
+      "projects.createFolder", "projects.deleteFolder", "projects.favorite", "projects.list", "projects.moveFiles", "projects.relink", "projects.removeFiles", "projects.renameFolder"
+    ] },
+    { "reason": "It needs the network, which FigCraft does not use in Studio, so it cannot run here.", "ids": [
+      "collab.host", "collab.join", "collab.serverInfo", "collab.share", "plugin.directory.unpublish"
+    ] },
+    { "reason": "Only FigCraft's desktop app can register its links, so this cannot run here.", "ids": [
+      "collab.registerLinks"
+    ] }
+  ]
+}

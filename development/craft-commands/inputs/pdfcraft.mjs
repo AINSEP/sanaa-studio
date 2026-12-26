@@ -1,5 +1,5 @@
 import { readdir } from 'node:fs/promises';
-import { parse, tool } from '../attempt.mjs';
+import { mustCall, parse, tool } from '../attempt.mjs';
 import { outsideFile, wrongType } from '../control.mjs';
 import { inspectTool } from '../direct.mjs';
 import { call, file, output, pdf, png } from './common.mjs';
@@ -29,7 +29,7 @@ const two = async context => {
   return document;
 };
 const save = context => ({ doc: context.setup, path: output(context.session, 'audit.pdf'), full: true });
-const text = { page: 1, text: 'Sample page', rect: [8, 8, 60, 28], font: 'Helvetica', size: 10 };
+const text = { page: 1, text: 'Sample page', rect: [8, 8, 88, 28], font: 'Helvetica', size: 10 };
 const withText = async context => {
   const document = await open(context);
   await call(context, 'edit.text', { doc: document, ...text });
@@ -80,7 +80,12 @@ export const commands = {
   'edit.link': doc({ page: 1, to_page: 1, rect: [8, 8, 20, 20], highlight: 'outline', visible: true }),
   'edit.replace': { ...doc({ find: 'Sample', replace: 'Proof', pages, all: true }), setup: withText },
   'edit.image': { setup: open, params: ({ setup, session }) => ({ doc: setup, page: 1, path: session.paths.input['pattern.png'], rect: [12, 12, 36, 36] }) },
-  'edit.links_from_urls': { ...doc({}), setup: withText },
+  // Only a page with a plain web address has something to link; the small size keeps it on one line.
+  'edit.links_from_urls': { ...doc({}), setup: async context => {
+    const id = await open(context);
+    await call(context, 'edit.text', { doc: id, ...text, text: 'https://example.com', size: 4 });
+    return id;
+  } },
   'edit.redo': { ...doc({}), setup: async context => {
     const id = await withText(context);
     await call(context, 'edit.undo', { doc: id });
@@ -108,6 +113,13 @@ export const commands = {
 const addBlank = { command: 'page.insert_blank', params: { at: 2, width: 96, height: 72 } };
 export const studio = {
   namespace: 'pdf', source: 'page.pdf',
+  // The staged name and open steps of the Studio adapter, for the direct side of each comparison.
+  staged: 'source.pdf',
+  open: async (context, path) => {
+    const { documentCommands } = await import('../../../features/pdfcraft/src/catalog.ts');
+    const { doc } = await mustCall(context, 'doc_open', { path });
+    return step => documentCommands.has(step.command) ? { doc, ...step.params } : step.params;
+  },
   cases: {
     'export.image': { tool: 'pdf.export', input: { format: 'png', pages, dpi: 36 } },
     'edit.background': { params: { color: '#caddf0', opacity: 0.5, pages } },
@@ -133,3 +145,12 @@ export const observe = context => docInfo(context);
 
 /** The open document for commands whose input is generated from the catalog. */
 export const ordinary = { setup: open };
+
+/** What a refused generated command is given to work on. */
+export const states = [
+  { when: /no links to remove/u, steps: async (context, id) => {
+    await call(context, 'edit.text', { doc: id, ...text, text: 'https://example.com', size: 4 });
+    await call(context, 'edit.links_from_urls', { doc: id });
+    return id;
+  } },
+];

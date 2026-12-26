@@ -1,0 +1,9 @@
+{
+  "engine": "photocraft-cli",
+  "version": "0.24.6",
+  "groups": [
+    { "reason": "It reads or writes a file by its path, which PhotoCraft does not allow here, so it cannot run.", "ids": [
+      "layer.exportAs", "layer.quickExportAsPng"
+    ] }
+  ]
+}

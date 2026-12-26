@@ -1,8 +1,8 @@
-import { copyFile, lstat, readFile, realpath, writeFile } from 'node:fs/promises';
+import { copyFile, lstat, open, readFile, realpath, writeFile } from 'node:fs/promises';
 import { checkOutput, createSource } from '../../apps/server/tests/fixtures/craft-live-media.ts';
 import { isAbsolute, join, resolve, relative } from 'node:path';
 import { projectEngine } from '../../apps/server/src/adapters/media/projects.ts';
-import { inspectMedia } from '../../apps/server/src/adapters/media/inspect.ts';
+import { inspectHandle } from '../../apps/server/src/adapters/media/inspect.ts';
 import { readImageHeader } from '../../apps/server/src/adapters/craft/image-header.ts';
 import { digest } from './catalog.mjs';
 
@@ -75,7 +75,9 @@ async function checkNative({ engine, mime, name }, { path, bytes }) {
   if (projectEngine(bytes, name) !== engine) throw new Error('The project signature does not identify the expected engine.');
   if (engine === 'materialcraft' || engine === 'texturecraft') return checkOutput({ engine, mime }, { path, bytes });
   if (bytes.subarray(0, 2).toString('ascii') === 'PK') {
-    const observed = await inspectMedia(path);
+    // The library keeps a file without its extension, so the product's check is given the asset's name.
+    const handle = await open(path);
+    const observed = await inspectHandle(handle, { name }).finally(() => handle.close());
     if (![mime, 'application/zip', 'application/x-craft-project'].includes(observed.mime)) {
       throw new Error('The project archive does not match its expected type.');
     }

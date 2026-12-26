@@ -1,3 +1,5 @@
+import { basename } from 'node:path';
+import { mustCall } from '../attempt.mjs';
 import { outsideFile, wrongType } from '../control.mjs';
 import { inspectCommand } from '../direct.mjs';
 import { call, contains, file, inputs, play, png, project } from './common.mjs';
@@ -13,12 +15,17 @@ const inspect = inspectCommand('project.inspect');
 const onProject = (params = {}) => ({ setup, params });
 const onFill = (params = {}) => ({ setup: withFill, params });
 const cameraSetup = play(['project.new', settings], ['camera.add', { name: 'Sample Camera' }]);
-const asset = play(['project.new', settings], ['resource.import', { path: 'pattern.png' }]);
+// The engine's file commands are disabled for automation; setups use its own file tools.
+const asset = async context => {
+  await setup(context);
+  await mustCall(context, 'resource_import', { path: 'pattern.png' });
+};
 
 export function controls(path) {
   return {
     wrongType: { ...wrongType('project.rename', { name: 'Audit Plane' }), setup },
-    outside: outsideFile({ command: 'file.saveAs', setup, args: () => save }, path + '.tcraft'),
+    // The file commands are disabled for automation, so the folder limit is tried on the engine's own file tool.
+    outside: outsideFile({ command: 'project_save', tool: true, setup, args: () => save }, path + '.tcraft'),
   };
 }
 
@@ -66,11 +73,14 @@ export const commands = {
   'resource.export': { setup: asset, params: { name: 'pattern.png', path: 'resource.png' }, files: file('resource.png', png) },
   'resource.relink': { setup: asset, params: { name: 'pattern.png', path: 'pattern.png' } },
   'layer.add.image': { setup: asset, params: { name: 'pattern.png', projection: 'uv', channel: 'baseColor', scale: 1 } },
-  'layer.add.decal': { setup: asset, params: { image: 'pattern.png', channel: 'baseColor', x: 16, y: 16 } },
+  'layer.add.decal': { setup: asset, params: { image: 'pattern.png', channel: 'baseColor' } },
 };
 
 export const studio = {
   namespace: 'texture', source: { tool: 'texture.generate', input: settings },
+  // The staged name and open steps of the Studio adapter, for the direct side of each comparison.
+  staged: 'source.tcraft',
+  open: async (context, path) => { await mustCall(context, 'project_open', { path: basename(path) }); },
   cases: Object.fromEntries([
     'project.inspect', 'project.rename', 'camera.add', 'camera.orbit', 'camera.set', 'camera.view', 'camera.rotation',
     'camera.snapRotate', 'camera.get', 'layer.add.fill', 'layer.add.group', 'layer.add.paint', 'alpha.list',
@@ -82,3 +92,12 @@ export const observe = inspect;
 
 /** The open document for commands whose input is generated from the catalog. */
 export const ordinary = { setup: withFill, relativePaths: true };
+
+/** What a refused generated command is given to work on. */
+export const states = [
+  { when: /no effect is selected|no effect \d/u, steps: [['effect.add.levels', {}]] },
+  { when: /has no mask/u, steps: [['mask.add.white', {}]] },
+  { when: /is not a folder/u, steps: [['layer.add.group', { name: 'Samples' }]] },
+  { when: /paint on a paint layer/u, steps: [['layer.add.paint', {}]] },
+  { when: /enable the quick mask/u, steps: [['viewport.quickMask.toggleEdit', {}]] },
+];

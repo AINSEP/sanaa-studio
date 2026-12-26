@@ -1,15 +1,16 @@
 import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { catalog, counts, sample } from './catalog.mjs';
+import { catalog, counts, disagreements, sample } from './catalog.mjs';
 import { options } from './cli.mjs';
 import { compareCatalog, runCommand, runControls } from './direct.mjs';
 import { prepareEngine } from './engine.mjs';
 import { preparedMedia } from './fixture.mjs';
-import { generatedRecipe, readable } from './generated.mjs';
+import { readable } from './generated.mjs';
 import { indexFinal, openLog } from './log.mjs';
 import { joinLogs, replay } from './summary.mjs';
 import { runStudio } from './studio.mjs';
+import { withState } from './states.mjs';
 
 export function chosenEngines(engine) {
   if (engine && !Object.hasOwn(counts, engine)) throw new Error('Unknown engine: ' + engine);
@@ -77,25 +78,28 @@ async function audit({ entry, input, selection, root, write, settings }) {
   const unknownFailures = rows.filter(row => isFailure(row) && !row.knownFailure).map(row => row.command);
   const passingKnown = rows.filter(row => row.ran === 'passed' && row.checked !== 'wrong' && row.knownPassing).map(row => row.command);
   const studio = settings['direct-only'] || await runStudio({ entry, input, root, write, seen, run, stage });
-  await write({ kind: 'coverage', finalRows: seen.size, missing, unknownFailures, passingKnown, controls, studio });
-  return controls && studio && !catalog.missingLive.length && !catalog.missingCommitted.length && !missing.length && !unknownFailures.length;
+  const unavailableDisagreements = disagreements(rows, entry.unavailable);
+  await write({ kind: 'coverage', finalRows: seen.size, missing, unknownFailures, unavailableDisagreements, passingKnown, controls, studio });
+  return controls && studio && !catalog.missingLive.length && !catalog.missingCommitted.length && !missing.length
+    && !unknownFailures.length && !unavailableDisagreements.length;
 }
 
 const isFailure = row => row.ran === 'failed' || row.checked === 'wrong';
 
-async function generatedRow(context, command, ordinary) {
+async function generatedRow(context, command, { ordinary, states }) {
   const signature = context.signatures[command];
-  const row = await runCommand(context, command, generatedRecipe(command, signature, ordinary));
+  const row = await withState(context, command, { signature, ordinary, states });
   return readable(signature) ? row : { ...row, inputNote: 'The signature could not be parsed, so {} was sent.' };
 }
 
-async function auditCommand(context, command, { commands, skips = {}, known = {}, ordinary }) {
+async function auditCommand(context, command, input) {
+  const { commands, skips = {}, known = {} } = input;
   const base = { via: 'direct', command, inputSource: 'reviewed', checked: 'not-checked', compared: null, fault: null };
   if (Object.hasOwn(skips, command)) {
     return { ...base, kind: 'command', ran: 'skipped', reason: skips[command], input: null, rawReply: null,
       replySha256: null, replyBytes: 0, replyTruncated: false, milliseconds: 0, attempts: [] };
   }
-  if (!Object.hasOwn(commands, command)) return generatedRow(context, command, ordinary);
+  if (!Object.hasOwn(commands, command)) return generatedRow(context, command, input);
   const row = await runCommand(context, command, commands[command]);
   const failure = Object.hasOwn(known, command) && known[command];
   if (failure && isFailure(row) && row.reason?.includes(failure.replyIncludes)) {

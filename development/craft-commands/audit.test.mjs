@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { digest, sample } from './catalog.mjs';
+import { deflateSync } from 'node:zlib';
+import { checkPdf } from '../../apps/server/tests/fixtures/craft-live-media.ts';
+import { catalog, digest, disagreements, sample, textList } from './catalog.mjs';
 import { runCommand, runControls } from './direct.mjs';
 import { evidence, indexFinal, replyLimitBytes } from './log.mjs';
 
@@ -77,8 +79,34 @@ test('a control must refuse after dispatch', async () => {
   assert.equal(rows[2].checked, 'confirmed');
 });
 
+test('finds a page in a compressed object stream and still fails a PDF without a page', () => {
+  const pdf = objects => Buffer.concat([
+    Buffer.from('%PDF-1.7\n1 0 obj\n<< /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode >>\nstream\n'),
+    deflateSync(objects), Buffer.from('\nendstream\nendobj\nstartxref\n9\n%%EOF\n'),
+  ]);
+  checkPdf(pdf('2 0 << /Type /Page >>'));
+  assert.throws(() => checkPdf(pdf('2 0 << /Type /Pages /Count 0 >>')), /no page object/u);
+});
+
+test('reads a text command list only when it holds every counted command', () => {
+  const list = count => count + ' commands (id — label [menu] (shortcut) params; * = undoable):\nnode.create* — Create layer {x?}\nframe.presets — List frame presets {}';
+  assert.deepEqual(textList(list(2)), ['node.create', 'frame.presets']);
+  assert.equal(textList(list(3)), undefined);
+  assert.equal(textList('{"commands":[]}'), undefined);
+});
+
 test('seeded sampling is independent of input ordering', () => {
   const ids = Array.from({ length: 79 }, (_, i) => 'audit.command.' + i);
   assert.deepEqual(sample(ids, 5, 'sample'), sample(ids.toReversed(), 5, 'sample'));
   assert.equal(sample(ids, 5, 'sample').length, 4);
+});
+
+test('the list of commands which cannot run has to agree with the engine in both directions', async () => {
+  const rows = [{ command: 'a', ran: 'unavailable' }, { command: 'b', ran: 'refused' }, { command: 'c', ran: 'unavailable' },
+    { command: 'd', ran: 'passed' }, { command: 'e', ran: 'skipped' }];
+  assert.deepEqual(disagreements(rows, ['a', 'b', 'e']),
+    [{ command: 'b', listed: true, ran: 'refused' }, { command: 'c', listed: false, ran: 'unavailable' }]);
+  assert.ok((await catalog('vectorcraft')).unavailable.includes('file.export.pdf'));
+  assert.ok((await catalog('photocraft')).unavailable.includes('layer.exportAs'));
+  assert.deepEqual((await catalog('soundcraft')).unavailable, []);
 });

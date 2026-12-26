@@ -3,9 +3,10 @@ import { createCatalogs } from '@sanaa/craft/catalog';
 import type { DocumentPlan, DocumentRuntime } from '@sanaa/craft/document';
 import { toolRisks } from '@sanaa/craft/job';
 import catalog from '../catalog/0.27.0.json' with { type: 'json' };
+import unavailable from '../catalog/0.27.0.unavailable.json' with { type: 'json' };
 import { convertInput, exportInput, inspectInput, runCommandInput, type VectorEdit, type VectorInspect } from '../contracts.js';
 
-export const vectorCatalog = createCatalogs('vectorcraft-cli', [catalog]).listingFor(catalog.version);
+export const vectorCatalog = createCatalogs('vectorcraft-cli', [catalog], [unavailable]).listingFor(catalog.version);
 const target = { id: '00000000-0000-4000-8000-000000000002', assetId: exampleId };
 type Work = DocumentRuntime<VectorEdit, VectorInspect, { text: string }>;
 const editNotes = 'Files a new Library asset. Follow the returned job with vector.job.get.';

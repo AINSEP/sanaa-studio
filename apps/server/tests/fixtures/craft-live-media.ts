@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { inflateSync } from 'node:zlib';
 import { z } from 'zod';
 import { zipArchive } from '../../../../development/test-support/zip.js';
 import { proveBlurSettings, proveSlidePosition, type Studio } from './craft-live-proofs.js';
@@ -148,13 +149,27 @@ async function checkProject(engine: string, path: string) {
   else z.record(z.string(), z.unknown()).refine(value => Object.keys(value).length > 0).parse(JSON.parse(stdout.toString()));
 }
 
+/** A complete PDF with at least one page. A page object may sit in a compressed object stream. */
+export function checkPdf(bytes: Buffer) {
+  const text = bytes.toString('latin1');
+  assert.match(text, /^%PDF-\d\.\d[\s\S]+startxref[\s\S]+%%EOF\s*$/);
+  const page = /\/Type\s*\/Page\b/;
+  assert.ok(page.test(text) || objectStreams(bytes, text).some(body => page.test(body)), 'The PDF has no page object.');
+}
+
+function objectStreams(bytes: Buffer, text: string) {
+  return [...text.matchAll(/>>\s*stream\r?\n/g)].flatMap(match => {
+    const dictionary = text.slice(text.lastIndexOf(' obj', match.index), match.index);
+    if (!/\/Type\s*\/ObjStm\b/.test(dictionary)) return [];
+    const start = match.index + match[0].length;
+    const data = bytes.subarray(start, text.indexOf('endstream', start));
+    return [(/\/FlateDecode\b/.test(dictionary) ? inflateSync(data) : data).toString('latin1')];
+  });
+}
+
 export async function checkOutput(entry: CraftCase, { path, bytes }: Output) {
   if (entry.mime === project) return checkProject(entry.engine, path);
-  if (entry.mime === pdf) {
-    assert.match(bytes.toString('latin1'), /^%PDF-\d\.\d[\s\S]+%%EOF\s*$/);
-    assert.match(bytes.toString('latin1'), /\/Type\s*\/Page\b/);
-    return;
-  }
+  if (entry.mime === pdf) return checkPdf(bytes);
   if (entry.mime === png) assert.equal(bytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
   return checkMedia(entry, path);
 }

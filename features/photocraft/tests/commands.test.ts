@@ -3,6 +3,7 @@ import { limits, words } from '@sanaa/craft/hygiene';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
+import unavailable from '../catalog/0.24.6.unavailable.json' with { type: 'json' };
 import { Refusal } from '@sanaa/contracts';
 import { anyCommandInput, commandIds, maxSteps, runCommandInput } from '../contracts.js';
 import { allCatalogs, catalogFor, listingFor } from '../src/catalog.js';
@@ -22,12 +23,17 @@ const bytes = (text: string) => new TextEncoder().encode(text).length;
 
 test('every committed catalog lists sorted, unique commands with no allow or block marks', () => {
   assert.ok(catalog, 'The 0.24.6 catalog is committed.');
+  // The one mark is the reason on a command which cannot run here; it blocks nothing.
+  const cannotRun = new Set(unavailable.groups.flatMap(group => group.ids));
   for (const { version, commands } of allCatalogs()) {
     assert.ok(commands.length > 0, version);
     const ids = commands.map(command => command.id);
     assert.deepEqual(ids, [...ids].sort((left, right) => (left < right ? -1 : 1)), 'IDs are sorted.');
     assert.equal(new Set(ids).size, ids.length, 'IDs are unique.');
-    for (const command of commands) assert.deepEqual(Object.keys(command).sort(), ['id', 'label', 'params'], command.id);
+    for (const command of commands) {
+      const keys = ['id', 'label', 'params', ...(cannotRun.has(command.id) ? ['unavailable'] : [])];
+      assert.deepEqual(Object.keys(command).sort(), keys, command.id);
+    }
   }
   assert.equal(catalog.commands.length, 961, 'The 0.24.6 catalog lists every command PhotoCraft offers.');
   for (const id of commandIds) assert.ok(catalog.byId.has(id), id + ' is a typed command PhotoCraft offers.');

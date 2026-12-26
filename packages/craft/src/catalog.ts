@@ -3,17 +3,24 @@ import { rankCommands, type SearchableCommand } from '@sanaa/command-search';
 import { defineTool, Refusal, type Tool } from '@sanaa/contracts';
 import { CraftFailure, failureChars } from './job.js';
 
-export const catalogEntry = z.object({ id: z.string(), label: z.string(), params: z.string() });
+/** `unavailable` says why this command cannot run here; the engine still decides what it does with it. */
+export const catalogEntry = z.object({ id: z.string(), label: z.string(), params: z.string(), unavailable: z.string().optional() });
 export const catalogFile = z.object({ engine: z.string(), version: z.string(), commands: z.array(catalogEntry) });
+/** The commands of one catalog version which cannot run here, grouped by the reason. */
+export const unavailableFile = z.object({
+  engine: z.string(), version: z.string(), groups: z.array(z.object({ reason: z.string().min(1), ids: z.array(z.string()).min(1) })),
+});
 export type CatalogEntry = z.output<typeof catalogEntry>;
 export type Catalog = { version: string; commands: readonly CatalogEntry[]; byId: ReadonlyMap<string, CatalogEntry> };
 
 /** Catalogs describe commands. The runtime engine decides which command IDs it accepts. */
-export function createCatalogs(engine: string, files: readonly [unknown, ...unknown[]]) {
+export function createCatalogs(engine: string, files: readonly [unknown, ...unknown[]], unavailable: readonly unknown[] = []) {
+  const reasons = unavailableReasons(engine, unavailable);
   const catalogs = files.map(raw => {
     const parsed = catalogFile.parse(raw);
     if (parsed.engine !== engine) throw new Error('Catalog engine must be ' + engine + '.');
-    const commands = parsed.commands.toSorted((a, b) => a.id < b.id ? -1 : Number(a.id > b.id));
+    const commands = marked(parsed.commands, reasons.get(parsed.version))
+      .toSorted((a, b) => a.id < b.id ? -1 : Number(a.id > b.id));
     return { version: parsed.version, commands, byId: new Map(commands.map(command => [command.id, command])) };
   });
   const byVersion = new Map(catalogs.map(catalog => [catalog.version, catalog]));
@@ -23,6 +30,26 @@ export function createCatalogs(engine: string, files: readonly [unknown, ...unkn
     listingFor: (version: string): Catalog => byVersion.get(version) ?? newest,
     allCatalogs: (): readonly Catalog[] => catalogs,
   };
+}
+
+/** Each listed version's reason by command ID. */
+function unavailableReasons(engine: string, files: readonly unknown[]) {
+  return new Map(files.map(raw => {
+    const { engine: owner, version, groups } = unavailableFile.parse(raw);
+    if (owner !== engine) throw new Error('Unavailable command list engine must be ' + engine + '.');
+    return [version, new Map(groups.flatMap(({ reason, ids }) => ids.map(id => [id, reason] as const)))];
+  }));
+}
+
+function marked(commands: readonly CatalogEntry[], reasons: ReadonlyMap<string, string> | undefined): CatalogEntry[] {
+  if (!reasons) return [...commands];
+  const known = new Set(commands.map(command => command.id));
+  const stray = [...reasons.keys()].filter(id => !known.has(id));
+  if (stray.length) throw new Error('Unavailable commands missing from the catalog: ' + stray.join(', '));
+  return commands.map(command => {
+    const unavailable = reasons.get(command.id);
+    return unavailable ? { ...command, unavailable } : command;
+  });
 }
 
 function compareVersions(left: string, right: string) {
@@ -49,6 +76,21 @@ export function searchCatalog<T extends { id: string; label: string }>(commands:
   return { rows, next: matches.length > rows.length ? rows.at(-1)?.id ?? null : null };
 }
 
+type Listed = SearchableCommand & Pick<CatalogEntry, 'unavailable'>;
+export type CatalogRow = Pick<CatalogEntry, 'id' | 'label'> & { unavailable?: true };
+
+/** A list row; only a command which cannot run here carries the mark. */
+export function listRow({ id, label, unavailable }: Listed): CatalogRow {
+  return unavailable ? { id, label, unavailable: true } : { id, label };
+}
+
+/** Ranked matches with the commands which run first. Each half keeps the order the ranking gave it. */
+function rankRunnable(commands: readonly Listed[], query: string, limit: number): Listed[] {
+  if (!commands.some(command => command.unavailable)) return rankCommands(commands, query, limit);
+  const ranked: Listed[] = rankCommands(commands, query, commands.length);
+  return ranked.toSorted((a, b) => Number(Boolean(a.unavailable)) - Number(Boolean(b.unavailable))).slice(0, limit);
+}
+
 export const catalogQuery = z.strictObject({
   query: z.string().max(128).optional(), cursor: z.string().max(128).optional(), limit: z.int().min(1).max(50).default(20),
 });
@@ -71,17 +113,17 @@ function brief(command: SearchableCommand, describe: string): SearchableCommand 
  * the note carries the module's `hint`. Later pages and requests without a query add nothing. `matched` is the number of
  * exact matches on this page. `describe` names the tool that has the whole of any params `best` cuts.
  */
-export function bestCommands(commands: readonly SearchableCommand[], page: { query?: string; cursor?: string },
+export function bestCommands(commands: readonly Listed[], page: { query?: string; cursor?: string },
   { matched, describe, hint }: { matched: number; describe: string; hint?: string }) {
   if (!page.query || page.cursor !== undefined) return {};
-  const best = rankCommands(commands, page.query, bestLimit).map(command => brief(command, describe));
+  const best = rankRunnable(commands, page.query, bestLimit).map(command => brief(command, describe));
   if (!best.length) return matched ? {} : { note: 'No command matches these words. ' + (hint ?? 'Try other words, or list without a query.') };
   return matched ? { best } : { note: 'No command id or label has every word of the query. best holds the closest commands.', best };
 }
 
 /** A sentence naming the ids closest to one the list does not hold, or `''` when none is close. */
-export function closestIds(commands: readonly SearchableCommand[], id: string) {
-  const ids = rankCommands(commands, id, closestLimit).map(command => command.id);
+export function closestIds(commands: readonly Listed[], id: string) {
+  const ids = rankRunnable(commands, id, closestLimit).map(command => command.id);
   return ids.length ? ' Closest ids: ' + ids.join(', ') + '.' : '';
 }
 
@@ -114,6 +156,7 @@ export function withShape(error: unknown, catalog: Pick<Catalog, 'commands' | 'b
 function shapeOf(command: string, { commands, byId }: Pick<Catalog, 'commands' | 'byId'>) {
   const entry = byId.get(command);
   if (!entry) return closestIds(commands, command).trim();
+  if (entry.unavailable) return command + ' cannot run here: ' + entry.unavailable;
   return entry.params && command + ' takes: ' + entry.params;
 }
 
@@ -126,7 +169,7 @@ function fitted(reason: string, added: string) {
 
 export type CatalogTools = {
   list(page: z.output<typeof catalogQuery>): {
-    catalog: string; note?: string; best?: SearchableCommand[]; commands: Pick<CatalogEntry, 'id' | 'label'>[]; next: string | null;
+    catalog: string; note?: string; best?: Listed[]; commands: CatalogRow[]; next: string | null;
   };
   describe(query: z.output<typeof commandQuery>): CatalogEntry & { catalog: string };
 };
@@ -138,7 +181,7 @@ export function catalogOperations(catalog: Catalog, { prefix, label, hint }: Cat
   return {
     list(page) {
       const result = searchCatalog(catalog.commands, page);
-      const commands = result.rows.map(({ id, label }) => ({ id, label }));
+      const commands = result.rows.map(listRow);
       return { catalog: catalog.version, ...bestCommands(catalog.commands, page, { ...search, matched: commands.length }), commands, next: result.next };
     },
     describe({ command }) {
@@ -157,7 +200,7 @@ type CatalogToolset = CatalogNames & { catalog: Catalog };
 /** `hint` is what a module's commands do not say for themselves; the search tool carries it. */
 export function catalogToolset({ prefix, label, catalog, hint }: CatalogToolset): readonly Tool[] {
   const actions = catalogOperations(catalog, { prefix, label, hint });
-  const searchNotes = 'best is ranked and carries params, so a command found there needs no describe_command call unless its params are cut; commands is the exact word match and can be empty while best is not. Pass the returned cursor to read the next page (later pages have no best). The engine decides which commands it can run.';
+  const searchNotes = 'best is ranked and carries params, so a command found there needs no describe_command call unless its params are cut; commands is the exact word match and can be empty while best is not. Pass the returned cursor to read the next page (later pages have no best). The engine decides which commands it can run. A command marked unavailable cannot run here; describe_command says why.';
   const [first] = catalog.commands;
   if (!first) throw new Error('The pinned ' + label + ' catalog is empty.');
   return [
@@ -167,7 +210,7 @@ export function catalogToolset({ prefix, label, catalog, hint }: CatalogToolset)
       usageNotes: hint ? searchNotes + ' ' + hint : searchNotes,
       run: actions.list }),
     defineTool({ id: prefix + '.describe_command', risk: 'read', input: commandQuery, example: { command: first.id },
-      description: 'Read the pinned ' + label + ' catalog entry and parameter documentation for a single command.\nUse when: Checking the exact parameters and usage of a specific ' + label + ' command ID found via ' + prefix + '.list_commands.\nDon\'t use when: Browsing or searching for command IDs — use ' + prefix + '.list_commands instead.\nArguments: command (required non-empty command ID string up to 128 chars).\nReturns: Object with catalog (version string), id, label, and params (parameter documentation string).\nSide effects: None; read-only lookup in the pinned catalog.\nFails when: not_found if command is not in the pinned ' + label + ' catalog (the message names the closest IDs); invalid_input if command is empty or over 128 chars; unavailable if the module was removed.\nExample requests: "show parameters for this ' + label + ' command"; "how do I call this ' + label + ' operation?".',
+      description: 'Read the pinned ' + label + ' catalog entry and parameter documentation for a single command.\nUse when: Checking the exact parameters and usage of a specific ' + label + ' command ID found via ' + prefix + '.list_commands.\nDon\'t use when: Browsing or searching for command IDs — use ' + prefix + '.list_commands instead.\nArguments: command (required non-empty command ID string up to 128 chars).\nReturns: Object with catalog (version string), id, label, params (parameter documentation string), and unavailable (why it cannot run here) for a command which cannot.\nSide effects: None; read-only lookup in the pinned catalog.\nFails when: not_found if command is not in the pinned ' + label + ' catalog (the message names the closest IDs); invalid_input if command is empty or over 128 chars; unavailable if the module was removed.\nExample requests: "show parameters for this ' + label + ' command"; "how do I call this ' + label + ' operation?".',
       keywords: [label.toLowerCase() + ' command help', 'command parameters', 'describe operation', 'command docs'],
       usageNotes: 'The parameter documentation is data supplied by the engine catalog.', run: actions.describe }),
   ];

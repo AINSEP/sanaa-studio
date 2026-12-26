@@ -1,5 +1,6 @@
 import { outsideFile, wrongType } from '../control.mjs';
 import { inspectCommand } from '../direct.mjs';
+import { pixel } from '../values.mjs';
 import { call, contains, file, inputs, output, pdf, png, project, svg } from './common.mjs';
 
 export const media = ['shape.svg'];
@@ -52,7 +53,6 @@ export const commands = {
   'artboard.delete': { setup: boards, params: { index: 1 } },
   'artboard.duplicate': onDoc({ index: 0, side: 'right', art: true }),
   'artboard.rename': onDoc({ index: 0, name: 'Sample Board' }),
-  'artboard.selectAll': { setup: boards },
   'layer.new': { ...onDoc(layer), inspection: inspect, compare: context => contains(context, layer.name) },
   'layer.newSublayer': { setup: layers, params: { name: 'Detail Layer' } },
   'layer.setProps': { setup: layers, params: { visible: false, name: 'Hidden Layer' } },
@@ -78,6 +78,9 @@ export const commands = {
 const selected = params => ({ steps: [{ command: 'select.all', params: {} }, { command: 'object.move', params }] });
 export const studio = {
   namespace: 'vector', source: 'shape.svg', options: { format: 'svg' },
+  // The staged name and open steps of the Studio adapter, for the direct side of each comparison.
+  staged: 'source.svg',
+  open: async (context, path) => { await call(context, 'document.open', { path }); },
   cases: {
     'document.export': { tool: 'vector.export', input: { format: 'png', scale: 1 } },
     'object.move': selected({ dx: 4, dy: 3 }),
@@ -93,3 +96,39 @@ export const observe = inspect;
 
 /** The open document for commands whose input is generated from the catalog. */
 export const ordinary = { setup: select };
+
+const star = { name: 'Generated' };
+const shapesDrawn = async context => {
+  const { id } = await call(context, 'shape.rectangle', rect);
+  await call(context, 'shape.ellipse', { x: 20, y: 4, width: 10, height: 10 });
+  await call(context, 'select.all');
+  return { id };
+};
+const lettering = async context => {
+  const made = await call(context, 'text.create', { x: 4, y: 24, text: 'Sample' });
+  await call(context, 'select.all');
+  // A font warning beside the reply leaves it as text rather than an object.
+  const id = made?.id ?? Number(/"id":\s*(\d+)/u.exec(String(made))?.[1]);
+  return Number.isInteger(id) ? { id } : undefined;
+};
+
+/** What a refused generated command is given to work on. */
+export const states = [
+  { when: /no text objects|select a text object|is not text/u, steps: lettering },
+  { when: /select at least two objects/u, steps: shapesDrawn },
+  { when: /there is no library/u, steps: [['library.create', { name: 'Generated' }]] },
+  { when: /is not a path/u, steps: [['shape.line', { x1: 2, y1: 2, x2: 30, y2: 30 }]] },
+  { when: /no brush named/u, steps: [['brush.new', { type: 'calligraphic', ...star }]] },
+  { when: /no style `/u, steps: [['shape.rectangle', rect], ['charStyle.new', star], ['paraStyle.new', star],
+    ['graphicStyle.new', star]] },
+  { when: /select a blend/u, steps: async context => {
+    await shapesDrawn(context);
+    return call(context, 'object.blend.make', {});
+  } },
+  { when: /select an image/u, steps: [['file.place', { name: 'dot.png', dataBase64: pixel, link: false }]] },
+  { when: /no swatch `/u, steps: [['swatch.new', { ...star, color: '#3159a2' }]] },
+  { when: /clipboard is empty/u, steps: async context => {
+    await shapesDrawn(context);
+    await call(context, 'edit.copy');
+  } },
+];

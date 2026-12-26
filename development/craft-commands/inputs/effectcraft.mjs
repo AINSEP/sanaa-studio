@@ -44,12 +44,16 @@ export const commands = {
   'layer.addMarker': onFootage({ time: 0.25, comment: 'Test marker' }),
   'layer.transform': onFootage({ op: 'offsetPosition', delta: [5, 4, 0] }),
   'edit.selectAll': onFootage({}), 'edit.deselectAll': onFootage({}), 'edit.duplicate': onFootage({}),
-  'edit.splitLayer': onFootage({ time: 0.5 }),
+  // The split is made at the current time, which starts on the layer's first frame.
+  'edit.splitLayer': { setup: async context => { await withFootage(context); await call(context, 'time.set', { time: 0.5 }); } },
   'renderQueue.add': { setup: withFootage, params: render },
   'renderQueue.render': { setup: queued, params: { wait: true }, files: file('audit.mp4', mp4) },
 };
 export const studio = {
   namespace: 'effect', source: 'pattern.mp4', options: { format: 'h264' },
+  // The staged name and open steps of the Studio adapter, for the direct side of each comparison.
+  staged: 'source.mp4',
+  open: async (context, path) => { await call(context, 'file.import', { paths: [path], newComp: true }); },
   cases: {
     'renderQueue.render': { tool: 'effect.export', input: { format: 'h264' } },
     ...Object.fromEntries([
@@ -64,3 +68,27 @@ export const observe = inspect;
 
 /** The open document for commands whose input is generated from the catalog. */
 export const ordinary = { setup: withFootage };
+
+const top = { layer: '#1' };
+const chosen = ['layer.select', { layers: ['#1'] }];
+const keyAt = (time, value) => ['prop.addKey', { ...top, path: 'transform/opacity', time, value }];
+const applied = effect => [chosen, ['effect.apply', { effect }]];
+
+/** What a refused generated command is given to work on. */
+export const states = [
+  { when: /select keyframes first/u, steps: [keyAt(0, 40), keyAt(0.5, 100), ['keys.selectAll', { layers: ['#1'] }]] },
+  { when: /have no masks|no such mask/u,
+    steps: [['mask.new', { ...top, vertices: [[4, 4], [40, 4], [40, 40], [4, 40]], closed: true }], chosen] },
+  // Without an output path the engine would render into the home folder, and refuses.
+  { when: /render queue is empty/u, steps: async context => { await call(context, 'renderQueue.add', render(context)); } },
+  { when: /no current track/u, steps: [chosen, ['track.motion', top]] },
+  { when: /select a text layer|edit text or select/u, steps: [['layer.newText', { text: 'Sample' }], chosen] },
+  { when: /not a shape layer/u, steps: [['layer.newShape', { kind: 'rect' }]] },
+  { when: /no 3D Camera Tracker/u, steps: applied('3D Camera Tracker') },
+  { when: /no such effect/u, steps: applied('Gaussian Blur') },
+  { when: /add properties to Essential Graphics/u, steps: [['essential.addProperty', { ...top, path: 'transform/opacity' }]] },
+  { when: /open footage in the Footage panel/u, steps: async context => {
+    const { items } = await call(context, 'file.import', { paths: [context.session.paths.input['pattern.mp4']] });
+    await call(context, 'footage.open', { item: items[0] });
+  } },
+];
