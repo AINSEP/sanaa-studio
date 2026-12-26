@@ -19,6 +19,8 @@
     "typecheck": "tsrs -p tsconfig.node.json --noEmit && tsrs -p tsconfig.dom.json --noEmit",
     "gate-tests": "pnpm parity && pnpm i18n-check && pnpm test",
     "test": "node development/scripts/test.mjs features/*/tests/*.test.ts apps/server/tests/*.test.ts apps/desktop/tests/*.test.ts apps/studio/tests/*.test.ts packages/*/tests/*.test.ts development/scripts/boundaries.test.mjs development/scripts/source-checks.test.mjs development/craft-e2e/tests/*.test.mjs",
+    "test:shell-browser": "node --conditions=@sanaa/source --import tsx --test apps/server/tests/browser/shell.e2e.test.mjs",
+    "renew:shell-pictures": "SANAA_RENEW_SHELL_PICTURES=1 pnpm test:shell-browser",
     "parity": "node --conditions=@sanaa/source --import tsx development/scripts/studio-tool-parity.mjs",
     "i18n-check": "node --import tsx development/scripts/i18n-check.mjs",
     "metrics": "node development/scripts/metrics.mjs",
