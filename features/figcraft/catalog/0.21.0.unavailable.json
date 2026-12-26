@@ -6,7 +6,8 @@
       "projects.createFolder", "projects.deleteFolder", "projects.favorite", "projects.list", "projects.moveFiles", "projects.relink", "projects.removeFiles", "projects.renameFolder"
     ] },
     { "reason": "It needs the network, which FigCraft does not use in Studio, so it cannot run here.", "ids": [
-      "collab.host", "collab.join", "collab.serverInfo", "collab.share", "plugin.directory.unpublish"
+      "collab.host", "collab.join", "collab.manageFile", "collab.publish", "collab.serverFiles", "collab.serverInfo",
+      "collab.share", "library.publishToServer", "plugin.directory.install", "plugin.directory.list", "plugin.directory.unpublish"
     ] },
     { "reason": "Only FigCraft's desktop app can register its links, so this cannot run here.", "ids": [
       "collab.registerLinks"

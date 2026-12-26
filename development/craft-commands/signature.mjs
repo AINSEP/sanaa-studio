@@ -53,10 +53,11 @@ function leadingType(description) {
   return (quoted ?? /^[^\s(|;]*(?:\s*\|\s*[^\s(|;]+)*/u.exec(text))[0];
 }
 
-// A `?`, a `=default` after the type or the word "default" in the explanation makes a field optional.
+// A `?`, a `=default` after the type or the word "default" in the explanation makes a field optional. A `?` inside
+// a list or object, as in `[r,g,b,a?]`, is about that part only.
 function optional(type, description) {
   const group = enclosed(type);
-  const flat = group ? type.slice(group.length) : type;
+  const flat = (group ? type.slice(group.length) : type).replace(/\[[^\]]*\]|\{[^}]*\}/gu, '');
   const tail = description.slice(description.indexOf(type) + type.length);
   return /\?|(?:^|[^.])=/u.test(flat) || /^\s*=|\bdefault\b/iu.test(tail);
 }
@@ -67,8 +68,10 @@ function field(segment) {
   const alternatives = names.split('|').map(name => name.trim());
   const description = rest.replace(/^:/u, '').trim();
   const type = leadingType(description);
+  const plain = alternatives.map(name => name.replace(/["?]/gu, ''));
   return {
-    name: alternatives[0].replace(/["?]/gu, ''), type, description,
+    // In `index | indices: [...]` the list is the plural name's.
+    name: type.startsWith('[') ? plain.at(-1) : plain[0], names: plain, type, description,
     optional: alternatives.some(name => name.endsWith('?')) || optional(type, description),
   };
 }
