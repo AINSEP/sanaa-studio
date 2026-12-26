@@ -1159,5 +1159,8 @@
   "Using the FFmpeg on this computer. Some features need Studio’s own copy.": "Using the FFmpeg on this computer. Some features need Studio’s own copy.",
   "Using the FFmpeg on this computer.": "Using the FFmpeg on this computer.",
   "Studio has no verified FFmpeg download for this computer.": "Studio has no verified FFmpeg download for this computer.",
+  "Installed. MP4 is made with the FFmpeg on this computer.": "Installed. MP4 is made with the FFmpeg on this computer.",
+  "Making MP4 needs an FFmpeg with libx264 on this computer.": "Making MP4 needs an FFmpeg with libx264 on this computer.",
+  "Burning captions into a video needs an FFmpeg with libass on this computer.": "Burning captions into a video needs an FFmpeg with libass on this computer.",
   "Installing…": "Installing…"
 }

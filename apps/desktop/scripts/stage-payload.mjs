@@ -23,8 +23,7 @@ await cp(join(apps, 'agent', 'dist', 'agent.mjs'), join(target, 'agent.mjs'));
 await cp(join(apps, 'studio', 'dist'), join(target, 'studio'), { recursive: true });
 await cp(join(desktop, 'dist'), join(archive, 'dist'), { recursive: true });
 await writeFile(join(archive, 'package.json'), JSON.stringify(await applicationManifest(new URL('../', import.meta.url))));
-await stageFfmpeg({ root: join(apps, '..', 'packages', 'ffmpeg'), destination: join(target, 'ffmpeg'),
-  pathOnly: process.argv.includes('--path-only') });
+await stageFfmpeg({ root: join(apps, '..', 'packages', 'ffmpeg'), destination: join(target, 'ffmpeg') });
 const versions = new Map();
 const from = join(apps, 'server');
 await stageNative({ name: 'sharp', from, versions });

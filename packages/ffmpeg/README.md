@@ -37,11 +37,11 @@ Media Feature Pack for Media Foundation.
 Studio checks both package executables and their configuration before using
 them. An absent or invalid package does not shadow the existing absolute PATH
 discovery. PATH is a user-managed fallback, not a distribution shipped by Sanaa.
-A full desktop payload stages the two binaries, checksum manifest, source
-record, license texts and the exact corresponding source tarball. On macOS,
-verify that the final signing workflow preserves those bytes or pin the signed
-helper bytes before sealing the app. Browser/server builds can run without the
-package.
+A desktop payload stages the published release for its system, as named in
+`releases.mjs`: the two binaries, checksum manifest, source record, license
+texts and the exact corresponding source archives. On macOS, verify that the
+final signing workflow preserves those bytes or pin the signed helper bytes
+before sealing the app. Browser/server builds can run without the package.
 
 ## Release
 
@@ -55,13 +55,10 @@ package descriptor, checksum manifest, `SOURCE.md`, the licence texts and a
 `NOTICE` with the configure command and links to the exact corresponding
 sources. The release hosts those source archives too.
 
-Studio still downloads `ffmpeg-9.1-sanaa.1` (macOS, no WebM). For the follow-up
-pin, download the archives from the published release, compare their SHA-256
-values with the publish job log, then set each entry in
-`apps/server/src/adapters/media/release-pin.ts` to `state: 'published'` with
-its archive URL and SHA-256. Never replace assets already pinned in Studio.
-The installer's download and extraction use macOS system tools, so Windows and
-Linux also need that wired before their pins are added.
+`releases.mjs` names the release Studio downloads and the desktop apps bundle.
+To move to a new one, download the archives from the published release, compare
+their SHA-256 values with the publish job log, then change the tag and the
+entry for each system there. Never replace assets already pinned in Studio.
 
 When a pin is available, **Install FFmpeg** downloads the matching archive into
 Studio's data directory. Studio checks the archive SHA-256 before extracting,

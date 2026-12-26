@@ -47,6 +47,14 @@ test('without a verified download there is nothing to install, only a recheck', 
   assert.match(html, /<button[^>]*>Recheck<\/button>/);
 });
 
+test('the row says which work still needs an FFmpeg on this computer', () => {
+  const own: FFmpegStatus = { ready: true, missing: [], installerAvailable: true, source: 'package' };
+  assert.match(row(own), /libass/);
+  assert.doesNotMatch(row(own), /libx264/);
+  assert.match(row({ ...own, mp4: 'computer' }), /MP4 is made with the FFmpeg on this computer/);
+  assert.match(row({ ...own, unavailable: ['encode', 'proxy'] }), /Making MP4 needs an FFmpeg with libx264/);
+});
+
 test('a running install cannot be started twice', () => {
   assert.match(row(absent, { installing: true }), /<button[^>]*disabled=""[^>]*>Installing…<\/button>/);
 });

@@ -7,9 +7,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { packagedApp } from './packaged-app.mjs';
 import { checkShell } from './smoke-shell.mjs';
 
-const release = fileURLToPath(new URL('../release/', import.meta.url));
 const pictures = fileURLToPath(new URL('../out/smoke-pictures/', import.meta.url));
 const port = '9333';
 // One deadline for opening and rendering.
@@ -70,19 +70,6 @@ async function quitApp() {
   const { webSocketDebuggerUrl } = await devtools('/json/version');
   // The app often drops this connection instead of answering. Whether it exits in time is the real check.
   await command(webSocketDebuggerUrl, 'Browser.close', {}).catch(() => undefined);
-}
-
-async function packagedApp() {
-  const names = {
-    darwin: ['mac-arm64', 'mac'].map(folder => join(folder, 'Sanaa Studio.app', 'Contents', 'MacOS', 'Sanaa Studio')),
-    win32: [join('win-unpacked', 'Sanaa Studio.exe')],
-    linux: [join('linux-unpacked', 'sanaa-studio-desktop')],
-  };
-  for (const name of names[process.platform] ?? []) {
-    const path = join(release, name);
-    if (await access(path).then(() => true, () => false)) return path;
-  }
-  throw new Error('No packaged app for ' + process.platform + '. Run electron-builder --dir first.');
 }
 
 async function devtools(path) {
