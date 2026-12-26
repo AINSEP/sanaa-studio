@@ -39,14 +39,14 @@ try {
   running = launch(app, linux ? ['--no-sandbox'] : [], { ...Object.fromEntries(inherited),
     PATH: nowhere, SANAA_DATA_DIR: join(work, 'data'), SANAA_AUTOMATION_PORT: port });
   // The app only closes by itself when it failed, so whichever ends first decides.
-  await Promise.race([useStudio(), running.then(() => { throw new Error('The app closed while its FFmpeg was checked.'); })]);
+  await Promise.race([driveStudio(), running.then(() => { throw new Error('The app closed while its FFmpeg was checked.'); })]);
 } finally {
   stop.abort(new Error('The FFmpeg check ended.'));
   await running?.catch(() => undefined);
   await rm(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
 }
 
-async function useStudio() {
+async function driveStudio() {
   const browser = await connect();
   try {
     const page = await studioPage(browser);

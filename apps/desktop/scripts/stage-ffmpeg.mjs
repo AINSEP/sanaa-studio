@@ -1,4 +1,4 @@
-import { runProgram } from '@jini-ai/platform/process';
+import { execFileBuffered } from '@jini-ai/platform/shell';
 import { appendFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { publishedArchives, releaseAsset, releasePage } from '../../../packages/ffmpeg/releases.mjs';
@@ -26,12 +26,10 @@ export async function stageFfmpeg({ root, destination, platform = process.platfo
 }
 
 // Relative names: a drive letter would read as a host name to the tar that comes with Git on Windows.
-function extract(destination) {
-  return runProgram({
-    command: 'tar', args: ['-xzf', 'release.tar.gz'], cwd: destination, env: process.env,
-    signal: new AbortController().signal, timeout: 120_000, label: 'FFmpeg extraction', maxStdout: 1024, refuses: () => false,
-    messages: { timeout: 'Extracting FFmpeg timed out.', overflow: 'tar printed too much.', refused: 'tar could not extract FFmpeg.' },
-  });
+async function extract(destination) {
+  const tar = process.platform === 'win32' ? 'tar.exe' : 'tar';
+  const { ok, stderr } = await execFileBuffered(tar, ['-xzf', 'release.tar.gz'], { cwd: destination, timeout: 120_000 });
+  if (!ok) throw new Error('tar could not extract FFmpeg: ' + stderr);
 }
 
 function sourceArchives(pin) {

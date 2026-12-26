@@ -1,7 +1,7 @@
-import { dirname, join } from 'node:path';
-import { downloadCopyAndClear, ManagedDownloadError, windowsSystemTool } from '@jini-ai/platform';
+import { dirname, join, relative } from 'node:path';
+import { downloadCopyAndClear, ManagedDownloadError } from '@jini-ai/platform';
+import { execFileBuffered } from '@jini-ai/platform/shell';
 import { Refusal } from '@sanaa/contracts';
-import { runProgram } from '../process.js';
 
 export type ReleaseArchivePort = {
   download(input: { url: string; sha256: string; archive: string; signal: AbortSignal }): Promise<void>;
@@ -27,15 +27,12 @@ export function createReleaseArchive({ fetcher = fetch, platform = process.platf
       }
     },
     async extract({ archive, destination, signal }) {
-      await runProgram({
-        command: tarProgram(platform), signal, timeout: 30_000, label: 'FFmpeg extraction', maxStdout: 1024,
-        args: ['-xzf', archive, '-C', destination, '--no-same-owner', '--no-same-permissions'],
-        messages: {
-          timeout: 'Extracting the FFmpeg release timed out.',
-          overflow: 'Extracting the FFmpeg release returned unexpected output.',
-          refused: 'Studio could not extract the verified FFmpeg archive.',
-        },
-      });
+      // Named relative to the empty destination, so any tar reads it: a drive letter would read as a host name.
+      const { ok } = await execFileBuffered(platform === 'win32' ? 'tar.exe' : '/usr/bin/tar',
+        ['-xzf', relative(destination, archive), '--no-same-owner', '--no-same-permissions'],
+        { cwd: destination, env: { PATH: process.env.PATH ?? '' }, signal, timeout: 30_000, maxBuffer: 1024 });
+      signal.throwIfAborted();
+      if (!ok) throw new Refusal('unavailable', 'Studio could not extract the verified FFmpeg archive.');
     },
   };
 }
@@ -46,9 +43,4 @@ function failure(error: unknown) {
   return error instanceof ManagedDownloadError && error.code === 'checksum-mismatch'
     ? 'The FFmpeg archive did not match its pinned SHA-256.'
     : 'Studio could not download the pinned FFmpeg release.';
-}
-
-/** Windows carries its own tar, and another one found on PATH may read a drive letter as a host name. */
-function tarProgram(platform: NodeJS.Platform) {
-  return platform === 'win32' ? windowsSystemTool({ relativePath: ['tar.exe'] }) : '/usr/bin/tar';
 }

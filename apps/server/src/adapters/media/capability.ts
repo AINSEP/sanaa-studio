@@ -38,17 +38,23 @@ async function encodingPair({ installer, run, platform = process.platform }: Too
   const tool = { run, ffmpeg: found.ffmpeg, signal };
   const own = await ownH264(tool, platform);
   // A proxy is only ever made by Studio's own encoder.
-  if (request.operation === 'proxy') {
-    if (own) return found;
-    throw new Refusal('unavailable', noProxy);
-  }
-  const burns = request.operation === 'render' && request.plan.burnCaptions;
-  if (own && (!burns || await offers(tool, '-filters', 'subtitles'))) return found;
+  if (request.operation === 'proxy') return ownOnly(found, own);
+  if (own && await burnsWhatIsAsked(tool, request)) return found;
   // Where ours has no encoder, the capability check below says whether the PATH build can also burn captions.
   const other = await pathPair({ installer, run }, { filters: own ? ['subtitles'] : [], signal });
   if (other) return other;
   if (own) return found;
   throw new Refusal('unavailable', noH264);
+}
+
+function ownOnly(found: Found, own: boolean) {
+  if (own) return found;
+  throw new Refusal('unavailable', noProxy);
+}
+
+/** Whether this FFmpeg can burn the captions a render asks for; true when the job asks for none. */
+async function burnsWhatIsAsked(tool: Parameters<typeof offers>[0], request: JobRequest) {
+  return request.operation !== 'render' || !request.plan.burnCaptions || offers(tool, '-filters', 'subtitles');
 }
 
 async function pathPair({ installer, run }: Pick<Tools, 'installer' | 'run'>, { filters, signal }: { filters: string[]; signal: AbortSignal }) {
