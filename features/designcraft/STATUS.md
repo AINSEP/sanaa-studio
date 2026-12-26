@@ -44,6 +44,8 @@
 
 `/modules/designcraft/editor` is DesignCraft's own 0.23.0 web build, unmodified. The chat lies over its right-hand column (260 px at every window size, below the menu row). The page layout tools page keeps its path.
 
+- **Appearance.** Studio sets the saved appearance mode before the iframe opens, using the editor-specific mode field when one is already saved. The row tracks the editor’s saved mode. Once open, the editor stays mounted and keeps its appearance and document when Studio changes mode. A new frame applies Studio’s mode if it has changed.
+
 - **Driving it.** The build has no embedding mode and no page object. Studio presses Ctrl+O and answers the file picker, presses Ctrl+S and takes the file the download would have been, and presses Ctrl+W.
 - **AI tools.** `design.document.open|look|edit|revert|save` take a `.designcraft` or IDML Library file. `edit` runs catalog commands with the DesignCraft engine on a copy of the open document and swaps it in front: save, close (no question, as it was just saved), open. The editor's own undo history starts over; `revert` takes the last AI edit back. `look` returns page 1 as a PNG made by `file.exportPng` and what `document.inspect` says.
 - **Saving.** `design.document.save` adds a `.designcraft` Library item with the opened file as its source, also when an IDML file was opened.

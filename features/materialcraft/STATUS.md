@@ -47,6 +47,8 @@ The shared profile allows macOS runtime files, system fonts and color profiles, 
 
 `/modules/materialcraft/editor` is MaterialCraft's own 0.5.0 web build, unmodified, with the chat beside it (its right-hand column shrinks with the window). The material tools page keeps its path.
 
+- **Appearance.** Studio sets the saved appearance mode and, for light mode, the light theme slot before the iframe opens. The row tracks the editor’s saved mode. Once open, the editor stays mounted and keeps its appearance and document when Studio changes mode. A new frame applies Studio’s mode if it has changed.
+
 - **Driving it.** No embedding mode and no page object. Studio presses Ctrl+O and answers the file picker, and presses Ctrl+S and takes the file the download would have been. `showSaveFilePicker` is hidden only during that capture, then put back.
 - **AI tools.** `material.document.open|look|edit|revert|save` take a `.mcraft` or `.sbs` Library package. `edit` runs catalog commands with the MaterialCraft engine on a copy of the active package and opens the result. `look` returns a PNG rendered by `materialcraft-cli render` (no graphics card needed) and what `session.inspect` says.
 - **Nothing is closed.** The edited package opens beside the earlier one, which stays in the Explorer, as `Name (2).mcraft`, `Name (3).mcraft` and so on; Studio keeps the name `Name.mcraft`. `revert` opens the earlier content again the same way.

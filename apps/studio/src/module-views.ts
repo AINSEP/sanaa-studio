@@ -1,5 +1,6 @@
 import { createElement, Fragment, type ComponentType } from 'react';
-import { pptxMime, psdMime, type EditorDocumentPort, type ModulePageProps } from '@sanaa/contracts';
+import { pptxMime, psdMime, type EditorDocumentPort, type EditorStartupTheme, type ModulePageProps } from '@sanaa/contracts';
+import { editEditorJson } from './editor-frame/settings-format.js';
 import { PageHeader } from './shared/page-chrome.js';
 import { lazyView } from './shared/lazy-view.js';
 import type { PageViews, PanelViews } from './shell/slots.js';
@@ -47,6 +48,7 @@ export const moduleViews: { panels: PanelViews; pages: PageViews } = {
 /** An editor page whose open document Studio can work on. */
 export type EditorDocuments = {
   driver(): Promise<(frame: HTMLIFrameElement) => EditorDocumentPort>;
+  startupTheme?(): Promise<EditorStartupTheme>;
   /** The module's tools behind Open from Library and Save to Library. */
   openTool: string; saveTool: string;
   /** The Library file types the editor opens. */
@@ -66,15 +68,19 @@ export const editorDocuments: Readonly<Record<string, EditorDocuments>> = {
     openTool: 'pdf.document.open', saveTool: 'pdf.document.save', accepts: ['application/pdf'],
   },
   designcraft: {
+    startupTheme: () => import('@sanaa/designcraft/ui').then(ui => ui.createStartupTheme(editEditorJson)),
     driver: () => import('@sanaa/designcraft/ui').then(ui => ui.createEditorDocument),
     openTool: 'design.document.open', saveTool: 'design.document.save',
     accepts: ['application/vnd.adobe.indesign-idml-package'], projects: 'designcraft',
   },
   materialcraft: {
+    startupTheme: () => Promise.all([import('@sanaa/materialcraft/ui'), import('smol-toml')])
+      .then(([ui, toml]) => ui.createStartupTheme(toml.parse)),
     driver: () => import('@sanaa/materialcraft/ui').then(ui => ui.createEditorDocument),
     openTool: 'material.document.open', saveTool: 'material.document.save', accepts: [], projects: 'materialcraft',
   },
   texturecraft: {
+    startupTheme: () => import('@sanaa/texturecraft/ui').then(ui => ui.createStartupTheme(editEditorJson)),
     driver: () => import('@sanaa/texturecraft/ui').then(ui => ui.createEditorDocument),
     openTool: 'texture.document.open', saveTool: 'texture.document.save', accepts: [], projects: 'texturecraft',
   },
