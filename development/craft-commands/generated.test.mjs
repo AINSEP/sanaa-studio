@@ -165,7 +165,7 @@ test('follows the declared form of a field', () => {
   assert.deepEqual(made('{from: str, to: str, pos: pt, kernel: int[3], curveSplits: [25,50,75]}'),
     { from: 'Generated', to: 'Generated', pos: 1, kernel: [0, 0, 0], curveSplits: [25, 50, 75] });
   assert.deepEqual(made('{from: rect, to: rect}'), { from: [0, 0, 32, 32], to: [0, 0, 64, 64] });
-  assert.deepEqual(made('{start: [x, y], end: [x, y]}'), { start: [4, 4], end: [28, 28] });
+  assert.deepEqual(made('{start: [x, y], end: [x, y]}'), { start: [4, 4], end: [8, 8] });
 });
 
 test('a vector path inside the document is not given a file', () => {

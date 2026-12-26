@@ -27,6 +27,7 @@ const deepest = 3;
 
 /** How many optional fields a command may be given, one for each refusal which names another. */
 const mostAsked = 2;
+const pathField = /^(?:path|file|output|dir)$|Path$/u;
 
 const sentBy = reply => reply.input?.arguments?.params ?? reply.input?.arguments?.args ?? {};
 
@@ -55,8 +56,11 @@ export async function withState(context, command, { signature, ordinary, states 
   const firstReason = reply.reason;
   const attempts = [...reply.attempts];
   while (reply.ran === 'refused' && answer({ states, used, asked, signature, command }, reply)) {
+    const before = reply;
     reply = await run();
     attempts.push(...reply.attempts);
+    // A refused file path says nothing about the command's other form of input, so it is not `unavailable`.
+    if (reply.ran === 'unavailable' && pathField.test(asked.at(-1) ?? '')) reply = before;
   }
   if (!used.length && !asked.length) return reply;
   return { ...reply, attempts, prepared: preparation(used, asked), firstReason };

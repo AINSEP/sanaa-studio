@@ -22,7 +22,7 @@ const range = /^-?\d+(?:\.\.|-based)/u;
 const numeric = /^-?\d+(?:\.\d+)?$/u;
 const hexAlternative = /^"?#r+g+b+/iu;
 // The two ends of a line must differ.
-const ends = { from: 4, start: 4, to: 28, end: 28 };
+const ends = { from: 4, start: 4, to: 8, end: 8 };
 const numbers = [
   [/^(?:index|from|to|frame|time|start|offset|position|at|t|ts|in|seed|subpath|anchor)$/iu, 0],
   [/^c[xy]$/iu, 16], [/^[xy]0$/iu, 0], [/^[xy][12]$/iu, 32], [/^(?:first|last|knot|r|c)$/iu, 0], [/^(?:factor|delta)$/iu, 1],
