@@ -27,3 +27,13 @@ jobs:
       - run: pnpm exec playwright-core install --with-deps chromium
       - run: pnpm build
       - run: pnpm test:shell-browser
+      # Fonts and antialiasing differ between machines, so approved picture changes are committed from this runner's copies.
+      - name: Take this runner's pictures
+        if: failure()
+        run: pnpm renew:shell-pictures
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: shell-pictures
+          path: apps/server/tests/browser/shell-pictures
+          retention-days: 7
