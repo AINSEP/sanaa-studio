@@ -8,7 +8,7 @@ type Dropped = { name: string };
 
 /** SoundCraft with one session: its tracks, its undo stack and the download behind Save As. */
 function soundcraft() {
-  const studio = { name: 'Untitled', path: null as string | null, tracks: [] as string[], sources: [] as string[], undo: [] as string[], zoom: 1, dialog: null as string | null };
+  const studio = { name: 'Untitled', path: null as string | null, tracks: [] as string[], sources: [] as { id: number; name: string; loaded: boolean }[], undo: [] as string[], zoom: 1, dialog: null as string | null };
   let download = (_name: string, _bytes: string) => {};
   const commands: Record<string, (params: Record<string, unknown>) => unknown> = {
     'engine.history': () => ({ undo: [...studio.undo] }),
@@ -23,7 +23,7 @@ function soundcraft() {
   const dropped = ({ name }: Dropped) => {
     if (studio.dialog) return;
     if (name.endsWith('.scraftz')) return void Object.assign(studio, { name: name.slice(0, -8), path: name, tracks: ['from ' + name], sources: [], undo: [] });
-    studio.sources.push(name);
+    studio.sources.push({ id: studio.sources.length + 1, name, loaded: false });
     studio.tracks.push(name);
     studio.undo.push('Import Audio');
   };
@@ -60,7 +60,8 @@ test('the first sound names the bundled session and adding another sound keeps t
   const { studio, editor } = soundcraft();
   await editor.open(file('tone.wav'));
   await editor.open(file('voice.mp3'));
-  assert.deepEqual(studio.sources, ['tone.wav', 'voice.mp3']);
+  assert.deepEqual(studio.sources.map(({ name }) => name), ['tone.wav', 'voice.mp3']);
+  for (const source of studio.sources) source.loaded = true;
   const saved = await editor.save();
   assert.deepEqual([saved.name, decode(saved.bytes)], ['tone.scraftz', 'tone.wav|voice.mp3']);
   assert.equal((await editor.save()).name, 'tone.scraftz');

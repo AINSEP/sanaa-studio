@@ -1,7 +1,13 @@
 import type { Asset } from '@sanaa/contracts';
 
 /** Menu data and the rules of the menu row, free of React so they can be tested on their own. */
-export type MenuItem = { id: string; label: string; run(): void; disabled?: boolean; checked?: boolean; focusEditor?: boolean };
+export type MenuItem = {
+  id: string; label: string; run(): void; disabled?: boolean; checked?: boolean;
+  /** Shown in full beside the label, which is the part that gives way when both do not fit. */
+  detail?: string;
+  /** An action on the open document hands the keyboard back to its editor. */
+  focusEditor?: boolean;
+};
 /** What an editor page offers the Library menu. */
 export type LibraryMenu = { busy: boolean; incomplete?: boolean; files: readonly Pick<Asset, 'id' | 'name' | 'createdAt'>[]; open(id: string): void; save(): void };
 export type MenuEntry = MenuItem | { id: string; separator: true } | { id: string; heading: string };
@@ -97,8 +103,8 @@ export function editorLibraryMenu(context: MenuContext, library: LibraryMenu | u
   const { t } = context;
   // The Library already orders all pages newest first, including its tie-breaker.
   const files: MenuEntry[] = library.files.map(file => ({
-    id: 'file-' + file.id, disabled: library.busy, focusEditor: true, run: () => library.open(file.id),
-    label: t('{name} — {saved}', { name: file.name, saved: new Date(file.createdAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'medium' }) }),
+    id: 'file-' + file.id, label: file.name, disabled: library.busy, focusEditor: true, run: () => library.open(file.id),
+    detail: new Date(file.createdAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'medium' }),
   }));
   const none: MenuItem = { id: 'no-files', label: t('Nothing in the Library opens here'), disabled: true, run: () => undefined };
   return [

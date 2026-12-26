@@ -8,7 +8,8 @@ import { captureDownload, commandDocument, decodeBase64, editorLoadMs, frameView
  */
 
 type Api = PageApi & { docInspect(): Promise<Session>; uiInspect(): Promise<{ dialog: string | null }> };
-type Session = { name: string; path: string | null; sources: unknown[] } & Record<string, unknown>;
+type Source = { id: number; name: string };
+type Session = { name: string; path: string | null; sources: Source[] } & Record<string, unknown>;
 
 const session = /\.scraftz?$/i;
 const unnamedSession = 'Untitled';
@@ -38,7 +39,8 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
 
 type Page = {
   frame: HTMLIFrameElement; api(): Promise<Api>; execute: PageApi['execute'];
-  firstSound?: { name: string; source: string };
+  /** The sound a session without a name was started from, and the file name it came with. */
+  firstSound?: { name: string; source: Source };
 };
 
 /** The notice on the page goes away once SoundCraft draws. */
@@ -77,21 +79,24 @@ async function openSession(page: Page, document: EditorDocument) {
 
 async function importSound(page: Page, document: EditorDocument) {
   const before = await inspect(page);
-  let sources: Session['sources'] = [];
+  let sources: Source[] = [];
   await drop(page, document, async () => {
     sources = (await inspect(page)).sources;
     return sources.length > before.sources.length;
   });
   if (before.sources.length === 0 && before.name === unnamedSession && !before.path) {
-    page.firstSound = { name: document.name.replace(/\.[^.]+$/, ''), source: JSON.stringify(sources[0]) };
+    page.firstSound = { name: document.name.replace(/\.[^.]+$/, ''), source: sources[0]! };
   }
 }
+
+/** The rest of a source changes while SoundCraft reads it; a new session counts its sources from one again. */
+const sameSource = (one: Source, other: Source) => one.id === other.id && one.name === other.name;
 
 /** Save As is how SoundCraft hands a session over: it downloads it with its sound in one `.scraftz`. */
 async function save(page: Page) {
   const { name, path, sources } = await inspect(page);
   const first = page.firstSound;
-  const suggested = name === unnamedSession && first && sources.some(source => JSON.stringify(source) === first.source) ? first.name : name;
+  const suggested = name === unnamedSession && first && sources.some(source => sameSource(source, first.source)) ? first.name : name;
   const target = (path?.split('/').pop()?.replace(session, '') ?? suggested) + '.scraft';
   return captureDownload(frameView(page.frame), { ask: () => page.execute('session.save_as', { path: target, replace: true }), blocked: busy });
 }

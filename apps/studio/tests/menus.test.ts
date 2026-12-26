@@ -11,7 +11,7 @@ import { activeSide, effectiveSide } from '../src/shell/column-state.js';
 
 const noop = () => undefined;
 const context = (extra: Partial<MenuContext> = {}): MenuContext => ({
-  t: (key, vars) => key.replace(/\{(\w+)\}/g, (_, name: string) => String(vars?.[name] ?? '')),
+  t: (key, vars) => key.replace('{version}', String(vars?.version ?? '')),
   page: {}, tabs: [], side: 'ai', hasControls: false, canBack: true, canForward: false,
   places: [{ path: '/library', label: 'Media', current: true }, { path: '/settings', label: 'Settings', current: false }],
   modules: [], version: '1.2.3', go: noop, back: noop, forward: noop, show: noop, find: noop, ...extra,
@@ -19,7 +19,7 @@ const context = (extra: Partial<MenuContext> = {}): MenuContext => ({
 const show = (entry: MenuEntry) => {
   if ('separator' in entry) return '-';
   if ('heading' in entry) return '# ' + entry.heading;
-  return (entry.checked ? '✓ ' : '') + entry.label + (entry.disabled ? ' (off)' : '');
+  return (entry.checked ? '✓ ' : '') + entry.label + (entry.detail ? ' | ' + entry.detail : '') + (entry.disabled ? ' (off)' : '');
 };
 
 test('the menu bar lists File, Edit, View, Window and Help with what a bare page offers', () => {
@@ -50,7 +50,7 @@ test('pages add their items and tabs, and the Library menu picks up an import ac
 test('an editor\'s Library menu saves and opens, and waits while busy', () => {
   const opened: string[] = [];
   const menu = editorLibraryMenu(context(), { busy: false, files: [{ id: 'a', name: 'Dune.png', createdAt: 1 }], open: id => opened.push(id), save: noop });
-  assert.deepEqual(menu.map(show), ['Save to Library', '-', '# Open from Library', 'Dune.png — ' + localTime(1)]);
+  assert.deepEqual(menu.map(show), ['Save to Library', '-', '# Open from Library', 'Dune.png | ' + localTime(1)]);
   const file = menu.at(-1)!;
   assert.ok('run' in file);
   file.run();
@@ -68,7 +68,7 @@ test('same-named Library entries show their local save times and keep the Librar
   const opened: string[] = [];
   const menu = editorLibraryMenu(context(), { busy: false, files, open: id => opened.push(id), save: noop });
   const entries = menu.slice(-2);
-  assert.deepEqual(entries.map(show), ['Dune.png — ' + localTime(newer), 'Dune.png — ' + localTime(older)]);
+  assert.deepEqual(entries.map(show), ['Dune.png | ' + localTime(newer), 'Dune.png | ' + localTime(older)]);
   assert.notEqual(show(entries[0]!), show(entries[1]!));
   for (const entry of entries) {
     assert.ok('run' in entry);

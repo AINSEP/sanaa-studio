@@ -20,6 +20,9 @@ async function choose(window: BrowserWindow, show: Show, intent: LeaveIntent, it
   if (window.isDestroyed()) return 'cancel';
   const options = choices(intent, items);
   const cancelId = options.length - 1;
+  // The question is a sheet on the window, so a hidden or minimised one would ask unseen.
+  if (window.isMinimized()) window.restore();
+  window.show();
   const { response } = await show(window, {
     type: 'warning', title: english['Sanaa Studio'], noLink: true, cancelId, defaultId: cancelId,
     message: items?.length ? english['You have unsaved work.'] : english['Studio could not check for unsaved work.'],
@@ -66,7 +69,6 @@ export function guardEditorLeave(window: BrowserWindow, show: Show, report: (err
     choose: (intent, items) => choose(window, show, intent, items),
     save: async () => {
       if (window.isDestroyed()) return false;
-      window.show();
       return await askRenderer(contents, 'save', 60_000) === true;
     },
     saveFailed: async () => {

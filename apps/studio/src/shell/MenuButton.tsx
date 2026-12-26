@@ -54,6 +54,11 @@ export function MenuButton({ menu, row, className = 'studio-menu-button', childr
   </div>;
 }
 
+function MenuLabel({ item: { label, detail } }: { item: MenuItem }) {
+  if (!detail) return label;
+  return <><span className="studio-menu-label">{label}</span>{' '}<span className="studio-menu-detail">{detail}</span></>;
+}
+
 export function MenuEntries({ items, choose }: { items: readonly MenuEntry[]; choose(item: MenuItem): void }) {
   return <>{items.map(entry => {
     if ('separator' in entry) return <div key={entry.id} role="separator" className="studio-menu-separator"/>;
@@ -61,6 +66,6 @@ export function MenuEntries({ items, choose }: { items: readonly MenuEntry[]; ch
     // `aria-disabled` rather than `disabled`: a disabled button cannot take focus and would stop the arrows.
     return <button key={entry.id} type="button" className="studio-menu-item" tabIndex={-1}
       role={entry.checked === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={entry.checked}
-      aria-disabled={entry.disabled || undefined} onClick={() => choose(entry)}>{entry.label}</button>;
+      aria-disabled={entry.disabled || undefined} onClick={() => choose(entry)}><MenuLabel item={entry}/></button>;
   })}</>;
 }
