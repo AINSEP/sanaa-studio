@@ -32,7 +32,9 @@ Each command gets a fresh document and isolated engine process. Every row names 
 
   A recipe module may also list `states` as `{ when: /engine message/, steps }`. A generated input refused with
   a matching message is run once more, in a fresh process, with those steps applied to the ordinary document.
-  The log keeps both attempts and the first reason. A command refused again stays `refused`.
+  If it is then refused for something else another state answers, both states' steps are applied in a new
+  process, up to three states. The log keeps every attempt and the first reason. A command still refused
+  stays `refused`.
 
 For either source, a refusal in which the engine says the command cannot run in this mode at all (no headless
 tool, host paths disabled for automation, a desktop window needed) is `unavailable`: counted in its own

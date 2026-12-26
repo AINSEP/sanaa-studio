@@ -110,13 +110,19 @@ const objects = async context => {
 };
 const box = ['draw.rect', { x: 8, y: 8, w: 32, h: 32 }];
 const tween = command => [box, [command, {}]];
+/** A tween over twelve frames; `changes` alter the object on the last one. */
+const spanned = (command, ...changes) => [box, ['timeline.insert_keyframe', { frame: 11 }],
+  [command, { frame: 0 }], ['timeline.goto', { frame: 11 }], ...changes, ['timeline.goto', { frame: 0 }]];
+const moved = [['edit.select_all', {}], ['element.translate', { dx: 40, dy: 20 }]];
 
 /** What a refused generated command is given to work on. */
 export const states = [
   { when: /clipboard is empty/u, steps: async context => { await objects(context); await call(context, 'edit.copy'); } },
   { when: /nothing is selected|select two or more|select at least|select a shape|select something/u, steps: objects },
-  { when: /is not in a motion tween/u, steps: tween('timeline.create_motion_tween') },
-  { when: /is not in a shape tween/u, steps: tween('timeline.create_shape_tween') },
+  { when: /object doesn't move yet|not between two property keyframes/u,
+    steps: spanned('timeline.create_motion_tween', ...moved) },
+  { when: /is not in a motion tween/u, steps: spanned('timeline.create_motion_tween') },
+  { when: /is not in a shape tween/u, steps: spanned('timeline.create_shape_tween') },
   { when: /has no tween/u, steps: tween('timeline.create_tween') },
   { when: /is not on the active layer/u, steps: objects },
   { when: /not an armature layer|no bone /u, steps: async context => {
@@ -124,6 +130,8 @@ export const states = [
     const to = await call(context, 'draw.ellipse', { x: 40, y: 56, w: 24, h: 24, object: true });
     return call(context, 'bone.add', { from: from.id, to: to.result.element });
   } },
+  { when: /the Library has no symbol/u,
+    steps: [box, ['edit.select_all', {}], ['modify.convert_to_symbol', { name: 'Sample Symbol' }]] },
   { when: /this scene has no camera/u, steps: [['camera.add', {}]] },
   { when: /no brush named|no brushes of your own/u, steps: [['brush.preset_save', { name: 'Generated' }]] },
   { when: /no ease is saved as/u, steps: [['ease.save', { name: 'Generated', easing: { classic: 50 } }]] },
@@ -137,6 +145,7 @@ export const states = [
     await call(context, 'file.save_as', save(context));
   } },
   { when: /text block|selection has no text/u, steps: [['text.create', { text: 'Sample', x: 8, y: 8 }]] },
+  { when: /just one shape or bitmap/u, steps: [box, ['edit.select_all', {}]] },
   { when: /select what to group|select the shapes|select a group/u, steps: objects },
   { when: /no data table named/u, steps: [['data.set_table', { name: 'Generated', columns: [{ name: 'Generated', values: [1, 2] }] }]] },
   { when: /no symbol with id/u, steps: async context => {
