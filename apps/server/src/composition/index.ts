@@ -23,7 +23,7 @@ import { createNativeMedia } from '../adapters/media/engine.js';
 import { activityMigration, createActivity } from '../adapters/sql/activity.js';
 import { createModuleStore, modulesMigration } from '../adapters/sql/modules.js';
 import { createSettingsStore, settingsMigration } from '../adapters/sql/settings.js';
-import { openDatabase } from '../adapters/sql/database.js';
+import { openDatabase, startHistoryMaintenance } from '../adapters/sql/database.js';
 import { createApprovals } from '../approvals.js';
 import { createErrors } from '../errors.js';
 import { closeInOrder } from '../lifecycle.js';
@@ -81,7 +81,7 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   const { root } = required;
   const [activity, settings] = [createActivity({ sql: db.port, now: clock }), createSettingsStore({ sql: db.port, now: clock })] as const;
   const approvals = createApprovals(clock, { agentSelfApproval: required.agentSelfApproval });
-  const { chat, chatRuntime, attachMedia } = await mountAssistant(input, { settings, approvals }, rollback);
+  const { chat, chatRuntime, stopMaintenance, attachMedia } = await mountAssistant(input, { settings, approvals }, rollback);
   const installer = createInstaller({ root, path: required.path, windows: required.windows });
   const locations = { root, windows: required.windows, mediaPath: required.path };
   let pdf: ReturnType<typeof productionPdfEngine> | undefined;
@@ -114,7 +114,7 @@ async function mountHost(input: HostInput, rollback: Rollback) {
     commands, tools, routes, settings, mcp: commandHttp(commands), dispatcher, approvals, voice,
     chat: chat.service, chatRoutes: chatRuntime.routes(chat.service), library: library.service, proxies: cache.proxies, files, registry, errors, editors, editorLive, navigation: () => state.nav, modules,
     close: () => closeInOrder([
-      () => chat.service.close(), () => chatRuntime.close(), () => modules.close(dispatcher.idle), () => video.service.close(), () => files.close(), () => { db.close(); },
+      () => chat.service.close(), stopMaintenance, () => chatRuntime.close(), () => modules.close(dispatcher.idle), () => video.service.close(), () => files.close(), () => { db.close(); },
     ]),
   };
 }
@@ -129,7 +129,12 @@ async function mountAssistant({ required, db, errors, clock }: HostInput,
   const chat = await slices.chat.mount({ db, root, provider: withAgentSettings(required.agent ?? offline, settings), approvals, errors, clock,
     runtime: chatRuntime, selection: { read: () => settings.chatProvider(), save: provider => settings.setChatProvider(provider) } });
   rollback.push(() => chat.service.close());
-  return { chat, chatRuntime, attachMedia: (value: ChatMedia) => { library = value; } };
+  const { historyCompaction } = await settings.read();
+  const stopMaintenance = startHistoryMaintenance({ kernel: db.kernel, historyCompaction }, {
+    onError: error => { errors.reporter.record({ error, operation: 'chat.history', step: 'Maintain chat history' }); },
+  });
+  rollback.push(stopMaintenance);
+  return { chat, chatRuntime, stopMaintenance, attachMedia: (value: ChatMedia) => { library = value; } };
 }
 
 async function mountMedia(input: HostInput, mediaInput: {

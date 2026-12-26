@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { resolveAgentExecutable } from '@jini-ai/agent-runtime';
+import { agentSupportsSubagents, resolveAgentExecutable, resolveMultipleAgents } from '@jini-ai/agent-runtime';
 import { selectCatalogLaunchModel, type CatalogLaunchSelection } from '@jini-ai/agent-runtime/model-discovery';
 import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import { isTerminalRunState, resolveAlwaysOn, resolveRunEnv } from '@jini-ai/daemon';
@@ -184,10 +184,11 @@ async function launch(required: NativeTurn & { cwd: string; service: NativeExecu
   const coldStartContext = turn.history ? 'Previous Studio conversation (context only):\n' + turn.history + '\n\nCurrent user message:\n' + message : undefined;
   const prompt = selectRunHistoryPrompt({ prompt: message, coldStartContext, resumeSessionId: turn.session, carriesOwnMemory: true });
   const personal = turn.personal === true;
-  const systemPromptOverlay = promptOverlay(turn, required.commandGuidance);
+  const { fullAccess, guidance: delegate } = turnDelegation(turn, native);
+  const systemPromptOverlay = promptOverlay(turn, required.commandGuidance, delegate);
   // The external driver starts no CLI, so it has no model, launch environment, live chat or native-tool policy.
   const options: Partial<Awaited<ReturnType<typeof cliOptions>>> = turn.provider === externalDriver ? {}
-    : await cliOptions({ turn, provider: turn.provider, native, agentRuntime, cwd, env, personal, loginShell: required.loginShell });
+    : await cliOptions({ turn: { ...turn, fullAccess }, provider: turn.provider, native, agentRuntime, cwd, env, personal, loginShell: required.loginShell });
   required.recorder.start(options.model ?? turn.provider);
   // A live process has nothing to spawn: time this turn from dispatch. A fresh spawn restarts the clock.
   required.spawned();
@@ -206,9 +207,15 @@ async function launch(required: NativeTurn & { cwd: string; service: NativeExecu
   });
 }
 
-function promptOverlay(turn: WorkerTurn, commandGuidance: string) {
+function turnDelegation(turn: WorkerTurn, native: NativeExecutor['native']) {
+  const supportsSubagents = agentSupportsSubagents({ agentId: turn.provider }, { getDef: input => native.getAgentDef(input) ?? null });
+  const { subagents, guidance: delegate } = resolveMultipleAgents({ on: turn.fullAccess?.subagents === true, supportsSubagents });
+  return { fullAccess: turn.fullAccess && { ...turn.fullAccess, subagents }, guidance: delegate };
+}
+
+function promptOverlay(turn: WorkerTurn, commandGuidance: string, delegation: string) {
   const locked = turn.personal === true ? withPersonal : studioOnly;
-  return [guidance, turn.fullAccess ? withFullAccess : locked, commandGuidance].join(' ');
+  return [guidance, turn.fullAccess ? withFullAccess : locked, commandGuidance, delegation].filter(Boolean).join(' ');
 }
 
 async function cliOptions({ turn, provider, native, agentRuntime, cwd, env, personal, loginShell }: {

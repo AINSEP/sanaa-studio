@@ -3,6 +3,7 @@ import { sqliteKernel } from '@jini-ai/db/kernel/sqlite';
 import { migrate, sourceChecksum } from '@jini-ai/db/migrate';
 import { CompiledQuery } from 'kysely';
 import { observeNativeSqlite } from '@jini-ai/core/contracts/storage';
+import { createChatMaintenanceForKernel, startChatExpirySweep } from '@jini-ai/chat/store/runtime';
 import type { ChatDatabase } from '@jini-ai/chat/store/sqlite';
 import type { Migration, SqlPort } from '@sanaa/contracts';
 import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
@@ -41,4 +42,11 @@ export async function openDatabase(required: { path: string; migrations: readonl
     },
   };
   return { port, kernel, close: () => native.close() };
+}
+
+export function startHistoryMaintenance({ kernel, historyCompaction }: {
+  kernel: Awaited<ReturnType<typeof openDatabase>>['kernel']; historyCompaction: boolean;
+}, { onError }: { onError(error: unknown): void }) {
+  const maintenance = createChatMaintenanceForKernel({ kernel }, { historyCompaction });
+  return startChatExpirySweep({ maintenance }, { onError });
 }
