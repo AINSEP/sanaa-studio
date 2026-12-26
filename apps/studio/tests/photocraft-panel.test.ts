@@ -3,12 +3,15 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { createElement, type ReactNode } from 'react';
+import { createElement, type ChangeEvent, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { I18nProvider } from '@jini-ai/ui';
 import { effectiveTokens } from '@jini-ai/theming';
 import type { CanvasInspectorContext, SelectedImage } from '@sanaa/contracts';
 import { AdjustPanel } from '@sanaa/photocraft/ui';
+import { usePhotoPanel } from '../../../features/photocraft/ui/hooks.js';
+import { runHook } from './run-hook.js';
 import { dictionaries } from '../src/i18n.js';
 import { themeIds } from '../src/themes/preference.js';
 
@@ -71,5 +74,26 @@ test('Studio loads PhotoCraft UI only through the lazy view map', async () => {
     if (!/\.tsx?$/.test(entry)) continue;
     const text = await readFile(new URL(entry, studio), 'utf8');
     assert.doesNotMatch(text, /^\s*import\b[^;]*from\s+'@sanaa\/photocraft/m, entry + ' must not import PhotoCraft statically.');
+  }
+});
+
+test('when the selected image changes, every render uses untouched sliders for that image', async () => {
+  let selected = context(image);
+  const seen: number[] = [];
+  const panel = runHook(() => {
+    const rendered = usePhotoPanel(selected);
+    seen.push(rendered.sliders.brightness);
+    return rendered;
+  });
+  try {
+    await panel.settle();
+    flushSync(() => panel.current.slide({ currentTarget: { name: 'brightness', value: '25' } } as ChangeEvent<HTMLInputElement>));
+    assert.equal(panel.current.sliders.brightness, 25);
+    selected = { ...selected, selectedImage: { ...image, assetId: 'asset-2' } };
+    seen.length = 0;
+    panel.rerender();
+    assert.ok(seen.length > 0 && seen.every(brightness => brightness === 0));
+  } finally {
+    panel.unmount();
   }
 });

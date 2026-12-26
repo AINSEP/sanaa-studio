@@ -60,6 +60,9 @@ input::file-selector-button {
 /* The kit's buttons are "primary" unless told otherwise; in a page only .button-primary is the blue one. */
 :is(.page, .page-controls, .studio-page-header) .jini-btn:is(.jini-btn-primary, .jini-btn-secondary):not(.button-primary) { background: var(--surface-3); color: var(--fg); border-color: var(--border-strong); }
 :is(.page, .page-controls, .studio-page-header) .jini-btn:is(.jini-btn-primary, .jini-btn-secondary):not(.button-primary, :disabled):hover { background: var(--nav-active-bg); color: var(--nav-active-fg); }
+/* Secondary kit actions use the compact page button's type and disabled treatment. */
+:is(.page, .page-controls, .studio-page-header) .jini-btn-secondary { font: var(--weight-body) var(--text-base)/1.25 var(--font-ui); }
+:is(.page, .page-controls, .studio-page-header) .jini-btn-secondary:disabled { opacity: .55; cursor: default; }
 .studio-icon-button {
   display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0;
   color: var(--fg-2); background: transparent; border: 1px solid transparent; border-radius: var(--r-control);
@@ -192,7 +195,7 @@ input::file-selector-button {
 .approval-row + .approval-row { margin-top: 12px; border-top: 1px solid var(--border); }
 .approval-row-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 
-.settings-toggle { display: flex; align-items: center; gap: var(--space-2); font-weight: var(--weight-strong); }
+.settings-group .jini-checkbox-field { display: flex; align-items: center; gap: var(--space-2); font-weight: var(--weight-strong); }
 .local-access-settings button, .local-access-settings h3 { margin-top: var(--space-3); }
 .local-access-settings code { overflow-wrap: anywhere; }
 .settings-group p { margin: var(--space-1) 0 0; }

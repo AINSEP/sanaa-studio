@@ -1,3 +1,4 @@
+import { Button } from '@jini-ai/ui-kit/react';
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { RemixIcon, useT } from '@jini-ai/ui';
 import { isAccent, previewFromCss, type Swatch } from '@jini-ai/theming';
@@ -105,7 +106,7 @@ function DesignSystems({ appearance, showImport, remove }: { appearance: Appeara
           <span className="appearance-option-name">{custom.name}</span>
           <small>{custom.description || t('Imported from a local folder.')}</small>
         </label>
-        <button type="button" onClick={remove}>{t('Remove imported design system')}</button>
+        <Button variant="secondary" agentHandle="appearance-remove-design" onPress={remove}>{t('Remove imported design system')}</Button>
       </div>}
       <div className="appearance-option-frame"><button type="button" className="appearance-add" aria-label={t(custom ? 'Replace imported design system' : 'Add design system')} onClick={showImport}>
         <RemixIcon name="add-line" size={21}/><span>{t(custom ? 'Replace imported design system' : 'Add design system')}</span>
@@ -161,7 +162,7 @@ function Accent({ appearance }: { appearance: Appearance }) {
       <input aria-label={t('Accent colour')} className="appearance-swatch" type="color" value={accent || '#' + '0'.repeat(6)} onChange={changeAccent}/>
       <div><output className="mono">{accent.toUpperCase() || '—'}</output>
         <small>{t(preference.accent ? 'Your accent' : "The design system's own accent")}</small></div>
-      <button type="button" disabled={!preference.accent} onClick={reset}>{t('Reset to default accent')}</button>
+      <Button variant="secondary" agentHandle="appearance-reset-accent" disabled={!preference.accent} onPress={reset}>{t('Reset to default accent')}</Button>
     </div>
   </AppearancePanel>;
 }

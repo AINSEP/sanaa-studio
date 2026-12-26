@@ -15,6 +15,8 @@ export const soundcraftPage = {
   // Its right-hand column, the clip list, is narrower than the chat, so the chat sits beside the editor.
   panel: { width: 340, top: 0, place: 'beside' },
   colors: { surface: '#252525', field: '#1c1c1c' },
+  // Fit the full transport toolbar beside Studio’s chat at the standard desktop viewport.
+  zoom: 0.7,
 } satisfies CraftEditorPage;
 
 /** Module metadata. The label and description are English dictionary keys. */

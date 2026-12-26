@@ -55,14 +55,15 @@ export function useNavigation(api: StudioApi) {
   const registry = useRegistry(api);
   const [at, setAt] = useState(here);
   const [chatRequests, setChatRequests] = useState(0);
+  const requestChat = useCallback(() => setChatRequests(value => value + 1), []);
   const seen = useRef<number | undefined>(undefined);
   const table = useRef(registry.table);
   table.current = registry.table;
   const open = useCallback((next: string) => {
     const target = redirectAddress(table.current, next);
     openAddress(target.address);
-    if (target.chat) setChatRequests(value => value + 1);
-  }, []);
+    if (target.chat) requestChat();
+  }, [requestChat]);
   useEffect(() => {
     if (!history.state?.sanaaPosition) history.replaceState({ sanaaPosition: 0 }, '');
     const apply = () => setAt(here());
@@ -71,7 +72,7 @@ export function useNavigation(api: StudioApi) {
     return stop;
   }, []);
   useNavigationPoll({ api, open, seen, table, observe: registry.observe });
-  const shown = useRedirect({ table: registry.table, address: at.address, ready: registry.ready, chat: () => setChatRequests(value => value + 1) });
+  const shown = useRedirect({ table: registry.table, address: at.address, ready: registry.ready, chat: requestChat });
   const location = useWorkspaceMemory(registry.table, shown);
   return {
     ...location, open, chatRequests,
@@ -87,6 +88,7 @@ export function useNavigation(api: StudioApi) {
 /** Rewrites a redirected or unknown address in place, and reports the one to draw meanwhile. */
 function useRedirect({ table, address, ready, chat }: { table: RouteTable; address: string; ready: boolean; chat(): void }) {
   const target = redirectAddress(table, address);
+  const openChat = target.chat;
   const shown = parseAddress(target.address);
   const resolution = resolveRoute({ table, path: shown.pathname, ready });
   const next = resolution.state === 'fallback' ? fallbackPath : target.address;
@@ -94,8 +96,8 @@ function useRedirect({ table, address, ready, chat }: { table: RouteTable; addre
     // Back may have moved on before this runs.
     if (next === address || address !== currentAddress()) return;
     openAddress(next, { replace: true });
-    if (target.chat) chat();
-  }, [next, address]);
+    if (openChat) chat();
+  }, [next, address, openChat, chat]);
   return { address: next, match: resolution.state === 'matched' ? resolution.match : undefined };
 }
 

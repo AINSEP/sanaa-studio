@@ -1,3 +1,4 @@
+import { Button } from '@jini-ai/ui-kit/react';
 import { RemixIcon } from '@jini-ai/ui';
 import { useRef, type RefObject } from 'react';
 import type { Session } from '../shared/hooks.js';
@@ -68,8 +69,8 @@ function BrandList({ model }: { model: Model }) {
         {!selection && <option value="">{t('Choose…')}</option>}
         {entries.map(kit => <option key={kit.id} value={kit.id}>{kit.name}{kit.id === activeId ? ' · ' + t('Active') : ''}</option>)}
       </select></label>
-      {model.after && <button type="button" onClick={() => model.page(undefined)}>{t('First page')}</button>}
-      {model.next && <button type="button" onClick={() => model.page(model.next)}>{t('Next page')}</button>}
+      {model.after && <Button variant="secondary" agentHandle="brand-first-page" onPress={() => model.page(undefined)}>{t('First page')}</Button>}
+      {model.next && <Button variant="secondary" agentHandle="brand-next-page" onPress={() => model.page(model.next)}>{t('Next page')}</Button>}
   </div>;
 }
 
@@ -101,7 +102,7 @@ function BrandStatus({ model }: { model: Model }) {
       {active && <span className="status-badge" title={t('The active kit is available when you style layers on Canvas.')}>{t('Active')}</span>}
     </div>
     <div className="toolbar">
-      <button type="button" onClick={() => model.toggle(active ? null : kit.id)}>{active ? t('Clear active brand') : t('Set active brand')}</button>
+      <Button variant="secondary" agentHandle="brand-toggle-active" onPress={() => model.toggle(active ? null : kit.id)}>{active ? t('Clear active brand') : t('Set active brand')}</Button>
       <button type="button" onClick={model.remove} className="button-danger">{t('Delete brand kit')}</button>
     </div>
   </div>;

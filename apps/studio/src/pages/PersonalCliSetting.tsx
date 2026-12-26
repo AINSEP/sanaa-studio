@@ -1,3 +1,4 @@
+import { Checkbox } from '@jini-ai/ui-kit/react';
 import { useId } from 'react';
 import { useT } from '@jini-ai/ui';
 import type { usePrivacySettings } from './PrivacySettings.js';
@@ -9,11 +10,9 @@ export function PersonalCliSetting({ model, useTHook = useT }: { useTHook?: type
   const { settings, saving } = model;
   if (!settings) return null;
   return <section className="settings-group" aria-label={t('Personal settings')}>
-    <label className="settings-toggle">
-      <input type="checkbox" checked={settings.personalCliTools} disabled={saving} aria-describedby={help}
-        onChange={event => model.save({ personalCliTools: event.currentTarget.checked })}/>
-      <span>{t('Use personal settings')}</span>
-    </label>
+    <Checkbox label={t('Use personal settings')} agentHandle="chat-use-personal-settings"
+      checked={settings.personalCliTools} disabled={saving} attrs={{ 'aria-describedby': help }}
+      onCheckedChange={({ checked }) => model.save({ personalCliTools: checked })}/>
     <p id={help} className="muted">{t('Chats use your own Claude and Codex MCP servers, skills, settings and memory. Turn it off to leave them out. Applies from the next reply.')}</p>
   </section>;
 }

@@ -1,3 +1,4 @@
+import { Button } from '@jini-ai/ui-kit/react';
 import { useState, type ChangeEvent } from 'react';
 import type { Asset, ModulePageProps } from '@sanaa/contracts';
 import { PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
@@ -16,9 +17,9 @@ export default function TextureCraftPage({ host }: ModulePageProps) {
   return <WorkspaceFrame><section className="page">
     <PageHeader eyebrow="Modules" title="TextureCraft" subtitle="Create a texture project or export its maps to the Library."/>
     <div className="panel">
-      <button type="button" onClick={generate} disabled={model.busy}>{t('Generate texture project')}</button>
+      <Button variant="secondary" agentHandle="texture-generate" onPress={generate} disabled={model.busy}>{t('Generate texture project')}</Button>
       <CraftAssetPicker t={t} items={projects} value={assetId} select={select} more={more}/>
-      <button type="button" onClick={exportPng} disabled={model.busy || !assetId}>{t('Export PNG maps')}</button>
+      <Button variant="secondary" agentHandle="texture-export-png" onPress={exportPng} disabled={model.busy || !assetId}>{t('Export PNG maps')}</Button>
       <CraftJobStatus model={model} t={t}/>
     </div>
   </section></WorkspaceFrame>;

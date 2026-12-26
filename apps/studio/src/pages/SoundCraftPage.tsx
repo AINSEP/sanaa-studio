@@ -1,3 +1,4 @@
+import { Button } from '@jini-ai/ui-kit/react';
 import { useState, type ChangeEvent } from 'react';
 import type { ModulePageProps } from '@sanaa/contracts';
 import { PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
@@ -28,8 +29,8 @@ export default function SoundCraftPage({ host }: ModulePageProps) {
       </select></label>
       <CraftAssetPicker t={t} items={items} value={assetId} select={select} more={more}/>
       <label>{t('Track volume (dB)')} <input type="number" min="-144" max="12" step="0.5" value={gain} onChange={changeGain}/></label>
-      <button type="button" onClick={mix} disabled={model.busy || !assetId || gain === '' || db < -144 || db > 12}>{t('Apply volume')}</button>
-      <button type="button" onClick={exportWav} disabled={model.busy || !assetId}>{t('Export WAV')}</button>
+      <Button variant="secondary" agentHandle="sound-apply-volume" onPress={mix} disabled={model.busy || !assetId || gain === '' || db < -144 || db > 12}>{t('Apply volume')}</Button>
+      <Button variant="secondary" agentHandle="sound-export-wav" onPress={exportWav} disabled={model.busy || !assetId}>{t('Export WAV')}</Button>
       <CraftJobStatus model={model} t={t}/>
     </div>
   </section></WorkspaceFrame>;

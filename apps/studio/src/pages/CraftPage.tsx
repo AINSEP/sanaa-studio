@@ -1,3 +1,4 @@
+import { Button } from '@jini-ai/ui-kit/react';
 import { asset, craftFinalStates, craftJob, isNativeCraftAsset, type Asset, type CraftJob, type MediaKind, type ModulePageProps, type ModuleViewHost } from '@sanaa/contracts';
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
@@ -23,7 +24,7 @@ export function FilmCraftPage({ host }: ModulePageProps) {
   const { t } = host;
   return <CraftPage key={String(project)} host={host} title="FilmCraft" kind={project ? 'project' : 'video'} formats={filmFormats}
     useAsset={project ? isFilmProject : undefined} jobTool="film.job.get"
-    switchSource={<button type="button" onClick={switchSource}>{t(project ? 'Choose a video instead' : 'Choose a project instead')}</button>}
+    switchSource={<Button variant="secondary" agentHandle="film-switch-source" onPress={switchSource}>{t(project ? 'Choose a video instead' : 'Choose a project instead')}</Button>}
     inspect={project ? undefined : assetId => host.read('film.inspect', { assetId })}
     exportAsset={input => project ? host.invoke('film.export', input) : host.invoke('film.transcode', input)}/>;
 }
@@ -63,7 +64,7 @@ export function CraftPanel({ page, listing, actions }: {
       <SelectEntity label="Library asset to export" name="craft-export-asset" values={items}/>
       <label>{t('Format')}<select name="format">{formats.map(format => <option key={format} value={format}>{t(formatLabels[format])}</option>)}</select></label>
     </Fields>
-    {next && <button type="button" onClick={loadMore}>{t('Next page')}</button>}
+    {next && <Button variant="secondary" agentHandle="craft-next-page" onPress={loadMore}>{t('Next page')}</Button>}
     {job && <CraftResult job={job} t={t}/>}
     {inspectResult && <details>
       <summary>{t('Inspection result')}</summary>

@@ -1,3 +1,4 @@
+import { Button } from '@jini-ai/ui-kit/react';
 import { useEffect, useState, type ChangeEvent } from 'react';
 import { asset, craftFinalStates, craftJob, type Asset, type CraftJob, type MediaKind, type ModuleViewHost } from '@sanaa/contracts';
 import './craft-pages.css';
@@ -42,7 +43,7 @@ export function CraftAssetPicker({ host, value, choose, label, kind, matches }: 
       <option value="">{t(loading ? 'Loading media…' : 'Choose from the Library')}</option>
       {items.filter(matches).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
     </select></label>
-    {next && <button type="button" className="button" disabled={loading} onClick={loadMore}>{t('More from the Library')}</button>}
+    {next && <Button variant="secondary" agentHandle="craft-load-more-media" className="button" disabled={loading} onPress={loadMore}>{t('More from the Library')}</Button>}
   </>;
 }
 
@@ -75,7 +76,7 @@ export function CraftJobStatus({ job, host, cancel }: { job?: CraftJob; host: Mo
   const stop = () => cancel(job.id);
   return <div className="notice" role="status">
     <p>{t(jobLabels[job.state])}</p>
-    {running && <><progress aria-label={t('Edit progress')} max={1} value={job.progress ?? undefined}/><button type="button" className="button" onClick={stop}>{t('Cancel edit')}</button></>}
+    {running && <><progress aria-label={t('Edit progress')} max={1} value={job.progress ?? undefined}/><Button variant="secondary" agentHandle="craft-cancel-edit" className="button" onPress={stop}>{t('Cancel edit')}</Button></>}
     {job.message && <p>{t(job.message)}{job.errorId && ' (' + job.errorId + ')'}</p>}
     {job.notices.map(notice => <p key={notice}>{t(notice)}</p>)}
     {job.resultAssetIds.map(id => <CraftDownload key={id} id={id} host={host}/>)}

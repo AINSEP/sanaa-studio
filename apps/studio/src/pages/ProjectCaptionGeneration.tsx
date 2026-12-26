@@ -1,3 +1,4 @@
+import { Button } from '@jini-ai/ui-kit/react';
 import { useEffect, useState } from 'react';
 import { useT } from '@jini-ai/ui';
 import { captionGenerationStatus, id, job, type CaptionCue, type Job, type Project } from '@sanaa/contracts';
@@ -25,7 +26,7 @@ export function ProjectCaptionGeneration({ project, session, jobs, hasCaptions, 
   const keep = () => setConfirm(false);
   return <>
     <div className="toolbar">
-      <button type="button" onClick={start} disabled={!status?.available || model.busy}>{t('Write captions automatically')}</button>
+      <Button variant="secondary" agentHandle="captions-generate" onPress={start} disabled={!status?.available || model.busy}>{t('Write captions automatically')}</Button>
     </div>
     {status?.available === false && <p>{t(status.reason === 'permission'
       ? 'Allow Speech Recognition in macOS System Settings to write captions.'
@@ -33,8 +34,8 @@ export function ProjectCaptionGeneration({ project, session, jobs, hasCaptions, 
     {confirm && <div className="caption-confirm type-panel">
       <p>{t('Writing captions automatically replaces the saved cues and any unsaved edits.')}</p>
       <div className="toolbar">
-        <button type="button" disabled={!status?.available || model.busy} onClick={replace}>{t('Replace captions')}</button>
-        <button type="button" onClick={keep}>{t('Keep current captions')}</button>
+        <Button variant="secondary" agentHandle="captions-replace-generated" disabled={!status?.available || model.busy} onPress={replace}>{t('Replace captions')}</Button>
+        <Button variant="secondary" agentHandle="captions-keep-before-generation" onPress={keep}>{t('Keep current captions')}</Button>
       </div>
     </div>}
     <CaptionJobStatus current={model.current} cancel={model.cancel} review={review}/>
@@ -88,7 +89,7 @@ function CaptionJobStatus({ current, cancel, review }: { current?: Job; cancel()
   if (jobPending(current)) return <div className="caption-confirm type-panel">
     <p role="status">{t(current.state === 'queued' ? 'Caption generation is queued.' : 'Writing captions…')}</p>
     <progress value={current.progress ?? undefined} max={1} aria-label={t('Caption progress')}/>
-    <button type="button" onClick={cancel}>{t('Cancel job')}</button>
+    <Button variant="secondary" agentHandle="captions-cancel-generation" onPress={cancel}>{t('Cancel job')}</Button>
   </div>;
   const result = current.result?.captions;
   return result ? <CaptionResult result={result} review={review}/>
@@ -102,6 +103,6 @@ function CaptionResult({ result, review }: { result: NonNullable<NonNullable<Job
       ? t('The project changed while captions were being written. Review the generated cues before saving them.')
       : t('Saved {count} caption cues.', { count: result.cues.length })}</p>
     {result.failedPieces > 0 && <p>{t('Some audio could not be transcribed.')}</p>}
-    {result.savedRevision === null && <button type="button" onClick={() => review(result.cues)}>{t('Review generated cues')}</button>}
+    {result.savedRevision === null && <Button variant="secondary" agentHandle="captions-review-generated" onPress={() => review(result.cues)}>{t('Review generated cues')}</Button>}
   </div>;
 }

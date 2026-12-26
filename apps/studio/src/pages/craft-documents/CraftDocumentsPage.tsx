@@ -1,3 +1,4 @@
+import { Button } from '@jini-ai/ui-kit/react';
 import { type ChangeEvent } from 'react';
 import { designDocuments, figDocuments, type ModulePageProps } from '@sanaa/contracts';
 import { EmptyState, PageHeader, WorkspaceFrame } from '../../shared/page-chrome.js';
@@ -23,7 +24,7 @@ function CraftDocumentsPage({ host, engine }: ModulePageProps & { engine: 'figcr
       : <section className="panel">
         <DocumentPicker assets={assets} model={model} t={t}/>
         <div className="row-actions">
-          <button type="button" className="button-secondary" onClick={model.inspect} disabled={!model.assetId || model.busy}>{t('Inspect document')}</button>
+          <Button variant="secondary" agentHandle="craft-document-inspect" className="button-secondary" onPress={model.inspect} disabled={!model.assetId || model.busy}>{t('Inspect document')}</Button>
           <button type="button" className="button-primary" onClick={model.exportPdf} disabled={!model.assetId || model.busy}>{t('Export PDF')}</button>
         </div>
         {model.text && <pre className="module-notice">{model.text}</pre>}
@@ -55,6 +56,6 @@ function ExportResult({ model, t }: { model: ReturnType<typeof useCraftActions>;
   if (job.message) return <p role="status">{t(job.message)} {job.errorId}</p>;
   return <div className="row-actions">
     <p role="status">{t('Exporting PDF…')}</p>
-    {model.running && <button type="button" className="button-secondary" onClick={model.cancel} disabled={model.waiting}>{t('Cancel job')}</button>}
+    {model.running && <Button variant="secondary" agentHandle="craft-document-cancel" className="button-secondary" onPress={model.cancel} disabled={model.waiting}>{t('Cancel job')}</Button>}
   </div>;
 }
