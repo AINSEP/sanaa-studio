@@ -73,7 +73,7 @@ export const layers = {
   'dev.compare': on(fresh(async context => {
     const id = await made(context, 'frame.create', { x: 120, y: 120, width: 200, height: 160 });
     await call(context, 'file.saveVersion', { name: 'Before' });
-    const { versions } = await call(context, 'version.list', {});
+    const versions = await call(context, 'version.list', {});
     return { id, version: versions[0].id };
   }), ids => ({ id: ids.id, version: ids.version })),
   'dev.focus': on(frame, ids => ({ id: ids.id })),
@@ -141,7 +141,7 @@ const sound = fresh(async context => {
 export const motion = {
   'motion.keyframe': on(rect, { ids: [2], property: 'Opacity', time: 0, value: { Scalar: 0.5 } }),
   'motion.keyframeDelete': on(keyed, { ...opacity, time: 0 }),
-  'motion.keyframeEase': on(keyed, { ...opacity, time: 0, ease: 'linear' }),
+  'motion.keyframeEase': on(keyed, { ...opacity, time: 0, ease: 'Linear' }),
   'motion.keyframeMove': on(keyed, { ...opacity, time: 0, to: 100 }),
   'motion.track': on(keyed, opacity),
   'motion.fromStates': on(two, ids => ({ from: ids.from, to: ids.to })),
@@ -155,7 +155,8 @@ export const texts = {
   'text.paragraphIndent': on(text, ids => ({ ids: [ids.id], indent: 4 })),
   'text.paragraphSpacing': on(text, ids => ({ ids: [ids.id], spacing: 4 })),
   'text.clearStandIn': on(rect, { all: true }),
-  'text.onPath': on(after(['select.set', { ids: [2] }]), { text: 'Along the path' }),
+  'text.onPath': on(fresh(async context => ({ text: await made(context, 'text.create', { text: 'Along the path', x: 20, y: 90 }) })),
+    ids => ({ text: ids.text, path: 2 })),
 };
 
 const picture = fresh(async context => ({
@@ -266,7 +267,7 @@ export const others = {
   'frame.addBeside': on(frame, ids => ({ id: ids.id })),
   'guide.remove': on(after(['guide.add', { vertical: true, offset: 10 }]), { index: 0 }),
   'inspect.compare': on(frame, ids => ({ id: ids.id, data: pixel })),
-  'motion.clip': on(rect, { ids: [2], kind: 'fade' }),
+  'motion.clip': on(rect, { ids: [2], kind: 'Opacity' }),
   'proto.presentOptions': on(rect, { scale: 'fill' }),
   'responsive.set': on(frame, ids => ({ ids: [ids.id], viewport: 'mobile' })),
   'section.toggleContents': on(section, ids => ({ ids: [ids.id] })),
