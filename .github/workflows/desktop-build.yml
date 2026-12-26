@@ -40,11 +40,18 @@ jobs:
       - if: runner.os != 'macOS'
         run: node apps/desktop/scripts/stage-payload.mjs --path-only
       - run: pnpm --filter @sanaa/desktop exec electron-builder --dir --publish never
-      # Start the packaged app once: a build can succeed and still not open.
-      - if: runner.os != 'Linux'
+      # Start the packaged app once: a build can succeed and still not open, or open without its menus.
+      - if: ${{ !cancelled() && runner.os != 'Linux' }}
         run: node apps/desktop/scripts/smoke-launch.mjs
-      - if: runner.os == 'Linux'
-        run: xvfb-run --auto-servernum node apps/desktop/scripts/smoke-launch.mjs
+      - if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: xvfb-run --auto-servernum --server-args='-screen 0 1600x1000x24' node apps/desktop/scripts/smoke-launch.mjs
+      # The window in each state, for a person to look at.
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-pictures-${{ matrix.os }}
+          path: apps/desktop/out/smoke-pictures/
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         with:
           name: studio-${{ matrix.os }}${{ runner.os != 'macOS' && '-path-only' || '' }}
