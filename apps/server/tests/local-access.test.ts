@@ -249,3 +249,21 @@ test('another site may link to a Studio page, and nothing else', async context =
   }
   assert.equal(await status('/', {}, 'POST'), 403);
 });
+
+test('opening or reloading a page starts the owner session only while access is open', async context => {
+  const app = await fixture(context);
+  context.after(app.close);
+  await writeFile(join(app.root, 'index.html'), '<!doctype html>');
+  const reload = { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' };
+  const cookie = (path: string, headers: Record<string, string>) => new Promise<string | undefined>((done, fail) => {
+    request(app.address + path, { headers }, res => { res.resume(); done(res.headers['set-cookie']?.[0]); }).on('error', fail).end();
+  });
+  const expected = app.cookie.cookie + '; HttpOnly; SameSite=Strict; Path=/';
+  // Safari and script reloads send no Sec-Fetch-User.
+  assert.equal(await cookie('/library', reload), expected);
+  assert.equal(await cookie('/library', { ...reload, 'sec-fetch-site': 'none', 'sec-fetch-user': '?1' }), expected);
+  for (const headers of [{ ...reload, 'sec-fetch-dest': 'iframe' }, { ...reload, 'sec-fetch-mode': 'cors' }, { ...reload, ...bearer },
+    { ...reload, 'x-forwarded-host': 'example.invalid' }]) assert.equal(await cookie('/library', headers), undefined);
+  assert.equal((await post(app.address, change('locked'))).status, 200);
+  assert.equal(await cookie('/library', reload), undefined);
+});

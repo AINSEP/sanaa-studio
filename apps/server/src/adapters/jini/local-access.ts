@@ -44,7 +44,8 @@ export const localAccessPolicy: LocalAccessPolicy = {
     return decideLocalAccess({ method: 'GET', rawHeaders, peerAddress: req.socket.remoteAddress }, openPolicy(address, credentials));
   },
   mayStartOwnerSession(req, origin) {
-    if (!isPageNavigation(req) || header(req, 'sec-fetch-user') !== '?1' || req.headers.authorization !== undefined) return false;
+    // `Sec-Fetch-User` is not required: script reloads leave it out, and so does Safari.
+    if (!isPageNavigation(req) || req.headers.authorization !== undefined) return false;
     if (!['none', 'same-origin', 'same-site', 'cross-site'].includes(header(req, 'sec-fetch-site') ?? '')) return false;
     // Use Jini's anonymous admission without a fallback credential to require direct loopback.
     return decideLocalAccess({ method: 'GET', rawHeaders: withoutFetchSite(req.rawHeaders),
