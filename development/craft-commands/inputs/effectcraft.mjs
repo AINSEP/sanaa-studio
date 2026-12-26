@@ -79,7 +79,8 @@ export const states = [
   { when: /select keyframes first/u, steps: [keyAt(0, 40), keyAt(0.5, 100), ['keys.selectAll', { layers: ['#1'] }]] },
   { when: /have no masks|no such mask/u,
     steps: [['mask.new', { ...top, vertices: [[4, 4], [40, 4], [40, 40], [4, 40]], closed: true }], chosen] },
-  { when: /render queue is empty/u, steps: [['renderQueue.add', {}]] },
+  // Without an output path the engine would render into the home folder, and refuses.
+  { when: /render queue is empty/u, steps: async context => { await call(context, 'renderQueue.add', render(context)); } },
   { when: /no current track/u, steps: [chosen, ['track.motion', top]] },
   { when: /select a text layer|edit text or select/u, steps: [['layer.newText', { text: 'Sample' }], chosen] },
   { when: /not a shape layer/u, steps: [['layer.newShape', { kind: 'rect' }]] },

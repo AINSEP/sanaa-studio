@@ -115,8 +115,9 @@ export const observe = inspectCommand('photo.inspect');
 /** The open document for commands whose input is generated from the catalog. */
 export const ordinary = { setup };
 
+// A virtual copy shares the file: `photo.duplicate` would write beside the original, which is read-only here.
 const twoPhotos = async (context, photo) => {
-  const { ids } = await call(context, 'photo.duplicate', {});
+  const { ids } = await call(context, 'photo.virtualCopy', {});
   await call(context, 'library.selectAll');
   return [photo, ...ids];
 };
