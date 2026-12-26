@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { BrowserWindow, IpcMainEvent, MessageBoxOptions, WebContents } from 'electron';
 import { desktopLeaveChannel, type DesktopLeaveRequest } from '@sanaa/contracts';
 import { z } from 'zod';
-import english from '../../studio/src/en.json' with { type: 'json' };
+import english from './en.json' with { type: 'json' };
 import { editorLeave, type LeaveChoice, type LeaveIntent } from './editor-leave.js';
 import { studioUrl } from './proxy.js';
 
@@ -84,8 +84,9 @@ export function guardEditorLeave(window: BrowserWindow, show: Show, report: (err
   const request = (intent: LeaveIntent) => { void decide(intent).catch(report); };
   window.on('close', event => { event.preventDefault(); request('close'); });
   contents.on('will-prevent-unload', event => {
-    if (reloading) event.preventDefault();
-    else request('reload');
+    if (!reloading) return request('reload');
+    reloading = false;
+    event.preventDefault();
   });
   return () => request('close');
 }

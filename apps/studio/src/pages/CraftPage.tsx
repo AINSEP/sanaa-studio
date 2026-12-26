@@ -39,25 +39,38 @@ export function AniCraftPage({ host }: ModulePageProps) {
 }
 
 function CraftPage(page: Page) {
-  const { host: { t }, title, formats, switchSource } = page;
-  const { items, next, loadMore } = useAssets(page);
-  const { inspectAsset, inspectResult, exportAsset, job } = useCraftActions(page);
+  const listing = useAssets(page);
+  const actions = useCraftActions(page);
   return <section className="page">
-    <PageHeader title={title}/>
-    <div className="panel">
-      {switchSource}
-      {page.inspect && <Fields button="Inspect asset" onSubmit={inspectAsset}>
-        <SelectEntity label="Library asset" name="craft-inspect-asset" values={items}/>
-      </Fields>}
-      {inspectResult && <pre className="inspector-hint" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{inspectResult}</pre>}
-      <Fields button="Export to Library" onSubmit={exportAsset} primary>
-        <SelectEntity label="Library asset" name="craft-export-asset" values={items}/>
-        <label>{t('Format')}<select name="format">{formats.map(format => <option key={format} value={format}>{t(formatLabels[format])}</option>)}</select></label>
-      </Fields>
-      {next && <button type="button" onClick={loadMore}>{t('Next page')}</button>}
-      {job && <CraftResult job={job} t={t}/>}
-    </div>
+    <PageHeader title={page.title}/>
+    <CraftPanel page={page} listing={listing} actions={actions}/>
   </section>;
+}
+
+export function CraftPanel({ page, listing, actions }: {
+  page: Pick<Page, 'host' | 'formats' | 'switchSource' | 'inspect'>;
+  listing: ReturnType<typeof useAssets>; actions: ReturnType<typeof useCraftActions>;
+}) {
+  const { host: { t }, formats, switchSource } = page;
+  const { items, next, loadMore } = listing;
+  const { inspectAsset, inspectResult, exportAsset, job } = actions;
+  return <div className="panel">
+    {switchSource}
+    {page.inspect && <Fields button="Inspect asset" onSubmit={inspectAsset}>
+      <SelectEntity label="Library asset to inspect" name="craft-inspect-asset" values={items}/>
+    </Fields>}
+    <Fields button="Export to Library" onSubmit={exportAsset} primary>
+      <SelectEntity label="Library asset to export" name="craft-export-asset" values={items}/>
+      <label>{t('Format')}<select name="format">{formats.map(format => <option key={format} value={format}>{t(formatLabels[format])}</option>)}</select></label>
+    </Fields>
+    {next && <button type="button" onClick={loadMore}>{t('Next page')}</button>}
+    {job && <CraftResult job={job} t={t}/>}
+    {inspectResult && <details>
+      <summary>{t('Inspection result')}</summary>
+      <pre className="inspector-hint" tabIndex={0} role="region" aria-label={t('Inspection result')}
+        style={{ maxHeight: '20rem', overflow: 'auto', whiteSpace: 'pre-wrap' }}>{inspectResult}</pre>
+    </details>}
+  </div>;
 }
 
 function useAssets({ host, kind, useAsset }: Page) {

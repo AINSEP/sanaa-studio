@@ -1,6 +1,5 @@
 import { type EditorDocument, type EditorDocumentPort } from '@sanaa/contracts';
 import { captureDownload, commandDocument, decodeBase64, editorLoadMs, frameView, pageApi, type PageApi, pause, until } from '@sanaa/contracts/browser';
-import { stem } from '@sanaa/craft/editor';
 
 /*
  * Everything Studio knows about SoundCraft's page. It publishes `window.soundcraft` for commands, takes a file dropped
@@ -84,7 +83,7 @@ async function importSound(page: Page, document: EditorDocument) {
     return sources.length > before.sources.length;
   });
   if (before.sources.length === 0 && before.name === unnamedSession && !before.path) {
-    page.firstSound = { name: stem(document.name), source: JSON.stringify(sources[0]) };
+    page.firstSound = { name: document.name.replace(/\.[^.]+$/, ''), source: JSON.stringify(sources[0]) };
   }
 }
 
