@@ -1,6 +1,8 @@
+import { basename, extname } from 'node:path';
 import { z } from 'zod';
 import { Refusal, type Asset, type CraftRelease } from '@sanaa/contracts';
 import type { DocumentEdit, DocumentWork } from '@sanaa/craft/document';
+import type { CraftStep } from '@sanaa/craft/ports';
 import { engineJson, inspectionResult } from '@sanaa/craft/output';
 import { outputName } from '@sanaa/craft/plan';
 import { designSourceExtension, type DesignCraftEdit, type DesignCraftFormat, type DesignCraftInspect } from '@sanaa/designcraft/contracts';
@@ -41,11 +43,49 @@ async function edit(work: Edit, session: EngineSession) {
   const { plan, sources } = work;
   const { path: source, name } = await stage(sources, session);
   const path = session.output('result.' + plan.format);
-  const { texts, notices } = await script({ work, source, path }, session);
+  const { steps, folders } = batchFolders(plan.steps, session);
+  const { texts, notices } = await script({ work, source, path, steps }, session);
   const mime = outputMimes[plan.format];
   const native = plan.format === 'designcraft' ? 'designcraft' : undefined;
   const output = outputName({ source: name.replace(/\.designcraft$/iu, ''), suffix: plan.suffix, extension: plan.format, fallback: 'document' });
-  return { files: [{ path, mime, native, key: 'result', extension: plan.format, name: output }], texts, notices };
+  const document = { path, mime, native, key: 'result', extension: plan.format, name: output };
+  return { files: [document, ...await batchFiles(folders, session)], texts, notices };
+}
+
+const batchMimes: Partial<Record<string, Asset['mime']>> = { '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg' };
+
+/**
+ * Without a folder, file.exportBatch returns every file's bytes in one reply, past what Studio reads; files saved in any
+ * other folder are dropped with the job. So each batch gets a folder in the job's output, and its files are collected.
+ */
+function batchFolders(steps: readonly CraftStep[], session: EngineSession) {
+  const folders: string[] = [];
+  const placed = steps.map(step => {
+    if (step.command !== 'file.exportBatch' || step.params.dryRun === true) return step;
+    const folder = 'batch-' + (folders.length + 1);
+    folders.push(folder);
+    return { ...step, params: { ...step.params, dir: session.output(folder) } };
+  });
+  return { steps: placed, folders };
+}
+
+async function batchFiles(folders: readonly string[], session: EngineSession) {
+  const files = [];
+  for (const folder of folders) {
+    for (const path of await session.collectTree(folder, batchMime)) {
+      const name = basename(path);
+      files.push({ path, mime: batchMime(name), key: folder + '/' + name, extension: extname(name).slice(1), name: name.slice(-160) });
+    }
+  }
+  // The job saves at most 64 files, and the document is one of them.
+  if (files.length > 63) throw new Refusal('invalid_input', 'Export at most 63 files in one job.');
+  return files;
+}
+
+function batchMime(file: string): Asset['mime'] {
+  const mime = batchMimes[extname(file).toLowerCase()];
+  if (!mime) throw new Error('DesignCraft saved a file of an unexpected type.');
+  return mime;
 }
 
 async function stage(sources: DocumentWork<unknown>['sources'], session: EngineSession) {
@@ -56,11 +96,11 @@ async function stage(sources: DocumentWork<unknown>['sources'], session: EngineS
   return { path, name: source.name };
 }
 
-function script({ work, source, path }: { work: Edit; source: string; path: string }, session: EngineSession) {
+function script({ work, source, path, steps }: { work: Edit; source: string; path: string; steps: readonly CraftStep[] }, session: EngineSession) {
   const { plan, signal, progress } = work;
   return session.run(async commands => {
     engineJson(commands.redact(await commands.command({ command: 'file.open', params: { path: source } })));
-    const texts = plan.input === 'run_command' ? await runSteps({ steps: plan.steps, signal, progress }, commands) : undefined;
+    const texts = plan.input === 'run_command' ? await runSteps({ steps, signal, progress }, commands) : undefined;
     const exporter = plan.format === 'png' ? 'file.exportPng' : 'file.exportPdf';
     const command = plan.input === 'export' ? exporter : 'file.saveAs';
     const idml = plan.format === 'idml';

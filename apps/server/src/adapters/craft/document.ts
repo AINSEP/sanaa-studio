@@ -39,6 +39,8 @@ export type DocumentSession = {
   output(name: string): string;
   useOutput(output: Output & { name: string }): Promise<string>;
   collect(name: string, mime: Asset['mime']): Promise<string[]>;
+  /** As `collect`, for a folder export whose files differ in type and may sit one folder deep. */
+  collectTree(name: string, mimeOf: (file: string) => Asset['mime']): Promise<string[]>;
   validate(output: Output): Promise<void>;
   run<T>(options: { launch: EngineLauncher; program: DocumentProgram; readOnly?: boolean },
     body: (commands: Commands) => Promise<T>): Promise<T>;
@@ -114,7 +116,8 @@ export async function documentSession({ directory, signal, diskBytes = guardLimi
       return source.move(output);
     },
     output: name => fileIn(folders.output, name),
-    collect: (name, mime) => collectOutputs({ directory: folders.output, signal, name, mime }),
+    collect: (name, mime) => collectOutputs({ directory: folders.output, signal, name, mimeOf: () => mime, list: flatOutputs }),
+    collectTree: (name, mimeOf) => collectOutputs({ directory: folders.output, signal, name, mimeOf, list: nestedOutputs }),
     validate,
     run: (options, body) => runDocument({ ...options, folders, signal }, body),
     runExternal: (request, confinement, scope) => runCli({ request, confinement, folders, signal, scope }),
@@ -128,18 +131,35 @@ function fileIn(folder: string, name: string) {
   return join(folder, name);
 }
 
+type Exported = { folder: string; name: string; flat: string };
+type Collection = Job & { name: string; mimeOf(file: string): Asset['mime']; list(folder: string): Promise<Exported[]> };
+
 /** Move a directory export's verified files to the top of out/ after the program has stopped. */
-async function collectOutputs({ directory, signal, name, mime }: Job & { name: string; mime: Asset['mime'] }): Promise<string[]> {
+async function collectOutputs({ directory, signal, name, mimeOf, list }: Collection): Promise<string[]> {
   const exported = fileIn(directory, name);
   if (await realpath(exported) !== exported) throw new Error('The engine replaced the output directory.');
-  const names = await outputNames(exported);
   const files: string[] = [];
-  for (const name of names) {
-    const path = fileIn(exported, name);
-    await validateOutput({ directory: exported, signal, path, mime });
-    const flattened = fileIn(directory, name);
+  for (const entry of await list(exported)) {
+    const path = fileIn(entry.folder, entry.name);
+    await validateOutput({ directory: entry.folder, signal, path, mime: mimeOf(entry.name) });
+    const flattened = fileIn(directory, entry.flat);
     await moveExclusive(path, flattened);
     files.push(flattened);
+  }
+  return files;
+}
+
+async function flatOutputs(folder: string): Promise<Exported[]> {
+  return (await outputNames(folder)).map(name => ({ folder, name, flat: name }));
+}
+
+/** A file in one of the export's folders takes the folder's name first. A linked folder is not followed. */
+async function nestedOutputs(root: string): Promise<Exported[]> {
+  const files: Exported[] = [];
+  for (const entry of await flatOutputs(root)) {
+    const folder = join(root, entry.name);
+    if (!(await lstat(folder)).isDirectory()) files.push(entry);
+    else files.push(...(await flatOutputs(folder)).map(file => ({ ...file, flat: entry.name + ' - ' + file.name })));
   }
   return files;
 }

@@ -7,7 +7,8 @@ import { runCommandInput, convertInput, exportInput, inspectInput, type DesignCr
 const target = { id: '00000000-0000-4000-8000-000000000002', assetId: exampleId };
 const editNotes = 'Saves a fresh Library asset. Follow the job with design.job.get.';
 // With no path the engine returns the booklet inside its reply, and Studio files only the job's own result.
-const commandNotes = 'file.printBooklet cannot save a booklet here; design.export makes a PDF of the pages without imposing them.';
+const commandNotes = 'file.printBooklet cannot save a booklet here; design.export makes a PDF of the pages without imposing them. '
+  + 'file.exportBatch saves each exported file to the Library as its own item; leave out dir.';
 
 type Runtime = DocumentRuntime<DesignCraftEdit, DesignCraftInspect, { assetId: string; text: string }, DesignCraftFormat>;
 
