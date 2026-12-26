@@ -8,7 +8,7 @@ import { chatToolOptions, models } from './profile.js';
 type NativeId = keyof typeof models;
 type Runtime = ReturnType<typeof createNativeAgentRuntime>;
 type CliStatus = ProviderStatus & { id: keyof typeof names };
-/** The external driver is for tests and has no models. Gemini CLI is retired, and the page adds its row itself. */
+/** The external driver is for tests and has no models. The retired provider is listed separately without probing for models. */
 const isCli = (row: ProviderStatus): row is CliStatus => row.id !== externalDriver && row.id !== 'gemini';
 type Scan = { providers: ProviderStatus[]; env: NodeJS.ProcessEnv; personal: boolean };
 
@@ -18,7 +18,13 @@ const authStatus = { 'signed-in': 'ok', 'signed-out': 'missing', unsupported: 'm
 /** The runtimes with the models Jini discovers for them. Sign-in comes from Studio's own stricter inventory. */
 export async function listAgents({ providers, env, personal }: Scan): Promise<ChatAgent[]> {
   const runtime = createNativeAgentRuntime({ env });
-  try { return await Promise.all(providers.filter(isCli).map(row => agentRow(row, { runtime, env, personal }))); }
+  try {
+    const rows = await Promise.all(providers.filter(isCli).map(row => agentRow(row, { runtime, env, personal })));
+    const retired = providers.find(row => row.auth === 'unsupported' && row.id === 'gemini');
+    if (retired) rows.push({ id: retired.id, name: 'Gemini CLI', available: false,
+      authStatus: 'missing', retiredReason: 'Consumer sign-in retired' });
+    return rows;
+  }
   finally { await runtime.dispose({}); }
 }
 

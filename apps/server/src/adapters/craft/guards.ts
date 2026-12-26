@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import type { Readable } from 'node:stream';
-import { aggregateProcessMemory, selectProcessTree } from '@jini-ai/diagnostics';
+import { aggregateProcessMemory, selectProcessTree } from '@jini-ai/observability/support-bundle';
 
 import { footprintBytes, type MemoryWatch } from '@jini-ai/platform/sandbox';
 

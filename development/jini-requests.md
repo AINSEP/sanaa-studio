@@ -1,6 +1,6 @@
 # Jini integration requests
 
-All Jini dependencies resolve from npm at 0.7.8. Sketch now consumes the published `@jini-ai/canvas/adapters/excalidraw` binding. The older entries describe decisions made before that migration. No linked or modified checkout is required.
+Jini dependencies resolve from npm at 0.7.54. Sketch now consumes the published `@jini-ai/canvas/adapters/excalidraw` binding. The older entries describe decisions made before that migration. No linked or modified checkout is required.
 
 | Gap or integration edge | Phase 1 decision |
 | --- | --- |
@@ -50,7 +50,7 @@ Jini 0.7.7 provides app-owned Codex rollouts and an isolated SQLite index throug
 
 - **Publish a small, slot-based dock header.** In 0.7.8, the public binding and pane take admin permissions, plugin cleanup, runtime settings, skill install and other CMS-oriented ports. The stock header renders a switcher and gear and has no direct New chat, Expand or Close slots. Studio uses the published layout and theme CSS, `ConversationTitle` and `ConversationList`, with a thin host row for placement and the missing actions. Request a dock chrome binding that has no admin state dependency and supports injected icon actions. 0.7.48's `ChatDockHeader` covers the bar, but Studio's row also needs New chat disabled while a reply is running, Close hidden on wide windows, and its own labels, icons and order.
 - **Make fetch/SSE settlement unambiguous.** Resolved in 0.7.48. Studio reads the one typed outcome from `onSettled` and delivers the pane's callbacks from it. The host still binds the run ID up front so Stop addresses the same server run.
-- **Allow the runtime picker to list a retired runtime with a reason.** The picker half is resolved in 0.7.48: a row with `retiredReason` shows disabled under its own ID. Jini's agents route (`GET /api/agents` and the rescan) still removes retired rows, so Studio adds the Gemini row on the page from its sign-in status. Request the route keep a row that carries `retiredReason`. The worker still returns an explicit refusal.
+- **Keep retired rows in the runtime picker.** Resolved in 0.7.49. The agents and rescan routes keep rows with `retiredReason`, which the picker displays as disabled. Studio now marks the row in the runtime inventory.
 - **Bridge neutral chat actions separately from accent ink.** The 0.7.8 fallback maps chat strong text to accent ink. Studio maps chat strong text back to neutral foreground in the host stylesheet. The Send button half is resolved in 0.7.48: Studio sets `--jini-chat-send-fill` and `--jini-chat-send-ink`. Still open: separate text and interactive accent inputs, and a hover token for Send, which Studio sets with its own rule.
 - **Accept errors from another window in the window reporter.** The editors run in same-origin frames, whose errors are not `instanceof Error` in Studio's window, so their message and stack are lost, and a Rust panic's text reaches only the frame's `console.error`. Request the reporter accept both. The fix is assigned for 0.7.50; Studio then drops its copy in `apps/studio/src/editor-frame/crashes/`.
 

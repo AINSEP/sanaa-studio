@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState, createEl
 import { FetchQueryProvider, useCachedLoader, useFetchQuery, useFetchQueryScope, useInvalidate } from '@jini-ai/ui/fetch-query';
 import { useT } from '@jini-ai/ui';
 import type { z } from 'zod';
-import type { BuiltinWorkspacePath, ModulePath } from '@sanaa/contracts';
+import { approvalReloadMessage, type BuiltinWorkspacePath, type ModulePath } from '@sanaa/contracts';
 import { isUnusableReply, type StudioApi } from './api.js';
 import { jobFollower } from './job-events.js';
 import { PageActive } from '../shell/page-slots.js';
@@ -26,7 +26,7 @@ export function useTools(api: StudioApi, useTHook = useT) {
       const result = await api.invoke(id, input, approval);
       if (!result.ok) {
         if (result.code === 'approval_required') refresh();
-        const message = refusalNotice(result, approval);
+        const message = refusalNotice(result, t, approval);
         if (message !== undefined) fail(message);
         return;
       }
@@ -45,9 +45,10 @@ export function useTools(api: StudioApi, useTHook = useT) {
  * The failure notice for a refused call. None for the owner's own call that now waits for them: the refreshed card asks,
  * and the server's text is for agents. A refused approval (expired, or for other input) is a failure like any other.
  */
-function refusalNotice({ code, message, errorId }: { code: string; message: string; errorId?: string }, approval?: string) {
+function refusalNotice({ code, message, errorId }: { code: string; message: string; errorId?: string }, t: ReturnType<typeof useT>, approval?: string) {
   if (code === 'approval_required' && !approval) return undefined;
-  return message + (errorId ? ' (' + errorId + ')' : '');
+  const copy = message === approvalReloadMessage ? t(approvalReloadMessage) : message;
+  return copy + (errorId ? ' (' + errorId + ')' : '');
 }
 
 function useNotice() {

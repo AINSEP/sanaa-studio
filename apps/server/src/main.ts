@@ -162,7 +162,7 @@ async function listen(required: { host: Awaited<ReturnType<typeof compose>>; con
   const mcpToken = token();
   const studio = resolve(config.SANAA_STUDIO_DIR ?? file('../../studio/dist'));
   let address = '';
-  const pageEvents = pageEventsHandler({ observability: host.errors.observability, sameOrigin: req => localAccessPolicy.acceptsJson(req, address) });
+  const pageEvents = pageEventsHandler({ observability: host.errors.observability, signals: resources.trace?.signals });
   const server = resources.server = createServer({ requestTimeout: uploadPatienceMs, headersTimeout: 10_000 }, (req, res) => {
     void route({ host, ownerSession, mcpToken, studio, address, access: localAccessPolicy, pageEvents }, req, res).catch(error => {
       host.errors.reporter.record({ error, operation: 'http.recover', step: 'Close interrupted request' });

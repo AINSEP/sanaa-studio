@@ -112,11 +112,12 @@ function useShell(session: Session) {
   return { nav, editor, column, narrow, closeColumn, go, chatShown, chatOpened };
 }
 
-function Studio({ api }: { api: StudioApi }) {
+function Studio({ api, events }: { api: StudioApi; events: ReturnType<typeof startPageEvents> }) {
   const t = useT();
   const session = useTools(api);
   const shell = useShell(session);
   const { nav, editor, column, narrow, chatShown, chatOpened } = shell;
+  usePageEvents(events, nav);
   const access = useLocalAccess(session);
   useDisclosureEscape();
   const diagnostics = useStudioDiagnostics(session);
@@ -144,6 +145,18 @@ function Studio({ api }: { api: StudioApi }) {
       assistant={chatOpened && <KitErrorBoundary title={t('The assistant could not be shown.')} incident={{ step: 'Show the assistant dock', operation: 'ui.chat' }}>
         <AssistantSurface session={session} inventory={inventory} visible={chatShown} close={shell.closeColumn}/>
       </KitErrorBoundary>}/>;
+}
+
+function usePageEvents(events: ReturnType<typeof startPageEvents>, nav: ReturnType<typeof useNavigation>) {
+  const page = pagePattern(nav);
+  useEffect(() => () => events.dispose(), [events]);
+  useEffect(() => { if (page) events.view(page); }, [events, page]);
+}
+
+function pagePattern({ page, workspace }: ReturnType<typeof useNavigation>) {
+  if (page?.startsWith('/modules/')) return '/modules/:module/:page';
+  if (page !== workspace.route.path) return page;
+  return page + Object.keys(workspace.params).map(name => '/:' + name).join('');
 }
 
 type ShellPageProps = {
@@ -194,10 +207,10 @@ if (root) startStudio(root, createApi(fetch));
 function startStudio(root: HTMLElement, api: StudioApi) {
   startStudioTab();
   startDesktopLeave(window);
-  const { reporter } = startPageEvents(window);
-  createRoot(root).render(<UiFailureProvider reporter={reporter}><UiKitProvider kit={uiKit}><I18nProvider dictionaries={dictionaries} initialLocale="en">
+  const events = startPageEvents(window);
+  createRoot(root).render(<UiFailureProvider reporter={events.reporter}><UiKitProvider kit={uiKit}><I18nProvider dictionaries={dictionaries} initialLocale="en">
     <ShellBoundary fallback={<ShellFallback/>}>
-      <ReadProvider><ResourcesProvider api={api}><PageSlotsProvider><Studio api={api}/></PageSlotsProvider></ResourcesProvider></ReadProvider>
+      <ReadProvider><ResourcesProvider api={api}><PageSlotsProvider><Studio api={api} events={events}/></PageSlotsProvider></ResourcesProvider></ReadProvider>
     </ShellBoundary>
   </I18nProvider></UiKitProvider></UiFailureProvider>);
 }

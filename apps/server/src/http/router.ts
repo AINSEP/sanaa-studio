@@ -1,6 +1,7 @@
+import { QUIET_REQUEST_HEADER } from '@jini-ai/core/contracts/observability';
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 import { finished } from 'node:stream/promises';
-import { editorTransferPath, fontBytesLimit, ok, pageEventsPath, Refusal, refuse, toolCall, type LocalAccessMode, type LocalAccessStatus, type McpCredential } from '@sanaa/contracts';
+import { approvalReloadMessage, editorTransferPath, fontBytesLimit, ok, pageEventsPath, Refusal, refuse, toolCall, type LocalAccessMode, type LocalAccessStatus, type McpCredential } from '@sanaa/contracts';
 import { voiceRoute } from './voice.js';
 import { streamChat } from './chat.js';
 import { externalDriverRoute } from './external-driver.js';
@@ -25,18 +26,36 @@ type Runtime = {
 
 export async function route(runtime: Runtime, req: IncomingMessage, res: ServerResponse) {
   res.setHeader('x-content-type-options', 'nosniff');
-  const isPage = (path: string) => path === '/' || runtime.host.routes.table().match(path) !== undefined;
-  if (!runtime.access.trustedSite(req, runtime.address, isPage)) return json(res, refuse('unavailable', 'This request must come from the local Studio origin.'), 403);
+  const isPage = (path: string) => studioRoute(path, runtime.host.routes.table())?.page === true;
   const path = URL.parse(req.url ?? '/', runtime.address)?.pathname;
   if (path === undefined) return json(res, refuse('invalid_input', 'Send a valid request path.'), 400);
+  const credentials = accessCredentials(runtime, { req, path });
+  const admission = runtime.access.trustedSite(req, { address: runtime.address, isPage, credentials });
+  if (!admission.ok) return rejectSite(res, admission);
   const tracked = trackRoute(pattern => runtime.host.errors.observability.trackRequest({ method: req.method ?? 'GET', path: pattern }));
   try {
     const input = { req, res, path, matched: tracked.matched };
     const result = await operation(runtime.host.errors, { name: 'http.request', work: async () => ok(await dispatch(runtime, input)) });
     if (!result.ok) sendFailure(res, result, runtime.host.errors);
   } finally {
-    tracked.end(res.statusCode);
+    tracked.end(res);
   }
+}
+
+function rejectSite(res: ServerResponse, admission: Extract<ReturnType<LocalAccessPolicy['trustedSite']>, { ok: false }>) {
+  if (admission.status === 401) return json(res, { ok: false, code: admission.code, message: admission.message }, 401);
+  return json(res, refuse('unavailable', 'This request must come from the local Studio origin.'), 403);
+}
+
+function accessCredentials({ ownerSession, host, mcpToken }: Runtime, { req, path }: Pick<Request, 'req' | 'path'>) {
+  const shell = ownerSession.credential;
+  if (path !== '/mcp') return { shell };
+  const token = req.headers.authorization?.match(/^Bearer ([^\s,]+)$/)?.[1];
+  return { shell, bearer: token && host.chat.authorized(token) ? token : mcpToken };
+}
+
+function acceptsJson(runtime: Runtime, input: Pick<Request, 'req' | 'path'>) {
+  return runtime.access.acceptsJson(input.req, runtime.address, accessCredentials(runtime, input));
 }
 
 // A request is tracked from the moment its route matches, so the trace only ever holds a route pattern, never an address.
@@ -45,9 +64,9 @@ function trackRoute(start: (pattern: string) => ReturnType<Runtime['host']['erro
   const matched = (pattern: string) => (open ??= { pattern, tracker: start(pattern) });
   return {
     matched: (pattern: string) => { matched(pattern); },
-    end(statusCode: number) {
+    end(res: ServerResponse) {
       const { pattern, tracker } = matched('unmatched');
-      tracker.end({ statusCode, routePattern: pattern });
+      tracker.end({ statusCode: res.statusCode, routePattern: pattern, quietWhenFast: res.getHeader(QUIET_REQUEST_HEADER) === '1' });
     },
   };
 }
@@ -79,7 +98,13 @@ async function page(runtime: Runtime, { req, res, path, matched }: Request) {
   const routes = runtime.host.routes.table();
   const found = studioRoute(path, routes);
   if (found) matched(found.pattern);
-  return sendFile(req, res, await studioFile({ root: runtime.studio, path, routes }));
+  const file = await studioFile({ root: runtime.studio, path, routes });
+  if (found?.page && runtime.access.mayStartOwnerSession(req, runtime.address) && await runtime.host.settings.localAccess() === 'open') {
+    // A browser reloading after a restart needs the current launch's session.
+    res.setHeader('cache-control', 'no-store');
+    res.setHeader('set-cookie', runtime.ownerSession.setCookie());
+  }
+  return sendFile(req, res, file);
 }
 
 async function api(runtime: Runtime, input: Request) {
@@ -122,7 +147,7 @@ async function owner(runtime: Runtime, input: Request) {
   if (at(input, '/api/voice')) return voiceRoute(runtime.host.voice, input);
   if (isEditorLivePath(path)) return editorPage(runtime, input);
   if (chatPaths.has(path)) return chatPage(runtime, input);
-  // Jini's route checks the origin and the JSON body itself.
+  // The origin and local-access checks above also protect the telemetry ingress.
   if (runtime.pageEvents && at(input, pageEventsPath)) return pageEvents(runtime.pageEvents, input);
   if (req.method === 'POST') return ownerPost(runtime, input);
   if (req.method === 'GET' && at(input, '/api/local-access/token')) return mcpCredential(runtime, { req, res });
@@ -134,14 +159,14 @@ const chatPaths = new Set(['/api/agents', '/api/agents/rescan', '/api/attachment
 /** Jini's chat routes. Upload bytes are posted as they are; every other change is JSON. */
 function chatPage(runtime: Runtime, { req, res, path }: Request) {
   const upload = path === '/api/attachments' && req.method === 'POST';
-  if (!upload && !isRead(req) && !runtime.access.acceptsJson(req, runtime.address)) return unsupportedMedia(res);
+  if (!upload && !isRead(req) && !acceptsJson(runtime, { req, path })) return unsupportedMedia(res);
   return runtime.host.chatRoutes({ req, res, path, address: runtime.address });
 }
 
 /** Document bytes are posted as they are; everything else an editor page posts is JSON. */
 function editorPage(runtime: Runtime, { req, res, path, matched }: Request) {
   const needsJson = req.method === 'POST' && !path.startsWith(editorTransferPath);
-  if (needsJson && !runtime.access.acceptsJson(req, runtime.address)) return unsupportedMedia(res);
+  if (needsJson && !acceptsJson(runtime, { req, path })) return unsupportedMedia(res);
   return serveEditorLive(runtime.host.editorLive, { req, res, path, matched, address: runtime.address });
 }
 
@@ -229,7 +254,7 @@ async function ownerPost(runtime: Runtime, input: Request) {
     catch (error) { req.resume(); throw error; }
   }
   if (at(input, '/api/uploads/font')) return json(res, await host.files.stage(await readBytes(req, fontBytesLimit), { kind: 'font' }));
-  if (!runtime.access.acceptsJson(req, runtime.address)) return unsupportedMedia(res);
+  if (!acceptsJson(runtime, input)) return unsupportedMedia(res);
   if (at(input, '/api/tools/call') || at(input, '/api/tools/agent')) return callTool(runtime, input);
   if (at(input, '/api/chat')) return streamChat(host, req, res);
   throw new Refusal('not_found', 'Route not found.');
@@ -242,20 +267,19 @@ async function pageEvents(handle: RequestListener, { req, res }: Request) {
 }
 
 async function callTool(runtime: Runtime, { req, res, path }: Request) {
-  const caller = path === '/api/tools/call' ? 'owner' : 'agent';
+  const ownerRoute = path === '/api/tools/call';
+  const caller = ownerRoute && shellAuthorized(runtime, req) ? 'owner' : 'agent';
   const input = await readJson(req);
-  const result = await runtime.host.dispatcher.call(input, caller, { signal: clientSignal(res) });
   const call = toolCall.safeParse(input).data;
-  if (result.ok && caller === 'owner' && isLockRequest(call)) {
-    res.setHeader('set-cookie', runtime.ownerSession.setCookie());
+  if (caller === 'agent' && call?.approval) {
+    return json(res, refuse('approval_required', approvalReloadMessage), 403);
   }
-  return json(res, result);
+  if (caller === 'agent' && ownerRoute && call?.id === 'chat.approval.respond') {
+    return json(res, refuse('approval_self_response', approvalReloadMessage), 403);
+  }
+  return json(res, await runtime.host.dispatcher.call(input, caller, { signal: clientSignal(res) }));
 }
 
-function isLockRequest(call: ReturnType<typeof toolCall.parse> | undefined) {
-  if (call?.id !== 'settings.local_access.set' && call?.id !== 'studio.settings.set') return false;
-  return typeof call.input === 'object' && call.input !== null && 'localAccess' in call.input && call.input.localAccess === 'locked';
-}
 
 function unsupportedMedia(res: ServerResponse) {
   return json(res, refuse('invalid_input', 'Send an application/json request.'), 415);
@@ -268,6 +292,6 @@ async function mcp(runtime: Runtime, req: IncomingMessage, res: ServerResponse) 
     return json(res, refuse('unavailable', 'Local access is locked. Send the current MCP bearer token.'), 401);
   }
   if (req.method !== 'POST') { res.writeHead(405, { allow: 'POST' }).end(); return; }
-  if (!runtime.access.acceptsJson(req, runtime.address)) return unsupportedMedia(res);
+  if (!acceptsJson(runtime, { req, path: '/mcp' })) return unsupportedMedia(res);
   return serveMcp({ req, res, mount: runtime.host.mcp, caller: run ?? { kind: 'external-agent' }, reporter: runtime.host.errors.reporter });
 }

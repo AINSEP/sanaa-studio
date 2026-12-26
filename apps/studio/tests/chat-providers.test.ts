@@ -32,7 +32,8 @@ test('a sign-in check that fails says so', async () => {
 test('the picker keeps the retired Gemini row, once, after the model list arrives', () => {
   const t = ((key: string) => key) as Parameters<typeof pickerAgents>[0]['t'];
   const providers: ProviderStatus[] = [{ id: 'codex', installed: true, auth: 'signed-in' }, { id: 'gemini', installed: true, auth: 'unsupported' }];
-  const rows = pickerAgents({ agents: [{ id: 'codex', name: 'Codex CLI', available: true }], providers, t });
+  const rows = pickerAgents({ agents: [{ id: 'codex', name: 'Codex CLI', available: true },
+    { id: 'gemini', name: 'Gemini CLI', retiredReason: 'Consumer sign-in retired' }], providers, t });
   assert.deepEqual(rows.map(row => row.id), ['codex', 'gemini']);
   assert.equal(rows.at(-1)!.retiredReason, 'Consumer sign-in retired');
   assert.deepEqual(pickerAgents({ agents: rows, providers, t }).map(row => row.id), ['codex', 'gemini']);

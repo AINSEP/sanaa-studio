@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { chmod, copyFile, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import test, { type TestContext } from 'node:test';
+import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { ChatProvider } from '@sanaa/chat';
 import { chatAgent, chatAttachment, chatMessage, conversation, studioSettings, type ChatAttachmentRef } from '@sanaa/contracts';
@@ -85,17 +86,43 @@ test('agent behavior survives a restart and Always on is read for every new work
   const cli = recorder();
   const first = await fixture({ root, provider: cli.provider });
   try {
-    await chatCall(first, 'studio.settings.set', { alwaysOn: false, stopOnExit: true });
+    await chatCall(first, 'studio.settings.set', { alwaysOn: false, stopOnExit: true, historyCompaction: false });
   } finally { await first.close(); }
   const restarted = await fixture({ root, provider: cli.provider });
   context.after(() => restarted.close());
   const saved = studioSettings.parse(await chatCall(restarted, 'studio.settings.get', {}));
   assert.equal(saved.alwaysOn, false);
   assert.equal(saved.stopOnExit, true);
+  assert.equal(saved.historyCompaction, false);
   await send(restarted, { message: 'Always on is off' });
   await chatCall(restarted, 'studio.settings.set', { alwaysOn: true });
   await send(restarted, { message: 'Always on is on' });
   assert.deepEqual(cli.turns.map(turn => turn.alwaysOn), [false, true]);
+});
+
+test('history compaction follows the saved choice at startup', async context => {
+  const root = await scratch(context, 'chat-compaction');
+  const { provider } = recorder();
+  const first = await fixture({ root, provider });
+  try {
+    await chatCall(first, 'studio.settings.set', { historyCompaction: false });
+    await send(first, { message: 'Record a finished reply' });
+  } finally { await first.close(); }
+  const db = new DatabaseSync(join(root, 'studio.sqlite'));
+  try {
+    const legacy = JSON.stringify([{ kind: 'tool_use', id: 'call', name: 'tool', input: { data: 'x'.repeat(70_000) } }]);
+    db.prepare("UPDATE ai_chat_messages SET events_json = ? WHERE run_status = 'succeeded'").run(legacy);
+    const read = () => db.prepare("SELECT events_json FROM ai_chat_messages WHERE run_status = 'succeeded'").get()?.events_json;
+    const disabled = await fixture({ root, provider });
+    try { await chatCall(disabled, 'studio.settings.set', { historyCompaction: true }); }
+    finally { await disabled.close(); }
+    assert.equal(read(), legacy);
+    const enabled = await fixture({ root, provider });
+    try {
+      for (let attempt = 0; attempt < 50 && read() === legacy; attempt++) await delay(20);
+      assert.match(String(read()), /truncated before persisting/);
+    } finally { await enabled.close(); }
+  } finally { db.close(); }
 });
 
 async function latest(app: HttpFixture) {
@@ -209,13 +236,15 @@ test('the agents route lists models without paths, environment or credentials, t
   assert.equal(response.status, 200, body);
   const { agents } = z.object({ agents: z.array(chatAgent) }).parse(JSON.parse(body));
   assert.deepEqual(agents.map(agent => agent.id).slice(0, 4), ['local', 'claude', 'codex', 'opencode']);
-  assert.ok(!agents.some(agent => agent.id === 'gemini'), 'The page adds the retired Gemini row.');
+  assert.equal(agents.find(agent => agent.id === 'gemini')?.retiredReason, 'Consumer sign-in retired');
   const claude = agents.find(agent => agent.id === 'claude')!;
   assert.ok(claude.models?.some(model => model.id === 'sonnet'), body);
   assert.ok(claude.reasoningOptions?.length);
   assert.doesNotMatch(body, new RegExp([app.bin, process.env.HOME!, 'sk-fixture-secret', 'PATH', 'launchPath'].join('|')));
   const rescan = await app.post('/api/agents/rescan', {});
-  assert.equal(rescan.status, 200, await rescan.text());
+  assert.equal(rescan.status, 200);
+  const refreshed = z.object({ agents: z.array(chatAgent) }).parse(await rescan.json());
+  assert.equal(refreshed.agents.find(agent => agent.id === 'gemini')?.retiredReason, 'Consumer sign-in retired');
   await refusesOutsiders(app, [['GET', '/api/agents'], ['POST', '/api/agents/rescan'], ['POST', '/api/attachments?batch=' + randomUUID() + '&name=a.txt'],
     ['DELETE', '/api/attachments']]);
 });

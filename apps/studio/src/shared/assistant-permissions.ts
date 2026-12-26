@@ -8,7 +8,6 @@ function capabilityRows(t: ReturnType<typeof useT>) {
     { key: 'shell', label: t('Terminal commands'), description: t('Run tools and scripts in a terminal.') },
     { key: 'fileWrite', label: t('File editing'), description: t('Create and edit local files.') },
     { key: 'web', label: t('Web tools'), description: t("Use the CLI's own web fetch and search tools.") },
-    { key: 'subagents', label: t('Subagents'), description: t('Delegate work to other agents.') },
     { key: 'workflows', label: t('Workflows'), description: t('Use native scheduled tasks and worktrees.') },
     { key: 'loginEnvironment', label: t('Login shell environment'),
       description: t("Use your login shell's variables. Names ending in _API_KEY, _TOKEN or _SECRET are left out.") },

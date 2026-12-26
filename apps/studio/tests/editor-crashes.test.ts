@@ -36,7 +36,7 @@ function fail(child: EventTarget, fields: Record<string, unknown>, type = 'error
   assert.equal(event.defaultPrevented, false);
 }
 
-test("another window's error reaches the server with its name, message and stack", async () => {
+test("another window's error keeps the message and stack frames while masking the stack headline", async () => {
   const bodies: string[] = [];
   const events = startPageEvents(new EventTarget(), { fetch: async (_path, input) => {
     bodies.push(String(input?.body));
@@ -52,7 +52,8 @@ test("another window's error reaches the server with its name, message and stack
   const sent = JSON.parse(bodies[0]!) as { error: { message: string; stack?: string }; context: { attributes: unknown } }[];
   assert.equal(sent.length, 1);
   assert.match(sent[0]!.error.message, /craft 1\.2\.0: TypeError: no canvas/);
-  assert.match(sent[0]!.error.stack ?? '', /TypeError: no canvas\n\s+at /);
+  assert.equal(sent[0]!.error.stack, thrown.stack?.replace(/^.*(?=\n)/, 'Error'));
+  assert.doesNotMatch(sent[0]!.error.stack ?? '', /no canvas/);
   assert.deepEqual(sent[0]!.context.attributes, { module: 'craft', version: '1.2.0' });
 });
 

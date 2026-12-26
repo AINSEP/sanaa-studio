@@ -48,6 +48,7 @@ test('compiled host hands Electron its owner session over child IPC for the Stud
   const exits = once(child.child, 'exit');
   try {
     const { address, cookie } = await child.ready;
+    await verifyDesktopApproval({ address, cookie });
     const request = new Request('sanaa://studio/api/tools/call', { method: 'POST', headers: {
       'content-type': 'application/json', cookie: 'sanaa_owner=not-owner',
     }, body: JSON.stringify({ id: 'chat.conversation.list', input: {} }) });
@@ -56,7 +57,7 @@ test('compiled host hands Electron its owner session over child IPC for the Stud
       body: JSON.stringify({ id: 'settings.local_access.set', input: { localAccess: 'locked' } }),
     });
     assert.equal(locked.status, 200);
-    assert.ok(locked.headers.get('set-cookie')?.startsWith(cookie + ';'));
+    assert.equal(locked.headers.get('set-cookie'), null);
     const response = await proxyStudio({ request, address, cookie });
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('set-cookie'), null);
@@ -67,6 +68,25 @@ test('compiled host hands Electron its owner session over child IPC for the Stud
     await rm(root, { recursive: true, force: true });
   }
 });
+
+async function verifyDesktopApproval({ address, cookie }: { address: string; cookie: string }) {
+  const headers = { 'content-type': 'application/json' };
+  const denied = await fetch(address + '/api/tools/call', {
+    method: 'POST', headers, body: JSON.stringify({ id: 'chat.send', input: { message: 'Review this reply.' } }),
+  });
+  assert.equal(denied.status, 200);
+  assert.match(await denied.text(), /approval_required/);
+  const call = (id: string, input: object) => proxyStudio({ address, cookie, request: new Request('sanaa://studio/api/tools/call', {
+    method: 'POST', headers, body: JSON.stringify({ id, input }),
+  }) });
+  const listed = await call('studio.approvals.list', {});
+  assert.equal(listed.status, 200);
+  const { value: [card] } = await listed.json() as { value: { id: string; tool: string }[] };
+  assert.equal(card?.tool, 'chat.send');
+  const response = await call('chat.approval.respond', { id: card.id, approve: false });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ok: true, value: { accepted: true } });
+}
 
 test('startup from source loads the default guidance and removes a dead legacy PID', async () => {
   const root = await mkdtemp(resolve('.cache', 'sanaa-stale-'));

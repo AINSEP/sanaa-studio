@@ -1,15 +1,16 @@
 import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
+import type { ObservabilitySignalSink } from '@jini-ai/core/contracts/observability-module';
 import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { loadPackagedProviderPlugins } from '@jini-ai/plugins/host/node';
 import { openDefaultLocalTrace } from '@jini-ai/provider-plugins/observability-sqlite-trace/default';
-import { openSqliteTrace as openPackagedTrace } from '@jini-ai/provider-plugins/observability-sqlite-trace/load';
+import { openSqliteTrace as openPackagedTrace, openSqliteTraceDatabase, openSqliteTraceReadConnection } from '@jini-ai/provider-plugins/observability-sqlite-trace/load';
 import { dirname, join } from 'node:path';
 import { traceUnavailable } from './errors.js';
 
 /** `local` is the default-on trace in the data directory; without it the path is an explicit dev/test trace. */
 export type TraceSettings = { path: string; scenario: string; commit: string; local?: boolean };
 
-type TracePorts = { aiTrace: AiTraceSink; observability: ObservabilityPort };
+type TracePorts = { aiTrace: AiTraceSink; observability: ObservabilityPort; signals?: ObservabilitySignalSink };
 
 /** Where the default-on trace lives inside a data directory. */
 export function localTracePath(dataDir: string): string {
@@ -25,9 +26,9 @@ export async function openTrace(required: { settings: TraceSettings },
   optional: { onFailure?(error: unknown): void } = {}): Promise<(TracePorts & { close(): Promise<void> }) | undefined> {
   const { settings } = required;
   if (!settings.local) return openSqliteTrace({ settings }, optional);
-  const trace = openDefaultLocalTrace({ appName: 'sanaa', dataDir: dirname(settings.path) }, { path: settings.path });
+  const trace = openDefaultLocalTrace({ appName: 'sanaa', dataDir: dirname(settings.path) }, { path: settings.path, open: openSqliteTraceDatabase, openReader: openSqliteTraceReadConnection });
   // Jini's helper reports its own write failures, once, as an OBSERVABILITY_SQLITE_UNAVAILABLE warning.
-  return trace && { aiTrace: trace.aiTraceSink, observability: trace.observability, close: () => trace.close() };
+  return trace && { aiTrace: trace.aiTraceSink, observability: trace.observability, signals: trace.signals, close: () => trace.close() };
 }
 
 /** Opens the dev/test trace file and both providers through Jini's integrity-checked loader, tagged with scenario and commit. */

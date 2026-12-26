@@ -80,6 +80,17 @@ test('a lost session is reported only when the turn did nothing', () => {
   assert.throws(() => native.finish(lost), error => !(error instanceof SessionLost));
 });
 
+test('an output-limited reply settles successfully and keeps the text it received', () => {
+  const { events, native } = collect();
+  native.observe({ type: 'text_delta', delta: 'Partial reply' });
+  native.finish({ state: 'succeeded', reason: 'output_limit', code: 0 });
+  assert.deepEqual(events, [
+    { kind: 'text', text: 'Partial reply' },
+    { kind: 'status', code: 'output_limit', label: 'The CLI reached its output limit.' },
+  ]);
+  assert.doesNotThrow(() => collect().native.finish({ state: 'succeeded', reason: 'output_limit', code: 0 }));
+});
+
 test('an empty reply reports a known finish limit', () => {
   const { native } = collect();
   native.observe({ type: 'usage', stopReason: 'max_tool_turns' });
