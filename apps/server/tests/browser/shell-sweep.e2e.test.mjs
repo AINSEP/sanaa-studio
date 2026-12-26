@@ -49,14 +49,15 @@ function looker({ page, label, scheme, findings }) {
 
 async function runCase(shared, { scheme, width, item }) {
   const context = await shared.browser.newContext({ viewport: { width, height: 900 }, locale: 'en-US', timezoneId: 'UTC', reducedMotion: 'reduce' });
-  const label = [scheme, width, shared.state, item.name].join(' ');
+  // The theme stays in the first word, so each theme's findings are listed apart.
+  const label = [item.theme ? scheme + '-' + item.theme : scheme, width, shared.state, item.name].join(' ');
   try {
     await context.addInitScript({ path: scanner });
     await withModules(context, shared.manifests);
     if (item.standIn !== false) await standInEditors(context, shared.manifests);
     const page = await context.newPage();
     page.setDefaultTimeout(5000);
-    await shellFixture(page, scheme);
+    await shellFixture(page, scheme, item.theme);
     await item.prepare?.(page);
     await page.goto(shared.address + item.path);
     await page.locator('.studio-main').waitFor();
@@ -96,6 +97,12 @@ function emptyItems(routes) {
   ];
 }
 
+/** The other two designs change the colours only, so the shell and the busiest pages stand for them. */
+const themedItems = ['paper', 'graphite'].flatMap(theme => [
+  { name: 'around /plugins', path: '/plugins', walk: walkShell },
+  ...['/library', '/canvas', '/brand', '/settings'].map(pageItem),
+].map(item => ({ ...item, theme })));
+
 const casesFor = (schemes, sizes, items) => schemes.flatMap(scheme => sizes.flatMap(width => items.map(item => ({ scheme, width, item }))));
 
 async function start(t) {
@@ -112,7 +119,7 @@ async function start(t) {
   return { data, studio, browser };
 }
 
-test('every Studio surface and text keeps to the page colours', { timeout: 420_000 }, async t => {
+test('every Studio surface and text keeps to the page colours', { timeout: 540_000 }, async t => {
   const { data, studio, browser } = await start(t);
   const manifests = await moduleManifests();
   const registry = await (await fetch(studio.address + '/api/registry')).json();
@@ -124,6 +131,7 @@ test('every Studio surface and text keeps to the page colours', { timeout: 420_0
   shared.state = 'filled';
   const filled = routes.filter(route => route.kind === 'workspace' && !route.path.startsWith('/modules/')).map(route => pageItem(route.path));
   for (const scheme of ['light', 'dark']) await runAll(shared, casesFor([scheme], [1440], [...filled, pageItem('/activity')]));
+  for (const scheme of ['light', 'dark']) await runAll(shared, casesFor([scheme], [1440], themedItems));
   const lines = shared.findings.lines();
   const report = ['Visited: ' + [...shared.views].sort().join(', '), ...lines].join('\n');
   await writeFile(new URL('findings.txt', review), report + '\n');
