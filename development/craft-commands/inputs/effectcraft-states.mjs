@@ -17,6 +17,12 @@ const pin = x => ['puppet.addPin', { ...top, position: [x, x] }];
 const keys = [keyAt(0, 40), keyAt(0.25, 70), keyAt(0.5, 100), allKeys];
 
 const to = (when, ...steps) => ({ when, steps });
+// A vertex is named by the mask's own id, which only the reply to its creation gives.
+const selectedVertex = async context => {
+  const made = await call(context, ...mask);
+  await call(context, ...chosen);
+  await call(context, 'mask.selectVertices', { vertices: [{ layer: '#1', mask: made.mask ?? made.id, index: 0 }] });
+};
 
 /** Every state. `render` makes the render queue's input, `project` the path of a saved project. */
 export function statesFor({ render, project }) {
@@ -52,8 +58,7 @@ function keyStates() {
 function layerStates() {
   return [
     to(/have no masks|no such mask|no masks|no mask:/u, mask, chosen),
-    to(/select mask vertices|select one mask vertex/u, mask, chosen,
-      ['mask.selectVertices', { vertices: [{ layer: '#1', mask: 'Mask 1', index: 0 }] }]),
+    { when: /select mask vertices|select one mask vertex/u, steps: selectedVertex },
     to(/select a text layer|edit text or select|not a text layer|text animator/u, ...text),
     to(/layer has no stroke/u, shape, chosen),
     to(/not a shape layer|select a shape layer|nothing to convert/u, shape, chosen),
