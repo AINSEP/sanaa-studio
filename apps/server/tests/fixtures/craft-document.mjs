@@ -62,13 +62,15 @@ function commandResult(command, options) {
   if (command === 'file.idmlLosses') return { editorialNotes: 2, endnotes: 1 };
   if (inspectCommands.has(command)) return { document: source, ...options };
   if (command === 'file.exportBatch' && !options.dryRun) return batch(options.dir);
-  if (['file.export', 'file.exportPdf', 'file.saveAs'].includes(command)) {
-    if (command === 'file.export') assert.equal(options.format, extname(options.path).slice(1));
-    if (command === 'file.exportPdf') assert.equal(options.format, undefined);
-    if (extname(options.path) === '.idml') assert.equal(options.allowLoss, true);
-    save(options.path);
-  }
+  if (['file.export', 'file.exportPdf', 'file.saveAs'].includes(command)) write(command, options);
   return { command, ...options };
+}
+
+function write(command, options) {
+  if (command === 'file.export') assert.equal(options.format, extname(options.path).slice(1));
+  if (command === 'file.exportPdf') assert.equal(options.format, undefined);
+  if (extname(options.path) === '.idml') assert.equal(options.allowLoss, true);
+  save(options.path);
 }
 
 function save(path) {
