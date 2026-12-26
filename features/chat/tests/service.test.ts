@@ -248,3 +248,22 @@ test('a finished reply can still be read after the next send has started', async
   assert.deepEqual(frames, ['text', 'end']);
   await service.close();
 });
+
+test('an id that was never attached points at the tools for staged uploads while the reply runs', async () => {
+  const { history, saved } = fakeHistory();
+  const asked: string[] = [];
+  const ask = () => {
+    try { service.attachment('attachment:00000000-0000-4000-8000-000000000000'); }
+    catch (error) { asked.push(error instanceof Refusal ? error.message : String(error)); }
+  };
+  const provider = fakeProvider(async ({ emit }) => { ask(); emit({ kind: 'text', text: 'ok' }); return {}; });
+  const service = serviceWith({ history, provider });
+  await service.start({ message: 'Use my upload', provider: 'local' });
+  await until(() => saved.find(row => row.runStatus === 'succeeded'));
+  await service.close();
+  ask();
+  assert.match(asked[0]!, /no attached file with this id/);
+  assert.match(asked[0]!, /asset\.import/);
+  assert.match(asked[0]!, /fonts\.install/);
+  assert.equal(asked[1], 'This attachment is no longer available. Attach it again.');
+});
