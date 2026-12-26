@@ -62,6 +62,7 @@ for (const [name, examples] of [
   ['filmcraft', [
     ['split a clip at the playhead', 'timeline.razor'], ['razor', 'timeline.razor'],
     ['razor audio', 'timeline.razor'], ['razor video', 'timeline.razor'],
+    ['go to selected clip end', 'playhead.selectedClipEnd'],
     ['insert video', 'source.insert'], ['insert audio', 'source.insert'],
     ['slow down a clip', 'clip.speedDuration'], ['equalizer', 'essentialSound.set'],
   ]],

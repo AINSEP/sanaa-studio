@@ -69,7 +69,14 @@ test('Agent permissions saves the main switch, one ability and personal settings
   await hook.settle();
   assert.equal(port().enabled, true);
   assert.deepEqual(port().capabilities.map(row => [row.key, row.enabled]),
-    ['shell', 'fileWrite', 'web', 'subagents', 'workflows', 'loginEnvironment'].map(key => [key, true]));
+    ['shell', 'fileWrite', 'web', 'workflows', 'loginEnvironment'].map(key => [key, true]));
+  assert.equal(hook.current.ports.multipleAgents?.on, true);
+  hook.current.ports.multipleAgents?.onChange({ on: false });
+  await hook.settle();
+  assert.equal(hook.current.ports.multipleAgents?.on, false);
+  hook.current.ports.historyCompaction?.onChange({ on: false });
+  await hook.settle();
+  assert.equal(hook.current.ports.historyCompaction?.on, false);
   await change({ key: 'web', enabled: false });
   await change({ enabled: false });
   assert.ok(port().capabilities.every(row => !row.enabled));
@@ -77,7 +84,9 @@ test('Agent permissions saves the main switch, one ability and personal settings
   port().personalCliTools?.onChange({ enabled: false });
   await hook.settle();
   assert.deepEqual(invoke.mock.calls.map(call => call.arguments[1]), [
-    { cliCapabilities: { ...settingsDefaults.cliCapabilities, web: false } },
+    { cliCapabilities: { ...settingsDefaults.cliCapabilities, subagents: false } },
+    { historyCompaction: false },
+    { cliCapabilities: { ...settingsDefaults.cliCapabilities, subagents: false, web: false } },
     { fullCliAccess: false },
     { personalCliTools: false },
   ], 'An ability changed under an off main switch is not saved.');

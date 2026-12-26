@@ -37,6 +37,15 @@ test('desktop protocol accepts history routes and refuses other origins', () => 
   assert.equal(studioUrl('https://studio/canvas'), undefined, 'External navigation is not allowed.');
 });
 
+test('the server child receives only the configured application data directories', () => {
+  const launch = { path: '', data: 'data', studio: 'studio', agent: 'agent' };
+  const forwarded = serverEnvironment(launch, { XDG_DATA_HOME: 'owner-data', XDG_CONFIG_HOME: 'owner-config', OTHER_TOKEN: 'ignored' });
+  assert.equal(forwarded.XDG_DATA_HOME, 'owner-data');
+  assert.equal(forwarded.XDG_CONFIG_HOME, 'owner-config');
+  assert.equal(forwarded.OTHER_TOKEN, undefined);
+  assert.equal(serverEnvironment(launch, {}).XDG_CONFIG_HOME, undefined);
+});
+
 test('the desktop forwards every Craft engine override to the server it starts', () => {
   const launch = { path: '', data: '/data', studio: '/studio', agent: '/agent' };
   const parent = Object.fromEntries(craftEnginePaths.map(([, variable], index) => [variable, '/engines/' + index]));

@@ -17,8 +17,13 @@ export function rankCommands(commands: readonly SearchableCommand[], text: strin
   return search(text, limit);
 }
 
+// The engine's short label omits where the user can ask to split. The time parameter can take the playhead position.
+function searchNotes({ id, params }: SearchableCommand) {
+  return id === 'timeline.razor' ? params + ' Split a clip at the playhead.' : params;
+}
+
 function indexCommands(commands: readonly SearchableCommand[]): Search {
-  const catalog = createMemoryCatalog(commands.map(({ id, label, params }) => ({ id, description: label, usageNotes: params })));
+  const catalog = createMemoryCatalog(commands.map(command => ({ id: command.id, description: command.label, usageNotes: searchNotes(command) })));
   const byId = new Map(commands.map(command => [command.id, command]));
   const exactIds = new Set(commands.map(command => command.id.toLowerCase()));
   let findIntent: ReturnType<typeof indexIntent> | undefined;
@@ -55,8 +60,8 @@ type EditorQuery = { query: string; concepts: string[]; first: SearchableCommand
 const searchTerms = (query: string) => parseToolSearchQuery({ query }).map(term => term.text);
 
 function indexIntent(commands: readonly SearchableCommand[]) {
-  const rows = commands.map(({ id, label, params }) => ({
-    id: editorWords(id), description: editorWords(label), usageNotes: editorWords(params),
+  const rows = commands.map(command => ({
+    id: editorWords(command.id), description: editorWords(command.label), usageNotes: editorWords(searchNotes(command)),
   }));
   const vocabularies = rows.map(row => new Set(editorConcepts(Object.values(row).join(' '))));
   const titles = rows.map(row => new Set(searchTerms(row.id + ' ' + row.description)));
@@ -81,7 +86,7 @@ function indexIntent(commands: readonly SearchableCommand[]) {
 
 function keepsSubject(subject: string[], { first, candidate, insertion }: { first: SearchableCommand; candidate: SearchableCommand; insertion: boolean }) {
   const words = (text: string) => new Set(splitSearchWords({ text }).map(word => stemSearchWord({ word })));
-  const fields = ({ id, label, params }: SearchableCommand) => ({ title: words(id + ' ' + label), notes: words(params) });
+  const fields = (command: SearchableCommand) => ({ title: words(command.id + ' ' + command.label), notes: words(searchNotes(command)) });
   const leading = fields(first);
   const next = fields(candidate);
   const strength = (word: string, field: ReturnType<typeof fields>) => field.title.has(word) ? 2 : Number(field.notes.has(word));

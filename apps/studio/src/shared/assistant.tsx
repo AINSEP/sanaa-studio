@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { ChatSurfacesProvider, createToolRendererRegistry, JiniChatProvider } from '@jini-ai/chat/react';
+import { ChatSurfacesProvider, createChatQueueMemory, createToolRendererRegistry, JiniChatProvider } from '@jini-ai/chat/react';
 import { ChatPane, type ChatPaneActivity, type ChatPaneComposerHandle } from '@jini-ai/chat/react/chat-pane';
 import { useT } from '@jini-ai/ui';
 import { modelEvent } from '@sanaa/contracts';
@@ -33,6 +33,7 @@ export function Assistant({ session, inventory, visible, close,
   const { api, invoke, refresh } = session;
   const voice = useComposerVoiceInputHook<ChatPaneComposerHandle>();
   const chats = useConversationsHook({ api, enabled: visible });
+  const [queueMemory] = useState(createChatQueueMemory);
   const reply = useReplyState(chats.active);
   const fork = useChatFork({ api, chats, onMessagesChange: reply.onMessagesChange });
   const [activity, setActivity] = useState<ChatPaneActivity>('ready');
@@ -60,7 +61,7 @@ export function Assistant({ session, inventory, visible, close,
   return <ChatSurfacesProvider surfaces={chatSurfaces}>
     <JiniChatProvider transport={transport} toolRendererRegistry={registry} i18n={{ t, locale: 'en' }}>
       {chats.active ? <ChatPane key={chats.active.id} header={header} transport={transport} conversationId={chats.active.id}
-        composerHandle={voice.composerHandle} {...controls.pane}
+        composerHandle={voice.composerHandle} queueMemory={queueMemory} {...controls.pane}
         title={t('Assistant')} placeholder={t('Ask Studio to help…')} initialMessages={chats.active.messages}
         onActivityChange={setActivity} onMessagesChange={fork.onMessagesChange} onForkFromMessage={fork.onForkFromMessage} daemonOnline {...display.props}
         toolCallDisplay={reply.state === 'approval' ? 'show' : display.props.toolCallDisplay} disabled={chats.loading}

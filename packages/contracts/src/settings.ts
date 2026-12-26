@@ -40,11 +40,13 @@ export const studioSettings = z.strictObject({
   alwaysOn: z.boolean(),
   /** Stop the active reply when the owner closes the narrow assistant overlay. */
   stopOnExit: z.boolean(),
+  /** Compact old finished transcripts when Studio next starts. */
+  historyCompaction: z.boolean(),
   localAccess: localAccessMode,
 });
 export type StudioSettings = z.output<typeof studioSettings>;
 export const settingsDefaults: StudioSettings = {
-  keepLocation: false, stripMetadata: true, personalCliTools: true, alwaysOn: true, stopOnExit: false, localAccess: 'open',
+  keepLocation: false, stripMetadata: true, personalCliTools: true, alwaysOn: true, stopOnExit: false, historyCompaction: true, localAccess: 'open',
   fullCliAccess: true,
   cliCapabilities: { shell: true, fileWrite: true, web: true, subagents: true, workflows: true, loginEnvironment: true },
 };
@@ -52,6 +54,7 @@ export const settingsDefaults: StudioSettings = {
 export const settingsPatch = z.strictObject({
   keepLocation: z.boolean().optional(), stripMetadata: z.boolean().optional(), personalCliTools: z.boolean().optional(),
   alwaysOn: z.boolean().optional(), stopOnExit: z.boolean().optional(), fullCliAccess: z.boolean().optional(),
+  historyCompaction: z.boolean().optional(),
   /** Always the whole object: a saved value replaces every switch. */
   cliCapabilities: cliCapabilities.optional(),
 });

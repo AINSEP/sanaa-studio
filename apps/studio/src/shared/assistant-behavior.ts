@@ -9,7 +9,7 @@ import { useChatExit } from '../shell/page-slots.js';
 import { permissionsPort } from './assistant-permissions.js';
 import type { Session } from './hooks.js';
 
-type BehaviorPorts = Pick<ComponentProps<typeof ChatSettingsDialog>, 'alwaysOn' | 'stopOnExit' | 'permissions'>;
+type BehaviorPorts = Pick<ComponentProps<typeof ChatSettingsDialog>, 'alwaysOn' | 'stopOnExit' | 'historyCompaction' | 'multipleAgents' | 'permissions'>;
 type Options = {
   session: Pick<Session, 'api' | 'invoke' | 'stamp'>;
   composer: RefObject<Pick<ChatPaneComposerHandle, 'stopRun'> | null>;
@@ -21,10 +21,13 @@ type Options = {
 export function useAgentBehavior({ session, t, ...chat }: Options) {
   const settings = useBehaviorSettings(session);
   const options = { settings, invoke: session.invoke, t };
+  const access = useSettingSave(options);
   const ports: BehaviorPorts = {
     alwaysOn: useBehaviorSwitch({ key: 'alwaysOn', ...options }),
     stopOnExit: useBehaviorSwitch({ key: 'stopOnExit', ...options }),
-    permissions: permissionsPort({ access: useSettingSave(options), personal: useSettingSave(options), t }),
+    historyCompaction: useBehaviorSwitch({ key: 'historyCompaction', ...options }),
+    multipleAgents: multipleAgentsPort(access),
+    permissions: permissionsPort({ access, personal: useSettingSave(options), t }),
   };
   useStopOnExit(chat, settings.data?.stopOnExit);
   return { ports, reload: settings.refetch };
@@ -88,7 +91,15 @@ function useSettingSave({ settings, invoke, t }: SwitchOptions) {
     } };
 }
 
-function useBehaviorSwitch({ key, ...options }: SwitchOptions & { key: 'alwaysOn' | 'stopOnExit' }) {
+function multipleAgentsPort(setting: SettingSave): NonNullable<BehaviorPorts['multipleAgents']> {
+  const { cliCapabilities, fullCliAccess } = setting.current;
+  return {
+    on: cliCapabilities.subagents, busy: !setting.loaded || setting.pending || !fullCliAccess, error: setting.error,
+    onChange: ({ on }) => { if (fullCliAccess) setting.save({ cliCapabilities: { ...cliCapabilities, subagents: on } }); },
+  };
+}
+
+function useBehaviorSwitch({ key, ...options }: SwitchOptions & { key: 'alwaysOn' | 'stopOnExit' | 'historyCompaction' }) {
   const setting = useSettingSave(options);
   return { on: setting.current[key], busy: !setting.loaded || setting.pending, error: setting.error,
     onChange: ({ on }: { on: boolean }) => setting.save({ [key]: on }) };

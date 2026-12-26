@@ -23,7 +23,8 @@ export const parity = {
     'settings.local_access.get': ['inspect the mode'], 'settings.local_access.set': ['lock immediately', 'confirm reopening'],
     'studio.settings.get': ['load privacy settings', 'load agent behavior settings'],
     'studio.settings.set': ['owner turns location removal on or off', 'owner turns personal CLI settings on or off',
-      'owner turns Always on on or off', 'owner turns Stop on exit on or off'],
+      'owner turns Always on on or off', 'owner turns Stop on exit on or off',
+      'owner toggles compact chat history', 'owner toggles multiple agents via cliCapabilities.subagents'],
   },
   chat: {
     'chat.providers': ['load status', 'refresh login'],

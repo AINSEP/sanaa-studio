@@ -92,6 +92,7 @@ async function status({ id, runtime, env }: { id: NativeId; runtime: ReturnType<
   const binary = resolved ?? (id === 'opencode' ? undefined : resolveOnPath({ bin: def?.bin ?? id }, { env, pathOnly: true }));
   if (!binary) return { id, installed: false, auth: 'unknown' };
   const [agent] = await runtime.detectAgents({ agentIds: [id] }, {
+    preferredAgentIds: [id],
     env,
     discoveryPolicy: {
       admitAgent: () => true,
