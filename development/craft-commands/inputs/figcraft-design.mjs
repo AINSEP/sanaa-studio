@@ -107,7 +107,7 @@ const enabled = fresh(async context => {
   const collection = entries(published, /collections/iu)[0];
   return {
     component: nameOf(entries(published, /components/iu)[0]),
-    style: nameOf(entries(published, /styles/iu)[0]),
+    style: nameOf(entries(published, /styles/iu).find(item => item.type === 'paint')),
     color: nameOf(variables.find(item => /color/iu.test(item.type)) ?? variables[0]),
     collection: nameOf(collection),
     mode: nameOf(collection?.modes?.[0]) ?? collection?.modes?.[0],
@@ -149,7 +149,7 @@ export const styles = {
   'stroke.set': on(rect, { ids: [2], paint: red }),
   'effect.set': on(fresh(context => call(context, 'effect.add', { ids: [2] })), { ids: [2], index: 0, effect: { type: 'dropShadow', radius: 4 } }),
   'style.bind': on(async context => ({ ...await styled(context), variable: await colorVariable(context) }),
-    ids => ({ style: ids.style, field: 'color', variable: ids.variable })),
+    ids => ({ style: ids.style, field: 'fills/0/color', variable: ids.variable })),
   'style.move': on(styled, ids => ({ styles: [ids.style], folder: 'Brand/News' })),
   'style.renameFolder': on(styled, { folder: 'Brand/Blog', name: 'Brand/News' }),
   'selection.setPaint': on(rect, { targets, paint: red }, becomes(fillColor, '#FF0000')),
@@ -168,7 +168,7 @@ const frames = fresh(async context => ({
   first: await frame(context, { name: 'First' }), second: await frame(context, { name: 'Second', x: 360 }),
 }));
 const click = { type: 'onClick' };
-const navigate = ids => ({ id: ids.first, trigger: click, action: { type: 'navigate' }, dest: ids.second });
+const navigate = ids => ({ id: ids.first, trigger: click, action: { type: 'navigate', dest: ids.second } });
 
 async function linked(context) {
   const ids = await frames(context);

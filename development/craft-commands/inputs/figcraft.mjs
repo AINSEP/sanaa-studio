@@ -2,7 +2,7 @@ import { outsideFile, wrongType } from '../control.mjs';
 import { inspectCommand } from '../direct.mjs';
 import { call, contains, file, inputs, output, play, png, project } from './common.mjs';
 import { board } from './figcraft-board.mjs';
-import { files, images, layers, motion, records, tabGroups, texts, vectors } from './figcraft-canvas.mjs';
+import { files, images, layers, motion, others, records, tabGroups, texts, vectors } from './figcraft-canvas.mjs';
 import { components, libraries, prototypes, styles } from './figcraft-design.mjs';
 export { states } from './figcraft-states.mjs';
 
@@ -70,7 +70,7 @@ export const commands = {
     object.toggleLock object.toggleVisible select.all select.none select.inverse
   `)).map(([id, recipe]) => [id, { ...recipe, setup: rectangle }])),
   ...board, ...components, ...libraries, ...styles, ...prototypes, ...layers, ...vectors, ...motion, ...texts, ...images,
-  ...files, ...records, ...tabGroups,
+  ...files, ...records, ...tabGroups, ...others,
 };
 // The saved source opens with nothing selected, so these select it first.
 const selected = id => [id, { steps: [{ command: 'select.all', params: {} }, { command: id, params: commands[id].params }] }];

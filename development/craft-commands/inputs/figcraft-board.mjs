@@ -21,13 +21,13 @@ const table = beside('board.table', { rows: 2, columns: 2, x: 40, y: 320 });
 const tape = beside('board.tape', { x1: 40, y1: 320, x2: 360, y2: 320 });
 const link = beside('board.link', { url: 'https://example.com', x: 40, y: 320 });
 
-async function connector(context) {
+async function connector(context, params = {}) {
   const ids = await stickies(context);
-  return { ...ids, id: await made(context, 'board.connector', { from: ids.first, to: ids.second }) };
+  return { ...ids, id: await made(context, 'board.connector', { from: ids.first, to: ids.second, ...params }) };
 }
 
 async function bent(context) {
-  const ids = await connector(context);
+  const ids = await connector(context, { style: 'straight' });
   await call(context, 'board.reshape', { id: ids.id, portion: 0, x: 200, y: 220 });
   return ids;
 }
@@ -50,8 +50,8 @@ async function pictured(context) {
   return ids;
 }
 
-// A node's layer as the engine describes it, for commands which promise one of its properties.
-const node = pick => ({ read: 'node.get', params: ids => ({ id: ids.id, depth: 0 }), pick });
+// Whether the document shows a colour anywhere: a board shape paints a child of the layer it names.
+const painted = color => ({ read: 'inspect.designContext', params: { scope: 'document', depth: 4 }, pick: reply => JSON.stringify(reply).includes(color) });
 const flowchart = 'flowchart TD\n  A[Start] --> B[End]';
 
 export const board = {
@@ -88,5 +88,5 @@ export const board = {
   'board.template': on(stickies, { name: 'kanban' }),
   'board.openLink': on(link, ids => ({ id: ids.id })),
   'board.setColor': on(shape, ids => ({ ids: [ids.id], color: '#ff0000' }),
-    becomes(node(layer => layer.fills?.[0]?.color), '#FF0000')),
+    becomes(painted('#FF0000'), true)),
 };

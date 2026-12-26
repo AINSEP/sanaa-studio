@@ -87,5 +87,5 @@ export const states = [
   state(/no closed tab/u, ['file.new', { name: 'Closed' }], ['file.close', { force: true }]),
   state(/the file was never saved|unsaved changes/u, saved),
   state(/no export settings/u, ['export.add', {}]),
-  state(/the page has no animation/u, ['motion.keyframe', { ids: [2], property: 'Opacity', time: 0, value: '50%' }]),
+  state(/the page has no animation/u, ['motion.keyframe', { ids: [2], property: 'Opacity', time: 0, value: { Scalar: 0.5 } }]),
 ];

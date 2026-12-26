@@ -15,6 +15,12 @@ const pair = fresh(async context => {
   await call(context, 'select.all', {});
   return { ellipse: id };
 });
+// Two selected layers side by side, so that there is a gap between them.
+const apart = fresh(async context => {
+  const id = await made(context, 'shape.ellipse', { x: 120, y: 12, width: 32, height: 32 });
+  await call(context, 'select.all', {});
+  return { ellipse: id };
+});
 const layer = (pick, id = 2) => ({ read: 'node.get', params: { id, depth: 0 }, pick });
 const frame = fresh(async context => ({ id: await made(context, 'frame.create', { x: 120, y: 120, width: 200, height: 160 }) }));
 const stacked = fresh(async context => {
@@ -31,12 +37,8 @@ const text = fresh(async context => ({ id: await made(context, 'text.create', { 
 const selected = id => ({ ids: [id] });
 
 export const layers = {
-  'arrange.reorder': on(fresh(async context => {
-    const id = await ellipse(context);
-    await call(context, 'select.set', { ids: [2] });
-    return { ellipse: id };
-  }), ids => ({ target: ids.ellipse })),
-  'arrange.spacing': on(pair, { horizontal: 8 }),
+  'arrange.reorder': on(apart, ids => ({ source: 2, target: ids.ellipse })),
+  'arrange.spacing': on(apart, { horizontal: 8 }),
   'bool.intersectEach': on(pair),
   'bool.subtractEach': on(pair),
   'fill.paste': on(after(['fill.copy', {}])),
@@ -60,11 +62,20 @@ export const layers = {
   }), ids => ({ to: ids.ellipse })),
   'node.set': on(rect, { id: 2, name: 'Renamed Layer' }, becomes(layer(node => node.name), 'Renamed Layer')),
   'object.convertToFrame': on(grouped, ids => selected(ids.id)),
-  'object.convertToGroup': on(frame, ids => selected(ids.id)),
+  'object.convertToGroup': on(fresh(async context => {
+    const id = await made(context, 'frame.create', { x: 120, y: 120, width: 200, height: 160 });
+    await call(context, 'layers.reparent', { ids: [2], parent: id });
+    return { id };
+  }), ids => selected(ids.id)),
   'object.convertToSection': on(frame, ids => selected(ids.id)),
   'object.opacityKeys': on(rect, { digits: '5' }, becomes(layer(node => node.opacity), 0.5)),
   'object.setThumbnail': on(frame, ids => selected(ids.id)),
-  'dev.compare': on(frame, ids => ({ id: ids.id })),
+  'dev.compare': on(fresh(async context => {
+    const id = await made(context, 'frame.create', { x: 120, y: 120, width: 200, height: 160 });
+    await call(context, 'file.saveVersion', { name: 'Before' });
+    const { versions } = await call(context, 'version.list', {});
+    return { id, version: versions[0].id };
+  }), ids => ({ id: ids.id, version: ids.version })),
   'dev.focus': on(frame, ids => ({ id: ids.id })),
   'edit.pasteCss': on(rect, { css: '.sample { width: 40px; height: 30px; background: #ff0000; }' }),
   'file.reopenClosed': on(fresh(async context => {
@@ -77,10 +88,9 @@ export const layers = {
   'tool.ink': on(rect, { tool: 'marker' }),
   'command.batch': on(rect, { commands: [{ command: 'node.set', params: { id: 2, name: 'Batched' } }] },
     becomes(layer(node => node.name), 'Batched')),
-  'pref.shortcut': on(rect, { id: 'file.new', keys: ['Shift+Cmd+L'] }),
+  'pref.shortcut': on(rect, { id: 'file.new', keys: ['Shift+Cmd+L'], replace: true }),
   'pref.userName': on(rect, { name: 'Sample Person' }),
   'document.setPluginData': on(rect, { plugin: 'sample', key: 'note', value: 'Sample' }),
-  'icons.insert': on(rect, { library: 'phosphor', name: 'star', x: 200, y: 40 }),
   'icons.sketch': on(rect, { strokes: [[[0, 0], [10, 0], [10, 10], [0, 10]]] }),
 };
 
@@ -114,7 +124,7 @@ export const vectors = {
 };
 
 const opacity = { node: 2, property: 'Opacity' };
-const keyed = after(['motion.keyframe', { ids: [2], property: 'Opacity', time: 0, value: '50%' }]);
+const keyed = after(['motion.keyframe', { ids: [2], property: 'Opacity', time: 0, value: { Scalar: 0.5 } }]);
 const two = fresh(async context => {
   const made2 = async (x, offset) => {
     const id = await made(context, 'frame.create', { x, y: 120, width: 200, height: 160 });
@@ -129,7 +139,7 @@ const sound = fresh(async context => {
 });
 
 export const motion = {
-  'motion.keyframe': on(rect, { ids: [2], property: 'Opacity', time: 0, value: '50%' }),
+  'motion.keyframe': on(rect, { ids: [2], property: 'Opacity', time: 0, value: { Scalar: 0.5 } }),
   'motion.keyframeDelete': on(keyed, { ...opacity, time: 0 }),
   'motion.keyframeEase': on(keyed, { ...opacity, time: 0, ease: 'linear' }),
   'motion.keyframeMove': on(keyed, { ...opacity, time: 0, to: 100 }),
@@ -145,7 +155,7 @@ export const texts = {
   'text.paragraphIndent': on(text, ids => ({ ids: [ids.id], indent: 4 })),
   'text.paragraphSpacing': on(text, ids => ({ ids: [ids.id], spacing: 4 })),
   'text.clearStandIn': on(rect, { all: true }),
-  'text.onPath': on(fresh(), { text: 'Along the path' }),
+  'text.onPath': on(after(['select.set', { ids: [2] }]), { text: 'Along the path' }),
 };
 
 const picture = fresh(async context => ({
@@ -199,7 +209,7 @@ export const records = {
   'variable.import': on(fresh(async context => {
     await values(context);
     return { exported: await call(context, 'variable.export', {}) };
-  }), ids => ({ variables: ids.exported })),
+  }), ids => ({ variables: ids.exported.text })),
   'variable.moveMode': on(variables, ids => ({ collection: ids.collection, mode: 'Dark', to: 0 })),
   'annotation.add': on(rect, { label: 'Sample' }),
   'annotation.edit': on(annotated, { index: 0, label: 'Revised' }, becomes(annotations, true)),
@@ -227,4 +237,39 @@ export const tabGroups = {
   'tabGroup.set': on(group, ids => ({ group: ids.group, name: 'Renamed' })),
   'tabGroup.ungroup': on(group, ids => ({ group: ids.group })),
   'tabGroup.remove': on(group, { tabs: [1] }),
+};
+
+const computed = fresh(async context => ({ id: await made(context, 'text.create', { text: '12 * 4', x: 20, y: 90 }) }));
+const section = fresh(async context => {
+  const id = await made(context, 'frame.create', { x: 120, y: 120, width: 200, height: 160 });
+  await call(context, 'object.convertToSection', { ids: [id] });
+  return { id };
+});
+const variants = fresh(async context => {
+  const first = await made(context, 'component.create', { ids: [2] });
+  const other = await made(context, 'shape.rectangle', { x: 120, y: 12, width: 40, height: 40 });
+  const second = await made(context, 'component.create', { ids: [other] });
+  await call(context, 'component.combineVariants', { ids: [first, second] });
+  await call(context, 'select.set', { ids: [2] });
+  return {};
+});
+const linkedCode = fresh(async context => {
+  const id = await made(context, 'component.create', { ids: [2] });
+  await call(context, 'codeConnect.set', { id });
+  const exported = await call(context, 'codeConnect.export', {});
+  return { json: exported.text ?? exported };
+});
+
+export const others = {
+  'codeConnect.import': on(linkedCode, ids => ({ json: ids.json })),
+  'document.followLink': on(rect, { url: 'https://example.com' }),
+  'frame.addBeside': on(frame, ids => ({ id: ids.id })),
+  'guide.remove': on(after(['guide.add', { vertical: true, offset: 10 }]), { index: 0 }),
+  'inspect.compare': on(frame, ids => ({ id: ids.id, data: pixel })),
+  'motion.clip': on(rect, { ids: [2], kind: 'fade' }),
+  'proto.presentOptions': on(rect, { scale: 'fill' }),
+  'responsive.set': on(frame, ids => ({ ids: [ids.id], viewport: 'mobile' })),
+  'section.toggleContents': on(section, ids => ({ ids: [ids.id] })),
+  'select.matchingVariants': on(variants),
+  'text.calculate': on(computed, ids => ({ ids: [ids.id] })),
 };
