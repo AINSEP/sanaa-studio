@@ -1,3 +1,4 @@
+import { QUIET_REQUEST_HEADER } from '@jini-ai/core/contracts/observability';
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 import { finished } from 'node:stream/promises';
 import { editorTransferPath, fontBytesLimit, ok, pageEventsPath, Refusal, refuse, toolCall, type LocalAccessMode, type LocalAccessStatus, type McpCredential } from '@sanaa/contracts';
@@ -37,7 +38,7 @@ export async function route(runtime: Runtime, req: IncomingMessage, res: ServerR
     const result = await operation(runtime.host.errors, { name: 'http.request', work: async () => ok(await dispatch(runtime, input)) });
     if (!result.ok) sendFailure(res, result, runtime.host.errors);
   } finally {
-    tracked.end(res.statusCode);
+    tracked.end(res);
   }
 }
 
@@ -63,9 +64,9 @@ function trackRoute(start: (pattern: string) => ReturnType<Runtime['host']['erro
   const matched = (pattern: string) => (open ??= { pattern, tracker: start(pattern) });
   return {
     matched: (pattern: string) => { matched(pattern); },
-    end(statusCode: number) {
+    end(res: ServerResponse) {
       const { pattern, tracker } = matched('unmatched');
-      tracker.end({ statusCode, routePattern: pattern });
+      tracker.end({ statusCode: res.statusCode, routePattern: pattern, quietWhenFast: res.getHeader(QUIET_REQUEST_HEADER) === '1' });
     },
   };
 }
@@ -140,7 +141,7 @@ async function owner(runtime: Runtime, input: Request) {
   if (at(input, '/api/voice')) return voiceRoute(runtime.host.voice, input);
   if (isEditorLivePath(path)) return editorPage(runtime, input);
   if (chatPaths.has(path)) return chatPage(runtime, input);
-  // Jini's route checks the origin and the JSON body itself.
+  // The origin and local-access checks above also protect the telemetry ingress.
   if (runtime.pageEvents && at(input, pageEventsPath)) return pageEvents(runtime.pageEvents, input);
   if (req.method === 'POST') return ownerPost(runtime, input);
   if (req.method === 'GET' && at(input, '/api/local-access/token')) return mcpCredential(runtime, { req, res });
