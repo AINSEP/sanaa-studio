@@ -11,6 +11,10 @@ const idName = /^ids?$|[a-z]Ids?$|_ids?$|^(?:layer|clip|track|node|item|comp|sha
 const flagName = /^(?:on|enabled|visible|locked|all|confirm|stop|reset|loop)$|^is[A-Z]/u;
 const writing = /(?:^|[._])(?:export|save|render|write|record|package|dump|snapshot|capture)/iu;
 const writtenPath = /\b(?:to write|written|output|destination)\b/iu;
+// `path|prop` names a property inside the document, not a file.
+const propertyPath = /\bpath\??\s*\|\s*prop\b/u;
+// A new document or book is written to the path it is given.
+const creating = /\.new$/u;
 // Words which name a type even when another alternative follows, as in `n|name`.
 const unionTypes = new Set(['n', 'int', 'integer', 'number', 'u32', 'f32', 'f64', 'id', 'uid', 'binId', 'str', 'string', 'bool', 'index', 'json']);
 const numbers = [
@@ -66,7 +70,8 @@ function mediumPath(wanted, { paths, folders, relative }) {
 
 /** A path the job may use: a generated medium to read, or a new name in the job's output folder to write. */
 export function pathFor({ name, description }, context) {
-  const writes = name === 'output' || writing.test(context.command) || writtenPath.test(description);
+  const writes = name === 'output' || writing.test(context.command) || creating.test(context.command)
+    || writtenPath.test(description);
   if (folderName.test(name)) return folderPath(writes, context);
   const wanted = extension(context, description);
   return writes ? newPath(wanted ?? 'png', context) : mediumPath(wanted, context);
@@ -95,6 +100,7 @@ function byType(field, context) {
 }
 
 function pathsFor(field, context) {
+  if (field.name === 'path' && propertyPath.test(context.hint ?? '')) return 'transform/opacity';
   const path = pathFor(field, context);
   return field.name.endsWith('s') && !folderName.test(field.name) ? [path] : path;
 }
@@ -114,6 +120,7 @@ function sourceFor(field, context) {
 const named = [
   [name => colourName.test(name), () => colour],
   [name => name === 'source', sourceFor],
+  [name => name === 'channel', () => 'baseColor'],
   [name => pathName.test(name), pathsFor],
   [name => /^data$|base64/iu.test(name), () => pixel],
   [name => Object.hasOwn(lists, name), ({ name }) => lists[name]()],

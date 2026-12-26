@@ -1,6 +1,6 @@
 import { outsideFile, wrongType } from '../control.mjs';
 import { inspectCommand } from '../direct.mjs';
-import { call, contains, file, inputs, output, pdf, play } from './common.mjs';
+import { call, contains, file, inputs, output, pdf, play, readable } from './common.mjs';
 
 const deck = { blank: true, size: [240, 160] };
 const slide = { layout: 'blank', title: 'Audit slide' };
@@ -94,3 +94,25 @@ export const observe = inspect;
 
 /** The open document for commands whose input is generated from the catalog. */
 export const ordinary = { setup: addShape };
+
+const bullets = ['One', 'Two', '\tThree'];
+
+/** What a refused generated command is given to work on. */
+export const states = [
+  { when: /not a table/u, steps: [['insert.table', { rows: 3, cols: 3, rect: [10, 10, 200, 120] }]] },
+  { when: /no text insertion point/u, steps: [['insert.textBox', { rect: [10, 90, 180, 40], text: 'Sample words' }],
+    ['text.edit', { end: true }]] },
+  { when: /select a Diagram graphic/u, steps: [['insert.smartArt', { kind: 'process', items: bullets }]] },
+  { when: /not a chart/u, steps: [['insert.chart', {}]] },
+  { when: /no such section/u, steps: [['section.add', { name: 'Generated', at: 0 }]] },
+  { when: /no (?:such )?animation/u, steps: [['animation.add', { effect: 'fade' }]] },
+  { when: /no comments|no such comment/u, steps: [['comment.add', { text: 'Sample note' }]] },
+  { when: /no such guide/u, steps: [['guide.add', { vertical: true, pos: 40 }]] },
+  { when: /select two or more objects/u, steps: [['shape.insert', { ...shape, rect: [120, 24, 70, 48] }], ['edit.selectAll', {}]] },
+  { when: /not comparing/u, steps: async context => {
+    const written = output(context.session, 'original.deckcraft');
+    await call(context, 'file.saveAs', { path: written, format: 'deckcraft' });
+    await call(context, 'slide.new', slide);
+    await call(context, 'review.compare', { path: await readable(context, written) });
+  } },
+];

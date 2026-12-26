@@ -198,3 +198,18 @@ export const observe = inspectTool('session_inspect');
 
 /** The open document for commands whose input is generated from the catalog. */
 export const ordinary = { setup: select, relativePaths: true };
+
+const opened = def => async context => {
+  const { id } = await call(context, 'graph.node.add', { def, at: [200, 80] });
+  await call(context, 'graph.select', { ids: [id] });
+  return { id };
+};
+
+/** What a refused generated command is given to work on. */
+export const states = [
+  { when: /no Function Graph is open/u, steps: async context => {
+    const { id } = await opened('pixel_processor')(context);
+    await call(context, 'graph.node.edit', { id, param: 'color' });
+  } },
+  { when: /not an FX-Map/u, steps: opened('fx_map') },
+];

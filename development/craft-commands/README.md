@@ -29,6 +29,10 @@ Each command gets a fresh document and isolated engine process. Every row names 
   refusal is `refused`: the engine answered, and the generated input was not good enough. It is counted in
   its own column, never as passed or as an engine fault, and does not fail the run.
 
+  A recipe module may also list `states` as `{ when: /engine message/, steps }`. A generated input refused with
+  a matching message is run once more, in a fresh process, with those steps applied to the ordinary document.
+  The log keeps both attempts and the first reason. A command refused again stays `refused`.
+
 For either source, a refusal in which the engine says the command cannot run in this mode at all (no headless
 tool, host paths disabled for automation, a desktop window needed) is `unavailable`: counted in its own
 column, never passed, never a fault.

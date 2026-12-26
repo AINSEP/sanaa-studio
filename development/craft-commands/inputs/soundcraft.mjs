@@ -307,3 +307,10 @@ export const observe = inspect;
 
 /** The open document for commands whose input is generated from the catalog. */
 export const ordinary = { setup: audio, ids: ({ tr, clip }) => ({ track: tr, clip: clip.id }) };
+
+/** What a refused generated command is given to work on. */
+export const states = [
+  { when: /clipboard is empty/u, steps: [['edit.copy', {}]] },
+  { when: /no MIDI or instrument tracks/u, steps: [['track.new', { kind: 'midi', name: 'Notes' }]] },
+  { when: /no track named `Generated`/u, steps: [['track.new', { kind: 'vca', name: 'Generated' }]] },
+];

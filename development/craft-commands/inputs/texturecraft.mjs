@@ -92,3 +92,12 @@ export const observe = inspect;
 
 /** The open document for commands whose input is generated from the catalog. */
 export const ordinary = { setup: withFill, relativePaths: true };
+
+/** What a refused generated command is given to work on. */
+export const states = [
+  { when: /no effect is selected|no effect \d/u, steps: [['effect.add.levels', {}]] },
+  { when: /has no mask/u, steps: [['mask.add.white', {}]] },
+  { when: /is not a folder/u, steps: [['layer.add.group', { name: 'Samples' }]] },
+  { when: /paint on a paint layer/u, steps: [['layer.add.paint', {}]] },
+  { when: /enable the quick mask/u, steps: [['viewport.quickMask.toggleEdit', {}]] },
+];

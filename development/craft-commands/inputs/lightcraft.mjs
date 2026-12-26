@@ -114,3 +114,28 @@ export const observe = inspectCommand('photo.inspect');
 
 /** The open document for commands whose input is generated from the catalog. */
 export const ordinary = { setup };
+
+const twoPhotos = async (context, photo) => {
+  const { ids } = await call(context, 'photo.duplicate', {});
+  await call(context, 'library.selectAll');
+  return [photo, ...ids];
+};
+const custom = ['print.set', { layout: { style: 'customPackage' } }];
+
+/** What a refused generated command is given to work on. */
+export const states = [
+  { when: /no mask selected/u, steps: [['mask.add', { kind: 'radial', center: [0.5, 0.5], rx: 0.2, ry: 0.2 }]] },
+  // These three kinds of item have string identifiers, which the new item's reply gives.
+  { when: /(?:develop\.profile|preset\.\w+)`?: missing id/u, steps: [['preset.create', { name: 'Generated' }]] },
+  { when: /a template id from/u, steps: [['slideshow.templates.save', { name: 'Generated' }]] },
+  { when: /no stacked photo/u, steps: async (context, photo) => {
+    await call(context, 'stack.group', { ids: await twoPhotos(context, photo) });
+  } },
+  { when: /fewer than 2 photos/u, steps: async (context, photo) => { await twoPhotos(context, photo); } },
+  { when: /cells exist only|no cell/u, steps: [custom, ['print.cell.add', { width: 2, height: 2 }]] },
+  { when: /no such version/u, steps: [['version.create', { name: 'Generated' }]] },
+  { when: /no keyword/u, steps: [['keyword.create', { name: 'Generated' }]] },
+  { when: /no saved location/u, steps: [['map.location.add', { name: 'Generated', lat: 10, lon: 10 }]] },
+  { when: /no spot selected/u, steps: [['spot.add', { mode: 'heal', points: [[0.5, 0.5]] }]] },
+  { when: /no such album/u, steps: [['album.create', { name: 'Generated', addSelected: true }]] },
+];

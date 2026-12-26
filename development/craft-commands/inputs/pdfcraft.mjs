@@ -145,3 +145,12 @@ export const observe = context => docInfo(context);
 
 /** The open document for commands whose input is generated from the catalog. */
 export const ordinary = { setup: open };
+
+/** What a refused generated command is given to work on. */
+export const states = [
+  { when: /no links to remove/u, steps: async (context, id) => {
+    await call(context, 'edit.text', { doc: id, ...text, text: 'https://example.com', size: 4 });
+    await call(context, 'edit.links_from_urls', { doc: id });
+    return id;
+  } },
+];
