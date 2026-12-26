@@ -126,9 +126,12 @@ export async function walkShell(page, look) {
 }
 
 export async function walkRequest(page, look) {
-  await page.locator('.flyout[role="dialog"]').waitFor();
+  const request = page.locator('.flyout[role="dialog"]');
+  await request.waitFor();
+  await look('approval request');
+  await request.locator('.approval-row button').first().click();
   await page.locator('.studio-toast').waitFor();
-  await look('approval and error toast');
+  await look('error toast');
   await page.locator('.studio-toast').evaluate(element => element.setAttribute('data-succeeded', 'true'));
   await look('success toast');
 }

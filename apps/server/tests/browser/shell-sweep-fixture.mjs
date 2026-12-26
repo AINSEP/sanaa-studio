@@ -49,7 +49,8 @@ export async function approvalAndFailure(page) {
   await page.route('**/api/tools/call', route => {
     const { id } = route.request().postDataJSON();
     if (id === 'studio.approvals.list') return route.fulfill({ json: { ok: true, value: [approval] } });
-    if (id === 'library.list') return route.fulfill({ status: 500, body: 'failed' });
+    // Answering the request fails, which is what raises the error toast.
+    if (id === 'folder.delete' || id === 'chat.approval.respond') return route.fulfill({ status: 500, body: 'failed' });
     return route.fallback();
   });
 }
