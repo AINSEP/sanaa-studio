@@ -25,6 +25,7 @@ jobs:
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
       - run: pnpm exec playwright-core install --with-deps chromium
+        if: ${{ !cancelled() }}
       - run: pnpm build
         if: ${{ !cancelled() }}
       - run: pnpm test:shell-browser

@@ -21,3 +21,4 @@ jobs:
         with:
           node-version: '24'
       - run: node development/scripts/jini-first.mjs
+        if: ${{ !cancelled() }}

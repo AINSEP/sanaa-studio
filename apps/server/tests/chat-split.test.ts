@@ -102,3 +102,21 @@ test('reported cost and time survive storage, and a reply without them reads bac
     assert.deepEqual(usage, [bare, cost]);
   });
 });
+
+test('a person\'s own words about a session stay as typed, while a key is masked before it is saved or sent', async () => {
+  // Made up, and built here so that no key-shaped text sits in the source.
+  const value = 'q7Zr2mK9'.repeat(4);
+  await withApp(recordingCli([]).provider, async app => {
+    const id = await newChat(app);
+    const plain = ['session: blue', 'session: morning', 'Training session: 5 sets'];
+    let rows: ChatMessage[] = [];
+    for (const words of [...plain, 'my key is sk-' + value, 'session: ' + value]) rows = await send(app, id, words);
+    const sent = rows.filter(row => row.role === 'user').map(row => row.content);
+    assert.deepEqual(sent.slice(0, plain.length), plain);
+    assert.deepEqual(sent.slice(plain.length), ['my key is [token removed]', 'session: [token removed]']);
+    // The stand-in model repeats what it was given, so its replies show that the key never reached it.
+    const replies = rows.filter(row => row.role === 'assistant').map(row => row.content);
+    assert.ok(replies[0]!.startsWith('Reply to session: blue '));
+    assert.ok(!JSON.stringify(rows).includes(value));
+  });
+});

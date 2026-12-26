@@ -28,7 +28,9 @@ jobs:
         with:
           node-version: '24'
       - run: pnpm ffmpeg:build
+        if: ${{ !cancelled() }}
       - run: node packages/ffmpeg/scripts/release.mjs "${{ matrix.target }}"
+        if: ${{ !cancelled() }}
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.target }}

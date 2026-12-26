@@ -30,7 +30,7 @@ jobs:
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
       - name: Install Linux prerequisites and authorize Bubblewrap user namespaces
-        if: runner.os == 'Linux'
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
         run: |
           sudo apt-get update
           sudo apt-get install -y bubblewrap ffmpeg zip unzip
@@ -45,7 +45,7 @@ jobs:
           fi
           node development/scripts/craft-launcher.mjs
       - name: Install macOS prerequisites
-        if: runner.os == 'macOS'
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
         run: brew install ffmpeg
       - name: Run the sandbox tests that need macOS
         if: ${{ !cancelled() && runner.os == 'macOS' }}
@@ -67,6 +67,7 @@ jobs:
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
       - name: Install prerequisites and authorize Bubblewrap user namespaces
+        if: ${{ !cancelled() }}
         run: |
           sudo apt-get update
           sudo apt-get install -y bubblewrap ffmpeg zip unzip
@@ -80,6 +81,7 @@ jobs:
           PROFILE
           fi
       - run: pnpm exec playwright-core install --with-deps chromium
+        if: ${{ !cancelled() }}
       - run: pnpm build
       - name: Open every pinned editor in Studio
         if: ${{ !cancelled() }}
