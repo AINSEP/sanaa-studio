@@ -27,7 +27,7 @@
   },
   "dependencies": {
     "@excalidraw/excalidraw": "0.18.1",
-    "@jini-ai/canvas": "0.7.54",
+    "@jini-ai/canvas": "0.7.56",
     "@sanaa/canvas": "workspace:*",
     "@sanaa/contracts": "workspace:*",
     "react": "19.2.0",

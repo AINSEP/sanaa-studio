@@ -29,11 +29,14 @@ jobs:
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
       - name: Install native media test prerequisites
+        if: ${{ !cancelled() }}
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
       - run: pnpm build
       # Every check runs even after one fails, so a single run shows everything that is wrong. The job still ends red.
+      - run: pnpm exec jini-host-checks ci-workflow
+        if: ${{ !cancelled() }}
       - run: pnpm lint:ox
         if: ${{ !cancelled() }}
       - run: pnpm lint:hooks
@@ -73,6 +76,7 @@ jobs:
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
       - name: Install Bubblewrap and authorize only its user namespaces
+        if: ${{ !cancelled() }}
         run: |
           sudo apt-get update
           sudo apt-get install -y bubblewrap
@@ -86,6 +90,7 @@ jobs:
           PROFILE
           fi
       - name: Build the launcher and adversarial engine
+        if: ${{ !cancelled() }}
         run: |
           node development/scripts/craft-launcher.mjs
           cc -O2 -Wall -Wextra -Werror apps/server/tests/linux/adversary.c -o apps/server/dist/craft-adversary

@@ -46,6 +46,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./development/craft-commands/setup
+        if: ${{ !cancelled() }}
       - name: Run confined catalog commands and Studio samples
         if: ${{ !cancelled() }}
         # Below the job's limit: a job timeout cancels the upload, a step timeout does not.
@@ -100,6 +101,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./development/craft-commands/setup
+        if: ${{ !cancelled() }}
       - uses: actions/download-artifact@v4
         with:
           pattern: craft-audit-*

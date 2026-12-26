@@ -33,13 +33,14 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
-      - if: runner.os == 'macOS'
+      - if: ${{ !cancelled() && runner.os == 'macOS' }}
         run: pnpm ffmpeg:build
-      - if: runner.os == 'macOS'
+      - if: ${{ !cancelled() && runner.os == 'macOS' }}
         run: node apps/desktop/scripts/stage-payload.mjs
-      - if: runner.os != 'macOS'
+      - if: ${{ !cancelled() && runner.os != 'macOS' }}
         run: node apps/desktop/scripts/stage-payload.mjs --path-only
       - run: pnpm --filter @sanaa/desktop exec electron-builder --dir --publish never
+        if: ${{ !cancelled() }}
       # The launch check installs an editor, whose engine runs in Bubblewrap; this runner allows that only to a named profile.
       - name: Let Bubblewrap make user namespaces
         if: ${{ !cancelled() && runner.os == 'Linux' }}
