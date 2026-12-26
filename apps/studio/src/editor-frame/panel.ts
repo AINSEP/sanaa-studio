@@ -3,6 +3,7 @@ import { chatColumn } from './layout.js';
 import { useEditorPlace } from './place.js';
 import type { LibraryMenu } from '../shell/menus.js';
 import { useLibraryMenu } from './library.js';
+import { useDrawnPage } from './zoom.js';
 
 /** What the shell needs to know about the editor on the current page. */
 export type EditorPanel = {
@@ -17,5 +18,6 @@ export type EditorPanel = {
 export function useEditorPanel(site: CraftEditorPage | undefined): EditorPanel {
   const library = useLibraryMenu(site?.moduleId);
   const place = useEditorPlace(site?.moduleId);
-  return { site, library, column: site && chatColumn(site, place) };
+  const drawn = useDrawnPage(site);
+  return { site: drawn, library, column: drawn && chatColumn(drawn, place) };
 }
