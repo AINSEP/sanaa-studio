@@ -8,7 +8,7 @@
     { "reason": "It opens another app, which only a person at the desktop can do.", "ids": [
       "attributes.openUrl", "file.export.svg.browser", "file.saveForWeb.browser", "file.showPackage"
     ] },
-    { "reason": "It needs the VectorCraft window, and none is open here.", "ids": [
+    { "reason": "It needs the VectorCraft window, so a job cannot run it. On artwork open in the VectorCraft editor, run it with vector.document.edit.", "ids": [
       "addon.arrange.zoomSelection", "addon.pathtools.cornerTool", "addon.pathtools.sharedEdgeTool",
       "align.distributeHorizontalCenter", "align.distributeHorizontalLeft", "align.distributeHorizontalRight",
       "align.distributeHorizontalSpace", "align.distributeVerticalBottom", "align.distributeVerticalCenter",

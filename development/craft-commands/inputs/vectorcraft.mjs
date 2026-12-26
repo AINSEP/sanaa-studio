@@ -53,7 +53,6 @@ export const commands = {
   'artboard.delete': { setup: boards, params: { index: 1 } },
   'artboard.duplicate': onDoc({ index: 0, side: 'right', art: true }),
   'artboard.rename': onDoc({ index: 0, name: 'Sample Board' }),
-  'artboard.selectAll': { setup: boards },
   'layer.new': { ...onDoc(layer), inspection: inspect, compare: context => contains(context, layer.name) },
   'layer.newSublayer': { setup: layers, params: { name: 'Detail Layer' } },
   'layer.setProps': { setup: layers, params: { visible: false, name: 'Hidden Layer' } },
