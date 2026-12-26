@@ -40,7 +40,16 @@ const views = inputs(`
 `);
 const withProject = entries => Object.fromEntries(Object.entries(entries).map(([id, entry]) => [id, { ...entry, setup }]));
 
+const after = (...steps) => ({ setup: play(['project.new', settings], ['layer.add.fill', fill], ...steps), params: {} });
+/** Commands that need one kind of effect selected, which the refusal alone does not say. */
+const effects = {
+  'effect.blending.bothToEveryChannel': after(['effect.add.paint', {}]),
+  'effect.blending.paste': after(['effect.add.paint', {}], ['effect.blending.copy', {}]),
+  'effect.filter.restoreDefaults': after(['effect.add.filter', {}]),
+};
+
 export const commands = {
+  ...effects,
   ...withProject({ ...reads, ...views }),
   'project.new': { params: settings },
   'project.rename': { ...onProject({ name: 'Renamed Plane' }), inspection: inspect, compare: context => contains(context, 'Renamed Plane') },
@@ -94,7 +103,20 @@ export const observe = inspect;
 export const ordinary = { setup: withFill, relativePaths: true };
 
 /** What a refused generated command is given to work on. */
+const preset = { name: 'Generated', maps: [{ file: 'color', format: 'png', bit_depth: 8, channels: [] }] };
+
 export const states = [
+  { when: /no saved camera in that slot/u,
+    steps: Array.from({ length: 9 }, (_, index) => ['camera.add', { name: 'Sample ' + (index + 1) }]) },
+  { when: /no user brush preset/u, steps: [['brush.preset.store', { name: 'Generated' }]] },
+  { when: /(?:no user|unknown) export preset/u, steps: [['export.preset.save', { preset }]] },
+  { when: /nothing to redo/u, steps: [['layer.add.paint', {}], ['edit.undo', {}]] },
+  { when: /clipboard holds no effect/u, steps: [['effect.add.levels', {}], ['effect.copy', {}]] },
+  { when: /layer clipboard is empty/u, steps: [['layer.copy', {}]] },
+  { when: /no mask is copied/u, steps: [['mask.add.white', {}], ['mask.copy', {}]] },
+  { when: /has no instances/u, steps: [['layer.instance', {}]] },
+  { when: /has no swatches/u, steps: [['swatch.add', { color: '#3467a0' }]] },
+  { when: /select a mask to paint on/u, steps: [['mask.add.white', {}]] },
   { when: /no effect is selected|no effect \d/u, steps: [['effect.add.levels', {}]] },
   { when: /has no mask/u, steps: [['mask.add.white', {}]] },
   { when: /is not a folder/u, steps: [['layer.add.group', { name: 'Samples' }]] },
