@@ -44,7 +44,7 @@ export function CommandPalette({ table, tools, session, go }: Props) {
   };
   useGlobalShortcuts({ open, show, go });
   return open ? <PaletteDialog close={close} choose={choose}
-    entries={paletteEntries({ table, tools, t, canInstall: !!status?.installerAvailable && !status.ready })}/> : null;
+    entries={paletteEntries({ table, tools, t, canInstall: !!status?.installerAvailable && status.source !== 'package' })}/> : null;
 }
 
 function runCommand(command: PaletteEntry['command'], { session, go }: Pick<Props, 'session' | 'go'>) {
