@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { providerStatuses } from '@sanaa/contracts';
+import { providerStatuses, settingsDefaults } from '@sanaa/contracts';
 import { z } from 'zod';
 import { chatCall, nativeTurn, subprocessFixture } from './fixtures/chat-host.js';
 
@@ -14,6 +14,23 @@ test('opencode runs with Full CLI access, and says why when a single ability is 
   const refused = await nativeTurn(app, 'opencode');
   assert.match(refused, /OpenCode cannot switch single abilities off/);
   assert.doesNotMatch(refused, /Started fixture|Resumed fixture/);
+});
+
+test('the CLI uses the owner’s data and configuration directories even with login environment off', { timeout: 40_000 }, async context => {
+  const app = await subprocessFixture('opencode');
+  context.after(() => app.close());
+  const paths = { XDG_DATA_HOME: join(app.bin, 'data-home'), XDG_CONFIG_HOME: join(app.bin, 'config-home') };
+  const previous = { XDG_DATA_HOME: process.env.XDG_DATA_HOME, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME };
+  context.after(() => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  Object.assign(process.env, paths);
+  await writeFile(join(app.bin, 'xdg-expectation.json'), JSON.stringify(paths));
+  await chatCall(app, 'studio.settings.set', { cliCapabilities: { ...settingsDefaults.cliCapabilities, loginEnvironment: false } });
+  assert.match(await nativeTurn(app, 'opencode'), /Started fixture at \/library/);
 });
 
 test('opencode with Full CLI access off refuses to run even when signed in to SubQ', { timeout: 40_000 }, async () => {
