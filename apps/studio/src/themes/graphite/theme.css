@@ -17,8 +17,8 @@
   --text-display: 1rem;
   --highlight: #f5b540;
   --highlight-ink: #241504;
-  --bg: #edeeef;
-  --surface: #f9f9fa;
+  --bg: #e6e7e8;
+  --surface: #e6e7e8;
   --surface-2: #e6e7e8;
   --surface-3: #dbdde0;
   --fg: #24262a;
@@ -42,9 +42,9 @@
   --nav-active-fg: #27292c;
   --nav-active-marker: var(--highlight);
   --ok: #257248;
-  --ok-bg: #e4f1e8;
+  --ok-bg: #d8e8dd;
   --danger: #a52627;
-  --danger-bg: #fae8e6;
+  --danger-bg: #f2dfdd;
   --warning: #795710;
   --overlay: rgb(21 24 31 / 0.40);
   --chat-user-bubble: var(--surface-3);

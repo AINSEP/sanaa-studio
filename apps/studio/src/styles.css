@@ -41,9 +41,15 @@ video, progress { max-width: 100%; }
 }
 :where(button:not([role="tab"], .jini-chat-pane *)) { background: var(--surface-3); }
 :where(button:not([role="tab"], .jini-chat-pane *, :disabled):hover) { background: var(--nav-active-bg); color: var(--nav-active-fg); }
-:where(button:disabled:not(.jini-chat-pane *)) { opacity: .55; }
+:where(button:disabled:not(.jini-chat-pane *)) { color: var(--muted); }
 :where(button:not([role="tab"], .jini-chat-pane *)[aria-pressed="true"]) { background: var(--nav-active-bg); color: var(--nav-active-fg); border-color: var(--selected-ring); }
 /* end base controls */
+/* A button that cannot be used turns flat and grey: fading it left its label unreadable. Icon buttons have no text
+   and keep their own fading. */
+:root button:disabled:disabled:not(.studio-icon-button, .studio-menu-button, .jini-chat-pane *) { opacity: 1; color: var(--muted); cursor: default; }
+:root button:disabled:disabled:not([role="tab"], .studio-icon-button, .studio-menu-button, .jini-chat-pane *) {
+  background: var(--surface-3); border-color: var(--border);
+}
 :where(button, summary).button-primary { background: var(--primary); color: var(--primary-ink); border-color: var(--primary); }
 :where(button, summary).button-primary:not(:disabled):hover { background: var(--primary-hover); color: var(--primary-ink); }
 :where(button).button-danger { color: var(--danger); }
@@ -60,9 +66,8 @@ input::file-selector-button {
 /* The kit's buttons are "primary" unless told otherwise; in a page only .button-primary is the blue one. */
 :is(.page, .page-controls, .studio-page-header) .jini-btn:is(.jini-btn-primary, .jini-btn-secondary):not(.button-primary) { background: var(--surface-3); color: var(--fg); border-color: var(--border-strong); }
 :is(.page, .page-controls, .studio-page-header) .jini-btn:is(.jini-btn-primary, .jini-btn-secondary):not(.button-primary, :disabled):hover { background: var(--nav-active-bg); color: var(--nav-active-fg); }
-/* Secondary kit actions use the compact page button's type and disabled treatment. */
+/* Secondary kit actions use the compact page button's type. */
 :is(.page, .page-controls, .studio-page-header) .jini-btn-secondary { font: var(--weight-body) var(--text-base)/1.25 var(--font-ui); }
-:is(.page, .page-controls, .studio-page-header) .jini-btn-secondary:disabled { opacity: .55; cursor: default; }
 .studio-icon-button {
   display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0;
   color: var(--fg-2); background: transparent; border: 1px solid transparent; border-radius: var(--r-control);
@@ -127,7 +132,6 @@ input::file-selector-button {
 .studio-tab:focus-visible { outline-offset: -1px; }
 .studio-tab:hover { background: var(--surface-3); color: var(--fg); }
 .studio-tab[aria-selected="true"] { background: var(--nav-active-bg); color: var(--nav-active-fg); }
-.studio-tab:disabled { opacity: .55; }
 .studio-tab-count { color: var(--muted); font-size: var(--text-xs); }
 .studio-tab[aria-selected="true"] .studio-tab-count { color: inherit; }
 .studio-tabs[aria-orientation="vertical"] { flex-direction: column; align-items: stretch; overflow-x: visible; }
