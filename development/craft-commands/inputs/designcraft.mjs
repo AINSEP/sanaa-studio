@@ -42,6 +42,10 @@ export const commands = {
   'book.exportPdf': { setup: async context => { await setup(context); await openBook(book, bookSource)(context); },
     params: context => ({ path: output(context.session, 'book.pdf') }),
     files: file('book.pdf', pdf) },
+  // With no dir the engine returns each file's bytes inline, on a line longer than Studio reads.
+  'file.exportBatch': { setup, params: context => ({
+    job: { versions: [{ name: 'Proof', format: 'pdf' }], fileName: 'batch', folders: false }, dir: context.session.paths.output,
+  }), files: file('batch.pdf', pdf) },
   'file.info': draw({ documentTitle: 'Audit Page', description: 'Generated page', keywords: ['sample'] }),
   'document.preferences': draw({ horizontalUnits: 'points', verticalUnits: 'points', keyboardIncrement: 2 }),
   'edit.selectAll': draw({}), 'edit.deselectAll': draw({}),

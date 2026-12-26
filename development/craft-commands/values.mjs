@@ -16,7 +16,13 @@ const propertyPath = /\bpath\??\s*\|\s*prop\b/u;
 // A new document or book is written to the path it is given.
 const creating = /\.new$/u;
 // Words which name a type even when another alternative follows, as in `n|name`.
-const unionTypes = new Set(['n', 'int', 'integer', 'number', 'u32', 'f32', 'f64', 'id', 'uid', 'binId', 'str', 'string', 'bool', 'index', 'json']);
+const unionTypes = new Set(['n', 'int', 'integer', 'number', 'u32', 'f32', 'f64', 'id', 'uid', 'binId', 'str', 'string', 'bool', 'index', 'json', 'ticks', 'samples']);
+// `1..16` and `1-based` are ranges, not words to send.
+const range = /^-?\d+(?:\.\.|-based)/u;
+const numeric = /^-?\d+(?:\.\d+)?$/u;
+const hexAlternative = /^"?#r+g+b+/iu;
+// The two ends of a line must differ.
+const ends = { from: 4, start: 4, to: 8, end: 8 };
 const numbers = [
   [/^(?:index|from|to|frame|time|start|offset|position|at|t|ts|in|seed|subpath|anchor)$/iu, 0],
   [/^c[xy]$/iu, 16], [/^[xy]0$/iu, 0], [/^[xy][12]$/iu, 32], [/^(?:first|last|knot|r|c)$/iu, 0], [/^(?:factor|delta)$/iu, 1],
@@ -86,14 +92,33 @@ const types = [
   [/^(?:ticks|char|index|indices)$/u, () => 0],
   [/^%$/u, () => 100],
   [/^(?:id|uid|binId|ids)$/u, (field, context) => idFor(field.name, context)],
-  [/^(?:str|string|text)$/u, (field, context) => byName(field, context)],
+  [/^(?:str|string|text)$/u, (field, context) => textFor(field, context)],
   [/^(?:json|object)$/u, () => ({})],
   [/^base64$/u, () => pixel],
-  [/^path…?$/u, (field, context) => pathFor(field, context)],
+  [/^path…?$/u, (field, context) => pathOrId(field, context)],
+  [/^(?:pt|px|deg)$/u, (field, context) => numberFor(field.name, context)],
+  [/^\d+-based$/u, () => 1],
+  [/^rect$/u, field => field.name === 'to' ? [0, 0, 64, 64] : lists.rect()],
+  [/^HH:MM:SS[:;]FF$/u, () => '00:00:00:00'],
+  [/^\.\w+ file$/u, (field, context) => pathFor(field, context)],
+  [/^(?:int|n|[uif]\d+)\[\d+\]$/u, field => Array(Number(/\[(\d+)\]/u.exec(field.word)[1])).fill(0)],
   [/^(?:label_or_hex|hex)$/iu, () => colour],
   // "colour" also opens descriptions such as "colour group", so it is a type only on a colour field.
   [/^colou?r$/iu, field => colourName.test(field.name) ? colour : undefined],
 ];
+
+// `id: path` and `effect: path sublayer id` name a vector path inside the document, not a file.
+function pathOrId(field, context) {
+  if (/^path index\b/iu.test(field.description)) return 0;
+  const inDocument = idName.test(field.name) || /^path (?:sublayer )?ids?\b/iu.test(field.description);
+  return inDocument ? idFor(field.name, context) : pathFor(field, context);
+}
+
+// A field declared as text is not given a number for its name, as `from: str` would be.
+function textFor(field, context) {
+  const value = byName(field, context);
+  return typeof value === 'number' && !idName.test(field.name) ? 'Generated' : value;
+}
 
 function byType(field, context) {
   return types.find(([pattern]) => pattern.test(field.word))?.[1](field, context);
@@ -121,6 +146,7 @@ const renaming = /rename/iu;
 // The first rule whose test matches the field's name gives the value.
 const named = [
   [name => name === 'd', () => 'M 4 4 L 28 4 L 28 28'],
+  [name => name === 'subpath', () => 0],
   [name => name === 'easing', () => 'Linear'],
   [name => colourName.test(name), () => colour],
   [name => name === 'source', sourceFor],
@@ -149,7 +175,10 @@ function listFor(field, context) {
   if (field.name === 'matrix') return lists.matrix();
   if (brace >= 0) return [objectFor(enclosed(inner.slice(brace)) ?? '{}', context)];
   if (inner.startsWith('[')) return nestedList(inner);
-  if (/\bindices\b/u.test(inner)) return [0];
+  if (field.name === 'indices' || /\bindices\b/u.test(inner)) return [0];
+  const written = inner.split(',').map(part => part.trim());
+  if (written.every(part => numeric.test(part))) return written.map(Number);
+  if (written.join() === 'x,y' && Object.hasOwn(ends, field.name)) return [ends[field.name], ends[field.name]];
   const parts = inner.split(',').map(part => part.replace(/[….?]|×\d+/gu, '').trim()).filter(Boolean);
   if (parts.length === 4) return [0, 0, 32, 32];
   if (parts.length > 1) return parts.map(name => valueFor({ name, type: '', description: '' }, context));
@@ -158,7 +187,7 @@ function listFor(field, context) {
 
 // `a|b` is a choice of values. `n|name` and `name|index` instead say which types a value may have.
 function isChoice(alternatives, word) {
-  if (alternatives.length < 2 || unionTypes.has(word)) return false;
+  if (alternatives.length < 2 || unionTypes.has(word) || range.test(word)) return false;
   return !(word === 'name' && alternatives.some(part => part === 'index' || part === 'id'));
 }
 
@@ -166,8 +195,8 @@ function scalarFor(field, context) {
   const alternatives = field.type.replace(/\?/gu, '').split('|').map(part => part.trim()).filter(Boolean);
   const first = alternatives[0] ?? '';
   const word = first.replace(/"/gu, '');
-  if (/^#r+g+b+/iu.test(word)) return colour;
-  if (isChoice(alternatives, word)) return word;
+  if (alternatives.some(part => hexAlternative.test(part))) return colour;
+  if (isChoice(alternatives, word)) return numeric.test(word) ? Number(word) : word;
   // What a rename goes "to" is the new name, not a position.
   if (field.name === 'to' && renaming.test(context.command) && !field.type) return 'Renamed';
   const typed = byType({ ...field, word }, context);
