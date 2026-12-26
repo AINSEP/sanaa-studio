@@ -40,16 +40,20 @@ async function assertApart(items) {
 
 /** Something of the element shows on the screen: hiding it changes the pixels where it is. */
 async function assertDrawn(page, element, label) {
-  const clip = await element.boundingBox();
+  // The element itself: a locator that asks for visible elements would move on to the next one once this is hidden.
+  const handle = await element.elementHandle();
+  const clip = await handle.boundingBox();
   const shot = () => page.screenshot({ clip, animations: 'disabled', caret: 'hide' });
   const shown = await shot();
-  await element.evaluate(node => node.style.setProperty('visibility', 'hidden', 'important'));
+  await handle.evaluate(node => node.style.setProperty('visibility', 'hidden', 'important'));
   try { assert.ok(!shown.equals(await shot()), label + ' is drawn on the screen'); }
-  finally { await element.evaluate(node => node.style.removeProperty('visibility')); }
+  finally { await handle.evaluate(node => node.style.removeProperty('visibility')); }
 }
 
 /** The item's own icon where it has one or must have one, or else the item. */
 async function assertShown({ page, item, window }, { icons, painted, scroll }) {
+  // Asked without waiting: a list that closed on the way would otherwise cost a full timeout for every item left.
+  assert.ok(await item.isVisible(), 'The item is still shown when its turn comes');
   if (scroll) await item.scrollIntoViewIfNeeded();
   const label = await labelOf(item);
   const bounds = await box(item, label);

@@ -35,7 +35,7 @@ export async function checkShell({ port, pictures }) {
 function studioWindow(browser) {
   const page = browser.contexts().flatMap(context => context.pages()).find(candidate => candidate.url().startsWith('sanaa://studio/'));
   if (!page) throw new Error('The Studio window cannot be reached.');
-  page.setDefaultTimeout(10_000);
+  page.setDefaultTimeout(5_000);
   return page;
 }
 
@@ -128,10 +128,9 @@ async function park(page, width) {
   await page.locator('.studio-modules-list').waitFor({ state: 'hidden' });
 }
 
+/** Opened from the keyboard: a list the pointer holds open can close when a picture of the window is taken. */
 async function openModules(page) {
   await park(page, page.viewportSize().width);
-  await page.locator('[data-agent-element="nav-modules"]').click();
+  await page.locator('[data-agent-element="nav-modules"]').focus();
   await page.locator('.studio-modules-list .studio-modules-entry').first().waitFor();
-  // On a heading the list stays open, with no item under the pointer.
-  await page.locator('.studio-modules-group').first().hover();
 }
