@@ -45,9 +45,11 @@ export function LibraryPublisher({ moduleId, documents, session, actions }: {
   const latest = useRef(actions);
   latest.current = actions;
   const { busy } = actions;
+  const createLabel = documents.create?.label;
   useEffect(() => publishLibrary(moduleId, {
+    create: createLabel === undefined ? undefined : { label: createLabel, run: () => { void latest.current.create(); } },
     busy, incomplete: assets?.incomplete, files: (assets ?? []).map(({ id, name, createdAt }) => ({ id, name, createdAt })),
     open: id => { void latest.current.open(id); }, save: () => { void latest.current.save(); },
-  }), [moduleId, busy, assets]);
+  }), [moduleId, busy, assets, createLabel]);
   return null;
 }
