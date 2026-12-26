@@ -1,7 +1,7 @@
 import { outsideFile, wrongType } from '../control.mjs';
 import { inspectCommand } from '../direct.mjs';
 import { call, contains, file, inputs, output, pdf } from './common.mjs';
-import { statesFor } from './designcraft-states.mjs';
+import { openBook, statesFor } from './designcraft-states.mjs';
 
 export const media = ['page.idml', 'pattern.png'];
 const source = ({ session }) => ({ path: session.paths.input['page.idml'] });
@@ -27,6 +27,9 @@ const reads = inputs(`
 `);
 const saved = { setup, params: save, files: file('audit.designcraft', native) };
 
+function book(context) { return output(context.session, 'audit.dcbook'); }
+function bookSource(context) { return output(context.session, 'audit.dcf'); }
+
 export const commands = {
   ...Object.fromEntries(Object.entries(reads).map(([id, recipe]) => [id, { ...recipe, setup }])),
   'file.open': { params: source },
@@ -36,7 +39,8 @@ export const commands = {
   // With no path the engine returns the PDF inline, on a line longer than Studio reads.
   'file.printBooklet': { setup, params: context => ({ path: output(context.session, 'booklet.pdf') }),
     files: file('booklet.pdf', pdf) },
-  'book.exportPdf': { setup, params: context => ({ path: output(context.session, 'book.pdf') }),
+  'book.exportPdf': { setup: async context => { await setup(context); await openBook(book, bookSource)(context); },
+    params: context => ({ path: output(context.session, 'book.pdf') }),
     files: file('book.pdf', pdf) },
   'file.info': draw({ documentTitle: 'Audit Page', description: 'Generated page', keywords: ['sample'] }),
   'document.preferences': draw({ horizontalUnits: 'points', verticalUnits: 'points', keyboardIncrement: 2 }),
@@ -72,5 +76,4 @@ export const observe = inspect;
 export const ordinary = { setup: addedLayer };
 
 /** What a refused generated command is given to work on. */
-export const states = statesFor(context => output(context.session, 'audit.dcbook'),
-  context => output(context.session, 'audit.dcf'));
+export const states = statesFor(book, bookSource);

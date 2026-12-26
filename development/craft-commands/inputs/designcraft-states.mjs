@@ -35,18 +35,21 @@ const after = (when, first, ...steps) => ({ when, steps: async context => {
   for (const [command, params] of steps) await call(context, command, params);
 } });
 
+/** A new book holding the current document. */
+export const openBook = (book, saved) => async context => {
+  await call(context, 'book.new', { path: book(context) });
+  // The engine adds its own extension to the name, and reads only from the job's input folder.
+  const { path } = await call(context, 'file.save', { path: saved(context) });
+  await call(context, 'book.add', { path: await readable(context, path) });
+};
+
 /** Every state. `book` and `saved` name the files a book and a saved document are written to. */
 export function statesFor(book, saved) {
   return [
     ...textStates(),
     ...objectStates(),
     ...namedStates(),
-    { when: /no book open|the book is empty/u, steps: async context => {
-      await call(context, 'book.new', { path: book(context) });
-      // The engine adds its own extension to the name, and reads only from the job's input folder.
-      const { path } = await call(context, 'file.save', { path: saved(context) });
-      await call(context, 'book.add', { path: await readable(context, path) });
-    } },
+    { when: /no book open|the book is empty/u, steps: openBook(book, saved) },
     { when: /document has never been saved/u,
       steps: async context => { await call(context, 'file.save', { path: saved(context) }); } },
   ];
