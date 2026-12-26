@@ -26,9 +26,11 @@ type Runtime = {
 export async function route(runtime: Runtime, req: IncomingMessage, res: ServerResponse) {
   res.setHeader('x-content-type-options', 'nosniff');
   const isPage = (path: string) => path === '/' || runtime.host.routes.table().match(path) !== undefined;
-  if (!runtime.access.trustedSite(req, runtime.address, isPage)) return json(res, refuse('unavailable', 'This request must come from the local Studio origin.'), 403);
   const path = URL.parse(req.url ?? '/', runtime.address)?.pathname;
   if (path === undefined) return json(res, refuse('invalid_input', 'Send a valid request path.'), 400);
+  const credentials = accessCredentials(runtime, { req, path });
+  const admission = runtime.access.trustedSite(req, { address: runtime.address, isPage, credentials });
+  if (!admission.ok) return rejectSite(res, admission);
   const tracked = trackRoute(pattern => runtime.host.errors.observability.trackRequest({ method: req.method ?? 'GET', path: pattern }));
   try {
     const input = { req, res, path, matched: tracked.matched };
@@ -37,6 +39,22 @@ export async function route(runtime: Runtime, req: IncomingMessage, res: ServerR
   } finally {
     tracked.end(res.statusCode);
   }
+}
+
+function rejectSite(res: ServerResponse, admission: Extract<ReturnType<LocalAccessPolicy['trustedSite']>, { ok: false }>) {
+  if (admission.status === 401) return json(res, { ok: false, code: admission.code, message: admission.message }, 401);
+  return json(res, refuse('unavailable', 'This request must come from the local Studio origin.'), 403);
+}
+
+function accessCredentials({ ownerSession, host, mcpToken }: Runtime, { req, path }: Pick<Request, 'req' | 'path'>) {
+  const shell = ownerSession.credential;
+  if (path !== '/mcp') return { shell };
+  const token = req.headers.authorization?.match(/^Bearer ([^\s,]+)$/)?.[1];
+  return { shell, bearer: token && host.chat.authorized(token) ? token : mcpToken };
+}
+
+function acceptsJson(runtime: Runtime, input: Pick<Request, 'req' | 'path'>) {
+  return runtime.access.acceptsJson(input.req, runtime.address, accessCredentials(runtime, input));
 }
 
 // A request is tracked from the moment its route matches, so the trace only ever holds a route pattern, never an address.
@@ -134,14 +152,14 @@ const chatPaths = new Set(['/api/agents', '/api/agents/rescan', '/api/attachment
 /** Jini's chat routes. Upload bytes are posted as they are; every other change is JSON. */
 function chatPage(runtime: Runtime, { req, res, path }: Request) {
   const upload = path === '/api/attachments' && req.method === 'POST';
-  if (!upload && !isRead(req) && !runtime.access.acceptsJson(req, runtime.address)) return unsupportedMedia(res);
+  if (!upload && !isRead(req) && !acceptsJson(runtime, { req, path })) return unsupportedMedia(res);
   return runtime.host.chatRoutes({ req, res, path, address: runtime.address });
 }
 
 /** Document bytes are posted as they are; everything else an editor page posts is JSON. */
 function editorPage(runtime: Runtime, { req, res, path, matched }: Request) {
   const needsJson = req.method === 'POST' && !path.startsWith(editorTransferPath);
-  if (needsJson && !runtime.access.acceptsJson(req, runtime.address)) return unsupportedMedia(res);
+  if (needsJson && !acceptsJson(runtime, { req, path })) return unsupportedMedia(res);
   return serveEditorLive(runtime.host.editorLive, { req, res, path, matched, address: runtime.address });
 }
 
@@ -229,7 +247,7 @@ async function ownerPost(runtime: Runtime, input: Request) {
     catch (error) { req.resume(); throw error; }
   }
   if (at(input, '/api/uploads/font')) return json(res, await host.files.stage(await readBytes(req, fontBytesLimit), { kind: 'font' }));
-  if (!runtime.access.acceptsJson(req, runtime.address)) return unsupportedMedia(res);
+  if (!acceptsJson(runtime, input)) return unsupportedMedia(res);
   if (at(input, '/api/tools/call') || at(input, '/api/tools/agent')) return callTool(runtime, input);
   if (at(input, '/api/chat')) return streamChat(host, req, res);
   throw new Refusal('not_found', 'Route not found.');
@@ -268,6 +286,6 @@ async function mcp(runtime: Runtime, req: IncomingMessage, res: ServerResponse) 
     return json(res, refuse('unavailable', 'Local access is locked. Send the current MCP bearer token.'), 401);
   }
   if (req.method !== 'POST') { res.writeHead(405, { allow: 'POST' }).end(); return; }
-  if (!runtime.access.acceptsJson(req, runtime.address)) return unsupportedMedia(res);
+  if (!acceptsJson(runtime, { req, path: '/mcp' })) return unsupportedMedia(res);
   return serveMcp({ req, res, mount: runtime.host.mcp, caller: run ?? { kind: 'external-agent' }, reporter: runtime.host.errors.reporter });
 }

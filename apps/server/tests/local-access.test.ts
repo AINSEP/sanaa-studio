@@ -61,7 +61,11 @@ test('open mode accepts local JSON and MCP requests without origin headers or cr
   assert.deepEqual(await response.json(), { ok: true, value: { localAccess: 'open' } });
   assert.equal(response.headers.get('set-cookie'), null);
   const forwarded = await post(app.address, read, { 'x-forwarded-host': 'example.invalid', 'x-forwarded-proto': 'https' });
-  assert.equal(forwarded.status, 200, 'Forwarded headers do not override Host or the app origin.');
+  assert.equal(forwarded.status, 401);
+  assert.deepEqual(await forwarded.json(), { ok: false, code: 'DIRECT_LOCAL_REQUIRED',
+    message: 'Access without a credential requires a direct connection from this computer. Sign in or use the launch token.' });
+  const authenticated = await post(app.address, read, { ...app.cookie, 'x-forwarded-host': 'example.invalid' });
+  assert.equal(authenticated.status, 200, 'Forwarded headers do not override Host or the app origin.');
   assert.equal((await mcp(app.address)).status, 200);
 });
 

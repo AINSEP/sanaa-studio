@@ -209,13 +209,15 @@ test('the agents route lists models without paths, environment or credentials, t
   assert.equal(response.status, 200, body);
   const { agents } = z.object({ agents: z.array(chatAgent) }).parse(JSON.parse(body));
   assert.deepEqual(agents.map(agent => agent.id).slice(0, 4), ['local', 'claude', 'codex', 'opencode']);
-  assert.ok(!agents.some(agent => agent.id === 'gemini'), 'The page adds the retired Gemini row.');
+  assert.equal(agents.find(agent => agent.id === 'gemini')?.retiredReason, 'Consumer sign-in retired');
   const claude = agents.find(agent => agent.id === 'claude')!;
   assert.ok(claude.models?.some(model => model.id === 'sonnet'), body);
   assert.ok(claude.reasoningOptions?.length);
   assert.doesNotMatch(body, new RegExp([app.bin, process.env.HOME!, 'sk-fixture-secret', 'PATH', 'launchPath'].join('|')));
   const rescan = await app.post('/api/agents/rescan', {});
-  assert.equal(rescan.status, 200, await rescan.text());
+  assert.equal(rescan.status, 200);
+  const refreshed = z.object({ agents: z.array(chatAgent) }).parse(await rescan.json());
+  assert.equal(refreshed.agents.find(agent => agent.id === 'gemini')?.retiredReason, 'Consumer sign-in retired');
   await refusesOutsiders(app, [['GET', '/api/agents'], ['POST', '/api/agents/rescan'], ['POST', '/api/attachments?batch=' + randomUUID() + '&name=a.txt'],
     ['DELETE', '/api/attachments']]);
 });

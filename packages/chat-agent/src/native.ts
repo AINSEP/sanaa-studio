@@ -116,7 +116,7 @@ async function observeNative({ lifecycle, runId, events, recorder }: {
   events: ReturnType<typeof createNativeEvents>; recorder: ReturnType<typeof traceTurn>;
 }) {
   let session: string | undefined;
-  let exit: { code: number | null; signal?: string | null } | undefined;
+  let exit: { code: number | null; signal?: string | null; reason?: string | null } | undefined;
   let sessionLost = false;
   let stderr = '';
   let failure: CliRecord | undefined;

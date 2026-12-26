@@ -1,4 +1,4 @@
-import { createBrowserObservabilityPort, installGlobalErrorReporting, type GlobalErrorTarget } from '@jini-ai/diagnostics/observability';
+import { createBrowserObservabilityPort, installGlobalErrorReporting, type GlobalErrorTarget } from '@jini-ai/observability';
 import { createErrorCatalog } from '@jini-ai/core/errors/catalog';
 import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import { createErrorReporter } from '@jini-ai/core/errors/reporter';

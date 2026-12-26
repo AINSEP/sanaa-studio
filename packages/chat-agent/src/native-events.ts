@@ -26,7 +26,7 @@ const payload = z.discriminatedUnion('type', [
   z.object({ type: z.literal('status'), label: z.enum(['starting_model', 'observed_model', 'model_switch']), model: z.string().min(1).max(160) }),
 ]);
 
-type NativeExit = { state: string; code?: number | null; signal?: string | null; authFailed?: boolean; sessionLost?: boolean };
+type NativeExit = { state: string; reason?: string | null; code?: number | null; signal?: string | null; authFailed?: boolean; sessionLost?: boolean };
 
 export function createNativeEvents({ emit, token, provider }: { emit(event: ChatEvent): void; token: string; provider: keyof typeof models | typeof externalDriver }) {
   // One redactor per stream, so a credential split across deltas is still caught.
@@ -69,6 +69,9 @@ export function createNativeEvents({ emit, token, provider }: { emit(event: Chat
   const publish = (value: unknown) => publishEvent(emit, value);
   function finish(exit: NativeExit) {
     send(redactor.flush());
+    if (exit.state === 'succeeded' && (exit.reason ?? stopReason) === 'output_limit') {
+      return publish({ kind: 'status', code: 'output_limit', label: 'The CLI reached its output limit.' });
+    }
     const closing = closingText(exit, { reason: stopMessage(stopReason), hasText, hasToolActivity });
     if (closing) publish({ kind: 'text', text: closing });
   }

@@ -56,7 +56,7 @@ export const chatModelOption = option.extend({
  */
 export const chatAgent = z.object({
   id: z.string().max(40), name: z.string().max(80), available: z.boolean(), authStatus: z.enum(['ok', 'missing', 'unknown']),
-  version: z.string().max(80).optional(), models: z.array(chatModelOption).optional(), reasoningOptions: z.array(option).optional(),
+  retiredReason: z.string().max(160).optional(), version: z.string().max(80).optional(), models: z.array(chatModelOption).optional(), reasoningOptions: z.array(option).optional(),
   defaultReasoning: z.string().max(160).optional(), supportsCustomModel: z.boolean().optional(),
   supportsConcreteModelSelection: z.boolean().optional(),
   /** Where the model list came from, so the picker can tell a live list from a fallback. */
@@ -100,6 +100,7 @@ const usageEvent = z.strictObject({ kind: z.literal('usage'), inputTokens: z.num
   lastCallInputTokens: z.number().int().nonnegative().optional(), includesEarlierTurns: z.literal(true).optional() });
 export const chatEvent = z.discriminatedUnion('kind', [
   usageEvent,
+  z.strictObject({ kind: z.literal('status'), code: z.literal('output_limit'), label: z.string().max(160) }),
   z.strictObject({ kind: z.literal('text'), text: z.string().max(24_000) }),
   z.strictObject({ kind: z.literal('tool_use'), id: z.string().min(1).max(256), name: z.string().min(1).max(160), input: z.json() }),
   z.strictObject({ kind: z.literal('tool_result'), toolUseId: z.string().min(1).max(256), content: z.string().max(4096), isError: z.boolean() }),

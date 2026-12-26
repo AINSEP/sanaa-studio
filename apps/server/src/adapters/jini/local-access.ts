@@ -1,13 +1,18 @@
 import type { IncomingMessage } from 'node:http';
 import { timingSafeTokenMatch } from '@jini-ai/http-kit';
 import { decideLocalAccess, type LocalAccessSecretStore } from '@jini-ai/http-kit/local-access';
-import type { LocalAccessPolicy } from '../../ports/local-access.js';
+import type { AccessCredentials, LocalAccessPolicy } from '../../ports/local-access.js';
 
 export function sameSecret(supplied: string | undefined, expected: string): boolean {
   return !!supplied && timingSafeTokenMatch({ presented: supplied, expected });
 }
 
-const openPolicy = { mode: 'open', secret: { token: () => '', cookie: () => '' } } as const;
+function openPolicy(origin: string, credentials?: AccessCredentials) {
+  return { mode: 'open', origin, strictBearer: true, rejectDuplicateHeaders: true,
+    shellCookieName: credentials?.shell.name,
+    secret: { token: () => credentials?.bearer ?? '', cookie: () => '', shellToken: () => credentials?.shell.secret.token() ?? '' },
+  } as const;
+}
 
 /**
  * A link on another site opening a Studio page in its own tab. Jini refuses every foreign `Sec-Fetch-Site`, so only
@@ -27,12 +32,12 @@ function withoutFetchSite(raw: readonly string[]) {
 }
 
 export const localAccessPolicy: LocalAccessPolicy = {
-  trustedSite(req, origin, isPage) {
-    const rawHeaders = isPageVisit(req, origin, isPage) ? withoutFetchSite(req.rawHeaders) : req.rawHeaders;
-    return decideLocalAccess({ method: 'GET', rawHeaders }, { ...openPolicy, origin }).ok;
+  trustedSite(req, { address, isPage, credentials }) {
+    const rawHeaders = isPageVisit(req, address, isPage) ? withoutFetchSite(req.rawHeaders) : req.rawHeaders;
+    return decideLocalAccess({ method: 'GET', rawHeaders, peerAddress: req.socket.remoteAddress }, openPolicy(address, credentials));
   },
-  acceptsJson(req, origin) {
-    return decideLocalAccess({ method: 'POST', rawHeaders: req.rawHeaders }, { ...openPolicy, origin }).ok;
+  acceptsJson(req, origin, credentials) {
+    return decideLocalAccess({ method: 'POST', rawHeaders: req.rawHeaders, peerAddress: req.socket.remoteAddress }, openPolicy(origin, credentials)).ok;
   },
   acceptsShell(req, origin, shell) {
     return decideLocalAccess({ method: 'GET', rawHeaders: req.rawHeaders }, {
