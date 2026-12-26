@@ -45,7 +45,8 @@ export function createInstaller(required: { path: string; windows: boolean; root
       const signal = withTimeout(300_000, cancel);
       const found = await discover(signal);
       signal.throwIfAborted();
-      if (found.ffmpeg && found.ffprobe) return report(found, !!plan, signal);
+      // A pair found on PATH does not replace Studio's own build: some jobs may start only the verified package.
+      if (found.ffmpeg && found.ffprobe && (found.source === 'package' || !plan)) return report(found, !!plan, signal);
       if (!plan) throw unavailable(release);
       const verified = await installRelease({ ...plan, ...verification, archivePort: options.archive ?? releaseArchive, signal });
       return report(verified, true, signal);
