@@ -34,12 +34,13 @@ export function controls(path) {
   };
 }
 const reads = inputs('command.list effects.list events.list history.list jobs.list lut.list presets.list project.inspect project.items file.templates project.columns.list');
-const timelineReads = inputs('sequence.inspect mixer.inspect multicam.inspect graphics.list captions.list');
+const timelineReads = inputs('sequence.inspect mixer.inspect multicam.inspect captions.list');
 const saved = { setup: timeline, params: save, files: file('audit.fcproj', project) };
 
 export const commands = {
   ...Object.fromEntries(Object.entries(reads).map(([id, recipe]) => [id, { ...recipe, setup }])),
   ...Object.fromEntries(Object.entries(timelineReads).map(([id, recipe]) => [id, { ...recipe, setup: timeline }])),
+  'graphics.list': { setup: async context => { await timeline(context); await call(context, 'graphics.newText', { text: 'Sample' }); } },
   'file.newProject': { params: { name } },
   'file.save': saved, 'file.saveAs': saved, 'file.saveCopy': saved,
   'file.import': { setup, params: context => ({ paths: [video(context)] }) },
@@ -61,6 +62,17 @@ export const commands = {
   'markers.addRange': onTimeline({ ...marker, durationFrames: 4 }),
   'edit.selectAll': onTimeline({}), 'edit.deselectAll': onTimeline({}),
 };
+// A project with no outside media, for the export tool: it takes a project and not a clip.
+const matte = {
+  sourceRecipe: async context => {
+    await setup(context);
+    const { item } = await call(context, 'file.newColorMatte', { color: '#39619c', seconds: 1 });
+    await call(context, 'file.newSequenceFromClip', { items: [item] });
+  },
+  save: context => ({ command: 'file.save', params: save(context), file: 'audit.fcproj' }),
+  mime: project,
+};
+
 export const studio = {
   namespace: 'film', source: 'pattern.mp4', options: { format: 'h264' },
   // The staged name and open steps of the Studio adapter, for the direct side of each comparison.
@@ -70,7 +82,7 @@ export const studio = {
     await call(context, 'file.newSequenceFromClip', { items });
   },
   cases: {
-    'file.exportMedia': { tool: 'film.export', input: { format: 'h264' } },
+    'file.exportMedia': { tool: 'film.export', input: { format: 'h264' }, sourceDocument: matte },
     ...Object.fromEntries([
       'sequence.inspect', 'sequence.addTracks', 'sequence.addEdit', 'sequence.addEditAllTracks', 'markers.add', 'markers.addChapter',
       'markers.addRange', 'project.inspect', 'project.items', 'file.newBin', 'file.newColorMatte', 'edit.selectAll',

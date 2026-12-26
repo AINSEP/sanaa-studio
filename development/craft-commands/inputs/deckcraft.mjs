@@ -54,7 +54,8 @@ export const commands = {
   'slide.hide': onTwo({ index: 1, hidden: true }),
   'slide.move': onTwo({ from: 1, to: 0 }),
   'slide.notes': onSlide({ text: 'Presenter note' }),
-  'slide.rename': { ...onSlide({ name: 'Renamed slide' }), inspection: inspect, compare: context => contains(context, 'Renamed slide') },
+  // No inspection shows a slide's name, so the check is the undo entry the engine records.
+  'slide.rename': { ...onSlide({ name: 'Renamed slide' }), inspection: inspect, compare: context => contains(context, 'Rename Slide') },
   'slide.selectRange': onTwo({ from: 0, to: 1 }),
   'slide.selectSlides': onTwo({ indices: [0, 1] }),
   'shape.insert': { ...onSlide(shape), inspection: inspectCommand('slide.inspect'), compare: context => contains(context, 'Sample') },

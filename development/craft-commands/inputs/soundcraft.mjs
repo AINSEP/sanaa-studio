@@ -1,6 +1,6 @@
 import { outsideFile, wrongType } from '../control.mjs';
 import { inspectCommand } from '../direct.mjs';
-import { call, contains, file, inputs, output, project, svg, wav } from './common.mjs';
+import { call, contains, file, inputs, output, project, readable, svg, wav } from './common.mjs';
 
 export const media = ['rag.ogg', 'clip.mp4'];
 export const skips = { 'app.quit': 'Would close the engine process.' };
@@ -35,7 +35,7 @@ async function audio(context) {
   if (clips.length < 2) throw new Error('The session inspection did not report the two generated clips.');
   const [clip] = clips;
   await x('edit.select', { tracks: [tr], clips: [clip.id], start: clip.start, end: clip.end });
-  return { tr, tr2, clips, clip, x, input, out };
+  return { tr, tr2, clips, clip, x, input, out, session: context.session };
 }
 
 async function notes(c) {
@@ -65,13 +65,20 @@ const track = (params = {}) => c => ({ track: c.tr, ...params });
 const path = (extension, params = {}) => c => ({ path: c.out(extension), ...params });
 const folder = c => c.x('track.new', { kind: 'folder', name: 'Fold' });
 const group = c => c.x('track.group', { name: 'G1', tracks: [c.tr, c.tr2] });
-const send = c => c.x('mix.send', { track: c.tr, slot: 0, bus: 'Verb', level_db: -6 });
+const bus = c => c.x('mix.new_bus', { name: 'Verb' });
+const send = async c => {
+  await bus(c);
+  await c.x('mix.send', { track: c.tr, slot: 0, bus: 'Verb', level_db: -6 });
+};
 const insert = c => c.x('mix.insert', { track: c.tr, slot: 5, plugin: 'eq_1band' });
 const effects = c => c.x('clip.effects_set', { clips: [c.clip.id], params: { input_gain: 3 } });
+// The engine does not always keep a requested track name, so the new track is addressed by its id.
 const instrument = async c => {
-  await c.x('track.new', { kind: 'instrument', name: 'Inst', format: 'stereo' });
-  await c.x('mix.instrument', { track: 'Inst', plugin: 'subtractive_synth' });
+  [c.inst] = (await c.x('track.new', { kind: 'instrument', name: 'Inst', format: 'stereo' })).tracks;
+  await c.x('mix.instrument', { track: c.inst, plugin: 'subtractive_synth' });
 };
+const onInstrument = (params = () => ({}), prerequisite = instrument) =>
+  plan(c => ({ track: c.inst, ...params(c) }), prerequisite);
 const target = async c => {
   await c.x('track.playlist_new', { track: c.tr, name: 'P2' });
   await c.x('track.designate_target_playlist', { tracks: [c.tr] });
@@ -80,14 +87,15 @@ const target = async c => {
 const automation = c => c.x('automation.write_range', {
   track: c.tr, param: 'volume', start: c.clip.start, end: c.clip.end, value: -6,
 });
+// The engine writes to one folder and reads from another.
 const writeFixture = (command, extension, params) => async c => {
-  c.saved = c.out(extension);
-  await c.x(command, { path: c.saved, ...params?.(c) });
+  const written = c.out(extension);
+  await c.x(command, { path: written, ...params?.(c) });
+  c.saved = await readable(c, written);
 };
 const saved = c => ({ path: c.saved });
 const joined = (command, params) => c => c.x(command, typeof params === 'function' ? params(c) : params);
 const sessionCopy = writeFixture('session.save_copy', '.scraft');
-const sampler = { track: 'Inst' };
 const markerPair = async c => {
   await c.x('markers.add', { name: 'Start', at: 0 });
   await c.x('markers.add', { name: 'Second', at: 24000 });
@@ -200,20 +208,20 @@ export const commands = {
   'mix.insert_params': plan({ slot: 5, params: { gain: 4 } }, insert),
   'mix.insert_remove': plan({ slot: 5 }, insert),
   'mix.insert_state': plan(track({ slot: 5, state: null }), insert),
-  'mix.instrument': plan({ ...sampler, plugin: 'drum_synth' }, instrument),
+  'mix.instrument': onInstrument(() => ({ plugin: 'drum_synth' })),
   'mix.instrument_param': plan(async c => {
     const list = await c.x('engine.plugins');
     const param = list.find(item => item.id === 'subtractive_synth').params[0];
-    return { ...sampler, param: param.id, value: param.max };
+    return { track: c.inst, param: param.id, value: param.max };
   }, instrument),
   'mix.new_bus': plan({ name: 'Delay' }),
   'mix.pan': plan({ pan: 0.5 }),
-  'mix.sampler_clear': plan(sampler, async c => {
+  'mix.sampler_clear': onInstrument(undefined, async c => {
     await instrument(c);
-    await c.x('mix.sampler_load', { ...sampler, path: c.input('rag.ogg') });
+    await c.x('mix.sampler_load', { track: c.inst, path: c.input('rag.ogg') });
   }),
-  'mix.sampler_load': plan(c => ({ ...sampler, path: c.input('rag.ogg') }), instrument),
-  'mix.send': plan({ slot: 0, bus: 'Verb', level_db: -6 }),
+  'mix.sampler_load': onInstrument(c => ({ path: c.input('rag.ogg') })),
+  'mix.send': plan({ slot: 0, bus: 'Verb', level_db: -6 }, bus),
   'mix.send_level': plan({ slot: 0, db: -3 }, send),
   'mix.send_remove': plan({ slot: 0 }, send),
   'mix.send_surround_pan': plan({ slot: 0, x: 0.5 }, async c => {
@@ -226,7 +234,8 @@ export const commands = {
   'options.scrolling': direct({ mode: 'page' }),
   'session.open': plan(saved, sessionCopy),
   'session.revert': plan({}, async c => {
-    await c.x('session.save_as', { path: c.out('.scraft') });
+    await sessionCopy(c);
+    await c.x('session.open', { path: c.saved });
     await c.x('track.rename', { track: c.tr, name: 'Zed' });
   }),
   'session.save': { ...plan(path('.scraft')), files: file('audit.scraft', project) },

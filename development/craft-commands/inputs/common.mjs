@@ -1,4 +1,5 @@
-import { join } from 'node:path';
+import { copyFile } from 'node:fs/promises';
+import { basename, join } from 'node:path';
 import { mustRun } from '../attempt.mjs';
 
 export const inputs = (ids, params = {}) => Object.fromEntries(ids.split(/\s+/).filter(Boolean).map(id => [id, { params }]));
@@ -11,6 +12,12 @@ export const svg = 'image/svg+xml';
 export const wav = 'audio/wav';
 export const mp4 = 'video/mp4';
 export const call = mustRun;
+// Copy a file the engine wrote into the folder it may read from.
+export async function readable({ session }, written) {
+  const path = join(session.folders.input, basename(written));
+  await copyFile(written, path);
+  return path;
+}
 export const play = (...steps) => async context => {
   let result;
   for (const [command, params] of steps) result = await call(context, command, params);

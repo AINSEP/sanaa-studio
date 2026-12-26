@@ -80,7 +80,12 @@ export const commands = {
   'edit.link': doc({ page: 1, to_page: 1, rect: [8, 8, 20, 20], highlight: 'outline', visible: true }),
   'edit.replace': { ...doc({ find: 'Sample', replace: 'Proof', pages, all: true }), setup: withText },
   'edit.image': { setup: open, params: ({ setup, session }) => ({ doc: setup, page: 1, path: session.paths.input['pattern.png'], rect: [12, 12, 36, 36] }) },
-  'edit.links_from_urls': { ...doc({}), setup: withText },
+  // Only a page with a plain web address has something to link; the small size keeps it on one line.
+  'edit.links_from_urls': { ...doc({}), setup: async context => {
+    const id = await open(context);
+    await call(context, 'edit.text', { doc: id, ...text, text: 'https://example.com', size: 4 });
+    return id;
+  } },
   'edit.redo': { ...doc({}), setup: async context => {
     const id = await withText(context);
     await call(context, 'edit.undo', { doc: id });

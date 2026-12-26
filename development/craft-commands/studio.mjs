@@ -47,7 +47,11 @@ async function studioCases(context) {
   const cases = Object.entries(spec.cases).filter(([command]) => seen.has(command));
   let equivalent = 0;
   for (const [command, recipe] of cases) {
-    const row = await studioCase({ ...context, assetId, sourcePath: recipe.noSource ? undefined : sourcePath, baseline: seen.get(command) }, command, recipe);
+    // A tool which takes another kind of source than the engine's commands names its own document.
+    const own = recipe.sourceDocument && await sourceAsset({ ...context, spec: recipe });
+    const row = await studioCase({
+      ...context, assetId: own || assetId, sourcePath: recipe.noSource ? undefined : sourcePath, baseline: seen.get(command),
+    }, command, recipe);
     await write(row);
     if (row.ran === 'passed' && row.checked === 'confirmed') equivalent++;
   }

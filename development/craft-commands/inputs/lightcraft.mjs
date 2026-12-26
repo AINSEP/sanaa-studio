@@ -68,8 +68,9 @@ export const commands = {
     compare: context => contains(context, 'Sample Chart') },
   'photo.setGps': withPhoto({ lat: 0.5, lon: -0.5 }),
   'develop.set': { ...withPhoto(update), inspection: inspect, compare: ({ before, after }) => {
-    const a = before?.values?.['light.exposure'] ?? before?.['light.exposure'];
-    const b = after?.values?.['light.exposure'] ?? after?.['light.exposure'];
+    // A control named `light.exposure` reads back nested under `light`.
+    const a = before?.light?.exposure;
+    const b = after?.light?.exposure;
     return { ok: b === 1 && a !== b, before: a, after: b, expected: 1 };
   } },
   'develop.adjust': withPhoto({ control: 'light.contrast', delta: 12 }),

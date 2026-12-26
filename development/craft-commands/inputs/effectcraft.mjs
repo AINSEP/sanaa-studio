@@ -44,7 +44,8 @@ export const commands = {
   'layer.addMarker': onFootage({ time: 0.25, comment: 'Test marker' }),
   'layer.transform': onFootage({ op: 'offsetPosition', delta: [5, 4, 0] }),
   'edit.selectAll': onFootage({}), 'edit.deselectAll': onFootage({}), 'edit.duplicate': onFootage({}),
-  'edit.splitLayer': onFootage({ time: 0.5 }),
+  // The split is made at the current time, which starts on the layer's first frame.
+  'edit.splitLayer': { setup: async context => { await withFootage(context); await call(context, 'time.set', { time: 0.5 }); } },
   'renderQueue.add': { setup: withFootage, params: render },
   'renderQueue.render': { setup: queued, params: { wait: true }, files: file('audit.mp4', mp4) },
 };

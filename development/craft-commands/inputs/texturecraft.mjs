@@ -15,7 +15,11 @@ const inspect = inspectCommand('project.inspect');
 const onProject = (params = {}) => ({ setup, params });
 const onFill = (params = {}) => ({ setup: withFill, params });
 const cameraSetup = play(['project.new', settings], ['camera.add', { name: 'Sample Camera' }]);
-const asset = play(['project.new', settings], ['resource.import', { path: 'pattern.png' }]);
+// The engine's file commands are disabled for automation; setups use its own file tools.
+const asset = async context => {
+  await setup(context);
+  await mustCall(context, 'resource_import', { path: 'pattern.png' });
+};
 
 export function controls(path) {
   return {
