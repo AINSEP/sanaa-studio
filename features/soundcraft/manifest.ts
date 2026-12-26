@@ -17,6 +17,8 @@ export const soundcraftPage = {
   colors: { surface: '#252525', field: '#1c1c1c' },
   // Fit the full transport toolbar beside Studio’s chat at the standard desktop viewport.
   zoom: 0.7,
+  // The toolbar shows all of its transport buttons from this width. In a narrower window the editor shrinks to keep it.
+  fit: { width: 1266, minZoom: 0.6 },
 } satisfies CraftEditorPage;
 
 /** Module metadata. The label and description are English dictionary keys. */

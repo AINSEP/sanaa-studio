@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useState } from 'react';
 import { useT } from '@jini-ai/ui';
 import { Button } from '@jini-ai/ui-kit/react';
 import { isModulePath, type CraftEditorPage, type EngineJob, type RouteTable } from '@sanaa/contracts';
@@ -9,12 +9,12 @@ import { useEditorCrashes } from './crashes/index.js';
 import { LibraryPublisher, type EditorsByModule } from './documents.js';
 import { useEditorFiles } from './files.js';
 import { useDocumentActions, useEditorPageContext } from './hooks.js';
-import { frameStyle } from './layout.js';
 import { useAbsentEditor, useEditorSession } from './live.js';
 import type { EditorPanel } from './panel.js';
-import { clearPlace, publishPlace, useEditorPlace } from './place.js';
+import { clearPlace, publishPlace } from './place.js';
 import { useEditorScheme, useEditorSource } from './startup-theme.js';
 import { useStudioScheme } from './theme.js';
+import { useFittedFrameStyle } from './zoom.js';
 
 // Only where there is a page to style: the tests load this module in Node, which cannot import a stylesheet.
 if (typeof document !== 'undefined') void import('./editor-frame.css');
@@ -56,10 +56,9 @@ function EditorFrame({ site, title, active, chat, side, session, documents }: Fr
   const model = useEditorFiles(site, session);
   const install = model.files === 'ready';
   const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
+  const [row, setRow] = useState<HTMLElement | null>(null);
   useFrameFocus(frame, active);
   useEditorCrashes(frame, site);
-  // An editor that does not always show its right-hand column says which way it is now.
-  const place = useEditorPlace(site.moduleId);
   // A frame that goes away takes its report with it.
   useEffect(() => () => clearPlace(site.moduleId), [site.moduleId]);
   const actions = useDocumentActions(site.moduleId, documents, session);
@@ -68,8 +67,9 @@ function EditorFrame({ site, title, active, chat, side, session, documents }: Fr
     panel: next => { publishPlace(site.moduleId, next); },
   });
   useAbsentEditor(site.moduleId, model.files === 'absent');
-  return <section className="studio-editor" data-dark={!site.light || undefined} data-active={active} data-side={side} inert={!active} aria-label={t(title)}
-    style={frameStyle(site, place ?? site.panel.place ?? 'over', chat) as CSSProperties}>
+  const style = useFittedFrameStyle(site, row, chat);
+  return <section ref={setRow} className="studio-editor" data-dark={!site.light || undefined} data-active={active} data-side={side} inert={!active} aria-label={t(title)}
+    style={style}>
     <EditorContent site={site} model={model} refFrame={setFrame} title={t(title)} startupTheme={documents?.startupTheme}/>
     {install && loading && <p className="studio-editor-loading" role="status">{t('Loading the editor…')}</p>}
     {install && documents && <LibraryPublisher moduleId={site.moduleId} documents={documents} session={session} actions={actions}/>}

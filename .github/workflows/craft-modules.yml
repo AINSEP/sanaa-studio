@@ -89,4 +89,12 @@ jobs:
         if: ${{ !cancelled() }}
       - name: Open every pinned editor in Studio
         if: ${{ !cancelled() }}
+        env:
+          SANAA_SHOTS: ${{ github.workspace }}/editor-shots
         run: node --conditions=@sanaa/source --import tsx --test apps/server/tests/browser/craft-editors.e2e.test.ts
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: editor-shots
+          path: editor-shots
+          if-no-files-found: ignore
