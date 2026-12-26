@@ -51,12 +51,14 @@ const exported = (steps, command, file) => async context => {
 const fromFile = (setup, check) => on(setup, path => ({ path }), check);
 const essential = [...layered, ['essential.addProperty', { ...top, path: 'transform/opacity', name: 'Audit Control' }]];
 const template = exported(essential, 'essential.exportTemplate', 'audit.ectemplate');
-const animation = exported(keyed, 'anim.savePreset', 'audit.ecpreset');
+const picked = [...keyed, ['prop.select', { ...top, path: 'transform/opacity' }]];
+const animation = exported(picked, 'anim.savePreset', 'audit.ecpreset');
 const shortcuts = exported([], 'shortcuts.export', 'audit-shortcuts.json');
 const guides = exported([...layered, ['view.addGuide', {}]], 'view.exportGuides', 'audit-guides.json');
 
 const camera = [comp, ['layer.newCamera', { name: 'Audit Camera' }], chosen];
 const light = [comp, ['layer.newLight', { name: 'Audit Light' }], chosen];
+const filmed = [comp, ['layer.newCamera', { name: 'Audit Camera' }], ['layer.newLight', { name: 'Audit Light' }], chosen];
 
 export const reviewed = {
   'markers.set': on(marked, { ...top, index: 0, comment: 'Reviewed marker' }, gains('markers.list', 'Reviewed marker', top)),
@@ -77,7 +79,7 @@ export const reviewed = {
   'layer.setTrackMatte': on(play(...two), { layer: '#2', matte: '#1' }),
   'layer.cameraSettings': on(play(...camera), { ...top, name: 'Reviewed Camera' }, gains('comp.info', 'Reviewed Camera')),
   'layer.lightSettings': on(play(...light), { ...top, name: 'Reviewed Light' }, gains('comp.info', 'Reviewed Light')),
-  'light.controlWithCamera': on(play(...light), {}),
+  'light.controlWithCamera': on(play(...filmed), {}),
   'comp.savePreset': on(play(comp), preset),
   'comp.deletePreset': on(play(comp, ['comp.savePreset', preset]), { name: preset.name }),
   'renderQueue.setRenderSettings': on(queued, { quality: 'draft' }),
@@ -90,10 +92,11 @@ export const reviewed = {
   'engine.batch': on(play(comp), { steps: [{ command: 'layer.newSolid', params: { name: 'Audit Batch' } }] },
     gains('comp.info', 'Audit Batch')),
   'essential.setPrimary': on(play(...essential), { comp: 'Audit Comp' }),
-  'essential.exportTemplate': writes('audit.ectemplate', undefined, {}, play(...essential)),
+  // The template is a binary archive; essential.templateInfo and essential.importTemplate read it back.
+  'essential.exportTemplate': on(play(...essential), (_, context) => ({ path: output(context.session, 'audit.ectemplate') })),
   'essential.templateInfo': fromFile(template),
   'essential.importTemplate': fromFile(template),
-  'anim.savePreset': writes('audit.ecpreset', undefined, {}, play(...keyed)),
+  'anim.savePreset': writes('audit.ecpreset', undefined, {}, play(...picked)),
   'anim.applyPreset': fromFile(animation),
   'shortcuts.export': writes('audit-shortcuts.json', undefined),
   'shortcuts.import': fromFile(shortcuts),
