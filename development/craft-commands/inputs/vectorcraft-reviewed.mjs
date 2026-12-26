@@ -20,13 +20,14 @@ const exported = (steps, command, file, after = []) => async context => {
 const fromFile = (setup, check) => on(setup, path => ({ path }), check);
 
 // One kind of saved preset: its export, delete and import round trip.
-const presets = (kind, file) => {
+const presets = (kind, file, listed = true) => {
+  const check = change => listed ? change(kind + '.list', name) : undefined;
   const save = [kind + '.save', { name }];
   const drop = [kind + '.delete', { name }];
   return {
-    [kind + '.delete']: on(play(save), { name }, loses(kind + '.list', name)),
+    [kind + '.delete']: on(play(save), { name }, check(loses)),
     [kind + '.export']: writes(file, name, {}, play(save)),
-    [kind + '.import']: fromFile(exported([save], kind + '.export', file, [drop]), gains(kind + '.list', name)),
+    [kind + '.import']: fromFile(exported([save], kind + '.export', file, [drop]), check(gains)),
   };
 };
 
@@ -45,6 +46,13 @@ const filter = '<filter id="AuditBlur"><feGaussianBlur stdDeviation="2"/></filte
 const filtered = then(['svgFilter.define', { xml: filter }]);
 const library = ['library.create', { name }];
 const compound = then(['object.compoundShape.make', {}]);
+// The mode is set on a compound shape's members, so their identifiers are kept from before it was made.
+const members = async context => {
+  const ids = [];
+  for (const [command, params] of shapes.slice(0, 2)) ids.push((await call(context, command, params)).id);
+  await call(context, 'object.compoundShape.make', { ids });
+  return ids;
+};
 const clip = then(['object.clippingMask.make', {}]);
 const intertwined = then(['object.intertwine.make', {}]);
 const pointType = [['text.create', { x: 4, y: 24, text: 'Sample' }], ['select.all', {}]];
@@ -53,7 +61,8 @@ const icon = '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect
 
 export const reviewed = {
   ...presets('flattener.presets', 'audit.vcflattener'),
-  ...presets('imageTrace.presets', 'audit.vctracepresets'),
+  // Saved tracing presets have no list command.
+  ...presets('imageTrace.presets', 'audit.vctracepresets', false),
   ...presets('perspective.presets', 'audit.vcperspective'),
   ...presets('print.presets', 'audit.vcprintpresets'),
   ...presets('pdf.preset', 'audit.vcpdfpresets'),
@@ -82,13 +91,14 @@ export const reviewed = {
   'svgFilter.apply': on(filtered, { name: 'AuditBlur' }),
   'svgFilter.delete': on(filtered, { name: 'AuditBlur' }),
   'library.setCurrent': on(play(library, ['library.create', { name: second }]), { library: name }),
-  'library.import': fromFile(exported([library], 'library.export', 'audit.vclibrary'), gains('library.list', name)),
+  'library.import': on(exported([library], 'library.export', 'audit.vclibrary'), path => ({ path, name: renamed }),
+    gains('library.list', renamed)),
   'prefs.import': fromFile(exported([], 'prefs.export', 'audit-preferences.json')),
   'prefs.set': on(undefined, { key: 'keyboardIncrement', value: 3 }),
   'tool.select': on(then(), { tool: 'pen' }),
   'color.parse': on(undefined, { text: '#3159a2' }),
   'clipboard.importSvg': on(then(), { svg: icon }),
-  'object.compoundShape.setMode': on(compound, { mode: 'subtract' }),
+  'object.compoundShape.setMode': on(members, ids => ({ mode: 'subtract', ids })),
   'object.compoundShape.expand': on(compound, {}),
   'object.compoundShape.release': on(compound, {}),
   'object.clippingMask.editContents': on(clip, {}),

@@ -1,6 +1,7 @@
 import { outsideFile, wrongType } from '../control.mjs';
 import { inspectCommand } from '../direct.mjs';
 import { call, contains, file, inputs, output, pdf } from './common.mjs';
+import { reviewed } from './designcraft-reviewed.mjs';
 import { openBook, statesFor } from './designcraft-states.mjs';
 
 export const media = ['page.idml', 'pattern.png'];
@@ -31,6 +32,7 @@ function book(context) { return output(context.session, 'audit.dcbook'); }
 function bookSource(context) { return output(context.session, 'audit.dcf'); }
 
 export const commands = {
+  ...reviewed,
   ...Object.fromEntries(Object.entries(reads).map(([id, recipe]) => [id, { ...recipe, setup }])),
   'file.open': { params: source },
   'file.new': { params: { preset: 'A4', units: 'points' } },
