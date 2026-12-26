@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import type { Asset, RenderPlan } from '@sanaa/contracts';
+import { selectTools } from '../src/adapters/media/capability.js';
 import { createNativeMedia } from '../src/adapters/media/engine.js';
 import type { createInstaller } from '../src/adapters/media/installer.js';
 import type { RunProcess } from '../src/adapters/media/process.js';
@@ -36,4 +37,26 @@ test('a render reuses the clip metadata its preflight read', async t => {
   await engine.preflight(plan);
   await engine.run({ operation: 'render', plan }, { jobId: randomUUID(), signal: new AbortController().signal, progress: () => undefined });
   assert.equal(probes.filter(path => path === join(directory, assetId)).length, 1);
+});
+
+test('a caption render uses the PATH FFmpeg only when it can burn captions and encode', async () => {
+  const second = { value: 1, rate: 1 };
+  const plan: RenderPlan = { projectId: randomUUID(), revision: 0, preset: 'landscape-720p', fps: 30, duration: second,
+    video: [{ kind: 'clip', assetId: randomUUID(), sourceStart: { value: 0, rate: 1 }, start: { value: 0, rate: 1 }, duration: second }],
+    audio: [], captions: [{ startMs: 0, endMs: 500, text: 'Opening shot' }], burnCaptions: true };
+  const installer = { discover: async (_signal: AbortSignal, preference?: 'PATH') => preference === 'PATH'
+    ? { ffmpeg: 'path-ffmpeg', ffprobe: 'path-ffprobe', source: 'PATH' }
+    : { ffmpeg: 'studio-ffmpeg', ffprobe: 'studio-ffprobe', source: 'package' } } as unknown as ReturnType<typeof createInstaller>;
+  const select = (filters: string, encoders: string) => {
+    const run: RunProcess = async ({ command, args }) => {
+      if (command === 'studio-ffmpeg') return args.includes('-encoders') ? ' V h264_videotoolbox' : ' . loudnorm';
+      return args.includes('-encoders') ? encoders : filters;
+    };
+    return selectTools({ installer, run, platform: 'darwin' }, { operation: 'render', plan }, new AbortController().signal);
+  };
+
+  const chosen = await select(' . subtitles', ' V libx264');
+  assert.deepEqual([chosen.ffmpeg, chosen.ffprobe, chosen.source, chosen.encoder], ['path-ffmpeg', 'path-ffprobe', 'PATH', 'path']);
+  await assert.rejects(select(' . subtitles', ' V mpeg4'), /lacks the subtitles filter/);
+  await assert.rejects(select(' . loudnorm', ' V libx264'), /lacks the subtitles filter/);
 });

@@ -209,6 +209,7 @@ input::file-selector-button {
 .local-access-settings code { overflow-wrap: anywhere; }
 .settings-group p { margin: var(--space-1) 0 0; }
 .module-list { display: grid; gap: 6px; list-style: none; padding: 0; margin: 0; }
+.module-list + .module-list { margin-top: 6px; }
 .module-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--space-3); scroll-margin: 8px; }
 @container (max-width: 28rem) { .module-row { grid-template-columns: minmax(0, 1fr); } }
 .module-row:focus { outline: 1px solid var(--focus-ring); outline-offset: 1px; }

@@ -1153,5 +1153,11 @@
   "Let apps on this computer reach Studio without a token?": "Let apps on this computer reach Studio without a token?",
   "Exact request": "Exact request",
   "No name": "No name",
-  "Delete the clip {clip} from track {track} of the video project {project}, and close the gap?": "Delete the clip {clip} from track {track} of the video project {project}, and close the gap?"
+  "Delete the clip {clip} from track {track} of the video project {project}, and close the gap?": "Delete the clip {clip} from track {track} of the video project {project}, and close the gap?",
+  "Converts video and audio for Studio. An optional free download.": "Converts video and audio for Studio. An optional free download.",
+  "Studio could not check FFmpeg.": "Studio could not check FFmpeg.",
+  "Using the FFmpeg on this computer. Some features need Studio’s own copy.": "Using the FFmpeg on this computer. Some features need Studio’s own copy.",
+  "Using the FFmpeg on this computer.": "Using the FFmpeg on this computer.",
+  "Studio has no verified FFmpeg download for this computer.": "Studio has no verified FFmpeg download for this computer.",
+  "Installing…": "Installing…"
 }

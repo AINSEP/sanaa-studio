@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { I18nProvider } from '@jini-ai/ui';
+import type { FFmpegStatus } from '@sanaa/contracts';
+import { dictionaries } from '../src/i18n.js';
+import { FFmpegRow } from '../src/modules/FFmpegRow.js';
+import { createApi } from '../src/shared/api.js';
+
+const invoke = async () => assert.fail('Rendering the row must not start a tool');
+const session = { api: createApi(fetch), stamp: 0, invoke };
+
+function row(status: FFmpegStatus | undefined, state: { failed?: boolean; installing?: boolean } = {}) {
+  return renderToStaticMarkup(createElement(I18nProvider, { dictionaries, initialLocale: 'en',
+    children: createElement(FFmpegRow, { session, useFFmpegHook: () => ({
+      status, failed: !!state.failed, installing: !!state.installing, install: async () => undefined, recheck: () => undefined,
+    }) }),
+  }));
+}
+const absent: FFmpegStatus = { ready: false, missing: ['ffmpeg', 'ffprobe'], installerAvailable: true };
+const install = /<button[^>]*>Install FFmpeg<\/button>/;
+
+test('a missing FFmpeg offers the install', () => {
+  const html = row(absent);
+  assert.match(html, /Not installed/);
+  assert.match(html, install);
+});
+
+test('Studio’s installed build shows its version and offers no download', () => {
+  const html = row({ ready: true, missing: [], installerAvailable: true, source: 'package', version: '9.1' });
+  assert.match(html, />Installed</);
+  assert.match(html, /Version 9\.1|Version<!-- --> <!-- -->9\.1/);
+  assert.doesNotMatch(html, /<button/);
+});
+
+test('an FFmpeg found on PATH still offers Studio’s own copy', () => {
+  const html = row({ ready: true, missing: [], installerAvailable: true, source: 'PATH', version: '7.0' });
+  assert.match(html, /Some features need Studio’s own copy/);
+  assert.match(html, install);
+});
+
+test('without a verified download there is nothing to install, only a recheck', () => {
+  const html = row({ ...absent, installerAvailable: false });
+  assert.match(html, /no verified FFmpeg download for this computer/);
+  assert.doesNotMatch(html, install);
+  assert.match(html, /<button[^>]*>Recheck<\/button>/);
+});
+
+test('a running install cannot be started twice', () => {
+  assert.match(row(absent, { installing: true }), /<button[^>]*disabled=""[^>]*>Installing…<\/button>/);
+});
