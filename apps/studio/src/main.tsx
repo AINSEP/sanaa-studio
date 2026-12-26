@@ -7,7 +7,7 @@ import '@fontsource-variable/geist';
 import '@fontsource-variable/geist-mono';
 import './styles.css';
 import './shell/shell.css';
-import { Component, useCallback, useEffect, useMemo, type ComponentProps, type ComponentType, type ReactNode } from 'react';
+import { Component, useCallback, useEffect, useEffectEvent, useMemo, type ComponentProps, type ComponentType, type ReactNode } from 'react';
 import type { SlotContribution } from '@sanaa/contracts';
 import { createRoot } from 'react-dom/client';
 import { I18nProvider, KitErrorBoundary, UiFailureProvider, useT } from '@jini-ai/ui';
@@ -89,16 +89,19 @@ function useShell(session: Session) {
   // Every editor page has a Controls side: it puts the chat away and gives the editor its own column back.
   useControlsPresence(!!editor.site, true);
   const { shown: chatShown, opened: chatOpened } = useAssistantReveal(column, { page: nav.page, editor: !!editor.site, narrow });
+  const { close, fold, show } = column;
   const closeColumn = useCallback(() => {
-    column.close(chatShown);
+    close(chatShown);
     document.querySelector<HTMLElement>('[data-agent-element="column-ai"]')?.focus();
-  }, [column.close, chatShown]);
+  }, [close, chatShown]);
   // A window that turns narrow starts with the page in view, whichever side was last pressed.
-  useEffect(() => { if (narrow) column.fold(); }, [narrow, column.fold]);
+  useEffect(() => { if (narrow) fold(); }, [narrow, fold]);
   useDockEscape(narrow && column.open, closeColumn);
+  // Show the chat for this request only, even if switching editors replaces the column action.
+  const revealChat = useEffectEvent(() => show('ai'));
   useEffect(() => {
     if (!nav.chatRequests) return;
-    column.show('ai');
+    revealChat();
     return focusWhenReady('.studio-assistant textarea:not(:disabled)');
   }, [nav.chatRequests]);
   const go = (next: string) => {

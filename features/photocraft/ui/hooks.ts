@@ -32,26 +32,30 @@ function useJob(followJob: CanvasInspectorContext['followJob']) {
 
 /** The EXIF-oriented size PhotoCraft reports for this image; undefined until it answers or when it refuses. */
 function useOrientedSize(read: CanvasInspectorContext['read'], assetId: string | undefined) {
-  const [inspection, setInspection] = useState<{ assetId: string; size: ReturnType<typeof inspectedSize> }>();
+  const [inspection, setInspection] = useState<{ read: typeof read; assetId?: string; size?: ReturnType<typeof inspectedSize> }>({ read, assetId });
+  const sameImage = inspection.read === read && inspection.assetId === assetId;
+  if (!sameImage) setInspection({ read, assetId });
   useEffect(() => {
-    let live = true;
-    setInspection(undefined);
     if (!assetId) return;
-    void read('photo.inspect', { assetId }).then(value => { if (live) setInspection({ assetId, size: inspectedSize(value) }); });
+    let live = true;
+    void read('photo.inspect', { assetId }).then(value => {
+      if (live) setInspection({ read, assetId, size: inspectedSize(value) });
+    });
     return () => { live = false; };
   }, [read, assetId]);
-  return inspection?.assetId === assetId ? inspection?.size : undefined;
+  return sameImage ? inspection.size : undefined;
 }
 
 /** Slider state for the local preview. It resets when another image is selected. */
 function useSliders(assetId: string | undefined) {
-  const [sliders, setSliders] = useState<Sliders>(neutral);
-  useEffect(() => { setSliders(neutral); }, [assetId]);
+  const [stored, setSliders] = useState({ assetId, values: neutral });
+  if (stored.assetId !== assetId) setSliders({ assetId, values: neutral });
   const slide = useCallback((event: ChangeEvent<HTMLInputElement>) => {
     const { name, value } = event.currentTarget;
-    setSliders(current => ({ ...current, [name]: Number(value) }));
+    setSliders(current => ({ ...current, values: { ...current.values, [name]: Number(value) } }));
   }, []);
-  const reset = useCallback(() => setSliders(neutral), []);
+  const reset = useCallback(() => setSliders(current => ({ ...current, values: neutral })), []);
+  const sliders: Sliders = stored.assetId === assetId ? stored.values : neutral;
   return { sliders, slide, reset };
 }
 

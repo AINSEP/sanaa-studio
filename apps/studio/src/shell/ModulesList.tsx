@@ -158,10 +158,23 @@ function useListEntry(popup: RefObject<HTMLDivElement | null>) {
 function useBesideTop(open: boolean, anchor: RefObject<HTMLElement | null>, popup: RefObject<HTMLElement | null>) {
   const [top, setTop] = useState(0);
   useLayoutEffect(() => {
-    if (!open || !anchor.current || !popup.current) return;
-    const lowest = innerHeight - popup.current.offsetHeight - 8;
-    setTop(Math.max(8, Math.min(anchor.current.getBoundingClientRect().top, lowest)));
-  });
+    const trigger = anchor.current;
+    const list = popup.current;
+    if (!open || !trigger || !list) return;
+    const place = () => {
+      const lowest = innerHeight - list.offsetHeight - 8;
+      setTop(Math.max(8, Math.min(trigger.getBoundingClientRect().top, lowest)));
+    };
+    place();
+    // The catalog arrives after the flyout opens, so its original height is only provisional.
+    const observer = new ResizeObserver(place);
+    observer.observe(list);
+    window.addEventListener('resize', place);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', place);
+    };
+  }, [open, anchor, popup]);
   return top;
 }
 

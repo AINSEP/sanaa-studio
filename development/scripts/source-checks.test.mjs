@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import ts from 'typescript';
+import { newHookWarnings } from './lint-hooks.mjs';
 import { labelsIn } from './i18n-check.mjs';
 import { hasHardcodedStyle } from './style-check.mjs';
 import { namedTools, uncalledControls } from './parity-calls.mjs';
@@ -28,4 +29,11 @@ test('a control mapped to a tool that Studio code never names is reported', () =
   assert.deepEqual([...named], ['asset.get']);
   assert.deepEqual(uncalledControls([{ control: 'Example.tsx open', tool: 'asset.get' },
     { control: 'Example.tsx select', tool: 'video.job.get' }], named), ['Example.tsx select → video.job.get']);
+});
+
+test('the hook gate keeps known warnings but rejects new statements and duplicate occurrences', () => {
+  const known = { key: 'view.tsx | set-state-in-effect | current statement' };
+  const added = { key: 'view.tsx | set-state-in-effect | new statement' };
+  assert.deepEqual(newHookWarnings([known], [known.key]), []);
+  assert.deepEqual(newHookWarnings([known, added, known], [known.key]), [added, known]);
 });
