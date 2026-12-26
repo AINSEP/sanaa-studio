@@ -118,7 +118,7 @@ async function open(page, { scheme, width, path }) {
 async function editorShown(page) {
   await page.locator('iframe[src*="/editors/' + editor + '/"]').waitFor({ timeout: 60_000 });
   // How far the editor gets without a graphics card is not this check's business; the menus around it are.
-  await page.locator('.studio-editor[data-active="true"] .studio-editor-loading').waitFor({ state: 'detached', timeout: 60_000 })
+  await page.locator('.studio-editor[data-active="true"] .studio-editor-loading').waitFor({ state: 'detached', timeout: 20_000 })
     .catch(() => console.log('The editor did not finish loading; the menus around it are checked as they are.'));
 }
 
