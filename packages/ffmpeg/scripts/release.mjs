@@ -3,14 +3,16 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isLgplBuildconf } from '../lgpl.mjs';
 import { run } from './commands.mjs';
-import { sha256 } from './source.mjs';
+import { libraryArchive, sha256 } from './source.mjs';
+import { targetFor } from './targets.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const output = fileURLToPath(new URL('../../../.cache/ffmpeg/release/', import.meta.url));
 const target = process.argv[2];
+const settings = targetFor(target);
 const { ffmpeg: pin } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
-const tag = 'ffmpeg-9.1-sanaa.1';
-if (process.platform !== 'darwin' || target !== process.platform + '-' + process.arch || pin.version !== '9.1') {
+const tag = 'ffmpeg-9.1-sanaa.2';
+if (settings.host !== process.platform + '-' + process.arch || pin.version !== '9.1') {
   throw new Error('The FFmpeg build target or source version does not match this release.');
 }
 const manifest = JSON.parse(await readFile(join(root, 'manifest.json'), 'utf8'));
@@ -18,32 +20,46 @@ const artifact = manifest.artifacts[target];
 if (manifest.version !== pin.version || manifest.license !== 'LGPL' || !artifact || !isLgplBuildconf(artifact.configure)) {
   throw new Error('The release manifest must describe the pinned LGPL build.');
 }
-const binaries = ['ffmpeg', 'ffprobe'].map(name => join('bin', target, name));
-await Promise.all(binaries.map(file => checkBinary(file)));
-const sourceName = 'ffmpeg-' + pin.version + '.tar.xz';
-const source = join(root, '.build', 'downloads', sourceName);
-if (await sha256(source) !== pin.sourceSha256) throw new Error('The corresponding source does not match the pinned SHA-256.');
+const binaries = ['ffmpeg', 'ffprobe'].map(name => ({ name, file: join('bin', target, name + settings.exe) }));
+await Promise.all(binaries.map(checkBinary));
+const sources = [
+  { file: 'ffmpeg-' + pin.version + '.tar.xz', title: 'FFmpeg ' + pin.version, sha: pin.sourceSha256 },
+  ...pin.libraries.map(library => ({ file: libraryArchive(library), sha: library.sourceSha256,
+    title: library.name + ' ' + library.version + ' (' + library.license + ')' })),
+];
 
 await mkdir(output, { recursive: true });
-const sourceUrl = 'https://github.com/' + process.env.GITHUB_REPOSITORY + '/releases/download/' + tag + '/' + sourceName;
+for (const source of sources) await copySource(source);
 await writeFile(join(root, 'NOTICE'), [
   'FFmpeg ' + pin.version + ' is distributed under the GNU Lesser General Public License, version 2.1 or later.',
-  'See LICENSE.LGPL and COPYING.LGPLv2.1.',
+  'See LICENSE.LGPL and COPYING.LGPLv2.1. The licence texts of the libraries linked into it are in third-party/.',
   '',
   'Configure command: ' + artifact.configure,
-  'Exact corresponding source (unmodified): ' + sourceUrl,
-  'SHA-256: ' + pin.sourceSha256,
+  '',
+  'Exact corresponding source (unmodified):',
+  ...sources.map(source => source.title + ': ' + releaseUrl(source.file) + ' SHA-256: ' + source.sha),
   '',
 ].join('\n'));
-await run('tar', ['-czf', join(output, tag + '-' + target + '.tar.gz'), ...binaries,
-  'manifest.json', 'package.json', 'SOURCE.md', 'LICENSE.LGPL', 'COPYING.LGPLv2.1', 'NOTICE'],
+await run('tar', ['-czf', join(output, tag + '-' + target + '.tar.gz'), ...binaries.map(binary => binary.file),
+  'manifest.json', 'package.json', 'SOURCE.md', 'LICENSE.LGPL', 'COPYING.LGPLv2.1', 'NOTICE', 'third-party'],
 { cwd: root, environment: { PATH: process.env.PATH, COPYFILE_DISABLE: '1' } });
-await copyFile(source, join(output, sourceName));
 
-async function checkBinary(file) {
+function releaseUrl(file) {
+  return 'https://github.com/' + process.env.GITHUB_REPOSITORY + '/releases/download/' + tag + '/' + file;
+}
+
+async function copySource({ file, sha }) {
+  const source = join(root, '.build', 'downloads', file);
+  if (await sha256(source) !== sha) throw new Error('The corresponding source does not match the pinned SHA-256: ' + file);
+  await copyFile(source, join(output, file));
+}
+
+// A cross-compiled binary cannot run here; verify.mjs checks what it reports on its own system.
+async function checkBinary({ name, file }) {
   const path = join(root, file);
-  const name = file.split('/').at(-1);
-  if (await sha256(path) !== artifact[name] || !isLgplBuildconf(await run(path, ['-buildconf'], { capture: true }))) {
+  const unchanged = await sha256(path) === artifact[name];
+  const reported = settings.cross ? artifact.configure : await run(path, ['-buildconf'], { capture: true });
+  if (!unchanged || !isLgplBuildconf(reported)) {
     throw new Error('Refusing to publish an FFmpeg executable outside the pinned LGPL configuration: ' + name);
   }
 }

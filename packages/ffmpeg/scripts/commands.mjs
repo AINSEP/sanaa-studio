@@ -3,7 +3,7 @@ import { spawn, spawnSync } from 'node:child_process';
 export const has = command => !spawnSync('/bin/sh', ['-c', 'command -v "$1"', 'sh', command], { stdio: 'ignore' }).status;
 export const env = { PATH: process.env.PATH, LANG: 'C', LC_ALL: 'C' };
 
-export function run(command, args, { cwd, timeout = 60_000, capture = false, environment = env } = {}) {
+export function run(command, args, { cwd, timeout = 60_000, capture = false, environment = env, limit = 256 * 1024 } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { cwd, env: environment, detached: true, stdio: ['ignore', capture ? 'pipe' : 'inherit', 'inherit'] });
     let output = '', fault, force;
@@ -20,7 +20,7 @@ export function run(command, args, { cwd, timeout = 60_000, capture = false, env
     process.once('SIGTERM', interrupt);
     child.stdout?.setEncoding('utf8').on('data', chunk => {
       output += chunk;
-      if (output.length > 256 * 1024) stop('unexpected output size');
+      if (output.length > limit) stop('unexpected output size');
     });
     child.once('error', error => { fault ??= error; });
     child.once('close', code => {

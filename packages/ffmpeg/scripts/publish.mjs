@@ -1,21 +1,22 @@
 import { cp, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { sha256 } from './source.mjs';
+import { minimumMacos } from './targets.mjs';
 
 /**
  * The licence and source notice go in before the binaries and the manifest last, so a publish that
  * stops part way never leaves new executables without their terms.
  */
-export async function publish({ source, config, root, target, pin }) {
+export async function publish({ source, config, root, target, pin, exe = '' }) {
   const file = name => join(source, name);
   const manifestFile = join(root, 'manifest.json');
   const artifacts = await priorArtifacts(manifestFile, pin.version);
-  artifacts[target] = { ffmpeg: await sha256(file('ffmpeg')), ffprobe: await sha256(file('ffprobe')), configure: config };
+  artifacts[target] = { ffmpeg: await sha256(file('ffmpeg' + exe)), ffprobe: await sha256(file('ffprobe' + exe)), configure: config };
   await installFile(file('COPYING.LGPLv2.1'), join(root, 'COPYING.LGPLv2.1'));
-  await writeFile(join(root, 'SOURCE.md'), sourceNotice(config, pin));
+  await writeFile(join(root, 'SOURCE.md'), sourceNotice({ config, target, pin }));
   const output = join(root, 'bin', target);
   await mkdir(output, { recursive: true });
-  for (const name of ['ffmpeg', 'ffprobe']) await installFile(file(name), join(output, name));
+  for (const name of ['ffmpeg', 'ffprobe']) await installFile(file(name + exe), join(output, name + exe));
   await writeFile(manifestFile + '.tmp', JSON.stringify({ version: pin.version, license: 'LGPL', artifacts }, null, 2) + '\n');
   await rename(manifestFile + '.tmp', manifestFile);
 }
@@ -33,12 +34,22 @@ async function installFile(source, target) {
   await rename(target + '.tmp', target);
 }
 
-function sourceNotice(config, pin) {
+function sourceNotice({ config, target, pin }) {
   return '# FFmpeg ' + pin.version + ' corresponding source\n\n' +
     '- Official, unmodified release archive: [' + pin.sourceUrl + '](' + pin.sourceUrl + ')\n' +
     '- SHA-256: `' + pin.sourceSha256 + '`\n' +
     '- [Release signature](' + pin.sourceUrl + '.asc)\n\n' +
-    'The macOS executables were produced with the following configure line.\n\n```sh\n' + config + '\n```\n\n' +
+    'The ' + target + ' executables were produced with the following configure line.\n\n```sh\n' + config + '\n```\n\n' +
+    (target.startsWith('darwin') ? 'Set `MACOSX_DEPLOYMENT_TARGET=' + minimumMacos + '` for FFmpeg and its libraries. ' : '') +
     'Then run `make ffmpeg ffprobe`. There are no Sanaa patches. See `LICENSE.LGPL` and `COPYING.LGPLv2.1`. ' +
-    'The exact tarball is retained in the build cache and included when staging the full desktop distribution.\n';
+    'The exact tarball is retained in the build cache and included when staging the full desktop distribution.\n' +
+    libraryNotice(pin.libraries ?? []);
+}
+
+function libraryNotice(libraries) {
+  if (!libraries.length) return '';
+  return '\n## Libraries linked into the executables\n\n' +
+    'Each is built unmodified from the archive below, as a static library. Its licence texts are in `third-party/`.\n\n' +
+    libraries.map(library => '- ' + library.name + ' ' + library.version + ' (' + library.license + '): ' + library.sourceUrl +
+      ', SHA-256 `' + library.sourceSha256 + '`').join('\n') + '\n';
 }
