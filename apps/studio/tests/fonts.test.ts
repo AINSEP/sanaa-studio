@@ -42,7 +42,7 @@ test('the tab count and the catalog include fonts installed on other pages', () 
   const html = renderToStaticMarkup(createElement(I18nProvider, { dictionaries, initialLocale: 'en', children:
     createElement(FontsPage, { session: {} as Session, useFontsHook: (() => model) as unknown as typeof useFonts }) }));
   assert.match(html, />2</);
-  assert.match(html, /<button type="button" disabled="">Installed<\/button>/);
+  assert.match(html, /<button(?=[^>]*type="button")(?=[^>]*disabled="")(?=[^>]*data-agent-element="font-install-beta")[^>]*>Installed<\/button>/);
 });
 
 async function importFont(failure: Error) {

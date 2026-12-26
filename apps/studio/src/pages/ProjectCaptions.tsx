@@ -1,3 +1,4 @@
+import { Button } from '@jini-ai/ui-kit/react';
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useT } from '@jini-ai/ui';
 import { projectTextExport, captionCues, captionCueLimit, captionTextLimit, captionTimeLimit, projectCaptionData, captionTrack,
@@ -32,7 +33,7 @@ export function ProjectCaptions({ project, session, jobs }: { project: Project; 
       {!rows.length && <p className="muted">{t('No caption cues yet.')}</p>}
       {rows.map((row, index) => <CueEditor key={row.key} row={row} index={index} update={model.update} remove={model.remove}/>)}
       <div className="toolbar">
-        <button type="button" onClick={model.add} disabled={rows.length >= captionCueLimit}>{t('Add cue')}</button>
+        <Button variant="secondary" agentHandle="captions-add-cue" onPress={model.add} disabled={rows.length >= captionCueLimit}>{t('Add cue')}</Button>
         <button type="submit" className="button-primary" disabled={!dirty}>{t('Save captions')}</button>
       </div>
     </form>
@@ -74,7 +75,7 @@ function CueEditor({ row, index, update, remove }: {
       onChange={event => update(row.key, { endMs: event.currentTarget.value })}/></label>
     <label className="caption-copy">{t('Cue text')}<textarea rows={2} maxLength={1000} required value={row.text}
       onChange={event => update(row.key, { text: event.currentTarget.value })}/></label>
-    <button type="button" onClick={() => remove(row.key)}>{t('Remove cue')}</button>
+    <Button variant="secondary" agentHandle={'captions-remove-' + row.key} onPress={() => remove(row.key)}>{t('Remove cue')}</Button>
   </fieldset>;
 }
 
@@ -107,14 +108,14 @@ function CaptionFiles({ project, session }: { project: Project; session: Session
   return <>
     <div className="toolbar">
       <input ref={input} type="file" name="captionFile" accept=".srt,.vtt,text/vtt" hidden onChange={choose}/>
-      <button type="button" onClick={browse}>{t('Import caption file')}</button>
-      <button type="button" onClick={() => download('srt')}>{t('Export SRT')}</button>
-      <button type="button" onClick={() => download('vtt')}>{t('Export WebVTT')}</button>
+      <Button variant="secondary" agentHandle="captions-import" onPress={browse}>{t('Import caption file')}</Button>
+      <Button variant="secondary" agentHandle="captions-export-srt" onPress={() => download('srt')}>{t('Export SRT')}</Button>
+      <Button variant="secondary" agentHandle="captions-export-vtt" onPress={() => download('vtt')}>{t('Export WebVTT')}</Button>
     </div>
     {pending && <div className="caption-confirm type-panel">
       <p><strong>{pending.file.name}</strong> · {t('Importing replaces the saved cues and any unsaved edits.')}</p>
-      <div className="toolbar"><button type="button" onClick={replace}>{t('Replace captions')}</button>
-        <button type="button" onClick={() => setPending(undefined)}>{t('Keep current captions')}</button></div>
+      <div className="toolbar"><Button variant="secondary" agentHandle="captions-replace-import" onPress={replace}>{t('Replace captions')}</Button>
+        <Button variant="secondary" agentHandle="captions-keep-current" onPress={() => setPending(undefined)}>{t('Keep current captions')}</Button></div>
     </div>}
   </>;
 }

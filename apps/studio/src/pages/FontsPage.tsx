@@ -1,3 +1,4 @@
+import { Button } from '@jini-ai/ui-kit/react';
 import { flushSync } from 'react-dom';
 import { Fields } from '../shared/controls.js';
 import { EmptyState } from '../shared/page-chrome.js';
@@ -43,11 +44,11 @@ function Installed({ model }: { model: Model }) {
     {installed?.items.length === 0 && <EmptyState icon="font-size" title="No fonts installed on this page." detail="Import a local font or install a family from the catalog."/>}
     <ul className="type-list">{installed?.items.map(font => <li key={font.id}>
       <span><strong>{font.name}</strong> <small>{font.source.license ?? t('Local file · license not recorded')}</small></span>
-      <button type="button" disabled={model.busy} onClick={() => model.remove(font.id)}>{t('Remove font')}</button>
+      <Button variant="secondary" agentHandle={'font-remove-' + font.id} disabled={model.busy} onPress={() => model.remove(font.id)}>{t('Remove font')}</Button>
     </li>)}</ul>
     <div className="toolbar">
-      {after && <button type="button" onClick={() => model.page(undefined)}>{t('First page')}</button>}
-      {installed?.next && <button type="button" onClick={() => model.page(installed.next)}>{t('Next page')}</button>}
+      {after && <Button variant="secondary" agentHandle="font-installed-first" onPress={() => model.page(undefined)}>{t('First page')}</Button>}
+      {installed?.next && <Button variant="secondary" agentHandle="font-installed-next" onPress={() => model.page(installed.next)}>{t('Next page')}</Button>}
     </div>
   </div>;
 }
@@ -63,9 +64,9 @@ function Catalog({ model }: { model: Model }) {
     <CatalogStatus model={model}/>
     <ul className="type-list">{search?.items.map(family => <li key={family.key}>
       <span><strong>{family.name}</strong> <small>{family.license}</small></span>
-      <button type="button" disabled={model.busy || keys.has(family.key)} onClick={() => model.install(family.key)}>
+      <Button variant="secondary" agentHandle={'font-install-' + family.key} disabled={model.busy || keys.has(family.key)} onPress={() => model.install(family.key)}>
         {keys.has(family.key) ? t('Installed') : t('Install family')}
-      </button>
+      </Button>
     </li>)}</ul>
     <CatalogPager model={model}/>
   </div>;
@@ -74,8 +75,8 @@ function Catalog({ model }: { model: Model }) {
 function CatalogPager({ model }: { model: Model }) {
   const { t, search } = model;
   return <div className="toolbar">
-      {model.offset > 0 && <button type="button" onClick={() => model.browse(Math.max(0, model.offset - 12))}>{t('Previous page')}</button>}
-    {search?.next && <button type="button" onClick={() => model.browse(search.next!)}>{t('Next page')}</button>}
+      {model.offset > 0 && <Button variant="secondary" agentHandle="font-catalog-previous" onPress={() => model.browse(Math.max(0, model.offset - 12))}>{t('Previous page')}</Button>}
+    {search?.next && <Button variant="secondary" agentHandle="font-catalog-next" onPress={() => model.browse(search.next!)}>{t('Next page')}</Button>}
   </div>;
 }
 
