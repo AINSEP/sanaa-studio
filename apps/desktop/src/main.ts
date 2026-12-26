@@ -8,6 +8,7 @@ import { delimiter, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { automationSwitches } from './automation.js';
+import { guardEditorLeave } from './leave-window.js';
 import { quitThroughServer } from './lifecycle.js';
 import { createDesktopReporter } from './reporter.js';
 import { createStudioProtocol, studioOrigin } from './proxy.js';
@@ -42,6 +43,8 @@ for (const [key, value] of automationSwitches({ args: process.argv, customPort: 
 
 let stopping = false;
 let child: ReturnType<typeof spawnServer> | undefined;
+let askToClose: (() => void) | undefined;
+let forced = false;
 function paths() {
   const relative = (entry: string) => fileURLToPath(new URL(entry, import.meta.url));
   if (app.isPackaged) return { entry: join(process.resourcesPath, 'payload', 'server.mjs'), studio: join(process.resourcesPath, 'payload', 'studio'), agent: join(process.resourcesPath, 'payload', 'agent.mjs') };
@@ -50,24 +53,40 @@ function paths() {
 
 async function boot() {
   routeQuitSignals({ processLike: { on: ({ signal, listener }) => process.on(signal, listener) },
-    quit: () => app.quit(), forceExit: () => app.exit(1), deadlineMs: 10_000 });
+    quit: forceQuit, forceExit: () => app.exit(1), deadlineMs: 10_000 });
   const homeBin = join(homedir(), '.local', 'bin');
   child = spawnServer({ ...paths(), exec: process.execPath, data: environment.SANAA_DATA_DIR ?? app.getPath('userData'),
     path: [environment.PATH, homeBin].filter(Boolean).join(delimiter) });
   const { address, cookie } = await child.ready;
+  if (stopping || forced) return;
   child.child.once('exit', () => {
-    if (!stopping) { dialog.showErrorBox('Sanaa Studio', 'The local server stopped. Reopen Studio to restart it.'); app.quit(); }
+    if (!stopping && !forced) { dialog.showErrorBox('Sanaa Studio', 'The local server stopped. Reopen Studio to restart it.'); app.quit(); }
   });
   studioProtocol.install({ address, cookie, report: error => {
     reporter.record({ error, operation: 'desktop.protocol', step: 'Load Studio resource' });
   } });
-  createAppWindow({
+  openStudioWindow();
+}
+
+function openStudioWindow() {
+  const window = createAppWindow({
     url: studioOrigin + '/library', title: 'Sanaa Studio', preloadPath: fileURLToPath(new URL('./preload.cjs', import.meta.url)),
     ports: { createBrowserWindow: options => new BrowserWindow(options), installNavigationPolicy: ({ contents }) => guardWindow(contents, openExternal) },
   }, { reporter, isShuttingDown: () => stopping, recover: ({ errorId, retry }) => {
     void dialog.showMessageBox({ type: 'error', message: 'Studio could not show its window.', detail: errorId, buttons: ['Retry', 'Quit'] })
       .then(({ response }) => { if (response === 0) retry(); else app.quit(); });
   } });
+  askToClose = guardEditorLeave(window, (parent, options) => dialog.showMessageBox(parent, options), error => {
+    reporter.record({ error, operation: 'desktop.leave', step: 'Leave Studio' });
+  });
+  window.once('closed', () => { askToClose = undefined; });
+}
+
+function forceQuit() {
+  forced = true;
+  const windows = BrowserWindow.getAllWindows();
+  if (!windows.length) return app.quit();
+  for (const window of windows) window.destroy();
 }
 function openExternal(url: string) {
   void shell.openExternal(url).catch(error => {
@@ -83,5 +102,11 @@ if (claimStudio(app, () => BrowserWindow.getAllWindows()[0])) {
   });
 }
 app.on('window-all-closed', () => app.quit());
-app.on('before-quit', event => quitThroughServer({ event, server: child, stopping,
-  beginStop: () => { stopping = true; }, quit: () => app.quit() }));
+app.on('before-quit', event => {
+  if (!forced && askToClose && BrowserWindow.getAllWindows().length) {
+    event.preventDefault();
+    askToClose();
+    return;
+  }
+  quitThroughServer({ event, server: child, stopping, beginStop: () => { stopping = true; }, quit: () => app.quit() });
+});
