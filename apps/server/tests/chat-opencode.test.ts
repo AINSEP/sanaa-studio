@@ -4,13 +4,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { providerStatuses, settingsDefaults } from '@sanaa/contracts';
 import { z } from 'zod';
-import { chatCall, nativeTurn, subprocessFixture } from './fixtures/chat-host.js';
-
-// The reply's text may arrive in several deltas, split anywhere, so it is compared whole.
-function spoken(reply: string) {
-  return [...reply.matchAll(/^event: text\ndata: (.*)$/gm)]
-    .map(match => z.object({ delta: z.string() }).parse(JSON.parse(match[1] ?? '')).delta).join('');
-}
+import { chatCall, nativeTurn, spoken, subprocessFixture } from './fixtures/chat-host.js';
 
 test('opencode runs with Full CLI access, and says why when a single ability is off', { timeout: 40_000 }, async context => {
   const app = await subprocessFixture('opencode');

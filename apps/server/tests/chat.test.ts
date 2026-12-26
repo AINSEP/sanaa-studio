@@ -15,7 +15,7 @@ import { z } from 'zod';
 import { createApprovals } from '../src/approvals.js';
 import { createErrors } from '../src/errors.js';
 import { createDispatcher } from '../src/tool-operations.js';
-import { chatCall, fixture, mcpToken, nativeTurn, ownerHeaders, subprocessFixture, type HttpFixture } from './fixtures/chat-host.js';
+import { chatCall, fixture, mcpToken, nativeTurn, ownerHeaders, spoken, subprocessFixture, type HttpFixture } from './fixtures/chat-host.js';
 
 /** A tool call's reply over HTTP, checked against its contract. */
 const answer = async (reply: Promise<Response>) => outcome.parse(await (await reply).json());
@@ -276,7 +276,7 @@ test('with personal settings and Full CLI access off, Codex completes a turn wit
   context.after(() => app.close());
   const reply = await nativeTurn(app);
   assert.match(reply, /"name":"get_page_context"/);
-  assert.match(reply, /event: text\ndata: \{"delta":"Started fixture at \/library"\}/);
+  assert.equal(spoken(reply), 'Started fixture at /library');
   assert.match(reply, /event: end\ndata: \{"status":"succeeded"\}/);
 });
 
@@ -296,7 +296,7 @@ test('bundled agent completes a tool-only turn and surfaces a reported authentic
   context.after(() => app.close());
   const toolOnly = await nativeTurn(app, 'claude', 'Run the fixture tool only.');
   assert.match(toolOnly, /"name":"get_page_context"/);
-  assert.match(toolOnly, /event: text\ndata: \{"delta":"Done — no summary was written\."\}/);
+  assert.equal(spoken(toolOnly), 'Done — no summary was written.');
   assert.match(toolOnly, /event: end\ndata: \{"status":"succeeded"\}/);
   const failed = await nativeTurn(app, 'claude', 'Report a fixture auth error.');
   assert.match(failed, /event: error[\s\S]*The CLI reported an authentication problem\. Sign in and try again\./);
