@@ -14,6 +14,7 @@ for await (const line of lines) {
 }
 function catalog(params) {
   assert.equal(params.name, 'actions');
+  if (params.arguments.longReply) return { content: [{ type: 'text', text: 'x'.repeat(2 * 1024 * 1024) }] };
   const status = params.arguments.typedStatus;
   if (status) {
     return { isError: true, content: [], structuredContent: { status, code: 'unavailable', message: 'Engine-specific failure.' } };
