@@ -1,8 +1,9 @@
 import { outsideFile, wrongType } from '../control.mjs';
 import { inspectCommand } from '../direct.mjs';
 import { call, contains, file, inputs, mp4, output, play, project } from './common.mjs';
+export { states } from './filmcraft-states.mjs';
 
-export const media = ['pattern.mp4'];
+export const media = ['pattern.mp4', 'rag.ogg'];
 const halfSecond = 127008000000;
 const name = 'Audit Cut';
 const setup = play(['file.newProject', { name }]);
@@ -95,38 +96,3 @@ export const observe = inspect;
 
 /** The open document for commands whose input is generated from the catalog. */
 export const ordinary = { setup: timeline };
-
-const graphic = ['graphics.newText', { text: 'Sample' }];
-const everything = [['edit.selectAll', {}]];
-const splits = ['AudioIn', 'AudioOut', 'VideoIn', 'VideoOut'].map((kind, index) =>
-  ['markers.markSplit' + kind, { seconds: 0.1 * (index + 1), target: 'program' }]);
-const words = [{ text: 'Sample', start: 0, end: halfSecond, speaker: 0 }];
-const importedItem = async context => (await call(context, 'file.import', { paths: [video(context)] })).items[0];
-
-/** What a refused generated command is given to work on. */
-export const states = [
-  { when: /select a graphic|select a clip or a graphic/u, steps: [graphic] },
-  { when: /no multi-camera clip/u, steps: async context => {
-    const item = await importedItem(context);
-    const made = await call(context, 'clip.createMulticam', { items: [item, item], method: 'in', audio: 'camera1' });
-    await call(context, 'file.newSequenceFromClip', { items: [made.item ?? made.sequence] });
-    await call(context, 'playhead.set', { seconds: 0.2 });
-  } },
-  { when: /no caption track/u, steps: [['captions.newTrack', { format: 'Subtitle' }],
-    ['captions.add', { text: 'Sample', seconds: 0 }]] },
-  { when: /no such track item/u, steps: async context => {
-    const made = await call(context, ...graphic);
-    await call(context, 'effects.apply', { effect: 'gaussian_blur' });
-    return made;
-  } },
-  { when: /not a Script/u, steps: [['script.importText', { name: 'Sample Script', text: 'INT. ROOM - DAY\nSample line.' }]] },
-  { when: /no edit points selected/u, steps: [['sequence.addEdit', { time: halfSecond }], ['playhead.set', { seconds: 0.5 }],
-    ['trim.selectNearest', { kind: 'roll' }]] },
-  { when: /no transcript/u, steps: async context => {
-    const item = await importedItem(context);
-    await call(context, 'transcript.set', { item, transcript: { language: 'en', speakers: [{ name: 'Sample' }], words } });
-  } },
-  { when: /in the Project panel/u, steps: [['project.selectAll', {}]] },
-  { when: /no split points/u, steps: splits },
-  { when: /no clips selected|select clips|select (?:a|one or more) (?:video|audio) clip/u, steps: everything },
-];
