@@ -61,10 +61,14 @@ function useProjection(input: { props: CanvasSurface; api?: ExcalidrawImperative
   const missing = useMemo(() => new Set(mediaKey.split(',').filter(Boolean)), [mediaKey]);
   const base = useMemo(() => project(frame, { outlines: props.outlines, missing }), [props.document.revision, props.artboardId, props.outlines, missing]);
   const viewport = camera(props, frame.board);
+  // Painting follows a new scene, not every render, and reads the props of the render that made it.
+  const latest = useRef({ frame, props, missing });
+  latest.current = { frame, props, missing };
   useEffect(() => {
     if (!api) return;
     let active = true;
     sync?.project(base);
+    const { frame, props, missing } = latest.current;
     void paintFiles({ frame, api, active: () => active, outlines: props.outlines, textFontCss: props.textFontCss, asset: props.assetData, missing, missingLabel: props.missingMediaLabel });
     return () => { active = false; };
   }, [api, sync, base]);
@@ -102,6 +106,8 @@ function useSketchEvents(input: { props: CanvasSurface; engine: Engine; api?: Ex
   return {
     apply,
     scroll(scrollX: number, scrollY: number, zoom: AppState['zoom']) {
+      // The camera an editor starts with is not one the user chose.
+      if (!input.api) return;
       const viewport = readCamera(props, frame.board, { scrollX, scrollY, zoom });
       if (!viewport) return;
       clearTimeout(cameraTimer.current);
@@ -117,7 +123,10 @@ function block(event: { preventDefault(): void; stopPropagation(): void }) {
 }
 
 function SketchSurface(props: CanvasSurface) {
-  const [api, setApi] = useState<ExcalidrawImperativeAPI>();
+  const [handle, setApi] = useState<ExcalidrawImperativeAPI>();
+  const [loaded, setLoaded] = useState(false);
+  // The handle arrives before Excalidraw loads its empty scene over whatever was sent. The first change follows it.
+  const api = loaded ? handle : undefined;
   const engine = useMemo(() => createSketchEngine({ onIntent: props.onIntent }), [props.onIntent]);
   const frame = engine.render(props);
   const sync = useSync({ engine, api, frame });
@@ -128,7 +137,7 @@ function SketchSurface(props: CanvasSurface) {
       if (event.key === 'Tab') return;
       block(event);
     }}>
-    <Excalidraw excalidrawAPI={setApi} onPointerUp={events.apply} onScrollChange={events.scroll}
+    <Excalidraw excalidrawAPI={setApi} onChange={() => setLoaded(true)} onPointerUp={events.apply} onScrollChange={events.scroll}
       langCode="en" theme="light" zenModeEnabled aiEnabled={false} handleKeyboardGlobally={false} onPaste={() => false}
       UIOptions={{ canvasActions: { clearCanvas: false, export: false, loadScene: false, saveToActiveFile: false, toggleTheme: false } }}/>
   </div>;
