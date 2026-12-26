@@ -5,6 +5,12 @@ export function parse(text) {
   catch { return text; }
 }
 
+// A check which fails lists what it found instead of giving an error.
+function said(body) {
+  const issues = Array.isArray(body.issues) ? body.issues.map(issue => issue?.message ?? JSON.stringify(issue)) : [];
+  return String(body.error?.message ?? body.error ?? body.message ?? (issues.join(' ') || 'Engine reported failure.'));
+}
+
 export function failure(text) {
   const body = parse(text);
   if (typeof body === 'string') {
@@ -13,7 +19,7 @@ export function failure(text) {
   }
   if (!body || typeof body !== 'object' || Array.isArray(body)) return undefined;
   if (body.ok === false || body.success === false || body.error || body.isError === true || body.status === 'error') {
-    return String(body.error?.message ?? body.error ?? body.message ?? 'Engine reported failure.');
+    return said(body);
   }
   if (Array.isArray(body.errors) && body.errors.length > 0) return JSON.stringify(body.errors);
 }

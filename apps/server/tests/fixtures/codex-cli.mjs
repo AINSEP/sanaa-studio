@@ -46,7 +46,7 @@ async function reply() {
     emit({ type: 'item.completed', item: { id: 'text-1', type: 'agent_message', text: (resumed ? 'Resumed' : 'Started') + ' fixture at ' + content.route } });
   }
   if (userPrompt.includes('wait for fixture stop')) {
-    emit({ type: 'item.completed', item: { id: 'text-2', type: 'agent_message', text: 'Waiting in fixture process ' + process.pid } });
+    emit({ type: 'item.completed', item: { id: 'text-2', type: 'agent_message', text: 'Waiting in fixture process ' + process.pid + '.' } });
     await new Promise(resolve => setInterval(resolve, 60_000));
   }
   emit({ type: 'turn.completed', usage: { input_tokens: 3, output_tokens: 7 } });

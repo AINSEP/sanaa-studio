@@ -79,7 +79,10 @@ async function audit({ entry, input, selection, root, write, settings }) {
   const passingKnown = rows.filter(row => row.ran === 'passed' && row.checked !== 'wrong' && row.knownPassing).map(row => row.command);
   const studio = settings['direct-only'] || await runStudio({ entry, input, root, write, seen, run, stage });
   const unavailableDisagreements = disagreements(rows, entry.unavailable);
-  await write({ kind: 'coverage', finalRows: seen.size, missing, unknownFailures, unavailableDisagreements, passingKnown, controls, studio });
+  // Reported only: a command its engine calls read-only which nevertheless left the document different.
+  const readOnlyChanged = rows.filter(row => row.checked === 'changed' && catalog.readOnly.includes(row.command)).map(row => row.command);
+  await write({ kind: 'coverage', finalRows: seen.size, missing, unknownFailures, unavailableDisagreements, readOnlyChanged, passingKnown,
+    controls, studio });
   return controls && studio && !catalog.missingLive.length && !catalog.missingCommitted.length && !missing.length
     && !unknownFailures.length && !unavailableDisagreements.length;
 }

@@ -1,6 +1,7 @@
 import { outsideFile, wrongType } from '../control.mjs';
 import { inspectCommand } from '../direct.mjs';
 import { call, contains, file, inputs, mp4, output, play, project } from './common.mjs';
+import { reviewed } from './effectcraft-reviewed.mjs';
 import { statesFor } from './effectcraft-states.mjs';
 
 export const media = ['pattern.mp4'];
@@ -31,6 +32,7 @@ export function controls(path) {
 
 const reads = inputs('app.capabilities app.gpuInfo comp.info effect.list essential.list edit.history.list file.scripts.list file.timelineFormats jobs.list renderQueue.list');
 export const commands = {
+  ...reviewed,
   ...Object.fromEntries(Object.entries(reads).map(([id, recipe]) => [id, { ...recipe, setup }])),
   'comp.new': { params: comp },
   'comp.open': onComp({ comp: comp.name }),

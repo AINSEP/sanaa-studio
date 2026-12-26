@@ -15,7 +15,7 @@ import { z } from 'zod';
 import { createApprovals } from '../src/approvals.js';
 import { createErrors } from '../src/errors.js';
 import { createDispatcher } from '../src/tool-operations.js';
-import { chatCall, fixture, mcpToken, nativeTurn, ownerHeaders, spoken, subprocessFixture, type HttpFixture } from './fixtures/chat-host.js';
+import { chatCall, fixture, mcpToken, nativeTurn, ownerHeaders, spoken, subprocessFixture, type HttpFixture, waitingPid } from './fixtures/chat-host.js';
 
 /** A tool call's reply over HTTP, checked against its contract. */
 const answer = async (reply: Promise<Response>) => outcome.parse(await (await reply).json());
@@ -522,9 +522,10 @@ async function stopNativeReply({ reply, app, runId }: { reply: Response; app: Ht
       const chunk = await reader.read();
       if (chunk.done) break;
       wire += decoder.decode(chunk.value, { stream: true });
-      const processId = /Waiting in fixture process (\d+)/.exec(wire)?.[1];
-      if (!pid && processId) {
-        pid = Number(processId);
+      const waiting = waitingPid(wire);
+      if (!pid && waiting !== undefined) {
+        pid = waiting;
+        assert.ok(processExists(pid), 'The CLI runs before the stop.');
         await chatCall(app, 'chat.stop', { id: runId });
       }
     }

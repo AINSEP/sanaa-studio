@@ -51,6 +51,11 @@ export function textList(text) {
   return ids.length === Number(count) ? ids : undefined;
 }
 
+/** The commands which the live catalog itself marks as changing nothing. Only some engines say. */
+export function readOnlyIds(list) {
+  return list.filter(entry => entry?.read_only === true || entry?.mutates === false).map(entry => entry.id ?? entry.command);
+}
+
 export function difference(expected, actual) {
   const missing = (from, inList) => {
     const present = new Set(inList);
