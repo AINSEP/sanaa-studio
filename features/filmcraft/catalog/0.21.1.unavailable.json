@@ -1,0 +1,9 @@
+{
+  "engine": "filmcraft-cli",
+  "version": "0.21.1",
+  "groups": [
+    { "reason": "This FilmCraft build has no speech-to-text, so it cannot run here. Import a transcript with transcript.set instead.", "ids": [
+      "sequence.transcribe", "transcript.generate"
+    ] }
+  ]
+}
