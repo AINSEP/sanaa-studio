@@ -126,8 +126,8 @@ export const states = [
   } },
   { when: /this scene has no camera/u, steps: [['camera.add', {}]] },
   { when: /no brush named|no brushes of your own/u, steps: [['brush.preset_save', { name: 'Generated' }]] },
-  { when: /no ease is saved as/u, steps: [...tween('timeline.create_motion_tween'), ['ease.save', { name: 'Generated' }]] },
-  { when: /no ease has been copied/u, steps: [...tween('timeline.create_motion_tween'), ['ease.copy', {}]] },
+  { when: /no ease is saved as/u, steps: [['ease.save', { name: 'Generated', easing: { classic: 50 } }]] },
+  { when: /no ease has been copied/u, steps: [...tween('timeline.create_tween'), ['ease.copy', {}]] },
   { when: /nothing to redo/u, steps: [box, ['edit.undo', {}]] },
   { when: /movie clip or button|symbol instance/u, steps: async context => {
     await objects(context);
