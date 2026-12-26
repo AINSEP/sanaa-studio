@@ -50,6 +50,21 @@ test('the stored Library lists the newest media first, across pages', async () =
   } finally { db.close(); }
 });
 
+test('a distinct import is numbered once, and other imports keep the name they ask for', async () => {
+  const db = await testDatabase(migrations);
+  try {
+    const { service } = bindLibrary({ ...createLibraryRepos(db.port), files: libraryFiles, images: libraryImages, clock: () => 42 });
+    const request = (digit: string, distinct?: boolean) => {
+      const id = '00000000-0000-4000-8000-00000000000' + digit;
+      return { id, uploadId: id, name: 'Slide.png', folderId: null, ...distinct && { distinct } };
+    };
+    assert.equal((await service.import(request('1', true))).name, 'Slide.png');
+    assert.equal((await service.import(request('2', true))).name, 'Slide-2.png');
+    assert.equal((await service.import(request('2', true))).name, 'Slide-2.png', 'A repeated request keeps its first name.');
+    assert.equal((await service.import(request('3'))).name, 'Slide.png');
+  } finally { db.close(); }
+});
+
 test('asset.look points other kinds of file to the tool that can show them', async () => {
   const hints = { 'video/mp4': /video\.poster/, 'application/pdf': /pdf\.look/, 'audio/mpeg': /nothing to see/,
     'image/vnd.adobe.photoshop': /photo\.export \(format png\)/ } as const;

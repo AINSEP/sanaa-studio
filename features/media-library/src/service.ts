@@ -173,7 +173,7 @@ function addCount(counts: LibraryCounts, asset: Asset) {
   else if (kind === 'video') counts.videos++;
 }
 
-type ImportInput = { id: string; uploadId: string; name: string; folderId: string | null };
+type ImportInput = { id: string; uploadId: string; name: string; folderId: string | null; distinct?: boolean };
 async function importOnce(deps: LibraryDeps, input: ImportInput, options: { checkFolder(folderId: string | null): Promise<void> }): Promise<Asset> {
   const { assets, files, clock } = deps;
   const { id, uploadId, name, folderId } = input;
@@ -186,7 +186,9 @@ async function importOnce(deps: LibraryDeps, input: ImportInput, options: { chec
   }
   await options.checkFolder(input.folderId);
   const file = await files.accept(input.uploadId);
-  const value = { id, name: input.name, folderId: input.folderId, importReceipt, ...file,
+  // The receipt keeps the name as asked, so a repeated request finds its item whatever number it was given.
+  const stored = input.distinct && deps.freeName ? await deps.freeName(name) : name;
+  const value = { id, name: stored, folderId, importReceipt, ...file,
     createdAt: clock(), trashedAt: null, provenance: file.provenance ?? null };
   const saved = await insertOnce({ repo: assets, value, same });
   await files.release?.(input.uploadId);
