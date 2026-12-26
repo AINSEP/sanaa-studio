@@ -1,8 +1,10 @@
 import { TooltipLayer, useT } from '@jini-ai/ui';
 import type { CSSProperties, ReactNode } from 'react';
+import type { ColorScheme, CraftEditorPage } from '@sanaa/contracts';
 import version from '../../package.json' with { type: 'json' };
 import { openCommandPalette } from '../command-palette/CommandPalette.js';
 import { editorVariables, type EditorPanel } from '../editor-frame/index.js';
+import { useEditorScheme } from '../editor-frame/startup-theme.js';
 import type { Session } from '../shared/hooks.js';
 import { activeSide } from './column-state.js';
 import type { MenuContext, MenuItem } from './menus.js';
@@ -36,6 +38,7 @@ export function AppShell(props: ShellProps) {
   const { menus, tabs } = usePageMenus();
   usePageTitle({ table: nav.table, page: nav.page, t, tab: tabLabel(nav, tabs, t) });
   const site = editor.site;
+  const surface = useEditorSurface(site, props.scheme);
   const context: MenuContext = {
     t, page: menus, tabs, side: column.side, hasControls: column.hasControls, canBack: nav.canBack, canForward: nav.canForward,
     places: navPlaces(nav.sidebar).map(({ path, label }) => ({ path: nav.hrefFor(path), label, current: isCurrentPlace(path, nav.page) })),
@@ -44,9 +47,7 @@ export function AppShell(props: ShellProps) {
   };
   const close = () => column.close(props.chatShown);
   const press = (side: 'ai' | 'controls') => narrow && column.open && column.side === side ? close() : column.show(side);
-  return <div className="studio-shell" data-editor={!!site} data-editor-dark={(!!site && !site.light) || undefined}
-    data-side={column.side} data-column-open={column.open}
-    style={site && editorVariables(site) as CSSProperties}>
+  return <div className="studio-shell" {...surface} data-side={column.side} data-column-open={column.open}>
     <NavBar nav={nav} go={props.go} session={props.session} scheme={props.scheme} setScheme={props.setScheme} bell={props.bell} marks={props.marks}/>
     <MenuRow context={context} active={activeSide({ side: column.side, open: column.open, narrow })} press={press}
       editor={site && { site, title: t(nav.table.get(nav.page ?? '')?.label ?? 'Sanaa Studio'), library: editor.library }}/>
@@ -58,4 +59,14 @@ export function AppShell(props: ShellProps) {
     {props.palette}
     <TooltipLayer includeTitleAttributes/>
   </div>;
+}
+
+
+function useEditorSurface(site: CraftEditorPage | undefined, fallback: ColorScheme) {
+  const scheme = useEditorScheme(site?.moduleId) ?? fallback;
+  if (!site) return { 'data-editor': false };
+  return {
+    'data-editor': true, 'data-editor-scheme': scheme, 'data-editor-dark': !site.light || undefined,
+    style: editorVariables(site) as CSSProperties,
+  };
 }

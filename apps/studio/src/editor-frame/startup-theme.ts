@@ -1,0 +1,104 @@
+import { useEffect, useState } from 'react';
+import type { ColorScheme, EditorStartupTheme } from '@sanaa/contracts';
+import type { EditorDocuments } from '../module-views.js';
+import { frameReports } from './reports.js';
+import { watchWorn, worn } from './theme.js';
+
+const schemes = frameReports<ColorScheme>();
+export const useEditorScheme = schemes.useReport;
+
+type Source = { moduleId: string; url: string; load: NonNullable<EditorDocuments['startupTheme']> };
+
+/** The settings belong to the editor. A new Studio tab can read them, but only the first open instance may prime them. */
+function beforeOpen(moduleId: string, start: (canWrite: boolean) => void) {
+  const locks = navigator.locks;
+  if (!locks) { start(false); return; }
+  let release!: () => void;
+  const closed = new Promise<void>(resolve => { release = resolve; });
+  const name = 'sanaa.editor-settings.' + moduleId;
+  void locks.request(name + '.opening', async () => {
+    const first = await locks.request(name, { ifAvailable: true }, lock => !!lock);
+    // Queue our lease before the next opener can check for open instances.
+    void locks.request(name, { mode: 'shared' }, () => closed);
+    start(first);
+  }).catch(() => start(false));
+  return release;
+}
+
+const themeStamp = (moduleId: string) => 'sanaa.editor-scheme.' + moduleId;
+
+function startTheme(moduleId: string, theme: EditorStartupTheme, canWrite: boolean) {
+  const stamp = themeStamp(moduleId);
+  let raw = localStorage.getItem(theme.key);
+  const scheme = worn();
+  if (canWrite && (raw === null || localStorage.getItem(stamp) !== scheme)) {
+    const legacy = raw === null && theme.legacyKey && localStorage.getItem(theme.legacyKey);
+    const next = legacy ? undefined : theme.update(raw, scheme);
+    if (next !== undefined) {
+      if (next !== raw) localStorage.setItem(theme.key, next);
+      localStorage.setItem(stamp, scheme);
+      raw = next;
+    }
+  }
+  return raw;
+}
+
+/** Resolve the navigation URL before the iframe exists. Opening another view never navigates a mounted iframe. */
+export function useEditorSource(moduleId: string, url: string | undefined, load: EditorDocuments['startupTheme']) {
+  const [ready, setReady] = useState<{ url: string; from: string }>();
+  useEffect(() => {
+    if (!url || !load) return;
+    return openWithTheme({ moduleId, url, load }, next => setReady({ url: next, from: url }));
+  }, [moduleId, url, load]);
+  if (!load) return url;
+  return ready?.from === url ? ready?.url : undefined;
+}
+
+function openWithTheme({ moduleId, url, load }: Source, ready: (url: string) => void) {
+  let current = true;
+  let release: (() => void) | undefined;
+  let clear: (() => void) | undefined;
+  let listen: ((event: StorageEvent) => void) | undefined;
+  const stop = forgetOnSchemeChange(themeStamp(moduleId));
+  void load().then(theme => {
+    if (!current) return;
+    release = beforeOpen(moduleId, canWrite => {
+      if (!current) return;
+      // Storage events carry the writing page's URL. Give each frame its own so another tab's changes cannot recolour this one.
+      const address = new URL(url, location.href);
+      address.searchParams.set('studio-frame', crypto.randomUUID());
+      const report = (raw: string | null) => {
+        const scheme = theme.read(raw);
+        if (scheme) clear = schemes.publish(moduleId, scheme);
+        else { clear?.(); clear = undefined; }
+      };
+      try { report(startTheme(moduleId, theme, canWrite)); }
+      catch { report(null); }
+      listen = event => {
+        if (event.key !== theme.key || event.url !== address.href) return;
+        try { report(event.newValue); } catch { /* Keep the last known scheme. */ }
+      };
+      window.addEventListener('storage', listen);
+      ready(address.href);
+    });
+  }, () => { if (current) ready(url); });
+  return () => {
+    current = false;
+    stop();
+    if (listen) window.removeEventListener('storage', listen);
+    clear?.();
+    release?.();
+  };
+}
+
+
+/** A change and a change back still supersede the earlier editor preference at its next start. */
+function forgetOnSchemeChange(stamp: string) {
+  let previous = worn();
+  return watchWorn(() => {
+    const scheme = worn();
+    if (scheme === previous) return;
+    previous = scheme;
+    try { localStorage.removeItem(stamp); } catch { /* Storage may be blocked. */ }
+  });
+}

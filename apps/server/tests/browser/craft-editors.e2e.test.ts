@@ -58,7 +58,7 @@ for (const entry of cases) {
       await editorReady(page, entry.id);
       const { drawn } = await editorPicture(page, entry.id);
       assert.ok(drawn > 0.02, 'The editor drew next to nothing: ' + drawn);
-      await wearsScheme(entry, page);
+      if (!entry.startupTheme) await wearsScheme(entry, page);
       if (entry.steps) await workOnDocument(entry, page);
       assert.deepEqual(refused, []);
     } finally {
@@ -70,36 +70,84 @@ for (const entry of cases) {
 /** The rise in mean brightness, of 255, that counts as light. A page or picture that stays as it is leaves ample room. */
 const lighter = 25;
 
+for (const entry of cases) {
+  if (!entry.startupTheme) continue;
+  test(entry.id + ' startup theme follows Studio only on opening', { timeout: 180_000 }, async () => {
+    await installModule(studio, entry.id);
+    const page = await openPage({ browser, studio, path: '/library' });
+    try { await wearsStartupTheme(entry, page); }
+    finally { await page.context().close(); }
+  });
+}
+
+async function wearsStartupTheme({ id, startupTheme }: EditorCase, page: Page) {
+  const { key, value, keep } = startupTheme!;
+  const { light, colors = editorColors } = await editorPage(id);
+  assert.ok(light);
+  await page.evaluate(({ key, value }) => localStorage.setItem(key, value), { key, value });
+  await page.goto(new URL(editorPath(id), page.url()).href);
+  const frame = await editorReady(page, id);
+  const sample = async () => (await editorPicture(page, id)).brightness;
+  const dark = await reading(sample, (now, before) => Math.abs(now - before) < 1, id + ' never held still');
+  await wearsSurface(page, colors.surface, true);
+  await frame.evaluate(() => { document.documentElement.dataset.browserTest = 'still here'; });
+  await turn(page, 'light');
+  await wearsSurface(page, colors.surface, true);
+  assert.equal(await frame.locator('html').getAttribute('data-browser-test'), 'still here', 'Changing Studio’s scheme keeps the loaded frame.');
+  await checkSecondTab(page, { id, key, surface: colors.surface });
+  await page.reload();
+  await editorReady(page, id);
+  await reading(sample, now => now > dark + lighter, id + ' did not start light');
+  await wearsSurface(page, light.surface, true);
+  assert.match(await page.evaluate(key => localStorage.getItem(key) ?? '', key), keep);
+}
+
+async function checkSecondTab(page: Page, { id, key, surface }: { id: string; key: string; surface: string }) {
+  const saved = await page.evaluate(key => localStorage.getItem(key), key);
+  const second = await page.context().newPage();
+  try {
+    await second.goto(page.url());
+    await editorReady(second, id);
+    await wearsSurface(second, surface, true);
+    assert.equal(await page.evaluate(key => localStorage.getItem(key), key), saved, 'An open editor owns its settings.');
+  } finally {
+    await second.close();
+  }
+}
+
+async function turn(page: Page, scheme: 'light' | 'dark') {
+  await page.locator('[data-agent-element="nav-scheme"]').click();
+  await page.locator(`html[data-color-scheme="${scheme}"]`).waitFor();
+}
+
 /** An editor with `light` colours turns light and back with Studio; any other stays dark, and so does the menu row over it. */
 async function wearsScheme({ id, opensBeside }: EditorCase, page: Page) {
-  const turn = async (scheme: 'light' | 'dark') => {
-    await page.locator('[data-agent-element="nav-scheme"]').click();
-    await page.locator(`html[data-color-scheme="${scheme}"]`).waitFor();
-  };
   const { light, colors = editorColors } = await editorPage(id);
   if (!light) {
-    await turn('light');
+    await turn(page, 'light');
     const { brightness } = await picture(page, page.locator('.studio-menu-row'));
     assert.ok(brightness < 128, id + ' has a light menu row over its dark editor: ' + brightness);
-    return turn('dark');
+    return turn(page, 'dark');
   }
   const frame = async () => (await editorPicture(page, id)).brightness;
   // The editor was asked to be dark when its page got ready; start once it holds still.
   const dark = await reading(frame, (now, before) => Math.abs(now - before) < 1, id + ' never held still');
-  await turn('light');
+  await turn(page, 'light');
   await reading(frame, now => now > dark + lighter, id + ' did not turn light from ' + dark);
   await wearsSurface(page, light.surface);
   if (opensBeside) await assertBeside(page, id);
-  await turn('dark');
+  await turn(page, 'dark');
   await reading(frame, now => now < dark + lighter / 2, id + ' did not turn back to ' + dark);
   await wearsSurface(page, colors.surface);
   assert.equal(await asksBeforeLeaving(page), false, 'A theme change is not an edit.');
 }
 
 /** Studio's navigation and chat are painted in the open editor's own colour. */
-async function wearsSurface(page: Page, surface: string) {
+async function wearsSurface(page: Page, surface: string, includesMenu = false) {
   const rgb = 'rgb(' + [1, 3, 5].map(index => Number.parseInt(surface.slice(index, index + 2), 16)).join(', ') + ')';
-  for (const part of ['.studio-nav', '.studio-column']) {
+  const parts = ['.studio-nav', '.studio-column'];
+  if (includesMenu) parts.push('.studio-menu-row');
+  for (const part of parts) {
     assert.equal(await page.locator(part).evaluate(element => getComputedStyle(element).backgroundColor), rgb, part);
   }
 }

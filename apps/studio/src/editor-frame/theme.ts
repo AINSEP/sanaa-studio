@@ -2,9 +2,9 @@ import { useEffect, useSyncExternalStore } from 'react';
 import type { ColorScheme, EditorDocumentPort } from '@sanaa/contracts';
 
 /** What the page wears now; `themes/appearance-runtime.ts` writes it, also when the system's own setting changes. */
-const worn = (): ColorScheme => document.documentElement.dataset.colorScheme === 'light' ? 'light' : 'dark';
+export const worn = (): ColorScheme => document.documentElement.dataset.colorScheme === 'light' ? 'light' : 'dark';
 
-function watchWorn(changed: () => void) {
+export function watchWorn(changed: () => void) {
   const observer = new MutationObserver(changed);
   observer.observe(document.documentElement, { attributeFilter: ['data-color-scheme'] });
   return () => observer.disconnect();
@@ -32,6 +32,11 @@ export function dressEditor(editor: EditorDocumentPort, scheme: ColorScheme, pag
  * hidden tab waits for that.
  */
 export function useEditorTheme(editor: EditorDocumentPort | undefined) {
-  const scheme = useSyncExternalStore(watchWorn, worn, (): ColorScheme => 'dark');
+  const scheme = useStudioScheme();
   useEffect(() => editor && dressEditor(editor, scheme), [editor, scheme]);
+}
+
+
+export function useStudioScheme() {
+  return useSyncExternalStore(watchWorn, worn, (): ColorScheme => 'dark');
 }

@@ -66,6 +66,15 @@ export type ReplaceResult = { replaced: true; saved: EditorDocument } | { replac
 /** Studio's light or dark, as an editor page is asked to wear it. */
 export type ColorScheme = 'light' | 'dark';
 
+/** A pinned editor that reads its appearance from a same-origin setting at startup. */
+export type EditorStartupTheme = {
+  key: string;
+  /** Let the editor migrate an older settings record if it has not created the current one yet. */
+  legacyKey?: string;
+  read(raw: string | null): ColorScheme | undefined;
+  update(raw: string | null, scheme: ColorScheme): string | undefined;
+};
+
 /**
  * The active document of one editor. The page side implements it over the embedded editor; the server side implements it
  * over the page's session. `replace` swaps the document only if it still saves as the bytes with SHA-256 `expected`.

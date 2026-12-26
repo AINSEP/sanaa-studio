@@ -11,6 +11,7 @@ export const materialcraftPage = {
   aliases: [],
   // Its right-hand column shrinks with the window (about 170 px at 1024 wide), so the chat sits beside the editor.
   panel: { width: 340, top: 0, place: 'beside' },
+  light: { surface: '#f0f0f0', field: '#ffffff' },
   colors: { surface: '#535353', field: '#454545', dim: '#c8c8c8' },
 } satisfies CraftEditorPage;
 

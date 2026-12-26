@@ -13,6 +13,8 @@ import { frameStyle } from './layout.js';
 import { useAbsentEditor, useEditorSession } from './live.js';
 import type { EditorPanel } from './panel.js';
 import { clearPlace, publishPlace, useEditorPlace } from './place.js';
+import { useEditorScheme, useEditorSource } from './startup-theme.js';
+import { useStudioScheme } from './theme.js';
 
 // Only where there is a page to style: the tests load this module in Node, which cannot import a stylesheet.
 if (typeof document !== 'undefined') void import('./editor-frame.css');
@@ -52,6 +54,7 @@ type FrameProps = {
 function EditorFrame({ site, title, active, chat, side, session, documents }: FrameProps) {
   const t = useT();
   const model = useEditorFiles(site, session);
+  const install = model.files === 'ready';
   const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
   useFrameFocus(frame, active);
   useEditorCrashes(frame, site);
@@ -67,13 +70,26 @@ function EditorFrame({ site, title, active, chat, side, session, documents }: Fr
   useAbsentEditor(site.moduleId, model.files === 'absent');
   return <section className="studio-editor" data-dark={!site.light || undefined} data-active={active} data-side={side} inert={!active} aria-label={t(title)}
     style={frameStyle(site, place ?? site.panel.place ?? 'over', chat) as CSSProperties}>
-    {model.files === 'ready'
-      // Named by label, not `title`: the shell turns titles into tooltips, which would float over the whole editor.
-      ? <iframe ref={setFrame} onFocus={claimStudioTab} className="studio-editor-frame" aria-label={t(title)} src={model.source} allow="fullscreen; clipboard-read; clipboard-write"/>
-      : <EditorMissing site={site} model={model}/>}
-    {model.files === 'ready' && loading && <p className="studio-editor-loading" role="status">{t('Loading the editor…')}</p>}
-    {model.files === 'ready' && documents && <LibraryPublisher moduleId={site.moduleId} documents={documents} session={session} actions={actions}/>}
+    <EditorContent site={site} model={model} refFrame={setFrame} title={t(title)} startupTheme={documents?.startupTheme}/>
+    {install && loading && <p className="studio-editor-loading" role="status">{t('Loading the editor…')}</p>}
+    {install && documents && <LibraryPublisher moduleId={site.moduleId} documents={documents} session={session} actions={actions}/>}
   </section>;
+}
+
+function EditorContent({ site, model, refFrame, title, startupTheme }: {
+  site: CraftEditorPage; model: ReturnType<typeof useEditorFiles>; refFrame(frame: HTMLIFrameElement | null): void;
+  title: string; startupTheme: NonNullable<FrameProps['documents']>['startupTheme'];
+}) {
+  const ready = model.files === 'ready';
+  const source = useEditorSource(site.moduleId, ready ? model.source : undefined, startupTheme);
+  const editorScheme = useEditorScheme(site.moduleId);
+  const studioScheme = useStudioScheme();
+  const colorScheme = site.light ? editorScheme ?? studioScheme : 'dark';
+  if (!ready) return <EditorMissing site={site} model={model}/>;
+  if (!source) return null;
+  // Named by label, not `title`: the shell turns titles into tooltips, which would float over the whole editor.
+  return <iframe ref={refFrame} onFocus={claimStudioTab} className="studio-editor-frame" aria-label={title}
+    src={source} style={{ colorScheme }} allow="fullscreen; clipboard-read; clipboard-write"/>;
 }
 
 function useFrameFocus(frame: HTMLIFrameElement | null, active: boolean) {
