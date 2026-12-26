@@ -50,3 +50,16 @@ export const becomes = ({ read, params = {}, pick }, expected) => ({
     return { ok: same(is) && !same(was), expected: wanted ?? null, before: was ?? null, after: is ?? null };
   },
 });
+
+const asks = command => context => context.session.command(command, {});
+/** `name` is in what `command` replies only after the command under test. */
+export const gains = (command, name) => ({ inspection: asks(command), compare: results => contains(results, name) });
+/** `name` is in what `command` replies only before the command under test. */
+export const loses = (command, name) => ({
+  inspection: asks(command), compare: ({ before, after }) => contains({ before: after, after: before }, name),
+});
+/** A recipe whose command writes a text file that holds `includes`. */
+export const writes = (name, includes, params = {}, setup = undefined) => ({
+  setup, params: context => ({ path: output(context.session, name), ...params }),
+  files: [{ file: name, mime: 'text/plain', includes }],
+});

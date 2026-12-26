@@ -1,6 +1,7 @@
 import { outsideFile, wrongType } from '../control.mjs';
 import { inspectCommand } from '../direct.mjs';
 import { call, contains, file, inputs, output, pdf, png, project, svg } from './common.mjs';
+import { reviewed } from './vectorcraft-reviewed.mjs';
 import { statesFor } from './vectorcraft-states.mjs';
 
 export const media = ['shape.svg'];
@@ -37,6 +38,7 @@ const reads = inputs(`
 `);
 
 export const commands = {
+  ...reviewed,
   ...Object.fromEntries(Object.entries(reads).map(([id, recipe]) => [id, { ...recipe, setup }])),
   'document.open': { params: source },
   'document.export': exportDoc('png', png),
