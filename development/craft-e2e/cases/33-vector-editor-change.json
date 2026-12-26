@@ -1,0 +1,30 @@
+{
+  "id": "33-vector-editor-change",
+  "intent": "Open artwork in the VectorCraft editor, have the AI change it there, look, and save it.",
+  "engines": [
+    "vectorcraft",
+    "library"
+  ],
+  "fixtures": [
+    "mark.svg"
+  ],
+  "turns": [
+    "Import the attached mark and open it in the VectorCraft editor, so I can watch you work on it.",
+    "While it's open there, turn the teal circle navy (#16324F) and keep the cream triangle. Show me how it looks.",
+    "Good. Save that to my library."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "svg",
+      "operation": "vector.document.save",
+      "checks": [
+        "The mark with a navy circle and the cream triangle, saved from the editor."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "The change was made on the document open in the VectorCraft editor, and the AI looked at it afterwards.",
+    "The saved file shows a navy (#16324F) circle and the unchanged cream triangle, still editable vector shapes.",
+    "The original mark is unchanged."
+  ]
+}

@@ -146,3 +146,11 @@ test('the column shows the chat on a page without controls, and only an open ove
   assert.equal(activeSide({ side: 'ai', open: true, narrow: true }), 'ai');
   assert.equal(activeSide({ side: 'controls', open: false, narrow: false }), 'controls');
 });
+
+test('an editor that starts its own documents lists that above Save to Library', () => {
+  let made = 0;
+  const menu = editorLibraryMenu(context(), { busy: false, files: [], open: noop, save: noop, create: { label: 'New material', run: () => { made += 1; } } });
+  assert.deepEqual(menu.map(show).slice(0, 2), ['New material', 'Save to Library']);
+  (menu[0] as { run(): void }).run();
+  assert.equal(made, 1);
+});

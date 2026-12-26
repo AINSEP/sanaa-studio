@@ -13,5 +13,7 @@ export interface LibraryImages {
   /** A JPEG card picture of a PSD, read from what the file already holds; undefined when it holds none. */
   psdPreview(file: FileRef): Promise<Buffer | undefined>;
 }
-export type LibraryDeps = { assets: Records<Asset>; folders: Records<Folder>; files: LibraryFiles; images: LibraryImages; clock: Clock };
+export type LibraryDeps = { assets: Records<Asset>; folders: Records<Folder>; files: LibraryFiles; images: LibraryImages; clock: Clock;
+  /** `name`, or the first numbered form of it that no item uses. A store without it keeps every name as asked. */
+  freeName?(name: string): Promise<string> };
 export type DerivedAsset = Pick<Asset, 'id' | 'name' | 'blob' | 'mime' | 'bytes' | 'provenance'> & { probe: Probe };

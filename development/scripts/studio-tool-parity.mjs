@@ -17,7 +17,9 @@ const routeTools = new Set();
 // The only files that pass a tool ID through: a new one is a new plumbing path, to be listed here on purpose.
 const dynamicCallers = new Set(['apps/studio/src/editor-frame/hooks.ts', 'apps/studio/src/pages/craft-documents/hooks.ts',
   'apps/studio/src/pages/canvas-documents.ts', 'apps/studio/src/pages/canvas-edit-model.ts', 'apps/studio/src/pages/canvas-interaction.ts',
-  'apps/studio/src/shared/diagnostics.tsx', 'apps/studio/src/shared/hooks.ts', 'apps/studio/src/shared/job-events.ts']);
+  'apps/studio/src/shared/diagnostics.tsx', 'apps/studio/src/shared/hooks.ts', 'apps/studio/src/shared/job-events.ts',
+  // Runs the tool a module's `create` entry names; collectCreateEntry checks those IDs where they are written.
+  'apps/studio/src/editor-frame/create.ts']);
 // Studio views and module UI slices both call tools; module lifecycle tools live beside the server lifecycle.
 const ui = files().filter(file => file.startsWith('apps/studio/src/') || /^features\/[^/]+\/ui\//.test(file));
 const manifests = new Map();
@@ -36,7 +38,10 @@ for (const file of files().filter(file => toolFile.test(file))) walk(source(file
 for (const file of ui) {
   const tree = source(file);
   for (const id of namedTools(tree, declared)) named.add(id);
-  walk(tree, node => collectUi({ file, node }));
+  walk(tree, node => {
+    collectUi({ file, node });
+    collectCreateEntry(file, node);
+  });
 }
 assert.deepEqual(uncalledControls(mapped, named), [], 'Controls are mapped to tools Studio never calls.');
 for (const id of invocations) assert.ok(declared.has(id), 'Unknown Studio tool ID: ' + id);
@@ -118,6 +123,19 @@ function collectTimelineDispatch(node) {
 }
 function timelineInvocation({ file, name, id }) {
   return file.endsWith('/pages/ProjectTimeline.tsx') && name === 'session.invoke' && id?.getText() === 'call.id';
+}
+/** A `create` entry's tools are called through a variable, so their IDs are checked where the module names them. */
+function collectCreateEntry(file, node) {
+  if (file !== 'apps/studio/src/module-views.ts' || !ts.isPropertyAssignment(node) || node.name.getText() !== 'create') return;
+  invocations.add(createToolId(node.initializer, 'tool'));
+  // A job is read through the shared job stream, which needs no route variant, so it only has to exist.
+  const jobTool = createToolId(node.initializer, 'jobTool');
+  assert.ok(declared.has(jobTool), 'Unknown Studio tool ID: ' + jobTool);
+}
+function createToolId(entry, key) {
+  const value = entry.properties?.find(prop => ts.isPropertyAssignment(prop) && prop.name.getText() === key)?.initializer;
+  assert.ok(value && ts.isStringLiteral(value), 'A create entry must name its ' + key + ' as a string.');
+  return value.text;
 }
 function checkControl(file, node) {
   if (!/^on(?:Click|Press|Submit|Change|Pointer|Drag|Drop|Key|Input)/.test(node.name.getText())) return;
