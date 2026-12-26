@@ -69,7 +69,7 @@ export const statesFor = rect => [
   { when: /select one Repeater/u, steps: made(rect, 'object.repeater.make') },
   { when: /select a Live Paint group/u, steps: made(rect, 'livePaint.make') },
   { when: /select an Image Trace object/u, steps: traced },
-  { when: /not in pattern editing mode/u, steps: drawn(rect, ['object.pattern.make', named], ['object.pattern.edit', named]) },
+  { when: /not in pattern editing mode/u, steps: drawn(rect, ['object.pattern.make', named]) },
   { when: /no pattern /u, steps: drawn(rect, ['object.pattern.make', named]) },
   { when: /no anchor points selected/u, steps: anchored },
   { when: /no dataset named/u, steps: [['dataset.new', named]] },
