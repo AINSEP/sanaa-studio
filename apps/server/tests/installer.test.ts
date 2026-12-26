@@ -81,7 +81,7 @@ test('discovery and install prefer the verified package when PATH also has both 
 }));
 
 const archiveContent = 'downloaded FFmpeg archive fixture';
-const archiveUrl = 'https://github.com/AINSEP/sanaa-studio/releases/download/ffmpeg-9.1-sanaa.1/ffmpeg-9.1-sanaa.1-darwin-x64.tar.gz';
+const archiveUrl = 'https://github.com/AINSEP/sanaa-studio/releases/download/ffmpeg-9.1-sanaa.2/ffmpeg-9.1-sanaa.2-darwin-x64.tar.gz';
 const published = { state: 'published', url: archiveUrl, sha256: digest(archiveContent) } as const;
 const installedFolder = 'ffmpeg-' + target + '-' + published.sha256;
 

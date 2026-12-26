@@ -9,7 +9,7 @@ Each Studio release of these executables also holds the source archives: https:/
 The configure line differs by system. A built or downloaded copy records it in `manifest.json`, and a release archive also in `NOTICE`. The macOS executables were produced with the following one.
 
 ```sh
-./configure --disable-gpl --disable-nonfree --enable-videotoolbox --enable-audiotoolbox --disable-doc --disable-debug --disable-ffplay --enable-pthreads --disable-autodetect --disable-x86asm
+./configure --disable-gpl --disable-nonfree --enable-libvpx --enable-libopus --pkg-config-flags=--static --disable-doc --disable-debug --disable-ffplay --disable-autodetect --enable-videotoolbox --enable-audiotoolbox --enable-pthreads --disable-x86asm
 ```
 
 Then run `make ffmpeg ffprobe`. There are no Sanaa patches. See `LICENSE.LGPL` and `COPYING.LGPLv2.1`. The exact tarball is retained in the build cache and included when staging the full desktop distribution.
