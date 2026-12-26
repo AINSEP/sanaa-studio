@@ -1,10 +1,10 @@
-import { chatAgent, chatEvent, id, providerStatuses, refusalCode, workerTurn } from '@sanaa/contracts';
+import { chatAgent, chatEvent, id, providerId, providerStatuses, refusalCode, workerTurn } from '@sanaa/contracts';
 import { z } from 'zod';
 
 export const workerRequest = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('run'), turn: workerTurn }),
-  z.strictObject({ type: z.literal('inventory'), id, refresh: z.boolean() }),
-  z.strictObject({ type: z.literal('agents'), id, refresh: z.boolean(), personal: z.boolean() }),
+  z.strictObject({ type: z.literal('inventory'), id, refresh: z.boolean(), first: providerId.optional(), early: z.boolean().optional() }),
+  z.strictObject({ type: z.literal('agents'), id, refresh: z.boolean(), personal: z.boolean(), first: providerId.optional() }),
   z.strictObject({ type: z.literal('cancel'), id }),
 ]);
 export const workerReply = z.discriminatedUnion('type', [

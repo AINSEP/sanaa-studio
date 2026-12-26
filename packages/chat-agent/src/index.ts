@@ -82,13 +82,13 @@ type Ask = <T extends Asked>(args: Omit<Request<T>, 'child' | 'retire'>) => Prom
 /** What the worker reports about the installed CLIs. */
 function questions(ask: Ask) {
   return {
-    async inventory({ refresh }: { refresh: boolean }): Promise<ProviderStatus[]> {
+    async inventory({ refresh, first, early }: { refresh: boolean; first?: ProviderId; early?: boolean }): Promise<ProviderStatus[]> {
       const id = randomUUID();
-      return (await ask({ type: 'inventory', id, payload: { type: 'inventory', id, refresh } })).providers;
+      return (await ask({ type: 'inventory', id, payload: { type: 'inventory', id, refresh, first, early } })).providers;
     },
-    async agents({ refresh, personal = false }: { refresh: boolean; personal?: boolean }): Promise<ChatAgent[]> {
+    async agents({ refresh, personal = false, first }: { refresh: boolean; personal?: boolean; first?: ProviderId }): Promise<ChatAgent[]> {
       const id = randomUUID();
-      return (await ask({ type: 'agents', id, payload: { type: 'agents', id, refresh, personal } })).agents;
+      return (await ask({ type: 'agents', id, payload: { type: 'agents', id, refresh, personal, first } })).agents;
     },
   };
 }

@@ -8,6 +8,8 @@ import type { StudioApi } from './api.js';
 const snapshot = z.object({ providers: providerStatuses, selected: providerId });
 const names = { claude: 'Claude Code', codex: 'Codex CLI', gemini: 'Gemini CLI', opencode: 'OpenCode', 'external-driver': 'External driver (test only)' } as const;
 export const providerName = (id: ProviderStatus['id']) => names[id];
+/** `unchecked`: the check of this CLI never answered. */
+type Row = ProviderStatus & { unchecked?: true };
 const pending: ProviderStatus[] = [
   { id: 'claude', installed: false, auth: 'unknown' }, { id: 'codex', installed: false, auth: 'unknown' },
   { id: 'opencode', installed: false, auth: 'unknown' }, { id: 'gemini', installed: false, auth: 'unsupported' },
@@ -16,7 +18,7 @@ const ready = (row: ProviderStatus) => row.installed && row.auth === 'signed-in'
 
 /** The CLIs and their sign-in, and the provider a chat with no choice of its own uses. */
 export function useChatInventory(api: StudioApi, enabled: boolean) {
-  const [providers, setProviders] = useState(pending);
+  const [providers, setProviders] = useState<Row[]>(pending);
   const [selected, setSelected] = useState<ProviderId>('local');
   const [checking, setChecking] = useState(true);
   const [failed, setFailed] = useState<false | keyof typeof failures>(false);
@@ -24,12 +26,23 @@ export function useChatInventory(api: StudioApi, enabled: boolean) {
   const rescan = useCallback(async (refresh = true) => {
     setChecking(true);
     setFailed(false);
-    try {
-      const result = await api.invoke('chat.providers', { refresh });
+    const read = async (query: { refresh: boolean; early?: boolean }) => {
+      const result = await api.invoke('chat.providers', query);
       const state = snapshot.parse(result.ok ? result.value : undefined);
       setProviders(state.providers);
       setSelected(state.selected);
-    } catch { setFailed('check'); }
+      return state.providers;
+    };
+    try {
+      // The selected CLI answers first and is shown at once; a second read waits for the others.
+      const rows = await read({ refresh, early: true });
+      setChecking(false);
+      if (rows.some(row => row.checking)) await read({ refresh: false });
+    } catch {
+      setFailed('check');
+      // No answer is coming for a row that was still being checked.
+      setProviders(rows => rows.map(row => row.checking ? { id: row.id, installed: false, auth: 'unknown', unchecked: true } : row));
+    }
     finally { setChecking(false); }
   }, [api]);
   useEffect(() => {
@@ -55,18 +68,20 @@ export function providerAgents({ providers, t }: { providers: ProviderStatus[]; 
   return [local, ...providers.filter(row => row.id !== 'external-driver').map(row => runtimeAgent(row, t))];
 }
 /** A row built from sign-in status alone: before Jini's model list arrives, and for a retired CLI. */
-export function runtimeAgent(row: ProviderStatus, t: Translate): ChatPaneAgent {
+export function runtimeAgent(row: Row, t: Translate): ChatPaneAgent {
   const name = t(names[row.id]);
   if (row.id === 'gemini') return { id: row.id, name, retiredReason: t('Consumer sign-in retired') };
   return { id: row.id, name, version: modelStatus(row, t) };
 }
 
-export function modelStatus(row: ProviderStatus, t: Translate) {
+export function modelStatus(row: Row, t: Translate) {
   const status = t(runtimeStatus(row));
   return row.model ? row.model + ' · ' + status : status;
 }
 
-function runtimeStatus(row: ProviderStatus) {
+function runtimeStatus(row: Row) {
+  if (row.checking) return 'Checking…';
+  if (row.unchecked) return 'Status not known';
   return row.installed ? authKey(row) : 'Not installed';
 }
 
@@ -86,12 +101,13 @@ export function ProviderCard({ model, useTHook = useT }: { model: ReturnType<typ
     </div>
     {model.checking ? <p role="status">{t('Checking installed CLIs…')}</p> : <ProviderList rows={model.providers} useTHook={useTHook}/>}
     {model.failed && <p role="status">{t(failures[model.failed])}</p>}
-    {!model.checking && !model.providers.some(ready) && <ProviderSetup useTHook={useTHook}/>}
+    {!model.checking && !model.providers.some(row => ready(row) || row.checking) && <ProviderSetup useTHook={useTHook}/>}
   </section>;
 }
-function ProviderList({ rows, useTHook = useT }: { rows: ProviderStatus[]; useTHook?: typeof useT }) {
+function ProviderList({ rows, useTHook = useT }: { rows: Row[]; useTHook?: typeof useT }) {
   const t = useTHook();
-  return <ul>{rows.map(row => <li key={row.id}>{t(names[row.id])} · {t(row.installed ? 'Installed' : 'Not installed')}{row.model ? ' · ' + row.model : ''} · {t(authKey(row))}</li>)}</ul>;
+  return <ul>{rows.map(row => <li key={row.id}>{t(names[row.id])} · {row.checking || row.unchecked ? t(runtimeStatus(row)) : <>
+    {t(row.installed ? 'Installed' : 'Not installed')}{row.model ? ' · ' + row.model : ''} · {t(authKey(row))}</>}</li>)}</ul>;
 }
 function ProviderSetup({ useTHook = useT }: { useTHook?: typeof useT }) {
   const t = useTHook();

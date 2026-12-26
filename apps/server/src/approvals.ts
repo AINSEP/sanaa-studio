@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { APPROVAL_SELF_RESPONSE } from '@jini-ai/core';
+import { APPROVAL_SELF_RESPONSE, type ApprovalAnswer } from '@jini-ai/core';
 import {
   confirm, createApprovalScopes, createPendingApprovalStore, execute, ForbiddenError, InMemoryTokenStore, plan,
   PlanStaleError, TokenAlreadyRedeemedError, TokenExpiredError, type ApprovalActivation, type GatewayDeps, type GatedMutationHooks, type PendingApprovalCard,
@@ -13,6 +13,8 @@ type Review = { caller: Invocation['caller']; risk: Risk; always?: boolean; tool
   subject?(): Promise<ApprovalSubject | undefined>; onApproval?(entry: Approval): void };
 type Details = { input: Approval['input']; label?: string; subject?: ApprovalSentence; inChat: boolean };
 type Reply = { id: string; approve: boolean };
+type Unconfirmed = Extract<ApprovalAnswer, { confirmed: false }>['reason'];
+type Wait = { entry: Approval; signal: AbortSignal };
 type CardStore = ReturnType<typeof createPendingApprovalStore<boolean>>;
 type Approvals = {
   /** Only the owner's reading carries each card's sentence. */
@@ -20,7 +22,8 @@ type Approvals = {
   decide(review: Review): Promise<void>;
   respond(input: Reply, caller?: Invocation['caller']): Promise<{ accepted: true }>;
   revoke(activation: string): void;
-  wait(entry: Approval, signal: AbortSignal): Promise<boolean>;
+  /** Jini's answer, so a "no" from the owner never reads like a card that nobody answered. */
+  wait(entry: Approval, signal: AbortSignal): Promise<ApprovalAnswer>;
 };
 
 const ownerPrincipalId = 'studio-owner';
@@ -73,6 +76,8 @@ function createCardBook(clock: GatewayDeps['clock'], options: { humanOnly: boole
   const cards = createPendingApprovalStore<boolean>({ clock }, options);
   const held = createPendingApprovalStore<boolean>({ clock: frozenClock });
   const approved = new Set<string>();
+  /** Chat cards the owner declined, kept until their wait reads the answer: the card itself is already gone. */
+  const declined = new Set<string>();
   const discard = (id: string) => {
     cards.dismiss(select(id));
     held.dismiss(select(id));
@@ -98,7 +103,7 @@ function createCardBook(clock: GatewayDeps['clock'], options: { humanOnly: boole
     const entries = approved.has(id) ? held.list(owner) : list();
     return { ...source, entry: entries.find(entry => entry.planId === id) };
   };
-  return { cards, approved, discard, list, find, issued };
+  return { cards, approved, declined, discard, list, find, issued };
 }
 type CardBook = ReturnType<typeof createCardBook>;
 
@@ -111,9 +116,11 @@ export function createApprovals(now: () => number, options: { agentSelfApproval?
   const { approved } = book;
   const activations = createApprovalScopes({ ids });
   const reply = (input: Reply, caller: Invocation['caller']) => {
+    const pending = book.list().find(entry => entry.planId === input.id);
     answerCard(book.cards, { input, caller });
-    if (input.approve) approved.add(input.id);
-    else book.discard(input.id);
+    if (input.approve) return void approved.add(input.id);
+    if (pending && details(pending).inChat) book.declined.add(input.id);
+    book.discard(input.id);
   };
   const gateway = (review: Review, source: Parameters<typeof gatewayDeps>[0], subject?: ApprovalSentence) => {
     const activation = review.activation === undefined ? undefined : activations.activate(scope(review.activation));
@@ -143,12 +150,11 @@ export function createApprovals(now: () => number, options: { agentSelfApproval?
       } else if (needsApproval(review)) await request(review);
     },
     async respond(input, caller = 'owner') {
-      book.list();
       reply(input, caller);
       return { accepted: true };
     },
     revoke(activation) { activations.revoke(scope(activation)); book.list(); },
-    wait(entry, signal) { return waitForOwner(book, { entry, signal }); },
+    wait(entry, signal) { return waitForOwner(book, { entry, signal, now }); },
   };
 }
 
@@ -199,19 +205,35 @@ async function redeem(gateway: Pick<Parameters<typeof confirm>[0], 'deps' | 'pri
     throw error;
   }
 }
-async function waitForOwner({ cards, approved, discard, find }: CardBook, { entry, signal }: { entry: Approval; signal: AbortSignal }) {
-  const { entry: pending } = find(entry.id);
-  if (!pending || !details(pending).inChat) return false;
+const unconfirmed = (reason: Unconfirmed): ApprovalAnswer => ({ confirmed: false, reason });
+
+/** The card left before the wait began: the owner declined it, its time ran out, or it was withdrawn. */
+function missedCard({ declined }: CardBook, { entry, now }: { entry: Approval; now: number }) {
+  if (declined.delete(entry.id)) return unconfirmed('declined');
+  return unconfirmed(now > entry.expiresAt ? 'expired' : 'abandoned');
+}
+
+async function waitForOwner(book: CardBook, { entry, signal, now }: Wait & { now(): number }): Promise<ApprovalAnswer> {
+  const { entry: pending } = book.find(entry.id);
+  if (!pending || !details(pending).inChat) return missedCard(book, { entry, now: now() });
   // An approval recorded before the wait began stands, whatever the deadline says now.
-  if (approved.has(entry.id) && !signal.aborted) return true;
-  const selection = select(entry.id);
-  const decline = () => discard(entry.id);
-  signal.addEventListener('abort', decline, { once: true });
+  if (book.approved.has(entry.id) && !signal.aborted) return { confirmed: true };
+  const result = await replyUnlessStopped(book, { entry, signal });
+  book.declined.delete(entry.id);
+  if (result.ok && !result.reply) return unconfirmed('declined');
+  if (signal.aborted) return unconfirmed('abandoned');
+  if (result.ok) return { confirmed: true };
+  return unconfirmed(result.code === 'APPROVAL_CARD_EXPIRED' ? 'expired' : 'abandoned');
+}
+
+/** Stopping the run drops its card, which ends the wait. */
+async function replyUnlessStopped({ cards, discard }: CardBook, { entry, signal }: Wait) {
+  const withdraw = () => discard(entry.id);
+  signal.addEventListener('abort', withdraw, { once: true });
   try {
-    if (signal.aborted) decline();
-    const result = await cards.waitForReply(selection, { scheduler });
-    return !signal.aborted && result.ok && result.reply;
+    if (signal.aborted) withdraw();
+    return await cards.waitForReply(select(entry.id), { scheduler });
   } finally {
-    signal.removeEventListener('abort', decline);
+    signal.removeEventListener('abort', withdraw);
   }
 }

@@ -27,11 +27,11 @@ async function reply(route) {
 }
 
 /** Keep host runtimes and conversation metadata out of captures. No chat is sent. */
-export async function shellFixture(page, scheme) {
+export async function shellFixture(page, scheme, theme) {
   await page.clock.setFixedTime(updatedAt + 20_000);
   await page.addInitScript(value => {
-    localStorage.setItem('sanaa.appearance', JSON.stringify({ scheme: value }));
-  }, scheme);
+    localStorage.setItem('sanaa.appearance', JSON.stringify(value));
+  }, { scheme, theme });
   await page.route('**/api/agents', route => route.fulfill({ json: { agents: [runtime] } }));
   await page.route('**/api/tools/call', reply);
 }

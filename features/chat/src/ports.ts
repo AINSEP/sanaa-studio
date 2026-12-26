@@ -19,9 +19,10 @@ export type Turn = {
 export interface ChatProvider {
   /** Where a saved CLI session may be resumed. A provider that keeps no sessions leaves this out. */
   sessionScope?(provider: ProviderId, workspace: string, pick?: Omit<SessionKey, 'provider'>): string;
-  inventory(required: { refresh: boolean }): Promise<ProviderStatus[]>;
+  /** `first` is checked before the other CLIs. With `early` the answer comes once it is known, the rest still `checking`. */
+  inventory(required: { refresh: boolean; first?: ProviderId; early?: boolean }): Promise<ProviderStatus[]>;
   /** Runtimes with their models. A provider without it offers no model choice. */
-  agents?(required: { refresh: boolean; personal?: boolean }): Promise<ChatAgent[]>;
+  agents?(required: { refresh: boolean; personal?: boolean; first?: ProviderId }): Promise<ChatAgent[]>;
   run(required: { turn: Turn; signal: AbortSignal; emit(event: ChatEvent): void; spawned?(): void }): Promise<{ session?: string }>;
 }
 /** The owner's persisted runtime choice, so a restart and a fresh browser restore the same provider. */

@@ -20,7 +20,7 @@ export interface ChatService {
   seed(input: { conversationId: string; content: string; sourceConversationId?: string }): Promise<void>;
   rename(input: { id: string; title: string }): Promise<Conversation>;
   delete(id: string): Promise<void>;
-  inventory(input: { refresh: boolean }): Promise<{ providers: ProviderStatus[]; selected: ProviderId }>;
+  inventory(input: { refresh: boolean; early?: boolean }): Promise<{ providers: ProviderStatus[]; selected: ProviderId }>;
   select(provider: ProviderId): Promise<{ selected: ProviderId }>;
   settings: Pick<ReturnType<typeof createChatSettings>, 'get' | 'set'>;
   agents(input: { refresh: boolean }): Promise<ChatAgent[] | undefined>;
@@ -79,10 +79,18 @@ function createRuntimeChoice(deps: Dependencies, closing: ReturnType<typeof crea
     chosen ??= saved;
     return chosen;
   };
+  /** Calls the provider at once when there is no saved selection to read first, so its check starts as it is asked for. */
+  const withSelected = async <T>(work: (first?: ProviderId) => Promise<T>) => {
+    if (!deps.selection || chosen !== undefined) return work(chosen);
+    const first = await selected();
+    // Studio may have closed while the selection was read; no check starts then.
+    if (closing.started()) throw new Refusal('unavailable', 'Studio is closing.');
+    return work(first);
+  };
   return {
     selected,
-    async inventory(input: { refresh: boolean }) {
-      const providers = await closing.during(() => deps.provider.inventory(input));
+    async inventory(input: { refresh: boolean; early?: boolean }) {
+      const providers = await closing.during(() => withSelected(first => deps.provider.inventory({ ...input, first })));
       return { providers, selected: await selected() ?? preferred(providers) };
     },
     async select(provider: ProviderId) {
@@ -91,7 +99,7 @@ function createRuntimeChoice(deps: Dependencies, closing: ReturnType<typeof crea
       chosen = provider;
       return { selected: provider };
     },
-    agents: (input: { refresh: boolean }) => closing.during(async () => deps.provider.agents?.(input)),
+    agents: (input: { refresh: boolean }) => closing.during(() => withSelected(async first => deps.provider.agents?.({ ...input, first }))),
   };
 }
 function conversations(deps: Dependencies, { settings, ensureIdle, active }: {
