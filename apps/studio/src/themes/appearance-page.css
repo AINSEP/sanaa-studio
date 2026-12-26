@@ -4,7 +4,7 @@
 .appearance-themes {
   display: grid; grid-auto-flow: column; grid-auto-columns: max(min(100%, 13rem), calc((100% - 2.25rem) / 4));
   gap: .75rem; overflow-x: auto; scroll-snap-type: x proximity; padding: .25rem .25rem .5rem;
-  scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent;
+  scrollbar-width: thin;
 }
 .appearance-option-frame { display: flex; flex-direction: column; gap: .35rem; min-width: 0; scroll-snap-align: start; }
 .appearance-page .appearance-option, .appearance-page button.appearance-add {
