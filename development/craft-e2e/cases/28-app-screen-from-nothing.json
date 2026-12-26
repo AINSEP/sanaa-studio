@@ -1,0 +1,33 @@
+{
+  "id": "28-app-screen-from-nothing",
+  "intent": "Design a simple app screen from an empty Library, change its button, and export PNG and SVG.",
+  "engines": [
+    "figcraft",
+    "library"
+  ],
+  "turns": [
+    "Design me a simple phone screen for a reading app: a heading that says My Books, a short line under it saying 3 books on your shelf, and a button that says Add a book.",
+    "Make the button orange and change its wording to Add new book.",
+    "Export it as a PNG and an SVG please."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "png",
+      "checks": [
+        "A phone-shaped screen with the heading, the line and an orange button reading Add new book."
+      ]
+    },
+    {
+      "kind": "svg",
+      "checks": [
+        "The same screen as vector artwork."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "The screen was made with FigCraft, the module for interface design.",
+    "Both exports show My Books, 3 books on your shelf and an orange button reading Add new book, the label inside the button.",
+    "The screen is phone-shaped (taller than wide), with nothing cut off or overlapping.",
+    "The PNG and the SVG show the same design."
+  ]
+}
