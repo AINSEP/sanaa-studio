@@ -109,14 +109,19 @@ function engineState(item: ModuleListing, job: EngineJob): Engine['state'] {
   return item.installed ? 'missing' : 'absent';
 }
 
-type ModulesPageProps = { useModulesHook?: typeof useModules; session: Pick<Session, 'api' | 'invoke'>; changed(): void; links?: ModuleLinks };
+type ModulesPageProps = {
+  useModulesHook?: typeof useModules; session: Pick<Session, 'api' | 'invoke'>; changed(): void; links?: ModuleLinks;
+  /** Optional downloads that are not modules, listed above the catalog. */
+  tools?: ReactNode;
+};
 
-export function ModulesPage({ session, changed, useModulesHook = useModules, links }: ModulesPageProps) {
+export function ModulesPage({ session, changed, useModulesHook = useModules, links, tools }: ModulesPageProps) {
   const model = useModulesHook(session, changed);
   useHashFocus(model.items);
   const pages = links && modulePages(links.table);
   return <WorkspaceFrame><section className="page studio-modules">
     <PageHeader title="Modules" subtitle="Add optional tools to Studio. Modules are free, and removing one takes away everything it added."/>
+    {tools}
     <CatalogFeedback status={model.status} retry={model.retry}/>
     {model.status === 'ready' && model.items?.length === 0 && <EmptyState icon="apps-2-add-line" title="No modules are available" detail="Optional modules appear here when this build includes them."/>}
     {!!model.items?.length && <ul className="module-list">{model.items.map(item =>

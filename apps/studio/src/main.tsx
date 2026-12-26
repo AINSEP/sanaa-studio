@@ -30,6 +30,7 @@ import { useHostReads, useTools, type Session, ReadProvider } from './shared/hoo
 import { showPageSnapshot } from './shared/page-snapshot.js';
 import { canvasEngines } from './canvas-engines.js';
 import { LibraryPage } from './pages/LibraryPage.js';
+import { FFmpegRow } from './modules/FFmpegRow.js';
 import { ModulesPage, type ModuleLinks } from './pages/ModulesPage.js';
 import { AppShell } from './shell/AppShell.js';
 import { WorkspaceBoundary } from './shell/workspace-boundary.js';
@@ -165,7 +166,7 @@ type ShellPageProps = {
 };
 
 function ShellPages({ page, changed, links, ...props }: ShellPageProps) {
-  if (page === '/modules') return <ModulesPage session={props.session} changed={changed} links={links}/>;
+  if (page === '/modules') return <ModulesPage session={props.session} changed={changed} links={links} tools={<FFmpegRow session={props.session}/>}/>;
   if (page === '/settings') return <SettingsPage {...props}/>;
   const Section = page === undefined ? undefined : sectionViews[page];
   return Section ? <Section/> : null;
