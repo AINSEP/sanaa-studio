@@ -19,9 +19,9 @@ const withDeck = ids => Object.fromEntries(Object.entries(inputs(ids)).map(([id,
 
 export function controls(path) {
   return {
-    // DeckCraft accepts slide.rename without any name, so the control needs a command which insists on its input.
-    wrongType: { ...wrongType('shape.insert', shape), setup,
-      bad: session => session.command('shape.insert', { preset: 5, rect: 'wide' }) },
+    // DeckCraft reads an input of the wrong type as absent, so the control needs a command which insists on it.
+    wrongType: { ...wrongType('animation.add', { effect: 'fade' }), setup: addShape,
+      bad: session => session.command('animation.add', { effect: 5 }) },
     outside: outsideFile({ command: 'file.saveAs', setup, args: save }, path + '.deckcraft'),
   };
 }

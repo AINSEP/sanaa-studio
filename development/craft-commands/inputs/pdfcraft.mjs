@@ -29,7 +29,7 @@ const two = async context => {
   return document;
 };
 const save = context => ({ doc: context.setup, path: output(context.session, 'audit.pdf'), full: true });
-const text = { page: 1, text: 'Sample page', rect: [8, 8, 60, 28], font: 'Helvetica', size: 10 };
+const text = { page: 1, text: 'Sample page', rect: [8, 8, 88, 28], font: 'Helvetica', size: 10 };
 const withText = async context => {
   const document = await open(context);
   await call(context, 'edit.text', { doc: document, ...text });

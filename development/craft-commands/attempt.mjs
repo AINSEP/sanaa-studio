@@ -26,7 +26,7 @@ const panic = /\bpanick?ed\b|\bpanic:/iu;
 export const lost = result => result.reason !== undefined && (!result.refused || result.internal);
 
 // The engine says the command cannot run in this mode at all: no input or document would change that.
-const never = /has no headless tool|not available while file access is confined|disabled for automation|is a desktop UI command|only the person at the keyboard can run it|no recovery folder is set/u;
+const never = /has no headless tool|not available while file access is confined|disabled for automation|is a desktop UI command|only the person at the keyboard can run it|no recovery folder is set|no displayed snapshot was supplied/u;
 export const neverRuns = result => !lost(result) && never.test(result.reason ?? '');
 
 // Whether a failed call was the engine declining it, and whether the engine said it broke while doing so.

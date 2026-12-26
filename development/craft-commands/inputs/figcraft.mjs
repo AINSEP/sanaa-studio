@@ -64,6 +64,8 @@ export const commands = {
     object.toggleLock object.toggleVisible select.all select.none select.inverse
   `)).map(([id, recipe]) => [id, { ...recipe, setup: rectangle }])),
 };
+// The saved source opens with nothing selected, so these select it first.
+const selected = id => [id, { steps: [{ command: 'select.all', params: {} }, { command: id, params: commands[id].params }] }];
 export const studio = {
   namespace: 'fig',
   // The staged name and open steps of the Studio adapter, for the direct side of each comparison.
@@ -73,10 +75,11 @@ export const studio = {
   cases: {
     'file.export': { tool: 'fig.export', input: { format: 'png', scale: 1 } },
     ...Object.fromEntries([
-      'inspect.designContext', 'object.rename', 'object.flipH', 'object.flipV', 'object.rotate180', 'object.toggleLock',
+      'inspect.designContext',
       'page.list', 'page.add', 'page.setBackground', 'shape.rectangle', 'shape.ellipse', 'shape.line', 'shape.polygon',
       'select.all', 'component.list', 'style.list',
     ].map(id => [id, commands[id]])),
+    ...Object.fromEntries(['object.rename', 'object.flipH', 'object.flipV', 'object.rotate180', 'object.toggleLock'].map(selected)),
   },
 };
 

@@ -73,7 +73,7 @@ export const commands = {
   'resource.export': { setup: asset, params: { name: 'pattern.png', path: 'resource.png' }, files: file('resource.png', png) },
   'resource.relink': { setup: asset, params: { name: 'pattern.png', path: 'pattern.png' } },
   'layer.add.image': { setup: asset, params: { name: 'pattern.png', projection: 'uv', channel: 'baseColor', scale: 1 } },
-  'layer.add.decal': { setup: asset, params: { image: 'pattern.png', channel: 'baseColor', x: 16, y: 16 } },
+  'layer.add.decal': { setup: asset, params: { image: 'pattern.png', channel: 'baseColor' } },
 };
 
 export const studio = {

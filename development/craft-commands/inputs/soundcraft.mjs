@@ -1,3 +1,5 @@
+import { cp } from 'node:fs/promises';
+import { join } from 'node:path';
 import { outsideFile, wrongType } from '../control.mjs';
 import { inspectCommand } from '../direct.mjs';
 import { call, contains, file, inputs, output, project, readable, svg, wav } from './common.mjs';
@@ -96,6 +98,11 @@ const writeFixture = (command, extension, params) => async c => {
 const saved = c => ({ path: c.saved });
 const joined = (command, params) => c => c.x(command, typeof params === 'function' ? params(c) : params);
 const sessionCopy = writeFixture('session.save_copy', '.scraft');
+// A clip group file names its audio in a folder beside it, which has to be readable too.
+const groupCopy = async c => {
+  await writeFixture('file.export_clip_groups', '.scgrp')(c);
+  await cp(c.out(' Audio'), join(c.session.folders.input, 'audit Audio'), { recursive: true });
+};
 const markerPair = async c => {
   await c.x('markers.add', { name: 'Start', at: 0 });
   await c.x('markers.add', { name: 'Second', at: 24000 });
@@ -186,7 +193,7 @@ export const commands = {
   'file.import_audio': { setup, params: context => ({ path: files(context).input('rag.ogg') }) },
   'file.import_clip_groups': plan(saved, async c => {
     await c.x('clip.group', { clips: two(c) });
-    await writeFixture('file.export_clip_groups', '.scgrp')(c);
+    await groupCopy(c);
   }),
   'file.import_midi': onMidi(saved, writeFixture('file.export_midi', '.mid', () => ({ tracks: ['Notes'] }))),
   'file.import_session_data': plan(saved, sessionCopy),

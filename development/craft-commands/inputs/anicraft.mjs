@@ -30,7 +30,7 @@ export const commands = {
     actions.list bone.info camera.info data.list doc.info ease.list file.export_formats file.recent_list
     script.list swatch.list view.aids
   `),
-  'file.recovery_list': { setup, params: ({ session }) => ({ dir: session.folders.output }) },
+  'file.recovery_list': { setup, params: ({ session }) => ({ dir: session.folders.input }) },
   'file.new': { params: stage },
   'file.save': saved,
   'file.save_as': saved,
