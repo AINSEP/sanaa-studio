@@ -64,6 +64,7 @@ test('command steps accept all catalog IDs, staged relative paths and literal st
     const video = videoImportCommands.includes(id) ? { videoAssetId: animationWrite.assetId } : {};
     assert.equal(runStep({}, id, video).success, id !== 'file.export_video', id);
   }
+  assert.match(runStep({}, 'file.export_video').error?.issues[0]?.message ?? '', /cannot run yet/);
   assert.equal(runStep({ text: '/etc/passwd\nhttps://example.com\t../literal' }).success, true);
   assert.equal(runStep({ path: 'frame.png' }, 'file.export_png').success, true);
 });
