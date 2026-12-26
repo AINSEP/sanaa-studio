@@ -25,12 +25,14 @@ let sample: (name: string) => string;
 
 before(async () => {
   root = await mkdtemp(join(tmpdir(), 'sanaa-editors-'));
-  [browser, studio, sample] = await Promise.all([launchBrowser(), startStudio(join(root, 'data')), writeSamples(root)]);
+  browser = await launchBrowser();
+  studio = await startStudio(join(root, 'data'));
+  sample = await writeSamples(root);
 });
 after(async () => {
   await browser?.close();
   await studio?.stop();
-  await rm(root, { recursive: true, force: true });
+  if (root) await rm(root, { recursive: true, force: true });
 });
 
 type Looked = { content: { text?: string; data?: string }[] };
