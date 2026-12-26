@@ -4,9 +4,9 @@
 // Usage: node apps/desktop/scripts/smoke-ffmpeg.mjs   (after electron-builder --dir)
 import { runProgram } from '@jini-ai/platform/process';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { access, constants, mkdtemp, readFile, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join, resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { chromium } from 'playwright-core';
 import { packagedApp } from './packaged-app.mjs';
@@ -34,6 +34,8 @@ const launch = (command, args, env) => runProgram({
 });
 let running;
 try {
+  // GTK on Linux draws its icons through bwrap, which it looks up on PATH, and aborts the whole app without it.
+  if (linux) await linkFromPath('bwrap', nowhere);
   await launch(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=25:duration=2',
     '-f', 'lavfi', '-i', 'sine=frequency=440:duration=2', '-c:v', 'libvpx-vp9', '-b:v', '300k', '-c:a', 'libopus', clip], process.env);
   running = launch(app, linux ? ['--no-sandbox'] : [], { ...Object.fromEntries(inherited),
@@ -44,6 +46,14 @@ try {
   stop.abort(new Error('The FFmpeg check ended.'));
   await running?.catch(() => undefined);
   await rm(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+}
+
+/** Links one program of this script's own PATH into a folder, when it is there. */
+async function linkFromPath(name, directory) {
+  for (const folder of (process.env.PATH ?? '').split(delimiter).filter(Boolean)) {
+    const program = resolve(folder, name);
+    if (await access(program, constants.X_OK).then(() => true, () => false)) return symlink(program, join(directory, name));
+  }
 }
 
 async function driveStudio() {
@@ -76,7 +86,7 @@ async function studioPage(browser) {
 
 async function checkStatus(page) {
   const reply = await call(page, { id: 'media.ffmpeg.status', input: {} });
-  console.log('FFmpeg status with nothing on PATH:', JSON.stringify(reply));
+  console.log('FFmpeg status with no FFmpeg on PATH:', JSON.stringify(reply));
   const status = reply.value;
   expect(status?.ready && status.source === 'package', 'the app reports its own FFmpeg as ready');
   expect(Boolean(status.unavailable?.includes('encode')) === linux, 'only Linux reports that it cannot make MP4');
