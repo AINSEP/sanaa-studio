@@ -25,7 +25,8 @@ Each command gets a fresh document and isolated engine process. Every row names 
   the engine's `ordinary` open document: required fields only, the first allowed value of a choice, small
   values by type and name, the setup's identifiers, a generated medium to read or a new file in the job's
   output folder to write. A signature which cannot be parsed is sent `{}` and the row says so in
-  `inputNote`. Nothing is compared, so a pass is `passed` and `not-checked`, never confirmed. A clear
+  `inputNote`. Nothing is compared, so a pass is never confirmed: it is `changed` when the observed document
+  differs afterwards, else `not-checked`. A clear
   refusal is `refused`: the engine answered, and the generated input was not good enough. It is counted in
   its own column, never as passed or as an engine fault, and does not fail the run.
 
@@ -57,7 +58,8 @@ null hash. Logs and generated media contain audit data and belong in artifacts o
 `ran` records the execution outcome: `passed`, `failed`, `skipped`, `unavailable` or, for a generated input
 only, `refused`.
 `checked` records separate evidence from a recipe's expected result
-and inspection, decoded output file or comparison against a direct reply. A missing or interrupted setup
+and inspection, decoded output file or comparison against a direct reply. `changed` is weaker: the document
+differs, but no recipe says how it should, so it is counted apart from confirmed results. A missing or interrupted setup
 gets a `gap` entry and does not count toward final rows. A failure may be listed in a fixture's `known`
 record only with its matching reply substring, reason and supported fault attribution. A known failure
 which succeeds is reported. Only give a skip when the operation needs a concrete exclusion, and record
