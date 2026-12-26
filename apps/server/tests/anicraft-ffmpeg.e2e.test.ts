@@ -172,13 +172,15 @@ test('the real AniCraft imports a video with Studio’s FFmpeg once it is instal
   const folder = await realpath(await mkdtemp(join(tmpdir(), 'sanaa-anicraft-ffmpeg-')));
   const previous = process.env.SANAA_DATA_DIR;
   process.env.SANAA_DATA_DIR = folder;
+  let host: Host | undefined;
+  // Close before removing the folder: the running Studio still writes in it.
   context.after(async () => {
+    await host?.close();
     if (previous === undefined) delete process.env.SANAA_DATA_DIR;
     else process.env.SANAA_DATA_DIR = previous;
     await rm(folder, { recursive: true, force: true });
   });
-  const host = await studio(folder);
-  context.after(() => host.close());
+  host = await studio(folder);
   await install(host, 'anicraft', (stage, detail) => context.diagnostic(stage + ': ' + JSON.stringify(detail)));
   const document = await createSource(craftCases.find(entry => entry.engine === 'anicraft')!, folder);
   assert.ok(document);
