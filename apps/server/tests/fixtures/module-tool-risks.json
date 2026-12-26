@@ -1,4 +1,5 @@
 {
+  "anim.create": "write",
   "anim.describe_command": "read",
   "anim.export": "write",
   "anim.inspect": "read",

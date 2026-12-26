@@ -7,6 +7,7 @@ import test from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import { anicraftModule, anicraftRelease } from '@sanaa/anicraft';
 import { anyCommandInput } from '@sanaa/anicraft/contracts';
+import { documentJob } from '@sanaa/craft/document';
 import { asset, craftFinalStates, craftJob, Refusal, type ModuleAsset } from '@sanaa/contracts';
 import { createAnicraftEngine } from '../src/adapters/anicraft/engine.js';
 import { videoJob, type VideoHost } from '../src/adapters/anicraft/video.js';
@@ -64,7 +65,7 @@ test('only a video import job gets FFmpeg, and only on macOS with Studio’s pac
   await assert.rejects(job({ platform: 'darwin', ffmpeg }, 'image/png'), /MP4, MOV or WebM video/);
 });
 
-type Event = { args?: string[]; ffmpeg?: string; id?: string; params?: { path?: string } };
+type Event = { args?: string[]; ffmpeg?: string; tool?: string; id?: string; params?: { path?: string; width?: number; height?: number; fps?: number } };
 
 function recordProfile(sandbox: Sandbox, profiles: string[]): Sandbox {
   return { ...sandbox, async wrap(launch, scope) {
@@ -138,4 +139,30 @@ test('a video import job starts the engine with Studio’s FFmpeg and a staged c
     assert.equal(plain.state.state, 'succeeded', JSON.stringify(plain.state));
     assert.deepEqual(sessions(await events()), [ffmpeg, undefined]);
     assert.equal(allowing().length, 1);
+  });
+
+test('anim.create starts a document with file.new, runs its steps and saves it with no source file',
+  { skip: process.platform === 'win32' }, async context => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), 'sanaa-anicraft-create-')));
+    context.after(() => rm(root, { recursive: true, force: true }));
+    const { host, log } = await fakeStudio(root, []);
+    context.after(() => host.close());
+    await value(host, 'modules.install', { id: 'anicraft' });
+    const id = randomUUID();
+    const steps = [{ command: 'layer.new', params: { name: 'Sky' } }];
+    await value(host, 'anim.create', { id, name: 'Ball', width: 64, height: 48, fps: 12, steps });
+    let job = documentJob.parse(await value(host, 'anim.job.get', { id }));
+    for (let attempt = 0; attempt < 500 && !craftFinalStates.includes(job.state); attempt++) {
+      await wait(10);
+      job = documentJob.parse(await value(host, 'anim.job.get', { id }));
+    }
+    assert.equal(job.state, 'succeeded', JSON.stringify(job));
+    assert.equal(job.assetId, null);
+    const events = (await readFile(log, 'utf8')).trim().split('\n').map(line => JSON.parse(line) as Event);
+    const commands = events.filter(event => event.tool);
+    assert.deepEqual(commands.map(event => event.id), ['file.new', 'layer.new', 'file.save_as']);
+    assert.deepEqual(commands[0]?.params, { width: 64, height: 48, fps: 12 });
+    const made = asset.parse(await value(host, 'asset.get', { id }));
+    assert.equal(made.name, 'Ball.anicraft');
+    assert.deepEqual(made.provenance?.sourceIds, []);
   });

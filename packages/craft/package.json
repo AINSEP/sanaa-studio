@@ -49,6 +49,11 @@
       "@sanaa/source": "./src/job.ts",
       "import": "./dist/src/job.js"
     },
+    "./new-document": {
+      "types": "./src/new-document.ts",
+      "@sanaa/source": "./src/new-document.ts",
+      "import": "./dist/src/new-document.js"
+    },
     "./plan": {
       "types": "./src/plan.ts",
       "@sanaa/source": "./src/plan.ts",

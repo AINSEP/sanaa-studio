@@ -1159,5 +1159,9 @@
   "Using the FFmpeg on this computer. Some features need Studio’s own copy.": "Using the FFmpeg on this computer. Some features need Studio’s own copy.",
   "Using the FFmpeg on this computer.": "Using the FFmpeg on this computer.",
   "Studio has no verified FFmpeg download for this computer.": "Studio has no verified FFmpeg download for this computer.",
-  "Installing…": "Installing…"
+  "Installing…": "Installing…",
+  "New animation": "New animation",
+  "Create animation": "Create animation",
+  "Frames per second": "Frames per second",
+  "Creation progress": "Creation progress"
 }

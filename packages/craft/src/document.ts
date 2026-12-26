@@ -22,6 +22,7 @@ export type DocumentEdit<Input, Format extends string = string> = Omit<DocumentW
 type File = { path: string; key: string; extension: string; suffix?: string; name?: string; named?: boolean };
 export type DocumentResult<FileType extends File = File> = { files: readonly FileType[]; texts?: readonly string[]; notices?: readonly string[] };
 type Status = { status(signal: AbortSignal): Promise<CraftEngineStatus> };
+const callerSteps = /\.(?:run_command|create)$/;
 
 export type DocumentEngine<Input, Inspect, Inspection, Format extends string = string> = Status & {
   edit(work: DocumentEdit<Input, Format>): Promise<DocumentResult>;
@@ -124,8 +125,8 @@ function documentRunner<Input, Inspect, Inspection, Format extends string>(confi
       const links = new Set<string>();
       const readLinked = linkedReader(services, signal, links);
       const result = await config.engine.edit({ directory: staging.directory, sources: source, plan, signal, progress, readLinked })
-        // Only run_command steps are the caller's own; a typed tool's commands are not something the caller can correct.
-        .catch((error: unknown) => { throw plan.operation.endsWith('.run_command') ? withShape(error, config.catalog) : error; });
+        // Only run_command and create steps are the caller's own; a typed tool's commands are not ones the caller can correct.
+        .catch((error: unknown) => { throw callerSteps.test(plan.operation) ? withShape(error, config.catalog) : error; });
       const engine = await requireReady(config.engine, signal);
       const sources = [...new Set([...sourceIds(plan), ...links])];
       const outputs = await publications({ plan, result, engine, name: source[0]?.name ?? label, sources });

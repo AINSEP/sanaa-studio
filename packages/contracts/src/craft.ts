@@ -10,6 +10,13 @@ export const craftEngineStatus = z.union([
 ]);
 export type CraftEngineStatus = z.output<typeof craftEngineStatus>;
 
+/** A write that starts a new native document: `id` names the write and its new Library item, and there is no source. */
+export const newDocumentTarget = {
+  id,
+  name: z.string().trim().min(1).max(120).regex(/^[^\\/\p{Cc}]+$/u, 'Use a name without slashes.').optional(),
+  stripMetadata: z.boolean().optional(),
+};
+
 export const craftJob = z.strictObject({
   id, assetId: id, operation: z.string(), state: z.enum(['queued', 'running', 'succeeded', 'failed', 'cancelled']),
   progress: z.number().min(0).max(1).nullable(), resultAssetIds: z.array(id).readonly(), notices: z.array(z.string()).readonly(),

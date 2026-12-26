@@ -24,6 +24,8 @@ const pdf = 'application/pdf';
 const project = 'application/x-craft-project';
 export const craftCases: readonly CraftCase[] = [
   { engine: 'anicraft', tool: 'anim.export', source: 'shape.anicraft', mime: png, input: { format: 'png', frame: 0 } },
+  { engine: 'anicraft', tool: 'anim.create', mime: project, input: { width: 64, height: 64, fps: 12,
+    steps: [{ command: 'layer.new', params: { name: 'Sample Layer' } }] } },
   { engine: 'deckcraft', tool: 'deck.export', source: 'slides.deckcraft', mime: pdf, input: { format: 'pdf' },
     proof: proveSlidePosition },
   { engine: 'designcraft', tool: 'design.export', source: 'page.idml', mime: pdf, input: { format: 'pdf' } },
@@ -141,12 +143,16 @@ async function checkMedia({ mime, engine }: CraftCase, path: string) {
   }
 }
 
+const projectData = z.record(z.string(), z.unknown()).refine(value => Object.keys(value).length > 0);
+
 async function checkProject(engine: string, path: string) {
+  // An AniCraft document is JSON, not a zip.
+  if (engine === 'anicraft') return z.looseObject({ format: z.literal('anicraft') }).parse(JSON.parse(await readFile(path, 'utf8')));
   await run('unzip', ['-t', path], options);
   const member = engine === 'materialcraft' ? 'package.sbs' : 'project.json';
   const { stdout } = await run('unzip', ['-p', path, member], options);
   if (member === 'package.sbs') assert.match(stdout.toString(), /<package[\s>][\s\S]*<formatVersion\s/);
-  else z.record(z.string(), z.unknown()).refine(value => Object.keys(value).length > 0).parse(JSON.parse(stdout.toString()));
+  else projectData.parse(JSON.parse(stdout.toString()));
 }
 
 /** A complete PDF with at least one page. A page object may sit in a compressed object stream. */
