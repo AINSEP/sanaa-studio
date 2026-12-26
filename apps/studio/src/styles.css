@@ -17,6 +17,9 @@
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; overflow: hidden; }
 body { background: var(--bg); color: var(--fg); font: var(--weight-body) var(--text-base)/1.5 var(--font-ui); }
+/* Every scrollbar takes the theme's line colour and no track: the browser's own track is near white, whatever the surface.
+   Set on every box, not inherited from the root, so a part with its own colours gets its own. Zero specificity. */
+:where(*) { scrollbar-color: var(--border-strong) transparent; }
 h1, h2, h3, p, dl, dd { margin: 0; }
 h1, h2, h3 { color: var(--fg-strong); font-size: var(--text-base); font-weight: var(--weight-heading); }
 a { color: var(--accent-text); text-underline-offset: .25em; }
