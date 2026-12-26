@@ -9,7 +9,8 @@ const applied = effect => [chosen, ['effect.apply', { effect }]];
 const solid = name => ['layer.newSolid', { name, width: 32, height: 32 }];
 const solids = [solid('Generated'), solid('Second'), solid('Third'), ['edit.selectAll', {}]];
 const shape = ['layer.newShape', { kind: 'rect', stroke: '#e3a545', strokeWidth: 2 }];
-const text = [['layer.newText', { text: 'Sample' }], chosen];
+const text = [['layer.newText', { text: 'Sample' }], chosen,
+  ['layer.addTextAnimator', { layer: '#1', properties: ['opacity'] }]];
 const mask = ['mask.new', { ...top, vertices: [[4, 4], [40, 4], [40, 40], [4, 40]], closed: true }];
 const opacity = ['essential.addProperty', { ...top, path: 'transform/opacity', name: 'Generated' }];
 const pin = x => ['puppet.addPin', { ...top, position: [x, x] }];
@@ -52,10 +53,8 @@ function layerStates() {
   return [
     to(/have no masks|no such mask|no masks|no mask:/u, mask, chosen),
     to(/select mask vertices|select one mask vertex/u, mask, chosen,
-      ['mask.selectVertices', { vertices: [{ layer: '#1', mask: 1, index: 0 }] }]),
-    to(/select a text layer|edit text or select|not a text layer/u, ...text),
-    to(/add a text animator first|no text animators/u, ...text,
-      ['layer.addTextAnimator', { layer: '#1', properties: ['opacity'] }]),
+      ['mask.selectVertices', { vertices: [{ layer: '#1', mask: 'Mask 1', index: 0 }] }]),
+    to(/select a text layer|edit text or select|not a text layer|text animator/u, ...text),
     to(/layer has no stroke/u, shape, chosen),
     to(/not a shape layer|select a shape layer|nothing to convert/u, shape, chosen),
     to(/no active camera layer|no camera layer|has no camera|select a camera layer/u, ['layer.newCamera', {}]),
