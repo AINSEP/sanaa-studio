@@ -32,20 +32,23 @@ export function startingSettings(theme: EditorStartupTheme, raw: string | null, 
   return theme.read(raw) === scheme ? raw : theme.update(raw, scheme);
 }
 
+/** Save the settings to start with, and give them; nothing while older settings still wait for the editor to move them. */
+function prime(theme: EditorStartupTheme, raw: string | null, scheme: ColorScheme) {
+  if (raw === null && theme.legacyKey && localStorage.getItem(theme.legacyKey)) return undefined;
+  const next = startingSettings(theme, raw, scheme);
+  if (next && next !== raw) localStorage.setItem(theme.key, next);
+  return next;
+}
+
 function startTheme(moduleId: string, theme: EditorStartupTheme, canWrite: boolean) {
   const stamp = themeStamp(moduleId);
-  let raw = localStorage.getItem(theme.key);
+  const raw = localStorage.getItem(theme.key);
   const scheme = worn();
-  if (canWrite && (raw === null || localStorage.getItem(stamp) !== scheme)) {
-    const legacy = raw === null && theme.legacyKey && localStorage.getItem(theme.legacyKey);
-    const next = legacy ? undefined : startingSettings(theme, raw, scheme);
-    if (next !== undefined) {
-      if (next !== null && next !== raw) localStorage.setItem(theme.key, next);
-      localStorage.setItem(stamp, scheme);
-      raw = next;
-    }
-  }
-  return raw;
+  if (!canWrite || (raw !== null && localStorage.getItem(stamp) === scheme)) return raw;
+  const next = prime(theme, raw, scheme);
+  if (next === undefined) return raw;
+  localStorage.setItem(stamp, scheme);
+  return next;
 }
 
 /** Resolve the navigation URL before the iframe exists. Opening another view never navigates a mounted iframe. */

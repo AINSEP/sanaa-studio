@@ -72,8 +72,8 @@ const lighter = 25;
 
 for (const entry of cases) {
   if (!entry.startupTheme) continue;
+  // Installed by the editor's own test above.
   test(entry.id + ' startup theme follows Studio only on opening', { timeout: 180_000 }, async () => {
-    await installModule(studio, entry.id);
     const page = await openPage({ browser, studio, path: '/library' });
     try { await wearsStartupTheme(entry, page); }
     finally { await page.context().close(); }
@@ -98,6 +98,8 @@ async function wearsStartupTheme({ id, startupTheme }: EditorCase, page: Page) {
   await page.reload();
   await editorReady(page, id);
   await reading(sample, now => now > dark + lighter, id + ' did not start light');
+  await wearsSurface(page, light.surface, true);
+  await turn(page, 'dark');
   await wearsSurface(page, light.surface, true);
   assert.match(await page.evaluate(key => localStorage.getItem(key) ?? '', key), keep);
 }
