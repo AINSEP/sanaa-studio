@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { createDocumentEngine, runSteps, type DocumentProgram, type EngineSession } from '../craft/document.js';
 import type { EngineOptions } from '../craft/engine.js';
 import { fileLimit, uploadByteLimit } from '../media/inspect.js';
+import { videoJob, type VideoHost } from './video.js';
 
 const protocol: DocumentProgram['protocol'] = {
   label: 'AniCraft', serverName: 'anicraft',
@@ -19,10 +20,11 @@ const mimes: Record<AnimationFormat, Asset['mime']> = {
 };
 const document = z.looseObject({ format: z.literal('anicraft'), version: z.number().int().min(1).max(4), document: z.record(z.string(), z.unknown()) });
 
-export function createAnicraftEngine(options: EngineOptions & { release: CraftRelease }) {
+export function createAnicraftEngine(options: EngineOptions & { release: CraftRelease; ffmpeg?: VideoHost['ffmpeg'] }) {
+  const host: VideoHost = { platform: options.platform ?? process.platform, ffmpeg: options.ffmpeg };
   return createDocumentEngine<AnimationInput, undefined, AnimationInspection, AnimationFormat>({
     options, program: { release: options.release, protocol, command: { tool: 'anicraft_run', key: 'command' } },
-    inspect, edit: animate,
+    inspect, edit: (work, session) => animate(work, session, host),
   });
 }
 
@@ -46,18 +48,19 @@ function stageAnimation(session: EngineSession, source: ModuleAsset) {
   return session.stage({ source, name: 'source.anicraft', native: 'anicraft' });
 }
 
-async function animate(work: DocumentEdit<AnimationInput, AnimationFormat>, session: EngineSession) {
+async function animate(work: DocumentEdit<AnimationInput, AnimationFormat>, session: EngineSession, host: VideoHost) {
   const { plan, sources } = work;
   const { extension } = plan.input;
   const source = await stageAnimation(session, requireAnimation(sources[0]));
+  const video = await videoJob({ steps: plan.steps, source: sources[1], signal: work.signal }, session, host);
   const path = session.output('result.' + extension);
   const texts = await session.run(async commands => {
     await commands.command({ command: 'file.open', params: { path: source } });
-    const results = await runSteps({ ...work, steps: plan.steps }, commands);
+    const results = await runSteps({ ...work, steps: video.steps }, commands);
     const finish = plan.format === 'anicraft' ? 'file.save_as' : exportCommands[plan.format];
     await commands.command({ command: finish, params: { ...plan.request, path } });
     return results;
-  });
+  }, video.helper);
   const file = { path, mime: mimes[plan.format], native: plan.format === 'anicraft' ? 'anicraft' : undefined, extension, key: 'animation' };
   if (file.native) {
     await session.validate(file);

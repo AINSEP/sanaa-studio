@@ -42,14 +42,54 @@ const anyCommandStep = z.strictObject({
 });
 export type AnyCommandStep = z.output<typeof anyCommandStep>;
 
-/** AniCraft checks parameter semantics. Sanaa checks shape and hygiene before launch. */
+/** The commands that read a Library video through Studio's FFmpeg. Studio stages `videoAssetId` and sets their `path`. */
+export const videoImportCommands: readonly string[] = ['file.import_video', 'file.video_info'];
+/** Commands that can also start FFmpeg, so they stay out of a job that has it. */
+const otherVideoCommands: readonly string[] = ['layer.set_video', 'file.publish'];
+const noVideoExport = 'file.export_video cannot run yet: Studio’s FFmpeg has no VP9 or Opus encoder for WebM, and MP4 needs '
+  + 'x264, which Studio does not ship. Use anim.export for GIF, APNG or WebP.';
+
+type VideoRequest = { steps: readonly AnyCommandStep[]; videoAssetId?: string };
+type Issue = { path: (string | number)[]; message: string };
+
+function stepVideoIssue({ command, params }: AnyCommandStep, importing: boolean): string | undefined {
+  if (params.ffmpeg !== undefined) return 'Studio chooses FFmpeg itself; remove the ffmpeg parameter.';
+  if (command === 'file.export_video') return noVideoExport;
+  if (videoImportCommands.includes(command)) return importParamIssue(params);
+  if (importing && otherVideoCommands.includes(command)) return 'Run ' + command + ' in a job of its own, without a video import.';
+  return undefined;
+}
+
+function importParamIssue({ path, mode }: AnyCommandStep['params']) {
+  if (path !== undefined) return 'Name the video with videoAssetId; Studio fills in path.';
+  if (mode === 'reference') return 'Reference mode links to a file on this computer, which a saved document cannot carry. Use mode "frames".';
+  return undefined;
+}
+
+function videoIssues({ steps, videoAssetId }: VideoRequest): Issue[] {
+  const importing = steps.some(step => videoImportCommands.includes(step.command));
+  const issues = steps.flatMap((step, index) => {
+    const message = stepVideoIssue(step, importing);
+    return message ? [{ path: ['steps', index], message }] : [];
+  });
+  const asset = videoAssetIssue(importing, videoAssetId);
+  return asset ? [...issues, { path: ['videoAssetId'], message: asset }] : issues;
+}
+
+function videoAssetIssue(importing: boolean, videoAssetId: string | undefined) {
+  if (importing && !videoAssetId) return videoImportCommands.join(' and ') + ' need videoAssetId, a video in the Library.';
+  if (!importing && videoAssetId) return 'videoAssetId is only for ' + videoImportCommands.join(' and ') + '.';
+  return undefined;
+}
+
+/** AniCraft checks parameter semantics. Sanaa checks shape, hygiene and the video rules before launch. */
 export const anyCommandInput = z.strictObject({
   ...target,
+  videoAssetId: id.optional(),
   steps: z.array(anyCommandStep).min(1).max(maxSteps),
-}).superRefine(({ steps }, context) => {
-  for (const issue of stepIssues(steps, animHygiene)) {
-    context.addIssue({ code: 'custom', path: ['steps', ...issue.path], message: issue.message });
-  }
+}).superRefine((input, context) => {
+  const hygiene = stepIssues(input.steps, animHygiene).map(issue => ({ path: ['steps', ...issue.path], message: issue.message }));
+  for (const issue of [...hygiene, ...videoIssues(input)]) context.addIssue({ code: 'custom', ...issue });
 });
 
 export const anicraftToolContracts = {

@@ -13,7 +13,7 @@ import { runConfined, type Confinement } from './confined.js';
 import { createCraftEngine, type EngineLauncher, type EngineOptions } from './engine.js';
 import { checkOutputFile, copySource, redactor } from './files.js';
 import { folderBytes, guardLimits } from './guards.js';
-import { callTool, homeEnv, LongReply, runSession, type HeadlessFolders, type HeadlessProtocol } from './headless.js';
+import { callTool, homeEnv, LongReply, runSession, type HeadlessFolders, type HeadlessProtocol, type JobHelper } from './headless.js';
 import { readImageHeader } from './image-header.js';
 import { pinnedProgram, pinnedVersion } from './pinned.js';
 
@@ -42,14 +42,14 @@ export type DocumentSession = {
   /** As `collect`, for a folder export whose files differ in type and may sit one folder deep. */
   collectTree(name: string, mimeOf: (file: string) => Asset['mime']): Promise<Collected[]>;
   validate(output: Output): Promise<void>;
-  run<T>(options: { launch: EngineLauncher; program: DocumentProgram; readOnly?: boolean },
+  run<T>(options: { launch: EngineLauncher; program: DocumentProgram; readOnly?: boolean; helper?: JobHelper },
     body: (commands: Commands) => Promise<T>): Promise<T>;
   runExternal(request: Cli, confinement: Confinement, scope?: CliScope): Promise<string>;
 };
 
 type Artifact = Output & { key: string; extension: string; suffix?: string; name?: string };
 export type EngineSession = Omit<DocumentSession, 'run'> & {
-  run<T>(body: (commands: Commands) => Promise<T>): Promise<T>;
+  run<T>(body: (commands: Commands) => Promise<T>, helper?: JobHelper): Promise<T>;
   cli(request: Omit<Cli, 'command'>): Promise<string>;
 };
 
@@ -85,7 +85,7 @@ async function engineSession(work: Job, config: RunConfig): Promise<EngineSessio
   const staging = await documentSession({ ...work, diskBytes: config.launch.limits?.diskBytes });
   return {
     ...staging,
-    run: body => staging.run(config, body),
+    run: (body, helper) => staging.run({ ...config, helper }, body),
     async cli(request) {
       const { command, confinement } = await config.launch();
       return staging.runExternal({ refuses: () => false, ...request, command }, confinement, config.readOnly ? 'read' : 'output');
@@ -276,15 +276,15 @@ async function validateOutput({ directory, signal, path, mime, native }: Output 
 type RunConfig = Parameters<DocumentSession['run']>[0];
 type Run = RunConfig & { folders: HeadlessFolders; signal: AbortSignal };
 
-async function runDocument<T>({ launch, program, folders, signal, readOnly }: Run, body: (commands: Commands) => Promise<T>): Promise<T> {
+async function runDocument<T>({ launch, program, folders, signal, readOnly, helper }: Run, body: (commands: Commands) => Promise<T>): Promise<T> {
   signal.throwIfAborted();
   const engine = await launch();
   const confinement = await remainingBudget(engine.confinement, folders);
-  const redact = await jobRedactor(engine.command, folders);
+  const redact = await jobRedactor(engine.command, folders, helper);
   const { protocol, release } = program;
   try {
     return await runSession({
-      ...engine, confinement, folders, signal, protocol, readOnly, verifyVersion: pinnedVersion(release, protocol.label),
+      ...engine, confinement, folders, signal, protocol, readOnly, helper, verifyVersion: pinnedVersion(release, protocol.label),
     }, call => {
       const tool: Commands['tool'] = (name, args, label = name) => callTool(call, { name, arguments: args, label }, protocol);
       return body({ tool, redact, command: documentCommand(tool, program.command) });
@@ -330,8 +330,9 @@ async function remainingBudget(confinement: Confinement, { input }: HeadlessFold
   return { ...confinement, limits: { ...limits, diskBytes } };
 }
 
-function jobRedactor(command: string, folders: HeadlessFolders) {
-  return redactor([[dirname(folders.input), '<job>'], [dirname(command), '<engine>'], [homedir(), '~']]);
+function jobRedactor(command: string, folders: HeadlessFolders, helper?: JobHelper) {
+  const helpers: [string, string][] = helper ? [[dirname(helper.program), '<helper>']] : [];
+  return redactor([[dirname(folders.input), '<job>'], [dirname(command), '<engine>'], ...helpers, [homedir(), '~']]);
 }
 
 function redactFailure(error: unknown, redact: (text: string) => string): unknown {
