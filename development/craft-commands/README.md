@@ -53,6 +53,7 @@ A Studio case of a module's dedicated tool is compared with the direct recipe by
 and with the open steps of the adapter (`staged` and `open` in the engine's `studio` recipes), runs the same
 steps, and passes the replies through the product's redaction and length limits. A recipe's `project` may drop
 fields which differ by design. A long reply is compared over the part Studio keeps.
+A case with `saved` is judged instead by the Library names of the files saved beside the document, in order.
 
 The first JSON Lines row records the pinned version, checked-out commit, workflow run link when available,
 selection, seed and clipping limit. An engine reply records the exact JSON-RPC line received over stdout,

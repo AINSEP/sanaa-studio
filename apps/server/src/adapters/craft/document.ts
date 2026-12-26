@@ -1,6 +1,6 @@
 import { link, lstat, mkdir, opendir, realpath, rm, unlink } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, extname, join } from 'node:path';
 import { craftRasterLimits, mediaKindOf, Refusal, type Asset, type CraftRelease } from '@sanaa/contracts';
 import type { DocumentEdit, DocumentEngine, DocumentResult, DocumentWork } from '@sanaa/craft/document';
 import { atStep, sameStep } from '@sanaa/craft/catalog';
@@ -40,7 +40,7 @@ export type DocumentSession = {
   useOutput(output: Output & { name: string }): Promise<string>;
   collect(name: string, mime: Asset['mime']): Promise<string[]>;
   /** As `collect`, for a folder export whose files differ in type and may sit one folder deep. */
-  collectTree(name: string, mimeOf: (file: string) => Asset['mime']): Promise<string[]>;
+  collectTree(name: string, mimeOf: (file: string) => Asset['mime']): Promise<Collected[]>;
   validate(output: Output): Promise<void>;
   run<T>(options: { launch: EngineLauncher; program: DocumentProgram; readOnly?: boolean },
     body: (commands: Commands) => Promise<T>): Promise<T>;
@@ -116,8 +116,14 @@ export async function documentSession({ directory, signal, diskBytes = guardLimi
       return source.move(output);
     },
     output: name => fileIn(folders.output, name),
-    collect: (name, mime) => collectOutputs({ directory: folders.output, signal, name, mimeOf: () => mime, list: flatOutputs }),
-    collectTree: (name, mimeOf) => collectOutputs({ directory: folders.output, signal, name, mimeOf, list: nestedOutputs }),
+    collect: async (name, mime) => {
+      const files = await collectOutputs({ directory: folders.output, signal, name, mimeOf: () => mime, list: flatOutputs, place: shown => shown });
+      return files.map(file => file.path);
+    },
+    // Two exported folders can hold the same names, so each file gets a path of its own and keeps its name apart.
+    collectTree: (name, mimeOf) => collectOutputs({
+      directory: folders.output, signal, name, mimeOf, list: nestedOutputs, place: (shown, index) => name + '-' + index + extname(shown),
+    }),
     validate,
     run: (options, body) => runDocument({ ...options, folders, signal }, body),
     runExternal: (request, confinement, scope) => runCli({ request, confinement, folders, signal, scope }),
@@ -131,26 +137,30 @@ function fileIn(folder: string, name: string) {
   return join(folder, name);
 }
 
-type Exported = { folder: string; name: string; flat: string };
-type Collection = Job & { name: string; mimeOf(file: string): Asset['mime']; list(folder: string): Promise<Exported[]> };
+/** `name` is the one to show; the file's own path in out/ may differ. */
+export type Collected = { path: string; name: string };
+type Exported = { folder: string; name: string; shown: string };
+type Collection = Job & {
+  name: string; mimeOf(file: string): Asset['mime']; list(folder: string): Promise<Exported[]>; place(shown: string, index: number): string;
+};
 
 /** Move a directory export's verified files to the top of out/ after the program has stopped. */
-async function collectOutputs({ directory, signal, name, mimeOf, list }: Collection): Promise<string[]> {
+async function collectOutputs({ directory, signal, name, mimeOf, list, place }: Collection): Promise<Collected[]> {
   const exported = fileIn(directory, name);
   if (await realpath(exported) !== exported) throw new Error('The engine replaced the output directory.');
-  const files: string[] = [];
+  const files: Collected[] = [];
   for (const entry of await list(exported)) {
     const path = fileIn(entry.folder, entry.name);
     await validateOutput({ directory: entry.folder, signal, path, mime: mimeOf(entry.name) });
-    const flattened = fileIn(directory, entry.flat);
+    const flattened = fileIn(directory, place(entry.shown, files.length));
     await moveExclusive(path, flattened);
-    files.push(flattened);
+    files.push({ path: flattened, name: entry.shown });
   }
   return files;
 }
 
 async function flatOutputs(folder: string): Promise<Exported[]> {
-  return (await outputNames(folder)).map(name => ({ folder, name, flat: name }));
+  return (await outputNames(folder)).map(name => ({ folder, name, shown: name }));
 }
 
 /** A file in one of the export's folders takes the folder's name first. A linked folder is not followed. */
@@ -159,7 +169,7 @@ async function nestedOutputs(root: string): Promise<Exported[]> {
   for (const entry of await flatOutputs(root)) {
     const folder = join(root, entry.name);
     if (!(await lstat(folder)).isDirectory()) files.push(entry);
-    else files.push(...(await flatOutputs(folder)).map(file => ({ ...file, flat: entry.name + ' - ' + file.name })));
+    else files.push(...(await flatOutputs(folder)).map(file => ({ ...file, shown: entry.name + ' - ' + file.name })));
   }
   return files;
 }

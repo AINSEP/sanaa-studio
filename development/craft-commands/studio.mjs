@@ -136,10 +136,11 @@ async function studioProof(context, { job, command, recipe, steps }) {
   for (const id of job.resultAssetIds ?? []) {
     const asset = await checkedCall(host, 'asset.get', { id });
     const { path } = host.library.locate(asset);
-    outputs.push(await verifyFile(engine, dirname(path), { file: basename(path), mime: asset.mime, name: asset.name }));
+    const file = await verifyFile(engine, dirname(path), { file: basename(path), mime: asset.mime, name: asset.name });
+    outputs.push({ ...file, name: asset.name });
   }
-  // A dedicated tool is judged by its files; a command by its reply.
-  const byFiles = Boolean(recipe.tool || recipe.dimensions);
+  // A dedicated tool is judged by its files; a command by its reply, unless the recipe names the files it must save.
+  const byFiles = Boolean(recipe.tool || recipe.dimensions || recipe.saved);
   const { equivalent, cut } = !outputs.length ? { equivalent: false }
     : byFiles ? { equivalent: compareShapes(baseline, recipe, outputs) }
       : await compareReplies(context, { job, command, recipe, steps });
@@ -152,6 +153,8 @@ async function studioProof(context, { job, command, recipe, steps }) {
 
 function compareShapes(baseline, recipe, outputs) {
   if (baseline.ran !== 'passed') return false;
+  // The job's first result is the document itself.
+  if (recipe.saved) return isDeepStrictEqual(outputs.slice(1).map(output => output.name), recipe.saved);
   if (!recipe.dimensions) return compareFiles(baseline, outputs);
   return baseline.checked === 'confirmed' &&
     isDeepStrictEqual(baseline.compared.after, recipe.dimensions) && isDeepStrictEqual(outputs[0].dimensions, recipe.dimensions);

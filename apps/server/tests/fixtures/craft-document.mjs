@@ -80,10 +80,11 @@ function save(path) {
   else copyFileSync(sample, path);
 }
 
-// One file at the top and one in a version folder, as file.exportBatch lays them out.
+// A file at the top, one in a version folder, and one at the top whose name is what Studio shows for the folder's file.
+// Every batch writes the same names. The engine makes its own folders.
 function batch(dir) {
   assert.equal(dirname(dir), writeRoot);
-  const files = [join(dir, 'Cover.png'), join(dir, 'Proof', 'Cover.pdf')];
+  const files = [join(dir, 'Cover.png'), join(dir, 'Proof', 'Cover.pdf'), join(dir, 'Proof - Cover.pdf')];
   mkdirSync(join(dir, 'Proof'), { recursive: true });
   for (const path of files) copyFileSync(join(dirname(fileURLToPath(import.meta.url)), 'sample' + extname(path)), path);
   return { files: files.map(path => ({ path })) };

@@ -377,14 +377,16 @@ test('DesignCraft files each file of a batch export as its own Library item', po
   const source = await addSource(fixture);
   const { host, root } = fixture;
   const id = randomUUID();
-  const steps = [{ command: 'file.exportBatch', params: { job: { versions: [{ name: 'Proof', format: 'pdf' }] } } },
-    { command: 'file.exportBatch', params: { dryRun: true } }];
+  const batch = { command: 'file.exportBatch', params: { job: { versions: [{ name: 'Proof', format: 'pdf' }] } } };
+  const steps = [batch, { command: 'file.exportBatch', params: { dryRun: true } }, batch];
   await value(host, 'design.run_command', { id, assetId: source.id, steps });
   const job = await finished(fixture, id);
   assert.equal(job.state, 'succeeded', JSON.stringify(job));
   const created = await Promise.all(job.resultAssetIds.map(async result => asset.parse(await value(host, 'asset.get', { id: result }))));
+  // Both batches are saved; the Library numbers a name it already uses.
   assert.deepEqual(created.map(({ name, mime }) => [name, mime]), [['Example-edited.designcraft', 'application/x-craft-project'],
-    ['Cover.png', 'image/png'], ['Proof - Cover.pdf', 'application/pdf']]);
+    ['Cover.png', 'image/png'], ['Proof - Cover.pdf', 'application/pdf'], ['Proof - Cover-2.pdf', 'application/pdf'],
+    ['Cover-2.png', 'image/png'], ['Proof - Cover-3.pdf', 'application/pdf'], ['Proof - Cover-4.pdf', 'application/pdf']]);
   assert.match(JSON.stringify(job.engineOutput), /<job>/);
   assert.doesNotMatch(JSON.stringify(job.engineOutput), new RegExp(root));
 }));

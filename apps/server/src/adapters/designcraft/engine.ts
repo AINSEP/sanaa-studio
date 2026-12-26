@@ -72,9 +72,8 @@ function batchFolders(steps: readonly CraftStep[], session: EngineSession) {
 async function batchFiles(folders: readonly string[], session: EngineSession) {
   const files = [];
   for (const folder of folders) {
-    for (const path of await session.collectTree(folder, batchMime)) {
-      const name = basename(path);
-      files.push({ path, mime: batchMime(name), key: folder + '/' + name, extension: extname(name).slice(1), name: name.slice(-160) });
+    for (const { path, name } of await session.collectTree(folder, batchMime)) {
+      files.push({ path, mime: batchMime(name), key: basename(path), extension: extname(name).slice(1), name: name.slice(-160) });
     }
   }
   // The job saves at most 64 files, and the document is one of them.
