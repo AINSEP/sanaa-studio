@@ -10,9 +10,9 @@ const McpUiHost = lazyView(
   'Loading interactive tool output…',
 );
 
-export const chatSurfaces = {
+export const chatSurfaces: ChatSurfaces = {
   page: { getModelContext: getAgentModelContext },
   mcpUi: { Host: McpUiHost },
   interactiveUi: { defaultRegistry: DEFAULT_INTERACTIVE_UI_REGISTRY },
   a2ui: { catalogFromRegistry: buildA2uiCatalogFromRegistry },
-} satisfies ChatSurfaces;
+};
