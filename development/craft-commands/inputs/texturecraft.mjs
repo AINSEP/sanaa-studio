@@ -43,8 +43,8 @@ const withProject = entries => Object.fromEntries(Object.entries(entries).map(([
 const after = (...steps) => ({ setup: play(['project.new', settings], ['layer.add.fill', fill], ...steps), params: {} });
 /** Commands that need one kind of effect selected, which the refusal alone does not say. */
 const effects = {
-  'effect.blending.bothToEveryChannel': after(['effect.add.paint', {}]),
-  'effect.blending.paste': after(['effect.add.paint', {}], ['effect.blending.copy', {}]),
+  'effect.blending.bothToEveryChannel': after(['effect.add.paint', { target: 'content' }]),
+  'effect.blending.paste': after(['effect.add.paint', { target: 'content' }], ['effect.blending.copy', {}]),
   'effect.filter.restoreDefaults': after(['effect.add.filter', {}]),
 };
 
@@ -103,7 +103,7 @@ export const observe = inspect;
 export const ordinary = { setup: withFill, relativePaths: true };
 
 /** What a refused generated command is given to work on. */
-const preset = { name: 'Generated', maps: [{ file: 'color', format: 'png', bit_depth: 8, channels: [] }] };
+const preset = { name: 'Generated', maps: [{ file: 'color', format: 'Png', bit_depth: 8, channels: [] }] };
 
 export const states = [
   { when: /no saved camera in that slot/u,
