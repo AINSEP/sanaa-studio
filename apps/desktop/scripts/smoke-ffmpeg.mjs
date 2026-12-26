@@ -1,6 +1,7 @@
 // Starts the packaged app with no FFmpeg to be found on PATH and checks that it works with the copy inside it: the
 // status Studio reports, and real video jobs on a clip made by that copy. Linux has no H.264 encoder in it, so there
-// an MP4 job must be refused with what to install.
+// an MP4 job must be refused with what to install. It also imports and resizes a picture, which the server does with
+// the native libraries of sharp.
 // Usage: node apps/desktop/scripts/smoke-ffmpeg.mjs   (after electron-builder --dir)
 import { runProgram } from '@jini-ai/platform/process';
 import { randomUUID } from 'node:crypto';
@@ -58,7 +59,9 @@ async function driveStudio() {
   try {
     const page = await studioPage(browser);
     await checkStatus(page);
-    const assetId = await importClip(page);
+    await checkPicture(page);
+    const data = (await readFile(clip)).toString('base64');
+    const assetId = await importFile(page, { name: 'clip.webm', type: 'video/webm', data });
     await (linux ? checkWithoutH264(page, assetId) : checkMp4(page, assetId));
     checked = true;
   } finally {
@@ -101,15 +104,28 @@ async function checkStatus(page) {
   expect(Boolean(status.unavailable?.includes('encode')) === linux, 'only Linux reports that it cannot make MP4');
 }
 
-async function importClip(page) {
-  const data = (await readFile(clip)).toString('base64');
-  const staged = await within(page.evaluate(async data => {
-    const body = new Blob([Uint8Array.from(atob(data), letter => letter.charCodeAt(0))], { type: 'video/webm' });
-    return (await fetch('/api/uploads?name=clip.webm', { method: 'POST', body })).json();
-  }, data), 'The upload of the clip');
+async function checkPicture(page) {
+  const data = await within(page.evaluate(async () => {
+    const canvas = new OffscreenCanvas(320, 240);
+    canvas.getContext('2d').fillRect(0, 0, 160, 240);
+    const blob = await canvas.convertToBlob();
+    return btoa(String.fromCharCode(...new Uint8Array(await blob.arrayBuffer())));
+  }), 'Drawing the test picture');
+  const id = await importFile(page, { name: 'picture.png', type: 'image/png', data });
+  const reply = await call(page, { id: 'asset.look', input: { id, maxSize: 64 } });
+  const png = Buffer.from(reply.value?.content[0].data ?? '', 'base64');
+  const resized = png.length > 24 && png.readUInt32BE(16) === 64 && png.readUInt32BE(20) === 48;
+  expect(resized, 'a picture is resized: ' + JSON.stringify(reply).slice(0, 300));
+}
+
+async function importFile(page, { name, type, data }) {
+  const staged = await within(page.evaluate(async ({ name, type, data }) => {
+    const body = new Blob([Uint8Array.from(atob(data), letter => letter.charCodeAt(0))], { type });
+    return (await fetch('/api/uploads?name=' + name, { method: 'POST', body })).json();
+  }, { name, type, data }), 'The upload of ' + name);
   const id = randomUUID();
-  const reply = await call(page, { id: 'asset.import', input: { id, uploadId: staged.uploadId, name: 'clip.webm', folderId: null } });
-  expect(reply.ok, 'the clip is filed in the Library: ' + JSON.stringify(reply));
+  const reply = await call(page, { id: 'asset.import', input: { id, uploadId: staged.uploadId, name, folderId: null } });
+  expect(reply.ok, name + ' is filed in the Library: ' + JSON.stringify(reply));
   return id;
 }
 

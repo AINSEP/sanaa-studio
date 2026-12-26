@@ -1,6 +1,7 @@
 import { createNodeSidecarLauncher } from '@jini-ai/desktop-host';
 import { createChildExitSignal } from '@jini-ai/sidecar/supervisor/node';
 import { EventEmitter } from 'node:events';
+import { join } from 'node:path';
 import { craftEnginePaths } from '@sanaa/contracts';
 import { z } from 'zod';
 
@@ -21,6 +22,17 @@ class ServerChildEvents extends EventEmitter {
     this.signalCode = signal;
     this.emit('exit', code, signal);
   }
+}
+
+/**
+ * The program that runs the server. Electron's Linux binary loads the system's GLib into its process, which crashes
+ * sharp's own copy (electron#46323), so Linux runs the server on a real Node: the one staged into the package, or the
+ * one pnpm runs on in a source checkout. macOS and Windows use Electron's.
+ */
+export function serverExecutable(required: { packaged: boolean; resources: string; execPath: string },
+  { platform = process.platform, env = process.env }: { platform?: NodeJS.Platform; env?: NodeJS.ProcessEnv } = {}): string {
+  if (platform !== 'linux') return required.execPath;
+  return required.packaged ? join(required.resources, 'payload', 'node') : env.npm_node_execpath ?? required.execPath;
 }
 
 export function spawnServer(required: ServerLaunch): {
