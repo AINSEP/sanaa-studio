@@ -1,6 +1,7 @@
 import { outsideFile, wrongType } from '../control.mjs';
 import { inspectCommand } from '../direct.mjs';
 import { call, contains, file, inputs, mp4, output, play, project } from './common.mjs';
+import { statesFor } from './effectcraft-states.mjs';
 
 export const media = ['pattern.mp4'];
 export const skips = { 'app.quit': 'Would close the engine process.' };
@@ -69,26 +70,7 @@ export const observe = inspect;
 /** The open document for commands whose input is generated from the catalog. */
 export const ordinary = { setup: withFootage };
 
-const top = { layer: '#1' };
-const chosen = ['layer.select', { layers: ['#1'] }];
-const keyAt = (time, value) => ['prop.addKey', { ...top, path: 'transform/opacity', time, value }];
-const applied = effect => [chosen, ['effect.apply', { effect }]];
-
 /** What a refused generated command is given to work on. */
-export const states = [
-  { when: /select keyframes first/u, steps: [keyAt(0, 40), keyAt(0.5, 100), ['keys.selectAll', { layers: ['#1'] }]] },
-  { when: /have no masks|no such mask/u,
-    steps: [['mask.new', { ...top, vertices: [[4, 4], [40, 4], [40, 40], [4, 40]], closed: true }], chosen] },
-  // Without an output path the engine would render into the home folder, and refuses.
-  { when: /render queue is empty/u, steps: async context => { await call(context, 'renderQueue.add', render(context)); } },
-  { when: /no current track/u, steps: [chosen, ['track.motion', top]] },
-  { when: /select a text layer|edit text or select/u, steps: [['layer.newText', { text: 'Sample' }], chosen] },
-  { when: /not a shape layer/u, steps: [['layer.newShape', { kind: 'rect' }]] },
-  { when: /no 3D Camera Tracker/u, steps: applied('3D Camera Tracker') },
-  { when: /no such effect/u, steps: applied('Gaussian Blur') },
-  { when: /add properties to Essential Graphics/u, steps: [['essential.addProperty', { ...top, path: 'transform/opacity' }]] },
-  { when: /open footage in the Footage panel/u, steps: async context => {
-    const { items } = await call(context, 'file.import', { paths: [context.session.paths.input['pattern.mp4']] });
-    await call(context, 'footage.open', { item: items[0] });
-  } },
-];
+export const states = statesFor({
+  render, project: context => output(context.session, 'audit.ecproj'),
+});
