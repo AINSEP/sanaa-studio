@@ -1,21 +1,20 @@
 // Runs an unpacked release archive on the system it was built for. Every check runs; any failure ends the run red.
-import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { promisify } from 'node:util';
 import { isLgplBuildconf } from '../lgpl.mjs';
+import { run } from './commands.mjs';
 import { sha256 } from './source.mjs';
 import { targetFor } from './targets.mjs';
 
-const execute = promisify(execFile);
 const [directory, target] = process.argv.slice(2);
 const root = resolve(directory);
 const settings = targetFor(target);
 const manifest = JSON.parse(await readFile(join(root, 'manifest.json'), 'utf8'));
 const artifact = manifest.artifacts[target];
 const binary = name => join(root, 'bin', target, name + settings.exe);
-const output = async (name, args) => (await execute(binary(name), args, { timeout: 120_000, maxBuffer: 4 * 1024 * 1024 })).stdout;
+// The whole environment is passed on: Windows codecs need more of it than a build does.
+const output = (name, args) => run(binary(name), args, { capture: true, timeout: 120_000, limit: 4 * 1024 * 1024, environment: process.env });
 const failures = [];
 const work = await mkdtemp(join(tmpdir(), 'sanaa-ffmpeg-verify-'));
 
@@ -37,7 +36,7 @@ async function check(title, body) {
     console.log('ok: ' + title);
   } catch (error) {
     failures.push(title);
-    console.error('FAILED: ' + title + '\n' + (error.stderr || error.message));
+    console.error('FAILED: ' + title + '\n' + error.message);
   }
 }
 
