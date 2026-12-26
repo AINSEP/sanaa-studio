@@ -21,7 +21,7 @@
     "typecheck:node": "tsrs -p tsconfig.node.json --noEmit",
     "typecheck:dom": "tsrs -p tsconfig.dom.json --noEmit",
     "gate-tests": "node development/scripts/run-checks.mjs parity i18n-check test",
-    "test": "node development/scripts/test.mjs features/*/tests/*.test.ts apps/server/tests/*.test.ts apps/desktop/tests/*.test.ts apps/studio/tests/*.test.ts packages/*/tests/*.test.ts development/scripts/boundaries.test.mjs development/scripts/source-checks.test.mjs development/scripts/run-checks.test.mjs development/craft-e2e/tests/*.test.mjs",
+    "test": "node development/scripts/test.mjs features/*/tests/*.test.ts apps/server/tests/*.test.ts apps/desktop/tests/*.test.ts apps/studio/tests/*.test.ts packages/*/tests/*.test.ts development/scripts/boundaries.test.mjs development/scripts/source-checks.test.mjs development/scripts/run-checks.test.mjs development/craft-e2e/tests/*.test.mjs development/craft-commands/*.test.mjs",
     "parity": "node --conditions=@sanaa/source --import tsx development/scripts/studio-tool-parity.mjs",
     "i18n-check": "node --import tsx development/scripts/i18n-check.mjs",
     "metrics": "node development/scripts/metrics.mjs",
