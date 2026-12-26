@@ -1,14 +1,14 @@
 import { defineTool, Refusal } from '@sanaa/contracts';
 import { z } from 'zod';
 import { commandIds, commandLabels, commandParams, describeCommandInput, listCommandsInput, type CommandId, type EngineStatus } from '../contracts.js';
-import { bestCommands, closestIds, listRow, searchCatalog, type Catalog } from '@sanaa/craft/catalog';
+import { bestCommands, closestIds, listRow, searchCatalog, type Catalog, type CatalogEntry } from '@sanaa/craft/catalog';
 import { listingFor } from './catalog.js';
 import type { PhotoEngine } from './ports.js';
 
 type Signal = (context: { signal?: AbortSignal }) => AbortSignal;
 
 /** The typed commands as catalog rows, for an engine that is not ready. */
-const typedRows = commandIds.toSorted().map(id => ({ id, label: commandLabels[id], params: '' }));
+const typedRows: CatalogEntry[] = commandIds.toSorted().map(id => ({ id, label: commandLabels[id], params: '' }));
 
 /** The catalog to list for the running engine: its own version's, else the newest committed one. */
 function runningCatalog(status: EngineStatus) {
