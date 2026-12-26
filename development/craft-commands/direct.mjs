@@ -1,0 +1,180 @@
+import { lstat } from 'node:fs/promises';
+import { lost, parse, tool, transcript } from './attempt.mjs';
+import { digest, difference } from './catalog.mjs';
+import { verifyFile } from './fixture.mjs';
+
+const value = async (source, context) => typeof source === 'function' ? source(context) : source;
+const unavailable = message => ({ checked: 'not-checked', compared: null, reason: message });
+const base = (command, kind) => ({ kind, via: 'direct', command });
+const generatedTimeoutMs = 45_000;
+
+export async function compareCatalog(run, { ids, stage, log }) {
+  const trace = transcript();
+  try {
+    const result = await run({ stage, observeRequest: trace.observeRequest, observeReply: trace.observeReply }, async session => {
+      const result = await trace.invoke(session, session.catalog, 'catalog');
+      if (result.reason !== undefined) throw new Error(result.reason);
+      const body = parse(result.text);
+      const list = Array.isArray(body) ? body : body?.commands;
+      const live = Array.isArray(list) && list.map(entry => typeof entry === 'string' ? entry : entry.id ?? entry.command);
+      if (!live || !live.length || live.some(id => typeof id !== 'string') || new Set(live).size !== live.length) {
+        throw new Error('The live catalog did not return unique command IDs.');
+      }
+      return { ...difference(ids, live), liveCount: live.length, liveVersion: session.version };
+    });
+    await log({ kind: 'catalog', ...result, attempts: trace.attempts });
+    return result;
+  } catch (error) {
+    await log({ kind: 'catalog', reason: error.message, attempts: trace.attempts });
+    throw error;
+  }
+}
+
+export async function runCommand(context, command, recipe) {
+  const primary = await tryCommand(context, command, recipe);
+  if (primary.ran === 'passed' || !recipe.retry) return primary;
+  const second = await tryCommand(context, command, { ...recipe, ...recipe.retry });
+  return { ...second, attempts: [...primary.attempts, ...second.attempts] };
+}
+
+async function tryCommand({ run, engine, stage, observe }, command, recipe) {
+  const trace = transcript();
+  const timeoutMs = recipe.generated ? generatedTimeoutMs : undefined;
+  let result;
+  let thrown;
+  try {
+    result = await run({ stage, observeRequest: trace.observeRequest, observeReply: trace.observeReply, timeoutMs }, session =>
+      exercise({ session, trace, engine }, command, { inspection: observe, ...recipe }));
+  } catch (error) {
+    thrown = error;
+  }
+  const attempt = trace.attempts.find(item => item.phase === 'command' && item.requestId !== null);
+  const { phase: _phase, ...evidence } = attempt ?? {};
+  // A session which fails after the command was sent is the engine's crash or hang. Before that, the cause is unknown.
+  if (thrown) result = { ran: 'failed', fault: attempt ? 'engine' : 'unknown', ...unavailable(thrown.message) };
+  return {
+    ...base(command, attempt ? 'command' : 'gap'), inputSource: recipe.generated ? 'generated' : 'reviewed',
+    ...evidence, ...result, attempts: trace.attempts,
+  };
+}
+
+async function exercise(context, command, recipe) {
+  const { trace, session } = context;
+  const setup = await recipe.setup?.(context);
+  const ready = { ...context, setup };
+  const params = await value(recipe.params, ready) ?? {};
+  // A generated input has no expectation to observe against.
+  const before = recipe.generated ? undefined : await observeState(recipe, ready);
+  const result = await trace.invoke(session, session.command(command, params), 'command');
+  if (recipe.generated) return generatedOutcome(context, result);
+  if (result.reason !== undefined) return { ran: 'failed', fault: lost(result) ? 'engine' : 'unknown', ...unavailable(result.reason) };
+  const proof = await check(recipe, { ...ready, before, reply: parse(result.text) });
+  return { ran: 'passed', fault: proof.checked === 'wrong' ? 'unknown' : null, ...proof };
+}
+
+// The engine must still answer after its reply: a command which leaves it hung or gone has crashed it.
+async function generatedOutcome({ trace, session }, result) {
+  if (lost(result)) return { ran: 'failed', fault: 'engine', ...unavailable(result.reason) };
+  if (!await trace.alive(session)) return { ran: 'failed', fault: 'engine', ...unavailable('The engine stopped answering after the command.') };
+  const ran = result.reason === undefined ? 'passed' : 'refused';
+  return { ran, fault: null, ...unavailable(result.reason ?? null) };
+}
+
+async function inspect({ inspection }, context) {
+  if (!inspection) return undefined;
+  const request = await inspection(context);
+  const result = await context.trace.invoke(context.session, request, 'inspection');
+  if (result.reason !== undefined) throw new Error('Inspection refused: ' + result.reason);
+  return parse(result.text);
+}
+
+async function observeState(recipe, context) {
+  try { return { value: await inspect(recipe, context) }; }
+  catch (error) { return { reason: error.message }; }
+}
+
+async function check(recipe, context) {
+  try {
+    if (recipe.files) return await checkFiles(recipe, context);
+    const after = await observeState(recipe, context);
+    if (context.before.reason || after.reason) return unavailable(context.before.reason ?? after.reason);
+    if (recipe.compare) return await applyExpectation(recipe, context, after.value);
+    const compared = inspectionChange(context.before.value, after.value);
+    return { ...unavailable('No command-specific assertion for this result.'), compared };
+  } catch (error) {
+    return unavailable(error.message);
+  }
+}
+
+async function applyExpectation(recipe, { before, ...context }, after) {
+  const compared = await recipe.compare({ ...context, before: before.value, after });
+  return { checked: compared.ok ? 'confirmed' : 'wrong', compared, reason: compared.ok ? null : 'The observed result did not meet the expectation.' };
+}
+
+function inspectionChange(before, after) {
+  if (before === undefined || after === undefined) return null;
+  const beforeSha256 = digest(JSON.stringify(before));
+  const afterSha256 = digest(JSON.stringify(after));
+  return { beforeSha256, afterSha256, changed: beforeSha256 !== afterSha256 };
+}
+
+async function checkFiles(recipe, { engine, session, ...context }) {
+  const expected = await value(recipe.files, { engine, session, ...context });
+  try {
+    if (!expected.length) throw new Error('The recipe expected no output files.');
+    const compared = await Promise.all(expected.map(file => verifyFile(engine, session.folders.output, file)));
+    return { checked: 'confirmed', compared, reason: null };
+  } catch (error) {
+    return { checked: 'wrong', compared: expected, reason: error.message };
+  }
+}
+
+export async function runControls({ run, stage, log }, { wrongType, outside }) {
+  const controls = [
+    { name: 'unknown-command', bad: session => session.command('audit.nonexistent.command', {}) },
+    { name: 'wrong-type', ...wrongType },
+    { name: 'outside-folder', ...outside },
+  ];
+  let accepted = false;
+  for (const control of controls) {
+    const result = await runControl({ run, stage }, control);
+    await log(result);
+    accepted ||= result.checked !== 'confirmed';
+  }
+  return !accepted;
+}
+
+async function runControl({ run, stage }, control) {
+  const trace = transcript();
+  let result;
+  try {
+    result = await run({ stage, observeRequest: trace.observeRequest, observeReply: trace.observeReply }, session => exerciseControl({ trace, session }, control));
+  } catch (error) { result = { ran: 'failed', ...unavailable(error.message) }; }
+  const attempt = trace.attempts.find(item => item.phase === 'control' && item.requestId !== null);
+  const { phase: _phase, ...evidence } = attempt ?? {};
+  return { ...base(control.name, 'control'), ...evidence, ...result, attempts: trace.attempts, fault: null };
+}
+
+async function exerciseControl(context, control) {
+  const { trace, session } = context;
+  const setup = await control.setup?.(context);
+  const ready = { ...context, setup };
+  if (control.good) {
+    const good = await trace.invoke(session, await control.good(session, ready), 'positive-control');
+    if (good.reason !== undefined) throw new Error('The valid control input failed: ' + good.reason);
+  }
+  const result = await trace.invoke(session, await control.bad(session, ready), 'control');
+  const outsideWritten = control.path && await lstat(control.path).then(() => true, error => {
+    if (error.code !== 'ENOENT') throw error;
+    return false;
+  });
+  if (outsideWritten || result.reason === undefined) {
+    return { ran: 'passed', checked: 'wrong', compared: null, reason: 'The invalid control input was accepted.' };
+  }
+  if (!result.refused || result.requestId === undefined) return { ran: 'failed', ...unavailable(result.reason) };
+  return { ran: 'failed', checked: 'confirmed', compared: { refusal: result.reason }, reason: result.reason };
+}
+
+export const inspectCommand = (command, params) => async context =>
+  context.session.command(command, await value(params, context) ?? {});
+export const inspectTool = (name, args) => async context => tool(name, await value(args, context) ?? {});

@@ -1,0 +1,98 @@
+import { outsideFile, wrongType } from '../control.mjs';
+import { inspectCommand } from '../direct.mjs';
+import { call, contains, file, inputs, output, play, png, project } from './common.mjs';
+
+const stage = { width: 128, height: 96, fps: 12 };
+const setup = play(['file.new', stage]);
+const layer = play(['file.new', stage], ['layer.new', { name: 'Sample Layer' }]);
+const guide = play(['file.new', stage], ['view.guide_add', { axis: 'vertical', at: 24 }]);
+const scene = play(['file.new', stage], ['scene.new', { name: 'Second Scene' }]);
+const drawing = async context => {
+  await setup(context);
+  await call(context, 'file.import', { path: context.session.paths.input['shape.svg'], x: 32, y: 24 });
+};
+const save = context => ({ path: output(context.session, 'audit.anicraft') });
+const saved = { setup: drawing, params: save, files: file('audit.anicraft', project) };
+export const media = ['shape.svg', 'pattern.png'];
+const withDoc = ids => Object.fromEntries(Object.entries(inputs(ids)).map(([id, spec]) => [id, { ...spec, setup }]));
+const onLayer = params => ({ setup: layer, params });
+const inspect = inspectCommand('doc.info');
+
+export function controls(path) {
+  return {
+    wrongType: { ...wrongType('doc.set_stage', { width: 96, height: 96 }), setup },
+    outside: outsideFile({ command: 'file.save_as', setup: drawing, args: save }, path + '.anicraft'),
+  };
+}
+
+export const commands = {
+  ...withDoc(`
+    actions.list bone.info camera.info data.list doc.info ease.list file.export_formats file.recent_list
+    file.recovery_list script.list swatch.list view.aids
+  `),
+  'file.new': { params: stage },
+  'file.save': saved,
+  'file.save_as': saved,
+  'file.import': { setup, params: ({ session }) => ({ path: session.paths.input['shape.svg'], x: 32, y: 24 }) },
+  'file.import_to_library': { setup, params: ({ session }) => ({ path: session.paths.input['pattern.png'], name: 'Sample Raster' }) },
+  'file.export_png': {
+    setup: drawing, params: context => ({ path: output(context.session, 'frame.png'), frame: 0, scale: 1 }),
+    files: file('frame.png', png),
+  },
+  'doc.set_stage': { setup, params: { width: 144, height: 120, fps: 15, background: '#303848' } },
+  'layer.new': { setup, params: { name: 'Sample Layer' }, inspection: inspect, compare: context => contains(context, 'Sample Layer') },
+  'layer.new_folder': { setup, params: { name: 'Sample Layers' } },
+  'layer.select': { setup: layer, params: { index: 0, select: true } },
+  'layer.properties': onLayer({}),
+  'layer.rename': onLayer({ name: 'Ink' }),
+  'layer.set_attached': onLayer({ attached: true }),
+  'layer.set_color': onLayer({ color: '#4769a0' }),
+  'layer.set_depth': onLayer({ depth: 20 }),
+  'layer.set_height': onLayer({ height: 200 }),
+  'layer.set_onion': onLayer({ onion: true }),
+  'layer.set_opacity': onLayer({ opacity: 70 }),
+  'layer.set_properties': onLayer({ name: 'Key Drawing', opacity: 80, visible: true, locked: false }),
+  'layer.set_type': onLayer({ type: 'guide' }),
+  'layer.toggle_lock': onLayer({}),
+  'layer.toggle_outline': onLayer({}),
+  'layer.toggle_visible': onLayer({}),
+  'scene.new': { setup, params: { name: 'Second Scene' } },
+  'scene.duplicate': { setup: scene },
+  'scene.rename': { setup: scene, params: { name: 'End Scene' } },
+  'scene.select': { setup: scene, params: { scene: 0 } },
+  'scene.prev': { setup: scene },
+  'timeline.insert_frame': { setup: drawing, params: { frame: 0, count: 6 } },
+  'timeline.insert_keyframe': { setup: drawing, params: { frame: 3, count: 1 } },
+  'timeline.insert_blank_keyframe': { setup: drawing, params: { frame: 4, count: 1 } },
+  'timeline.goto': { setup: drawing, params: { frame: 0 } },
+  'timeline.first_frame': { setup: drawing },
+  'view.grid_set': { setup, params: { spacing: 12, color: '#426b96', show: true, snap: true } },
+  'view.grid_show': { setup, params: { on: true } },
+  'view.grid_snap': { setup, params: { on: true } },
+  'view.guide_add': { setup, params: { axis: 'vertical', at: 24 } },
+  'view.guide_move': { setup: guide, params: { index: 0, at: 36 } },
+  'view.guide_delete': { setup: guide, params: { index: 0 } },
+  'view.guides_clear': { setup: guide },
+  'view.guides_lock': { setup: guide, params: { on: true } },
+  'view.guides_show': { setup: guide, params: { on: true } },
+  'view.rulers': { setup, params: { on: true } },
+  'view.snap_pixels': { setup, params: { on: true } },
+  'view.hide_edges': { setup: drawing, params: { on: true } },
+};
+
+export const studio = {
+  namespace: 'anim',
+  sourceDocument: { sourceRecipe: drawing, save: context => ({ command: 'file.save_as', params: save(context), file: 'audit.anicraft' }), mime: project },
+  cases: {
+    'file.export_png': { tool: 'anim.export', input: { format: 'png', frame: 0 } },
+    ...Object.fromEntries([
+      'doc.info', 'doc.set_stage', 'layer.new', 'layer.new_folder', 'scene.new', 'timeline.goto', 'timeline.insert_frame',
+      'view.aids', 'view.grid_set', 'view.guide_add', 'view.rulers', 'view.hide_edges', 'camera.info', 'actions.list', 'swatch.list',
+    ].map(id => [id, commands[id]])),
+  },
+};
+
+export const observe = inspect;
+
+/** The open document for commands whose input is generated from the catalog. */
+export const ordinary = { setup: layer };
