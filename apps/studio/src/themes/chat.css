@@ -8,8 +8,9 @@
   --studio-chat-strong: var(--border-strong);
   --studio-chat-danger: var(--danger);
 }
+/* Jini adds its sheet after this one, so the popups outside the pane need the extra :root to win. */
 .studio-assistant .jini-chat-pane,
-.jini-runtime-popover, .jini-runtime-dropup {
+:root .jini-runtime-popover, :root .jini-runtime-dropup {
   --jini-chat-bg: var(--surface);
   --jini-chat-panel: var(--popover);
   --jini-chat-text: var(--fg);
@@ -44,7 +45,7 @@
   font-size: var(--text-base);
   background: var(--surface);
 }
-.jini-runtime-popover, .jini-runtime-dropup { --jini-chat-border: var(--border-strong); font: var(--weight-body) var(--text-base)/1.4 var(--font-ui); box-shadow: var(--shadow-md); }
+:root .jini-runtime-popover, :root .jini-runtime-dropup { --jini-chat-border: var(--border-strong); font: var(--weight-body) var(--text-base)/1.4 var(--font-ui); box-shadow: var(--shadow-md); }
 .studio-assistant .jini-runtime-dropup__item:is(:hover, :focus-visible), .jini-runtime-dropup__item:is(:hover, :focus-visible) { background: var(--surface-3); }
 
 /* Header */
@@ -60,6 +61,9 @@
 }
 .studio-assistant .sanaa-chat-header button:not(:disabled):hover, .studio-assistant .sanaa-chat-header .jini-conv-trigger-open { background: var(--surface-3); }
 .studio-assistant .sanaa-chat-header button:disabled { opacity: .45; cursor: default; }
+.studio-assistant .sanaa-chat-header .jini-conv-title-button:disabled { opacity: 1; color: var(--muted); }
+/* Jini's stand-in for an agent without an icon is near white in every theme. */
+:root .jini-runtime-agent-icon.agent-icon-fallback { color: var(--muted); background: var(--surface-3); border-color: var(--border); }
 .studio-assistant .sanaa-chat-header :is(.jini-assistant-dock-icon-button, .jini-conv-trigger) { width: 26px; height: 26px; padding: 0; color: var(--fg-2); }
 .studio-assistant .sanaa-chat-header .jini-conv-title-button, .studio-assistant .jini-conv-item-title {
   display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start;

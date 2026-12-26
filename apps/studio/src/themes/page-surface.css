@@ -1,12 +1,13 @@
 /* In light, Studio's own parts (nav, menu row, page heading, chat and Controls) and the bars, side lists, tables
-   and cards inside a page take the page's grey, so the window reads as one surface; fields on the parts and menus stay lighter.
+   and cards inside a page take the page's grey, so the window reads as one surface. Nothing on them is lighter than
+   that grey: fields are told apart by their lines.
    Over an editor that turns light, editor-surface.css wins with that editor's colours. An editor opened in dark keeps
    its own dark parts when Studio turns light, so these rules leave them alone. */
-.studio-shell { --page-surface: var(--surface-2); --page-field: var(--surface); }
+.studio-shell { --page-surface: var(--surface-2); }
 :root[data-color-scheme="light"] .studio-shell:where(:not([data-editor-scheme="dark"])) :is(.studio-nav, .studio-menu-row, .studio-heading-row, .studio-column),
 :root[data-color-scheme="light"] .studio-shell:not([data-editor="true"]) .studio-main :is(.bar, .side-list, .side-list-menu, .canvas-stage-tools) {
   --surface: var(--page-surface);
-  --surface-2: var(--page-field);
+  --surface-2: var(--page-surface);
   --surface-3: color-mix(in srgb, var(--page-surface) 94%, black);
   --focus-ring: var(--accent-text);
   --selected-ring: var(--accent-text);

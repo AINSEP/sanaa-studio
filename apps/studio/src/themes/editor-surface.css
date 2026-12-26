@@ -17,15 +17,16 @@
   --focus-ring: var(--highlight);
   --selected-ring: var(--highlight);
   --nav-active-marker: var(--highlight);
-  --popover: color-mix(in srgb, var(--surface) 98%, var(--fg));
+  --popover: var(--surface);
 }
 /* Editors' light greys run from near white to a middle grey, so lines and fills are steps darker than the surface,
-   and accent text is dark enough for any accent on the darkest of them. */
+   and accent text is dark enough for any accent on the darkest of them. An editor's own fields are lighter than its
+   panels; Studio's parts keep fields and menus at the panel's grey, so nothing on them is lighter than the editor. */
 .studio-shell.studio-shell[data-editor-scheme="light"][data-editor="true"]:not([data-editor-dark]) :is(.studio-nav, .studio-menu-row, .studio-column, .studio-toast, .command-palette, .flyout, .studio-editor) {
   color-scheme: light;
   --bg: var(--editor-light-surface);
   --surface: var(--editor-light-surface);
-  --surface-2: var(--editor-light-field);
+  --surface-2: var(--editor-light-surface);
   --surface-3: color-mix(in srgb, var(--surface) 92%, black);
   --border: color-mix(in srgb, var(--surface) 87%, black);
   --border-strong: color-mix(in srgb, var(--surface) 57%, black);
@@ -35,7 +36,7 @@
   --nav-active-marker: color-mix(in srgb, var(--highlight) 50%, black);
   --nav-bg: var(--editor-light-surface);
   --nav-active-bg: color-mix(in srgb, var(--surface) 86%, black);
-  --popover: color-mix(in srgb, var(--surface) 50%, white);
+  --popover: var(--surface);
 }
 .studio-shell.studio-shell[data-editor-scheme="dark"][data-editor="true"] :is(.studio-nav, .studio-menu-row, .studio-column, .studio-toast, .command-palette, .flyout),
 .studio-shell.studio-shell[data-editor-scheme="dark"][data-editor="true"] .studio-editor,
