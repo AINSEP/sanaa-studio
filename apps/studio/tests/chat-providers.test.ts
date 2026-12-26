@@ -21,6 +21,26 @@ test('the inventory keeps the server\'s selected provider and only reads', async
   hook.unmount();
 });
 
+test('the selected CLI is shown while the others are still being checked', async () => {
+  const known = { id: 'codex', installed: true, auth: 'signed-in' };
+  let finish!: () => void;
+  const rest = new Promise<void>(resolve => { finish = resolve; });
+  let reads = 0;
+  const { hook } = inventory(async () => {
+    reads += 1;
+    if (reads === 1) return { ok: true, value: { providers: [known, { id: 'claude', installed: false, auth: 'unknown', checking: true }], selected: 'codex' } };
+    await rest;
+    return { ok: true, value: { providers: [known, { id: 'claude', installed: true, auth: 'signed-out' }], selected: 'codex' } };
+  });
+  await hook.settle();
+  assert.equal(hook.current.checking, false, 'The chat can be used with the selected CLI.');
+  assert.deepEqual(hook.current.providers.map(row => row.checking ?? false), [false, true]);
+  finish();
+  await hook.settle();
+  assert.deepEqual(hook.current.providers.map(row => row.auth), ['signed-in', 'signed-out']);
+  hook.unmount();
+});
+
 test('a sign-in check that fails says so', async () => {
   const { hook } = inventory(async () => ({ ok: false, code: 'unavailable', message: 'No' }));
   await hook.settle();

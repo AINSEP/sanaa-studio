@@ -24,11 +24,18 @@ export function useChatInventory(api: StudioApi, enabled: boolean) {
   const rescan = useCallback(async (refresh = true) => {
     setChecking(true);
     setFailed(false);
-    try {
-      const result = await api.invoke('chat.providers', { refresh });
+    const read = async (query: { refresh: boolean; early?: boolean }) => {
+      const result = await api.invoke('chat.providers', query);
       const state = snapshot.parse(result.ok ? result.value : undefined);
       setProviders(state.providers);
       setSelected(state.selected);
+      return state.providers;
+    };
+    try {
+      // The selected CLI answers first and is shown at once; a second read waits for the others.
+      const rows = await read({ refresh, early: true });
+      setChecking(false);
+      if (rows.some(row => row.checking)) await read({ refresh: false });
     } catch { setFailed('check'); }
     finally { setChecking(false); }
   }, [api]);
@@ -67,6 +74,7 @@ export function modelStatus(row: ProviderStatus, t: Translate) {
 }
 
 function runtimeStatus(row: ProviderStatus) {
+  if (row.checking) return 'Checking…';
   return row.installed ? authKey(row) : 'Not installed';
 }
 
@@ -86,12 +94,13 @@ export function ProviderCard({ model, useTHook = useT }: { model: ReturnType<typ
     </div>
     {model.checking ? <p role="status">{t('Checking installed CLIs…')}</p> : <ProviderList rows={model.providers} useTHook={useTHook}/>}
     {model.failed && <p role="status">{t(failures[model.failed])}</p>}
-    {!model.checking && !model.providers.some(ready) && <ProviderSetup useTHook={useTHook}/>}
+    {!model.checking && !model.providers.some(row => ready(row) || row.checking) && <ProviderSetup useTHook={useTHook}/>}
   </section>;
 }
 function ProviderList({ rows, useTHook = useT }: { rows: ProviderStatus[]; useTHook?: typeof useT }) {
   const t = useTHook();
-  return <ul>{rows.map(row => <li key={row.id}>{t(names[row.id])} · {t(row.installed ? 'Installed' : 'Not installed')}{row.model ? ' · ' + row.model : ''} · {t(authKey(row))}</li>)}</ul>;
+  return <ul>{rows.map(row => <li key={row.id}>{t(names[row.id])} · {row.checking ? t('Checking…') : <>
+    {t(row.installed ? 'Installed' : 'Not installed')}{row.model ? ' · ' + row.model : ''} · {t(authKey(row))}</>}</li>)}</ul>;
 }
 function ProviderSetup({ useTHook = useT }: { useTHook?: typeof useT }) {
   const t = useTHook();

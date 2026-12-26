@@ -1,7 +1,7 @@
 import { stripVTControlCharacters } from 'node:util';
 import { createNativeAgentRuntime, resolveAgentExecutable, resolveOnPath, type AuthOnlyDiscoveryOptions } from '@jini-ai/agent-runtime';
 import { createCliProbeCache, createCliProbeQueue } from '@jini-ai/agent-runtime/cli-probe-cache';
-import { SessionLost, type ProviderStatus } from '@sanaa/contracts';
+import { SessionLost, type ProviderId, type ProviderStatus } from '@sanaa/contracts';
 import { z } from 'zod';
 import { loginEnvironment, opencodeConfiguredEnv } from './environment.js';
 import { externalDriver, type ExternalDriverEnvironment } from './external-driver.js';
@@ -17,6 +17,8 @@ const keptFor = 60_000;
 type Scan = Awaited<ReturnType<typeof scan>>;
 /** A scan as the cache keeps it: when it ended, and how many turns had failed when it started. */
 type Kept = Scan & { at: number; since: number };
+/** The CLI to check before the others, and where to tell what is known once it has answered. */
+type Lead = { first?: ProviderId; publish(scan: Scan): void };
 
 /**
  * Jini's probe cache keeps the last scan for 60 seconds. A chat turn (`turn` names its CLI) does not wait for a newer
@@ -28,9 +30,12 @@ type Kept = Scan & { at: number; since: number };
  * scan (and use the key) before the refresh refuses the next.
  */
 export function createInventory(base: NodeJS.ProcessEnv, { driver, scanner = scan }: {
-  driver?: ExternalDriverEnvironment; scanner?(base: NodeJS.ProcessEnv, driver?: ExternalDriverEnvironment): Promise<Scan>;
+  driver?: ExternalDriverEnvironment; scanner?(base: NodeJS.ProcessEnv, driver: ExternalDriverEnvironment | undefined, lead: Lead): Promise<Scan>;
 } = {}) {
   let failures = 0;
+  // The owner's selected CLI, as last told. It outlasts the call, so a scan started without it still checks it first.
+  let chosen: Lead['first'];
+  const early = createEarlyAnswers();
   // The cache swallows a failed scan and does not say what a running one started after, so the probe notes both.
   let running: number | undefined;
   let failed: { error: unknown } | undefined;
@@ -38,17 +43,23 @@ export function createInventory(base: NodeJS.ProcessEnv, { driver, scanner = sca
     const since = running = failures;
     failed = undefined;
     try {
-      return { ...await scanner(base, driver), since, at: Date.now() };
+      return { ...await scanner(base, driver, { first: chosen, publish: early.publish }), since, at: Date.now() };
     } catch (error) {
       failed = { error };
       throw error;
-    } finally { running = undefined; }
+    } finally { running = undefined; early.clear(); }
   }
   const cache = createCliProbeCache<Kept | undefined>({ initial: () => undefined, probe, probeQueue: createCliProbeQueue() },
     { expiresAt: ({ snapshot }) => (snapshot?.at ?? 0) + keptFor, retryAfterMs: 0 });
-  async function inventory({ refresh, turn }: { refresh: boolean; turn?: ProviderStatus['id'] }): Promise<Scan> {
+  type Ask = { refresh: boolean; turn?: ProviderStatus['id']; first?: Lead['first']; early?: boolean };
+  async function inventory({ refresh, turn, first, early: soon }: Ask): Promise<Scan> {
+    chosen = first ?? turn ?? chosen;
     const kept = await cache.read({});
-    if (!refresh && kept && usable(kept, turn)) return kept;
+    // A scan under way is newer than the kept one, so only a turn answers from the kept one meanwhile.
+    if (!refresh && kept && usable(kept, turn) && (turn || running === undefined)) return kept;
+    return soon ? early.orWhole(whole) : whole();
+  }
+  async function whole(): Promise<Scan> {
     // Join the running scan, unless it started before the last failed turn: then one more is queued behind it.
     await cache.read({ force: !cache.isPending({}) || (running ?? failures) < failures });
     await cache.settled({});
@@ -74,15 +85,49 @@ function ready({ providers }: Scan, id: ProviderStatus['id']) {
   return providers.some(entry => entry.id === id && entry.installed && entry.auth === 'signed-in');
 }
 
-async function scan(base: NodeJS.ProcessEnv, driver?: ExternalDriverEnvironment) {
+/** What a running scan already knows, for a caller that does not want to wait for every CLI. */
+function createEarlyAnswers() {
+  let known: Scan | undefined;
+  const listeners = new Set<(scan: Scan) => void>();
+  return {
+    publish(scan: Scan) {
+      known = scan;
+      for (const hear of listeners) hear(scan);
+    },
+    clear() { known = undefined; },
+    /** The running scan's early answer if it gives one, otherwise the whole scan. */
+    async orWhole(whole: () => Promise<Scan>): Promise<Scan> {
+      let hear!: (scan: Scan) => void;
+      const answer = new Promise<Scan>(resolve => { hear = resolve; });
+      listeners.add(hear);
+      if (known) hear(known);
+      try { return await Promise.race([answer, whole()]); }
+      finally { listeners.delete(hear); }
+    },
+  };
+}
+
+async function scan(base: NodeJS.ProcessEnv, driver: ExternalDriverEnvironment | undefined, { first, publish }: Lead) {
   const env = await loginEnvironment(base);
   const runtime = createNativeAgentRuntime({ env });
   try {
-    const providers = await Promise.all(enabled.map(id => status({ id, runtime, env })));
     // The driver has nothing to install or sign in to. It stays last, so a signed-in CLI is preferred.
     const offered: ProviderStatus[] = driver ? [{ id: externalDriver, installed: true, auth: 'signed-in' }] : [];
-    return { providers: [...providers, legacyGemini(env), ...offered], env };
+    const all = (rows: ProviderStatus[]) => ({ providers: [...rows, legacyGemini(env), ...offered], env });
+    return all(await checkProviders(id => status({ id, runtime, env }), { first, publish: rows => publish(all(rows)) }));
   } finally { await runtime.dispose({}); }
+}
+
+/**
+ * Checks the owner's selected CLI before the others and publishes it at once, the others marked `checking`. With no
+ * CLI selected they are all checked together. The rows come back in the same order either way.
+ */
+export async function checkProviders(check: (id: NativeId) => Promise<ProviderStatus>,
+  { first, publish }: { first?: Lead['first']; publish(rows: ProviderStatus[]): void }) {
+  const lead = enabled.find(id => id === first);
+  const head = lead ? await check(lead) : undefined;
+  if (head) publish(enabled.map((id): ProviderStatus => id === lead ? head : { id, installed: false, auth: 'unknown', checking: true }));
+  return Promise.all(enabled.map(id => head && id === lead ? head : check(id)));
 }
 
 async function status({ id, runtime, env }: { id: NativeId; runtime: ReturnType<typeof createNativeAgentRuntime>; env: NodeJS.ProcessEnv }): Promise<ProviderStatus> {

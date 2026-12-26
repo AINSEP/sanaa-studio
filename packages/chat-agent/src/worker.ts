@@ -1,5 +1,5 @@
 import { isAbsolute } from 'node:path';
-import { Refusal, type WorkerTurn } from '@sanaa/contracts';
+import { Refusal, type ProviderId, type WorkerTurn } from '@sanaa/contracts';
 import { workerReply, workerRequest } from './worker-messages.js';
 import { openTrace } from '@sanaa/trace-sqlite';
 import { listAgents } from './agents.js';
@@ -75,9 +75,9 @@ export function startWorker() {
 /** Model discovery runs each CLI, so one answer serves a minute unless the owner asks again. */
 function createAgentCatalog(inventory: ReturnType<typeof createInventory>) {
   let last: { at: number; personal: boolean; rows: ReturnType<typeof listAgents> } | undefined;
-  return ({ refresh, personal }: { refresh: boolean; personal: boolean }) => {
+  return ({ refresh, personal, first }: { refresh: boolean; personal: boolean; first?: ProviderId }) => {
     if (!refresh && last?.personal === personal && Date.now() - last.at < 60_000) return last.rows;
-    const rows = inventory({ refresh }).then(scan => listAgents({ ...scan, personal }));
+    const rows = inventory({ refresh, first }).then(scan => listAgents({ ...scan, personal }));
     last = { at: Date.now(), personal, rows };
     rows.catch(() => { last = undefined; });
     return rows;

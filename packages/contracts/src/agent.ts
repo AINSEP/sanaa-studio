@@ -11,9 +11,13 @@ export const providerStatus = z.strictObject({
   id: cliId, installed: z.boolean(), auth: z.enum(['signed-in', 'signed-out', 'unknown', 'unsupported']),
   /** The one model Studio would launch for this provider, when it has a pin. */
   model: z.string().min(1).max(160).optional(),
+  /** Set while this CLI's sign-in is still being checked, so `installed` and `auth` are not known yet. */
+  checking: z.literal(true).optional(),
 });
 export const providerStatuses = z.array(providerStatus).max(cliId.options.length);
-export const providerQuery = z.strictObject({ refresh: z.boolean().default(false) });
+export const providerQuery = z.strictObject({ refresh: z.boolean().default(false),
+  /** Answer once the selected CLI is checked, while the others are still `checking`. */
+  early: z.boolean().optional() });
 export const threadId = '7ac47316-04b8-434c-80b4-100aacae9f08';
 
 /** The longest one chat reply may run. A tool call inside it, approval wait included, may take that long. */
