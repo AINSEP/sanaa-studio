@@ -47,6 +47,9 @@ export const commands = {
 };
 export const studio = {
   namespace: 'design', source: 'page.idml',
+  // The staged name and open steps of the Studio adapter, for the direct side of each comparison.
+  staged: 'source.idml',
+  open: (context, path) => call(context, 'file.open', { path }).then(() => undefined),
   cases: {
     'file.exportPdf': { tool: 'design.export', input: { format: 'pdf', pages: [1] } },
     ...Object.fromEntries([

@@ -96,8 +96,9 @@ const markerPair = async c => {
 export function controls(path) {
   const bounce = ({ setup: c }) => ({ path: c.out('.wav'), format: 'wav', start: 0, end: 24000 });
   return {
-    wrongType: { ...wrongType('session.inspect', { detail: 'full' }), setup,
-      bad: session => session.command('session.inspect', { detail: 5 }) },
+    // SoundCraft reads an optional parameter of the wrong type as absent, so the control needs a required one.
+    wrongType: { ...wrongType('event.tempo', { bpm: 140 }), setup,
+      bad: session => session.command('event.tempo', { bpm: 'fast' }) },
     outside: outsideFile({ command: 'file.bounce_mix', setup: audio, args: bounce }, path + '.wav'),
   };
 }
@@ -274,6 +275,12 @@ export const commands = {
 
 export const studio = {
   namespace: 'sound', source: 'tone.wav', options: { format: 'wav' },
+  // The staged name and open steps of the Studio adapter, for the direct side of each comparison.
+  staged: 'source.wav',
+  open: async (context, path) => {
+    const { imported: [{ track }] } = await call(context, 'file.import_audio', { path });
+    await call(context, 'edit.select', { tracks: [track] });
+  },
   cases: {
     'file.bounce_mix': { tool: 'sound.export', input: { format: 'wav' } },
     ...Object.fromEntries(Object.entries({

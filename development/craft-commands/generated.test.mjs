@@ -115,6 +115,10 @@ test('a generated pass is unchecked and a clear refusal is neither a pass nor a 
   const counted = totals([passed, refused]);
   assert.deepEqual([counted.generated, counted.passedUnchecked, counted.refused, counted.engine], [2, 1, 1, 0]);
   assert.throws(() => indexFinal([{ ...refused, inputSource: 'reviewed' }], ['layer.set']), /Invalid outcome/);
+  const never = await run(rejects('`layer.set` with host paths is disabled for automation', { result: { isError: true } }));
+  assert.deepEqual([never.ran, never.fault, never.checked], ['unavailable', null, 'not-checked']);
+  assert.equal(totals([never]).unavailable, 1);
+  assert.equal(indexFinal([{ ...never, inputSource: 'reviewed' }], ['layer.set']).seen.size, 1);
   assert.throws(() => indexFinal([{ ...passed, checked: 'confirmed' }], ['layer.set']), /Invalid outcome/);
 });
 

@@ -1,4 +1,5 @@
-import { parse, tool } from '../attempt.mjs';
+import { basename } from 'node:path';
+import { mustCall, parse, tool } from '../attempt.mjs';
 import { outsideFile, wrongType } from '../control.mjs';
 import { inspectCommand } from '../direct.mjs';
 import { call, contains, inputs } from './common.mjs';
@@ -92,6 +93,9 @@ export const commands = {
 
 export const studio = {
   namespace: 'photo', source: 'pattern.png', options: { format: 'png' },
+  // The staged name and open steps of the Studio adapter, for the direct side of each comparison.
+  staged: 'source.png',
+  open: async (context, path) => { await mustCall(context, 'doc_open', { path: basename(path) }); },
   cases: {
     'image.imageSize': { tool: 'photo.resize', input: params, dimensions: [16, 16] },
     'image.crop': { tool: 'photo.crop', input: crop, dimensions: [24, 24] },

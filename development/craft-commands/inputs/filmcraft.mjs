@@ -27,7 +27,9 @@ const onTimeline = params => ({ setup: timeline, params });
 
 export function controls(path) {
   return {
-    wrongType: { ...wrongType('file.newBin', { name: 'Audit Bin' }), setup },
+    // FilmCraft names a bin itself when the input is not an object, so the control needs a required value.
+    wrongType: { ...wrongType('playhead.set', { seconds: 1 }), setup: timeline,
+      bad: session => session.command('playhead.set', { seconds: 'soon' }) },
     outside: outsideFile({ command: 'file.saveAs', setup: timeline, args: save }, path + '.fcproj'),
   };
 }
@@ -61,6 +63,12 @@ export const commands = {
 };
 export const studio = {
   namespace: 'film', source: 'pattern.mp4', options: { format: 'h264' },
+  // The staged name and open steps of the Studio adapter, for the direct side of each comparison.
+  staged: 'source-1.mp4',
+  open: async (context, path) => {
+    const { items } = await call(context, 'file.import', { paths: [path] });
+    await call(context, 'file.newSequenceFromClip', { items });
+  },
   cases: {
     'file.exportMedia': { tool: 'film.export', input: { format: 'h264' } },
     ...Object.fromEntries([

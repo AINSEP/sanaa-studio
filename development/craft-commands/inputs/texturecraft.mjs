@@ -1,3 +1,5 @@
+import { basename } from 'node:path';
+import { mustCall } from '../attempt.mjs';
 import { outsideFile, wrongType } from '../control.mjs';
 import { inspectCommand } from '../direct.mjs';
 import { call, contains, file, inputs, play, png, project } from './common.mjs';
@@ -18,7 +20,8 @@ const asset = play(['project.new', settings], ['resource.import', { path: 'patte
 export function controls(path) {
   return {
     wrongType: { ...wrongType('project.rename', { name: 'Audit Plane' }), setup },
-    outside: outsideFile({ command: 'file.saveAs', setup, args: () => save }, path + '.tcraft'),
+    // The file commands are disabled for automation, so the folder limit is tried on the engine's own file tool.
+    outside: outsideFile({ command: 'project_save', tool: true, setup, args: () => save }, path + '.tcraft'),
   };
 }
 
@@ -71,6 +74,9 @@ export const commands = {
 
 export const studio = {
   namespace: 'texture', source: { tool: 'texture.generate', input: settings },
+  // The staged name and open steps of the Studio adapter, for the direct side of each comparison.
+  staged: 'source.tcraft',
+  open: async (context, path) => { await mustCall(context, 'project_open', { path: basename(path) }); },
   cases: Object.fromEntries([
     'project.inspect', 'project.rename', 'camera.add', 'camera.orbit', 'camera.set', 'camera.view', 'camera.rotation',
     'camera.snapRotate', 'camera.get', 'layer.add.fill', 'layer.add.group', 'layer.add.paint', 'alpha.list',

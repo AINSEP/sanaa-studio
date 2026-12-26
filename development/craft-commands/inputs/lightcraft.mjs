@@ -1,4 +1,4 @@
-import { parse, tool } from '../attempt.mjs';
+import { mustCall, parse, tool } from '../attempt.mjs';
 import { outsideFile, wrongType } from '../control.mjs';
 import { inspectCommand } from '../direct.mjs';
 import { call, contains, file, inputs, output, png } from './common.mjs';
@@ -93,6 +93,9 @@ export const commands = {
 
 export const studio = {
   namespace: 'light', source: 'pattern.png', options: { format: 'png' },
+  // The staged name and open steps of the Studio adapter, for the direct side of each comparison.
+  staged: 'source.png',
+  open: async (context, path) => { await mustCall(context, 'import', { paths: [path], mode: 'add' }); },
   cases: {
     'app.export': { tool: 'light.run_command', input: {
       format: 'png', steps: [{ command: 'photo.inspect', params: {} }],

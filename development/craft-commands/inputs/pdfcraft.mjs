@@ -1,5 +1,5 @@
 import { readdir } from 'node:fs/promises';
-import { parse, tool } from '../attempt.mjs';
+import { mustCall, parse, tool } from '../attempt.mjs';
 import { outsideFile, wrongType } from '../control.mjs';
 import { inspectTool } from '../direct.mjs';
 import { call, file, output, pdf, png } from './common.mjs';
@@ -108,6 +108,13 @@ export const commands = {
 const addBlank = { command: 'page.insert_blank', params: { at: 2, width: 96, height: 72 } };
 export const studio = {
   namespace: 'pdf', source: 'page.pdf',
+  // The staged name and open steps of the Studio adapter, for the direct side of each comparison.
+  staged: 'source.pdf',
+  open: async (context, path) => {
+    const { documentCommands } = await import('../../../features/pdfcraft/src/catalog.ts');
+    const { doc } = await mustCall(context, 'doc_open', { path });
+    return step => documentCommands.has(step.command) ? { doc, ...step.params } : step.params;
+  },
   cases: {
     'export.image': { tool: 'pdf.export', input: { format: 'png', pages, dpi: 36 } },
     'edit.background': { params: { color: '#caddf0', opacity: 0.5, pages } },

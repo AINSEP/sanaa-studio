@@ -8,8 +8,9 @@ import { install } from '../../apps/server/tests/fixtures/craft-live.ts';
 import { createSource } from '../../apps/server/tests/fixtures/craft-live-media.ts';
 import { craftFinalStates } from '@sanaa/contracts';
 import { evidence } from './log.mjs';
-import { parse, transcript } from './attempt.mjs';
+import { transcript } from './attempt.mjs';
 import { verifyFile } from './fixture.mjs';
+import { compareReplies } from './studio-replay.mjs';
 
 const minimum = 15;
 
@@ -42,15 +43,20 @@ export async function runStudio({ entry, input, root, write, seen, run, stage })
 async function studioCases(context) {
   const { spec, write, seen } = context;
   const assetId = await sourceAsset(context);
+  const sourcePath = assetId && await libraryPath(context.host, assetId);
   const cases = Object.entries(spec.cases).filter(([command]) => seen.has(command));
   let equivalent = 0;
   for (const [command, recipe] of cases) {
-    const row = await studioCase({ ...context, assetId, baseline: seen.get(command) }, command, recipe);
+    const row = await studioCase({ ...context, assetId, sourcePath: recipe.noSource ? undefined : sourcePath, baseline: seen.get(command) }, command, recipe);
     await write(row);
     if (row.ran === 'passed' && row.checked === 'confirmed') equivalent++;
   }
   await write({ kind: 'studio-coverage', via: 'studio', minimum, attempted: cases.length, equivalent });
   return equivalent >= minimum;
+}
+
+async function libraryPath(host, id) {
+  return host.library.locate(await checkedCall(host, 'asset.get', { id })).path;
 }
 
 async function sourceAsset(context) {
@@ -107,7 +113,7 @@ async function studioCase(context, command, recipe) {
     const job = await finishedJob(host, name, id);
     raw = { dispatch: raw, job };
     if (job.state !== 'succeeded') throw new Error(job.message ?? 'The Studio job failed.');
-    const proof = await studioProof(context, { job, command, recipe }).catch(error => ({
+    const proof = await studioProof(context, { job, command, recipe, steps: request.steps }).catch(error => ({
       checked: 'wrong', compared: { direct: baseline.ran }, reason: error.message,
     }));
     return row(base, { ran: 'passed', ...proof, fault: proof.checked === 'wrong' ? 'unknown' : null }, { raw, start });
@@ -120,35 +126,31 @@ function row(base, result, { raw, start }) {
   return { ...base, ...evidence(raw === undefined ? undefined : JSON.stringify(raw)), milliseconds: performance.now() - start, ...result };
 }
 
-async function studioProof({ host, engine, baseline }, { job, command, recipe }) {
+async function studioProof(context, { job, command, recipe, steps }) {
+  const { host, engine, baseline } = context;
   const outputs = [];
   for (const id of job.resultAssetIds ?? []) {
     const asset = await checkedCall(host, 'asset.get', { id });
     const { path } = host.library.locate(asset);
     outputs.push(await verifyFile(engine, dirname(path), { file: basename(path), mime: asset.mime, name: asset.name }));
   }
-  const equivalent = compare(baseline, { job, command, recipe, outputs });
+  // A dedicated tool is judged by its files; a command by its reply.
+  const byFiles = Boolean(recipe.tool || recipe.dimensions);
+  const { equivalent, cut } = !outputs.length ? { equivalent: false }
+    : byFiles ? { equivalent: compareShapes(baseline, recipe, outputs) }
+      : await compareReplies(context, { job, command, recipe, steps });
   return {
     checked: equivalent === undefined ? 'not-checked' : equivalent ? 'confirmed' : 'wrong',
-    compared: { direct: baseline.ran, directCheck: baseline.checked, outputs, equivalent: equivalent ?? null },
+    compared: { direct: baseline.ran, directCheck: baseline.checked, outputs, equivalent: equivalent ?? null, replyCut: cut ?? false },
     reason: equivalent === true ? null : equivalent === false ? 'Studio and direct results differ.' : 'No comparable, complete direct result.',
   };
 }
 
-function compare(baseline, { job, command, recipe, outputs }) {
+function compareShapes(baseline, recipe, outputs) {
   if (baseline.ran !== 'passed') return false;
-  if (!outputs.length) return false;
-  if (recipe.dimensions) {
-    return baseline.checked === 'confirmed' &&
-      isDeepStrictEqual(baseline.compared.after, recipe.dimensions) && isDeepStrictEqual(outputs[0].dimensions, recipe.dimensions);
-  }
-  if (recipe.tool) return compareFiles(baseline, outputs);
-  if (baseline.replyTruncated || !baseline.rawReply) return undefined;
-  const expected = parse(baseline.rawReply)?.result?.content?.find(item => item.type === 'text')?.text;
-  const actual = job.engineOutput?.find(item => item.command === command)?.text;
-  if (expected === undefined || actual === undefined || actual.endsWith('…[cut]')) return undefined;
-  const project = recipe.project ?? (result => result);
-  return isDeepStrictEqual(project(parse(actual)), project(parse(expected)));
+  if (!recipe.dimensions) return compareFiles(baseline, outputs);
+  return baseline.checked === 'confirmed' &&
+    isDeepStrictEqual(baseline.compared.after, recipe.dimensions) && isDeepStrictEqual(outputs[0].dimensions, recipe.dimensions);
 }
 
 async function checkedCall(host, name, input) {

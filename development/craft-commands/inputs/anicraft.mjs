@@ -82,6 +82,9 @@ export const commands = {
 
 export const studio = {
   namespace: 'anim',
+  // The staged name and open steps of the Studio adapter, for the direct side of each comparison.
+  staged: 'source.anicraft',
+  open: (context, path) => call(context, 'file.open', { path }).then(() => undefined),
   sourceDocument: { sourceRecipe: drawing, save: context => ({ command: 'file.save_as', params: save(context), file: 'audit.anicraft' }), mime: project },
   cases: {
     'file.export_png': { tool: 'anim.export', input: { format: 'png', frame: 0 } },

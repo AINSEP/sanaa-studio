@@ -19,7 +19,9 @@ const withDeck = ids => Object.fromEntries(Object.entries(inputs(ids)).map(([id,
 
 export function controls(path) {
   return {
-    wrongType: { ...wrongType('slide.rename', { name: 'Revised Slide' }), setup },
+    // DeckCraft accepts slide.rename without any name, so the control needs a command which insists on its input.
+    wrongType: { ...wrongType('shape.insert', shape), setup,
+      bad: session => session.command('shape.insert', { preset: 5, rect: 'wide' }) },
     outside: outsideFile({ command: 'file.saveAs', setup, args: save }, path + '.deckcraft'),
   };
 }
@@ -71,6 +73,9 @@ export const commands = {
 
 export const studio = {
   namespace: 'deck',
+  // The staged name and open steps of the Studio adapter, for the direct side of each comparison.
+  staged: 'source.deckcraft',
+  open: (context, path) => call(context, 'file.open', { path }).then(() => undefined),
   cases: {
     'file.export': { tool: 'deck.export', input: { format: 'pdf' } },
     ...Object.fromEntries([

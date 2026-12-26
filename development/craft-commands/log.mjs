@@ -43,24 +43,25 @@ export function indexFinal(rows, ids) {
   return { seen, missing: ids.filter(id => !seen.has(id)) };
 }
 
-// Only a generated input can be refused without failing, and it can never be confirmed or wrong.
+// Only a generated input can be refused without failing. Neither it nor an unavailable command is confirmed or wrong.
 function validateOutcome({ command, ran, checked, inputSource }) {
   const generated = inputSource === 'generated';
+  const unjudged = ran === 'unavailable' || generated;
   if (!['reviewed', 'generated'].includes(inputSource)) throw new Error('No input source for ' + command);
-  if (!['passed', 'failed', 'skipped', 'refused'].includes(ran) || !['confirmed', 'not-checked', 'wrong'].includes(checked) ||
-    ran === 'refused' && !generated || generated && checked !== 'not-checked') {
+  if (!['passed', 'failed', 'skipped', 'refused', 'unavailable'].includes(ran) || !['confirmed', 'not-checked', 'wrong'].includes(checked) ||
+    ran === 'refused' && !generated || unjudged && checked !== 'not-checked') {
     throw new Error('Invalid outcome for ' + command);
   }
 }
 
 export function totals(rows) {
   const groups = { rows: 0, generated: 0, confirmed: 0, passedUnchecked: 0, wrong: 0, engine: 0, studio: 0, testInput: 0, unknown: 0,
-    refused: 0, skipped: 0 };
+    refused: 0, unavailable: 0, skipped: 0 };
   for (const { ran, checked, fault, inputSource } of rows) {
     groups.rows++;
     if (inputSource === 'generated') groups.generated++;
     if (ran === 'skipped') groups.skipped++;
-    else if (ran === 'refused') groups.refused++;
+    else if (ran === 'refused' || ran === 'unavailable') groups[ran]++;
     else if (ran === 'failed') groups[fault === 'test-input' ? 'testInput' : fault]++;
     else if (checked === 'wrong') groups.wrong++;
     else groups[checked === 'confirmed' ? 'confirmed' : 'passedUnchecked']++;

@@ -78,6 +78,9 @@ export const commands = {
 const selected = params => ({ steps: [{ command: 'select.all', params: {} }, { command: 'object.move', params }] });
 export const studio = {
   namespace: 'vector', source: 'shape.svg', options: { format: 'svg' },
+  // The staged name and open steps of the Studio adapter, for the direct side of each comparison.
+  staged: 'source.svg',
+  open: async (context, path) => { await call(context, 'document.open', { path }); },
   cases: {
     'document.export': { tool: 'vector.export', input: { format: 'png', scale: 1 } },
     'object.move': selected({ dx: 4, dy: 3 }),

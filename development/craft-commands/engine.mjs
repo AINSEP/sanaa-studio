@@ -1,5 +1,5 @@
 import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { createCraftEngine } from '../../apps/server/src/adapters/craft/engine.ts';
 import { documentSession } from '../../apps/server/src/adapters/craft/document.ts';
 import { callTool, runSession } from '../../apps/server/src/adapters/craft/headless.ts';
@@ -59,7 +59,7 @@ export async function prepareEngine(root, release, log) {
       const paths = await stage?.(folders) ?? {};
       return await runSession({ ...launch, folders, protocol, signal, verifyVersion, observeRequest, observeReply }, (call, version) =>
         body({
-          folders, paths, version,
+          folders, paths, version, engineDirectory: dirname(launch.command),
           command: (command, params) => ({ name: tool, arguments: { [key]: command, params } }),
           catalog: protocol.catalog,
           ping: () => call('ping', {}, 'Ping'),

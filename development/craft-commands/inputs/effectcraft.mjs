@@ -50,6 +50,9 @@ export const commands = {
 };
 export const studio = {
   namespace: 'effect', source: 'pattern.mp4', options: { format: 'h264' },
+  // The staged name and open steps of the Studio adapter, for the direct side of each comparison.
+  staged: 'source.mp4',
+  open: async (context, path) => { await call(context, 'file.import', { paths: [path], newComp: true }); },
   cases: {
     'renderQueue.render': { tool: 'effect.export', input: { format: 'h264' } },
     ...Object.fromEntries([

@@ -25,6 +25,10 @@ const panic = /\bpanick?ed\b|\bpanic:/iu;
 /** A failure which is not the engine declining the request: no reply, an unreadable one, or an internal error. */
 export const lost = result => result.reason !== undefined && (!result.refused || result.internal);
 
+// The engine says the command cannot run in this mode at all: no input or document would change that.
+const never = /has no headless tool|not available while file access is confined|disabled for automation|is a desktop UI command|only the person at the keyboard can run it/u;
+export const neverRuns = result => !lost(result) && never.test(result.reason ?? '');
+
 // Whether a failed call was the engine declining it, and whether the engine said it broke while doing so.
 function replyKind(raw, result) {
   const envelope = raw === undefined ? undefined : parse(raw);
@@ -78,6 +82,12 @@ async function answer(session, input) {
 export async function mustRun(context, command, params = {}) {
   const result = await context.trace.invoke(context.session, context.session.command(command, params), 'setup');
   if (result.reason !== undefined) throw new Error(command + ': ' + result.reason);
+  return parse(result.text);
+}
+
+export async function mustCall(context, name, args = {}) {
+  const result = await context.trace.invoke(context.session, tool(name, args), 'setup');
+  if (result.reason !== undefined) throw new Error(name + ': ' + result.reason);
   return parse(result.text);
 }
 

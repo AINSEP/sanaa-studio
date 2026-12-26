@@ -20,6 +20,15 @@ export async function catalog(engine) {
   return { engine, release, ids, signatures };
 }
 
+// FigCraft lists its commands as text: a count line, then one "id — label {params}" row each, "*" marking undoable ones.
+export function textList(text) {
+  const [head, ...lines] = String(text).split('\n');
+  const count = /^(\d+) commands \(id — label/u.exec(head)?.[1];
+  if (!count) return undefined;
+  const ids = lines.flatMap(line => /^([^\s*]+)\*? — /u.exec(line)?.[1] ?? []);
+  return ids.length === Number(count) ? ids : undefined;
+}
+
 export function difference(expected, actual) {
   const missing = (from, inList) => {
     const present = new Set(inList);

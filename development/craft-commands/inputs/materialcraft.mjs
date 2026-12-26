@@ -1,4 +1,5 @@
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
+import { mustCall } from '../attempt.mjs';
 import { inspectTool } from '../direct.mjs';
 import { outsideFile, wrongType } from '../control.mjs';
 import { call, contains, file, inputs, play, png, project } from './common.mjs';
@@ -20,7 +21,8 @@ const type = 'graph.size';
 export function controls(path) {
   return {
     wrongType: { ...wrongType(type, { width: 64, height: 64 }), setup: create },
-    outside: outsideFile({ command: 'file.saveCopyAs', setup: create, args: () => ({ path: 'control.mcraft' }) }, path + '.mcraft'),
+    // The file commands are disabled for automation, so the folder limit is tried on the engine's own file tool.
+    outside: outsideFile({ command: 'package_save', tool: true, setup: create, args: () => ({ path: 'control.mcraft' }) }, path + '.mcraft'),
   };
 }
 
@@ -157,6 +159,9 @@ export const commands = {
 
 export const studio = {
   namespace: 'material',
+  // The staged name and open steps of the Studio adapter, for the direct side of each comparison.
+  staged: 'source.mcraft',
+  open: async (context, path) => { await mustCall(context, 'package_open', { path: basename(path) }); },
   source: { tool: 'material.generate', input: graph },
   cases: {
     'file.new': { tool: 'material.generate', input: graph, noSource: true },
