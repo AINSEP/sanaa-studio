@@ -4,6 +4,7 @@ import { documentModule, type DocumentEngine } from '@sanaa/craft/document';
 import { withDocumentTools, type DocumentAccess } from '@sanaa/craft/document-tools';
 import { stem } from '@sanaa/craft/editor';
 import catalog from './catalog/0.20.0.json' with { type: 'json' };
+import unavailable from './catalog/0.20.0.unavailable.json' with { type: 'json' };
 import { deckcraftEditor } from './editor.js';
 import { deckcraftEngineArtifact } from './engine-artifact.js';
 import { deckcraftManifest } from './manifest.js';
@@ -49,7 +50,7 @@ export function deckcraftModule(engine: DeckEngine, custom: boolean, access?: Do
       manifest: deckcraftManifest, editor: deckcraftEditor,
       engine: { artifact: deckcraftRelease, files: deckcraftEditor.files, custom },
     },
-    catalog: createCatalogs(catalog.engine, [catalog]).listingFor(catalog.version),
+    catalog: createCatalogs(catalog.engine, [catalog], [unavailable]).listingFor(catalog.version),
     hygiene: deckHygiene, source: checkSource, engine, tools: deckToolset,
   });
   return withDocumentTools(jobs, {

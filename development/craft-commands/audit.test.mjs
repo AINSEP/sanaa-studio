@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { deflateSync } from 'node:zlib';
 import { checkPdf } from '../../apps/server/tests/fixtures/craft-live-media.ts';
-import { digest, sample, textList } from './catalog.mjs';
+import { catalog, digest, disagreements, sample, textList } from './catalog.mjs';
 import { runCommand, runControls } from './direct.mjs';
 import { evidence, indexFinal, replyLimitBytes } from './log.mjs';
 
@@ -99,4 +99,13 @@ test('seeded sampling is independent of input ordering', () => {
   const ids = Array.from({ length: 79 }, (_, i) => 'audit.command.' + i);
   assert.deepEqual(sample(ids, 5, 'sample'), sample(ids.toReversed(), 5, 'sample'));
   assert.equal(sample(ids, 5, 'sample').length, 4);
+});
+
+test('the list of commands which cannot run has to agree with the engine in both directions', async () => {
+  const rows = [{ command: 'a', ran: 'unavailable' }, { command: 'b', ran: 'refused' }, { command: 'c', ran: 'unavailable' },
+    { command: 'd', ran: 'passed' }, { command: 'e', ran: 'skipped' }];
+  assert.deepEqual(disagreements(rows, ['a', 'b', 'e']),
+    [{ command: 'b', listed: true, ran: 'refused' }, { command: 'c', listed: false, ran: 'unavailable' }]);
+  assert.ok((await catalog('vectorcraft')).unavailable.includes('file.export.pdf'));
+  assert.deepEqual((await catalog('photocraft')).unavailable, []);
 });

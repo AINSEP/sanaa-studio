@@ -1,0 +1,9 @@
+{
+  "engine": "deckcraft-cli",
+  "version": "0.20.0",
+  "groups": [
+    { "reason": "DeckCraft has no recovery folder here.", "ids": [
+      "file.recovery.discard", "file.recovery.list", "file.recovery.open", "file.recovery.save"
+    ] }
+  ]
+}

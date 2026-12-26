@@ -4,6 +4,7 @@ import { documentModule } from '@sanaa/craft/document';
 import { withDocumentTools, type DocumentAccess } from '@sanaa/craft/document-tools';
 import { stem } from '@sanaa/craft/editor';
 import catalog from './catalog/0.7.4.json' with { type: 'json' };
+import unavailable from './catalog/0.7.4.unavailable.json' with { type: 'json' };
 import { textureHygiene } from './contracts.js';
 import { texturecraftEditor } from './editor.js';
 import { textureEditorActions, type TextureEngine } from './src/editor-actions.js';
@@ -17,7 +18,7 @@ export { texturecraftEditor, texturecraftEngineArtifact, texturecraftManifest };
 export const texturecraftRelease: CraftRelease = {
   ...texturecraftEngineArtifact, notices, versionOutput: 'build-suffix', sandbox: 'staging-only',
 };
-const commands = createCatalogs('texturecraft-cli', [catalog]).listingFor(texturecraftRelease.version);
+const commands = createCatalogs('texturecraft-cli', [catalog], [unavailable]).listingFor(texturecraftRelease.version);
 
 type Options = { engine: TextureEngine; customEngine: boolean; access?: DocumentAccess };
 

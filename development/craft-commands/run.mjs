@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { catalog, counts, sample } from './catalog.mjs';
+import { catalog, counts, disagreements, sample } from './catalog.mjs';
 import { options } from './cli.mjs';
 import { compareCatalog, runCommand, runControls } from './direct.mjs';
 import { prepareEngine } from './engine.mjs';
@@ -78,8 +78,10 @@ async function audit({ entry, input, selection, root, write, settings }) {
   const unknownFailures = rows.filter(row => isFailure(row) && !row.knownFailure).map(row => row.command);
   const passingKnown = rows.filter(row => row.ran === 'passed' && row.checked !== 'wrong' && row.knownPassing).map(row => row.command);
   const studio = settings['direct-only'] || await runStudio({ entry, input, root, write, seen, run, stage });
-  await write({ kind: 'coverage', finalRows: seen.size, missing, unknownFailures, passingKnown, controls, studio });
-  return controls && studio && !catalog.missingLive.length && !catalog.missingCommitted.length && !missing.length && !unknownFailures.length;
+  const unavailableDisagreements = disagreements(rows, entry.unavailable);
+  await write({ kind: 'coverage', finalRows: seen.size, missing, unknownFailures, unavailableDisagreements, passingKnown, controls, studio });
+  return controls && studio && !catalog.missingLive.length && !catalog.missingCommitted.length && !missing.length
+    && !unknownFailures.length && !unavailableDisagreements.length;
 }
 
 const isFailure = row => row.ran === 'failed' || row.checked === 'wrong';

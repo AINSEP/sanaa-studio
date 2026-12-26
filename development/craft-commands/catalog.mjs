@@ -17,7 +17,29 @@ export async function catalog(engine) {
     throw new Error(engine + ' no longer matches the expected pinned catalog.');
   }
   const signatures = Object.fromEntries(data.commands.map(command => [command.id, command.params]));
-  return { engine, release, ids, signatures };
+  return { engine, release, ids, signatures, unavailable: await unavailableIds(feature, { engine, version: release.version, ids }) };
+}
+
+/** The commands the product says cannot run here. An engine without any has no file. */
+async function unavailableIds(feature, { engine, version, ids }) {
+  const text = await readFile(new URL('catalog/' + version + '.unavailable.json', feature), 'utf8').catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+  });
+  if (text === undefined) return [];
+  const data = JSON.parse(text);
+  const listed = data.groups.flatMap(group => group.ids);
+  const stray = listed.filter(id => !ids.includes(id));
+  if (data.version !== version || stray.length || new Set(listed).size !== listed.length) {
+    throw new Error(engine + ' has a wrong unavailable command list. ' + stray.join(', '));
+  }
+  return listed;
+}
+
+/** Rows where the engine and that list disagree, in either direction. */
+export function disagreements(rows, unavailable) {
+  const listed = new Set(unavailable);
+  return rows.filter(row => row.ran !== 'skipped' && (row.ran === 'unavailable') !== listed.has(row.command))
+    .map(({ command, ran }) => ({ command, listed: listed.has(command), ran }));
 }
 
 // FigCraft lists its commands as text: a count line, then one "id — label {params}" row each, "*" marking undoable ones.

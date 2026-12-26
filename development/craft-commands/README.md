@@ -77,3 +77,11 @@ that the engine accepted the call. The run is red for engine crashes and hangs, 
 reviewed inputs, failed controls, missing rows (including a generated command whose setup failed), catalog
 differences and missing Studio comparisons. The job summary lists every engine failure and counts each
 engine's generated refusals.
+
+## Commands which cannot run
+
+`features/<engine>/catalog/<version>.unavailable.json` lists the commands the engine declines in every
+call, grouped by the reason the AI is told. The product marks them in `list_commands`, gives the reason
+in `describe_command` and ranks them after the rest; it does not block them. The audit fails when a
+listed command does not come back `unavailable`, and when an unlisted one does. After an engine update,
+move or remove ids as the failure lines say.

@@ -4,8 +4,9 @@ import type { DocumentPlan, DocumentRuntime } from '@sanaa/craft/document';
 import { toolRisks } from '@sanaa/craft/job';
 import { type MaterialEdit, type MaterialInspect, materialToolContracts } from '../contracts.js';
 import catalog from '../catalog/0.5.0.json' with { type: 'json' };
+import unavailable from '../catalog/0.5.0.unavailable.json' with { type: 'json' };
 
-export const materialCatalog = createCatalogs('materialcraft-cli', [catalog]).listingFor(catalog.version);
+export const materialCatalog = createCatalogs('materialcraft-cli', [catalog], [unavailable]).listingFor(catalog.version);
 type Work = DocumentRuntime<MaterialEdit, MaterialInspect, { text: string }>;
 const editNotes = 'Files new Library assets. Follow the returned job with material.job.get.';
 

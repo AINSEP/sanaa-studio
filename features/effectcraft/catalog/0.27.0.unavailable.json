@@ -1,0 +1,15 @@
+{
+  "engine": "effectcraft-cli",
+  "version": "0.27.0",
+  "groups": [
+    { "reason": "It needs scripts, plug-ins or files on this computer, which EffectCraft does not allow here.", "ids": [
+      "edit.editOriginal", "effect.helpers.load", "effect.helpers.scan", "effect.plugins.install", "file.autoSave",
+      "file.executeFile", "file.installScript", "file.installScriptUIPanel", "file.revealInFinder",
+      "file.runScript", "file.runShutdownScripts", "file.runStartupScripts", "file.uninstallScript",
+      "file.watchFolder", "file.watchFolder.poll", "help.revealLogFile", "layer.openSource", "library.install",
+      "library.loadInstalled", "library.preview", "library.refresh", "library.uninstall", "library.update",
+      "script.run", "script.runTasks", "scriptui.click", "scriptui.close", "scriptui.fileDialog", "scriptui.mouse",
+      "scriptui.set", "window.restoreScriptPanels", "window.scriptPanel"
+    ] }
+  ]
+}

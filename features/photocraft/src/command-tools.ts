@@ -1,7 +1,7 @@
 import { defineTool, Refusal } from '@sanaa/contracts';
 import { z } from 'zod';
 import { commandIds, commandLabels, commandParams, describeCommandInput, listCommandsInput, type CommandId, type EngineStatus } from '../contracts.js';
-import { bestCommands, closestIds, searchCatalog, type Catalog } from '@sanaa/craft/catalog';
+import { bestCommands, closestIds, listRow, searchCatalog, type Catalog } from '@sanaa/craft/catalog';
 import { listingFor } from './catalog.js';
 import type { PhotoEngine } from './ports.js';
 
@@ -24,7 +24,10 @@ function describe(command: string, catalog: Catalog | undefined) {
   const entry = catalog?.byId.get(command);
   const typed = typedId(command);
   const schema = typed ? z.toJSONSchema(commandParams[typed], { io: 'input' }) : null;
-  if (entry) return { id: command, label: entry.label, params: entry.params, version: catalog?.version ?? null, typed: schema };
+  if (entry) {
+    const { label, params, unavailable } = entry;
+    return { id: command, label, params, ...(unavailable ? { unavailable } : {}), version: catalog?.version ?? null, typed: schema };
+  }
   if (typed) return { id: command, label: commandLabels[typed], params: null, version: null, typed: schema };
   throw new Refusal('not_found', 'Sanaa\'s command list has no PhotoCraft command ' + command + '.' + closestIds(catalog?.commands ?? typedRows, command)
     + ' Search with photo.list_commands; photo.run_command still sends any ID to PhotoCraft, which refuses IDs it does not know.');
@@ -45,7 +48,7 @@ export function commandTools(engine: PhotoEngine, signalOf: Signal) {
         const catalog = runningCatalog(status);
         const listed = catalog?.commands ?? typedRows;
         const { rows, next } = searchCatalog(listed, input);
-        const commands = rows.map(({ id, label }) => ({ id, label }));
+        const commands = rows.map(listRow);
         return { status, catalog: catalog?.version ?? null, ...bestCommands(listed, input, { matched: commands.length, describe: 'photo.describe_command' }), commands, next };
       } }),
     defineTool({ id: 'photo.describe_command', risk: 'read',
