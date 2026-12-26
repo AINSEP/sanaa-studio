@@ -61,3 +61,6 @@ export const studio = {
 };
 
 export const observe = inspect;
+
+/** The open document for commands whose input is generated from the catalog. */
+export const ordinary = { setup: withFootage };
