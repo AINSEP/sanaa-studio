@@ -12,6 +12,9 @@ import { pdfcraftPage } from '../../../features/pdfcraft/manifest.js';
 import { photocraftPage } from '../../../features/photocraft/manifest.js';
 import { soundcraftPage } from '../../../features/soundcraft/manifest.js';
 import { vectorcraftPage } from '../../../features/vectorcraft/manifest.js';
+import { designcraftPage } from '@sanaa/designcraft/manifest';
+import { materialcraftPage } from '@sanaa/materialcraft/manifest';
+import { texturecraftPage } from '@sanaa/texturecraft/manifest';
 import { editorPageCss } from '../appearance-build.js';
 import { themeIds } from '../src/themes/preference.js';
 
@@ -101,35 +104,43 @@ test('in light, Studio\'s own parts wear the page\'s grey at 4.5:1, under every 
 });
 
 /* The editor-page rules for Studio's own parts in dark. They also dress the editor's frame in both schemes. */
-const darkEditorParts = /^:root\[data-color-scheme="dark"\] \.studio-shell(\.studio-shell)?\[data-editor="true"\]/;
+const darkEditorParts = /^\.studio-shell(\.studio-shell)?\[data-editor-scheme="dark"\]\[data-editor="true"\]/;
 /* The editor-page rules for the same parts in light, over an editor that turns light. */
-const lightEditorParts = /(^|,\s*):root\[data-color-scheme="light"\] \.studio-shell(\.studio-shell)?\[data-editor="true"\]:not\(\[data-editor-dark\]\) :is\(/;
+const lightEditorParts = /(^|,\s*)\.studio-shell(\.studio-shell)?\[data-editor-scheme="light"\]\[data-editor="true"\]:not\(\[data-editor-dark\]\) :is\(/;
 
 const lightEditors = Object.entries({
-  deckcraftPage, effectcraftPage, figcraftPage, filmcraftPage, lightcraftPage, pdfcraftPage, photocraftPage, soundcraftPage, vectorcraftPage,
+  deckcraftPage, designcraftPage, effectcraftPage, figcraftPage, filmcraftPage, lightcraftPage, materialcraftPage, pdfcraftPage, photocraftPage, soundcraftPage, texturecraftPage, vectorcraftPage,
 }) satisfies [string, CraftEditorPage][];
 
 test('on an editor page in light, Studio\'s own parts wear the editor\'s light colours at 4.5:1, under every theme accent', async () => {
   const sheets = [editorPageCss(await sheet('ember/theme.css')), await sheet('editor-surface.css')];
   const surface = sheets.flatMap(css => declarations(css, lightEditorParts));
-  for (const id of themeIds) {
-    const page = await themeTokensFor(id, 'light');
+  // An editor opened in light keeps its light parts when Studio turns dark.
+  for (const id of themeIds) for (const scheme of ['light', 'dark'] as const) {
+    const page = await themeTokensFor(id, scheme);
     for (const [editor, { light }] of lightEditors) {
       const inline: [string, string][] = [['--editor-light-surface', light.surface], ['--editor-light-field', light.field]];
       const tokens = new Map([...page, ...surface, ...inline]);
       assert.equal(resolveToken(tokens, '--surface'), light.surface);
-      assertReadable(tokens, editor + ' under ' + id + ' light');
-      assert.deepEqual(faint(tokens, marks, 3), [], editor + ' marks under ' + id + ' light');
+      assertReadable(tokens, editor + ' under ' + id + ' ' + scheme);
+      assert.deepEqual(faint(tokens, marks, 3), [], editor + ' marks under ' + id + ' ' + scheme);
       // The palest accent a person can pick.
-      assertReadable(new Map([...tokens, ['--highlight', '#ffffff']]), editor + ' under ' + id + ' light with a white accent');
+      assertReadable(new Map([...tokens, ['--highlight', '#ffffff']]), editor + ' under ' + id + ' ' + scheme + ' with a white accent');
     }
+  }
+});
+
+test('the page\'s light grey stays off the parts around an editor still open in dark', async () => {
+  // These rules are as specific as the generated dark ones, so without the exclusion the later sheet would win.
+  for (const rule of (await sheet('page-surface.css')).matchAll(/:root\[data-color-scheme="light"\] \.studio-shell[^,{]*/g)) {
+    assert.match(rule[0], /:where\(:not\(\[data-editor-scheme="dark"\]\)\)|:not\(\[data-editor="true"\]\)/);
   }
 });
 
 test('over an editor that stays dark, Studio\'s own parts keep the app\'s light colours', async () => {
   const sheets = [editorPageCss(await sheet('ember/theme.css')), await sheet('editor-surface.css')];
   // A rule for those parts that is not limited to a scheme would reach them in light too.
-  const anyScheme = /(^|,\s*)\.studio-shell[^,]*\[data-editor="true"\] :is\([^)]*\.studio-nav\b/;
+  const anyScheme = /(^|,\s*)\.studio-shell(?![^,]*\[data-editor-scheme=)[^,]*\[data-editor="true"\] :is\([^)]*\.studio-nav\b/;
   assert.deepEqual(sheets.flatMap(css => declarations(css, anyScheme)), []);
 });
 

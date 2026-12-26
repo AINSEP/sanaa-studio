@@ -53,6 +53,8 @@ TextureCraft 0.7.3 can refuse an absolute output path in workspace mode. When it
 
 `/modules/texturecraft/editor` is TextureCraft's own 0.7.4 web build, unmodified, with the chat beside it: a chat over its right-hand panels would cover the strip of buttons to their right. The texture tools page keeps its path.
 
+- **Appearance.** Studio sets the saved interface brightness before the iframe opens. A fresh profile gets the required default layout fields along with brightness. The row tracks the editor’s saved mode. Once open, the editor stays mounted and keeps its appearance and document when Studio changes mode. A new frame applies Studio’s mode if it has changed.
+
 - **Driving it.** No embedding mode and no page object. Studio presses Ctrl+O and answers the file picker, and presses Ctrl+S and takes the file the download would have been.
 - **AI tools.** `texture.document.open|look|edit|revert|save` take a `.tcraft` Library project. `edit` runs catalog commands with the TextureCraft engine on a copy of the open project and opens the result in its place; the editor's own undo history starts over. `look` returns a PNG of the mesh from `texturecraft-cli render --samples 16 --cpu` (no graphics card needed) and what `project.inspect` says.
 - **Unsaved work.** TextureCraft reports it. Studio never replaces a project with unsaved work: `open` says to save it first. An AI edit saves it first, so nothing is lost.

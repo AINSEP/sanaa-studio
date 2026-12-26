@@ -4,8 +4,8 @@
    palettes from the default theme's tokens (appearance-build.ts); this adds what comes from the editor and what is computed
    from those tokens. The shell sets --editor-surface, --editor-field, --editor-light-surface, --editor-light-field
    and, where named, --editor-dim from the editor's manifest, and the menu row --studio-menu-color. */
-:root[data-color-scheme="dark"] .studio-shell.studio-shell[data-editor="true"] :is(.studio-nav, .studio-menu-row, .studio-column, .studio-toast, .command-palette, .flyout),
-:root[data-color-scheme="dark"] .studio-shell.studio-shell[data-editor="true"] .studio-editor,
+.studio-shell.studio-shell[data-editor-scheme="dark"][data-editor="true"] :is(.studio-nav, .studio-menu-row, .studio-column, .studio-toast, .command-palette, .flyout),
+.studio-shell.studio-shell[data-editor-scheme="dark"][data-editor="true"] .studio-editor,
 .studio-shell.studio-shell[data-editor="true"] .studio-editor[data-dark],
 .studio-shell.studio-shell[data-editor="true"][data-editor-dark] .studio-menu-row {
   color-scheme: dark;
@@ -21,7 +21,7 @@
 }
 /* Editors' light greys run from near white to a middle grey, so lines and fills are steps darker than the surface,
    and accent text is dark enough for any accent on the darkest of them. */
-:root[data-color-scheme="light"] .studio-shell.studio-shell[data-editor="true"]:not([data-editor-dark]) :is(.studio-nav, .studio-menu-row, .studio-column, .studio-toast, .command-palette, .flyout, .studio-editor) {
+.studio-shell.studio-shell[data-editor-scheme="light"][data-editor="true"]:not([data-editor-dark]) :is(.studio-nav, .studio-menu-row, .studio-column, .studio-toast, .command-palette, .flyout, .studio-editor) {
   color-scheme: light;
   --bg: var(--editor-light-surface);
   --surface: var(--editor-light-surface);
@@ -37,11 +37,11 @@
   --nav-active-bg: color-mix(in srgb, var(--surface) 86%, black);
   --popover: color-mix(in srgb, var(--surface) 50%, white);
 }
-:root[data-color-scheme="dark"] .studio-shell.studio-shell[data-editor="true"] :is(.studio-nav, .studio-menu-row, .studio-column, .studio-toast, .command-palette, .flyout),
-:root[data-color-scheme="dark"] .studio-shell.studio-shell[data-editor="true"] .studio-editor,
+.studio-shell.studio-shell[data-editor-scheme="dark"][data-editor="true"] :is(.studio-nav, .studio-menu-row, .studio-column, .studio-toast, .command-palette, .flyout),
+.studio-shell.studio-shell[data-editor-scheme="dark"][data-editor="true"] .studio-editor,
 .studio-shell.studio-shell[data-editor="true"] .studio-editor[data-dark],
 .studio-shell.studio-shell[data-editor="true"][data-editor-dark] .studio-menu-row,
-:root[data-color-scheme="light"] .studio-shell.studio-shell[data-editor="true"]:not([data-editor-dark]) :is(.studio-nav, .studio-menu-row, .studio-column, .studio-toast, .command-palette, .flyout, .studio-editor) {
+.studio-shell.studio-shell[data-editor-scheme="light"][data-editor="true"]:not([data-editor-dark]) :is(.studio-nav, .studio-menu-row, .studio-column, .studio-toast, .command-palette, .flyout, .studio-editor) {
   --faint: var(--muted);
   --accent-dim: color-mix(in srgb, var(--highlight) 16%, var(--surface));
   --primary-hover: color-mix(in srgb, var(--primary) 88%, black);
@@ -82,8 +82,8 @@
   --jini-bg-subtle: var(--surface-2);
   --jini-bg-elevated: var(--popover);
 }
-:root[data-accent-override][data-color-scheme="dark"] .studio-shell.studio-shell[data-editor="true"] :is(.studio-nav, .studio-menu-row, .studio-column, .studio-toast, .command-palette, .flyout),
-:root[data-accent-override][data-color-scheme="dark"] .studio-shell.studio-shell[data-editor="true"] .studio-editor,
+:root[data-accent-override] .studio-shell.studio-shell[data-editor-scheme="dark"][data-editor="true"] :is(.studio-nav, .studio-menu-row, .studio-column, .studio-toast, .command-palette, .flyout),
+:root[data-accent-override] .studio-shell.studio-shell[data-editor-scheme="dark"][data-editor="true"] .studio-editor,
 :root[data-accent-override] .studio-shell.studio-shell[data-editor="true"] .studio-editor[data-dark],
 :root[data-accent-override] .studio-shell.studio-shell[data-editor="true"][data-editor-dark] .studio-menu-row {
   --accent-text: color-mix(in srgb, var(--highlight) 42%, white);
@@ -92,15 +92,15 @@
 :root[data-color-scheme="dark"] .studio-menu-row[data-over],
 .studio-shell[data-editor-dark] .studio-menu-row[data-over] { background: var(--studio-menu-color); }
 /* An editor in light. The frame's color-scheme, set above, is what an editor that follows the system reads. */
-:root[data-color-scheme="light"] .studio-shell .studio-editor:not([data-dark]) {
+.studio-shell[data-editor-scheme="light"] .studio-editor:not([data-dark]) {
   background: var(--bg);
 }
 /* An editor's own menu row can be lighter than the rest of it (PhotoCraft's is); darken it to the same grey. Text and
    highlights are darker than the grey, so they show through, and clicks go to the editor. */
-:root[data-color-scheme="light"] .studio-shell .studio-editor:not([data-dark])::after {
+.studio-shell[data-editor-scheme="light"] .studio-editor:not([data-dark])::after {
   content: ""; position: absolute; inset: 0 0 auto; height: var(--studio-editor-menu-height);
   background: var(--bg); mix-blend-mode: darken; pointer-events: none;
 }
-:root[data-color-scheme="light"] .studio-shell .studio-editor:not([data-dark]) :is(.studio-editor-loading, .studio-editor-missing) {
+.studio-shell[data-editor-scheme="light"] .studio-editor:not([data-dark]) :is(.studio-editor-loading, .studio-editor-missing) {
   background: var(--bg);
 }

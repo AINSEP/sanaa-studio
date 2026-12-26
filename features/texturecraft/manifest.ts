@@ -11,7 +11,8 @@ export const texturecraftPage = {
   aliases: [],
   // Its panels have a strip of buttons to their right, which a chat over the column would cover, so the chat sits beside.
   panel: { width: 340, top: 0, place: 'beside' },
-  colors: { surface: '#282c37', field: '#1a1e27' },
+  light: { surface: '#e6e9ee', field: '#f3f5f8' },
+  colors: { surface: '#1b1f27', field: '#272c36' },
 } satisfies CraftEditorPage;
 
 /** The label and description are English dictionary keys. */

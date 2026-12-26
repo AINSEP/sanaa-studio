@@ -16,6 +16,7 @@ export type EditorCase = {
   opensBeside?: true;
   /** The type and ending the saved document has in the Library. */
   saved?: { mime: string; name: RegExp };
+  startupTheme?: { key: string; value: string; keep: RegExp };
 };
 /** What the module's own manifest says about its editor page. */
 export const editorPage = async (id: string) =>
@@ -44,10 +45,18 @@ export const editorCases: readonly EditorCase[] = [
   { id: 'figcraft', namespace: 'fig', sample: 'shape.svg',
     steps: [{ command: 'node.create', params: { type: 'rectangle', x: 40, y: 140, width: 120, height: 60 } }], saved: { mime: project, name: /\.figcraft$/ } },
   { id: 'designcraft', namespace: 'design', sample: 'page.idml',
+    startupTheme: { key: 'designcraft.theme', value: '{"themeMigrated":true,"appTheme":{"mode":"dark","motion":"reduced"}}',
+      keep: /"motion"\s*:\s*"reduced"/ },
     steps: [{ command: 'frame.create', params: { rect: [6, 6, 40, 30], content: 'text', text: 'Heading' } }],
     saved: { mime: project, name: /\.designcraft$/ } },
-  { id: 'materialcraft', namespace: 'material', make: { tool: 'material.generate', input: { template: 'atomics', size: 32, height: 32 } },
+  { id: 'materialcraft', namespace: 'material',
+    startupTheme: { key: 'materialcraft/config.toml', value: '[prefs]\nui_scale = 1.1\n\n[prefs.appearance]\nmode = "dark"\n',
+      keep: /^ui_scale\s*=\s*1\.1$/m },
+    make: { tool: 'material.generate', input: { template: 'atomics', size: 32, height: 32 } },
     steps: [{ command: 'graph.comment.add', params: { text: 'Surface detail' } }], sameLook: true, saved: { mime: project, name: /\.mcraft$/ } },
-  { id: 'texturecraft', namespace: 'texture', make: { tool: 'texture.generate', input: { mesh: 'cube', resolution: 128 } },
+  { id: 'texturecraft', namespace: 'texture',
+    startupTheme: { key: 'ui.json', value: '{"mode":"Painting","layout":"Split","hide_ui":false,"windows":{"export":false,"new_project":false,"about":false,"shortcuts":false},"uv_zoom":1,"uv_pan":[0,0],"layer_channel":"BaseColor","shelf_filter":"","new_project":{"resolution":512},"prefs":{"brightness":"mediumDark"}}',
+      keep: /"resolution"\s*:\s*512/ },
+    make: { tool: 'texture.generate', input: { mesh: 'cube', resolution: 128 } },
     steps: [{ command: 'layer.add.fill', params: { name: 'Red paint', color: '#c0392b' } }], saved: { mime: project, name: /\.tcraft$/ } },
 ];
