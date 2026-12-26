@@ -4,7 +4,11 @@ import type { CanvasRenderer } from '@sanaa/canvas';
 import { renderSvg, type OutlineLine, type ResolveText } from '@sanaa/canvas/engine';
 
 /** Draws artboards. Keeping what it hands back, as a file or a Library asset, is the caller's job. */
-export function createSharpRenderer(required: { file(id: string): Promise<FileRef>; outline: ResolveText; line: OutlineLine }) {
+export function createSharpRenderer(required: {
+  file(id: string): Promise<FileRef>; outline: ResolveText; line: OutlineLine;
+  /** The most outlined text, in characters of path data, one export may hold. */
+  textBudget?: number;
+}) {
   const svg = (board: Artboard) => renderSvg({ board, image: imageResolver(required.file), ...textResolvers(required) });
   const png = async (board: Artboard) => sharp(Buffer.from(await svg(board))).png();
   return {
@@ -39,17 +43,27 @@ function imageResolver(file: (id: string) => Promise<FileRef>) {
   };
 }
 
-/** Chosen and default typefaces share one budget for the SVG of one export. */
-function textResolvers(required: { outline: ResolveText; line: OutlineLine }) {
-  let used = 0;
-  const spend = (result: string | null) => {
-    used += result?.length ?? 0;
-    // Bound the size of the accumulated SVG before rasterizing or saving it.
-    if (used > 12 * 1024 * 1024) throw new Refusal('busy', 'The artboard contains too much outlined text. Split it into smaller artboards.');
-    return result;
-  };
+/**
+ * Bounds the outlined text in the SVG of one export. Only text in a chosen typeface can be refused, as it cannot be
+ * drawn any other way. A line in the default typeface that no longer fits stays as text, and default lines never count
+ * against the chosen typefaces.
+ */
+function textResolvers({ outline, line, textBudget = 12 * 1024 * 1024 }: { outline: ResolveText; line: OutlineLine; textBudget?: number }) {
+  let chosen = 0;
+  let fallback = 0;
   return {
-    text: async (input: Parameters<ResolveText>[0]) => spend(await required.outline(input)),
-    line: async (line: string) => spend(await required.line(line)),
+    text: async (input: Parameters<ResolveText>[0]) => {
+      const result = await outline(input);
+      chosen += result?.length ?? 0;
+      // Bound the size of the accumulated SVG before rasterizing or saving it.
+      if (chosen > textBudget) throw new Refusal('busy', 'The artboard contains too much outlined text. Split it into smaller artboards.');
+      return result;
+    },
+    line: async (content: string) => {
+      const result = await line(content);
+      if (result === null || chosen + fallback + result.length > textBudget) return null;
+      fallback += result.length;
+      return result;
+    },
   };
 }

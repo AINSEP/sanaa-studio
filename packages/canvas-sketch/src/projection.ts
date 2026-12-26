@@ -70,7 +70,8 @@ async function imageData(input: { frame: CanvasScene; layer: CanvasLayerView['la
 
 /** A layer drawn as an SVG picture, with the default typeface embedded when its text has no outline. */
 async function paintedData({ frame, layer, asset, outline, textFontCss }: Parameters<typeof imageData>[0]) {
-  const css = layer.content.kind === 'text' && !outline ? await textFontCss?.(layer.content.text) : undefined;
+  // Without its typeface the picture is still drawn, in sans-serif.
+  const css = layer.content.kind === 'text' && !outline ? await textFontCss?.(layer.content.text).catch(() => undefined) : undefined;
   const svg = await renderLayerSvg({ board: frame.board, layer, image: asset, text: async () => outline ?? null, css });
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
 }

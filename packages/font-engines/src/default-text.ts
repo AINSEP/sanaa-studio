@@ -15,7 +15,11 @@ import { glyphs } from './outline.js';
 export function createDefaultTextOutline(required: { directory?: string } = {}) {
   let loaded: Promise<Font[]> | undefined;
   return async (line: string) => {
-    loaded ??= load(required.directory ?? packagedDirectory());
+    loaded ??= load(required.directory ?? packagedDirectory()).catch((error: unknown) => {
+      // A read that failed is tried again by the next export, not remembered until a restart.
+      loaded = undefined;
+      throw error;
+    });
     return outlineLine(await loaded, line);
   };
 }
@@ -30,8 +34,9 @@ function load(directory: string) {
 }
 
 function outlineLine(fonts: readonly Font[], line: string) {
+  // An accent is often typed or pasted as a letter and then a mark, so the two are composed where Unicode can.
   // Every kind of space is drawn as a plain one, which has the same advance. Fontkit cannot lay out a no-break space.
-  const runs = split(fonts, line.replace(/\s/g, ' '));
+  const runs = split(fonts, line.normalize('NFC').replace(/\s/g, ' '));
   if (!runs?.length) return null;
   const pen = { x: 0 };
   return runs.flatMap(run => [...glyphs(run.font, { line: run.text, top: 0, pen })]).join('');
@@ -47,6 +52,8 @@ function split(fonts: readonly Font[], line: string) {
       last.text += character;
       continue;
     }
+    // A mark can only be placed on its letter by a file that holds both.
+    if (last && /\p{M}/u.test(character)) return null;
     const font = fonts.find(candidate => candidate.hasGlyphForCodePoint(code));
     if (!font) return null;
     runs.push({ font, text: character });

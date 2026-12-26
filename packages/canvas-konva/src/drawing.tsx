@@ -67,7 +67,8 @@ function useDefaultTypeface(text: string) {
     let active = true;
     // The space asks for the file that holds the typeface's line measurements, whatever script the text is in.
     void document.fonts.load(`16px ${defaultTextFont.family}`, ' ' + text)
-      .then(faces => { if (active && faces.length) setLoadedFor(text); });
+      // A typeface that cannot be loaded leaves the text in the sans-serif it is already drawn in.
+      .then(faces => { if (active && faces.length) setLoadedFor(text); }, () => undefined);
     return () => { active = false; };
   }, [text]);
   return loadedFor === text;
