@@ -36,6 +36,7 @@ function answer({ id, method, params }) {
   assert.equal(method, 'tools/call');
   assert.equal(params.name, fig ? 'run_command' : 'execute');
   const { command, params: options } = params.arguments;
+  if (command === 'file.new') source = 'a new document';
   const failure = command === 'file.open' ? open(options.path) : undefined;
   if (failure) return reply(id, { isError: true, content: [], structuredContent: failure });
   replyCommand({ id, command, options });

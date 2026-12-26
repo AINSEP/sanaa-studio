@@ -2,6 +2,7 @@ import { basename, extname } from 'node:path';
 import { z } from 'zod';
 import { Refusal, type Asset, type CraftRelease } from '@sanaa/contracts';
 import type { DocumentEdit, DocumentWork } from '@sanaa/craft/document';
+import { newDocument } from '@sanaa/craft/new-document';
 import type { CraftStep } from '@sanaa/craft/ports';
 import { engineJson, inspectionResult } from '@sanaa/craft/output';
 import { outputName } from '@sanaa/craft/plan';
@@ -39,16 +40,26 @@ async function inspect({ input, sources }: DocumentWork<DesignCraftInspect>, ses
 
 type Edit = DocumentEdit<DesignCraftEdit, DesignCraftFormat>;
 
+/** How the job gets its document and what the saved one is called. */
+async function starting({ plan, sources }: Edit, session: EngineSession) {
+  if (plan.input === 'create') {
+    const { step, name, named } = newDocument(plan, 'designcraft', 'Layout');
+    return { step, naming: { name, named } };
+  }
+  const { path, name } = await stage(sources, session);
+  const output = outputName({ source: name.replace(/\.designcraft$/iu, ''), suffix: plan.suffix, extension: plan.format, fallback: 'document' });
+  return { step: { command: 'file.open', params: { path } }, naming: { name: output } };
+}
+
 async function edit(work: Edit, session: EngineSession) {
-  const { plan, sources } = work;
-  const { path: source, name } = await stage(sources, session);
+  const { plan } = work;
+  const { step, naming } = await starting(work, session);
   const path = session.output('result.' + plan.format);
   const { steps, folders } = batchFolders(plan.steps, session);
-  const { texts, notices } = await script({ work, source, path, steps }, session);
+  const { texts, notices } = await script({ work, first: step, path, steps }, session);
   const mime = outputMimes[plan.format];
   const native = plan.format === 'designcraft' ? 'designcraft' : undefined;
-  const output = outputName({ source: name.replace(/\.designcraft$/iu, ''), suffix: plan.suffix, extension: plan.format, fallback: 'document' });
-  const document = { path, mime, native, key: 'result', extension: plan.format, name: output };
+  const document = { path, mime, native, key: 'result', extension: plan.format, ...naming };
   return { files: [document, ...await batchFiles(folders, session)], texts, notices };
 }
 
@@ -95,16 +106,17 @@ async function stage(sources: DocumentWork<unknown>['sources'], session: EngineS
   return { path, name: source.name };
 }
 
-function script({ work, source, path, steps }: { work: Edit; source: string; path: string; steps: readonly CraftStep[] }, session: EngineSession) {
+function script({ work, first, path, steps }: { work: Edit; first: CraftStep; path: string; steps: readonly CraftStep[] }, session: EngineSession) {
   const { plan, signal, progress } = work;
   return session.run(async commands => {
-    engineJson(commands.redact(await commands.command({ command: 'file.open', params: { path: source } })));
-    const texts = plan.input === 'run_command' ? await runSteps({ steps, signal, progress }, commands) : undefined;
+    engineJson(commands.redact(await commands.command(first)));
+    const texts = steps.length ? await runSteps({ steps, signal, progress }, commands) : undefined;
     const exporter = plan.format === 'png' ? 'file.exportPng' : 'file.exportPdf';
     const command = plan.input === 'export' ? exporter : 'file.saveAs';
     const idml = plan.format === 'idml';
     const notices = idml ? await idmlNotices(commands) : [];
-    const params = { ...plan.request, path, ...(idml ? { allowLoss: true } : {}) };
+    // A new layout's request holds file.new's settings, not the save command's.
+    const params = { ...(plan.input === 'create' ? {} : plan.request), path, ...(idml ? { allowLoss: true } : {}) };
     engineJson(commands.redact(await commands.command({ command, params })));
     return { texts, notices };
   });

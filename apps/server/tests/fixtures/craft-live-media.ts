@@ -29,6 +29,8 @@ export const craftCases: readonly CraftCase[] = [
   { engine: 'deckcraft', tool: 'deck.export', source: 'slides.deckcraft', mime: pdf, input: { format: 'pdf' },
     proof: proveSlidePosition },
   { engine: 'designcraft', tool: 'design.export', source: 'page.idml', mime: pdf, input: { format: 'pdf' } },
+  { engine: 'designcraft', tool: 'design.create', mime: project, input: { preset: 'A4',
+    steps: [{ command: 'frame.create', params: { rect: [36, 36, 300, 100], content: 'text', text: 'Heading' } }] } },
   { engine: 'effectcraft', tool: 'effect.export', source: 'pattern.mp4', mime: 'video/mp4', input: { format: 'h264' },
     proof: proveBlurSettings },
   { engine: 'figcraft', tool: 'fig.export', source: 'vectors.figcraft', mime: png, input: { format: 'png' } },
@@ -146,9 +148,13 @@ async function checkMedia({ mime, engine }: CraftCase, path: string) {
 const projectData = z.record(z.string(), z.unknown()).refine(value => Object.keys(value).length > 0);
 
 async function checkProject(engine: string, path: string) {
-  // An AniCraft document is JSON, not a zip.
+  // An AniCraft document is JSON; DesignCraft's is a zip that names its own type.
   if (engine === 'anicraft') return z.looseObject({ format: z.literal('anicraft') }).parse(JSON.parse(await readFile(path, 'utf8')));
   await run('unzip', ['-t', path], options);
+  if (engine === 'designcraft') {
+    const { stdout } = await run('unzip', ['-p', path, 'mimetype'], options);
+    return assert.equal(stdout.toString(), 'application/vnd.designcraft+zip');
+  }
   const member = engine === 'materialcraft' ? 'package.sbs' : 'project.json';
   const { stdout } = await run('unzip', ['-p', path, member], options);
   if (member === 'package.sbs') assert.match(stdout.toString(), /<package[\s>][\s\S]*<formatVersion\s/);

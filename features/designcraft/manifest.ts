@@ -30,7 +30,7 @@ export const designcraftManifest = {
     sidebar: { group: 'modules', order: 31, icon: 'file-list-3-line' },
   }],
   slots: [],
-  tools: ['design.inspect', 'design.export', 'design.convert', 'design.run_command',
+  tools: ['design.inspect', 'design.export', 'design.convert', 'design.run_command', 'design.create',
     'design.job.get', 'design.job.cancel', 'design.list_commands', 'design.describe_command',
     'design.document.open', 'design.document.look', 'design.document.edit', 'design.document.revert', 'design.document.save'],
 } satisfies ModuleDefinition['manifest'];

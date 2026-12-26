@@ -123,3 +123,10 @@ test('the owner is not listened to when DesignCraft failed to load', async () =>
   page.touch('pointerup');
   assert.equal(changes, 0);
 });
+
+test('a save with nothing open says that may be why, and names the tools that open or make a layout', async () => {
+  const { keys, editor } = designcraft();
+  // The page cannot tell an empty editor from a dialog in front, so the refusal covers both.
+  await assert.rejects(editor.save(), /nothing is open in the editor \(design\.create .*design\.document\.open.*or a dialog is open/s);
+  assert.deepEqual(keys, ['C+s']);
+});

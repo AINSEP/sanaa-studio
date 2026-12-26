@@ -1,8 +1,9 @@
 import { defineTool, exampleId, type Contributor, type Invocation, type Tool } from '@sanaa/contracts';
 import type { DocumentRuntime } from '@sanaa/craft/document';
 import { toolRisks } from '@sanaa/craft/job';
+import { newDocumentPlan } from '@sanaa/craft/new-document';
 import type { CraftStep } from '@sanaa/craft/ports';
-import { runCommandInput, convertInput, exportInput, inspectInput, type DesignCraftEdit, type DesignCraftFormat, type DesignCraftInspect } from '../contracts.js';
+import { createInput, runCommandInput, convertInput, exportInput, inspectInput, type DesignCraftEdit, type DesignCraftFormat, type DesignCraftInspect } from '../contracts.js';
 
 const target = { id: '00000000-0000-4000-8000-000000000002', assetId: exampleId };
 const editNotes = 'Saves a fresh Library asset. Follow the job with design.job.get.';
@@ -13,7 +14,7 @@ const commandNotes = 'file.printBooklet cannot save a booklet here; design.expor
 type Runtime = DocumentRuntime<DesignCraftEdit, DesignCraftInspect, { assetId: string; text: string }, DesignCraftFormat>;
 
 export function designTools(runtime: Runtime): Contributor {
-  const tools = [...documentTools(runtime), ...runtime.jobTools(), ...runtime.catalogTools({ hint: commandNotes })];
+  const tools = [...documentTools(runtime), createTool(runtime), ...runtime.jobTools(), ...runtime.catalogTools({ hint: commandNotes })];
   return { tools, derived: toolRisks(tools) };
 }
 
@@ -36,11 +37,20 @@ function documentTools(runtime: Runtime): Tool[] {
       usageNotes: editNotes + ' An IDML job reports format losses in its notices.',
       input: convertInput, example: { ...target, format: 'idml' }, run: (input, context) => queue(input, context, 'convert') }),
     defineTool({ id: 'design.run_command', risk: 'write',
-      description: 'Queue a DesignCraft job that runs 1 to 8 ordered DesignCraft catalog commands on a private copy and saves a new native DesignCraft document.\nUse when: Creating or editing frames, text, pages, or styles using commands discovered via design.list_commands and design.describe_command.\nDon\'t use when: Searching for command IDs (use design.list_commands instead), reading parameter docs (use design.describe_command instead), exporting a PDF (use design.export instead), or converting between designcraft and IDML (use design.convert instead).\nArguments: id (fresh UUID distinct from assetId), assetId (UUID of source Library document that DesignCraft can open), steps (1–8 objects of { command, params } with command matching ^[A-Za-z][A-Za-z0-9.]*$; only exact text keys accept paths/links), optional stripMetadata (boolean).\nReturns: Queued DocumentJob with id, assetId, operation, state, progress, engineOutput (step text output once finished), resultAssetIds, notices, message, errorId, and updatedAt; poll id with design.job.get.\nSide effects: Queues an asynchronous job that saves a new native DesignCraft Library document and never modifies the source asset.\nFails when: invalid_input if steps fail hygiene checks, exceed 8 steps, id equals assetId, or source cannot be opened by DesignCraft; not_found if assetId is missing; conflict if id was already used for a different job; busy if 8 DesignCraft jobs are active; unavailable if DesignCraft is unavailable or removed.\nExample requests: "add a heading text frame to this layout document"; "run a sequence of DesignCraft commands on my brochure".',
+      description: 'Queue a DesignCraft job that runs 1 to 8 ordered DesignCraft catalog commands on a private copy and saves a new native DesignCraft document.\nUse when: Creating or editing frames, text, pages, or styles using commands discovered via design.list_commands and design.describe_command.\nDon\'t use when: There is no layout to start from (use design.create instead), searching for command IDs (use design.list_commands instead), reading parameter docs (use design.describe_command instead), exporting a PDF (use design.export instead), or converting between designcraft and IDML (use design.convert instead).\nArguments: id (fresh UUID distinct from assetId), assetId (UUID of source Library document that DesignCraft can open), steps (1–8 objects of { command, params } with command matching ^[A-Za-z][A-Za-z0-9.]*$; only exact text keys accept paths/links), optional stripMetadata (boolean).\nReturns: Queued DocumentJob with id, assetId, operation, state, progress, engineOutput (step text output once finished), resultAssetIds, notices, message, errorId, and updatedAt; poll id with design.job.get.\nSide effects: Queues an asynchronous job that saves a new native DesignCraft Library document and never modifies the source asset.\nFails when: invalid_input if steps fail hygiene checks, exceed 8 steps, id equals assetId, or source cannot be opened by DesignCraft; not_found if assetId is missing; conflict if id was already used for a different job; busy if 8 DesignCraft jobs are active; unavailable if DesignCraft is unavailable or removed.\nExample requests: "add a heading text frame to this layout document"; "run a sequence of DesignCraft commands on my brochure".',
       keywords: ['run designcraft command', 'edit layout frames', 'layout catalog steps', 'modify brochure'],
       usageNotes: editNotes + ' Use design.describe_command to look up parameter names and types.',
       input: runCommandInput, example: { ...target, steps: [{ command: 'frame.create', params: { rect: [36, 36, 300, 100], content: 'text', text: 'Heading' } }] }, run: (input, context) => queue(input, context, 'run_command') }),
   ];
+}
+
+function createTool(runtime: Runtime) {
+  return defineTool({ id: 'design.create', risk: 'write',
+    description: 'Queue a DesignCraft job that starts a new page layout with no source file, optionally runs its first catalog commands, and saves it as a native DesignCraft Library document.\nUse when: The owner wants a new flyer, leaflet, poster or other layout and there is no layout in the Library to work on. Pass steps to add frames and text in the same call.\nDon\'t use when: Changing an existing layout (use design.run_command, or design.document.edit for the one open in the editor) or exporting a PDF (use design.export instead).\nArguments: id (a fresh UUID), optional name (Library name, without slashes), optional preset (such as "Letter" or "A4"), intent ("print", "web" or "mobile"), width and height (points, 72 per inch), pages (1–256), facingPages, columns, gutter, margins and bleed (points), optional steps (up to 8 objects of { command, params }, run in order on the new layout), optional stripMetadata (boolean).\nReturns: Queued DocumentJob with id, assetId (null), operation, state, progress, engineOutput (step text output once finished), resultAssetIds, notices, message, errorId, and updatedAt; poll id with design.job.get. The new layout is resultAssetIds[0]; open it in the editor with design.document.open.\nSide effects: Queues an asynchronous job that adds one new DesignCraft Library document.\nFails when: invalid_input if a setting is out of range or steps fail hygiene checks; conflict if id was already used for a different job; busy if 8 DesignCraft jobs are active; unavailable if DesignCraft is unavailable or removed. A refused step saves nothing.\nExample requests: "make me a one-page flyer for our plant swap"; "start a new A4 leaflet".',
+    keywords: ['new layout', 'create flyer', 'start a document from scratch', 'blank page layout'],
+    usageNotes: editNotes + ' Use design.describe_command to look up parameter names and types.',
+    input: createInput, example: { id: target.id, name: 'Flyer', preset: 'A4' },
+    run: (input, context) => runtime.queue(newDocumentPlan({ operation: 'design.create', format: 'designcraft', input: 'create' }, input), context) });
 }
 
 const suffix = { export: 'exported', convert: 'converted', run_command: 'edited' };
@@ -48,7 +58,7 @@ const suffix = { export: 'exported', convert: 'converted', run_command: 'edited'
 function makeQueue(runtime: Runtime) {
   return ({ id, assetId, format = 'designcraft', stripMetadata, steps = [], ...request }: {
     id: string; assetId: string; format?: DesignCraftFormat; stripMetadata?: boolean; steps?: CraftStep[];
-  }, context: Invocation, operation: DesignCraftEdit) => runtime.queue({
+  }, context: Invocation, operation: keyof typeof suffix) => runtime.queue({
     id, assetId, format, request, stripMetadata, steps, input: operation,
     suffix: suffix[operation], operation: 'design.' + operation,
   }, context);

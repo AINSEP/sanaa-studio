@@ -9,7 +9,10 @@ import {
  * shortcuts on the canvas, answers its file picker and takes the file its Save would download.
  */
 
-const busy = 'DesignCraft did not answer. Close any open dialog in the editor, open a document and keep its tab visible.';
+const busy = 'DesignCraft did not answer. Close any open dialog in the editor and keep its tab visible.';
+// The page does not say whether a document is open, and a save with none looks the same as one behind a dialog.
+const noDocument = 'DesignCraft gave no document. Either nothing is open in the editor (design.create makes a new layout in the '
+  + 'Library, and design.document.open opens it) or a dialog is open there: close it and keep the tab visible.';
 /** Time for DesignCraft to draw a few frames after a change. */
 const settleMs = 600;
 const keys = {
@@ -35,7 +38,7 @@ function designPage(view: EditorView) {
     },
     async save() {
       const target = await canvas();
-      return captureDownload(view, { ask: () => pressKey(view, target, keys.save), blocked: busy });
+      return captureDownload(view, { ask: () => pressKey(view, target, keys.save), blocked: noDocument });
     },
     /** Close the front document. A swap has just saved it, so DesignCraft closes it without asking. */
     async close() {

@@ -56,6 +56,27 @@ for (const craft of cases) {
   test(craft.name + ' surfaces plain inspection refusals', posix, () => withEngineHost(craft, plainRefusal));
 }
 
+test('designcraft starts a new layout with file.new and saves it with no source file', posix, () => {
+  const designcraft = cases.find(entry => entry.name === 'designcraft');
+  assert.ok(designcraft);
+  return withEngineHost(designcraft, newLayout);
+});
+
+async function newLayout(fixture: Fixture) {
+  const { host, craft } = fixture;
+  const id = randomUUID();
+  const steps = [{ command: craft.step, params: {} }];
+  await value(host, 'design.create', { id, name: 'Flyer', preset: 'A4', steps });
+  const job = await finished(fixture, id);
+  assert.equal(job.state, 'succeeded', JSON.stringify(job));
+  assert.equal(job.assetId, null);
+  assert.deepEqual(job.engineOutput?.map(row => row.command), [craft.step]);
+  const made = asset.parse(await value(host, 'asset.get', { id }));
+  assert.equal(made.name, 'Flyer.designcraft');
+  assert.equal(made.provenance?.operation, 'design.create');
+  assert.deepEqual(made.provenance?.sourceIds, []);
+}
+
 test('production pins both releases for macOS and Linux x64', async () => {
   const root = await mkdtemp(join(tmpdir(), 'sanaa-document-modules-'));
   try {
