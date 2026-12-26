@@ -33,3 +33,20 @@ export const contains = (results, expected) => {
   return { ok: Boolean(after?.includes(JSON.stringify(expected)) && !before?.includes(JSON.stringify(expected))),
     expected, beforeHasValue: before?.includes(JSON.stringify(expected)) ?? false, afterHasValue: after?.includes(JSON.stringify(expected)) ?? false };
 };
+
+// The recipe of one command on what its setup made. `params` may be a function of that setup's identifiers.
+const resolve = (value, ids, context) => typeof value === 'function' ? value(ids, context) : value;
+export const on = (setup, params = {}, check = {}) => ({
+  setup, params: typeof params === 'function' ? context => params(context.setup, context) : params, ...check,
+});
+
+/** `pick` of what `read` replies must not be `expected` before the command and must be it afterwards. */
+export const becomes = ({ read, params = {}, pick }, expected) => ({
+  inspection: context => context.session.command(read, resolve(params, context.setup, context) ?? {}),
+  compare: ({ before, after, setup }) => {
+    const wanted = resolve(expected, setup);
+    const [was, is] = [pick(before, setup), pick(after, setup)];
+    const same = value => JSON.stringify(value) === JSON.stringify(wanted);
+    return { ok: same(is) && !same(was), expected: wanted ?? null, before: was ?? null, after: is ?? null };
+  },
+});
