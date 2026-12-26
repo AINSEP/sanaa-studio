@@ -24,6 +24,7 @@
     "gate-tests": "node development/scripts/run-checks.mjs parity i18n-check test",
     "test": "node development/scripts/test.mjs features/*/tests/*.test.ts apps/server/tests/*.test.ts apps/desktop/tests/*.test.ts apps/studio/tests/*.test.ts packages/*/tests/*.test.ts development/scripts/boundaries.test.mjs development/scripts/source-checks.test.mjs development/scripts/run-checks.test.mjs development/craft-e2e/tests/*.test.mjs development/craft-commands/*.test.mjs",
     "test:shell-browser": "node --conditions=@sanaa/source --import tsx --test apps/server/tests/browser/shell.e2e.test.mjs",
+    "test:shell-sweep": "node --conditions=@sanaa/source --import tsx --test apps/server/tests/browser/shell-sweep.e2e.test.mjs",
     "renew:shell-pictures": "SANAA_RENEW_SHELL_PICTURES=1 pnpm test:shell-browser",
     "parity": "node --conditions=@sanaa/source --import tsx development/scripts/studio-tool-parity.mjs",
     "i18n-check": "node --import tsx development/scripts/i18n-check.mjs",

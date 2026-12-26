@@ -17,6 +17,7 @@ out/
 /test-fixtures/
 .sanaa/
 .cache/
+apps/server/tests/browser/shell-review/
 release/
 *.tsbuildinfo
 coverage/

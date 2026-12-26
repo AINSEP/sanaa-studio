@@ -29,6 +29,15 @@ jobs:
         if: ${{ !cancelled() }}
       - run: pnpm test:shell-browser
         if: ${{ !cancelled() }}
+      # Every page, tab, menu and dialog, light then dark: surfaces lighter than the page and text that is hard to read.
+      - run: pnpm test:shell-sweep
+        if: ${{ !cancelled() }}
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: shell-review
+          path: apps/server/tests/browser/shell-review
+          retention-days: 7
       # Fonts and antialiasing differ between machines, so approved picture changes are committed from this runner's copies.
       - name: Take this runner's pictures
         if: failure()
