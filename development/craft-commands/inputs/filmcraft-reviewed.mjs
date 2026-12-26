@@ -40,7 +40,7 @@ const cameras = async context => {
   await call(context, 'file.newSequenceFromClip', { items: [made.item ?? made.sequence] });
   await call(context, 'playhead.set', { seconds: 0.2 });
 };
-const cuts = Array.from({ length: 15 }, (_, index) => `multicam.cutToCamera${index + 2}`).join(' ');
+const cuts = ['cutToCamera', 'selectCamera'].flatMap(name => Array.from({ length: 8 }, (_, index) => `multicam.${name}${index + 2}`)).join(' ');
 
 const scripted = async context => {
   await call(context, ...project);
