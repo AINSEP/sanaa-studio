@@ -26,6 +26,19 @@ export function frameCut(site: CraftEditorPage, place: EditorPanelPlace) {
   return place === 'beside' ? chatWidth : Math.max(0, chatWidth - site.panel.width * (site.zoom ?? 1));
 }
 
+/**
+ * The zoom that gives a page the width it needs in `row` CSS pixels, with the chat in `place` or, when there is none,
+ * without it. Over an editor's own column the chat takes less the larger the editor draws that column.
+ */
+export function fitZoom({ zoom = 1, fit, panel }: CraftEditorPage, row: number, place: EditorPanelPlace | undefined) {
+  if (!fit) return zoom;
+  const chat = place ? chatWidth : 0;
+  const overlap = place === 'over' ? panel.width : 0;
+  const fitted = Math.min(row / fit.width, (row - chat) / (fit.width - overlap));
+  // Rounded down, so rounding never leaves the editor a pixel short.
+  return Math.max(fit.minZoom, Math.min(zoom, Math.floor(fitted * 1000) / 1000));
+}
+
 /** The variables `editor-frame.css` sizes one editor by. `chat`: it is beside or over the editor now. */
 export function frameStyle(site: CraftEditorPage, place: EditorPanelPlace, chat: boolean): Record<`--studio-editor-${string}`, string | number> {
   const colors = site.colors ?? editorColors;

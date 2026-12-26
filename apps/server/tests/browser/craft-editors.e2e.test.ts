@@ -295,6 +295,40 @@ async function stillOf(assetId: string) {
   }
 }
 
+test('SoundCraft shrinks to keep its transport buttons in a narrower window', { skip: !cases.some(entry => entry.id === 'soundcraft'), timeout: 180_000 }, async () => {
+  // Installed by the editor's own test above.
+  const page = await openPage({ browser, studio, path: editorPath('soundcraft') });
+  const element = page.locator('iframe[src*="/editors/soundcraft/"]');
+  const zoom = () => element.evaluate(frame => Number(getComputedStyle(frame).zoom));
+  const shots = process.env.SANAA_SHOTS;
+  const shoot = async (name: string) => { if (shots) await page.screenshot({ path: join(shots, name + '.png') }); };
+  const resize = async (width: number) => {
+    const before = await zoom();
+    await page.setViewportSize({ width, height: 900 });
+    return reading(zoom, (now, last) => now === last && now !== before, 'SoundCraft did not settle at ' + width);
+  };
+  try {
+    const frame = await editorReady(page, 'soundcraft');
+    await page.locator('.studio-column').waitFor();
+    assert.equal(await zoom(), 0.7);
+    await studio.call('sound.document.edit', { steps: [{ command: 'track.new', params: { count: 1, name: 'Narrow' } }] });
+    await frame.evaluate(() => { document.documentElement.dataset.browserTest = 'still here'; });
+    await shoot('soundcraft-1440');
+    const narrow = await resize(1236);
+    assert.ok(narrow < 0.7 && narrow >= 0.6, 'Drawn at ' + narrow);
+    assert.ok(await frame.evaluate(() => innerWidth) >= 1266, 'The toolbar is still cut off.');
+    await assertBeside(page, 'soundcraft');
+    assert.equal(await frame.locator('html').getAttribute('data-browser-test'), 'still here', 'Resizing keeps the loaded frame.');
+    const [said] = (await studio.call('sound.document.look', {}) as Looked).content;
+    assert.match(said?.text ?? '', /Narrow/, 'The open document is still there.');
+    await wait(1_000);
+    await shoot('soundcraft-1236');
+    assert.equal(await resize(1440), 0.7);
+  } finally {
+    await page.context().close();
+  }
+});
+
 test('a new MaterialCraft material is saved to the Library and opens again', { skip: !cases.some(entry => entry.id === 'materialcraft'), timeout: 600_000 }, async () => {
   // Installed by the editor's own test above.
   const packages = async () => libraryPage.parse(await studio.call('library.list', { limit: 100 })).items.filter(({ name }) => name.endsWith('.mcraft'));

@@ -48,6 +48,8 @@ The shared Craft harness uses macOS Seatbelt with the staging-only policy for th
 
 `/modules/soundcraft/editor` frames SoundCraft's own 0.21.0 web build, unchanged, with `?empty` (no demo session). The chat sits beside it: the build's right-hand column, the clip list, is narrower than the chat. The tools page keeps its path as "Audio tools".
 
+The editor is drawn at 0.7 of normal size. Its toolbar needs about 1266 of its own pixels for all the transport buttons, so in a narrower window it shrinks further to keep them, down to 0.6, without reloading. In a window narrower than that floor allows (about 1160 pixels with the chat open) the toolbar is cut off.
+
 - **Open:** a Library sound, or a video's sound, is dropped on the editor as the owner would drop a file, and joins the open session on a new track. A saved session (`.scraftz`) opens with its sound in it.
 - **Save:** Save to Library and `sound.document.save` file the session as a new `.scraftz` item, sound included, with the Library sounds it came from as sources, using the download SoundCraft offers on Save As.
 - **AI edits:** `sound.document.edit` runs SoundCraft's commands on the open session; `sound.document.revert` takes the last one back with its Undo.

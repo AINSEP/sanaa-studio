@@ -49,6 +49,11 @@ export const craftEditorPage = z.object({
   light: z.object({ surface: hexColor, field: hexColor }).optional(),
   /** Draws a large editor smaller. Absent: 1. */
   zoom: z.number().min(0.25).max(2).optional(),
+  /**
+   * The width the editor needs, in its own CSS pixels. A frame too narrow for it is drawn smaller than `zoom`, down to
+   * `minZoom`. Absent: `zoom` always.
+   */
+  fit: z.object({ width: z.number().int().positive(), minZoom: z.number().min(0.25).max(2) }).optional(),
 });
 export type CraftEditorPage = z.output<typeof craftEditorPage>;
 

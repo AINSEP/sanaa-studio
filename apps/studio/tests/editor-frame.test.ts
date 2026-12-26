@@ -7,7 +7,7 @@ import type { CraftEditorPage, RouteTable } from '@sanaa/contracts';
 import { pdfcraftPage } from '../../../features/pdfcraft/manifest.js';
 import { photocraftPage } from '../../../features/photocraft/manifest.js';
 import { chatColumn, EditorFrames, editorVariables, useEditorPanel } from '../src/editor-frame/index.js';
-import { frameCut } from '../src/editor-frame/layout.js';
+import { fitZoom, frameCut } from '../src/editor-frame/layout.js';
 import { publishLibrary } from '../src/editor-frame/library.js';
 import { publishPlace } from '../src/editor-frame/place.js';
 import type { LibraryMenu } from '../src/shell/menus.js';
@@ -116,4 +116,16 @@ test('the shell hands an editor\'s dim text colour to its style sheet only when 
   assert.equal('--editor-dim' in editorVariables({ ...site, colors: undefined }), false);
   assert.deepEqual(editorVariables({ ...site, colors: { ...colors, dim: '#c8c8c8' } }),
     { '--editor-surface': '#535353', '--editor-field': '#454545', '--editor-dim': '#c8c8c8' });
+});
+
+test('a page that needs a width is drawn smaller only when its frame is narrower than that', () => {
+  const beside: CraftEditorPage = { ...site, panel: { width: 340, top: 0 }, zoom: .7, fit: { width: 1266, minZoom: .6 } };
+  // 1440px and 1236px windows, without the 40px rail, then one too narrow for the lowest zoom.
+  assert.equal(fitZoom(beside, 1400, 'beside'), .7);
+  assert.equal(fitZoom(beside, 1196, 'beside'), .66);
+  assert.equal(fitZoom(beside, 1000, 'beside'), .6);
+  assert.equal(fitZoom(beside, 836, undefined), .66);
+  // Over the editor's own column, the chat takes what that column leaves.
+  assert.equal(fitZoom(beside, 1000, 'over'), .691);
+  assert.equal(fitZoom({ ...beside, fit: undefined }, 400, 'beside'), .7);
 });
