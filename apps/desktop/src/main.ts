@@ -59,13 +59,21 @@ async function boot() {
     path: [environment.PATH, homeBin].filter(Boolean).join(delimiter) });
   const { address, cookie } = await child.ready;
   if (stopping || forced) return;
-  child.child.once('exit', () => {
-    if (!stopping && !forced) { dialog.showErrorBox('Sanaa Studio', 'The local server stopped. Reopen Studio to restart it.'); app.quit(); }
+  child.child.once('exit', (code, signal) => {
+    if (!stopping && !forced) reportServerStop(code, signal);
   });
   studioProtocol.install({ address, cookie, report: error => {
     reporter.record({ error, operation: 'desktop.protocol', step: 'Load Studio resource' });
   } });
   openStudioWindow();
+}
+
+/** Recorded before the dialog: showErrorBox blocks this process, so nothing after it runs until someone answers. */
+function reportServerStop(code: number | null, signal: NodeJS.Signals | null) {
+  const error = new Error('The local server stopped with exit code ' + code + ' and signal ' + signal + '.');
+  const { errorId } = reporter.record({ error, operation: 'desktop.server', step: 'Run local server' });
+  dialog.showErrorBox('Sanaa Studio', 'The local server stopped. Reopen Studio to restart it. ' + errorId);
+  app.quit();
 }
 
 function openStudioWindow() {

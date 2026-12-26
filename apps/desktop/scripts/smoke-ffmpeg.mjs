@@ -4,9 +4,9 @@
 // Usage: node apps/desktop/scripts/smoke-ffmpeg.mjs   (after electron-builder --dir)
 import { runProgram } from '@jini-ai/platform/process';
 import { randomUUID } from 'node:crypto';
-import { access, constants, mkdtemp, readFile, rm, symlink } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { delimiter, dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { chromium } from 'playwright-core';
 import { packagedApp } from './packaged-app.mjs';
@@ -14,6 +14,7 @@ import { packagedApp } from './packaged-app.mjs';
 const port = '9334';
 const startMs = 60_000;
 const jobMs = 90_000;
+const callMs = 60_000;
 const totalMs = 8 * 60_000;
 const linux = process.platform === 'linux';
 
@@ -33,39 +34,46 @@ const launch = (command, args, env) => runProgram({
   messages: { timeout: 'The program did not finish.', overflow: 'The program printed too much.', refused: 'The program refused to start.' },
 });
 let running;
+let passed = false;
 try {
-  // GTK on Linux draws its icons through bwrap, which it looks up on PATH, and aborts the whole app without it.
-  if (linux) await linkFromPath('bwrap', nowhere);
   await launch(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=25:duration=2',
     '-f', 'lavfi', '-i', 'sine=frequency=440:duration=2', '-c:v', 'libvpx-vp9', '-b:v', '300k', '-c:a', 'libopus', clip], process.env);
   running = launch(app, linux ? ['--no-sandbox'] : [], { ...Object.fromEntries(inherited),
     PATH: nowhere, SANAA_DATA_DIR: join(work, 'data'), SANAA_AUTOMATION_PORT: port });
   // The app only closes by itself when it failed, so whichever ends first decides.
   await Promise.race([driveStudio(), running.then(() => { throw new Error('The app closed while its FFmpeg was checked.'); })]);
+  passed = true;
 } finally {
   stop.abort(new Error('The FFmpeg check ended.'));
   await running?.catch(() => undefined);
+  // The server inherits the app's stderr, and the desktop records there why the server or a window stopped. On Linux
+  // a dialog can also abort the app here, because GTK draws its icons with a bwrap that this PATH does not hold.
+  if (!passed) console.log('The last lines of the app on stderr:\n' + (running?.stderr || '(nothing)'));
   await rm(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
-}
-
-/** Links one program of this script's own PATH into a folder, when it is there. */
-async function linkFromPath(name, directory) {
-  for (const folder of (process.env.PATH ?? '').split(delimiter).filter(Boolean)) {
-    const program = resolve(folder, name);
-    if (await access(program, constants.X_OK).then(() => true, () => false)) return symlink(program, join(directory, name));
-  }
 }
 
 async function driveStudio() {
   const browser = await connect();
+  let checked = false;
   try {
     const page = await studioPage(browser);
     await checkStatus(page);
     const assetId = await importClip(page);
     await (linux ? checkWithoutH264(page, assetId) : checkMp4(page, assetId));
+    checked = true;
   } finally {
-    await browser.close();
+    const closing = within(browser.close(), 'Closing the connection to the app', 10_000);
+    // After a failed check, a second failure here must not replace the first.
+    await (checked ? closing : closing.catch(error => console.log(error.message)));
   }
+}
+
+/** Gives one call to the app a limit: a dialog that blocks its main process leaves the call unanswered for good. */
+function within(promise, step, ms = callMs) {
+  const limit = new AbortController();
+  const late = wait(ms, undefined, { signal: limit.signal })
+    .then(() => { throw new Error(step + ' did not answer in ' + ms / 1000 + ' s.'); });
+  return Promise.race([promise, late]).finally(() => limit.abort());
 }
 
 async function connect() {
@@ -78,7 +86,8 @@ async function connect() {
 async function studioPage(browser) {
   for (const deadline = Date.now() + startMs; Date.now() < deadline; await wait(500)) {
     const page = browser.contexts().flatMap(context => context.pages()).find(open => open.url().startsWith('sanaa://studio/'));
-    const health = await page?.evaluate(() => fetch('/api/health').then(response => response.status)).catch(() => undefined);
+    const asked = page?.evaluate(() => fetch('/api/health').then(response => response.status));
+    const health = await within(asked, 'The health check', 10_000).catch(() => undefined);
     if (health === 200) return page;
   }
   throw new Error('Studio did not open a working window in ' + startMs / 1000 + ' s.');
@@ -94,10 +103,10 @@ async function checkStatus(page) {
 
 async function importClip(page) {
   const data = (await readFile(clip)).toString('base64');
-  const staged = await page.evaluate(async data => {
+  const staged = await within(page.evaluate(async data => {
     const body = new Blob([Uint8Array.from(atob(data), letter => letter.charCodeAt(0))], { type: 'video/webm' });
     return (await fetch('/api/uploads?name=clip.webm', { method: 'POST', body })).json();
-  }, data);
+  }, data), 'The upload of the clip');
   const id = randomUUID();
   const reply = await call(page, { id: 'asset.import', input: { id, uploadId: staged.uploadId, name: 'clip.webm', folderId: null } });
   expect(reply.ok, 'the clip is filed in the Library: ' + JSON.stringify(reply));
@@ -122,10 +131,10 @@ async function checkWithoutH264(page, assetId) {
   expect(trimmed.state === 'failed' && /libx264/.test(trimmed.message), 'an MP4 job is refused with what to install');
 }
 
-function call(page, request) {
-  return page.evaluate(async request => (await fetch('/api/tools/call', {
+function call(page, request, step = request.id) {
+  return within(page.evaluate(async request => (await fetch('/api/tools/call', {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request),
-  })).json(), request);
+  })).json(), request), step);
 }
 
 async function job(page, { id, input }) {
@@ -134,7 +143,7 @@ async function job(page, { id, input }) {
   for (const deadline = Date.now() + jobMs; Date.now() < deadline; await wait(500)) {
     if (!reply.ok) return { state: 'failed', message: reply.message };
     if (['succeeded', 'failed', 'cancelled'].includes(reply.value.state)) return reply.value;
-    reply = await call(page, { id: 'video.job.get', input: { id: jobId } });
+    reply = await call(page, { id: 'video.job.get', input: { id: jobId } }, 'video.job.get for ' + id);
   }
   throw new Error(id + ' did not finish in ' + jobMs / 1000 + ' s.');
 }
