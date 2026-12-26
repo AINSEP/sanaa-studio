@@ -1,0 +1,90 @@
+import { outsideFile, wrongType } from '../control.mjs';
+import { inspectCommand } from '../direct.mjs';
+import { call, contains, file, inputs, output, pdf, play } from './common.mjs';
+
+const deck = { blank: true, size: [240, 160] };
+const slide = { layout: 'blank', title: 'Audit slide' };
+const shape = { preset: 'rect', rect: [20, 24, 70, 48], text: 'Sample' };
+const setup = play(['file.new', deck], ['slide.new', slide]);
+const addShape = play(['file.new', deck], ['slide.new', slide], ['shape.insert', shape]);
+const two = play(['file.new', deck], ['slide.new', slide], ['slide.new', { layout: 'blank', title: 'Second slide' }]);
+const inspect = inspectCommand('document.inspect');
+const native = 'application/vnd.storyteller.deckcraft+zip';
+const save = context => ({ path: output(context.session, 'audit.deckcraft'), format: 'deckcraft' });
+const saved = { setup: addShape, params: save, files: file('audit.deckcraft', native) };
+const onSlide = params => ({ setup, params });
+const onShape = params => ({ setup: addShape, params });
+const onTwo = params => ({ setup: two, params });
+const withDeck = ids => Object.fromEntries(Object.entries(inputs(ids)).map(([id, spec]) => [id, { ...spec, setup }]));
+
+export function controls(path) {
+  return {
+    wrongType: { ...wrongType('slide.rename', { name: 'Revised Slide' }), setup },
+    outside: outsideFile({ command: 'file.saveAs', setup, args: save }, path + '.deckcraft'),
+  };
+}
+
+export const commands = {
+  ...withDeck(`
+    animation.list comment.list document.inspect file.info file.recovery.list file.templates guide.list shape.presets
+    slide.inspect transition.list edit.deselect
+  `),
+  'file.new': { params: deck },
+  'file.properties': onSlide({ title: 'Sample deck', subject: 'Shape placement', keywords: 'sample' }),
+  'file.save': saved,
+  'file.saveAs': saved,
+  'file.export': {
+    setup: addShape, params: context => ({ path: output(context.session, 'audit.pdf'), format: 'pdf' }),
+    files: file('audit.pdf', pdf),
+  },
+  'file.render': { setup: addShape, params: { slide: 0 } },
+  'slide.new': { ...onSlide(slide), inspection: inspect, compare: ({ before, after }) => ({
+    ok: Array.isArray(before?.slides) && after?.slides?.length === before.slides.length + 1,
+    before: before?.slides?.length, after: after?.slides?.length, expectedIncrease: 1,
+  }) },
+  'slide.delete': onTwo({ index: 1 }),
+  'slide.duplicate': onSlide({ index: 0 }),
+  'slide.first': onTwo({}),
+  'slide.last': onTwo({}),
+  'slide.previous': onTwo({}),
+  'slide.next': { setup: async context => { await two(context); await call(context, 'slide.first'); } },
+  'slide.go': onTwo({ index: 0 }),
+  'slide.hide': onTwo({ index: 1, hidden: true }),
+  'slide.move': onTwo({ from: 1, to: 0 }),
+  'slide.notes': onSlide({ text: 'Presenter note' }),
+  'slide.rename': { ...onSlide({ name: 'Renamed slide' }), inspection: inspect, compare: context => contains(context, 'Renamed slide') },
+  'slide.selectRange': onTwo({ from: 0, to: 1 }),
+  'slide.selectSlides': onTwo({ indices: [0, 1] }),
+  'shape.insert': { ...onSlide(shape), inspection: inspectCommand('slide.inspect'), compare: context => contains(context, 'Sample') },
+  'shape.move': onShape({ dx: 5, dy: 10 }),
+  'shape.rename': onShape({ name: 'Audit Shape' }),
+  'edit.copy': onShape({}),
+  'edit.cut': onShape({}),
+  'edit.delete': onShape({}),
+  'edit.duplicate': onShape({}),
+  'edit.paste': onSlide({ text: 'Pasted sample' }),
+  'edit.pasteText': onSlide({ text: 'Plain sample' }),
+  'edit.selectAll': onShape({}),
+  'edit.undo': onShape({}),
+  'edit.redo': { setup: async context => { await addShape(context); await call(context, 'edit.undo'); } },
+};
+
+export const studio = {
+  namespace: 'deck',
+  cases: {
+    'file.export': { tool: 'deck.export', input: { format: 'pdf' } },
+    ...Object.fromEntries([
+      'document.inspect', 'file.info', 'file.properties', 'slide.inspect', 'slide.rename', 'slide.notes',
+      'slide.duplicate', 'shape.insert', 'shape.presets', 'animation.list', 'transition.list', 'guide.list',
+      'edit.pasteText', 'slide.selectSlides',
+    ].map(id => [id, commands[id]])),
+  },
+  sourceDocument: { sourceRecipe: addShape, save: context => ({
+    command: 'file.saveAs', params: save(context), file: 'audit.deckcraft',
+  }), mime: native },
+};
+
+export const observe = inspect;
+
+/** The open document for commands whose input is generated from the catalog. */
+export const ordinary = { setup: addShape };

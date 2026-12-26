@@ -71,6 +71,9 @@ const generated = new Map([
   ['pattern.png', ['-f', 'lavfi', '-i', 'testsrc=size=32x32:rate=1', '-frames:v', '1', '-c:v', 'png']],
   ['pattern.mp4', ['-f', 'lavfi', '-i', 'testsrc2=size=64x64:rate=24', '-t', '1', '-c:v', 'libx264']],
   ['tone.wav', ['-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000', '-t', '1']],
+  ['rag.ogg', ['-f', 'lavfi', '-i', 'sine=frequency=523:sample_rate=48000', '-t', '1', '-c:a', 'libvorbis']],
+  ['clip.mp4', ['-f', 'lavfi', '-i', 'testsrc2=size=64x64:rate=24', '-f', 'lavfi', '-i',
+    'sine=frequency=330:sample_rate=48000', '-t', '1', '-c:v', 'libx264', '-c:a', 'aac']],
 ]);
 
 export async function createSource({ source }: CraftCase, root: string) {

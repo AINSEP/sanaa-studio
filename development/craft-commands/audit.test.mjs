@@ -1,0 +1,84 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { digest, sample } from './catalog.mjs';
+import { runCommand, runControls } from './direct.mjs';
+import { evidence, indexFinal, replyLimitBytes } from './log.mjs';
+
+const wire = command => ({ name: 'command_run', arguments: { id: command, params: {} } });
+
+function sessionWith(invoke) {
+  return async ({ observeRequest, observeReply }, body) => {
+    let id = 0;
+    return body({
+      command: wire,
+      invoke: request => invoke(request, {
+        sent: () => observeRequest(++id),
+        reply: text => observeReply(text),
+      }),
+    });
+  };
+}
+
+test('hashes the complete reply and clips at a UTF-8 boundary', () => {
+  const raw = 'a'.repeat(replyLimitBytes - 1) + '🟢 extra';
+  const entry = evidence(raw);
+  assert.equal(entry.replyBytes, Buffer.byteLength(raw));
+  assert.equal(entry.replySha256, digest(raw));
+  assert.equal(entry.replyTruncated, true);
+  assert.equal(entry.rawReply, 'a'.repeat(replyLimitBytes - 1));
+});
+
+test('requires a send before counting a command row and rejects a second final row', async () => {
+  const run = sessionWith(async () => { throw new Error('session ended before send'); });
+  const row = await runCommand({ run, engine: 'materialcraft' }, 'graph.size', {});
+  assert.deepEqual(indexFinal([row], ['graph.size']).missing, ['graph.size']);
+
+  const live = sessionWith(async (_, observer) => {
+    observer.sent();
+    observer.reply('{"id":1,"result":{"content":[]}}');
+    return '{"width":64,"height":64}';
+  });
+  const final = await runCommand({ run: live, engine: 'materialcraft' }, 'graph.size', {});
+  assert.equal(final.ran, 'passed');
+  assert.equal(final.checked, 'not-checked');
+  assert.equal(indexFinal([final], ['graph.size']).seen.size, 1);
+  assert.throws(() => indexFinal([final, final], ['graph.size']), /duplicate final row/);
+  assert.throws(() => indexFinal([{ ...final, rawReply: 'changed' }], ['graph.size']), /does not match/);
+});
+
+test('a refusal can be retried without discarding its first request and reply', async () => {
+  let started = 0;
+  const run = sessionWith(async (_, observer) => {
+    observer.sent();
+    const text = ++started === 1 ? '{"ok":false,"error":"Missing selection"}' : '{"ok":true}';
+    observer.reply(text);
+    return text;
+  });
+  const result = await runCommand({ run, engine: 'materialcraft' }, 'edit.copy', { retry: { params: { ids: [1] } } });
+  assert.equal(result.ran, 'passed');
+  assert.equal(result.attempts.length, 2);
+  assert.equal(result.attempts[0].reason, 'Missing selection');
+  assert.equal(result.attempts[1].reason, null);
+});
+
+test('a control must refuse after dispatch', async () => {
+  const rows = [];
+  const run = sessionWith(async ({ arguments: args }, observer) => {
+    observer.sent();
+    return args.id === 'unknown-type' ? '{"error":"Invalid argument"}' : '{}';
+  });
+  const good = () => wire('valid');
+  const bad = () => wire('unknown-type');
+  const controls = { wrongType: { good, bad }, outside: { good, bad } };
+  const ok = await runControls({ run, log: row => rows.push(row) }, controls);
+  assert.equal(ok, false);
+  assert.equal(rows[0].ran, 'passed');
+  assert.equal(rows[1].checked, 'confirmed');
+  assert.equal(rows[2].checked, 'confirmed');
+});
+
+test('seeded sampling is independent of input ordering', () => {
+  const ids = Array.from({ length: 79 }, (_, i) => 'audit.command.' + i);
+  assert.deepEqual(sample(ids, 5, 'sample'), sample(ids.toReversed(), 5, 'sample'));
+  assert.equal(sample(ids, 5, 'sample').length, 4);
+});

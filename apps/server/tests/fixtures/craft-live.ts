@@ -37,7 +37,7 @@ async function poll<T extends z.ZodType>(
   }
 }
 
-async function install(host: Host, engine: string, report: Report) {
+export async function install(host: Host, engine: string, report: Report) {
   const first = engineJob.parse(await call(host, 'modules.engine.install', { id: engine }));
   const result = await poll(engineJob, () => call(host, 'modules.engine.job.get', { id: first.id }),
     job => job.state !== 'running');

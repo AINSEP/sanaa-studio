@@ -1,0 +1,77 @@
+import { outsideFile, wrongType } from '../control.mjs';
+import { inspectCommand } from '../direct.mjs';
+import { call, contains, file, inputs, mp4, output, play, project } from './common.mjs';
+
+export const media = ['pattern.mp4'];
+const halfSecond = 127008000000;
+const name = 'Audit Cut';
+const setup = play(['file.newProject', { name }]);
+const video = ({ session }) => session.paths.input['pattern.mp4'];
+const imported = async context => {
+  await setup(context);
+  const result = await call(context, 'file.import', { paths: [video(context)] });
+  if (!result.items?.length || result.errors?.length) throw new Error('Setup did not import the generated clip.');
+  return result.items;
+};
+const timeline = async context => {
+  const items = await imported(context);
+  await call(context, 'file.newSequenceFromClip', { items });
+};
+const newSequence = { name: 'Sample Timeline', width: 64, height: 64, fps: 24, audio: 1, video: 1 };
+const rendering = context => ({ path: output(context.session, 'audit.mp4'), format: 'h264', hardwareEncoding: 'off', range: 'entire', wait: true });
+const save = context => ({ path: output(context.session, 'audit.fcproj') });
+const marker = { time: halfSecond, name: 'Middle', comment: 'Generated clip' };
+const inspect = inspectCommand('project.inspect');
+const onProject = params => ({ setup, params });
+const onTimeline = params => ({ setup: timeline, params });
+
+export function controls(path) {
+  return {
+    wrongType: { ...wrongType('file.newBin', { name: 'Audit Bin' }), setup },
+    outside: outsideFile({ command: 'file.saveAs', setup: timeline, args: save }, path + '.fcproj'),
+  };
+}
+const reads = inputs('command.list effects.list events.list history.list jobs.list lut.list presets.list project.inspect project.items file.templates project.columns.list');
+const timelineReads = inputs('sequence.inspect mixer.inspect multicam.inspect graphics.list captions.list');
+const saved = { setup: timeline, params: save, files: file('audit.fcproj', project) };
+
+export const commands = {
+  ...Object.fromEntries(Object.entries(reads).map(([id, recipe]) => [id, { ...recipe, setup }])),
+  ...Object.fromEntries(Object.entries(timelineReads).map(([id, recipe]) => [id, { ...recipe, setup: timeline }])),
+  'file.newProject': { params: { name } },
+  'file.save': saved, 'file.saveAs': saved, 'file.saveCopy': saved,
+  'file.import': { setup, params: context => ({ paths: [video(context)] }) },
+  'file.mediaPropertiesFile': { params: context => ({ path: video(context) }) },
+  'file.newBin': { ...onProject({ name: 'Sample Bin' }), inspection: inspect, compare: context => contains(context, 'Sample Bin') },
+  'file.newSequence': { ...onProject(newSequence), inspection: inspect, compare: context => contains(context, newSequence.name) },
+  'file.newSequenceFromClip': { setup: imported, params: ({ setup: items }) => ({ items }) },
+  'file.newColorMatte': onProject({ color: '#39619c', seconds: 0.5 }),
+  'file.newBlackVideo': onProject({ seconds: 0.5 }),
+  'file.newAdjustmentLayer': onProject({ seconds: 0.5 }),
+  'file.newTransparentVideo': onProject({}),
+  'file.newOfflineFile': onProject({ name: 'Offline Sample', width: 64, height: 64, fps: 24, seconds: 1 }),
+  'file.exportMedia': { setup: timeline, params: rendering, files: file('audit.mp4', mp4) },
+  'sequence.addTracks': onTimeline({ video: 1, audio: 1 }),
+  'sequence.addEdit': onTimeline({ time: halfSecond }),
+  'sequence.addEditAllTracks': onTimeline({ time: halfSecond }),
+  'markers.add': onTimeline({ ...marker, target: 'program' }),
+  'markers.addChapter': onTimeline(marker),
+  'markers.addRange': onTimeline({ ...marker, durationFrames: 4 }),
+  'edit.selectAll': onTimeline({}), 'edit.deselectAll': onTimeline({}),
+};
+export const studio = {
+  namespace: 'film', source: 'pattern.mp4', options: { format: 'h264' },
+  cases: {
+    'file.exportMedia': { tool: 'film.export', input: { format: 'h264' } },
+    ...Object.fromEntries([
+      'sequence.inspect', 'sequence.addTracks', 'sequence.addEdit', 'sequence.addEditAllTracks', 'markers.add', 'markers.addChapter',
+      'markers.addRange', 'project.inspect', 'project.items', 'file.newBin', 'file.newColorMatte', 'edit.selectAll',
+      'edit.deselectAll', 'mixer.inspect', 'effects.list', 'presets.list',
+    ].map(id => [id, commands[id]])),
+  },
+};
+
+export const observe = inspect;
+
+/** The open document for commands whose input is generated from the catalog. */
+export const ordinary = { setup: timeline };
