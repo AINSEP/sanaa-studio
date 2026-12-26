@@ -4,6 +4,7 @@ import { chmod, copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises
 import { createServer } from 'node:http';
 import { delimiter, join, resolve } from 'node:path';
 import { build } from 'esbuild';
+import { z } from 'zod';
 import { createAgentClient, threadDirectory } from '@sanaa/chat-agent';
 import type { ChatProvider } from '@sanaa/chat';
 import { compose } from '../../src/composition/index.js';
@@ -112,4 +113,10 @@ async function isolatedHome(root: string, cli: 'codex' | 'opencode') {
   }
   process.env.HOME = home;
   return { restore() { if (previous === undefined) delete process.env.HOME; else process.env.HOME = previous; } };
+}
+
+// The reply's text may arrive in several deltas, split anywhere, so it is compared whole.
+export function spoken(reply: string) {
+  return [...reply.matchAll(/^event: text\ndata: (.*)$/gm)]
+    .map(match => z.object({ delta: z.string() }).parse(JSON.parse(match[1] ?? '')).delta).join('');
 }
