@@ -1,6 +1,11 @@
 name: FFmpeg release
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish the release. Only on main, and only with the owner''s go-ahead.'
+        type: boolean
+        default: false
 # CI waste rule 1: a newer build of the same ref replaces the older one, except on main.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref_name }}
@@ -20,46 +25,104 @@ jobs:
             target: darwin-arm64
           - os: macos-15-intel
             target: darwin-x64
+          - os: ubuntu-22.04
+            target: linux-x64
+          # Cross-compiled; the test job runs it on Windows.
+          - os: ubuntu-24.04
+            target: win32-x64
     runs-on: ${{ matrix.os }}
+    env:
+      FFMPEG_TARGET: ${{ matrix.target }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Install build tools (macOS)
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        run: brew install nasm pkgconf
+      - name: Install build tools (Linux)
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nasm pkg-config ${{ matrix.target == 'win32-x64' && 'mingw-w64' || '' }}
       - run: pnpm ffmpeg:build
         if: ${{ !cancelled() }}
       - run: node packages/ffmpeg/scripts/release.mjs "${{ matrix.target }}"
         if: ${{ !cancelled() }}
+      - name: Sizes and hashes
+        if: ${{ !cancelled() }}
+        working-directory: .cache/ffmpeg/release
+        run: |
+          ls -l
+          shasum -a 256 *
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
         with:
           name: ${{ matrix.target }}
           path: .cache/ffmpeg/release/
           if-no-files-found: error
-  publish:
+  test:
     needs: build
-    # Only main publishes a release; other branches run the build to check it.
-    if: github.ref == 'refs/heads/main'
+    # One failed build must not hide what the other platforms report.
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            target: darwin-arm64
+          - os: macos-15-intel
+            target: darwin-x64
+          - os: ubuntu-22.04
+            target: linux-x64
+          - os: windows-latest
+            target: win32-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: release
+      - name: Run the built FFmpeg
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir unpacked
+          tar -xzf release/ffmpeg-*-"${{ matrix.target }}".tar.gz -C unpacked
+          node packages/ffmpeg/scripts/verify.mjs unpacked "${{ matrix.target }}"
+  publish:
+    needs: [build, test]
+    # A run only publishes when asked to, on main; otherwise the archives stay as run artifacts.
+    if: github.ref == 'refs/heads/main' && inputs.publish
     runs-on: ubuntu-latest
     permissions:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      TAG: ffmpeg-9.1-sanaa.1
+      TAG: ffmpeg-9.1-sanaa.2
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: release
       - name: Publish archives and exact corresponding source
         run: |
-          archives=(
-            "release/darwin-arm64/${TAG}-darwin-arm64.tar.gz"
-            "release/darwin-x64/${TAG}-darwin-x64.tar.gz"
-          )
-          source=release/darwin-arm64/ffmpeg-9.1.tar.xz
-          cmp "$source" release/darwin-x64/ffmpeg-9.1.tar.xz
-          sha256sum "${archives[@]}" "$source"
-          gh release create "$TAG" "${archives[@]}" "$source" --draft --target "$GITHUB_SHA" \
-            --title "$TAG" --notes 'LGPL-2.1-or-later builds for macOS. The attached ffmpeg-9.1.tar.xz is the exact corresponding source for both builds. Each binary archive includes the build configuration and license notices.'
+          archives=()
+          for target in darwin-arm64 darwin-x64 linux-x64 win32-x64; do
+            archives+=("release/${target}/${TAG}-${target}.tar.gz")
+          done
+          sources=(release/darwin-arm64/ffmpeg-9.1.tar.xz release/darwin-arm64/libvpx-*.tar.gz release/darwin-arm64/opus-*.tar.gz)
+          for source in "${sources[@]}"; do
+            for target in darwin-x64 linux-x64 win32-x64; do
+              cmp "$source" "release/${target}/$(basename "$source")"
+            done
+          done
+          sha256sum "${archives[@]}" "${sources[@]}"
+          gh release create "$TAG" "${archives[@]}" "${sources[@]}" --draft --target "$GITHUB_SHA" \
+            --title "$TAG" --notes 'LGPL-2.1-or-later builds for macOS, Linux x64 and Windows x64, with libvpx and libopus linked in. The attached source archives are the exact corresponding source. Each binary archive includes the build configuration and license notices.'
           gh release edit "$TAG" --draft=false
