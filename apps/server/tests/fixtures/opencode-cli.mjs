@@ -1,4 +1,7 @@
 // Deliberately scripted OpenCode CLI wire fixture. It never calls any model API.
+import { readFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+
 const args = process.argv.slice(2);
 
 await reply();
@@ -18,6 +21,8 @@ async function reply() {
   const prompt = await readPrompt();
   if (!prompt.includes('fixture')) throw new Error('CLI did not receive the prompt on stdin.');
   if (model !== 'subq/subq-savant-1.4') throw new Error('CLI did not receive the pinned model.');
+  if (!args.includes('--auto')) throw new Error('The supported non-interactive permission flag is missing.');
+  await assertDirectories();
   const { url, authorization } = mcp(JSON.parse(process.env.OPENCODE_CONFIG_CONTENT ?? '{}'));
   if (process.env.SUBQ_API_KEY) throw new Error('Fixture unexpectedly inherited an API key.');
   const content = await callTool(url, authorization);
@@ -27,6 +32,19 @@ async function reply() {
   emit({ type: 'message.updated', properties: { info: { id: 'msg_fixture', sessionID, role: 'assistant', providerID: 'subq', modelID: model.slice('subq/'.length) } } });
   emit({ type: 'text', sessionID, part: { type: 'text', text: (session ? 'Resumed' : 'Started') + ' fixture at ' + content.route + ' with ' + model } });
   emit({ type: 'step_finish', sessionID, part: { type: 'step-finish', reason: 'stop', tokens: { input: 3, output: 7 } } });
+}
+
+async function assertDirectories() {
+  const marker = join(dirname(process.argv[1]), 'xdg-expectation.json');
+  const raw = await readFile(marker, 'utf8').catch(error => {
+    if (error.code === 'ENOENT') return undefined;
+    throw error;
+  });
+  if (raw === undefined) return;
+  const expected = JSON.parse(raw);
+  for (const name of ['XDG_DATA_HOME', 'XDG_CONFIG_HOME']) {
+    if (process.env[name] !== expected[name]) throw new Error('The CLI did not inherit ' + name + '.');
+  }
 }
 
 async function callTool(url, authorization) {

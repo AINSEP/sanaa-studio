@@ -1,17 +1,22 @@
-import type { IncomingMessage, RequestListener } from 'node:http';
+import type { RequestListener } from 'node:http';
 import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
-import { registerBrowserObservabilityRoute } from '@jini-ai/http-kit';
+import type { ObservabilitySignalSink } from '@jini-ai/core/contracts/observability-module';
+import { createNodeDispatcher } from '@jini-ai/http-kit/node-bridge';
+import { mountObservabilityRoutes } from '@jini-ai/observability/routes';
 import { pageEventsPath } from '@sanaa/contracts';
-// @ts-expect-error express ships no types; only Jini's route needs it, as the app to mount on.
-import express from 'express';
 
-/** Jini's browser telemetry route, handed requests by the Studio router. */
-export function pageEventsHandler({ observability, sameOrigin }: {
-  observability: ObservabilityPort; sameOrigin(req: IncomingMessage): boolean;
-}): RequestListener {
-  const app = express();
-  app.disable('x-powered-by');
-  const originPolicy = { isSameOrigin: ({ req }: { req: unknown }) => sameOrigin(req as IncomingMessage) };
-  registerBrowserObservabilityRoute({ app, path: pageEventsPath, observability, adapter: { originPolicy } });
-  return app;
+/** Called after the Studio router checks the origin and local access. Only the browser ingress is mounted. */
+export function pageEventsHandler(ingest: { observability: ObservabilityPort; signals?: ObservabilitySignalSink }): RequestListener {
+  const dispatcher = createNodeDispatcher({});
+  mountObservabilityRoutes({
+    reader: { readExamples: ingestOnly, readTimings: ingestOnly, readSlowest: ingestOnly },
+    host: { mount(route) {
+      if (route.access === 'ingest') dispatcher.server.route({ ...route, path: pageEventsPath });
+    } },
+  }, { ingest, origin: { originPolicy: { isSameOrigin: () => true } } });
+  return (incoming, out) => { void dispatcher.handle({ incoming, out }); };
+}
+
+function ingestOnly(): never {
+  throw new Error('Studio mounts only the browser ingress.');
 }

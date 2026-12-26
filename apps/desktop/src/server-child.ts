@@ -64,6 +64,7 @@ export function serverEnvironment(required: Omit<ServerLaunch, 'exec' | 'entry'>
     ELECTRON_RUN_AS_NODE: '1', PATH: required.path, SANAA_DATA_DIR: required.data,
     SANAA_STUDIO_DIR: required.studio, SANAA_AGENT_ENTRY: required.agent, SANAA_DESKTOP_PID: String(process.pid),
     ...traceEnvironment(parent), OPENCODE_BIN: parent.OPENCODE_BIN,
+    XDG_DATA_HOME: parent.XDG_DATA_HOME, XDG_CONFIG_HOME: parent.XDG_CONFIG_HOME,
   };
   for (const [, variable] of craftEnginePaths) {
     const value = parent[variable];

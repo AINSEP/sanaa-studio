@@ -4,11 +4,14 @@ import { inspectAgentExecutableResolution, opencodeAgentDef } from '@jini-ai/age
 import { readLoginShellEnvironment } from '@jini-ai/platform/child-environment';
 import { withoutCredentialEnv } from '@jini-ai/agent-runtime/provider-env';
 
+const xdgDirectories = ['XDG_DATA_HOME', 'XDG_CONFIG_HOME'] as const;
+
 const launchKeys = [
+  ...xdgDirectories,
   'PATH', 'Path', 'HOME', 'USERPROFILE', 'USER', 'LOGNAME', 'SHELL', 'SystemRoot',
   'windir', 'ComSpec', 'PATHEXT', 'TMPDIR', 'TEMP', 'TMP', 'LANG', 'LC_ALL', 'OPENCODE_BIN',
 ];
-const loginKeys = ['PATH', 'Path', 'OPENCODE_BIN'];
+const loginKeys = ['PATH', 'Path', 'OPENCODE_BIN', ...xdgDirectories];
 
 export function baseEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const home = homedir();
@@ -19,11 +22,13 @@ export function baseEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 
 export async function loginEnvironment(base: NodeJS.ProcessEnv): Promise<NodeJS.ProcessEnv> {
   const raw = await readLoginShellEnvironment({ baseEnv: base, excludedPrefixes: ['SANAA_', 'JINI_'], excludedKeys: [] }).catch(() => base);
-  // Login profiles may locate executables, but cannot redirect the home or supply CLI settings.
+  // Login profiles may locate executables and standard data directories. Keep the launcher's home and CLI settings.
   const filtered = withoutCredentialEnv({ env: raw }, { allowlist: loginKeys });
   const paths = new Set([base.PATH, base.Path, filtered.PATH, filtered.Path].filter(Boolean).join(delimiter).split(delimiter).filter(Boolean));
   const launch = withoutCredentialEnv({ env: base }, { allowlist: launchKeys });
-  const env: NodeJS.ProcessEnv = { ...launch, ...filtered, PATH: [...paths].join(delimiter) };
+  // Explicit launch values win if the login profile also supplies a data directory.
+  const launchDirectories = withoutCredentialEnv({ env: launch }, { allowlist: xdgDirectories });
+  const env: NodeJS.ProcessEnv = { ...launch, ...filtered, ...launchDirectories, PATH: [...paths].join(delimiter) };
   if (launch.OPENCODE_BIN !== undefined) env.OPENCODE_BIN = launch.OPENCODE_BIN;
   if (env.OPENCODE_BIN !== undefined) {
     env.OPENCODE_BIN = inspectOpencodeExecutable(env).configuredOverridePath ?? undefined;
@@ -47,7 +52,8 @@ export function createShellEnvironment(base: NodeJS.ProcessEnv, read = readLogin
 
 export function opencodeConfiguredEnv(env: NodeJS.ProcessEnv): Record<string, string> {
   const binary = env.OPENCODE_BIN?.trim();
-  return binary && isAbsolute(binary) ? { OPENCODE_BIN: binary } : {};
+  const directories = withoutCredentialEnv({ env }, { allowlist: xdgDirectories });
+  return binary && isAbsolute(binary) ? { ...directories, OPENCODE_BIN: binary } : directories;
 }
 
 export function inspectOpencodeExecutable(env: NodeJS.ProcessEnv) {

@@ -7,6 +7,8 @@ export const empty = z.strictObject({});
 export const json = z.json();
 export const pageSize = z.number().int().min(1).max(100).default(50);
 export const pagination = { limit: pageSize, after: id.optional() };
+export const approvalReloadMessage = 'Reload Studio to review approvals.';
+
 export const refusalCode = z.enum(['invalid_input', 'not_found', 'conflict', 'approval_required', 'approval_self_response', 'unavailable', 'busy', 'incident']);
 export const failure = z.strictObject({ ok: z.literal(false), code: refusalCode, message: z.string(), errorId: z.string().optional() });
 export const outcome = z.union([z.strictObject({ ok: z.literal(true), value: z.unknown() }), failure]);
