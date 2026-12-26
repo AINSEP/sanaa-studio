@@ -16,7 +16,7 @@ function choices(intent: LeaveIntent, items: readonly string[] | undefined): rea
   return [...items?.length ? [['save', save] as const] : [], ['discard', discard], ['cancel', english.Cancel]];
 }
 
-async function choose(window: BrowserWindow, show: Show, intent: LeaveIntent, items: readonly string[] | undefined) {
+async function choose(window: BrowserWindow, show: Show, { intent, items }: { intent: LeaveIntent; items: readonly string[] | undefined }) {
   if (window.isDestroyed()) return 'cancel';
   const options = choices(intent, items);
   const cancelId = options.length - 1;
@@ -66,7 +66,7 @@ export function guardEditorLeave(window: BrowserWindow, show: Show, report: (err
       const result = await askRenderer(contents, 'inspect', 2_000);
       return Array.isArray(result) ? result : undefined;
     },
-    choose: (intent, items) => choose(window, show, intent, items),
+    choose: (intent, items) => choose(window, show, { intent, items }),
     save: async () => {
       if (window.isDestroyed()) return false;
       return await askRenderer(contents, 'save', 60_000) === true;
