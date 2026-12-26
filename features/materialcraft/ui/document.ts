@@ -13,7 +13,7 @@ import {
  */
 
 const busy = 'MaterialCraft did not answer. Close its Home window or any other dialog in the editor and keep its tab visible.';
-const unsavable = 'MaterialCraft did not hand over a file. Open a Library material first, or click a graph of the package you mean. A package never saved before has to be saved in MaterialCraft once.';
+const unsavable = 'MaterialCraft did not hand over a file: a package made with its own New has none yet. Start one with New material in the Library menu (material.generate, then material.document.open), open a Library material, or click a graph of the package you mean.';
 /** Time for MaterialCraft to draw a few frames after a change. */
 const settleMs = 800;
 /** A shortcut that is taken answers well within this; the Home window takes none. */

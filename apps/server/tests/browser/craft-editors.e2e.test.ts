@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, before } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
-import { asset, craftJob, editorColors, job } from '@sanaa/contracts';
+import { asset, craftJob, editorColors, job, libraryPage } from '@sanaa/contracts';
 import type { Browser, Page } from 'playwright-core';
 import { editorCases, editorPage, type EditorCase } from './cases.js';
 import { pixels, writeSamples } from './samples.js';
@@ -326,6 +326,44 @@ test('SoundCraft shrinks to keep its transport buttons in a narrower window', { 
     assert.equal(await resize(1440), 0.7);
   } finally {
     await page.context().close();
+  }
+});
+
+test('a new MaterialCraft material is saved to the Library and opens again', { skip: !cases.some(entry => entry.id === 'materialcraft'), timeout: 600_000 }, async () => {
+  // Installed by the editor's own test above.
+  const packages = async () => libraryPage.parse(await studio.call('library.list', { limit: 100 })).items.filter(({ name }) => name.endsWith('.mcraft'));
+  const before = new Set((await packages()).map(({ id }) => id));
+  const added = async () => (await packages()).filter(({ id }) => !before.has(id));
+  const page = await openPage({ browser, studio, path: editorPath('materialcraft') });
+  const choose = async (name: string, said: string) => {
+    await page.locator('.studio-menu-row [data-fit="library"] button').click();
+    await page.getByRole('menuitem', { name, exact: true }).click();
+    await page.getByText(said).first().waitFor({ timeout: 240_000 });
+  };
+  let saved: string;
+  try {
+    await editorReady(page, 'materialcraft');
+    await choose('New material', 'Created in the Library and opened.');
+    const [created, ...others] = await added();
+    assert.equal(others.length, 0, 'New material files one package.');
+    await studio.call('material.document.edit', { steps: editorCases.find(entry => entry.id === 'materialcraft')!.steps });
+    await choose('Save to Library', 'Saved to the Library as a new item.');
+    const after_ = (await added()).filter(({ id }) => id !== created!.id);
+    assert.equal(after_.length, 1, 'Save to Library files one more.');
+    assert.deepEqual(after_[0]!.provenance?.sourceIds, [created!.id]);
+    saved = after_[0]!.id;
+  } finally {
+    await page.context().close();
+  }
+  // A page that never held the package opens what was saved.
+  const again = await openPage({ browser, studio, path: editorPath('materialcraft') });
+  try {
+    await editorReady(again, 'materialcraft');
+    await studio.call('material.document.open', { assetId: saved });
+    const [said] = (await studio.call('material.document.look', {}) as Looked).content;
+    assert.match(said?.text ?? '', /Surface detail/, 'The edit is in the saved package.');
+  } finally {
+    await again.context().close();
   }
 });
 

@@ -9,7 +9,9 @@ export type MenuItem = {
   focusEditor?: boolean;
 };
 /** What an editor page offers the Library menu. */
-export type LibraryMenu = { busy: boolean; incomplete?: boolean; files: readonly Pick<Asset, 'id' | 'name' | 'createdAt'>[]; open(id: string): void; save(): void };
+export type LibraryMenu = { busy: boolean; incomplete?: boolean; files: readonly Pick<Asset, 'id' | 'name' | 'createdAt'>[]; open(id: string): void; save(): void;
+  /** Present where the editor's own New gives a document that Save to Library cannot take. */
+  create?: { label: string; run(): void } };
 export type MenuEntry = MenuItem | { id: string; separator: true } | { id: string; heading: string };
 export type Menu = { id: string; label: string; items: readonly MenuEntry[] };
 export type PageMenus = Partial<Record<'file' | 'edit', readonly MenuItem[]>>;
@@ -108,6 +110,7 @@ export function editorLibraryMenu(context: MenuContext, library: LibraryMenu | u
   }));
   const none: MenuItem = { id: 'no-files', label: t('Nothing in the Library opens here'), disabled: true, run: () => undefined };
   return [
+    ...library.create ? [{ id: 'new', label: t(library.create.label), disabled: library.busy, focusEditor: true, run: library.create.run }] : [],
     { id: 'save', label: t('Save to Library'), disabled: library.busy, focusEditor: true, run: library.save },
     separator('library-open'),
     { id: 'open-heading', heading: t('Open from Library') },
