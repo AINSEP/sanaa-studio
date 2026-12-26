@@ -45,7 +45,7 @@ console.log('FFmpeg ' + pin.version + ' published in ' + ((Date.now() - started)
 
 async function compile(source, prefix) {
   // Only the libraries just built are visible to configure; nothing installed on the machine is.
-  const build = { cwd: source, environment: { ...env, PKG_CONFIG_LIBDIR: join(prefix, 'lib', 'pkgconfig') } };
+  const build = { cwd: source, environment: { ...env, ...settings.environment, PKG_CONFIG_LIBDIR: join(prefix, 'lib', 'pkgconfig') } };
   console.log('Compiling FFmpeg ' + pin.version + ' for ' + target + ' at reduced priority with ' + jobs + ' jobs.');
   await run('nice', ['-n', '10', './configure', ...settings.flags], { ...build, timeout: 240_000 });
   await run('nice', ['-n', '10', 'make', '-j' + jobs, ...binaries], { ...build, timeout: 90 * 60_000 });

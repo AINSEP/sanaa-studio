@@ -1,6 +1,7 @@
 import { cp, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { sha256 } from './source.mjs';
+import { minimumMacos } from './targets.mjs';
 
 /**
  * The licence and source notice go in before the binaries and the manifest last, so a publish that
@@ -39,6 +40,7 @@ function sourceNotice({ config, target, pin }) {
     '- SHA-256: `' + pin.sourceSha256 + '`\n' +
     '- [Release signature](' + pin.sourceUrl + '.asc)\n\n' +
     'The ' + target + ' executables were produced with the following configure line.\n\n```sh\n' + config + '\n```\n\n' +
+    (target.startsWith('darwin') ? 'Set `MACOSX_DEPLOYMENT_TARGET=' + minimumMacos + '` for FFmpeg and its libraries. ' : '') +
     'Then run `make ffmpeg ffprobe`. There are no Sanaa patches. See `LICENSE.LGPL` and `COPYING.LGPLv2.1`. ' +
     'The exact tarball is retained in the build cache and included when staging the full desktop distribution.\n' +
     libraryNotice(pin.libraries ?? []);

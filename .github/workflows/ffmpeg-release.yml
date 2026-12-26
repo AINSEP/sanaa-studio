@@ -91,10 +91,24 @@ jobs:
           path: release
       - name: Run the built FFmpeg
         if: ${{ !cancelled() }}
+        shell: bash
         run: |
           mkdir unpacked
           tar -xzf release/ffmpeg-*-"${{ matrix.target }}".tar.gz -C unpacked
           node packages/ffmpeg/scripts/verify.mjs unpacked "${{ matrix.target }}"
+      # Information only: the release Studio downloads today, which is not replaced.
+      - name: Report the published sanaa.1 minimum macOS
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir published
+          gh release download ffmpeg-9.1-sanaa.1 --repo "$GITHUB_REPOSITORY" --pattern '*-${{ matrix.target }}.tar.gz' --dir published
+          tar -xzf published/*.tar.gz -C published
+          for name in ffmpeg ffprobe; do
+            echo "published ${name}:"
+            otool -l "published/bin/${{ matrix.target }}/${name}" | grep -E -A4 'LC_BUILD_VERSION|LC_VERSION_MIN_MACOSX'
+          done
   publish:
     needs: [build, test]
     # A run only publishes when asked to, on main; otherwise the archives stay as run artifacts.

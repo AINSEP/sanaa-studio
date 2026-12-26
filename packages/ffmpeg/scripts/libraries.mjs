@@ -27,7 +27,7 @@ export async function buildLibraries({ libraries, target, cache, work, notices, 
 
 async function compile({ library, source, prefix, target, jobs }) {
   const recipe = recipes[library.name](target);
-  const build = { cwd: source, environment: { ...env, ...recipe.environment } };
+  const build = { cwd: source, environment: { ...env, ...target.environment, ...recipe.environment } };
   console.log('Compiling ' + library.name + ' ' + library.version + '.');
   await run('nice', ['-n', '10', './configure', '--prefix=' + prefix, '--disable-shared', '--enable-static', ...recipe.flags],
     { ...build, timeout: 240_000 });

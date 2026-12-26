@@ -83,6 +83,7 @@ jobs:
       - run: pnpm exec playwright-core install --with-deps chromium
         if: ${{ !cancelled() }}
       - run: pnpm build
+        if: ${{ !cancelled() }}
       - name: Open every pinned editor in Studio
         if: ${{ !cancelled() }}
         run: node --conditions=@sanaa/source --import tsx --test apps/server/tests/browser/craft-editors.e2e.test.ts

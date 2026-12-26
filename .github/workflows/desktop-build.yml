@@ -33,6 +33,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+        if: ${{ !cancelled() }}
       - if: ${{ !cancelled() && runner.os == 'macOS' }}
         run: brew install nasm pkgconf
       - if: ${{ !cancelled() && runner.os == 'macOS' }}

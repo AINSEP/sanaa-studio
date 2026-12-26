@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { isLgplBuildconf } from '../lgpl.mjs';
 import { run } from './commands.mjs';
 import { sha256 } from './source.mjs';
-import { targetFor } from './targets.mjs';
+import { minimumMacos, targetFor } from './targets.mjs';
 
 const [directory, target] = process.argv.slice(2);
 const root = resolve(directory);
@@ -20,6 +20,9 @@ const work = await mkdtemp(join(tmpdir(), 'sanaa-ffmpeg-verify-'));
 
 try {
   for (const name of ['ffmpeg', 'ffprobe']) await check(name + ' is the pinned LGPL build', () => identity(name));
+  if (settings.host.startsWith('darwin')) {
+    for (const name of ['ffmpeg', 'ffprobe']) await check(name + ' runs on macOS ' + minimumMacos, () => oldestMacos(name));
+  }
   await check('the WebM encoders are present and no GPL encoder is', encoders);
   await check('WebM export with VP9 and Opus', () => encode({ file: 'clip.webm', video: ['libvpx-vp9'], audio: 'libopus', codecs: ['vp9', 'opus'] }));
   if (settings.h264) {
@@ -51,6 +54,14 @@ async function identity(name) {
   expect(isLgplBuildconf(buildconf), 'The configuration is not LGPL only.');
   expect(artifact.configure.split(/\s+/).slice(1).every(flag => flags.has(flag)), 'The configuration does not match the manifest.');
   expect((await output(name, ['-version'])).startsWith(name + ' version ' + manifest.version), 'The version does not match the manifest.');
+}
+
+async function oldestMacos(name) {
+  const commands = await run('otool', ['-l', binary(name)], { capture: true, limit: 4 * 1024 * 1024, environment: process.env });
+  const found = /\bminos ([\d.]+)|LC_VERSION_MIN_MACOSX\s+cmdsize \d+\s+version ([\d.]+)/.exec(commands);
+  const version = found?.[1] ?? found?.[2];
+  expect(version, 'The executable names no minimum macOS version.');
+  expect(Number.parseFloat(version) <= Number.parseFloat(minimumMacos), 'The executable needs macOS ' + version + '.');
 }
 
 async function encoders() {

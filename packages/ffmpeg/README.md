@@ -10,6 +10,9 @@ for WebM, libvpx (VP9) and libopus. Studio does not link to the binaries.
 | linux-x64 | none | yes | Linux |
 | win32-x64 | Media Foundation | yes | Linux, cross-compiled |
 
+The macOS executables run on macOS 13 and later, the desktop app's own minimum;
+`scripts/verify.mjs` checks it.
+
 macOS also provides HEVC through VideoToolbox, and every target has the native
 AAC encoder. Linux has no H.264 encoder that works without GPL code or
 particular hardware, so it offers WebM. Windows N editions need Microsoft's

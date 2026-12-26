@@ -1,7 +1,10 @@
 // One entry per platform Studio builds FFmpeg for. Every target uses the same licence settings.
 const common = ['--disable-gpl', '--disable-nonfree', '--enable-libvpx', '--enable-libopus', '--pkg-config-flags=--static',
   '--disable-doc', '--disable-debug', '--disable-ffplay', '--disable-autodetect'];
+// The oldest macOS the desktop app supports. Without it the compiler targets the build machine's own version.
+export const minimumMacos = '13.0';
 const mac = host => ({ host, exe: '', h264: 'h264_videotoolbox', libvpx: [], opus: [],
+  environment: { MACOSX_DEPLOYMENT_TARGET: minimumMacos },
   flags: [...common, '--enable-videotoolbox', '--enable-audiotoolbox', '--enable-pthreads', '--disable-x86asm'] });
 const cross = 'x86_64-w64-mingw32-';
 
