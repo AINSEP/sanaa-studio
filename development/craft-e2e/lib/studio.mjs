@@ -1,4 +1,6 @@
 import { createWriteStream } from 'node:fs';
+import { get } from 'node:http';
+import { once } from 'node:events';
 import { readFile, rename, rm } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { Readable } from 'node:stream';
@@ -9,8 +11,8 @@ import { chatFrames } from './sse.mjs';
 export function createStudio(baseUrl) {
   if (!/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(baseUrl)) throw new Error('Studio must use a loopback URL.');
   const request = (path, init = {}) => fetch(baseUrl + path, { signal: AbortSignal.timeout(45_000), ...init, redirect: 'error' });
-  const call = async (id, input = {}, approval) => {
-    const response = await request('/api/tools/call', json({ id, input, approval }));
+  const call = async (id, input = {}, approval, headers) => {
+    const response = await request('/api/tools/call', json({ id, input, approval }, headers));
     const result = await response.json();
     if (!response.ok || !result.ok) throw refused(id, response, result);
     return result.value;
@@ -21,7 +23,7 @@ export function createStudio(baseUrl) {
     newConversation: () => call('chat.conversation.create'),
     async send({ input, signal, record, approve }) {
       const response = await checked(await request('/api/chat', { ...json(input), signal }), 'Send chat turn');
-      return collect(response, { call, record, approve });
+      return collect(response, { answer: ownerAnswer(baseUrl, call), record, approve });
     },
     async stage(path) {
       const response = await request('/api/uploads?' + new URLSearchParams({ name: basename(path) }), {
@@ -36,8 +38,24 @@ export function createStudio(baseUrl) {
   };
 }
 
-function json(body) {
-  return { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) };
+function json(body, headers) {
+  return { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) };
+}
+
+/** The owner's cookie, which Studio hands to a browser opening a page. `fetch` cannot send a navigation's headers. */
+async function ownerCookie(baseUrl) {
+  const headers = { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document', 'sec-fetch-site': 'none' };
+  const [response] = await once(get(baseUrl + '/', { headers }), 'response');
+  response.resume();
+  return response.headers['set-cookie']?.[0]?.split(';')[0];
+}
+
+/** Only the owner's own page may answer an approval card. */
+function ownerAnswer(baseUrl, call) {
+  return async input => {
+    const cookie = await ownerCookie(baseUrl);
+    return call('chat.approval.respond', input, undefined, cookie ? { cookie } : undefined);
+  };
 }
 
 async function checked(response, action) {
@@ -50,7 +68,7 @@ function refused(action, response, result) {
   return Object.assign(new Error(action + ': ' + (detail || 'HTTP ' + response.status)), { code: result?.code });
 }
 
-async function collect(response, { call, record, approve }) {
+async function collect(response, { answer, record, approve }) {
   if (!response.headers.get('content-type')?.startsWith('text/event-stream') || !response.body) {
     throw new Error('Studio did not open a chat SSE stream.');
   }
@@ -58,17 +76,17 @@ async function collect(response, { call, record, approve }) {
     if (event === 'end') return data.status;
     if (event === 'error') throw new Error(data.message);
     if (event === 'text') record.text += data.delta;
-    if (event === 'tool') await observedTool(data, { call, record, approve });
+    if (event === 'tool') await observedTool(data, { answer, record, approve });
   }
   throw new Error('Studio closed the chat stream before a terminal event.');
 }
 
 /** The runner plays the owner and answers approval cards. */
-async function observedTool(frame, { call, record, approve }) {
+async function observedTool(frame, { answer, record, approve }) {
   record.events.push(frame);
   if (frame.kind !== 'tool_use' || frame.name !== 'studio_approval') return;
   try {
-    await call('chat.approval.respond', { id: frame.id, approve });
+    await answer({ id: frame.id, approve });
     record.approvals.push({ tool: frame.input?.tool, approved: approve });
   } catch (error) { record.errors.push({ toolUseId: frame.id, message: describe(error) }); }
 }
