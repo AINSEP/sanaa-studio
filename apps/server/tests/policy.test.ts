@@ -78,7 +78,7 @@ test('a chat reply buffered at the deadline permits one action and rejects repla
   const reply = { id: card.id, approve: true };
   assert.deepEqual(await approvals.respond(reply), { accepted: true });
   await assert.rejects(async () => approvals.respond(reply), { code: 'not_found' });
-  assert.equal(await approvals.wait(card, new AbortController().signal), true);
+  assert.deepEqual(await approvals.wait(card, new AbortController().signal), { confirmed: true });
   const reviewed = { ...call, approval: card.id };
   assert.deepEqual(await dispatcher.call(reviewed, 'owner'), { ok: true, value: { runs: 1 } });
   await assert.rejects(async () => approvals.respond(reply), { code: 'not_found' });
@@ -127,7 +127,7 @@ for (const inChat of [true, false]) {
     host.expire(card.expiresAt);
     // Listing prunes expired cards, as any other caller does while the re-dispatch is queued.
     assert.deepEqual(host.approvals.list(), []);
-    if (inChat) assert.equal(await host.approvals.wait(card, new AbortController().signal), true);
+    if (inChat) assert.deepEqual(await host.approvals.wait(card, new AbortController().signal), { confirmed: true });
     const reviewed = { ...host.call, approval: card.id };
     assert.equal((await host.dispatcher.call({ ...reviewed, input: { amount: 2 } }, 'owner')).ok, false, 'Changed inputs never match.');
     assert.equal((await host.dispatcher.call(reviewed, 'owner')).ok, true);

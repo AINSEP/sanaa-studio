@@ -79,11 +79,18 @@ function createRuntimeChoice(deps: Dependencies, closing: ReturnType<typeof crea
     chosen ??= saved;
     return chosen;
   };
+  /** Calls the provider at once when there is no saved selection to read first, so its check starts as it is asked for. */
+  const withSelected = async <T>(work: (first?: ProviderId) => Promise<T>) => {
+    if (!deps.selection || chosen !== undefined) return work(chosen);
+    const first = await selected();
+    // Studio may have closed while the selection was read; no check starts then.
+    if (closing.started()) throw new Refusal('unavailable', 'Studio is closing.');
+    return work(first);
+  };
   return {
     selected,
     async inventory(input: { refresh: boolean; early?: boolean }) {
-      const first = await selected();
-      const providers = await closing.during(() => deps.provider.inventory({ ...input, first }));
+      const providers = await closing.during(() => withSelected(first => deps.provider.inventory({ ...input, first })));
       return { providers, selected: await selected() ?? preferred(providers) };
     },
     async select(provider: ProviderId) {
@@ -92,7 +99,7 @@ function createRuntimeChoice(deps: Dependencies, closing: ReturnType<typeof crea
       chosen = provider;
       return { selected: provider };
     },
-    agents: (input: { refresh: boolean }) => closing.during(async () => deps.provider.agents?.({ ...input, first: await selected() })),
+    agents: (input: { refresh: boolean }) => closing.during(() => withSelected(async first => deps.provider.agents?.({ ...input, first }))),
   };
 }
 function conversations(deps: Dependencies, { settings, ensureIdle, active }: {

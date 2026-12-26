@@ -224,6 +224,17 @@ test('closing does not wait for a provider check that is still running, and star
   assert.equal(checks, 1);
 });
 
+test('the saved selection is the CLI checked first', async () => {
+  const asked: (string | undefined)[] = [];
+  const provider: ChatProvider = { ...fakeProvider(async () => ({})), inventory: async ({ first }) => { asked.push(first); return []; } };
+  const selection: ChatSelection = { read: async () => 'codex', save: async () => {} };
+  const service = serviceWith({ history: fakeHistory().history, provider, selection });
+  await service.inventory({ refresh: false });
+  await service.select('opencode');
+  await service.inventory({ refresh: true });
+  assert.deepEqual(asked, ['codex', 'opencode']);
+});
+
 test('a finished reply can still be read after the next send has started', async () => {
   const { history, saved } = fakeHistory();
   const provider = fakeProvider(async ({ emit }) => { emit({ kind: 'text', text: 'ok' }); return {}; });
