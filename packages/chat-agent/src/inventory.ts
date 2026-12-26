@@ -15,16 +15,19 @@ const providerAuth = { ok: 'signed-in', missing: 'signed-out', unknown: 'unknown
 
 const keptFor = 60_000;
 type Scan = Awaited<ReturnType<typeof scan>>;
-/** A scan as the cache keeps it: when it ended, and how many turns had failed when it started. */
-type Kept = Scan & { at: number; since: number };
+/** A scan, or what a running one knows so far, with how many turns had failed when it started. */
+type Marked = Scan & { since: number };
+/** A scan as the cache keeps it: also when it ended. */
+type Kept = Marked & { at: number };
 /** The CLI to check before the others, and where to tell what is known once it has answered. */
 type Lead = { first?: ProviderId; publish(scan: Scan): void };
 
 /**
  * Jini's probe cache keeps the last scan for 60 seconds. A chat turn (`turn` names its CLI) does not wait for a newer
  * one while the last scan has that CLI installed and signed in: the cache refreshes behind it and the CLI reports its
- * own sign-out. Otherwise the turn waits, so someone who has just signed in is not refused. After a turn fails in the
- * CLI, the next one also waits, for a scan started after that failure: it may have been a sign-out the CLI did not name.
+ * own sign-out. Otherwise the turn waits, so someone who has just signed in is not refused: until the running scan
+ * shows its CLI installed and signed in, or else until that scan ends. After a turn fails in the CLI, only a scan
+ * started after that failure counts: it may have been a sign-out the CLI did not name.
  *
  * Known limit: if the owner switches a CLI from subscription to API-key sign-in, one turn can still start on the old
  * scan (and use the key) before the refresh refuses the next.
@@ -43,7 +46,8 @@ export function createInventory(base: NodeJS.ProcessEnv, { driver, scanner = sca
     const since = running = failures;
     failed = undefined;
     try {
-      return { ...await scanner(base, driver, { first: chosen, publish: early.publish }), since, at: Date.now() };
+      const lead = { first: chosen, publish: (known: Scan) => early.publish({ ...known, since }) };
+      return { ...await scanner(base, driver, lead), since, at: Date.now() };
     } catch (error) {
       failed = { error };
       throw error;
@@ -57,7 +61,10 @@ export function createInventory(base: NodeJS.ProcessEnv, { driver, scanner = sca
     const kept = await cache.read({});
     // A scan under way is newer than the kept one, so only a turn answers from the kept one meanwhile.
     if (!refresh && kept && usable(kept, turn) && (turn || running === undefined)) return kept;
-    return soon ? early.orWhole(whole) : whole();
+    // The external driver has nothing to sign in to, so its turn takes the whole scan.
+    if (turn ? turn === externalDriver : !soon) return whole();
+    // A turn must not be refused on a row that is still being checked, so only a signed-in one answers it early.
+    return early.orWhole(whole, known => known.since >= failures && (!turn || ready(known, turn)));
   }
   async function whole(): Promise<Scan> {
     // Join the running scan, unless it started before the last failed turn: then one more is queued behind it.
@@ -87,18 +94,18 @@ function ready({ providers }: Scan, id: ProviderStatus['id']) {
 
 /** What a running scan already knows, for a caller that does not want to wait for every CLI. */
 function createEarlyAnswers() {
-  let known: Scan | undefined;
-  const listeners = new Set<(scan: Scan) => void>();
+  let known: Marked | undefined;
+  const listeners = new Set<(scan: Marked) => void>();
   return {
-    publish(scan: Scan) {
+    publish(scan: Marked) {
       known = scan;
       for (const hear of listeners) hear(scan);
     },
     clear() { known = undefined; },
-    /** The running scan's early answer if it gives one, otherwise the whole scan. */
-    async orWhole(whole: () => Promise<Scan>): Promise<Scan> {
-      let hear!: (scan: Scan) => void;
-      const answer = new Promise<Scan>(resolve => { hear = resolve; });
+    /** The first early answer of a running scan that `counts`, otherwise the whole scan. */
+    async orWhole(whole: () => Promise<Scan>, counts: (scan: Marked) => boolean): Promise<Scan> {
+      let hear!: (scan: Marked) => void;
+      const answer = new Promise<Scan>(resolve => { hear = scan => { if (counts(scan)) resolve(scan); }; });
       listeners.add(hear);
       if (known) hear(known);
       try { return await Promise.race([answer, whole()]); }

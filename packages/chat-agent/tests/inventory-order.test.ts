@@ -76,3 +76,81 @@ test('an early read answers with the selected CLI while the scan runs on, and a 
   scans[1]!.end();
   assert.deepEqual((await rest).providers, whole);
 });
+
+type Scanned = { providers: ProviderStatus[]; env: NodeJS.ProcessEnv };
+const row = (id: ProviderStatus['id'], auth: ProviderStatus['auth']): ProviderStatus => ({ id, installed: true, auth });
+const checking = (id: ProviderStatus['id']): ProviderStatus => ({ id, installed: false, auth: 'unknown', checking: true });
+const scanned = (mark: string, ...providers: ProviderStatus[]): Scanned => ({ providers, env: { MARK: mark } });
+const codex = { refresh: false, turn: 'codex' } as const;
+
+/** An inventory whose scans publish and end only when the test says. */
+function openScans() {
+  const scans: { publish(value: Scanned): Promise<void>; end(value: Scanned): Promise<void> }[] = [];
+  const inventory = createInventory({}, { scanner: (_base, _driver, { publish }) => new Promise<Scanned>(resolve => {
+    scans.push({
+      publish: async value => { publish(value); await settled(); },
+      end: async value => { resolve(value); await settled(); },
+    });
+  }) });
+  /** A read, and the mark of the answer it has had so far. */
+  function ask(query: Parameters<typeof inventory>[0]) {
+    const seen: { mark?: string } = {};
+    void inventory(query).then(scan => { seen.mark = scan.env.MARK; });
+    return seen;
+  }
+  return { inventory, scans, ask };
+}
+
+test('a cold turn starts on the early answer while the other checks are still open', async () => {
+  const { scans, ask } = openScans();
+  const turn = ask(codex);
+  await settled();
+  await scans[0]!.publish(scanned('early', row('codex', 'signed-in'), checking('claude')));
+  assert.equal(turn.mark, 'early');
+  const next = ask(codex);
+  await settled();
+  assert.equal(next.mark, 'early', 'A turn arriving later is told at once.');
+  assert.equal(scans.length, 1);
+});
+
+test('a turn whose CLI is signed out or still being checked early waits for the whole scan', async () => {
+  for (const early of [row('codex', 'signed-out'), row('codex', 'unknown'), checking('codex')]) {
+    const { scans, ask } = openScans();
+    const turn = ask(codex);
+    await settled();
+    await scans[0]!.publish(scanned('early', early, row('claude', 'signed-in')));
+    assert.equal(turn.mark, undefined, early.auth);
+    await scans[0]!.end(scanned('whole', row('codex', 'signed-in')));
+    assert.equal(turn.mark, 'whole');
+  }
+});
+
+test('an external driver turn waits for the whole scan', async () => {
+  const { scans, ask } = openScans();
+  const turn = ask({ refresh: false, turn: 'external-driver' });
+  await settled();
+  await scans[0]!.publish(scanned('early', row('external-driver', 'signed-in')));
+  assert.equal(turn.mark, undefined);
+  await scans[0]!.end(scanned('whole', row('external-driver', 'signed-in')));
+  assert.equal(turn.mark, 'whole');
+});
+
+test('after a failed turn neither a turn nor an early read is answered by the older scan', async () => {
+  const { inventory, scans, ask } = openScans();
+  const signedIn = (mark: string) => scanned(mark, row('codex', 'signed-in'), checking('claude'));
+  const first = ask(codex);
+  await settled();
+  await scans[0]!.publish(signedIn('older'));
+  assert.equal(first.mark, 'older');
+  inventory.turnFailed({ started: true, cancelled: false, error: new Error('failed') });
+  // The older scan is still running and its early answer is still at hand.
+  const turn = ask(codex);
+  const read = ask({ refresh: false, early: true });
+  await settled();
+  await scans[0]!.publish(signedIn('older'));
+  await scans[0]!.end(signedIn('older'));
+  assert.deepEqual([turn.mark, read.mark], [undefined, undefined]);
+  assert.equal(scans.length, 2);
+  await scans[1]!.publish(signedIn('newer'));
+  assert.deepEqual([turn.mark, read.mark], ['newer', 'newer']);
+});

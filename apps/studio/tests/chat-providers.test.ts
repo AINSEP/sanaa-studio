@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ProviderStatus } from '@sanaa/contracts';
 import type { StudioApi } from '../src/shared/api.js';
-import { useChatInventory } from '../src/shared/chat-providers.js';
+import { modelStatus, useChatInventory } from '../src/shared/chat-providers.js';
 import { pickerAgents } from '../src/shared/chat-settings/runtime.js';
 import { runHook } from './run-hook.js';
 
@@ -38,6 +38,22 @@ test('the selected CLI is shown while the others are still being checked', async
   finish();
   await hook.settle();
   assert.deepEqual(hook.current.providers.map(row => row.auth), ['signed-in', 'signed-out']);
+  hook.unmount();
+});
+
+test('rows still being checked are shown as not known when the second read fails', async () => {
+  const known = { id: 'codex', installed: true, auth: 'signed-in' };
+  let reads = 0;
+  const { hook } = inventory(async () => {
+    reads += 1;
+    if (reads > 1) return { ok: false, code: 'unavailable', message: 'No' };
+    return { ok: true, value: { providers: [known, { id: 'claude', installed: false, auth: 'unknown', checking: true }], selected: 'codex' } };
+  });
+  await hook.settle();
+  assert.equal(hook.current.failed, 'check');
+  const t = ((key: string) => key) as Parameters<typeof modelStatus>[1];
+  assert.deepEqual(hook.current.providers.map(row => [row.id, row.checking ?? false, modelStatus(row, t)]),
+    [['codex', false, 'Signed in'], ['claude', false, 'Status not known']]);
   hook.unmount();
 });
 
