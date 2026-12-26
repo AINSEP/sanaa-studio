@@ -107,5 +107,6 @@ test('the list of commands which cannot run has to agree with the engine in both
   assert.deepEqual(disagreements(rows, ['a', 'b', 'e']),
     [{ command: 'b', listed: true, ran: 'refused' }, { command: 'c', listed: false, ran: 'unavailable' }]);
   assert.ok((await catalog('vectorcraft')).unavailable.includes('file.export.pdf'));
-  assert.deepEqual((await catalog('photocraft')).unavailable, []);
+  assert.ok((await catalog('photocraft')).unavailable.includes('layer.exportAs'));
+  assert.deepEqual((await catalog('soundcraft')).unavailable, []);
 });
