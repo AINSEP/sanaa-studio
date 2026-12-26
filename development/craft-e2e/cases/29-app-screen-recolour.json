@@ -1,0 +1,35 @@
+{
+  "id": "29-app-screen-recolour",
+  "intent": "Change the button and wording on an attached screen, then export PNG and SVG.",
+  "engines": [
+    "figcraft",
+    "library"
+  ],
+  "fixtures": [
+    "signin.svg"
+  ],
+  "turns": [
+    "Here's our sign-in screen. Make the button green (#1f7a4d) and change Log in to Sign in.",
+    "Now change the heading to Welcome back.",
+    "PNG and SVG of it, please."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "png",
+      "checks": [
+        "The screen with heading Welcome back and a green button reading Sign in."
+      ]
+    },
+    {
+      "kind": "svg",
+      "checks": [
+        "The same screen as vector artwork."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "The edit was made on the attached screen with FigCraft, keeping its background, the line of text and the layout.",
+    "The button is green (#1f7a4d) and reads Sign in, centred; the heading reads Welcome back; neither old wording remains.",
+    "The PNG and the SVG show the same design, nothing cut off or moved out of place."
+  ]
+}

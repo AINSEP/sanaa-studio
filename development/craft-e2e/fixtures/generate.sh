@@ -67,6 +67,35 @@ SVG
     [[ -s $out/$name ]] && exit 0
     python3 -B "$here/deck.py" "$stage/$name"
     ;;
+  signin.svg)
+    # A phone screen a designer might hand over: a heading, one line of text and a button.
+    [[ -s $out/$name ]] && exit 0
+    cat >"$stage/$name" <<'SVG'
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+  <rect width="390" height="844" fill="#f7f5f0"/>
+  <text x="32" y="180" font-family="Inter, sans-serif" font-size="34" font-weight="700" fill="#1d2b36">Hello there</text>
+  <text x="32" y="222" font-family="Inter, sans-serif" font-size="17" fill="#4a5a66">Your notes are waiting.</text>
+  <rect x="32" y="700" width="326" height="56" rx="14" fill="#2f5fd0"/>
+  <text x="195" y="735" text-anchor="middle" font-family="Inter, sans-serif" font-size="18" font-weight="600" fill="#ffffff">Log in</text>
+</svg>
+SVG
+    ;;
+  leaflet.idml)
+    [[ -s $out/$name ]] && exit 0
+    python3 -B "$here/leaflet.py" "$stage/$name"
+    ;;
+  stage.anicraft)
+    # An empty animation: a white 640x360 stage at 12 frames a second, with one layer and one frame.
+    [[ -s $out/$name ]] && exit 0
+    cat >"$stage/$name" <<'JSON'
+{"format":"anicraft","version":3,"generator":"AniCraft 0.3.0","paths":[],"document":{
+ "stage":{"width":640,"height":360,"fps":12.0,"background":{"r":1.0,"g":1.0,"b":1.0,"a":1.0}},
+ "scenes":[{"name":"Scene 1","timeline":{"layers":[{"id":1,"name":"Layer 1","kind":"Normal","visible":true,"locked":false,
+ "outline":false,"color":{"r":0.31,"g":0.64,"b":1.0,"a":1.0},
+ "keyframes":[{"start":0,"duration":1,"elements":[],"tween":null,"label":""}]}]}}],
+ "library":[],"next_id":2}}
+JSON
+    ;;
   *) printf 'Unknown Craft fixture: %s\n' "$name" >&2; exit 2 ;;
 esac
 mv -f -- "$stage/$name" "$out/$name"
