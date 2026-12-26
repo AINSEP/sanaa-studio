@@ -1,5 +1,6 @@
 import { type EditorDocument, type EditorDocumentPort } from '@sanaa/contracts';
 import { captureDownload, commandDocument, decodeBase64, editorLoadMs, frameView, pageApi, type PageApi, pause, until } from '@sanaa/contracts/browser';
+import { stem } from '@sanaa/craft/editor';
 
 /*
  * Everything Studio knows about SoundCraft's page. It publishes `window.soundcraft` for commands, takes a file dropped
@@ -11,6 +12,7 @@ type Api = PageApi & { docInspect(): Promise<Session>; uiInspect(): Promise<{ di
 type Session = { name: string; path: string | null; sources: unknown[] } & Record<string, unknown>;
 
 const session = /\.scraftz?$/i;
+const unnamedSession = 'Untitled';
 const busy = 'SoundCraft did not offer the file. Close any open dialog in the editor and keep its tab visible.';
 const pollMs = 250;
 const polls = 240;
@@ -35,7 +37,10 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
   return { ...port, theme: scheme => page.execute('ui.theme', { mode: scheme }) };
 }
 
-type Page = { frame: HTMLIFrameElement; api(): Promise<Api>; execute: PageApi['execute'] };
+type Page = {
+  frame: HTMLIFrameElement; api(): Promise<Api>; execute: PageApi['execute'];
+  firstSound?: { name: string; source: string };
+};
 
 /** The notice on the page goes away once SoundCraft draws. */
 const started = (frame: HTMLIFrameElement) => until(() => {
@@ -68,17 +73,27 @@ async function openSession(page: Page, document: EditorDocument) {
     const now = await inspect(page);
     return now.name === document.name.replace(session, '') && JSON.stringify(now) !== before;
   });
+  delete page.firstSound;
 }
 
 async function importSound(page: Page, document: EditorDocument) {
-  const before = (await inspect(page)).sources.length;
-  await drop(page, document, async () => (await inspect(page)).sources.length > before);
+  const before = await inspect(page);
+  let sources: Session['sources'] = [];
+  await drop(page, document, async () => {
+    sources = (await inspect(page)).sources;
+    return sources.length > before.sources.length;
+  });
+  if (before.sources.length === 0 && before.name === unnamedSession && !before.path) {
+    page.firstSound = { name: stem(document.name), source: JSON.stringify(sources[0]) };
+  }
 }
 
 /** Save As is how SoundCraft hands a session over: it downloads it with its sound in one `.scraftz`. */
 async function save(page: Page) {
-  const { name, path } = await inspect(page);
-  const target = (path?.split('/').pop()?.replace(session, '') ?? name) + '.scraft';
+  const { name, path, sources } = await inspect(page);
+  const first = page.firstSound;
+  const suggested = name === unnamedSession && first && sources.some(source => JSON.stringify(source) === first.source) ? first.name : name;
+  const target = (path?.split('/').pop()?.replace(session, '') ?? suggested) + '.scraft';
   return captureDownload(frameView(page.frame), { ask: () => page.execute('session.save_as', { path: target, replace: true }), blocked: busy });
 }
 

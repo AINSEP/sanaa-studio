@@ -22,7 +22,7 @@ function soundcraft() {
   };
   const dropped = ({ name }: Dropped) => {
     if (studio.dialog) return;
-    if (name.endsWith('.scraftz')) return void Object.assign(studio, { name: name.slice(0, -8), tracks: ['from ' + name], undo: [] });
+    if (name.endsWith('.scraftz')) return void Object.assign(studio, { name: name.slice(0, -8), path: name, tracks: ['from ' + name], sources: [], undo: [] });
     studio.sources.push(name);
     studio.tracks.push(name);
     studio.undo.push('Import Audio');
@@ -56,14 +56,37 @@ function downloads(view: Record<string, unknown>) {
 }
 const file = (name: string) => ({ name, bytes: encode('audio') });
 
-test('sound joins the session, which is saved as one bundle', async () => {
+test('the first sound names the bundled session and adding another sound keeps that name', async () => {
   const { studio, editor } = soundcraft();
   await editor.open(file('tone.wav'));
   await editor.open(file('voice.mp3'));
   assert.deepEqual(studio.sources, ['tone.wav', 'voice.mp3']);
   const saved = await editor.save();
-  assert.deepEqual([saved.name, decode(saved.bytes)], ['Untitled.scraftz', 'tone.wav|voice.mp3']);
+  assert.deepEqual([saved.name, decode(saved.bytes)], ['tone.scraftz', 'tone.wav|voice.mp3']);
+  assert.equal((await editor.save()).name, 'tone.scraftz');
+});
+
+test('a name set in SoundCraft takes precedence over the first sound', async () => {
+  const { studio, editor } = soundcraft();
+  await editor.open(file('tone.wav'));
+  studio.name = 'Arrangement';
+  assert.equal((await editor.save()).name, 'Arrangement.scraftz');
+});
+
+test('adding sound to an existing session preserves its filename', async () => {
+  const { editor } = soundcraft();
+  await editor.open(file('Untitled.scraftz'));
+  await editor.open(file('tone.wav'));
   assert.equal((await editor.save()).name, 'Untitled.scraftz');
+});
+
+test('a new blank session can take the name of its own first sound', async () => {
+  const { studio, editor } = soundcraft();
+  await editor.open(file('tone.wav'));
+  studio.sources = [];
+  studio.tracks = [];
+  await editor.open(file('room.take.wav'));
+  assert.equal((await editor.save()).name, 'room.take.scraftz');
 });
 
 test('a session opens in place of the one before', async () => {
