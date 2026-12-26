@@ -35,7 +35,8 @@ export async function standInEditors(context, manifests) {
     const path = new URL(route.request().url()).pathname;
     const editor = editors.find(each => path.startsWith('/editors/' + each.moduleId + '/'));
     if (!editor) return route.fulfill({ status: 404 });
-    const dark = editor.colors.surface;
+    // An editor that names no dark colours wears Studio's own dark ones.
+    const dark = editor.colors?.surface ?? '#101011';
     const surface = editor.light ? 'light-dark(' + editor.light.surface + ',' + dark + ')' : dark;
     return route.fulfill({ contentType: 'text/html', body: blank(surface) });
   });
