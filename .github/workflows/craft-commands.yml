@@ -1,0 +1,118 @@
+name: Craft command audit
+on:
+  workflow_dispatch:
+    inputs:
+      engine:
+        description: Leave blank to audit all thirteen pinned engines
+        type: choice
+        required: false
+        default: ''
+        options:
+          - ''
+          - materialcraft
+          - pdfcraft
+          - texturecraft
+          - deckcraft
+          - anicraft
+          - lightcraft
+          - soundcraft
+          - designcraft
+          - filmcraft
+          - effectcraft
+          - figcraft
+          - photocraft
+          - vectorcraft
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || (github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number)) || github.ref_name }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+env:
+  CRAFT_AUDIT_RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
+  CRAFT_AUDIT_ENGINE: ${{ inputs.engine }}
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: ${{ fromJSON(inputs.engine && format('["{0}"]', inputs.engine) || '["materialcraft","pdfcraft","texturecraft","deckcraft","anicraft","lightcraft","soundcraft","designcraft","filmcraft","effectcraft","figcraft","photocraft","vectorcraft"]') }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./development/craft-commands/setup
+      - name: Run confined catalog commands and Studio samples
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: |
+          node --conditions=@sanaa/source --import tsx development/craft-commands/run.mjs run --engine "$ENGINE" --dir out/craft-audit
+      - name: Upload raw audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: craft-audit-${{ matrix.engine }}
+          path: out/craft-audit/${{ matrix.engine }}.jsonl
+          if-no-files-found: error
+
+  join:
+    needs: sweep
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: craft-audit-*
+          path: out/craft-audit
+          merge-multiple: true
+      - name: Check catalog coverage and write the job summary
+        run: |
+          engine=()
+          if [[ -n "$CRAFT_AUDIT_ENGINE" ]]; then engine=(--engine "$CRAFT_AUDIT_ENGINE"); fi
+          node --conditions=@sanaa/source --import tsx development/craft-commands/run.mjs join --dir out/craft-audit "${engine[@]}"
+
+  replay:
+    needs: sweep
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./development/craft-commands/setup
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: craft-audit-*
+          path: out/craft-audit
+          merge-multiple: true
+      - name: Replay five percent with a recorded seed
+        run: |
+          engine=()
+          if [[ -n "$CRAFT_AUDIT_ENGINE" ]]; then engine=(--engine "$CRAFT_AUDIT_ENGINE"); fi
+          seed="$(node --input-type=module -e 'import { randomUUID } from "node:crypto"; console.log(randomUUID())')"
+          echo "Craft audit replay seed $seed"
+          node --conditions=@sanaa/source --import tsx development/craft-commands/run.mjs replay --seed "$seed" \
+            --baseline out/craft-audit --dir out/craft-replay "${engine[@]}"
+      - name: Upload raw replay evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: craft-replay
+          path: out/craft-replay/*.jsonl
+          if-no-files-found: error
