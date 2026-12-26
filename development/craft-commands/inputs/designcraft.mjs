@@ -68,6 +68,13 @@ export const studio = {
   open: (context, path) => call(context, 'file.open', { path }).then(() => undefined),
   cases: {
     'file.exportPdf': { tool: 'design.export', input: { format: 'pdf', pages: [1] } },
+    // Studio names a folder per batch which does not exist yet; the real engine has to make it. Every batch gives the same names.
+    'file.exportBatch': {
+      steps: [true, true, false].map(folders => ({
+        command: 'file.exportBatch', params: { job: { versions: [{ name: 'Proof', format: 'pdf' }], fileName: 'batch', folders } },
+      })),
+      saved: ['Proof - batch.pdf', 'Proof - batch-2.pdf', 'batch.pdf'],
+    },
     ...Object.fromEntries([
       'document.inspect', 'document.preferences', 'document.list', 'file.info', 'file.info.get', 'layer.new',
       'condition.new', 'swatch.addColorTheme', 'swatch.newColorGroup', 'edit.selectAll', 'font.list', 'guide.list',

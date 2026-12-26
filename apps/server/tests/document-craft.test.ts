@@ -112,6 +112,7 @@ async function installFake(root: string, craft: Case) {
   await writeFile(path, script, { mode: 0o700 });
   await writeFile(join(directory, 'sample.' + craft.name), sourceBytes(craft, 'edited'));
   await writeFile(join(directory, 'sample.pdf'), '%PDF-1.7\n');
+  await writeFile(join(directory, 'sample.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=', 'base64'));
   const converted = craft.conversion === 'fig' ? zipArchive([{ name: 'canvas.fig', data: 'fig-kiwi' }])
     : zipArchive([{ name: 'mimetype', data: 'application/vnd.adobe.indesign-idml-package' }, { name: 'designmap.xml', data: '<Document/>' }]);
   await writeFile(join(directory, 'sample.' + craft.conversion), converted);
@@ -370,4 +371,22 @@ test('FigCraft files a syntax-checked JSON conversion and a Vector Drawable expo
   const result = asset.parse(await value(host, 'asset.get', { id: jsonId }));
   assert.equal(result.mime, 'application/json');
   await resultFor(fixture, { id: randomUUID(), assetId: source.id, format: 'xml' }, 'export');
+}));
+
+test('DesignCraft files each file of a batch export as its own Library item', posix, () => withEngineHost(cases[1], async fixture => {
+  const source = await addSource(fixture);
+  const { host, root } = fixture;
+  const id = randomUUID();
+  const batch = { command: 'file.exportBatch', params: { job: { versions: [{ name: 'Proof', format: 'pdf' }] } } };
+  const steps = [batch, { command: 'file.exportBatch', params: { dryRun: true } }, batch];
+  await value(host, 'design.run_command', { id, assetId: source.id, steps });
+  const job = await finished(fixture, id);
+  assert.equal(job.state, 'succeeded', JSON.stringify(job));
+  const created = await Promise.all(job.resultAssetIds.map(async result => asset.parse(await value(host, 'asset.get', { id: result }))));
+  // Both batches are saved; the Library numbers a name it already uses.
+  assert.deepEqual(created.map(({ name, mime }) => [name, mime]), [['Example-edited.designcraft', 'application/x-craft-project'],
+    ['Cover.png', 'image/png'], ['Proof - Cover.pdf', 'application/pdf'], ['Proof - Cover-2.pdf', 'application/pdf'],
+    ['Cover-2.png', 'image/png'], ['Proof - Cover-3.pdf', 'application/pdf'], ['Proof - Cover-4.pdf', 'application/pdf']]);
+  assert.match(JSON.stringify(job.engineOutput), /<job>/);
+  assert.doesNotMatch(JSON.stringify(job.engineOutput), new RegExp(root));
 }));

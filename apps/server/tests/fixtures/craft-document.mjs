@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, linkSync, readFileSync } from 'node:fs';
+import { copyFileSync, linkSync, mkdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, extname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
@@ -61,13 +61,16 @@ function commandResult(command, options) {
   assert.ok(source);
   if (command === 'file.idmlLosses') return { editorialNotes: 2, endnotes: 1 };
   if (inspectCommands.has(command)) return { document: source, ...options };
-  if (['file.export', 'file.exportPdf', 'file.saveAs'].includes(command)) {
-    if (command === 'file.export') assert.equal(options.format, extname(options.path).slice(1));
-    if (command === 'file.exportPdf') assert.equal(options.format, undefined);
-    if (extname(options.path) === '.idml') assert.equal(options.allowLoss, true);
-    save(options.path);
-  }
+  if (command === 'file.exportBatch' && !options.dryRun) return batch(options.dir);
+  if (['file.export', 'file.exportPdf', 'file.saveAs'].includes(command)) write(command, options);
   return { command, ...options };
+}
+
+function write(command, options) {
+  if (command === 'file.export') assert.equal(options.format, extname(options.path).slice(1));
+  if (command === 'file.exportPdf') assert.equal(options.format, undefined);
+  if (extname(options.path) === '.idml') assert.equal(options.allowLoss, true);
+  save(options.path);
 }
 
 function save(path) {
@@ -75,6 +78,16 @@ function save(path) {
   const sample = join(dirname(fileURLToPath(import.meta.url)), 'sample' + extname(path));
   if (details.includes('hardlink')) linkSync(sample, path);
   else copyFileSync(sample, path);
+}
+
+// A file at the top, one in a version folder, and one at the top whose name is what Studio shows for the folder's file.
+// Every batch writes the same names. The engine makes its own folders.
+function batch(dir) {
+  assert.equal(dirname(dir), writeRoot);
+  const files = [join(dir, 'Cover.png'), join(dir, 'Proof', 'Cover.pdf'), join(dir, 'Proof - Cover.pdf')];
+  mkdirSync(join(dir, 'Proof'), { recursive: true });
+  for (const path of files) copyFileSync(join(dirname(fileURLToPath(import.meta.url)), 'sample' + extname(path)), path);
+  return { files: files.map(path => ({ path })) };
 }
 
 function reply(id, result) {
