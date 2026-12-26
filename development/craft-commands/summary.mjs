@@ -3,9 +3,9 @@ import { join } from 'node:path';
 import { sample } from './catalog.mjs';
 import { indexFinal, readLog, totals } from './log.mjs';
 
-const firstLine = '| Engine | Catalog | Rows | Generated inputs | Passed + confirmed | Passed, unchecked | Wrong | Engine failed '
+const firstLine = '| Engine | Catalog | Rows | Generated inputs | Passed + confirmed | Passed, unchecked | Passed, changed only | Wrong | Engine failed '
   + '| Studio failed | Input failed | Unknown | Generated input refused | Unavailable | Skipped |';
-const rule = '|---|' + '---:|'.repeat(13);
+const rule = '|---|' + '---:|'.repeat(14);
 // GitHub drops a step summary over 1 MiB, so a longer list is cut here; the uploaded logs keep every row.
 const listedFailures = 3000;
 const reasonChars = 160;

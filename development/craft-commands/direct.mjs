@@ -63,10 +63,13 @@ async function exercise(context, command, recipe) {
   const setup = await recipe.setup?.(context);
   const ready = { ...context, setup };
   const params = await value(recipe.params, ready) ?? {};
-  // A generated input has no expectation to observe against.
-  const before = recipe.generated ? undefined : await observeState(recipe, ready);
+  const before = await observeState(recipe, ready);
   const result = await trace.invoke(session, session.command(command, params), 'command');
-  if (recipe.generated) return generatedOutcome(context, result);
+  if (recipe.generated) {
+    // A generated input has no expectation, so a pass can show no more than that the document changed.
+    const outcome = await generatedOutcome(context, result);
+    return outcome.ran === 'passed' ? { ...outcome, ...await check(recipe, { ...ready, before }) } : outcome;
+  }
   if (result.reason !== undefined) return failedOutcome(result);
   const proof = await check(recipe, { ...ready, before, reply: parse(result.text) });
   return { ran: 'passed', fault: proof.checked === 'wrong' ? 'unknown' : null, ...proof };
@@ -105,11 +108,16 @@ async function check(recipe, context) {
     const after = await observeState(recipe, context);
     if (context.before.reason || after.reason) return unchecked(context.before.reason ?? after.reason);
     if (recipe.compare) return await applyExpectation(recipe, context, after.value);
-    const compared = inspectionChange(context.before.value, after.value);
-    return { ...unchecked('No command-specific assertion for this result.'), compared };
+    return changeOnly(inspectionChange(context.before.value, after.value));
   } catch (error) {
     return unchecked(error.message);
   }
+}
+
+// The weaker level: the document is not the same, but nothing says that it changed as the command promises.
+function changeOnly(compared) {
+  const proof = { ...unchecked('No command-specific assertion for this result.'), compared };
+  return compared?.changed ? { ...proof, checked: 'changed' } : proof;
 }
 
 async function applyExpectation(recipe, { before, ...context }, after) {

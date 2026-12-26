@@ -5,26 +5,40 @@ import { play } from './inputs/common.mjs';
 import { generatedRecipe, replyIds } from './generated.mjs';
 import { runCommand } from './direct.mjs';
 
-/** The ordinary document with one state's steps applied. Identifiers from the last step win. */
-export function prepared(ordinary, { steps }) {
-  const make = typeof steps === 'function' ? steps : play(...steps);
+/** The ordinary document with each state's steps applied in turn. Identifiers from the last step win. */
+export function prepared(ordinary, ...states) {
+  const makes = states.map(({ steps }) => typeof steps === 'function' ? steps : play(...steps));
   const ids = ordinary.ids ?? replyIds;
   return {
     ...ordinary,
     setup: async context => {
       const first = await ordinary.setup(context);
-      return { first, last: await make(context, first) };
+      const replies = [];
+      for (const make of makes) replies.push(await make(context, first));
+      const last = replies.pop();
+      return replies.length ? { first, earlier: replies, last } : { first, last };
     },
-    ids: ({ first, last }) => ({ ...ids(first), ...replyIds(last) }),
+    ids: ({ first, earlier = [], last }) => Object.assign({}, ids(first), ...earlier.map(replyIds), replyIds(last)),
   };
 }
 
-/** The first run, or a second one in a fresh attempt when a state answers the refusal. Both stay in the log. */
+/** How many states one command may be given, where each refusal asks for something more. */
+const deepest = 3;
+
+/** The first run, then a fresh attempt for each state that answers the latest refusal. Every attempt stays in the log. */
 export async function withState(context, command, { signature, ordinary, states = [] }) {
   const run = document => runCommand(context, command, generatedRecipe(command, signature, document));
-  const first = await run(ordinary);
-  const state = first.ran === 'refused' && states.find(item => item.when.test(first.reason));
-  if (!state) return first;
-  const second = await run(prepared(ordinary, state));
-  return { ...second, attempts: [...first.attempts, ...second.attempts], prepared: String(state.when), firstReason: first.reason };
+  let reply = await run(ordinary);
+  const firstReason = reply.reason;
+  const attempts = [...reply.attempts];
+  const used = [];
+  while (reply.ran === 'refused' && used.length < deepest) {
+    const state = states.find(item => !used.includes(item) && item.when.test(reply.reason));
+    if (!state) break;
+    used.push(state);
+    reply = await run(prepared(ordinary, ...used));
+    attempts.push(...reply.attempts);
+  }
+  if (!used.length) return reply;
+  return { ...reply, attempts, prepared: used.map(item => String(item.when)).join(' then '), firstReason };
 }

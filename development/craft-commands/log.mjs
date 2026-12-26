@@ -44,18 +44,21 @@ export function indexFinal(rows, ids) {
 }
 
 // Only a generated input can be refused without failing. Neither it nor an unavailable command is confirmed or wrong.
+// `changed` says only that the document is not what it was, so an unavailable command cannot have it.
 function validateOutcome({ command, ran, checked, inputSource }) {
   const generated = inputSource === 'generated';
   const unjudged = ran === 'unavailable' || generated;
   if (!['reviewed', 'generated'].includes(inputSource)) throw new Error('No input source for ' + command);
-  if (!['passed', 'failed', 'skipped', 'refused', 'unavailable'].includes(ran) || !['confirmed', 'not-checked', 'wrong'].includes(checked) ||
-    ran === 'refused' && !generated || unjudged && checked !== 'not-checked') {
+  if (!['passed', 'failed', 'skipped', 'refused', 'unavailable'].includes(ran) || !['confirmed', 'changed', 'not-checked', 'wrong'].includes(checked) ||
+    ran === 'refused' && !generated || unjudged && !(checked === 'not-checked' || generated && ran === 'passed' && checked === 'changed')) {
     throw new Error('Invalid outcome for ' + command);
   }
 }
 
+const passColumn = { confirmed: 'confirmed', changed: 'passedChanged', 'not-checked': 'passedUnchecked' };
+
 export function totals(rows) {
-  const groups = { rows: 0, generated: 0, confirmed: 0, passedUnchecked: 0, wrong: 0, engine: 0, studio: 0, testInput: 0, unknown: 0,
+  const groups = { rows: 0, generated: 0, confirmed: 0, passedUnchecked: 0, passedChanged: 0, wrong: 0, engine: 0, studio: 0, testInput: 0, unknown: 0,
     refused: 0, unavailable: 0, skipped: 0 };
   for (const { ran, checked, fault, inputSource } of rows) {
     groups.rows++;
@@ -64,7 +67,7 @@ export function totals(rows) {
     else if (ran === 'refused' || ran === 'unavailable') groups[ran]++;
     else if (ran === 'failed') groups[fault === 'test-input' ? 'testInput' : fault]++;
     else if (checked === 'wrong') groups.wrong++;
-    else groups[checked === 'confirmed' ? 'confirmed' : 'passedUnchecked']++;
+    else groups[passColumn[checked]]++;
   }
   return groups;
 }

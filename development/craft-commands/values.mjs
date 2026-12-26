@@ -116,8 +116,12 @@ function sourceFor(field, context) {
   return /\btext\b/iu.test(field.description) ? 'Generated' : idFor(field.name, context);
 }
 
+const renaming = /rename/iu;
+
 // The first rule whose test matches the field's name gives the value.
 const named = [
+  [name => name === 'd', () => 'M 4 4 L 28 4 L 28 28'],
+  [name => name === 'easing', () => 'Linear'],
   [name => colourName.test(name), () => colour],
   [name => name === 'source', sourceFor],
   [name => name === 'channel', () => 'baseColor'],
@@ -164,6 +168,8 @@ function scalarFor(field, context) {
   const word = first.replace(/"/gu, '');
   if (/^#r+g+b+/iu.test(word)) return colour;
   if (isChoice(alternatives, word)) return word;
+  // What a rename goes "to" is the new name, not a position.
+  if (field.name === 'to' && renaming.test(context.command) && !field.type) return 'Renamed';
   const typed = byType({ ...field, word }, context);
   if (typed !== undefined) return typed;
   return first.startsWith('"') ? word : byName(field, context);

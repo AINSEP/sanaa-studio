@@ -32,6 +32,14 @@ export const commands = {
     slide.inspect transition.list edit.deselect
   `),
   'file.new': { params: deck },
+  ...Object.fromEntries(Object.entries({ 'insert.audio': 'rag.ogg', 'insert.picture': 'pattern.png',
+    'insert.video': 'clip.mp4' }).map(([id, name]) => [id,
+    { setup, params: ({ session }) => ({ path: session.paths.input[name] }) }])),
+  'file.open': { setup: async context => {
+    await addShape(context);
+    const { path } = await call(context, 'file.saveAs', save(context));
+    return readable(context, path ?? save(context).path);
+  }, params: ({ setup: path }) => ({ path }) },
   'file.properties': onSlide({ title: 'Sample deck', subject: 'Shape placement', keywords: 'sample' }),
   'file.save': saved,
   'file.saveAs': saved,
@@ -94,13 +102,32 @@ export const observe = inspect;
 
 /** The open document for commands whose input is generated from the catalog. */
 export const ordinary = { setup: addShape };
+export const media = ['clip.mp4', 'pattern.png', 'rag.ogg'];
 
 const bullets = ['One', 'Two', '\tThree'];
 
 /** What a refused generated command is given to work on. */
 export const states = [
+  { when: /no audio or video/u, steps: async context => {
+    await call(context, 'insert.video', { path: context.session.paths.input['clip.mp4'] });
+  } },
+  { when: /select a picture/u, steps: async context => {
+    await call(context, 'insert.picture', { path: context.session.paths.input['pattern.png'] });
+  } },
+  { when: /not part of a photo album/u, steps: async context => {
+    await call(context, 'insert.photoAlbum', { pictures: [{ path: context.session.paths.input['pattern.png'] }] });
+  } },
+  { when: /nothing to regroup/u, steps: [['shape.insert', { ...shape, rect: [120, 24, 70, 48] }],
+    ['edit.selectAll', {}], ['arrange.group', {}], ['arrange.ungroup', {}]] },
+  { when: /Animation Painter/u, steps: [['animation.add', { effect: 'fade' }], ['animation.painter', {}]] },
+  { when: /Format Painter/u, steps: [['format.painter', {}]] },
+  { when: /no more comments/u, steps: [['comment.add', { text: 'First note' }], ['comment.add', { text: 'Second note' }]] },
+  { when: /open View . Handout M/u, steps: [['view.handoutMaster', {}]] },
+  { when: /open View . Notes Maste/u, steps: [['view.notesMaster', {}]] },
+  { when: /layout in Slide Master/u, steps: [['view.slideMaster', { layout: 1 }]] },
+  { when: /Slide Master view/u, steps: [['view.slideMaster', {}]] },
   { when: /not a table/u, steps: [['insert.table', { rows: 3, cols: 3, rect: [10, 10, 200, 120] }]] },
-  { when: /no text insertion point/u, steps: [['insert.textBox', { rect: [10, 90, 180, 40], text: 'Sample words' }],
+  { when: /no text insertion point|insertion point in text/u, steps: [['insert.textBox', { rect: [10, 90, 180, 40], text: 'Sample words' }],
     ['text.edit', { end: true }]] },
   { when: /select a Diagram graphic/u, steps: [['insert.smartArt', { kind: 'process', items: bullets }]] },
   { when: /not a chart/u, steps: [['insert.chart', {}]] },

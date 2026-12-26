@@ -1,8 +1,9 @@
 import { outsideFile, wrongType } from '../control.mjs';
 import { inspectCommand } from '../direct.mjs';
 import { call, contains, file, inputs, output, pdf } from './common.mjs';
+import { openBook, statesFor } from './designcraft-states.mjs';
 
-export const media = ['page.idml'];
+export const media = ['page.idml', 'pattern.png'];
 const source = ({ session }) => ({ path: session.paths.input['page.idml'] });
 const setup = context => call(context, 'file.open', source(context));
 const addedLayer = async context => {
@@ -26,6 +27,9 @@ const reads = inputs(`
 `);
 const saved = { setup, params: save, files: file('audit.designcraft', native) };
 
+function book(context) { return output(context.session, 'audit.dcbook'); }
+function bookSource(context) { return output(context.session, 'audit.dcf'); }
+
 export const commands = {
   ...Object.fromEntries(Object.entries(reads).map(([id, recipe]) => [id, { ...recipe, setup }])),
   'file.open': { params: source },
@@ -35,6 +39,9 @@ export const commands = {
   // With no path the engine returns the PDF inline, on a line longer than Studio reads.
   'file.printBooklet': { setup, params: context => ({ path: output(context.session, 'booklet.pdf') }),
     files: file('booklet.pdf', pdf) },
+  'book.exportPdf': { setup: async context => { await setup(context); await openBook(book, bookSource)(context); },
+    params: context => ({ path: output(context.session, 'book.pdf') }),
+    files: file('book.pdf', pdf) },
   'file.info': draw({ documentTitle: 'Audit Page', description: 'Generated page', keywords: ['sample'] }),
   'document.preferences': draw({ horizontalUnits: 'points', verticalUnits: 'points', keyboardIncrement: 2 }),
   'edit.selectAll': draw({}), 'edit.deselectAll': draw({}),
@@ -68,37 +75,5 @@ export const observe = inspect;
 /** The open document for commands whose input is generated from the catalog. */
 export const ordinary = { setup: addedLayer };
 
-async function box(context, content) {
-  const { id } = await call(context, 'frame.create', { rect: [50, 50, 250, 200], content });
-  await call(context, 'selection.set', { ids: [id] });
-  return { id, frame: id };
-}
-const object = context => box(context, 'graphic');
-const textFrame = context => box(context, 'text');
-const typing = async context => {
-  const made = await textFrame(context);
-  await call(context, 'text.placeCaret', { frame: made.id, point: [60, 60] });
-  await call(context, 'text.insert', { text: 'Sample words to work on' });
-  return made;
-};
-const styleKinds = ['character', 'paragraph', 'object', 'cell', 'table'];
-
 /** What a refused generated command is given to work on. */
-export const states = [
-  { when: /insertion point in a table|not in a table cell/u, steps: async context => {
-    await typing(context);
-    await call(context, 'table.insert', { rows: 3, cols: 3 });
-  } },
-  { when: /select text or a text frame|no text insertion point|no such story/u, steps: typing },
-  { when: /not a text frame/u, steps: textFrame },
-  { when: /nothing selected|no such item/u, steps: object },
-  { when: /no book open/u, steps: async context => {
-    await call(context, 'book.new', { path: output(context.session, 'audit.dcbook') });
-  } },
-  { when: /no library open/u, steps: [['library.new', {}]] },
-  { when: /no style `/u, steps: styleKinds.map(kind => ['style.' + kind + '.create', { name: 'Generated' }]) },
-  { when: /no article `/u, steps: async context => {
-    await object(context);
-    await call(context, 'article.new', { name: 'Generated' });
-  } },
-];
+export const states = statesFor(book, bookSource);
