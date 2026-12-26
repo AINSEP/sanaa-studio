@@ -1,11 +1,11 @@
 import sharp from 'sharp';
 import { rasterMime, Refusal, type Artboard, type FileRef } from '@sanaa/contracts';
 import type { CanvasRenderer } from '@sanaa/canvas';
-import { renderSvg, type ResolveText } from '@sanaa/canvas/engine';
+import { renderSvg, type OutlineLine, type ResolveText } from '@sanaa/canvas/engine';
 
 /** Draws artboards. Keeping what it hands back, as a file or a Library asset, is the caller's job. */
-export function createSharpRenderer(required: { file(id: string): Promise<FileRef>; outline: ResolveText }) {
-  const svg = (board: Artboard) => renderSvg({ board, image: imageResolver(required.file), text: textResolver(required.outline) });
+export function createSharpRenderer(required: { file(id: string): Promise<FileRef>; outline: ResolveText; line: OutlineLine }) {
+  const svg = (board: Artboard) => renderSvg({ board, image: imageResolver(required.file), ...textResolvers(required) });
   const png = async (board: Artboard) => sharp(Buffer.from(await svg(board))).png();
   return {
     svg,
@@ -39,13 +39,17 @@ function imageResolver(file: (id: string) => Promise<FileRef>) {
   };
 }
 
-function textResolver(outline: ResolveText): ResolveText {
+/** Chosen and default typefaces share one budget for the SVG of one export. */
+function textResolvers(required: { outline: ResolveText; line: OutlineLine }) {
   let used = 0;
-  return async input => {
-    const result = await outline(input);
+  const spend = (result: string | null) => {
     used += result?.length ?? 0;
     // Bound the size of the accumulated SVG before rasterizing or saving it.
     if (used > 12 * 1024 * 1024) throw new Refusal('busy', 'The artboard contains too much outlined text. Split it into smaller artboards.');
     return result;
+  };
+  return {
+    text: async (input: Parameters<ResolveText>[0]) => spend(await required.outline(input)),
+    line: async (line: string) => spend(await required.line(line)),
   };
 }

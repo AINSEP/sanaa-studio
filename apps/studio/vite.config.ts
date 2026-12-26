@@ -1,6 +1,5 @@
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
 import { REMIXICON_STYLESHEET_MARKER } from '@jini-ai/ui';
 import { sketchBuildAssets } from '@sanaa/canvas-sketch/build';
 import { defineConfig } from 'vite';
@@ -24,10 +23,11 @@ export default defineConfig({
     name: 'bundled-theme-font-licenses',
     async generateBundle() {
       const require = createRequire(import.meta.url);
-      for (const family of fontPackages) {
-        const entry = require.resolve('@fontsource-variable/' + family);
+      // The interface's themes, and Arimo, the typeface of canvas text with no chosen font.
+      const packages = [...fontPackages.map(family => [family, '@fontsource-variable/' + family]), ['arimo', '@fontsource/arimo']];
+      for (const [family, name] of packages) {
         this.emitFile({ type: 'asset', fileName: 'licenses/' + family + '-OFL.txt',
-          source: await readFile(join(dirname(entry), 'LICENSE')) });
+          source: await readFile(require.resolve(name + '/LICENSE')) });
       }
     },
   }, {

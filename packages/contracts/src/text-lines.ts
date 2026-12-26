@@ -1,5 +1,9 @@
 /** Distance between two baselines, as a multiple of the font size. */
 export const textLineHeight = 1.2;
+/** The typeface of text with no chosen font, on the canvas and in exports. Its advances are the ones `wrapText` counts. */
+export const defaultTextFont = { family: 'Arimo', ascent: 1854 / 2048, descent: 434 / 2048 } as const;
+/** What canvas and SVG text names: a program that opens an export may not have the default typeface. */
+export const defaultTextFamilies = 'Arimo, sans-serif';
 
 /** The lines the writer made with Enter. */
 export const hardLines = (text: string) => text.split(/\r\n?|\n/);

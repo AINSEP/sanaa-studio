@@ -65,7 +65,7 @@ function useProjection(input: { props: CanvasSurface; api?: ExcalidrawImperative
     if (!api) return;
     let active = true;
     sync?.project(base);
-    void paintFiles({ frame, api, active: () => active, outlines: props.outlines, asset: props.assetData, missing, missingLabel: props.missingMediaLabel });
+    void paintFiles({ frame, api, active: () => active, outlines: props.outlines, textFontCss: props.textFontCss, asset: props.assetData, missing, missingLabel: props.missingMediaLabel });
     return () => { active = false; };
   }, [api, sync, base]);
   useEffect(() => {

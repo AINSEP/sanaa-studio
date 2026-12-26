@@ -43,7 +43,7 @@ function draw(font: Font, text: string) {
   let size = 0;
   const parts = [];
   for (const [index, line] of hardLines(text).entries()) {
-    for (const part of glyphs(font, { line, top: index * textLineHeight * font.unitsPerEm })) {
+    for (const part of glyphs(font, { line, top: index * textLineHeight * font.unitsPerEm, pen: { x: 0 } })) {
       size += part.length;
       if (size > 300_000) throw new Refusal('invalid_input', 'This text produces too many glyph outlines. Shorten the text layer.');
       parts.push(part);
@@ -52,13 +52,13 @@ function draw(font: Font, text: string) {
   return fontOutline.parse(parts.join(''));
 }
 
-function* glyphs(font: Font, { line, top }: { line: string; top: number }) {
+/** Path data for one line, in ems. `pen.x` is where it starts, in font units, and is left where it ends. */
+export function* glyphs(font: Font, { line, top, pen }: { line: string; top: number; pen: { x: number } }) {
   const run = font.layout(line.replace(/\s/g, ' '));
-  let cursor = 0;
   for (const [index, position] of run.positions.entries()) {
     const paths = run.glyphs[index]?.path.commands ?? [];
-    yield shape(paths, { em: font.unitsPerEm, x: cursor + position.xOffset, y: position.yOffset - top });
-    cursor += position.xAdvance;
+    yield shape(paths, { em: font.unitsPerEm, x: pen.x + position.xOffset, y: position.yOffset - top });
+    pen.x += position.xAdvance;
   }
 }
 

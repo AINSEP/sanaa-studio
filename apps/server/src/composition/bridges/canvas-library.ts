@@ -1,20 +1,20 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { CanvasExport, CanvasRenderer } from '@sanaa/canvas';
-import type { ResolveText } from '@sanaa/canvas/engine';
+import type { OutlineLine, ResolveText } from '@sanaa/canvas/engine';
 import type { DerivedAsset } from '@sanaa/media-library';
 import { linkedMedia } from './linked-media.js';
 import type { createMediaFiles } from '../../adapters/media/files.js';
 import { createSharpRenderer } from '../../adapters/canvas/renderer.js';
 import type { mountLibrary } from '../slices/media-library.js';
 
-export function canvasLibrary(required: { root: string; library: ReturnType<typeof mountLibrary>; files: Awaited<ReturnType<typeof createMediaFiles>>; outline: ResolveText }) {
+export function canvasLibrary(required: { root: string; library: ReturnType<typeof mountLibrary>; files: Awaited<ReturnType<typeof createMediaFiles>>; outline: ResolveText; line: OutlineLine }) {
   const { service } = required.library;
   const media = linkedMedia(service);
   const file = async (id: string) => (await media.requireAsset(id, 'image')).file;
   return {
     renderer: libraryRenderer({ root: required.root, derived: service.derived, seal: required.files.seal,
-      pictures: createSharpRenderer({ file, outline: required.outline }) }),
+      pictures: createSharpRenderer({ file, outline: required.outline, line: required.line }) }),
     imageAvailable: (id: string) => media.available(id, 'image'),
     requireImage: async (id: string) => { await file(id); },
   };
