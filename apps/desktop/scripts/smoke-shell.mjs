@@ -44,11 +44,8 @@ async function walk(window) {
   const stored = await page.evaluate(key => localStorage.getItem(key), appearanceKey);
   const places = [{ name: 'library', path: '/library' }, await editorPlace(window)];
   try {
-    for (const scheme of schemes) {
-      for (const width of widths) {
-        for (const place of places) await checkState(window, { scheme, width, place });
-      }
-    }
+    const states = schemes.flatMap(scheme => widths.flatMap(width => places.map(place => ({ scheme, width, place }))));
+    for (const state of states) await checkState(window, state);
   } finally {
     await page.evaluate(({ key, value }) => value === null ? localStorage.removeItem(key) : localStorage.setItem(key, value),
       { key: appearanceKey, value: stored });
