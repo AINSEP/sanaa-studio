@@ -61,7 +61,6 @@ export function AppShell(props: ShellProps) {
   </div>;
 }
 
-
 function useEditorSurface(site: CraftEditorPage | undefined, fallback: ColorScheme) {
   const scheme = useEditorScheme(site?.moduleId) ?? fallback;
   if (!site) return { 'data-editor': false };

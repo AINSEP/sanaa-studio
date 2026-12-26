@@ -36,7 +36,6 @@ export function useEditorTheme(editor: EditorDocumentPort | undefined) {
   useEffect(() => editor && dressEditor(editor, scheme), [editor, scheme]);
 }
 
-
 export function useStudioScheme() {
   return useSyncExternalStore(watchWorn, worn, (): ColorScheme => 'dark');
 }

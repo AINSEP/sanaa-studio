@@ -27,15 +27,20 @@ function beforeOpen(moduleId: string, start: (canWrite: boolean) => void) {
 
 const themeStamp = (moduleId: string) => 'sanaa.editor-scheme.' + moduleId;
 
+/** The settings to start with. A shade the owner picked that is already light or dark enough stays as it is. */
+export function startingSettings(theme: EditorStartupTheme, raw: string | null, scheme: ColorScheme) {
+  return theme.read(raw) === scheme ? raw : theme.update(raw, scheme);
+}
+
 function startTheme(moduleId: string, theme: EditorStartupTheme, canWrite: boolean) {
   const stamp = themeStamp(moduleId);
   let raw = localStorage.getItem(theme.key);
   const scheme = worn();
   if (canWrite && (raw === null || localStorage.getItem(stamp) !== scheme)) {
     const legacy = raw === null && theme.legacyKey && localStorage.getItem(theme.legacyKey);
-    const next = legacy ? undefined : theme.update(raw, scheme);
+    const next = legacy ? undefined : startingSettings(theme, raw, scheme);
     if (next !== undefined) {
-      if (next !== raw) localStorage.setItem(theme.key, next);
+      if (next !== null && next !== raw) localStorage.setItem(theme.key, next);
       localStorage.setItem(stamp, scheme);
       raw = next;
     }
@@ -90,7 +95,6 @@ function openWithTheme({ moduleId, url, load }: Source, ready: (url: string) => 
     release?.();
   };
 }
-
 
 /** A change and a change back still supersede the earlier editor preference at its next start. */
 function forgetOnSchemeChange(stamp: string) {
