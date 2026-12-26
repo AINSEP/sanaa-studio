@@ -1,0 +1,106 @@
+import { parse, tool } from '../attempt.mjs';
+import { outsideFile, wrongType } from '../control.mjs';
+import { inspectCommand } from '../direct.mjs';
+import { call, contains, inputs } from './common.mjs';
+
+export const media = ['pattern.png'];
+async function setup({ trace, session }) {
+  const result = await trace.invoke(session, tool('doc_open', { path: 'pattern.png' }), 'setup');
+  if (result.reason) throw new Error(result.reason);
+  return parse(result.text);
+}
+const params = { width: 16, height: 16 };
+const crop = { x: 4, y: 4, width: 24, height: 24 };
+const newLayer = { name: 'Sample Ink' };
+const withLayer = async context => {
+  await setup(context);
+  return call(context, 'layer.new.layer', newLayer);
+};
+const select = async context => {
+  await setup(context);
+  await call(context, 'select.rect', crop);
+};
+const onImage = params => ({ setup, params });
+const onLayer = params => ({ setup: withLayer, params });
+const onSelection = params => ({ setup: select, params });
+const inspect = inspectCommand('document.inspect');
+const layerList = inspectCommand('layer.list', { flat: true });
+const size = expected => ({ before, after }) => {
+  const a = [before?.width, before?.height];
+  const b = [after?.width, after?.height];
+  return { ok: b.every((side, index) => side === expected[index]) && b.some((side, index) => side !== a[index]), before: a, after: b, expected };
+};
+
+export function controls(path) {
+  return {
+    wrongType: { ...wrongType('image.imageSize', params), setup,
+      bad: session => session.command('image.imageSize', { width: 'wide', height: 16 }) },
+    outside: outsideFile({ command: 'doc_export', tool: true, setup,
+      args: () => ({ path: 'control.png', format: 'png', index: 0 }) }, path + '.png'),
+  };
+}
+
+const reads = inputs('actions.list channel.list command.list document.inspect jobs.list layer.list notes.list path.list pattern.list session.inspect slice.list swatches.list');
+const adjustments = {
+  blackWhite: { reds: 45, yellows: 65 }, brightnessContrast: { brightness: 12, contrast: 8 }, desaturate: {},
+  equalize: {}, exposure: { exposure: 0.4, offset: 0.01, gamma: 1 }, hueSaturation: { hue: 12, saturation: -8 },
+  invert: {}, levels: { inBlack: 8, inWhite: 245, gamma: 1.1 }, photoFilter: { filter: 'sepia', density: 20 },
+  posterize: { levels: 5 }, threshold: { level: 140 }, vibrance: { vibrance: 14, saturation: 3 },
+};
+
+export const commands = {
+  ...Object.fromEntries(Object.entries(reads).map(([id, recipe]) => [id, { ...recipe, setup }])),
+  ...Object.fromEntries(Object.entries(adjustments).map(([id, params]) => ['image.adjustments.' + id, onImage(params)])),
+  'file.new': { params: { width: 32, height: 24, name: 'Audit Picture', background: '#d1cbb6' } },
+  'file.close': onImage({ save: 'discard' }),
+  'file.fileInfo': onImage({ title: 'Audit Picture', description: 'Generated pattern' }),
+  'image.imageSize': { ...onImage(params), inspection: inspect, compare: size([16, 16]) },
+  'image.canvasSize': { ...onImage({ width: 40, height: 48, anchor: 'center' }), inspection: inspect, compare: size([40, 48]) },
+  'image.crop': { ...onImage(crop), inspection: inspect, compare: size([24, 24]) },
+  'image.trim': onImage({ basedOn: 'topLeft' }),
+  'layer.new.layer': { ...onImage(newLayer), inspection: layerList, compare: context => contains(context, newLayer.name) },
+  'layer.new.group': onImage({ name: 'Sample Stack' }),
+  'layer.new.artboard': onImage({ rect: [0, 0, 32, 32], name: 'Sample Board', background: 'white' }),
+  'layer.new.frame': onImage({ x: 4, y: 4, width: 24, height: 24, shape: 'ellipse' }),
+  'layer.new.layerViaCopy': onSelection({}),
+  'layer.new.layerViaCut': onSelection({}),
+  'layer.newFillLayer.solidColor': onImage({ color: '#3159a2' }),
+  'layer.newFillLayer.gradient': onImage({ from: '#3159a2', to: '#fcb450', angle: 45, style: 'linear' }),
+  ...Object.fromEntries(Object.entries(adjustments).filter(([id]) => !['desaturate', 'equalize'].includes(id))
+    .map(([id, params]) => ['layer.newAdjustmentLayer.' + id, onImage(params)])),
+  'layer.renameLayer': onLayer({ name: 'Renamed Ink' }),
+  'layer.delete': onLayer({}),
+  'layer.duplicate': onImage({}),
+  'layer.select': onLayer({ name: newLayer.name }),
+  'layer.selectAbove': onLayer({}),
+  'layer.selectBelow': onLayer({}),
+  'layer.selectTop': onLayer({}),
+  'layer.selectBottom': onLayer({}),
+  'select.all': onImage({}),
+  'select.rect': onImage(crop),
+  'select.deselect': onSelection({}),
+  'select.inverse': onSelection({}),
+  'select.modify.contract': onSelection({ pixels: 2 }),
+  'select.modify.expand': onSelection({ pixels: 2 }),
+  'edit.copy': onSelection({}),
+  'edit.cut': onSelection({}),
+  'edit.paste': { setup: async context => { await select(context); await call(context, 'edit.copy'); } },
+  'edit.fill': onSelection({ contents: 'color', color: '#e3a545' }),
+  'edit.undo': onLayer({}),
+  'edit.redo': { setup: async context => { await withLayer(context); await call(context, 'edit.undo'); } },
+};
+
+export const studio = {
+  namespace: 'photo', source: 'pattern.png', options: { format: 'png' },
+  cases: {
+    'image.imageSize': { tool: 'photo.resize', input: params, dimensions: [16, 16] },
+    'image.crop': { tool: 'photo.crop', input: crop, dimensions: [24, 24] },
+    ...Object.fromEntries([
+      'document.inspect', 'image.canvasSize', 'image.adjustments.invert', 'image.adjustments.hueSaturation', 'image.adjustments.levels',
+      'image.adjustments.brightnessContrast', 'image.adjustments.posterize', 'image.adjustments.threshold',
+      'layer.new.layer', 'layer.new.group', 'layer.newFillLayer.solidColor', 'layer.list', 'select.all', 'select.rect', 'channel.list',
+    ].map(id => [id, commands[id]])),
+  },
+};
+
+export const observe = inspect;
