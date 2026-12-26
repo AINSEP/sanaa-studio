@@ -126,13 +126,37 @@ async function raw(port: number, headers: string[]) {
   return reply;
 }
 
-test('the lock response pairs this browser and only the paired shell can read the token', async context => {
+test('open access treats unpaired tool calls as agent calls and reserves decisions for the owner session', async context => {
+  const app = await fixture(context);
+  context.after(app.close);
+  await writeFile(join(app.root, 'index.html'), '<!doctype html>');
+  const page = await fetch(app.address + '/library');
+  assert.equal(page.status, 200);
+  assert.equal(page.headers.get('set-cookie'), null);
+  assert.equal((await post(app.address, read)).status, 200);
+  const send = { id: 'chat.send', input: { message: 'Describe chat history.' } };
+  assert.match(await (await post(app.address, send)).text(), /approval_required/);
+  const [card] = app.host.approvals.list();
+  assert.ok(card);
+  const respond = { id: 'chat.approval.respond', input: { id: card.id, approve: false } };
+  const fresh = await post(app.address, respond, bearer);
+  assert.deepEqual(await fresh.json(), {
+    ok: false, code: 'approval_self_response', message: 'Reload Studio to review approvals.',
+  });
+  const replay = { ...send, approval: card.id };
+  assert.equal((await post(app.address, replay)).status, 403);
+  assert.equal(app.host.approvals.list()[0]?.id, card.id);
+  assert.ok(outcome.parse(await (await post(app.address, replay, app.cookie)).json()).ok);
+  assert.equal(app.host.approvals.list().length, 0);
+});
+
+test('an unpaired call can lock local access and only a paired shell can read the token', async context => {
   const app = await fixture(context);
   context.after(app.close);
   assert.equal((await fetch(app.pairingLink(), { redirect: 'manual' })).status, 404);
   const switched = await post(app.address, change('locked'));
   assert.deepEqual(await switched.json(), { ok: true, value: { localAccess: 'locked' } });
-  assert.equal(switched.headers.get('set-cookie'), app.cookie.cookie + '; HttpOnly; SameSite=Strict; Path=/');
+  assert.equal(switched.headers.get('set-cookie'), null);
   assert.equal((await post(app.address, read)).status, 403);
   assert.equal((await post(app.address, read, bearer)).status, 403);
   assert.equal((await mcp(app.address)).status, 401);

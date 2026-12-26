@@ -1,7 +1,7 @@
 import { QUIET_REQUEST_HEADER } from '@jini-ai/core/contracts/observability';
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 import { finished } from 'node:stream/promises';
-import { editorTransferPath, fontBytesLimit, ok, pageEventsPath, Refusal, refuse, toolCall, type LocalAccessMode, type LocalAccessStatus, type McpCredential } from '@sanaa/contracts';
+import { approvalReloadMessage, editorTransferPath, fontBytesLimit, ok, pageEventsPath, Refusal, refuse, toolCall, type LocalAccessMode, type LocalAccessStatus, type McpCredential } from '@sanaa/contracts';
 import { voiceRoute } from './voice.js';
 import { streamChat } from './chat.js';
 import { externalDriverRoute } from './external-driver.js';
@@ -26,7 +26,7 @@ type Runtime = {
 
 export async function route(runtime: Runtime, req: IncomingMessage, res: ServerResponse) {
   res.setHeader('x-content-type-options', 'nosniff');
-  const isPage = (path: string) => path === '/' || runtime.host.routes.table().match(path) !== undefined;
+  const isPage = (path: string) => studioRoute(path, runtime.host.routes.table())?.page === true;
   const path = URL.parse(req.url ?? '/', runtime.address)?.pathname;
   if (path === undefined) return json(res, refuse('invalid_input', 'Send a valid request path.'), 400);
   const credentials = accessCredentials(runtime, { req, path });
@@ -98,7 +98,13 @@ async function page(runtime: Runtime, { req, res, path, matched }: Request) {
   const routes = runtime.host.routes.table();
   const found = studioRoute(path, routes);
   if (found) matched(found.pattern);
-  return sendFile(req, res, await studioFile({ root: runtime.studio, path, routes }));
+  const file = await studioFile({ root: runtime.studio, path, routes });
+  if (found?.page && runtime.access.mayStartOwnerSession(req, runtime.address) && await runtime.host.settings.localAccess() === 'open') {
+    // A browser reloading after a restart needs the current launch's session.
+    res.setHeader('cache-control', 'no-store');
+    res.setHeader('set-cookie', runtime.ownerSession.setCookie());
+  }
+  return sendFile(req, res, file);
 }
 
 async function api(runtime: Runtime, input: Request) {
@@ -261,20 +267,19 @@ async function pageEvents(handle: RequestListener, { req, res }: Request) {
 }
 
 async function callTool(runtime: Runtime, { req, res, path }: Request) {
-  const caller = path === '/api/tools/call' ? 'owner' : 'agent';
+  const ownerRoute = path === '/api/tools/call';
+  const caller = ownerRoute && shellAuthorized(runtime, req) ? 'owner' : 'agent';
   const input = await readJson(req);
-  const result = await runtime.host.dispatcher.call(input, caller, { signal: clientSignal(res) });
   const call = toolCall.safeParse(input).data;
-  if (result.ok && caller === 'owner' && isLockRequest(call)) {
-    res.setHeader('set-cookie', runtime.ownerSession.setCookie());
+  if (caller === 'agent' && call?.approval) {
+    return json(res, refuse('approval_required', approvalReloadMessage), 403);
   }
-  return json(res, result);
+  if (caller === 'agent' && ownerRoute && call?.id === 'chat.approval.respond') {
+    return json(res, refuse('approval_self_response', approvalReloadMessage), 403);
+  }
+  return json(res, await runtime.host.dispatcher.call(input, caller, { signal: clientSignal(res) }));
 }
 
-function isLockRequest(call: ReturnType<typeof toolCall.parse> | undefined) {
-  if (call?.id !== 'settings.local_access.set' && call?.id !== 'studio.settings.set') return false;
-  return typeof call.input === 'object' && call.input !== null && 'localAccess' in call.input && call.input.localAccess === 'locked';
-}
 
 function unsupportedMedia(res: ServerResponse) {
   return json(res, refuse('invalid_input', 'Send an application/json request.'), 415);

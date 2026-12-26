@@ -19,12 +19,19 @@ function openPolicy(origin: string, credentials?: AccessCredentials) {
  * this case sets that header aside; Host and Origin are still checked, and frames, fetches and non-page routes are not.
  */
 function isPageVisit(req: IncomingMessage, origin: string, isPage: (path: string) => boolean) {
-  const only = (name: string) => req.headersDistinct[name]?.length === 1 ? req.headersDistinct[name][0] : undefined;
-  if (req.method !== 'GET' || req.headers.origin !== undefined) return false;
-  if (only('sec-fetch-mode') !== 'navigate' || only('sec-fetch-dest') !== 'document') return false;
-  if (!['cross-site', 'same-site'].includes(only('sec-fetch-site') ?? '')) return false;
+  if (!isPageNavigation(req) || !['cross-site', 'same-site'].includes(header(req, 'sec-fetch-site') ?? '')) return false;
   const path = URL.parse(req.url ?? '/', origin)?.pathname;
   return path !== undefined && isPage(path);
+}
+
+function header(req: IncomingMessage, name: string) {
+  const values = req.headersDistinct[name];
+  return values?.length === 1 ? values[0] : undefined;
+}
+
+function isPageNavigation(req: IncomingMessage) {
+  return req.method === 'GET' && req.headers.origin === undefined
+    && header(req, 'sec-fetch-mode') === 'navigate' && header(req, 'sec-fetch-dest') === 'document';
 }
 
 function withoutFetchSite(raw: readonly string[]) {
@@ -35,6 +42,13 @@ export const localAccessPolicy: LocalAccessPolicy = {
   trustedSite(req, { address, isPage, credentials }) {
     const rawHeaders = isPageVisit(req, address, isPage) ? withoutFetchSite(req.rawHeaders) : req.rawHeaders;
     return decideLocalAccess({ method: 'GET', rawHeaders, peerAddress: req.socket.remoteAddress }, openPolicy(address, credentials));
+  },
+  mayStartOwnerSession(req, origin) {
+    if (!isPageNavigation(req) || header(req, 'sec-fetch-user') !== '?1' || req.headers.authorization !== undefined) return false;
+    if (!['none', 'same-origin', 'same-site', 'cross-site'].includes(header(req, 'sec-fetch-site') ?? '')) return false;
+    // Use Jini's anonymous admission without a fallback credential to require direct loopback.
+    return decideLocalAccess({ method: 'GET', rawHeaders: withoutFetchSite(req.rawHeaders),
+      peerAddress: req.socket.remoteAddress }, openPolicy(origin)).ok;
   },
   acceptsJson(req, origin, credentials) {
     return decideLocalAccess({ method: 'POST', rawHeaders: req.rawHeaders, peerAddress: req.socket.remoteAddress }, openPolicy(origin, credentials)).ok;
