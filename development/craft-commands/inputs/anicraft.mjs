@@ -119,11 +119,25 @@ export const states = [
   { when: /is not in a shape tween/u, steps: tween('timeline.create_shape_tween') },
   { when: /has no tween/u, steps: tween('timeline.create_tween') },
   { when: /is not on the active layer/u, steps: objects },
-  { when: /no bone with id/u, steps: async context => {
+  { when: /not an armature layer|no bone /u, steps: async context => {
     const from = await objects(context);
     const to = await call(context, 'draw.ellipse', { x: 40, y: 56, w: 24, h: 24, object: true });
     return call(context, 'bone.add', { from: from.id, to: to.result.element });
   } },
+  { when: /this scene has no camera/u, steps: [['camera.add', {}]] },
+  { when: /no brush named|no brushes of your own/u, steps: [['brush.preset_save', { name: 'Generated' }]] },
+  { when: /no ease is saved as/u, steps: [...tween('timeline.create_motion_tween'), ['ease.save', { name: 'Generated' }]] },
+  { when: /no ease has been copied/u, steps: [...tween('timeline.create_motion_tween'), ['ease.copy', {}]] },
+  { when: /nothing to redo/u, steps: [box, ['edit.undo', {}]] },
+  { when: /movie clip or button|symbol instance/u, steps: async context => {
+    await objects(context);
+    return call(context, 'modify.convert_to_symbol', { name: 'Sample Clip', kind: 'movie_clip' });
+  } },
+  { when: /save the document first/u, steps: async context => {
+    await call(context, 'file.save_as', save(context));
+  } },
+  { when: /text block|selection has no text/u, steps: [['text.create', { text: 'Sample', x: 8, y: 8 }]] },
+  { when: /select what to group|select the shapes|select a group/u, steps: objects },
   { when: /no data table named/u, steps: [['data.set_table', { name: 'Generated', columns: [{ name: 'Generated', values: [1, 2] }] }]] },
   { when: /no symbol with id/u, steps: async context => {
     await objects(context);
