@@ -43,9 +43,9 @@ export function statesFor(book, saved) {
     ...namedStates(),
     { when: /no book open|the book is empty/u, steps: async context => {
       await call(context, 'book.new', { path: book(context) });
-      await call(context, 'file.save', { path: saved(context) });
-      // The engine reads only from the job's input folder, so the saved document is copied there.
-      await call(context, 'book.add', { path: await readable(context, saved(context)) });
+      // The engine adds its own extension to the name, and reads only from the job's input folder.
+      const { path } = await call(context, 'file.save', { path: saved(context) });
+      await call(context, 'book.add', { path: await readable(context, path) });
     } },
     { when: /document has never been saved/u,
       steps: async context => { await call(context, 'file.save', { path: saved(context) }); } },
