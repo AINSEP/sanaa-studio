@@ -1,6 +1,7 @@
 import { outsideFile, wrongType } from '../control.mjs';
 import { inspectCommand } from '../direct.mjs';
 import { call, contains, file, inputs, mp4, output, play, project } from './common.mjs';
+import { reviewed } from './filmcraft-reviewed.mjs';
 export { states } from './filmcraft-states.mjs';
 
 export const media = ['pattern.mp4', 'rag.ogg'];
@@ -62,6 +63,7 @@ export const commands = {
   'markers.addChapter': onTimeline(marker),
   'markers.addRange': onTimeline({ ...marker, durationFrames: 4 }),
   'edit.selectAll': onTimeline({}), 'edit.deselectAll': onTimeline({}),
+  ...reviewed,
 };
 // A project with no outside media, for the export tool: it takes a project and not a clip.
 const matte = {

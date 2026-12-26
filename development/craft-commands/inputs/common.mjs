@@ -65,3 +65,8 @@ export const writes = (name, includes, params = {}, setup = undefined) => ({
   setup, params: context => ({ path: output(context.session, name), ...params }),
   files: [{ file: name, mime: 'text/plain', includes }],
 });
+/** What `command` replies is not the same after the command under test. */
+export const differs = (command, params) => ({
+  inspection: asks(command, params),
+  compare: ({ before, after }) => ({ ok: JSON.stringify(before) !== JSON.stringify(after), expected: 'a changed reply', before, after }),
+});
