@@ -7,6 +7,14 @@ export type MenuRowState = { open: string | undefined; setOpen(id: string | unde
 
 const noDocument = { activeElement: null, body: null } as unknown as DocumentFocus;
 
+/** In-editor actions hand back the keyboard. Dialogs can use the trigger as their return point. */
+export function focusAfterMenuAction(item: Pick<MenuItem, 'focusEditor'>, trigger: HTMLButtonElement | null) {
+  if (!trigger) return;
+  const frame = item.focusEditor && trigger.ownerDocument.querySelector<HTMLIFrameElement>(
+    '.studio-editor[data-active="true"] .studio-editor-frame');
+  (frame || trigger).focus();
+}
+
 export function MenuButton({ menu, row, className = 'studio-menu-button', children, tooltip, inBar, tabIndex }: {
   menu: Menu; row: MenuRowState; className?: string; children?: ReactNode; tooltip?: string; inBar?: boolean; tabIndex?: number;
 }) {
@@ -30,8 +38,9 @@ export function MenuButton({ menu, row, className = 'studio-menu-button', childr
   };
   const choose = (item: MenuItem) => {
     if (item.disabled) return;
-    leave();
-    // Run once the menu has gone, so whatever opens next remembers the button and not a vanished entry.
+    focusAfterMenuAction(item, triggerRef.current);
+    row.setOpen(undefined);
+    // Run once the menu has gone, so whatever opens next can remember its focus target.
     setTimeout(item.run);
   };
   return <div className="studio-menu" data-menu={menu.id}>
@@ -45,6 +54,11 @@ export function MenuButton({ menu, row, className = 'studio-menu-button', childr
   </div>;
 }
 
+function MenuLabel({ item: { label, detail } }: { item: MenuItem }) {
+  if (!detail) return label;
+  return <><span className="studio-menu-label">{label}</span>{' '}<span className="studio-menu-detail">{detail}</span></>;
+}
+
 export function MenuEntries({ items, choose }: { items: readonly MenuEntry[]; choose(item: MenuItem): void }) {
   return <>{items.map(entry => {
     if ('separator' in entry) return <div key={entry.id} role="separator" className="studio-menu-separator"/>;
@@ -52,6 +66,6 @@ export function MenuEntries({ items, choose }: { items: readonly MenuEntry[]; ch
     // `aria-disabled` rather than `disabled`: a disabled button cannot take focus and would stop the arrows.
     return <button key={entry.id} type="button" className="studio-menu-item" tabIndex={-1}
       role={entry.checked === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={entry.checked}
-      aria-disabled={entry.disabled || undefined} onClick={() => choose(entry)}>{entry.label}</button>;
+      aria-disabled={entry.disabled || undefined} onClick={() => choose(entry)}><MenuLabel item={entry}/></button>;
   })}</>;
 }

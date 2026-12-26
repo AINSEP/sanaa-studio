@@ -61,7 +61,8 @@ function EditorFrame({ site, title, active, chat, side, session, documents }: Fr
   useEffect(() => () => clearPlace(site.moduleId), [site.moduleId]);
   const actions = useDocumentActions(site.moduleId, documents, session);
   const loading = useEditorSession(site, frame, {
-    api: session.api, load: documents?.driver, save: actions.save, exported: actions.exported, panel: next => { publishPlace(site.moduleId, next); },
+    api: session.api, label: t(title), load: documents?.driver, save: actions.save, exported: actions.exported,
+    panel: next => { publishPlace(site.moduleId, next); },
   });
   useAbsentEditor(site.moduleId, model.files === 'absent');
   return <section className="studio-editor" data-dark={!site.light || undefined} data-active={active} data-side={side} inert={!active} aria-label={t(title)}

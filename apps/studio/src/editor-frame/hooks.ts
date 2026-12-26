@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useT } from '@jini-ai/ui';
 import type { EditorDocument, ModulePath } from '@sanaa/contracts';
 import type { EditorDocuments } from '../module-views.js';
@@ -23,12 +23,20 @@ export async function invokeInEditor(session: Pick<Session, 'invoke' | 'setNotic
 export function useDocumentActions(moduleId: string, documents: EditorDocuments | undefined, session: Session) {
   const t = useT();
   const [busy, setBusy] = useState(false);
+  const running = useRef(false);
   const run = async (tool: string | undefined, input: unknown, done: string) => {
-    if (!tool) return;
+    if (!tool || running.current) return false;
+    running.current = true;
     setBusy(true);
-    const result = await invokeInEditor(session, { moduleId }, { tool, input, unready: t(unreadyEditor) });
-    if (result !== undefined) session.setSuccess(t(done));
-    setBusy(false);
+    try {
+      const result = await invokeInEditor(session, { moduleId }, { tool, input, unready: t(unreadyEditor) });
+      if (result === undefined) return false;
+      session.setSuccess(t(done));
+      return true;
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
   };
   return {
     busy,

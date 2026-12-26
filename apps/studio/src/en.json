@@ -1,4 +1,7 @@
 {
+  "Library asset to inspect": "Library asset to inspect",
+  "Library asset to export": "Library asset to export",
+  "Inspection result": "Inspection result",
   "Write captions automatically": "Write captions automatically",
   "Allow Speech Recognition in macOS System Settings to write captions.": "Allow Speech Recognition in macOS System Settings to write captions.",
   "Writing captions automatically replaces the saved cues and any unsaved edits.": "Writing captions automatically replaces the saved cues and any unsaved edits.",

@@ -36,6 +36,7 @@ import { WorkspaceBoundary } from './shell/workspace-boundary.js';
 import { useDisclosureEscape } from './shell/disclosure-escape.js';
 import { useDockEscape } from './shell/dock-state.js';
 import { EditorFrames, useEditorPanel, editorRoutes, type EditorRoute } from './editor-frame/index.js';
+import { startDesktopLeave } from './editor-frame/desktop-leave.js';
 import { agentRoute, useNavigation } from './shell/navigation.js';
 import { parseAddress } from './shell/address.js';
 import { useBell } from './shell/bell.js';
@@ -189,6 +190,7 @@ if (root) startStudio(root, createApi(fetch));
 
 function startStudio(root: HTMLElement, api: StudioApi) {
   startStudioTab();
+  startDesktopLeave(window);
   const { reporter } = startPageEvents(window);
   createRoot(root).render(<UiFailureProvider reporter={reporter}><UiKitProvider kit={uiKit}><I18nProvider dictionaries={dictionaries} initialLocale="en">
     <ShellBoundary fallback={<ShellFallback/>}>

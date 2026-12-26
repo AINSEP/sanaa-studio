@@ -60,6 +60,8 @@
   border-radius: var(--r-sm); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer;
   overflow: hidden; text-overflow: ellipsis;
 }
+.studio-menu-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.studio-menu-detail { flex: none; color: var(--muted); font-size: 11px; white-space: nowrap; }
 .studio-menu-item:hover, .studio-menu-item:focus-visible { background: var(--surface-3); }
 .studio-menu-item[aria-checked="true"]::after { content: '\2713'; }
 .studio-menu-item[aria-disabled="true"] { color: var(--muted); cursor: default; }

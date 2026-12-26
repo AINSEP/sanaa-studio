@@ -10,6 +10,7 @@ export function createUnsavedGuard(page: Pick<EventTarget, 'addEventListener' | 
     else page.removeEventListener('beforeunload', warn);
   };
   return {
+    names: () => [...unsaved],
     changed: (name: string) => { unsaved.add(name); update(); },
     saved: (name: string) => { unsaved.delete(name); update(); },
     clear: () => { unsaved.clear(); update(); },

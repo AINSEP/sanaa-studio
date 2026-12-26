@@ -6,6 +6,7 @@ import {
 import type { EditorDocuments } from '../module-views.js';
 import type { StudioApi } from '../shared/api.js';
 import { createReporter, editorClaims, frameEditor } from './claims.js';
+import { desktopWork, frameGuardsLeaving } from './desktop-leave.js';
 import { useEditorTheme } from './theme.js';
 import { createUnsavedGuard, type UnsavedGuard } from './unsaved.js';
 
@@ -14,8 +15,8 @@ import { createUnsavedGuard, type UnsavedGuard } from './unsaved.js';
  * reports itself again when the owner returns to it or its session reconnects. Returns whether the editor still has
  * nothing to show.
  */
-export function useEditorSession(site: CraftEditorPage, element: HTMLIFrameElement | null, { api, load, save, exported, panel }: {
-  api: StudioApi; load: EditorDocuments['driver'] | undefined; save(): unknown; exported(file: EditorDocument): void;
+export function useEditorSession(site: CraftEditorPage, element: HTMLIFrameElement | null, { api, label, load, save, exported, panel }: {
+  api: StudioApi; label: string; load: EditorDocuments['driver'] | undefined; save(): Promise<boolean>; exported(file: EditorDocument): void;
   panel?: NonNullable<EditorDocumentEvents['panel']>;
 }) {
   const { moduleId, version } = site;
@@ -29,7 +30,11 @@ export function useEditorSession(site: CraftEditorPage, element: HTMLIFrameEleme
   const [ready, setReady] = useState<EditorDocumentPort>();
   useEditorTheme(ready);
   useEffect(() => {
-    if (!element || !load) return;
+    if (!element) return;
+    const unsaved = createUnsavedGuard(window);
+    const unwatch = desktopWork.watch({ label, names: unsaved.names, save: () => saving.current(),
+      guardsLeaving: () => frameGuardsLeaving(element) });
+    if (!load) return unwatch;
     // Loaded with the frame: a driver that listens to its editor must be there before the editor reports itself.
     const port = load().then(create => create(element));
     let current = true;
@@ -40,15 +45,14 @@ export function useEditorSession(site: CraftEditorPage, element: HTMLIFrameEleme
     void loaded.then(async usable => { if (usable && current) setReady(await port); });
     let leave!: () => void;
     const usable = Promise.race([loaded, new Promise<boolean>(resolve => { leave = () => resolve(false); })]);
-    const unsaved = createUnsavedGuard(window);
     const watched = watch(port, {
       changed: () => unsaved.changed(handEdits), saveRequested: () => { void saving.current(); },
       exported: file => exporting.current(file), panel: place => placing.current?.(place),
     });
     const close = connect({ moduleId, version, api, usable, run: async (capability, input) =>
       perform({ document_: await port, api, unsaved }, capability, input) });
-    return () => { current = false; leave(); close(); watched(); unsaved.clear(); };
-  }, [moduleId, version, element, api, load]);
+    return () => { current = false; leave(); close(); watched(); unwatch(); unsaved.clear(); };
+  }, [moduleId, version, element, api, label, load]);
   return loading;
 }
 
