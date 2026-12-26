@@ -32,6 +32,9 @@ export const commands = {
   'file.new': { params: { preset: 'A4', units: 'points' } },
   'file.save': saved, 'file.saveAs': saved, 'file.saveACopy': saved,
   'file.exportPdf': { setup, params: context => ({ path: output(context.session, 'audit.pdf'), pages: [1] }), files: file('audit.pdf', pdf) },
+  // With no path the engine returns the PDF inline, on a line longer than Studio reads.
+  'file.printBooklet': { setup, params: context => ({ path: output(context.session, 'booklet.pdf') }),
+    files: file('booklet.pdf', pdf) },
   'file.info': draw({ documentTitle: 'Audit Page', description: 'Generated page', keywords: ['sample'] }),
   'document.preferences': draw({ horizontalUnits: 'points', verticalUnits: 'points', keyboardIncrement: 2 }),
   'edit.selectAll': draw({}), 'edit.deselectAll': draw({}),
