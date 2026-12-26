@@ -36,6 +36,8 @@ export const commands = {
   // With no path the engine returns the PDF inline, on a line longer than Studio reads.
   'file.printBooklet': { setup, params: context => ({ path: output(context.session, 'booklet.pdf') }),
     files: file('booklet.pdf', pdf) },
+  'book.exportPdf': { setup, params: context => ({ path: output(context.session, 'book.pdf') }),
+    files: file('book.pdf', pdf) },
   'file.info': draw({ documentTitle: 'Audit Page', description: 'Generated page', keywords: ['sample'] }),
   'document.preferences': draw({ horizontalUnits: 'points', verticalUnits: 'points', keyboardIncrement: 2 }),
   'edit.selectAll': draw({}), 'edit.deselectAll': draw({}),
