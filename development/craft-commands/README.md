@@ -36,6 +36,10 @@ Each command gets a fresh document and isolated engine process. Every row names 
   process, up to three states. The log keeps every attempt and the first reason. A command still refused
   stays `refused`.
 
+  Where no state answers and the refusal names an optional catalog field which was not sent, as in "give `by`
+  or `to`", the command is run again with that field filled from the catalog, for up to two fields. `prepared`
+  records them.
+
 For either source, a refusal in which the engine says the command cannot run in this mode at all (no headless
 tool, host paths disabled for automation, a desktop window needed) is `unavailable`: counted in its own
 column, never passed, never a fault.

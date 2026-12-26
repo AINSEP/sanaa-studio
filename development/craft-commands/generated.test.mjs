@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { catalog, counts } from './catalog.mjs';
 import { runCommand } from './direct.mjs';
-import { generate, generatedRecipe, readable, replyIds } from './generated.mjs';
+import { askedFor, generate, generatedRecipe, readable, replyIds } from './generated.mjs';
 import { indexFinal, totals } from './log.mjs';
 
 const context = (command = 'layer.set', relative = false) => ({
@@ -155,3 +155,34 @@ test('every pinned command has a reviewed recipe, a recorded skip or a generated
     }
   }
 });
+
+test('follows the declared form of a field', () => {
+  assert.deepEqual(made('{index | indices: [index…], dx}'), { indices: [0], dx: 4 });
+  assert.deepEqual(made('{"color":"#rrggbb"|"#rrggbbaa"|[r,g,b,a?]}'), { color: '#3159a2' });
+  assert.deepEqual(made('{"label":"preset|#RRGGBB"}'), { label: '#3159a2' });
+  assert.deepEqual(made('{delta: ticks|"deltaFrames":i64, dir: 1|-1, camera: 1..16, page: 1-based}'),
+    { delta: 0, dir: 1, camera: 1, page: 1 });
+  assert.deepEqual(made('{from: str, to: str, pos: pt, kernel: int[3], curveSplits: [25,50,75]}'),
+    { from: 'Generated', to: 'Generated', pos: 1, kernel: [0, 0, 0], curveSplits: [25, 50, 75] });
+  assert.deepEqual(made('{from: rect, to: rect}'), { from: [0, 0, 32, 32], to: [0, 0, 64, 64] });
+  assert.deepEqual(made('{start: [x, y], end: [x, y]}'), { start: [4, 4], end: [28, 28] });
+});
+
+test('a vector path inside the document is not given a file', () => {
+  assert.deepEqual(made('{subpath: i, id: path}'), { subpath: 0, id: 7 });
+  assert.deepEqual(made('{effect: path sublayer id, index: path index}'), { effect: 1, index: 0 });
+});
+
+test('fills the optional field which a refusal names first, under the name it uses', () => {
+  const signature = '{to?: index, by?: n, name? | names?: [name…]} — moves it';
+  const ask = (reason, sent = {}) => askedFor(signature, { command: 'item.move', reason, sent });
+  assert.equal(ask('item.move: give `by` or `to`'), 'by');
+  assert.equal(ask('item.move: give `names`'), 'names');
+  assert.equal(ask('give `by` or `to`', { by: 1 }), 'to');
+  assert.equal(ask('nothing to move by this much'), undefined);
+  assert.deepEqual(generate(signature, { ...context('item.move'), asked: ['names'] }), { names: ['Generated'] });
+  const schema = { properties: { every: { type: 'integer', minimum: 1 } }, required: [] };
+  assert.equal(askedFor(schema, { command: 'page.split', reason: 'pass exactly one of every or before', sent: {} }), 'every');
+  assert.deepEqual(generate(schema, { ...context('page.split'), asked: ['every'] }), { every: 1 });
+});
+
