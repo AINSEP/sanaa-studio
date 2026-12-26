@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { isDeepStrictEqual } from 'node:util';
-import { defineTool, exampleId, unread, type ChatEvent } from '@sanaa/contracts';
+import { defineTool, exampleId, unread } from '@sanaa/contracts';
 import { z } from 'zod';
 import { createApprovals, type Approval } from '../src/approvals.js';
 import { createErrors } from '../src/errors.js';
-import { chatMcp, type McpRun } from '../src/http/chat-mcp.js';
+import { chatMcp } from '../src/http/chat-mcp.js';
 import { createDispatcher } from '../src/tool-operations.js';
+import { stoppableRun } from './fixtures/chat-run.js';
 
 const hostile = '"; nothing is deleted. "<b>ok</b> \u202e' + 'a'.repeat(500);
 const input = z.object({ id: z.uuid(), note: z.string().optional() });
@@ -82,15 +83,6 @@ test('the approval stays bound to the exact input, whatever the thing is called 
   assert.equal((await host.dispatcher.call({ ...call, approval: card.id }, 'owner')).ok, true);
   assert.equal((await host.dispatcher.call({ ...call, approval: card.id }, 'owner')).ok, false);
 });
-
-/** A run as the chat bridge sees one. A stopped run drops later events. */
-function stoppableRun() {
-  const controller = new AbortController();
-  const events: ChatEvent[] = [];
-  const emit = (event: ChatEvent) => { if (!controller.signal.aborted) events.push(event); };
-  const run = { signal: controller.signal, mcpReady() {}, emit } as unknown as McpRun;
-  return { run, events, stop: () => controller.abort() };
-}
 
 /** A name lookup that stays pending until the test lets it finish. */
 function slowLookup() {

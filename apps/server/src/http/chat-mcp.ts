@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { ApprovalAnswer } from '@jini-ai/core';
 import type { ChatService } from '@sanaa/chat';
 import { json, refuse, type ChatEvent, type Outcome } from '@sanaa/contracts';
 import type { Approval, createApprovals } from '../approvals.js';
@@ -7,6 +8,13 @@ import type { createDispatcher } from '../tool-operations.js';
 export type McpRun = NonNullable<ReturnType<ChatService['authorized']>>;
 export type McpOperations = { dispatcher: ReturnType<typeof createDispatcher>; approvals: ReturnType<typeof createApprovals> };
 type Call = { id: string; input: unknown; signal?: AbortSignal };
+
+/** What the agent is told when a card ends without an approval. Only the first is the owner saying no. */
+const unconfirmed: Record<Extract<ApprovalAnswer, { confirmed: false }>['reason'], string> = {
+  declined: 'The owner declined the action.',
+  expired: 'Nobody answered the approval card before it expired. The owner did not refuse.',
+  abandoned: 'The approval card was withdrawn before anyone answered it. The owner did not refuse.',
+};
 
 export async function chatMcp(host: McpOperations, run: McpRun, call: Call) {
   const signal = call.signal ? AbortSignal.any([run.signal, call.signal]) : run.signal;
@@ -25,9 +33,9 @@ async function invoke({ host, run, call, signal }: { host: McpOperations; run: M
   if (!review) return result;
   const entry: Approval = review;
   run.emit({ kind: 'tool_use', name: 'studio_approval', id: entry.id, input: entry });
-  const accepted = await host.approvals.wait(entry, signal);
-  const outcome = accepted ? await host.dispatcher.call({ id: entry.tool, input: entry.input, approval: entry.id }, 'owner', { signal, agentResult: true })
-    : refuse('approval_required', 'The owner declined the action or the approval expired.');
+  const answer = await host.approvals.wait(entry, signal);
+  const outcome = answer.confirmed ? await host.dispatcher.call({ id: entry.tool, input: entry.input, approval: entry.id }, 'owner', { signal, agentResult: true })
+    : refuse('approval_required', unconfirmed[answer.reason]);
   run.emit({ kind: 'tool_result', toolUseId: entry.id, content: outcome.ok ? 'Approved and completed.' : outcome.message, isError: !outcome.ok });
   return outcome;
 }
