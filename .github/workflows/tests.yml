@@ -33,11 +33,29 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ffmpeg
       - run: pnpm build
-      - run: |
-          set -o pipefail
-          mkdir -p .cache
-          pnpm check | tee .cache/gates.log
-      - run: pnpm emit:check
+      # Every check runs even after one fails, so a single run shows everything that is wrong. The job still ends red.
+      - run: pnpm lint:ox
+        if: ${{ !cancelled() }}
+      - run: pnpm lint:es
+        if: ${{ !cancelled() }}
+      - run: pnpm boundaries
+        if: ${{ !cancelled() }}
+      - run: pnpm typecheck:node
+        if: ${{ !cancelled() }}
+      - run: pnpm typecheck:dom
+        if: ${{ !cancelled() }}
+      - run: pnpm parity
+        if: ${{ !cancelled() }}
+      - run: pnpm i18n-check
+        if: ${{ !cancelled() }}
+      - run: pnpm test
+        if: ${{ !cancelled() }}
+      - run: pnpm metrics
+        if: ${{ !cancelled() }}
+      - run: pnpm emit:node
+        if: ${{ !cancelled() }}
+      - run: pnpm emit:dom
+        if: ${{ !cancelled() }}
   craft-linux:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
@@ -69,4 +87,5 @@ jobs:
         run: |
           node development/scripts/craft-launcher.mjs
           cc -O2 -Wall -Wextra -Werror apps/server/tests/linux/adversary.c -o apps/server/dist/craft-adversary
-      - run: node --conditions=@sanaa/source --import tsx --test apps/server/tests/linux-sandbox.test.ts apps/server/tests/linux/lockdown.test.ts
+      - if: ${{ !cancelled() }}
+        run: node --conditions=@sanaa/source --import tsx --test apps/server/tests/linux-sandbox.test.ts apps/server/tests/linux/lockdown.test.ts

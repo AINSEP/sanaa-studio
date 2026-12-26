@@ -48,9 +48,10 @@ jobs:
         if: runner.os == 'macOS'
         run: brew install ffmpeg
       - name: Run the sandbox tests that need macOS
-        if: runner.os == 'macOS'
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
         run: node --conditions=@sanaa/source --import tsx --test apps/server/tests/photocraft-sandbox.test.ts apps/server/tests/photocraft-headless.test.ts
       - name: Install and run all 13 Craft engines
+        if: ${{ !cancelled() }}
         run: node --conditions=@sanaa/source --import tsx --test apps/server/tests/craft-modules.e2e.test.ts
   craft-editors:
     runs-on: ubuntu-latest
@@ -81,4 +82,5 @@ jobs:
       - run: pnpm exec playwright-core install --with-deps chromium
       - run: pnpm build
       - name: Open every pinned editor in Studio
+        if: ${{ !cancelled() }}
         run: node --conditions=@sanaa/source --import tsx --test apps/server/tests/browser/craft-editors.e2e.test.ts
