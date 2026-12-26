@@ -55,7 +55,8 @@ async function reply(prompt) {
   const text = (resumed ? 'Resumed' : 'Started') + ' fixture at ' + route;
   emit({ type: 'assistant', message: { id: 'msg-1', model, content: [{ type: 'text', text }] } });
   if (prompt.includes('wait for fixture stop')) {
-    const waiting = 'Waiting in fixture process ' + process.pid;
+    // The full stop marks the end of the number for tests which read it from a reply split into deltas.
+    const waiting = 'Waiting in fixture process ' + process.pid + '.';
     emit({ type: 'assistant', message: { id: 'msg-2', model, content: [{ type: 'text', text: waiting }] } });
     await new Promise(resolve => setInterval(resolve, 60_000));
   }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
-import { subprocessFixture } from './fixtures/chat-host.js';
+import { subprocessFixture, waitingPid } from './fixtures/chat-host.js';
 
 test('closing Studio stops a native CLI with a reply in progress', { timeout: 35_000 }, async () => {
   const app = await subprocessFixture('claude', { personal: false, fullAccess: false });
@@ -27,8 +27,8 @@ async function readPid(reply: Response) {
       const { value, done } = await reader.read();
       assert.equal(done, false, wire);
       wire += decoder.decode(value, { stream: true });
-      const match = /Waiting in fixture process (\d+)(?=\\|")/.exec(wire);
-      if (match) return Number(match[1]);
+      const pid = waitingPid(wire);
+      if (pid !== undefined) return pid;
     }
   } finally {
     reader.releaseLock();

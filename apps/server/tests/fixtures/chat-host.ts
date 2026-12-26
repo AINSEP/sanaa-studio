@@ -120,3 +120,9 @@ export function spoken(reply: string) {
   return [...reply.matchAll(/^event: text\ndata: (.*)$/gm)]
     .map(match => z.object({ delta: z.string() }).parse(JSON.parse(match[1] ?? '')).delta).join('');
 }
+
+/** The waiting CLI's PID, once all of it has arrived. A delta may end inside the number, so deltas are joined. */
+export function waitingPid(wire: string) {
+  const found = /Waiting in fixture process (\d+)\./.exec(spoken(wire.slice(0, wire.lastIndexOf('\n\n') + 1)))?.[1];
+  return found === undefined ? undefined : Number(found);
+}
