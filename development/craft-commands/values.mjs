@@ -6,7 +6,7 @@ export const colour = '#3159a2';
 export const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
 const colourName = /colou?r|foreground|background|^fill$|hex/iu;
-const pathName = /paths?$|^path|^file$|^source$|^output$|folder|^dir$|Dir$|appimage|data_home/iu;
+const pathName = /paths?$|^path|^file$|^output$|folder|^dir$|Dir$|appimage|data_home/iu;
 const idName = /^ids?$|[a-z]Ids?$|_ids?$|^(?:layer|clip|track|node|item|comp|shape|symbol|element|bin|line|doc|slot|bone|effect|mask|object|slide|artboard|library|component|collection|sequence|page|story)s?$/u;
 const flagName = /^(?:on|enabled|visible|locked|all|confirm|stop|reset|loop)$|^is[A-Z]/u;
 const writing = /(?:^|[._])(?:export|save|render|write|record|package|dump|snapshot|capture)/iu;
@@ -16,7 +16,7 @@ const unionTypes = new Set(['n', 'int', 'integer', 'number', 'u32', 'f32', 'f64'
 const numbers = [
   [/^(?:index|from|to|frame|time|start|offset|position|at|t|ts|in|seed|subpath|anchor)$/iu, 0],
   [/^c[xy]$/iu, 16], [/^[xy]0$/iu, 0], [/^[xy][12]$/iu, 32], [/^(?:first|last|knot|r|c)$/iu, 0], [/^(?:factor|delta)$/iu, 1],
-  [/^distance$/iu, 4], [/width|height|^[wh]$/iu, 64], [/size/iu, 16], [/^[xy]$/iu, 16], [/^d[xy]$|radius/iu, 4], [/fps|rate/iu, 12],
+  [/^distance$/iu, 4], [/width|height|^[wh]$/iu, 64], [/size/iu, 16], [/^s?[xy]$/iu, 16], [/^(?:numerator|denominator)$/iu, 4], [/^d[xy]$|radius/iu, 4], [/fps|rate/iu, 12],
   [/^(?:cols|rows|count|n|copies|steps|sides)$/iu, 2], [/angle|rotation|degrees/iu, 45],
   [/duration|^end$|length|seconds|^ms$|amount|opacity|strength|scale|value|level|gain|percent/iu, 1],
 ];
@@ -104,9 +104,16 @@ function idsFor({ name }, context) {
   return name.endsWith('s') ? [id] : id;
 }
 
+// A source is a file, a text or, most often, another item's identifier. Its explanation says which.
+function sourceFor(field, context) {
+  if (/\b(?:path|file)\b/iu.test(field.description)) return pathFor(field, context);
+  return /\btext\b/iu.test(field.description) ? 'Generated' : idFor(field.name, context);
+}
+
 // The first rule whose test matches the field's name gives the value.
 const named = [
   [name => colourName.test(name), () => colour],
+  [name => name === 'source', sourceFor],
   [name => pathName.test(name), pathsFor],
   [name => /^data$|base64/iu.test(name), () => pixel],
   [name => Object.hasOwn(lists, name), ({ name }) => lists[name]()],
@@ -131,6 +138,7 @@ function listFor(field, context) {
   if (field.name === 'matrix') return lists.matrix();
   if (brace >= 0) return [objectFor(enclosed(inner.slice(brace)) ?? '{}', context)];
   if (inner.startsWith('[')) return nestedList(inner);
+  if (/\bindices\b/u.test(inner)) return [0];
   const parts = inner.split(',').map(part => part.replace(/[….?]|×\d+/gu, '').trim()).filter(Boolean);
   if (parts.length === 4) return [0, 0, 32, 32];
   if (parts.length > 1) return parts.map(name => valueFor({ name, type: '', description: '' }, context));

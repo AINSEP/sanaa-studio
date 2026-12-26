@@ -28,6 +28,9 @@ test('required fields take the first choice, the declared type and then the name
 });
 
 test('reads nested objects and lists, leaving out their optional fields', () => {
+  assert.deepEqual(made('{numerator, denominator, source: [sx, sy], selected: [track indices]}'),
+    { numerator: 4, denominator: 4, source: [16, 16], selected: [0] });
+  assert.deepEqual(made('{source (layer id), target: id}'), { source: 1, target: 1 });
   assert.deepEqual(made('{handles: [{id, which: "in"|"out"}], dx, dy}'), { handles: [{ id: 7, which: 'in' }], dx: 4, dy: 4 });
   assert.deepEqual(made('{bind: {node, param}, default?} returns the binding'), { bind: { node: 1, param: 'Generated' } });
   assert.deepEqual(made('{id, anchors: [[subpath, anchor]…], mode: "set"|"add"|"toggle"}'), { id: 7, anchors: [[0, 0]], mode: 'set' });
