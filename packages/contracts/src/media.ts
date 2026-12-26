@@ -103,7 +103,9 @@ export type Job = z.infer<typeof job>;
 export const ffmpegStatus = z.object({ ready: z.boolean(), missing: z.array(z.enum(['ffmpeg', 'ffprobe'])), installerAvailable: z.boolean(),
   version: z.string().optional(), source: z.enum(['package', 'PATH']).optional(),
   /** Work the found tools cannot do although `ready` is true; absent when there is none. */
-  unavailable: z.array(z.enum(['encode', 'proxy', 'silence'])).optional() });
+  unavailable: z.array(z.enum(['encode', 'proxy', 'silence'])).optional(),
+  /** Set when Studio's own FFmpeg is installed but MP4 is made with the one on PATH. */
+  mp4: z.literal('computer').optional() });
 export type FFmpegStatus = z.infer<typeof ffmpegStatus>;
 
 export const silenceResult = z.strictObject({

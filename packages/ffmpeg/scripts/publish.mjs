@@ -43,6 +43,7 @@ function sourceNotice({ config, target, pin }) {
     (target.startsWith('darwin') ? 'Set `MACOSX_DEPLOYMENT_TARGET=' + minimumMacos + '` for FFmpeg and its libraries. ' : '') +
     'Then run `make ffmpeg ffprobe`. There are no Sanaa patches. See `LICENSE.LGPL` and `COPYING.LGPLv2.1`. ' +
     'The exact tarball is retained in the build cache and included when staging the full desktop distribution.\n' +
+    'Each Studio release of these executables also holds the source archives: https://github.com/AINSEP/sanaa-studio/releases\n' +
     libraryNotice(pin.libraries ?? []);
 }
 

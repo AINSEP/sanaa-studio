@@ -81,7 +81,7 @@ test('discovery and install prefer the verified package when PATH also has both 
 }));
 
 const archiveContent = 'downloaded FFmpeg archive fixture';
-const archiveUrl = 'https://github.com/AINSEP/sanaa-studio/releases/download/ffmpeg-9.1-sanaa.1/ffmpeg-9.1-sanaa.1-darwin-x64.tar.gz';
+const archiveUrl = 'https://github.com/AINSEP/sanaa-studio/releases/download/ffmpeg-9.1-sanaa.2/ffmpeg-9.1-sanaa.2-darwin-x64.tar.gz';
 const published = { state: 'published', url: archiveUrl, sha256: digest(archiveContent) } as const;
 const installedFolder = 'ffmpeg-' + target + '-' + published.sha256;
 
@@ -230,13 +230,31 @@ test('concurrent installs publish one verified release and clean both staging di
 }));
 
 test('status names the work the found tools cannot do', async () => fixture(async ({ root, path }) => {
-  const status = async (dirs: string, on: string) => (await createInstaller({ path: dirs, windows: false },
-    { roots: [root], target: on, run: runner() }).status()).unavailable;
-  assert.equal(await status(path, target), undefined, 'The Mac package does every kind of work.');
-  assert.deepEqual(await status('', 'linux-x64'), undefined, 'No package exists for this target, so nothing is ready.');
-  await mkdir(join(root, 'bin', 'linux-x64'), { recursive: true });
-  for (const name of binaryNames) await writeFile(join(root, 'bin', 'linux-x64', name), name + ' fixture', { mode: 0o700 });
-  await writeFile(join(root, 'manifest.json'), JSON.stringify({ ...manifest, artifacts: { 'linux-x64': manifest.artifacts[target] } }));
-  assert.deepEqual(await status('', 'linux-x64'), ['encode', 'proxy']);
-  assert.deepEqual(await status(path, 'linux-x64'), ['proxy']);
+  const x264: RunProcess = async request => request.args.includes('-encoders') ? ' V....D libx264 H.264' : runner()(request);
+  const noMediaFoundation = (run: RunProcess): RunProcess => async request => {
+    if (request.args.includes('h264_mf')) throw new Error('No Media Foundation on this system.');
+    return run(request);
+  };
+  const status = async (dirs: string, on: string, run = x264) => {
+    const { unavailable, mp4 } = await createInstaller({ path: dirs, windows: false }, { roots: [root], target: on, run }).status();
+    return { unavailable, mp4 };
+  };
+  const all = { unavailable: undefined, mp4: undefined };
+  const none = { unavailable: ['encode', 'proxy'], mp4: undefined };
+  const viaComputer = { unavailable: ['proxy'], mp4: 'computer' };
+  assert.deepEqual(await status(path, target), all, 'The Mac package does every kind of work.');
+  assert.deepEqual(await status('', 'linux-x64'), all, 'No package exists for this target, so nothing is ready.');
+  const others = ['linux-x64', 'win32-x64'];
+  for (const other of others) {
+    await mkdir(join(root, 'bin', other), { recursive: true });
+    for (const name of binaryNames) await writeFile(join(root, 'bin', other, name), name + ' fixture', { mode: 0o700 });
+  }
+  const artifacts = Object.fromEntries(others.map(other => [other, manifest.artifacts[target]]));
+  await writeFile(join(root, 'manifest.json'), JSON.stringify({ ...manifest, artifacts }));
+  assert.deepEqual(await status('', 'linux-x64'), none);
+  assert.deepEqual(await status(path, 'linux-x64'), viaComputer);
+  assert.deepEqual(await status(path, 'linux-x64', runner()), none, 'An FFmpeg without libx264 cannot make MP4.');
+  assert.deepEqual(await status('', 'win32-x64'), all, 'Media Foundation encodes with nothing on PATH.');
+  assert.deepEqual(await status('', 'win32-x64', noMediaFoundation(x264)), none);
+  assert.deepEqual(await status(path, 'win32-x64', noMediaFoundation(x264)), viaComputer);
 }));

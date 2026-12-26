@@ -60,3 +60,27 @@ test('a caption render uses the PATH FFmpeg only when it can burn captions and e
   await assert.rejects(select(' . subtitles', ' V mpeg4'), /lacks the subtitles filter/);
   await assert.rejects(select(' . loudnorm', ' V libx264'), /lacks the subtitles filter/);
 });
+
+test('MP4 off the Mac takes Media Foundation on Windows, else libx264 on PATH, else says what to install', async () => {
+  const installer = (onPath: boolean) => ({ discover: async (_signal: AbortSignal, preference?: 'PATH') => preference !== 'PATH'
+    ? { ffmpeg: 'studio-ffmpeg', ffprobe: 'studio-ffprobe', source: 'package' }
+    : onPath ? { ffmpeg: 'path-ffmpeg', ffprobe: 'path-ffprobe', source: 'PATH' } : {} }) as unknown as
+    ReturnType<typeof createInstaller>;
+  const select = (platform: NodeJS.Platform, options: { onPath: boolean; mediaFoundation?: boolean }) => {
+    const run: RunProcess = async ({ command, args }) => {
+      if (args.includes('-encoders')) return command === 'path-ffmpeg' ? ' V libx264' : ' V h264_mf';
+      if (!options.mediaFoundation) throw new Error('No Media Foundation on this system.');
+      return '';
+    };
+    return selectTools({ installer: installer(options.onPath), run, platform }, { operation: 'trim', assetId: randomUUID(),
+      startMs: 0, endMs: 1000 }, new AbortController().signal);
+  };
+
+  const windows = await select('win32', { onPath: true, mediaFoundation: true });
+  assert.deepEqual([windows.ffmpeg, windows.encoder], ['studio-ffmpeg', 'mediafoundation']);
+  for (const platform of ['win32', 'linux'] as const) {
+    const computer = await select(platform, { onPath: true });
+    assert.deepEqual([computer.ffmpeg, computer.encoder], ['path-ffmpeg', 'path']);
+    await assert.rejects(select(platform, { onPath: false }), { code: 'unavailable', message: /libx264/ });
+  }
+});

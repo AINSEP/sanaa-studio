@@ -1,49 +1,77 @@
 import { Refusal, type JobRequest } from '@sanaa/contracts';
+import { names, offers, ownH264 } from './h264.js';
 import type { createInstaller } from './installer.js';
 import type { RunProcess } from './process.js';
 
-export function encoderFor(input: { source?: 'package' | 'PATH'; platform: NodeJS.Platform }) {
-  return input.source === 'package' && input.platform === 'darwin' ? 'videotoolbox' as const : 'path' as const;
+export function encoderFor({ source, platform }: { source?: 'package' | 'PATH'; platform: NodeJS.Platform }) {
+  if (source !== 'package') return 'path' as const;
+  if (platform === 'darwin') return 'videotoolbox' as const;
+  return platform === 'win32' ? 'mediafoundation' as const : 'path' as const;
 }
+
+const h264Encoders = { videotoolbox: 'h264_videotoolbox', mediafoundation: 'h264_mf', path: 'libx264' };
+const noProxy = 'Proxies need Studio’s own FFmpeg, on macOS or Windows.';
+const noH264 = 'Studio’s own FFmpeg cannot make H.264 MP4 on this computer. Install an FFmpeg with libx264 on your PATH, then try again.';
 
 type Tools = { installer: ReturnType<typeof createInstaller>; run: RunProcess; platform?: NodeJS.Platform };
 export async function selectTools({ installer, run, platform = process.platform }: Tools, request: JobRequest, signal: AbortSignal) {
   const encode = request.operation !== 'probe' && request.operation !== 'poster';
-  const preference = encode && platform !== 'darwin' ? 'PATH' : undefined;
-  const chosen = await installer.discover(signal, preference);
-  const { ffmpeg, ffprobe, source } = await captionPair({ installer, run, request, chosen, signal });
+  const found = await installer.discover(signal);
+  const chosen = encode ? await encodingPair({ installer, run, platform }, { request, found, signal }) : found;
+  const { ffmpeg, ffprobe, source } = chosen;
   if (!ffmpeg || !ffprobe) throw new Refusal('unavailable', 'Both FFmpeg and ffprobe are required. Check your PATH.');
   const encoder = encoderFor({ source, platform });
-  if (request.operation === 'proxy' && encoder !== 'videotoolbox') throw new Refusal('unavailable', 'Proxies need the verified macOS FFmpeg package.');
+  if (request.operation === 'proxy' && encoder === 'path') throw new Refusal('unavailable', noProxy);
   const limiterLatency = encode && await checkCapabilities({ run, ffmpeg, signal }, encoder, request);
   return { ffmpeg, ffprobe, encoder, source, limiterLatency };
 }
 
 type Found = Awaited<ReturnType<Tools['installer']['discover']>>;
+type Job = { request: JobRequest; found: Found; signal: AbortSignal };
 
-/** Studio's own FFmpeg has no subtitles filter, so a PATH pair that can burn captions takes that render instead. */
-async function captionPair(input: { installer: Tools['installer']; run: RunProcess; request: JobRequest; chosen: Found; signal: AbortSignal }) {
-  const { installer, run, request, chosen, signal } = input;
-  const burns = request.operation === 'render' && request.plan.burnCaptions && chosen.source === 'package';
-  if (!burns || !chosen.ffmpeg || await offers({ run, ffmpeg: chosen.ffmpeg, signal }, '-filters', 'subtitles')) return chosen;
-  const other = await installer.discover(signal, 'PATH');
-  if (!other.ffmpeg || !other.ffprobe) return chosen;
-  const tool = { run, ffmpeg: other.ffmpeg, signal };
-  // A PATH build that cannot be run leaves the choice, and its refusal, as they were.
-  const able = await Promise.all([offers(tool, '-filters', 'subtitles'), offers(tool, '-encoders', 'libx264')]).catch(() => [false]);
-  signal.throwIfAborted();
-  return able.every(Boolean) ? other : chosen;
+/**
+ * Studio's own FFmpeg takes a job whenever it can do it. Otherwise a pair on PATH that can takes it, and is never
+ * changed: for H.264 where ours has no encoder, and for burning in captions, because ours has no subtitles filter.
+ */
+async function encodingPair({ installer, run, platform = process.platform }: Tools, { request, found, signal }: Job) {
+  if (!found.ffmpeg || found.source !== 'package') return found;
+  const tool = { run, ffmpeg: found.ffmpeg, signal };
+  const own = await ownH264(tool, platform);
+  // A proxy is only ever made by Studio's own encoder.
+  if (request.operation === 'proxy') return ownOnly(found, own);
+  if (own && await burnsWhatIsAsked(tool, request)) return found;
+  // Where ours has no encoder, the capability check below says whether the PATH build can also burn captions.
+  const other = await pathPair({ installer, run }, { filters: own ? ['subtitles'] : [], signal });
+  if (other) return other;
+  if (own) return found;
+  throw new Refusal('unavailable', noH264);
 }
 
-async function offers(input: { run: RunProcess; ffmpeg: string; signal: AbortSignal }, flag: string, name: string) {
-  const listing = await input.run({ command: input.ffmpeg, signal: input.signal, timeout: 10_000, args: ['-hide_banner', flag] });
-  return names(listing).has(name);
+function ownOnly(found: Found, own: boolean) {
+  if (own) return found;
+  throw new Refusal('unavailable', noProxy);
+}
+
+/** Whether this FFmpeg can burn the captions a render asks for; true when the job asks for none. */
+async function burnsWhatIsAsked(tool: Parameters<typeof offers>[0], request: JobRequest) {
+  return request.operation !== 'render' || !request.plan.burnCaptions || offers(tool, '-filters', 'subtitles');
+}
+
+async function pathPair({ installer, run }: Pick<Tools, 'installer' | 'run'>, { filters, signal }: { filters: string[]; signal: AbortSignal }) {
+  const other = await installer.discover(signal, 'PATH');
+  if (!other.ffmpeg || !other.ffprobe) return undefined;
+  const tool = { run, ffmpeg: other.ffmpeg, signal };
+  // A PATH build that cannot be run leaves the choice, and its refusal, as they were.
+  const able = await Promise.all([offers(tool, '-encoders', 'libx264'), ...filters.map(name => offers(tool, '-filters', name))])
+    .catch(() => [false]);
+  signal.throwIfAborted();
+  return able.every(Boolean) ? other : undefined;
 }
 
 async function checkCapabilities(input: { run: RunProcess; ffmpeg: string; signal: AbortSignal },
   encoder: ReturnType<typeof encoderFor>, request: JobRequest) {
   const list = (flag: string) => input.run({ command: input.ffmpeg, signal: input.signal, timeout: 10_000, args: ['-hide_banner', flag] });
-  const name = encoder === 'path' ? 'libx264' : 'h264_videotoolbox';
+  const name = h264Encoders[encoder];
   const encoders = names(await list('-encoders'));
   if (!encoders.has(name)) throw new Refusal('unavailable', 'The selected FFmpeg lacks the ' + name + ' encoder.');
   if (request.operation !== 'render') return false;
@@ -61,9 +89,4 @@ export async function checkLimiter({ run, ffmpeg, signal }: { run: RunProcess; f
   if (!available.has('alimiter')) throw new Refusal('unavailable', 'Mixing Audio tracks requires the FFmpeg alimiter filter.');
   // Older builds cannot compensate the limiter's lookahead delay.
   return /^\s+latency\s/m.test(await call(['-h', 'filter=alimiter']));
-}
-
-// Only the name column reports capability. Descriptions may mention other filters.
-function names(listing: string) {
-  return new Set(listing.split('\n').flatMap(line => line.trim().split(/\s+/).slice(1, 2)));
 }
