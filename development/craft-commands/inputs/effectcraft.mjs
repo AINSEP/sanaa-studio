@@ -1,3 +1,6 @@
+import { readFile } from 'node:fs/promises';
+import { reading } from '../attempt.mjs';
+import { digest } from '../catalog.mjs';
 import { outsideFile, wrongType } from '../control.mjs';
 import { inspectCommand } from '../direct.mjs';
 import { call, contains, file, inputs, mp4, output, play, project } from './common.mjs';
@@ -68,6 +71,13 @@ export const studio = {
 };
 
 export const observe = inspect;
+
+/** `comp.info` leaves out keyframes, masks, effects, markers and the render queue; a saved copy holds them all. */
+export async function snapshot(context) {
+  const path = output(context.session, 'audit-snapshot.ecproj');
+  await reading(context, 'file.saveCopy', { path });
+  return digest(await readFile(path));
+}
 
 /** The open document for commands whose input is generated from the catalog. */
 export const ordinary = { setup: withFootage };

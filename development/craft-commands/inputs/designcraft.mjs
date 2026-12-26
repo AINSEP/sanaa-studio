@@ -1,4 +1,5 @@
 import { outsideFile, wrongType } from '../control.mjs';
+import { reading } from '../attempt.mjs';
 import { inspectCommand } from '../direct.mjs';
 import { call, contains, file, inputs, output, pdf } from './common.mjs';
 import { reviewed } from './designcraft-reviewed.mjs';
@@ -84,6 +85,8 @@ export const studio = {
 };
 
 export const observe = inspect;
+/** `document.inspect` leaves out effects, tables, styles and lists; the serialized document holds them all. */
+export const snapshot = context => reading(context, 'file.serialize');
 
 /** The open document for commands whose input is generated from the catalog. */
 export const ordinary = { setup: addedLayer };

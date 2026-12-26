@@ -37,14 +37,14 @@ export async function runCommand(context, command, recipe) {
   return { ...second, attempts: [...primary.attempts, ...second.attempts] };
 }
 
-async function tryCommand({ run, engine, stage, observe }, command, recipe) {
+async function tryCommand({ run, engine, stage, observe, snapshot }, command, recipe) {
   const trace = transcript();
   const timeoutMs = recipe.generated ? generatedTimeoutMs : undefined;
   let result;
   let thrown;
   try {
     result = await run({ stage, observeRequest: trace.observeRequest, observeReply: trace.observeReply, timeoutMs }, session =>
-      exercise({ session, trace, engine }, command, { inspection: observe, ...recipe }));
+      exercise({ session, trace, engine }, command, { inspection: observe, snapshot, ...recipe }));
   } catch (error) {
     thrown = error;
   }
@@ -98,8 +98,26 @@ async function inspect({ inspection }, context) {
 }
 
 async function observeState(recipe, context) {
-  try { return { value: await inspect(recipe, context) }; }
+  try { return { value: await inspect(recipe, context), saved: await savedDocument(recipe, context) }; }
   catch (error) { return { reason: error.message }; }
+}
+
+// The whole saved document, for changes the inspection does not show. It is only needed where nothing else judges the
+// result. Two saves which differ from each other prove nothing, so such a document is left out.
+async function savedDocument({ snapshot, compare, files }, context) {
+  if (!snapshot || compare || files) return undefined;
+  try {
+    const first = await snapshot(context);
+    return await snapshot(context) === first ? first : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function withSaved(compared, before, after) {
+  if (before.saved === undefined || after.saved === undefined) return compared;
+  const savedChanged = before.saved !== after.saved;
+  return { ...compared, savedChanged, changed: Boolean(compared?.changed) || savedChanged };
 }
 
 async function check(recipe, context) {
@@ -108,7 +126,7 @@ async function check(recipe, context) {
     const after = await observeState(recipe, context);
     if (context.before.reason || after.reason) return unchecked(context.before.reason ?? after.reason);
     if (recipe.compare) return await applyExpectation(recipe, context, after.value);
-    return changeOnly(inspectionChange(context.before.value, after.value));
+    return changeOnly(withSaved(inspectionChange(context.before.value, after.value), context.before, after));
   } catch (error) {
     return unchecked(error.message);
   }
