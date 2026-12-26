@@ -1,3 +1,4 @@
+import { Button } from '@jini-ai/ui-kit/react';
 import { PageHeader } from '../shared/page-chrome.js';
 import { useState, type FormEvent } from 'react';
 import { isNativeCraftAsset, pptxMime, type Asset, type ModulePageProps, type ModuleViewHost } from '@sanaa/contracts';
@@ -21,8 +22,8 @@ export function DeckCraftPage({ host }: ModulePageProps) {
     <PageHeader title="DeckCraft"/>
     <div className="panel">
       <CraftAssetPicker host={host} label="Library presentation" value={assetId} choose={choose} matches={presentation}/>
-      <button type="button" className="button" disabled={!assetId} onClick={model.inspect}>{t('Inspect presentation')}</button>
-      <button type="button" className="button" disabled={!assetId || model.busy} onClick={model.exportPdf}>{t('Export slides to PDF')}</button>
+      <Button variant="secondary" agentHandle="deck-inspect" className="button" disabled={!assetId} onPress={model.inspect}>{t('Inspect presentation')}</Button>
+      <Button variant="secondary" agentHandle="deck-export-pdf" className="button" disabled={!assetId || model.busy} onPress={model.exportPdf}>{t('Export slides to PDF')}</Button>
       <form onSubmit={model.add}>
         <label>{t('Slide title')}<input name="title" maxLength={4096}/></label>
         <label>{t('Slide body')}<textarea name="body" maxLength={4096}/></label>

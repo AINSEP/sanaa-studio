@@ -1,3 +1,4 @@
+import { Button } from '@jini-ai/ui-kit/react';
 import { useEffect, useState } from 'react';
 import { useT } from '@jini-ai/ui';
 import { localAccessStatus, mcpCredential, type LocalAccessStatus } from '@sanaa/contracts';
@@ -45,9 +46,9 @@ export function LocalAccess({ status, session, useTHook = useT }: {
     <h2>{locked ? t('Local access locked') : t('Local access open')}</h2>
     <p className="muted">{locked ? t('Studio requires its shell cookie. External MCP clients need the current launch token.')
       : t('Apps on this machine can connect without a credential. Studio still blocks requests from other web origins.')}</p>
-    {status.canManage ? <button type="button" disabled={saving} onClick={requestChange}>
+    {status.canManage ? <Button variant="secondary" agentHandle="local-access-change" disabled={saving} onPress={requestChange}>
       {locked ? t('Request to open local access') : t('Lock local access')}
-    </button> : <p>{t('Open the Studio launcher or use the locked-mode pairing link printed by the server.')}</p>}
+    </Button> : <p>{t('Open the Studio launcher or use the locked-mode pairing link printed by the server.')}</p>}
     {locked && status.canManage && <McpCredential api={session.api} useTHook={useTHook}/>}
   </section>;
 }

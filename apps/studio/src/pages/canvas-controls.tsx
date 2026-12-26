@@ -1,3 +1,4 @@
+import { Button } from '@jini-ai/ui-kit/react';
 import type { CanvasMode } from '@sanaa/contracts';
 import type { useCanvas } from './canvas-model.js';
 import { Fields } from '../shared/controls.js';
@@ -26,9 +27,9 @@ export function CanvasCommands({ model, mode, engine, pen, togglePen }: { model:
     <label>{t('Canvas engine')}<select value={engine} onChange={event => model.engine(event.target.value)}>
       {options.map(option => <option key={option.id} value={option.id}>{t(option.label)}</option>)}
     </select></label>
-    <button type="button" aria-label={t('Zoom out')} onClick={zoomOut}>−</button>
-    <button type="button" onClick={() => model.camera({ x: 0, y: 0, zoom: 1 })}>{t('Fit artboard')}</button>
-    <button type="button" aria-label={t('Zoom in')} onClick={zoomIn}>+</button>
+    <Button variant="secondary" agentHandle="canvas-zoom-out" attrs={{ 'aria-label': t('Zoom out') }} onPress={zoomOut}>−</Button>
+    <Button variant="secondary" agentHandle="canvas-fit-artboard" onPress={() => model.camera({ x: 0, y: 0, zoom: 1 })}>{t('Fit artboard')}</Button>
+    <Button variant="secondary" agentHandle="canvas-zoom-in" attrs={{ 'aria-label': t('Zoom in') }} onPress={zoomIn}>+</Button>
     {engine === 'konva' && <button type="button" aria-pressed={pen ?? false} onClick={togglePen}
       title={t('Click or drag to add points. Alt-drag for independent handles. Click the first point to close, or press Enter or Escape to finish.')}>{t('Pen')}</button>}
     {options.find(option => option.id === engine)?.ink && <SketchTools model={model}/>}
@@ -56,9 +57,9 @@ export function VectorCommands({ model }: { model: Model }) {
       <input name="svgError" type="hidden" value={t('Pick an SVG file under 96 KB.')}/>
     </Fields>
     {eligible && <div className="canvas-commands">
-      <button type="button" onClick={model.union}>{t('Union')}</button>
-      <button type="button" onClick={model.subtract}>{t('Subtract second from first')}</button>
-      <button type="button" onClick={model.intersect}>{t('Intersect')}</button>
+      <Button variant="secondary" agentHandle="canvas-union" onPress={model.union}>{t('Union')}</Button>
+      <Button variant="secondary" agentHandle="canvas-subtract" onPress={model.subtract}>{t('Subtract second from first')}</Button>
+      <Button variant="secondary" agentHandle="canvas-intersect" onPress={model.intersect}>{t('Intersect')}</Button>
     </div>}
   </>;
 }

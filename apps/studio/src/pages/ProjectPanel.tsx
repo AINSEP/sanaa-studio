@@ -1,3 +1,4 @@
+import { Button } from '@jini-ai/ui-kit/react';
 import { useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { linkedAsset, projectFrameRate, renderPresets, type Job, type Project, type ProjectItem, type ProjectTrack, type RationalTime } from '@sanaa/contracts';
 import { EmptyState, IndexIntro } from '../shared/page-chrome.js';
@@ -41,8 +42,8 @@ function ProjectToolbar({ model }: { model: Model }) {
       {!id && <option value="">{t('Choose a project')}</option>}
       {list.map(row => <option key={row.id} value={row.id}>{row.name || t('Untitled project')}</option>)}
     </select></label>}
-    {active && <button type="button" onClick={exportFile}>{t('Export OTIO')}</button>}
-    {active && <button type="button" onClick={remove}>{t('Delete project')}</button>}
+    {active && <Button variant="secondary" agentHandle="project-export" onPress={exportFile}>{t('Export OTIO')}</Button>}
+    {active && <Button variant="secondary" agentHandle="project-delete" onPress={remove}>{t('Delete project')}</Button>}
   </div>;
 }
 

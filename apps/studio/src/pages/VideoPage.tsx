@@ -1,3 +1,4 @@
+import { Button } from '@jini-ai/ui-kit/react';
 import { useContext } from 'react';
 import { transcodePresets } from '@sanaa/contracts';
 import { assetUrl } from '../shared/api.js';
@@ -54,7 +55,7 @@ function VideoEditor({ model, session, returns }: { model: ReturnType<typeof use
     {status && <><p>{t('Video needs FFmpeg and ffprobe from the package or an absolute PATH entry.')}</p><p>{t('Missing')} {status.missing.join(', ')}</p>
       <p>{t(status.installerAvailable ? 'A verified install is available.' : 'The verified package is missing or could not be checked. Build it locally or install both executables on PATH, then recheck.')}</p>
       <div className="toolbar"><button type="button" className="button-primary" disabled={!status.installerAvailable} onClick={model.install}>{t('Install FFmpeg')}</button>
-      <button type="button" onClick={model.refresh}>{t('Recheck')}</button></div></>}
+      <Button variant="secondary" agentHandle="video-recheck" onPress={model.refresh}>{t('Recheck')}</Button></div></>}
   </div>;
 }
 function ReadyVideo({ model, session }: { model: ReturnType<typeof useVideo>; session: Session }) {
@@ -132,6 +133,6 @@ function JobDetails({ model }: { model: ReturnType<typeof useVideo> }) {
     {current.message && <p>{current.message}</p>}
     {current.errorId && <p>{t('Error reference:')} {current.errorId}</p>}
     {current.result?.assetId && <a href={assetUrl(current.result.assetId)} download>{t('Download result')}</a>}
-    {['queued', 'running'].includes(current.state) && <button type="button" onClick={model.cancel}>{t('Cancel job')}</button>}
+    {['queued', 'running'].includes(current.state) && <Button variant="secondary" agentHandle="video-cancel-job" onPress={model.cancel}>{t('Cancel job')}</Button>}
   </div>;
 }

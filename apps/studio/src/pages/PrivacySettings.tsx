@@ -1,3 +1,4 @@
+import { Checkbox } from '@jini-ai/ui-kit/react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useT } from '@jini-ai/ui';
 import { studioSettings, type SettingsPatch, type StudioSettings } from '@sanaa/contracts';
@@ -60,17 +61,13 @@ export function PrivacySettings({ model, useTHook = useT }: { useTHook?: typeof 
   if (failed) return <p role="status">{t('Studio could not load your privacy settings.')}</p>;
   if (!settings) return <p role="status">{t('Loading privacy settings…')}</p>;
   return <section className="settings-group" aria-label={t('Privacy')}>
-    <label className="settings-toggle">
-      <input type="checkbox" checked={!settings.keepLocation} disabled={saving} aria-describedby={help}
-        onChange={event => model.save({ keepLocation: !event.currentTarget.checked })}/>
-      <span>{t('Remove location data from edited photos')}</span>
-    </label>
+    <Checkbox label={t('Remove location data from edited photos')} agentHandle="privacy-remove-location"
+      checked={!settings.keepLocation} disabled={saving} attrs={{ 'aria-describedby': help }}
+      onCheckedChange={({ checked }) => model.save({ keepLocation: !checked })}/>
     <p id={help} className="muted">{t('Strips GPS coordinates, place names and camera maker notes when saving edited copies to your Library. Capture date, camera settings and colour profile are kept.')}</p>
-    <label className="settings-toggle">
-      <input type="checkbox" checked={settings.stripMetadata} disabled={saving} aria-describedby={stripHelp}
-        onChange={event => model.save({ stripMetadata: event.currentTarget.checked })}/>
-      <span>{t('Strip private metadata from saved files')}</span>
-    </label>
+    <Checkbox label={t('Strip private metadata from saved files')} agentHandle="privacy-strip-metadata"
+      checked={settings.stripMetadata} disabled={saving} attrs={{ 'aria-describedby': stripHelp }}
+      onCheckedChange={({ checked }) => model.save({ stripMetadata: checked })}/>
     <p id={stripHelp} className="muted">{t('Removes document metadata, audio tags and scripts from files saved by modules. Files Sanaa cannot clean are still saved, with a notice. Photo location follows the setting above.')}</p>
   </section>;
 }

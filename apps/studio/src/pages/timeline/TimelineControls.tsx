@@ -1,3 +1,4 @@
+import { Button } from '@jini-ai/ui-kit/react';
 import type { ChangeEvent, DragEvent } from 'react';
 import { compareTime, timeFraction, type Asset } from '@sanaa/contracts';
 import { timelineItem } from './model.js';
@@ -13,11 +14,11 @@ export function EditControls({ model, t, disabled, onIntent, undo, redo }: Contr
   const position = timeFraction(at);
   const splitEnabled = clip && compareTime(clip.start, position) < 0 && compareTime(position, clip.end) < 0;
   return <div className="timeline-view-toolbar" aria-label={t('Clip and history commands')}>
-    <button type="button" disabled={disabled || !undo} onClick={() => onIntent({ kind: 'history', direction: 'undo' })}>{t('Undo')}</button>
-    <button type="button" disabled={disabled || !redo} onClick={() => onIntent({ kind: 'history', direction: 'redo' })}>{t('Redo')}</button>
-    <button type="button" disabled={disabled || !splitEnabled} onClick={split}>{t('Split at playhead')}</button>
-    <button type="button" disabled={disabled || !clip} onClick={() => remove('gap')}>{t('Delete and leave gap')}</button>
-    <button type="button" disabled={disabled || !clip} onClick={() => remove('ripple')}>{t('Ripple delete')}</button>
+    <Button variant="secondary" agentHandle="timeline-undo" disabled={disabled || !undo} onPress={() => onIntent({ kind: 'history', direction: 'undo' })}>{t('Undo')}</Button>
+    <Button variant="secondary" agentHandle="timeline-redo" disabled={disabled || !redo} onPress={() => onIntent({ kind: 'history', direction: 'redo' })}>{t('Redo')}</Button>
+    <Button variant="secondary" agentHandle="timeline-split" disabled={disabled || !splitEnabled} onPress={split}>{t('Split at playhead')}</Button>
+    <Button variant="secondary" agentHandle="timeline-delete-gap" disabled={disabled || !clip} onPress={() => remove('gap')}>{t('Delete and leave gap')}</Button>
+    <Button variant="secondary" agentHandle="timeline-delete-ripple" disabled={disabled || !clip} onPress={() => remove('ripple')}>{t('Ripple delete')}</Button>
   </div>;
 }
 
@@ -28,16 +29,16 @@ export function TrackControls({ model, t, disabled, onIntent, track, onTrack }: 
   const removeTrack = () => { if (track !== undefined) onIntent({ kind: 'track.remove', track }); };
   const hasVideo = model.tracks.some(lane => lane.kind === 'Video');
   return <div className="timeline-view-toolbar" aria-label={t('Track commands')}>
-    <button type="button" disabled={disabled || hasVideo || model.tracks.length >= 24}
-      onClick={() => onIntent({ kind: 'track.add', trackKind: 'Video' })}>{t('Add Video track')}</button>
-    <button type="button" disabled={disabled || model.tracks.length >= 24}
-      onClick={() => onIntent({ kind: 'track.add', trackKind: 'Audio' })}>{t('Add Audio track')}</button>
+    <Button variant="secondary" agentHandle="timeline-add-video-track" disabled={disabled || hasVideo || model.tracks.length >= 24}
+      onPress={() => onIntent({ kind: 'track.add', trackKind: 'Video' })}>{t('Add Video track')}</Button>
+    <Button variant="secondary" agentHandle="timeline-add-audio-track" disabled={disabled || model.tracks.length >= 24}
+      onPress={() => onIntent({ kind: 'track.add', trackKind: 'Audio' })}>{t('Add Audio track')}</Button>
     <label>{t('Timeline track')}<select value={track ?? ''} disabled={track === undefined} onChange={changeTrack}>
       {model.tracks.map(lane => <option key={lane.index} value={lane.index}>
         {lane.name || t(lane.kind === 'Video' ? 'Video track' : 'Audio track')} · {lane.index + 1}
       </option>)}
     </select></label>
-    <button type="button" disabled={disabled || track === undefined} onClick={removeTrack}>{t('Remove track')}</button>
+    <Button variant="secondary" agentHandle="timeline-remove-track" disabled={disabled || track === undefined} onPress={removeTrack}>{t('Remove track')}</Button>
   </div>;
 }
 

@@ -17,6 +17,8 @@ test('the privacy page renders two independent toggles', () => {
   assert.match(html, /Remove location data from edited photos/);
   assert.match(html, /Strip private metadata from saved files/);
   assert.equal(html.match(/type="checkbox"/g)?.length, 2);
+  assert.match(html, /<input(?=[^>]*data-agent-element="privacy-remove-location")(?=[^>]*aria-describedby="[^"]+")[^>]*>/);
+  assert.match(html, /<input(?=[^>]*data-agent-element="privacy-strip-metadata")(?=[^>]*aria-describedby="[^"]+")[^>]*>/);
   assert.equal(html.match(/checked=""/g)?.length, 1);
 });
 

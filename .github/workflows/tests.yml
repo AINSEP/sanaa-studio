@@ -36,6 +36,8 @@ jobs:
       # Every check runs even after one fails, so a single run shows everything that is wrong. The job still ends red.
       - run: pnpm lint:ox
         if: ${{ !cancelled() }}
+      - run: pnpm lint:hooks
+        if: ${{ !cancelled() }}
       - run: pnpm lint:es
         if: ${{ !cancelled() }}
       - run: pnpm boundaries

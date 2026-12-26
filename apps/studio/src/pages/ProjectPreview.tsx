@@ -1,3 +1,4 @@
+import { Button } from '@jini-ai/ui-kit/react';
 import { useCallback, useContext, useEffect, useRef, useState, type RefObject, type SyntheticEvent } from 'react';
 import { useT } from '@jini-ai/ui';
 import { job, type Job, type ProjectItem } from '@sanaa/contracts';
@@ -18,9 +19,9 @@ export function ProjectPreview({ item, assetId, session, jobs, canProxy, atMs }:
     <IndexIntro title="Clip preview" detail="Play or scrub a silent 540p proxy without changing the source clip."/>
     {url && <ProxyPlayer key={url} url={url} range={clipBounds(item)} atMs={atMs}/>}
     <ProxyStatus {...{ current, pending, canProxy, asset: url }}/>
-    {!pending && <button type="button" disabled={queueing || !canProxy} onClick={generate}>
+    {!pending && <Button variant="secondary" agentHandle="project-generate-preview" disabled={queueing || !canProxy} onPress={generate}>
       {t(url ? 'Rebuild proxy' : 'Generate proxy')}
-    </button>}
+    </Button>}
   </section>;
 }
 
@@ -113,7 +114,7 @@ function ProxyPlayer({ url, range, atMs }: { url: string; range: { start: number
       onError={() => setFailed(true)}/>
     {failed && <p role="status">{t('This browser could not play the preview proxy.')}</p>}
     <div className="project-player">
-      <button type="button" disabled={failed || limit <= range.start} onClick={toggle}>{t(playing ? 'Pause preview' : 'Play preview')}</button>
+      <Button variant="secondary" agentHandle="project-toggle-preview" disabled={failed || limit <= range.start} onPress={toggle}>{t(playing ? 'Pause preview' : 'Play preview')}</Button>
       <label>{t('Scrub preview')}<input type="range" min={range.start} max={limit} step={1} disabled={failed || limit <= range.start}
         value={position} onChange={event => seek(event.currentTarget.valueAsNumber)}/></label>
       <output>{formatSeconds(position)}</output>

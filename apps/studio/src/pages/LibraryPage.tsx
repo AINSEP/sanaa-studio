@@ -1,3 +1,4 @@
+import { Button } from '@jini-ai/ui-kit/react';
 import { OpenInEditor, type EditorRoute } from '../editor-frame/index.js';
 import { useEffect, useRef, type ChangeEvent, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { acceptedMime, craftInterchange, craftProjectExtensions, mediaKindOf, psdMime, type Asset, type MediaKind } from '@sanaa/contracts';
@@ -178,8 +179,8 @@ function AssetGrid({ model, details }: { model: Model; details(id: string): void
   const { t, assets } = model;
   return <div className="library-results">
     {assets ? <MediaResults model={model} details={details}/> : model.loading && <p className="panel muted" role="status">{t('Loading media…')}</p>}
-    {model.after && <button type="button" onClick={() => model.page(undefined)}>{t('First page')}</button>}
-    {assets?.next && <button type="button" onClick={() => model.page(assets.next)}>{t('Next page')}</button>}
+    {model.after && <Button variant="secondary" agentHandle="library-first-page" onPress={() => model.page(undefined)}>{t('First page')}</Button>}
+    {assets?.next && <Button variant="secondary" agentHandle="library-next-page" onPress={() => model.page(assets.next)}>{t('Next page')}</Button>}
   </div>;
 }
 

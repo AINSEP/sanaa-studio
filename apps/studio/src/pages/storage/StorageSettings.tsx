@@ -1,3 +1,4 @@
+import { Button } from '@jini-ai/ui-kit/react';
 import { useT } from '@jini-ai/ui';
 import { useEffect, useState } from 'react';
 import { mediaCacheClearResult, mediaCacheKind, mediaCacheStatus, type MediaCacheKind } from '@sanaa/contracts';
@@ -51,9 +52,9 @@ export function StorageSettings({ session, useTHook = useT }: { session: Pick<Se
       {mediaCacheKind.options.map(kind => <div key={kind}><dt>{t(labels[kind])}</dt><dd>{byteFormat.format(status.bytesByKind[kind])}</dd></div>)}
       <div><dt>{t('Total cached')}</dt><dd>{byteFormat.format(status.totalBytes)}</dd></div>
     </dl>
-    <button type="button" disabled={clearing || status.totalBytes === 0} onClick={clear}>
+    <Button variant="secondary" agentHandle="storage-clear-cache" disabled={clearing || status.totalBytes === 0} onPress={clear}>
       {clearing ? t('Clearing media cache…') : t('Clear media cache')}
-    </button>
+    </Button>
     {skipped > 0 && <p role="status">{t('Cache files still in use')} ({skipped})</p>}
   </section>;
 }

@@ -1,3 +1,4 @@
+import { Button } from '@jini-ai/ui-kit/react';
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { Timeline, type TimelineEditor, type TimelineState } from '@xzdarcy/react-timeline-editor';
 import '@xzdarcy/react-timeline-editor/dist/react-timeline-editor.css';
@@ -63,8 +64,8 @@ function ViewControls({ model, t, zoom, setZoom, scale, seek, lastFrame }: Pick<
 }) {
   const slide = (event: ChangeEvent<HTMLInputElement>) => seek(event.currentTarget.valueAsNumber);
   return <div className="timeline-view-toolbar">
-    <button type="button" disabled={zoom >= 10} onClick={() => setZoom(zoom + 1)}>{t('Zoom out')}</button>
-    <button type="button" disabled={zoom <= -4 || scale <= 1} onClick={() => setZoom(zoom - 1)}>{t('Zoom in')}</button>
+    <Button variant="secondary" agentHandle="timeline-zoom-out" disabled={zoom >= 10} onPress={() => setZoom(zoom + 1)}>{t('Zoom out')}</Button>
+    <Button variant="secondary" agentHandle="timeline-zoom-in" disabled={zoom <= -4 || scale <= 1} onPress={() => setZoom(zoom - 1)}>{t('Zoom in')}</Button>
     <input type="range" aria-label={t('Timeline playhead')} min={0} max={lastFrame} step={1}
       value={model.playhead.value} disabled={lastFrame === 0} onChange={slide}/>
     <output>{formatSeconds(model.playhead.value / model.rate * 1000)}</output>

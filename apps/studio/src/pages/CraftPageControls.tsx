@@ -1,3 +1,4 @@
+import { Button } from '@jini-ai/ui-kit/react';
 import { useCallback, useEffect, useState, type ChangeEvent } from 'react';
 import { asset, craftFinalStates, type Asset, type MediaKind, type ModuleViewHost } from '@sanaa/contracts';
 import { documentJob } from '@sanaa/craft/document';
@@ -50,7 +51,7 @@ export function CraftAssetPicker({ t, items, value, select, more }: {
       <option value="">{t('Choose a Library item')}</option>
       {items.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
     </select></label>
-    {more && <button type="button" onClick={more}>{t('Load more Library items')}</button>}
+    {more && <Button variant="secondary" agentHandle="craft-load-more-library" onPress={more}>{t('Load more Library items')}</Button>}
   </>;
 }
 
