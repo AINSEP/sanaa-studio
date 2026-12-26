@@ -34,8 +34,9 @@ const size = expected => ({ before, after }) => {
 
 export function controls(path) {
   return {
-    wrongType: { ...wrongType('image.imageSize', params), setup,
-      bad: session => session.command('image.imageSize', { width: 'wide', height: 16 }) },
+    // image.imageSize reads a wrong width as absent, so the control needs a command which insists on its input.
+    wrongType: { ...wrongType('select.rect', { x: 0, y: 0, width: 8, height: 8 }), setup,
+      bad: session => session.command('select.rect', { x: 'left', y: 'top', width: 'wide', height: 'tall' }) },
     outside: outsideFile({ command: 'doc_export', tool: true, setup,
       args: () => ({ path: 'control.png', format: 'png', index: 0 }) }, path + '.png'),
   };
@@ -81,8 +82,8 @@ export const commands = {
   'select.rect': onImage(crop),
   'select.deselect': onSelection({}),
   'select.inverse': onSelection({}),
-  'select.modify.contract': onSelection({ pixels: 2 }),
-  'select.modify.expand': onSelection({ pixels: 2 }),
+  'select.modify.contract': onSelection({ radius: 2 }),
+  'select.modify.expand': onSelection({ radius: 2 }),
   'edit.copy': onSelection({}),
   'edit.cut': onSelection({}),
   'edit.paste': { setup: async context => { await select(context); await call(context, 'edit.copy'); } },
