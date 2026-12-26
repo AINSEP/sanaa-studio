@@ -52,6 +52,12 @@ test('ignores what follows the object, after an arrow, a dash or a colon', () =>
   assert.deepEqual(made('{to: index, from?: index (default: the selected one)} moves it'), { to: 0 });
 });
 
+test('gives path data, an easing name and a new name where a bare placeholder would be refused', () => {
+  assert.deepEqual(made('{d, easing}'), { d: 'M 4 4 L 28 4 L 28 28', easing: 'Linear' });
+  assert.deepEqual(made('{name, to}', 'ease.rename'), { name: 'Generated', to: 'Renamed' });
+  assert.deepEqual(made('{to}', 'timeline.seek'), { to: 0 });
+});
+
 test('reads a generated medium and writes into the job output folder', () => {
   assert.deepEqual(made('{path}', 'file.import'), { path: '/job/input/pattern.png' });
   assert.deepEqual(made('{path (.svg)}', 'file.import'), { path: '/job/input/shape.svg' });
