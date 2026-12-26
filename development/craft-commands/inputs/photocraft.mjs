@@ -21,6 +21,17 @@ const select = async context => {
   await setup(context);
   await call(context, 'select.rect', crop);
 };
+// One triangle in Photoshop's shape set format, so the import needs no file.
+const triangleShapes = [
+  'Y3VzaAAAAAIAAAABAAAACQBUAHIAaQBhAG4AZwBsAGUAAAAAAAAAAQAAANQkMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAw',
+  'MDAwMDAwMDAxAAAAAAAAAAAAAABkAAAAyAAGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAA',
+  'AAAAAAAAAAADAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAAIAQAAAAMAAAABAAAAA',
+  'wAAAAEAAAADAAAAAAgDAAAAAgAAAAMAAAACAAAAAwAAAAIAAAAAAAA==',
+].join('');
+const duplicated = async context => {
+  await setup(context);
+  return call(context, 'layer.duplicate');
+};
 const onImage = params => ({ setup, params });
 const onLayer = params => ({ setup: withLayer, params });
 const onSelection = params => ({ setup: select, params });
@@ -53,6 +64,13 @@ const adjustments = {
 export const commands = {
   ...Object.fromEntries(Object.entries(reads).map(([id, recipe]) => [id, { ...recipe, setup }])),
   ...Object.fromEntries(Object.entries(adjustments).map(([id, params]) => ['image.adjustments.' + id, onImage(params)])),
+  // PhotoCraft refuses these only when they name a file, so each is asked without one.
+  'edit.assignProfile': onImage({ profile: 'srgb' }),
+  'image.adjustments.colorLookup': onImage({ lut: 'warm' }),
+  'layer.newAdjustmentLayer.colorLookup': onImage({ lut: 'warm' }),
+  'filter.distort.displace': { setup: duplicated,
+    params: ({ setup: copy }) => ({ horizontal: 4, vertical: 4, mapDocument: 0, mapLayer: copy.layer }) },
+  'shape.presets.importCsh': onImage({ data: triangleShapes, group: 'Audit Shapes' }),
   'file.new': { params: { width: 32, height: 24, name: 'Audit Picture', background: '#d1cbb6' } },
   'file.close': onImage({ save: 'discard' }),
   'file.fileInfo': onImage({ title: 'Audit Picture', description: 'Generated pattern' }),
