@@ -36,7 +36,7 @@ let ffmpeg = '';
 before(async () => {
   if (mac.skip) return;
   root = await realpath(await mkdtemp(join(tmpdir(), 'sanaa-ffmpeg-sandbox-')));
-  const installer = createInstaller({ root: join(root, 'tools'), path: '', windows: false });
+  const installer = createInstaller({ root, path: '', windows: false });
   await installer.install();
   const found = await installer.discover(undefined, 'package');
   assert.ok(found.ffmpeg, 'Studio’s FFmpeg package did not install.');
