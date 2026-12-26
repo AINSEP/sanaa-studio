@@ -13,7 +13,13 @@ export type HeadlessProtocol = {
   messages: ProgramRequest['messages'];
   catalog: { name: string; arguments: object };
 };
-type Setup = { command: string; folders: HeadlessFolders; signal: AbortSignal; confinement: Confinement; protocol: HeadlessProtocol; client?: string; readOnly?: boolean; verifyVersion?(version: string): void };
+type Setup = {
+  command: string; folders: HeadlessFolders; signal: AbortSignal; confinement: Confinement;
+  protocol: HeadlessProtocol; client?: string; readOnly?: boolean;
+  observeRequest?(id: number): void;
+  observeReply?(line: string): void;
+  verifyVersion?(version: string): void;
+};
 export type HeadlessCall = { (method: string, params: object, label: string): Promise<unknown>; notify(method: string): void };
 
 /** Whole-job and per-request timeouts, stdout bounds, the longest engine message passed on, and the wait for a clean exit. */
@@ -78,8 +84,13 @@ export async function runSession<T>(setup: Setup, body: (call: HeadlessCall, ver
   const stop = new AbortController();
   const done = new Error(protocol.label + ' session finished.');
   let stdin: ProgramInput | undefined;
-  const send = (message: object) => stdin?.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n');
-  const channel = createChannel({ label: protocol.label, broken: error => stop.abort(error), send });
+  const send = (message: { id?: unknown; method?: string }) => {
+    if (!stdin) return;
+    stdin.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n');
+    // Only caller requests have both fields. Control replies and notifications are unsolicited audit traffic.
+    if (message.method && typeof message.id === 'number') setup.observeRequest?.(message.id);
+  };
+  const channel = createChannel({ label: protocol.label, broken: error => stop.abort(error), send, observeReply: setup.observeReply });
   const run = await confine({
     command: setup.command, args: protocol.args(folders), label: protocol.label,
   }, { staging: dirname(folders.input), readable: [dirname(folders.input)], writable: setup.readOnly ? [folders.home] : [folders.output, folders.home] }, confinement);
@@ -130,7 +141,7 @@ type Waiter = { label: string; resolve(value: unknown): void; reject(error: unkn
  * ignored; its own requests are answered (`ping` with an empty result, anything else with "method not found"), so
  * neither side waits on the other.
  */
-function createChannel({ broken, send, label: engine }: { label: string; broken(error: unknown): void; send(message: object): void }) {
+function createChannel({ broken, send, observeReply, label: engine }: { label: string; broken(error: unknown): void; send(message: object): void; observeReply?(line: string): void }) {
   const pending = new Map<number, Waiter>();
   let [buffer, next, failure] = ['', 0, undefined as unknown];
   const fail = (error: unknown) => {
@@ -141,9 +152,10 @@ function createChannel({ broken, send, label: engine }: { label: string; broken(
   };
   const breaks = (error: unknown) => { fail(error); broken(error); };
   const overflow = () => breaks(new Error(engine + ' sent a line longer than ' + limits.lineChars + ' characters.'));
-  const reply = (message: RpcMessage) => {
+  const reply = (message: RpcMessage, line: string) => {
     const waiter = typeof message.id === 'number' ? pending.get(message.id) : undefined;
     if (!waiter) return breaks(new Error(engine + ' answered a request Sanaa did not send.'));
+    observeReply?.(line);
     pending.delete(message.id as number);
     return message.error != null ? waiter.reject(errorOf(message.error, waiter.label, engine)) : waiter.resolve(message.result);
   };
@@ -151,7 +163,7 @@ function createChannel({ broken, send, label: engine }: { label: string; broken(
     const message = rpcMessage.safeParse(parseLine(line));
     if (!message.success) return breaks(new Error(engine + ' sent a line that is not JSON-RPC.'));
     const { id, method } = message.data;
-    if (method === undefined) return reply(message.data);
+    if (method === undefined) return reply(message.data, line);
     return id === undefined ? undefined : send(answer(id, method));
   };
   return {
@@ -161,9 +173,9 @@ function createChannel({ broken, send, label: engine }: { label: string; broken(
       buffer += chunk;
       for (let end = buffer.indexOf('\n'); end >= 0 && failure === undefined; end = buffer.indexOf('\n')) {
         if (end > limits.lineChars) return overflow();
-        const line = buffer.slice(0, end).trim();
+        const line = buffer.slice(0, end);
         buffer = buffer.slice(end + 1);
-        if (line) receive(line);
+        if (line.trim()) receive(line);
       }
       if (buffer.length > limits.lineChars) overflow();
     },
