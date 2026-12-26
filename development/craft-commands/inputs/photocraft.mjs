@@ -3,6 +3,7 @@ import { mustCall, parse, tool } from '../attempt.mjs';
 import { outsideFile, wrongType } from '../control.mjs';
 import { inspectCommand } from '../direct.mjs';
 import { call, contains, inputs } from './common.mjs';
+import { statesFor } from './photocraft-states.mjs';
 
 export const media = ['pattern.png'];
 async function setup({ trace, session }) {
@@ -131,24 +132,4 @@ export const observe = inspect;
 /** The open document for commands whose input is generated from the catalog. */
 export const ordinary = { setup: withLayer, relativePaths: true };
 
-const typed = ['type.create', { x: 4, y: 20, text: 'Sample' }];
-const paint = ['edit.fill', { contents: 'color', color: '#3159a2' }];
-const painted = [['select.rect', crop], paint];
-const shapeAt = x => ['shape.create', { kind: 'rect', rect: [x, x, 8, 8] }];
-const shapes = [shapeAt(2), shapeAt(12), shapeAt(22), ['select.allLayers', {}]];
-const smart = [...painted, ['select.deselect', {}], ['layer.smartObjects.convertToSmartObject', {}]];
-
-/** What a refused generated command is given to work on. */
-export const states = [
-  { when: /select a type layer|not a type layer/u, steps: [typed] },
-  { when: /no work path/u, steps: [typed, ['type.createWorkPath', {}]] },
-  { when: /not a smart object/u, steps: [...smart, ['filter.blur.gaussianBlur', { radius: 1 }]] },
-  { when: /no action named/u, steps: [['actions.record', { name: 'Generated' }], ['actions.stop', {}]] },
-  { when: /no selection/u, steps: [['select.rect', crop]] },
-  { when: /no layer comps/u, steps: [['layerComp.new', { name: 'Generated' }]] },
-  { when: /select a video layer/u, steps: [['layer.videoLayers.newBlankVideoLayer', {}]] },
-  { when: /three or more layers|not a shape layer/u, steps: shapes },
-  { when: /no style with id/u,
-    steps: [['type.characterStyle.new', { name: 'Generated' }], ['type.paragraphStyle.new', { name: 'Generated' }]] },
-  { when: /nothing to transform|no content to align/u, steps: painted },
-];
+export const states = statesFor(crop);
