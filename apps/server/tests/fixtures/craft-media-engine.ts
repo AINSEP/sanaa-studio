@@ -25,7 +25,7 @@ export async function writeFakeCraft(input: FakeCraft) {
     'const fixtures = ' + JSON.stringify(fixtures) + ';',
     'const log = entry => fs.appendFileSync(setup.log, JSON.stringify(entry) + "\\n");',
     'const args = process.argv.slice(2);',
-    'log({ args, cwd: process.cwd(), path: process.env.PATH, home: process.env.HOME });',
+    'log({ args, cwd: process.cwd(), path: process.env.PATH, home: process.env.HOME, ffmpeg: process.env.ANICRAFT_FFMPEG });',
     'if (args[0] === "--version") { console.log(setup.id + "-cli " + setup.version); process.exit(0); }',
     'const send = response => console.log(JSON.stringify({ jsonrpc: "2.0", ...response }));',
     'const reply = (id, result) => send({ id, result });',

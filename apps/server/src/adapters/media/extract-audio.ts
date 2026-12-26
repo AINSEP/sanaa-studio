@@ -1,18 +1,14 @@
 import { lstat } from 'node:fs/promises';
 import { maxDocumentBytes, Refusal, type ModuleAsset } from '@sanaa/contracts';
-import { createConfinement, runConfined } from '../craft/confined.js';
 import type { DocumentSession } from '../craft/document.js';
-import { createInstaller } from './installer.js';
 import { ffmpegRequest } from './process.js';
+import { confinedFfmpeg } from './studio-ffmpeg.js';
 
 type Extract = { source: ModuleAsset; session: Pick<DocumentSession, 'stage' | 'output' | 'runExternal' | 'useOutput'>; signal: AbortSignal };
 
 /** Stage only the first audio stream for the next engine; all FFmpeg launches, including discovery, are confined. */
 export function extractAudio(options: { root: string; path: string; windows: boolean }): (input: Extract) => Promise<string> {
-  const confinement = createConfinement({ root: options.root, label: 'FFmpeg', sandbox: 'staging-only' });
-  const installer = createInstaller(options, {
-    run: request => runConfined(ffmpegRequest(request), { readable: [], writable: [] }, confinement),
-  });
+  const { confinement, installer } = confinedFfmpeg(options);
   return async ({ source, session, signal }) => {
     const format = videoFormat(source.mime);
     const path = await session.stage({ source, name: 'audio-source.' + format.extension });

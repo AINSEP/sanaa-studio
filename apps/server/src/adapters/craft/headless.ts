@@ -13,9 +13,11 @@ export type HeadlessProtocol = {
   messages: ProgramRequest['messages'];
   catalog: { name: string; arguments: object };
 };
+/** One more program a job may start: the sandbox allows that exact file, and `variable` names it to the engine. */
+export type JobHelper = { program: string; variable: string };
 type Setup = {
   command: string; folders: HeadlessFolders; signal: AbortSignal; confinement: Confinement;
-  protocol: HeadlessProtocol; client?: string; readOnly?: boolean;
+  protocol: HeadlessProtocol; client?: string; readOnly?: boolean; helper?: JobHelper;
   observeRequest?(id: number): void;
   observeReply?(line: string): void;
   verifyVersion?(version: string): void;
@@ -76,6 +78,17 @@ export function homeEnv(home: string) {
   };
 }
 
+function sessionScope({ folders, readOnly, helper }: Setup) {
+  return {
+    staging: dirname(folders.input), readable: [dirname(folders.input)],
+    writable: readOnly ? [folders.home] : [folders.output, folders.home], programs: helper && [helper.program],
+  };
+}
+
+function sessionEnv({ folders, helper }: Setup) {
+  return { ...homeEnv(folders.home), ...helper && { [helper.variable]: helper.program } };
+}
+
 /**
  * Launch headless MCP through `confine` (the sandbox, the memory watch and the disk budget over `out/` and `home/`, on
  * top of runProgram's hardening) while `body` runs over it, then close stdin and give the program `closeMs` to exit
@@ -95,11 +108,11 @@ export async function runSession<T>(setup: Setup, body: (call: HeadlessCall, ver
   const channel = createChannel({ label: protocol.label, broken: error => stop.abort(error), send, observeReply: setup.observeReply });
   const run = await confine({
     command: setup.command, args: protocol.args(folders), label: protocol.label,
-  }, { staging: dirname(folders.input), readable: [dirname(folders.input)], writable: setup.readOnly ? [folders.home] : [folders.output, folders.home] }, confinement);
+  }, sessionScope(setup), confinement);
   // `run` launches synchronously, so stdin is set before `body` sends its first request.
   const program = run({
     signal: AbortSignal.any([signal, stop.signal]), timeout: limits.jobMs, label: protocol.label, maxStdout: limits.stdout,
-    refuses: () => false, cwd: folders.home, env: homeEnv(folders.home),
+    refuses: () => false, cwd: folders.home, env: sessionEnv(setup),
     output: channel.push, input: writer => { stdin = writer; },
     messages: protocol.messages,
   });

@@ -1,0 +1,141 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { setTimeout as wait } from 'node:timers/promises';
+import { anicraftModule, anicraftRelease } from '@sanaa/anicraft';
+import { anyCommandInput } from '@sanaa/anicraft/contracts';
+import { asset, craftFinalStates, craftJob, Refusal, type ModuleAsset } from '@sanaa/contracts';
+import { createAnicraftEngine } from '../src/adapters/anicraft/engine.js';
+import { videoJob, type VideoHost } from '../src/adapters/anicraft/video.js';
+import { macSandbox, type Sandbox } from '../src/adapters/craft/sandbox.js';
+import { createEngineInstaller } from '../src/adapters/engines/installer.js';
+import { compose } from '../src/composition/index.js';
+import { animation, video, writeFakeCraft } from './fixtures/craft-media-engine.js';
+
+const ids = { id: '00000000-0000-4000-8000-000000000001', assetId: '00000000-0000-4000-8000-000000000002' };
+const videoAssetId = '00000000-0000-4000-8000-000000000003';
+const importing = { command: 'file.import_video', params: {} };
+
+function refusalOf(input: object) {
+  const parsed = anyCommandInput.safeParse({ ...ids, ...input });
+  return parsed.success ? '' : parsed.error.issues.map(issue => issue.path.join('.') + ' ' + issue.message).join('\n');
+}
+
+test('video commands take a Library video, never a path, an ffmpeg program or a command that could share their FFmpeg', () => {
+  assert.equal(refusalOf({ videoAssetId, steps: [importing] }), '');
+  assert.equal(refusalOf({ videoAssetId, steps: [{ command: 'file.video_info', params: { step: 2 } }, importing] }), '');
+  const refused: [object, RegExp][] = [
+    [{ steps: [importing] }, /^videoAssetId .*need videoAssetId/m],
+    [{ videoAssetId, steps: [{ command: 'doc.info', params: {} }] }, /^videoAssetId .*only for/m],
+    [{ videoAssetId, steps: [{ ...importing, params: { ffmpeg: 'ffmpeg' } }] }, /^steps\.0 .*ffmpeg parameter/m],
+    [{ steps: [{ command: 'layer.set_video', params: { ffmpeg: 'ffmpeg' } }] }, /^steps\.0 .*ffmpeg parameter/m],
+    [{ videoAssetId, steps: [{ ...importing, params: { path: 'clip.mp4' } }] }, /^steps\.0 .*with videoAssetId/m],
+    [{ videoAssetId, steps: [{ ...importing, params: { mode: 'reference' } }] }, /^steps\.0 .*Reference mode/m],
+    [{ videoAssetId, steps: [importing, { command: 'file.publish', params: {} }] }, /^steps\.1 .*job of its own/m],
+    [{ videoAssetId, steps: [importing, { command: 'layer.set_video', params: {} }] }, /^steps\.1 .*job of its own/m],
+    [{ steps: [{ command: 'file.export_video', params: {} }] }, /^steps\.0 .*cannot run yet/m],
+  ];
+  for (const [input, message] of refused) assert.match(refusalOf(input), message);
+});
+
+const source = (mime: ModuleAsset['mime']) => ({ assetId: videoAssetId, mime, name: 'Clip', path: '/library/clip' }) as ModuleAsset;
+const staging = { stage: async ({ name }: { name: string }) => '/job/in/' + name };
+
+function job(host: VideoHost, mime: ModuleAsset['mime'] = 'video/mp4', steps = [importing]) {
+  return videoJob({ steps, source: source(mime), signal: AbortSignal.timeout(5000) }, staging, host);
+}
+
+test('only a video import job gets FFmpeg, and only on macOS with Studio’s package installed', async () => {
+  const ffmpeg = async () => '/studio/ffmpeg';
+  const steps = [{ command: 'doc.info', params: {} }];
+  const untouched = await job({ platform: 'darwin', ffmpeg: () => assert.fail('looked for FFmpeg') }, 'video/mp4', steps);
+  assert.deepEqual(untouched, { steps });
+  assert.deepEqual(await job({ platform: 'darwin', ffmpeg }, 'video/quicktime'), {
+    steps: [{ command: 'file.import_video', params: { path: '/job/in/video.mov' } }],
+    helper: { program: '/studio/ffmpeg', variable: 'ANICRAFT_FFMPEG' },
+  });
+  await assert.rejects(job({ platform: 'darwin', ffmpeg: async () => undefined }), (error: unknown) =>
+    error instanceof Refusal && error.code === 'unavailable' && /needs FFmpeg.*media\.ffmpeg\.install/.test(error.message));
+  await assert.rejects(job({ platform: 'linux', ffmpeg }), (error: unknown) =>
+    error instanceof Refusal && error.code === 'unavailable' && /only start Studio’s FFmpeg on macOS/.test(error.message));
+  await assert.rejects(job({ platform: 'darwin', ffmpeg }, 'image/png'), /MP4, MOV or WebM video/);
+});
+
+type Event = { args?: string[]; ffmpeg?: string; id?: string; params?: { path?: string } };
+
+function recordProfile(sandbox: Sandbox, profiles: string[]): Sandbox {
+  return { ...sandbox, async wrap(launch, scope) {
+    const wrapped = await sandbox.wrap(launch, scope);
+    profiles.push(wrapped.args[1] ?? '');
+    return wrapped;
+  } };
+}
+
+async function fakeStudio(root: string, profiles: string[]) {
+  const launcher = join(root, 'sandbox-launcher');
+  const ffmpeg = join(root, 'ffmpeg');
+  await writeFile(launcher, '#!/bin/sh\nshift 2\nexec "$@"\n', { mode: 0o755 });
+  await writeFile(ffmpeg, '', { mode: 0o755 });
+  const log = join(root, 'engine.jsonl');
+  const { version } = anicraftRelease;
+  await writeFakeCraft({ id: 'anicraft', version, executable: join(root, 'engines', 'anicraft', version, 'anicraft-cli'), log });
+  const sandbox = recordProfile(macSandbox({ hidden: [root], home: root, policy: 'staging-only', work: join(root, 'work'), launcher }), profiles);
+  const engine = createAnicraftEngine({ root, platform: 'darwin', release: anicraftRelease, confinement: { sandbox }, ffmpeg: async () => ffmpeg });
+  const host = await compose({ root, path: '', parentPid: process.pid, pid: process.pid, windows: false,
+    modules: [anicraftModule({ engine })], engineInstaller: createEngineInstaller({ root, platform: 'darwin-arm64' }) });
+  return { host, ffmpeg, log };
+}
+
+type Host = Awaited<ReturnType<typeof compose>>;
+
+async function value(host: Host, id: string, input: unknown) {
+  const result = await host.dispatcher.call({ id, input }, 'owner');
+  assert.ok(result.ok, id + ': ' + JSON.stringify(result));
+  return result.value;
+}
+
+async function importFile(host: Host, bytes: Buffer, name: string) {
+  const { uploadId } = await host.files.stage(bytes, { name });
+  return asset.parse(await value(host, 'asset.import', { id: randomUUID(), uploadId, name, folderId: null })).id;
+}
+
+async function runCommands(host: Host, input: { assetId: string; videoAssetId?: string; steps: object[] }) {
+  const id = randomUUID();
+  await value(host, 'anim.run_command', { id, ...input });
+  for (let attempt = 0; attempt < 500; attempt++) {
+    const state = craftJob.loose().parse(await value(host, 'anim.job.get', { id }));
+    if (craftFinalStates.includes(state.state)) return { id, state };
+    await wait(10);
+  }
+  throw new Error('The job did not finish.');
+}
+
+test('a video import job starts the engine with Studio’s FFmpeg and a staged copy; the next job has neither',
+  { skip: process.platform === 'win32' }, async context => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), 'sanaa-anicraft-video-')));
+    context.after(() => rm(root, { recursive: true, force: true }));
+    const profiles: string[] = [];
+    const { host, ffmpeg, log } = await fakeStudio(root, profiles);
+    context.after(() => host.close());
+    await value(host, 'modules.install', { id: 'anicraft' });
+    const document = await importFile(host, Buffer.from(animation), 'Source.anicraft');
+    const clip = await importFile(host, video, 'Clip.mp4');
+    const events = async () => (await readFile(log, 'utf8')).trim().split('\n').map(line => JSON.parse(line) as Event);
+    const imported = await runCommands(host, { assetId: document, videoAssetId: clip, steps: [importing] });
+    assert.equal(imported.state.state, 'succeeded', JSON.stringify(imported.state));
+    const first = await events();
+    const sessions = (entries: Event[]) => entries.filter(event => event.args?.[0] === 'mcp').map(event => event.ffmpeg);
+    assert.deepEqual(sessions(first), [ffmpeg]);
+    assert.match(first.find(event => event.id === 'file.import_video')?.params?.path ?? '', /\/in\/video\.mp4$/);
+    const allowing = () => profiles.filter(profile => profile.includes('"' + ffmpeg + '"'));
+    assert.equal(allowing().length, 1);
+    assert.match(allowing()[0]!, new RegExp('^\\(allow process-exec \\(literal ".*anicraft-cli"\\) \\(literal "' + ffmpeg + '"\\)\\)$', 'm'));
+    assert.deepEqual(asset.parse(await value(host, 'asset.get', { id: imported.id })).provenance?.sourceIds, [document, clip]);
+    const plain = await runCommands(host, { assetId: document, steps: [{ command: 'doc.info', params: {} }] });
+    assert.equal(plain.state.state, 'succeeded', JSON.stringify(plain.state));
+    assert.deepEqual(sessions(await events()), [ffmpeg, undefined]);
+    assert.equal(allowing().length, 1);
+  });

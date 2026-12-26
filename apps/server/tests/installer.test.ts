@@ -180,6 +180,18 @@ test('a verified release installs to the data directory and a fresh installer di
   assert.deepEqual(await reopened.install(), ready);
 }));
 
+test('tools on PATH do not stand in for Studio\u2019s own build when one can be installed', () => withDataRoot(async root => {
+  const path = join(root, 'path');
+  await mkdir(path);
+  for (const name of binaryNames) await writeFile(join(path, name), name + ' on PATH', { mode: 0o700 });
+  const installer = createInstaller({ root, path, windows: false }, {
+    roots: [], target, archive: fakeArchive(), release: published, run: runner(),
+  });
+  assert.equal((await installer.status()).source, 'PATH');
+  assert.equal((await installer.install()).source, 'package');
+  assert.equal((await installer.discover(undefined, 'package')).source, 'package');
+}));
+
 test('a failed download removes the partial archive and permits a retry', () => withDataRoot(async root => {
   const unavailable = new Error('Connection closed while downloading FFmpeg.');
   let attempts = 0;

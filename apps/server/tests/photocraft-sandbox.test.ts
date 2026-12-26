@@ -31,6 +31,18 @@ test('the macOS profile allows only scoped file reads, including when the instal
   assert.match(profile, /^\(deny process-exec\*\)\n\(allow process-exec \(literal "\/Users\/ana\/photocraft-cli"\)\)$/m);
 });
 
+test('an extra program adds only its own read and start rules; a job without one keeps the same profile', () => {
+  const paths = { program: '/e/engine', home: '/h', hidden: [], readable: ['/e'], writable: ['/j/out'] };
+  const plain = macProfile(paths);
+  assert.equal(macProfile({ ...paths, programs: undefined }), plain);
+  assert.equal(macProfile({ ...paths, programs: [] }), plain);
+  assert.match(plain, /^\(allow process-exec \(literal "\/e\/engine"\)\)$/m);
+  const helped = macProfile({ ...paths, programs: ['/e/ffmpeg'] });
+  assert.equal(helped.split(' (literal "/e/ffmpeg")').length, 3);
+  assert.equal(helped.replaceAll(' (literal "/e/ffmpeg")', ''), plain);
+  assert.match(helped, /^\(allow process-exec \(literal "\/e\/engine"\) \(literal "\/e\/ffmpeg"\)\)$/m);
+});
+
 test('a profile path is an escaped literal: quotes and backslashes cannot end the string, and relative or control-character paths are refused', () => {
   assert.equal(literal('/a "b"/c\\d'), '"/a \\"b\\"/c\\\\d"');
   assert.equal(literal('/x") (allow default) ("'), '"/x\\") (allow default) (\\""');

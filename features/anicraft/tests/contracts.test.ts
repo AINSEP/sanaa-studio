@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { engineArtifact, moduleManifest } from '@sanaa/contracts';
 import { z } from 'zod';
-import { anicraftToolContracts, anyCommandInput, exportInput, inspectInput } from '../contracts.js';
+import { anicraftToolContracts, anyCommandInput, exportInput, inspectInput, videoImportCommands } from '../contracts.js';
 import { anicraftEngineArtifact, anicraftManifest } from '../index.js';
 import { animationAsset, animationWrite } from '../testing/index.js';
 
@@ -54,12 +54,17 @@ test('export refuses caller paths, invalid frame ranges and options from a diffe
   ]) assert.equal(exportInput.safeParse({ ...animationWrite, ...options }).success, false, JSON.stringify(options));
 });
 
-function runStep(params: Record<string, unknown>, command = 'text.create') {
-  return anyCommandInput.safeParse({ ...animationWrite, steps: [{ command, params }] });
+function runStep(params: Record<string, unknown>, command = 'text.create', extra: object = {}) {
+  return anyCommandInput.safeParse({ ...animationWrite, ...extra, steps: [{ command, params }] });
 }
 
 test('command steps accept all catalog IDs, staged relative paths and literal stage text', () => {
-  for (const { id } of catalog.commands) assert.equal(runStep({}, id).success, true, id);
+  // A video import takes a Library video beside its step, and video export cannot run yet.
+  for (const { id } of catalog.commands) {
+    const video = videoImportCommands.includes(id) ? { videoAssetId: animationWrite.assetId } : {};
+    assert.equal(runStep({}, id, video).success, id !== 'file.export_video', id);
+  }
+  assert.match(runStep({}, 'file.export_video').error?.issues[0]?.message ?? '', /cannot run yet/);
   assert.equal(runStep({ text: '/etc/passwd\nhttps://example.com\t../literal' }).success, true);
   assert.equal(runStep({ path: 'frame.png' }, 'file.export_png').success, true);
 });

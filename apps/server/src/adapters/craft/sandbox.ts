@@ -15,6 +15,11 @@ export type SandboxScope = {
   readable: readonly string[];
   /** Folders the program may write: a headless job's output and home folders, a typed edit's staging, none for `--version`. */
   writable: readonly string[];
+  /**
+   * Exact program files the job may start besides its engine, such as Studio's own FFmpeg for AniCraft's video import.
+   * They get the engine's limits: the same files, no network. Only the macOS sandbox honours this.
+   */
+  programs?: readonly string[];
 };
 
 /** One launch, as the process runner takes it. */
@@ -98,6 +103,7 @@ async function profilePaths({ program, options, scope }: {
     program, home: await resolve(home), hidden: await Promise.all(options.hidden.map(resolve)),
     readable, writable: await Promise.all(scope.writable.map(resolve)),
     policy: options.policy, programFileOnly: options.programFileOnly,
+    programs: scope.programs && await Promise.all(scope.programs.map(resolve)),
     staging: scope.staging && await realpath(scope.staging), work: options.work && await resolve(options.work),
   };
 }
@@ -133,7 +139,8 @@ export function macProfile(paths: ProfilePaths) {
   const hidden = [paths.home, ...paths.hidden, ...hiddenRoots];
   const protectedParents = new Set([...hidden, ...ancestors(hidden)].map(volumePath));
   const readable = readFolders(paths, protectedParents);
-  const metadata = ancestors([paths.program, ...readable, ...paths.writable, ...systemReadFolders, ...systemReadFiles]);
+  const programs = [paths.program, ...paths.programs ?? []];
+  const metadata = ancestors([...programs, ...readable, ...paths.writable, ...systemReadFolders, ...systemReadFiles]);
   return [
     '(version 1)',
     '(allow default)',
@@ -144,10 +151,10 @@ export function macProfile(paths: ProfilePaths) {
     '(deny file-read*)',
     rule('allow file-read*', filters('subpath', systemReadFolders), filters('literal', systemReadFiles)),
     rule('deny file-read*', filters('subpath', hidden)),
-    rule('allow file-read*', filters('subpath', readable), filters('literal', [paths.program])),
+    rule('allow file-read*', filters('subpath', readable), filters('literal', programs)),
     rule('allow file-read-metadata', filters('literal', metadata)),
     '(deny process-exec*)',
-    '(allow process-exec (literal ' + literal(paths.program) + '))',
+    rule('allow process-exec', filters('literal', programs)),
   ].join('\n');
 }
 

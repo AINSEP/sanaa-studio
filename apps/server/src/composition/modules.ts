@@ -31,6 +31,7 @@ import { createVectorcraftEngine } from '../adapters/vectorcraft/engine.js';
 import { createMaterialcraftEngine } from '../adapters/materialcraft/engine.js';
 import { createFilmcraftEngine } from '../adapters/filmcraft/engine.js';
 import { createAnicraftEngine } from '../adapters/anicraft/engine.js';
+import { installedFfmpeg } from '../adapters/media/studio-ffmpeg.js';
 
 /** The data directory, host platform and optional executable overrides by engine ID. */
 export type EngineLocations = { root: string; windows: boolean; paths?: Readonly<Record<string, string | undefined>>; mediaPath?: string; editors?: LiveEditors };
@@ -157,8 +158,9 @@ function productionFilmModule({ root, windows, paths, editors }: EngineLocations
   return filmcraftModule({ engine, customEngine: override !== undefined, access: documentAccess(editors) });
 }
 
-function productionAnimationModule({ root, windows, paths }: EngineLocations): ModuleDefinition {
+function productionAnimationModule({ root, windows, paths, mediaPath = '' }: EngineLocations): ModuleDefinition {
   const override = paths?.anicraft;
-  const engine = createAnicraftEngine({ root, platform: windows ? 'win32' : process.platform, release: anicraftRelease, override });
+  const engine = createAnicraftEngine({ root, platform: windows ? 'win32' : process.platform, release: anicraftRelease, override,
+    ffmpeg: installedFfmpeg({ root, windows, path: mediaPath }) });
   return anicraftModule({ engine, customEngine: override !== undefined });
 }
