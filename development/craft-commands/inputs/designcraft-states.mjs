@@ -1,5 +1,5 @@
 // What a refused generated DesignCraft command is given to work on. The first matching message wins.
-import { call } from './common.mjs';
+import { call, readable } from './common.mjs';
 
 async function box(context, content, rect = [50, 50, 250, 200]) {
   const { id } = await call(context, 'frame.create', { rect, content });
@@ -25,6 +25,8 @@ const picture = async context => {
   await call(context, 'place.load', { path: context.session.paths.input['pattern.png'] });
   await call(context, 'place.drop', { x: 60, y: 60 });
 };
+const heading = ['style.paragraph.create', { name: 'Audit Heading' }];
+const entries = [{ style: 'Audit Heading' }];
 const styleKinds = ['character', 'paragraph', 'object', 'cell', 'table'];
 
 const to = (when, ...steps) => ({ when, steps });
@@ -42,7 +44,8 @@ export function statesFor(book, saved) {
     { when: /no book open|the book is empty/u, steps: async context => {
       await call(context, 'book.new', { path: book(context) });
       await call(context, 'file.save', { path: saved(context) });
-      await call(context, 'book.add', { path: saved(context) });
+      // The engine reads only from the job's input folder, so the saved document is copied there.
+      await call(context, 'book.add', { path: await readable(context, saved(context)) });
     } },
     { when: /document has never been saved/u,
       steps: async context => { await call(context, 'file.save', { path: saved(context) }); } },
@@ -54,7 +57,7 @@ function textStates() {
     after(/insertion point in a table|not in a table cell/u, typing, ['table.insert', { rows: 3, cols: 3 }]),
     after(/no tab stop/u, typing, ['type.tabs.add', { position: 36 }], ['type.tabs.add', { position: 72 }]),
     after(/the document has no i|no index/u, typing, ['index.addReference', { topic: 'Words' }], ['index.generate', {}]),
-    after(/document has no tab|no table of contents/u, typing, ['toc.generate', { entries: [{ style: 'Basic Paragraph' }] }]),
+    after(/document has no tab|no table of contents/u, typing, heading, ['toc.generate', { entries }]),
     after(/no (?:earlier|later) note/u, typing, ['note.new', { text: 'Generated' }], ['note.new', { text: 'Second' }]),
     { when: /select text|select the text|select some text|no text insertion point|edit text or select|no such story|no story\b|no text frame|no text selected/u,
       steps: typing },
@@ -85,7 +88,7 @@ function namedStates() {
     to(/no (?:character |paragraph |object |cell |table )?style `/u,
       ...styleKinds.map(kind => ['style.' + kind + '.create', { name: 'Generated' }])),
     to(/no stroke style `/u, ['strokeStyle.new', { name: 'Generated', type: 'stripes', bands: [[0, 0.3]] }]),
-    to(/no TOC style `/u, ['toc.style.save', { name: 'Generated', entries: [{ style: 'Basic Paragraph' }] }]),
+    to(/no TOC style `/u, heading, ['toc.style.save', { name: 'Generated', entries }]),
     to(/no condition `/u, ['condition.new', { name: 'Generated' }]),
     to(/no variable `/u, ['variables.define', { name: 'Generated', type: 'custom', text: 'Sample' }]),
     to(/no such guide|no guide selected/u,
