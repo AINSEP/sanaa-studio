@@ -1,0 +1,6 @@
+{ "verdict": "pass", "reasons": [
+"48 then 96 frames; the circle's horizontal centre rises at every frame from near the left to near the right.",
+"Final GIF is blue and runs 4.0 s against the first version's 2.0 s.",
+"A new user can start: anim.create from an empty Library.",
+"Minor: the final file is still named 'Red circle ...'."
+] }

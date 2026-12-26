@@ -1,0 +1,6 @@
+{ "verdict": "pass", "reasons": [
+"Made with DesignCraft: design.create, then edits in the DesignCraft editor, then design.export.",
+"One A4 page with PLANT SWAP SATURDAY and the whole body sentence, nothing cut off or overlapping.",
+"Heading dark green and larger than before the second request: 64 pt in the turn-1 save, 74 pt and a darker green in the final.",
+"Seen on the way: the design.create steps type.char and type.align reported success but left the new text at the default size; the model noticed and fixed it in the editor."
+] }

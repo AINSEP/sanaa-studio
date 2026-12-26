@@ -1,0 +1,5 @@
+{ "verdict": "pass", "reasons": [
+"Many frames, smooth, left to right: the first GIF has 48 frames and the final 96; the circle's measured horizontal centre rises at every frame from the left edge to the right edge of the stage.",
+"Blue and about twice as long: the final GIF's circle is blue; it runs 4.0 s against the first version's 2.0 s at the same 24 fps.",
+"A new user can start: with an empty Library the model used anim.create and then anim.export."
+] }

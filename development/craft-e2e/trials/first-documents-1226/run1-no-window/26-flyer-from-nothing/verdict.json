@@ -1,0 +1,9 @@
+{
+ "verdict": "pass",
+ "reasons": [
+  "Run without a Studio window (setup error), kept for the record.",
+  "Made with DesignCraft; one A4 page with the heading and the whole body sentence, nothing cut off or overlapping.",
+  "Heading dark green and 76 pt, up from the 12 pt it really had before.",
+  "Not covered by the criteria but visible: only the last line of each block is centred, and the body is 12 pt although the model said 24 pt."
+ ]
+}

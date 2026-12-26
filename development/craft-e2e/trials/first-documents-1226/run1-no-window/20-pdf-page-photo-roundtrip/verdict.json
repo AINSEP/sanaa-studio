@@ -1,0 +1,6 @@
+{ "verdict": "pass", "reasons": [
+"Same proportions, nothing cut off: the final PDF is one 420 x 595 pt page, exactly the original's size, and shows the whole page.",
+"Text readable under the tone: FIELD NOTES and all three lines are clear on the warm tan page.",
+"DRAFT is large, red and centred across the middle.",
+"Original unchanged: the imported page.pdf's content hash equals the fixture's."
+] }
