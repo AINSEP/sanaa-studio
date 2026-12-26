@@ -3,14 +3,20 @@ import { join } from 'node:path';
 import { sample } from './catalog.mjs';
 import { indexFinal, readLog, totals } from './log.mjs';
 
-const firstLine = '| Engine | Catalog | Rows | Passed + confirmed | Passed, unchecked | Wrong | Engine failed | Studio failed | Input failed | Unknown | Skipped |';
-const rule = '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|';
+const firstLine = '| Engine | Catalog | Rows | Generated inputs | Passed + confirmed | Passed, unchecked | Wrong | Engine failed '
+  + '| Studio failed | Input failed | Unknown | Generated input refused | Skipped |';
+const rule = '|---|' + '---:|'.repeat(12);
+// GitHub drops a step summary over 1 MiB, so a longer list is cut here; the uploaded logs keep every row.
+const listedFailures = 3000;
+const reasonChars = 160;
 
 export async function joinLogs(entries, settings) {
   let ok = true;
   let rows = 0;
   const report = [firstLine, rule];
   const diagnostics = [];
+  const failures = [];
+  const refusals = [];
   for (const entry of entries) {
     try {
       const content = await load(entry, settings.dir, settings);
@@ -21,6 +27,8 @@ export async function joinLogs(entries, settings) {
       ok = ok && !missing.length && Boolean(complete) && catalogMatches(content);
       rows += seen.size;
       report.push(tableRow(entry, seen));
+      failures.push(...engineFailures(entry.engine, seen));
+      refusals.push('- ' + entry.engine + ': ' + totals(seen.values()).refused);
     } catch (error) {
       ok = false;
       diagnostics.push(entry.engine + ': ' + error.message);
@@ -29,6 +37,7 @@ export async function joinLogs(entries, settings) {
   }
   const expected = entries.reduce((sum, entry) => sum + entry.ids.length, 0);
   report.push('', 'Final rows: ' + rows + ' / ' + expected, '', ...diagnostics);
+  report.push('', ...failureList(failures), '', 'Generated inputs refused (not failures; see the logs):', '', ...refusals);
   const markdown = report.join('\n') + '\n';
   process.stdout.write(markdown);
   if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, markdown);
@@ -37,6 +46,19 @@ export async function joinLogs(entries, settings) {
 
 function tableRow({ engine, ids }, seen) {
   return '| ' + [engine, ids.length, ...Object.values(totals(seen.values()))].join(' | ') + ' |';
+}
+
+function engineFailures(engine, seen) {
+  return [...seen.values()].filter(row => row.ran === 'failed' && row.fault === 'engine').map(row => {
+    const reason = String(row.reason ?? 'No reason.').replace(/\s+/gu, ' ').slice(0, reasonChars);
+    return '- ' + engine + ' `' + row.command + '` (' + row.inputSource + ' input): `' + reason.replaceAll('`', "'") + '`';
+  });
+}
+
+function failureList(failures) {
+  const rest = failures.length - listedFailures;
+  return ['Engine failures: ' + failures.length, '', ...failures.slice(0, listedFailures),
+    ...(rest > 0 ? ['- ' + rest + ' more in the uploaded logs.'] : [])];
 }
 
 function catalogMatches(rows) {
@@ -81,5 +103,6 @@ async function compareReplay(entry, settings) {
 }
 
 function same(first, second) {
-  return first && second && first.ran === second.ran && first.checked === second.checked && first.fault === second.fault;
+  return first && second && first.ran === second.ran && first.checked === second.checked && first.fault === second.fault
+    && first.inputSource === second.inputSource;
 }

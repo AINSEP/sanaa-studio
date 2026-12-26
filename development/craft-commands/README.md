@@ -16,10 +16,22 @@ commands, use `--engine <id> --commands <comma-separated ids> --direct-only`. To
 sample, use `--sample 5 --seed <seed> --direct-only`. Logs are created exclusively, so a second run
 cannot replace earlier evidence.
 
-Each command gets a fresh document and isolated engine process. Fixture modules supply documented
-values, setup calls, generated media and applicable checks. To retry with a different setup or input,
-add a `retry` to the recipe. The log preserves both attempts. An engine crash or timeout after dispatch
-yields a failed command row and the next command starts in a new process.
+Each command gets a fresh document and isolated engine process. Every row names its `inputSource`:
+
+- `reviewed`: a fixture module supplies documented values, setup calls, generated media and applicable
+  checks, or a recorded skip. To retry with a different setup or input, add a `retry` to the recipe. The
+  log preserves both attempts.
+- `generated`: the command has no recipe. Its input is made from the pinned catalog's signature alone, on
+  the engine's `ordinary` open document: required fields only, the first allowed value of a choice, small
+  values by type and name, the setup's identifiers, a generated medium to read or a new file in the job's
+  output folder to write. A signature which cannot be parsed is sent `{}` and the row says so in
+  `inputNote`. Nothing is compared, so a pass is `passed` and `not-checked`, never confirmed. A clear
+  refusal is `refused`: the engine answered, and the generated input was not good enough. It is counted in
+  its own column, never as passed or as an engine fault, and does not fail the run.
+
+For either source, a crash, a hang, a lost session, a reply which is not JSON-RPC, a JSON-RPC internal
+error or a reported panic is an engine failure, and the next command starts in a new process. A reviewed
+command's session is limited to 180 seconds and a generated one to 45 seconds.
 
 The first JSON Lines row records the pinned version, checked-out commit, workflow run link when available,
 selection, seed and clipping limit. An engine reply records the exact JSON-RPC line received over stdout,
@@ -28,7 +40,8 @@ Studio rows capture dispatcher and job results as serialized JSON. Setup, inspec
 command have individual inputs, replies, timings and refusal data under `attempts`. An absent reply has a
 null hash. Logs and generated media contain audit data and belong in artifacts or an ignored output directory.
 
-`ran` records the execution outcome. `checked` records separate evidence from a recipe's expected result
+`ran` records the execution outcome: `passed`, `failed`, `skipped` or, for a generated input only, `refused`.
+`checked` records separate evidence from a recipe's expected result
 and inspection, decoded output file or comparison against a direct reply. A missing or interrupted setup
 gets a `gap` entry and does not count toward final rows. A failure may be listed in a fixture's `known`
 record only with its matching reply substring, reason and supported fault attribution. A known failure
@@ -43,5 +56,9 @@ Studio rows tracked separately. Replay compares execution, check and attribution
 missing baseline rows. The workflow never manufactures command results when a download, sandbox or
 recipe is unavailable.
 
-Recipe coverage is partial. Run `inputs` to inspect the per-engine progress. The suite remains red until
-each selected command has an actual final row and each full engine run has the required Studio comparisons.
+Every catalog command is run or has a recorded skip, but reviewed recipe coverage is partial: run `inputs`
+to see how many commands of each engine are reviewed, generated and skipped. A generated pass shows only
+that the engine accepted the call. The run is red for engine crashes and hangs, unknown failures of
+reviewed inputs, failed controls, missing rows (including a generated command whose setup failed), catalog
+differences and missing Studio comparisons. The job summary lists every engine failure and counts each
+engine's generated refusals.

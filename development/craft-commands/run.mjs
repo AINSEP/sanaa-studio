@@ -6,6 +6,7 @@ import { options } from './cli.mjs';
 import { compareCatalog, runCommand, runControls } from './direct.mjs';
 import { prepareEngine } from './engine.mjs';
 import { preparedMedia } from './fixture.mjs';
+import { generatedRecipe, readable } from './generated.mjs';
 import { indexFinal, openLog } from './log.mjs';
 import { joinLogs, replay } from './summary.mjs';
 import { runStudio } from './studio.mjs';
@@ -56,6 +57,7 @@ function checkDefinitions({ ids, engine }, input) {
   const bad = commands.filter(id => !ids.includes(id));
   const overlap = Object.keys(input.skips ?? {}).filter(id => Object.hasOwn(input.commands, id));
   if (bad.length || overlap.length) throw new Error(engine + ' has unknown or overlapping fixture IDs: ' + [...bad, ...overlap].join(', '));
+  if (typeof input.ordinary?.setup !== 'function') throw new Error(engine + ' has no ordinary document for generated inputs.');
 }
 
 async function audit({ entry, input, selection, root, write, settings }) {
@@ -66,7 +68,8 @@ async function audit({ entry, input, selection, root, write, settings }) {
   const controls = await runControls({ run, stage, log: write }, input.controls(join(root, 'outside-audit-control')));
   const rows = [];
   for (const command of selection) {
-    const row = await auditCommand({ run, engine, stage, observe: input.observe }, command, input);
+    const context = { run, engine, stage, observe: input.observe, signatures: entry.signatures };
+    const row = await auditCommand(context, command, input);
     rows.push(row);
     await write(row);
   }
@@ -80,15 +83,19 @@ async function audit({ entry, input, selection, root, write, settings }) {
 
 const isFailure = row => row.ran === 'failed' || row.checked === 'wrong';
 
-async function auditCommand(context, command, { commands, skips = {}, known = {} }) {
-  const base = { via: 'direct', command, checked: 'not-checked', compared: null, fault: null };
+async function generatedRow(context, command, ordinary) {
+  const signature = context.signatures[command];
+  const row = await runCommand(context, command, generatedRecipe(command, signature, ordinary));
+  return readable(signature) ? row : { ...row, inputNote: 'The signature could not be parsed, so {} was sent.' };
+}
+
+async function auditCommand(context, command, { commands, skips = {}, known = {}, ordinary }) {
+  const base = { via: 'direct', command, inputSource: 'reviewed', checked: 'not-checked', compared: null, fault: null };
   if (Object.hasOwn(skips, command)) {
     return { ...base, kind: 'command', ran: 'skipped', reason: skips[command], input: null, rawReply: null,
       replySha256: null, replyBytes: 0, replyTruncated: false, milliseconds: 0, attempts: [] };
   }
-  if (!Object.hasOwn(commands, command)) {
-    return { ...base, kind: 'gap', reason: 'A reviewed command input is missing.' };
-  }
+  if (!Object.hasOwn(commands, command)) return generatedRow(context, command, ordinary);
   const row = await runCommand(context, command, commands[command]);
   const failure = Object.hasOwn(known, command) && known[command];
   if (failure && isFailure(row) && row.reason?.includes(failure.replyIncludes)) {
@@ -105,7 +112,11 @@ async function main(settings) {
     for (const entry of entries) {
       const input = await recipes(entry.engine);
       checkDefinitions(entry, input);
-      console.log(entry.engine, Object.keys(input.commands).length, 'inputs,', Object.keys(input.skips ?? {}).length, 'skips of', entry.ids.length);
+      const reviewed = Object.keys(input.commands).length;
+      const skipped = Object.keys(input.skips ?? {}).length;
+      const generated = entry.ids.length - reviewed - skipped;
+      const unparsed = entry.ids.filter(id => !Object.hasOwn(input.commands, id) && !readable(entry.signatures[id])).length;
+      console.log(entry.engine, reviewed, 'reviewed,', generated, 'generated (' + unparsed + ' unparsed),', skipped, 'skipped of', entry.ids.length);
     }
     return true;
   }

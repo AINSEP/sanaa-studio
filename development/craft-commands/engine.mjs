@@ -51,10 +51,10 @@ export async function prepareEngine(root, release, log) {
   const engine = createCraftEngine({ root }, discovery, () => ({}));
   const launch = await engine.launch();
   const verifyVersion = pinnedVersion(release, protocol.label);
-  return async ({ stage, observeRequest, observeReply }, body) => {
+  return async ({ stage, observeRequest, observeReply, timeoutMs = 180_000 }, body) => {
     const directory = await realpath(await mkdtemp(join(work, 'command-')));
     try {
-      const signal = AbortSignal.timeout(180_000);
+      const signal = AbortSignal.timeout(timeoutMs);
       const { folders } = await documentSession({ directory, signal });
       const paths = await stage?.(folders) ?? {};
       return await runSession({ ...launch, folders, protocol, signal, verifyVersion, observeRequest, observeReply }, (call, version) =>
@@ -62,6 +62,7 @@ export async function prepareEngine(root, release, log) {
           folders, paths, version,
           command: (command, params) => ({ name: tool, arguments: { [key]: command, params } }),
           catalog: protocol.catalog,
+          ping: () => call('ping', {}, 'Ping'),
           invoke: request => callTool(call, { ...request, label: request.name }, protocol),
         }));
     } finally { await rm(directory, { recursive: true, force: true }); }

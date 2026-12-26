@@ -16,7 +16,8 @@ export async function catalog(engine) {
   if (data.version !== release.version || ids.length !== counts[engine] || new Set(ids).size !== ids.length) {
     throw new Error(engine + ' no longer matches the expected pinned catalog.');
   }
-  return { engine, release, ids };
+  const signatures = Object.fromEntries(data.commands.map(command => [command.id, command.params]));
+  return { engine, release, ids, signatures };
 }
 
 export function difference(expected, actual) {

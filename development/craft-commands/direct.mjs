@@ -1,11 +1,12 @@
 import { lstat } from 'node:fs/promises';
-import { parse, tool, transcript } from './attempt.mjs';
+import { lost, parse, tool, transcript } from './attempt.mjs';
 import { digest, difference } from './catalog.mjs';
 import { verifyFile } from './fixture.mjs';
 
 const value = async (source, context) => typeof source === 'function' ? source(context) : source;
 const unavailable = message => ({ checked: 'not-checked', compared: null, reason: message });
 const base = (command, kind) => ({ kind, via: 'direct', command });
+const generatedTimeoutMs = 45_000;
 
 export async function compareCatalog(run, { ids, stage, log }) {
   const trace = transcript();
@@ -38,17 +39,22 @@ export async function runCommand(context, command, recipe) {
 
 async function tryCommand({ run, engine, stage, observe }, command, recipe) {
   const trace = transcript();
+  const timeoutMs = recipe.generated ? generatedTimeoutMs : undefined;
   let result;
+  let thrown;
   try {
-    result = await run({ stage, observeRequest: trace.observeRequest, observeReply: trace.observeReply }, session =>
+    result = await run({ stage, observeRequest: trace.observeRequest, observeReply: trace.observeReply, timeoutMs }, session =>
       exercise({ session, trace, engine }, command, { inspection: observe, ...recipe }));
   } catch (error) {
-    result = { ran: 'failed', fault: 'unknown', ...unavailable(error.message) };
+    thrown = error;
   }
   const attempt = trace.attempts.find(item => item.phase === 'command' && item.requestId !== null);
   const { phase: _phase, ...evidence } = attempt ?? {};
+  // A session which fails after the command was sent is the engine's crash or hang. Before that, the cause is unknown.
+  if (thrown) result = { ran: 'failed', fault: attempt ? 'engine' : 'unknown', ...unavailable(thrown.message) };
   return {
-    ...base(command, attempt ? 'command' : 'gap'), ...evidence, ...result, attempts: trace.attempts,
+    ...base(command, attempt ? 'command' : 'gap'), inputSource: recipe.generated ? 'generated' : 'reviewed',
+    ...evidence, ...result, attempts: trace.attempts,
   };
 }
 
@@ -57,11 +63,21 @@ async function exercise(context, command, recipe) {
   const setup = await recipe.setup?.(context);
   const ready = { ...context, setup };
   const params = await value(recipe.params, ready) ?? {};
-  const before = await observeState(recipe, ready);
+  // A generated input has no expectation to observe against.
+  const before = recipe.generated ? undefined : await observeState(recipe, ready);
   const result = await trace.invoke(session, session.command(command, params), 'command');
-  if (result.reason !== undefined) return { ran: 'failed', fault: 'unknown', ...unavailable(result.reason) };
+  if (recipe.generated) return generatedOutcome(context, result);
+  if (result.reason !== undefined) return { ran: 'failed', fault: lost(result) ? 'engine' : 'unknown', ...unavailable(result.reason) };
   const proof = await check(recipe, { ...ready, before, reply: parse(result.text) });
   return { ran: 'passed', fault: proof.checked === 'wrong' ? 'unknown' : null, ...proof };
+}
+
+// The engine must still answer after its reply: a command which leaves it hung or gone has crashed it.
+async function generatedOutcome({ trace, session }, result) {
+  if (lost(result)) return { ran: 'failed', fault: 'engine', ...unavailable(result.reason) };
+  if (!await trace.alive(session)) return { ran: 'failed', fault: 'engine', ...unavailable('The engine stopped answering after the command.') };
+  const ran = result.reason === undefined ? 'passed' : 'refused';
+  return { ran, fault: null, ...unavailable(result.reason ?? null) };
 }
 
 async function inspect({ inspection }, context) {
