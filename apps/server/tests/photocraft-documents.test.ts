@@ -103,6 +103,18 @@ test('open, edit and save: one document, a picture for the model, and a new Libr
     assert.deepEqual(page.filed, ['Beach.png']);
   }));
 
+test('saving the same document again takes a new name, unless the caller gave one', () =>
+  withEditorPage('0.24.6', async ({ source, value, stored }) => {
+    await value('photo.document.open', { assetId: source.id });
+    const save = async (input: { name?: string } = {}) => {
+      const { resultAssetIds } = await value('photo.document.save', { id: randomUUID(), ...input }) as { resultAssetIds: string[] };
+      return (await stored(resultAssetIds[0]!)).name;
+    };
+    assert.equal(await save(), 'Beach.psd');
+    assert.equal(await save(), 'Beach-2.psd');
+    assert.equal(await save({ name: 'Beach' }), 'Beach.psd', 'A name the caller gave is not changed.');
+  }));
+
 test('a page running another engine version is refused rather than edited', () =>
   withEditorPage('0.0.1', async ({ call }) => {
     const result = await call('photo.document.look', {});
