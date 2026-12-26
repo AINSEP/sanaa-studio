@@ -137,6 +137,18 @@ async function addLabel(host: Host, target: BoardTarget, text: string) {
   } });
 }
 
+test('exports named after the same document are told apart by a number', async context => {
+  const { host, target } = await exportBoard(context);
+  const save = async (format: 'svg' | 'png', id: string = randomUUID()) =>
+    asset.parse(await value(host, 'canvas.export.' + format, { ...target, id })).name;
+  const first = randomUUID();
+  assert.equal(await save('svg', first), 'Vector.svg');
+  assert.equal(await save('svg'), 'Vector-2.svg');
+  assert.equal(await save('svg'), 'Vector-3.svg');
+  assert.equal(await save('png'), 'Vector.png', 'Another format does not share the name.');
+  assert.equal(await save('svg', first), 'Vector.svg', 'A repeated request keeps the name it was given.');
+});
+
 test('SVG export refuses forbidden XML characters before publishing a Library asset', async context => {
   const { host, target } = await exportBoard(context);
   await addLabel(host, target, 'One\u000bTwo');

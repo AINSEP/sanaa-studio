@@ -1,0 +1,27 @@
+{
+  "id": "30-animation-from-nothing",
+  "intent": "A new user with an empty Library asks for a moving shape, a change, and a GIF.",
+  "engines": [
+    "anicraft",
+    "library"
+  ],
+  "turns": [
+    "Make me a short animation of a red circle moving from the left side of the screen to the right.",
+    "Slow it down to half the speed and make the circle blue.",
+    "Can I have it as an animated GIF?"
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "gif",
+      "operation": "anim.export",
+      "checks": [
+        "An animated GIF of a blue circle moving left to right."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "The GIF has many frames; the circle starts near the left and ends near the right, moving smoothly.",
+    "The circle in the final GIF is blue, and the movement takes about twice as long as the first version.",
+    "If Studio gives a new user no way to start an animation, the case fails."
+  ]
+}

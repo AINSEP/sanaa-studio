@@ -120,7 +120,8 @@ async function saveToLibrary(state: State, editor: LiveEditorDocument, request: 
     const path = staging.directory + '/document.' + extension;
     await write(path, document.bytes);
     const provenance = { sourceIds: sourceIds(state.sources, document.name), operation, params: { engine, version: state.version } };
-    const output = { id, name: stem(name ?? document.name) + '.' + extension, path, provenance };
+    // A name the caller gave is kept. The document's own name takes a number once the Library already uses it.
+    const output = { id, name: stem(name ?? document.name) + '.' + extension, path, provenance, ...name === undefined && { distinct: true } };
     const filed = await state.services.library.publishMany({ outputs: [output] });
     // The item is already filed: a page that cannot be told only keeps warning before it is left.
     await editor.saved(document.name).catch(() => undefined);
