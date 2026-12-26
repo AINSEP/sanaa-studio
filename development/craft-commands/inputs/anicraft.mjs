@@ -13,7 +13,7 @@ const drawing = async context => {
 };
 const save = context => ({ path: output(context.session, 'audit.anicraft') });
 const saved = { setup: drawing, params: save, files: file('audit.anicraft', project) };
-export const media = ['shape.svg', 'pattern.png'];
+export const media = ['shape.svg', 'pattern.png', 'rag.ogg'];
 const withDoc = ids => Object.fromEntries(Object.entries(inputs(ids)).map(([id, spec]) => [id, { ...spec, setup }]));
 const onLayer = params => ({ setup: layer, params });
 const inspect = inspectCommand('doc.info');
@@ -111,7 +111,7 @@ const objects = async context => {
 const box = ['draw.rect', { x: 8, y: 8, w: 32, h: 32 }];
 const tween = command => [box, [command, {}]];
 /** A tween over twelve frames; `changes` alter the object on the last one. */
-const spanned = (command, ...changes) => [box, ['timeline.insert_keyframe', { frame: 11 }],
+const spanned = (command, extend, ...changes) => [box, [extend, { frame: 11 }],
   [command, { frame: 0 }], ['timeline.goto', { frame: 11 }], ...changes, ['timeline.goto', { frame: 0 }]];
 const moved = [['edit.select_all', {}], ['element.translate', { dx: 40, dy: 20 }]];
 
@@ -120,9 +120,9 @@ export const states = [
   { when: /clipboard is empty/u, steps: async context => { await objects(context); await call(context, 'edit.copy'); } },
   { when: /nothing is selected|select two or more|select at least|select a shape|select something/u, steps: objects },
   { when: /object doesn't move yet|not between two property keyframes/u,
-    steps: spanned('timeline.create_motion_tween', ...moved) },
-  { when: /is not in a motion tween/u, steps: spanned('timeline.create_motion_tween') },
-  { when: /is not in a shape tween/u, steps: spanned('timeline.create_shape_tween') },
+    steps: spanned('timeline.create_motion_tween', 'timeline.insert_frame', ...moved) },
+  { when: /is not in a motion tween/u, steps: spanned('timeline.create_motion_tween', 'timeline.insert_frame') },
+  { when: /is not in a shape tween/u, steps: spanned('timeline.create_shape_tween', 'timeline.insert_keyframe') },
   { when: /has no tween/u, steps: tween('timeline.create_tween') },
   { when: /is not on the active layer/u, steps: objects },
   { when: /not an armature layer|no bone /u, steps: async context => {
@@ -132,12 +132,18 @@ export const states = [
   } },
   { when: /the Library has no symbol/u,
     steps: [box, ['edit.select_all', {}], ['modify.convert_to_symbol', { name: 'Sample Symbol' }]] },
+  { when: /param 'sound' must be/u, steps: async context => {
+    const made = await call(context, 'file.import_to_library', { path: context.session.paths.input['rag.ogg'] });
+    return { sound: made.result.sound ?? made.result.id };
+  } },
   { when: /this scene has no camera/u, steps: [['camera.add', {}]] },
   { when: /no brush named|no brushes of your own/u, steps: [['brush.preset_save', { name: 'Generated' }]] },
   { when: /no ease is saved as/u, steps: [['ease.save', { name: 'Generated', easing: { classic: 50 } }]] },
   { when: /no ease has been copied/u, steps: [...tween('timeline.create_tween'), ['ease.copy', {}]] },
   { when: /nothing to redo/u, steps: [box, ['edit.undo', {}]] },
   { when: /movie clip or button|symbol instance/u, steps: async context => {
+    // A new layer, because nothing can be drawn on an armature layer an earlier state may have made active.
+    await call(context, 'layer.new', { name: 'Clip Layer' });
     await objects(context);
     return call(context, 'modify.convert_to_symbol', { name: 'Sample Clip', kind: 'movie_clip' });
   } },
@@ -145,7 +151,10 @@ export const states = [
     await call(context, 'file.save_as', save(context));
   } },
   { when: /text block|selection has no text/u, steps: [['text.create', { text: 'Sample', x: 8, y: 8 }]] },
-  { when: /just one shape or bitmap/u, steps: [box, ['edit.select_all', {}]] },
+  { when: /just one shape or bitmap/u, steps: async context => {
+    const made = await call(context, 'draw.rect', { x: 8, y: 56, w: 24, h: 24, object: true });
+    return call(context, 'element.select', { ids: [made.result.element] });
+  } },
   { when: /select what to group|select the shapes|select a group/u, steps: objects },
   { when: /no data table named/u, steps: [['data.set_table', { name: 'Generated', columns: [{ name: 'Generated', values: [1, 2] }] }]] },
   { when: /no symbol with id/u, steps: async context => {
