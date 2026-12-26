@@ -1,6 +1,7 @@
 import { outsideFile, wrongType } from '../control.mjs';
 import { inspectCommand } from '../direct.mjs';
 import { call, contains, file, inputs, output, play, png, project } from './common.mjs';
+export { states } from './figcraft-states.mjs';
 
 const document = { name: 'Audit Vectors' };
 const rect = { x: 12, y: 12, width: 64, height: 48, name: 'Sample Rectangle', props: { fill: '#40609c' } };
