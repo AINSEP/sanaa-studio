@@ -1,4 +1,5 @@
 {
+  "anim.create": "write",
   "anim.describe_command": "read",
   "anim.export": "write",
   "anim.inspect": "read",
@@ -21,6 +22,7 @@
   "deck.list_commands": "read",
   "deck.run_command": "write",
   "design.convert": "write",
+  "design.create": "write",
   "design.describe_command": "read",
   "design.document.edit": "write",
   "design.document.look": "read",

@@ -9,6 +9,7 @@ import { createDocumentEngine, runSteps, type EngineSession } from '../craft/doc
 import type { EngineOptions } from '../craft/engine.js';
 import { pinnedProtocol } from '../craft/pinned.js';
 import type { extractAudio } from '../media/extract-audio.js';
+import { monoBounce } from './mono.js';
 
 type Extract = ReturnType<typeof extractAudio>;
 type Options = EngineOptions & { release: CraftRelease; extract: Extract };
@@ -75,7 +76,8 @@ async function editAudio(work: DocumentEdit<SoundEdit, SoundFormat>, session: En
     await commands.command({ command: 'edit.select', params: { tracks: [track] } }, 'Select the imported track');
     const results = await runSteps({ ...work, steps }, commands);
     const range = operation === 'sound.trim' ? engineJson(results[0] ?? '', clipRange) : input.exportParams;
-    await commands.command({ command: 'file.bounce_mix', params: { ...range, path: target, format } }, 'Bounce the mix');
+    const params = await monoBounce({ commands, params: { ...range, path: target, format } });
+    await commands.command({ command: 'file.bounce_mix', params }, 'Bounce the mix');
     return results;
   });
   return { files: [{ path: target, mime: outputMime[format], extension: format, key: 'mix' }], texts };

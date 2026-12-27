@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { engineArtifact, moduleManifest } from '@sanaa/contracts';
 import { z } from 'zod';
-import { anicraftToolContracts, anyCommandInput, exportInput, inspectInput, videoImportCommands } from '../contracts.js';
+import { anicraftToolContracts, anyCommandInput, createInput, exportInput, inspectInput, videoImportCommands } from '../contracts.js';
 import { anicraftEngineArtifact, anicraftManifest } from '../index.js';
 import { animationAsset, animationWrite } from '../testing/index.js';
 
@@ -20,12 +20,12 @@ test('the verified headless catalog has all 406 commands, sorted and unique', ()
   assert.equal(catalog.version, engineArtifact.parse(anicraftEngineArtifact).version);
 });
 
-test('the manifest lists the three contracts and each fixed command is in the catalog', () => {
+test('the manifest lists the four contracts and each fixed command is in the catalog', () => {
   const { tools } = moduleManifest.parse(anicraftManifest);
-  assert.deepEqual(tools.slice(0, 3), Object.keys(anicraftToolContracts));
-  assert.deepEqual(Object.values(anicraftToolContracts).map(tool => tool.risk), ['read', 'write', 'write']);
+  assert.deepEqual(tools.slice(0, 4), Object.keys(anicraftToolContracts));
+  assert.deepEqual(Object.values(anicraftToolContracts).map(tool => tool.risk), ['read', 'write', 'write', 'write']);
   const catalogIds = new Set(catalog.commands.map(command => command.id));
-  const fixedIds = [anicraftToolContracts['anim.inspect'].command, ...Object.values(anicraftToolContracts['anim.export'].commands)];
+  const fixedIds = [anicraftToolContracts['anim.create'].command, anicraftToolContracts['anim.inspect'].command, ...Object.values(anicraftToolContracts['anim.export'].commands)];
   for (const id of fixedIds) assert.ok(catalogIds.has(id), id);
 });
 
@@ -100,4 +100,20 @@ test('command steps bound count, UTF-8 size, nesting and render dimensions', () 
   cycle.self = cycle;
   assert.equal(runStep({ cycle }).success, false);
   assert.equal(runStep({ value: 1n }).success, false);
+});
+
+test('a new document takes only an id, with optional name, stage settings and first steps', () => {
+  const { id } = animationWrite;
+  assert.deepEqual(createInput.parse({ id }), { id });
+  const full = { id, name: 'Bouncing ball', width: 640, height: 360, fps: 12, steps: [{ command: 'layer.new', params: { name: 'Ball' } }] };
+  assert.deepEqual(createInput.parse(full), full);
+  for (const extra of [
+    { assetId: animationWrite.assetId }, { path: 'in/source.anicraft' }, { name: 'a/b' }, { width: 0 }, { height: 8193 }, { fps: 121 },
+    { steps: Array(9).fill({ command: 'doc.info', params: {} }) },
+    { steps: [{ command: 'layer.new', params: { name: '/etc/passwd' } }] },
+    { steps: [{ command: 'file.export_video', params: {} }] },
+    { steps: [{ command: 'text.create', params: { ffmpeg: 'x' } }] },
+  ]) assert.equal(createInput.safeParse({ id, ...extra }).success, false, JSON.stringify(extra));
+  const imported = createInput.safeParse({ id, steps: [{ command: videoImportCommands[0], params: {} }] });
+  assert.match(imported.error?.issues[0]?.message ?? '', /create the document first/);
 });
