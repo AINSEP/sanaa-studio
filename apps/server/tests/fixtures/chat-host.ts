@@ -126,3 +126,11 @@ export function waitingPid(wire: string) {
   const found = /Waiting in fixture process (\d+)\./.exec(spoken(wire.slice(0, wire.lastIndexOf('\n\n') + 1)))?.[1];
   return found === undefined ? undefined : Number(found);
 }
+
+export function processExists(pid: number) {
+  try { process.kill(pid, 0); return true; }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ESRCH') return false;
+    throw error;
+  }
+}

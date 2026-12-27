@@ -1,12 +1,13 @@
 import { AttachmentRejectedError, createDiskAttachmentStore } from '@jini-ai/daemon/http';
 import type { ChatAttachments } from '@sanaa/chat';
-import { Refusal } from '@sanaa/contracts';
+import { chatAttachmentLimit, chatBatchBytes, Refusal } from '@sanaa/contracts';
 
 const pruneMs = 5 * 60_000;
 
 /** Jini's disk store for chat uploads, behind Studio's port. It holds a file until its run ends or it expires unsent. */
 export async function createChatAttachments({ directory, report }: { directory: string; report(error: unknown): void }) {
-  const store = await createDiskAttachmentStore({ uploadDirectory: directory });
+  const store = await createDiskAttachmentStore({ uploadDirectory: directory }, { maxAttachments: chatAttachmentLimit,
+    maxStoredAttachments: 10 * chatAttachmentLimit, maxBatchBytes: chatBatchBytes, maxStoredBytes: 2 * chatBatchBytes });
   const prune = setInterval(() => { void store.pruneExpired({}).catch(report); }, pruneMs);
   prune.unref();
   const port: ChatAttachments = {

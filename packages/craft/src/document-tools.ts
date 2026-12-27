@@ -48,7 +48,7 @@ type Session = EditorSession & { config: DocumentToolsConfig; services: ModuleSe
 
 const noDocument = z.strictObject({});
 const openInput = z.strictObject({ assetId: id });
-const editInput = z.strictObject({ steps: z.array(editorStep).min(1).max(8) });
+const editInput = z.strictObject({ steps: z.array(editorStep).min(1) });
 const saveInput = z.strictObject({ id, name: z.string().trim().min(1).max(120).optional() });
 const maxText = 12_000;
 
@@ -126,7 +126,7 @@ function editTool(session: Session) {
     ? 'Replaces the open ' + noun + ' with the edited one, so the editor\'s own undo history starts over; ' + namespace + '.document.revert takes this edit back.'
     : 'Changes the open ' + noun + ' in place. The editor\'s own Undo and ' + namespace + '.document.revert take it back.';
   return defineTool({ id: namespace + '.document.edit', risk: 'write', serialize: false,
-    description: 'Run ' + label + ' commands on the ' + noun + ' that is open in the editor, keeping the owner\'s unsaved hand edits.\nUse when: The owner asks for a change to what they are working on.\nDon\'t use when: Making a new Library item from a Library file; use ' + namespace + '.run_command.\nArguments: steps, 1 to 8 of { command, params }; any command from ' + namespace + '.list_commands.\nReturns: Text with each command\'s own output and the state afterwards, and a PNG image of the result. Check the picture. If the text says no picture could be taken, the edit was still made: do not repeat it.\nSide effects: ' + effects + ' Nothing is saved to the Library.' + (editNote && ' ' + editNote) + '\nFails when: ' + notReady(moduleId) + ', or with ' + label + '\'s own message if it refuses a command.\nExample requests: "change this for me"; "add that to what I have open".',
+    description: 'Run ' + label + ' commands on the ' + noun + ' that is open in the editor, keeping the owner\'s unsaved hand edits.\nUse when: The owner asks for a change to what they are working on.\nDon\'t use when: Making a new Library item from a Library file; use ' + namespace + '.run_command.\nArguments: steps, one or more of { command, params }; any command from ' + namespace + '.list_commands.\nReturns: Text with each command\'s own output and the state afterwards, and a PNG image of the result. Check the picture. If the text says no picture could be taken, the edit was still made: do not repeat it.\nSide effects: ' + effects + ' Nothing is saved to the Library.' + (editNote && ' ' + editNote) + '\nFails when: ' + notReady(moduleId) + ', or with ' + label + '\'s own message if it refuses a command.\nExample requests: "change this for me"; "add that to what I have open".',
     keywords: ['edit open ' + noun, 'change current ' + noun, 'run command in editor', 'apply to open document'], usageNotes: liveNotes(label) + seeIt + (editHint && ' ' + editHint),
     input: editInput, example: { steps: [{ command: example.command, params: example.params as Record<string, never> }] },
     run: ({ steps }, context) => session.run(context, async (editor, signal) => {

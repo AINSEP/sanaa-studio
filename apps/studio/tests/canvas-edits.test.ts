@@ -38,7 +38,7 @@ test('canvas selection can replace, remove, or add a layer without persisting a 
 test('SVG drops reject the wrong extension or oversized content before a tool call', async () => {
   const { model, notices, calls, saved } = editor();
   await model.dropSvg(new File(['<svg/>'], 'drawing.png'), 'Choose SVG');
-  await model.dropSvg(new File([' '.repeat(96_001)], 'drawing.svg'), 'SVG too big');
+  await model.dropSvg(new File([' '.repeat(1_000_001)], 'drawing.svg'), 'SVG too big');
   assert.deepEqual(notices, ['Choose SVG', 'SVG too big']);
   assert.deepEqual(calls, []);
   assert.deepEqual(saved, []);

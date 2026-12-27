@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
-import { editorConnection, editorConnectionPath, editorTransferPath, maxDocumentBytes, ok, Refusal } from '@sanaa/contracts';
+import { editorConnection, editorConnectionPath, editorTransferPath, editorFileBytes, ok, Refusal } from '@sanaa/contracts';
 import type { EditorLive } from '../adapters/editor-live/index.js';
 import { json, readBytes, readJson } from './io.js';
 
@@ -33,7 +33,7 @@ async function transfer(live: EditorLive, { req, res, path, matched }: Incoming)
     res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': bytes.length, 'cache-control': 'no-store' });
     return void res.end(bytes);
   }
-  if (req.method !== 'POST' || !live.transfers.write(id, await readBytes(req, maxDocumentBytes))) throw new Refusal('not_found', 'This transfer has ended.');
+  if (req.method !== 'POST' || !live.transfers.write(id, await readBytes(req, editorFileBytes))) throw new Refusal('not_found', 'This transfer has ended.');
   return json(res, ok(null));
 }
 

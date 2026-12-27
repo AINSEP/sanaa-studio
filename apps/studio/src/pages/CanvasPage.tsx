@@ -2,6 +2,7 @@ import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import { canvasLayerColors } from '@sanaa/canvas/engine';
 import { RemixIcon } from '@jini-ai/ui';
 import type { CanvasInspectorContext, Layer } from '@sanaa/contracts';
+import { artboardSide } from '@sanaa/contracts';
 import { Fields, SelectEntity } from '../shared/controls.js';
 import { EmptyState, PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
 import type { Session } from '../shared/hooks.js';
@@ -207,8 +208,8 @@ function ArtboardForm({ model }: { model: CanvasModel }) {
     <label>{t('Artboard name')}<input name="name" required maxLength={160}/></label>
     <SelectEntity name="pageId" label="Existing page (or create a page)" values={model.doc?.pages ?? []} optional/>
     <label>{t('New page name')}<input name="pageName" maxLength={160}/></label>
-    <label>{t('Width')}<input name="width" type="number" defaultValue={1280} min={16} max={4096} required/></label>
-    <label>{t('Height')}<input name="height" type="number" defaultValue={720} min={16} max={4096} required/></label>
+    <label>{t('Width')}<input name="width" type="number" defaultValue={1280} min={16} max={artboardSide} required/></label>
+    <label>{t('Height')}<input name="height" type="number" defaultValue={720} min={16} max={artboardSide} required/></label>
   </Fields>;
 }
 

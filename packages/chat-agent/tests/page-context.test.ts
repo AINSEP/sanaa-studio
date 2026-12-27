@@ -36,7 +36,7 @@ async function launchedPrompt(t: TestContext, extra: Partial<Omit<WorkerTurn, 'p
   let prompt = '';
   let observe: (event: unknown) => void = () => undefined;
   const service = {
-    bind: () => () => undefined,
+    bind: (_run: unknown, work: () => Promise<unknown>) => work(), release: () => undefined,
     lifecycle: {
       start: async () => undefined, cancel: async () => undefined, waitForTerminal: async () => ({ state: 'succeeded' }),
       get: async () => { throw new Error('gone'); },

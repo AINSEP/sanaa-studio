@@ -31,7 +31,6 @@ export const exportInput = z.strictObject({
   longEdge: z.number().int().min(0).max(craftRasterLimits.side).optional(),
 });
 
-export const maxSteps = 8;
 const commandStep = z.strictObject({
   command: z.string().min(1).max(128), params: z.record(z.string(), z.json()),
 });
@@ -39,7 +38,7 @@ export const lightHygiene = { label: 'LightCraft', caseSensitiveText: true, addi
 
 export const anyCommandInput = z.strictObject({
   ...target,
-  steps: z.array(commandStep).min(1).max(maxSteps),
+  steps: z.array(commandStep).min(1),
   format: exportFormat.optional(),
 }).superRefine(({ steps }, context) => {
   for (const issue of stepIssues(steps, lightHygiene)) {

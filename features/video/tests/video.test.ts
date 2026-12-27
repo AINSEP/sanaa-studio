@@ -43,12 +43,12 @@ test('the transcode request accepts export presets and rejects unknown ones', ()
   assert.equal(jobRequest.safeParse({ operation: 'transcode', assetId: exampleId, preset: 'tiktok-720p' }).success, false);
 });
 
-test('simultaneous job starts cannot pass the queue cap', async () => {
+test('simultaneous job starts all join the queue, a ninth and later included', async () => {
   const { service } = await bindVideo({ jobs: createMemoryVideo(), media: fakeMedia, clock: () => 10, report: () => 'ERR' });
   try {
-    const ids = Array.from({ length: 10 }, (_, index) => exampleId.slice(0, -1) + index);
+    const ids = Array.from({ length: 20 }, (_, index) => exampleId.slice(0, -2) + String(index).padStart(2, '0'));
     const starts = await Promise.allSettled(ids.map(id => service.start({ id, request: { operation: 'probe', assetId: exampleId } })));
-    assert.equal(starts.filter(start => start.status === 'fulfilled').length, 8);
+    assert.equal(starts.filter(start => start.status === 'fulfilled').length, 20);
   } finally { await service.close(); }
 });
 

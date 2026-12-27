@@ -24,7 +24,7 @@ async function failedTurn(t: TestContext, cli: Cli, { signal = new AbortControll
   t.after(() => rm(state, { recursive: true, force: true }));
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}, { maxEntriesPerRun: 100 }) }, { slowRunThresholdMs: null });
   const service = {
-    lifecycle, bind: () => () => undefined,
+    lifecycle, bind: (_run: unknown, work: () => Promise<unknown>) => work(), release: () => undefined,
     native: { getAgentDef: () => ({ id: 'claude', name: 'Claude', bin: 'claude' }) },
     agentRuntime: { launch: { planRun: () => ({ verdict: 'RUN', bridged: true }) }, models: { resolveForLaunch: async () => ({ model: 'sonnet' }) } },
     executor: { run: async ({ runId }: { runId: string }) => { await cli(lifecycle, runId); } },

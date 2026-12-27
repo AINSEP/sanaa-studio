@@ -130,7 +130,7 @@ export function useRead<T>(required: ReadRequest<T>) {
 }
 
 export function usePageContext(required: { api: StudioApi; route: BuiltinWorkspacePath | ModulePath; selected: string[]; visible: string[]; scope?: Record<string, string | null | undefined> }) {
-  const serialized = JSON.stringify({ route: required.route, selectedIds: required.selected, visibleIds: required.visible.slice(0, 100), ...required.scope });
+  const serialized = JSON.stringify({ route: required.route, selectedIds: required.selected, visibleIds: required.visible, ...required.scope });
   const { api } = required;
   const active = useContext(PageActive);
   useEffect(() => {

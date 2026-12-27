@@ -48,7 +48,7 @@ test('typed inspection, export and conversion refuse invalid fields and host pat
   assert.equal(inspectInput.safeParse({ assetId: exampleId, depth: -1 }).success, false);
   assert.equal(inspectInput.safeParse({ assetId: exampleId, ids: ['12\u200f'] }).success, false);
   assert.equal(exportInput.safeParse({ ...target, format: 'png', path: 'out.png' }).success, false);
-  assert.equal(exportInput.safeParse({ ...target, format: 'png', scale: 65 }).success, false);
+  assert.equal(exportInput.safeParse({ ...target, format: 'png', scale: 641 }).success, false);
   assert.equal(exportInput.safeParse({ ...target, format: 'jpg', quality: 101 }).success, false);
   assert.equal(convertInput.safeParse({ ...target, format: 'sketch' }).success, false);
   assert.equal(convertInput.safeParse({ ...target, format: 'figcraft', inPlace: true }).success, false);
@@ -72,14 +72,13 @@ test('catalog steps refuse hidden characters in commands, keys and literal text'
 
 test('catalog steps enforce count, byte, nesting and numeric limits', () => {
   assertRefused({ ...target, steps: [] }, ['steps'], />=1/);
-  assertRefused({ ...target, steps: Array.from({ length: 9 }, () => step({})) }, ['steps'], /<=8/);
-  assertRefused(request({ text: 'é'.repeat(8192) }), ['steps', 0, 'params'], /16 KB/);
-  const steps = Array.from({ length: 3 }, () => step({ text: 'x'.repeat(11_000) }));
-  assertRefused({ ...target, steps }, ['steps'], /32 KB/);
-  const keys = Array<string>(8).fill('children');
+  assertRefused(request({ text: 'é'.repeat(61_441) }), ['steps', 0, 'params'], /120 KB/);
+  const steps = Array.from({ length: 5 }, () => step({ text: 'x'.repeat(110_000) }));
+  assertRefused({ ...target, steps }, ['steps'], /512 KB/);
+  const keys = Array<string>(80).fill('children');
   const nested = keys.reduce<Record<string, unknown>>(object => ({ children: object }), {});
-  assertRefused(request(nested), ['steps', 0, 'params', ...keys], /8 levels/);
-  assertRefused(request({ maxWidth: 16_385 }), ['steps', 0, 'params', 'maxWidth'], /16384/);
+  assertRefused(request(nested), ['steps', 0, 'params', ...keys], /80 levels/);
+  assertRefused(request({ maxWidth: 163_841 }), ['steps', 0, 'params', 'maxWidth'], /163840/);
 });
 
 function assertRefused(input: unknown, path: (string | number)[], message: RegExp) {

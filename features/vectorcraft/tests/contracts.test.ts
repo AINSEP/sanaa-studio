@@ -53,7 +53,7 @@ test('export accepts format-specific options with valid ranges', () => {
   assert.equal(exportInput.safeParse({ ...vectorJobTarget, format: 'svg', outlineText: true, decimals: 5 }).success, true);
   assert.equal(exportInput.safeParse({ ...vectorJobTarget, format: 'png', scale: 2, background: '#abcdef' }).success, true);
   assert.equal(exportInput.safeParse({ ...vectorJobTarget, format: 'pdf', artboard: 0 }).success, true);
-  assert.equal(exportInput.safeParse({ ...vectorJobTarget, format: 'png', scale: 65 }).success, false);
+  assert.equal(exportInput.safeParse({ ...vectorJobTarget, format: 'png', scale: 641 }).success, false);
   assert.equal(exportInput.safeParse({ ...vectorJobTarget, format: 'pdf', scale: 2 }).success, false);
   assert.equal(exportInput.safeParse({ ...vectorJobTarget, format: 'svg', decimals: 8 }).success, false);
 });
@@ -85,14 +85,13 @@ test('catalog steps reject invisible characters in IDs, keys and artwork text', 
 
 test('catalog steps bound their count, UTF-8 size, nesting and large dimensions', () => {
   const textStep = (length: number) => ({ command: 'text.create', params: { text: 'é'.repeat(length) } });
-  const nested = Array.from({ length: 8 }).reduce<unknown>(value => ({ value }), 'box');
+  const nested = Array.from({ length: 80 }).reduce<unknown>(value => ({ value }), 'box');
   const invalid = [
     [],
-    Array.from({ length: 9 }, () => rectangle),
-    [textStep(8_200)],
-    Array.from({ length: 3 }, () => textStep(6_000)),
+    [textStep(62_000)],
+    Array.from({ length: 5 }, () => textStep(55_000)),
     [{ ...rectangle, params: { nested } }],
-    [{ ...rectangle, params: { ...rectangle.params, width: 16_385 } }],
+    [{ ...rectangle, params: { ...rectangle.params, width: 163_841 } }],
     [{ ...rectangle, params: { ...rectangle.params, width: NaN } }],
   ];
   assert.equal(runCommandInput.safeParse({ ...vectorJobTarget, steps: [textStep(8_000)] }).success, true);

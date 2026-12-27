@@ -2,15 +2,16 @@ import { studioLimits } from '@sanaa/contracts';
 import { createHash, randomUUID } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { mkdir, readFile, rename, rm, stat, writeFile, type FileHandle } from 'node:fs/promises';
-import { extname, join } from 'node:path';
+import { dirname, extname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { fontBytesLimit, maxMediaBytes, Refusal, type Asset, type Probe } from '@sanaa/contracts';
+import { craftRasterLimits, fontBytesLimit, maxMediaBytes, Refusal, type Asset, type Probe } from '@sanaa/contracts';
 import sharp from 'sharp';
 import { fileLimit, inspectHandle, openMediaFile, uploadByteLimit } from './inspect.js';
 import { projectEngine } from './projects.js';
 import { mimeType, signatureBytes } from './signatures.js';
 import { checkZipDocument, zipDocument } from './zip-documents.js';
 import { svgDimensions, svgRoot } from './svg.js';
+import { ensureSpace } from './disk.js';
 
 export { maxMediaBytes };
 export const maxRenderBytes = studioLimits.renderBytes;
@@ -22,7 +23,7 @@ type MediaOptions = {
 
 async function imageMetadata(path: string): Promise<Probe> {
   try {
-    const { autoOrient } = await sharp(path, { limitInputPixels: 32_000_000 }).metadata();
+    const { autoOrient } = await sharp(path, { limitInputPixels: craftRasterLimits.pixels }).metadata();
     const { width, height } = autoOrient;
     if (width <= 0 || height <= 0) throw new Refusal('invalid_input', 'This image has no usable dimensions.');
     return { width, height };
@@ -72,6 +73,7 @@ async function sealFile(required: SealOptions & MediaOptions & { path: string; b
       name: name ?? path, limit: required.kind === 'render' ? maxRenderBytes : undefined, sidecar: required.kind === 'srt',
     });
     const { mime, bytes } = media;
+    await ensureSpace(blobs, bytes);
     const blob = await copyAndHash(file, { temporary, bytes });
     const probe = knownProbe ?? await probeFile({ ...required, media, path: temporary });
     await keepBlob(temporary, { path: join(blobs, blob), bytes });
@@ -84,10 +86,12 @@ async function sealFile(required: SealOptions & MediaOptions & { path: string; b
 }
 
 type UploadKind = 'media' | 'font';
-type UploadOptions = { kind?: UploadKind; name?: string };
+type UploadOptions = { kind?: UploadKind; name?: string; declaredBytes?: number };
 type Upload = Buffer | AsyncIterable<Buffer>;
 
-type UploadSignature = { name?: string; checked?: { mime: Asset['mime']; header: Buffer; limit: number } };
+/** How much of an upload is written between two looks at the free disk space. */
+const spaceCheckBytes = 64 * 1024 ** 2;
+type UploadSignature = { directory: string; name?: string; declaredBytes?: number; checked?: { mime: Asset['mime']; header: Buffer; limit: number } };
 
 function classifyUpload(header: Buffer, signature: UploadSignature) {
   const mime = mimeType(header, signature.name);
@@ -95,30 +99,42 @@ function classifyUpload(header: Buffer, signature: UploadSignature) {
   return signature.checked;
 }
 
+function spaceWatch(directory: string) {
+  let checked = 0;
+  return async (written: number) => {
+    if (written - checked < spaceCheckBytes) return;
+    checked = written;
+    await ensureSpace(directory);
+  };
+}
+
 /** Classify the prefix before writing the rest of an HTTP upload, and use the limit for that signature. */
 async function* mediaChunks(input: AsyncIterable<Buffer>, signature: UploadSignature) {
   const header = Buffer.alloc(signatureBytes);
   let filled = 0;
   let total = 0;
+  const room = spaceWatch(signature.directory);
+  await ensureSpace(signature.directory);
   for await (const chunk of input) {
     if (!signature.checked) {
       filled += chunk.copy(header, filled, 0, signatureBytes - filled);
       if (filled === signatureBytes) classifyUpload(header, signature);
     }
-    const limit = signature.checked?.limit;
+    const media = signature.checked;
     total += chunk.length;
-    if (limit !== undefined && total > limit) throw fileLimit(limit);
+    if (media && (total > media.limit || (signature.declaredBytes ?? 0) > media.limit)) throw fileLimit(media.limit, media.mime);
+    await room(total);
     yield chunk;
   }
   if (!signature.checked) classifyUpload(header.subarray(0, filled), signature);
 }
 
-async function writeUpload(path: string, input: Upload, { kind, name }: UploadOptions) {
+async function writeUpload(path: string, input: Upload, { kind, name, declaredBytes }: UploadOptions) {
   if (kind === 'font') return writeFontUpload(path, input);
-  const signature: UploadSignature = { name };
+  const signature: UploadSignature = { directory: dirname(path), name, declaredBytes };
   if (Buffer.isBuffer(input)) {
-    const { limit } = classifyUpload(input.subarray(0, signatureBytes), signature);
-    if (input.length > limit) throw fileLimit(limit);
+    const { mime, limit } = classifyUpload(input.subarray(0, signatureBytes), signature);
+    if (input.length > limit) throw fileLimit(limit, mime);
   }
   await writeFile(path, Buffer.isBuffer(input) ? input : mediaChunks(input, signature), { flag: 'wx', mode: 0o600 });
   const checked = signature.checked;
@@ -127,7 +143,7 @@ async function writeUpload(path: string, input: Upload, { kind, name }: UploadOp
 
 async function writeFontUpload(path: string, input: Upload): Promise<void> {
   if (!Buffer.isBuffer(input) || input.length < 12 || input.length > fontBytesLimit) {
-    throw new Refusal('invalid_input', 'Choose a font file under 32 MiB.');
+    throw new Refusal('invalid_input', 'Choose a font file under 256 MiB.');
   }
   await writeFile(path, input, { flag: 'wx', mode: 0o600 });
 }
@@ -165,7 +181,6 @@ export async function createMediaFiles(root: string, options: MediaOptions = {})
 
 function uploadLeases(uploads: string) {
   const leases = new Map<string, { timer: ReturnType<typeof setTimeout>; kind: UploadKind; name?: string }>();
-  let staging = 0;
   const release = async (id: string) => {
     const lease = leases.get(id);
     if (!lease) return;
@@ -174,12 +189,10 @@ function uploadLeases(uploads: string) {
     await rm(join(uploads, id), { force: true });
   };
   return {
-    async stage(input: Upload, { kind = 'media', name }: UploadOptions = {}) {
-      if (leases.size + staging >= 12) throw new Refusal('busy', 'Too many uploads are staged. Try again shortly.');
+    async stage(input: Upload, { kind = 'media', name, declaredBytes }: UploadOptions = {}) {
       const id = randomUUID();
-      staging++;
       try {
-        await writeUpload(join(uploads, id), input, { kind, name });
+        await writeUpload(join(uploads, id), input, { kind, name, declaredBytes });
         const timer = setTimeout(() => { void release(id).catch(() => undefined); }, 300_000);
         timer.unref();
         leases.set(id, { timer, kind, name });
@@ -187,7 +200,7 @@ function uploadLeases(uploads: string) {
       } catch (error) {
         await rm(join(uploads, id), { force: true }).catch(() => undefined);
         throw error;
-      } finally { staging--; }
+      }
     },
     staged(id: string, kind: UploadKind) {
       const lease = leases.get(id);

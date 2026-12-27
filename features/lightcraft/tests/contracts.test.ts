@@ -3,7 +3,7 @@ import test from 'node:test';
 import { engineArtifact, moduleManifest } from '@sanaa/contracts';
 import { z } from 'zod';
 import catalog from '../catalog/0.24.0.json' with { type: 'json' };
-import { anyCommandInput, applyInput, exportInput, inspectInput, lightcraftToolContracts, maxSteps } from '../contracts.js';
+import { anyCommandInput, applyInput, exportInput, inspectInput, lightcraftToolContracts } from '../contracts.js';
 import { lightcraftEngineArtifact, lightcraftManifest } from '../index.js';
 import { lightcraftExamples } from '../testing/index.js';
 
@@ -50,7 +50,7 @@ test('typed tools check Library IDs, develop controls and supported export optio
   }
   const base = lightcraftExamples['light.export'];
   assert.equal(exportInput.safeParse({ ...base, longEdge: 0 }).success, true);
-  for (const options of [{ quality: 101 }, { longEdge: 8193 }, { format: 'original' }, { path: 'result.png' }]) {
+  for (const options of [{ quality: 101 }, { longEdge: 16_385 }, { format: 'original' }, { path: 'result.png' }]) {
     assert.equal(exportInput.safeParse({ ...base, ...options }).success, false);
   }
 });
@@ -81,13 +81,12 @@ test('hidden characters are refused in IDs, keys and free text', () => {
 test('catalog steps are bounded by count, UTF-8 bytes, nesting and size parameters', () => {
   const copySteps = (count: number) => Array.from({ length: count }, () => steps[0]);
   assert.equal(parseSteps([]).success, false);
-  assert.equal(parseSteps(copySteps(maxSteps)).success, true);
-  assert.equal(parseSteps(copySteps(maxSteps + 1)).success, false);
+  assert.equal(parseSteps(copySteps(20)).success, true);
   const textStep = (length: number) => ({ command: exportCommand, params: { watermark: { text: 'é'.repeat(length) } } });
-  assert.equal(parseSteps([textStep(9_000)]).success, false);
-  assert.equal(parseSteps([textStep(6_000), textStep(6_000)]).success, true);
-  assert.equal(parseSteps([textStep(6_000), textStep(6_000), textStep(6_000)]).success, false);
-  const deep = Array.from({ length: 9 }).reduce<unknown>(item => ({ item }), 0);
+  assert.equal(parseSteps([textStep(62_000)]).success, false);
+  assert.equal(parseSteps([textStep(55_000), textStep(55_000)]).success, true);
+  assert.equal(parseSteps(Array(5).fill(textStep(55_000))).success, false);
+  const deep = Array.from({ length: 81 }).reduce<unknown>(item => ({ item }), 0);
   assert.equal(parseSteps([{ command: applyCommand, params: { deep } }]).success, false);
-  assert.equal(parseSteps([{ command: exportCommand, params: { longEdge: 16_385 } }]).success, false);
+  assert.equal(parseSteps([{ command: exportCommand, params: { longEdge: 163_841 } }]).success, false);
 });

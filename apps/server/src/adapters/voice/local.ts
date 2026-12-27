@@ -15,9 +15,13 @@ const notAuthorized = 'speech-recognition-not-authorized:';
 /** macOS has not asked the person yet. Only a transcription asks, so this counts as available. */
 const notAsked = notAuthorized + 'not-determined';
 const helperMs = 10_000;
+/** Two minutes of speech takes longer to recognise than a check does. */
+const transcribeMs = 130_000;
 /** The helper waits 15 seconds for the person's answer before it starts on the audio. */
-const askingMs = 15_000 + helperMs;
-export const maxRecordingBytes = 2 * 1024 * 1024;
+const askingMs = 15_000 + transcribeMs;
+export const maxRecordingSeconds = 120;
+/** That long in mono PCM16 at 96 kHz, the highest rate taken, with its header. */
+export const maxRecordingBytes = 24 * 1024 * 1024;
 export type VoicePort = { isAvailable(): Promise<{ available: boolean; reason?: string }>; transcribe(input: { wavBuffer: Uint8Array }): Promise<{ text: string }> };
 
 export function localSpeech(root: string, sourcePath?: string) {
@@ -34,7 +38,8 @@ export function localSpeech(root: string, sourcePath?: string) {
     execFileAsync: async ({ file, args }) => {
       const run = (timeout: number) => exec(file, args, { timeout, maxBuffer: 65_536, env: { PATH: '/usr/bin:/bin' } });
       if (file === compiler) return run(30_000);
-      const result = await run(asks ? askingMs : helperMs);
+      const speaking = asks ? askingMs : transcribeMs;
+      const result = await run(args[0] === 'check' ? helperMs : speaking);
       // `check` never asks: it says whether the next transcription will.
       asks = args[0] === 'check' && result.stdout.includes(notAsked);
       return result;
@@ -55,9 +60,10 @@ export function createVoice(port?: VoicePort) {
     async status() { return { available: (await availability(port)).available }; },
     captionStatus: () => availability(port),
     async transcribe(read: () => Promise<Buffer>) {
-      if (dictation) throw new Refusal('busy', 'Another voice recording is being transcribed.');
-      dictation = record(read);
-      try { return await dictation; }
+      // Recordings are transcribed one at a time, and the next one waits.
+      while (dictation) await dictation.catch(() => undefined);
+      const mine = dictation = record(read);
+      try { return await mine; }
       finally { dictation = undefined; }
     },
     async transcribeCaption(pcm: Uint8Array, signal: AbortSignal) {
@@ -113,7 +119,7 @@ export function validateWav(bytes: Buffer) {
   const audio = chunks.get('data');
   if (!format || !audio || !isPcmFormat(format)) throw invalidWave();
   const rate = format.readUInt32LE(4);
-  if (!audio.length || audio.length % 2 || audio.length > 24 * rate) throw invalidWave();
+  if (!audio.length || audio.length % 2 || audio.length > 2 * maxRecordingSeconds * rate) throw invalidWave();
   return bytes;
 }
 
@@ -145,4 +151,4 @@ function isPcmFormat(format: Buffer) {
     format.readUInt16LE(2) === 1 && format.readUInt32LE(8) === rate * 2 &&
     format.readUInt16LE(12) === 2 && format.readUInt16LE(14) === 16;
 }
-function invalidWave() { return new Refusal('invalid_input', 'Send a mono PCM WAV recording no longer than 12 seconds.'); }
+function invalidWave() { return new Refusal('invalid_input', 'Send a mono PCM WAV recording no longer than 2 minutes.'); }

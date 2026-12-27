@@ -20,8 +20,8 @@ function ModeOptions({ t }: { t: Model['t'] }) {
 export function CanvasCommands({ model, mode, engine, pen, togglePen }: { model: Model; mode: CanvasMode; engine: string; pen?: boolean; togglePen?(): void }) {
   const { t, interaction: { viewport } } = model;
   const options = model.registry?.options.filter(item => item.modes.includes(mode)) ?? [];
-  const zoomIn = () => model.camera({ ...viewport, zoom: Math.min(8, viewport.zoom * 1.25) });
-  const zoomOut = () => model.camera({ ...viewport, zoom: Math.max(0.25, viewport.zoom / 1.25) });
+  const zoomIn = () => model.camera({ ...viewport, zoom: Math.min(80, viewport.zoom * 1.25) });
+  const zoomOut = () => model.camera({ ...viewport, zoom: Math.max(0.01, viewport.zoom / 1.25) });
   return <div className="canvas-commands">
     <Modes t={t} mode={mode} set={model.mode}/>
     <label>{t('Canvas engine')}<select value={engine} onChange={event => model.engine(event.target.value)}>

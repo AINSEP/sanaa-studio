@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { id, refusalCode } from './tools.js';
 
-export const craftRasterLimits = { side: 8192, pixels: 32_000_000 } as const;
+/** 16384 px square is what a Chromium canvas draws; PhotoCraft needed 3 GB for it, inside one job's memory budget. */
+export const craftRasterLimits = { side: 16_384, pixels: 16_384 ** 2 } as const;
 
 export const craftEngineInfo = z.strictObject({ id: z.string(), version: z.string() });
 export const craftEngineStatus = z.union([

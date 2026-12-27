@@ -78,8 +78,8 @@ test('a view hidden behind a shell page sends no snapshot until it is shown agai
   assert.equal(readPageSnapshot()?.route, '/library');
 });
 
-test('a message still sends with an over-long selection cut short, or without a snapshot that does not fit', async () => {
-  const selectedIds = Array.from({ length: 101 }, () => crypto.randomUUID());
+test('a message carries a large selection whole, or goes without a snapshot that does not fit', async () => {
+  const selectedIds = Array.from({ length: 5000 }, () => crypto.randomUUID());
   const sent: { page?: unknown }[] = [];
   const api = createApi(async (_path, init) => {
     sent.push(JSON.parse(String(init?.body)));
@@ -92,5 +92,5 @@ test('a message still sends with an over-long selection cut short, or without a 
         signal: new AbortController().signal }, { onEvent: () => undefined, onDone: () => resolve(), onError: reject });
     });
   }
-  assert.deepEqual(sent.map(body => body.page), [{ route: '/canvas', selectedIds: selectedIds.slice(0, 100) }, undefined]);
+  assert.deepEqual(sent.map(body => body.page), [{ route: '/canvas', selectedIds }, undefined]);
 });

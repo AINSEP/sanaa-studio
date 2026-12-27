@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { link, mkdir, mkdtemp, open, readFile, readdir, rename, rm, symlink, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -93,8 +94,8 @@ test('session stages only files matching their Library type and validates plain 
   assert.equal(output, join(session.folders.output, 'result.json'));
   await writeFile(output, '[true,42,{"name":"a plain export"}]');
   await session.validate({ path: output, mime: 'application/json' });
-  await truncate(output, 16 * 1024 ** 2 + 1);
-  await assert.rejects(session.validate({ path: output, mime: 'application/json' }), { code: 'invalid_input', message: /16 MiB/ });
+  await truncate(output, 160 * 1024 ** 2 + 1);
+  await assert.rejects(session.validate({ path: output, mime: 'application/json' }), { code: 'invalid_input', message: /160 MiB/ });
   await writeFile(output, '[broken');
   await assert.rejects(session.validate({ path: output, mime: 'application/json' }), { code: 'invalid_input', message: /JSON syntax/ });
   assert.throws(() => session.output('../escape.json'), { code: 'invalid_input' });
@@ -125,8 +126,8 @@ test('directory exports are collected as sorted files directly in out/', async c
   const files = await session.collect('maps', 'image/gif');
   assert.deepEqual(files.map(path => basename(path)), ['color.gif', 'normal.gif']);
   await Promise.all(files.map(path => session.validate({ path, mime: 'image/gif' })));
-  await Promise.all(Array.from({ length: 65 }, (_, index) => writeFile(join(folder, index + '.gif'), gif)));
-  await assert.rejects(session.collect('maps', 'image/gif'), { code: 'invalid_input', message: /64 files/ });
+  await Promise.all(Array.from({ length: 641 }, (_, index) => writeFile(join(folder, index + '.gif'), gif)));
+  await assert.rejects(session.collect('maps', 'image/gif'), { code: 'invalid_input', message: /640 files/ });
   await rm(folder, { recursive: true });
 });
 
@@ -240,7 +241,7 @@ test('document jobs keep caller IDs, derive only additional IDs and forward the 
   } finally { await jobs.dispose(); }
 });
 
-test('a third inspection is refused, and disposing aborts and drains both live reads', async () => {
+test('a third inspection waits its turn, and disposing aborts and drains both live reads', async () => {
   const entered = deferred<void>();
   let count = 0;
   const jobs = runtime(sampleServices(async () => ({ resultAssetIds: [], notices: [] })), {
@@ -254,9 +255,32 @@ test('a third inspection is refused, and disposing aborts and drains both live r
   const request = { assetIds: [sourceId], input: null };
   const active = Promise.allSettled([jobs.inspect(request, caller), jobs.inspect(request, caller)]);
   await entered.promise;
-  await assert.rejects(jobs.inspect(request, caller), { code: 'busy' });
+  const third = Promise.allSettled([jobs.inspect(request, caller)]);
+  assert.equal(await Promise.race([third.then(() => 'answered'), new Promise(resolve => setTimeout(resolve, 100, 'waiting'))]), 'waiting');
+  assert.equal(count, 2, 'No third engine starts while two run.');
   await jobs.dispose();
-  assert.deepEqual((await active).map(result => result.status), ['rejected', 'rejected']);
+  assert.deepEqual([...await active, ...await third].map(result => result.status), ['rejected', 'rejected', 'rejected']);
+});
+
+test('a call that is already aborted when it would have to wait is refused at once', async () => {
+  const entered = deferred<void>();
+  const release = deferred<void>();
+  let count = 0;
+  const jobs = runtime(sampleServices(async () => ({ resultAssetIds: [], notices: [] })), {
+    inspect: async () => { if (++count === 2) entered.resolve(); await release.promise; return 'done'; },
+  });
+  const request = { assetIds: [sourceId], input: null };
+  try {
+    const active = Promise.all([jobs.inspect(request, caller), jobs.inspect(request, caller)]);
+    await entered.promise;
+    const signal = AbortSignal.abort(new Refusal('unavailable', 'The caller has gone.'));
+    const late = jobs.inspect(request, { ...caller, signal }).then(() => 'answered', (error: Error) => error.message);
+    assert.equal(await Promise.race([late, new Promise(resolve => setTimeout(resolve, 100, 'waiting'))]), 'The caller has gone.');
+    release.resolve();
+    assert.deepEqual(await active, ['done', 'done']);
+    assert.equal(await jobs.inspect(request, caller), 'done', 'The refused call left no turn taken.');
+    assert.equal(count, 3, 'No engine started for the refused call.');
+  } finally { release.resolve(); await jobs.dispose(); }
 });
 
 
@@ -279,15 +303,15 @@ test('source and output raster headers must fit the Craft dimensions', async con
   const root = await directory(context);
   const session = await documentSession({ directory: root, signal });
   const source = join(root, 'raster.gif');
-  for (const [width, height] of [[8193, 1], [8000, 8000]] as const) {
+  for (const [width, height] of [[16_385, 1], [16_385, 16_000]] as const) {
     const bytes = Buffer.from(gif);
     bytes.writeUInt16LE(width, 6);
     bytes.writeUInt16LE(height, 8);
     await writeFile(source, bytes);
-    await assert.rejects(session.stage({ source: { path: source, mime: 'image/gif' }, name: 'source.gif' }), { code: 'invalid_input', message: /32 megapixels/ });
+    await assert.rejects(session.stage({ source: { path: source, mime: 'image/gif' }, name: 'source.gif' }), { code: 'invalid_input', message: /268 megapixels/ });
     const path = session.output('render.gif');
     await writeFile(path, bytes);
-    await assert.rejects(session.validate({ path, mime: 'image/gif' }), { code: 'invalid_input', message: /8192 pixels/ });
+    await assert.rejects(session.validate({ path, mime: 'image/gif' }), { code: 'invalid_input', message: /16384 pixels/ });
   }
 });
 
@@ -336,4 +360,23 @@ test('PdfCraft filing and probing reuse the supplied launch and a writable batch
   assert.deepEqual(probe?.writable, [join(probe?.staging ?? '', 'home')]);
   assert.equal(batch.length, 2);
   for (const scope of batch) assert.deepEqual(scope.writable, [scope.staging]);
+});
+
+test('a job of 20 commands is queued, and a ninth and a twentieth job wait their turn behind it', async () => {
+  let finish!: () => void;
+  const held = new Promise<void>(resolve => { finish = resolve; });
+  const ran: number[] = [];
+  const jobs = runtime(sampleServices(async () => ({ resultAssetIds: [], notices: [] })), {
+    edit: async ({ plan }) => { ran.push(plan.steps.length); await held; return { files: [] }; },
+  });
+  try {
+    const job = (steps: number) => ({ ...plan, id: randomUUID(), assetId: null,
+      steps: Array.from({ length: steps }, () => ({ command: 'probe.inspect', params: {} })) });
+    const queued = [];
+    for (let index = 0; index < 20; index++) queued.push(await jobs.queue(job(index ? 1 : 20), caller));
+    assert.deepEqual(queued.map(job => job.state), Array(20).fill('queued'));
+    finish();
+    for (let attempt = 0; attempt < 200 && ran.length < 20; attempt++) await new Promise(resolve => setTimeout(resolve, 5));
+    assert.deepEqual(ran, [20, ...Array(19).fill(1)]);
+  } finally { finish(); await jobs.dispose(); }
 });

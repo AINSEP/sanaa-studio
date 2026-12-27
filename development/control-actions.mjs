@@ -59,7 +59,7 @@ export const controlActions = {
     onClick: 'transport:dock-button-binding', 'model.newChat': 'chat.conversation.create', expand: 'transport:chat-route',
     close: 'transport:dock-visibility', 'behavior.reload': 'studio.settings.get',
   },
-  'assistant.tsx': { 'chats.newChat': 'chat.conversation.create', 'chats.reload': 'chat.conversation.list', 'model.select': 'chat.history' },
+  'assistant.tsx': { 'chats.newChat': 'chat.conversation.create', 'chats.reload': 'chat.conversation.list', 'model.select': 'chat.history', 'chats.select': 'chat.history' },
   'CanvasPage.tsx': {
     'model.create': 'canvas.document.create', 'model.selectDocument': 'studio.context.set',
     'model.selectBoard': 'studio.context.set', handleCanvasShortcut: 'canvas.shortcuts.list',

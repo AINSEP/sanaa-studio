@@ -15,8 +15,8 @@
 - `design.inspect` reads a Library asset via the catalog's `file.open` and `document.inspect`.
 - `design.export` writes a PDF via `file.exportPdf`. Its page selections use 1-based positions. The host supplies the output path.
 - `design.convert` uses `file.open` and `file.saveAs` to convert to native DesignCraft or IDML. IDML exports report omitted editorial notes and flattened endnotes in the job notices.
-- `design.run_command` takes one to eight catalog steps and targets a new native DesignCraft project. The contracts bound step count, size, depth and path-like strings. DesignCraft validates each command's own parameters. The only path exemption is `text`, which `frame.create` and `text.insert` use for literal story content. Hidden characters are refused there too.
-- `design.create` takes no source: an optional name, `file.new` settings (preset, intent, size, pages, facing pages, columns, gutter, margins, bleed; sizes in points) and up to eight steps, saved with `file.saveAs` as a new native project. That `file.new` works on an engine with nothing open is checked by `craft-modules.e2e.test.ts` in CI; the other tests use a fake CLI.
+- `design.run_command` takes one or more catalog steps and targets a new native DesignCraft project. The contracts bound step count, size, depth and path-like strings. DesignCraft validates each command's own parameters. The only path exemption is `text`, which `frame.create` and `text.insert` use for literal story content. Hidden characters are refused there too.
+- `design.create` takes no source: an optional name, `file.new` settings (preset, intent, size, pages, facing pages, columns, gutter, margins, bleed; sizes in points) and any number of steps, saved with `file.saveAs` as a new native project. That `file.new` works on an engine with nothing open is checked by `craft-modules.e2e.test.ts` in CI; the other tests use a fake CLI.
 - The Linux CLI was exercised headlessly with a generated two-page project. It opened and inspected the native file, exported the first page to PDF, and converted native to IDML and back.
 
 ## Studio integration

@@ -48,9 +48,20 @@ function projectMaker(params: unknown): string | undefined {
 }
 
 export const maxMediaBytes = studioLimits.mediaBytes;
+export function mediaLimitMessage(limit: number) {
+  const gib = 1024 ** 3;
+  const readable = limit >= gib ? Number((limit / gib).toFixed(2)) + ' GiB' : limit / 1024 ** 2 + ' MiB';
+  return 'The file exceeds the ' + readable + ' limit.';
+}
+export const maxImageBytes = studioLimits.imageBytes;
 export const maxDocumentBytes = studioLimits.documentBytes;
+/** One chat message's attachments together: a few of the largest videos. */
+export const chatBatchBytes = 4 * studioLimits.mediaBytes;
+/** A file opened in an editor is held whole in the server's memory and again in the editor page's. */
+export const editorFileBytes = 1024 ** 3;
 export function mediaByteLimit(kind: MediaKind) {
-  return kind === 'image' || kind === 'video' ? maxMediaBytes : maxDocumentBytes;
+  if (kind === 'video') return maxMediaBytes;
+  return kind === 'image' || kind === 'vector' ? maxImageBytes : maxDocumentBytes;
 }
 const count = z.number().int().nonnegative();
 export const libraryCounts = z.object({ all: count, images: count, videos: count, trash: count });
@@ -110,7 +121,7 @@ export type FFmpegStatus = z.infer<typeof ffmpegStatus>;
 
 export const silenceResult = z.strictObject({
   state: z.enum(['ok', 'no-audio']),
-  ranges: z.array(z.strictObject({ startMs: count, endMs: count, durationMs: count })).max(500),
+  ranges: z.array(z.strictObject({ startMs: count, endMs: count, durationMs: count })).max(5000),
 });
 export type SilenceResult = z.infer<typeof silenceResult>;
 

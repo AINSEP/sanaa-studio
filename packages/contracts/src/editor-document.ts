@@ -26,7 +26,7 @@ export const editorRequest = {
   save: z.strictObject({ reply: transfer }),
   saved: z.strictObject({ name: documentName }),
   replace: z.strictObject({ transfer, name: documentName, expected: z.string().regex(/^[0-9a-f]{64}$/), reply: transfer }),
-  run: z.strictObject({ steps: z.array(editorStep).min(1).max(8) }),
+  run: z.strictObject({ steps: z.array(editorStep).min(1) }),
   revert: z.strictObject({}),
   look: z.strictObject({ reply: transfer }),
 };

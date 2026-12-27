@@ -1,7 +1,5 @@
-import { pageSnapshot, pageSnapshotSelectionLimit, type PageSnapshot } from '@sanaa/contracts';
-import { z } from 'zod';
+import { pageSnapshot, type PageSnapshot } from '@sanaa/contracts';
 
-const selection = z.looseObject({ selectedIds: z.array(z.unknown()) });
 let recorded: { value: unknown } | undefined;
 let shown = true;
 
@@ -19,8 +17,7 @@ export function readPageSnapshot(): PageSnapshot | undefined {
   return shown ? parsePageSnapshot(recorded?.value) : undefined;
 }
 
-/** Never throws: an over-long selection is cut to the limit, and anything else that does not fit is left out. */
+/** Never throws: a view that reports something that does not fit is left out. */
 export function parsePageSnapshot(value: unknown): PageSnapshot | undefined {
-  const page = selection.safeParse(value).data;
-  return pageSnapshot.safeParse(page && { ...page, selectedIds: page.selectedIds.slice(0, pageSnapshotSelectionLimit) }).data;
+  return pageSnapshot.safeParse(value).data;
 }

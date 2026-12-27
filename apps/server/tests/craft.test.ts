@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { maxDocumentBytes, maxMediaBytes, Refusal } from '@sanaa/contracts';
+import { maxDocumentBytes, maxImageBytes, Refusal } from '@sanaa/contracts';
 import { atStep, catalogOperations, createCatalogs, sameStep, searchCatalog, withShape } from '@sanaa/craft/catalog';
 import { stepIssues } from '@sanaa/craft/hygiene';
 import { CraftFailure, jobFailure } from '@sanaa/craft/job';
@@ -198,14 +198,14 @@ test('Library signature detection and filing use the limit for each kind', async
     assert.equal(mimeType(Buffer.from('<?xml version="1.0"?><svg/>')), 'image/svg+xml');
     assert.equal(mimeType(Buffer.from('{"OTIO_SCHEMA":"Timeline.1"}')), 'application/vnd.otio+json');
     await writeFile(path, '%PDF-1.7\n');
-    await truncate(path, maxMediaBytes + 1);
+    await truncate(path, maxImageBytes + 1);
     const { mime, bytes } = await inspectMedia(path);
-    assert.deepEqual({ mime, bytes }, { mime: 'application/pdf', bytes: maxMediaBytes + 1 });
+    assert.deepEqual({ mime, bytes }, { mime: 'application/pdf', bytes: maxImageBytes + 1 });
     await truncate(path, maxDocumentBytes + 1);
-    await assert.rejects(inspectMedia(path), { code: 'invalid_input', message: /256 MiB/ });
+    await assert.rejects(inspectMedia(path), { code: 'invalid_input', message: /2048 MiB/ });
     await writeFile(path, Buffer.from('89504e470d0a1a0a', 'hex'));
-    await truncate(path, maxMediaBytes + 1);
-    await assert.rejects(inspectMedia(path), { code: 'invalid_input', message: /64 MiB/ });
+    await truncate(path, maxImageBytes + 1);
+    await assert.rejects(inspectMedia(path), { code: 'invalid_input', message: /256 MiB/ });
     assert.throws(() => mimeType(Buffer.from('<html><svg/></html>')), Refusal);
   } finally { await rm(root, { recursive: true, force: true }); }
 });

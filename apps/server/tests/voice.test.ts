@@ -9,7 +9,8 @@ test('voice accepts mono PCM and bounds recording size and duration', () => {
   assert.deepEqual(validateWav(wave), wave);
   assert.throws(() => validateWav(Buffer.alloc(maxRecordingBytes + 1)), /mono PCM/);
   assert.throws(() => validateWav(Buffer.from('not a wave')), /mono PCM/);
-  assert.throws(() => validateWav(Buffer.from(encodeMonoWav({ samples: new Float32Array(96001), sampleRate: 8000 }))), /12 seconds/);
+  assert.throws(() => validateWav(Buffer.from(encodeMonoWav({ samples: new Float32Array(120 * 8000 + 1), sampleRate: 8000 }))), /2 minutes/);
+  assert.ok(validateWav(Buffer.from(encodeMonoWav({ samples: new Float32Array(120 * 8000), sampleRate: 8000 }))), 'Ten times the old 12 seconds.');
 });
 
 function withChunk(kind: string, payload: Buffer) {
@@ -31,7 +32,7 @@ test('voice accepts padded WAV metadata from local encoders and rejects malforme
   assert.throws(() => validateWav(invalid), /mono PCM/);
 });
 
-test('voice refuses concurrent capture, returns only the draft text, and releases the slot', async () => {
+test('a second recording waits its turn, and each returns only the draft text', async () => {
   let finish: (() => void) | undefined;
   const hold = new Promise<void>(resolve => { finish = resolve; });
   const voice = createVoice({ isAvailable: async () => ({ available: true }), transcribe: async ({ wavBuffer }) => {
@@ -39,10 +40,14 @@ test('voice refuses concurrent capture, returns only the draft text, and release
     await hold;
     return { text: 'Draft only', elapsedMs: 123 };
   } });
+  let read = 0;
   const request = voice.transcribe(async () => wave);
-  await assert.rejects(voice.transcribe(async () => wave), /Another voice recording/);
+  const second = voice.transcribe(async () => { read++; return wave; });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(read, 0, 'The second recording is not read while the first is transcribed.');
   finish?.();
   assert.deepEqual(await request, { text: 'Draft only' });
+  assert.deepEqual(await second, { text: 'Draft only' });
   await assert.rejects(voice.transcribe(async () => Buffer.alloc(0)), /mono PCM/);
   assert.deepEqual(await voice.transcribe(async () => wave), { text: 'Draft only' });
 });

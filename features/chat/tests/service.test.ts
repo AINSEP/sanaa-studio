@@ -91,16 +91,16 @@ test('history keeps distinct success and failure bodies with their tool IDs and 
 });
 
 test('oversized history fits recent correlated pairs before newer unmatched calls', async () => {
-  const calls: ChatEvent[] = Array.from({ length: 60 }, (_, index) =>
+  const calls: ChatEvent[] = Array.from({ length: 600 }, (_, index) =>
     ({ kind: 'tool_use', id: 'tool-' + index, name: 'read', input: { index } }));
-  const results: ChatEvent[] = Array.from({ length: 60 }, (_, index) =>
+  const results: ChatEvent[] = Array.from({ length: 600 }, (_, index) =>
     ({ kind: 'tool_result', toolUseId: 'tool-' + index, content: 'result ' + index + ' ' + 'x'.repeat(185), isError: false }));
-  const unmatched: ChatEvent[] = Array.from({ length: 60 }, (_, index) =>
+  const unmatched: ChatEvent[] = Array.from({ length: 600 }, (_, index) =>
     ({ kind: 'tool_use', id: 'unfinished-' + index, name: 'read', input: { index } }));
   const history = await projectedHistory([...calls, ...results, ...unmatched]);
   assert.ok(history.startsWith(MARKER + '\nassistant: '));
-  assert.ok(history.length <= 12_000);
-  assert.ok(history.includes('tool_use read [tool-59] {"index":59} tool_result [tool-59] ok result 59 ' + 'x'.repeat(185)));
+  assert.ok(history.length <= 120_000);
+  assert.ok(history.includes('tool_use read [tool-599] {"index":599} tool_result [tool-599] ok result 599 ' + 'x'.repeat(185)));
   assert.doesNotMatch(history, /\[tool-0\]/);
   const callIds = [...history.matchAll(/tool_use read \[(tool-\d+)\]/g)].map(match => match[1]);
   const resultIds = [...history.matchAll(/tool_result \[(tool-\d+)\] ok/g)].map(match => match[1]);
@@ -122,14 +122,14 @@ test('history preserves whole emoji at assistant text, tool input and result lim
 test('the final history cut preserves whole emoji and marks a partial tool interaction', async () => {
   const partial = ' [partial tool interaction]';
   const prefix = MARKER + '\nassistant: tool_result [';
-  const id = 'x'.repeat(12_000 - prefix.length - partial.length - 2);
+  const id = 'x'.repeat(120_000 - prefix.length - partial.length - 2);
   const history = await projectedHistory([{ kind: 'tool_result', toolUseId: id + '😀tail', content: 'Done', isError: false }]);
   assert.equal(history, prefix + id + '…' + partial);
-  assert.equal(history.length, 11_999);
+  assert.equal(history.length, 119_999);
 });
 
 test('history beyond the row or character budget starts with an omission marker and stays bounded', async () => {
-  const rows: ChatMessage[] = Array.from({ length: 30 }, (_, index) => ({
+  const rows: ChatMessage[] = Array.from({ length: 300 }, (_, index) => ({
     id: 'row-' + index, role: 'assistant', content: 'x'.repeat(800), agentId: 'claude', runStatus: 'succeeded',
   }));
   const { history } = fakeHistory({ recent: async () => rows });
@@ -139,7 +139,7 @@ test('history beyond the row or character budget starts with an omission marker 
   await service.start({ message: 'Next', provider: 'local' });
   const turn = await until(() => captured);
   assert.ok(turn.history.startsWith(MARKER), turn.history.slice(0, 80));
-  assert.ok(turn.history.length <= 12_000, String(turn.history.length));
+  assert.ok(turn.history.length <= 120_000, String(turn.history.length));
 });
 
 test('the page snapshot reaches the turn while the saved message and title stay plain', async () => {
@@ -247,6 +247,54 @@ test('a finished reply can still be read after the next send has started', async
   service.run(first.id)?.attach(frame => frames.push(frame.kind));
   assert.deepEqual(frames, ['text', 'end']);
   await service.close();
+});
+
+test('each conversation replies on its own: stop, approvals token, attachments, deletion and close act on one', async () => {
+  const rows = new Map(['one', 'two'].map(name => [name, { ...conversation, id: name }]));
+  const { history, saved } = fakeHistory({ get: async id => rows.get(id) ?? null });
+  const turns = new Map<string, Turn>();
+  const provider = fakeProvider(async ({ turn, signal, emit }) => {
+    turns.set(turn.conversationId!, turn);
+    signal.throwIfAborted();
+    emit({ kind: 'text', text: 'Started.' });
+    await new Promise<void>(resolve => {
+      signal.addEventListener('abort', () => resolve(), { once: true });
+    });
+    signal.throwIfAborted();
+    return {};
+  });
+  let released = 0;
+  let next = 0;
+  const service = createChat({ history, provider, report: () => 'ERR', id: () => 'id-' + (next += 1), token: () => 'token-' + (next += 1), now: () => 1_000,
+    attachments: {
+      claim: async ({ attachments, runId }) => attachments.map(file => ({ id: file.path, name: file.name, kind: 'file' as const, size: 1, path: '/tmp/' + runId })),
+      release: async () => { released += 1; },
+    } });
+  const attached = (path: string) => [{ path, name: 'a.txt', kind: 'file' as const }];
+  const one = await service.start({ conversationId: 'one', message: 'One', provider: 'local', attachments: attached('first') });
+  const two = await service.start({ conversationId: 'two', message: 'Two', provider: 'local', attachments: attached('second') });
+  await until(() => turns.size === 2 ? true : undefined);
+  await assert.rejects(service.start({ conversationId: 'one', message: 'Again', provider: 'local' }), /Finish the active reply/);
+  await assert.rejects(service.delete('two'), /Finish the active reply/);
+  assert.equal(service.authorized(turns.get('one')!.token)?.id, one.id);
+  assert.equal(service.authorized(turns.get('two')!.token)?.id, two.id);
+  assert.notEqual(service.attachment('first').path, service.attachment('second').path);
+
+  service.run(one.id)!.stop();
+  await until(() => saved.find(row => row.runStatus === 'canceled'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(service.run(two.id)!.signal.aborted, false, 'Stopping one reply leaves the other running.');
+  assert.equal(service.authorized(turns.get('one')!.token), undefined);
+  assert.ok(service.authorized(turns.get('two')!.token));
+  assert.throws(() => service.attachment('first'), /no longer available/);
+  assert.equal(service.attachment('second').name, 'a.txt');
+  assert.equal(released, 1);
+  await service.delete('one');
+
+  await service.start({ conversationId: 'one', message: 'Three', provider: 'local' });
+  await service.close();
+  assert.equal(released, 2);
+  assert.equal(saved.filter(row => row.runStatus === 'canceled').length, 3, 'Closing stops every reply.');
 });
 
 test('an id that was never attached points at the tools for staged uploads while the reply runs', async () => {

@@ -27,7 +27,7 @@ SoundCraft is an optional module for inspecting, trimming, mixing and exporting 
 | `sound.trim` | write | `edit.trim_clip` | Clip ID and at least one edge. Positions take samples, seconds or a SoundCraft time string. |
 | `sound.mix` | write | `mix.volume` | Track IDs or names (optional for the current selection) and either absolute dB or a relative `delta_db`. |
 | `sound.export` | write | `file.bounce_mix` | WAV, AIFF or FLAC, with optional bit depth, range, source bus, normalization, dither and stereo fold-down. Sanaa supplies the staged output path. |
-| `sound.run_command` | write | MCP `execute` for each step | One to eight catalog steps in order and an optional output format. |
+| `sound.run_command` | write | MCP `execute` for each step | One or more catalog steps in order and an optional output format. |
 
 Write requests identify the source Library asset and the edit by UUID. Catalog steps limit nesting and UTF-8 size and check parameter names, values and command IDs for hidden characters. The `text` key can hold literal text that quotes paths or links. Names and other parameter keys are checked for absolute paths, parent path segments and links. A Linux headless smoke test imported a generated WAV, inspected the session, trimmed a clip, changed track volume and bounced a 24-bit WAV using the mapped commands.
 

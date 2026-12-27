@@ -154,5 +154,8 @@ test('pending chat approvals do not use up the room for Studio approval cards', 
     await assert.rejects(approvals.decide({ ...request(), onApproval: () => undefined }), refused('approval_required'));
   }
   await assert.rejects(approvals.decide(request()), refused('approval_required'));
-  await assert.rejects(approvals.decide({ ...request(), onApproval: () => undefined }), refused('busy'));
+  // A twenty-first card of either kind still waits for the owner.
+  await assert.rejects(approvals.decide({ ...request(), onApproval: () => undefined }), refused('approval_required'));
+  for (let index = 0; index < 30; index++) await assert.rejects(approvals.decide(request()), refused('approval_required'));
+  assert.equal(approvals.list().length, 31);
 });

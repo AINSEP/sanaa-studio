@@ -1,11 +1,15 @@
 import { constants } from 'node:fs';
 import { open, type FileHandle } from 'node:fs/promises';
-import { mediaKindOf, mediaByteLimit, Refusal, type Asset } from '@sanaa/contracts';
+import { mediaKindOf, mediaByteLimit, mediaLimitMessage, Refusal, type Asset } from '@sanaa/contracts';
 import { checkZipDocument, zipDocument } from './zip-documents.js';
 import { mimeType, signatureBytes } from './signatures.js';
 
-export const fileLimit = (limit: number) => new Refusal('invalid_input', 'The file exceeds the ' + limit / 1024 ** 2 + ' MiB local media limit.');
-const maxJsonBytes = 16 * 1024 ** 2;
+export function fileLimit(limit: number, mime?: Asset['mime']) {
+  const message = mime?.startsWith('video/') ? mediaLimitMessage(limit) : 'The file exceeds the ' + limit / 1024 ** 2 + ' MiB local media limit.';
+  return new Refusal('invalid_input', message);
+}
+/** A JSON document is parsed whole to check it. */
+const maxJsonBytes = 160 * 1024 ** 2;
 
 export function uploadByteLimit(mime: Asset['mime']): number {
   return mime === 'application/json' ? maxJsonBytes : mediaByteLimit(mediaKindOf(mime));
@@ -28,7 +32,7 @@ export async function inspectHandle(file: FileHandle, options: { name?: string; 
   const mime: Asset['mime'] = detectedMime(header, options);
   const kind = mediaKindOf(mime);
   const limit = options.limit ?? uploadByteLimit(mime);
-  if (bytes > limit) throw fileLimit(limit);
+  if (bytes > limit) throw fileLimit(limit, mime);
   if (zipDocument(mime, header)) await checkZipDocument(file, { bytes, mime });
   if (mime === 'application/json') await validateJson(file);
   return { mime, kind, bytes, header };

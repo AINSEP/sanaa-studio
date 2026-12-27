@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { maxMediaBytes } from '@sanaa/contracts';
 import { voiceCaptureFailureCopy } from '@jini-ai/voice';
 import { createApi } from '../src/shared/api.js';
 import { createStudioSpeechBridge } from '../src/shared/assistant-speech.js';
@@ -24,19 +25,26 @@ test('malformed upload success differs from a non-JSON gateway failure', async (
   });
 });
 
+test('the Library refuses an oversized video before sending a request', async () => {
+  const api = createApi(async () => assert.fail('No upload expected'));
+  const video = new File([], 'video.mp4', { type: 'video/mp4' });
+  Object.defineProperty(video, 'size', { value: maxMediaBytes + 1 });
+  await assert.rejects(api.stage(video), /2 GiB/);
+});
+
 test('upload failures keep the server code and incident reference', async () => {
   const api = createApi(async () => Response.json(incident, { status: 500 }));
   await assert.rejects(api.stage(file), incidentError);
 });
 
 const invalidTranscript = 'Studio received an invalid transcript. Try recording again.';
-const audio = { samples: new Float32Array(12 * 8000), sampleRate: 8000 };
+const audio = { samples: new Float32Array(60 * 8000), sampleRate: 8000 };
 
 function speech(api: ReturnType<typeof createApi>) {
   return createStudioSpeechBridge({ api, signal: new AbortController().signal, invalidTranscript });
 }
 
-test('recordings over 12 seconds suggest a shorter recording before any upload', async () => {
+test('recordings over 60 seconds suggest a shorter recording before any upload', async () => {
   let requests = 0;
   const bridge = speech(createApi(async () => {
     requests += 1;

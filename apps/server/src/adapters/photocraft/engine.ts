@@ -10,13 +10,14 @@ import { createCraftEngine, type EngineOptions } from '../craft/engine.js';
 import { photoDiscovery, photoBudgetMessages } from './program.js';
 import { checkOutput, extension, stageSource, type Size, type Source } from './files.js';
 import { runHeadless, type HeadlessRequest } from './headless.js';
+import { jobTime } from '../craft/headless.js';
 import { documentFiles } from '../craft/files.js';
 import { editDocument, type DocumentRequest } from './document.js';
 
 type RunRequest = { source: Source; output: string; steps: readonly Step[]; format: ExportFormat; quality?: number; signal: AbortSignal; progress(value: number): void };
 type InspectRequest = { source: Source; signal: AbortSignal };
 
-const limits = { inspectMs: 15_000, runMs: 120_000, infoStdout: 1024 * 1024, runStdout: 1024 * 1024, inspecting: 2 };
+const limits = { inspectMs: 15_000, infoStdout: 1024 * 1024, runStdout: 1024 * 1024, inspecting: 2 };
 const info = z.looseObject({ width: z.number().int().positive(), height: z.number().int().positive() });
 const refusesInput = (stderr: string) => /^error:/m.test(stderr);
 
@@ -60,7 +61,7 @@ function runEdit(command: string, request: RunRequest, confinement: Confinement)
     output: request.output, sourceName: 'source.' + extension(request.source.mime), confinement,
     stage: path => stageSource(request.source, path),
     request: source => ({
-      command, args: runArgs({ ...request, source }), signal: request.signal, timeout: limits.runMs, label: 'PhotoCraft',
+      command, args: runArgs({ ...request, source }), signal: request.signal, timeout: jobTime(request.steps.length), label: 'PhotoCraft',
       maxStdout: limits.runStdout, refuses: refusesInput, output: progressReader(request.steps.length, request.progress),
       messages: {
         timeout: 'PhotoCraft took too long to finish this edit. Try a smaller image.',

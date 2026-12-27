@@ -45,7 +45,7 @@ export type AnyCommandStep = z.output<typeof anyCommandStep>;
 /** The engine validates command IDs and their parameters. These checks apply before launch. */
 export const anyCommandInput = z.strictObject({
   ...target,
-  steps: z.array(anyCommandStep).min(1).max(8),
+  steps: z.array(anyCommandStep).min(1),
 }).superRefine(({ steps }, context) => {
   for (const issue of stepIssues(steps, materialHygiene)) context.addIssue({ code: 'custom', path: ['steps', ...issue.path], message: issue.message });
 });

@@ -18,7 +18,7 @@ export const renderSegment = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('clip'), assetId: id, sourceStart: rationalTime, ...timing }),
 ]);
 export const renderPlan = z.strictObject({
-  projectId: id, revision: z.number().int().nonnegative(), preset: renderPresetId, fps: z.number().positive().max(120),
+  projectId: id, revision: z.number().int().nonnegative(), preset: renderPresetId, fps: z.number().positive().max(1000),
   duration: rationalTime, video: z.array(renderSegment).min(1).max(studioLimits.renderSegments),
   audio: z.array(z.array(renderSegment).max(studioLimits.renderSegments)).max(studioLimits.projectTracks), captions: captionCues, burnCaptions: z.boolean(),
   /** The project's name, and the file name the caller asked for; the render is named after one of them. */

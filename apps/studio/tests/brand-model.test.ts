@@ -20,14 +20,14 @@ async function save(entries: [string, string][]) {
   return notices[0];
 }
 
-const many = (key: string) => Array.from({ length: 25 }, () => [key, crypto.randomUUID()] as [string, string]);
+const many = (key: string) => Array.from({ length: 241 }, () => [key, crypto.randomUUID()] as [string, string]);
 const name: [string, string] = ['name', 'Acme'];
 
 test('a refused brand kit names the field to fix', async () => {
   assert.match(await save([['name', '  ']]) ?? '', /brand kit name/);
-  assert.match(await save([name, ...many('logos')]) ?? '', /24 logos/);
-  assert.match(await save([name, ...many('fonts')]) ?? '', /24 fonts/);
+  assert.match(await save([name, ...many('logos')]) ?? '', /240 logos/);
+  assert.match(await save([name, ...many('fonts')]) ?? '', /240 fonts/);
   assert.match(await save([name, ['voice', 'a'.repeat(4001)]]) ?? '', /voice and tone/);
-  assert.match(await save([name, ['palette', 'Ink = #000000\n'.repeat(25)]]) ?? '', /24 named colors/);
+  assert.match(await save([name, ['palette', 'Ink = #000000\n'.repeat(241)]]) ?? '', /240 named colors/);
   assert.match(await save([name, ['palette', 'Ink = black']]) ?? '', /name = #RRGGBB/);
 });

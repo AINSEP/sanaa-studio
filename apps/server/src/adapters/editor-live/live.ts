@@ -42,7 +42,9 @@ async function waitFor(page: Page, moduleId: string, signal: AbortSignal) {
 
 async function call(page: Page, { moduleId, capability, input, signal }: Call) {
   const connection = page.connections.get(moduleId);
-  const limit = AbortSignal.any([signal, AbortSignal.timeout(page.deps.callMs ?? callMs)]);
+  // A run of many commands gets as long for each as a single call does.
+  const commands = Array.isArray(input.steps) ? input.steps.length : 1;
+  const limit = AbortSignal.any([signal, AbortSignal.timeout(Math.min((page.deps.callMs ?? callMs) * Math.max(1, commands), 2 ** 31 - 1))]);
   const answer = connection && await page.deps.sessions.invoke(connection.bindToken, { capabilityId: capability, input, signal: limit })
     .catch((error: unknown) => { throw refusal(error, limit); });
   if (answer) return answer.output;

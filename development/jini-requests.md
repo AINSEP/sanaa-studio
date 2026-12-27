@@ -67,3 +67,5 @@ Jini 0.7.7 provides app-owned Codex rollouts and an isolated SQLite index throug
 ## Studio page controls
 
 - **Support native form fields in compact host layouts.** Let TextField, TextArea and Select opt into native form names, uncontrolled initial values, and standard validation attributes, and let Select preserve a visually hidden accessible label and platform arrow. Studio's file, colour, range, multi-select and form-submitted controls still need their native input contracts.
+
+- Voice capture length: `createPcmVoiceSource` stops recording at a fixed 60 seconds (`DEFAULT_DURATION_MS`). Spec: accept a `maxDurationMs` option.

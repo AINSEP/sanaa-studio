@@ -24,7 +24,8 @@ export function useProjects(session: Session, showJob: (id: string) => void) {
   return {
     list, id, active, media, audio, links, select, t, accept, failures: [listRead, loadedRead, mediaRead, audioRead, linksRead],
     async pickFile(file: File) {
-      if (file.size > 96 * 1024) { setNotice(t('The project file exceeds 96 KiB.')); return; }
+      // The server's projectTextBytes budget, so a larger file is not read into the page first.
+      if (file.size > 32 * 1024 ** 2) { setNotice(t('The project file exceeds 32 MiB.')); return; }
       try {
         const result = project.safeParse(await invoke('project.import', { id: crypto.randomUUID(), text: await file.text() }));
         if (result.success) select(result.data.id);

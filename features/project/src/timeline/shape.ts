@@ -30,8 +30,8 @@ function excesses(document: ProjectDocument) {
 
 function assertDuration(document: ProjectDocument, before?: ProjectDocument) {
   const rate = projectFrameRate(document);
-  if (rate > 120 && !(before && projectFrameRate(before) >= rate)) {
-    throw new Refusal('invalid_input', 'Render supports at most 120 frames per second.');
+  if (rate > 1000 && !(before && projectFrameRate(before) >= rate)) {
+    throw new Refusal('invalid_input', 'Render supports at most 1000 frames per second.');
   }
   const limit = timeFraction({ value: 1e12, rate });
   const prior = before ? trackEnds(before) : [];

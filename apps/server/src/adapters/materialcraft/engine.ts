@@ -11,7 +11,7 @@ import type { EngineOptions } from '../craft/engine.js';
 import { pinnedProtocol } from '../craft/pinned.js';
 
 const mimes = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' } as const;
-const writtenFiles = z.object({ files: z.array(z.string().min(1).max(255)).max(64) });
+const writtenFiles = z.object({ files: z.array(z.string().min(1).max(255)).max(640) });
 type Inspection = ReturnType<typeof inspectionResult>;
 type Commands = Parameters<Parameters<EngineSession['run']>[0]>[0];
 type Work = DocumentEdit<MaterialEdit>;

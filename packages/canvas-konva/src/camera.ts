@@ -20,11 +20,11 @@ export function wheelZoom(pending: { current?: CanvasViewport }, input: { view: 
   const { size, board, point, delta } = input;
   const view = pending.current ?? input.view;
   const frame = projection({ view, size, board });
-  const zoom = clamp(view.zoom * Math.exp(-delta * 0.002), 0.25, 8);
+  const zoom = clamp(view.zoom * Math.exp(-delta * 0.002), 0.01, 80);
   const scale = frame.scale * zoom / view.zoom;
   return pending.current = { zoom,
-    x: clamp(view.x + (point.x - size.width / 2) * (1 / scale - 1 / frame.scale) / board.width, -32, 32),
-    y: clamp(view.y + (point.y - size.height / 2) * (1 / scale - 1 / frame.scale) / board.height, -32, 32) };
+    x: clamp(view.x + (point.x - size.width / 2) * (1 / scale - 1 / frame.scale) / board.width, -320, 320),
+    y: clamp(view.y + (point.y - size.height / 2) * (1 / scale - 1 / frame.scale) / board.height, -320, 320) };
 }
 
 export function useCamera(input: { viewport: CanvasViewport; size: Size; board: Size; commit(view: CanvasViewport): void }) {
@@ -50,8 +50,8 @@ export function useCamera(input: { viewport: CanvasViewport; size: Size; board: 
     move(point: CanvasPoint) {
       if (!pan.current) return;
       const { point: start, view: base } = pan.current;
-      setDraft({ ...base, x: clamp(base.x + (point.x - start.x) / (board.width * frame.scale), -32, 32),
-        y: clamp(base.y + (point.y - start.y) / (board.height * frame.scale), -32, 32) });
+      setDraft({ ...base, x: clamp(base.x + (point.x - start.x) / (board.width * frame.scale), -320, 320),
+        y: clamp(base.y + (point.y - start.y) / (board.height * frame.scale), -320, 320) });
     },
     end() { if (pan.current && draft) finish(draft); pan.current = undefined; },
     wheel(point: CanvasPoint, delta: number) {

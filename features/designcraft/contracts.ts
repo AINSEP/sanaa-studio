@@ -8,8 +8,8 @@ export const inspectInput = z.strictObject({ assetId: id });
 
 /** file.exportPdf uses 1-based positions. Omitting pages exports the full document. */
 const pdfPages = z.union([
-  z.array(z.number().int().positive()).min(1).max(256),
-  z.string().max(512).regex(/^[1-9][0-9]*(?:-[1-9][0-9]*)?(?:,[1-9][0-9]*(?:-[1-9][0-9]*)?)*$/),
+  z.array(z.number().int().positive()).min(1).max(10_000),
+  z.string().max(20_000).regex(/^[1-9][0-9]*(?:-[1-9][0-9]*)?(?:,[1-9][0-9]*(?:-[1-9][0-9]*)?)*$/),
 ]);
 
 export const exportInput = z.strictObject({
@@ -36,7 +36,7 @@ const commandStep = z.strictObject({
   params: z.record(z.string(), z.unknown()),
 });
 
-export const runCommandInput = z.strictObject({ ...target, steps: z.array(commandStep).min(1).max(8, { abort: true }) })
+export const runCommandInput = z.strictObject({ ...target, steps: z.array(commandStep).min(1) })
   .superRefine(({ steps }, context) => {
     for (const issue of stepIssues(steps, designHygiene)) {
       context.addIssue({ code: 'custom', path: ['steps', ...issue.path], message: issue.message });
@@ -54,13 +54,13 @@ export const createInput = z.strictObject({
   intent: z.enum(['print', 'web', 'mobile']).optional(),
   width: side,
   height: side,
-  pages: z.number().int().min(1).max(256).optional(),
+  pages: z.number().int().min(1).max(10_000).optional(),
   facingPages: z.boolean().optional(),
   columns: z.number().int().min(1).max(40).optional(),
   gutter: spacing,
   margins: spacing,
   bleed: spacing,
-  steps: z.array(commandStep).max(8, { abort: true }).optional(),
+  steps: z.array(commandStep).optional(),
 }).superRefine(({ steps = [] }, context) => {
   for (const issue of stepIssues(steps, designHygiene)) {
     context.addIssue({ code: 'custom', path: ['steps', ...issue.path], message: issue.message });

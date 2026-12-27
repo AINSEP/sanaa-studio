@@ -283,13 +283,15 @@ test('only project render sealing accepts MP4 output above the ordinary media li
   const files = await createMediaFiles(root);
   const file = join(root, 'sample.mp4');
   try {
-    assert.equal(maxMediaBytes, 64 * 1024 ** 2);
-    assert.equal(maxRenderBytes, 512 * 1024 ** 2);
+    // Sparse files: only the header is read before the size is judged, so nothing this large is copied.
+    assert.equal(maxMediaBytes, 2 * 1024 ** 3);
+    assert.equal(maxRenderBytes, 4 * 1024 ** 3);
     await writeFile(file, '0000ftypisom');
     await truncate(file, maxMediaBytes + 1);
-    await assert.rejects(files.seal(file), { code: 'invalid_input', message: /64 MiB/ });
-    assert.equal((await files.sealRender(file)).bytes, maxMediaBytes + 1);
+    await assert.rejects(files.seal(file), { code: 'invalid_input', message: /2 GiB/ });
     await truncate(file, maxRenderBytes + 1);
-    await assert.rejects(files.sealRender(file), { code: 'invalid_input', message: /512 MiB/ });
+    await assert.rejects(files.sealRender(file), { code: 'invalid_input', message: /4 GiB/ });
+    await truncate(file, 1024);
+    assert.equal((await files.sealRender(file)).bytes, 1024);
   } finally { await files.close(); await rm(root, { recursive: true, force: true }); }
 });

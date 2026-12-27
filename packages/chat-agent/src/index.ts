@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import type { AgentRunTrackingOutcome, ObservabilityPort } from '@jini-ai/core/contracts/observability';
-import { CliFailure, Refusal, SessionLost, type ChatEvent, type ChatAgent, type ProviderId, type ProviderStatus, type WorkerTurn } from '@sanaa/contracts';
+import { chatRunMs, CliFailure, Refusal, SessionLost, type ChatEvent, type ChatAgent, type ProviderId, type ProviderStatus, type WorkerTurn } from '@sanaa/contracts';
 import { workerReply, workerRequest } from './worker-messages.js';
 import type { TraceSettings } from '@sanaa/trace-sqlite';
 import { spawnAgentProcess } from './process.js';
@@ -29,7 +29,28 @@ const resumeScope = (provider: ProviderId, workspace: string, { model, folder }:
   sessionScope(provider, ['default', accessMode, folder ?? join(workspace, 'agent-state', threadDirectory)], model);
 
 export function createAgentClient(required: ClientOptions) {
+  const { ask, stop } = createWorkerLink(required);
+  return {
+    stop,
+    sessionScope: resumeScope,
+    ...questions(ask),
+    async run({ turn, signal, emit, spawned }: AgentRun) {
+      const askTurn = (trace?: WorkerTurn['trace']) => {
+        signal.throwIfAborted();
+        const payload = { type: 'run' as const, turn: { ...turn, endpoint: required.endpoint(), ...(trace === undefined ? {} : { trace }) } };
+        return ask({ type: 'done', id: turn.id, payload, signal, emit, spawned }).then(({ session }) => ({ session }));
+      };
+      const { observability } = required;
+      return observability ? trackedRun({ turn, signal, observability, ask: askTurn }) : askTurn();
+    },
+  };
+}
+
+/** The one worker process and the requests it is serving. */
+function createWorkerLink(required: ClientOptions) {
   let child: ChildProcess | undefined;
+  /** A worker that left a request unanswered while it was still serving others; it goes once they are done. */
+  let stale: ChildProcess | undefined;
   let park: NodeJS.Timeout | undefined;
   let inflight = 0;
   let leaving = Promise.resolve();
@@ -49,7 +70,18 @@ export function createAgentClient(required: ClientOptions) {
     return worker;
   }
   /** Give up on a worker that stopped answering, so the next request gets a new one. */
-  const retire = (worker: ChildProcess) => { if (child === worker) void stop(); };
+  const retire = (worker: ChildProcess) => {
+    if (child !== worker) return;
+    // The other conversations' replies run in the same worker, and they were not the ones stopped.
+    if (inflight > 1) stale = worker;
+    else void stop();
+  };
+  /** Nothing is being served: a stale worker goes now, a healthy one after a quiet quarter of an hour. */
+  const rest = () => {
+    if (stale === child) return void stop();
+    park = setTimeout(() => void stop(), 15 * 60_000);
+    park.unref();
+  };
   async function ask<T extends Asked>(args: Omit<Request<T>, 'child' | 'retire'>) {
     clearTimeout(park);
     inflight++;
@@ -59,23 +91,10 @@ export function createAgentClient(required: ClientOptions) {
       return await request({ ...args, child: start(), retire });
     }
     finally {
-      if (--inflight === 0 && child?.connected) { park = setTimeout(() => void stop(), 15 * 60_000); park.unref(); }
+      if (--inflight === 0 && child?.connected) rest();
     }
   }
-  return {
-    stop,
-    sessionScope: resumeScope,
-    ...questions(ask),
-    async run({ turn, signal, emit, spawned }: AgentRun) {
-      const askTurn = (trace?: WorkerTurn['trace']) => {
-        signal.throwIfAborted();
-        const payload = { type: 'run' as const, turn: { ...turn, endpoint: required.endpoint(), ...(trace === undefined ? {} : { trace }) } };
-        return ask({ type: 'done', id: turn.id, payload, signal, emit, spawned }).then(({ session }) => ({ session }));
-      };
-      const { observability } = required;
-      return observability ? trackedRun({ turn, signal, observability, ask: askTurn }) : askTurn();
-    },
-  };
+  return { ask, stop };
 }
 
 type Ask = <T extends Asked>(args: Omit<Request<T>, 'child' | 'retire'>) => Promise<ReplyOf<T>>;
@@ -94,7 +113,7 @@ function questions(ask: Ask) {
 }
 
 function spawnWorker({ execPath, entry, cwd, path, state, commandGuidance, electron, trace }: ClientOptions) {
-  return spawnAgentProcess({ command: execPath, args: ['--optimize-for-size', entry] }, {
+  const worker = spawnAgentProcess({ command: execPath, args: ['--optimize-for-size', entry] }, {
     stdio: ['ignore', 'ignore', trace ? 'inherit' : 'ignore', 'ipc'], cwd, windowsHide: true,
     env: { ...baseEnvironment(process.env), ...externalDriverEnvironment(process.env, { electron }), ...(path === undefined ? {} : { PATH: path }), SANAA_AGENT_STATE: state,
       SANAA_TRACE_PATH: trace?.path, SANAA_TRACE_SCENARIO: trace?.scenario, SANAA_TRACE_COMMIT: trace?.commit,
@@ -102,6 +121,9 @@ function spawnWorker({ execPath, entry, cwd, path, state, commandGuidance, elect
       SANAA_COMMAND_GUIDANCE: commandGuidance, ELECTRON_RUN_AS_NODE: electron ? '1' : undefined,
       SANAA_AGENT_SUPERVISOR: createRequire(import.meta.url).resolve('@jini-ai/platform/process/supervisor') },
   });
+  // Each running reply listens on the worker; there is no limit on how many.
+  worker.setMaxListeners(0);
+  return worker;
 }
 
 async function trackedRun({ turn, signal, observability, ask }: Pick<AgentRun, 'turn' | 'signal'> & {
@@ -122,7 +144,7 @@ async function trackedRun({ turn, signal, observability, ask }: Pick<AgentRun, '
 
 type Asked = 'inventory' | 'agents' | 'done';
 /** Model discovery runs every installed CLI, so it gets longer than a sign-in check. */
-const replyMs = { inventory: 20_000, agents: 45_000, done: 320_000 } as const;
+const replyMs = { inventory: 20_000, agents: 45_000, done: chatRunMs + 20_000 } as const;
 type Request<T> = {
   type: T; id: string; child: ChildProcess; payload: Pull; signal?: AbortSignal;
   emit?(event: ChatEvent): void; spawned?(): void; retire(worker: ChildProcess): void;

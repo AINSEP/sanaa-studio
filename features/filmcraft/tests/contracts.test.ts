@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { engineArtifact, moduleManifest } from '@sanaa/contracts';
 import { z } from 'zod';
-import { filmcraftEngineArtifact, filmcraftManifest, filmToolContracts, maxSteps, runCommandInput } from '../index.js';
+import { filmcraftEngineArtifact, filmcraftManifest, filmToolContracts, runCommandInput } from '../index.js';
 import { filmcraftCatalog } from '../testing/index.js';
 
 const id = '0bcd1cd7-67a0-4e5d-b939-852c8106207f';
@@ -80,14 +80,13 @@ test('paths are checked at every depth and literal text still rejects hidden cha
 test('steps have count, byte, depth and dimension limits', () => {
   const { command } = titleStep;
   const parse = (steps: unknown) => runCommandInput.safeParse({ ...target, steps });
-  assert.equal(parse(Array.from({ length: maxSteps }, () => titleStep)).success, true);
-  assert.equal(parse(Array.from({ length: maxSteps + 1 }, () => titleStep)).success, false);
-  refusesStep({ command, params: { text: 'é'.repeat(8192) } }, 'steps.0.params', /16 KB/);
-  const step = { command, params: { text: 'x'.repeat(12 * 1024) } };
+  assert.equal(parse(Array.from({ length: 20 }, () => titleStep)).success, true);
+  refusesStep({ command, params: { text: 'é'.repeat(61_441) } }, 'steps.0.params', /120 KB/);
+  const step = { command, params: { text: 'x'.repeat(110 * 1024) } };
   assert.equal(parse([step, step]).success, true);
-  assert.match(parse([step, step, step]).error?.message ?? '', /32 KB/);
+  assert.match(parse([step, step, step, step, step]).error?.message ?? '', /512 KB/);
   let nested: unknown = null;
-  for (let depth = 0; depth < 9; depth++) nested = { nested };
-  assert.match(parse([{ command, params: { nested } }]).error?.message ?? '', /8 levels/);
-  refusesStep({ command: 'file.newSequence', params: { width: 16_385 } }, 'steps.0.params.width', /16384/);
+  for (let depth = 0; depth < 81; depth++) nested = { nested };
+  assert.match(parse([{ command, params: { nested } }]).error?.message ?? '', /80 levels/);
+  refusesStep({ command: 'file.newSequence', params: { width: 163_841 } }, 'steps.0.params.width', /163840/);
 });

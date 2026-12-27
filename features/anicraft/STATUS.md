@@ -15,8 +15,8 @@ AniCraft is storytold's 2D animation engine. Sanaa runs the pinned, unmodified C
 | --- | --- | --- |
 | `anim.inspect` | read | `doc.info` has no engine parameters. The tool takes a Library asset ID. |
 | `anim.export` | write | Takes a source asset ID, a new asset ID and format-specific options for PNG, GIF, APNG or animated WebP. Sanaa supplies the staged output path. |
-| `anim.run_command` | write | Takes a source asset ID, a new asset ID and 1–8 catalog steps in execution order. A video import also takes `videoAssetId`. AniCraft validates command-specific parameters. |
-| `anim.create` | write | Takes a new asset ID, an optional name, `width`, `height` and `fps` (`file.new`), and up to 8 catalog steps. No source file. Video imports need a saved document and are refused here. |
+| `anim.run_command` | write | Takes a source asset ID, a new asset ID and one or more catalog steps in execution order. A video import also takes `videoAssetId`. AniCraft validates command-specific parameters. |
+| `anim.create` | write | Takes a new asset ID, an optional name, `width`, `height` and `fps` (`file.new`), and any number of catalog steps. No source file. Video imports need a saved document and are refused here. |
 
 Export frames are zero-based. PNG takes a scene frame. Animated exports take a movie frame range. The typed exports cap the requested scale at 4×. `text` is the free-text exception for literal stage content, and hidden-character checks still apply. `name` can form a filename in commands such as template saving and receives the same path checks as other parameters.
 

@@ -18,6 +18,8 @@ export type JobHelper = { program: string; variable: string };
 type Setup = {
   command: string; folders: HeadlessFolders; signal: AbortSignal; confinement: Confinement;
   protocol: HeadlessProtocol; client?: string; readOnly?: boolean; helper?: JobHelper;
+  /** How many commands the job runs: each may take as long as a request. */
+  commands?: number;
   observeRequest?(id: number): void;
   observeReply?(line: string): void;
   verifyVersion?(version: string): void;
@@ -26,6 +28,8 @@ export type HeadlessCall = { (method: string, params: object, label: string): Pr
 
 /** Whole-job and per-request timeouts, stdout bounds, the longest engine message passed on, and the wait for a clean exit. */
 const limits = { jobMs: 180_000, requestMs: 60_000, stdout: 8 * 1024 * 1024, lineChars: 2 * 1024 * 1024, messageChars: failureChars, closeMs: 1500 };
+/** The time a job is allowed grows with what it was asked to do. */
+export const jobTime = (commands = 0) => Math.min(limits.jobMs + commands * limits.requestMs, 2 ** 31 - 1);
 /** A reply past `lineChars`: the session is lost, and the caller can say which request caused it. */
 export class LongReply extends Error {}
 const protocolVersion = '2025-06-18';
@@ -111,7 +115,7 @@ export async function runSession<T>(setup: Setup, body: (call: HeadlessCall, ver
   }, sessionScope(setup), confinement);
   // `run` launches synchronously, so stdin is set before `body` sends its first request.
   const program = run({
-    signal: AbortSignal.any([signal, stop.signal]), timeout: limits.jobMs, label: protocol.label, maxStdout: limits.stdout,
+    signal: AbortSignal.any([signal, stop.signal]), timeout: jobTime(setup.commands), label: protocol.label, maxStdout: limits.stdout,
     refuses: () => false, cwd: folders.home, env: sessionEnv(setup),
     output: channel.push, input: writer => { stdin = writer; },
     messages: protocol.messages,

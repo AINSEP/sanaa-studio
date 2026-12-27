@@ -6,6 +6,7 @@ import { ZodError } from 'zod';
 import { bindCanvas, migrations } from '../index.js';
 import { createCanvasRepo } from '../src/adapters/sql/repo.js';
 import { renderLayerSvg, renderSvg } from '../src/svg.js';
+import { buildPenPath } from '../src/pen.js';
 import { canvasTestDeps, createMemoryCanvas, runCanvasContract } from '../testing/index.js';
 import { testDatabase } from '../../../development/test-support/sql.js';
 import type { CanvasRenderer } from '../src/ports.js';
@@ -49,7 +50,7 @@ test('canvas.document.create refuses incomplete, conflicting and invalid sizes b
   await assert.rejects(execute({ width: 1080 }), { code: 'invalid_input', message: /both width and height/ });
   await assert.rejects(execute({ preset: 'story', width: 1080, height: 1920 }), { code: 'invalid_input', message: /either an artboard preset or custom/ });
   await assert.rejects(execute({ width: 15, height: 4096 }), ZodError);
-  await assert.rejects(execute({ width: 16, height: 4097 }), ZodError);
+  await assert.rejects(execute({ width: 16, height: 16_385 }), ZodError);
   await assert.rejects(execute({ width: 1080.5, height: 1920 }), ZodError);
   await assert.rejects(execute({ preset: 'poster' }), ZodError);
   assert.deepEqual(await service.list({ limit: 10 }), []);
@@ -218,6 +219,52 @@ test('SVG export paints the artboard once per result ID and leaves hidden layers
   assert.ok(!svg.includes('#445566'), 'Hidden layers are absent from the output.');
   assert.deepEqual(await service.exportSvg({ ...target, id }), exported, 'Reusing the result ID returns the same asset.');
   assert.equal(painted.length, 1, 'A reused ID does not paint the artboard again.');
+});
+
+test('a document ten times the old size saves, reopens, undoes and exports', async () => {
+  const db = await testDatabase(migrations);
+  try {
+    const repo = createCanvasRepo(db.port);
+    const deps = canvasTestDeps(repo);
+    let exported = '';
+    const renderer: CanvasRenderer = { ...deps.renderer, async exportSvg(input) {
+      exported = await renderSvg({ board: input.artboard, image: async () => '' });
+      return deps.renderer.exportSvg(input);
+    } };
+    const { service } = bindCanvas({ ...deps, renderer });
+    const documentId = randomUUID(), artboardId = randomUUID();
+    const created = await service.create({ id: documentId, name: 'Large', pageId: randomUUID(), artboardId });
+    const layers: Layer[] = Array.from({ length: 5000 }, (_, index) => ({ id: randomUUID(), parentId: null, name: 'Layer ' + index, rotation: 0,
+      bounds: { x: 0.1, y: 0.1, width: 0.2, height: 0.2 }, content: { kind: 'shape', shape: 'rectangle', color: '#112233' } }));
+    const board = { ...created.pages[0]!.artboards[0]!, layers };
+    const pages = [{ ...created.pages[0]!, artboards: [board] },
+      ...Array.from({ length: 319 }, (_, index) => ({ id: randomUUID(), name: 'Page ' + index, artboards: [] }))];
+    assert.ok(await repo.commit({ next: { ...created, pages, revision: 1 }, expected: 0, history: { past: [], future: [] } }));
+    assert.deepEqual((await service.get(documentId)).pages[0]!.artboards[0]!.layers, layers);
+    await service.add({ documentId, artboardId, revision: 1, layer: { ...layers[0]!, id: randomUUID() } }).then(
+      () => assert.fail('The 5001st layer is past the budget.'), () => undefined);
+    const edited = await service.addBoard({ documentId, revision: 1, pageId: pages[1]!.id, artboard: { id: randomUUID(), name: 'Second', width: 100, height: 100 } });
+    assert.equal(edited.revision, 2);
+    assert.equal((await service.undo({ documentId, revision: 2 })).pages[1]!.artboards.length, 0);
+    await service.exportSvg({ documentId, artboardId, id: randomUUID() });
+    assert.equal(exported.match(/#112233/g)?.length, 5000);
+  } finally { db.close(); }
+});
+
+test('an 8000 px artboard holds a long paragraph, and a pen path of hundreds of anchors', async () => {
+  const { service } = bindCanvas(canvasTestDeps(createMemoryCanvas()));
+  const documentId = randomUUID(), artboardId = randomUUID();
+  const created = await service.create({ id: documentId, name: 'Banner', pageId: randomUUID(), artboardId, width: 8000, height: 8000 });
+  const paragraph = 'A long line of words for a very large poster. '.repeat(400);
+  const layer: Layer = { id: randomUUID(), parentId: null, name: 'Body', rotation: 0, bounds: { x: 0, y: 0, width: 1, height: 1 },
+    content: { kind: 'text', text: paragraph, color: '#000000', fontSize: 40 } };
+  await service.add({ documentId, artboardId, revision: 0, layer });
+  const saved = (await service.get(documentId)).pages[0]!.artboards[0]!;
+  assert.equal(created.pages[0]!.artboards[0]!.width, 8000);
+  const svg = await renderSvg({ board: saved, image: async () => '' });
+  assert.ok(svg.includes('very large poster'));
+  const anchors = Array.from({ length: 700 }, (_, index) => ({ point: { x: (index % 80) * 90, y: Math.floor(index / 80) * 90 } }));
+  assert.ok(buildPenPath(anchors, { width: 8000, height: 8000, closed: false }));
 });
 
 test('SVG export draws the path of a chosen typeface and, at their places, the lines it left as text', async () => {

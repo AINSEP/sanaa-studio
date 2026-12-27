@@ -11,7 +11,7 @@ const hidden = new RegExp(hiddenInValues.source, 'gu');
 
 /**
  * What each step returned, made safe to hand an agent as data: hidden and control characters are removed, each step
- * keeps at most 4 KB and all steps together at most 16 KB, and a cut text ends with `…[cut]`. The adapter has already
+ * keeps at most 40 KB and all steps together at most 160 KB, and a cut text ends with `…[cut]`. The adapter has already
  * redacted the job's own paths. The text can come from the image, so callers must present it as untrusted data.
  */
 export function engineOutput(steps: readonly CraftStep[], texts: readonly string[], budgets: { stepBytes: number; totalBytes: number } = outputLimits) {
@@ -54,6 +54,6 @@ export function engineJson<T = unknown>(text: string, schema?: { safeParse(value
 
 
 export function inspectionResult(text: string): { text: string } {
-  const [item] = engineOutput([{ command: 'inspect', params: {} }], [text], { stepBytes: 16 * 1024, totalBytes: 16 * 1024 });
+  const [item] = engineOutput([{ command: 'inspect', params: {} }], [text], { stepBytes: 160 * 1024, totalBytes: 160 * 1024 });
   return { text: item?.text ?? '' };
 }

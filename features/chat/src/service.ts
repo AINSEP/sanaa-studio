@@ -33,47 +33,71 @@ export interface ChatService {
 }
 
 export function createChat(deps: Dependencies): ChatService {
-  const state: State = { claimed: new Map() };
+  const claimed = new Map<string, ClaimedAttachment[]>();
   const closing = createClosing();
-  const ensureIdle = () => {
-    if (state.pending || closing.started()) throw new Refusal('busy', 'Finish the active reply before starting another.');
-  };
+  const replies = createReplies(closing.started);
   const runtime = createRuntimeChoice(deps, closing);
   const settings = createChatSettings({ history: deps.history, store: deps.settings, select: runtime.select,
     selected: async () => chosenProvider.safeParse(await runtime.selected()).data });
   return {
     async start(input) {
-      ensureIdle();
+      const conversationId = input.conversationId ?? threadId;
+      replies.ensureIdle(conversationId);
       const run = prepareRun(deps, input);
-      state.previous = state.latest;
-      state.latest = run;
-      state.pending = execute({ deps, run, input, settings, claimed: state.claimed }).finally(() => { state.pending = undefined; });
+      replies.begin(conversationId, run, () => execute({ deps, run, input, settings, claimed }));
       return { id: run.id };
     },
-    ...conversations(deps, { settings, ensureIdle, active: () => (state.pending ? state.latest : undefined) }),
+    ...conversations(deps, { settings, replies }),
     inventory: runtime.inventory, select: runtime.select, agents: runtime.agents, settings,
     recentFolders: async () => await deps.settings?.folders() ?? [],
-    attachment: id => claimedFile(state, id),
-    // A caller attaches after start() returns; a fast reply and the next send may both fit in that gap.
-    run: id => [state.latest, state.previous].find(run => run?.id === id),
-    authorized(token) {
-      const run = state.latest;
-      return state.pending && run && run.token === token && !run.signal.aborted ? run : undefined;
-    },
-    async close() { closing.start(); if (state.pending) state.latest?.stop(); await state.pending; },
+    attachment: id => claimedFile(claimed, id, replies.busy()),
+    run: replies.run,
+    authorized: replies.authorized,
+    async close() { closing.start(); await replies.stopAll(); },
   };
 }
-type State = { latest?: Run; previous?: Run; pending?: Promise<void>; claimed: Map<string, ClaimedAttachment[]> };
 const gone = 'This attachment is no longer available. Attach it again.';
 const notAttached = 'The message being answered has no attached file with this id. If it is the uploadId of a staged upload, '
   + 'do not ask for the file again: pass it, without an attachment: prefix, to asset.import (media and documents) or '
-  + 'fonts.install (fonts). A file attached to an earlier message must be attached again.';
-function claimedFile({ pending, latest, claimed }: State, id: string) {
-  const running = pending ? latest : undefined;
-  const file = running && claimed.get(running.id)?.find(entry => entry.id === id);
+  + 'fonts.install (fonts). A file attached to an earlier message is no longer available and must be attached again.';
+/** A run's files are claimed from its start until its reply ends. */
+function claimedFile(claimed: Map<string, ClaimedAttachment[]>, id: string, replying: boolean) {
+  const file = [...claimed.values()].flat().find(entry => entry.id === id);
   // With no reply running there is nothing to tell an ended attachment from an id that never was one.
-  if (!file) throw new Refusal('not_found', running ? notAttached : gone);
+  if (!file) throw new Refusal('not_found', replying ? notAttached : gone);
   return file;
+}
+/** `previous` stays readable: a caller attaches after start() returns, and a fast reply and the next send may both fit in that gap. */
+type Reply = { latest: Run; previous?: Run; pending?: Promise<void> };
+type Replies = ReturnType<typeof createReplies>;
+/** Each conversation answers on its own, one reply at a time, with no limit on how many conversations answer at once. */
+function createReplies(closed: () => boolean) {
+  const replies = new Map<string, Reply>();
+  const live = () => [...replies.values()].filter(reply => reply.pending);
+  const run = (id: string) => [...replies.values()].flatMap(reply => [reply.latest, reply.previous]).find(found => found?.id === id);
+  return {
+    run,
+    ensureOpen() { if (closed()) throw new Refusal('busy', 'Studio is closing.'); },
+    ensureIdle(conversationId: string) {
+      this.ensureOpen();
+      if (replies.get(conversationId)?.pending) throw new Refusal('busy', 'Finish the active reply before starting another.');
+    },
+    begin(conversationId: string, next: Run, work: () => Promise<void>) {
+      if (run(next.id)) throw new Refusal('invalid_input', 'Chat run IDs must be distinct.');
+      const reply: Reply = { latest: next, previous: replies.get(conversationId)?.latest };
+      replies.set(conversationId, reply);
+      reply.pending = work().finally(() => { reply.pending = undefined; });
+    },
+    busy: () => live().length > 0,
+    active: (conversationId: string) => replies.get(conversationId)?.pending ? replies.get(conversationId)?.latest : undefined,
+    authorized: (token: string) => live().map(reply => reply.latest).find(found => found.token === token && !found.signal.aborted),
+    forget(conversationId: string) { replies.delete(conversationId); },
+    async stopAll() {
+      const running = live();
+      for (const reply of running) reply.latest.stop();
+      await Promise.all(running.map(reply => reply.pending));
+    },
+  };
 }
 /** Which CLIs there are, their models and the owner's selected provider. */
 function createRuntimeChoice(deps: Dependencies, closing: ReturnType<typeof createClosing>) {
@@ -108,21 +132,21 @@ function createRuntimeChoice(deps: Dependencies, closing: ReturnType<typeof crea
     agents: (input: { refresh: boolean }) => closing.during(() => withSelected(async first => deps.provider.agents?.({ ...input, first }))),
   };
 }
-function conversations(deps: Dependencies, { settings, ensureIdle, active }: {
-  settings: ReturnType<typeof createChatSettings>; ensureIdle(): void; active(): Run | undefined;
+function conversations(deps: Dependencies, { settings, replies }: {
+  settings: ReturnType<typeof createChatSettings>; replies: Replies;
 }): Pick<ChatService, 'list' | 'read' | 'create' | 'seed' | 'rename' | 'delete'> {
   const { history } = deps;
   return {
     list: history.list,
-    read: id => readHistory(history, id, active),
+    read: (id = threadId) => readHistory(history, id, () => replies.active(id)),
     async create() {
-      ensureIdle();
+      replies.ensureOpen();
       const row = await history.create(deps.id());
       await settings.start(row.id);
       return row;
     },
     async seed(input) {
-      ensureIdle();
+      replies.ensureIdle(input.conversationId);
       await seedConversation(deps, input);
       if (input.sourceConversationId) await settings.inherit(input.conversationId, input.sourceConversationId);
     },
@@ -131,7 +155,7 @@ function conversations(deps: Dependencies, { settings, ensureIdle, active }: {
       if (!row) throw missing();
       return row;
     },
-    async delete(id) { ensureIdle(); await history.delete(id); await settings.forget(id); },
+    async delete(id) { replies.ensureIdle(id); await history.delete(id); await settings.forget(id); replies.forget(id); },
   };
 }
 /** A provider check can outlast the time the desktop app allows for a whole shutdown, so closing ends the wait for it. */
@@ -170,7 +194,7 @@ function prepareRun(deps: Dependencies, input: ChatInput) {
   return createRun({ id, token: deps.token(), assistant, now: deps.now,
     timing: (stage, ms) => deps.timing?.({ id, provider: input.provider, stage, ms }) });
 }
-async function readHistory(history: ChatHistory, id = threadId, active: () => Run | undefined = () => undefined): Promise<ChatMessage[]> {
+async function readHistory(history: ChatHistory, id: string, active: () => Run | undefined): Promise<ChatMessage[]> {
   if (id !== threadId && !await history.get(id)) throw missing();
   const messages = await history.messages(id);
   const current = active()?.id;

@@ -76,7 +76,7 @@ test('crop must fit inside the source image and resize is bounded by side and pi
   assert.equal(resizePlan(resizeInput.parse({ ...target(), width: 1, height: 1 }), image).steps[0]?.command, 'image.imageSize');
   assert.equal(resizeInput.safeParse({ ...target(), width: maxSide + 1, height: 10 }).success, false);
   assert.equal(resizeInput.safeParse({ ...target(), width: 10.5, height: 10 }).success, false);
-  refused(() => resizePlan(resizeInput.parse({ ...target(), width: maxSide, height: maxSide }), image), 'invalid_input');
+  assert.equal(resizePlan(resizeInput.parse({ ...target(), width: maxSide, height: maxSide }), image).steps[0]?.command, 'image.imageSize');
 });
 
 test('run_command accepts only listed command IDs with their own parameters', () => {

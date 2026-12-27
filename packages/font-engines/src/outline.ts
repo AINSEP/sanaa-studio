@@ -1,5 +1,5 @@
 import { create, type Font } from 'fontkit';
-import { defaultWidth, fontBytesLimit, fontOutline, hardLines, label, Refusal, textLineHeight, wrapText, type FontFormat,
+import { defaultWidth, fontBytesLimit, fontOutline, fontOutlineLimit, hardLines, label, Refusal, textLineHeight, wrapText, type FontFormat,
   type TextOutline } from '@sanaa/contracts';
 import { defaultTypeface } from './default-text.js';
 import { glyphs } from './glyphs.js';
@@ -78,7 +78,7 @@ function joined(lines: ReturnType<Runs>[]) {
   for (const [row, runs] of lines.entries()) {
     for (const part of lineGlyphs(runs ?? [], row)) {
       size += part.length;
-      if (size > 300_000) throw new Refusal('invalid_input', 'This text produces too many glyph outlines. Shorten the text layer.');
+      if (size > fontOutlineLimit) throw new Refusal('invalid_input', 'This text produces too many glyph outlines. Shorten the text layer.');
       parts.push(part);
     }
   }

@@ -3,7 +3,7 @@ import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http
 import { finished } from 'node:stream/promises';
 import { approvalReloadMessage, editorTransferPath, fontBytesLimit, ok, pageEventsPath, Refusal, refuse, toolCall, type LocalAccessMode, type LocalAccessStatus, type McpCredential } from '@sanaa/contracts';
 import { voiceRoute } from './voice.js';
-import { streamChat } from './chat.js';
+import { openChatStream, streamChat } from './chat.js';
 import { externalDriverRoute } from './external-driver.js';
 import type { compose } from '../composition/index.js';
 import { operation } from '../errors.js';
@@ -195,9 +195,10 @@ async function ownerRead(runtime: Runtime, input: Request) {
 
 const noRoute = () => new Refusal('not_found', 'Route not found.');
 
-/** What an open page follows: the state of one part of Studio, or a job's events. */
+/** What an open page follows: the state of one part of Studio, its chat replies, or a job's events. */
 function ownerFeed(runtime: Runtime, input: Request) {
-  const { res, path, matched } = input;
+  const { req, res, path, matched } = input;
+  if (at(input, '/api/chat/stream')) return openChatStream(runtime.host, res, new URL(req.url ?? '/', runtime.address).searchParams.get('hub'));
   const state = ownerState(runtime.host, path);
   if (state) { matched(path); return json(res, state()); }
   if (under(input, '/api/job-events/')) return streamJobEvents(runtime, input);
@@ -248,16 +249,20 @@ function toolCatalog(host: Runtime['host']) {
 async function ownerPost(runtime: Runtime, input: Request) {
   const { req, res } = input;
   const { host } = runtime;
-  if (at(input, '/api/uploads')) {
-    const name = new URL(req.url ?? '/', runtime.address).searchParams.get('name') ?? undefined;
-    try { return json(res, await host.files.stage(req.iterator({ destroyOnReturn: false }), { name })); }
-    catch (error) { req.resume(); throw error; }
-  }
+  if (at(input, '/api/uploads')) return stageMedia(runtime, input);
   if (at(input, '/api/uploads/font')) return json(res, await host.files.stage(await readBytes(req, fontBytesLimit), { kind: 'font' }));
   if (!acceptsJson(runtime, input)) return unsupportedMedia(res);
   if (at(input, '/api/tools/call') || at(input, '/api/tools/agent')) return callTool(runtime, input);
   if (at(input, '/api/chat')) return streamChat(host, req, res);
   throw new Refusal('not_found', 'Route not found.');
+}
+
+async function stageMedia({ address, host }: Runtime, { req, res }: Request) {
+  const name = new URL(req.url ?? '/', address).searchParams.get('name') ?? undefined;
+  const length = req.headers['content-length'];
+  const declaredBytes = length === undefined ? undefined : Number(length);
+  try { return json(res, await host.files.stage(req.iterator({ destroyOnReturn: false }), { name, declaredBytes })); }
+  catch (error) { req.resume(); throw error; }
 }
 
 async function pageEvents(handle: RequestListener, { req, res }: Request) {

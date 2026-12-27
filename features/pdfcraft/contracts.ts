@@ -42,7 +42,7 @@ const paperSizes = {
 const side = z.number().min(3);
 export const fromImagesInput = z.strictObject({
   id, stripMetadata: editTarget.stripMetadata,
-  assetIds: z.array(id).min(1).max(64),
+  assetIds: z.array(id).min(1).max(640),
   pageSize: z.enum(['a3', 'a4', 'a5', 'letter', 'legal']).optional(),
   width: side.optional(), height: side.optional(),
 }).superRefine(({ pageSize, width, height }, context) => {
@@ -79,14 +79,13 @@ export function requireVisionOcr(options: { platform: string; visionAvailable: b
   if (!options.visionAvailable) throw new Refusal('unavailable', 'macOS Vision OCR is unavailable on this computer.');
 }
 
-const maxSteps = 8;
 const commandStep = z.strictObject({
   command: z.string().min(1).max(128).regex(/^[a-z][a-z0-9_.-]*$/), params: z.record(z.string(), z.json()),
 });
 export const pdfHygiene = { label: 'PdfCraft', caseSensitiveText: true };
 const recognitionCommands = new Set(['ocr.recognize', 'ocr.recognize_batch']);
 
-const commandSteps = z.array(commandStep).min(1).max(maxSteps);
+const commandSteps = z.array(commandStep).min(1);
 
 function checkCommands({ steps }: { steps: z.output<typeof commandSteps> }, context: z.RefinementCtx) {
   for (const issue of stepIssues(steps, pdfHygiene)) {

@@ -84,7 +84,7 @@ async function importLocal(deps: FontDeps, { id, uploadId }: { id: string; uploa
 
 async function inspectUpload(deps: FontDeps, { uploadId, bytes }: { uploadId: string; bytes: Uint8Array }) {
   try {
-    if (bytes.byteLength > fontBytesLimit) throw new Refusal('invalid_input', 'Choose a font file under 32 MiB.');
+    if (bytes.byteLength > fontBytesLimit) throw new Refusal('invalid_input', 'Choose a font file under 256 MiB.');
     return deps.engine.inspect(bytes);
   } catch (error) {
     // A refused file can never be installed, so its staged copy has no further use.

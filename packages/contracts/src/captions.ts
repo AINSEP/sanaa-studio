@@ -5,8 +5,8 @@ import { sanaaMetadata, type ProjectMetadata } from './project.js';
 export const captionKind = z.enum(['srt', 'vtt']);
 export type CaptionKind = z.infer<typeof captionKind>;
 export const captionPcmRate = 16_000;
-export const captionTextLimit = 48 * 1024;
-export const captionCueLimit = 500;
+export const captionTextLimit = 1024 ** 2;
+export const captionCueLimit = 5000;
 export const captionTimeLimit = 999 * 3600000;
 const milliseconds = z.number().int().min(0).max(captionTimeLimit);
 const blank = (line: string) => [...line].every(character => character === ' ' || character === '\t');
@@ -17,7 +17,7 @@ const plainCaptionText = (text: string) => {
 };
 export const captionCue = z.strictObject({
   startMs: milliseconds, endMs: milliseconds,
-  text: z.string().trim().min(1).max(1000).refine(plainCaptionText),
+  text: z.string().trim().min(1).max(10_000).refine(plainCaptionText),
 }).refine(cue => cue.endMs > cue.startMs);
 export const captionCues = z.array(captionCue).max(captionCueLimit);
 export const captionTrack = z.strictObject({ version: z.literal(1), cues: captionCues });

@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
+import { createReadStream } from 'node:fs';
 import { constants } from 'node:fs';
-import { access, mkdtemp, readFile, rm, symlink, truncate, writeFile } from 'node:fs/promises';
+import { access, mkdtemp, readFile, readdir, rm, symlink, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { asset, maxDocumentBytes, maxMediaBytes } from '@sanaa/contracts';
+import { asset, maxDocumentBytes, maxImageBytes, maxMediaBytes } from '@sanaa/contracts';
 import { pngBytes } from '@sanaa/photocraft/testing';
 import { createPrivateMetadata } from '../src/adapters/craft/metadata.js';
 import { cleanSvg } from '../src/adapters/filing/svg.js';
@@ -53,25 +54,57 @@ test('project import retains the MIME, original extension and engine', () => wit
   } finally { await files.close(); }
 }));
 
-test('64 MiB raster/video and 256 MiB document limits apply to streaming uploads and filing', () => withDirectory(async directory => {
+test('raster and document limits apply to streaming uploads and filing', () => withDirectory(async directory => {
   const files = await createMediaFiles(directory);
   const pngPath = join(directory, 'large.png');
   const pdfPath = join(directory, 'large.pdf');
   const filing = createPrivateMetadata({});
   const writeSparse = async (path: string, prefix: Buffer, bytes: number) => { await writeFile(path, prefix); await truncate(path, bytes); };
   try {
-    await writeSparse(pngPath, pngBytes(2, 3), maxMediaBytes + 1024 ** 2);
-    await writeSparse(pdfPath, pdf, maxMediaBytes + 1024 ** 2);
-    await assert.rejects(files.seal(pngPath), { code: 'invalid_input', message: /64 MiB/ });
-    await assert.rejects(filing({ path: pngPath, directory, keepLocation: true, stripMetadata: false }), { code: 'invalid_input', message: /64 MiB/ });
-    await assert.rejects(files.stage(upload(pngBytes(2, 3), 65)), { code: 'invalid_input', message: /64 MiB/ });
-    const { uploadId } = await files.stage(upload(pdf, 65));
-    assert.equal((await files.accept(uploadId)).bytes, 65 * 1024 ** 2);
+    await writeSparse(pngPath, pngBytes(2, 3), maxImageBytes + 1024 ** 2);
+    await writeSparse(pdfPath, pdf, maxImageBytes + 1024 ** 2);
+    await assert.rejects(files.seal(pngPath), { code: 'invalid_input', message: /256 MiB/ });
+    await assert.rejects(filing({ path: pngPath, directory, keepLocation: true, stripMetadata: false }), { code: 'invalid_input', message: /256 MiB/ });
+    await assert.rejects(files.stage(upload(pngBytes(2, 3), 257)), { code: 'invalid_input', message: /256 MiB/ });
+    await assert.rejects(files.stage(upload(pngBytes(2, 3), 257), { declaredBytes: NaN }), { code: 'invalid_input', message: /256 MiB/ });
+    const { uploadId } = await files.stage(upload(pdf, 257));
+    assert.equal((await files.accept(uploadId)).bytes, 257 * 1024 ** 2);
     assert.equal((await filing({ path: pdfPath, directory, stripMetadata: false })).path, pdfPath);
     await truncate(pdfPath, maxDocumentBytes + 1024 ** 2);
-    await assert.rejects(files.seal(pdfPath), { code: 'invalid_input', message: /256 MiB/ });
-    await assert.rejects(filing({ path: pdfPath, directory, stripMetadata: true }), { code: 'invalid_input', message: /256 MiB/ });
-    await assert.rejects(files.stage(upload(pdf, 257)), { code: 'invalid_input', message: /256 MiB/ });
+    await assert.rejects(files.seal(pdfPath), { code: 'invalid_input', message: /2048 MiB/ });
+    await assert.rejects(filing({ path: pdfPath, directory, stripMetadata: true }), { code: 'invalid_input', message: /2048 MiB/ });
+  } finally { await files.close(); }
+}));
+
+test('the Library stops a declared oversized video at its signature and clears staging', () => withDirectory(async directory => {
+  const files = await createMediaFiles(directory);
+  async function* video() {
+    const signature = Buffer.alloc(1024 ** 2);
+    signature.write('....ftypisom');
+    yield signature;
+    assert.fail('The rest of the declared oversized video was read');
+  }
+  try {
+    await assert.rejects(files.stage(video(), { declaredBytes: maxMediaBytes + 1 }), { code: 'invalid_input', message: /2 GiB/ });
+    assert.deepEqual(await readdir(join(directory, 'uploads')), []);
+  } finally { await files.close(); }
+}));
+
+test('a video far past the old 64 MiB limit goes in and out without the memory growing with it', () => withDirectory(async directory => {
+  const files = await createMediaFiles(directory);
+  try {
+    const before = process.memoryUsage().rss;
+    let peak = before;
+    const sample = setInterval(() => { peak = Math.max(peak, process.memoryUsage().rss); }, 5);
+    const { uploadId } = await files.stage(upload(Buffer.from('0000ftypisom'), 600));
+    const stored = await files.accept(uploadId);
+    let read = 0;
+    for await (const chunk of createReadStream(files.locate(asset.parse({ id: uploadId, name: 'clip.mp4', folderId: null, trashedAt: null,
+      createdAt: 1, ...stored })).path)) read += chunk.length;
+    clearInterval(sample);
+    assert.equal(stored.bytes, 600 * 1024 ** 2);
+    assert.equal(read, stored.bytes);
+    assert.ok(peak - before < 300 * 1024 ** 2, 'Memory grew by ' + Math.round((peak - before) / 1024 ** 2) + ' MiB for a 600 MiB file.');
   } finally { await files.close(); }
 }));
 
@@ -200,3 +233,11 @@ test('a tagged file with no frame is refused only when it was read whole', () =>
   assert.equal(mimeType(noise.subarray(0, 64 * 1024)), 'audio/mpeg');
   assert.throws(() => mimeType(noise.subarray(0, 1024)), { code: 'invalid_input' });
 });
+
+test('more than twelve uploads can be staged at once', () => withDirectory(async directory => {
+  const files = await createMediaFiles(directory);
+  try {
+    const staged = await Promise.all(Array.from({ length: 30 }, () => files.stage(pngBytes(2, 3))));
+    assert.equal(new Set(staged.map(upload => upload.uploadId)).size, 30);
+  } finally { await files.close(); }
+}));

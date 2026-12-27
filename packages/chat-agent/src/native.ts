@@ -70,14 +70,27 @@ async function turnDirectory(state: string, chosen: string | undefined) {
 }
 
 async function executeNative(required: NativeTurn, recorder: ReturnType<typeof traceTurn>) {
-  const { turn, state, env, signal, emit } = required;
+  const { turn, state, env, signal } = required;
   const cwd = await turnDirectory(state, turn.workingDirectory);
   const service = await required.executors.get({ env, endpoint: turn.endpoint });
-  const { lifecycle, native } = service;
   // A fresh run id per attempt: the shared lifecycle keeps finished runs, and a stale-session retry reuses the turn id.
   // The external driver finds its run by the chat's run ID; it has no session, so it is never retried.
   const runId = turn.provider === externalDriver ? turn.id : randomUUID();
-  const release = service.bind({ runId, endpoint: turn.endpoint, token: turn.token, signal, spawned: required.spawned });
+  const context = { runId, endpoint: turn.endpoint, token: turn.token, signal, spawned: required.spawned };
+  // The executor counts this turn from `get` on, so it is released however the turn ends.
+  try {
+    return await service.bind(context, () => serveTurn({ required, recorder, service, cwd, runId }));
+  } finally {
+    service.release();
+    await finishUndispatched({ lifecycle: service.lifecycle, runId, cancelled: signal.aborted });
+  }
+}
+
+async function serveTurn({ required, recorder, service, cwd, runId }: {
+  required: NativeTurn; recorder: ReturnType<typeof traceTurn>; service: NativeExecutor; cwd: string; runId: string;
+}) {
+  const { turn, env, signal, emit } = required;
+  const { lifecycle, native } = service;
   const events = createNativeEvents({ emit, token: turn.token, provider: turn.provider });
   let stream: Awaited<ReturnType<typeof observeNative>> | undefined;
   const cancel = () => { void lifecycle.cancel({ runId, reason: 'Studio stopped the reply' }).catch(() => undefined); };
@@ -98,8 +111,6 @@ async function executeNative(required: NativeTurn, recorder: ReturnType<typeof t
   } finally {
     signal.removeEventListener('abort', cancel);
     stream?.unsubscribe();
-    release();
-    await finishUndispatched({ lifecycle, runId, cancelled: signal.aborted });
   }
 }
 
@@ -244,11 +255,11 @@ export function chatRunEnvironment(provider: keyof typeof models, env: NodeJS.Pr
   return provider === 'opencode' ? { ...base, ...opencodeConfiguredEnv(env) } : base;
 }
 
-// The owner's own pick launches as written; Jini checks it against the CLI's list at launch.
+// The owner's own pick launches as written, whichever CLI it is for.
 // Without one, the pin is a preference for Claude and Codex: installed CLIs advertise different model lists, so launch the pin
 // only when the CLI lists it, and otherwise the first concrete model the CLI reports. Discovery failures keep the pin.
 // An alias pin such as `sonnet` counts as listed: it is a CLI row of its own, never a concrete one.
-// OpenCode has exactly one supported model, so it never falls back: an unlisted or undiscovered pin is refused.
+// OpenCode's pin never falls back to another model: unpicked, an unlisted or undiscovered pin is refused.
 async function launchModel(required: {
   native: NativeExecutor['native']; agentRuntime: NativeExecutor['agentRuntime'];
   provider: keyof typeof models; cwd: string; env: NodeJS.ProcessEnv; policy: ReturnType<typeof chatToolOptions>;
@@ -264,7 +275,7 @@ async function launchModel(required: {
   if (plan.verdict !== 'RUN' || (locked && plan.loadsOwn && !personal) || !plan.bridged) {
     throw new Refusal('unavailable', refusedLaunch(def.name, locked));
   }
-  if (pick && provider !== 'opencode') return pick;
+  if (pick) return pick;
   return discoveredModel({ ...required, def, preferred });
 }
 
@@ -273,9 +284,9 @@ function refusedLaunch(cli: string, locked: boolean) {
     : ' cannot switch single abilities off. In Chat settings, turn every Agent permissions switch on, or choose another provider.');
 }
 
-async function discoveredModel({ agentRuntime, provider, cwd, env, policy, pick, def, preferred }: {
+async function discoveredModel({ agentRuntime, provider, cwd, env, policy, def, preferred }: {
   agentRuntime: NativeExecutor['agentRuntime']; provider: keyof typeof models; cwd: string; env: NodeJS.ProcessEnv;
-  policy: ReturnType<typeof chatToolOptions>; pick?: string; preferred: string;
+  policy: ReturnType<typeof chatToolOptions>; preferred: string;
   def: NonNullable<ReturnType<NativeExecutor['native']['getAgentDef']>>;
 }) {
   try {
@@ -286,7 +297,7 @@ async function discoveredModel({ agentRuntime, provider, cwd, env, policy, pick,
     return model;
   } catch {
     // Claude and Codex keep their pin when discovery fails; OpenCode refuses instead of launching another model.
-    if (provider === 'opencode') throw pick ? pickUnavailable() : modelUnavailable();
+    if (provider === 'opencode') throw modelUnavailable();
     return preferred;
   }
 }
@@ -309,7 +320,6 @@ function modelUnavailable() {
 }
 
 const pickRefused = 'The chosen model is not available for this CLI. Choose another model.';
-function pickUnavailable() { return new ModelUnavailable(pickRefused); }
 
 function launchMessage(error: unknown, pick?: string) {
   const code = error instanceof Error && 'code' in error ? error.code : undefined;

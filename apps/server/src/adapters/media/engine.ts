@@ -2,13 +2,14 @@ import { audioMime, probeAudio } from './audio.js';
 import { rename, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { Refusal, type Asset, type JobRequest, type Probe, type RenderPlan } from '@sanaa/contracts';
+import { mediaLimitMessage, Refusal, type Asset, type JobRequest, type Probe, type RenderPlan } from '@sanaa/contracts';
 import type { EngineInput, MediaEngine, VideoSource } from '@sanaa/video';
 import { renderArgs, streamProgress, type VideoEncoder } from './arguments.js';
 import { selectTools } from './capability.js';
 import { projectFilterGraph, renderAssetIds, renderDurationMs } from './project-render.js';
 import { captions } from '@sanaa/project-formats/captions';
 import { maxMediaBytes, maxRenderBytes } from './files.js';
+import { ensureSpace } from './disk.js';
 import type { createInstaller } from './installer.js';
 import { createSilenceDetector } from './silence.js';
 import { probeVideo } from './probe.js';
@@ -151,32 +152,37 @@ async function scripts(request: JobRequest, inputs: { sources: VideoSource[]; li
 }
 
 function sizeError(limit: number) {
-  return new Refusal('invalid_input', 'The render is empty or exceeds the ' + limit / 1024 ** 2 + ' MiB limit.');
+  return new Refusal('invalid_input', mediaLimitMessage(limit));
 }
 
 async function checkOutputSize(output: string, limit = maxMediaBytes) {
   const { size } = await stat(output);
-  if (!size || size > limit) throw sizeError(limit);
+  if (!size) throw new Refusal('invalid_input', 'The render is empty.');
+  if (size > limit) throw sizeError(limit);
 }
 
 async function encodePoster(source: string, output: string, signal: AbortSignal) {
   await checkOutputSize(source);
   signal.throwIfAborted();
-  await sharp(source, { limitInputPixels: 4096 ** 2 }).timeout({ seconds: 15 }).png().toFile(output);
+  await sharp(source, { limitInputPixels: 16384 ** 2 }).timeout({ seconds: 15 }).png().toFile(output);
   signal.throwIfAborted();
 }
+
+/** A long video takes long to encode: three minutes, or twenty times its length when that is more. */
+export const renderTimeout = (durationMs: number) => Math.min(Math.max(180_000, durationMs * 20), 2 ** 31 - 1);
 
 async function runBounded(required: { cwd: string; limit: number; run: RunProcess; ffmpeg: string; args: string[]; output: string; durationMs: number; input: EngineInput }) {
   const { run, ffmpeg, args, output, durationMs, input } = required;
   const cap = new AbortController();
   const timer = setInterval(() => {
+    void ensureSpace(required.cwd).catch(error => { cap.abort(error); });
     void stat(output).then(info => {
       if (info.size > required.limit) cap.abort(sizeError(required.limit));
     }, () => { /* FFmpeg may not have opened the output yet. */ });
   }, 250);
   try {
     await run({ command: ffmpeg, cwd: required.cwd, args: ['-progress', 'pipe:1', '-nostats', ...args],
-      signal: AbortSignal.any([cap.signal, input.signal]), timeout: 180_000 },
+      signal: AbortSignal.any([cap.signal, input.signal]), timeout: renderTimeout(durationMs) },
     { output: streamProgress({ durationMs, progress: input.progress }) });
   } finally {
     clearInterval(timer);

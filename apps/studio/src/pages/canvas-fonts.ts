@@ -53,7 +53,7 @@ async function load(input: { api: Session['api']; requests: Request[]; active():
   let total = 0;
   // Deduplicate repeated labels and avoid stampeding the local renderer on a large artboard.
   for (const { layerId, fontId, text, width } of input.requests) {
-    if (!input.active() || total > 12 * 1024 * 1024) break;
+    if (!input.active() || total > 120_000_000) break;
     const key = JSON.stringify([fontId, text, width]);
     if (!byText.has(key)) byText.set(key, await outline(input.api, { id: fontId, text, width }));
     const value = byText.get(key) ?? null;

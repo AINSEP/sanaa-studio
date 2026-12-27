@@ -35,7 +35,6 @@ export const exportInput = z.discriminatedUnion('format', [
 ]).refine(input => !('from' in input) || input.from === undefined || input.to === undefined || input.from <= input.to,
   { path: ['to'], message: 'The last frame must be at or after the first frame.' });
 
-const maxSteps = 8;
 
 const anyCommandStep = z.strictObject({
   command: z.string().max(128).regex(/^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/, 'Use a dot-separated AniCraft command ID.'),
@@ -87,7 +86,7 @@ function videoAssetIssue(importing: boolean, videoAssetId: string | undefined) {
 export const anyCommandInput = z.strictObject({
   ...target,
   videoAssetId: id.optional(),
-  steps: z.array(anyCommandStep).min(1).max(maxSteps),
+  steps: z.array(anyCommandStep).min(1),
 }).superRefine((input, context) => {
   const hygiene = stepIssues(input.steps, animHygiene).map(issue => ({ path: ['steps', ...issue.path], message: issue.message }));
   for (const issue of [...hygiene, ...videoIssues(input)]) context.addIssue({ code: 'custom', ...issue });
@@ -108,7 +107,7 @@ export const createInput = z.strictObject({
   width: side,
   height: side,
   fps: z.number().positive().max(120).optional(),
-  steps: z.array(anyCommandStep).max(maxSteps).optional(),
+  steps: z.array(anyCommandStep).optional(),
 }).superRefine(({ steps = [] }, context) => {
   const hygiene = stepIssues(steps, animHygiene).map(issue => ({ path: ['steps', ...issue.path], message: issue.message }));
   const video = steps.flatMap((step, index) => {

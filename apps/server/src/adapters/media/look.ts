@@ -1,6 +1,6 @@
 import { pipeline } from 'node:stream/promises';
 import sharp from 'sharp';
-import { Refusal, type FileRef } from '@sanaa/contracts';
+import { craftRasterLimits, Refusal, type FileRef } from '@sanaa/contracts';
 import type { LibraryImages } from '@sanaa/media-library';
 import { openMediaFile } from './inspect.js';
 import { psdPreview } from './psd-preview.js';
@@ -28,7 +28,7 @@ export function createLibraryImages(): LibraryImages {
     async png({ path, mime }: FileRef, maxSize: number) {
       try {
         const source = mime === 'image/svg+xml' ? await passiveSvg(path) : path;
-        const bytes = await sharp(source, { limitInputPixels: 32_000_000 }).timeout({ seconds: 15 })
+        const bytes = await sharp(source, { limitInputPixels: craftRasterLimits.pixels }).timeout({ seconds: 15 })
           .autoOrient().resize(maxSize, maxSize, { fit: 'inside', withoutEnlargement: true }).png().toBuffer();
         return bytes.toString('base64');
       } catch (error) {

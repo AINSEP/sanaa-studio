@@ -65,17 +65,17 @@ test('steps refuse invisible characters in IDs, keys and values, including comme
 
 test('steps bound count, UTF-8 bytes, nesting and numeric sizes', () => {
   assert.ok(anyCommandInput.safeParse({ ...target, steps: Array.from({ length: 8 }, () => comment) }).success);
-  assert.equal(anyCommandInput.safeParse({ ...target, steps: Array.from({ length: 9 }, () => comment) }).success, false);
-  assert.equal(anyCommandInput.safeParse(commandRequest({ text: 'é'.repeat(8192) })).success, false);
+  assert.equal(anyCommandInput.safeParse({ ...target, steps: Array.from({ length: 20 }, () => comment) }).success, true);
+  assert.equal(anyCommandInput.safeParse(commandRequest({ text: 'é'.repeat(61_441) })).success, false);
 
-  const medium = { ...comment, params: { text: 'a'.repeat(11_000) } };
+  const medium = { ...comment, params: { text: 'a'.repeat(110_000) } };
   assert.ok(anyCommandInput.safeParse({ ...target, steps: [medium, medium] }).success);
-  assert.equal(anyCommandInput.safeParse({ ...target, steps: [medium, medium, medium] }).success, false);
+  assert.equal(anyCommandInput.safeParse({ ...target, steps: Array(5).fill(medium) }).success, false);
 
-  const deep = Array.from({ length: 8 }).reduce((value: unknown) => [value], 'text');
+  const deep = Array.from({ length: 80 }).reduce((value: unknown) => [value], 'text');
   assert.equal(anyCommandInput.safeParse(commandRequest({ text: deep })).success, false);
   const excessive = Array.from({ length: 10_000 }).reduce((value: unknown) => [value], 'text');
   assert.equal(anyCommandInput.safeParse(commandRequest({ text: excessive })).success, false);
   assert.equal(anyCommandInput.safeParse(commandRequest({ value: Infinity })).success, false);
-  assert.equal(anyCommandInput.safeParse(commandRequest({ renderSize: [16_385, 128] })).success, false);
+  assert.equal(anyCommandInput.safeParse(commandRequest({ renderSize: [163_841, 128] })).success, false);
 });

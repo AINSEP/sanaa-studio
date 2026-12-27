@@ -81,14 +81,14 @@ test('catalog steps reject hidden characters in command IDs, keys and literal te
 });
 
 test('catalog steps have count, byte, depth and numeric limits', () => {
-  const large = textStep({ text: 'é'.repeat(8192) });
-  const medium = textStep({ text: 'x'.repeat(12_000) });
+  const large = textStep({ text: 'é'.repeat(61_441) });
+  const medium = textStep({ text: 'x'.repeat(110_000) });
   assert.equal(runCommandInput.safeParse(request(medium, medium)).success, true);
   assert.equal(runCommandInput.safeParse(request()).success, false);
-  assert.equal(runCommandInput.safeParse(request(...Array.from({ length: 9 }, () => textStep({})))).success, false);
+  assert.equal(runCommandInput.safeParse(request(...Array.from({ length: 20 }, () => textStep({})))).success, true);
   assert.equal(runCommandInput.safeParse(request(large)).success, false);
-  assert.equal(runCommandInput.safeParse(request(medium, medium, medium)).success, false);
-  const deep = Array.from({ length: 8 }).reduce<unknown>(nested => ({ nested }), {});
+  assert.equal(runCommandInput.safeParse(request(medium, medium, medium, medium, medium)).success, false);
+  const deep = Array.from({ length: 80 }).reduce<unknown>(nested => ({ nested }), {});
   assert.equal(runCommandInput.safeParse(request(textStep({ deep }))).success, false);
-  assert.equal(runCommandInput.safeParse(request(textStep({ size: [20_000, 1] }))).success, false);
+  assert.equal(runCommandInput.safeParse(request(textStep({ size: [200_000, 1] }))).success, false);
 });

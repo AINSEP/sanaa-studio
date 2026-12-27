@@ -23,7 +23,7 @@ export const exportInput = z.strictObject({
   ...target,
   ids: layerIds,
   format: exportFormat,
-  scale: z.number().gt(0).max(64).optional(),
+  scale: z.number().gt(0).max(640).optional(),
   quality: z.int().min(1).max(100).optional(),
   contentsOnly: z.boolean().optional(),
   includeBoundingBox: z.boolean().optional(),
@@ -44,7 +44,7 @@ export const convertInput = z.strictObject({
 export const figHygiene = { label: 'FigCraft', strictStrings: true, caseSensitiveText: true, nonPathKeys: new Set(['characters']) };
 const commandStep = z.strictObject({ command: z.string().min(1).max(128), params: z.record(z.string(), z.unknown()) });
 
-export const anyCommandInput = z.strictObject({ ...target, steps: z.array(commandStep).min(1).max(8, { abort: true }) })
+export const anyCommandInput = z.strictObject({ ...target, steps: z.array(commandStep).min(1) })
   .superRefine(({ steps }, context) => {
     for (const issue of stepIssues(steps, figHygiene)) {
       context.addIssue({ code: 'custom', path: ['steps', ...issue.path], message: issue.message });

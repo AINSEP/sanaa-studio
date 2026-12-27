@@ -88,14 +88,13 @@ test('command steps reject paths in names, links, and hidden characters in text,
 });
 
 test('command steps bound count, UTF-8 size, nesting and render dimensions', () => {
-  const step = { command: 'text.create', params: { text: '界'.repeat(4000) } };
+  const step = { command: 'text.create', params: { text: '界'.repeat(36_000) } };
   assert.equal(anyCommandInput.safeParse({ ...animationWrite, steps: [] }).success, false);
-  assert.equal(anyCommandInput.safeParse({ ...animationWrite, steps: Array(9).fill(step) }).success, false);
   assert.equal(anyCommandInput.safeParse({ ...animationWrite, steps: [step, step] }).success, true);
-  assert.equal(anyCommandInput.safeParse({ ...animationWrite, steps: [step, step, step] }).success, false);
-  assert.equal(runStep({ text: '界'.repeat(5500) }).success, false);
-  assert.equal(runStep({ width: 16_385 }).success, false);
-  assert.equal(runStep({ key: Array.from({ length: 8 }).reduce<unknown>(value => [value], true) }).success, false);
+  assert.equal(anyCommandInput.safeParse({ ...animationWrite, steps: Array(5).fill(step) }).success, false);
+  assert.equal(runStep({ text: '界'.repeat(41_000) }).success, false);
+  assert.equal(runStep({ width: 163_841 }).success, false);
+  assert.equal(runStep({ key: Array.from({ length: 80 }).reduce<unknown>(value => [value], true) }).success, false);
   const cycle: Record<string, unknown> = {};
   cycle.self = cycle;
   assert.equal(runStep({ cycle }).success, false);
@@ -107,9 +106,11 @@ test('a new document takes only an id, with optional name, stage settings and fi
   assert.deepEqual(createInput.parse({ id }), { id });
   const full = { id, name: 'Bouncing ball', width: 640, height: 360, fps: 12, steps: [{ command: 'layer.new', params: { name: 'Ball' } }] };
   assert.deepEqual(createInput.parse(full), full);
+  // Steps have no count limit, only the budget for their parameters together.
+  assert.ok(createInput.safeParse({ id, steps: Array(9).fill({ command: 'doc.info', params: {} }) }).success);
   for (const extra of [
     { assetId: animationWrite.assetId }, { path: 'in/source.anicraft' }, { name: 'a/b' }, { width: 0 }, { height: 8193 }, { fps: 121 },
-    { steps: Array(9).fill({ command: 'doc.info', params: {} }) },
+    { steps: Array(5).fill({ command: 'text.create', params: { text: '界'.repeat(36_000) } }) },
     { steps: [{ command: 'layer.new', params: { name: '/etc/passwd' } }] },
     { steps: [{ command: 'file.export_video', params: {} }] },
     { steps: [{ command: 'text.create', params: { ffmpeg: 'x' } }] },

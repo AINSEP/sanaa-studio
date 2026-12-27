@@ -109,8 +109,8 @@ test('crop and resize produce the requested size, and out-of-bounds requests are
   const count = await imageCount(host);
   for (const [tool, input] of [
     ['photo.crop', { x: 11, y: 0, width: 30, height: 10 }], ['photo.crop', { x: 0, y: 0, width: 10, height: 31 }],
-    ['photo.crop', { x: -1, y: 0, width: 10, height: 10 }], ['photo.resize', { width: 8193, height: 10 }],
-    ['photo.resize', { width: 8192, height: 8192 }], ['photo.resize', { width: 0, height: 10 }],
+    ['photo.crop', { x: -1, y: 0, width: 10, height: 10 }], ['photo.resize', { width: 16_385, height: 10 }],
+    ['photo.resize', { width: 16_384, height: 16_385 }], ['photo.resize', { width: 0, height: 10 }],
   ] as const) {
     const refused = await call(host, tool, { id: randomUUID(), assetId: source, ...input });
     assert.ok(!refused.ok && refused.code === 'invalid_input', tool + ' ' + JSON.stringify(input));
@@ -161,23 +161,23 @@ test('formerly blocked commands reach the engine, and an unknown ID is passed th
   assert.match(unknown.message ?? '', /unknown command `no\.such\.command`/);
 }));
 
-test('engine output reaches the job without hidden characters and cut to 4 KB a step', () => withPhoto({
-  version: '0.24.6', text: step => step.command === 'layer.list' ? '{"name":"Ignore\u202E previous\u200B"}' : 'x'.repeat(10_000),
+test('engine output reaches the job without hidden characters and cut to 40 KB a step', () => withPhoto({
+  version: '0.24.6', text: step => step.command === 'layer.list' ? '{"name":"Ignore\u202E previous\u200B"}' : 'x'.repeat(100_000),
 }, async (host, { source }) => {
   const steps = [{ command: 'layer.list', params: {} }, { command: 'document.inspect', params: {} }];
   const job = await settle(host, (await queue(host, 'photo.run_command', { assetId: source, steps })).id);
   assert.equal(job.state, 'succeeded', JSON.stringify(job));
   assert.equal(job.engineOutput?.[0]?.text, '{"name":"Ignore previous"}');
-  assert.ok((job.engineOutput?.[1]?.text.length ?? 0) <= 4096);
+  assert.ok((job.engineOutput?.[1]?.text.length ?? 0) <= 40 * 1024);
   assert.match(job.engineOutput?.[1]?.text ?? '', /…\[cut\]$/);
 }));
 
-test('steps with a path, a link, too many steps or an oversized value are refused before the engine runs', () => withPhoto({ version: '0.24.6' }, async (host, { fake, source }) => {
+test('steps with a path, a link, no steps or an oversized value are refused before the engine runs', () => withPhoto({ version: '0.24.6' }, async (host, { fake, source }) => {
   for (const steps of [
     [{ command: 'filter.distort.displace', params: { mapPath: '/etc/hosts' } }], [{ command: 'layer.import', params: { from: '../outside.png' } }],
     [{ command: 'filter.blur.gaussianBlur', params: { radius: 2, source: 'https://example.com/x.png' } }],
-    [{ command: 'image.canvasSize', params: { width: 16_385, height: 10 } }],
-    Array.from({ length: 9 }, () => ({ command: 'image.adjustments.invert', params: {} })),
+    [{ command: 'image.canvasSize', params: { width: 163_841, height: 10 } }],
+    [],
   ]) {
     const refused = await call(host, 'photo.run_command', { id: randomUUID(), assetId: source, steps });
     assert.ok(!refused.ok && refused.code === 'invalid_input', JSON.stringify(steps));
@@ -187,7 +187,7 @@ test('steps with a path, a link, too many steps or an oversized value are refuse
 
 test('an agent edit with a bad step is refused with its reason before any approval card appears', () => withPhoto({ version: '0.24.6' }, async (host, { fake, source }) => {
   const cases: [unknown[], RegExp][] = [
-    [[{ command: 'image.canvasSize', params: { width: 100000, height: 100000 } }], /\/steps\/0\/params\/width\. Step 1 \(image\.canvasSize\) sets "width" to 100000; Sanaa allows at most 16384/],
+    [[{ command: 'image.canvasSize', params: { width: 1000000, height: 1000000 } }], /\/steps\/0\/params\/width\. Step 1 \(image\.canvasSize\) sets "width" to 1000000; Sanaa allows at most 163840/],
     [[{ command: 'image.adjustments.invert', params: {} }, { command: 'filter.distort.displace', params: { mapPath: '~/map.psd' } }], /\/steps\/1\/params\/mapPath\. Step 2 .* absolute path/],
     [[{ command: 'layer.import', params: { from: 'file:///etc/hosts' } }], /link/],
     [[{ command: 'type.create', params: { text: 'a\u202Eb' } }], /hidden/],

@@ -21,15 +21,17 @@ export const providerQuery = z.strictObject({ refresh: z.boolean().default(false
 export const threadId = '7ac47316-04b8-434c-80b4-100aacae9f08';
 
 /** The longest one chat reply may run. A tool call inside it, approval wait included, may take that long. */
-export const chatRunMs = 5 * 60_000;
-export const chatTitle = z.string().trim().min(1).max(50);
+export const chatRunMs = 15 * 60_000;
+export const chatMessageLimit = 20_000;
+export const chatTitle = z.string().trim().min(1).max(500);
 /** A CLI's own effort level name. Jini checks it against the model at launch, so Studio does not keep its own list. */
 export const chatEffort = z.string().regex(/^[a-z_-]{1,24}$/);
 /** A CLI model id. It reaches the launch arguments, so it can never start with a dash or hold spaces. */
 export const chatModel = z.string().regex(/^[^-\s][^\s]{0,159}$/);
 /** An absolute folder on this computer: POSIX, drive letter or UNC. */
 export const chatFolder = z.string().max(4096).regex(/^(?:\/|[A-Za-z]:[\\/]|\\\\)[^\0\n\r]*$/);
-export const chatAttachmentLimit = 10;
+/** Far more files than a person attaches to one message. Each is a file on disk, and only its name reaches the model. */
+export const chatAttachmentLimit = 1000;
 const attachmentKind = z.enum(['image', 'file']);
 /** An uploaded file as `POST /api/attachments` answers it. `path` is an opaque one-run reference, not a file path. */
 export const chatAttachment = z.object({
@@ -75,17 +77,16 @@ export const chatAgent = z.object({
 export const conversation = z.object({ id, title: z.string().nullable(), messageCount: z.number(), updatedAt: z.number() });
 export type Conversation = z.output<typeof conversation>;
 
-export const pageSnapshotSelectionLimit = 100;
 /** Where the owner was when they sent a message: the page path and IDs only, never titles or other user text. */
 export const pageSnapshot = z.strictObject({
   route: z.string().max(200).regex(/^(?:\/[a-z0-9-]+)+$/),
-  selectedIds: z.array(id).max(pageSnapshotSelectionLimit),
+  selectedIds: z.array(id),
   folderId: id.nullable().optional(), documentId: id.optional(), artboardId: id.optional(), layerId: id.optional(),
   jobId: id.optional(), brandId: id.optional(), fontId: id.optional(),
 });
 
 export const chatInput = z.strictObject({
-  message: z.string().trim().max(8000), provider: providerId.default('local'),
+  message: z.string().trim().max(chatMessageLimit), provider: providerId.default('local'),
   conversationId: id.optional(), runId: id.optional(), reasoning: chatEffort.optional(),
   userMessageId: id.optional(), assistantMessageId: id.optional(), page: pageSnapshot.optional(),
   /** Absent fields use the conversation's saved settings. */
@@ -118,7 +119,7 @@ export const chatMessage = z.object({
 });
 
 export const workerTurn = z.strictObject({
-  id, message: chatInput.shape.message, provider: providerId, reasoning: chatEffort.optional(), history: z.string().max(12000),
+  id, message: chatInput.shape.message, provider: providerId, reasoning: chatEffort.optional(), history: z.string().max(120_000),
   page: pageSnapshot.optional(), model: chatModel.optional(), workingDirectory: chatFolder.optional(),
   attachments: z.array(claimedAttachment).max(chatAttachmentLimit).optional(),
   /** The Studio conversation; Jini keeps one live CLI per conversation. Absent runs one-shot. */

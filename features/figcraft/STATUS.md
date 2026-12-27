@@ -19,7 +19,7 @@ FigCraft 0.20.0 is the pinned UI design engine. Sanaa runs the upstream CLI as a
 | `fig.inspect` | read | A Library asset ID and optional layer, scope and tree controls from `inspect.designContext`. |
 | `fig.export` | write | A Library asset ID, a fresh result ID, a format and optional rendering controls from `file.export`. |
 | `fig.convert` | write | A Library asset ID, a fresh result ID and an output format. The catalog documents opening a file, saving `.figcraft` and exporting interchange and rendered formats. The CLI has a dedicated `convert` subcommand with additional `.json` output. It accepts `--strict` for `.figcraft`, `.fig` and `.penpot`. |
-| `fig.run_command` | write | A Library asset ID, a fresh result ID and up to eight `{command, params}` steps. The schema checks paths, hidden characters, size and nesting before engine launch. `text` and `characters` are literal layer content in `node.create` or `node.set`. FigCraft checks the meaning of each command and parameter. |
+| `fig.run_command` | write | A Library asset ID, a fresh result ID and one or more `{command, params}` steps. The schema checks paths, hidden characters, size and nesting before engine launch. `text` and `characters` are literal layer content in `node.create` or `node.set`. FigCraft checks the meaning of each command and parameter. |
 
 ## Studio integration
 

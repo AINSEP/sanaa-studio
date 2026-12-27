@@ -3,7 +3,7 @@ import type { CanvasPoint } from './ports.js';
 
 export type PenAnchor = { point: CanvasPoint; incoming?: CanvasPoint; outgoing?: CanvasPoint };
 export type PenPath = { bounds: Bounds; content: VectorPath };
-export const maxPenAnchors = 256;
+export const maxPenAnchors = 2560;
 export const penStroke = '#28252b';
 
 const pair = ({ x, y }: CanvasPoint) => `${Number(x.toFixed(3))} ${Number(y.toFixed(3))}`;

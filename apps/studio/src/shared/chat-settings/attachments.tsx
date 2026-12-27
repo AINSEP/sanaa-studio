@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import type { ChatAttachment, ChatMessage } from '@jini-ai/chat';
 import { createDaemonAttachmentUploader, type ChatPaneAttachmentUploadOptions } from '@jini-ai/chat/react/chat-pane';
 import { RemixIcon, type useT } from '@jini-ai/ui';
-import type { Asset } from '@sanaa/contracts';
+import { chatAttachmentLimit, chatBatchBytes, maxMediaBytes, mediaLimitMessage, type Asset } from '@sanaa/contracts';
 import type { Session } from '../hooks.js';
 
 type Translate = ReturnType<typeof useT>;
@@ -11,8 +11,10 @@ type Translate = ReturnType<typeof useT>;
 export function useAttachments(session: Session) {
   const [held] = useState(() => new Map<string, File>());
   const { api } = session;
-  const [upload] = useState(() => createDaemonAttachmentUploader({ baseUrl: '', fetch: (url, options) => api.request(String(url), options) }));
+  const [upload] = useState(() => createDaemonAttachmentUploader({ baseUrl: '', fetch: (url, options) => api.request(String(url), options) },
+    { maxAttachmentCount: chatAttachmentLimit, maxAttachmentBytes: maxMediaBytes, maxBatchBytes: chatBatchBytes, timeoutMs: 60 * 60_000 }));
   const uploadAttachments = useRef(async (files: File[], options?: ChatPaneAttachmentUploadOptions) => {
+    if (files.some(file => file.size > maxMediaBytes)) throw new Error(mediaLimitMessage(maxMediaBytes));
     const attachments = await upload(files, options);
     attachments.forEach((attachment, index) => held.set(attachment.path, files[index]!));
     return attachments;
