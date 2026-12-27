@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 import { inflateSync } from 'node:zlib';
 import { z } from 'zod';
 import { zipArchive } from '../../../../development/test-support/zip.js';
-import { proveBlurSettings, proveSlidePosition, type Studio } from './craft-live-proofs.js';
+import { proveBlurSettings, proveSlidePosition, proveTextRecipe, type Studio } from './craft-live-proofs.js';
 
 export type CraftCase = {
   engine: string;
@@ -28,7 +28,8 @@ export const craftCases: readonly CraftCase[] = [
     steps: [{ command: 'layer.new', params: { name: 'Sample Layer' } }] } },
   { engine: 'deckcraft', tool: 'deck.export', source: 'slides.deckcraft', mime: pdf, input: { format: 'pdf' },
     proof: proveSlidePosition },
-  { engine: 'designcraft', tool: 'design.export', source: 'page.idml', mime: pdf, input: { format: 'pdf' } },
+  { engine: 'designcraft', tool: 'design.export', source: 'page.idml', mime: pdf, input: { format: 'pdf' },
+    proof: proveTextRecipe },
   { engine: 'designcraft', tool: 'design.create', mime: project, input: { preset: 'A4',
     steps: [{ command: 'frame.create', params: { rect: [36, 36, 300, 100], content: 'text', text: 'Heading' } }] } },
   { engine: 'effectcraft', tool: 'effect.export', source: 'pattern.mp4', mime: 'video/mp4', input: { format: 'h264' },

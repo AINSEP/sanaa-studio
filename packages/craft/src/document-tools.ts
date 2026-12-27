@@ -38,6 +38,8 @@ export type DocumentToolsConfig = {
   saveNote?: string;
   /** What else an AI edit leaves behind in the editor, in a sentence. */
   editNote?: string;
+  /** What the AI should know before writing the steps of an edit. */
+  editHint?: string;
   /** For a Library file the editor cannot work on as it is: what Studio opens in its place. */
   prepare?(document: EditorDocument, context: ActionContext): Promise<EditorDocument>;
   engine?: DocumentEngineActions;
@@ -119,13 +121,13 @@ const seen = (view: DocumentView, note: string) =>
   shown(view, view.missing === undefined ? note : note + ' No picture of it could be taken: ' + view.missing + '.');
 
 function editTool(session: Session) {
-  const { label, namespace, noun, example, engine, moduleId, editNote = '' } = session.config;
+  const { label, namespace, noun, example, engine, moduleId, editNote = '', editHint = '' } = session.config;
   const effects = engine
     ? 'Replaces the open ' + noun + ' with the edited one, so the editor\'s own undo history starts over; ' + namespace + '.document.revert takes this edit back.'
     : 'Changes the open ' + noun + ' in place. The editor\'s own Undo and ' + namespace + '.document.revert take it back.';
   return defineTool({ id: namespace + '.document.edit', risk: 'write', serialize: false,
     description: 'Run ' + label + ' commands on the ' + noun + ' that is open in the editor, keeping the owner\'s unsaved hand edits.\nUse when: The owner asks for a change to what they are working on.\nDon\'t use when: Making a new Library item from a Library file; use ' + namespace + '.run_command.\nArguments: steps, 1 to 8 of { command, params }; any command from ' + namespace + '.list_commands.\nReturns: Text with each command\'s own output and the state afterwards, and a PNG image of the result. Check the picture. If the text says no picture could be taken, the edit was still made: do not repeat it.\nSide effects: ' + effects + ' Nothing is saved to the Library.' + (editNote && ' ' + editNote) + '\nFails when: ' + notReady(moduleId) + ', or with ' + label + '\'s own message if it refuses a command.\nExample requests: "change this for me"; "add that to what I have open".',
-    keywords: ['edit open ' + noun, 'change current ' + noun, 'run command in editor', 'apply to open document'], usageNotes: liveNotes(label) + seeIt,
+    keywords: ['edit open ' + noun, 'change current ' + noun, 'run command in editor', 'apply to open document'], usageNotes: liveNotes(label) + seeIt + (editHint && ' ' + editHint),
     input: editInput, example: { steps: [{ command: example.command, params: example.params as Record<string, never> }] },
     run: ({ steps }, context) => session.run(context, async (editor, signal) => {
       const view = await actions(session, editor, signal).edit(steps);

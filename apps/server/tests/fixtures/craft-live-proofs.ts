@@ -60,3 +60,35 @@ export async function proveSlidePosition(studio: Studio) {
   const placed = await titles(studio, await add(two, { title: 'Placed slide', at: 1 }));
   assert.deepEqual(placed, [before[0], 'Placed slide', ...before.slice(1)]);
 }
+
+const story = z.object({
+  text: z.string(),
+  chars: z.array(z.object({ over: z.object({ size: z.number().optional() }).optional() })),
+  paras: z.array(z.object({ para: z.object({ align: z.string().optional() }).optional() })),
+});
+const layout = z.object({ stories: z.record(z.string(), story) });
+
+/** One frame's steps as DesignCraft's `textNote` tells the model to write them. */
+const recipe = (text: string, top: number, size: number) => [
+  { command: 'frame.create', params: { rect: [48, top, 548, top + 250], content: 'text', text, caret: false } },
+  { command: 'type.char', params: { attrs: { size } } },
+  { command: 'type.para', params: { attrs: { align: 'center' } } },
+];
+
+/** Size and alignment of every run and paragraph the saved file holds, story by story. */
+async function typeset(studio: Studio, assetId: string) {
+  const { stdout } = await run('unzip', ['-p', await studio.path(assetId), 'document.json'], { timeout: 30_000 });
+  return Object.values(layout.parse(JSON.parse(stdout)).stories).map(({ text, chars, paras }) =>
+    ({ text, sizes: [...new Set(chars.map(run => run.over?.size))], aligns: paras.map(entry => entry.para?.align) }));
+}
+
+export async function proveTextRecipe(studio: Studio) {
+  const first = 'PLANT SWAP\nSATURDAY';
+  const second = 'Bring a cutting.\nCafé à côté.\nПривет, Ελλάδα, 植物交换';
+  const created = await result(studio, 'design.create', { preset: 'A4', steps: recipe(first, 48, 60) });
+  const edited = await result(studio, 'design.run_command', { assetId: created, steps: recipe(second, 320, 24) });
+  assert.deepEqual(await typeset(studio, edited), [
+    { text: first, sizes: [60], aligns: ['center', 'center'] },
+    { text: second, sizes: [24], aligns: ['center', 'center', 'center'] },
+  ]);
+}
