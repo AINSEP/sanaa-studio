@@ -280,6 +280,16 @@ test('SoundCraft typed trim, mix, export and inspect call the intended commands'
   assert.equal(calls.filter(call => call.operation === 'file.bounce_mix').at(-1)?.args.params?.bit_depth, '24');
 }));
 
+test('SoundCraft bounces a centred mono sound from a mono bus, so it keeps its level', posix, () => withModule(variants[0], async (host, fake) => {
+  await value(host, 'modules.install', { id: 'soundcraft' });
+  const { id: assetId } = await importAsset(host, wav, 'Source.wav');
+  const id = randomUUID();
+  await value(host, 'sound.export', { id, assetId, format: 'wav' });
+  assert.equal((await settle(host, 'sound.job.get', id)).state, 'succeeded');
+  const calls = await records<{ operation: string; args: { params?: Record<string, unknown> } }>(fake.calls);
+  assert.equal(calls.find(call => call.operation === 'file.bounce_mix')?.args.params?.source, 'Studio mono');
+}));
+
 test('SoundCraft preserves a plain-text trim refusal without an incident', posix, () => withModule(variants[0], async host => {
   await value(host, 'modules.install', { id: 'soundcraft' });
   const { id: assetId } = await importAsset(host, wav, 'Source.wav');
