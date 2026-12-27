@@ -18,7 +18,7 @@ Browser mode prints a one-time owner pairing link and opens it in your default b
 
 Start in **Library** to import PNG, JPEG, WebP, MP4, MOV or WebM up to 64 MiB each. Folders can be nested. Trash is recoverable. **Video** probes clips, extracts poster frames, trims, concatenates and transcodes to MP4. Select a job to see progress or cancel it. The original media stays intact.
 
-FFmpeg and ffprobe must be installed on absolute PATH entries. Use an FFmpeg build that supports H.264 encoding via `libx264` and AAC. Studio does not bundle either binary. If the tools are missing, Video displays setup instructions. The app-managed installer is wired for checksum-verified artifacts, but automatic downloads are unavailable until a platform build is pinned.
+The desktop apps include Studio’s own LGPL build of FFmpeg and ffprobe, so there is nothing to install. In browser mode, **Install FFmpeg** on the Modules page downloads the same checksum-pinned build, or put both programs on absolute PATH entries yourself. Studio’s copy comes first. An FFmpeg you already have is never changed or replaced, and is used only for what Studio’s cannot do: burning captions into a video (needs `libass`), and making MP4 on Linux (needs `libx264`). Studio does not ship x264. On Windows, MP4 is made with Media Foundation; on an edition without it, Studio needs an FFmpeg with `libx264` too. Preview proxies need Studio’s own encoder, so Linux has none. If something is missing, Video and the Modules page say what to install.
 
 ## Canvas
 

@@ -29,6 +29,7 @@ export function FFmpegRow({ session, useFFmpegHook = useFFmpeg }: { session: Too
       <h2>FFmpeg</h2>
       <p>{t('Converts video and audio for Studio. An optional free download.')}</p>
       <p className="module-meta" role="status">{t(ffmpegNote(model.status, model.failed))}</p>
+      {ffmpegLimits(model.status).map(limit => <p className="module-meta" key={limit}>{t(limit)}</p>)}
       {version && <p className="module-meta">{t('Version')} {version}</p>}
     </div>
     <FFmpegActions model={model}/>
@@ -37,10 +38,20 @@ export function FFmpegRow({ session, useFFmpegHook = useFFmpeg }: { session: Too
 
 function ffmpegNote(status: FFmpegStatus | undefined, failed: boolean) {
   if (!status) return failed ? 'Studio could not check FFmpeg.' : 'Checking video tools…';
-  if (status.source === 'package') return 'Installed';
+  if (status.source === 'package') {
+    return status.mp4 === 'computer' ? 'Installed. MP4 is made with the FFmpeg on this computer.' : 'Installed';
+  }
   const own = status.installerAvailable;
   if (status.ready) return own ? 'Using the FFmpeg on this computer. Some features need Studio’s own copy.' : 'Using the FFmpeg on this computer.';
   return own ? 'Not installed' : 'Studio has no verified FFmpeg download for this computer.';
+}
+
+/** What else this computer needs for work the FFmpeg in use cannot do. */
+function ffmpegLimits(status: FFmpegStatus | undefined) {
+  const limits = [];
+  if (status?.unavailable?.includes('encode')) limits.push('Making MP4 needs an FFmpeg with libx264 on this computer.');
+  if (status?.source === 'package') limits.push('Burning captions into a video needs an FFmpeg with libass on this computer.');
+  return limits;
 }
 
 function FFmpegActions({ model }: { model: ReturnType<typeof useFFmpeg> }) {

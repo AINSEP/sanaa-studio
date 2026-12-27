@@ -34,14 +34,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
         if: ${{ !cancelled() }}
-      - if: ${{ !cancelled() && runner.os == 'macOS' }}
-        run: brew install nasm pkgconf
-      - if: ${{ !cancelled() && runner.os == 'macOS' }}
-        run: pnpm ffmpeg:build
-      - if: ${{ !cancelled() && runner.os == 'macOS' }}
+      # Downloads the published FFmpeg release for this system and puts it in the app.
+      - if: ${{ !cancelled() }}
         run: node apps/desktop/scripts/stage-payload.mjs
-      - if: ${{ !cancelled() && runner.os != 'macOS' }}
-        run: node apps/desktop/scripts/stage-payload.mjs --path-only
       - run: pnpm --filter @sanaa/desktop exec electron-builder --dir --publish never
         if: ${{ !cancelled() }}
       # The launch check installs an editor, whose engine runs in Bubblewrap; this runner allows that only to a named profile.
@@ -64,6 +59,15 @@ jobs:
         run: node apps/desktop/scripts/smoke-launch.mjs
       - if: ${{ !cancelled() && runner.os == 'Linux' }}
         run: xvfb-run --auto-servernum --server-args='-screen 0 1600x1000x24' node apps/desktop/scripts/smoke-launch.mjs
+      # The packaged app works with the FFmpeg inside it, with none on PATH.
+      - if: ${{ !cancelled() && runner.os != 'Linux' }}
+        run: node apps/desktop/scripts/smoke-ffmpeg.mjs
+      - if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: xvfb-run --auto-servernum node apps/desktop/scripts/smoke-ffmpeg.mjs
+      - name: Size of the packaged app
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: du -sk apps/desktop/release/*/
       # The window in each state, for a person to look at.
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
@@ -73,5 +77,5 @@ jobs:
           if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         with:
-          name: studio-${{ matrix.os }}${{ runner.os != 'macOS' && '-path-only' || '' }}
+          name: studio-${{ matrix.os }}
           path: apps/desktop/release/

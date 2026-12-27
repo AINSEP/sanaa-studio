@@ -8,12 +8,14 @@ import { stereoFilter } from './project-render.js';
 
 const seconds = (ms: number) => (ms / 1000).toFixed(3);
 const base = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-n'];
-export type VideoEncoder = 'videotoolbox' | 'path';
+export type VideoEncoder = 'videotoolbox' | 'mediafoundation' | 'path';
 const mp4 = ['-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', '-f', 'mp4'];
 const software = ['-c:v', 'libx264', '-threads', '2', '-preset', 'veryfast', '-crf', '23'];
 const videoToolbox = ['-c:v', 'h264_videotoolbox', '-allow_sw', '1', '-b:v', '4M', '-maxrate', '8M', '-bufsize', '16M'];
-const videoFlags = (encoder: VideoEncoder) => encoder === 'videotoolbox' ? videoToolbox : software;
-const encoders = (encoder: VideoEncoder) => [...videoFlags(encoder), ...mp4];
+// Media Foundation runs on the processor unless a graphics card is asked for, so this needs none.
+const mediaFoundation = ['-c:v', 'h264_mf', '-b:v', '4M'];
+const videoFlags = { videotoolbox: videoToolbox, mediafoundation: mediaFoundation, path: software };
+const encoders = (encoder: VideoEncoder) => [...videoFlags[encoder], ...mp4];
 
 function concatArgs(sources: VideoSource[], output: string, encoder: VideoEncoder) {
   const graphs = sources.flatMap(({ probe }, index) => {
@@ -39,16 +41,17 @@ export function renderArgs(input: { request: Exclude<JobRequest, { operation: 'p
   if (!source) throw new Refusal('invalid_input', 'This operation needs a source clip.');
   if (request.operation === 'transcode') return transcodeArgs({ source: source.path, output, encoder, preset: request.preset });
   const inputArgs = [...base, ...safeInput(source.path)];
-  if (request.operation === 'proxy') return proxyArgs(inputArgs, output);
+  if (request.operation === 'proxy') return proxyArgs(inputArgs, output, encoder);
   if (request.operation === 'poster') return posterArgs(inputArgs, seconds(request.atMs), { packagedPoster: input.packagedPoster, output });
   return [...inputArgs, '-ss', seconds(request.startMs), '-t', seconds(request.endMs - request.startMs),
     '-map', '0:v:0', '-map', '0:a:0?', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', ...encoders(encoder), output];
 }
 
-function proxyArgs(input: string[], output: string) {
+function proxyArgs(input: string[], output: string, encoder: VideoEncoder) {
+  const codec = encoder === 'mediafoundation' ? ['-c:v', 'h264_mf'] : ['-c:v', 'h264_videotoolbox', '-allow_sw', '1'];
   return [...input, '-map', '0:v:0', '-an', '-sn', '-dn',
     '-vf', "scale=w='min(960,iw)':h='min(540,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1,fps=30",
-    '-c:v', 'h264_videotoolbox', '-allow_sw', '1', '-b:v', '1400k', '-g', '30', '-pix_fmt', 'yuv420p',
+    ...codec, '-b:v', '1400k', '-g', '30', '-pix_fmt', 'yuv420p',
     '-movflags', '+faststart', '-f', 'mp4', output];
 }
 
@@ -79,9 +82,9 @@ function transcodeArgs({ source, output, encoder, preset }: { source: string; ou
 }
 
 function applyEncoder(args: string[], encoder: VideoEncoder, vf: number) {
-  if (encoder === 'videotoolbox') {
+  if (encoder !== 'path') {
     const start = args.indexOf('-c:v');
-    if (start >= 0 && vf > start) args.splice(start, vf - start, ...videoToolbox);
+    if (start >= 0 && vf > start) args.splice(start, vf - start, ...videoFlags[encoder]);
   } else {
     const preset = args.indexOf('-preset');
     if (preset >= 0) args.splice(preset, 0, '-threads', '2');
@@ -100,11 +103,15 @@ export function streamProgress(required: { durationMs: number; progress(value: n
   };
 }
 
+const timelineFlags = {
+  videotoolbox: ['-c:v', 'h264_videotoolbox', '-allow_sw', '1', '-profile:v', 'high', '-b:v', '8M', '-maxrate', '12M', '-bufsize', '24M'],
+  mediafoundation: ['-c:v', 'h264_mf', '-b:v', '8M'],
+  path: ['-c:v', 'libx264', '-profile:v', 'high', '-preset', 'veryfast', '-crf', '23', '-threads', '2'],
+};
+
 function renderTimelineArgs({ sources, output, encoder, filterScript }: Parameters<typeof renderArgs>[0]): string[] {
   if (!filterScript) throw new Refusal('invalid_input', 'The render filter graph is missing.');
-  const flags = encoder === 'videotoolbox'
-    ? ['-c:v', 'h264_videotoolbox', '-allow_sw', '1', '-profile:v', 'high', '-b:v', '8M', '-maxrate', '12M', '-bufsize', '24M']
-    : ['-c:v', 'libx264', '-profile:v', 'high', '-preset', 'veryfast', '-crf', '23', '-threads', '2'];
+  const flags = timelineFlags[encoder];
   return [...base, ...sources.flatMap(timelineInput), '-filter_complex_threads', '2',
     '-filter_complex_script', filterScript, '-map', '[vout]', '-map', '[aout]', ...flags, '-pix_fmt', 'yuv420p',
     '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-movflags', '+faststart', '-f', 'mp4', output];

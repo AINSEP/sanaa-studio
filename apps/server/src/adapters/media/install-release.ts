@@ -19,7 +19,7 @@ export async function installRelease(input: InstallRelease): Promise<Awaited<Ret
   try {
     const archive = join(staging, 'release.tar.gz');
     const unpacked = join(staging, 'distribution');
-    await archivePort.download({ url: release.url, archive, signal });
+    await archivePort.download({ url: release.url, sha256: release.sha256, archive, signal });
     await verifyArchive({ archive, signal, expected: release.sha256 });
     await mkdir(unpacked);
     signal.throwIfAborted();

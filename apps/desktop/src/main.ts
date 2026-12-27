@@ -12,7 +12,7 @@ import { guardEditorLeave } from './leave-window.js';
 import { quitThroughServer } from './lifecycle.js';
 import { createDesktopReporter } from './reporter.js';
 import { createStudioProtocol, studioOrigin } from './proxy.js';
-import { spawnServer } from './server-child.js';
+import { serverExecutable, spawnServer } from './server-child.js';
 import { claimStudio } from './single-instance.js';
 import { guardWindow } from './window-guard.js';
 
@@ -55,17 +55,26 @@ async function boot() {
   routeQuitSignals({ processLike: { on: ({ signal, listener }) => process.on(signal, listener) },
     quit: forceQuit, forceExit: () => app.exit(1), deadlineMs: 10_000 });
   const homeBin = join(homedir(), '.local', 'bin');
-  child = spawnServer({ ...paths(), exec: process.execPath, data: environment.SANAA_DATA_DIR ?? app.getPath('userData'),
+  const exec = serverExecutable({ packaged: app.isPackaged, resources: process.resourcesPath, execPath: process.execPath });
+  child = spawnServer({ ...paths(), exec, data: environment.SANAA_DATA_DIR ?? app.getPath('userData'),
     path: [environment.PATH, homeBin].filter(Boolean).join(delimiter) });
   const { address, cookie } = await child.ready;
   if (stopping || forced) return;
-  child.child.once('exit', () => {
-    if (!stopping && !forced) { dialog.showErrorBox('Sanaa Studio', 'The local server stopped. Reopen Studio to restart it.'); app.quit(); }
+  child.child.once('exit', (code, signal) => {
+    if (!stopping && !forced) reportServerStop(code, signal);
   });
   studioProtocol.install({ address, cookie, report: error => {
     reporter.record({ error, operation: 'desktop.protocol', step: 'Load Studio resource' });
   } });
   openStudioWindow();
+}
+
+/** Recorded before the dialog: showErrorBox blocks this process, so nothing after it runs until someone answers. */
+function reportServerStop(code: number | null, signal: NodeJS.Signals | null) {
+  const error = new Error('The local server stopped with exit code ' + code + ' and signal ' + signal + '.');
+  const { errorId } = reporter.record({ error, operation: 'desktop.server', step: 'Run local server' });
+  dialog.showErrorBox('Sanaa Studio', 'The local server stopped. Reopen Studio to restart it. ' + errorId);
+  app.quit();
 }
 
 function openStudioWindow() {
