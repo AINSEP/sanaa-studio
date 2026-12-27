@@ -48,9 +48,13 @@ function projectMaker(params: unknown): string | undefined {
 }
 
 export const maxMediaBytes = studioLimits.mediaBytes;
+export const maxImageBytes = studioLimits.imageBytes;
 export const maxDocumentBytes = studioLimits.documentBytes;
+/** A file opened in an editor is held whole in the server's memory and again in the editor page's. */
+export const editorFileBytes = 1024 ** 3;
 export function mediaByteLimit(kind: MediaKind) {
-  return kind === 'image' || kind === 'video' ? maxMediaBytes : maxDocumentBytes;
+  if (kind === 'video') return maxMediaBytes;
+  return kind === 'image' || kind === 'vector' ? maxImageBytes : maxDocumentBytes;
 }
 const count = z.number().int().nonnegative();
 export const libraryCounts = z.object({ all: count, images: count, videos: count, trash: count });

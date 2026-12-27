@@ -3,12 +3,12 @@ import { constants } from 'node:fs';
 import { mkdir, open, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Refusal } from '@sanaa/contracts';
-import { maxMediaBytes } from '../media/files.js';
+import { maxImageBytes } from '@sanaa/contracts';
+import { fileLimit } from '../media/inspect.js';
 import { imageFormat, removeLocation } from './location.js';
 
 export type FilingCopy = { path: string; dispose(): Promise<void> };
 const unreadable = 'Sanaa could not open this edited image as a regular file, so it was not saved.';
-const tooLarge = 'The file exceeds the 64 MiB local media limit.';
 const unsupported = 'Sanaa can only remove location data from PNG, JPEG, WebP and GIF images, so this file was not saved.';
 
 /**
@@ -43,15 +43,15 @@ async function readImage(path: string): Promise<Buffer> {
   try {
     const file = await handle.stat();
     if (!file.isFile()) throw new Refusal('invalid_input', unreadable);
-    if (file.size > maxMediaBytes) throw new Refusal('invalid_input', tooLarge);
-    const buffer = Buffer.alloc(Math.min(file.size, maxMediaBytes) + 1);
+    if (file.size > maxImageBytes) throw fileLimit(maxImageBytes);
+    const buffer = Buffer.alloc(Math.min(file.size, maxImageBytes) + 1);
     let filled = 0;
     while (filled < buffer.length) {
       const { bytesRead } = await handle.read(buffer, filled, buffer.length - filled, filled);
       if (!bytesRead) break;
       filled += bytesRead;
     }
-    if (filled > maxMediaBytes) throw new Refusal('invalid_input', tooLarge);
+    if (filled > maxImageBytes) throw fileLimit(maxImageBytes);
     return buffer.subarray(0, filled);
   } finally { await handle.close(); }
 }

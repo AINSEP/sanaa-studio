@@ -16,7 +16,7 @@ pnpm desktop
 
 Browser mode prints a one-time owner pairing link and opens it in your default browser. The link expires after two minutes. Set `SANAA_OPEN_BROWSER=0` to open it yourself. If you lose the session or the link expires, restart the server for a fresh link. Electron pairs its window automatically. Browser mode uses `.sanaa/` in the current directory unless `SANAA_DATA_DIR` is set. Electron uses its application data directory by default. Do not point two running hosts at the same directory.
 
-Start in **Library** to import PNG, JPEG, WebP, MP4, MOV or WebM up to 64 MiB each. Folders can be nested. Trash is recoverable. **Video** probes clips, extracts poster frames, trims, concatenates and transcodes to MP4. Select a job to see progress or cancel it. The original media stays intact.
+Start in **Library** to import PNG, JPEG, WebP, MP4, MOV or WebM. Videos may be up to 16 GiB and pictures up to 256 MiB, as far as free disk space allows. Folders can be nested. Trash is recoverable. **Video** probes clips, extracts poster frames, trims, concatenates and transcodes to MP4. Select a job to see progress or cancel it. The original media stays intact.
 
 FFmpeg and ffprobe must be installed on absolute PATH entries. Use an FFmpeg build that supports H.264 encoding via `libx264` and AAC. Studio does not bundle either binary. If the tools are missing, Video displays setup instructions. The app-managed installer is wired for checksum-verified artifacts, but automatic downloads are unavailable until a platform build is pinned.
 

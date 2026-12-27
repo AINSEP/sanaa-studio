@@ -93,8 +93,8 @@ test('session stages only files matching their Library type and validates plain 
   assert.equal(output, join(session.folders.output, 'result.json'));
   await writeFile(output, '[true,42,{"name":"a plain export"}]');
   await session.validate({ path: output, mime: 'application/json' });
-  await truncate(output, 16 * 1024 ** 2 + 1);
-  await assert.rejects(session.validate({ path: output, mime: 'application/json' }), { code: 'invalid_input', message: /16 MiB/ });
+  await truncate(output, 160 * 1024 ** 2 + 1);
+  await assert.rejects(session.validate({ path: output, mime: 'application/json' }), { code: 'invalid_input', message: /160 MiB/ });
   await writeFile(output, '[broken');
   await assert.rejects(session.validate({ path: output, mime: 'application/json' }), { code: 'invalid_input', message: /JSON syntax/ });
   assert.throws(() => session.output('../escape.json'), { code: 'invalid_input' });

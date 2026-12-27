@@ -17,10 +17,13 @@ export const studioLimits = {
   projectDepth: budget('PROJECT_DEPTH', 24),
   renderSegments: budget('RENDER_SEGMENTS', 2_000),
   renderInputs: budget('RENDER_INPUTS', 256),
-  renderBytes: budget('RENDER_BYTES', 512 * 1024 ** 2),
+  renderBytes: budget('RENDER_BYTES', 32 * 1024 ** 3),
   concatClips: budget('CONCAT_CLIPS', 64),
-  mediaBytes: budget('MEDIA_BYTES', 64 * 1024 ** 2),
-  documentBytes: budget('DOCUMENT_BYTES', 256 * 1024 ** 2),
+  /** Videos. They are streamed to and from disk, so free disk space is what really bounds them. */
+  mediaBytes: budget('MEDIA_BYTES', 16 * 1024 ** 3),
+  /** Pictures and SVG are read whole and turned into data URLs, and V8 holds no string over 2^29 characters. */
+  imageBytes: budget('IMAGE_BYTES', 256 * 1024 ** 2),
+  documentBytes: budget('DOCUMENT_BYTES', 2 * 1024 ** 3),
   uuidBatch: budget('UUID_BATCH', 256),
   craftStepOutputBytes: budget('CRAFT_STEP_OUTPUT_BYTES', 4 * 1024),
   craftOutputBytes: budget('CRAFT_OUTPUT_BYTES', 16 * 1024),

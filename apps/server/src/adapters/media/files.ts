@@ -2,7 +2,7 @@ import { studioLimits } from '@sanaa/contracts';
 import { createHash, randomUUID } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { mkdir, readFile, rename, rm, stat, writeFile, type FileHandle } from 'node:fs/promises';
-import { extname, join } from 'node:path';
+import { dirname, extname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { fontBytesLimit, maxMediaBytes, Refusal, type Asset, type Probe } from '@sanaa/contracts';
 import sharp from 'sharp';
@@ -11,6 +11,7 @@ import { projectEngine } from './projects.js';
 import { mimeType, signatureBytes } from './signatures.js';
 import { checkZipDocument, zipDocument } from './zip-documents.js';
 import { svgDimensions, svgRoot } from './svg.js';
+import { ensureSpace } from './disk.js';
 
 export { maxMediaBytes };
 export const maxRenderBytes = studioLimits.renderBytes;
@@ -72,6 +73,7 @@ async function sealFile(required: SealOptions & MediaOptions & { path: string; b
       name: name ?? path, limit: required.kind === 'render' ? maxRenderBytes : undefined, sidecar: required.kind === 'srt',
     });
     const { mime, bytes } = media;
+    await ensureSpace(blobs, bytes);
     const blob = await copyAndHash(file, { temporary, bytes });
     const probe = knownProbe ?? await probeFile({ ...required, media, path: temporary });
     await keepBlob(temporary, { path: join(blobs, blob), bytes });
@@ -87,7 +89,9 @@ type UploadKind = 'media' | 'font';
 type UploadOptions = { kind?: UploadKind; name?: string };
 type Upload = Buffer | AsyncIterable<Buffer>;
 
-type UploadSignature = { name?: string; checked?: { mime: Asset['mime']; header: Buffer; limit: number } };
+/** How much of an upload is written between two looks at the free disk space. */
+const spaceCheckBytes = 64 * 1024 ** 2;
+type UploadSignature = { directory: string; name?: string; checked?: { mime: Asset['mime']; header: Buffer; limit: number } };
 
 function classifyUpload(header: Buffer, signature: UploadSignature) {
   const mime = mimeType(header, signature.name);
@@ -95,11 +99,22 @@ function classifyUpload(header: Buffer, signature: UploadSignature) {
   return signature.checked;
 }
 
+function spaceWatch(directory: string) {
+  let checked = 0;
+  return async (written: number) => {
+    if (written - checked < spaceCheckBytes) return;
+    checked = written;
+    await ensureSpace(directory);
+  };
+}
+
 /** Classify the prefix before writing the rest of an HTTP upload, and use the limit for that signature. */
 async function* mediaChunks(input: AsyncIterable<Buffer>, signature: UploadSignature) {
   const header = Buffer.alloc(signatureBytes);
   let filled = 0;
   let total = 0;
+  const room = spaceWatch(signature.directory);
+  await ensureSpace(signature.directory);
   for await (const chunk of input) {
     if (!signature.checked) {
       filled += chunk.copy(header, filled, 0, signatureBytes - filled);
@@ -108,6 +123,7 @@ async function* mediaChunks(input: AsyncIterable<Buffer>, signature: UploadSigna
     const limit = signature.checked?.limit;
     total += chunk.length;
     if (limit !== undefined && total > limit) throw fileLimit(limit);
+    await room(total);
     yield chunk;
   }
   if (!signature.checked) classifyUpload(header.subarray(0, filled), signature);
@@ -115,7 +131,7 @@ async function* mediaChunks(input: AsyncIterable<Buffer>, signature: UploadSigna
 
 async function writeUpload(path: string, input: Upload, { kind, name }: UploadOptions) {
   if (kind === 'font') return writeFontUpload(path, input);
-  const signature: UploadSignature = { name };
+  const signature: UploadSignature = { directory: dirname(path), name };
   if (Buffer.isBuffer(input)) {
     const { limit } = classifyUpload(input.subarray(0, signatureBytes), signature);
     if (input.length > limit) throw fileLimit(limit);

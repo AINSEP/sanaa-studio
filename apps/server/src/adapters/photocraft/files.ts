@@ -1,5 +1,5 @@
 import { open } from 'node:fs/promises';
-import { psdMime, Refusal } from '@sanaa/contracts';
+import { psdMime, Refusal, editorFileBytes } from '@sanaa/contracts';
 import { maxPixels, maxSide, type ExportFormat } from '@sanaa/photocraft/contracts';
 import { checkOutputFile, copySource } from '../craft/files.js';
 import { readImageHeader, type ImageHeader } from '../craft/image-header.js';
@@ -8,7 +8,8 @@ import { readImageHeader, type ImageHeader } from '../craft/image-header.js';
 export type Source = { path: string; mime: string };
 export type Size = { width: number; height: number };
 
-const outputBytes = 256 * 1024 * 1024;
+/** The result is read whole and shown in the editor. */
+const outputBytes = editorFileBytes;
 /** The closed list of source types the engine reads, with the extension each staged copy gets. */
 const sourceTypes: Readonly<Record<string, string>> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', [psdMime]: 'psd' };
 
@@ -52,7 +53,7 @@ async function readPsdSize(path: string): Promise<Size | undefined> {
 /** The engine's output must be a regular, non-empty file in the requested format, within the size limits. */
 export async function checkOutput(path: string, format: ExportFormat): Promise<Size> {
   await checkOutputFile({ path, maxBytes: outputBytes, invalid: 'PhotoCraft did not write a regular image file.',
-    oversized: 'The edited image is larger than 256 MB.' });
+    oversized: 'The edited image is larger than 1 GiB.' });
   const header = await readImageHeader(path);
   if (header?.format !== format) throw new Error('PhotoCraft wrote ' + (header?.format ?? 'unknown') + ' bytes for a ' + format + ' export.');
   return withinLimits(header);

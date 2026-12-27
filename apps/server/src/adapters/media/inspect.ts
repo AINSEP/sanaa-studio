@@ -5,7 +5,8 @@ import { checkZipDocument, zipDocument } from './zip-documents.js';
 import { mimeType, signatureBytes } from './signatures.js';
 
 export const fileLimit = (limit: number) => new Refusal('invalid_input', 'The file exceeds the ' + limit / 1024 ** 2 + ' MiB local media limit.');
-const maxJsonBytes = 16 * 1024 ** 2;
+/** A JSON document is parsed whole to check it. */
+const maxJsonBytes = 160 * 1024 ** 2;
 
 export function uploadByteLimit(mime: Asset['mime']): number {
   return mime === 'application/json' ? maxJsonBytes : mediaByteLimit(mediaKindOf(mime));

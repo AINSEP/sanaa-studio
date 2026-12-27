@@ -159,13 +159,13 @@ test('aborting a run stops the program and its children before staging is cleare
 test('output must be a regular file in the requested format within the size limits', posixOnly, () => withEngine({}, async context => {
   await writeFile(join(context.bin, 'wide.png'), pngBytes(8193, 1));
   await writeFile(join(context.bin, 'large.png'), pngBytes(1, 1));
-  await truncate(join(context.bin, 'large.png'), 256 * 1024 * 1024 + 1);
+  await truncate(join(context.bin, 'large.png'), 1024 ** 3 + 1);
   const cases: [string, (error: unknown) => boolean][] = [
     [': > "$out"', incident],
     ['/bin/ln -s "$dir/out.png" "$out"', incident],
     ['/bin/cp "$dir/out.jpg" "$out"', incident],
     ['/bin/cp "$dir/wide.png" "$out"', refusal('invalid_input', /8192 pixels/)],
-    ['/bin/ln "$dir/large.png" "$out"', refusal('invalid_input', /256 MB/)],
+    ['/bin/ln "$dir/large.png" "$out"', refusal('invalid_input', /1 GiB/)],
   ];
   for (const [run, expected] of cases) {
     await writeStandIn(context.program, { run });

@@ -1,6 +1,7 @@
-import { readFile } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
 import type { ChatFiles } from '@sanaa/chat';
-import { label, Refusal, type ClaimedAttachment } from '@sanaa/contracts';
+import { label, maxImageBytes, Refusal, type ClaimedAttachment } from '@sanaa/contracts';
 import sharp from 'sharp';
 import type { createMediaFiles } from '../../adapters/media/files.js';
 import { mimeType } from '../../adapters/media/signatures.js';
@@ -17,13 +18,15 @@ const textPage = 60_000;
 export function chatFiles(media: () => ChatMedia): ChatFiles {
   return {
     async read(file, offset) {
+      // Read whole, so a very large attachment is saved to the Library instead.
+      if ((await stat(file.path)).size > maxImageBytes) throw new Refusal('unavailable', 'This file is too large to read here. Save it to the Library instead.');
       const bytes = await readFile(file.path);
       const mime = sniff(bytes, file.name);
       return mime && pictures.has(mime) ? picture(file, bytes, mime) : text(file, bytes, offset);
     },
     async save(file, folderId) {
       const { files, library } = media();
-      const { uploadId } = await files.stage(await readFile(file.path), { name: file.name });
+      const { uploadId } = await files.stage(createReadStream(file.path), { name: file.name });
       try { return await library.service.import({ id: uploadId, uploadId, name: label.parse(file.name.slice(0, 160)), folderId }); }
       finally { await files.release(uploadId); }
     },
