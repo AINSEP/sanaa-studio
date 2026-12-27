@@ -8,8 +8,8 @@ export const inspectInput = z.strictObject({ assetId: id });
 
 /** file.exportPdf uses 1-based positions. Omitting pages exports the full document. */
 const pdfPages = z.union([
-  z.array(z.number().int().positive()).min(1).max(256),
-  z.string().max(512).regex(/^[1-9][0-9]*(?:-[1-9][0-9]*)?(?:,[1-9][0-9]*(?:-[1-9][0-9]*)?)*$/),
+  z.array(z.number().int().positive()).min(1).max(10_000),
+  z.string().max(20_000).regex(/^[1-9][0-9]*(?:-[1-9][0-9]*)?(?:,[1-9][0-9]*(?:-[1-9][0-9]*)?)*$/),
 ]);
 
 export const exportInput = z.strictObject({
