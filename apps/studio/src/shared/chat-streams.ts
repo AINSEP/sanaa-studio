@@ -4,9 +4,8 @@ import type { StudioApi } from './api.js';
 
 const frame = z.object({ run: z.string(), chunk: z.string() });
 const runBody = z.object({ runId: z.string() });
-const eventStream = { headers: { 'content-type': 'text/event-stream' } };
 type Reader = ReadableStreamDefaultController<Uint8Array>;
-type Shared = { id: string; runs: Map<string, Reader>; end: AbortController; opened: Promise<void> };
+type Shared = { id: string; runs: Map<string, Reader>; end: AbortController; opened: Promise<Headers> };
 const streams = new WeakMap<StudioApi, ReturnType<typeof createStreams>>();
 
 /** The one set of reply connections for this page, however many chats are replying. */
@@ -43,10 +42,11 @@ function createHub(api: StudioApi) {
     stream.runs.clear();
   }
   function open() {
-    const stream: Shared = { id: crypto.randomUUID(), end: new AbortController(), runs: new Map(), opened: Promise.resolve() };
+    const stream: Shared = { id: crypto.randomUUID(), end: new AbortController(), runs: new Map(), opened: Promise.resolve(new Headers()) };
     stream.opened = api.request('/api/chat/stream?hub=' + stream.id, { signal: stream.end.signal }).then(response => {
       if (!response.ok || !response.body) throw new Error('The assistant could not reach the local server.');
       void readFrames(response.body, value => { deliver(stream, value); }).finally(() => { drop(stream); });
+      return response.headers;
     });
     stream.opened.catch(() => { drop(stream); });
     return stream;
@@ -71,9 +71,9 @@ function createHub(api: StudioApi) {
     const body = replyBody(stream, runId, stop);
     failOnAbort(stream, { run: runId, signal: init.signal, stop });
     try {
-      await stream.opened;
+      const headers = await stream.opened;
       const response = await api.request(url + '?hub=' + stream.id, init);
-      if (response.ok) return new Response(body, eventStream);
+      if (response.ok) return new Response(body, { headers });
       leave(stream, runId);
       return response;
     } catch (error) {

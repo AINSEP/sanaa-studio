@@ -3,8 +3,8 @@ import type { ServerResponse } from 'node:http';
 import timers from 'node:timers/promises';
 import { id, Refusal, type Failure, type Outcome } from '@sanaa/contracts';
 import { z } from 'zod';
-import { jobEventChannel } from '../adapters/jini/job-event-channel.js';
-import type { JobEventChannel } from '../ports/job-event-channel.js';
+import { jobEventChannel } from '../adapters/jini/event-channel.js';
+import type { EventChannel } from '../ports/event-channel.js';
 
 /** Video and module jobs share this envelope; each tool's own schema already checked the rest. */
 const jobState = z.looseObject({ id, state: z.string() });
@@ -71,7 +71,7 @@ async function readJob(read: ReadJob, signal: AbortSignal): Promise<Outcome> {
   }
 }
 
-async function followJob(channel: JobEventChannel, read: ReadJob, { signal, stop }: { signal: AbortSignal; stop: AbortController }) {
+async function followJob(channel: EventChannel, read: ReadJob, { signal, stop }: { signal: AbortSignal; stop: AbortController }) {
   const first = await read();
   if (!first.ok) return first;
   channel.onClose(() => stop.abort());
@@ -80,7 +80,7 @@ async function followJob(channel: JobEventChannel, read: ReadJob, { signal, stop
   channel.end();
 }
 
-async function stream(channel: JobEventChannel, follow: { first: Outcome; read: ReadJob }, signal: AbortSignal) {
+async function stream(channel: EventChannel, follow: { first: Outcome; read: ReadJob }, signal: AbortSignal) {
   let previous = '';
   let outcome = follow.first;
   while (outcome.ok) {

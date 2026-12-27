@@ -191,3 +191,18 @@ test('replies beyond the first share one stream, and stopping one leaves the oth
   assert.equal(await third.text(), frame);
   await first.body!.cancel();
 });
+
+test('a reply read over the shared stream carries that connection\u2019s own response headers', async () => {
+  const { chatStreams } = await import('../src/shared/chat-streams.js');
+  const headers = { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache, no-transform' };
+  const api = createApi(async url => String(url).startsWith('/api/chat/stream')
+    ? new Response(new ReadableStream<Uint8Array>(), { headers })
+    : new Response(new ReadableStream<Uint8Array>()));
+  const streams = chatStreams(api);
+  const send = (runId: string) => streams.fetch('/api/chat', { method: 'POST', body: JSON.stringify({ runId }) });
+  const first = await send('a');
+  const second = await send('b');
+  assert.deepEqual(Object.fromEntries(second.headers), headers);
+  await second.body!.cancel();
+  await first.body!.cancel();
+});
