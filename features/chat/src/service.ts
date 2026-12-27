@@ -64,9 +64,15 @@ export function createChat(deps: Dependencies): ChatService {
   };
 }
 type State = { latest?: Run; previous?: Run; pending?: Promise<void>; claimed: Map<string, ClaimedAttachment[]> };
+const gone = 'This attachment is no longer available. Attach it again.';
+const notAttached = 'The message being answered has no attached file with this id. If it is the uploadId of a staged upload, '
+  + 'do not ask for the file again: pass it, without an attachment: prefix, to asset.import (media and documents) or '
+  + 'fonts.install (fonts). A file attached to an earlier message must be attached again.';
 function claimedFile({ pending, latest, claimed }: State, id: string) {
-  const file = pending && latest && claimed.get(latest.id)?.find(entry => entry.id === id);
-  if (!file) throw new Refusal('not_found', 'This attachment is no longer available. Attach it again.');
+  const running = pending ? latest : undefined;
+  const file = running && claimed.get(running.id)?.find(entry => entry.id === id);
+  // With no reply running there is nothing to tell an ended attachment from an id that never was one.
+  if (!file) throw new Refusal('not_found', running ? notAttached : gone);
   return file;
 }
 /** Which CLIs there are, their models and the owner's selected provider. */

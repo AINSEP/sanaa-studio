@@ -2,6 +2,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { exportCommands, type AnimationFormat, type AnimationInput, type AnimationInspection } from '@sanaa/anicraft/contracts';
 import { Refusal, type Asset, type CraftRelease, type ModuleAsset } from '@sanaa/contracts';
 import type { DocumentEdit, DocumentWork } from '@sanaa/craft/document';
+import { newDocument } from '@sanaa/craft/new-document';
 import { engineJson, inspectionResult } from '@sanaa/craft/output';
 import { z } from 'zod';
 import { createDocumentEngine, runSteps, type DocumentProgram, type EngineSession } from '../craft/document.js';
@@ -48,20 +49,33 @@ function stageAnimation(session: EngineSession, source: ModuleAsset) {
   return session.stage({ source, name: 'source.anicraft', native: 'anicraft' });
 }
 
-async function animate(work: DocumentEdit<AnimationInput, AnimationFormat>, session: EngineSession, host: VideoHost) {
+type Work = DocumentEdit<AnimationInput, AnimationFormat>;
+
+/** How the job gets its document: file.new for a new one, or the staged Library file. */
+async function starting({ plan, sources }: Work, session: EngineSession) {
+  if (plan.input.kind === 'new') {
+    const { step, name, named } = newDocument(plan, 'anicraft', 'Animation');
+    // A new document's request holds file.new's settings, not the save command's.
+    return { step, request: {}, naming: { name, named } };
+  }
+  const path = await stageAnimation(session, requireAnimation(sources[0]));
+  return { step: { command: 'file.open', params: { path } }, request: plan.request, naming: {} };
+}
+
+async function animate(work: Work, session: EngineSession, host: VideoHost) {
   const { plan, sources } = work;
   const { extension } = plan.input;
-  const source = await stageAnimation(session, requireAnimation(sources[0]));
+  const { step, request, naming } = await starting(work, session);
   const video = await videoJob({ steps: plan.steps, source: sources[1], signal: work.signal }, session, host);
   const path = session.output('result.' + extension);
   const texts = await session.run(async commands => {
-    await commands.command({ command: 'file.open', params: { path: source } });
+    await commands.command(step);
     const results = await runSteps({ ...work, steps: video.steps }, commands);
     const finish = plan.format === 'anicraft' ? 'file.save_as' : exportCommands[plan.format];
-    await commands.command({ command: finish, params: { ...plan.request, path } });
+    await commands.command({ command: finish, params: { ...request, path } });
     return results;
   }, video.helper);
-  const file = { path, mime: mimes[plan.format], native: plan.format === 'anicraft' ? 'anicraft' : undefined, extension, key: 'animation' };
+  const file = { path, mime: mimes[plan.format], native: plan.format === 'anicraft' ? 'anicraft' : undefined, extension, key: 'animation', ...naming };
   if (file.native) {
     await session.validate(file);
     await validateDocument(path);

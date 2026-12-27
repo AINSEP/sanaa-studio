@@ -112,6 +112,7 @@ async function composeHost({ config, root, agent, trace, recovery }: Composed) {
   return compose({ root, parentPid: config.SANAA_DESKTOP_PID ?? process.pid, pid: process.pid,
     path, windows,
     voiceSource: file('./voice-speech-helper.swift'), mediaPlugin, agent,
+    textFonts: fromSource ? undefined : file('./fonts'),
     observability: trace?.observability, onLocalAccessLocked: recovery, agentSelfApproval: config.SANAA_TEST_AGENT_SELF_APPROVAL === '1',
     pdfLaunch: pdf.launch,
     modules: editors => moduleCatalog(fromSource ? config.SANAA_DEV_MODULES : undefined, { ...locations, editors }, pdf) });

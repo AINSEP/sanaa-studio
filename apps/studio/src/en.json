@@ -1164,5 +1164,9 @@
   "Installed. MP4 is made with the FFmpeg on this computer.": "Installed. MP4 is made with the FFmpeg on this computer.",
   "Making MP4 needs an FFmpeg with libx264 on this computer.": "Making MP4 needs an FFmpeg with libx264 on this computer.",
   "Burning captions into a video needs an FFmpeg with libass on this computer.": "Burning captions into a video needs an FFmpeg with libass on this computer.",
-  "Installing…": "Installing…"
+  "Installing…": "Installing…",
+  "New animation": "New animation",
+  "Create animation": "Create animation",
+  "Frames per second": "Frames per second",
+  "Creation progress": "Creation progress"
 }
