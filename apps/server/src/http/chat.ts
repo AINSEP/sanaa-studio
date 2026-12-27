@@ -21,6 +21,8 @@ export function openChatStream(host: Host, res: ServerResponse, name: string | n
   const streams = shared.get(host) ?? new Map<string, Shared>();
   shared.set(host, streams);
   if (!key || streams.has(key)) throw new Refusal('invalid_input', 'Send a new chat stream ID.');
+  // The page can go while its access is still being checked. That close has been and gone, so nothing would forget it.
+  if (res.destroyed) return;
   const stream: Shared = { res, stops: new Set() };
   streams.set(key, stream);
   res.writeHead(200, eventStream);
