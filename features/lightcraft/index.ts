@@ -7,7 +7,7 @@ import { lightHygiene, type LightFormat, type LightInspection } from './contract
 import { lightcraftEditor } from './editor.js';
 import { lightcraftEngineArtifact } from './engine-artifact.js';
 import { lightcraftManifest } from './manifest.js';
-import catalog from './catalog/0.23.0.json' with { type: 'json' };
+import catalog from './catalog/0.24.0.json' with { type: 'json' };
 import notices from './release-notices.json' with { type: 'json' };
 import { lightTools } from './src/tools.js';
 

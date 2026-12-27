@@ -6,7 +6,7 @@ import type { CraftEditorPage, ModuleDefinition } from '@sanaa/contracts';
  */
 export const lightcraftPage = {
   moduleId: 'lightcraft',
-  version: '0.23.0',
+  version: '0.24.0',
   entry: 'index.html',
   // LightCraft's embedding mode: it imports posted pictures and hands exports to the page that frames it.
   query: 'host=parent',

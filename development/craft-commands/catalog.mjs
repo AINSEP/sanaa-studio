@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 
 export const counts = Object.freeze({
-  materialcraft: 137, pdfcraft: 237, texturecraft: 257, deckcraft: 331, anicraft: 406, lightcraft: 434,
+  materialcraft: 137, pdfcraft: 237, texturecraft: 257, deckcraft: 331, anicraft: 406, lightcraft: 487,
   soundcraft: 485, designcraft: 612, filmcraft: 748, effectcraft: 770, figcraft: 809, photocraft: 961,
   vectorcraft: 1740,
 });
