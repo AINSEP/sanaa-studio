@@ -81,8 +81,12 @@ export class ReadFailure extends Error {}
 // Studio talks to this computer: losing the internet must not pause reads, and focus never refreshed them.
 const readEnvironment = { isOnline: () => true, subscribeOnline: () => () => undefined, subscribeFocus: () => () => undefined };
 
+// Static renders never mount the provider, so their disposable cache needs no eviction timers.
+const staticReadTiming = { scheduler: { schedule: () => undefined, cancel: () => undefined } };
+
 export function ReadProvider({ children }: { children?: ReactNode }) {
-  return createElement(FetchQueryProvider, { environment: readEnvironment, children });
+  const timing = typeof window === 'undefined' ? staticReadTiming : {};
+  return createElement(FetchQueryProvider, { environment: readEnvironment, children, ...timing });
 }
 
 /** The one door to Jini's fetch cache. A failed re-read keeps the last good value. */
