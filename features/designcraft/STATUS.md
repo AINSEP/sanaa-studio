@@ -16,6 +16,7 @@
 - `design.export` writes a PDF via `file.exportPdf`. Its page selections use 1-based positions. The host supplies the output path.
 - `design.convert` uses `file.open` and `file.saveAs` to convert to native DesignCraft or IDML. IDML exports report omitted editorial notes and flattened endnotes in the job notices.
 - `design.run_command` takes one to eight catalog steps and targets a new native DesignCraft project. The contracts bound step count, size, depth and path-like strings. DesignCraft validates each command's own parameters. The only path exemption is `text`, which `frame.create` and `text.insert` use for literal story content. Hidden characters are refused there too.
+- `design.create` takes no source: an optional name, `file.new` settings (preset, intent, size, pages, facing pages, columns, gutter, margins, bleed; sizes in points) and up to eight steps, saved with `file.saveAs` as a new native project. That `file.new` works on an engine with nothing open is checked by `craft-modules.e2e.test.ts` in CI; the other tests use a fake CLI.
 - The Linux CLI was exercised headlessly with a generated two-page project. It opened and inspected the native file, exported the first page to PDF, and converted native to IDML and back.
 
 ## Studio integration
@@ -53,4 +54,4 @@
 Known limits:
 - DesignCraft 0.23.0 registers no `beforeunload` guard, also when it runs alone: reloading the page drops unsaved work without asking (ArtCraft's fault; to see it, draw a rectangle and reload). Studio therefore warns after any click or key in the editor that follows an open or save of its own, even when nothing changed. Work started before Studio opened or saved anything is not guarded.
 - The editor's own Save and exports download in the browser, as they do when it runs alone. They do not reach the Library; use Save to Library.
-- With a modal dialog open in the editor, the tools answer that DesignCraft did not answer.
+- With a modal dialog open in the editor, the tools answer that DesignCraft did not answer. The page does not say whether a document is open, so a save that gets nothing names both causes: nothing open, or a dialog.

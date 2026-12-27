@@ -10,7 +10,7 @@ import { designHygiene, designSourceExtension } from './contracts.js';
 import { designEditorActions, type DesignEngine } from './src/editor-actions.js';
 import catalog from './catalog/0.23.0.json' with { type: 'json' };
 import notices from './release-notices.json' with { type: 'json' };
-import { designTools } from './src/tools.js';
+import { designTools, textNote } from './src/tools.js';
 
 export { designcraftEditor } from './editor.js';
 export { designcraftEngineArtifact } from './engine-artifact.js';
@@ -37,6 +37,7 @@ export function designcraftModule({ engine, customEngine, access }: Options = {}
     documentName: asset => stem(asset.name) + '.' + designSourceExtension(asset),
     example: { command: 'frame.create', params: { rect: [36, 36, 300, 100], content: 'text', text: 'Heading' } },
     saveNote: 'It is saved in DesignCraft\'s own format, also when an IDML file was opened.',
+    editHint: textNote,
     engine: engine && designEditorActions(engine),
   }, access);
 }

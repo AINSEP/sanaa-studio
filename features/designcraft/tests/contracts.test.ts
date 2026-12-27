@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { engineArtifact, moduleManifest } from '@sanaa/contracts';
 import { z } from 'zod';
 import catalog from '../catalog/0.23.0.json' with { type: 'json' };
-import { convertInput, exportInput, inspectInput, runCommandInput } from '../contracts.js';
+import { convertInput, createInput, exportInput, inspectInput, runCommandInput } from '../contracts.js';
 import { designcraftEngineArtifact, designcraftManifest, designToolContracts } from '../index.js';
 import { designcraftTarget, designcraftTextFrame } from '../testing/index.js';
 
@@ -23,7 +23,7 @@ test('the verified release catalog has one sorted row per command', () => {
 test('the manifest names every tool and all fixed engine commands are in the catalog', () => {
   const manifest = moduleManifest.parse(designcraftManifest);
   assert.deepEqual(manifest.tools, [...Object.keys(designToolContracts), 'design.job.get', 'design.job.cancel', 'design.list_commands', 'design.describe_command', 'design.document.open', 'design.document.look', 'design.document.edit', 'design.document.revert', 'design.document.save']);
-  assert.deepEqual(Object.values(designToolContracts).map(tool => tool.risk), ['read', 'write', 'write', 'write']);
+  assert.deepEqual(Object.values(designToolContracts).map(tool => tool.risk), ['read', 'write', 'write', 'write', 'write']);
   const ids = new Set(catalog.commands.map(row => row.id));
   for (const [tool, { commands, input }] of Object.entries(designToolContracts)) {
     for (const command of Object.values(commands)) assert.ok(ids.has(command), tool + ' references ' + command);
@@ -93,4 +93,16 @@ test('catalog steps bound count, UTF-8 bytes, nesting and numeric sizes', () => 
   const nested = Array.from({ length: 8 }).reduce<unknown>(child => ({ child }), {});
   assert.equal(runWith({ nested }).success, false);
   assert.equal(runWith({ frameWidth: 16_385 }).success, false);
+});
+
+test('a new layout takes only an id, with optional name, file.new settings and first steps', () => {
+  const { id } = designcraftTarget;
+  assert.deepEqual(createInput.parse({ id }), { id });
+  const full = { id, name: 'Flyer', preset: 'A4', pages: 2, margins: 36, facingPages: false, steps: [designcraftTextFrame] };
+  assert.deepEqual(createInput.parse(full), full);
+  for (const extra of [
+    { assetId: designcraftTarget.assetId }, { path: 'out/flyer.designcraft' }, { name: '../flyer' }, { preset: '/etc/passwd' },
+    { width: 0 }, { height: 20_000 }, { pages: 0 }, { columns: 41 }, { bleed: -1 },
+    { steps: [{ command: 'file.place', params: { path: '/etc/passwd' } }] },
+  ]) assert.equal(createInput.safeParse({ id, ...extra }).success, false, JSON.stringify(extra));
 });
