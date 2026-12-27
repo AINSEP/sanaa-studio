@@ -46,22 +46,31 @@ function lineWriter(limit: number) {
   return { lines, over, full, wrap, add };
 }
 
-function wrapLine(line: string, limit: number, measure: Measure) {
-  const { lines, over, full, wrap, add } = lineWriter(limit);
-  for (const [, gap = '', word = ''] of line.matchAll(/( *)([^ -]*-*)/g)) {
-    const space = measure(gap), size = measure(word);
-    if (word && full(space + size)) wrap();
-    else add(gap, space);
-    // A word that fits is added as it was measured, because a typeface may set its letters closer together than one
-    // by one. A word that is wider than the whole box breaks between letters.
-    if (!over(size)) add(word, size);
-    else for (const glyph of split(word)) {
-      const width = measure(glyph);
-      if (full(width)) wrap();
-      add(glyph, width);
-    }
+type Writer = ReturnType<typeof lineWriter>;
+
+/**
+ * A word that fits is added as it was measured, because a typeface may set its letters closer together than one by
+ * one. A word that is wider than the whole box breaks between letters.
+ */
+function addWord({ over, full, wrap, add }: Writer, word: string, measure: Measure) {
+  const size = measure(word);
+  if (!over(size)) return add(word, size);
+  for (const glyph of split(word)) {
+    const width = measure(glyph);
+    if (full(width)) wrap();
+    add(glyph, width);
   }
-  return lines;
+}
+
+function wrapLine(line: string, limit: number, measure: Measure) {
+  const writer = lineWriter(limit);
+  for (const [, gap = '', word = ''] of line.matchAll(/( *)([^ -]*-*)/g)) {
+    const space = measure(gap);
+    if (word && writer.full(space + measure(word))) writer.wrap();
+    else writer.add(gap, space);
+    addWord(writer, word, measure);
+  }
+  return writer.lines;
 }
 
 /**
