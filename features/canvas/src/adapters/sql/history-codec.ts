@@ -1,17 +1,16 @@
 import { artboard, canvasPage, document, Refusal, studioLimits, type CanvasDocument, type Layer } from '@sanaa/contracts';
 import { z } from 'zod';
-import { historyEntry, historyLimit, storedHistory, type StoredHistory } from '../../history.js';
+import { historyEntry, storedHistory, storedHistoryLimit, type StoredHistory } from '../../history.js';
 
 const board = artboard.extend({ layers: z.array(z.number().int().nonnegative()).max(studioLimits.canvasLayers) });
 const page = canvasPage.extend({ artboards: z.array(board).max(studioLimits.canvasArtboards) });
 const snapshot = document.extend({ pages: z.array(page).max(studioLimits.canvasPages) });
 const edit = historyEntry.extend({ before: snapshot, after: snapshot });
 const encodedHistory = z.strictObject({
-  v: z.literal(2), parts: z.custom<Layer[]>(Array.isArray), past: z.array(edit).max(historyLimit), future: z.array(edit).max(historyLimit),
+  v: z.literal(2), parts: z.custom<Layer[]>(Array.isArray), past: z.array(edit).max(storedHistoryLimit), future: z.array(edit).max(storedHistoryLimit),
 });
 
-/** How much history one document keeps. A document of ten thousand layers still has many steps to undo. */
-const budget = 128_000_000;
+const budget = 32_000_000;
 const envelopeBytes = Buffer.byteLength('{"v":2,"parts":[],"past":[],"future":[]}');
 
 export function damagedHistory() {
@@ -70,8 +69,9 @@ export function encodeHistory(history: StoredHistory, revision: number): string 
 
   // Only a new edit can evict history. Moving the cursor preserves both stacks.
   const appended = history.past.at(-1)?.revision === revision && history.future.length === 0;
-  const past = encodePast(history.past, { encode, parts, limit: appended ? budget : Infinity });
+  // Index layers newest first on both sides so moving the cursor does not change their encoded size.
   const future = history.future.map(encode);
+  const past = encodePast(history.past, { encode, parts, limit: appended ? budget : Infinity });
   return `{"v":2,"parts":[${parts.texts.join(',')}],"past":[${past.join(',')}],"future":[${future.join(',')}]}`;
 }
 
@@ -89,7 +89,7 @@ function encodePast(edits: StoredHistory['past'], { encode, parts, limit }: Past
     const retainedParts = parts.texts.length;
     const text = encode(edit);
     bytes += Buffer.byteLength(text) + Number(entries.length > 0);
-    if (entries.length > 0 && bytes + parts.bytes > limit) {
+    if (bytes + parts.bytes > limit) {
       parts.texts.length = retainedParts;
       break;
     }

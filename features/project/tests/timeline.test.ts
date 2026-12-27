@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { exactTime, exampleId, linkedAsset, timeFraction, trackTimes, type Project, type ProjectDocument } from '@sanaa/contracts';
 import { otio } from '@sanaa/project-formats';
+import { captions } from '@sanaa/project-formats/captions';
 import { emptyHistory, historyActions, remember } from '../src/history.js';
 import { createProjectRepo } from '../src/adapters/sql/repo.js';
 import { migrations } from '../index.js';
@@ -9,6 +10,7 @@ import { testDatabase } from '../../../development/test-support/sql.js';
 import { renderPlan } from '../src/render/plan.js';
 import * as edit from '../src/timeline/edit.js';
 import { rescale } from '../src/timeline/time.js';
+import { createProjects } from '../testing/index.js';
 import { cut } from '../testing/fixture.js';
 
 const id = exampleId;
@@ -145,17 +147,34 @@ test('derived times use whole frames when they can and refuse what the format ca
     /cannot be combined exactly/);
 });
 
-test('history keeps the latest edit and bounds older snapshots by count and UTF-8 bytes', () => {
+test('history bounds snapshots by count and UTF-8 bytes', () => {
   const document = fixture();
   const entry = (revision: Project['revision']) => ({ command: 'project.track.add' as const, revision, before: document, after: document });
   let history = emptyHistory();
   for (let revision = 1; revision <= 502; revision++) history = remember(history, entry(revision));
-  assert.equal(history.past.length, 500);
-  assert.equal(history.past[0]?.revision, 3);
-  const large = { ...document, metadata: { text: 'é'.repeat(33_000_000) } };
+  assert.equal(history.past.length, 100);
+  assert.equal(history.past[0]?.revision, 403);
+  const large = { ...document, metadata: { text: 'é'.repeat(8_000_001) } };
   const latest = { ...entry(503), before: large, after: large };
   const trimmed = remember(history, latest);
-  assert.deepEqual(trimmed, { past: [latest], future: [] });
+  assert.deepEqual(trimmed, emptyHistory());
+});
+
+test('a project edit larger than the history budget saves without an undo step', async t => {
+  const db = await testDatabase(migrations);
+  t.after(() => db.close());
+  const projects = createProjectRepo(db.port);
+  const initial = { ...fixture(), metadata: { text: 'é'.repeat(8_000_001) } };
+  assert.ok(await projects.insert({ id, revision: 0, document: initial }));
+  const service = createProjects({ projects, format: otio, captionFormat: captions,
+    media: { available: async () => false, requireAsset: async () => assert.fail('No asset needed') },
+    render: { start: async () => assert.fail('No render needed') } });
+  const edited = await service.timeline.addTrack({ id, revision: 0, kind: 'Audio' });
+  assert.equal(edited.revision, 1);
+  assert.deepEqual(await service.get({ id }), edited);
+  assert.equal(edited.document.tracks.length, initial.tracks.length + 1);
+  assert.deepEqual(await projects.history(id), emptyHistory());
+  await assert.rejects(service.history.step({ id, revision: 1, direction: 'undo' }), { code: 'not_found' });
 });
 
 test('extending a clip consumes adjoining gaps from the clip outward', () => {

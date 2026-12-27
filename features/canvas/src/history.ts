@@ -4,7 +4,9 @@ import { z } from 'zod';
 import type { RevisionRef } from './edit.js';
 import type { CanvasRepo } from './ports.js';
 
-export const historyLimit = 500;
+export const historyLimit = 100;
+// A journal written with the earlier limit still opens before its next edit trims it.
+export const storedHistoryLimit = 500;
 const command = z.enum(['legacy', 'artboard.add', 'artboard.resize_copy', 'artboard.delete', 'engine.set', 'layer.add', 'layer.transform', 'layer.order',
   'layer.set_font', 'layer.resize_rules.set', 'layer.style', 'layers.pose', 'ink.edit', 'svg.import', 'path.boolean', 'layer.flags', 'layer.text',
   'layers.delete', 'layers.nudge', 'layers.paste', 'layers.duplicate', 'layers.arrange', 'media.relink', 'batch']);
@@ -18,7 +20,7 @@ const storedBoard = artboard.extend({
 const storedPage = canvasPage.extend({ artboards: z.array(storedBoard).max(studioLimits.canvasArtboards) });
 export const storedDocument = document.extend({ pages: z.array(storedPage).max(studioLimits.canvasPages) });
 const entry = historyEntry.extend({ before: storedDocument, after: storedDocument });
-export const storedHistory = z.object({ past: z.array(entry).max(historyLimit), future: z.array(entry).max(historyLimit) });
+export const storedHistory = z.object({ past: z.array(entry).max(storedHistoryLimit), future: z.array(entry).max(storedHistoryLimit) });
 export type StoredHistory = z.infer<typeof storedHistory>;
 export const emptyHistory: StoredHistory = { past: [], future: [] };
 type Get = (id: string) => Promise<CanvasDocument>;

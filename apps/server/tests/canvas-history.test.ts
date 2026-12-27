@@ -52,7 +52,7 @@ test('typed batches are atomic and multiple undo and redo steps are directional'
   assert.equal((await service.get(target.documentId)).revision, 8, 'An unchanged edit does not consume history.');
 });
 
-test('history retains the most recent 500 commands per document', async () => {
+test('history retains the most recent 100 commands per document', async () => {
   const service = bindCanvas(canvasTestDeps(createMemoryCanvas())).service;
   const a = await fixture(service);
   const b = await fixture(service);
@@ -60,6 +60,7 @@ test('history retains the most recent 500 commands per document', async () => {
   await service.add({ ...a, revision: 0, layer });
   for (let revision = 1; revision <= 502; revision++) await service.text({ ...a, revision, id: layer.id, text: String(revision) });
   const { limit, undo } = await service.historyList(a);
+  assert.equal(limit, 100);
   assert.equal(undo.length, limit, 'At capacity, oldest edits are evicted.');
   assert.equal(undo[0]?.revision, 503, 'The latest edit is kept.');
   assert.equal((await service.historyList(b)).undo.length, 0, 'The history is isolated by document.');

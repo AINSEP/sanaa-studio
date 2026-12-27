@@ -77,11 +77,11 @@ function layerIndexes({ past, future }: Journal): number[] {
     doc.pages.flatMap(page => page.artboards.flatMap(board => board.layers))));
 }
 
-for (const { count, large, steps } of [{ count: 503, large: false, steps: 500 }, { count: 5, large: true, steps: 2 }]) {
+for (const { count, large, steps } of [{ count: 503, large: false, steps: 100 }, { count: 5, large: true, steps: 2 }]) {
   test(`history compacts evicted layers at the ${large ? 'byte' : 'step'} limit`, async t => {
     const content: Layer['content'] = { kind: 'path', d: 'M0 0 L1 1 '.repeat(3200), fill: null,
       viewBox: { x: 0, y: 0, width: 10, height: 10 } };
-    const layers = large ? Array.from({ length: 1200 }, () => makeLayer(content)) : [makeLayer(), makeLayer()];
+    const layers = large ? Array.from({ length: 320 }, () => makeLayer(content)) : [makeLayer(), makeLayer()];
     const { initial, documentId, read, mutate } = await fixture(t, layers);
     const snapshots = [initial];
     for (let revision = 0; revision < count; revision++) {
@@ -90,7 +90,7 @@ for (const { count, large, steps } of [{ count: 503, large: false, steps: 500 },
       }, 'batch'));
     }
     const { history } = await read();
-    assert.ok(Buffer.byteLength(history) <= 128_000_000);
+    assert.ok(Buffer.byteLength(history) <= 32_000_000);
     const journal: Journal = JSON.parse(history);
     const indexes = [...new Set(layerIndexes(journal))].sort((a, b) => a - b);
     assert.deepEqual(indexes, journal.parts.map((_, index) => index), 'Only referenced parts are stored');
@@ -100,6 +100,19 @@ for (const { count, large, steps } of [{ count: 503, large: false, steps: 500 },
     })));
   });
 }
+
+test('a canvas edit larger than the history budget saves without an undo step', async t => {
+  const content: Layer['content'] = { kind: 'path', d: 'M0 0 L1 1 '.repeat(3200), fill: null,
+    viewBox: { x: 0, y: 0, width: 10, height: 10 } };
+  const { initial, documentId, service, read, mutate } = await fixture(t, Array.from({ length: 1000 }, () => makeLayer(content)));
+  assert.ok(Buffer.byteLength(JSON.stringify(initial)) > 32_000_000);
+  const saved = await mutate({ documentId, revision: 0 }, draft => { draft.name = 'Saved'; }, 'batch');
+  assert.equal(saved.revision, 1);
+  assert.equal((await service.get(documentId)).name, 'Saved');
+  const { history } = await read();
+  assert.deepEqual(JSON.parse(history), { v: 2, parts: [], past: [], future: [] });
+  await assert.rejects(service.undo({ documentId, revision: 1 }), { code: 'not_found' });
+});
 
 test('bad indexes block listing and editing, while an invalid layer blocks its restore', async t => {
   const { documentId, read, write, service, mutate } = await fixture(t, [makeLayer()]);

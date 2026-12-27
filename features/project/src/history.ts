@@ -3,9 +3,11 @@ import { projectDocument, projectNode, projectTimelineEdits, projectTrack, Refus
 import { z } from 'zod';
 import type { ProjectRepo, Revision } from './ports.js';
 
-const limit = 500;
+const limit = 100;
+// A journal written with the earlier limit still opens before its next edit trims it.
+const storedLimit = 500;
 /** How much history one project keeps. A timeline of 20,000 items is about 5 MB, twice that for one step. */
-const budget = 128_000_000;
+const budget = 32_000_000;
 const command = z.enum([...projectTimelineEdits, 'project.clip.link', 'project.caption.import', 'project.caption.update']);
 type ProjectCommand = z.infer<typeof command>;
 const metadata = z.custom<ProjectDocument['metadata']>(value => typeof value === 'object' && value !== null && !Array.isArray(value));
@@ -17,7 +19,7 @@ const storedDocument = projectDocument.extend({
   metadata, stack: projectNode.extend({ metadata, markers }), tracks: z.array(storedTrack).max(studioLimits.projectTracks),
 });
 const entry = z.strictObject({ command, revision: z.number().int().nonnegative(), before: storedDocument, after: storedDocument });
-export const projectHistory = z.strictObject({ past: z.array(entry).max(limit), future: z.array(entry).max(limit) });
+export const projectHistory = z.strictObject({ past: z.array(entry).max(storedLimit), future: z.array(entry).max(storedLimit) });
 export type ProjectHistory = z.infer<typeof projectHistory>;
 export type HistoryDirection = 'undo' | 'redo';
 
@@ -26,9 +28,12 @@ export const emptyHistory = (): ProjectHistory => ({ past: [], future: [] });
 export function remember(history: ProjectHistory, latest: z.infer<typeof entry>): ProjectHistory {
   const encoder = new TextEncoder();
   const emptySize = JSON.stringify(emptyHistory()).length;
+  const bytes = encoder.encode(JSON.stringify(latest)).length;
+  // Undo cannot skip an edit, so an edit that will not fit also ends the older undo chain.
+  if (emptySize + bytes > budget) return emptyHistory();
   return appendHistory(history, latest, {
     entryLimit: limit, byteLimit: budget,
-    measureEntry: value => encoder.encode(JSON.stringify(value)).length,
+    measureEntry: value => value === latest ? bytes : encoder.encode(JSON.stringify(value)).length,
     stackOverhead: count => emptySize + count - 1,
   });
 }
