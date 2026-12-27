@@ -262,6 +262,27 @@ test('a third inspection waits its turn, and disposing aborts and drains both li
   assert.deepEqual([...await active, ...await third].map(result => result.status), ['rejected', 'rejected', 'rejected']);
 });
 
+test('a call that is already aborted when it would have to wait is refused at once', async () => {
+  const entered = deferred<void>();
+  const release = deferred<void>();
+  let count = 0;
+  const jobs = runtime(sampleServices(async () => ({ resultAssetIds: [], notices: [] })), {
+    inspect: async () => { if (++count === 2) entered.resolve(); await release.promise; return 'done'; },
+  });
+  const request = { assetIds: [sourceId], input: null };
+  try {
+    const active = Promise.all([jobs.inspect(request, caller), jobs.inspect(request, caller)]);
+    await entered.promise;
+    const signal = AbortSignal.abort(new Refusal('unavailable', 'The caller has gone.'));
+    const late = jobs.inspect(request, { ...caller, signal }).then(() => 'answered', (error: Error) => error.message);
+    assert.equal(await Promise.race([late, new Promise(resolve => setTimeout(resolve, 100, 'waiting'))]), 'The caller has gone.');
+    release.resolve();
+    assert.deepEqual(await active, ['done', 'done']);
+    assert.equal(await jobs.inspect(request, caller), 'done', 'The refused call left no turn taken.');
+    assert.equal(count, 3, 'No engine started for the refused call.');
+  } finally { release.resolve(); await jobs.dispose(); }
+});
+
 
 test('source-free reads and shared factories carry the engine contracts and existing namespaces', async () => {
   const jobs = runtime(sampleServices(async () => ({ resultAssetIds: [], notices: [] })), {

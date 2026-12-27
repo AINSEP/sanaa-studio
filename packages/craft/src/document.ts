@@ -198,6 +198,8 @@ function createTurns(size: number) {
   return async <T>(signal: AbortSignal, work: () => Promise<T>): Promise<T> => {
     if (free > 0) free--;
     else await new Promise<void>((resolve, reject) => {
+      // An abort that has already happened sends no event, so it is refused here rather than left in the queue.
+      if (signal.aborted) return reject(signal.reason as Error);
       const start = () => { signal.removeEventListener('abort', leave); resolve(); };
       const leave = () => { waiting.splice(waiting.indexOf(start), 1); reject(signal.reason as Error); };
       waiting.push(start);
