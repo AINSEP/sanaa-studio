@@ -218,3 +218,11 @@ test('a tagged file with no frame is refused only when it was read whole', () =>
   assert.equal(mimeType(noise.subarray(0, 64 * 1024)), 'audio/mpeg');
   assert.throws(() => mimeType(noise.subarray(0, 1024)), { code: 'invalid_input' });
 });
+
+test('more than twelve uploads can be staged at once', () => withDirectory(async directory => {
+  const files = await createMediaFiles(directory);
+  try {
+    const staged = await Promise.all(Array.from({ length: 30 }, () => files.stage(pngBytes(2, 3))));
+    assert.equal(new Set(staged.map(upload => upload.uploadId)).size, 30);
+  } finally { await files.close(); }
+}));

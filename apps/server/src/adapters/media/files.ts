@@ -181,7 +181,6 @@ export async function createMediaFiles(root: string, options: MediaOptions = {})
 
 function uploadLeases(uploads: string) {
   const leases = new Map<string, { timer: ReturnType<typeof setTimeout>; kind: UploadKind; name?: string }>();
-  let staging = 0;
   const release = async (id: string) => {
     const lease = leases.get(id);
     if (!lease) return;
@@ -191,9 +190,7 @@ function uploadLeases(uploads: string) {
   };
   return {
     async stage(input: Upload, { kind = 'media', name }: UploadOptions = {}) {
-      if (leases.size + staging >= 12) throw new Refusal('busy', 'Too many uploads are staged. Try again shortly.');
       const id = randomUUID();
-      staging++;
       try {
         await writeUpload(join(uploads, id), input, { kind, name });
         const timer = setTimeout(() => { void release(id).catch(() => undefined); }, 300_000);
@@ -203,7 +200,7 @@ function uploadLeases(uploads: string) {
       } catch (error) {
         await rm(join(uploads, id), { force: true }).catch(() => undefined);
         throw error;
-      } finally { staging--; }
+      }
     },
     staged(id: string, kind: UploadKind) {
       const lease = leases.get(id);

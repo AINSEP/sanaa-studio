@@ -81,22 +81,18 @@ function bindQueue(required: {
     active.delete(id);
     return persist(work.job, cancelled);
   };
-  let reserved = 0;
-  /** A slot is held across the awaits, so simultaneous starts cannot pass the cap or outlive a shutdown. */
+  /** Jobs run one at a time and any number wait their turn. */
   const admit = async ({ id, request, prepare }: Start) => {
-    if (required.isClosed() || active.size + reserved >= 8) throw new Refusal('busy', 'The video queue is full or shutting down.');
-    reserved += 1;
-    try {
-      const run = await prepare();
-      const job = { id, request, state: 'queued', progress: null, result: null, message: null, updatedAt: deps.clock() } satisfies Job;
-      if (!await deps.jobs.insert(job)) return sameRequest(await get(id), request);
-      if (required.isClosed()) return persist(job, cancelled);
-      const work = { job, run, abort: new AbortController(), progress: null, committing: false };
-      active.set(job.id, work);
-      pending.push(work);
-      startWorker();
-      return job;
-    } finally { reserved -= 1; }
+    if (required.isClosed()) throw new Refusal('busy', 'The video queue is shutting down.');
+    const run = await prepare();
+    const job = { id, request, state: 'queued', progress: null, result: null, message: null, updatedAt: deps.clock() } satisfies Job;
+    if (!await deps.jobs.insert(job)) return sameRequest(await get(id), request);
+    if (required.isClosed()) return persist(job, cancelled);
+    const work = { job, run, abort: new AbortController(), progress: null, committing: false };
+    active.set(job.id, work);
+    pending.push(work);
+    startWorker();
+    return job;
   };
   async function submit(input: Start) {
     const prior = await deps.jobs.get(input.id);
