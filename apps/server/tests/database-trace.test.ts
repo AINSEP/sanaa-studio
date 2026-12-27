@@ -12,7 +12,7 @@ test('each query is recorded once, by operation and table, with no value from it
   };
   const db = await openDatabase({ path: ':memory:', migrations, observability });
   try {
-    assert.deepEqual(ended, []);
+    assert.deepEqual([...ended], []);
     const secret = 'secret-value-71f3';
     await db.port.query({ text: 'INSERT INTO studio_modules (id, installed) VALUES (?, ?)', args: [secret, 1] });
     await db.port.query({ text: 'SELECT id FROM studio_modules WHERE id = ?', args: [secret] });
