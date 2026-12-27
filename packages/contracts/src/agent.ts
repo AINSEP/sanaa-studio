@@ -21,7 +21,8 @@ export const providerQuery = z.strictObject({ refresh: z.boolean().default(false
 export const threadId = '7ac47316-04b8-434c-80b4-100aacae9f08';
 
 /** The longest one chat reply may run. A tool call inside it, approval wait included, may take that long. */
-export const chatRunMs = 50 * 60_000;
+export const chatRunMs = 15 * 60_000;
+export const chatMessageLimit = 20_000;
 export const chatTitle = z.string().trim().min(1).max(500);
 /** A CLI's own effort level name. Jini checks it against the model at launch, so Studio does not keep its own list. */
 export const chatEffort = z.string().regex(/^[a-z_-]{1,24}$/);
@@ -85,7 +86,7 @@ export const pageSnapshot = z.strictObject({
 });
 
 export const chatInput = z.strictObject({
-  message: z.string().trim().max(100_000), provider: providerId.default('local'),
+  message: z.string().trim().max(chatMessageLimit), provider: providerId.default('local'),
   conversationId: id.optional(), runId: id.optional(), reasoning: chatEffort.optional(),
   userMessageId: id.optional(), assistantMessageId: id.optional(), page: pageSnapshot.optional(),
   /** Absent fields use the conversation's saved settings. */
