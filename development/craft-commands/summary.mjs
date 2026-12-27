@@ -44,7 +44,7 @@ export async function joinLogs(entries, settings) {
   const markdown = report.join('\n') + '\n';
   process.stdout.write(markdown);
   if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, markdown);
-  return ok && rows === expected && (Boolean(settings.engine) || expected === 7927);
+  return ok && rows === expected && (Boolean(settings.engine) || expected === 7980);
 }
 
 function complete({ controls, studio, unknownFailures, unavailableDisagreements }) {

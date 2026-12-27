@@ -79,7 +79,7 @@ with an incompatible input type, and an output path outside the job. A command c
 control that must return an explicit refusal.
 
 The manual workflow uploads each raw log, verifies all selected catalog rows by identity and samples
-five percent of the selected catalog across engines. A full run expects 7,927 final direct rows, with
+five percent of the selected catalog across engines. A full run expects 7,980 final direct rows, with
 Studio rows tracked separately. Replay compares execution, check and attribution outcomes and reports
 missing baseline rows. The workflow never manufactures command results when a download, sandbox or
 recipe is unavailable.

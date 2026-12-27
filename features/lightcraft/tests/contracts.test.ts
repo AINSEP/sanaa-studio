@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { engineArtifact, moduleManifest } from '@sanaa/contracts';
 import { z } from 'zod';
-import catalog from '../catalog/0.23.0.json' with { type: 'json' };
+import catalog from '../catalog/0.24.0.json' with { type: 'json' };
 import { anyCommandInput, applyInput, exportInput, inspectInput, lightcraftToolContracts, maxSteps } from '../contracts.js';
 import { lightcraftEngineArtifact, lightcraftManifest } from '../index.js';
 import { lightcraftExamples } from '../testing/index.js';
@@ -12,10 +12,10 @@ const applyCommand = lightcraftToolContracts['light.apply'].command;
 const exportCommand = lightcraftToolContracts['light.export'].command;
 const parseSteps = (steps: unknown) => anyCommandInput.safeParse({ id, assetId, steps });
 
-test('the pinned headless catalog has all 434 commands in ID order', () => {
+test('the pinned headless catalog has all 487 commands in ID order', () => {
   const ids = catalog.commands.map(row => row.id);
   assert.deepEqual(ids, [...new Set(ids)].sort());
-  assert.equal(ids.length, 434);
+  assert.equal(ids.length, 487);
   assert.equal(catalog.engine, 'lightcraft-cli');
   assert.equal(catalog.version, lightcraftEngineArtifact.version);
   for (const row of catalog.commands) assert.deepEqual(Object.keys(row), ['id', 'label', 'params'], row.id);

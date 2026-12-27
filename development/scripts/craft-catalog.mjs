@@ -8,7 +8,16 @@ import { readCatalog } from '../../apps/server/src/adapters/craft/headless.ts';
 import { parseEngineVersion } from '../../apps/server/src/adapters/craft/version.ts';
 import { photoProtocol } from '../../apps/server/src/adapters/photocraft/program.ts';
 
-const protocols = new Map([['photocraft', { executable: 'photocraft-cli', protocol: photoProtocol }]]);
+// LightCraft's headless mode takes no folder flags and lists every command without arguments.
+const lightProtocol = {
+  label: 'LightCraft', serverName: 'lightcraft', args: () => ['mcp', '--headless'],
+  catalog: { name: 'command_list', arguments: {} },
+  messages: { timeout: 'The engine catalog timed out.', overflow: 'The engine catalog printed too much output.', refused: 'The engine stopped.' },
+};
+const protocols = new Map([
+  ['photocraft', { executable: 'photocraft-cli', protocol: photoProtocol }],
+  ['lightcraft', { executable: 'lightcraft-cli', protocol: lightProtocol }],
+]);
 
 function descriptor(engine) {
   return protocols.get(engine) ?? {
@@ -27,12 +36,14 @@ export async function generateCatalog({ engine, program }) {
     throw new Error('Pass --engine <id> --program <absolute path>.');
   }
   const command = await realpath(program);
-  const root = await mkdtemp(join(tmpdir(), engine + '-catalog-'));
+  const base = await mkdtemp(join(tmpdir(), engine + '-catalog-'));
   try {
+    // The sandbox accepts a job only when its folder lies inside `<confinement root>/work`.
+    const root = join(base, 'work', 'catalog');
     const { executable, protocol } = descriptor(engine);
     const folders = { input: join(root, 'in'), output: join(root, 'out'), home: join(root, 'home') };
     await Promise.all([folders.input, folders.output, join(folders.home, 'tmp')].map(path => mkdir(path, { recursive: true, mode: 0o700 })));
-    const confinement = createConfinement({ root: dirname(root), label: protocol.label });
+    const confinement = createConfinement({ root: base, label: protocol.label });
     const result = await readCatalog({ command, folders, protocol, confinement, client: 'sanaa-catalog', signal: AbortSignal.timeout(180_000) });
     const catalog = catalogFile.parse({ engine: executable, ...result });
     const { version } = parseEngineVersion(executable + ' ' + catalog.version);
@@ -42,7 +53,7 @@ export async function generateCatalog({ engine, program }) {
     await writeCatalog(path, catalog);
     console.log('Wrote ' + path + ': ' + catalog.commands.length + ' commands.');
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(base, { recursive: true, force: true });
   }
 }
 
