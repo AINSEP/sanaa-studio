@@ -48,7 +48,7 @@ test('typed inspection, export and conversion refuse invalid fields and host pat
   assert.equal(inspectInput.safeParse({ assetId: exampleId, depth: -1 }).success, false);
   assert.equal(inspectInput.safeParse({ assetId: exampleId, ids: ['12\u200f'] }).success, false);
   assert.equal(exportInput.safeParse({ ...target, format: 'png', path: 'out.png' }).success, false);
-  assert.equal(exportInput.safeParse({ ...target, format: 'png', scale: 65 }).success, false);
+  assert.equal(exportInput.safeParse({ ...target, format: 'png', scale: 641 }).success, false);
   assert.equal(exportInput.safeParse({ ...target, format: 'jpg', quality: 101 }).success, false);
   assert.equal(convertInput.safeParse({ ...target, format: 'sketch' }).success, false);
   assert.equal(convertInput.safeParse({ ...target, format: 'figcraft', inPlace: true }).success, false);

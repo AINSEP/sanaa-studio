@@ -32,7 +32,7 @@ test('voice accepts padded WAV metadata from local encoders and rejects malforme
   assert.throws(() => validateWav(invalid), /mono PCM/);
 });
 
-test('voice refuses concurrent capture, returns only the draft text, and releases the slot', async () => {
+test('a second recording waits its turn, and each returns only the draft text', async () => {
   let finish: (() => void) | undefined;
   const hold = new Promise<void>(resolve => { finish = resolve; });
   const voice = createVoice({ isAvailable: async () => ({ available: true }), transcribe: async ({ wavBuffer }) => {
@@ -40,10 +40,14 @@ test('voice refuses concurrent capture, returns only the draft text, and release
     await hold;
     return { text: 'Draft only', elapsedMs: 123 };
   } });
+  let read = 0;
   const request = voice.transcribe(async () => wave);
-  await assert.rejects(voice.transcribe(async () => wave), /Another voice recording/);
+  const second = voice.transcribe(async () => { read++; return wave; });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(read, 0, 'The second recording is not read while the first is transcribed.');
   finish?.();
   assert.deepEqual(await request, { text: 'Draft only' });
+  assert.deepEqual(await second, { text: 'Draft only' });
   await assert.rejects(voice.transcribe(async () => Buffer.alloc(0)), /mono PCM/);
   assert.deepEqual(await voice.transcribe(async () => wave), { text: 'Draft only' });
 });

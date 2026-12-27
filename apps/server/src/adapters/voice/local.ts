@@ -60,9 +60,10 @@ export function createVoice(port?: VoicePort) {
     async status() { return { available: (await availability(port)).available }; },
     captionStatus: () => availability(port),
     async transcribe(read: () => Promise<Buffer>) {
-      if (dictation) throw new Refusal('busy', 'Another voice recording is being transcribed.');
-      dictation = record(read);
-      try { return await dictation; }
+      // Recordings are transcribed one at a time, and the next one waits.
+      while (dictation) await dictation.catch(() => undefined);
+      const mine = dictation = record(read);
+      try { return await mine; }
       finally { dictation = undefined; }
     },
     async transcribeCaption(pcm: Uint8Array, signal: AbortSignal) {

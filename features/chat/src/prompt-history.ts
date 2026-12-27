@@ -1,8 +1,8 @@
 import type { ChatEvent, ChatMessage } from '@sanaa/contracts';
 import { agentEvent } from './approval-events.js';
 
-export const HISTORY_ROWS = 24;
-const HISTORY_CHARS = 12_000;
+export const HISTORY_ROWS = 240;
+const HISTORY_CHARS = 120_000;
 const LINE_CHARS = 1500;
 /** A split chat's first row carries the earlier chat, so it gets more room than a reply and leaves some for new turns. */
 const SEED_CHARS = 8000;

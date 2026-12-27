@@ -29,7 +29,7 @@ export const exportInput = z.discriminatedUnion('format', [
   }),
   z.strictObject({
     ...exportTarget, format: z.literal('png'),
-    scale: z.number().min(0.01).max(64).optional(),
+    scale: z.number().min(0.01).max(640).optional(),
     background: z.union([z.enum(['transparent', 'white', 'black']), z.string().regex(/^#[\da-f]{6}$/i)]).optional(),
   }),
   z.strictObject({ ...exportTarget, format: z.literal('pdf') }),

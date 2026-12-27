@@ -53,7 +53,7 @@ test('export accepts format-specific options with valid ranges', () => {
   assert.equal(exportInput.safeParse({ ...vectorJobTarget, format: 'svg', outlineText: true, decimals: 5 }).success, true);
   assert.equal(exportInput.safeParse({ ...vectorJobTarget, format: 'png', scale: 2, background: '#abcdef' }).success, true);
   assert.equal(exportInput.safeParse({ ...vectorJobTarget, format: 'pdf', artboard: 0 }).success, true);
-  assert.equal(exportInput.safeParse({ ...vectorJobTarget, format: 'png', scale: 65 }).success, false);
+  assert.equal(exportInput.safeParse({ ...vectorJobTarget, format: 'png', scale: 641 }).success, false);
   assert.equal(exportInput.safeParse({ ...vectorJobTarget, format: 'pdf', scale: 2 }).success, false);
   assert.equal(exportInput.safeParse({ ...vectorJobTarget, format: 'svg', decimals: 8 }).success, false);
 });

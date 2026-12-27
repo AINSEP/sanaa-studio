@@ -7,22 +7,25 @@ import type { createInstaller } from './installer.js';
 export function createSilenceDetector({ run, installer, library }: {
   run: RunProcess; installer: ReturnType<typeof createInstaller>; library: MediaLibraryPort;
 }) {
-  let busy = false;
-  return async (assetId: string, cancel?: AbortSignal): Promise<SilenceResult> => {
-    if (busy) throw new Refusal('busy', 'Silence detection is already running.');
-    busy = true;
-    try {
-      const signal = AbortSignal.any([AbortSignal.timeout(10 * 60_000), ...(cancel ? [cancel] : [])]);
-      const binary = await installer.discover(signal);
-      if (!binary.ffmpeg || !binary.ffprobe || binary.source !== 'package') {
-        throw new Refusal('unavailable', 'Silence detection needs the verified FFmpeg package.');
-      }
-      const { path } = await library.source(assetId);
-      const probe = await probeVideo({ run, command: binary.ffprobe, path, signal });
-      if (!probe.audioCodec) return { state: 'no-audio', ranges: [] };
-      const output = await run({ command: binary.ffmpeg, args: silenceArgs(path), signal, timeout: 9 * 60_000 });
-      return { state: 'ok', ranges: silenceRanges(output) };
-    } finally { busy = false; }
+  /** One decode at a time; the next waits for it. */
+  let lane: Promise<unknown> = Promise.resolve();
+  const detect = async (assetId: string, cancel?: AbortSignal): Promise<SilenceResult> => {
+    cancel?.throwIfAborted();
+    const signal = AbortSignal.any([AbortSignal.timeout(10 * 60_000), ...(cancel ? [cancel] : [])]);
+    const binary = await installer.discover(signal);
+    if (!binary.ffmpeg || !binary.ffprobe || binary.source !== 'package') {
+      throw new Refusal('unavailable', 'Silence detection needs the verified FFmpeg package.');
+    }
+    const { path } = await library.source(assetId);
+    const probe = await probeVideo({ run, command: binary.ffprobe, path, signal });
+    if (!probe.audioCodec) return { state: 'no-audio', ranges: [] };
+    const output = await run({ command: binary.ffmpeg, args: silenceArgs(path), signal, timeout: 9 * 60_000 });
+    return { state: 'ok', ranges: silenceRanges(output) };
+  };
+  return (assetId: string, cancel?: AbortSignal) => {
+    const next = lane.then(() => detect(assetId, cancel));
+    lane = next.catch(() => undefined);
+    return next;
   };
 }
 

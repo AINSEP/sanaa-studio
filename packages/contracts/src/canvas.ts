@@ -24,8 +24,8 @@ export const vectorPath = z.strictObject({
   strokeWidth: z.number().positive().max(10_000).optional(), ink: inkPoints.optional(),
 });
 export const pose = z.strictObject({ id, bounds, rotation });
-export const canvasViewport = z.strictObject({ x: z.number().min(-32).max(32), y: z.number().min(-32).max(32),
-  zoom: z.number().min(0.25).max(8) });
+export const canvasViewport = z.strictObject({ x: z.number().min(-320).max(320), y: z.number().min(-320).max(320),
+  zoom: z.number().min(0.01).max(80) });
 export const sketchTool = z.enum(['select', 'draw', 'pan', 'erase']);
 export const canvasViewId = z.string().min(1).max(64).describe('Leave out view to use the view the person used last.');
 export const canvasInteraction = z.strictObject({ selection: z.array(id).max(studioLimits.canvasLayers), viewport: canvasViewport, sketchTool });

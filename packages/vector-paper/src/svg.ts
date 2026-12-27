@@ -123,7 +123,7 @@ function open(state: ImportState, tag: { name: string; attributes: Attributes })
   const { stack, skipped } = state;
   const parent = stack.at(-1);
   const { name, attributes: raw } = tag;
-  if (++state.count > 100 || stack.length > 24) throw fail();
+  if (++state.count > 5000 || stack.length > 249) throw fail();
   reportAttributes(name, raw, skipped);
   if (stack.length === 0 && name !== 'svg') throw fail();
   if (parent?.tag === 'text') parent.complexText = true;
@@ -143,7 +143,7 @@ function open(state: ImportState, tag: { name: string; attributes: Attributes })
 export type { ParsedNode };
 
 export function parseSvg(svg: string) {
-  if (Buffer.byteLength(svg) > 96_000) throw fail();
+  if (Buffer.byteLength(svg) > 1_000_000) throw fail();
   const parser = new SaxesParser();
   const state: ImportState = { stack: [], skipped: [], count: 0 };
   parser.on('error', () => { throw fail(); });

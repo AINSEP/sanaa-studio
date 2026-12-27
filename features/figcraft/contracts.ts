@@ -23,7 +23,7 @@ export const exportInput = z.strictObject({
   ...target,
   ids: layerIds,
   format: exportFormat,
-  scale: z.number().gt(0).max(64).optional(),
+  scale: z.number().gt(0).max(640).optional(),
   quality: z.int().min(1).max(100).optional(),
   contentsOnly: z.boolean().optional(),
   includeBoundingBox: z.boolean().optional(),

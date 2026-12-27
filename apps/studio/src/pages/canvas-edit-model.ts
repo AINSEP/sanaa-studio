@@ -121,7 +121,7 @@ function addPenPath(input: EditInput, path: Extract<CanvasIntent, { kind: 'pen' 
 function svgInput(input: EditInput) {
   const { session: { invoke, setNotice }, t } = input;
   async function importFile(file: FormDataEntryValue | null, message: string) {
-    if (!(file instanceof File) || !/\.svg$/i.test(file.name) || file.size > 96_000) {
+    if (!(file instanceof File) || !/\.svg$/i.test(file.name) || file.size > 1_000_000) {
       setNotice(message);
       return;
     }

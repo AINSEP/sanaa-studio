@@ -21,7 +21,7 @@ export const applyInput = z.strictObject({
   ...videoTarget,
   settings: settings.optional(),
   effect: safeString.min(1),
-  layers: z.array(selector).min(1).max(64).optional(),
+  layers: z.array(selector).min(1).max(640).optional(),
 }).superRefine(({ effect, layers, settings }, context) => checkParams({ effect, ...layers && { layers }, ...settings && { settings } }, context));
 const renderOptions = z.strictObject({
   comp: selector.optional(),

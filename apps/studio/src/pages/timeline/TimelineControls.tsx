@@ -1,6 +1,6 @@
 import { Button } from '@jini-ai/ui-kit/react';
 import type { ChangeEvent, DragEvent } from 'react';
-import { compareTime, timeFraction, type Asset } from '@sanaa/contracts';
+import { studioLimits, compareTime, timeFraction, type Asset } from '@sanaa/contracts';
 import { timelineItem } from './model.js';
 import { timelineSourceType, type TimelineSource, type TimelineViewProps } from './port.js';
 
@@ -29,9 +29,9 @@ export function TrackControls({ model, t, disabled, onIntent, track, onTrack }: 
   const removeTrack = () => { if (track !== undefined) onIntent({ kind: 'track.remove', track }); };
   const hasVideo = model.tracks.some(lane => lane.kind === 'Video');
   return <div className="timeline-view-toolbar" aria-label={t('Track commands')}>
-    <Button variant="secondary" agentHandle="timeline-add-video-track" disabled={disabled || hasVideo || model.tracks.length >= 24}
+    <Button variant="secondary" agentHandle="timeline-add-video-track" disabled={disabled || hasVideo || model.tracks.length >= studioLimits.projectTracks}
       onPress={() => onIntent({ kind: 'track.add', trackKind: 'Video' })}>{t('Add Video track')}</Button>
-    <Button variant="secondary" agentHandle="timeline-add-audio-track" disabled={disabled || model.tracks.length >= 24}
+    <Button variant="secondary" agentHandle="timeline-add-audio-track" disabled={disabled || model.tracks.length >= studioLimits.projectTracks}
       onPress={() => onIntent({ kind: 'track.add', trackKind: 'Audio' })}>{t('Add Audio track')}</Button>
     <label>{t('Timeline track')}<select value={track ?? ''} disabled={track === undefined} onChange={changeTrack}>
       {model.tracks.map(lane => <option key={lane.index} value={lane.index}>

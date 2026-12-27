@@ -59,8 +59,8 @@ test('active SVG subtrees and reference attributes are reported and stripped', (
 });
 
 test('SVG limits count skipped elements and count input bytes', () => {
-  assert.throws(() => importSvg('<script/>'.repeat(100)), /exceeds import limits/);
-  assert.throws(() => importSvg('<!--' + 'é'.repeat(48_000) + '-->'), /exceeds import limits/);
+  assert.throws(() => importSvg('<script/>'.repeat(5000)), /exceeds import limits/);
+  assert.throws(() => importSvg('<!--' + 'é'.repeat(500_000) + '-->'), /exceeds import limits/);
 });
 
 test('a stroke reaching past the artboard keeps its scale instead of refusing the file', () => {

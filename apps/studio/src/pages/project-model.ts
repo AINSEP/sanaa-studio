@@ -1,6 +1,6 @@
 import { useLibraryAssets } from '../shared/library-reads.js';
 import { useEffect, useState } from 'react';
-import { project, projectList, projectMediaLinkList, projectRenderStart, projectTextExport, renderPresetId, type Project } from '@sanaa/contracts';
+import { studioLimits, project, projectList, projectMediaLinkList, projectRenderStart, projectTextExport, renderPresetId, type Project } from '@sanaa/contracts';
 import { useT } from '@jini-ai/ui';
 import { field } from '../shared/controls.js';
 import { newestCopy } from '../shared/newest-copy.js';
@@ -24,7 +24,7 @@ export function useProjects(session: Session, showJob: (id: string) => void) {
   return {
     list, id, active, media, audio, links, select, t, accept, failures: [listRead, loadedRead, mediaRead, audioRead, linksRead],
     async pickFile(file: File) {
-      if (file.size > 96 * 1024) { setNotice(t('The project file exceeds 96 KiB.')); return; }
+      if (file.size > studioLimits.projectTextBytes) { setNotice(t('The project file exceeds 32 MiB.')); return; }
       try {
         const result = project.safeParse(await invoke('project.import', { id: crypto.randomUUID(), text: await file.text() }));
         if (result.success) select(result.data.id);

@@ -91,16 +91,16 @@ test('history keeps distinct success and failure bodies with their tool IDs and 
 });
 
 test('oversized history fits recent correlated pairs before newer unmatched calls', async () => {
-  const calls: ChatEvent[] = Array.from({ length: 60 }, (_, index) =>
+  const calls: ChatEvent[] = Array.from({ length: 600 }, (_, index) =>
     ({ kind: 'tool_use', id: 'tool-' + index, name: 'read', input: { index } }));
-  const results: ChatEvent[] = Array.from({ length: 60 }, (_, index) =>
+  const results: ChatEvent[] = Array.from({ length: 600 }, (_, index) =>
     ({ kind: 'tool_result', toolUseId: 'tool-' + index, content: 'result ' + index + ' ' + 'x'.repeat(185), isError: false }));
-  const unmatched: ChatEvent[] = Array.from({ length: 60 }, (_, index) =>
+  const unmatched: ChatEvent[] = Array.from({ length: 600 }, (_, index) =>
     ({ kind: 'tool_use', id: 'unfinished-' + index, name: 'read', input: { index } }));
   const history = await projectedHistory([...calls, ...results, ...unmatched]);
   assert.ok(history.startsWith(MARKER + '\nassistant: '));
-  assert.ok(history.length <= 12_000);
-  assert.ok(history.includes('tool_use read [tool-59] {"index":59} tool_result [tool-59] ok result 59 ' + 'x'.repeat(185)));
+  assert.ok(history.length <= 120_000);
+  assert.ok(history.includes('tool_use read [tool-599] {"index":599} tool_result [tool-599] ok result 599 ' + 'x'.repeat(185)));
   assert.doesNotMatch(history, /\[tool-0\]/);
   const callIds = [...history.matchAll(/tool_use read \[(tool-\d+)\]/g)].map(match => match[1]);
   const resultIds = [...history.matchAll(/tool_result \[(tool-\d+)\] ok/g)].map(match => match[1]);
@@ -122,14 +122,14 @@ test('history preserves whole emoji at assistant text, tool input and result lim
 test('the final history cut preserves whole emoji and marks a partial tool interaction', async () => {
   const partial = ' [partial tool interaction]';
   const prefix = MARKER + '\nassistant: tool_result [';
-  const id = 'x'.repeat(12_000 - prefix.length - partial.length - 2);
+  const id = 'x'.repeat(120_000 - prefix.length - partial.length - 2);
   const history = await projectedHistory([{ kind: 'tool_result', toolUseId: id + '😀tail', content: 'Done', isError: false }]);
   assert.equal(history, prefix + id + '…' + partial);
-  assert.equal(history.length, 11_999);
+  assert.equal(history.length, 119_999);
 });
 
 test('history beyond the row or character budget starts with an omission marker and stays bounded', async () => {
-  const rows: ChatMessage[] = Array.from({ length: 30 }, (_, index) => ({
+  const rows: ChatMessage[] = Array.from({ length: 300 }, (_, index) => ({
     id: 'row-' + index, role: 'assistant', content: 'x'.repeat(800), agentId: 'claude', runStatus: 'succeeded',
   }));
   const { history } = fakeHistory({ recent: async () => rows });
@@ -139,7 +139,7 @@ test('history beyond the row or character budget starts with an omission marker 
   await service.start({ message: 'Next', provider: 'local' });
   const turn = await until(() => captured);
   assert.ok(turn.history.startsWith(MARKER), turn.history.slice(0, 80));
-  assert.ok(turn.history.length <= 12_000, String(turn.history.length));
+  assert.ok(turn.history.length <= 120_000, String(turn.history.length));
 });
 
 test('the page snapshot reaches the turn while the saved message and title stay plain', async () => {

@@ -1,4 +1,4 @@
-import { bounds, type Artboard, type Bounds, type Layer } from '@sanaa/contracts';
+import { canvasTextLimit, pathDataLimit, bounds, type Artboard, type Bounds, type Layer } from '@sanaa/contracts';
 import { parseSvg, shape, type ParsedNode } from './svg.js';
 import { invalidSvg, multiply, scalar, type Matrix } from './svg-transform.js';
 
@@ -59,7 +59,7 @@ function pathLayer(node: ParsedNode, matrix: Matrix, convert: Convert) {
   const { paint, tag, a } = node;
   if (!paint.fill && !paint.stroke) return;
   const d = shape(tag, a);
-  if (!d || d.length > 32_768) throw invalidSvg();
+  if (!d || d.length > pathDataLimit) throw invalidSvg();
   const strokeWidth = scaledStroke(paint, matrix);
   return { ...convert({ d, matrix, paint: { ...paint, strokeWidth } }), rotation: 0 };
 }
@@ -73,7 +73,7 @@ type TextBox = { text: string; size: number; x: number; y: number };
 function textBox(node: ParsedNode): TextBox | undefined {
   const { a } = node;
   const text = node.text.trim().replace(/\s+/g, ' ');
-  if (node.complexText || !text || text.length > 1000 || !node.paint.fill || node.paint.stroke) return;
+  if (node.complexText || !text || text.length > canvasTextLimit || !node.paint.fill || node.paint.stroke) return;
   return { text, size: scalar(a['font-size'], 16), x: scalar(a.x), y: scalar(a.y) };
 }
 

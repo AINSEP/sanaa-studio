@@ -1,5 +1,5 @@
 import { readFile, stat, writeFile } from 'node:fs/promises';
-import { linkedAsset, Refusal, type ModuleAsset, type ModuleServices, type ProjectDocument, type ProjectItem } from '@sanaa/contracts';
+import { studioLimits, linkedAsset, Refusal, type ModuleAsset, type ModuleServices, type ProjectDocument, type ProjectItem } from '@sanaa/contracts';
 import { otio } from '@sanaa/project-formats';
 import type { EngineSession } from '../craft/document.js';
 import { stageFilmSource } from './sources.js';
@@ -11,7 +11,7 @@ export async function stageProject(input: { session: EngineSession; source: Modu
     return { path, native: true };
   }
   if (source?.mime !== 'application/vnd.otio+json') throw new Refusal('invalid_input', 'Choose a Library FilmCraft or OpenTimelineIO project.');
-  if ((await stat(source.path)).size > 96 * 1024) throw new Refusal('invalid_input', 'The project file exceeds 96 KiB.');
+  if ((await stat(source.path)).size > studioLimits.projectTextBytes) throw new Refusal('invalid_input', 'The project file exceeds 32 MiB.');
   const path = await stage({ source, name: 'source.otio' });
   const document = otio.read(await readFile(path, 'utf8'));
   const linkedIds = [...new Set(document.tracks.flatMap(track => track.items.flatMap(item => item.kind === 'clip' ? [linkedId(item)] : [])))];

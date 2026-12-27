@@ -38,7 +38,8 @@ export function createRun(required: { id: string; token: string; assistant: Chat
   function emit(event: ChatEvent) {
     if (abort.signal.aborted || terminal.length) return;
     bytes += JSON.stringify(event).length;
-    if (events.length >= 2048 || bytes > 512_000) {
+    // Far past any real reply: it only stops a CLI that never stops talking from filling memory.
+    if (events.length >= 200_000 || bytes > 64_000_000) {
       abort.abort(new Refusal('unavailable', 'The reply exceeded Studio’s stream limit.'));
       return;
     }

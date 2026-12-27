@@ -143,7 +143,7 @@ async function writeUpload(path: string, input: Upload, { kind, name }: UploadOp
 
 async function writeFontUpload(path: string, input: Upload): Promise<void> {
   if (!Buffer.isBuffer(input) || input.length < 12 || input.length > fontBytesLimit) {
-    throw new Refusal('invalid_input', 'Choose a font file under 32 MiB.');
+    throw new Refusal('invalid_input', 'Choose a font file under 256 MiB.');
   }
   await writeFile(path, input, { flag: 'wx', mode: 0o600 });
 }

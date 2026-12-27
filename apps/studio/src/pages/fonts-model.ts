@@ -31,7 +31,7 @@ export function useFonts(session: Session, useTHook = useT) {
 
 async function importFile({ session, file, t }: { session: Session; file: FormDataEntryValue | null; t: (key: string) => string }) {
   if (!(file instanceof File) || file.size > fontBytesLimit || !/\.(ttf|otf)$/i.test(file.name)) {
-    session.setNotice(t('Choose a TTF or OTF file under 32 MiB.'));
+    session.setNotice(t('Choose a TTF or OTF file under 256 MiB.'));
     return;
   }
   const staged = await session.api.stage(file, { kind: 'font' }).catch(error => {

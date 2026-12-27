@@ -29,7 +29,7 @@ function camera(props: CanvasSurface, board: { width: number; height: number }) 
 function readCamera(props: CanvasSurface, board: { width: number; height: number }, next: { scrollX: number; scrollY: number; zoom: AppState['zoom'] }) {
   const expected = camera(props, board);
   if (same(expected.scrollX, next.scrollX) && same(expected.scrollY, next.scrollY) && same(expected.zoom.value, next.zoom.value)) return undefined;
-  const zoom = Math.min(8, Math.max(0.25, next.zoom.value / fitZoom(props, board)));
+  const zoom = Math.min(80, Math.max(0.01, next.zoom.value / fitZoom(props, board)));
   const x = (next.scrollX - props.width / (2 * next.zoom.value)) / board.width + 0.5;
   const y = (next.scrollY - props.height / (2 * next.zoom.value)) / board.height + 0.5;
   return canvasViewport.safeParse({ zoom, x, y }).data;

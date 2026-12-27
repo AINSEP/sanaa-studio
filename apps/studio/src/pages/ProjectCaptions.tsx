@@ -89,7 +89,7 @@ function CaptionFiles({ project, session }: { project: Project; session: Session
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
     if (!file) return;
-    if (file.size > captionTextLimit) { setNotice(t('The caption file exceeds 48 KiB.')); return; }
+    if (file.size > captionTextLimit) { setNotice(t('The caption file exceeds 1 MiB.')); return; }
     setPending({ file, kind: format(file) });
   };
   const replace = async () => {
