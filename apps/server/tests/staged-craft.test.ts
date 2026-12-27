@@ -7,6 +7,7 @@ import test from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { asset, craftFinalStates, Refusal, type CraftRelease, type ModuleDefinition } from '@sanaa/contracts';
 import { documentJob } from '@sanaa/craft/document';
+import { failureChars } from '@sanaa/craft/job';
 import type { EngineOptions } from '../src/adapters/craft/engine.js';
 import { lightcraftModule, lightcraftRelease } from '@sanaa/lightcraft';
 import { pdfcraftModule, pdfcraftRelease } from '@sanaa/pdfcraft';
@@ -110,8 +111,9 @@ for (const entry of engines) {
         const id = randomUUID();
         await value(host, edit, { id, assetId: source, steps: [{ command, params: { testFailure: failure } }] });
         const job = await finished(host, ns, id);
-        // A refused step (422) also says what the command takes.
-        const message = failure.message + (failure.status === 422 ? '\n' + command + ' takes: ' + params : '');
+        // A refused step (422) also says what the command takes, cut to the length a failure may have.
+        const said = failure.message + (failure.status === 422 ? '\n' + command + ' takes: ' + params : '');
+        const message = said.length > failureChars ? said.slice(0, failureChars - 1) + '…' : said;
         assert.deepEqual({ state: job.state, code: job.code, message: job.message }, { state: 'failed', code: failure.code, message });
         if (failure.status === 503) assert.match(job.errorId ?? '', /^ERR-/);
         else assert.equal(job.errorId, null);
