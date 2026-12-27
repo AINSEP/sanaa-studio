@@ -16,15 +16,16 @@ await freshDirectory(archive);
 if (process.platform === 'linux' && process.arch === 'x64') {
   await cp(join(apps, 'server', 'dist', 'sanaa-lockdown'), join(target, 'sanaa-lockdown'));
 }
+if (process.platform === 'linux') await stageNode();
 await cp(join(apps, 'server', 'dist', 'server.mjs'), join(target, 'server.mjs'));
 await cp(join(apps, 'server', 'dist', 'voice-speech-helper.swift'), join(target, 'voice-speech-helper.swift'));
 await cp(join(apps, 'server', 'dist', 'ffmpeg-guidance.json'), join(target, 'ffmpeg-guidance.json'));
+await cp(join(apps, 'server', 'dist', 'fonts'), join(target, 'fonts'), { recursive: true });
 await cp(join(apps, 'agent', 'dist', 'agent.mjs'), join(target, 'agent.mjs'));
 await cp(join(apps, 'studio', 'dist'), join(target, 'studio'), { recursive: true });
 await cp(join(desktop, 'dist'), join(archive, 'dist'), { recursive: true });
 await writeFile(join(archive, 'package.json'), JSON.stringify(await applicationManifest(new URL('../', import.meta.url))));
-await stageFfmpeg({ root: join(apps, '..', 'packages', 'ffmpeg'), destination: join(target, 'ffmpeg'),
-  pathOnly: process.argv.includes('--path-only') });
+await stageFfmpeg({ root: join(apps, '..', 'packages', 'ffmpeg'), destination: join(target, 'ffmpeg') });
 const versions = new Map();
 const from = join(apps, 'server');
 await stageNative({ name: 'sharp', from, versions });
@@ -33,6 +34,15 @@ const providers = '@jini-ai/provider-plugins';
 await stageNative({ name: providers, from, versions });
 await stageSqlite();
 await checkTraceProvider();
+
+/**
+ * Linux runs the server on a copy of this Node, not on Electron's (see serverExecutable). An official Node.js build
+ * has its LICENSE beside bin/ and needs no libraries of its own; staging fails on one without it.
+ */
+async function stageNode() {
+  await cp(process.execPath, join(target, 'node'));
+  await cp(join(dirname(process.execPath), '..', 'LICENSE'), join(target, 'node.LICENSE'));
+}
 
 async function checkTraceProvider() {
   const resolve = createRequire(join(target, 'server.mjs')).resolve;

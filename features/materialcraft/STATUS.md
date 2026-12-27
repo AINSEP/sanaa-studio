@@ -17,7 +17,7 @@ MaterialCraft creates editable procedural materials from templates and bakes the
 | `material.inspect` | read | `session.inspect` reports graph and package details. |
 | `material.generate` | write | `file.new` creates a material graph from the `empty`, `pbr` or `atomics` template, with an optional name and power-of-two dimensions. |
 | `material.export` | write | `file.export` documents the bake options. Headless mode refuses this command in `command_run` and accepts `outputs_export` with a Sanaa-supplied staging directory. |
-| `material.run_command` | write | `command_run` executes up to eight catalog steps, in order. The engine validates command-specific parameters. |
+| `material.run_command` | write | `command_run` executes one or more catalog steps, in order. The engine validates command-specific parameters. |
 
 The Linux qualification created an `atomics` graph with size 32 × 16, inspected it, and baked a PNG through `outputs_export`. `graph.templates` confirmed the three template IDs. Catalog steps have byte, count, nesting, character and numeric limits before engine launch. The only non-path key is `text`, which the graph comment commands store literally. Hidden characters are refused there too.
 

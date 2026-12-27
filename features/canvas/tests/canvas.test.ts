@@ -5,7 +5,7 @@ import { toolRisks, type Asset, type Layer } from '@sanaa/contracts';
 import { ZodError } from 'zod';
 import { bindCanvas, migrations } from '../index.js';
 import { createCanvasRepo } from '../src/adapters/sql/repo.js';
-import { renderSvg } from '../src/svg.js';
+import { renderLayerSvg, renderSvg } from '../src/svg.js';
 import { buildPenPath } from '../src/pen.js';
 import { canvasTestDeps, createMemoryCanvas, runCanvasContract } from '../testing/index.js';
 import { testDatabase } from '../../../development/test-support/sql.js';
@@ -157,6 +157,29 @@ test('SVG export breaks text where its box ends, as the canvas does', async () =
   assert.deepEqual(lines, [['10', '20', 'Hello big'], ['10', '32', 'world'], ['10', '44', 'MMMMMM'], ['10', '56', 'M']]);
 });
 
+test('SVG export asks a chosen typeface to break its lines at the box of the layer', async () => {
+  // The box is 50 px wide and the type 10 px, so lines break at five times the font size.
+  const fontId = randomUUID();
+  const layer: Layer = { id: randomUUID(), parentId: null, name: 'Copy', bounds: { x: 0.1, y: 0.1, width: 0.5, height: 0.6 }, rotation: 0,
+    content: { kind: 'text', text: 'Hello big world', color: '#112233', fontSize: 10, fontId } };
+  const asked: unknown[] = [];
+  const svg = await renderSvg({ board: { id: randomUUID(), name: 'Poster', width: 100, height: 100, layers: [layer] }, image: async () => '',
+    text: async request => { asked.push(request); return 'M0 0Z'; } });
+  assert.deepEqual(asked, [{ id: fontId, text: 'Hello big world', width: 5 }]);
+  assert.match(svg, /<path d="M0 0Z" transform="translate\(10 20\) scale\(10\)" fill="#112233"\/>/);
+});
+
+test('SVG export draws a default line as a shape when the typeface can outline it', async () => {
+  const layer: Layer = { id: randomUUID(), parentId: null, name: 'Copy', bounds: { x: 0.1, y: 0.1, width: 0.5, height: 0.6 }, rotation: 0,
+    content: { kind: 'text', text: 'Shape\nWords', color: '#112233', fontSize: 10 } };
+  const board = { id: randomUUID(), name: 'Poster', width: 100, height: 100, layers: [layer] };
+  const svg = await renderSvg({ board, image: async () => '', line: async line => line === 'Shape' ? 'M0 0Z' : null });
+  assert.match(svg, /<path d="M0 0Z" transform="translate\(10 20\) scale\(10\)" fill="#112233"\/>/);
+  assert.match(svg, /<text x="10" y="32" [^>]*font-family="Arimo, sans-serif"[^>]*>Words<\/text>/);
+  const picture = await renderLayerSvg({ board, layer, image: async () => '', css: '@font-face{font-family:"Arimo"}' });
+  assert.match(picture, /^<svg [^>]*><style>@font-face\{font-family:&quot;Arimo&quot;\}<\/style>/, 'A picture carries its own typeface.');
+});
+
 test('SVG export paints the artboard once per result ID and leaves hidden layers out', async () => {
   const deps = canvasTestDeps(createMemoryCanvas());
   const saved = new Map<string, Asset>();
@@ -242,4 +265,13 @@ test('an 8000 px artboard holds a long paragraph, and a pen path of hundreds of 
   assert.ok(svg.includes('very large poster'));
   const anchors = Array.from({ length: 700 }, (_, index) => ({ point: { x: (index % 80) * 90, y: Math.floor(index / 80) * 90 } }));
   assert.ok(buildPenPath(anchors, { width: 8000, height: 8000, closed: false }));
+});
+
+test('SVG export draws the path of a chosen typeface and, at their places, the lines it left as text', async () => {
+  const layer: Layer = { id: randomUUID(), parentId: null, name: 'Title', rotation: 0, bounds: { x: 0.1, y: 0.1, width: 0.5, height: 0.5 },
+    content: { kind: 'text', text: 'A\n\u6f22', color: '#112233', fontSize: 10, fontId: randomUUID() } };
+  const board = { id: randomUUID(), name: 'Poster', width: 100, height: 100, layers: [layer] };
+  const svg = await renderSvg({ board, image: async () => '', text: async () => ({ path: 'M0 0Z', lines: [{ row: 1, text: '\u6f22' }] }) });
+  assert.match(svg, /<path d="M0 0Z" transform="translate\(10 20\) scale\(10\)" fill="#112233"\/>/);
+  assert.match(svg, /<text x="10" y="32" [^>]*>\u6f22<\/text>/);
 });

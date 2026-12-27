@@ -86,18 +86,28 @@ export async function runFontRepoContract(repo: FontRepo) {
 
 export function runFontEngineContract(engine: FontEngine, font: { name: string; bytes: Uint8Array }) {
   assert.deepEqual(engine.inspect(font.bytes), { name: font.name, format: 'ttf' }, 'Font names come from the font itself.');
-  const outline = engine.outline({ bytes: font.bytes, text: 'VV' });
+  // The contract's font has every letter asked of it here, so each answer is one path.
+  const drawn = (text: string, width?: number) => {
+    const result = engine.outline({ bytes: font.bytes, text, width });
+    assert.equal(typeof result, 'string', 'Text the font has whole is one path.');
+    return result as string;
+  };
+  const outline = drawn('VV');
   assert.match(outline, /^M/, 'The engine produces a vector outline.');
-  assert.notEqual(outline, engine.outline({ bytes: font.bytes, text: 'V' }), 'Repeated glyphs advance rather than overpaint.');
-  assert.equal(outline, engine.outline({ bytes: font.bytes, text: 'VV' }), 'Repeated shaping is deterministic.');
-  const first = engine.outline({ bytes: font.bytes, text: 'V' }), both = engine.outline({ bytes: font.bytes, text: 'V\nV' });
+  assert.notEqual(outline, drawn('V'), 'Repeated glyphs advance rather than overpaint.');
+  assert.equal(outline, drawn('VV'), 'Repeated shaping is deterministic.');
+  const first = drawn('V'), both = drawn('V\nV');
   const numbers = (path: string) => (path.match(/-?\d[\d.e-]*/g) ?? []).map(Number);
   const second = numbers(both.slice(first.length));
   assert.ok(both.startsWith(first), 'The first line stays where it was.');
   assert.equal(second.length, numbers(first).length, 'The second line draws the same glyph.');
   assert.ok(numbers(first).every((value, index) => Math.abs(second[index]! - value - (index % 2 ? 1.2 : 0)) < 0.0001),
     'A new line starts at the left edge, 1.2 times the font size lower.');
-  assert.equal(engine.outline({ bytes: font.bytes, text: 'V\r\nV' }), both, 'A Windows line break counts once.');
-  assert.equal(engine.outline({ bytes: font.bytes, text: ' ' }), '', 'Whitespace does not draw a visible glyph.');
+  assert.equal(drawn('V\r\nV'), both, 'A Windows line break counts once.');
+  assert.equal(drawn(' '), '', 'Whitespace does not draw a visible glyph.');
+  const fitted = drawn;
+  assert.equal(fitted('V V', 100), drawn('V V'), 'Text that fits its box stays on one line.');
+  assert.equal(fitted('V V', 0.001), both, 'Text wider than its box breaks between words.');
+  assert.equal(fitted('VV', 0.001), both, 'A word wider than its box breaks between letters and loses none.');
   assert.throws(() => engine.inspect(new Uint8Array(32)), { code: 'invalid_input' }, 'Invalid font bytes produce a typed refusal.');
 }

@@ -23,7 +23,7 @@ VectorCraft edits and converts Library artwork with the pinned, separately insta
 | `vector.inspect` | Read | Library asset ID and optional scope from `document.inspect`. |
 | `vector.convert` | Write | Library source and new asset IDs, output format and optional zero-based artboard. Uses `document.open` followed by `document.export`. |
 | `vector.export` | Write | The Library IDs and one of SVG, PNG or PDF, with format-specific options from `document.export`. |
-| `vector.run_command` | Write | The Library IDs, one to eight ordered command steps and an optional output format. The engine resolves step IDs and command parameters. |
+| `vector.run_command` | Write | The Library IDs, one or more ordered command steps and an optional output format. The engine resolves step IDs and command parameters. |
 
 Sanaa supplies staged source and output paths. The step contract checks Unicode, JSON depth and size, and path-like strings throughout parameters. `text` is the sole path exception because `text.create` uses it for the words drawn on the artboard. Hidden characters are still refused in that field.
 

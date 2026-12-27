@@ -32,6 +32,9 @@ function flagValue(args, flag) {
 const wav = Buffer.from('UklGRigAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQQAAAAAAAAA', 'base64');
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l3sAAAAASUVORK5CYII=', 'base64');
 const project = Buffer.from('504b0304140000000000000021000000000000000000000000000c00000070726f6a6563742e6a736f6e', 'hex');
+/** What the engine reports after importing one mono sound. */
+const monoSession = { main_format: 'Stereo', busses: [], sources: [{ channels: 1 }], tracks: [{ id: 7, kind: 'audio',
+  format: 'Mono', output: 'Main', pan: [0], surround: null, sends: [], inserts: [], automation: [] }] };
 const toolContent = value => ({ content: [{ type: 'text', text: JSON.stringify(value) }] });
 const commandFor = ({ name, arguments: args }) => name === 'execute' ? args.command : name === 'command_run' ? args.id : name;
 
@@ -77,6 +80,8 @@ function action(operation, args, { input, output }) {
       assert.equal(dirname(args.params.path), output);
       writeFileSync(args.params.path, wav);
       return {};
+    case 'session.inspect':
+      return args.params.detail === 'summary' ? monoSession : { operation };
     case 'edit.trim_clip':
       return { start: 100, end: 4800 };
     case 'project_save':

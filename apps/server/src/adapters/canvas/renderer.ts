@@ -1,14 +1,18 @@
 import sharp from 'sharp';
 import { craftRasterLimits, fontOutlineLimit, rasterMime, Refusal, type Artboard, type FileRef } from '@sanaa/contracts';
 import type { CanvasRenderer } from '@sanaa/canvas';
-import { renderSvg, type ResolveText } from '@sanaa/canvas/engine';
+import { renderSvg, type OutlineLine, type ResolveText } from '@sanaa/canvas/engine';
 
 /** The SVG is one string, and V8 holds none over 2^29 characters; this leaves room for the rest of it. */
 const embeddedLimit = 400_000_000;
 
 /** Draws artboards. Keeping what it hands back, as a file or a Library asset, is the caller's job. */
-export function createSharpRenderer(required: { file(id: string): Promise<FileRef>; outline: ResolveText }) {
-  const svg = (board: Artboard) => renderSvg({ board, image: imageResolver(required.file, Math.max(2048, board.width, board.height)), text: textResolver(required.outline) });
+export function createSharpRenderer(required: {
+  file(id: string): Promise<FileRef>; outline: ResolveText; line: OutlineLine;
+  /** The most outlined text, in characters of path data, one export may hold. */
+  textBudget?: number;
+}) {
+  const svg = (board: Artboard) => renderSvg({ board, image: imageResolver(required.file, Math.max(2048, board.width, board.height)), ...textResolvers(required) });
   // Studio writes this SVG itself. `unlimited` lifts libxml's 10 MB per attribute, which one embedded picture passes.
   const png = async (board: Artboard) => sharp(Buffer.from(await svg(board)), { unlimited: true, limitInputPixels: craftRasterLimits.pixels }).png();
   return {
@@ -44,13 +48,27 @@ function imageResolver(file: (id: string) => Promise<FileRef>, side: number) {
   };
 }
 
-function textResolver(outline: ResolveText): ResolveText {
-  let used = 0;
-  return async input => {
-    const result = await outline(input);
-    used += result?.length ?? 0;
-    // Bound the size of the accumulated SVG before rasterizing or saving it.
-    if (used > 2 * fontOutlineLimit) throw new Refusal('busy', 'The artboard contains too much outlined text. Split it into smaller artboards.');
-    return result;
+/**
+ * Bounds the outlined text in the SVG of one export. Only text in a chosen typeface can be refused, as it cannot be
+ * drawn any other way. A line in the default typeface that no longer fits stays as text, and default lines never count
+ * against the chosen typefaces.
+ */
+function textResolvers({ outline, line, textBudget = 2 * fontOutlineLimit }: { outline: ResolveText; line: OutlineLine; textBudget?: number }) {
+  let chosen = 0;
+  let fallback = 0;
+  return {
+    text: async (input: Parameters<ResolveText>[0]) => {
+      const result = await outline(input);
+      chosen += (typeof result === 'string' ? result : result?.path)?.length ?? 0;
+      // Bound the size of the accumulated SVG before rasterizing or saving it.
+      if (chosen > textBudget) throw new Refusal('busy', 'The artboard contains too much outlined text. Split it into smaller artboards.');
+      return result;
+    },
+    line: async (content: string) => {
+      const result = await line(content);
+      if (result === null || chosen + fallback + result.length > textBudget) return null;
+      fallback += result.length;
+      return result;
+    },
   };
 }

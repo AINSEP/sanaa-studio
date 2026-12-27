@@ -35,6 +35,7 @@ import { createCallQueue, createDispatcher } from '../tool-operations.js';
 import { createRouteRegistry } from '../route-registry.js';
 import { createToolSurface } from '../wiring.js';
 import { canvasLibrary } from './bridges/canvas-library.js';
+import { createDefaultTextOutline } from '@sanaa/font-engines';
 import { brandCanvas } from './bridges/brand-kit-canvas.js';
 import { libraryVideo } from './bridges/library-video.js';
 import { mountMediaPlugin } from './media-plugin.js';
@@ -57,7 +58,7 @@ type ModuleSource = readonly ModuleDefinition[] | ((editors: LiveEditors) => Pro
  * `engineInstaller` downloads module engines into `root`; tests pass one that serves small local archives.
  */
 type ComposeOptions = { root: string; path: string; parentPid: number; pid: number; windows: boolean; mediaPlugin?: string; agent?: ChatProvider; pdfLaunch?: EngineLauncher;
-  fontCatalog?: FontCatalog; folderPicker?: FolderPicker; voiceSource?: string; modules?: ModuleSource; engineInstaller?: ModuleInstaller; observability?: ObservabilityPort; agentSelfApproval?: boolean; onLocalAccessLocked?: Parameters<typeof studioTools>[0]['onLocalAccessLocked'] };
+  fontCatalog?: FontCatalog; textFonts?: string; folderPicker?: FolderPicker; voiceSource?: string; modules?: ModuleSource; engineInstaller?: ModuleInstaller; observability?: ObservabilityPort; agentSelfApproval?: boolean; onLocalAccessLocked?: Parameters<typeof studioTools>[0]['onLocalAccessLocked'] };
 
 export async function compose(required: ComposeOptions) {
   const { root } = required;
@@ -141,15 +142,16 @@ async function mountMedia(input: HostInput, mediaInput: {
   files: Awaited<ReturnType<typeof libraryMedia>>['files']; installer: ReturnType<typeof createInstaller>; temporary: string;
   serialize: ReturnType<typeof createCallQueue>['serialize'];
 }) {
-  const { required: { root, fontCatalog }, db, errors, clock } = input;
+  const { required: { root, fontCatalog, textFonts }, db, errors, clock } = input;
   const { files, installer, temporary, serialize } = mediaInput;
   await rm(temporary, { force: true, recursive: true });
   await mkdir(temporary, { mode: 0o700, recursive: true });
   const library = slices['media-library'].mount({ sql: db.port, files, clock });
-  const fonts = slices.fonts.mount({ sql: db.port, root, clock, fetch, catalog: fontCatalog,
+  const fonts = slices.fonts.mount({ sql: db.port, root, clock, fetch, catalog: fontCatalog, textFonts,
     readUpload: files.readFont, releaseUpload: files.release, serialize,
     report: error => { errors.reporter.record({ error, step: 'Clean up font files', operation: 'fonts.cleanup' }); } });
-  const canvasDeps = canvasLibrary({ root: temporary, library, files, outline: fonts.service.outline });
+  const canvasDeps = canvasLibrary({ root: temporary, library, files, outline: fonts.service.outline,
+    line: createDefaultTextOutline({ directory: textFonts }) });
   const canvas = slices.canvas.mount({ sql: db.port, ...canvasDeps, requireFont: fonts.service.requireFont });
   const brands = slices['brand-kit'].mount({ sql: db.port, canvas: brandCanvas(canvas),
     requireLogo: canvasDeps.requireImage, requireFont: fonts.service.requireFont });

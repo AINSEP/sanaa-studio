@@ -5,6 +5,7 @@ import { delimiter, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Refusal, type FFmpegStatus } from '@sanaa/contracts';
 import { binaryNames, nativeFilename, reportedVersion, verifyDistribution } from './distribution.js';
+import { offers, ownH264 } from './h264.js';
 import { installRelease } from './install-release.js';
 import { runProcess, type RunProcess } from './process.js';
 import { releaseArchive, type ReleaseArchivePort } from './release-archive.js';
@@ -35,8 +36,8 @@ export function createInstaller(required: { path: string; windows: boolean; root
   const discover = createDiscovery({ ...verification, roots, dirs: required.path.split(delimiter).filter(isAbsolute) });
   const report = async (found: Discovered, downloadable: boolean, signal?: AbortSignal) => {
     const status = await describe(found, { run, downloadable, signal });
-    const unavailable = status.ready ? await unavailableWork(found, { mac: target.startsWith('darwin'), discover, signal }) : [];
-    return unavailable.length ? { ...status, unavailable } : status;
+    const platform = target.slice(0, target.indexOf('-'));
+    return status.ready ? { ...status, ...await work(found, { platform, run, discover, signal }) } : status;
   };
   return {
     discover,
@@ -85,13 +86,25 @@ async function describe(found: Discovered, options: { run: RunProcess; downloada
   return { ready: missing.length === 0, missing, installerAvailable: downloadable || found.source === 'package', source: found.source, version };
 }
 
-/** Mirrors the choice each job makes: encodes off the Mac use PATH, proxies the Mac package, silence detection any package. */
-async function unavailableWork(found: Discovered, required: { mac: boolean; discover: Discovery; signal?: AbortSignal }) {
-  const { mac, discover, signal } = required;
+/** Mirrors the choice each job makes: MP4 takes Studio's own H.264 encoder, else libx264 on PATH; a proxy only ever ours. */
+async function work(found: Discovered, required: { platform: string; run: RunProcess; discover: Discovery; signal?: AbortSignal }) {
+  const { platform, run, discover } = required;
+  const signal = withTimeout(25_000, required.signal);
   const packaged = found.source === 'package';
-  const encodes = mac || !packaged || (await discover(signal, 'PATH')).source === 'PATH';
-  const work = { encode: encodes, proxy: mac && packaged, silence: packaged };
-  return (['encode', 'proxy', 'silence'] as const).filter(kind => !work[kind]);
+  const own = packaged && await ownH264({ run, ffmpeg: found.ffmpeg!, signal }, platform);
+  const computer = !own && await computerH264(packaged ? await discover(signal, 'PATH') : found, { run, signal });
+  const able = { encode: own || computer, proxy: own, silence: packaged };
+  const unavailable = (['encode', 'proxy', 'silence'] as const).filter(kind => !able[kind]);
+  return {
+    ...(packaged && computer ? { mp4: 'computer' as const } : {}),
+    ...(unavailable.length ? { unavailable } : {}),
+  };
+}
+
+async function computerH264(found: Discovered, { run, signal }: { run: RunProcess; signal: AbortSignal }) {
+  if (found.source !== 'PATH' || !found.ffmpeg) return false;
+  return offers({ run, ffmpeg: found.ffmpeg, signal }, '-encoders', 'libx264')
+    .catch(() => { signal.throwIfAborted(); return false; });
 }
 
 function unavailable(release: FFmpegRelease | undefined) {

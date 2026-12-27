@@ -50,16 +50,21 @@ export function createChat(deps: Dependencies): ChatService {
     ...conversations(deps, { settings, replies }),
     inventory: runtime.inventory, select: runtime.select, agents: runtime.agents, settings,
     recentFolders: async () => await deps.settings?.folders() ?? [],
-    attachment: id => claimedFile(claimed, id),
+    attachment: id => claimedFile(claimed, id, replies.busy()),
     run: replies.run,
     authorized: replies.authorized,
     async close() { closing.start(); await replies.stopAll(); },
   };
 }
+const gone = 'This attachment is no longer available. Attach it again.';
+const notAttached = 'The message being answered has no attached file with this id. If it is the uploadId of a staged upload, '
+  + 'do not ask for the file again: pass it, without an attachment: prefix, to asset.import (media and documents) or '
+  + 'fonts.install (fonts). A file attached to an earlier message is no longer available and must be attached again.';
 /** A run's files are claimed from its start until its reply ends. */
-function claimedFile(claimed: Map<string, ClaimedAttachment[]>, id: string) {
+function claimedFile(claimed: Map<string, ClaimedAttachment[]>, id: string, replying: boolean) {
   const file = [...claimed.values()].flat().find(entry => entry.id === id);
-  if (!file) throw new Refusal('not_found', 'This attachment is no longer available. Attach it again.');
+  // With no reply running there is nothing to tell an ended attachment from an id that never was one.
+  if (!file) throw new Refusal('not_found', replying ? notAttached : gone);
   return file;
 }
 /** `previous` stays readable: a caller attaches after start() returns, and a fast reply and the next send may both fit in that gap. */
@@ -83,6 +88,7 @@ function createReplies(closed: () => boolean) {
       replies.set(conversationId, reply);
       reply.pending = work().finally(() => { reply.pending = undefined; });
     },
+    busy: () => live().length > 0,
     active: (conversationId: string) => replies.get(conversationId)?.pending ? replies.get(conversationId)?.latest : undefined,
     authorized: (token: string) => live().map(reply => reply.latest).find(found => found.token === token && !found.signal.aborted),
     forget(conversationId: string) { replies.delete(conversationId); },

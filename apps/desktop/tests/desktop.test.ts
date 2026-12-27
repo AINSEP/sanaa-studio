@@ -9,7 +9,7 @@ import { automationSwitches } from '../src/automation.js';
 import { quitThroughServer, type OwnedServer } from '../src/lifecycle.js';
 import { proxyStudio, studioUrl } from '../src/proxy.js';
 import { createDesktopReporter } from '../src/reporter.js';
-import { serverEnvironment, spawnServer } from '../src/server-child.js';
+import { serverEnvironment, serverExecutable, spawnServer } from '../src/server-child.js';
 
 test('automation is opt-in, binds to loopback and supports an alternate port', () => {
   assert.deepEqual(automationSwitches({ args: [] }), []);
@@ -35,6 +35,15 @@ test('desktop protocol accepts history routes and refuses other origins', () => 
   assert.equal(studioUrl('sanaa://studio/canvas/cover')?.pathname, '/canvas/cover', 'History paths are supported.');
   assert.equal(studioUrl('sanaa://other/canvas'), undefined, 'Other authorities cannot proxy the server.');
   assert.equal(studioUrl('https://studio/canvas'), undefined, 'External navigation is not allowed.');
+});
+
+test('Linux runs the server on a real Node, because Electron loads a GLib that crashes sharp', () => {
+  const launch = { packaged: true, resources: 'resources', execPath: 'electron' };
+  const env = { npm_node_execpath: 'node' };
+  assert.equal(serverExecutable(launch, { platform: 'linux', env: {} }), join('resources', 'payload', 'node'));
+  assert.equal(serverExecutable({ ...launch, packaged: false }, { platform: 'linux', env }), 'node');
+  assert.equal(serverExecutable(launch, { platform: 'darwin', env }), 'electron');
+  assert.equal(serverExecutable(launch, { platform: 'win32', env }), 'electron');
 });
 
 test('the server child receives only the configured application data directories', () => {

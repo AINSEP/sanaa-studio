@@ -12,6 +12,7 @@
     }
   },
   "dependencies": {
+    "@fontsource/arimo": "5.3.1",
     "@sanaa/contracts": "workspace:*",
     "fontkit": "2.0.4",
     "zod": "4.6.6"

@@ -33,6 +33,7 @@ test('asset mapping deduplicates clips and only macOS packages select VideoToolb
   assert.equal(renderDurationMs(plan), 4000);
   assert.equal(encoderFor({ source: 'package', platform: 'darwin' }), 'videotoolbox');
   assert.equal(encoderFor({ source: 'package', platform: 'linux' }), 'path');
+  assert.equal(encoderFor({ source: 'package', platform: 'win32' }), 'mediafoundation');
   assert.equal(encoderFor({ source: 'PATH', platform: 'darwin' }), 'path');
 });
 

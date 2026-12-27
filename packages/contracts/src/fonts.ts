@@ -21,6 +21,14 @@ export const fontList = z.strictObject({ items: z.array(fontRecord), next: id.op
 /** Measured: DejaVu Sans outlines 10,439 characters as 4.8 million, so the longest text layer needs about 46 million. */
 export const fontOutlineLimit = 60_000_000;
 export const fontOutline = z.string().max(fontOutlineLimit).regex(/^[MLQCZ0-9.eE+,\s-]*$/);
+/**
+ * How a text layer in a chosen font is drawn: path data in ems. A line with a character neither that font nor the
+ * default typeface has is left as text instead, `row` lines down, to be drawn as default text is.
+ */
+export const textOutline = z.union([fontOutline, z.strictObject({
+  path: fontOutline, lines: z.array(z.strictObject({ row: z.number().int().nonnegative(), text: z.string() })),
+})]);
+export type TextOutline = z.infer<typeof textOutline>;
 export const fontBytesLimit = 256 * 1024 * 1024;
 export type FontRecord = z.infer<typeof fontRecord>;
 export type CatalogFamily = z.infer<typeof catalogFamily>;

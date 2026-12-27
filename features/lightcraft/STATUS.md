@@ -8,7 +8,7 @@ LightCraft 0.22.0 develops and exports Library images as an optional module. Its
 
 - The Modules tab offers the pinned macOS universal release with download size, confirmation, progress, cancellation, Remove and license notices. The installer checks the committed length and SHA-256 before unpacking. Linux and Windows show that the engine is unavailable through Sanaa.
 - Sanaa discovers `engines/lightcraft/0.23.0/lightcraft-cli` under its data folder. An absolute `SANAA_LIGHTCRAFT_PATH` overrides that path. A custom path grants read access to the resolved executable. An invalid override makes the engine unavailable. Discovery never looks on `PATH`.
-- `light.inspect` reports oriented dimensions. `light.apply` renders typed develop controls to PNG. `light.export` renders PNG, JPEG or WebP with the requested size and quality options. `light.run_command` runs up to eight ordered catalog steps and exports the staged photo. `light.list_commands` browses the pinned catalog and `light.describe_command` returns parameter documentation. `light.job.get` and `light.job.cancel` watch and stop work.
+- `light.inspect` reports oriented dimensions. `light.apply` renders typed develop controls to PNG. `light.export` renders PNG, JPEG or WebP with the requested size and quality options. `light.run_command` runs one or more ordered catalog steps and exports the staged photo. `light.list_commands` browses the pinned catalog and `light.describe_command` returns parameter documentation. `light.job.get` and `light.job.cancel` watch and stop work.
 - Sources use the Library's PNG, JPEG and WebP formats. Catalog parameters use the Craft path, link, character and size checks. The exact `text` key is literal text and still goes through character validation. A refused command input stops before engine launch.
 
 ## Sandbox
@@ -35,6 +35,8 @@ LightCraft has no document file. It keeps its own photo library in the browser, 
 - Studio's chat covers the edit panel and its switcher (318 px) below the top bar.
 
 ### Limits and faults of the build
+
+- **Brightening turns very strong colours pale (engine 0.23.0, left as it is).** Where exposure pushes a channel past full scale, the engine blends the pixel toward a grey of the same brightness until it fits, rather than clipping the channel: first at the tone map in its Rec.2020 working space, then at the sRGB output (`crates/pipeline/src/finish.rs`, `luminance_tone` and `gamut_map_to`; the crate's own overview lists both). At Exposure +0.1 pure yellow (255,255,0) becomes (255,255,246) and pure green (0,255,0) becomes (118,255,118). No change and Exposure 0 leave every pixel as it was. In pictures with shaded colours +0.1 is hardly visible, but at +0.5 and +1 bright petals and skies go pale or white. Studio sends only the values asked for, and the engine alone gives identical pixels. HDR editing did not change it. The Neutral profile lessens it but flattens every picture, also at Exposure 0, so Studio does not switch it on.
 
 - In the web build, **Export** with an empty Folder field does nothing and says nothing, also in the build on its own. Typing any folder name makes it hand the file over.
 - A photo's edits stay in LightCraft's library, so opening the same Library picture again shows them. `develop.reset` returns the original look.

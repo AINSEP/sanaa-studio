@@ -122,7 +122,7 @@ These checks were run by hand on throwaway images with the macOS universal relea
 | `photo.crop` | write | A rectangle in source pixels that must lie inside the image. |
 | `photo.resize` | write | At most 8192 px a side and 268 megapixels. |
 | `photo.export` | write | PNG, JPEG or WebP copy. |
-| `photo.run_command` | write | A typed command with a strict schema, or up to 8 of any PhotoCraft commands through headless mode, in the macOS sandbox, returning each step's text as untrusted `engineOutput`. |
+| `photo.run_command` | write | A typed command with a strict schema, or any number of PhotoCraft commands through headless mode, in the macOS sandbox, returning each step's text as untrusted `engineOutput`. |
 
 Both agent edit calls and the Studio Apply action run directly.
 

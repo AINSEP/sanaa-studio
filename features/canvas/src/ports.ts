@@ -1,4 +1,4 @@
-import type { Artboard, Asset, Bounds, CanvasDocument, CanvasEngineList, CanvasInk, CanvasInteraction, CanvasMode, CanvasPose, CanvasViewport, Layer, Records } from '@sanaa/contracts';
+import type { Artboard, Asset, Bounds, CanvasDocument, CanvasEngineList, CanvasInk, CanvasInteraction, CanvasMode, CanvasPose, CanvasViewport, Layer, Records, TextOutline } from '@sanaa/contracts';
 
 import type { PenPath } from './pen.js';
 import type { StoredHistory } from './history.js';
@@ -50,7 +50,9 @@ export type CanvasSurface = CanvasFrame & {
   missingMedia?: ReadonlySet<string>;
   missingMediaLabel?: string;
   textEditorLabel?: string;
-  outlines?: Readonly<Record<string, string | null>>;
+  outlines?: Readonly<Record<string, TextOutline | null>>;
+  /** Style rules that embed the default typeface for this text, for an engine that paints text as a picture. */
+  textFontCss?(text: string): Promise<string>;
   assetData(id: string): Promise<string>;
   onIntent(intent: CanvasIntent): Promise<boolean>;
 };

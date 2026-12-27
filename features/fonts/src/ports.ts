@@ -1,4 +1,4 @@
-import type { CatalogFamily, CatalogResult, FontFormat, FontLicenseFile, FontRecord } from '@sanaa/contracts';
+import type { CatalogFamily, CatalogResult, FontFormat, FontLicenseFile, FontRecord, TextOutline } from '@sanaa/contracts';
 
 export type FontFile = { name: string; bytes: Uint8Array };
 export type CatalogPackage = {
@@ -15,7 +15,11 @@ export interface FontStorage {
 }
 export interface FontEngine {
   inspect(bytes: Uint8Array): { name: string; format: FontFormat };
-  outline(input: { bytes: Uint8Array; text: string }): string;
+  /**
+   * Path data in ems, with letters the font lacks in the default typeface. A `width`, as a multiple of the font size,
+   * breaks lines to fit it in the typefaces that draw them.
+   */
+  outline(input: { bytes: Uint8Array; text: string; width?: number }): TextOutline;
 }
 export interface FontRepo {
   get(id: string): Promise<FontRecord | undefined>;
