@@ -182,8 +182,9 @@ test('replies beyond the first share one stream, and stopping one leaves the oth
   const stop = new AbortController();
   const [second, third] = await Promise.all([send('b', stop.signal), send('c')]);
   assert.deepEqual(opened.sort(), ['/api/chat', '/api/chat', '/api/chat', '/api/chat/stream'], 'Two connections carry three replies.');
+  const reading = second.text();
   stop.abort();
-  await assert.doesNotReject(second.text().catch(() => ''));
+  await assert.rejects(reading, { name: 'AbortError' });
   assert.deepEqual(stopped, [{ id: 'chat.stop', input: { id: 'b' } }]);
   const frame = 'event: end\ndata: {"status":"succeeded"}\n\n';
   hub.enqueue(encode('data: ' + JSON.stringify({ run: 'c', chunk: frame }) + '\n\n'));

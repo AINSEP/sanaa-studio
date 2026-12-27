@@ -67,8 +67,15 @@ function createHub(api: StudioApi) {
   async function send(url: string, init: RequestInit) {
     const { runId } = runBody.parse(JSON.parse(String(init.body)));
     const stream = shared ??= open();
-    const body = replyBody(stream, runId, () => { leave(stream, runId); void api.invoke('chat.stop', { id: runId }); });
-    init.signal?.addEventListener('abort', () => { void body.cancel().catch(() => undefined); }, { once: true });
+    const stop = () => { leave(stream, runId); void api.invoke('chat.stop', { id: runId }); };
+    const body = replyBody(stream, runId, stop);
+    // A body that is being read cannot be cancelled from here, so an abort fails it, as it fails a reply's own response.
+    init.signal?.addEventListener('abort', () => {
+      const reader = stream.runs.get(runId);
+      if (!reader) return;
+      reader.error(new DOMException('Aborted', 'AbortError'));
+      stop();
+    }, { once: true });
     try {
       await stream.opened;
       const response = await api.request(url + '?hub=' + stream.id, init);

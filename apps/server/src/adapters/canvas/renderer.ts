@@ -50,7 +50,7 @@ function textResolver(outline: ResolveText): ResolveText {
     const result = await outline(input);
     used += result?.length ?? 0;
     // Bound the size of the accumulated SVG before rasterizing or saving it.
-    if (used > 10 * fontOutlineLimit / 2) throw new Refusal('busy', 'The artboard contains too much outlined text. Split it into smaller artboards.');
+    if (used > 2 * fontOutlineLimit) throw new Refusal('busy', 'The artboard contains too much outlined text. Split it into smaller artboards.');
     return result;
   };
 }
