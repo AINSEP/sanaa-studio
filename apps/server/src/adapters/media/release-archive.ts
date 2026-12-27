@@ -1,5 +1,5 @@
 import { dirname, join, relative } from 'node:path';
-import { downloadCopyAndClear, ManagedDownloadError } from '@jini-ai/platform';
+import { downloadCopyAndClear, ManagedDownloadError, windowsSystemTool } from '@jini-ai/platform';
 import { execFileBuffered } from '@jini-ai/platform/shell';
 import { Refusal } from '@sanaa/contracts';
 
@@ -28,7 +28,8 @@ export function createReleaseArchive({ fetcher = fetch, platform = process.platf
     },
     async extract({ archive, destination, signal }) {
       // Named relative to the empty destination, so any tar reads it: a drive letter would read as a host name.
-      const { ok } = await execFileBuffered(platform === 'win32' ? 'tar.exe' : '/usr/bin/tar',
+      const tar = platform === 'win32' ? windowsSystemTool({ relativePath: ['tar.exe'] }) : '/usr/bin/tar';
+      const { ok } = await execFileBuffered(tar,
         ['-xzf', relative(destination, archive), '--no-same-owner', '--no-same-permissions'],
         { cwd: destination, env: { PATH: process.env.PATH ?? '' }, signal, timeout: 30_000, maxBuffer: 1024 });
       signal.throwIfAborted();
