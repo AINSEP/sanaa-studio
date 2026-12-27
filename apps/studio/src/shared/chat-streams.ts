@@ -69,13 +69,7 @@ function createHub(api: StudioApi) {
     const stream = shared ??= open();
     const stop = () => { leave(stream, runId); void api.invoke('chat.stop', { id: runId }); };
     const body = replyBody(stream, runId, stop);
-    // A body that is being read cannot be cancelled from here, so an abort fails it, as it fails a reply's own response.
-    init.signal?.addEventListener('abort', () => {
-      const reader = stream.runs.get(runId);
-      if (!reader) return;
-      reader.error(new DOMException('Aborted', 'AbortError'));
-      stop();
-    }, { once: true });
+    failOnAbort(stream, { run: runId, signal: init.signal, stop });
     try {
       await stream.opened;
       const response = await api.request(url + '?hub=' + stream.id, init);
@@ -96,6 +90,16 @@ function replyBody(stream: Shared, run: string, abandoned: () => void) {
     start: reader => { stream.runs.set(run, reader); },
     cancel: () => { if (stream.runs.has(run)) abandoned(); },
   });
+}
+
+/** A body that is being read cannot be cancelled from outside, so an abort fails it, as it fails a reply's own response. */
+function failOnAbort(stream: Shared, { run, signal, stop }: { run: string; signal?: AbortSignal | null; stop(): void }) {
+  signal?.addEventListener('abort', () => {
+    const reader = stream.runs.get(run);
+    if (!reader) return;
+    reader.error(new DOMException('Aborted', 'AbortError'));
+    stop();
+  }, { once: true });
 }
 
 async function readFrames(body: ReadableStream<Uint8Array>, deliver: (value: z.output<typeof frame>) => void) {
