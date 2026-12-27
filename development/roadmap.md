@@ -1,6 +1,6 @@
 # Sanaa Studio roadmap
 
-Local only: no paid cloud services. AI runs on the user's machine. Outside services are reached through agentic plugins, integrations and MCP. Gaps not yet scheduled: `missing.md`.
+Studio and its data run on the user's machine, but media is not promised to stay there: AI generation (image, video, voiceover, background removal) uses hosted providers such as Higgsfield or Kling through Jini's media providers. Outside services are reached through agentic plugins, integrations and MCP. Gaps not yet scheduled: `missing.md`.
 
 **Engine rules:**
 - **TypeScript first.** Python only when it's clearly the right tool, and then as an optional external install, never bundled.

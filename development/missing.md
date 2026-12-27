@@ -3,8 +3,7 @@
 A parking lot of gaps, compared with what creative suites (Adobe, CapCut and others) offer. We come back to these later; `roadmap.md` holds what's actually scheduled. Stock media libraries are deliberately left out.
 
 **Ground rules:**
-- **Local only:** no paid cloud services.
-- **AI generation runs on the user's machine,** so expect small, low-res models on modest hardware.
+- **AI generation uses hosted providers** (for example Higgsfield or Kling) through Jini's media providers, so media sent for generation leaves the machine.
 - **Outside services** are reached through agentic plugins, integrations and MCP, never hard-wired into core.
 
 ## Big gaps (nothing built or planned in detail yet)
