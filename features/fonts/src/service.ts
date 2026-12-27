@@ -28,10 +28,10 @@ export function createFonts(deps: FontDeps) {
       return { id };
     },
     async requireFont(id: string) { requireFound(await records.get(id), 'This font is not installed. Choose a font from the local library.'); },
-    async outline({ id, text }: { id: string; text: string }) {
+    async outline({ id, text, width }: { id: string; text: string; width?: number }) {
       const entry = await records.get(id);
       const bytes = entry && await storage.read({ id, name: entry.primary });
-      return bytes ? engine.outline({ bytes, text }) : null;
+      return bytes ? engine.outline({ bytes, text, width }) : null;
     },
   };
 }

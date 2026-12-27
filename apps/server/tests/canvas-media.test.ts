@@ -164,15 +164,26 @@ test('SVG export refuses forbidden XML characters before publishing a Library as
 
 test('SVG fallback text preserves repeated spaces and positions each line', async context => {
   const { host, target } = await exportBoard(context);
-  await addLabel(host, target, 'One  & two\r\n\r\nThree\nFour');
+  // The default typeface has no CJK, so each of these lines stays as text.
+  await addLabel(host, target, 'One  & two 漢\r\n\r\nThree 漢\nFour 漢');
   const exported = asset.parse(await value(host, 'canvas.export.svg', { ...target, id: randomUUID() }));
   const svg = await readFile(host.library.locate(exported).path, 'utf8');
   const labels = svg.match(/<text\b[^>]*>.*?<\/text>/g);
-  const style = 'xml:space="preserve" font-family="sans-serif" font-size="20" fill="#112233"';
+  const style = 'xml:space="preserve" font-family="Arimo, sans-serif" font-size="20" fill="#112233"';
   assert.deepEqual(labels, [
-    '<text x="320" y="200" ' + style + '>One  &amp; two</text>',
+    '<text x="320" y="200" ' + style + '>One  &amp; two 漢</text>',
     '<text x="320" y="224" ' + style + '></text>',
-    '<text x="320" y="248" ' + style + '>Three</text>',
-    '<text x="320" y="272" ' + style + '>Four</text>',
+    '<text x="320" y="248" ' + style + '>Three 漢</text>',
+    '<text x="320" y="272" ' + style + '>Four 漢</text>',
   ]);
+});
+
+test('SVG export draws default text as shapes from the packaged typeface, on the same baselines', async context => {
+  const { host, target } = await exportBoard(context);
+  await addLabel(host, target, 'Café Ω\n漢\nЮг');
+  const exported = asset.parse(await value(host, 'canvas.export.svg', { ...target, id: randomUUID() }));
+  const svg = await readFile(host.library.locate(exported).path, 'utf8');
+  const shapes = [...svg.matchAll(/<path d="M[^"]+" transform="translate\(([^)]*)\) scale\(20\)" fill="#112233"\/>/g)].map(match => match[1]);
+  assert.deepEqual(shapes, ['320 200', '320 248'], 'Lines the typeface covers need no typeface in the program that opens them.');
+  assert.match(svg, /<text x="320" y="224" [^>]*>漢<\/text>/, 'A line it does not cover stays as text.');
 });

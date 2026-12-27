@@ -1,5 +1,5 @@
 import { stepIssues, type HygienePolicy } from '@sanaa/craft/hygiene';
-import { id, type Asset, type Risk } from '@sanaa/contracts';
+import { id, newDocumentTarget, type Asset, type Risk } from '@sanaa/contracts';
 import { z } from 'zod';
 
 /** `id` identifies the write and its new Library asset; `assetId` identifies the source. */
@@ -24,7 +24,8 @@ export const exportCommands = {
   webp: 'file.export_webp',
 } as const;
 export type AnimationFormat = keyof typeof exportCommands | 'anicraft';
-export type AnimationInput = { kind: 'project'; extension: 'png' | 'gif' | 'webp' | 'anicraft' };
+/** `new` starts a document with file.new; `project` opens the staged Library document. */
+export type AnimationInput = { kind: 'project' | 'new'; extension: 'png' | 'gif' | 'webp' | 'anicraft' };
 
 export const exportInput = z.discriminatedUnion('format', [
   z.strictObject({ ...target, format: z.literal('png'), frame, scale, background }),
@@ -92,8 +93,34 @@ export const anyCommandInput = z.strictObject({
   for (const issue of [...hygiene, ...videoIssues(input)]) context.addIssue({ code: 'custom', ...issue });
 });
 
+function createStepIssue(step: AnyCommandStep): string | undefined {
+  if (videoImportCommands.includes(step.command)) {
+    return step.command + ' needs a video from the Library: create the document first, then run it with anim.run_command.';
+  }
+  return stepVideoIssue(step, false);
+}
+
+const side = z.number().int().positive().max(8192).optional();
+
+/** A new document: AniCraft's file.new settings, then optionally the first commands to run on it. */
+export const createInput = z.strictObject({
+  ...newDocumentTarget,
+  width: side,
+  height: side,
+  fps: z.number().positive().max(120).optional(),
+  steps: z.array(anyCommandStep).max(maxSteps).optional(),
+}).superRefine(({ steps = [] }, context) => {
+  const hygiene = stepIssues(steps, animHygiene).map(issue => ({ path: ['steps', ...issue.path], message: issue.message }));
+  const video = steps.flatMap((step, index) => {
+    const message = createStepIssue(step);
+    return message ? [{ path: ['steps', index], message }] : [];
+  });
+  for (const issue of [...hygiene, ...video]) context.addIssue({ code: 'custom', ...issue });
+});
+
 export const anicraftToolContracts = {
   'anim.inspect': { risk: 'read', input: inspectInput, command: 'doc.info' },
   'anim.export': { risk: 'write', input: exportInput, commands: exportCommands },
   'anim.run_command': { risk: 'write', input: anyCommandInput },
+  'anim.create': { risk: 'write', input: createInput, command: 'file.new' },
 } as const satisfies Record<string, { risk: Risk; input: z.ZodType; command?: string; commands?: typeof exportCommands }>;
