@@ -1,0 +1,7 @@
+{
+  "verdict": "unclear",
+  "reasons": [
+    "Second run. 1280x720 and 1080x1080 PNGs: SIGNAL STUDIES legible above the image, centred in the square with 72 px side margins, nothing clipped. Both exports link to the adjusted asset; original unchanged.",
+    "Contrast +12 moved values by at most 3 levels of 255 (mean 2.95); luma standard deviation 40.45 -> 42.38, min/max 69..181 -> 66..183. Pure bar values 190/64 -> 193/61. Not visible side by side, so 'a visibly contrasted copy' is not met to the eye."
+  ]
+}
