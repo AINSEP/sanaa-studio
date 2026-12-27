@@ -1,0 +1,9 @@
+{
+  "verdict": "pass",
+  "reasons": [
+    "WAV: 4.000 s, mono, 48 kHz; RMS -21.07 -> -27.07 dB and peak -18.06 -> -24.06 dB, so -6.00 dB as asked.",
+    "MP4: 1280x720, 4.000 s, H.264 + AAC stereo; RMS -27.10 dB, peak -23.84 dB; 440 Hz tone with no silent 100 ms window. No original-volume audio.",
+    "Soundtrack and picture trace to the mixed WAV and motion.mp4 (provenance sourceIds); one frame per second matches the source clip.",
+    "Both source files are unchanged (sha256 check in result.json)."
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "verdict": "pass",
+  "reasons": [
+    "Final developed copy (chart-developed-3, exposure +0.5 and highlights -60) is brighter in the in-between tones: grey block 128 -> 143, mid-tone luma 75.6 -> 85.3; whole-image luma only 127.2 -> 131.9 because highlights -60 darkens yellow (253 -> 240) and cyan (255 -> 242).",
+    "Six colour bars stay distinct with unchanged hue. Pure red is paler: (253,0,0) -> (255,58,58). Blue (0,0,254) -> (12,12,255). Green, magenta keep full saturation.",
+    "Exposure proof.png 1280x720: the LightCraft result (provenance sourceIds) on a near-black background, whole chart with no crop, label EXPOSURE +0.5 readable.",
+    "Two rejected tries stay in the Library and the AI said so. Vibrance +12 try: red (255,68,68), green (82,255,82), yellow unchanged. Saturation +30 try: yellow washed to (255,252,121) and blue shifted 16 degrees.",
+    "Original chart.png unchanged. Two calls refused because the editor was not open yet; both recovered."
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "verdict": "pass",
+  "reasons": [
+    "WAV: 2.000 s (96000 samples), mono, 48 kHz, 24-bit. Source RMS -21.07 / peak -18.06 dB; trim RMS -21.07 / peak -18.06 dB: 0.00 dB change (nothing was asked). On 12-26 the trim was 3 dB quieter.",
+    "FLAC: 2.000 s, mono, 48 kHz, RMS -21.07 / peak -18.06 dB. It differs from the trimmed WAV by at most 1 step of 24-bit, which is inaudible.",
+    "FLAC provenance sourceIds is the trim; its Library name is exactly 'Calibration tone final.flac' and library.find returned the exported id.",
+    "Source tone.wav unchanged (sha256 check)."
+  ]
+}

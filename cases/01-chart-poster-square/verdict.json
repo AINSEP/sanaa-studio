@@ -1,0 +1,9 @@
+{
+  "verdict": "unclear",
+  "reasons": [
+    "PNG outputs: one 1280x720 and one 1080x1080, title SIGNAL STUDIES legible above the image, nothing clipped, nothing overlapping.",
+    "Both Canvas exports link to the adjusted asset (provenance sourceIds is soft-chart-adjusted), not the source chart.",
+    "Square version keeps the hierarchy: title and art centred, 80 px side margins; the landscape artboard and PNG are unchanged.",
+    "Expected output 'a visibly contrasted copy' is not met to the eye: photo.adjust contrast +10 moved values by at most 2 levels of 255 (mean 1.98); luma min/max 69..181 -> 67..183, standard deviation 40.45 -> 41.74. Side by side the two look identical. The person asked for a small boost and the reply says it is hard to see."
+  ]
+}

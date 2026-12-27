@@ -1,0 +1,10 @@
+{
+  "verdict": "pass",
+  "reasons": [
+    "PNG 320x180 from PhotoCraft; WebP 320x180 made from that resized copy (provenance sourceIds). No crop; original unchanged.",
+    "Exposure +0.3: mean luma 127.2 -> 142.4; mid-tone pixels (85,84,98) -> (94,92,107). The lift is visible.",
+    "All six bars keep their hue (0.0-0.3 degrees of change) and stay distinct. Yellow (253,253,0) -> (254,254,0); it turned pale cream on 12-26.",
+    "Caveat: pure colours still lose some saturation at this small lift: red (253,0,0) -> (255,54,54), green (0,254,0) -> (64,255,64), cyan (0,255,255) -> (38,255,255). Judged not a large colour shift.",
+    "The WebP came from light.run_command with format webp, not from a separate light.export call named in the expected output; the file is what was asked."
+  ]
+}
