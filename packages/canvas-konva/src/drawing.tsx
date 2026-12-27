@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type Konva from 'konva';
 import { Ellipse, Group, Image, Path, Rect, Text } from 'react-konva';
-import { defaultTextFamilies, defaultTextFont, textLayout, textLineHeight, wrapText } from '@sanaa/contracts';
+import { defaultTextFamilies, defaultTextFont, textLayout, textLineHeight, wrapText, type TextOutline } from '@sanaa/contracts';
 import type { CanvasLayerView } from '@sanaa/canvas/engine';
 
 type Box = { x: number; y: number; width: number; height: number };
@@ -25,7 +25,7 @@ function Photo({ url, label, box }: { url?: string; label: string; box: Box }) {
 }
 
 export function Drawing({ view, assetUrl, outline, missing, missingLabel = 'Missing media', editing }: {
-  view: CanvasLayerView; assetUrl(id: string): string; outline?: string | null; missing?: boolean; missingLabel?: string; editing?: boolean;
+  view: CanvasLayerView; assetUrl(id: string): string; outline?: TextOutline | null; missing?: boolean; missingLabel?: string; editing?: boolean;
 }) {
   const { width, height, layer: { content } } = view;
   const x = -width / 2, y = -height / 2;
@@ -84,16 +84,19 @@ function useDefaultTypeface(text: string) {
 }
 
 function Typography({ text, color, fontSize, outline, ...box }: {
-  x: number; y: number; width: number; height: number; text: string; color: string; fontSize?: number; outline?: string | null;
+  x: number; y: number; width: number; height: number; text: string; color: string; fontSize?: number; outline?: TextOutline | null;
 }) {
   const { size, width } = textLayout(box, fontSize);
   const typeface = useDefaultTypeface(text);
+  const path = typeof outline === 'string' ? outline : outline?.path;
+  // What the default typeface sets here: all of it without an outline, else the lines the outline left as text.
+  const set = outline == null ? [{ row: 0, text: wrapText(text, width).join('\n') }] : typeof outline === 'string' ? [] : outline.lines;
   return <Group>
     <Rect {...box} fill="transparent"/>
-    {outline == null
-      // The lines are already broken, the same way as in the export, so Konva gets no width to wrap at.
-      ? <Text x={box.x} y={box.y} text={wrapText(text, width).join('\n')} fontSize={size} lineHeight={textLineHeight}
-        fontFamily={typeface ? defaultTextFamilies : 'sans-serif'} sceneFunc={typeface ? paintDefaultType : undefined} fill={color}/>
-      : <Path x={box.x} y={box.y + size} scaleX={size} scaleY={size} data={outline} fill={color}/>}
+    {path !== undefined && <Path x={box.x} y={box.y + size} scaleX={size} scaleY={size} data={path} fill={color}/>}
+    {/* The lines are already broken, the same way as in the export, so Konva gets no width to wrap at. */}
+    {set.map(line => <Text key={line.row} x={box.x} y={box.y + line.row * textLineHeight * size} text={line.text} fontSize={size}
+      lineHeight={textLineHeight} fontFamily={typeface ? defaultTextFamilies : 'sans-serif'}
+      sceneFunc={typeface ? paintDefaultType : undefined} fill={color}/>)}
   </Group>;
 }

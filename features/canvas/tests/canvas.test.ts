@@ -219,3 +219,12 @@ test('SVG export paints the artboard once per result ID and leaves hidden layers
   assert.deepEqual(await service.exportSvg({ ...target, id }), exported, 'Reusing the result ID returns the same asset.');
   assert.equal(painted.length, 1, 'A reused ID does not paint the artboard again.');
 });
+
+test('SVG export draws the path of a chosen typeface and, at their places, the lines it left as text', async () => {
+  const layer: Layer = { id: randomUUID(), parentId: null, name: 'Title', rotation: 0, bounds: { x: 0.1, y: 0.1, width: 0.5, height: 0.5 },
+    content: { kind: 'text', text: 'A\n\u6f22', color: '#112233', fontSize: 10, fontId: randomUUID() } };
+  const board = { id: randomUUID(), name: 'Poster', width: 100, height: 100, layers: [layer] };
+  const svg = await renderSvg({ board, image: async () => '', text: async () => ({ path: 'M0 0Z', lines: [{ row: 1, text: '\u6f22' }] }) });
+  assert.match(svg, /<path d="M0 0Z" transform="translate\(10 20\) scale\(10\)" fill="#112233"\/>/);
+  assert.match(svg, /<text x="10" y="32" [^>]*>\u6f22<\/text>/);
+});

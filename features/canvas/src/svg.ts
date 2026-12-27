@@ -1,4 +1,4 @@
-import { defaultTextFamilies, Refusal, textLayout, textLineHeight, wrapText, type Artboard, type Layer } from '@sanaa/contracts';
+import { defaultTextFamilies, Refusal, textLayout, textLineHeight, wrapText, type Artboard, type Layer, type TextOutline } from '@sanaa/contracts';
 import { maxLayerDepth } from './geometry.js';
 
 function escaped(text: string) {
@@ -9,7 +9,7 @@ const dimensions = (board: Artboard, layer: Layer) => ({
   width: layer.bounds.width * board.width, height: layer.bounds.height * board.height,
 });
 type ResolveImage = (id: string) => Promise<string>;
-export type ResolveText = (input: { id: string; text: string; width?: number }) => Promise<string | null>;
+export type ResolveText = (input: { id: string; text: string; width?: number }) => Promise<TextOutline | null>;
 /** Path data, in ems, for one line in the default typeface; null when the line has to stay as text. */
 export type OutlineLine = (line: string) => Promise<string | null>;
 type Paint = { board: Artboard; image: ResolveImage; text?: ResolveText; line?: OutlineLine };
@@ -77,12 +77,12 @@ async function drawLayerText(content: Extract<Layer['content'], { kind: 'text' }
   const { size, width } = textLayout(box, content.fontSize);
   const x = box.x, y = box.y + size;
   const outline = content.fontId && box.text ? await box.text({ id: content.fontId, text: content.text, width }) : null;
-  if (outline !== null) return outlinePath(outline, { x, y, size, color: content.color });
-  const parts: string[] = [];
-  for (const [index, line] of wrapText(content.text, width).entries()) {
-    const at = { x, y: y + size * textLineHeight * index, size, color: content.color };
-    parts.push(await drawLine(line, at, box.line));
-  }
+  const pen = { x, y, size, color: content.color };
+  if (typeof outline === 'string') return outlinePath(outline, pen);
+  // A chosen typeface hands back its path, and the lines it could not draw.
+  const lines = outline?.lines ?? wrapText(content.text, width).map((text, row) => ({ row, text }));
+  const parts = outline?.path ? [outlinePath(outline.path, pen)] : [];
+  for (const { row, text } of lines) parts.push(await drawLine(text, { ...pen, y: y + size * textLineHeight * row }, box.line));
   return parts.join('');
 }
 

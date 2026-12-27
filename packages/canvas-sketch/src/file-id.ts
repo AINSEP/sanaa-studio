@@ -1,8 +1,9 @@
 import type { CanvasScene } from '@sanaa/canvas/engine';
+import type { TextOutline } from '@sanaa/contracts';
 import type { FileId } from '@excalidraw/excalidraw/element/types';
 
 /** Excalidraw caches bitmaps by this id, so it covers everything that changes how a layer is painted. */
-export function fileId(frame: CanvasScene, { layerId, outline, missing }: { layerId: string; outline?: string | null; missing?: boolean }) {
+export function fileId(frame: CanvasScene, { layerId, outline, missing }: { layerId: string; outline?: TextOutline | null; missing?: boolean }) {
   const layer = frame.layers.find(view => view.layer.id === layerId)?.layer;
   // Include paint content so an undo or vector replacement cannot reuse a previous bitmap.
   if (missing) return (layerId + '-missing') as FileId;

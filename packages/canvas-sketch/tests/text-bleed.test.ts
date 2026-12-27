@@ -16,3 +16,8 @@ test('text without an outline gets room for each line it wraps to, and none when
   assert.deepEqual(textBleed({ text: 'V', fontSize: 10 }, box), { x: 0, y: 0 });
   assert.deepEqual(textBleed({ text: '\u0428', fontSize: 10 }, box), { x: 10, y: 0 });
 });
+
+test('lines an outline left as text get room with the path', () => {
+  // Three lines: the path is on the first, and the third is text whose tails reach 2.5 px below its baseline at 34 px.
+  assert.deepEqual(textBleed({ text: 'V\nV\nV', fontSize: 10 }, box, { path: 'M0 -0.7L5 0Z', lines: [{ row: 2, text: 'V' }] }), { x: 0, y: 17 });
+});

@@ -54,7 +54,7 @@ function textResolvers({ outline, line, textBudget = 12 * 1024 * 1024 }: { outli
   return {
     text: async (input: Parameters<ResolveText>[0]) => {
       const result = await outline(input);
-      chosen += result?.length ?? 0;
+      chosen += (typeof result === 'string' ? result : result?.path)?.length ?? 0;
       // Bound the size of the accumulated SVG before rasterizing or saving it.
       if (chosen > textBudget) throw new Refusal('busy', 'The artboard contains too much outlined text. Split it into smaller artboards.');
       return result;

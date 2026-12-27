@@ -27,7 +27,8 @@ function advance(glyph: string) {
 }
 /** How wide a run of text is, in thousandths of the font size. */
 type Measure = (run: string) => number;
-const defaultWidth: Measure = run => split(run).reduce((sum, glyph) => sum + advance(glyph), 0);
+/** How wide a run is in the default typeface. */
+export const defaultWidth: Measure = run => split(run).reduce((sum, glyph) => sum + advance(glyph), 0);
 
 /** Collects the lines of one paragraph and tracks how much of the last one is used. */
 function lineWriter(limit: number) {
