@@ -113,7 +113,7 @@ test('path hygiene applies to filesystem-path parameters, not document paths or 
 });
 
 test('steps are refused when too large, too deep, or carrying hidden characters', () => {
-  refuses([{ command: 'type.create', params: { text: 'x'.repeat(17 * 1024) } }], /16 KB/);
+  refuses([{ command: 'type.create', params: { text: 'x'.repeat(121 * 1024) } }], /120 KB/);
   let deep: Record<string, unknown> = { value: 1 };
   for (let level = 0; level < 9; level++) deep = { deeper: deep };
   refuses([{ command: 'type.create', params: deep }], /nests parameters more than 8 levels/);
@@ -129,7 +129,7 @@ test('steps are refused when too large, too deep, or carrying hidden characters'
   passes([{ command: 'type.create', params: { text: 'smile \uD83D\uDE00, caf\u00E9, \u65E5\u672C' } }]);
 });
 
-test('sizes over 16384 and scales over 2000 are refused, and the steps may carry at most 32 KB together', () => {
+test('sizes over 16384 and scales over 2000 are refused, and the steps may carry at most 512 KB together', () => {
   assert.deepEqual(limits, { size: 16_384, scale: 2000 });
   passes([{ command: 'select.rect', params: { x: 0, y: 0, width: 16_384, height: 16_384 } }]);
   passes([{ command: 'image.canvasSize', params: { width: 12_000, height: 9000 } }]);
@@ -143,9 +143,9 @@ test('sizes over 16384 and scales over 2000 are refused, and the steps may carry
   refuses([{ command: 'view.zoom', params: { zoomPercent: 3000 } }], /zoomPercent/);
   assert.deepEqual(words('sourceFILE'), ['source', 'file']);
   assert.deepEqual(words('HTMLHref'), ['html', 'href']);
-  const big = { command: 'type.create', params: { text: 'x'.repeat(12 * 1024) } };
+  const big = { command: 'type.create', params: { text: 'x'.repeat(110 * 1024) } };
   passes([big, big]);
-  refuses([big, big, big], /32 KB/);
+  refuses([big, big, big, big, big], /512 KB/);
 });
 
 test('the run_command schema refuses bad steps itself, so no approval card is shown for them', () => {
@@ -197,18 +197,18 @@ test('catalog search matches every word in ID or label and pages by the last ID;
   assert.equal(listingFor('0.24.6'), catalog);
 });
 
-test('engine output loses hidden characters and is cut to 4 KB a step and 16 KB in all, never mid-character', () => {
+test('engine output loses hidden characters and is cut to 40 KB a step and 160 KB in all, never mid-character', () => {
   const steps = Array.from({ length: 6 }, (_, index) => ({ command: 'layer.list' + index, params: {} }));
   const clean = engineOutput(steps.slice(0, 1), ['{"name":"Lay\u202Eer\u200B\u0007 1"}\r\nnext\tline\n']);
   assert.deepEqual(clean, [{ command: 'layer.list0', text: '{"name":"Layer 1"}\nnext\tline\n' }]);
-  const texts = engineOutput(steps, steps.map(() => '\u65E5'.repeat(3000)));
+  const texts = engineOutput(steps, steps.map(() => '\u65E5'.repeat(20_000)));
   assert.equal(texts.length, 6);
   for (const { text } of texts) {
-    assert.ok(bytes(text) <= outputLimits.stepBytes, 'At most 4 KB a step.');
+    assert.ok(bytes(text) <= outputLimits.stepBytes, 'At most 40 KB a step.');
     assert.ok(!text.includes('\uFFFD'), 'No character is split.');
   }
   assert.match(texts[0]!.text, /…\[cut\]$/);
-  assert.ok(texts.reduce((sum, { text }) => sum + bytes(text), 0) <= outputLimits.totalBytes, 'At most 16 KB in all.');
+  assert.ok(texts.reduce((sum, { text }) => sum + bytes(text), 0) <= outputLimits.totalBytes, 'At most 160 KB in all.');
   assert.equal(texts[5]!.text, '', 'Steps past the total keep nothing.');
   assert.deepEqual(engineOutput(steps.slice(0, 2), ['ok']), [{ command: 'layer.list0', text: 'ok' }, { command: 'layer.list1', text: '' }]);
 });

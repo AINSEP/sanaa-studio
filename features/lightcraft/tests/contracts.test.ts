@@ -84,9 +84,9 @@ test('catalog steps are bounded by count, UTF-8 bytes, nesting and size paramete
   assert.equal(parseSteps(copySteps(maxSteps)).success, true);
   assert.equal(parseSteps(copySteps(maxSteps + 1)).success, false);
   const textStep = (length: number) => ({ command: exportCommand, params: { watermark: { text: 'é'.repeat(length) } } });
-  assert.equal(parseSteps([textStep(9_000)]).success, false);
-  assert.equal(parseSteps([textStep(6_000), textStep(6_000)]).success, true);
-  assert.equal(parseSteps([textStep(6_000), textStep(6_000), textStep(6_000)]).success, false);
+  assert.equal(parseSteps([textStep(62_000)]).success, false);
+  assert.equal(parseSteps([textStep(55_000), textStep(55_000)]).success, true);
+  assert.equal(parseSteps(Array(5).fill(textStep(55_000))).success, false);
   const deep = Array.from({ length: 9 }).reduce<unknown>(item => ({ item }), 0);
   assert.equal(parseSteps([{ command: applyCommand, params: { deep } }]).success, false);
   assert.equal(parseSteps([{ command: exportCommand, params: { longEdge: 16_385 } }]).success, false);

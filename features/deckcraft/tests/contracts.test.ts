@@ -79,10 +79,10 @@ test('catalog steps refuse invisible names and values even in free text', () => 
 });
 
 test('catalog steps limit count, nesting, sizes and UTF-8 JSON bytes', () => {
-  const step = { command: 'text.set', params: { text: 'é'.repeat(7500) } };
+  const step = { command: 'text.set', params: { text: 'é'.repeat(55_000) } };
   assert.equal(steps([step, step]).success, true);
-  assert.equal(steps([step, step, step]).success, false);
-  assert.equal(steps([{ command: step.command, params: { text: 'é'.repeat(8192) } }]).success, false);
+  assert.equal(steps(Array(5).fill(step)).success, false);
+  assert.equal(steps([{ command: step.command, params: { text: 'é'.repeat(61_441) } }]).success, false);
   assert.equal(steps([]).success, false);
   assert.equal(steps(Array.from({ length: 9 }, () => ({ command: step.command, params: {} }))).success, false);
   assert.equal(steps([{ command: step.command, params: { width: 16385 } }]).success, false);

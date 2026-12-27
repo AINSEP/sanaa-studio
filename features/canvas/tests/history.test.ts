@@ -81,7 +81,7 @@ for (const { count, large, steps } of [{ count: 53, large: false, steps: 50 }, {
   test(`history compacts evicted layers at the ${large ? 'byte' : 'step'} limit`, async t => {
     const content: Layer['content'] = { kind: 'path', d: 'M0 0 L1 1 '.repeat(3200), fill: null,
       viewBox: { x: 0, y: 0, width: 10, height: 10 } };
-    const layers = large ? Array.from({ length: 120 }, () => makeLayer(content)) : [makeLayer(), makeLayer()];
+    const layers = large ? Array.from({ length: 1200 }, () => makeLayer(content)) : [makeLayer(), makeLayer()];
     const { initial, documentId, read, mutate } = await fixture(t, layers);
     const snapshots = [initial];
     for (let revision = 0; revision < count; revision++) {
@@ -90,7 +90,7 @@ for (const { count, large, steps } of [{ count: 53, large: false, steps: 50 }, {
       }, 'batch'));
     }
     const { history } = await read();
-    assert.ok(Buffer.byteLength(history) <= 12_000_000);
+    assert.ok(Buffer.byteLength(history) <= 128_000_000);
     const journal: Journal = JSON.parse(history);
     const indexes = [...new Set(layerIndexes(journal))].sort((a, b) => a - b);
     assert.deepEqual(indexes, journal.parts.map((_, index) => index), 'Only referenced parts are stored');

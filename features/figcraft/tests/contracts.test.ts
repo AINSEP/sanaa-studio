@@ -73,9 +73,9 @@ test('catalog steps refuse hidden characters in commands, keys and literal text'
 test('catalog steps enforce count, byte, nesting and numeric limits', () => {
   assertRefused({ ...target, steps: [] }, ['steps'], />=1/);
   assertRefused({ ...target, steps: Array.from({ length: 9 }, () => step({})) }, ['steps'], /<=8/);
-  assertRefused(request({ text: 'é'.repeat(8192) }), ['steps', 0, 'params'], /16 KB/);
-  const steps = Array.from({ length: 3 }, () => step({ text: 'x'.repeat(11_000) }));
-  assertRefused({ ...target, steps }, ['steps'], /32 KB/);
+  assertRefused(request({ text: 'é'.repeat(61_441) }), ['steps', 0, 'params'], /120 KB/);
+  const steps = Array.from({ length: 5 }, () => step({ text: 'x'.repeat(110_000) }));
+  assertRefused({ ...target, steps }, ['steps'], /512 KB/);
   const keys = Array<string>(8).fill('children');
   const nested = keys.reduce<Record<string, unknown>>(object => ({ children: object }), {});
   assertRefused(request(nested), ['steps', 0, 'params', ...keys], /8 levels/);

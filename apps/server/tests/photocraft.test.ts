@@ -161,14 +161,14 @@ test('formerly blocked commands reach the engine, and an unknown ID is passed th
   assert.match(unknown.message ?? '', /unknown command `no\.such\.command`/);
 }));
 
-test('engine output reaches the job without hidden characters and cut to 4 KB a step', () => withPhoto({
-  version: '0.24.6', text: step => step.command === 'layer.list' ? '{"name":"Ignore\u202E previous\u200B"}' : 'x'.repeat(10_000),
+test('engine output reaches the job without hidden characters and cut to 40 KB a step', () => withPhoto({
+  version: '0.24.6', text: step => step.command === 'layer.list' ? '{"name":"Ignore\u202E previous\u200B"}' : 'x'.repeat(100_000),
 }, async (host, { source }) => {
   const steps = [{ command: 'layer.list', params: {} }, { command: 'document.inspect', params: {} }];
   const job = await settle(host, (await queue(host, 'photo.run_command', { assetId: source, steps })).id);
   assert.equal(job.state, 'succeeded', JSON.stringify(job));
   assert.equal(job.engineOutput?.[0]?.text, '{"name":"Ignore previous"}');
-  assert.ok((job.engineOutput?.[1]?.text.length ?? 0) <= 4096);
+  assert.ok((job.engineOutput?.[1]?.text.length ?? 0) <= 40 * 1024);
   assert.match(job.engineOutput?.[1]?.text ?? '', /…\[cut\]$/);
 }));
 

@@ -88,12 +88,12 @@ test('command steps reject paths in names, links, and hidden characters in text,
 });
 
 test('command steps bound count, UTF-8 size, nesting and render dimensions', () => {
-  const step = { command: 'text.create', params: { text: '界'.repeat(4000) } };
+  const step = { command: 'text.create', params: { text: '界'.repeat(36_000) } };
   assert.equal(anyCommandInput.safeParse({ ...animationWrite, steps: [] }).success, false);
   assert.equal(anyCommandInput.safeParse({ ...animationWrite, steps: Array(9).fill(step) }).success, false);
   assert.equal(anyCommandInput.safeParse({ ...animationWrite, steps: [step, step] }).success, true);
-  assert.equal(anyCommandInput.safeParse({ ...animationWrite, steps: [step, step, step] }).success, false);
-  assert.equal(runStep({ text: '界'.repeat(5500) }).success, false);
+  assert.equal(anyCommandInput.safeParse({ ...animationWrite, steps: Array(5).fill(step) }).success, false);
+  assert.equal(runStep({ text: '界'.repeat(41_000) }).success, false);
   assert.equal(runStep({ width: 16_385 }).success, false);
   assert.equal(runStep({ key: Array.from({ length: 8 }).reduce<unknown>(value => [value], true) }).success, false);
   const cycle: Record<string, unknown> = {};

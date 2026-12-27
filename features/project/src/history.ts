@@ -4,7 +4,8 @@ import { z } from 'zod';
 import type { ProjectRepo, Revision } from './ports.js';
 
 const limit = 50;
-const budget = 4_000_000;
+/** How much history one project keeps. A timeline of 20,000 items is about 5 MB, twice that for one step. */
+const budget = 128_000_000;
 const command = z.enum([...projectTimelineEdits, 'project.clip.link', 'project.caption.import', 'project.caption.update']);
 type ProjectCommand = z.infer<typeof command>;
 const metadata = z.custom<ProjectDocument['metadata']>(value => typeof value === 'object' && value !== null && !Array.isArray(value));

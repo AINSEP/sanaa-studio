@@ -82,10 +82,10 @@ test('steps have count, byte, depth and dimension limits', () => {
   const parse = (steps: unknown) => runCommandInput.safeParse({ ...target, steps });
   assert.equal(parse(Array.from({ length: maxSteps }, () => titleStep)).success, true);
   assert.equal(parse(Array.from({ length: maxSteps + 1 }, () => titleStep)).success, false);
-  refusesStep({ command, params: { text: 'é'.repeat(8192) } }, 'steps.0.params', /16 KB/);
-  const step = { command, params: { text: 'x'.repeat(12 * 1024) } };
+  refusesStep({ command, params: { text: 'é'.repeat(61_441) } }, 'steps.0.params', /120 KB/);
+  const step = { command, params: { text: 'x'.repeat(110 * 1024) } };
   assert.equal(parse([step, step]).success, true);
-  assert.match(parse([step, step, step]).error?.message ?? '', /32 KB/);
+  assert.match(parse([step, step, step, step, step]).error?.message ?? '', /512 KB/);
   let nested: unknown = null;
   for (let depth = 0; depth < 9; depth++) nested = { nested };
   assert.match(parse([{ command, params: { nested } }]).error?.message ?? '', /8 levels/);

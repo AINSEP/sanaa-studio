@@ -86,10 +86,10 @@ test('catalog steps bound count, UTF-8 bytes, nesting and numeric sizes', () => 
   const request = { ...designcraftTarget, steps: Array(9).fill(designcraftTextFrame) };
   assert.equal(runCommandInput.safeParse(request).success, false);
   assert.equal(runCommandInput.safeParse({ ...request, steps: [] }).success, false);
-  assert.equal(runWith({ text: 'é'.repeat(8192) }).success, false);
-  const step = { ...designcraftTextFrame, params: { text: 'a'.repeat(12_000) } };
+  assert.equal(runWith({ text: 'é'.repeat(61_441) }).success, false);
+  const step = { ...designcraftTextFrame, params: { text: 'a'.repeat(110_000) } };
   assert.ok(runWith(step.params).success);
-  assert.equal(runCommandInput.safeParse({ ...request, steps: [step, step, step] }).success, false);
+  assert.equal(runCommandInput.safeParse({ ...request, steps: Array(5).fill(step) }).success, false);
   const nested = Array.from({ length: 8 }).reduce<unknown>(child => ({ child }), {});
   assert.equal(runWith({ nested }).success, false);
   assert.equal(runWith({ frameWidth: 16_385 }).success, false);

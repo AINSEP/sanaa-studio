@@ -10,7 +10,8 @@ const encodedHistory = z.strictObject({
   v: z.literal(2), parts: z.custom<Layer[]>(Array.isArray), past: z.array(edit).max(historyLimit), future: z.array(edit).max(historyLimit),
 });
 
-const budget = 12_000_000;
+/** How much history one document keeps. A document of ten thousand layers still has many steps to undo. */
+const budget = 128_000_000;
 const envelopeBytes = Buffer.byteLength('{"v":2,"parts":[],"past":[],"future":[]}');
 
 export function damagedHistory() {

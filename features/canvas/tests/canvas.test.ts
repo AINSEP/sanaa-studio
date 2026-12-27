@@ -196,3 +196,33 @@ test('SVG export paints the artboard once per result ID and leaves hidden layers
   assert.deepEqual(await service.exportSvg({ ...target, id }), exported, 'Reusing the result ID returns the same asset.');
   assert.equal(painted.length, 1, 'A reused ID does not paint the artboard again.');
 });
+
+test('a document ten times the old size saves, reopens, undoes and exports', async () => {
+  const db = await testDatabase(migrations);
+  try {
+    const repo = createCanvasRepo(db.port);
+    const deps = canvasTestDeps(repo);
+    let exported = '';
+    const renderer: CanvasRenderer = { ...deps.renderer, async exportSvg(input) {
+      exported = await renderSvg({ board: input.artboard, image: async () => '' });
+      return deps.renderer.exportSvg(input);
+    } };
+    const { service } = bindCanvas({ ...deps, renderer });
+    const documentId = randomUUID(), artboardId = randomUUID();
+    const created = await service.create({ id: documentId, name: 'Large', pageId: randomUUID(), artboardId });
+    const layers: Layer[] = Array.from({ length: 5000 }, (_, index) => ({ id: randomUUID(), parentId: null, name: 'Layer ' + index, rotation: 0,
+      bounds: { x: 0.1, y: 0.1, width: 0.2, height: 0.2 }, content: { kind: 'shape', shape: 'rectangle', color: '#112233' } }));
+    const board = { ...created.pages[0]!.artboards[0]!, layers };
+    const pages = [{ ...created.pages[0]!, artboards: [board] },
+      ...Array.from({ length: 319 }, (_, index) => ({ id: randomUUID(), name: 'Page ' + index, artboards: [] }))];
+    assert.ok(await repo.commit({ next: { ...created, pages, revision: 1 }, expected: 0, history: { past: [], future: [] } }));
+    assert.deepEqual((await service.get(documentId)).pages[0]!.artboards[0]!.layers, layers);
+    await service.add({ documentId, artboardId, revision: 1, layer: { ...layers[0]!, id: randomUUID() } }).then(
+      () => assert.fail('The 5001st layer is past the budget.'), () => undefined);
+    const edited = await service.addBoard({ documentId, revision: 1, pageId: pages[1]!.id, artboard: { id: randomUUID(), name: 'Second', width: 100, height: 100 } });
+    assert.equal(edited.revision, 2);
+    assert.equal((await service.undo({ documentId, revision: 2 })).pages[1]!.artboards.length, 0);
+    await service.exportSvg({ documentId, artboardId, id: randomUUID() });
+    assert.equal(exported.match(/#112233/g)?.length, 5000);
+  } finally { db.close(); }
+});

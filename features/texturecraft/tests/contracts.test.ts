@@ -72,11 +72,11 @@ test('command steps refuse invisible characters in IDs, keys and literal text', 
 });
 
 test('command steps cap count, UTF-8 bytes, nesting and numeric sizes', () => {
-  const step = { command: 'resource.text', params: { text: 'é'.repeat(6000) } };
+  const step = { command: 'resource.text', params: { text: 'é'.repeat(55_000) } };
   assert.ok(anyCommandInput.safeParse({ ...target, steps: [step, step] }).success);
   for (const steps of [
     [], Array.from({ length: maxSteps + 1 }, () => ({ ...step, params: {} })),
-    [{ ...step, params: { text: 'é'.repeat(8200) } }], [step, step, step],
+    [{ ...step, params: { text: 'é'.repeat(62_000) } }], Array(5).fill(step),
   ]) {
     assert.equal(anyCommandInput.safeParse({ ...target, steps }).success, false);
   }

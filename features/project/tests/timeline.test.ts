@@ -98,7 +98,7 @@ test('ripple and gap deletes differ, and track edits enforce the render and form
   const removed = edit.removeTrack({ document: added, track: 0 });
   assert.deepEqual(segments(removed), [['gap', 12], ['clip', 48]]);
   assert.deepEqual(removed, document);
-  const many = { ...added, tracks: Array.from({ length: 24 }, () => added.tracks[0]).filter(track => track !== undefined) };
+  const many = { ...added, tracks: Array.from({ length: 240 }, () => added.tracks[0]).filter(track => track !== undefined) };
   assert.throws(() => edit.addTrack({ document: many, kind: 'Audio' }), /format limits/);
 });
 
@@ -152,7 +152,7 @@ test('history keeps the latest edit and bounds older snapshots by count and UTF-
   for (let revision = 1; revision <= 52; revision++) history = remember(history, entry(revision));
   assert.equal(history.past.length, 50);
   assert.equal(history.past[0]?.revision, 3);
-  const large = { ...document, metadata: { text: 'é'.repeat(1_100_000) } };
+  const large = { ...document, metadata: { text: 'é'.repeat(33_000_000) } };
   const latest = { ...entry(53), before: large, after: large };
   const trimmed = remember(history, latest);
   assert.deepEqual(trimmed, { past: [latest], future: [] });

@@ -89,8 +89,8 @@ test('catalog steps bound their count, UTF-8 size, nesting and large dimensions'
   const invalid = [
     [],
     Array.from({ length: 9 }, () => rectangle),
-    [textStep(8_200)],
-    Array.from({ length: 3 }, () => textStep(6_000)),
+    [textStep(62_000)],
+    Array.from({ length: 5 }, () => textStep(55_000)),
     [{ ...rectangle, params: { nested } }],
     [{ ...rectangle, params: { ...rectangle.params, width: 16_385 } }],
     [{ ...rectangle, params: { ...rectangle.params, width: NaN } }],

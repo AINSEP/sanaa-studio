@@ -109,10 +109,10 @@ test('command steps are bounded in count, UTF-8 bytes and depth', () => {
   assert.ok(parse(Array.from({ length: 8 }, () => step({ doc: 1 }))).success);
   assert.ok(!parse([]).success);
   assert.ok(!parse(Array.from({ length: 9 }, () => step({ doc: 1 }))).success);
-  const belowStepLimit = step({ text: 'é'.repeat(7_000) });
+  const belowStepLimit = step({ text: 'é'.repeat(55_000) });
   assert.ok(parse([belowStepLimit, belowStepLimit]).success);
-  assert.ok(!parse([belowStepLimit, belowStepLimit, belowStepLimit]).success);
-  assert.ok(!parse([step({ text: 'é'.repeat(9_000) })]).success);
+  assert.ok(!parse(Array(5).fill(belowStepLimit)).success);
+  assert.ok(!parse([step({ text: 'é'.repeat(62_000) })]).success);
   let nested: Record<string, unknown> = { text: 'Footnote' };
   for (let depth = 0; depth < 8; depth += 1) nested = { nested };
   assert.ok(!parse([step(nested)]).success);
