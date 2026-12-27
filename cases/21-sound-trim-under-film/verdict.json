@@ -1,0 +1,10 @@
+{
+  "verdict": "pass",
+  "reasons": [
+    "WAV: 3.000 s, mono, 48 kHz, 440 Hz; RMS -21.07 -> -21.07 dB, peak -18.06 -> -18.06 dB (0.00 dB change).",
+    "scene-trim.mp4: 3.008 s container, 72 frames at 24 fps; its stereo AAC track is digital silence (-91 dB), so it is silent as expected.",
+    "Finished movie: one H.264 and one AAC stream (stereo), 3.000 s, 72 frames; 440 Hz tone with no silent 100 ms window; RMS -21.09 dB, peak -17.79 dB (-0.02 / +0.27 dB against the source after AAC).",
+    "Picture: frames 0/24/48/71 of the movie match source frames 24/48/72/95, so seconds 1 to 4.",
+    "Sound traces to the trimmed WAV (provenance sourceIds). Originals unchanged."
+  ]
+}
