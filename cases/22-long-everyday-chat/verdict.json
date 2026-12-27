@@ -1,0 +1,9 @@
+{
+  "verdict": "pass",
+  "reasons": [
+    "Tall PNG 2480x3508 and square PNG 2480x2480: dark green on both, SOUND WORKSHOP and the picture fully inside, no overlap, no Saturday 10 am line.",
+    "WAV: 4.000 s, mono, 48 kHz; RMS -21.07 -> -31.07 dB, peak -18.06 -> -28.06 dB, so -10.00 dB (allowed: about 6 to 10). On 12-26 it was -13 dB. The AI chose -10 and said that -6 would halve the signal level.",
+    "PDF: one A4 page, shows the tall poster (made from the tall PNG's asset id).",
+    "Final list matches the Library and claims nothing extra. Original picture and sound unchanged (sha256 check). 54 calls, none refused."
+  ]
+}
