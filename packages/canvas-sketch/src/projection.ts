@@ -3,6 +3,7 @@ import type { ExcalidrawElement, ExcalidrawFreeDrawElement, FileId } from '@exca
 import type { BinaryFileData, ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
 import { renderLayerSvg, type CanvasLayerView, type CanvasScene, type CanvasSurface } from '@sanaa/canvas/engine';
 import { fileId } from './file-id.js';
+import { textBleed } from './text-bleed.js';
 
 export type NativeInk = ExcalidrawFreeDrawElement;
 type Skeleton = NonNullable<Parameters<typeof convertToExcalidrawElements>[0]>[number];
@@ -22,21 +23,25 @@ function stroke(view: CanvasLayerView, input: { points: NonNullable<Extract<Canv
     pressures: [], simulatePressure: true, lastCommittedPoint: null };
 }
 
-function element(view: CanvasLayerView, options: { frame: CanvasScene; outline?: string | null; missing?: boolean }) {
+function elements(view: CanvasLayerView, options: { frame: CanvasScene; outline?: string | null; missing?: boolean }): Skeleton[] {
   const { layer } = view;
   const path = layer.content.kind === 'path' ? layer.content : undefined;
-  if (path?.ink) return stroke(view, { points: path.ink, color: path.stroke });
-  if (layer.content.kind === 'group') return undefined;
-  return { id: layer.id, type: 'image', fileId: fileId(options.frame, { layerId: layer.id, outline: options.outline, missing: options.missing }), status: 'saved', locked: true, ...geometry(view) } satisfies Skeleton;
+  if (path?.ink) return [stroke(view, { points: path.ink, color: path.stroke })];
+  if (layer.content.kind === 'group') return [];
+  const box = { id: layer.id, type: 'image', fileId: fileId(options.frame, { layerId: layer.id, outline: options.outline, missing: options.missing }), status: 'saved', locked: true, ...geometry(view) } satisfies Skeleton;
+  if (layer.content.kind !== 'text' || options.missing) return [box];
+  // Lines can run past the box. A second picture with room for them sits on the same centre, so it turns with the layer;
+  // the layer's own element keeps the size of the box, for selection, and is not painted.
+  const bleed = textBleed(layer.content, view, options.outline);
+  return [{ ...box, id: layer.id + ':text', x: box.x - bleed.x, y: box.y - bleed.y, width: box.width + 2 * bleed.x, height: box.height + 2 * bleed.y },
+    { ...box, opacity: 0 }];
 }
 
 export function project(frame: CanvasScene, options: { outlines?: CanvasSurface['outlines']; missing?: ReadonlySet<string> } = {}) {
   const board = { id: 'canvas-paper', x: 0, y: 0, type: 'rectangle', width: frame.board.width, height: frame.board.height,
     backgroundColor: '#ffffff', strokeColor: 'transparent', fillStyle: 'solid', roughness: 0, locked: true } satisfies Skeleton;
-  return convertToExcalidrawElements([board, ...frame.layers.flatMap(view => {
-    const value = element(view, { frame, outline: options.outlines?.[view.layer.id], missing: options.missing?.has(view.layer.id) });
-    return value ? [value] : [];
-  })], { regenerateIds: false });
+  return convertToExcalidrawElements([board, ...frame.layers.flatMap(view =>
+    elements(view, { frame, outline: options.outlines?.[view.layer.id], missing: options.missing?.has(view.layer.id) }))], { regenerateIds: false });
 }
 
 export async function paintFiles(input: { frame: CanvasScene; api: ExcalidrawImperativeAPI; asset: CanvasSurface['assetData']; textFontCss?: CanvasSurface['textFontCss']; outlines?: CanvasSurface['outlines']; missing?: ReadonlySet<string>; missingLabel?: string; active(): boolean }) {
@@ -72,7 +77,9 @@ async function imageData(input: { frame: CanvasScene; layer: CanvasLayerView['la
 async function paintedData({ frame, layer, asset, outline, textFontCss }: Parameters<typeof imageData>[0]) {
   // Without its typeface the picture is still drawn, in sans-serif.
   const css = layer.content.kind === 'text' && !outline ? await textFontCss?.(layer.content.text).catch(() => undefined) : undefined;
-  const svg = await renderLayerSvg({ board: frame.board, layer, image: asset, text: async () => outline ?? null, css });
+  const size = { width: layer.bounds.width * frame.board.width, height: layer.bounds.height * frame.board.height };
+  const bleed = layer.content.kind === 'text' ? textBleed(layer.content, size, outline) : undefined;
+  const svg = await renderLayerSvg({ board: frame.board, layer, image: asset, text: async () => outline ?? null, css, bleed });
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
 }
 

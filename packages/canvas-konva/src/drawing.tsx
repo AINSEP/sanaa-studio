@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type Konva from 'konva';
 import { Ellipse, Group, Image, Path, Rect, Text } from 'react-konva';
-import { defaultTextFamilies, defaultTextFont, textLineHeight, wrapText } from '@sanaa/contracts';
+import { defaultTextFamilies, defaultTextFont, textLayout, textLineHeight, wrapText } from '@sanaa/contracts';
 import type { CanvasLayerView } from '@sanaa/canvas/engine';
 
 type Box = { x: number; y: number; width: number; height: number };
@@ -86,13 +86,13 @@ function useDefaultTypeface(text: string) {
 function Typography({ text, color, fontSize, outline, ...box }: {
   x: number; y: number; width: number; height: number; text: string; color: string; fontSize?: number; outline?: string | null;
 }) {
-  const size = fontSize ?? box.height * 0.8;
+  const { size, width } = textLayout(box, fontSize);
   const typeface = useDefaultTypeface(text);
   return <Group>
     <Rect {...box} fill="transparent"/>
     {outline == null
       // The lines are already broken, the same way as in the export, so Konva gets no width to wrap at.
-      ? <Text x={box.x} y={box.y} text={wrapText(text, box.width / size).join('\n')} fontSize={size} lineHeight={textLineHeight}
+      ? <Text x={box.x} y={box.y} text={wrapText(text, width).join('\n')} fontSize={size} lineHeight={textLineHeight}
         fontFamily={typeface ? defaultTextFamilies : 'sans-serif'} sceneFunc={typeface ? paintDefaultType : undefined} fill={color}/>
       : <Path x={box.x} y={box.y + size} scaleX={size} scaleY={size} data={outline} fill={color}/>}
   </Group>;

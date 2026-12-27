@@ -1,4 +1,4 @@
-import { defaultTextFamilies, Refusal, textLineHeight, wrapText, type Artboard, type Layer } from '@sanaa/contracts';
+import { defaultTextFamilies, Refusal, textLayout, textLineHeight, wrapText, type Artboard, type Layer } from '@sanaa/contracts';
 import { maxLayerDepth } from './geometry.js';
 
 function escaped(text: string) {
@@ -9,7 +9,7 @@ const dimensions = (board: Artboard, layer: Layer) => ({
   width: layer.bounds.width * board.width, height: layer.bounds.height * board.height,
 });
 type ResolveImage = (id: string) => Promise<string>;
-export type ResolveText = (input: { id: string; text: string }) => Promise<string | null>;
+export type ResolveText = (input: { id: string; text: string; width?: number }) => Promise<string | null>;
 /** Path data, in ems, for one line in the default typeface; null when the line has to stay as text. */
 export type OutlineLine = (line: string) => Promise<string | null>;
 type Paint = { board: Artboard; image: ResolveImage; text?: ResolveText; line?: OutlineLine };
@@ -54,12 +54,15 @@ function drawPath(path: Extract<Layer['content'], { kind: 'path' }>, attrs: stri
 }
 
 /** Paint non-ink artwork for the sketch adapter without storing any vendor scene data. */
-export async function renderLayerSvg(input: Paint & { layer: Layer; css?: string }) {
+export async function renderLayerSvg(input: Paint & { layer: Layer; css?: string; bleed?: { x: number; y: number } }) {
   const box = dimensions(input.board, input.layer);
   const body = await draw({ ...input, ...box, depth: 0 });
   // A picture of an SVG cannot reach the page's typefaces, so the caller hands in the ones it needs.
   const style = input.css ? `<style>${escaped(input.css)}</style>` : '';
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${box.width}" height="${box.height}" viewBox="${box.x} ${box.y} ${box.width} ${box.height}">${style}${body}</svg>`;
+  // `bleed` widens the picture on every side, for paint that reaches past the layer's box.
+  const { x, y } = input.bleed ?? { x: 0, y: 0 };
+  const width = box.width + 2 * x, height = box.height + 2 * y;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${box.x - x} ${box.y - y} ${width} ${height}">${style}${body}</svg>`;
 }
 
 // XML 1.0 Char excludes forbidden controls, lone surrogates and U+FFFE/U+FFFF.
@@ -71,12 +74,12 @@ async function drawLayerText(content: Extract<Layer['content'], { kind: 'text' }
   if (invalidXmlText.test(content.text)) {
     throw new Refusal('invalid_input', 'Canvas text contains a character that SVG cannot represent. Remove it and try again.');
   }
-  const size = content.fontSize ?? box.height * 0.8;
+  const { size, width } = textLayout(box, content.fontSize);
   const x = box.x, y = box.y + size;
-  const outline = content.fontId && box.text ? await box.text({ id: content.fontId, text: content.text }) : null;
+  const outline = content.fontId && box.text ? await box.text({ id: content.fontId, text: content.text, width }) : null;
   if (outline !== null) return outlinePath(outline, { x, y, size, color: content.color });
   const parts: string[] = [];
-  for (const [index, line] of wrapText(content.text, box.width / size).entries()) {
+  for (const [index, line] of wrapText(content.text, width).entries()) {
     const at = { x, y: y + size * textLineHeight * index, size, color: content.color };
     parts.push(await drawLine(line, at, box.line));
   }

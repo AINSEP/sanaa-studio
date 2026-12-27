@@ -15,7 +15,8 @@ export interface FontStorage {
 }
 export interface FontEngine {
   inspect(bytes: Uint8Array): { name: string; format: FontFormat };
-  outline(input: { bytes: Uint8Array; text: string }): string;
+  /** Path data in ems. A `width`, as a multiple of the font size, breaks lines to fit it in this typeface. */
+  outline(input: { bytes: Uint8Array; text: string; width?: number }): string;
 }
 export interface FontRepo {
   get(id: string): Promise<FontRecord | undefined>;

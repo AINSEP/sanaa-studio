@@ -99,5 +99,9 @@ export function runFontEngineContract(engine: FontEngine, font: { name: string; 
     'A new line starts at the left edge, 1.2 times the font size lower.');
   assert.equal(engine.outline({ bytes: font.bytes, text: 'V\r\nV' }), both, 'A Windows line break counts once.');
   assert.equal(engine.outline({ bytes: font.bytes, text: ' ' }), '', 'Whitespace does not draw a visible glyph.');
+  const fitted = (text: string, width: number) => engine.outline({ bytes: font.bytes, text, width });
+  assert.equal(fitted('V V', 100), engine.outline({ bytes: font.bytes, text: 'V V' }), 'Text that fits its box stays on one line.');
+  assert.equal(fitted('V V', 0.001), both, 'Text wider than its box breaks between words.');
+  assert.equal(fitted('VV', 0.001), both, 'A word wider than its box breaks between letters and loses none.');
   assert.throws(() => engine.inspect(new Uint8Array(32)), { code: 'invalid_input' }, 'Invalid font bytes produce a typed refusal.');
 }
