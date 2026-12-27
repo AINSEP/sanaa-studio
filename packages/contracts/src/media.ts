@@ -48,6 +48,11 @@ function projectMaker(params: unknown): string | undefined {
 }
 
 export const maxMediaBytes = studioLimits.mediaBytes;
+export function mediaLimitMessage(limit: number) {
+  const gib = 1024 ** 3;
+  const readable = limit >= gib ? Number((limit / gib).toFixed(2)) + ' GiB' : limit / 1024 ** 2 + ' MiB';
+  return 'The file exceeds the ' + readable + ' limit.';
+}
 export const maxImageBytes = studioLimits.imageBytes;
 export const maxDocumentBytes = studioLimits.documentBytes;
 /** One chat message's attachments together: a few of the largest videos. */

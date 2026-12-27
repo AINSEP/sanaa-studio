@@ -249,16 +249,20 @@ function toolCatalog(host: Runtime['host']) {
 async function ownerPost(runtime: Runtime, input: Request) {
   const { req, res } = input;
   const { host } = runtime;
-  if (at(input, '/api/uploads')) {
-    const name = new URL(req.url ?? '/', runtime.address).searchParams.get('name') ?? undefined;
-    try { return json(res, await host.files.stage(req.iterator({ destroyOnReturn: false }), { name })); }
-    catch (error) { req.resume(); throw error; }
-  }
+  if (at(input, '/api/uploads')) return stageMedia(runtime, input);
   if (at(input, '/api/uploads/font')) return json(res, await host.files.stage(await readBytes(req, fontBytesLimit), { kind: 'font' }));
   if (!acceptsJson(runtime, input)) return unsupportedMedia(res);
   if (at(input, '/api/tools/call') || at(input, '/api/tools/agent')) return callTool(runtime, input);
   if (at(input, '/api/chat')) return streamChat(host, req, res);
   throw new Refusal('not_found', 'Route not found.');
+}
+
+async function stageMedia({ address, host }: Runtime, { req, res }: Request) {
+  const name = new URL(req.url ?? '/', address).searchParams.get('name') ?? undefined;
+  const length = req.headers['content-length'];
+  const declaredBytes = length === undefined ? undefined : Number(length);
+  try { return json(res, await host.files.stage(req.iterator({ destroyOnReturn: false }), { name, declaredBytes })); }
+  catch (error) { req.resume(); throw error; }
 }
 
 async function pageEvents(handle: RequestListener, { req, res }: Request) {

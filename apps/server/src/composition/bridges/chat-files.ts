@@ -26,7 +26,7 @@ export function chatFiles(media: () => ChatMedia): ChatFiles {
     },
     async save(file, folderId) {
       const { files, library } = media();
-      const { uploadId } = await files.stage(createReadStream(file.path), { name: file.name });
+      const { uploadId } = await files.stage(createReadStream(file.path), { name: file.name, declaredBytes: file.size });
       try { return await library.service.import({ id: uploadId, uploadId, name: label.parse(file.name.slice(0, 160)), folderId }); }
       finally { await files.release(uploadId); }
     },

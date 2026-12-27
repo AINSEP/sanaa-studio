@@ -1,5 +1,5 @@
 import { lstat } from 'node:fs/promises';
-import { maxMediaBytes, Refusal, type Asset } from '@sanaa/contracts';
+import { maxMediaBytes, mediaLimitMessage, Refusal, type Asset } from '@sanaa/contracts';
 import type { MetadataCleaner } from '../craft/metadata.js';
 import type { createInstaller } from './installer.js';
 import { runProcess } from './process.js';
@@ -20,7 +20,7 @@ export function createVideoCleaner(installer: Pick<ReturnType<typeof createInsta
       ...(muxer === 'webm' ? [] : ['-movflags', '+faststart']), '-fs', String(maxMediaBytes + 1), '-f', muxer, output];
     await runProcess({ command: ffmpeg, args, timeout: 120_000, signal: AbortSignal.timeout(120_000) });
     // `-fs` stops at the limit instead of failing, so a copy that reached it may be cut short.
-    if ((await lstat(output)).size >= maxMediaBytes) throw new Refusal('invalid_input', 'The cleaned video exceeds the Library video size limit.');
+    if ((await lstat(output)).size >= maxMediaBytes) throw new Refusal('invalid_input', mediaLimitMessage(maxMediaBytes));
     return output;
   };
 }

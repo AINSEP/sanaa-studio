@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { maxMediaBytes } from '@sanaa/contracts';
 import { voiceCaptureFailureCopy } from '@jini-ai/voice';
 import { createApi } from '../src/shared/api.js';
 import { createStudioSpeechBridge } from '../src/shared/assistant-speech.js';
@@ -22,6 +23,13 @@ test('malformed upload success differs from a non-JSON gateway failure', async (
     code: 'upload_http_error', status: 502,
     message: 'The upload request failed (HTTP 502). Try uploading again.',
   });
+});
+
+test('the Library refuses an oversized video before sending a request', async () => {
+  const api = createApi(async () => assert.fail('No upload expected'));
+  const video = new File([], 'video.mp4', { type: 'video/mp4' });
+  Object.defineProperty(video, 'size', { value: maxMediaBytes + 1 });
+  await assert.rejects(api.stage(video), /2 GiB/);
 });
 
 test('upload failures keep the server code and incident reference', async () => {

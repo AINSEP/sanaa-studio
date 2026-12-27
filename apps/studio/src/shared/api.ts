@@ -1,4 +1,4 @@
-import { editorConnectionPath, editorTransferPath, failure, outcome, rasterMime, type EditorConnection } from '@sanaa/contracts';
+import { editorConnectionPath, editorTransferPath, failure, maxMediaBytes, mediaLimitMessage, outcome, rasterMime, type EditorConnection } from '@sanaa/contracts';
 import { z } from 'zod';
 
 /** `studio.navigate` results and the server's navigation state. The route is checked against the active registry where it is used. */
@@ -56,11 +56,16 @@ export function createApi(fetcher: typeof fetch) {
     editors: editorCalls(request),
     async stage(file: File, options: { kind?: 'font' } = {}) {
       const path = options.kind === 'font' ? '/api/uploads/font' : '/api/uploads?' + new URLSearchParams({ name: file.name });
+      if (options.kind !== 'font' && file.size > maxMediaBytes && isVideoFile(file)) throw new Error(mediaLimitMessage(maxMediaBytes));
       return readStagedUpload(await request(path, { method: 'POST', body: file }));
     },
   };
 }
 export type StudioApi = ReturnType<typeof createApi>;
+
+function isVideoFile(file: File) {
+  return file.type.startsWith('video/') || (!file.type && /\.(mp4|mov|webm)$/iu.test(file.name));
+}
 
 /** What an open editor page tells the server, and the document bytes it exchanges with it. */
 function editorCalls(request: (path: string, options: RequestInit) => Promise<Response>) {

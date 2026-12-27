@@ -19,10 +19,9 @@ export const studioLimits = {
   renderSegments: budget('RENDER_SEGMENTS', 10_000),
   /** Each distinct input is a decoder of its own: 256 at 1080p took 7 GB, and 2,560 would not fit in memory. */
   renderInputs: budget('RENDER_INPUTS', 256),
-  renderBytes: budget('RENDER_BYTES', 32 * 1024 ** 3),
+  renderBytes: budget('RENDER_BYTES', 4 * 1024 ** 3),
   concatClips: budget('CONCAT_CLIPS', 256),
-  /** Videos. They are streamed to and from disk, so free disk space is what really bounds them. */
-  mediaBytes: budget('MEDIA_BYTES', 16 * 1024 ** 3),
+  mediaBytes: budget('MEDIA_BYTES', 2 * 1024 ** 3),
   /** Pictures and SVG are read whole and turned into data URLs, and V8 holds no string over 2^29 characters. */
   imageBytes: budget('IMAGE_BYTES', 256 * 1024 ** 2),
   documentBytes: budget('DOCUMENT_BYTES', 2 * 1024 ** 3),

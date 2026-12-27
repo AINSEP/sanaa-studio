@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { createReadStream } from 'node:fs';
 import { constants } from 'node:fs';
-import { access, mkdtemp, readFile, rm, symlink, truncate, writeFile } from 'node:fs/promises';
+import { access, mkdtemp, readFile, readdir, rm, symlink, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { asset, maxDocumentBytes, maxImageBytes } from '@sanaa/contracts';
+import { asset, maxDocumentBytes, maxImageBytes, maxMediaBytes } from '@sanaa/contracts';
 import { pngBytes } from '@sanaa/photocraft/testing';
 import { createPrivateMetadata } from '../src/adapters/craft/metadata.js';
 import { cleanSvg } from '../src/adapters/filing/svg.js';
@@ -66,12 +66,27 @@ test('raster and document limits apply to streaming uploads and filing', () => w
     await assert.rejects(files.seal(pngPath), { code: 'invalid_input', message: /256 MiB/ });
     await assert.rejects(filing({ path: pngPath, directory, keepLocation: true, stripMetadata: false }), { code: 'invalid_input', message: /256 MiB/ });
     await assert.rejects(files.stage(upload(pngBytes(2, 3), 257)), { code: 'invalid_input', message: /256 MiB/ });
+    await assert.rejects(files.stage(upload(pngBytes(2, 3), 257), { declaredBytes: NaN }), { code: 'invalid_input', message: /256 MiB/ });
     const { uploadId } = await files.stage(upload(pdf, 257));
     assert.equal((await files.accept(uploadId)).bytes, 257 * 1024 ** 2);
     assert.equal((await filing({ path: pdfPath, directory, stripMetadata: false })).path, pdfPath);
     await truncate(pdfPath, maxDocumentBytes + 1024 ** 2);
     await assert.rejects(files.seal(pdfPath), { code: 'invalid_input', message: /2048 MiB/ });
     await assert.rejects(filing({ path: pdfPath, directory, stripMetadata: true }), { code: 'invalid_input', message: /2048 MiB/ });
+  } finally { await files.close(); }
+}));
+
+test('the Library stops a declared oversized video at its signature and clears staging', () => withDirectory(async directory => {
+  const files = await createMediaFiles(directory);
+  async function* video() {
+    const signature = Buffer.alloc(1024 ** 2);
+    signature.write('....ftypisom');
+    yield signature;
+    assert.fail('The rest of the declared oversized video was read');
+  }
+  try {
+    await assert.rejects(files.stage(video(), { declaredBytes: maxMediaBytes + 1 }), { code: 'invalid_input', message: /2 GiB/ });
+    assert.deepEqual(await readdir(join(directory, 'uploads')), []);
   } finally { await files.close(); }
 }));
 

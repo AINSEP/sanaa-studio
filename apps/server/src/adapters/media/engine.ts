@@ -2,7 +2,7 @@ import { audioMime, probeAudio } from './audio.js';
 import { rename, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { Refusal, type Asset, type JobRequest, type Probe, type RenderPlan } from '@sanaa/contracts';
+import { mediaLimitMessage, Refusal, type Asset, type JobRequest, type Probe, type RenderPlan } from '@sanaa/contracts';
 import type { EngineInput, MediaEngine, VideoSource } from '@sanaa/video';
 import { renderArgs, streamProgress, type VideoEncoder } from './arguments.js';
 import { selectTools } from './capability.js';
@@ -152,12 +152,13 @@ async function scripts(request: JobRequest, inputs: { sources: VideoSource[]; li
 }
 
 function sizeError(limit: number) {
-  return new Refusal('invalid_input', 'The render is empty or exceeds the ' + limit / 1024 ** 2 + ' MiB limit.');
+  return new Refusal('invalid_input', mediaLimitMessage(limit));
 }
 
 async function checkOutputSize(output: string, limit = maxMediaBytes) {
   const { size } = await stat(output);
-  if (!size || size > limit) throw sizeError(limit);
+  if (!size) throw new Refusal('invalid_input', 'The render is empty.');
+  if (size > limit) throw sizeError(limit);
 }
 
 async function encodePoster(source: string, output: string, signal: AbortSignal) {

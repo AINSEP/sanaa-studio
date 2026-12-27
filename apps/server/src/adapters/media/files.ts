@@ -86,12 +86,12 @@ async function sealFile(required: SealOptions & MediaOptions & { path: string; b
 }
 
 type UploadKind = 'media' | 'font';
-type UploadOptions = { kind?: UploadKind; name?: string };
+type UploadOptions = { kind?: UploadKind; name?: string; declaredBytes?: number };
 type Upload = Buffer | AsyncIterable<Buffer>;
 
 /** How much of an upload is written between two looks at the free disk space. */
 const spaceCheckBytes = 64 * 1024 ** 2;
-type UploadSignature = { directory: string; name?: string; checked?: { mime: Asset['mime']; header: Buffer; limit: number } };
+type UploadSignature = { directory: string; name?: string; declaredBytes?: number; checked?: { mime: Asset['mime']; header: Buffer; limit: number } };
 
 function classifyUpload(header: Buffer, signature: UploadSignature) {
   const mime = mimeType(header, signature.name);
@@ -120,21 +120,21 @@ async function* mediaChunks(input: AsyncIterable<Buffer>, signature: UploadSigna
       filled += chunk.copy(header, filled, 0, signatureBytes - filled);
       if (filled === signatureBytes) classifyUpload(header, signature);
     }
-    const limit = signature.checked?.limit;
+    const media = signature.checked;
     total += chunk.length;
-    if (limit !== undefined && total > limit) throw fileLimit(limit);
+    if (media && (total > media.limit || (signature.declaredBytes ?? 0) > media.limit)) throw fileLimit(media.limit, media.mime);
     await room(total);
     yield chunk;
   }
   if (!signature.checked) classifyUpload(header.subarray(0, filled), signature);
 }
 
-async function writeUpload(path: string, input: Upload, { kind, name }: UploadOptions) {
+async function writeUpload(path: string, input: Upload, { kind, name, declaredBytes }: UploadOptions) {
   if (kind === 'font') return writeFontUpload(path, input);
-  const signature: UploadSignature = { directory: dirname(path), name };
+  const signature: UploadSignature = { directory: dirname(path), name, declaredBytes };
   if (Buffer.isBuffer(input)) {
-    const { limit } = classifyUpload(input.subarray(0, signatureBytes), signature);
-    if (input.length > limit) throw fileLimit(limit);
+    const { mime, limit } = classifyUpload(input.subarray(0, signatureBytes), signature);
+    if (input.length > limit) throw fileLimit(limit, mime);
   }
   await writeFile(path, Buffer.isBuffer(input) ? input : mediaChunks(input, signature), { flag: 'wx', mode: 0o600 });
   const checked = signature.checked;
@@ -189,10 +189,10 @@ function uploadLeases(uploads: string) {
     await rm(join(uploads, id), { force: true });
   };
   return {
-    async stage(input: Upload, { kind = 'media', name }: UploadOptions = {}) {
+    async stage(input: Upload, { kind = 'media', name, declaredBytes }: UploadOptions = {}) {
       const id = randomUUID();
       try {
-        await writeUpload(join(uploads, id), input, { kind, name });
+        await writeUpload(join(uploads, id), input, { kind, name, declaredBytes });
         const timer = setTimeout(() => { void release(id).catch(() => undefined); }, 300_000);
         timer.unref();
         leases.set(id, { timer, kind, name });

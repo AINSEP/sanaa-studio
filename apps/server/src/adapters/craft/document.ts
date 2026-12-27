@@ -249,7 +249,7 @@ async function sourceSize(source: Source): Promise<number> {
   const file = await lstat(source.path);
   if (!file.isFile()) throw new Refusal('invalid_input', 'Choose a regular Library file.');
   const limit = uploadByteLimit(source.mime);
-  if (file.size > limit) throw fileLimit(limit);
+  if (file.size > limit) throw fileLimit(limit, source.mime);
   return file.size;
 }
 
@@ -266,7 +266,7 @@ async function validateOutput({ directory, signal, path, mime, native }: Output 
   const invalid = 'The engine did not save a regular file inside its output folder.';
   if (path !== fileIn(directory, basename(path)) || await realpath(dirname(path)) !== directory) throw new Error(invalid);
   const maxBytes = uploadByteLimit(mime);
-  await checkOutputFile({ path, maxBytes, invalid, oversized: fileLimit(maxBytes).message });
+  await checkOutputFile({ path, maxBytes, invalid, oversized: fileLimit(maxBytes, mime).message });
   const output = await inspectMedia(path, mime === 'application/json' ? { expectedJson: true } : {});
   if (output.mime !== mime) throw new Refusal('invalid_input', 'The engine output does not match the requested file type.');
   await checkRaster(path, output.mime);
