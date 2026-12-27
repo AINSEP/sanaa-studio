@@ -1,3 +1,4 @@
+import { desktopUpdateTools, type DesktopUpdateCall } from '../desktop-update-tools.js';
 import type { LiveEditors } from '@sanaa/contracts';
 import { projectLibrary } from './bridges/project-library.js';
 import { mediaReferences } from './bridges/media-references.js';
@@ -57,7 +58,7 @@ type ModuleSource = readonly ModuleDefinition[] | ((editors: LiveEditors) => Pro
  * `modules` is the module catalog; it defaults to the production catalog. Tests and development pass the fixture here.
  * `engineInstaller` downloads module engines into `root`; tests pass one that serves small local archives.
  */
-type ComposeOptions = { root: string; path: string; parentPid: number; pid: number; windows: boolean; mediaPlugin?: string; agent?: ChatProvider; pdfLaunch?: EngineLauncher;
+type ComposeOptions = { desktopUpdates?: DesktopUpdateCall; root: string; path: string; parentPid: number; pid: number; windows: boolean; mediaPlugin?: string; agent?: ChatProvider; pdfLaunch?: EngineLauncher;
   fontCatalog?: FontCatalog; textFonts?: string; folderPicker?: FolderPicker; voiceSource?: string; modules?: ModuleSource; engineInstaller?: ModuleInstaller; observability?: ObservabilityPort; agentSelfApproval?: boolean; onLocalAccessLocked?: Parameters<typeof studioTools>[0]['onLocalAccessLocked'] };
 
 export async function compose(required: ComposeOptions) {
@@ -107,6 +108,7 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   const project = slices.project.mount(db.port, { media: projectLibrary(library.service), render: projectRender(video, media.preflight),
     captionGeneration: { start: video.service.startCaption, prepareAudio, status: voice.captionStatus, transcribe: voice.transcribeCaption } });
   tools.attach([library, bindMediaCache(cache), canvas, video, plugin, chat, fonts, brands, project, mediaReferences({ canvas: canvas.service, project: project.service }), modules.contributor]);
+  if (required.desktopUpdates) tools.attach([{ tools: desktopUpdateTools(required.desktopUpdates) }]);
   await modules.start();
   const registry = tools.tools;
   const dispatcher = createDispatcher({ registry, errors, approvals, activations: modules.activations, audit: activity.append }, queue);

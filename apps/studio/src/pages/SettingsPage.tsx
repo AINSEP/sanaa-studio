@@ -7,6 +7,7 @@ import { Tabs } from '../shared/tabs.js';
 import { currentAddress, openAddress, tabAddress } from '../shell/address.js';
 import { HeadingTabList } from '../shell/page-slots.js';
 import type { useAppearance } from '../themes/use-appearance.js';
+import { DesktopUpdates, desktopUpdateBridge } from './DesktopUpdates.js';
 import { AppearancePage } from './AppearancePage.js';
 import { LocalAccess, type useLocalAccess } from './LocalAccess.js';
 import { PersonalCliSetting } from './PersonalCliSetting.js';
@@ -20,6 +21,7 @@ const sections = [
   { id: 'access', label: 'Local access', icon: 'lock-line' },
   { id: 'privacy', label: 'Privacy', icon: 'shield-check-line' },
   { id: 'storage', label: 'Storage', icon: 'hard-drive-2-line' },
+  { id: 'updates', label: 'Desktop updates', icon: 'download-2-line' },
   { id: 'appearance', label: 'Appearance', icon: 'contrast-2-line' },
   { id: 'activity', label: 'Activity', icon: 'pulse-line' },
   { id: 'memory', label: 'Memory', icon: 'cpu-line' },
@@ -27,7 +29,7 @@ const sections = [
 type Section = (typeof sections)[number]['id'];
 
 type Props = {
-  access?: ReturnType<typeof useLocalAccess>; inventory: ReturnType<typeof useChatInventory>; session: Pick<Session, 'api' | 'invoke'>;
+  access?: ReturnType<typeof useLocalAccess>; inventory: ReturnType<typeof useChatInventory>; session: Pick<Session, 'api' | 'invoke'> & Partial<Pick<Session, 'stamp'>>;
   diagnostics: ReturnType<typeof useStudioDiagnostics>; appearance: ReturnType<typeof useAppearance>;
   useTHook?: typeof useT; usePrivacySettingsHook?: typeof usePrivacySettings;
 };
@@ -41,23 +43,25 @@ function openSection(id: Section) {
 export function SettingsPage({ tab, ...props }: Props & { tab?: string }) {
   const { useTHook = useT } = props;
   const t = useTHook();
-  const active = sections.find(entry => entry.id === tab)?.id ?? 'runtimes';
+  const bridge = desktopUpdateBridge();
+  const available = sections.filter(entry => entry.id !== 'updates' || bridge);
+  const active = available.find(entry => entry.id === tab)?.id ?? 'runtimes';
   // Activity and Memory draw the heading themselves, with their own tabs in it.
   const ownHeading = active === 'activity' || active === 'memory';
-  return <Tabs label="Settings sections" orientation="vertical" tabs={sections} active={active} onSelect={openSection}
+  return <Tabs label="Settings sections" orientation="vertical" tabs={available} active={active} onSelect={openSection}
     layout={({ list, panels }) => <WorkspaceFrame><section className="page studio-settings">
       {!ownHeading && <PageHeader title="Settings"/>}
       <div className="with-side-list">
         <div className="side-list-menu">
           <select aria-label={t('Settings sections')} value={active} onChange={event => openSection(event.currentTarget.value as Section)}>
-            {sections.map(entry => <option key={entry.id} value={entry.id}>{t(entry.label)}</option>)}
+            {available.map(entry => <option key={entry.id} value={entry.id}>{t(entry.label)}</option>)}
           </select>
         </div>
         <nav className="side-list" aria-label={t('Settings sections')}><HeadingTabList>{list}</HeadingTabList></nav>
         <div className="settings-content">{panels}</div>
       </div>
     </section></WorkspaceFrame>}>
-    <SectionView active={active} {...props}/>
+    {active === 'updates' && bridge ? <DesktopUpdates session={props.session} bridge={bridge}/> : <SectionView active={active} {...props}/>}
   </Tabs>;
 }
 

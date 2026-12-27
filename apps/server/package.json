@@ -7,6 +7,7 @@
     "./testing": "./src/testing.ts"
   },
   "dependencies": {
+    "@jini-ai/sidecar": "0.7.60",
     "@cfworker/json-schema": "4.1.8",
     "@jini-ai/agent-plugins": "0.7.60",
     "@jini-ai/chat": "0.7.60",

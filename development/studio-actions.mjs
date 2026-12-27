@@ -19,6 +19,9 @@ export const parity = {
     'studio.approvals.list': ['review server-held arguments'],
   },
   settings: {
+    'settings.desktop_updates.get': ['read desktop update preferences and readiness'],
+    'settings.desktop_updates.set': ['toggle automatic updates'],
+    'settings.desktop_updates.check': ['check the desktop update feed'],
     'media.cache.status': ['read cache sizes'], 'media.cache.clear': ['clear all cache kinds'],
     'settings.local_access.get': ['inspect the mode'], 'settings.local_access.set': ['lock immediately', 'confirm reopening'],
     'studio.settings.get': ['load privacy settings', 'load agent behavior settings'],

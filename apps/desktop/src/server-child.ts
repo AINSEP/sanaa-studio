@@ -1,8 +1,8 @@
-import { createNodeSidecarLauncher } from '@jini-ai/desktop-host';
-import { createChildExitSignal } from '@jini-ai/sidecar/supervisor/node';
-import { EventEmitter } from 'node:events';
+import { nodeSpawnPort } from '@jini-ai/node-adapters/process';
+import { createChildExitSignal, createNodeIpcChannel } from '@jini-ai/sidecar/supervisor/node';
+import { EventEmitter, on } from 'node:events';
 import { join } from 'node:path';
-import { craftEnginePaths } from '@sanaa/contracts';
+import { craftEnginePaths, desktopUpdateChannel, desktopUpdateRequest, type DesktopUpdateRequest } from '@sanaa/contracts';
 import { z } from 'zod';
 
 const local = z.string().regex(/^http:\/\/127\.0\.0\.1:\d+$/);
@@ -35,31 +35,39 @@ export function serverExecutable(required: { packaged: boolean; resources: strin
   return required.packaged ? join(required.resources, 'payload', 'node') : env.npm_node_execpath ?? required.execPath;
 }
 
-export function spawnServer(required: ServerLaunch): {
-  child: ServerChildEvents;
-  ready: Promise<ServerReady>;
-  stop(): void;
-} {
+export function spawnServer(required: ServerLaunch, updates?: (request: DesktopUpdateRequest) => Promise<object>) {
+  const process = nodeSpawnPort({ command: required.exec, args: ['--optimize-for-size', required.entry] },
+    { env: serverEnvironment(required), windowsHide: true, stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
   const child = new ServerChildEvents();
-  const launch = createNodeSidecarLauncher({}).launchIpc({
-    command: required.exec, args: ['--optimize-for-size', required.entry], env: serverEnvironment(required),
-    readyTimeoutMs: 15_000, inheritStderr: true, parseReady,
-  });
-  const ready = launch.then(server => {
-    server.process.onExit({ listener: result => child.reportExit(result) });
-    return server.ready;
-  });
-  void launch.then(server => {
-    createChildExitSignal({ child: server }).onExit({ listener: ({ code, signal }) => { child.emit('close', code, signal); } });
-  }, () => {
-    // A server that never started has already ended, so quitting has nothing to wait for.
-    child.exitCode = 1;
-    child.emit('close', 1, null);
-  });
-  return {
-    ready, child,
-    stop: () => { void launch.then(server => server.shutdown({}, { gracefulTimeoutMs: 7000 }), () => undefined); },
+  const ipc = updates && createNodeIpcChannel({ peer: process }, { channel: desktopUpdateChannel, handle: message => updates(desktopUpdateRequest.parse(message)) });
+  const stop = () => stopServer(process);
+  const closed = ({ code, signal }: ServerExit) => {
+    ipc?.dispose({});
+    child.reportExit({ code, signal });
+    child.emit('close', code, signal);
   };
+  createChildExitSignal({ child: process }).onExit({ listener: closed });
+  process.once('error', () => closed({ code: 1, signal: null }));
+  const ready = awaitReady(process).catch(error => { stop(); throw error; });
+  return { ready, child, stop };
+}
+
+async function awaitReady(child: ReturnType<typeof nodeSpawnPort>) {
+  const messages = on(child, 'message', { signal: AbortSignal.timeout(15_000), close: ['exit'] });
+  for await (const [message] of messages) {
+    const value = parseReady(message);
+    if (value) return value;
+  }
+  throw new Error('The Studio server stopped before it was ready.');
+}
+
+function stopServer(child: ReturnType<typeof nodeSpawnPort>) {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  if (child.connected) child.disconnect();
+  else child.kill('SIGTERM');
+  const force = setTimeout(() => child.kill('SIGKILL'), 7_000);
+  force.unref();
+  child.once('exit', () => clearTimeout(force));
 }
 
 function parseReady(message: unknown): ServerReady | undefined {

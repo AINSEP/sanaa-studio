@@ -18,6 +18,7 @@ function choices(intent: LeaveIntent, items: readonly string[] | undefined): rea
 
 async function choose(window: BrowserWindow, show: Show, { intent, items }: { intent: LeaveIntent; items: readonly string[] | undefined }) {
   if (window.isDestroyed()) return 'cancel';
+  if (intent === 'update') return tellSaveBeforeUpdate({ window, show, items });
   const options = choices(intent, items);
   const cancelId = options.length - 1;
   // The question is a sheet on the window, so a hidden or minimised one would ask unseen.
@@ -29,6 +30,12 @@ async function choose(window: BrowserWindow, show: Show, { intent, items }: { in
     detail: items?.join('\n'), buttons: options.map(([, label]) => label),
   });
   return options[response]?.[0] ?? 'cancel';
+}
+
+async function tellSaveBeforeUpdate({ window, show, items }: { window: BrowserWindow; show: Show; items: readonly string[] | undefined }) {
+  await show(window, { type: 'warning', buttons: [english.OK],
+    message: items?.length ? english['Save your work before restarting Studio.'] : english['Studio could not check for unsaved work.'] });
+  return 'cancel' as const;
 }
 
 export function isStudioReply(event: Pick<IpcMainEvent, 'sender' | 'senderFrame'>, contents: WebContents) {
@@ -57,7 +64,9 @@ function askRenderer(contents: WebContents, request: DesktopLeaveRequest, ms: nu
   });
 }
 
-export function guardEditorLeave(window: BrowserWindow, show: Show, report: (error: unknown) => void) {
+export function guardEditorLeave(window: BrowserWindow, show: Show, { report, update }: {
+  report(error: unknown): void; update(): void;
+}) {
   const contents = window.webContents;
   let reloading = false;
   const decide = editorLeave({
@@ -77,7 +86,8 @@ export function guardEditorLeave(window: BrowserWindow, show: Show, report: (err
     },
     leave: intent => {
       if (window.isDestroyed()) return;
-      if (intent === 'close') return window.destroy();
+      if (intent === 'update') update();
+      if (intent !== 'reload') return window.destroy();
       // Electron cancels the original unload synchronously. Retry only after the owner authorizes it.
       reloading = true;
       void window.loadURL(contents.getURL()).catch(report).finally(() => { reloading = false; });
@@ -90,5 +100,5 @@ export function guardEditorLeave(window: BrowserWindow, show: Show, report: (err
     reloading = false;
     event.preventDefault();
   });
-  return () => request('close');
+  return { close: () => request('close'), update: () => request('update') };
 }

@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "name": "@sanaa/studio",
   "dependencies": {
+    "@jini-ai/desktop-host": "0.7.60",
     "@fontsource-variable/dm-sans": "5.3.1",
     "@fontsource-variable/geist": "5.3.0",
     "@fontsource-variable/geist-mono": "5.3.0",

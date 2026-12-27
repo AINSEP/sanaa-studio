@@ -19,5 +19,7 @@ const onLeaveRequest: DesktopLeaveBridge['onLeaveRequest'] = handle => {
 };
 
 if (process.isMainFrame) electron.contextBridge.exposeInMainWorld('sanaa', Object.freeze({
+  getAppVersion: () => electron.ipcRenderer.invoke('sanaa:app-version'),
+  restartForUpdate: () => electron.ipcRenderer.invoke('sanaa:restart-for-update'),
   edition: 'desktop', protocolVersion: 1, onLeaveRequest,
 }));

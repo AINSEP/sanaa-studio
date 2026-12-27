@@ -23,3 +23,4 @@ export * from './studio-limits.js';
 export * from './editor-document.js';
 export * from './page-events.js';
 export * from './desktop-leave.js';
+export * from './desktop-updates.js';
