@@ -175,7 +175,6 @@ function inspectionTracker<Input, Inspect, Inspection, Format extends string>(co
   const stop = new AbortController();
   const active = new Set<Promise<Inspection>>();
   const turns = createTurns(2);
-  const label = config.definition.manifest.label;
   return {
     async run(request: InspectRequest<Inspect>, context: Invocation): Promise<Inspection> {
       const signal = callSignal(AbortSignal.any([activation.signal, stop.signal]), context);
