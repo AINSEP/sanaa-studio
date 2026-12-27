@@ -18,7 +18,7 @@ function reach(outline: string) {
  * other scripts get one size of spare room at each side.
  */
 function estimate(text: string, width: number) {
-  const spare = /[^\u0000-\u024F]/.test(text) ? 1 : 0;
+  const spare = /[^\s -\u024F]/.test(text) ? 1 : 0;
   const bottom = (wrapText(text, width).length - 1) * textLineHeight + 0.25;
   return { left: -spare, right: width + spare, top: -1, bottom };
 }
