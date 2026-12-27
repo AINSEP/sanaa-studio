@@ -16,9 +16,15 @@ export type NativeExecutor = {
   native: ReturnType<typeof createNativeAgentRuntime>;
   agentRuntime: ReturnType<typeof createAgentRuntimeBindings>;
   executor: ReturnType<typeof createAgentExecutor>;
-  /** Serve `run` until the returned release is called. */
-  bind(run: NativeRunContext): () => void;
-  close(): Promise<void>;
+};
+/**
+ * One turn's hold on an executor, taken by `get` so that no other turn's `get` can close it in between. `release` ends
+ * the hold, however far the turn got, and counts once.
+ */
+export type NativeLease = NativeExecutor & {
+  /** Serve `run` while `work` runs. Only `work` and what it starts see the turn, the CLI's spawn included. */
+  bind<T>(run: NativeRunContext, work: () => Promise<T>): Promise<T>;
+  release(): void;
 };
 export type NativeExecutors = ReturnType<typeof createNativeExecutors>;
 
@@ -35,28 +41,31 @@ export function createNativeExecutors({ state, driver }: { state: string; driver
   async function sweep() {
     const idle = [...open].filter(([key, entry]) => key !== current && !entry.serving());
     for (const [key] of idle) open.delete(key);
-    await Promise.all(idle.map(([, entry]) => entry.executor.close()));
+    await Promise.all(idle.map(([, entry]) => entry.close()));
   }
   return {
-    async get({ env, endpoint }: { env: NodeJS.ProcessEnv; endpoint: string }): Promise<NativeExecutor> {
+    async get({ env, endpoint }: { env: NodeJS.ProcessEnv; endpoint: string }): Promise<NativeLease> {
       const daemonUrl = new URL(endpoint).origin;
       current = daemonUrl + '\n' + JSON.stringify(env);
       const entry = open.get(current) ?? openNativeExecutor({ env, state, daemonUrl, driver, released: () => { void sweep().catch(() => undefined); } });
       open.set(current, entry);
-      await sweep();
-      return entry.executor;
+      // Taken before the first await: from here on the executor counts as in use.
+      const lease = entry.lease();
+      try { await sweep(); }
+      catch (error) { lease.release(); throw error; }
+      return lease;
     },
     async close() {
       const all = [...open.values()];
       open.clear();
-      await Promise.all(all.map(entry => entry.executor.close()));
+      await Promise.all(all.map(entry => entry.close()));
     },
   };
 }
 
 function openNativeExecutor({ env, state, daemonUrl, driver, released }: {
   env: NodeJS.ProcessEnv; state: string; daemonUrl: string; driver?: ExternalDriverEnvironment; released(): void;
-}): { executor: NativeExecutor; serving(): boolean } {
+}): { lease(): NativeLease; serving(): boolean; close(): Promise<void> } {
   const turns = new Map<string, NativeRunContext>();
   /** Which turn's work is running, so a spawned CLI is counted for that turn. */
   const dispatching = new AsyncLocalStorage<NativeRunContext>();
@@ -92,18 +101,37 @@ function openNativeExecutor({ env, state, daemonUrl, driver, released }: {
     // The external driver has no MCP client: it calls Studio's tool routes with the turn's token.
     ...(driver ? { credential: ({ runId }) => bound(runId).token, startupToolIds: () => externalDriverTools } : {}),
   } });
-  const served: NativeExecutor = {
-    lifecycle, native, agentRuntime, executor,
-    bind(run) {
-      turns.set(run.runId, run);
-      // Everything the caller does for this turn from here on inherits it, the CLI's spawn included.
-      dispatching.enterWith(run);
-      return () => { if (turns.delete(run.runId)) released(); };
-    },
-    async close() {
-      try { await executor.closeLiveChats?.({ shutdown: true }); }
-      finally { await native.dispose({}); }
-    },
-  };
-  return { executor: served, serving: () => turns.size > 0 };
+  const served: NativeExecutor = { lifecycle, native, agentRuntime, executor };
+  async function close() {
+    try { await executor.closeLiveChats?.({ shutdown: true }); }
+    finally { await native.dispose({}); }
+  }
+  return { ...holds({ served, turns, dispatching, released }), close };
+}
+
+/** Counts the turns that hold an executor, from each `get` to that turn's one release. */
+function holds({ served, turns, dispatching, released }: {
+  served: NativeExecutor; turns: Map<string, NativeRunContext>; dispatching: AsyncLocalStorage<NativeRunContext>; released(): void;
+}) {
+  let held = 0;
+  function lease(): NativeLease {
+    held += 1;
+    let runId: string | undefined;
+    let ended = false;
+    return { ...served,
+      bind(run, work) {
+        runId = run.runId;
+        turns.set(run.runId, run);
+        return dispatching.run(run, work);
+      },
+      release() {
+        if (ended) return;
+        ended = true;
+        held -= 1;
+        if (runId) turns.delete(runId);
+        released();
+      },
+    };
+  }
+  return { lease, serving: () => held > 0 };
 }

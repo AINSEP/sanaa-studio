@@ -70,14 +70,27 @@ async function turnDirectory(state: string, chosen: string | undefined) {
 }
 
 async function executeNative(required: NativeTurn, recorder: ReturnType<typeof traceTurn>) {
-  const { turn, state, env, signal, emit } = required;
+  const { turn, state, env, signal } = required;
   const cwd = await turnDirectory(state, turn.workingDirectory);
   const service = await required.executors.get({ env, endpoint: turn.endpoint });
-  const { lifecycle, native } = service;
   // A fresh run id per attempt: the shared lifecycle keeps finished runs, and a stale-session retry reuses the turn id.
   // The external driver finds its run by the chat's run ID; it has no session, so it is never retried.
   const runId = turn.provider === externalDriver ? turn.id : randomUUID();
-  const release = service.bind({ runId, endpoint: turn.endpoint, token: turn.token, signal, spawned: required.spawned });
+  const context = { runId, endpoint: turn.endpoint, token: turn.token, signal, spawned: required.spawned };
+  // The executor counts this turn from `get` on, so it is released however the turn ends.
+  try {
+    return await service.bind(context, () => serveTurn({ required, recorder, service, cwd, runId }));
+  } finally {
+    service.release();
+    await finishUndispatched({ lifecycle: service.lifecycle, runId, cancelled: signal.aborted });
+  }
+}
+
+async function serveTurn({ required, recorder, service, cwd, runId }: {
+  required: NativeTurn; recorder: ReturnType<typeof traceTurn>; service: NativeExecutor; cwd: string; runId: string;
+}) {
+  const { turn, env, signal, emit } = required;
+  const { lifecycle, native } = service;
   const events = createNativeEvents({ emit, token: turn.token, provider: turn.provider });
   let stream: Awaited<ReturnType<typeof observeNative>> | undefined;
   const cancel = () => { void lifecycle.cancel({ runId, reason: 'Studio stopped the reply' }).catch(() => undefined); };
@@ -98,8 +111,6 @@ async function executeNative(required: NativeTurn, recorder: ReturnType<typeof t
   } finally {
     signal.removeEventListener('abort', cancel);
     stream?.unsubscribe();
-    release();
-    await finishUndispatched({ lifecycle, runId, cancelled: signal.aborted });
   }
 }
 
