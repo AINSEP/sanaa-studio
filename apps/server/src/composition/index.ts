@@ -147,7 +147,7 @@ async function mountMedia(input: HostInput, mediaInput: {
   await rm(temporary, { force: true, recursive: true });
   await mkdir(temporary, { mode: 0o700, recursive: true });
   const library = slices['media-library'].mount({ sql: db.port, files, clock });
-  const fonts = slices.fonts.mount({ sql: db.port, root, clock, fetch, catalog: fontCatalog,
+  const fonts = slices.fonts.mount({ sql: db.port, root, clock, fetch, catalog: fontCatalog, textFonts,
     readUpload: files.readFont, releaseUpload: files.release, serialize,
     report: error => { errors.reporter.record({ error, step: 'Clean up font files', operation: 'fonts.cleanup' }); } });
   const canvasDeps = canvasLibrary({ root: temporary, library, files, outline: fonts.service.outline,

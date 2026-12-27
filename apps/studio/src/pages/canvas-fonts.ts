@@ -1,10 +1,10 @@
 import { useInstalledFonts } from '../shared/font-reads.js';
 import { useEffect, useMemo, useState } from 'react';
-import { brand, fontOutline, textLayout, type Artboard } from '@sanaa/contracts';
+import { brand, textLayout, textOutline, type Artboard, type TextOutline } from '@sanaa/contracts';
 import { type Session, useReadState } from '../shared/hooks.js';
 
 type Request = { layerId: string; fontId: string; text: string; width: number };
-type Outlines = Record<string, string | null>;
+type Outlines = Record<string, TextOutline | null>;
 type Drawn = { requests: string; outlines: Outlines };
 const none: Outlines = {};
 // One object for the life of the module, not one per render.
@@ -49,7 +49,7 @@ function stillDrawn(drawn: Drawn | undefined, requests: string): Outlines {
 
 async function load(input: { api: Session['api']; requests: Request[]; active(): boolean }) {
   const outlines: Outlines = {};
-  const byText = new Map<string, string | null>();
+  const byText = new Map<string, TextOutline | null>();
   let total = 0;
   // Deduplicate repeated labels and avoid stampeding the local renderer on a large artboard.
   for (const { layerId, fontId, text, width } of input.requests) {
@@ -58,12 +58,12 @@ async function load(input: { api: Session['api']; requests: Request[]; active():
     if (!byText.has(key)) byText.set(key, await outline(input.api, { id: fontId, text, width }));
     const value = byText.get(key) ?? null;
     outlines[layerId] = value;
-    total += value?.length ?? 0;
+    total += (typeof value === 'string' ? value : value?.path)?.length ?? 0;
   }
   return outlines;
 }
 
 async function outline(api: Session['api'], query: { id: string; text: string; width: number }) {
   const result = await api.invoke('fonts.outline', query).catch(() => undefined);
-  return result?.ok ? fontOutline.nullable().safeParse(result.value).data ?? null : null;
+  return result?.ok ? textOutline.nullable().safeParse(result.value).data ?? null : null;
 }

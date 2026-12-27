@@ -3,6 +3,7 @@ import type { ExcalidrawElement, ExcalidrawFreeDrawElement, FileId } from '@exca
 import type { BinaryFileData, ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
 import { renderLayerSvg, type CanvasLayerView, type CanvasScene, type CanvasSurface } from '@sanaa/canvas/engine';
 import { fileId } from './file-id.js';
+import type { TextOutline } from '@sanaa/contracts';
 import { textBleed } from './text-bleed.js';
 
 export type NativeInk = ExcalidrawFreeDrawElement;
@@ -23,7 +24,7 @@ function stroke(view: CanvasLayerView, input: { points: NonNullable<Extract<Canv
     pressures: [], simulatePressure: true, lastCommittedPoint: null };
 }
 
-function elements(view: CanvasLayerView, options: { frame: CanvasScene; outline?: string | null; missing?: boolean }): Skeleton[] {
+function elements(view: CanvasLayerView, options: { frame: CanvasScene; outline?: TextOutline | null; missing?: boolean }): Skeleton[] {
   const { layer } = view;
   const path = layer.content.kind === 'path' ? layer.content : undefined;
   if (path?.ink) return [stroke(view, { points: path.ink, color: path.stroke })];
@@ -60,7 +61,7 @@ export async function paintFiles(input: { frame: CanvasScene; api: ExcalidrawImp
   }
 }
 
-async function imageData(input: { frame: CanvasScene; layer: CanvasLayerView['layer']; asset: CanvasSurface['assetData']; id: FileId; outline?: string | null; missing?: boolean; missingLabel?: string; textFontCss?: CanvasSurface['textFontCss'] }) {
+async function imageData(input: { frame: CanvasScene; layer: CanvasLayerView['layer']; asset: CanvasSurface['assetData']; id: FileId; outline?: TextOutline | null; missing?: boolean; missingLabel?: string; textFontCss?: CanvasSurface['textFontCss'] }) {
   const { layer, asset, id } = input;
   try {
     const url = input.missing ? missingData(input.missingLabel) : layer.content.kind === 'image' ? await asset(layer.content.assetId)
@@ -73,10 +74,12 @@ async function imageData(input: { frame: CanvasScene; layer: CanvasLayerView['la
   }
 }
 
-/** A layer drawn as an SVG picture, with the default typeface embedded when its text has no outline. */
+/** A layer drawn as an SVG picture, with the default typeface embedded for the text that has no outline. */
 async function paintedData({ frame, layer, asset, outline, textFontCss }: Parameters<typeof imageData>[0]) {
   // Without its typeface the picture is still drawn, in sans-serif.
-  const css = layer.content.kind === 'text' && !outline ? await textFontCss?.(layer.content.text).catch(() => undefined) : undefined;
+  const text = layer.content.kind !== 'text' ? '' : !outline ? layer.content.text
+    : typeof outline === 'string' ? '' : outline.lines.map(line => line.text).join('');
+  const css = text ? await textFontCss?.(text).catch(() => undefined) : undefined;
   const size = { width: layer.bounds.width * frame.board.width, height: layer.bounds.height * frame.board.height };
   const bleed = layer.content.kind === 'text' ? textBleed(layer.content, size, outline) : undefined;
   const svg = await renderLayerSvg({ board: frame.board, layer, image: asset, text: async () => outline ?? null, css, bleed });

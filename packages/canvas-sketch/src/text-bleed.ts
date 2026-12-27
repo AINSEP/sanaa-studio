@@ -1,4 +1,4 @@
-import { textLayout, textLineHeight, wrapText } from '@sanaa/contracts';
+import { textLayout, textLineHeight, wrapText, type TextOutline } from '@sanaa/contracts';
 
 type Box = { width: number; height: number };
 
@@ -23,13 +23,26 @@ function estimate(text: string, width: number) {
   return { left: -spare, right: width + spare, top: -1, bottom };
 }
 
+/** The path, and room for each line left as text. */
+function mixed({ path, lines }: Exclude<TextOutline, string>, width: number) {
+  const whole = reach(path);
+  for (const { row, text } of lines) {
+    const { left, right, top, bottom } = estimate(text, width);
+    const down = row * textLineHeight;
+    whole.left = Math.min(whole.left, left); whole.right = Math.max(whole.right, right);
+    whole.top = Math.min(whole.top, down + top); whole.bottom = Math.max(whole.bottom, down + bottom);
+  }
+  return whole;
+}
+
 /**
  * How far a text layer paints past its box, the same on both sides of each direction. Text that stays inside gets
  * none, so its picture is exactly the size of its box.
  */
-export function textBleed(content: { text: string; fontSize?: number }, box: Box, outline?: string | null) {
+export function textBleed(content: { text: string; fontSize?: number }, box: Box, outline?: TextOutline | null) {
   const { size, width } = textLayout(box, content.fontSize);
-  const ems = outline ? reach(outline) : estimate(content.text, width);
+  const ems = !outline ? estimate(content.text, width)
+    : typeof outline === 'string' ? reach(outline) : mixed(outline, width);
   return {
     x: Math.ceil(Math.max(0, -ems.left * size, ems.right * size - box.width)),
     y: Math.ceil(Math.max(0, -(ems.top + 1) * size, (ems.bottom + 1) * size - box.height)),

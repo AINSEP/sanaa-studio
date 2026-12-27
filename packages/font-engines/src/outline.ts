@@ -1,11 +1,14 @@
-import { create, type Font, type PathCommand } from 'fontkit';
-import { fontBytesLimit, fontOutline, hardLines, label, Refusal, textLineHeight, wrapText, type FontFormat } from '@sanaa/contracts';
+import { create, type Font } from 'fontkit';
+import { defaultWidth, fontBytesLimit, fontOutline, hardLines, label, Refusal, textLineHeight, wrapText, type FontFormat,
+  type TextOutline } from '@sanaa/contracts';
+import { defaultTypeface } from './default-text.js';
+import { glyphs } from './glyphs.js';
+import { runsOf } from './runs.js';
 
 const invalid = () => new Refusal('invalid_input', 'Choose a readable TrueType (.ttf) or OpenType (.otf) font.');
-const commands = { moveTo: 'M', lineTo: 'L', quadraticCurveTo: 'Q', bezierCurveTo: 'C', closePath: 'Z' };
-const round = (value: number) => Math.round(value * 100_000) / 100_000;
-
-export function createOpenTypeEngine() {
+/** `directory` holds the default typeface, for the letters a chosen one lacks; a built server is told where. */
+export function createOpenTypeEngine(required: { directory?: string } = {}) {
+  const fallback = defaultTypeface(required.directory);
   return {
     inspect(bytes: Uint8Array) {
       try {
@@ -19,10 +22,13 @@ export function createOpenTypeEngine() {
     outline({ bytes, text, width }: { bytes: Uint8Array; text: string; width?: number }) {
       try {
         const { font } = open(bytes);
-        return draw(font, width === undefined ? hardLines(text) : wrapText(text, width, runWidth(font)));
+        const runs = (line: string) => runsOf(font, line, fallback);
+        return draw(runs, width === undefined ? hardLines(text) : fit(runs, text, width));
       }
       catch (error) {
         if (error instanceof Refusal) throw error;
+        // A system error, from reading the default typeface, says nothing against the chosen font.
+        if (error instanceof Error && 'code' in error) throw error;
         throw invalid();
       }
     },
@@ -42,40 +48,51 @@ function open(bytes: Uint8Array): { font: Font; format: FontFormat } {
     throw invalid();
   }
 }
-/** How wide a run is in this typeface, in thousandths of the font size, as `wrapText` counts. */
-function runWidth(font: Font) {
-  return (run: string) => run ? font.layout(spaced(run)).advanceWidth * 1000 / font.unitsPerEm : 0;
-}
-// Every kind of white space is set, and measured, as an ordinary space.
-const spaced = (text: string) => text.replace(/\s/g, ' ');
+type Runs = (line: string) => ReturnType<typeof runsOf>;
 
-function draw(font: Font, lines: string[]) {
+/** How wide a run is, in thousandths of the font size as `wrapText` counts, in the typefaces that draw it. */
+function runWidth(runs: Runs) {
+  return (text: string) => {
+    if (!text) return 0;
+    const parts = runs(text);
+    return parts ? parts.reduce((sum, { font, text }) => sum + font.layout(text).advanceWidth * 1000 / font.unitsPerEm, 0)
+      : defaultWidth(text);
+  };
+}
+
+/** A line that stays as text is drawn in the default typeface, so it is broken again by that typeface's widths. */
+function fit(runs: Runs, text: string, width: number) {
+  return wrapText(text, width, runWidth(runs)).flatMap(line => runs(line) ? [line] : wrapText(line, width));
+}
+
+function draw(runs: Runs, lines: string[]): TextOutline {
+  const found = lines.map(runs);
+  const path = fontOutline.parse(joined(found));
+  const asText = lines.flatMap((text, row) => found[row] ? [] : [{ row, text }]);
+  return asText.length ? { path, lines: asText } : path;
+}
+
+function joined(lines: ReturnType<Runs>[]) {
   let size = 0;
   const parts = [];
-  for (const [index, line] of lines.entries()) {
-    for (const part of glyphs(font, { line, top: index * textLineHeight * font.unitsPerEm, pen: { x: 0 } })) {
+  for (const [row, runs] of lines.entries()) {
+    for (const part of lineGlyphs(runs ?? [], row)) {
       size += part.length;
       if (size > 300_000) throw new Refusal('invalid_input', 'This text produces too many glyph outlines. Shorten the text layer.');
       parts.push(part);
     }
   }
-  return fontOutline.parse(parts.join(''));
+  return parts.join('');
 }
 
-/** Path data for one line, in ems. `pen.x` is where it starts, in font units, and is left where it ends. */
-export function* glyphs(font: Font, { line, top, pen }: { line: string; top: number; pen: { x: number } }) {
-  const run = font.layout(spaced(line));
-  for (const [index, position] of run.positions.entries()) {
-    const paths = run.glyphs[index]?.path.commands ?? [];
-    yield shape(paths, { em: font.unitsPerEm, x: pen.x + position.xOffset, y: position.yOffset - top });
-    pen.x += position.xAdvance;
+/** The pen is kept in ems, because typefaces divide an em into different numbers of units. */
+function* lineGlyphs(runs: NonNullable<ReturnType<Runs>>, row: number) {
+  let x = 0;
+  for (const { font, text } of runs) {
+    const pen = { x: x * font.unitsPerEm };
+    yield* glyphs(font, { line: text, top: row * textLineHeight * font.unitsPerEm, pen });
+    x = pen.x / font.unitsPerEm;
   }
-}
-
-function shape(path: PathCommand[], input: { em: number; x: number; y: number }) {
-  // Offset each cached glyph without mutating its Fontkit path. SVG points down, unlike OpenType.
-  return path.map(item => commands[item.command] + item.args.map((value, i) =>
-    i % 2 ? round(-(value + input.y) / input.em) : round((value + input.x) / input.em)).join(' ')).join('');
 }
 
 function readFormat(signature: number): FontFormat {

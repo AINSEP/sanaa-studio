@@ -74,7 +74,7 @@ test('local fonts work offline and catalog installs preserve licenses', async ()
   assert.equal((await service.search({ query: '', offset: 0, limit: 50 })).status, 'offline', 'An offline search has an explicit status.');
   const local = await service.install({ id, uploadId: crypto.randomUUID() });
   assert.deepEqual(local.source, { kind: 'local', license: null }, 'Studio does not infer a license for local files.');
-  assert.match((await service.outline({ id, text: 'Studio' }))!, /^M/, 'Local font outlines work without the catalog.');
+  assert.match((await service.outline({ id, text: 'Studio' })) as string, /^M/, 'Local font outlines work without the catalog.');
   offline = false;
   const catalog = await service.install({ id: crypto.randomUUID(), key: 'abel' });
   assert.equal(catalog.source.license, 'OFL-1.1', 'Catalog license is recorded in the library.');
