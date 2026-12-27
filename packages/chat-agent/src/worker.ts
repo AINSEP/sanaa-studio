@@ -38,7 +38,8 @@ export function startWorker() {
   const agents = createAgentCatalog(inventory);
   // Created once so Jini's live chats keep each conversation's CLI running between turns.
   const executors = createNativeExecutors({ state, driver });
-  let active: { id: string; abort: AbortController; done: Promise<void> } | undefined;
+  /** Every turn still running. Conversations answer at the same time, so there is no limit on them. */
+  const active = new Map<string, { abort: AbortController; done: Promise<void> }>();
   let stopping = false;
   const send = (raw: unknown) => { if (process.connected) process.send?.(workerReply.parse(raw)); };
   process.on('message', raw => {
@@ -47,22 +48,23 @@ export function startWorker() {
     if (!parsed.success) return;
     const request = parsed.data;
     if (request.type === 'cancel') {
-      if (active?.id === request.id) active.abort.abort();
+      active.get(request.id)?.abort.abort();
       return;
     }
     if (request.type !== 'run') { void answerQuery(request, { inventory, agents, send }); return; }
     const { turn } = request;
-    if (active) { send({ type: 'failed', id: turn.id, code: 'busy', message: 'The assistant is already working on a reply.' }); return; }
+    if (active.has(turn.id)) return;
     const abort = new AbortController();
     const done = run({ turn, signal: abort.signal, state, inventory, shell, executors, send, commandGuidance, trace: trace?.get() })
-      .finally(() => { active = undefined; });
-    active = { id: turn.id, abort, done };
+      .finally(() => { active.delete(turn.id); });
+    active.set(turn.id, { abort, done });
   });
   const stop = () => {
     if (stopping) return;
     stopping = true;
-    active?.abort.abort();
-    void Promise.resolve(active?.done).finally(async () => {
+    const running = [...active.values()];
+    for (const turn of running) turn.abort.abort();
+    void Promise.allSettled(running.map(turn => turn.done)).finally(async () => {
       await executors.close().catch(() => undefined);
       await trace?.close();
       process.exit(0);

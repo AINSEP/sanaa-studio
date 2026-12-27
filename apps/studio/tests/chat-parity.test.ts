@@ -159,3 +159,34 @@ test('chat displays the original HTTP failure and incident reference', async () 
   await settled.promise;
   assert.deepEqual(errors, ['Chat failed. (incident) Error reference: ERR-1234']);
 });
+
+test('replies beyond the first share one stream, and stopping one leaves the others reading', async () => {
+  const { chatStreams } = await import('../src/shared/chat-streams.js');
+  const opened: string[] = [];
+  const stopped: unknown[] = [];
+  let hub!: ReadableStreamDefaultController<Uint8Array>;
+  const encode = (text: string) => new TextEncoder().encode(text);
+  const api = createApi(async (url, init) => {
+    opened.push(String(url).split('?')[0]!);
+    if (url === '/api/tools/call') {
+      stopped.push(JSON.parse(String(init?.body)));
+      return Response.json({ ok: true, value: { stopped: true } });
+    }
+    if (String(url).startsWith('/api/chat/stream')) return new Response(new ReadableStream<Uint8Array>({ start: controller => { hub = controller; } }));
+    if (url === '/api/chat') return new Response(new ReadableStream<Uint8Array>({ start: controller => { controller.enqueue(encode('first')); } }));
+    return Response.json({ ok: true, value: {} });
+  });
+  const streams = chatStreams(api);
+  const send = (runId: string, signal?: AbortSignal) => streams.fetch('/api/chat', { method: 'POST', body: JSON.stringify({ runId }), signal });
+  const first = await send('a');
+  const stop = new AbortController();
+  const [second, third] = await Promise.all([send('b', stop.signal), send('c')]);
+  assert.deepEqual(opened.sort(), ['/api/chat', '/api/chat', '/api/chat', '/api/chat/stream'], 'Two connections carry three replies.');
+  stop.abort();
+  await assert.doesNotReject(second.text().catch(() => ''));
+  assert.deepEqual(stopped, [{ id: 'chat.stop', input: { id: 'b' } }]);
+  const frame = 'event: end\ndata: {"status":"succeeded"}\n\n';
+  hub.enqueue(encode('data: ' + JSON.stringify({ run: 'c', chunk: frame }) + '\n\n'));
+  assert.equal(await third.text(), frame);
+  await first.body!.cancel();
+});

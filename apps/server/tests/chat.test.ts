@@ -15,7 +15,7 @@ import { z } from 'zod';
 import { createApprovals } from '../src/approvals.js';
 import { createErrors } from '../src/errors.js';
 import { createDispatcher } from '../src/tool-operations.js';
-import { chatCall, fixture, mcpToken, nativeTurn, ownerHeaders, spoken, subprocessFixture, type HttpFixture, waitingPid } from './fixtures/chat-host.js';
+import { chatCall, fixture, mcpToken, nativeTurn, ownerHeaders, spoken, subprocessFixture, processExists, type HttpFixture, waitingPid } from './fixtures/chat-host.js';
 
 /** A tool call's reply over HTTP, checked against its contract. */
 const answer = async (reply: Promise<Response>) => outcome.parse(await (await reply).json());
@@ -489,7 +489,8 @@ async function stopReply(app: HttpFixture, conversationId: string) {
   const encoding = new TextDecoder();
   try {
     assert.match(encoding.decode((await reader.read()).value), /Started/);
-    await assert.rejects(chatCall(app, 'chat.conversation.create', {}), /Finish the active reply/);
+    await assert.rejects(chatCall(app, 'chat.send', { conversationId, message: 'Again' }), /Finish the active reply/);
+    await chatCall(app, 'chat.conversation.create', {});
     assert.deepEqual(await chatCall(app, 'chat.stop', { id: runId }), { stopped: true });
     let terminal = '';
     for (;;) {
@@ -531,13 +532,6 @@ async function stopNativeReply({ reply, app, runId }: { reply: Response; app: Ht
     }
     return { wire, pid };
   } finally { await reader.cancel(); }
-}
-function processExists(pid: number) {
-  try { process.kill(pid, 0); return true; }
-  catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ESRCH') return false;
-    throw error;
-  }
 }
 
 test('chat preserves refusals and returns incident IDs for unexpected failures', async context => {

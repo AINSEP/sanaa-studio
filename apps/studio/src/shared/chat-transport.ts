@@ -5,19 +5,24 @@ import { chatAttachment, chatEffort, chatEvent, chatFolder, chatInput, chatModel
 import type { useT } from '@jini-ai/ui';
 import { editorClaims } from '../editor-frame/claims.js';
 import type { StudioApi } from './api.js';
+import { chatStreams } from './chat-streams.js';
 import { parsePageSnapshot } from './page-snapshot.js';
 
 type Options = { api: StudioApi; refresh(): void; blocked?(): string | undefined; t: ReturnType<typeof useT> };
 
-export function makeChatTransport(options: Options): ChatTransport & { activeRun(): string | undefined } {
-  let active: { id: string; input: StartRunInput } | undefined;
+type Transport = ChatTransport & { activeRun(): string | undefined; activeRuns(): string[] };
+
+export function makeChatTransport(options: Options): Transport {
+  /** Every reply this transport started and has not seen end, oldest first. */
+  const active = new Map<string, StartRunInput>();
+  const stillActive = () => [...active].filter(([, input]) => !input.signal.aborted && !input.cancelSignal?.aborted).map(([id]) => id);
   return {
     async startRun(input, handlers) {
       const reason = options.blocked?.();
       if (reason) throw new Error(reason);
       const runId = crypto.randomUUID();
-      active = { id: runId, input };
-      const done = () => { if (active?.id === runId) active = undefined; };
+      active.set(runId, input);
+      const done = () => { active.delete(runId); };
       try {
         // The AI's editor tools must reach the editors in the tab this chat is in.
         await editorClaims.claimMounted();
@@ -28,10 +33,8 @@ export function makeChatTransport(options: Options): ChatTransport & { activeRun
         throw error;
       }
     },
-    activeRun() {
-      if (active && !active.input.signal.aborted && !active.input.cancelSignal?.aborted) return active.id;
-      return undefined;
-    },
+    activeRun: () => stillActive().at(-1),
+    activeRuns: stillActive,
     async reattachRun(_id, handlers) {
       handlers.onError(new Error(options.t('This reply is no longer connected.')));
     },
@@ -97,7 +100,7 @@ function runChoices({ context, history }: StartRunInput) {
 }
 
 async function request({ api, t, url }: Pick<Options, 'api' | 't'> & { url: string }, init?: RequestInit) {
-  const response = await api.request(url, init).catch(() => { throw new Error(t('The assistant could not reach the local server.')); });
+  const response = await chatStreams(api).fetch(url, init).catch(() => { throw new Error(t('The assistant could not reach the local server.')); });
   if (response.ok) return response;
   const body = outcome.safeParse(await response.json().catch(() => undefined)).data;
   if (body && !body.ok) {

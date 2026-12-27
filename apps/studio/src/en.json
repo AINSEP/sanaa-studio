@@ -452,6 +452,7 @@
   "Retry": "Retry",
   "Studio could not load the module catalog. Try again.": "Studio could not load the module catalog. Try again.",
   "Loading Studio chat…": "Loading Studio chat…",
+  "Also replying:": "Also replying:",
   "Local CLI": "Local CLI",
   "Local file · license not recorded": "Local file · license not recorded",
   "Local font file": "Local font file",

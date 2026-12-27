@@ -168,6 +168,9 @@
 .studio-assistant .jini-assistant-empty-state .empty { background: transparent; border: 0; box-shadow: none; min-height: 11rem; padding: 12px; }
 .studio-assistant .jini-assistant-empty-state h2 { color: var(--muted); }
 .studio-assistant .studio-chat-notice { color: var(--muted); padding: var(--space-2) var(--space-3); }
+.studio-assistant .studio-chat-notice button + button { margin-inline-start: var(--space-2); }
+/* A chat that is replying keeps its pane while another one is shown. */
+.studio-assistant .jini-chat-pane.studio-chat-elsewhere { display: none; }
 .studio-assistant .studio-chat-notice button { color: var(--accent-text); background: transparent; border: 0; text-decoration: underline; }
 
 /* The chat as a whole page keeps a readable column. */

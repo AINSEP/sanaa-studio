@@ -3,7 +3,7 @@ import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http
 import { finished } from 'node:stream/promises';
 import { approvalReloadMessage, editorTransferPath, fontBytesLimit, ok, pageEventsPath, Refusal, refuse, toolCall, type LocalAccessMode, type LocalAccessStatus, type McpCredential } from '@sanaa/contracts';
 import { voiceRoute } from './voice.js';
-import { streamChat } from './chat.js';
+import { openChatStream, streamChat } from './chat.js';
 import { externalDriverRoute } from './external-driver.js';
 import type { compose } from '../composition/index.js';
 import { operation } from '../errors.js';
@@ -195,9 +195,10 @@ async function ownerRead(runtime: Runtime, input: Request) {
 
 const noRoute = () => new Refusal('not_found', 'Route not found.');
 
-/** What an open page follows: the state of one part of Studio, or a job's events. */
+/** What an open page follows: the state of one part of Studio, its chat replies, or a job's events. */
 function ownerFeed(runtime: Runtime, input: Request) {
-  const { res, path, matched } = input;
+  const { req, res, path, matched } = input;
+  if (at(input, '/api/chat/stream')) return openChatStream(runtime.host, res, new URL(req.url ?? '/', runtime.address).searchParams.get('hub'));
   const state = ownerState(runtime.host, path);
   if (state) { matched(path); return json(res, state()); }
   if (under(input, '/api/job-events/')) return streamJobEvents(runtime, input);
