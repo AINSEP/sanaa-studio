@@ -60,7 +60,11 @@ jobs:
           args=()
           if [[ "$RUNNER_OS" == macOS ]]; then
             args+=("-c.publish.channel=latest-$(node -p process.arch)")
-            if [[ -n "$CSC_LINK" && -n "$CSC_KEY_PASSWORD" && -n "$APPLE_ID" && -n "$APPLE_APP_SPECIFIC_PASSWORD" && -n "$APPLE_TEAM_ID" ]]; then
+            mac_signed=true
+            for value in "$CSC_LINK" "$CSC_KEY_PASSWORD" "$APPLE_ID" "$APPLE_APP_SPECIFIC_PASSWORD" "$APPLE_TEAM_ID"; do
+              if [[ -z "$value" ]]; then mac_signed=false; fi
+            done
+            if [[ "$mac_signed" == true ]]; then
               args+=(-c.forceCodeSigning=true)
               export SANAA_MAC_SIGNED=true
             else

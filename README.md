@@ -20,6 +20,20 @@ Start in **Library** to import PNG, JPEG, WebP, MP4, MOV or WebM. Videos may be 
 
 The desktop apps include Studio’s own LGPL build of FFmpeg and ffprobe, so there is nothing to install. In browser mode, **Install FFmpeg** on the Modules page downloads the same checksum-pinned build, or put both programs on absolute PATH entries yourself. Studio’s copy comes first. An FFmpeg you already have is never changed or replaced, and is used only for what Studio’s cannot do: burning captions into a video (needs `libass`), and making MP4 on Linux (needs `libx264`). Studio does not ship x264. On Windows, MP4 is made with Media Foundation; on an edition without it, Studio needs an FFmpeg with `libx264` too. Preview proxies need Studio’s own encoder, so Linux has none. If something is missing, Video and the Modules page say what to install.
 
+### Desktop releases
+
+Set the version in `apps/desktop/package.json` and tag that commit `desktop-v<version>` (for example, `desktop-v0.2.0`). The tag workflow publishes only after both Studio workflows and all four installer builds and smoke checks pass. It leaves GitHub’s latest-release marker alone. Studio looks for the highest stable desktop version with metadata for its platform and ignores FFmpeg releases.
+
+For macOS updates, configure these GitHub Actions secrets:
+
+- `MAC_CSC_LINK` holds the base64-encoded password-protected Developer ID Application certificate and private key exported as a `.p12`.
+- `MAC_CSC_KEY_PASSWORD` holds the export password.
+- `MAC_APPLE_ID` holds the Apple account with notarization access.
+- `MAC_APPLE_APP_SPECIFIC_PASSWORD` holds an app-specific password for that Apple account.
+- `MAC_APPLE_TEAM_ID` holds the Apple Developer team ID.
+
+With any of these missing, the workflow builds macOS DMGs and leaves the macOS update ZIPs and metadata out of the release. Those builds require manual replacement with a signed and notarized installation before they can receive in-app updates. Keep the same Apple signing team across releases. Windows uses the NSIS installer and Linux uses the AppImage for in-app updates.
+
 ## Canvas
 
 **Design** supports dragging and resizing layers, marquee selection, and double-click text editing. Use the Layers panel to drag layers into order, lock or hide them, and the Properties panel to align or evenly distribute a selection. **Sketch** uses the published Jini Excalidraw adapter for ink, with the same document and undo history as Design. Export an artboard to Library as PNG from either mode.
