@@ -51,6 +51,8 @@ export type CanvasSurface = CanvasFrame & {
   missingMediaLabel?: string;
   textEditorLabel?: string;
   outlines?: Readonly<Record<string, string | null>>;
+  /** Style rules that embed the default typeface for this text, for an engine that paints text as a picture. */
+  textFontCss?(text: string): Promise<string>;
   assetData(id: string): Promise<string>;
   onIntent(intent: CanvasIntent): Promise<boolean>;
 };

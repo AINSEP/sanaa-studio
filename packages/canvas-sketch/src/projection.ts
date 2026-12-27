@@ -39,7 +39,7 @@ export function project(frame: CanvasScene, options: { outlines?: CanvasSurface[
   })], { regenerateIds: false });
 }
 
-export async function paintFiles(input: { frame: CanvasScene; api: ExcalidrawImperativeAPI; asset: CanvasSurface['assetData']; outlines?: CanvasSurface['outlines']; missing?: ReadonlySet<string>; missingLabel?: string; active(): boolean }) {
+export async function paintFiles(input: { frame: CanvasScene; api: ExcalidrawImperativeAPI; asset: CanvasSurface['assetData']; textFontCss?: CanvasSurface['textFontCss']; outlines?: CanvasSurface['outlines']; missing?: ReadonlySet<string>; missingLabel?: string; active(): boolean }) {
   const { frame, api, asset } = input;
   const files = api.getFiles();
   const layers = frame.layers.filter(({ layer }) => layer.content.kind !== 'group' && !(layer.content.kind === 'path' && layer.content.ink));
@@ -49,23 +49,31 @@ export async function paintFiles(input: { frame: CanvasScene; api: ExcalidrawImp
     const missing = input.missing?.has(layer.id);
     const id = fileId(frame, { layerId: layer.id, outline, missing });
     if (files[id]) continue;
-    const file = await imageData({ frame, layer, asset, id, outline, missing, missingLabel: input.missingLabel });
+    const file = await imageData({ frame, layer, asset, id, outline, missing, missingLabel: input.missingLabel, textFontCss: input.textFontCss });
     if (!input.active()) return;
     if (file) api.addFiles([file]);
   }
 }
 
-async function imageData(input: { frame: CanvasScene; layer: CanvasLayerView['layer']; asset: CanvasSurface['assetData']; id: FileId; outline?: string | null; missing?: boolean; missingLabel?: string }) {
-  const { frame, layer, asset, id } = input;
+async function imageData(input: { frame: CanvasScene; layer: CanvasLayerView['layer']; asset: CanvasSurface['assetData']; id: FileId; outline?: string | null; missing?: boolean; missingLabel?: string; textFontCss?: CanvasSurface['textFontCss'] }) {
+  const { layer, asset, id } = input;
   try {
     const url = input.missing ? missingData(input.missingLabel) : layer.content.kind === 'image' ? await asset(layer.content.assetId)
-      : 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(await renderLayerSvg({ board: frame.board, layer, image: asset, text: async () => input.outline ?? null }));
+      : await paintedData(input);
     const mimeType = /^data:([^;,]+)/.exec(url)?.[1] as BinaryFileData['mimeType'];
     return { id, mimeType, dataURL: url as BinaryFileData['dataURL'], created: Date.now() };
   } catch (error) {
     // A missing library original must not prevent drawing over other layers.
     if (!(error instanceof Error)) throw error;
   }
+}
+
+/** A layer drawn as an SVG picture, with the default typeface embedded when its text has no outline. */
+async function paintedData({ frame, layer, asset, outline, textFontCss }: Parameters<typeof imageData>[0]) {
+  // Without its typeface the picture is still drawn, in sans-serif.
+  const css = layer.content.kind === 'text' && !outline ? await textFontCss?.(layer.content.text).catch(() => undefined) : undefined;
+  const svg = await renderLayerSvg({ board: frame.board, layer, image: asset, text: async () => outline ?? null, css });
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
 }
 
 function missingData(label = 'Missing media') {

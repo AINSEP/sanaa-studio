@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
+import type Konva from 'konva';
 import { Ellipse, Group, Image, Path, Rect, Text } from 'react-konva';
-import { textLineHeight, wrapText } from '@sanaa/contracts';
+import { defaultTextFamilies, defaultTextFont, textLineHeight, wrapText } from '@sanaa/contracts';
 import type { CanvasLayerView } from '@sanaa/canvas/engine';
 
 type Box = { x: number; y: number; width: number; height: number };
@@ -57,16 +58,42 @@ function ShapeDrawing({ box, content }: { box: Box; content: Kind<'shape'> }) {
     : <Rect {...box} fill={content.color}/>;
 }
 
+/** Paints Konva's text as the export draws it. */
+export function paintDefaultType(context: Konva.Context, shape: Konva.Shape) {
+  const text = shape as Konva.Text, size = text.fontSize();
+  // Konva centres each line box on metrics that the browser rounds to whole pixels; the export puts the baseline one font size down.
+  const { fontBoundingBoxAscent: ascent, fontBoundingBoxDescent: descent } = text.measureSize('M');
+  context.translate(0, size - (ascent - descent + textLineHeight * size) / 2);
+  // Left to itself a canvas skips the kerning next to a space, which the export applies.
+  context.setAttr('fontKerning', 'normal');
+  text._sceneFunc(context);
+}
+
+/** Text is painted on a canvas, so it is drawn again once the default typeface has loaded. */
+function useDefaultTypeface(text: string) {
+  const [loadedFor, setLoadedFor] = useState<string>();
+  useEffect(() => {
+    let active = true;
+    // The space asks for the file that holds the typeface's line measurements, whatever script the text is in.
+    void document.fonts.load(`16px ${defaultTextFont.family}`, ' ' + text)
+      // A typeface that cannot be loaded leaves the text in the sans-serif it is already drawn in.
+      .then(faces => { if (active && faces.length) setLoadedFor(text); }, () => undefined);
+    return () => { active = false; };
+  }, [text]);
+  return loadedFor === text;
+}
+
 function Typography({ text, color, fontSize, outline, ...box }: {
   x: number; y: number; width: number; height: number; text: string; color: string; fontSize?: number; outline?: string | null;
 }) {
   const size = fontSize ?? box.height * 0.8;
+  const typeface = useDefaultTypeface(text);
   return <Group>
     <Rect {...box} fill="transparent"/>
     {outline == null
       // The lines are already broken, the same way as in the export, so Konva gets no width to wrap at.
       ? <Text x={box.x} y={box.y} text={wrapText(text, box.width / size).join('\n')} fontSize={size} lineHeight={textLineHeight}
-        fontFamily="sans-serif" fill={color}/>
+        fontFamily={typeface ? defaultTextFamilies : 'sans-serif'} sceneFunc={typeface ? paintDefaultType : undefined} fill={color}/>
       : <Path x={box.x} y={box.y + size} scaleX={size} scaleY={size} data={outline} fill={color}/>}
   </Group>;
 }

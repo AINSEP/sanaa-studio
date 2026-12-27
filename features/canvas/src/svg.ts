@@ -1,4 +1,4 @@
-import { Refusal, textLineHeight, wrapText, type Artboard, type Layer } from '@sanaa/contracts';
+import { defaultTextFamilies, Refusal, textLineHeight, wrapText, type Artboard, type Layer } from '@sanaa/contracts';
 import { maxLayerDepth } from './geometry.js';
 
 function escaped(text: string) {
@@ -10,7 +10,9 @@ const dimensions = (board: Artboard, layer: Layer) => ({
 });
 type ResolveImage = (id: string) => Promise<string>;
 export type ResolveText = (input: { id: string; text: string }) => Promise<string | null>;
-type Paint = { board: Artboard; image: ResolveImage; text?: ResolveText };
+/** Path data, in ems, for one line in the default typeface; null when the line has to stay as text. */
+export type OutlineLine = (line: string) => Promise<string | null>;
+type Paint = { board: Artboard; image: ResolveImage; text?: ResolveText; line?: OutlineLine };
 
 async function element(input: Paint & { layer: Layer; depth: number }): Promise<string> {
   const { layer, board, depth } = input;
@@ -21,15 +23,15 @@ async function element(input: Paint & { layer: Layer; depth: number }): Promise<
 }
 
 async function draw(input: Paint & { layer: Layer; depth: number; x: number; y: number; width: number; height: number }) {
-  const { layer, board, image, text, depth, x, y, width, height } = input;
+  const { layer, board, image, text, line, depth, x, y, width, height } = input;
   const attrs = `x="${x}" y="${y}" width="${width}" height="${height}"`;
   switch (layer.content.kind) {
     case 'image': return `<image ${attrs} href="${await image(layer.content.assetId)}" preserveAspectRatio="none"/>`;
-    case 'text': return drawLayerText(layer.content, { x, y, width, height, text });
+    case 'text': return drawLayerText(layer.content, { x, y, width, height, text, line });
     case 'shape': return layer.content.shape === 'rectangle' ? `<rect ${attrs} fill="${layer.content.color}"/>`
       : `<ellipse cx="${x + width / 2}" cy="${y + height / 2}" rx="${width / 2}" ry="${height / 2}" fill="${layer.content.color}"/>`;
     case 'path': return drawPath(layer.content, attrs);
-    case 'group': return elements({ board, image, text, parentId: layer.id, depth: depth + 1 });
+    case 'group': return elements({ board, image, text, line, parentId: layer.id, depth: depth + 1 });
   }
 }
 
@@ -52,26 +54,44 @@ function drawPath(path: Extract<Layer['content'], { kind: 'path' }>, attrs: stri
 }
 
 /** Paint non-ink artwork for the sketch adapter without storing any vendor scene data. */
-export async function renderLayerSvg(input: Paint & { layer: Layer }) {
+export async function renderLayerSvg(input: Paint & { layer: Layer; css?: string }) {
   const box = dimensions(input.board, input.layer);
   const body = await draw({ ...input, ...box, depth: 0 });
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${box.width}" height="${box.height}" viewBox="${box.x} ${box.y} ${box.width} ${box.height}">${body}</svg>`;
+  // A picture of an SVG cannot reach the page's typefaces, so the caller hands in the ones it needs.
+  const style = input.css ? `<style>${escaped(input.css)}</style>` : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${box.width}" height="${box.height}" viewBox="${box.x} ${box.y} ${box.width} ${box.height}">${style}${body}</svg>`;
 }
 
 // XML 1.0 Char excludes forbidden controls, lone surrogates and U+FFFE/U+FFFF.
 const invalidXmlText = /[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/u;
 
-async function drawLayerText(content: Extract<Layer['content'], { kind: 'text' }>, box: { x: number; y: number; width: number; height: number; text?: ResolveText }) {
+type TextBox = { x: number; y: number; width: number; height: number; text?: ResolveText; line?: OutlineLine };
+
+async function drawLayerText(content: Extract<Layer['content'], { kind: 'text' }>, box: TextBox) {
   if (invalidXmlText.test(content.text)) {
     throw new Refusal('invalid_input', 'Canvas text contains a character that SVG cannot represent. Remove it and try again.');
   }
   const size = content.fontSize ?? box.height * 0.8;
   const x = box.x, y = box.y + size;
   const outline = content.fontId && box.text ? await box.text({ id: content.fontId, text: content.text }) : null;
-  if (outline !== null) return `<path d="${escaped(outline)}" transform="translate(${x} ${y}) scale(${size})" fill="${content.color}"/>`;
-  const style = `xml:space="preserve" font-family="sans-serif" font-size="${size}" fill="${content.color}"`;
-  return wrapText(content.text, box.width / size).map((line, index) => {
-    const baseline = y + size * textLineHeight * index;
-    return `<text x="${x}" y="${baseline}" ${style}>${escaped(line)}</text>`;
-  }).join('');
+  if (outline !== null) return outlinePath(outline, { x, y, size, color: content.color });
+  const parts: string[] = [];
+  for (const [index, line] of wrapText(content.text, box.width / size).entries()) {
+    const at = { x, y: y + size * textLineHeight * index, size, color: content.color };
+    parts.push(await drawLine(line, at, box.line));
+  }
+  return parts.join('');
+}
+
+type Pen = { x: number; y: number; size: number; color: string };
+
+function outlinePath(outline: string, { x, y, size, color }: Pen) {
+  return `<path d="${escaped(outline)}" transform="translate(${x} ${y}) scale(${size})" fill="${color}"/>`;
+}
+
+async function drawLine(line: string, at: Pen, resolve?: OutlineLine) {
+  const outline = await resolve?.(line) ?? null;
+  if (outline !== null) return outlinePath(outline, at);
+  const style = `xml:space="preserve" font-family="${defaultTextFamilies}" font-size="${at.size}" fill="${at.color}"`;
+  return `<text x="${at.x}" y="${at.y}" ${style}>${escaped(line)}</text>`;
 }
