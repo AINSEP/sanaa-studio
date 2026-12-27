@@ -90,7 +90,7 @@ test('a batch can override the privacy setting and read back a native Craft proj
   } finally { await staging.dispose(); }
 }));
 
-test('module batches larger than 64 outputs are refused before filing', () => withLibrary(async ({ library }) => {
-  const outputs = Array.from({ length: 65 }, () => item('/missing', 'output.pdf'));
-  await assert.rejects(library.publishMany({ outputs }), { code: 'invalid_input', message: /64 results/ });
+test('module batches larger than 640 outputs are refused before filing', () => withLibrary(async ({ library }) => {
+  const outputs = Array.from({ length: 641 }, () => item('/missing', 'output.pdf'));
+  await assert.rejects(library.publishMany({ outputs }), { code: 'invalid_input', message: /640 results/ });
 }));

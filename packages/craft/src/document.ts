@@ -114,7 +114,7 @@ function documentRunner<Input, Inspect, Inspection, Format extends string>(confi
   const { label } = config.definition.manifest;
   return createCraftRunner<DocumentPlan<Input, Format>, readonly ModuleAsset[], DocumentJob>({
     services, signal, clock: Date.now,
-    messages: { label, busy: label + ' is busy. Wait for a job to finish.', missing: 'This ' + label + ' job was not found.',
+    messages: { label, missing: 'This ' + label + ' job was not found.',
       failed: label + ' could not finish this job.', report: 'Run a ' + label + ' job' },
     queued: ({ id, assetId, operation }) => ({
       id, assetId, operation, state: 'queued', progress: null, engineOutput: null,
@@ -142,7 +142,7 @@ type Ready = Extract<CraftEngineStatus, { ready: true }>['engine'];
 function linkedReader(services: ModuleServices, signal: AbortSignal, links: Set<string>): ModuleServices['library']['read'] {
   return async (assetId, kind) => {
     signal.throwIfAborted();
-    if (links.size >= 100 && !links.has(assetId)) throw new Refusal('invalid_input', 'Choose a project with at most 100 linked Library assets.');
+    if (links.size >= 1000 && !links.has(assetId)) throw new Refusal('invalid_input', 'Choose a project with at most 1000 linked Library assets.');
     links.add(assetId);
     return services.library.read(assetId, kind);
   };
@@ -151,7 +151,7 @@ function linkedReader(services: ModuleServices, signal: AbortSignal, links: Set<
 async function publications({ plan, result, engine, name, sources }: {
   plan: DocumentPlan<unknown>; result: DocumentResult; engine: Ready; name: string; sources: readonly string[];
 }): Promise<ModulePublication[]> {
-  if (!result.files.length || result.files.length > 64) throw new Error('A Craft job must save between 1 and 64 files.');
+  if (!result.files.length || result.files.length > 640) throw new Error('A Craft job must save between 1 and 640 files.');
   const keys = new Set(result.files.map(file => file.key));
   if (keys.size !== result.files.length) throw new Error('The engine returned duplicate output keys.');
   return Promise.all(result.files.map(async (file, index) => {
@@ -174,12 +174,12 @@ type InspectRequest<Input> = { assetIds?: readonly string[]; input: Input };
 function inspectionTracker<Input, Inspect, Inspection, Format extends string>(config: Active<Input, Inspect, Inspection, Format>, activation: ModuleActivation) {
   const stop = new AbortController();
   const active = new Set<Promise<Inspection>>();
+  const turns = createTurns(2);
   const label = config.definition.manifest.label;
   return {
     async run(request: InspectRequest<Inspect>, context: Invocation): Promise<Inspection> {
-      if (active.size >= 2) throw new Refusal('busy', label + ' is busy. Wait for an inspection to finish.');
       const signal = callSignal(AbortSignal.any([activation.signal, stop.signal]), context);
-      const work = inspect({ config, activation, request, signal });
+      const work = turns(signal, () => inspect({ config, activation, request, signal }));
       active.add(work);
       try { return await work; }
       finally { active.delete(work); }
@@ -188,6 +188,27 @@ function inspectionTracker<Input, Inspect, Inspection, Format extends string>(co
       stop.abort(new Refusal('unavailable', 'This module was removed. Add it again from Modules.'));
       await Promise.allSettled(active);
     },
+  };
+}
+
+/** At most `size` engines inspect at once, since each is a process of its own; the rest wait in order. */
+function createTurns(size: number) {
+  let free = size;
+  const waiting: (() => void)[] = [];
+  return async <T>(signal: AbortSignal, work: () => Promise<T>): Promise<T> => {
+    if (free > 0) free--;
+    else await new Promise<void>((resolve, reject) => {
+      const start = () => { signal.removeEventListener('abort', leave); resolve(); };
+      const leave = () => { waiting.splice(waiting.indexOf(start), 1); reject(signal.reason as Error); };
+      waiting.push(start);
+      signal.addEventListener('abort', leave, { once: true });
+    });
+    try { return await work(); }
+    finally {
+      const next = waiting.shift();
+      if (next) next();
+      else free++;
+    }
   };
 }
 

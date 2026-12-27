@@ -35,7 +35,6 @@ export const exportInput = z.strictObject({
   source: reference.optional(), normalize: z.boolean().optional(), dither: z.boolean().optional(), fold_down: z.literal('stereo').optional(),
 });
 
-const maxSteps = 8;
 const anyCommandStep = z.strictObject({
   command: z.string().min(1).max(128),
   params: z.record(z.string(), z.unknown()),
@@ -43,7 +42,7 @@ const anyCommandStep = z.strictObject({
 
 /** Catalog steps run in order. The engine validates command IDs and command-specific parameters. */
 export const anyCommandInput = z.strictObject({
-  ...target, steps: z.array(anyCommandStep).min(1).max(maxSteps), format: exportFormat.optional(),
+  ...target, steps: z.array(anyCommandStep).min(1), format: exportFormat.optional(),
 }).superRefine(({ steps }, context) => {
   for (const issue of stepIssues(steps, soundHygiene)) {
     context.addIssue({ code: 'custom', path: ['steps', ...issue.path], message: issue.message });

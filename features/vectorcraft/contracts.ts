@@ -42,7 +42,7 @@ const commandStep = z.strictObject({
 export const vectorHygiene = { label: 'VectorCraft', strictStrings: true, caseSensitiveText: true };
 
 export const runCommandInput = z.strictObject({
-  ...target, steps: z.array(commandStep).min(1).max(8), format: exportFormat.optional(),
+  ...target, steps: z.array(commandStep).min(1), format: exportFormat.optional(),
 }).superRefine(({ steps }, context) => {
   for (const issue of stepIssues(steps, vectorHygiene)) context.addIssue({ code: 'custom', path: ['steps', ...issue.path], message: issue.message });
 });

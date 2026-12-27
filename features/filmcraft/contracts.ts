@@ -42,13 +42,12 @@ export const exportInput = z.union([
   z.strictObject({ ...sequenceExport, range: z.literal('custom'), ...timeRange }).refine(increasing, rangeError),
 ]);
 
-export const maxSteps = 8;
 const anyCommandStep = z.strictObject({ command: z.string().min(1).max(128), params: z.record(z.string(), z.unknown()) });
 export type AnyCommandStep = z.output<typeof anyCommandStep>;
 
 /** FilmCraft validates command parameters after Sanaa's input checks. Steps use PhotoCraft's command/params shape. */
 export const runCommandInput = z.strictObject({
-  ...target, steps: z.array(anyCommandStep).min(1).max(maxSteps), format: exportFormat.optional(),
+  ...target, steps: z.array(anyCommandStep).min(1), format: exportFormat.optional(),
 }).superRefine(({ steps }, context) => {
   for (const issue of stepIssues(steps, filmHygiene)) {
     context.addIssue({ code: 'custom', path: ['steps', ...issue.path], message: issue.message });

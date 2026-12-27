@@ -21,7 +21,7 @@ Write calls supply a fresh result ID. The host stages source assets and chooses 
 | `film.concat` | Write | Import 2 to 32 Library videos, pass their item IDs in order to `file.newSequenceFromClip`, then export. |
 | `film.transcode` | Write | Export a private single-source sequence with the requested format and optional encoding fields from `file.exportMedia`. |
 | `film.export` | Write | Export a sequence of a Library project. The engine can use the active sequence or a supplied sequence ID. |
-| `film.run_command` | Write | Stage a video sequence, apply 1 to 8 `{command, params}` steps and export. FilmCraft validates command IDs and parameter semantics. |
+| `film.run_command` | Write | Stage a video sequence, apply one or more `{command, params}` steps and export. FilmCraft validates command IDs and parameter semantics. |
 
 The typed contracts select four single-file video formats from `file.exportMedia` (H.264, ProRes, DNxHR and MJPEG). Linux CLI smoke checks probed a synthetic MP4, joined two clips in their requested order, rendered a half-second custom range with the software H.264 encoder and resized a video during ProRes export.
 

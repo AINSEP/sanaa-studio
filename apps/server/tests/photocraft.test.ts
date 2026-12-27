@@ -172,12 +172,12 @@ test('engine output reaches the job without hidden characters and cut to 40 KB a
   assert.match(job.engineOutput?.[1]?.text ?? '', /…\[cut\]$/);
 }));
 
-test('steps with a path, a link, too many steps or an oversized value are refused before the engine runs', () => withPhoto({ version: '0.24.6' }, async (host, { fake, source }) => {
+test('steps with a path, a link, no steps or an oversized value are refused before the engine runs', () => withPhoto({ version: '0.24.6' }, async (host, { fake, source }) => {
   for (const steps of [
     [{ command: 'filter.distort.displace', params: { mapPath: '/etc/hosts' } }], [{ command: 'layer.import', params: { from: '../outside.png' } }],
     [{ command: 'filter.blur.gaussianBlur', params: { radius: 2, source: 'https://example.com/x.png' } }],
-    [{ command: 'image.canvasSize', params: { width: 16_385, height: 10 } }],
-    Array.from({ length: 9 }, () => ({ command: 'image.adjustments.invert', params: {} })),
+    [{ command: 'image.canvasSize', params: { width: 163_841, height: 10 } }],
+    [],
   ]) {
     const refused = await call(host, 'photo.run_command', { id: randomUUID(), assetId: source, steps });
     assert.ok(!refused.ok && refused.code === 'invalid_input', JSON.stringify(steps));
@@ -187,7 +187,7 @@ test('steps with a path, a link, too many steps or an oversized value are refuse
 
 test('an agent edit with a bad step is refused with its reason before any approval card appears', () => withPhoto({ version: '0.24.6' }, async (host, { fake, source }) => {
   const cases: [unknown[], RegExp][] = [
-    [[{ command: 'image.canvasSize', params: { width: 100000, height: 100000 } }], /\/steps\/0\/params\/width\. Step 1 \(image\.canvasSize\) sets "width" to 100000; Sanaa allows at most 16384/],
+    [[{ command: 'image.canvasSize', params: { width: 1000000, height: 1000000 } }], /\/steps\/0\/params\/width\. Step 1 \(image\.canvasSize\) sets "width" to 1000000; Sanaa allows at most 163840/],
     [[{ command: 'image.adjustments.invert', params: {} }, { command: 'filter.distort.displace', params: { mapPath: '~/map.psd' } }], /\/steps\/1\/params\/mapPath\. Step 2 .* absolute path/],
     [[{ command: 'layer.import', params: { from: 'file:///etc/hosts' } }], /link/],
     [[{ command: 'type.create', params: { text: 'a\u202Eb' } }], /hidden/],

@@ -52,7 +52,7 @@ export type AnyCommandStep = z.output<typeof anyCommandStep>;
 
 /** The engine validates command IDs and command-specific parameters after Sanaa checks the input. */
 export const anyCommandInput = z.strictObject({
-  ...target, steps: z.array(anyCommandStep).min(1).max(8),
+  ...target, steps: z.array(anyCommandStep).min(1),
 }).superRefine(({ steps }, context) => {
   for (const issue of stepIssues(steps, deckHygiene)) context.addIssue({ code: 'custom', ...issue, path: ['steps', ...issue.path] });
 });

@@ -86,13 +86,13 @@ test('catalog steps reject hidden characters in IDs, keys and text', () => {
 test('catalog steps enforce step count, UTF-8 budgets and parameter depth', () => {
   assert.equal(accepts([]), false);
   assert.ok(accepts(Array.from({ length: 8 }, () => step({}))));
-  assert.equal(accepts(Array.from({ length: 9 }, () => step({}))), false);
+  assert.equal(accepts(Array.from({ length: 20 }, () => step({}))), true);
   assert.equal(accepts([step({ text: 'é'.repeat(62_000) })]), false);
   const large = step({ text: 'x'.repeat(110_000) });
   assert.ok(accepts([large, large]));
   assert.equal(accepts(Array(5).fill(large)), false);
 
   const nested = (depth: number) => Array.from({ length: depth }).reduce<Record<string, unknown>>(value => ({ child: value }), {});
-  assert.ok(accepts([step(nested(7))]));
-  assert.equal(accepts([step(nested(8))]), false);
+  assert.ok(accepts([step(nested(79))]));
+  assert.equal(accepts([step(nested(80))]), false);
 });

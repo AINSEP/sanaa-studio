@@ -36,7 +36,7 @@ const commandStep = z.strictObject({
   params: z.record(z.string(), z.unknown()),
 });
 
-export const runCommandInput = z.strictObject({ ...target, steps: z.array(commandStep).min(1).max(8, { abort: true }) })
+export const runCommandInput = z.strictObject({ ...target, steps: z.array(commandStep).min(1) })
   .superRefine(({ steps }, context) => {
     for (const issue of stepIssues(steps, designHygiene)) {
       context.addIssue({ code: 'custom', path: ['steps', ...issue.path], message: issue.message });

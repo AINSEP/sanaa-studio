@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import unavailable from '../catalog/0.24.6.unavailable.json' with { type: 'json' };
 import { Refusal } from '@sanaa/contracts';
-import { anyCommandInput, commandIds, maxSteps, runCommandInput } from '../contracts.js';
+import { anyCommandInput, commandIds, runCommandInput } from '../contracts.js';
 import { allCatalogs, catalogFor, listingFor } from '../src/catalog.js';
 import { checkSteps, runCommandRequest } from '../src/command-checks.js';
 import { engineOutput, outputLimits } from '@sanaa/craft/output';
@@ -115,8 +115,8 @@ test('path hygiene applies to filesystem-path parameters, not document paths or 
 test('steps are refused when too large, too deep, or carrying hidden characters', () => {
   refuses([{ command: 'type.create', params: { text: 'x'.repeat(121 * 1024) } }], /120 KB/);
   let deep: Record<string, unknown> = { value: 1 };
-  for (let level = 0; level < 9; level++) deep = { deeper: deep };
-  refuses([{ command: 'type.create', params: deep }], /nests parameters more than 8 levels/);
+  for (let level = 0; level < 81; level++) deep = { deeper: deep };
+  refuses([{ command: 'type.create', params: deep }], /nests parameters more than 80 levels/);
   const hiddenValues = [
     'safe\u202Eexe.png', 'zero\u200Bwidth', 'nul\u0000', 'bell\u0007', 'c1\u0085', 'line\u2028sep', 'para\u2029sep', 'bom\uFEFF',
     'lone \uD800 high', 'lone \uDC00 low', 'filler\u3164', 'half\uFFA0', 'cgj\u034F', 'jamo\u115F\u1160', 'khmer\u17B4', 'mongol\u180E',
@@ -129,18 +129,18 @@ test('steps are refused when too large, too deep, or carrying hidden characters'
   passes([{ command: 'type.create', params: { text: 'smile \uD83D\uDE00, caf\u00E9, \u65E5\u672C' } }]);
 });
 
-test('sizes over 16384 and scales over 2000 are refused, and the steps may carry at most 512 KB together', () => {
-  assert.deepEqual(limits, { size: 16_384, scale: 2000 });
+test('sizes over 163840 and scales over 20000 are refused, and the steps may carry at most 512 KB together', () => {
+  assert.deepEqual(limits, { size: 163_840, scale: 20_000 });
   passes([{ command: 'select.rect', params: { x: 0, y: 0, width: 16_384, height: 16_384 } }]);
   passes([{ command: 'image.canvasSize', params: { width: 12_000, height: 9000 } }]);
-  refuses([{ command: 'select.rect', params: { x: 0, y: 0, width: 16_385, height: 10 } }], /"width" to 16385; Sanaa allows at most 16384/);
-  refuses([{ command: 'image.imageSize', params: { width: 100_000, height: 100_000 } }], /"width" to 100000/);
-  refuses([{ command: 'layer.layerStyle.dropShadow', params: { distance: -20_000 } }], /"distance"/);
-  refuses([{ command: 'select.quick', params: { brushSize: [100, 100_000] } }], /"brushSize" to 100000/);
-  passes([{ command: 'edit.fill', params: { scale: 2000 } }]);
-  refuses([{ command: 'edit.fill', params: { scale: 2001 } }], /"scale" to 2001; Sanaa allows at most 2000/);
-  refuses([{ command: 'type.setStyle', params: { horizontalScale: 5000 } }], /horizontalScale/);
-  refuses([{ command: 'view.zoom', params: { zoomPercent: 3000 } }], /zoomPercent/);
+  refuses([{ command: 'select.rect', params: { x: 0, y: 0, width: 163_841, height: 10 } }], /"width" to 163841; Sanaa allows at most 16384/);
+  refuses([{ command: 'image.imageSize', params: { width: 1_000_000, height: 1_000_000 } }], /"width" to 1000000/);
+  refuses([{ command: 'layer.layerStyle.dropShadow', params: { distance: -200_000 } }], /"distance"/);
+  refuses([{ command: 'select.quick', params: { brushSize: [100, 1_000_000] } }], /"brushSize" to 1000000/);
+  passes([{ command: 'edit.fill', params: { scale: 20_000 } }]);
+  refuses([{ command: 'edit.fill', params: { scale: 20_001 } }], /"scale" to 20001; Sanaa allows at most 20000/);
+  refuses([{ command: 'type.setStyle', params: { horizontalScale: 50_000 } }], /horizontalScale/);
+  refuses([{ command: 'view.zoom', params: { zoomPercent: 30_000 } }], /zoomPercent/);
   assert.deepEqual(words('sourceFILE'), ['source', 'file']);
   assert.deepEqual(words('HTMLHref'), ['html', 'href']);
   const big = { command: 'type.create', params: { text: 'x'.repeat(110 * 1024) } };
@@ -157,7 +157,7 @@ test('the run_command schema refuses bad steps itself, so no approval card is sh
     [[{ command: 'image.adjustments.invert', params: {} }, { command: 'filter.distort.displace', params: { mapPath: '/etc/hosts' } }], 'steps/1/params/mapPath', /Step 2 .* absolute path/],
     [[{ command: 'layer.import', params: { from: 'https://example.com/x.png' } }], 'steps/0/params/from', /link/],
     [[{ command: 'type.create', params: { text: 'a\u202Eb' } }], 'steps/0/params/text', /hidden/],
-    [[{ command: 'image.canvasSize', params: { width: 100_000, height: 100_000 } }], 'steps/0/params/width', /at most 16384/],
+    [[{ command: 'image.canvasSize', params: { width: 1_000_000, height: 1_000_000 } }], 'steps/0/params/width', /at most 163840/],
   ];
   for (const [steps, path, pattern] of cases) {
     const result = parse(steps);
@@ -175,8 +175,7 @@ test('the steps input shape is bounded and kept apart from typed commands', () =
   assert.equal(parse({ steps: [step] }), true);
   assert.equal(parse({ steps: [step], format: 'webp' }), true);
   assert.equal(parse({ steps: [] }), false);
-  assert.equal(parse({ steps: Array.from({ length: maxSteps }, () => step) }), true);
-  assert.equal(parse({ steps: Array.from({ length: maxSteps + 1 }, () => step) }), false);
+  assert.equal(parse({ steps: Array.from({ length: 20 }, () => step) }), true);
   assert.equal(parse({ steps: [step], command: 'image.adjustments.invert', params: {} }), false, 'A call is either typed or steps.');
   assert.equal(parse({ steps: [{ ...step, extra: 1 }] }), false);
   assert.equal(anyCommandInput.safeParse({ id: randomUUID(), assetId: randomUUID(), steps: [step], format: 'tiff' }).success, false);

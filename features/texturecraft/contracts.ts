@@ -37,7 +37,6 @@ export const exportInput = z.strictObject({
   size: resolutions.optional(),
 });
 
-export const maxSteps = 8;
 export const anyCommandStep = z.strictObject({
   command: z.string().min(1).max(128),
   params: z.record(z.string(), z.unknown()),
@@ -47,7 +46,7 @@ export type AnyCommandStep = z.output<typeof anyCommandStep>;
 /** The engine validates command IDs and parameter meaning. The contract checks all steps before launch. */
 export const anyCommandInput = z.strictObject({
   ...target,
-  steps: z.array(anyCommandStep).min(1).max(maxSteps),
+  steps: z.array(anyCommandStep).min(1),
   format: rasterFormat.optional(),
 }).superRefine(({ steps }, context) => {
   for (const issue of stepIssues(steps, textureHygiene)) {

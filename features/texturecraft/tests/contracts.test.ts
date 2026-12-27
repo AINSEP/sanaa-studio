@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { engineArtifact, exampleId, moduleManifest } from '@sanaa/contracts';
 import { z } from 'zod';
 import {
-  anyCommandInput, exportInput, generateInput, inspectInput, maxSteps,
+  anyCommandInput, exportInput, generateInput, inspectInput,
   texturecraftEngineArtifact, texturecraftManifest, textureToolContracts,
 } from '../index.js';
 import { readCatalog } from '../testing/index.js';
@@ -75,12 +75,12 @@ test('command steps cap count, UTF-8 bytes, nesting and numeric sizes', () => {
   const step = { command: 'resource.text', params: { text: 'é'.repeat(55_000) } };
   assert.ok(anyCommandInput.safeParse({ ...target, steps: [step, step] }).success);
   for (const steps of [
-    [], Array.from({ length: maxSteps + 1 }, () => ({ ...step, params: {} })),
+    [],
     [{ ...step, params: { text: 'é'.repeat(62_000) } }], Array(5).fill(step),
   ]) {
     assert.equal(anyCommandInput.safeParse({ ...target, steps }).success, false);
   }
-  const nested = Array.from({ length: 8 }).reduce((value: unknown) => ({ value }), 'Stone');
+  const nested = Array.from({ length: 80 }).reduce((value: unknown) => ({ value }), 'Stone');
   assert.equal(anyCommandInput.safeParse(stepInput('resource.text', { nested })).success, false);
-  assert.equal(anyCommandInput.safeParse(stepInput('resource.text', { size: [400, 20_000] })).success, false);
+  assert.equal(anyCommandInput.safeParse(stepInput('resource.text', { size: [400, 200_000] })).success, false);
 });

@@ -42,7 +42,7 @@ export type DocumentSession = {
   /** As `collect`, for a folder export whose files differ in type and may sit one folder deep. */
   collectTree(name: string, mimeOf: (file: string) => Asset['mime']): Promise<Collected[]>;
   validate(output: Output): Promise<void>;
-  run<T>(options: { launch: EngineLauncher; program: DocumentProgram; readOnly?: boolean; helper?: JobHelper },
+  run<T>(options: { launch: EngineLauncher; program: DocumentProgram; readOnly?: boolean; helper?: JobHelper; commands?: number },
     body: (commands: Commands) => Promise<T>): Promise<T>;
   runExternal(request: Cli, confinement: Confinement, scope?: CliScope): Promise<string>;
 };
@@ -66,7 +66,7 @@ export function createDocumentEngine<Input, Inspect, Inspection, Format extends 
   const { options, program } = adapter;
   return createCraftEngine(options, pinnedProgram(program.release, program.protocol.label), launch => ({
     async edit(work: DocumentEdit<Input, Format>) {
-      const session = await engineSession(work, { program, launch });
+      const session = await engineSession(work, { program, launch, commands: work.plan.steps.length });
       const result = await adapter.edit(work, session);
       await checkArtifacts(session, result.files);
       return result;
@@ -94,7 +94,7 @@ async function engineSession(work: Job, config: RunConfig): Promise<EngineSessio
 }
 
 async function checkArtifacts(staging: Pick<DocumentSession, 'validate'>, files: readonly Output[]): Promise<void> {
-  if (files.length === 0 || files.length > 64) throw new Error('A Craft job must save between 1 and 64 files.');
+  if (files.length === 0 || files.length > 640) throw new Error('A Craft job must save between 1 and 640 files.');
   if (new Set(files.map(file => file.path)).size !== files.length) throw new Error('The engine returned duplicate output files.');
   for (const file of files) await staging.validate(file);
 }
@@ -179,7 +179,7 @@ async function outputNames(directory: string): Promise<string[]> {
   const names: string[] = [];
   // The directory iterator closes its handle on completion and on an early throw.
   for await (const entry of entries) {
-    if (names.length >= 64) throw new Refusal('invalid_input', 'Export at most 64 files in one job.');
+    if (names.length >= 640) throw new Refusal('invalid_input', 'Export at most 640 files in one job.');
     names.push(entry.name);
   }
   return names.sort();
@@ -276,7 +276,7 @@ async function validateOutput({ directory, signal, path, mime, native }: Output 
 type RunConfig = Parameters<DocumentSession['run']>[0];
 type Run = RunConfig & { folders: HeadlessFolders; signal: AbortSignal };
 
-async function runDocument<T>({ launch, program, folders, signal, readOnly, helper }: Run, body: (commands: Commands) => Promise<T>): Promise<T> {
+async function runDocument<T>({ launch, program, folders, signal, readOnly, helper, commands }: Run, body: (commands: Commands) => Promise<T>): Promise<T> {
   signal.throwIfAborted();
   const engine = await launch();
   const confinement = await remainingBudget(engine.confinement, folders);
@@ -284,7 +284,7 @@ async function runDocument<T>({ launch, program, folders, signal, readOnly, help
   const { protocol, release } = program;
   try {
     return await runSession({
-      ...engine, confinement, folders, signal, protocol, readOnly, helper, verifyVersion: pinnedVersion(release, protocol.label),
+      ...engine, confinement, folders, signal, protocol, readOnly, helper, commands, verifyVersion: pinnedVersion(release, protocol.label),
     }, call => {
       const tool: Commands['tool'] = (name, args, label = name) => callTool(call, { name, arguments: args, label }, protocol);
       return body({ tool, redact, command: documentCommand(tool, program.command) });

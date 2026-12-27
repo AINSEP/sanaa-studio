@@ -24,7 +24,7 @@ export function vectorTools(runtime: Work) {
         + 'Arguments: assetId (Library UUID of an SVG, PDF, PNG, JPEG, or WebP asset), optional depth, childLimit, ids (up to 10,000 non-negative integers), kind (node kind string without paths/URLs), limit, and offset.\n'
         + 'Returns: Object with text (untrusted engine output describing artboards and objects).\n'
         + 'Side effects: None; read-only inspection in temporary staging.\n'
-        + 'Fails when: invalid_input if assetId is not a supported SVG/PDF/PNG/JPEG/WebP or fields fail validation; not_found if assetId does not exist; busy if 2 VectorCraft inspections are already running; unavailable if the module was removed or VectorCraft is not ready.\n'
+        + 'Fails when: invalid_input if assetId is not a supported SVG/PDF/PNG/JPEG/WebP or fields fail validation; not_found if assetId does not exist; unavailable if the module was removed or VectorCraft is not ready.\n'
         + 'Example requests: "list the artboards and shapes in this SVG"; "inspect the objects inside this vector file".',
       run: ({ assetId, ...scope }, context) => runtime.inspect({ assetIds: [assetId], input: scope }, context),
     }),
@@ -45,7 +45,7 @@ function writes(runtime: Work) {
         + 'Arguments: id (fresh job UUID distinct from assetId), assetId (Library SVG, PDF, PNG, JPEG, or WebP UUID), format ("svg", "png", or "pdf"), optional artboard (zero-based index), and optional stripMetadata.\n'
         + 'Returns: DocumentJob with id, assetId, operation, state, progress, engineOutput, resultAssetIds, notices, message, errorId, and updatedAt; poll vector.job.get until succeeded.\n'
         + 'Side effects: Queues a VectorCraft job that files a new converted Library asset; leaves the source asset unchanged.\n'
-        + 'Fails when: invalid_input if id matches assetId or source MIME/arguments are invalid; not_found if assetId does not exist; conflict if id was used for another edit; busy if 8 active jobs are queued; unavailable if VectorCraft is not ready or removed; approval_required if an agent lacks owner approval.\n'
+        + 'Fails when: invalid_input if id matches assetId or source MIME/arguments are invalid; not_found if assetId does not exist; conflict if id was used for another edit; unavailable if VectorCraft is not ready or removed; approval_required if an agent lacks owner approval.\n'
         + 'Example requests: "convert this SVG logo to a PDF"; "turn this vector artwork into a PNG".',
       run: ({ id, assetId, stripMetadata, ...options }, context) => runtime.queue(plan('vector.convert', { id, assetId, stripMetadata }, { options, steps: [] }), context),
     }),
@@ -59,7 +59,7 @@ function writes(runtime: Work) {
         + 'Arguments: id (fresh job UUID distinct from assetId), assetId (Library SVG, PDF, PNG, JPEG, or WebP UUID), format ("svg"|"png"|"pdf"), optional artboard, includeArtboardFill, stripMetadata; plus outlineText/decimals (1–7) for svg, or scale (0.01–64)/background ("transparent"|"white"|"black"|#RRGGBB) for png.\n'
         + 'Returns: DocumentJob with id, assetId, operation, state, progress, engineOutput, resultAssetIds, notices, message, errorId, and updatedAt; poll vector.job.get for resultAssetIds.\n'
         + 'Side effects: Queues a VectorCraft job that publishes a new exported Library asset; does not alter the source file.\n'
-        + 'Fails when: invalid_input if id matches assetId, options mismatch format, or source MIME is unsupported; not_found if assetId is missing; conflict if id was reused for another edit; busy if 8 active jobs are queued; unavailable if VectorCraft is not ready or removed; approval_required if an agent lacks owner approval.\n'
+        + 'Fails when: invalid_input if id matches assetId, options mismatch format, or source MIME is unsupported; not_found if assetId is missing; conflict if id was reused for another edit; unavailable if VectorCraft is not ready or removed; approval_required if an agent lacks owner approval.\n'
         + 'Example requests: "export this SVG as a 2x transparent PNG"; "save artboard 0 as SVG with outlined text".',
       run: ({ id, assetId, stripMetadata, ...options }, context) => runtime.queue(plan('vector.export', { id, assetId, stripMetadata }, { options, steps: [] }), context),
     }),
@@ -68,13 +68,13 @@ function writes(runtime: Work) {
       example: { ...target, steps: [{ command: 'shape.rectangle', params: { x: 0, y: 0, width: 100, height: 60 } }] },
       usageNotes: editNotes + ' Use vector.list_commands to find IDs and parameters. The default result is SVG.',
       keywords: ['edit vector', 'run vectorcraft command', 'modify svg shapes'],
-      description: 'Queue a VectorCraft job to run 1 to 8 catalog commands on a Library artwork and export the result.\n'
+      description: 'Queue a VectorCraft job to run one or more catalog commands on a Library artwork and export the result.\n'
         + 'Use when: Creating or editing vector shapes, paths, styles, or artboards using VectorCraft catalog commands and saving the output to the Library.\n'
         + "Don't use when: Only inspecting an existing vector asset — use vector.inspect instead; converting/exporting without edits — use vector.convert or vector.export instead; or finding command IDs — use vector.list_commands and vector.describe_command instead.\n"
-        + 'Arguments: id (fresh job UUID distinct from assetId), assetId (Library SVG, PDF, PNG, JPEG, or WebP UUID), steps (1–8 objects of { command, params } passing hygiene checks), optional format ("svg" default, "png", or "pdf"), and optional stripMetadata.\n'
+        + 'Arguments: id (fresh job UUID distinct from assetId), assetId (Library SVG, PDF, PNG, JPEG, or WebP UUID), steps (one or more objects of { command, params } passing hygiene checks), optional format ("svg" default, "png", or "pdf"), and optional stripMetadata.\n'
         + 'Returns: DocumentJob with id, assetId, operation, state, progress, engineOutput, resultAssetIds, notices, message, errorId, and updatedAt; poll vector.job.get for results.\n'
         + 'Side effects: Queues a VectorCraft job that files a new Library asset; leaves the original asset unmodified.\n'
-        + 'Fails when: invalid_input if id matches assetId, steps fail count/hygiene checks, or source MIME is unsupported; not_found if assetId does not exist; conflict if id was used for another edit; busy if 8 active jobs are queued; unavailable if VectorCraft is not ready or removed; approval_required if an agent lacks owner approval.\n'
+        + 'Fails when: invalid_input if id matches assetId, steps fail count/hygiene checks, or source MIME is unsupported; not_found if assetId does not exist; conflict if id was used for another edit; unavailable if VectorCraft is not ready or removed; approval_required if an agent lacks owner approval.\n'
         + 'Example requests: "add a rectangle shape to this SVG file"; "run VectorCraft path edits and save a new SVG".',
       run: ({ id, assetId, stripMetadata, format = 'svg', steps }, context) => runtime.queue(plan('vector.run_command', { id, assetId, stripMetadata }, { options: { format }, steps }), context),
     }),

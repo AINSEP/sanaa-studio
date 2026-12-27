@@ -31,7 +31,7 @@ export async function runHeadless(command: string, request: HeadlessRequest, con
     for (const folder of [folders.input, folders.output, join(folders.home, 'tmp')]) await mkdir(folder, { recursive: true, mode: 0o700 });
     await stageSource(request.source, join(folders.input, source));
     const redact = await redactor([[staging, '<job>'], [dirname(command), '<engine>'], [homedir(), '~']]);
-    const texts = await runSession({ command, folders, signal: request.signal, confinement, protocol: photoProtocol }, call => script(call, { request, source, result }));
+    const texts = await runSession({ command, folders, signal: request.signal, confinement, protocol: photoProtocol, commands: request.steps.length }, call => script(call, { request, source, result }));
     request.signal.throwIfAborted();
     const size = await checkOutput(join(folders.output, result), request.format);
     await rename(join(folders.output, result), request.output);

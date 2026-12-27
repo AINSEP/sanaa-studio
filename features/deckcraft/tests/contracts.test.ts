@@ -84,9 +84,9 @@ test('catalog steps limit count, nesting, sizes and UTF-8 JSON bytes', () => {
   assert.equal(steps(Array(5).fill(step)).success, false);
   assert.equal(steps([{ command: step.command, params: { text: 'é'.repeat(61_441) } }]).success, false);
   assert.equal(steps([]).success, false);
-  assert.equal(steps(Array.from({ length: 9 }, () => ({ command: step.command, params: {} }))).success, false);
-  assert.equal(steps([{ command: step.command, params: { width: 16385 } }]).success, false);
-  const nested = Array.from({ length: 8 }).reduce<Record<string, unknown>>(params => ({ nested: params }), {});
+  assert.equal(steps(Array.from({ length: 20 }, () => ({ command: step.command, params: {} }))).success, true);
+  assert.equal(steps([{ command: step.command, params: { width: 163841 } }]).success, false);
+  const nested = Array.from({ length: 80 }).reduce<Record<string, unknown>>(params => ({ nested: params }), {});
   assert.equal(steps([{ command: step.command, params: nested }]).success, false);
 });
 

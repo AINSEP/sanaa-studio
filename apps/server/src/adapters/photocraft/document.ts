@@ -5,6 +5,7 @@ import type { CraftStep } from '@sanaa/craft/ports';
 import type { EditedDocument } from '@sanaa/photocraft/contracts';
 import { runConfined, type Confinement } from '../craft/confined.js';
 import { infoArgs } from './arguments.js';
+import { jobTime } from '../craft/headless.js';
 
 /** The files a live document passes through: a checked Library file, or one in a job's private staging folder. */
 export type DocumentRequest = { bytes: Uint8Array; steps: readonly CraftStep[]; signal: AbortSignal };
@@ -13,7 +14,7 @@ type Launch = (args: string[]) => Promise<string>;
 
 /** The longest side of the picture the model is shown. */
 const previewEdge = 1568;
-const limits = { ms: 120_000, stdout: 4 * 1024 * 1024 };
+const limits = { stdout: 4 * 1024 * 1024 };
 const layer = z.looseObject({ id: z.number(), name: z.string(), kind: z.string(), visible: z.boolean(), opacity: z.number(), selected: z.boolean() });
 const info = z.looseObject({ width: z.number().int().positive(), height: z.number().int().positive(), layers: z.array(layer) });
 
@@ -31,7 +32,7 @@ export async function editDocument(input: Input): Promise<EditedDocument> {
 
 async function inFolder({ command, request, confinement }: Input, directory: string): Promise<EditedDocument> {
   const launch: Launch = args => runConfined({
-    command, args, signal: request.signal, timeout: limits.ms, label: 'PhotoCraft', maxStdout: limits.stdout,
+    command, args, signal: request.signal, timeout: jobTime(request.steps.length), label: 'PhotoCraft', maxStdout: limits.stdout,
     refuses: stderr => /^error:/m.test(stderr), env: { TMPDIR: directory }, cwd: directory,
     messages: {
       timeout: 'PhotoCraft took too long to finish this edit.',

@@ -76,7 +76,6 @@ export const typedCommandInput = z.discriminatedUnion('command', [
 export type TypedCommandInput = z.output<typeof typedCommandInput>;
 
 /** The most steps one `photo.run_command` request may hold, and the largest JSON text of one step's parameters. */
-export const maxSteps = 8;
 export const maxStepBytes = studioLimits.craftStepParameterBytes;
 export const maxStepsBytes = studioLimits.craftParameterBytes;
 const commandReference = { command: z.string().min(1).max(128) };
@@ -84,7 +83,7 @@ const commandReference = { command: z.string().min(1).max(128) };
 export const anyCommandStep = z.strictObject({ ...commandReference, params: z.record(z.string(), z.unknown()) });
 export type AnyCommandStep = z.output<typeof anyCommandStep>;
 /** Any PhotoCraft commands, run in order on one private copy of the source; `format` defaults to the source's. */
-export const anyCommandInput = z.strictObject({ ...target, steps: z.array(anyCommandStep).min(1).max(maxSteps), format: exportFormat.optional() });
+export const anyCommandInput = z.strictObject({ ...target, steps: z.array(anyCommandStep).min(1), format: exportFormat.optional() });
 export type AnyCommandInput = z.output<typeof anyCommandInput>;
 export const runCommandInput = z.union([typedCommandInput, anyCommandInput]);
 export type RunCommandInput = z.output<typeof runCommandInput>;
@@ -127,7 +126,7 @@ export const commandList = z.strictObject({
 /** Open one Library image in the live editor. */
 export const documentOpenInput = z.strictObject({ assetId: id });
 /** PhotoCraft commands to run, in order, on the document that is open in the editor. */
-export const documentEditInput = z.strictObject({ steps: z.array(anyCommandStep).min(1).max(maxSteps) });
+export const documentEditInput = z.strictObject({ steps: z.array(anyCommandStep).min(1) });
 /** Save the open document to the Library as a new layered PSD. */
 export const documentSaveInput = z.strictObject({ id, name: z.string().trim().min(1).max(120).optional() });
 export const documentInput = z.strictObject({});

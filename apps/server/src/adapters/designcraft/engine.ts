@@ -76,8 +76,8 @@ async function batchFiles(folders: readonly string[], session: EngineSession) {
       files.push({ path, mime: batchMime(name), key: basename(path), extension: extname(name).slice(1), name: name.slice(-160) });
     }
   }
-  // The job saves at most 64 files, and the document is one of them.
-  if (files.length > 63) throw new Refusal('invalid_input', 'Export at most 63 files in one job.');
+  // The job saves at most 640 files, and the document is one of them.
+  if (files.length > 639) throw new Refusal('invalid_input', 'Export at most 639 files in one job.');
   return files;
 }
 

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { link, mkdir, mkdtemp, open, readFile, readdir, rename, rm, symlink, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -125,8 +126,8 @@ test('directory exports are collected as sorted files directly in out/', async c
   const files = await session.collect('maps', 'image/gif');
   assert.deepEqual(files.map(path => basename(path)), ['color.gif', 'normal.gif']);
   await Promise.all(files.map(path => session.validate({ path, mime: 'image/gif' })));
-  await Promise.all(Array.from({ length: 65 }, (_, index) => writeFile(join(folder, index + '.gif'), gif)));
-  await assert.rejects(session.collect('maps', 'image/gif'), { code: 'invalid_input', message: /64 files/ });
+  await Promise.all(Array.from({ length: 641 }, (_, index) => writeFile(join(folder, index + '.gif'), gif)));
+  await assert.rejects(session.collect('maps', 'image/gif'), { code: 'invalid_input', message: /640 files/ });
   await rm(folder, { recursive: true });
 });
 
@@ -240,7 +241,7 @@ test('document jobs keep caller IDs, derive only additional IDs and forward the 
   } finally { await jobs.dispose(); }
 });
 
-test('a third inspection is refused, and disposing aborts and drains both live reads', async () => {
+test('a third inspection waits its turn, and disposing aborts and drains both live reads', async () => {
   const entered = deferred<void>();
   let count = 0;
   const jobs = runtime(sampleServices(async () => ({ resultAssetIds: [], notices: [] })), {
@@ -254,9 +255,11 @@ test('a third inspection is refused, and disposing aborts and drains both live r
   const request = { assetIds: [sourceId], input: null };
   const active = Promise.allSettled([jobs.inspect(request, caller), jobs.inspect(request, caller)]);
   await entered.promise;
-  await assert.rejects(jobs.inspect(request, caller), { code: 'busy' });
+  const third = Promise.allSettled([jobs.inspect(request, caller)]);
+  assert.equal(await Promise.race([third.then(() => 'answered'), new Promise(resolve => setTimeout(resolve, 100, 'waiting'))]), 'waiting');
+  assert.equal(count, 2, 'No third engine starts while two run.');
   await jobs.dispose();
-  assert.deepEqual((await active).map(result => result.status), ['rejected', 'rejected']);
+  assert.deepEqual([...await active, ...await third].map(result => result.status), ['rejected', 'rejected', 'rejected']);
 });
 
 
@@ -336,4 +339,23 @@ test('PdfCraft filing and probing reuse the supplied launch and a writable batch
   assert.deepEqual(probe?.writable, [join(probe?.staging ?? '', 'home')]);
   assert.equal(batch.length, 2);
   for (const scope of batch) assert.deepEqual(scope.writable, [scope.staging]);
+});
+
+test('a job of 20 commands is queued, and a ninth and a twentieth job wait their turn behind it', async () => {
+  let finish!: () => void;
+  const held = new Promise<void>(resolve => { finish = resolve; });
+  const ran: number[] = [];
+  const jobs = runtime(sampleServices(async () => ({ resultAssetIds: [], notices: [] })), {
+    edit: async ({ plan }) => { ran.push(plan.steps.length); await held; return { files: [] }; },
+  });
+  try {
+    const job = (steps: number) => ({ ...plan, id: randomUUID(), assetId: null,
+      steps: Array.from({ length: steps }, () => ({ command: 'probe.inspect', params: {} })) });
+    const queued = [];
+    for (let index = 0; index < 20; index++) queued.push(await jobs.queue(job(index ? 1 : 20), caller));
+    assert.deepEqual(queued.map(job => job.state), Array(20).fill('queued'));
+    finish();
+    for (let attempt = 0; attempt < 200 && ran.length < 20; attempt++) await new Promise(resolve => setTimeout(resolve, 5));
+    assert.deepEqual(ran, [20, ...Array(19).fill(1)]);
+  } finally { finish(); await jobs.dispose(); }
 });

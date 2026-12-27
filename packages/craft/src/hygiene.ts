@@ -9,16 +9,17 @@ export type HygienePolicy = { label?: string; strictStrings?: boolean; caseSensi
 /** One reason a step is refused; `path` is relative to `steps`. */
 export type StepIssue = { path: (string | number)[]; message: string };
 
-const maxDepth = 8;
+const maxDepth = 80;
 /** Numbers under a key with one of these words are sizes in pixels. */
 const sizeWords = new Set(['width', 'height', 'size', 'radius', 'distance', 'length', 'spread']);
 /** Numbers under a key with one of these words are scales in percent or factors. */
 const scaleWords = new Set(['scale', 'percent', 'zoom']);
 /**
- * The size ceiling. It does not make a command unavailable: it stops one parameter from asking for a multi-GB buffer in
- * a few milliseconds, faster than the memory watchdog can stop the engine.
+ * Far past what an engine can hold, so a slip such as a size in the millions is named before anything runs. Below it the
+ * memory watch is the guard: PhotoCraft needed 3 GB for 16384 px square, grew to 12 GB over 45 s for 32768, and failed
+ * at once for 65536.
  */
-export const limits = { size: 16_384, scale: 2000 } as const;
+export const limits = { size: 163_840, scale: 20_000 } as const;
 /** Characters that would let the approval card show other text than what runs, in parameter names. */
 const hiddenInKeys = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u;
 /**
@@ -86,7 +87,7 @@ type Place = { depth: number; path: (string | number)[]; key: string; command: s
 /** The first reason a parameter value is refused, searching depth-first; `undefined` when it is acceptable. */
 function findProblem(value: unknown, place: Place, policy: HygienePolicy): StepIssue | undefined {
   if (value === null || typeof value !== 'object') return leafProblem(value, place, policy);
-  if (place.depth > maxDepth) return { path: place.path, message: 'nests parameters more than 8 levels deep.' };
+  if (place.depth > maxDepth) return { path: place.path, message: 'nests parameters more than ' + maxDepth + ' levels deep.' };
   const entries = children(value);
   if (!entries) return invalidJson(place);
   for (const [key, item] of entries) {

@@ -14,7 +14,7 @@ export function createPhotoRunner(deps: Deps) {
   return createCraftRunner<Plan, ModuleImage, PhotoJob>({
     ...deps,
     messages: {
-      label: 'PhotoCraft', busy: 'PhotoCraft is busy. Wait for an edit to finish.', missing: 'This PhotoCraft job was not found.',
+      label: 'PhotoCraft', missing: 'This PhotoCraft job was not found.',
       failed: 'PhotoCraft could not finish this edit.', report: 'Run a PhotoCraft edit',
     },
     queued: plan => ({

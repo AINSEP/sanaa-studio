@@ -24,14 +24,14 @@ type Setup<P, S, J> = {
   services: ModuleServices; signal: AbortSignal; clock(): number;
   queued(plan: P): J;
   edit(input: Edit<P, S>): Promise<Partial<J>>;
-  messages: { label: string; busy: string; missing: string; failed: string; report: string };
+  messages: { label: string; missing: string; failed: string; report: string };
 };
 
-const maxActive = 8;
-const keepFinished = 64;
+/** Finished jobs stay readable until this many newer ones have finished. */
+const keepFinished = 640;
 const cancelled = { state: 'cancelled', message: 'The edit was cancelled.' } as const;
 
-/** Run one job at a time and drain active staging on removal. Finished jobs remain readable for a bounded time. */
+/** Run one job at a time, the rest waiting their turn, and drain active staging on removal. Finished jobs remain readable for a bounded time. */
 export function createCraftRunner<P extends Plan, S, J extends Job>(setup: Setup<P, S, J>) {
   const store = jobStore<J>(setup.clock, setup.messages.missing);
   const active = new Map<string, Work<P, S, J>>();
@@ -52,7 +52,6 @@ export function createCraftRunner<P extends Plan, S, J extends Job>(setup: Setup
       const prior = store.jobs.get(plan.id);
       if (prior) return same(prior, plan);
       if (setup.signal.aborted) throw new Refusal('unavailable', 'This module was removed. Add it again from Modules.');
-      if (active.size >= maxActive) throw new Refusal('busy', setup.messages.busy);
       const job = store.set(setup.queued(plan), {});
       const work = { job, plan, source, abort: new AbortController(), committing: false };
       active.set(job.id, work);

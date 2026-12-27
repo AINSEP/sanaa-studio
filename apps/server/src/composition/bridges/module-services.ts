@@ -81,7 +81,7 @@ function libraryServices(required: Required, live: () => void): ModuleServices['
 }
 
 function validateBatch(outputs: readonly ModulePublication[]) {
-  if (outputs.length > 64) throw new Refusal('invalid_input', 'Save at most 64 results in one job.');
+  if (outputs.length > 640) throw new Refusal('invalid_input', 'Save at most 640 results in one job.');
   const checked = modulePublication.array().safeParse(outputs);
   if (!checked.success) throw new Refusal('invalid_input', 'Each result needs a valid asset ID, name, staged file path and provenance.');
   if (new Set(checked.data.map(output => output.id)).size !== checked.data.length) {
