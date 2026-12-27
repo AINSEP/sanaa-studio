@@ -54,12 +54,15 @@ function drawPath(path: Extract<Layer['content'], { kind: 'path' }>, attrs: stri
 }
 
 /** Paint non-ink artwork for the sketch adapter without storing any vendor scene data. */
-export async function renderLayerSvg(input: Paint & { layer: Layer; css?: string }) {
+export async function renderLayerSvg(input: Paint & { layer: Layer; css?: string; bleed?: { x: number; y: number } }) {
   const box = dimensions(input.board, input.layer);
   const body = await draw({ ...input, ...box, depth: 0 });
   // A picture of an SVG cannot reach the page's typefaces, so the caller hands in the ones it needs.
   const style = input.css ? `<style>${escaped(input.css)}</style>` : '';
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${box.width}" height="${box.height}" viewBox="${box.x} ${box.y} ${box.width} ${box.height}">${style}${body}</svg>`;
+  // `bleed` widens the picture on every side, for paint that reaches past the layer's box.
+  const { x, y } = input.bleed ?? { x: 0, y: 0 };
+  const width = box.width + 2 * x, height = box.height + 2 * y;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${box.x - x} ${box.y - y} ${width} ${height}">${style}${body}</svg>`;
 }
 
 // XML 1.0 Char excludes forbidden controls, lone surrogates and U+FFFE/U+FFFF.
