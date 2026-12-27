@@ -1,6 +1,6 @@
 # Jini integration requests
 
-Jini dependencies resolve from npm at 0.7.56. Sketch now consumes the published `@jini-ai/canvas/adapters/excalidraw` binding. The older entries describe decisions made before that migration. No linked or modified checkout is required.
+Jini dependencies resolve from npm at 0.7.60. Sketch now consumes the published `@jini-ai/canvas/adapters/excalidraw` binding. The older entries describe decisions made before that migration. No linked or modified checkout is required.
 
 | Gap or integration edge | Phase 1 decision |
 | --- | --- |
@@ -69,3 +69,7 @@ Jini 0.7.7 provides app-owned Codex rollouts and an isolated SQLite index throug
 - **Support native form fields in compact host layouts.** Let TextField, TextArea and Select opt into native form names, uncontrolled initial values, and standard validation attributes, and let Select preserve a visually hidden accessible label and platform arrow. Studio's file, colour, range, multi-select and form-submitted controls still need their native input contracts.
 
 - Voice capture length: `createPcmVoiceSource` stops recording at a fixed 60 seconds (`DEFAULT_DURATION_MS`). Spec: accept a `maxDurationMs` option.
+
+## Image metadata
+
+- **Match Studio's lossless EXIF filing.** Let hosts set the existing image byte budget and allow tags by EXIF directory. Studio keeps Artist and Copyright in IFD0 and retains Interop fields whose numeric IDs overlap GPS tags. Drop unreadable EXIF and continue saving when the picture container can be scrubbed safely.
