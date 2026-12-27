@@ -12,8 +12,8 @@ type Export = { file: EditorDocument; t(key: string, values?: Record<string, str
 export async function keepExport(session: Host, { file, t, download = downloadFile }: Export) {
   const staged = await session.api.stage(new File([new Uint8Array(file.bytes)], file.name)).catch(() => undefined);
   const id = staged?.uploadId;
-  const filed = id && await session.invoke('asset.import', { id, uploadId: id, name: assetName(file.name), folderId: null });
-  if (filed) return session.setSuccess(t('Added {name} to the Library.', { name: file.name }));
+  const filed = id && await session.invoke('asset.import', { id, uploadId: id, name: assetName(file.name), folderId: null, distinct: true });
+  if (filed) return session.setSuccess(t('Added {name} to the Library.', { name: (filed as { name?: string }).name ?? file.name }));
   download(file);
   session.setSuccess(t('Downloaded {name}.', { name: file.name }));
 }

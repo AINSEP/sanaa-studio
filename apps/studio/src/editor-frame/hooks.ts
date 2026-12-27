@@ -5,6 +5,7 @@ import type { EditorDocuments } from '../module-views.js';
 import type { StudioApi } from '../shared/api.js';
 import { usePageContext, type Session } from '../shared/hooks.js';
 import { editorClaims } from './claims.js';
+import { createInLibrary } from './create.js';
 import { keepExport } from './exports.js';
 
 export const unreadyEditor = 'The editor in this tab is not ready. Wait for it to load and try again.';
@@ -24,22 +25,31 @@ export function useDocumentActions(moduleId: string, documents: EditorDocuments 
   const t = useT();
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
-  const run = async (tool: string | undefined, input: unknown, done: string) => {
-    if (!tool || running.current) return false;
+  const once = async (work: () => Promise<boolean>) => {
+    if (running.current) return false;
     running.current = true;
     setBusy(true);
     try {
-      const result = await invokeInEditor(session, { moduleId }, { tool, input, unready: t(unreadyEditor) });
-      if (result === undefined) return false;
-      session.setSuccess(t(done));
-      return true;
+      return await work();
     } finally {
       running.current = false;
       setBusy(false);
     }
   };
+  const use = async (tool: string | undefined, input: unknown, done: string) => {
+    if (!tool) return false;
+    const result = await invokeInEditor(session, { moduleId }, { tool, input, unready: t(unreadyEditor) });
+    if (result === undefined) return false;
+    session.setSuccess(t(done));
+    return true;
+  };
+  const run = (tool: string | undefined, input: unknown, done: string) => once(() => use(tool, input, done));
+  const create = () => once(async () => {
+    const assetId = documents?.create && await createInLibrary(session, documents.create);
+    return !!assetId && use(documents.openTool, { assetId }, 'Created in the Library and opened.');
+  });
   return {
-    busy,
+    busy, create,
     open: (assetId: string) => run(documents?.openTool, { assetId }, 'Opened from the Library.'),
     save: () => run(documents?.saveTool, { id: crypto.randomUUID() }, 'Saved to the Library as a new item.'),
     exported: (file: EditorDocument) => { void keepExport(session, { file, t }); },

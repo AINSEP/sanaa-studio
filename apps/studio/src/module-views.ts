@@ -51,6 +51,8 @@ export type EditorDocuments = {
   startupTheme?(): Promise<EditorStartupTheme>;
   /** The module's tools behind Open from Library and Save to Library. */
   openTool: string; saveTool: string;
+  /** For an editor whose own New gives a document Studio cannot save: the module's job tool that files a new one instead. */
+  create?: { label: string; tool: string; jobTool: string; input: Readonly<Record<string, unknown>> };
   /** The Library file types the editor opens. */
   accepts: readonly string[];
   /** The module whose Craft projects it opens too. */
@@ -78,6 +80,7 @@ export const editorDocuments: Readonly<Record<string, EditorDocuments>> = {
       .then(([ui, toml]) => ui.createStartupTheme(toml.parse)),
     driver: () => import('@sanaa/materialcraft/ui').then(ui => ui.createEditorDocument),
     openTool: 'material.document.open', saveTool: 'material.document.save', accepts: [], projects: 'materialcraft',
+    create: { label: 'New material', tool: 'material.generate', jobTool: 'material.job.get', input: { template: 'pbr' } },
   },
   texturecraft: {
     startupTheme: () => import('@sanaa/texturecraft/ui').then(ui => ui.createStartupTheme(editEditorJson)),

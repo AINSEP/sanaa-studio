@@ -60,4 +60,4 @@ Known limits:
 - The active package is the one Ctrl+S would save. If the owner is working in another package, the tools work on that one.
 - It registers no `beforeunload` guard, also when alone (ArtCraft). Studio warns after any click or key in the editor that follows an open or save of its own.
 - The editor's own Save opens the system's save dialog, or downloads where the browser has none; it does not reach the Library. Use Save to Library. Its exports likewise.
-- A package never saved before cannot be saved by Studio: MaterialCraft asks where to save it, Studio closes the question and says so.
+- A package never saved before, such as one from MaterialCraft's own New, cannot be saved by Studio: MaterialCraft asks where to save it, Studio closes the question and says so. **New material** in the Library menu is the way in: it runs `material.generate` with the `pbr` template and opens the result. The new package is filed in the Library as soon as it is made, and every Save to Library files another item.
