@@ -58,6 +58,8 @@ export function studioUpdates(services: Services) {
 
 async function loadUpdater() {
   const { default: { autoUpdater } } = await import('electron-updater');
+  // Jini records updater events through Studio's redacting reporter.
+  autoUpdater.logger = null;
   autoUpdater.autoInstallOnAppQuit = false;
   const checkForUpdates = checkDesktopFeed({ updater: autoUpdater, platform: process.platform, arch: process.arch,
     fetcher: (input, init) => net.fetch(input instanceof URL ? input.href : input, init) });

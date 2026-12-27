@@ -7,7 +7,8 @@ import { useReadState, type Session } from '../shared/hooks.js';
 
 export function desktopUpdateBridge() {
   if (typeof window === 'undefined') return;
-  return (window as Window & { sanaa?: DesktopUpdateBridge }).sanaa;
+  const bridge = (window as Window & { sanaa?: DesktopUpdateBridge }).sanaa;
+  return typeof bridge?.getAppVersion === 'function' && typeof bridge.restartForUpdate === 'function' ? bridge : undefined;
 }
 
 const labels = {
