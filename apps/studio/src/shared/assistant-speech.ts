@@ -6,7 +6,8 @@ import { z } from 'zod';
 import { studioResponseFailure, type StudioApi } from './api.js';
 
 const transcript = z.object({ text: z.string() });
-const maxRecordingSeconds = 12;
+/** Jini's microphone capture stops by itself at 60 seconds, so no longer recording can reach here. */
+const maxRecordingSeconds = 60;
 
 export function createStudioSpeechBridge({ api, signal, invalidTranscript }: {
   api: Pick<StudioApi, 'request'>;

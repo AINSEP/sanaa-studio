@@ -42,10 +42,10 @@ async function catalog(id: NativeId, { runtime, env, personal }: { runtime: Runt
   const { settingSources, settings } = chatToolOptions(id, { personal });
   const context = { executable, cwd: process.cwd(), env: chatRunEnvironment(id, env, personal), settingSources, settings };
   const found = await runtime.probeAgentModels({ def }, { configuredEnv, context });
-  const rows = offered(id, found.models ?? []);
+  const rows = [...found.models ?? []];
   return {
     models: rows, modelCatalog: found.catalog && { ...found.catalog, models: [], diagnostics: [] }, ...efforts(def, rows),
-    supportsCustomModel: id !== 'opencode' && def.supportsCustomModel !== false,
+    supportsCustomModel: def.supportsCustomModel !== false,
     supportsConcreteModelSelection: def.supportsConcreteModelSelection,
     defaultModelResolution: unpicked(id, rows, found.catalog?.launchFingerprint),
   };
@@ -56,10 +56,6 @@ function efforts(def: NonNullable<ReturnType<Runtime['getAgentDef']>>, rows: Par
   if (def.id === 'opencode') return {};
   const offeredEfforts = def.deriveReasoningOptions?.({ models: rows }) ?? def.reasoningOptions;
   return offeredEfforts?.length ? { reasoningOptions: offeredEfforts, defaultReasoning: def.defaultReasoning } : {};
-}
-
-function offered<Row extends { id: string }>(id: NativeId, rows: readonly Row[]) {
-  return id === 'opencode' ? rows.filter(row => row.id.startsWith('subq/')) : [...rows];
 }
 
 /** What a turn without a pick launches, so the picker shows that model rather than the list's first. */

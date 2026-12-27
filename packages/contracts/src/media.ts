@@ -50,6 +50,8 @@ function projectMaker(params: unknown): string | undefined {
 export const maxMediaBytes = studioLimits.mediaBytes;
 export const maxImageBytes = studioLimits.imageBytes;
 export const maxDocumentBytes = studioLimits.documentBytes;
+/** One chat message's attachments together: a few of the largest videos. */
+export const chatBatchBytes = 4 * studioLimits.mediaBytes;
 /** A file opened in an editor is held whole in the server's memory and again in the editor page's. */
 export const editorFileBytes = 1024 ** 3;
 export function mediaByteLimit(kind: MediaKind) {

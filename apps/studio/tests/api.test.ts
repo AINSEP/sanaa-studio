@@ -30,13 +30,13 @@ test('upload failures keep the server code and incident reference', async () => 
 });
 
 const invalidTranscript = 'Studio received an invalid transcript. Try recording again.';
-const audio = { samples: new Float32Array(12 * 8000), sampleRate: 8000 };
+const audio = { samples: new Float32Array(60 * 8000), sampleRate: 8000 };
 
 function speech(api: ReturnType<typeof createApi>) {
   return createStudioSpeechBridge({ api, signal: new AbortController().signal, invalidTranscript });
 }
 
-test('recordings over 12 seconds suggest a shorter recording before any upload', async () => {
+test('recordings over 60 seconds suggest a shorter recording before any upload', async () => {
   let requests = 0;
   const bridge = speech(createApi(async () => {
     requests += 1;

@@ -244,11 +244,11 @@ export function chatRunEnvironment(provider: keyof typeof models, env: NodeJS.Pr
   return provider === 'opencode' ? { ...base, ...opencodeConfiguredEnv(env) } : base;
 }
 
-// The owner's own pick launches as written; Jini checks it against the CLI's list at launch.
+// The owner's own pick launches as written, whichever CLI it is for.
 // Without one, the pin is a preference for Claude and Codex: installed CLIs advertise different model lists, so launch the pin
 // only when the CLI lists it, and otherwise the first concrete model the CLI reports. Discovery failures keep the pin.
 // An alias pin such as `sonnet` counts as listed: it is a CLI row of its own, never a concrete one.
-// OpenCode has exactly one supported model, so it never falls back: an unlisted or undiscovered pin is refused.
+// OpenCode's pin never falls back to another model: unpicked, an unlisted or undiscovered pin is refused.
 async function launchModel(required: {
   native: NativeExecutor['native']; agentRuntime: NativeExecutor['agentRuntime'];
   provider: keyof typeof models; cwd: string; env: NodeJS.ProcessEnv; policy: ReturnType<typeof chatToolOptions>;
@@ -264,7 +264,7 @@ async function launchModel(required: {
   if (plan.verdict !== 'RUN' || (locked && plan.loadsOwn && !personal) || !plan.bridged) {
     throw new Refusal('unavailable', refusedLaunch(def.name, locked));
   }
-  if (pick && provider !== 'opencode') return pick;
+  if (pick) return pick;
   return discoveredModel({ ...required, def, preferred });
 }
 
@@ -273,9 +273,9 @@ function refusedLaunch(cli: string, locked: boolean) {
     : ' cannot switch single abilities off. In Chat settings, turn every Agent permissions switch on, or choose another provider.');
 }
 
-async function discoveredModel({ agentRuntime, provider, cwd, env, policy, pick, def, preferred }: {
+async function discoveredModel({ agentRuntime, provider, cwd, env, policy, def, preferred }: {
   agentRuntime: NativeExecutor['agentRuntime']; provider: keyof typeof models; cwd: string; env: NodeJS.ProcessEnv;
-  policy: ReturnType<typeof chatToolOptions>; pick?: string; preferred: string;
+  policy: ReturnType<typeof chatToolOptions>; preferred: string;
   def: NonNullable<ReturnType<NativeExecutor['native']['getAgentDef']>>;
 }) {
   try {
@@ -286,7 +286,7 @@ async function discoveredModel({ agentRuntime, provider, cwd, env, policy, pick,
     return model;
   } catch {
     // Claude and Codex keep their pin when discovery fails; OpenCode refuses instead of launching another model.
-    if (provider === 'opencode') throw pick ? pickUnavailable() : modelUnavailable();
+    if (provider === 'opencode') throw modelUnavailable();
     return preferred;
   }
 }
@@ -309,7 +309,6 @@ function modelUnavailable() {
 }
 
 const pickRefused = 'The chosen model is not available for this CLI. Choose another model.';
-function pickUnavailable() { return new ModelUnavailable(pickRefused); }
 
 function launchMessage(error: unknown, pick?: string) {
   const code = error instanceof Error && 'code' in error ? error.code : undefined;

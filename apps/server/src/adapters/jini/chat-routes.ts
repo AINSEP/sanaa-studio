@@ -6,7 +6,7 @@ import {
   agentRoutes, attachmentCleanupRoutes, attachmentUploadRoutes, type AgentsHttpDeps, type AttachmentsHttpDeps,
 } from '@jini-ai/daemon/http';
 import { nodeRequestHeaders, sendWebResponse } from '@jini-ai/http-kit/node-bridge';
-import { Refusal } from '@sanaa/contracts';
+import { chatAttachmentLimit, maxMediaBytes, Refusal } from '@sanaa/contracts';
 
 export type ChatRequest = { req: IncomingMessage; res: ServerResponse; path: string; address: string };
 type Required = { agents: AgentsHttpDeps; store: AttachmentsHttpDeps['store']; report(error: unknown, step: string): string };
@@ -28,7 +28,8 @@ export function chatRoutes({ agents, store, report }: Required) {
     jsonBodyMaxBytes: 1024 * 1024,
   };
   const routes: readonly ServerRoute[] = [...agentRoutes({ deps: agents, host }),
-    ...attachmentUploadRoutes({ deps: { store }, host }), ...attachmentCleanupRoutes({ deps: { store }, host })];
+    ...attachmentUploadRoutes({ deps: { store, maxAttachmentBytes: maxMediaBytes, maxConcurrentUploads: chatAttachmentLimit, maxCleanupPaths: chatAttachmentLimit }, host }),
+    ...attachmentCleanupRoutes({ deps: { store, maxCleanupPaths: chatAttachmentLimit }, host })];
   return (request: ChatRequest) => serve(routes, request);
 }
 

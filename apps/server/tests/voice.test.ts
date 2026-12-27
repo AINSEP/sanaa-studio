@@ -9,7 +9,8 @@ test('voice accepts mono PCM and bounds recording size and duration', () => {
   assert.deepEqual(validateWav(wave), wave);
   assert.throws(() => validateWav(Buffer.alloc(maxRecordingBytes + 1)), /mono PCM/);
   assert.throws(() => validateWav(Buffer.from('not a wave')), /mono PCM/);
-  assert.throws(() => validateWav(Buffer.from(encodeMonoWav({ samples: new Float32Array(96001), sampleRate: 8000 }))), /12 seconds/);
+  assert.throws(() => validateWav(Buffer.from(encodeMonoWav({ samples: new Float32Array(120 * 8000 + 1), sampleRate: 8000 }))), /2 minutes/);
+  assert.ok(validateWav(Buffer.from(encodeMonoWav({ samples: new Float32Array(120 * 8000), sampleRate: 8000 }))), 'Ten times the old 12 seconds.');
 });
 
 function withChunk(kind: string, payload: Buffer) {
