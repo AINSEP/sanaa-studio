@@ -77,7 +77,7 @@ function layerIndexes({ past, future }: Journal): number[] {
     doc.pages.flatMap(page => page.artboards.flatMap(board => board.layers))));
 }
 
-for (const { count, large, steps } of [{ count: 53, large: false, steps: 50 }, { count: 5, large: true, steps: 2 }]) {
+for (const { count, large, steps } of [{ count: 503, large: false, steps: 500 }, { count: 5, large: true, steps: 2 }]) {
   test(`history compacts evicted layers at the ${large ? 'byte' : 'step'} limit`, async t => {
     const content: Layer['content'] = { kind: 'path', d: 'M0 0 L1 1 '.repeat(3200), fill: null,
       viewBox: { x: 0, y: 0, width: 10, height: 10 } };
@@ -86,7 +86,7 @@ for (const { count, large, steps } of [{ count: 53, large: false, steps: 50 }, {
     const snapshots = [initial];
     for (let revision = 0; revision < count; revision++) {
       snapshots.push(await mutate({ documentId, revision }, draft => {
-        for (const layer of draft.pages[0]!.artboards[0]!.layers) layer.rotation++;
+        for (const layer of draft.pages[0]!.artboards[0]!.layers) layer.rotation += 0.5;
       }, 'batch'));
     }
     const { history } = await read();

@@ -241,7 +241,7 @@ async function checkRaster(path: string, mime: Asset['mime']) {
   const { width, height } = header;
   const { side, pixels } = craftRasterLimits;
   if (width > side || height > side || width * height > pixels) {
-    throw new Refusal('invalid_input', 'The image is larger than 8192 pixels a side or 32 megapixels.');
+    throw new Refusal('invalid_input', 'The image is larger than 16384 pixels a side or 268 megapixels.');
   }
 }
 

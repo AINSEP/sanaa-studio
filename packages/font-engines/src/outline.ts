@@ -1,5 +1,5 @@
 import { create, type Font, type PathCommand } from 'fontkit';
-import { fontBytesLimit, fontOutline, hardLines, label, Refusal, textLineHeight, type FontFormat } from '@sanaa/contracts';
+import { fontBytesLimit, fontOutline, fontOutlineLimit, hardLines, label, Refusal, textLineHeight, type FontFormat } from '@sanaa/contracts';
 
 const invalid = () => new Refusal('invalid_input', 'Choose a readable TrueType (.ttf) or OpenType (.otf) font.');
 const commands = { moveTo: 'M', lineTo: 'L', quadraticCurveTo: 'Q', bezierCurveTo: 'C', closePath: 'Z' };
@@ -45,7 +45,7 @@ function draw(font: Font, text: string) {
   for (const [index, line] of hardLines(text).entries()) {
     for (const part of glyphs(font, { line, top: index * textLineHeight * font.unitsPerEm })) {
       size += part.length;
-      if (size > 300_000) throw new Refusal('invalid_input', 'This text produces too many glyph outlines. Shorten the text layer.');
+      if (size > fontOutlineLimit) throw new Refusal('invalid_input', 'This text produces too many glyph outlines. Shorten the text layer.');
       parts.push(part);
     }
   }

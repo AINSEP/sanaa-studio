@@ -90,7 +90,7 @@ function checkCrop(rect: { x: number; y: number; width: number; height: number }
 }
 
 function checkSize(size: { width: number; height: number }) {
-  if (size.width * size.height > maxPixels) throw new Refusal('invalid_input', 'The new size is too large. Keep it under 32 million pixels.');
+  if (size.width * size.height > maxPixels) throw new Refusal('invalid_input', 'The new size is too large. Keep it under 268 million pixels.');
 }
 
 /** The new asset's name: the source name without its extension, the edit, and the output extension. */

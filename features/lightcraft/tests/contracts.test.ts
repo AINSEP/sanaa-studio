@@ -50,7 +50,7 @@ test('typed tools check Library IDs, develop controls and supported export optio
   }
   const base = lightcraftExamples['light.export'];
   assert.equal(exportInput.safeParse({ ...base, longEdge: 0 }).success, true);
-  for (const options of [{ quality: 101 }, { longEdge: 8193 }, { format: 'original' }, { path: 'result.png' }]) {
+  for (const options of [{ quality: 101 }, { longEdge: 16_385 }, { format: 'original' }, { path: 'result.png' }]) {
     assert.equal(exportInput.safeParse({ ...base, ...options }).success, false);
   }
 });

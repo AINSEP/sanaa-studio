@@ -109,8 +109,8 @@ test('crop and resize produce the requested size, and out-of-bounds requests are
   const count = await imageCount(host);
   for (const [tool, input] of [
     ['photo.crop', { x: 11, y: 0, width: 30, height: 10 }], ['photo.crop', { x: 0, y: 0, width: 10, height: 31 }],
-    ['photo.crop', { x: -1, y: 0, width: 10, height: 10 }], ['photo.resize', { width: 8193, height: 10 }],
-    ['photo.resize', { width: 8192, height: 8192 }], ['photo.resize', { width: 0, height: 10 }],
+    ['photo.crop', { x: -1, y: 0, width: 10, height: 10 }], ['photo.resize', { width: 16_385, height: 10 }],
+    ['photo.resize', { width: 16_384, height: 16_385 }], ['photo.resize', { width: 0, height: 10 }],
   ] as const) {
     const refused = await call(host, tool, { id: randomUUID(), assetId: source, ...input });
     assert.ok(!refused.ok && refused.code === 'invalid_input', tool + ' ' + JSON.stringify(input));

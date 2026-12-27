@@ -1,4 +1,4 @@
-import { Refusal, type Artboard, type CanvasDocument, type CanvasInk, type CanvasInteraction, type CanvasMode, type Bounds, type Layer } from '@sanaa/contracts';
+import { pathDataLimit, Refusal, type Artboard, type CanvasDocument, type CanvasInk, type CanvasInteraction, type CanvasMode, type Bounds, type Layer } from '@sanaa/contracts';
 import { appendLayers, requireBoard, type BoardRef, type Change, type Edit } from './edit.js';
 import type { CanvasDeps, VectorOperation } from './ports.js';
 import type { createMutator } from './edit.js';
@@ -142,7 +142,7 @@ function enclosed(outer: Bounds, inner: Bounds) {
 function inkLayer(input: CanvasInk, board: Artboard): Layer {
   const width = input.bounds.width * board.width, height = input.bounds.height * board.height;
   const d = input.points.map(([x, y], index) => (index ? 'L' : 'M') + (x * width).toFixed(3) + ' ' + (y * height).toFixed(3)).join('');
-  if (d.length > 32_768) throw new Refusal('invalid_input', 'Split this long stroke into smaller strokes.');
+  if (d.length > pathDataLimit) throw new Refusal('invalid_input', 'Split this long stroke into smaller strokes.');
   return { id: input.id, parentId: null, name: 'Ink stroke', bounds: input.bounds, rotation: input.rotation,
     content: { kind: 'path', d, ink: input.points, viewBox: { x: 0, y: 0, width, height },
       fill: null, stroke: '#202126', strokeWidth: 2.5 } };

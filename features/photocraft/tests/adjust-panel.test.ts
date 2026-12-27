@@ -103,7 +103,7 @@ test('a panorama crop past pixel 8,192 submits and zero or out-of-bounds spans a
   }
   assert.deepEqual(submissions, [event]);
   assert.equal(prevented, 4);
-  draft.values.crop = { width: '8192', height: '8192' };
+  draft.values.crop = { width: '16385', height: '16385' };
   byTitle(forms({}, draft, { ...actions, crop: submitted => { submissions.push(submitted); } }), copy.crop).props.submit(event);
   assert.deepEqual(submissions, [event]);
   assert.equal(prevented, 5);

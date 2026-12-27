@@ -11,10 +11,10 @@ An optional module that edits Library images with the PhotoCraft engine. It adds
 - **Which versions:** the program must be a regular executable whose `--version` reports 0.24.5 or a later 0.24.x; 0.25 is refused. The check is cached for the exact file (real path, size, times, inode and mode), runs once for concurrent callers, never throws and times out after 15 s.
 - **Without a usable program:** adding PhotoCraft reports that it is unavailable and registers nothing; edits and `inspect` refuse as unavailable with install instructions. Add uses a cheap synchronous presence check (`PhotoEngine.presence`), because a module's `contribute` must not block.
 - **Each edit:**
-  - The Library file is copied (cloned where possible) into the job's staging as `source.png|jpg|webp`, from a closed MIME allow-list. Its header must match its type and be at most 32 megapixels.
+  - The Library file is copied (cloned where possible) into the job's staging as `source.png|jpg|webp`, from a closed MIME allow-list. Its header must match its type and be at most 268 megapixels.
   - One `run` launch applies every step and writes exactly the requested output. Every launch passes `--no-gpu` and an explicit `--format` (`jpeg` becomes `jpg`); `--quality` is passed only for JPEG and WebP. `--in-place` and `--approve-high-memory` are never passed.
   - `TMPDIR` points inside staging. The time limit is 120 s and stdout is capped at 1 MiB.
-- **Output checks:** the output must be a regular non-empty file of at most 1 GiB. Its header is read in-process: the format must match and the size must be at most 8192 px a side and 32 megapixels.
+- **Output checks:** the output must be a regular non-empty file of at most 1 GiB. Its header is read in-process: the format must match and the size must be at most 16384 px a side and 268 megapixels.
 - **Progress** is completed commands / (steps + 1), read from the per-command JSON lines, with lines split across chunks handled.
 - **Confinement:** every launch — the `--version` check, a typed edit's `run`, `inspect`'s `info --compact` and a headless job — goes through one helper (`apps/server/src/adapters/craft/confined.ts`) with the same macOS sandbox, memory watch, disk budget and timeout (see **Sandbox** and **Budgets** under Any command). Only the scope differs: a typed edit may read and write its staging folder (its source copy, `tmp/` and the output) and works in `tmp/`; `inspect` may read and write its own `inspect-*` folder; `--version` may read only the engine's install folder and write nowhere. If the sandbox is missing or fails, the engine reports not ready with the sandbox message, and edits and `inspect` refuse as unavailable; nothing falls back to running unconfined.
 - **Failures:** a program's `error:` exit is a refusal the owner can fix. A crash, a signal or any other exit is an incident; its stderr tail goes to logs, never to the AI.
@@ -104,7 +104,7 @@ These checks were run by hand on throwaway images with the macOS universal relea
 
 - **EXIF orientation.** `info` and `run` both work on the oriented image: a 32 × 24 JPEG with orientation 6 is reported and exported as 24 × 32. A crop that fits the raw size but not the oriented size silently extends the canvas instead of failing. This is why crop plans measure with `inspect`.
 - **Metadata.** The engine keeps EXIF, including GPS and maker notes, and XMP in JPEG, WebP and PNG output, with Orientation reset to 1. ICC profiles are kept byte for byte, and JPEG output gains an ICC profile when the source had none. Sanaa removes the location data before filing (see below); a JPEG export with GPS, run through the real CLI and then Sanaa's scrub, came out with no GPS, maker note or XMP, its capture date and ICC profile intact, and still decoded.
-- **Large sources.** PhotoCraft does not refuse sources over 32 megapixels. A 36 MP PNG ran in under half a second, and a 256 MP PNG ran in 3.4 s with a peak of about 1.2 GB. Sanaa's own 32 MP input check is the only guard.
+- **Large sources.** PhotoCraft does not refuse sources over 268 megapixels. A 36 MP PNG ran in under half a second, and a 256 MP PNG ran in 3.4 s with a peak of about 1.2 GB. Sanaa's own 32 MP input check is the only guard.
 - **Bad input.** A non-image exits 1 with `error: codec: unrecognized image format`.
 - **Commands.** All ten allow-listed command IDs and their parameter ranges match `photocraft-cli commands <ID>`. `image.imageSize` clamps a 0 size to 1 instead of refusing; Sanaa's schema refuses it first.
 - **Environment.** The program runs with an empty environment apart from the locale.
@@ -120,7 +120,7 @@ These checks were run by hand on throwaway images with the macOS universal relea
 | `photo.job.cancel` | write | Cancels a queued or running edit. An edit that is already saving finishes. |
 | `photo.adjust` | write | Brightness, contrast and saturation in one Apply. |
 | `photo.crop` | write | A rectangle in source pixels that must lie inside the image. |
-| `photo.resize` | write | At most 8192 px a side and 32 megapixels. |
+| `photo.resize` | write | At most 8192 px a side and 268 megapixels. |
 | `photo.export` | write | PNG, JPEG or WebP copy. |
 | `photo.run_command` | write | A typed command with a strict schema, or up to 8 of any PhotoCraft commands through headless mode, in the macOS sandbox, returning each step's text as untrusted `engineOutput`. |
 

@@ -18,7 +18,9 @@ export const fontRecord = z.strictObject({
   ]),
 }).refine(font => font.faces.includes(font.primary));
 export const fontList = z.strictObject({ items: z.array(fontRecord), next: id.optional() });
-export const fontOutline = z.string().max(300_000).regex(/^[MLQCZ0-9.eE+,\s-]*$/);
+/** Outlines of a text layer of 100,000 characters are about 20 million. */
+export const fontOutlineLimit = 30_000_000;
+export const fontOutline = z.string().max(fontOutlineLimit).regex(/^[MLQCZ0-9.eE+,\s-]*$/);
 export const fontBytesLimit = 32 * 1024 * 1024;
 export type FontRecord = z.infer<typeof fontRecord>;
 export type CatalogFamily = z.infer<typeof catalogFamily>;

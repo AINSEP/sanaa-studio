@@ -4,7 +4,7 @@ import { createWriteStream } from 'node:fs';
 import { mkdir, readFile, rename, rm, stat, writeFile, type FileHandle } from 'node:fs/promises';
 import { dirname, extname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { fontBytesLimit, maxMediaBytes, Refusal, type Asset, type Probe } from '@sanaa/contracts';
+import { craftRasterLimits, fontBytesLimit, maxMediaBytes, Refusal, type Asset, type Probe } from '@sanaa/contracts';
 import sharp from 'sharp';
 import { fileLimit, inspectHandle, openMediaFile, uploadByteLimit } from './inspect.js';
 import { projectEngine } from './projects.js';
@@ -23,7 +23,7 @@ type MediaOptions = {
 
 async function imageMetadata(path: string): Promise<Probe> {
   try {
-    const { autoOrient } = await sharp(path, { limitInputPixels: 32_000_000 }).metadata();
+    const { autoOrient } = await sharp(path, { limitInputPixels: craftRasterLimits.pixels }).metadata();
     const { width, height } = autoOrient;
     if (width <= 0 || height <= 0) throw new Refusal('invalid_input', 'This image has no usable dimensions.');
     return { width, height };

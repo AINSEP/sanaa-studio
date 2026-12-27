@@ -13,11 +13,15 @@ export const rotation = z.number().min(-360).max(360);
 const pathCoordinate = z.number().min(-1_000_000).max(1_000_000);
 export const pathViewBox = z.strictObject({ x: pathCoordinate, y: pathCoordinate,
   width: pathCoordinate.positive(), height: pathCoordinate.positive() });
-export const inkPoints = z.array(z.tuple([fraction, fraction])).min(2).max(2_048);
+/** The widest side Chromium draws on a canvas at that area, and what sharp renders here in about a second. */
+export const artboardSide = 16_384;
+export const pathDataLimit = 1_000_000;
+export const canvasTextLimit = 100_000;
+export const inkPoints = z.array(z.tuple([fraction, fraction])).min(2).max(20_480);
 export const vectorPath = z.strictObject({
-  kind: z.literal('path'), d: z.string().min(1).max(32_768).regex(/^[Mm][AaCcHhLlMmQqSsTtVvZzEe0-9.,+\s-]*$/),
+  kind: z.literal('path'), d: z.string().min(1).max(pathDataLimit).regex(/^[Mm][AaCcHhLlMmQqSsTtVvZzEe0-9.,+\s-]*$/),
   viewBox: pathViewBox, fill: color.nullable(), stroke: color.optional(),
-  strokeWidth: z.number().positive().max(1_000).optional(), ink: inkPoints.optional(),
+  strokeWidth: z.number().positive().max(10_000).optional(), ink: inkPoints.optional(),
 });
 export const pose = z.strictObject({ id, bounds, rotation });
 export const canvasViewport = z.strictObject({ x: z.number().min(-32).max(32), y: z.number().min(-32).max(32),
@@ -28,7 +32,7 @@ export const canvasInteraction = z.strictObject({ selection: z.array(id).max(stu
 export const canvasInk = pose.extend({ points: inkPoints });
 export const layerContent = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('image'), assetId: id }),
-  z.strictObject({ kind: z.literal('text'), text: z.string().max(1000), color, fontId: id.optional(), fontSize: z.number().positive().optional() }),
+  z.strictObject({ kind: z.literal('text'), text: z.string().max(canvasTextLimit), color, fontId: id.optional(), fontSize: z.number().positive().optional() }),
   z.strictObject({ kind: z.literal('shape'), shape: z.enum(['rectangle', 'ellipse']), color }),
   z.strictObject({ kind: z.literal('group') }),
   vectorPath,
@@ -45,7 +49,7 @@ export const layer = z.strictObject({
   locked: z.boolean().optional(), hidden: z.boolean().optional(), resize: layerResize.optional(),
 });
 export type LayerResize = z.infer<typeof layerResize>;
-export const artboard = z.strictObject({ id, name: label, width: z.number().int().min(16).max(4096), height: z.number().int().min(16).max(4096), layers: z.array(layer).max(studioLimits.canvasLayers) });
+export const artboard = z.strictObject({ id, name: label, width: z.number().int().min(16).max(artboardSide), height: z.number().int().min(16).max(artboardSide), layers: z.array(layer).max(studioLimits.canvasLayers) });
 export const canvasPage = z.strictObject({ id, name: label, artboards: z.array(artboard).max(studioLimits.canvasArtboards) });
 export const document = z.strictObject({ id, slug: z.string(), name: label, revision: z.number().int(), mode: canvasMode.optional(), engine: engineId.optional(), pages: z.array(canvasPage).max(studioLimits.canvasPages) });
 export type Bounds = z.infer<typeof bounds>;

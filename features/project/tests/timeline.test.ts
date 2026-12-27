@@ -149,11 +149,11 @@ test('history keeps the latest edit and bounds older snapshots by count and UTF-
   const document = fixture();
   const entry = (revision: Project['revision']) => ({ command: 'project.track.add' as const, revision, before: document, after: document });
   let history = emptyHistory();
-  for (let revision = 1; revision <= 52; revision++) history = remember(history, entry(revision));
-  assert.equal(history.past.length, 50);
+  for (let revision = 1; revision <= 502; revision++) history = remember(history, entry(revision));
+  assert.equal(history.past.length, 500);
   assert.equal(history.past[0]?.revision, 3);
   const large = { ...document, metadata: { text: 'é'.repeat(33_000_000) } };
-  const latest = { ...entry(53), before: large, after: large };
+  const latest = { ...entry(503), before: large, after: large };
   const trimmed = remember(history, latest);
   assert.deepEqual(trimmed, { past: [latest], future: [] });
 });

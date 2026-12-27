@@ -282,15 +282,15 @@ test('source and output raster headers must fit the Craft dimensions', async con
   const root = await directory(context);
   const session = await documentSession({ directory: root, signal });
   const source = join(root, 'raster.gif');
-  for (const [width, height] of [[8193, 1], [8000, 8000]] as const) {
+  for (const [width, height] of [[16_385, 1], [16_385, 16_000]] as const) {
     const bytes = Buffer.from(gif);
     bytes.writeUInt16LE(width, 6);
     bytes.writeUInt16LE(height, 8);
     await writeFile(source, bytes);
-    await assert.rejects(session.stage({ source: { path: source, mime: 'image/gif' }, name: 'source.gif' }), { code: 'invalid_input', message: /32 megapixels/ });
+    await assert.rejects(session.stage({ source: { path: source, mime: 'image/gif' }, name: 'source.gif' }), { code: 'invalid_input', message: /268 megapixels/ });
     const path = session.output('render.gif');
     await writeFile(path, bytes);
-    await assert.rejects(session.validate({ path, mime: 'image/gif' }), { code: 'invalid_input', message: /8192 pixels/ });
+    await assert.rejects(session.validate({ path, mime: 'image/gif' }), { code: 'invalid_input', message: /16384 pixels/ });
   }
 });
 

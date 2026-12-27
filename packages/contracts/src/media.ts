@@ -114,7 +114,7 @@ export type FFmpegStatus = z.infer<typeof ffmpegStatus>;
 
 export const silenceResult = z.strictObject({
   state: z.enum(['ok', 'no-audio']),
-  ranges: z.array(z.strictObject({ startMs: count, endMs: count, durationMs: count })).max(500),
+  ranges: z.array(z.strictObject({ startMs: count, endMs: count, durationMs: count })).max(5000),
 });
 export type SilenceResult = z.infer<typeof silenceResult>;
 

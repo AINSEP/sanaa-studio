@@ -25,7 +25,7 @@ export async function stageSource(source: Source, target: string) {
   await copySource(source.path, target);
   const size = source.mime === psdMime ? await readPsdSize(target) : await readSizeOfType(target, source.mime);
   if (!size) throw new Refusal('invalid_input', 'This image file does not match its type. Import it again.');
-  if (size.width * size.height > maxPixels) throw new Refusal('invalid_input', 'This image is larger than 32 megapixels, which PhotoCraft edits do not support.');
+  if (size.width * size.height > maxPixels) throw new Refusal('invalid_input', 'This image is larger than 268 megapixels, which PhotoCraft edits do not support.');
 }
 
 /** The size in an image header of the same type as `mime`. */
@@ -61,7 +61,7 @@ export async function checkOutput(path: string, format: ExportFormat): Promise<S
 
 function withinLimits({ width, height }: ImageHeader): Size {
   if (width > maxSide || height > maxSide || width * height > maxPixels) {
-    throw new Refusal('invalid_input', 'The edited image is larger than 8192 pixels a side or 32 megapixels.');
+    throw new Refusal('invalid_input', 'The edited image is larger than 16384 pixels a side or 268 megapixels.');
   }
   return { width, height };
 }

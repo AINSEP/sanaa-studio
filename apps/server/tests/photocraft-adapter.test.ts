@@ -157,14 +157,14 @@ test('aborting a run stops the program and its children before staging is cleare
 }));
 
 test('output must be a regular file in the requested format within the size limits', posixOnly, () => withEngine({}, async context => {
-  await writeFile(join(context.bin, 'wide.png'), pngBytes(8193, 1));
+  await writeFile(join(context.bin, 'wide.png'), pngBytes(16_385, 1));
   await writeFile(join(context.bin, 'large.png'), pngBytes(1, 1));
   await truncate(join(context.bin, 'large.png'), 1024 ** 3 + 1);
   const cases: [string, (error: unknown) => boolean][] = [
     [': > "$out"', incident],
     ['/bin/ln -s "$dir/out.png" "$out"', incident],
     ['/bin/cp "$dir/out.jpg" "$out"', incident],
-    ['/bin/cp "$dir/wide.png" "$out"', refusal('invalid_input', /8192 pixels/)],
+    ['/bin/cp "$dir/wide.png" "$out"', refusal('invalid_input', /16384 pixels/)],
     ['/bin/ln "$dir/large.png" "$out"', refusal('invalid_input', /1 GiB/)],
   ];
   for (const [run, expected] of cases) {
@@ -174,15 +174,15 @@ test('output must be a regular file in the requested format within the size limi
   }
 }));
 
-test('sources outside the allow-list, mislabelled or over 32 megapixels are refused before the program runs', posixOnly, () => withEngine({}, async context => {
+test('sources outside the allow-list, mislabelled or over 268 megapixels are refused before the program runs', posixOnly, () => withEngine({}, async context => {
   const huge = pngBytes(1, 1);
-  huge.writeUInt32BE(6000, 16);
-  huge.writeUInt32BE(6000, 20);
+  huge.writeUInt32BE(20_000, 16);
+  huge.writeUInt32BE(20_000, 20);
   await writeFile(join(context.root, 'huge-blob'), huge);
   const runs = async () => (await lines(join(context.bin, 'launches.log'))).filter(line => line === 'run').length;
   await assert.rejects(runOf(context, { source: { path: context.library, mime: 'image/gif' } }), refusal('invalid_input', /PNG, JPEG, WebP and PSD/));
   await assert.rejects(runOf(context, { source: { path: context.library, mime: 'image/jpeg' } }), refusal('invalid_input', /does not match/));
-  await assert.rejects(runOf(context, { source: { path: join(context.root, 'huge-blob'), mime: 'image/png' } }), refusal('invalid_input', /32 megapixels/));
+  await assert.rejects(runOf(context, { source: { path: join(context.root, 'huge-blob'), mime: 'image/png' } }), refusal('invalid_input', /268 megapixels/));
   assert.equal(await runs(), 0);
   assert.deepEqual(await readdir(context.staging), []);
 }));
@@ -195,12 +195,12 @@ test('a PSD source is staged as source.psd and flattened to the requested format
   assert.ok((await lines(join(context.bin, 'launches.log'))).includes('run'));
 }));
 
-test('a file named PSD without a matching header, or over 32 megapixels, is refused before the program runs', posixOnly, () => withEngine({}, async context => {
+test('a file named PSD without a matching header, or over 268 megapixels, is refused before the program runs', posixOnly, () => withEngine({}, async context => {
   const version = psdBytes(40, 30);
   version.writeUInt16BE(9, 4);
   const cases: [Buffer, RegExp][] = [
     [pngBytes(40, 30), /does not match/], [Buffer.from('8BPS'), /does not match/], [version, /does not match/],
-    [psdBytes(0, 30), /does not match/], [psdBytes(6000, 6000), /32 megapixels/],
+    [psdBytes(0, 30), /does not match/], [psdBytes(20_000, 20_000), /268 megapixels/],
   ];
   for (const [bytes, message] of cases) {
     await writeFile(context.library, bytes);

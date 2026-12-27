@@ -6,6 +6,7 @@ import { ZodError } from 'zod';
 import { bindCanvas, migrations } from '../index.js';
 import { createCanvasRepo } from '../src/adapters/sql/repo.js';
 import { renderSvg } from '../src/svg.js';
+import { buildPenPath } from '../src/pen.js';
 import { canvasTestDeps, createMemoryCanvas, runCanvasContract } from '../testing/index.js';
 import { testDatabase } from '../../../development/test-support/sql.js';
 import type { CanvasRenderer } from '../src/ports.js';
@@ -49,7 +50,7 @@ test('canvas.document.create refuses incomplete, conflicting and invalid sizes b
   await assert.rejects(execute({ width: 1080 }), { code: 'invalid_input', message: /both width and height/ });
   await assert.rejects(execute({ preset: 'story', width: 1080, height: 1920 }), { code: 'invalid_input', message: /either an artboard preset or custom/ });
   await assert.rejects(execute({ width: 15, height: 4096 }), ZodError);
-  await assert.rejects(execute({ width: 16, height: 4097 }), ZodError);
+  await assert.rejects(execute({ width: 16, height: 16_385 }), ZodError);
   await assert.rejects(execute({ width: 1080.5, height: 1920 }), ZodError);
   await assert.rejects(execute({ preset: 'poster' }), ZodError);
   assert.deepEqual(await service.list({ limit: 10 }), []);
@@ -225,4 +226,20 @@ test('a document ten times the old size saves, reopens, undoes and exports', asy
     await service.exportSvg({ documentId, artboardId, id: randomUUID() });
     assert.equal(exported.match(/#112233/g)?.length, 5000);
   } finally { db.close(); }
+});
+
+test('an 8000 px artboard holds a long paragraph, and a pen path of hundreds of anchors', async () => {
+  const { service } = bindCanvas(canvasTestDeps(createMemoryCanvas()));
+  const documentId = randomUUID(), artboardId = randomUUID();
+  const created = await service.create({ id: documentId, name: 'Banner', pageId: randomUUID(), artboardId, width: 8000, height: 8000 });
+  const paragraph = 'A long line of words for a very large poster. '.repeat(400);
+  const layer: Layer = { id: randomUUID(), parentId: null, name: 'Body', rotation: 0, bounds: { x: 0, y: 0, width: 1, height: 1 },
+    content: { kind: 'text', text: paragraph, color: '#000000', fontSize: 40 } };
+  await service.add({ documentId, artboardId, revision: 0, layer });
+  const saved = (await service.get(documentId)).pages[0]!.artboards[0]!;
+  assert.equal(created.pages[0]!.artboards[0]!.width, 8000);
+  const svg = await renderSvg({ board: saved, image: async () => '' });
+  assert.ok(svg.includes('very large poster'));
+  const anchors = Array.from({ length: 700 }, (_, index) => ({ point: { x: (index % 80) * 90, y: Math.floor(index / 80) * 90 } }));
+  assert.ok(buildPenPath(anchors, { width: 8000, height: 8000, closed: false }));
 });
