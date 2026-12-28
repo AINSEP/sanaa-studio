@@ -40,3 +40,12 @@ test('settings of an unexpected shape are left alone', () => {
   assert.equal(startingSettings(themes.designcraft, '[]', 'light'), undefined);
   assert.equal(startingSettings(themes.materialcraft, 'note = """\n[prefs.appearance]\n"""\n', 'light'), undefined);
 });
+
+test('MaterialCraft is given a shortcut for Close all, and one the owner chose stays', () => {
+  const prepare = themes.materialcraft.prepare!;
+  assert.equal(prepare(null), '[shortcutOverrides]\n"ui.closeAll" = "Ctrl+Alt+Shift+K"\n');
+  const others = 'a = 1\n[shortcutOverrides]\n"ui.about" = "Ctrl+J"\n';
+  assert.equal(prepare(others), 'a = 1\n[shortcutOverrides]\n"ui.closeAll" = "Ctrl+Alt+Shift+K"\n"ui.about" = "Ctrl+J"\n');
+  const own = '[shortcutOverrides]\n"ui.closeAll" = "Ctrl+J"\n';
+  assert.equal(prepare(own), own);
+});

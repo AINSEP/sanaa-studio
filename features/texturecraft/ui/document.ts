@@ -1,7 +1,7 @@
-import { type EditorDocument, type EditorDocumentPort, swapDocument } from '@sanaa/contracts';
+import { type EditorDocument, type EditorDocumentPort, ReleaseBlocked, swapDocument } from '@sanaa/contracts';
 import {
-  captureDownload, chooseFile, editorLoadMs, type EditorView, frameView, guardsLeaving, holdInput, pageCalls, pause,
-  pressKey, until,
+  captureDownload, chooseFile, editorLoadMs, type EditorView, filedCopy, frameView, guardsLeaving, holdInput, pageCalls,
+  pause, pressKey, releaseEditor, until,
 } from '@sanaa/contracts/browser';
 
 /*
@@ -55,6 +55,7 @@ function texturePage(view: EditorView, names: Names) {
 export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPort {
   const calls = pageCalls(frame);
   const names: Names = {};
+  const copy = filedCopy();
   const run = <T>(work: (page: ReturnType<typeof texturePage>, view: EditorView) => Promise<T>) => calls(() => {
     const view = frameView(frame);
     return work(texturePage(view, names), view);
@@ -62,7 +63,13 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
   return {
     loaded: async () => !!frame.contentWindow && texturePage(frame.contentWindow as EditorView, names).loaded(editorLoadMs),
     open: next => run(page => page.open(next)),
-    save: () => run(page => page.save()),
+    save: () => run(async page => copy.took(await page.save())),
+    filed: copy.filed,
+    // One project, and TextureCraft says itself whether it has unsaved work. Asked before saving, which clears it.
+    release: () => releaseEditor(calls, () => frameView(frame), async view => {
+      if (guardsLeaving(view)) throw new ReleaseBlocked('unsaved');
+      await copy.confirm(await texturePage(view, names).save());
+    }),
     replace: request => run(async (page, view) => {
       const release = holdInput(view);
       try { return await swapDocument(page, request); }

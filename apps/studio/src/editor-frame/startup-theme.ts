@@ -15,7 +15,7 @@ function beforeOpen(moduleId: string, start: (canWrite: boolean) => void) {
   if (!locks) { start(false); return; }
   let release!: () => void;
   const closed = new Promise<void>(resolve => { release = resolve; });
-  const name = 'sanaa.editor-settings.' + moduleId;
+  const name = lease(moduleId);
   void locks.request(name + '.opening', async () => {
     const first = await locks.request(name, { ifAvailable: true }, lock => !!lock);
     // Queue our lease before the next opener can check for open instances.
@@ -40,7 +40,36 @@ function prime(theme: EditorStartupTheme, raw: string | null, scheme: ColorSchem
   return next;
 }
 
+const lease = (moduleId: string) => 'sanaa.editor-settings.' + moduleId;
+const holders = async (moduleId: string) => ((await navigator.locks.query()).held ?? []).filter(lock => lock.name === lease(moduleId)).length;
+
+/** Why a new frame of this editor would not start in Studio's mode, if it would not. */
+export async function settingsBlock(moduleId: string) {
+  if (!navigator.locks) return 'no-settings' as const;
+  return await holders(moduleId) > 1 ? 'other-tab' as const : undefined;
+}
+
+/** For a reload, once the old frame is gone: the next one starts in Studio's mode, whatever the editor saved. */
+export async function forgetStartedScheme(moduleId: string) {
+  // The old frame's lease goes a moment after it does, and the next one must be first to write the settings.
+  for (let attempt = 0; attempt < 100 && await holders(moduleId) > 0; attempt += 1) await new Promise(resolve => setTimeout(resolve, 50));
+  localStorage.removeItem(themeStamp(moduleId));
+}
+
+/** Add what Studio needs the editor to start with, whether or not its mode changes. */
+function prepare(theme: EditorStartupTheme, raw: string | null) {
+  if (!theme.prepare || (raw === null && theme.legacyKey && localStorage.getItem(theme.legacyKey))) return raw;
+  const next = theme.prepare(raw);
+  if (next !== null && next !== raw) localStorage.setItem(theme.key, next);
+  return next;
+}
+
 function startTheme(moduleId: string, theme: EditorStartupTheme, canWrite: boolean) {
+  const started = chooseScheme(moduleId, theme, canWrite);
+  return canWrite ? prepare(theme, started) : started;
+}
+
+function chooseScheme(moduleId: string, theme: EditorStartupTheme, canWrite: boolean) {
   const stamp = themeStamp(moduleId);
   const raw = localStorage.getItem(theme.key);
   const scheme = worn();
@@ -51,15 +80,19 @@ function startTheme(moduleId: string, theme: EditorStartupTheme, canWrite: boole
   return next;
 }
 
-/** Resolve the navigation URL before the iframe exists. Opening another view never navigates a mounted iframe. */
-export function useEditorSource(moduleId: string, url: string | undefined, load: EditorDocuments['startupTheme']) {
-  const [ready, setReady] = useState<{ url: string; from: string }>();
+/**
+ * Resolve the navigation URL before the iframe exists. Opening another view never navigates a mounted iframe. A new
+ * `generation` resolves it again, for a new iframe.
+ */
+export function useEditorSource({ moduleId, generation = 0 }: { moduleId: string; generation?: number }, url: string | undefined,
+  load: EditorDocuments['startupTheme']) {
+  const [ready, setReady] = useState<{ url: string; from: string; generation: number }>();
   useEffect(() => {
     if (!url || !load) return;
-    return openWithTheme({ moduleId, url, load }, next => setReady({ url: next, from: url }));
-  }, [moduleId, url, load]);
+    return openWithTheme({ moduleId, url, load }, next => setReady({ url: next, from: url, generation }));
+  }, [moduleId, url, load, generation]);
   if (!load) return url;
-  return ready?.from === url ? ready?.url : undefined;
+  return ready && ready.from === url && ready.generation === generation ? ready.url : undefined;
 }
 
 function openWithTheme({ moduleId, url, load }: Source, ready: (url: string) => void) {

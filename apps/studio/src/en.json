@@ -1188,5 +1188,21 @@
   "Send or post to other people": "Send or post to other people",
   "Change who has access": "Change who has access",
   "Other plugin and connected-tool changes": "Other plugin and connected-tool changes",
-  "Other browser actions": "Other browser actions"
+  "Other browser actions": "Other browser actions",
+  "Editors": "Editors",
+  "Reload editors to match the theme": "Reload editors to match the theme",
+  "When Studio turns light or dark, an open TextureCraft, MaterialCraft or DesignCraft saves a copy of its project to the Library, reloads and reopens it. Reloading clears the editor’s undo history. An editor that cannot be saved safely stays as it is.": "When Studio turns light or dark, an open TextureCraft, MaterialCraft or DesignCraft saves a copy of its project to the Library, reloads and reopens it. Reloading clears the editor’s undo history. An editor that cannot be saved safely stays as it is.",
+  "Reload to match theme": "Reload to match theme",
+  "Reloading…": "Reloading…",
+  "Saves a copy to the Library first. Reloading clears the editor’s undo history.": "Saves a copy to the Library first. Reloading clears the editor’s undo history.",
+  "Not reloaded.": "Not reloaded.",
+  "This editor is also open in another Studio tab. Close it there, then try again.": "This editor is also open in another Studio tab. Close it there, then try again.",
+  "This browser does not let Studio change the editor’s settings, so a reload would keep the same mode.": "This browser does not let Studio change the editor’s settings, so a reload would keep the same mode.",
+  "The project was not saved. Close any dialog in the editor. A project that was never saved, or an editor with nothing open, cannot be reloaded this way.": "The project was not saved. Close any dialog in the editor. A project that was never saved, or an editor with nothing open, cannot be reloaded this way.",
+  "The editor did not answer. Close any dialog in it, then try again.": "The editor did not answer. Close any dialog in it, then try again.",
+  "The project changed while it was being saved. Try again.": "The project changed while it was being saved. Try again.",
+  "The editor still has unsaved work. Try again.": "The editor still has unsaved work. Try again.",
+  "Another document is open in the editor and may not be saved. Save it and close it there, then try again.": "Another document is open in the editor and may not be saved. Save it and close it there, then try again.",
+  "Studio could not check the other open documents.": "Studio could not check the other open documents.",
+  "The editor reloaded but did not reopen the project. It is saved in your Library.": "The editor reloaded but did not reopen the project. It is saved in your Library."
 }

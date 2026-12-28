@@ -16,6 +16,8 @@ export const controlActions = {
   'read-error.tsx': { 'failed.forEach': 'transport:read-retry', 'read.retry': 'transport:read-retry' },
   'CatalogFeedback.tsx': { retry: 'transport:modules-catalog-refresh' },
   'EditorFrames.tsx': { 'model.install': 'modules.engine.install' },
+  // Reloads the frame only; the save and reopen it makes are each module's own document tools.
+  'reload.tsx': { 'model.run': 'transport:reload-editor-frame' },
   'FFmpegRow.tsx': { 'model.install': 'media.ffmpeg.install', 'model.recheck': 'media.ffmpeg.status' },
   'ModulesPage.tsx': {
     'model.add': 'modules.install', 'model.remove': 'modules.uninstall', request: 'human-decision:modules.uninstall',

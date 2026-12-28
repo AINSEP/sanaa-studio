@@ -20,6 +20,11 @@ export type CliCapabilities = z.output<typeof cliCapabilities>;
  * Local access has its own tools so changes go through the access approval flow.
  */
 export const studioSettings = z.strictObject({
+  /**
+   * When Studio turns light or dark, an open TextureCraft, MaterialCraft or DesignCraft saves its project, reloads and
+   * reopens it. Off by default: a reload clears the editor's undo history.
+   */
+  reloadEditorsOnTheme: z.boolean(),
   /** Keep GPS and other location metadata in images that modules file into the Library. Off by default. */
   keepLocation: z.boolean(),
   /** Remove private metadata from new module outputs where supported. */
@@ -48,6 +53,7 @@ export type StudioSettings = z.output<typeof studioSettings>;
 export const settingsDefaults: StudioSettings = {
   keepLocation: false, stripMetadata: true, personalCliTools: true, alwaysOn: true, stopOnExit: false, historyCompaction: true, localAccess: 'open',
   fullCliAccess: true,
+  reloadEditorsOnTheme: false,
   cliCapabilities: { shell: true, fileWrite: true, web: true, subagents: true, workflows: true, loginEnvironment: true },
 };
 /** A change to some settings. Unknown keys are refused, so a typo or a stale client fails instead of storing junk. */
@@ -55,6 +61,7 @@ export const settingsPatch = z.strictObject({
   keepLocation: z.boolean().optional(), stripMetadata: z.boolean().optional(), personalCliTools: z.boolean().optional(),
   alwaysOn: z.boolean().optional(), stopOnExit: z.boolean().optional(), fullCliAccess: z.boolean().optional(),
   historyCompaction: z.boolean().optional(),
+  reloadEditorsOnTheme: z.boolean().optional(),
   /** Always the whole object: a saved value replaces every switch. */
   cliCapabilities: cliCapabilities.optional(),
 });
