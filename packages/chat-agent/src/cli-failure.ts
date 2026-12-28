@@ -1,6 +1,6 @@
 import { CliFailure, Refusal, SessionLost } from '@sanaa/contracts';
 import { cliSignInMessage, cliUsageLimit } from './native-events.js';
-import { cliText } from './redaction.js';
+import { cliText, resetTimeText } from './redaction.js';
 
 /** The parts of Jini's `failure` record (on a run's `end` and `error` events) that Studio reports. */
 export type CliRecord = { vendorMessage?: string; stderrTail?: string; exitCode?: number; signal?: string };
@@ -38,7 +38,7 @@ function usageNotice({ report }: CliEvidence, cause: Error | undefined, { env, t
   const messageText = limitText(report, cause);
   if (messageText === undefined) return undefined;
   const reportedTime = reset.exec(messageText)?.[1];
-  const time = reportedTime && cliText(reportedTime, env, [token]);
+  const time = reportedTime && resetTimeText(reportedTime, env, [token]);
   const message = 'The CLI reached its usage limit.';
   return time ? message + ' Resets at ' + time + '.' : message;
 }

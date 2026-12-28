@@ -1,3 +1,4 @@
+import { isCredentialEnvName } from '@jini-ai/agent-runtime/provider-env';
 import { redactDiagnosticDetail, redactSecrets } from '@jini-ai/core/redaction';
 
 export function incidentDetail(error: unknown, env?: NodeJS.ProcessEnv) {
@@ -14,6 +15,16 @@ export function cliText(text: string, env: NodeJS.ProcessEnv, secrets: string[])
   const spanning = [...secrets, ...values.filter(value => value.includes('\n'))];
   return redactSecrets({ input: text }, { exactSecrets: spanning }).split(/[\r\n]+/).map(line => line.trim()).filter(Boolean)
     .slice(-20).map(line => redactLine(line, values)).join(' | ');
+}
+
+/**
+ * A reset time already matched as a date, clock time and time zone, shown in the chat. Only credential-named values
+ * are withheld from it: ordinary settings (a shell level of 3, TZ) would otherwise blank parts of every time.
+ */
+export function resetTimeText(time: string, env: NodeJS.ProcessEnv, secrets: string[]) {
+  const credentials = [process.env, env].flatMap(source => Object.entries(source))
+    .flatMap(([name, value]) => value && isCredentialEnvName({ name }) ? [value] : []);
+  return redactLine(time, [...credentials, ...secrets]);
 }
 
 function secretValues(env?: NodeJS.ProcessEnv) {
