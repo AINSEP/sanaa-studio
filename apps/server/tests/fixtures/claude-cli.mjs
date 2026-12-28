@@ -68,7 +68,7 @@ async function reply(prompt) {
   else assertLocked();
   if (personal) assertPersonalSetup();
   else assertStudioOnly();
-  const mcpServers = live ? liveServers : JSON.parse(await readFile(option('--mcp-config'), 'utf8')).mcpServers;
+  const mcpServers = await toolServers();
   // Jini merges the chat folder's own .mcp.json into the staged file only when personal settings are on.
   assert.deepEqual(Object.keys(mcpServers).sort(), personal ? ['jini', 'personal'] : ['jini']);
   failOnRequest(prompt);
@@ -86,6 +86,10 @@ async function reply(prompt) {
     await new Promise(resolve => setInterval(resolve, 60_000));
   }
   emit({ type: 'result', subtype: 'success', session_id: session, stop_reason: 'end_turn', usage: { input_tokens: 3, output_tokens: 7 } });
+}
+
+async function toolServers() {
+  return live ? liveServers : JSON.parse(await readFile(option('--mcp-config'), 'utf8')).mcpServers;
 }
 
 function failOnRequest(prompt) {
