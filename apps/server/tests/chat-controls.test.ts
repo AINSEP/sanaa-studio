@@ -165,8 +165,12 @@ test('the saved model and folder fill a message that names neither, for their ow
 });
 
 const calls = async (bin: string) => (await readFile(join(bin, 'calls.jsonl'), 'utf8')).trim().split('\n')
-  .map(line => z.object({ args: z.array(z.string()), cwd: z.string(), prompt: z.string(), pid: z.number() }).parse(JSON.parse(line)));
+  .map(line => z.object({ args: z.array(z.string()), cwd: z.string(), prompt: z.string(), pid: z.number(),
+    images: z.array(z.string()).optional() }).parse(JSON.parse(line)));
 const flag = (args: string[], name: string) => args[args.indexOf(name) + 1];
+/** `codex exec` takes the model as a flag; the app server takes it as a config value. */
+const launchModel = (args: string[]) => args.includes('app-server')
+  ? JSON.parse(args.find(arg => arg.startsWith('model='))?.slice(6) ?? 'null') as string : flag(args, '--model');
 
 // With Full CLI access, Jini leaves an alias such as `sonnet` for the CLI to resolve. A locked chat launches the
 // concrete model the CLI lists for it.
@@ -180,8 +184,8 @@ for (const [cli, fullAccess, launched] of [
     await nativeTurn(app, cli);
     assert.match(await send(app, { provider: cli, message: 'Reply with the fixture route.', model: 'fixture-picked-model' }), /"status":"succeeded"/);
     const [plain, picked] = await calls(app.bin);
-    assert.equal(flag(plain!.args, '--model'), launched);
-    assert.equal(flag(picked!.args, '--model'), 'fixture-picked-model');
+    assert.equal(launchModel(plain!.args), launched);
+    assert.equal(launchModel(picked!.args), 'fixture-picked-model');
   });
 }
 
@@ -357,7 +361,10 @@ test('a real CLI is told each attached file, and Codex also takes the image as a
   const [call] = await calls(app.bin);
   assert.match(call!.prompt, /chat\.attachment\.read[\s\S]*image "poster\.png"/);
   assert.ok(call!.prompt.includes('(id ' + file.path + ', path '));
-  assert.ok(call!.args.includes('-i'), call!.args.join(' '));
+  // The app server takes the image with the turn rather than as an `-i` argument.
+  assert.ok(call!.args.includes('app-server'), call!.args.join(' '));
+  assert.equal(call!.images?.length, 1);
+  assert.match(call!.images![0]!, /\.png$/);
 });
 
 test('the folder chooser says why it is missing, and returns the picked folder', async context => {

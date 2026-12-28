@@ -1,6 +1,6 @@
 # Jini integration requests
 
-Jini dependencies resolve from npm at 0.7.61. Sketch now consumes the published `@jini-ai/canvas/adapters/excalidraw` binding. The older entries describe decisions made before that migration. No linked or modified checkout is required.
+Jini dependencies resolve from npm at 0.7.62. Sketch now consumes the published `@jini-ai/canvas/adapters/excalidraw` binding. The older entries describe decisions made before that migration. No linked or modified checkout is required.
 
 | Gap or integration edge | Phase 1 decision |
 | --- | --- |
@@ -72,7 +72,7 @@ Jini 0.7.7 provides app-owned Codex rollouts and an isolated SQLite index throug
 
 ## Image metadata
 
-- **Match Studio's lossless EXIF filing.** Let hosts set the existing image byte budget and allow tags by EXIF directory. Studio keeps Artist and Copyright in IFD0 and retains Interop fields whose numeric IDs overlap GPS tags. Drop unreadable EXIF and continue saving when the picture container can be scrubbed safely.
+- **Match Studio's lossless EXIF filing.** Let hosts set the existing image byte budget and allow tags by EXIF directory. Studio keeps Artist and Copyright in IFD0 and retains Interop fields whose numeric IDs overlap GPS tags. Drop unreadable EXIF and continue saving when the picture container can be scrubbed safely. 0.7.62 `@jini-ai/file-processor` accepts `allowedExifTags` per directory with a 256 MiB limit; moving Studio's scrubbers to it is still to do.
 
 ## Desktop updates
 
@@ -84,4 +84,4 @@ Jini 0.7.7 provides app-owned Codex rollouts and an isolated SQLite index throug
 ## Chat redaction and approval cards (0.7.61)
 
 - Revisit the chat redactor with the next Jini release.
-- **Let a host hide the Approval cards tab, or connect its own categories.** `ChatSettingsDialog` always shows the tab. Without a store it lists Jini's defaults as disabled switches, which do not control Studio's approval cards.
+- 0.7.62 hides the Approval cards tab while a host connects no store, so Studio needs no wiring. Studio asks for deletes only and offers no category switches.

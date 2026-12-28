@@ -10,7 +10,7 @@ for arg in "$@"; do
       printf '%s\n' '2.1.341 (Claude Code)'
       exit 0 ;;
     --help)
-      printf '%s\n' '--model --append-system-prompt --setting-sources --chrome'
+      printf '%s\n' '--model --append-system-prompt --setting-sources --chrome --name --replay-user-messages'
       exit 0 ;;
   esac
 done

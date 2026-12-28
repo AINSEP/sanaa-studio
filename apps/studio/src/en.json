@@ -1184,6 +1184,8 @@
   "Frames per second": "Frames per second",
   "Creation progress": "Creation progress",
   "Approval cards": "Approval cards",
+  "Delete from this computer?": "Delete from this computer?",
+  "This CLI cannot show the delete approval card. Update the CLI and try again.": "This CLI cannot show the delete approval card. Update the CLI and try again.",
   "Pay, buy or move money": "Pay, buy or move money",
   "Send or post to other people": "Send or post to other people",
   "Change who has access": "Change who has access",
