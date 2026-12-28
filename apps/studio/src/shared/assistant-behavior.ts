@@ -51,10 +51,11 @@ function useStopOnExit({ composer, visible, activeRun }: Omit<Options, 'session'
 }
 
 function useBehaviorSettings({ api, stamp }: Options['session']) {
-  const { key, fetch } = useSettingsQuery(api);
+  const query = useSettingsQuery(api);
+  const { key } = query;
   const cache = useCachedLoader<StudioSettings>({ key });
   // A new function each render, so a render after the cached answer turns stale still reads again.
-  const { data, error, refetch } = useFetchQuery({ key, fetch: () => fetch() });
+  const { data, error, refetch } = useFetchQuery({ key, fetch: () => query.fetch() });
   const seen = useRef(stamp);
   useEffect(() => {
     // The chat transport refreshes the session after an assistant reply.
