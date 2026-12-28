@@ -34,3 +34,15 @@ test('an opener that fails to start or exits with an error is reported', async t
   const messages = written.mock.calls.map(call => String(call.arguments[0])).filter(line => line.startsWith('Could not open a browser.'));
   assert.equal(messages.length, 2);
 });
+
+test('the Windows browser opener uses the system tool path and passes the link as an argument', async () => {
+  const child = opener();
+  const url = 'http://127.0.0.1:1/';
+  const requests: { command: string; args: string[] }[] = [];
+  openBrowser(url, { platform: 'win32', launch: async request => { requests.push(request); return child; } });
+  await setImmediate();
+  assert.equal(requests.length, 1);
+  assert.match(requests[0]!.command, /^(?:[a-z]:\\|\\\\).*\\System32\\rundll32\.exe$/i);
+  assert.deepEqual(requests[0]!.args, ['url.dll,FileProtocolHandler', url]);
+  assert.equal(child.unrefs, 1);
+});

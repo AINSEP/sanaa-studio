@@ -1,3 +1,4 @@
+import { windowsSystemTool } from '@jini-ai/platform';
 import { execFileBuffered } from '@jini-ai/platform/shell';
 import { appendFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -25,9 +26,9 @@ export async function stageFfmpeg({ root, destination, platform = process.platfo
     'The source archives are in `source/` beside this file, and on the release page ' + releasePage + '\n');
 }
 
-// Relative names: a drive letter would read as a host name to the tar that comes with Git on Windows.
+// Relative names: a drive letter can read as a host name to tar.
 async function extract(destination) {
-  const tar = process.platform === 'win32' ? 'tar.exe' : 'tar';
+  const tar = process.platform === 'win32' ? windowsSystemTool({ relativePath: ['tar.exe'] }) : 'tar';
   const { ok, stderr } = await execFileBuffered(tar, ['-xzf', 'release.tar.gz'], { cwd: destination, timeout: 120_000 });
   if (!ok) throw new Error('tar could not extract FFmpeg: ' + stderr);
 }

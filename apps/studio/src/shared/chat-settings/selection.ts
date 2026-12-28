@@ -6,12 +6,8 @@ export type Change = Omit<ChatSettingsChange, 'conversationId'>;
 type Selection = ChatPaneAgentSelection;
 
 /** What the conversation asks the picker for. Jini resolves it against each model list. */
-export function requested({ provider, model, reasoning }: ChatSettings, selected: ProviderId, agents: readonly ChatPaneAgent[]): Selection {
-  const agentId = provider ?? selected;
-  // Jini's picker lists an alias such as `opus` under the model it stands for.
-  const listed = agents.find(agent => agent.id === agentId)?.models?.find(option => option.id === model);
-  const named = listed?.resolvedId ?? model;
-  return { agentId, ...(named ? { model: named } : {}), ...(reasoning ? { reasoning } : {}) };
+export function requested({ provider, model, reasoning }: ChatSettings, selected: ProviderId): Selection {
+  return { agentId: provider ?? selected, ...(model ? { model } : {}), ...(reasoning ? { reasoning } : {}) };
 }
 
 const same = (a: Selection, b: Selection) => a.agentId === b.agentId && a.model === b.model && a.reasoning === b.reasoning;
