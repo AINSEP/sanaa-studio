@@ -5,7 +5,6 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { ReleaseBlocked, settingsDefaults } from '@sanaa/contracts';
 import { reloadEditor, type ReloadSteps } from '../src/editor-frame/reload-rules.js';
 import { EditorReloadSetting } from '../src/pages/EditorReloadSetting.js';
-import type { Session } from '../src/shared/hooks.js';
 
 /** The steps of one reload, each noted as it runs. */
 function steps(change: Partial<ReloadSteps> = {}) {
@@ -65,8 +64,8 @@ test('a project that does not reopen is pointed to in the Library', async () => 
 
 test('the setting is off until the owner turns it on, and says that undo history goes', () => {
   assert.equal(settingsDefaults.reloadEditorsOnTheme, false);
-  const session = { api: {}, invoke: async () => undefined } as unknown as Session;
-  const html = renderToStaticMarkup(createElement(EditorReloadSetting, { session, useTHook: () => key => key }));
+  const model = { settings: { ...settingsDefaults }, saving: false, failed: false, save: async () => undefined };
+  const html = renderToStaticMarkup(createElement(EditorReloadSetting, { model, useTHook: () => key => key }));
   assert.match(html, /Reload editors to match the theme/);
   assert.match(html, /clears the editor’s undo history/);
   assert.doesNotMatch(html, /checked=""/);

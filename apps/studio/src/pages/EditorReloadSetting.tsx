@@ -1,11 +1,10 @@
 import { useId } from 'react';
 import { useT } from '@jini-ai/ui';
 import { Checkbox } from '@jini-ai/ui-kit/react';
-import { usePrivacySettings } from './PrivacySettings.js';
+import type { usePrivacySettings } from './PrivacySettings.js';
 
 /** Whether open editors that only take a theme at startup are reloaded by themselves. Saved with the other settings. */
-export function EditorReloadSetting({ session, useTHook = useT }: { useTHook?: typeof useT; session: Parameters<typeof usePrivacySettings>[0] }) {
-  const model = usePrivacySettings(session);
+export function EditorReloadSetting({ model, useTHook = useT }: { useTHook?: typeof useT; model: ReturnType<typeof usePrivacySettings> }) {
   const t = useTHook();
   const help = useId();
   const { settings, saving, failed } = model;

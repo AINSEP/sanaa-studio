@@ -69,9 +69,7 @@ export function SettingsPage({ tab, ...props }: Props & { tab?: string }) {
 /** Only the open section is mounted, so only it reads anything. */
 function SectionView({ active, ...props }: Props & { active: Section }) {
   const { session, useTHook = useT } = props;
-  if (active === 'appearance') return <>
-    <AppearancePage appearance={props.appearance}/><EditorReloadSetting session={session} useTHook={useTHook}/>
-  </>;
+  if (active === 'appearance') return <><AppearancePage appearance={props.appearance}/><EditorReload {...props}/></>;
   if (active === 'activity' || active === 'memory') return <DiagnosticsPage model={props.diagnostics} page={active === 'memory' ? '/memory' : '/activity'}/>;
   return <div className="page settings-pane">
     {active === 'runtimes' && <Runtimes {...props}/>}
@@ -84,6 +82,10 @@ function SectionView({ active, ...props }: Props & { active: Section }) {
 function Runtimes({ inventory, session, useTHook = useT, usePrivacySettingsHook = usePrivacySettings }: Props) {
   const privacy = usePrivacySettingsHook(session);
   return <><ProviderCard model={inventory} useTHook={useTHook}/><PersonalCliSetting model={privacy} useTHook={useTHook}/></>;
+}
+
+function EditorReload({ session, useTHook = useT, usePrivacySettingsHook = usePrivacySettings }: Props) {
+  return <EditorReloadSetting model={usePrivacySettingsHook(session)} useTHook={useTHook}/>;
 }
 
 function Privacy({ session, useTHook = useT, usePrivacySettingsHook = usePrivacySettings }: Props) {

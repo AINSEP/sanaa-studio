@@ -51,7 +51,8 @@ test('every section is one tab of one page titled Settings, and only the open on
     assert.match(html, expected, tab);
     assert.match(html, /role="tablist" aria-label="Settings sections" aria-orientation="vertical"/, tab);
     assert.match(html, new RegExp('<option value="' + tab + '" selected="">'), tab);
-    assert.equal(privacyReads, tab === 'runtimes' || tab === 'privacy' ? 1 : 0, tab);
+    // Appearance holds a saved setting too: whether open editors reload to match the theme.
+    assert.equal(privacyReads, ['runtimes', 'privacy', 'appearance'].includes(tab) ? 1 : 0, tab);
     for (const [other, unwanted] of Object.entries(content)) if (other !== tab) assert.doesNotMatch(html, unwanted, tab + ' also draws ' + other);
   }
   for (const tab of [undefined, 'nonsense']) assert.match(settings(tab).html, content.runtimes!);
