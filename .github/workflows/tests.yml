@@ -19,6 +19,8 @@ jobs:
     # Drafts skip; marking the PR ready runs the gates.
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
+    # About 11 minutes today. Without a limit a hung test holds the runner for six hours.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
