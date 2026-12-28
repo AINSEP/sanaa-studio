@@ -88,10 +88,12 @@ async function start({ config, root, resources }: { config: z.output<typeof env>
     const link = announcePairing({ config, address, ownerSession });
     if (caller === 'agent' && link && config.SANAA_OPEN_BROWSER === '1') openBrowser(link);
   };
-  const entry = resolve(config.SANAA_AGENT_ENTRY ?? file('../../agent/dist/agent.mjs'));
+  const sourceAgent = fromSource && config.SANAA_AGENT_ENTRY === undefined;
+  const entry = resolve(config.SANAA_AGENT_ENTRY ?? file(sourceAgent ? '../../agent/src/main.ts' : '../../agent/dist/agent.mjs'));
   const settings = traceSettings(config, root);
   const trace = resources.trace = await openTrace(settings);
   const agent = resources.agent = createAgentClient({ execPath: process.execPath, entry, cwd: dirname(entry), electron: Boolean(process.versions.electron),
+    ...(sourceAgent ? { nodeArgs: ['--conditions=@sanaa/source', '--import', 'tsx'] } : {}),
     state: resolve(root, 'agent-state'), endpoint: () => address + '/mcp', commandGuidance: commandGuidance + '\n\n' + localAccessGuidance,
     // Without a working SQLite driver the server has no trace, and the worker, on the same runtime, skips it too.
     ...(trace ? { trace: settings } : {}),
