@@ -1169,5 +1169,11 @@
   "New animation": "New animation",
   "Create animation": "Create animation",
   "Frames per second": "Frames per second",
-  "Creation progress": "Creation progress"
+  "Creation progress": "Creation progress",
+  "Approval cards": "Approval cards",
+  "Pay, buy or move money": "Pay, buy or move money",
+  "Send or post to other people": "Send or post to other people",
+  "Change who has access": "Change who has access",
+  "Other plugin and connected-tool changes": "Other plugin and connected-tool changes",
+  "Other browser actions": "Other browser actions"
 }
