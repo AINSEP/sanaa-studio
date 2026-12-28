@@ -1,6 +1,6 @@
 # Jini integration requests
 
-Jini dependencies resolve from npm at 0.7.60. Sketch now consumes the published `@jini-ai/canvas/adapters/excalidraw` binding. The older entries describe decisions made before that migration. No linked or modified checkout is required.
+Jini dependencies resolve from npm at 0.7.61. Sketch now consumes the published `@jini-ai/canvas/adapters/excalidraw` binding. The older entries describe decisions made before that migration. No linked or modified checkout is required.
 
 | Gap or integration edge | Phase 1 decision |
 | --- | --- |
@@ -57,7 +57,7 @@ Jini 0.7.7 provides app-owned Codex rollouts and an isolated SQLite index throug
 ## Portable tabs and built-in appearance
 
 - Jini 0.7.8 `TabBar` supports icons, counts and roving keyboard focus, but does not expose tab IDs, `aria-controls` or a panel slot. Export those associations so hosts can connect panels without wrapping the keyboard primitives. Studio renders the associated tabs and panels using the published keyboard rules for its horizontal tab strips.
-- Expose composable Appearance sections and an early browser boot helper for multiple validated, host-scoped themes. Studio keeps its local preferences and one optional WOFF2-only import in browser storage. It reuses the validator, token parser, accent contrast helper and fallback bridge without installing a second appearance service.
+- Expose composable Appearance sections and an early browser boot helper for multiple validated, host-scoped themes. Studio keeps its local preferences and one optional WOFF2-only import in browser storage. It reuses the validator, token parser, accent contrast helper and fallback bridge without installing a second appearance service. 0.7.61 adds `@jini-ai/theming/browser`, whose `startAppearance` follows Jini's appearance-service state; it does not read Studio's local preference and imported theme.
 
 ## Full CLI access
 
@@ -80,3 +80,8 @@ Jini 0.7.7 provides app-owned Codex rollouts and an isolated SQLite index throug
 - Provide an opt-in updater policy that installs only after a successful host pre-restart guard and an explicit restart choice.
 - Expose the child’s request/reply peer from `createNodeSidecarLauncher().launchIpc()` so the server can call the desktop over its existing private channel.
 - Provide installer and signing workflow defaults, with per-platform assets and an update feed restricted to the app’s release tags in a shared GitHub repository.
+
+## Chat redaction and approval cards (0.7.61)
+
+- **Mask letters-only values after a credential label in chat.** 0.7.61 keeps ordinary prose such as `session: blue`, but in chat text it also keeps any letters-only value of up to 24 characters (or up to four hyphenated words) after `session:`, `token:`, `key:`, `secret:` or `password:` followed by a space. 0.7.56 masked `password: supersecretpass`, `token: AbCdEfGhIjKlMnOpQrSt` and `password: correct-horse-battery-staple`. Values with digits, `password=…`, quoted values, compound names such as `api_key:` and the strict log and error redaction are still masked. Spec: keep the prose exception to short lowercase words, and never apply it after `password:`.
+- **Let a host hide the Approval cards tab, or connect its own categories.** `ChatSettingsDialog` always shows the tab. Without a store it lists Jini's defaults as disabled switches, which do not control Studio's approval cards.
