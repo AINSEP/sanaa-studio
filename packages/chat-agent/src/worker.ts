@@ -49,14 +49,8 @@ export function startWorker() {
     const parsed = workerRequest.safeParse(raw);
     if (!parsed.success) return;
     const request = parsed.data;
-    if (request.type === 'cancel') {
-      active.get(request.id)?.abort.abort();
-      return;
-    }
-    if (request.type === 'approval') {
-      approvals.answer(request.ask, request.answer);
-      return;
-    }
+    if (request.type === 'cancel') return void active.get(request.id)?.abort.abort();
+    if (request.type === 'approval') return approvals.answer(request.ask, request.answer);
     if (request.type !== 'run') { void answerQuery(request, { inventory, agents, send }); return; }
     const { turn } = request;
     if (active.has(turn.id)) return;

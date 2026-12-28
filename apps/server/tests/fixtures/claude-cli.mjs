@@ -22,18 +22,29 @@ let turns = Promise.resolve();
 lines.on('line', line => {
   const frame = JSON.parse(line);
   if (frame.type === 'control_response') return hooks.get(frame.response.request_id)?.(frame.response.response);
+  assertSettingSources();
+  if (frame.type === 'control_request') return control(frame);
+  if (frame.type === 'user') answer(frame);
+});
+
+function assertSettingSources() {
   if (personal) assert.ok(!args.includes('--setting-sources'));
   else assert.equal(option('--setting-sources'), '');
-  if (frame.type === 'control_request') return control(frame);
-  if (frame.type !== 'user') return;
+}
+
+function answer(frame) {
   const prompt = JSON.stringify(frame.message.content);
   // Replaying the owner's message is how the real CLI acknowledges it.
   if (live) emit({ type: 'user', uuid: frame.uuid, message: frame.message, session_id: session });
   // What this launch and turn were given, for tests that check them.
   appendFileSync(new URL('./calls.jsonl', import.meta.url), JSON.stringify({ args, cwd: process.cwd(), prompt, pid: process.pid }) + '\n');
-  turns = turns.then(() => reply(prompt)).then(() => { if (!live) lines.close(); })
-    .catch(error => fail(error.stack));
-});
+  turns = turns.then(() => reply(prompt)).then(endOneShot).catch(error => fail(error.stack));
+}
+
+/** A one-shot launch answers one message and leaves. */
+function endOneShot() {
+  if (!live) lines.close();
+}
 
 function control({ request_id, request }) {
   if (request.subtype === 'mcp_set_servers') liveServers = request.servers;

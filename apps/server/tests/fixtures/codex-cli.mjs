@@ -35,7 +35,6 @@ async function serve() {
   const answers = new Map();
   let resumed = false;
   let turns = 0;
-  const notify = (method, params) => emit({ method, params: { threadId: session, ...params } });
   for await (const line of createInterface({ input: process.stdin })) {
     const { id, method, params, result } = JSON.parse(line);
     if (!method) { answers.get(id)?.(result); continue; }
@@ -46,28 +45,48 @@ async function serve() {
     } else if (method === 'turn/start') {
       const turnId = 'turn-' + ++turns;
       emit({ id, result: { turn: { id: turnId } } });
-      const done = status => notify('turn/completed', { turn: { id: turnId, status } });
-      const item = value => notify('item/completed', { turnId, item: value });
-      const prompt = params.input.find(part => part.type === 'text').text;
-      const images = params.input.filter(part => part.type === 'localImage').map(part => part.path);
-      void reply({ prompt, resumed, images }, {
-        started: () => notify('turn/started', { turn: { id: turnId } }),
-        failed: error => notify('turn/completed', { turn: { id: turnId, status: 'failed', error } }),
-        text: (itemId, text) => item({ id: itemId, type: 'agentMessage', text }),
-        tool: (itemId, output) => item({ id: itemId, type: 'mcpToolCall', server: 'jini', tool: 'execute_readonly_delegated_tool',
-          status: 'completed', result: output }),
-        async askToDelete() {
-          const command = 'rm -rf fixture-folder';
-          notify('item/started', { turnId, item: { id: 'delete-1', type: 'commandExecution', command, cwd: process.cwd() } });
-          const answered = new Promise(resolve => answers.set('delete-request', resolve));
-          emit({ id: 'delete-request', method: 'item/commandExecution/requestApproval',
-            params: { threadId: session, turnId, itemId: 'delete-1', command, cwd: process.cwd() } });
-          return (await answered).decision === 'accept';
-        },
-        completed: () => done('completed'),
-      });
-    } else emit({ id, result: method === 'initialize' ? { userAgent: 'codex_cli_rs/0.1.0' } : {} });
+      startTurn({ turnId, input: params.input, resumed, answers });
+    } else emit({ id, result: resultFor(method) });
   }
+}
+
+function resultFor(method) {
+  return method === 'initialize' ? { userAgent: 'codex_cli_rs/0.1.0' } : {};
+}
+
+function notify(method, params) {
+  emit({ method, params: { threadId: session, ...params } });
+}
+
+function startTurn({ turnId, input, resumed, answers }) {
+  const done = status => notify('turn/completed', { turn: { id: turnId, status } });
+  const item = value => notify('item/completed', { turnId, item: value });
+  const prompt = input.find(part => part.type === 'text').text;
+  const images = input.filter(part => part.type === 'localImage').map(part => part.path);
+  void reply({ prompt, resumed, images }, {
+    started: () => notify('turn/started', { turn: { id: turnId } }),
+    failed: error => notify('turn/completed', { turn: { id: turnId, status: 'failed', error } }),
+    text: (itemId, text) => item({ id: itemId, type: 'agentMessage', text }),
+    tool: (itemId, output) => item({ id: itemId, type: 'mcpToolCall', server: 'jini', tool: 'execute_readonly_delegated_tool',
+      status: 'completed', result: output }),
+    askToDelete: () => askToDelete(turnId, answers),
+    completed: () => done('completed'),
+  });
+}
+
+/** The app server's approval request for a shell delete; true when it is accepted. */
+async function askToDelete(turnId, answers) {
+  const command = 'rm -rf fixture-folder';
+  notify('item/started', { turnId, item: { id: 'delete-1', type: 'commandExecution', command, cwd: process.cwd() } });
+  const answered = new Promise(resolve => answers.set('delete-request', resolve));
+  emit({ id: 'delete-request', method: 'item/commandExecution/requestApproval',
+    params: { threadId: session, turnId, itemId: 'delete-1', command, cwd: process.cwd() } });
+  return (await answered).decision === 'accept';
+}
+
+async function deleteReply(say) {
+  say.text('text-1', await say.askToDelete() ? 'Fixture deleted the folder.' : 'Fixture kept the folder.');
+  say.completed();
 }
 
 async function reply({ prompt: userPrompt, resumed, images }, say) {
@@ -80,10 +99,7 @@ async function reply({ prompt: userPrompt, resumed, images }, say) {
   const authorization = JSON.parse(stanza.match(/Authorization = ("[^"]*")/)[1]);
   say.started();
   if (userPrompt.includes('fixture auth error')) return say.failed({ message: 'HTTP 401 Unauthorized from the fixture provider.' });
-  if (userPrompt.includes('fixture delete')) {
-    say.text('text-1', await say.askToDelete() ? 'Fixture deleted the folder.' : 'Fixture kept the folder.');
-    return say.completed();
-  }
+  if (userPrompt.includes('fixture delete')) return deleteReply(say);
   const response = await fetch(url, {
     method: 'POST', headers: { authorization, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'execute_readonly_delegated_tool', arguments: { toolId: 'get_page_context', input: {} } } }),
