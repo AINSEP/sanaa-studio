@@ -47,6 +47,8 @@
 
 - **Appearance.** Studio sets the saved appearance mode before the iframe opens, using the editor-specific mode field when one is already saved. The row tracks the editor’s saved mode. Once open, the editor stays mounted and keeps its appearance and document when Studio changes mode. A new frame applies Studio’s mode if it has changed.
 
+- **Reload to match theme.** When the open editor no longer matches Studio, a button (or, with the setting on, the theme change itself) saves the front document to the Library, reloads and reopens it; undo history starts over. It stays as it is while any other document is open, saved or not: DesignCraft has no close-all and no unsaved warning on the web. Studio checks by comparing the drawn tab strip across Next Document, and proves the shortcut works by opening the filed copy as a second tab. It was run with WebGL2 in software; on a graphics device where the canvas cannot be read it says it could not check and does not reload.
+
 - **Driving it.** The build has no embedding mode and no page object. Studio presses Ctrl+O and answers the file picker, presses Ctrl+S and takes the file the download would have been, and presses Ctrl+W.
 - **AI tools.** `design.document.open|look|edit|revert|save` take a `.designcraft` or IDML Library file. `edit` runs catalog commands with the DesignCraft engine on a copy of the open document and swaps it in front: save, close (no question, as it was just saved), open. The editor's own undo history starts over; `revert` takes the last AI edit back. `look` returns page 1 as a PNG made by `file.exportPng` and what `document.inspect` says.
 - **Saving.** `design.document.save` adds a `.designcraft` Library item with the opened file as its source, also when an IDML file was opened.
