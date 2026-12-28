@@ -1,3 +1,4 @@
+import { createNodeIpcChannel } from '@jini-ai/sidecar/supervisor/node';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { dirname, isAbsolute, resolve } from 'node:path';
@@ -5,7 +6,7 @@ import { once } from 'node:events';
 import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import { z } from 'zod';
-import { craftEnginePaths, type CraftEnginePathVariable, type Invocation } from '@sanaa/contracts';
+import { craftEnginePaths, desktopUpdateChannel, type CraftEnginePathVariable, type Invocation, type DesktopUpdateRequest } from '@sanaa/contracts';
 import { createAgentClient } from '@sanaa/chat-agent';
 import { localTracePath, openTrace as openTraceFile } from '@sanaa/trace-sqlite';
 import { lockDataRoot } from './adapters/sql/database.js';
@@ -112,7 +113,7 @@ async function composeHost({ config, root, agent, trace, recovery }: Composed) {
   const mediaPlugin = config.SANAA_MEDIA_PLUGIN ?? file(fromSource
     ? '../../../content/agent-plugin-overlays/ffmpeg-transcode/jini/guidance.json' : './ffmpeg-guidance.json');
   return compose({ root, parentPid: config.SANAA_DESKTOP_PID ?? process.pid, pid: process.pid,
-    path, windows,
+    path, windows, desktopUpdates: desktopUpdates(config),
     voiceSource: file('./voice-speech-helper.swift'), mediaPlugin, agent,
     textFonts: fromSource ? undefined : file('./fonts'),
     observability: trace?.observability, onLocalAccessLocked: recovery, agentSelfApproval: config.SANAA_TEST_AGENT_SELF_APPROVAL === '1',
@@ -189,6 +190,16 @@ type Launch = { config: z.output<typeof env>; address: string; ownerSession: Own
 
 function launchFromDesktop(config: Launch['config']) {
   return config.SANAA_DESKTOP_PID === process.ppid && process.connected;
+}
+
+function desktopUpdates(config: Launch['config']) {
+  if (!launchFromDesktop(config)) return undefined;
+  const ipc = createNodeIpcChannel({ peer: {
+    get connected() { return process.connected; },
+    send: (message, callback) => process.send?.(message, undefined, undefined, callback) ?? false,
+    on: process.on.bind(process), removeListener: process.removeListener.bind(process),
+  } }, { channel: desktopUpdateChannel, timeoutMs: 20_000 });
+  return (payload: DesktopUpdateRequest) => ipc.request({ payload });
 }
 
 function announce({ config, address, ownerSession, locked }: Launch & { locked: boolean }) {

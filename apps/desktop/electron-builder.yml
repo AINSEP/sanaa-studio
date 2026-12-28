@@ -2,11 +2,17 @@ appId: studio.sanaa.desktop
 productName: Sanaa Studio
 npmRebuild: false
 asar: true
+artifactName: Sanaa-Studio-${version}-${arch}.${ext}
+publish:
+  provider: generic
+  # The desktop selects a versioned release before it reads update metadata.
+  url: https://github.com/AINSEP/sanaa-studio/releases/download/
 directories:
   app: out/application
   buildResources: build
   output: release
 mac:
+  target: [dmg, zip]
   icon: build/icon.icns
   # Electron 44 and later do not run on older macOS.
   minimumSystemVersion: '13.0'
@@ -15,8 +21,10 @@ mac:
     NSMicrophoneUsageDescription: Sanaa Studio records your voice when you dictate a message.
     NSSpeechRecognitionUsageDescription: Sanaa Studio writes down what is said, on this Mac, for dictation and captions.
 win:
+  target: nsis
   icon: build/icon.ico
 linux:
+  target: AppImage
   icon: build/icon.png
 extraResources:
   - from: out/payload

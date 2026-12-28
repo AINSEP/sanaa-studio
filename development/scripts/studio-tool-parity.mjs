@@ -30,7 +30,7 @@ const craftFactories = new Map([
 for (const file of files().filter(file => /^features\/[^/]+\/manifest\.ts$/.test(file))) {
   walk(source(file), node => rememberNamespace(file, node));
 }
-const toolFile = /(?:\/tools|studio-tools|direct-tools|^apps\/server\/src\/modules)\.ts$/;
+const toolFile = /(?:\/tools|studio-tools|desktop-update-tools|direct-tools|^apps\/server\/src\/modules)\.ts$/;
 for (const file of files().filter(file => toolFile.test(file))) walk(source(file), node => {
   toolDefinition(node, declared);
   collectCraftTools(file, node);

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, protocol, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, protocol, shell } from 'electron';
 import { installFatalExceptionHandlers } from '@jini-ai/desktop-host';
 import { createAppWindow } from '@jini-ai/desktop-host/electron/windows';
 import { routeQuitSignals } from '@jini-ai/desktop-host/shutdown';
@@ -8,6 +8,8 @@ import { delimiter, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { automationSwitches } from './automation.js';
+import { registerStudioUpdateBridge } from './update-bridge.js';
+import { studioUpdates } from './updates.js';
 import { guardEditorLeave } from './leave-window.js';
 import { quitThroughServer } from './lifecycle.js';
 import { createDesktopReporter } from './reporter.js';
@@ -43,7 +45,9 @@ for (const [key, value] of automationSwitches({ args: process.argv, customPort: 
 
 let stopping = false;
 let child: ReturnType<typeof spawnServer> | undefined;
-let askToClose: (() => void) | undefined;
+let leave: ReturnType<typeof guardEditorLeave> | undefined;
+let restartApproved = false;
+const updates = studioUpdates({ logger, reporter, quitIdle: () => !stopping && !forced, restart: () => leave?.update() });
 let forced = false;
 function paths() {
   const relative = (entry: string) => fileURLToPath(new URL(entry, import.meta.url));
@@ -57,7 +61,7 @@ async function boot() {
   const homeBin = join(homedir(), '.local', 'bin');
   const exec = serverExecutable({ packaged: app.isPackaged, resources: process.resourcesPath, execPath: process.execPath });
   child = spawnServer({ ...paths(), exec, data: environment.SANAA_DATA_DIR ?? app.getPath('userData'),
-    path: [environment.PATH, homeBin].filter(Boolean).join(delimiter) });
+    path: [environment.PATH, homeBin].filter(Boolean).join(delimiter) }, updates.tool);
   const { address, cookie } = await child.ready;
   if (stopping || forced) return;
   child.child.once('exit', (code, signal) => {
@@ -66,7 +70,9 @@ async function boot() {
   studioProtocol.install({ address, cookie, report: error => {
     reporter.record({ error, operation: 'desktop.protocol', step: 'Load Studio resource' });
   } });
+  registerStudioUpdateBridge({ app, ipcMain, window: () => BrowserWindow.getAllWindows()[0], restart: updates.restart });
   openStudioWindow();
+  updates.start();
 }
 
 /** Recorded before the dialog: showErrorBox blocks this process, so nothing after it runs until someone answers. */
@@ -85,10 +91,11 @@ function openStudioWindow() {
     void dialog.showMessageBox({ type: 'error', message: 'Studio could not show its window.', detail: errorId, buttons: ['Retry', 'Quit'] })
       .then(({ response }) => { if (response === 0) retry(); else app.quit(); });
   } });
-  askToClose = guardEditorLeave(window, (parent, options) => dialog.showMessageBox(parent, options), error => {
-    reporter.record({ error, operation: 'desktop.leave', step: 'Leave Studio' });
+  leave = guardEditorLeave(window, (parent, options) => dialog.showMessageBox(parent, options), {
+    update: () => { restartApproved = true; },
+    report: error => { reporter.record({ error, operation: 'desktop.leave', step: 'Leave Studio' }); },
   });
-  window.once('closed', () => { askToClose = undefined; });
+  window.once('closed', () => { leave = undefined; });
 }
 
 function forceQuit() {
@@ -112,10 +119,12 @@ if (claimStudio(app, () => BrowserWindow.getAllWindows()[0])) {
 }
 app.on('window-all-closed', () => app.quit());
 app.on('before-quit', event => {
-  if (!forced && askToClose && BrowserWindow.getAllWindows().length) {
+  if (!forced && leave && BrowserWindow.getAllWindows().length) {
     event.preventDefault();
-    askToClose();
+    leave.close();
     return;
   }
-  quitThroughServer({ event, server: child, stopping, beginStop: () => { stopping = true; }, quit: () => app.quit() });
+  if (quitThroughServer({ event, server: child, stopping, beginStop: () => { stopping = true; }, quit: () => app.quit() })) return;
+  if (restartApproved && !forced && updates.finalQuit()) event.preventDefault();
 });
+app.on('will-quit', updates.willQuit);

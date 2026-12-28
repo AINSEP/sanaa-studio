@@ -8,5 +8,17 @@
   "Studio could not check for unsaved work.": "Studio could not check for unsaved work.",
   "Studio could not save all of the unsaved work to the Library.": "Studio could not save all of the unsaved work to the Library.",
   "Cancel": "Cancel",
-  "OK": "OK"
+  "OK": "OK",
+  "A Studio update is ready.": "A Studio update is ready.",
+  "Restart Studio when you are ready to install it.": "Restart Studio when you are ready to install it.",
+  "Restart to update": "Restart to update",
+  "Later": "Later",
+  "Studio could not download the update.": "Studio could not download the update.",
+  "Studio could not check for updates.": "Studio could not check for updates.",
+  "Updates are available in installed copies of Studio.": "Updates are available in installed copies of Studio.",
+  "Updates are unavailable on this platform.": "Updates are unavailable on this platform.",
+  "Updates on Linux require the Studio AppImage.": "Updates on Linux require the Studio AppImage.",
+  "This copy of Studio updates through the Microsoft Store.": "This copy of Studio updates through the Microsoft Store.",
+  "Close the other copies of Studio first.": "Close the other copies of Studio first.",
+  "Save your work before restarting Studio.": "Save your work before restarting Studio."
 }

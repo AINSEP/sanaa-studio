@@ -3,6 +3,7 @@ export const controlActions = {
   'CraftPage.tsx': { switchSource: 'human-decision:transport:choose-craft-source', inspectAsset: 'film.inspect', exportAsset: 'film.transcode', createDocument: 'anim.create', loadMore: 'library.list' },
   'lazy-view.tsx': { 'window.location.reload': 'transport:reload-studio-chunk' },
   'SettingsPage.tsx': { openSection: 'transport:tab-selection' },
+  'DesktopUpdates.tsx': { 'model.save': 'settings.desktop_updates.set', 'model.checkForUpdates': 'settings.desktop_updates.check', restart: 'human-decision:transport:restart-for-update' },
   'LocalAccess.tsx': { requestChange: 'settings.local_access.set' },
   'StorageSettings.tsx': { clear: 'media.cache.clear' },
   'PrivacySettings.tsx': { 'model.save': 'studio.settings.set' },

@@ -17,6 +17,12 @@ defaults:
   run:
     shell: bash
 jobs:
+  gates:
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/tests.yml
+  shell-browser:
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/shell-browser.yml
   package:
     strategy:
       fail-fast: false
@@ -32,13 +38,47 @@ jobs:
           node-version: '24'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Check the release tag
+        if: ${{ !cancelled() && github.event_name == 'push' }}
+        run: node apps/desktop/scripts/desktop-release.mjs
       - run: pnpm build
         if: ${{ !cancelled() }}
       # Downloads the published FFmpeg release for this system and puts it in the app.
       - if: ${{ !cancelled() }}
         run: node apps/desktop/scripts/stage-payload.mjs
       - run: pnpm --filter @sanaa/desktop exec electron-builder --dir --publish never
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && github.event_name != 'push' }}
+      - name: Build installers and update assets
+        if: ${{ !cancelled() && github.event_name == 'push' }}
+        env:
+          CSC_LINK: ${{ runner.os == 'macOS' && secrets.MAC_CSC_LINK || '' }}
+          CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.MAC_CSC_KEY_PASSWORD || '' }}
+          APPLE_ID: ${{ runner.os == 'macOS' && secrets.MAC_APPLE_ID || '' }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ runner.os == 'macOS' && secrets.MAC_APPLE_APP_SPECIFIC_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.MAC_APPLE_TEAM_ID || '' }}
+        run: |
+          args=()
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            args+=("-c.publish.channel=latest-$(node -p process.arch)")
+            mac_signed=true
+            for value in "$CSC_LINK" "$CSC_KEY_PASSWORD" "$APPLE_ID" "$APPLE_APP_SPECIFIC_PASSWORD" "$APPLE_TEAM_ID"; do
+              if [[ -z "$value" ]]; then mac_signed=false; fi
+            done
+            if [[ "$mac_signed" == true ]]; then
+              args+=(-c.forceCodeSigning=true)
+              export SANAA_MAC_SIGNED=true
+            else
+              unset CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
+              export CSC_IDENTITY_AUTO_DISCOVERY=false
+            fi
+          fi
+          pnpm --filter @sanaa/desktop exec electron-builder --publish never "${args[@]}"
+          if [[ "${SANAA_MAC_SIGNED:-}" == true ]]; then
+            apps=(apps/desktop/release/mac*/*.app)
+            codesign --verify --deep --strict "${apps[0]}"
+            xcrun stapler validate "${apps[0]}"
+          fi
+          node apps/desktop/scripts/desktop-release.mjs --assets
       # The launch check installs an editor, whose engine runs in Bubblewrap; this runner allows that only to a named profile.
       - name: Let Bubblewrap make user namespaces
         if: ${{ !cancelled() && runner.os == 'Linux' }}
@@ -79,3 +119,33 @@ jobs:
         with:
           name: studio-${{ matrix.os }}
           path: apps/desktop/release/
+      - uses: actions/upload-artifact@v4
+        if: ${{ success() && github.event_name == 'push' }}
+        with:
+          name: desktop-release-${{ matrix.os }}
+          if-no-files-found: error
+          path: |
+            apps/desktop/release/*.AppImage
+            apps/desktop/release/*.exe
+            apps/desktop/release/*.dmg
+            apps/desktop/release/*.zip
+            apps/desktop/release/*.blockmap
+            apps/desktop/release/latest*.yml
+  publish:
+    needs: [gates, shell-browser, package]
+    if: ${{ success() && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/desktop-v') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-release-*
+          path: installers
+      - name: Publish desktop release
+        run: |
+          gh release create "$GITHUB_REF_NAME" installers/*/* --verify-tag --draft --latest=false --generate-notes
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest=false

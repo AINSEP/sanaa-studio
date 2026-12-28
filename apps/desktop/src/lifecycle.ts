@@ -7,11 +7,12 @@ export type OwnedServer = {
 
 export function quitThroughServer(required: { event: { preventDefault(): void }; server: OwnedServer | undefined; stopping: boolean; beginStop(): void; quit(): void }) {
   const { event, server, stopping, beginStop, quit } = required;
-  if (!server || stopping) return;
+  if (!server || stopping) return false;
   const nothingToDrain = server.child.exitCode !== null || server.child.signalCode !== null;
-  if (decideBeforeQuit({ phase: 'idle', nothingToDrain }) !== 'drain') return;
+  if (decideBeforeQuit({ phase: 'idle', nothingToDrain }) !== 'drain') return false;
   event.preventDefault();
   beginStop();
   server.child.once('close', quit);
   server.stop();
+  return true;
 }

@@ -74,6 +74,13 @@ Jini 0.7.7 provides app-owned Codex rollouts and an isolated SQLite index throug
 
 - **Match Studio's lossless EXIF filing.** Let hosts set the existing image byte budget and allow tags by EXIF directory. Studio keeps Artist and Copyright in IFD0 and retains Interop fields whose numeric IDs overlap GPS tags. Drop unreadable EXIF and continue saving when the picture container can be scrubbed safely.
 
+## Desktop updates
+
+- Provide a settings row that shows the installed app version, the automatic-update preference, check results and whether a restart is available.
+- Provide an opt-in updater policy that installs only after a successful host pre-restart guard and an explicit restart choice.
+- Expose the child’s request/reply peer from `createNodeSidecarLauncher().launchIpc()` so the server can call the desktop over its existing private channel.
+- Provide installer and signing workflow defaults, with per-platform assets and an update feed restricted to the app’s release tags in a shared GitHub repository.
+
 ## Chat redaction and approval cards (0.7.61)
 
 - Revisit the chat redactor with the next Jini release.

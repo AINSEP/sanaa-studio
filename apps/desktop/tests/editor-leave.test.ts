@@ -81,3 +81,19 @@ test('close replies come only from the Studio top frame of the window being clos
   mainFrame.url = 'https://studio/library';
   assert.equal(accepts(contents, mainFrame), false);
 });
+
+test('a restart to update waits until the editor can confirm all work is saved', async () => {
+  const calls: string[] = [];
+  let items: readonly string[] | undefined = ['Poster.psd'];
+  const leave = editorLeave({
+    inspect: async () => items, choose: async intent => { calls.push('show:' + intent); return 'discard'; },
+    save: async () => true, saveFailed: async () => undefined, leave: intent => { calls.push(intent); },
+  });
+  await leave('update');
+  items = undefined;
+  await leave('update');
+  assert.deepEqual(calls, ['show:update', 'show:update']);
+  items = [];
+  await leave('update');
+  assert.deepEqual(calls, ['show:update', 'show:update', 'update']);
+});

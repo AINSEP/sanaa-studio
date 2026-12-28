@@ -8,6 +8,8 @@
     "start": "node scripts/dev-app.mjs"
   },
   "dependencies": {
+    "@jini-ai/node-adapters": "0.7.61",
+    "electron-updater": "6.8.3",
     "@sanaa/contracts": "workspace:*",
     "@jini-ai/desktop-host": "0.7.61",
     "@jini-ai/core": "0.7.61",
