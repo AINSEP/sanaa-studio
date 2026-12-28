@@ -1,13 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ChatSettingsDialog } from '@jini-ai/chat/react';
 import type { ChatPaneComposerHandle } from '@jini-ai/chat/react/chat-pane';
 import type { useT } from '@jini-ai/ui';
-import { useCachedLoader, useFetchMutation, useFetchQuery, useFetchQueryScope } from '@jini-ai/ui/fetch-query';
+import { useCachedLoader, useFetchMutation, useFetchQuery } from '@jini-ai/ui/fetch-query';
 import { settingsDefaults, studioSettings, type StudioSettings } from '@sanaa/contracts';
 import type { ComponentProps, RefObject } from 'react';
 import { useChatExit } from '../shell/page-slots.js';
 import { permissionsPort } from './assistant-permissions.js';
 import type { Session } from './hooks.js';
+import { useSettingsQuery } from './settings-query.js';
 
 type BehaviorPorts = Pick<ComponentProps<typeof ChatSettingsDialog>, 'alwaysOn' | 'stopOnExit' | 'historyCompaction' | 'multipleAgents' | 'permissions'>;
 type Options = {
@@ -50,13 +51,11 @@ function useStopOnExit({ composer, visible, activeRun }: Omit<Options, 'session'
 }
 
 function useBehaviorSettings({ api, stamp }: Options['session']) {
-  const scope = useFetchQueryScope({ owner: api });
-  const key = useMemo(() => [scope, 'studio.agent-behavior'], [scope]);
+  const query = useSettingsQuery(api);
+  const { key } = query;
   const cache = useCachedLoader<StudioSettings>({ key });
-  const { data, error, refetch } = useFetchQuery({ key, fetch: async () => {
-    const result = await api.invoke('studio.settings.get', {});
-    return studioSettings.parse(result.ok ? result.value : undefined);
-  } });
+  // A new function each render, so a render after the cached answer turns stale still reads again.
+  const { data, error, refetch } = useFetchQuery({ key, fetch: () => query.fetch() });
   const seen = useRef(stamp);
   useEffect(() => {
     // The chat transport refreshes the session after an assistant reply.
