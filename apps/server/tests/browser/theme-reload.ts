@@ -38,6 +38,7 @@ function contents(id: string, said: string) {
 export function themeReloadTests(suite: Suite) {
   for (const entry of suite.cases.filter(candidate => candidate.startupTheme)) reloadsItsProject(suite, entry);
   otherWork(suite);
+  elsewhere(suite);
 }
 
 /** The editor in dark Studio, with a Library project open and an AI edit on it that is not saved. */
@@ -159,6 +160,49 @@ function otherWork({ cases, open, source }: Suite) {
     await reloaded(page, 'texturecraft', dark);
     assert.equal(await count(), before);
   }));
+}
+
+/** Where the reload has to wait: another tab owns the settings, or the editor is not showing. */
+function elsewhere({ cases, open, source }: Suite) {
+  const entry = cases.find(candidate => candidate.id === 'texturecraft');
+
+  test('an editor also open in another Studio tab is left as it is', { skip: !entry, timeout: 400_000 }, async () => {
+    const { browserPage: page } = await open('/modules/texturecraft/editor');
+    try {
+      await editorReady(page, 'texturecraft');
+      const second = await page.context().newPage();
+      await second.goto(page.url());
+      await editorReady(second, 'texturecraft');
+      await page.bringToFront();
+      await mark(page, 'texturecraft');
+      await turn(page, 'light');
+      await page.locator(button).click();
+      await page.getByRole('alert').filter({ hasText: 'also open in another Studio tab' }).waitFor();
+      assert.equal(await marked(page, 'texturecraft'), true);
+    } finally {
+      await page.context().close();
+    }
+  });
+
+  test('a theme changed on another page reloads the editor when it next shows', { skip: !entry, timeout: 400_000 },
+    () => inProject({ open, source }, entry!, async ({ page, studio, look }) => {
+      const before = await look();
+      const dark = (await editorPicture(page, 'texturecraft')).brightness;
+      await studio.call('studio.settings.set', { reloadEditorsOnTheme: true });
+      try {
+        await page.locator('.studio-nav a[href$="/library"]').first().click();
+        await turn(page, 'light');
+        await page.waitForTimeout(2_000);
+        const hidden = page.frames().find(frame => frame.url().includes('/editors/texturecraft/'))!;
+        assert.equal(await hidden.evaluate(() => document.documentElement.dataset.browserTest), 'still here', 'A hidden editor is left until it shows.');
+        await page.locator('[data-agent-element="nav-modules"]').click();
+        await page.locator('.studio-modules-list a[href$="/modules/texturecraft/editor"]').click();
+        await reloaded(page, 'texturecraft', dark);
+        assert.equal(await look(), before);
+      } finally {
+        await studio.call('studio.settings.set', { reloadEditorsOnTheme: false });
+      }
+    }));
 }
 
 type Working = { page: Page; studio: Studio; look(): Promise<string>; projects(): Promise<number> };
