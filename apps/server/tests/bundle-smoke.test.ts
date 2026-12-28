@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { access, mkdir, mkdtemp, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -21,7 +21,7 @@ test('compiled loopback host serves history routes and delegates dock runs to it
   await access(entry);
   const root = await mkdtemp(resolve('.cache', 'sanaa-bundle-'));
   const child = spawn(process.execPath, ['--optimize-for-size', entry], {
-    stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: process.env.PATH, SANAA_DATA_DIR: root, SANAA_OPEN_BROWSER: '0' },
+    stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: process.env.PATH, HOME: root, USERPROFILE: root, SANAA_DATA_DIR: root, SANAA_OPEN_BROWSER: '0' },
   });
   const exits = once(child, 'exit');
   try {
@@ -104,29 +104,40 @@ test('startup from source loads the default guidance and removes a dead legacy P
   }
 });
 
-test('the source host lists assistants with a broken built worker', async context => {
+// Records every script the server launches. Swapping the built worker on disk would break whatever else reads that shared build output.
+const recordLaunches = `
+import childProcess from 'node:child_process';
+import { appendFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+for (const name of ['spawn', 'fork']) {
+  const real = childProcess[name];
+  childProcess[name] = (...args) => {
+    appendFileSync(process.env.LAUNCH_LOG, JSON.stringify(args.slice(0, 2)) + '\\n');
+    return real(...args);
+  };
+}
+syncBuiltinESMExports();
+`;
+
+test('the source host lists assistants from the source worker, never the built one', async context => {
   const root = await mkdtemp(resolve('.cache', 'sanaa-source-agent-'));
-  const built = resolve('apps/agent/dist/agent.mjs');
-  const backup = resolve(root, 'agent.mjs');
   context.after(() => rm(root, { recursive: true, force: true }));
-  await rename(built, backup);
+  const log = resolve(root, 'launches.jsonl');
+  const child = sourceServer(root, { LAUNCH_LOG: log }, { preloaded: recordLaunches });
+  const exits = once(child, 'exit');
   try {
-    await writeFile(built, "throw new Error('Broken built worker');");
-    const child = sourceServer(root, { HOME: root, USERPROFILE: root });
-    const exits = once(child, 'exit');
-    try {
-      const address = await ready(child, sourceStartupLimit);
-      const response = await fetch(address + '/api/agents', { signal: AbortSignal.timeout(50_000) });
-      const body = await response.text();
-      assert.equal(response.status, 200, body);
-      const { agents } = JSON.parse(body) as { agents: unknown };
-      assert.ok(chatAgent.array().parse(agents).some(agent => agent.id === 'local'));
-    } finally {
-      child.kill('SIGTERM');
-      await exits;
-    }
+    const address = await ready(child, sourceStartupLimit);
+    const response = await fetch(address + '/api/agents', { signal: AbortSignal.timeout(50_000) });
+    const body = await response.text();
+    assert.equal(response.status, 200, body);
+    const { agents } = JSON.parse(body) as { agents: unknown };
+    assert.ok(chatAgent.array().parse(agents).some(agent => agent.id === 'local'));
+    const launches = await readFile(log, 'utf8');
+    assert.ok(launches.includes(JSON.stringify(resolve('apps/agent/src/main.ts'))), launches);
+    assert.ok(!launches.includes(JSON.stringify(resolve('apps/agent/dist/agent.mjs'))), launches);
   } finally {
-    await rename(backup, built);
+    child.kill('SIGTERM');
+    await exits;
   }
 });
 
@@ -172,7 +183,7 @@ test('startup rolls back the listener and data lock when descriptor publication 
   await mkdir(descriptor);
   const port = await bindPort();
   // Keep the subprocess alive so process exit cannot close the listener or release the SQLite lock.
-  const child = sourceServer(root, { SANAA_PORT: String(port) }, true);
+  const child = sourceServer(root, { SANAA_PORT: String(port) }, { keepAlive: true });
   const exits = once(child, 'exit');
   const deadline = setTimeout(() => child.kill('SIGKILL'), sourceStartupLimit);
   try {
@@ -244,10 +255,13 @@ test('blank engine paths use the managed engine catalog', async context => {
   }
 });
 
-function sourceServer(root: string, environment: NodeJS.ProcessEnv = {}, keepAlive = false) {
-  const preload = keepAlive ? ['--import', 'data:text/javascript,' + encodeURIComponent('process.on("message", () => {})')] : [];
+// HOME is the test's own folder, so no run reads or writes this account's CLI settings.
+function sourceServer(root: string, environment: NodeJS.ProcessEnv = {}, { keepAlive = false, preloaded }: { keepAlive?: boolean; preloaded?: string } = {}) {
+  const scripts = [keepAlive ? 'process.on("message", () => {})' : undefined, preloaded].filter(script => script !== undefined);
+  const preload = scripts.flatMap(script => ['--import', 'data:text/javascript,' + encodeURIComponent(script)]);
   return spawn(process.execPath, ['--conditions=@sanaa/source', '--import', 'tsx', ...preload, 'apps/server/src/main.ts'], {
-    stdio: ['ignore', 'pipe', 'pipe', ...(keepAlive ? ['ipc' as const] : [])], env: { PATH: process.env.PATH, SANAA_DATA_DIR: root, SANAA_OPEN_BROWSER: '0', ...environment },
+    stdio: ['ignore', 'pipe', 'pipe', ...(keepAlive ? ['ipc' as const] : [])],
+    env: { PATH: process.env.PATH, HOME: root, USERPROFILE: root, SANAA_DATA_DIR: root, SANAA_OPEN_BROWSER: '0', ...environment },
   });
 }
 

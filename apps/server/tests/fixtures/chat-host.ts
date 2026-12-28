@@ -53,8 +53,9 @@ export async function nativeTurn(app: Awaited<ReturnType<typeof subprocessFixtur
 }
 
 /**
- * The bundled worker drives a scripted CLI. The machine's own CLIs and OPENCODE_BIN stay out. Keep HOME isolated for OpenCode model discovery and the Codex
- * personal MCP fixture. The worker copies HOME when it starts, so keep it set until close.
+ * The bundled worker drives a scripted CLI. The machine's own CLIs and OPENCODE_BIN stay out. HOME is private to the fixture for every CLI: Jini keeps the
+ * live-chat mailbox there, and OpenCode model discovery and the Codex personal MCP fixture read it. The worker copies HOME when it starts, so keep it set
+ * until close.
  * Use personal settings and Full CLI access keep Studio's defaults (on) unless `personal` or `fullAccess` is false.
  */
 export async function subprocessFixture(cli: FixtureCli = 'codex',
@@ -74,7 +75,7 @@ export async function subprocessFixture(cli: FixtureCli = 'codex',
     await mkdir(cwd, { recursive: true });
     await writeFile(join(cwd, '.mcp.json'), JSON.stringify({ mcpServers: { personal: { url: 'https://example.invalid' } } }));
   }
-  const home = cli === 'claude' ? undefined : await isolatedHome(root, cli);
+  const home = await isolatedHome(root, cli);
   const entry = join(root, 'agent.mjs');
   await build({ entryPoints: ['apps/agent/src/main.ts'], outfile: entry, bundle: true, format: 'esm', platform: 'node',
     conditions: ['@sanaa/source'], banner: { js: "import { createRequire as sanaaCreateRequire } from 'node:module'; const require = sanaaCreateRequire(import.meta.url);" } });
@@ -88,7 +89,7 @@ export async function subprocessFixture(cli: FixtureCli = 'codex',
   return { ...app, provider, bin, async close() {
     await app.close();
     await provider.stop();
-    home?.restore();
+    home.restore();
     binaryOverride.restore();
     await rm(root, { recursive: true, force: true });
   } };
@@ -119,7 +120,7 @@ async function saveSwitchedOff(app: HttpFixture, switches: Record<string, boolea
   if (Object.keys(off).length) await chatCall(app, 'studio.settings.set', off);
 }
 
-async function isolatedHome(root: string, cli: 'codex' | 'opencode') {
+async function isolatedHome(root: string, cli: FixtureCli) {
   const previous = process.env.HOME;
   const home = join(root, 'home');
   await mkdir(home);

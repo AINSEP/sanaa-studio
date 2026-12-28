@@ -25,7 +25,7 @@ async function temporary(context) {
 async function startRunner(context, env = {}) {
   const out = await temporary(context);
   const child = spawn(process.execPath, [join(root, 'run-case.mjs'), tinyPath], {
-    env: { ...process.env, CRAFT_E2E_OUT: out, CRAFT_E2E_ENGINES: join(out, 'engines'), CRAFT_E2E_PAGE: '0', ...env },
+    env: { ...process.env, HOME: out, USERPROFILE: out, CRAFT_E2E_OUT: out, CRAFT_E2E_ENGINES: join(out, 'engines'), CRAFT_E2E_PAGE: '0', ...env },
     stdio: ['ignore', 'pipe', 'inherit'], timeout: 90_000,
   });
   const exit = once(child, 'exit');

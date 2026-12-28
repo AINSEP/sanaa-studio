@@ -1,5 +1,55 @@
 name: Craft modules
 on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    # What the tests below import, launch or are pinned by. Shared Studio code is left to the nightly run.
+    paths:
+      - '.github/workflows/craft-modules.yml'
+      # Engines and editors: each feature pins its release (engine-artifact.ts, editor.ts); *craft also matches "craft" itself.
+      - 'features/*craft/**'
+      - 'packages/craft/**'
+      - 'packages/ffmpeg/**'
+      - 'packages/contracts/src/craft.ts'
+      - 'packages/contracts/src/editor*.ts'
+      - 'packages/contracts/src/modules.ts'
+      - 'packages/contracts/src/browser/**'
+      # The server side that installs, confines and launches them.
+      - 'apps/server/src/adapters/*craft/**'
+      - 'apps/server/src/adapters/engines/**'
+      - 'apps/server/src/adapters/editor-live/**'
+      - 'apps/server/src/adapters/process.ts'
+      - 'apps/server/src/adapters/zip.ts'
+      - 'apps/server/src/adapters/media/*install*.ts'
+      - 'apps/server/src/adapters/media/release-*.ts'
+      - 'apps/server/src/adapters/media/studio-ffmpeg.ts'
+      - 'apps/server/src/composition/index.ts'
+      - 'apps/server/src/composition/modules.ts'
+      - 'apps/server/src/composition/bridges/module-services.ts'
+      - 'apps/server/src/module*.ts'
+      - 'apps/server/src/http/editor-files.ts'
+      # The pages the editor tests open.
+      - 'apps/studio/src/editor-frame/**'
+      - 'apps/studio/src/module-views.ts'
+      - 'apps/studio/src/pages/*Craft*'
+      - 'apps/studio/src/pages/craft*'
+      - 'apps/studio/src/pages/craft-documents/**'
+      - 'apps/studio/src/pages/EditorReloadSetting.tsx'
+      - 'apps/studio/src/themes/editor-surface.css'
+      # The tests, their helpers, and what builds the launcher and server they start.
+      - 'apps/server/tests/craft-modules.e2e.test.ts'
+      - 'apps/server/tests/anicraft-ffmpeg.e2e.test.ts'
+      - 'apps/server/tests/photocraft-sandbox.test.ts'
+      - 'apps/server/tests/photocraft-headless.test.ts'
+      - 'apps/server/tests/fixtures/craft-live*.ts'
+      - 'apps/server/tests/fixtures/photocraft.ts'
+      - 'apps/server/tests/browser/craft-editors.e2e.test.ts'
+      - 'apps/server/tests/browser/cases.ts'
+      - 'apps/server/tests/browser/samples.ts'
+      - 'apps/server/tests/browser/studio.ts'
+      - 'apps/server/tests/browser/theme-reload.ts'
+      - 'development/test-support/zip.ts'
+      - 'development/scripts/build.mjs'
+      - 'development/scripts/craft-launcher.mjs'
   workflow_dispatch:
   schedule:
     - cron: '23 03 * * *'
@@ -13,6 +63,8 @@ defaults:
     shell: bash
 jobs:
   craft-modules:
+    # Drafts skip; marking the PR ready runs the tests.
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
@@ -57,6 +109,8 @@ jobs:
         if: ${{ !cancelled() }}
         run: node --conditions=@sanaa/source --import tsx --test apps/server/tests/craft-modules.e2e.test.ts
   craft-editors:
+    # Drafts skip; marking the PR ready runs the tests.
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
