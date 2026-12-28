@@ -7,7 +7,7 @@ import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import { isTerminalRunState, resolveAlwaysOn, resolveRunEnv } from '@jini-ai/daemon';
 import { extractSessionRefFromEndEvent } from '@jini-ai/daemon/session-coordination';
 import { selectRunHistoryPrompt } from '@jini-ai/daemon/run-start-decisions';
-import { Refusal, SessionLost, type ChatEvent, type WorkerTurn } from '@sanaa/contracts';
+import { Refusal, SessionLost, type ChatEvent, type ConfirmCliAction, type WorkerTurn } from '@sanaa/contracts';
 import { explainCliFailure, type CliRecord, type CliReport } from './cli-failure.js';
 import { opencodeConfiguredEnv } from './environment.js';
 import { ModelUnavailable } from './errors.js';
@@ -33,6 +33,8 @@ const guidance = [
 type NativeTurn = {
   turn: WorkerTurn & { provider: keyof typeof models | typeof externalDriver }; env: NodeJS.ProcessEnv; state: string;
   signal: AbortSignal; emit(event: ChatEvent): void; spawned(): void; commandGuidance: string; trace?: AiTraceSink;
+  /** Asks the owner on a chat card, for a CLI action that needs their answer. */
+  confirm?: ConfirmCliAction;
   executors: NativeExecutors;
   /** `env` already holds the owner's whole login shell, which the CLI is to receive. */
   loginShell?: boolean;
@@ -76,7 +78,7 @@ async function executeNative(required: NativeTurn, recorder: ReturnType<typeof t
   // A fresh run id per attempt: the shared lifecycle keeps finished runs, and a stale-session retry reuses the turn id.
   // The external driver finds its run by the chat's run ID; it has no session, so it is never retried.
   const runId = turn.provider === externalDriver ? turn.id : randomUUID();
-  const context = { runId, endpoint: turn.endpoint, token: turn.token, signal, spawned: required.spawned };
+  const context = { runId, endpoint: turn.endpoint, token: turn.token, signal, spawned: required.spawned, confirm: required.confirm };
   // The executor counts this turn from `get` on, so it is released however the turn ends.
   try {
     return await service.bind(context, () => serveTurn({ required, recorder, service, cwd, runId }));
@@ -157,7 +159,7 @@ async function observeNative({ lifecycle, runId, events, recorder }: {
         break;
     }
   } });
-  const latest = () => latestReport(report, stderrAfterReport);
+  const latest = () => causeReport(latestReport(report, stderrAfterReport), stderr);
   return { session: () => session, evidence: () => ({ failure, stderr, report: latest() }), exit: () => ({ ...exit, authFailed: authReport(latest()),
     sessionLost: sessionLost || cliSessionLost(stderr) }),
     unsubscribe: () => { if (subscription.kind === 'ok') subscription.unsubscribe(); } };
@@ -180,6 +182,15 @@ function latestReport(report: CliReport | undefined, stderr: string): CliReport 
   return { message: lines.slice(index).join('\n'), code: 'RATE_LIMITED' };
 }
 
+/**
+ * A live CLI that dies says why on stderr, and Jini's own report of its death comes after and names no cause. Such a
+ * report gives way to the cause the CLI printed.
+ */
+function causeReport(report: CliReport | undefined, stderr: string) {
+  if (authReport(report) || (report && cliUsageLimit(report.message, report.code))) return report;
+  return latestReport(undefined, stderr) ?? report;
+}
+
 function authReport(report?: CliReport) {
   return !!report && report.code !== 'RATE_LIMITED' && report.code !== 'usage_limit_reached' && cliAuthFailure(report.message, report.code);
 }
@@ -190,7 +201,7 @@ function endFailure({ status, failure }: { status?: string; failure?: CliRecord 
 }
 
 async function launch(required: NativeTurn & { cwd: string; service: NativeExecutor; recorder: ReturnType<typeof traceTurn>; runId: string }) {
-  const { cwd, env, turn, signal, service: { native, agentRuntime, executor } } = required;
+  const { cwd, env, turn, signal, service: { native, agentRuntime, executor, approvals } } = required;
   const message = withChatContext(withPageContext(turn.message, turn.page), turn);
   const coldStartContext = turn.history ? 'Previous Studio conversation (context only):\n' + turn.history + '\n\nCurrent user message:\n' + message : undefined;
   const prompt = selectRunHistoryPrompt({ prompt: message, coldStartContext, resumeSessionId: turn.session, carriesOwnMemory: true });
@@ -208,7 +219,10 @@ async function launch(required: NativeTurn & { cwd: string; service: NativeExecu
   if (!turn.session && turn.conversationId && native.getAgentDef({ id: turn.provider })?.resumesSessionViaCli) {
     await executor.closeLiveChats?.({ chatId: turn.conversationId });
   }
-  await executor.run({ runId: required.runId, agentId: turn.provider, prompt, cwd }, { ...options, systemPromptOverlay }).catch(error => {
+  // A full-access CLI can delete, so Jini asks the owner first and refuses to start without a way to ask. A locked
+  // chat has no tool that deletes, and launches as before.
+  const cards = options.cliParity ? { approvals } : {};
+  await executor.run({ runId: required.runId, agentId: turn.provider, prompt, cwd }, { ...options, ...cards, systemPromptOverlay }).catch(error => {
     signal.throwIfAborted();
     // The CLI may print credentials, local paths or prompt fragments in launch diagnostics.
     const lost = turn.session && error instanceof Error && cliSessionLost(error.message);
@@ -319,11 +333,13 @@ function modelUnavailable() {
   return new ModelUnavailable('OpenCode cannot launch ' + models.opencode + '. Check that the CLI lists this model.');
 }
 
+const noDeleteCard = 'This CLI cannot show the delete approval card. Update the CLI and try again.';
 const pickRefused = 'The chosen model is not available for this CLI. Choose another model.';
 
 function launchMessage(error: unknown, pick?: string) {
   const code = error instanceof Error && 'code' in error ? error.code : undefined;
   if (error instanceof Error && cliAuthFailure(error.message, code)) return cliSignInMessage;
+  if (error instanceof Error && error.message.includes('DELETE_APPROVAL_UNAVAILABLE')) return noDeleteCard;
   return code === 'AGENT_MODEL_UNRESOLVED' ? (pick ? pickRefused : 'The pinned model is not available for this CLI.')
     : 'Studio could not start the CLI with its MCP tools.';
 }

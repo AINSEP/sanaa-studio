@@ -1,4 +1,4 @@
-import type { ChatAgent, ChatAttachmentRef, ChatEvent, ChatInput, ChatMessage, ChatSettings, ClaimedAttachment, CliCapabilities, Conversation, ProviderId, ProviderStatus } from '@sanaa/contracts';
+import type { ChatAgent, ChatAttachmentRef, ChatEvent, ChatInput, ChatMessage, ChatSettings, ClaimedAttachment, CliCapabilities, ConfirmCliAction, Conversation, ProviderId, ProviderStatus } from '@sanaa/contracts';
 
 export type Turn = {
   id: string; provider: ProviderId; message: string; history: string; token: string; session?: string; reasoning?: ChatInput['reasoning'];
@@ -23,7 +23,8 @@ export interface ChatProvider {
   inventory(required: { refresh: boolean; first?: ProviderId; early?: boolean }): Promise<ProviderStatus[]>;
   /** Runtimes with their models. A provider without it offers no model choice. */
   agents?(required: { refresh: boolean; personal?: boolean; first?: ProviderId }): Promise<ChatAgent[]>;
-  run(required: { turn: Turn; signal: AbortSignal; emit(event: ChatEvent): void; spawned?(): void }): Promise<{ session?: string }>;
+  /** `confirm` asks the owner on a chat card; the host supplies it. */
+  run(required: { turn: Turn; signal: AbortSignal; emit(event: ChatEvent): void; spawned?(): void; confirm?: ConfirmCliAction }): Promise<{ session?: string }>;
 }
 /** The owner's persisted runtime choice, so a restart and a fresh browser restore the same provider. */
 export interface ChatSelection {

@@ -118,6 +118,15 @@ export const chatMessage = z.object({
   runStatus: z.enum(['queued', 'running', 'succeeded', 'failed', 'canceled']).optional(),
 });
 
+/** What a CLI is about to delete, sent from the assistant process to Studio so the owner can answer on a chat card. */
+export const cliApprovalRequest = z.strictObject({
+  title: z.string(), warning: z.string(), details: z.array(z.strictObject({ label: z.string(), value: z.string() })),
+});
+/** The owner's answer, in Jini's shape, so a "no" never reads like a card that nobody answered. */
+export const cliApprovalAnswer = z.discriminatedUnion('confirmed', [
+  z.strictObject({ confirmed: z.literal(true) }),
+  z.strictObject({ confirmed: z.literal(false), reason: z.enum(['declined', 'expired', 'abandoned']) }),
+]);
 export const workerTurn = z.strictObject({
   id, message: chatInput.shape.message, provider: providerId, reasoning: chatEffort.optional(), history: z.string().max(120_000),
   page: pageSnapshot.optional(), model: chatModel.optional(), workingDirectory: chatFolder.optional(),
@@ -150,6 +159,10 @@ export type ProviderId = z.output<typeof providerId>;
 export type ChosenProvider = z.output<typeof chosenProvider>;
 export type ProviderStatus = z.output<typeof providerStatus>;
 export type WorkerTurn = z.output<typeof workerTurn>;
+export type CliApprovalRequest = z.output<typeof cliApprovalRequest>;
+export type CliApprovalAnswer = z.output<typeof cliApprovalAnswer>;
+/** Puts a card in the chat and waits for the owner. The card is withdrawn when `signal` aborts. */
+export type ConfirmCliAction = (request: CliApprovalRequest, signal: AbortSignal) => Promise<CliApprovalAnswer>;
 export type ChatAttachmentRef = z.output<typeof chatAttachment>;
 export type ClaimedAttachment = z.output<typeof claimedAttachment>;
 export type ChatSettings = z.output<typeof chatSettings>;

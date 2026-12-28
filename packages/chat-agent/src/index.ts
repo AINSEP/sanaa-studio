@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import type { AgentRunTrackingOutcome, ObservabilityPort } from '@jini-ai/core/contracts/observability';
-import { chatRunMs, CliFailure, Refusal, SessionLost, type ChatEvent, type ChatAgent, type ProviderId, type ProviderStatus, type WorkerTurn } from '@sanaa/contracts';
+import { chatRunMs, CliFailure, Refusal, SessionLost, type ChatEvent, type CliApprovalAnswer, type ConfirmCliAction, type ChatAgent, type ProviderId, type ProviderStatus, type WorkerTurn } from '@sanaa/contracts';
 import { workerReply, workerRequest } from './worker-messages.js';
 import type { TraceSettings } from '@sanaa/trace-sqlite';
 import { spawnAgentProcess } from './process.js';
@@ -18,7 +18,11 @@ export { externalDriverTools } from './external-driver.js';
 type Pull = z.output<typeof workerRequest>;
 type Reply = z.output<typeof workerReply>;
 type ReplyOf<T> = Extract<Reply, { type: T }>;
-type AgentRun = { turn: Omit<WorkerTurn, 'endpoint'>; signal: AbortSignal; emit(event: ChatEvent): void; spawned?(): void };
+type AgentRun = {
+  turn: Omit<WorkerTurn, 'endpoint'>; signal: AbortSignal; emit(event: ChatEvent): void; spawned?(): void;
+  /** Shows the owner a card when the CLI asks to delete. Without it every such question goes unanswered. */
+  confirm?: ConfirmCliAction;
+};
 type ClientOptions = {
   entry: string; execPath: string; electron: boolean; cwd: string; state: string; endpoint(): string; path?: string; commandGuidance: string;
   nodeArgs?: readonly string[]; trace?: TraceSettings; observability?: ObservabilityPort;
@@ -34,11 +38,11 @@ export function createAgentClient(required: ClientOptions) {
     stop,
     sessionScope: resumeScope,
     ...questions(ask),
-    async run({ turn, signal, emit, spawned }: AgentRun) {
+    async run({ turn, signal, emit, spawned, confirm }: AgentRun) {
       const askTurn = (trace?: WorkerTurn['trace']) => {
         signal.throwIfAborted();
         const payload = { type: 'run' as const, turn: { ...turn, endpoint: required.endpoint(), ...(trace === undefined ? {} : { trace }) } };
-        return ask({ type: 'done', id: turn.id, payload, signal, emit, spawned }).then(({ session }) => ({ session }));
+        return ask({ type: 'done', id: turn.id, payload, signal, emit, spawned, confirm }).then(({ session }) => ({ session }));
       };
       const { observability } = required;
       return observability ? trackedRun({ turn, signal, observability, ask: askTurn }) : askTurn();
@@ -147,7 +151,7 @@ type Asked = 'inventory' | 'agents' | 'done';
 const replyMs = { inventory: 20_000, agents: 45_000, done: chatRunMs + 20_000 } as const;
 type Request<T> = {
   type: T; id: string; child: ChildProcess; payload: Pull; signal?: AbortSignal;
-  emit?(event: ChatEvent): void; spawned?(): void; retire(worker: ChildProcess): void;
+  emit?(event: ChatEvent): void; spawned?(): void; confirm?: ConfirmCliAction; retire(worker: ChildProcess): void;
 };
 /** How long a cancelled turn may take to answer before its worker counts as wedged. */
 const cancelGraceMs = 1500;
@@ -158,7 +162,9 @@ function request<T extends Asked>(input: Request<T>) {
   const payload = parsed.data;
   return new Promise<ReplyOf<T>>((resolve, reject) => {
     let grace: NodeJS.Timeout | undefined;
+    const cards = ownerCards({ child, id, signal, confirm: input.confirm });
     const cleanup = () => {
+      cards.close();
       clearTimeout(timer); clearTimeout(grace); signal?.removeEventListener('abort', cancel);
       child.off('message', receive); child.off('exit', lost); child.off('error', lost); child.off('disconnect', lost);
     };
@@ -174,6 +180,8 @@ function request<T extends Asked>(input: Request<T>) {
       const reply = result.data;
       if (reply.type === 'event') { input.emit?.(reply.event); return; }
       if (reply.type === 'spawned') { input.spawned?.(); return; }
+      if (reply.type === 'approval') { cards.ask(reply); return; }
+      if (reply.type === 'approval_withdrawn') { cards.withdraw(reply.ask); return; }
       cleanup();
       const failure = workerFailure({ reply, type, signal });
       if (failure) reject(failure.error);
@@ -190,6 +198,27 @@ function request<T extends Asked>(input: Request<T>) {
     catch (error) { cleanup(); reject(error); return; }
     if (signal?.aborted) cancel();
   });
+}
+
+/** The cards one request has open. Each ends when answered, when the worker withdraws it, or with the request. */
+function ownerCards({ child, id, signal, confirm }: { child: ChildProcess; id: string; signal?: AbortSignal; confirm?: ConfirmCliAction }) {
+  const open = new Map<string, AbortController>();
+  const answer = (ask: string, value: CliApprovalAnswer) => {
+    open.delete(ask);
+    if (child.connected) child.send({ type: 'approval', id, ask, answer: value }, () => undefined);
+  };
+  const unanswered = { confirmed: false, reason: 'abandoned' } as const;
+  return {
+    ask({ ask, request }: ReplyOf<'approval'>) {
+      if (!confirm) return answer(ask, unanswered);
+      const card = new AbortController();
+      open.set(ask, card);
+      const ends = signal ? AbortSignal.any([signal, card.signal]) : card.signal;
+      void confirm(request, ends).then(value => answer(ask, value), () => answer(ask, unanswered));
+    },
+    withdraw(ask: string) { open.get(ask)?.abort(); },
+    close() { for (const card of open.values()) card.abort(); },
+  };
 }
 
 function workerFailure({ reply, type, signal }: { reply: Reply; type: string; signal?: AbortSignal }) {

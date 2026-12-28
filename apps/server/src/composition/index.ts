@@ -26,6 +26,7 @@ import { createModuleStore, modulesMigration } from '../adapters/sql/modules.js'
 import { createSettingsStore, settingsMigration } from '../adapters/sql/settings.js';
 import { openDatabase, startHistoryMaintenance } from '../adapters/sql/database.js';
 import { createApprovals } from '../approvals.js';
+import { withDeleteCards } from './bridges/cli-approvals.js';
 import { createErrors } from '../errors.js';
 import { closeInOrder } from '../lifecycle.js';
 import { createMemoryReader } from '../memory.js';
@@ -129,7 +130,7 @@ async function mountAssistant({ required, db, errors, clock }: HostInput,
   let library: ChatMedia | undefined;
   const chatRuntime = await createChatRuntime({ root, errors, picker: required.folderPicker, media: () => library! });
   rollback.push(() => chatRuntime.close());
-  const chat = await slices.chat.mount({ db, root, provider: withAgentSettings(required.agent ?? offline, settings), approvals, errors, clock,
+  const chat = await slices.chat.mount({ db, root, provider: withDeleteCards(withAgentSettings(required.agent ?? offline, settings), approvals), approvals, errors, clock,
     runtime: chatRuntime, selection: { read: () => settings.chatProvider(), save: provider => settings.setChatProvider(provider) } });
   rollback.push(() => chat.service.close());
   const { historyCompaction } = await settings.read();

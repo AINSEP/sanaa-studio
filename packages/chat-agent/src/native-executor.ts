@@ -6,16 +6,22 @@ import { createAtomicWriterPort, createFileLockPort } from '@jini-ai/node-adapte
 import { createProcessControlPort, nodeCommandShell } from '@jini-ai/node-adapters/process';
 import { backupOriginalOnce, withFileLock, writeFileAtomicAsync, writeJsonFileAtomicAsync } from '@jini-ai/platform/fs';
 import { listProcessSnapshots, stopProcesses, waitForProcessExit } from '@jini-ai/platform/process';
+import type { ConfirmCliAction } from '@sanaa/contracts';
+import { deleteApprovals } from './approval-cards.js';
 import { externalDriverTools, type ExternalDriverEnvironment } from './external-driver.js';
 import { spawnAgentProcess } from './process.js';
 
+const nobodyToAsk: ConfirmCliAction = async () => ({ confirmed: false, reason: 'abandoned' });
+
 /** A Studio turn the executor is serving. Turns of different conversations run at the same time. */
-type NativeRunContext = { runId: string; endpoint: string; token: string; signal: AbortSignal; spawned(): void };
+type NativeRunContext = { runId: string; endpoint: string; token: string; signal: AbortSignal; spawned(): void; confirm?: ConfirmCliAction };
 export type NativeExecutor = {
   lifecycle: ReturnType<typeof createRunLifecycle>;
   native: ReturnType<typeof createNativeAgentRuntime>;
   agentRuntime: ReturnType<typeof createAgentRuntimeBindings>;
   executor: ReturnType<typeof createAgentExecutor>;
+  /** The delete cards, for the runs whose CLI can delete: pass them as that run's `approvals`. */
+  approvals: ReturnType<typeof deleteApprovals>;
 };
 /**
  * One turn's hold on an executor, taken by `get` so that no other turn's `get` can close it in between. `release` ends
@@ -71,7 +77,7 @@ function openNativeExecutor({ env, state, daemonUrl, driver, released }: {
   const dispatching = new AsyncLocalStorage<NativeRunContext>();
   const bound = (runId: string) => {
     const turn = turns.get(runId);
-    if (!turn) throw new Error('No Studio turn is waiting for this MCP endpoint.');
+    if (!turn) throw new Error('No Studio turn is waiting for this run.');
     return turn;
   };
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}, { maxEntriesPerRun: 4096 }) }, { slowRunThresholdMs: null });
@@ -101,7 +107,8 @@ function openNativeExecutor({ env, state, daemonUrl, driver, released }: {
     // The external driver has no MCP client: it calls Studio's tool routes with the turn's token.
     ...(driver ? { credential: ({ runId }) => bound(runId).token, startupToolIds: () => externalDriverTools } : {}),
   } });
-  const served: NativeExecutor = { lifecycle, native, agentRuntime, executor };
+  const approvals = deleteApprovals(runId => bound(runId).confirm ?? nobodyToAsk);
+  const served: NativeExecutor = { lifecycle, native, agentRuntime, executor, approvals };
   async function close() {
     try { await executor.closeLiveChats?.({ shutdown: true }); }
     finally { await native.dispose({}); }

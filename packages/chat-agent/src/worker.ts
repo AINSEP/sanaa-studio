@@ -1,5 +1,5 @@
 import { isAbsolute } from 'node:path';
-import { Refusal, type ProviderId, type WorkerTurn } from '@sanaa/contracts';
+import { Refusal, type ConfirmCliAction, type ProviderId, type WorkerTurn } from '@sanaa/contracts';
 import { workerReply, workerRequest } from './worker-messages.js';
 import { openTrace } from '@sanaa/trace-sqlite';
 import { listAgents } from './agents.js';
@@ -10,6 +10,7 @@ import { baseEnvironment, createShellEnvironment } from './environment.js';
 import { externalDriver, externalDriverEnvironment } from './external-driver.js';
 import { createInventory } from './inventory.js';
 import { runNative } from './native.js';
+import { createWorkerApprovals } from './worker-approvals.js';
 import { createNativeExecutors, type NativeExecutors } from './native-executor.js';
 import { createWorkerTrace, type PendingTrace } from './worker-trace.js';
 
@@ -42,20 +43,19 @@ export function startWorker() {
   const active = new Map<string, { abort: AbortController; done: Promise<void> }>();
   let stopping = false;
   const send = (raw: unknown) => { if (process.connected) process.send?.(workerReply.parse(raw)); };
+  const approvals = createWorkerApprovals(send);
   process.on('message', raw => {
     if (stopping) return;
     const parsed = workerRequest.safeParse(raw);
     if (!parsed.success) return;
     const request = parsed.data;
-    if (request.type === 'cancel') {
-      active.get(request.id)?.abort.abort();
-      return;
-    }
+    if (request.type === 'cancel') return void active.get(request.id)?.abort.abort();
+    if (request.type === 'approval') return approvals.answer(request.ask, request.answer);
     if (request.type !== 'run') { void answerQuery(request, { inventory, agents, send }); return; }
     const { turn } = request;
     if (active.has(turn.id)) return;
     const abort = new AbortController();
-    const done = run({ turn, signal: abort.signal, state, inventory, shell, executors, send, commandGuidance, trace: trace?.get() })
+    const done = run({ turn, signal: abort.signal, confirm: approvals.forTurn(turn.id, abort.signal), state, inventory, shell, executors, send, commandGuidance, trace: trace?.get() })
       .finally(() => { active.delete(turn.id); });
     active.set(turn.id, { abort, done });
   });
@@ -86,7 +86,7 @@ function createAgentCatalog(inventory: ReturnType<typeof createInventory>) {
   };
 }
 
-type Query = Exclude<z.output<typeof workerRequest>, { type: 'run' | 'cancel' }>;
+type Query = Exclude<z.output<typeof workerRequest>, { type: 'run' | 'cancel' | 'approval' }>;
 async function answerQuery(request: Query, { inventory, agents, send }: {
   inventory: ReturnType<typeof createInventory>; agents: ReturnType<typeof createAgentCatalog>; send(raw: unknown): void;
 }) {
@@ -101,8 +101,8 @@ function reportTraceFailure(error: unknown) {
   process.stderr.write(JSON.stringify({ event: 'trace-failure', name: error instanceof Error ? error.name : 'Error' }) + '\n');
 }
 
-async function run({ turn, signal, state, inventory, shell, executors, send, commandGuidance, trace }: {
-  turn: WorkerTurn; signal: AbortSignal; state: string; inventory: ReturnType<typeof createInventory>; executors: NativeExecutors;
+async function run({ turn, signal, confirm, state, inventory, shell, executors, send, commandGuidance, trace }: {
+  turn: WorkerTurn; signal: AbortSignal; confirm: ConfirmCliAction; state: string; inventory: ReturnType<typeof createInventory>; executors: NativeExecutors;
   shell: ReturnType<typeof createShellEnvironment>; send(raw: unknown): void;
   commandGuidance: string; trace?: PendingTrace;
 }) {
@@ -120,7 +120,7 @@ async function run({ turn, signal, state, inventory, shell, executors, send, com
       if (provider === 'gemini') throw new Refusal('unavailable', 'Gemini CLI no longer serves individual subscriptions.');
       requireSignedIn(providers.find(entry => entry.id === provider), provider);
       const sink = trace ? (await trace)?.aiTrace : undefined;
-      const result = await runNative({ turn: { ...turn, provider }, signal, state, env, loginShell, emit, commandGuidance, executors,
+      const result = await runNative({ turn: { ...turn, provider }, signal, confirm, state, env, loginShell, emit, commandGuidance, executors,
         trace: sink, spawned: () => { started = provider !== externalDriver; send({ type: 'spawned', id }); } });
       return send({ type: 'done', id, session: result.session });
     }

@@ -11,23 +11,47 @@ const model = 'claude-sonnet-5-5';
 const personal = existsSync(new URL('./personal', import.meta.url));
 // And this one when Full CLI access is on.
 const full = existsSync(new URL('./full', import.meta.url));
+// Jini runs a chat that can hold a delete over one live process, which stays up between turns and takes the tool
+// servers and the permission hook as control requests, as the real CLI does.
+const live = args.includes('--replay-user-messages');
+let liveServers = {};
+/** The hook answers this fixture is waiting for, by request id. */
+const hooks = new Map();
 const lines = createInterface({ input: process.stdin });
-for await (const line of lines) {
+let turns = Promise.resolve();
+lines.on('line', line => {
   const frame = JSON.parse(line);
+  if (frame.type === 'control_response') return hooks.get(frame.response.request_id)?.(frame.response.response);
+  assertSettingSources();
+  if (frame.type === 'control_request') return control(frame);
+  if (frame.type === 'user') answer(frame);
+});
+
+function assertSettingSources() {
   if (personal) assert.ok(!args.includes('--setting-sources'));
   else assert.equal(option('--setting-sources'), '');
-  if (frame.type === 'control_request') {
-    // Listing models never needs MCP servers, whatever the setting.
-    assert.ok(args.includes('--strict-mcp-config'));
-    const models = [{ value: 'sonnet', resolvedModel: model, displayName: 'Sonnet' }];
-    emit({ type: 'control_response', response: { subtype: 'success', request_id: frame.request_id, response: { models } } });
-  } else {
-    const prompt = JSON.stringify(frame.message.content);
-    // What this launch and turn were given, for tests that check them.
-    appendFileSync(new URL('./calls.jsonl', import.meta.url), JSON.stringify({ args, cwd: process.cwd(), prompt, pid: process.pid }) + '\n');
-    await reply(prompt);
-  }
-  break;
+}
+
+function answer(frame) {
+  const prompt = JSON.stringify(frame.message.content);
+  // Replaying the owner's message is how the real CLI acknowledges it.
+  if (live) emit({ type: 'user', uuid: frame.uuid, message: frame.message, session_id: session });
+  // What this launch and turn were given, for tests that check them.
+  appendFileSync(new URL('./calls.jsonl', import.meta.url), JSON.stringify({ args, cwd: process.cwd(), prompt, pid: process.pid }) + '\n');
+  turns = turns.then(() => reply(prompt)).then(endOneShot).catch(error => fail(error.stack));
+}
+
+/** A one-shot launch answers one message and leaves. */
+function endOneShot() {
+  if (!live) lines.close();
+}
+
+function control({ request_id, request }) {
+  if (request.subtype === 'mcp_set_servers') liveServers = request.servers;
+  // Listing models never needs MCP servers, whatever the setting.
+  if (!live) assert.ok(args.includes('--strict-mcp-config'));
+  const models = [{ value: 'sonnet', resolvedModel: model, displayName: 'Sonnet' }];
+  emit({ type: 'control_response', response: { subtype: 'success', request_id, response: { models } } });
 }
 
 function option(flag) {
@@ -44,11 +68,12 @@ async function reply(prompt) {
   else assertLocked();
   if (personal) assertPersonalSetup();
   else assertStudioOnly();
-  const { mcpServers } = JSON.parse(await readFile(option('--mcp-config'), 'utf8'));
+  const mcpServers = await toolServers();
   // Jini merges the chat folder's own .mcp.json into the staged file only when personal settings are on.
   assert.deepEqual(Object.keys(mcpServers).sort(), personal ? ['jini', 'personal'] : ['jini']);
   failOnRequest(prompt);
   emit({ type: 'system', subtype: 'init', session_id: session, model, mcp_servers: [{ name: 'jini', status: 'connected' }] });
+  if (prompt.includes('fixture delete')) return askToDelete();
   if (prompt.includes('fixture tool only')) return toolOnly(mcpServers.jini);
   const route = await readRoute(mcpServers.jini);
   const resumed = args.includes('--resume') && option('--resume') === session;
@@ -61,6 +86,10 @@ async function reply(prompt) {
     await new Promise(resolve => setInterval(resolve, 60_000));
   }
   emit({ type: 'result', subtype: 'success', session_id: session, stop_reason: 'end_turn', usage: { input_tokens: 3, output_tokens: 7 } });
+}
+
+async function toolServers() {
+  return live ? liveServers : JSON.parse(await readFile(option('--mcp-config'), 'utf8')).mcpServers;
 }
 
 function failOnRequest(prompt) {
@@ -90,8 +119,27 @@ function assertStudioOnly() {
 }
 // Without these flags the real CLI reads the owner's own MCP servers, settings, skills and connectors.
 function assertPersonalSetup() {
-  for (const flag of ['--strict-mcp-config', '--settings', '--disable-slash-commands']) assert.ok(!args.includes(flag), flag);
+  for (const flag of ['--strict-mcp-config', '--disable-slash-commands']) assert.ok(!args.includes(flag), flag);
+  // A live launch adds only Jini's own turn guard; nothing else may replace the owner's settings.
+  if (!live) assert.ok(!args.includes('--settings'));
+  else {
+    const { crossSessionInbound, hooks: added, ...others } = JSON.parse(option('--settings'));
+    assert.deepEqual([crossSessionInbound, Object.keys(added), others], ['accept', ['PreToolUse'], {}]);
+  }
   assert.equal(process.env.ENABLE_CLAUDEAI_MCP_SERVERS, undefined);
+}
+
+/** A shell delete of the CLI's own, which it may run only if the permission hook lets it. */
+async function askToDelete() {
+  const id = 'toolu_fixture_delete';
+  const input = { command: 'rm -rf fixture-folder' };
+  emit({ type: 'assistant', message: { id: 'msg-1', model, content: [{ type: 'tool_use', id, name: 'Bash', input }] } });
+  const answered = new Promise(resolve => hooks.set('hook-1', resolve));
+  emit({ type: 'control_request', request_id: 'hook-1', request: { subtype: 'hook_callback', callback_id: 'owner-turn',
+    tool_use_id: id, input: { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: input, cwd: process.cwd(), tool_use_id: id } } });
+  const denied = (await answered).hookSpecificOutput?.permissionDecision === 'deny';
+  emit({ type: 'assistant', message: { id: 'msg-2', model, content: [{ type: 'text', text: denied ? 'Fixture kept the folder.' : 'Fixture deleted the folder.' }] } });
+  emit({ type: 'result', subtype: 'success', session_id: session, stop_reason: 'end_turn', usage: { input_tokens: 3, output_tokens: 2 } });
 }
 
 async function toolOnly(server) {
