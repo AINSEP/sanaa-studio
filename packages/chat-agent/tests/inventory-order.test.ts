@@ -154,3 +154,21 @@ test('after a failed turn neither a turn nor an early read is answered by the ol
   await scans[1]!.publish(signedIn('newer'));
   assert.deepEqual([turn.mark, read.mark], ['newer', 'newer']);
 });
+
+test('a recheck during a scan is answered only by a scan started after it, early or whole', async () => {
+  const { scans, ask } = openScans();
+  ask({ refresh: false });
+  await settled();
+  await scans[0]!.publish(scanned('older', row('codex', 'signed-in'), checking('claude')));
+  // The owner signs out, then asks for a recheck while the first scan is still running.
+  const early = ask({ refresh: true, early: true });
+  const whole = ask({ refresh: true });
+  await settled();
+  await scans[0]!.end(scanned('older', row('codex', 'signed-in')));
+  assert.deepEqual([early.mark, whole.mark], [undefined, undefined]);
+  assert.equal(scans.length, 2, 'Both rechecks share one follow-up scan.');
+  await scans[1]!.publish(scanned('newer-early', row('codex', 'signed-out'), checking('claude')));
+  assert.deepEqual([early.mark, whole.mark], ['newer-early', undefined]);
+  await scans[1]!.end(scanned('newer', row('codex', 'signed-out')));
+  assert.equal(whole.mark, 'newer');
+});

@@ -53,7 +53,7 @@ export async function nativeTurn(app: Awaited<ReturnType<typeof subprocessFixtur
 }
 
 /**
- * The bundled worker drives a scripted CLI. Keep HOME isolated for OpenCode model discovery and the Codex
+ * The bundled worker drives a scripted CLI. The machine's own CLIs and OPENCODE_BIN stay out. Keep HOME isolated for OpenCode model discovery and the Codex
  * personal MCP fixture. The worker copies HOME when it starts, so keep it set until close.
  * Use personal settings and Full CLI access keep Studio's defaults (on) unless `personal` or `fullAccess` is false.
  */
@@ -66,6 +66,7 @@ export async function subprocessFixture(cli: FixtureCli = 'codex',
   await copyFile('apps/server/tests/fixtures/' + cli + '-cli.sh', fake);
   await copyFile('apps/server/tests/fixtures/' + cli + '-cli.mjs', fake + '.mjs');
   await chmod(fake, 0o700);
+  await shadowOtherClis(bin, cli);
   await writeMarkers(bin, { personal, full: fullAccess });
   if (cli === 'claude') {
     // The scripted CLI checks that Jini staged only the Studio server despite project config.
@@ -77,6 +78,7 @@ export async function subprocessFixture(cli: FixtureCli = 'codex',
   const entry = join(root, 'agent.mjs');
   await build({ entryPoints: ['apps/agent/src/main.ts'], outfile: entry, bundle: true, format: 'esm', platform: 'node',
     conditions: ['@sanaa/source'], banner: { js: "import { createRequire as sanaaCreateRequire } from 'node:module'; const require = sanaaCreateRequire(import.meta.url);" } });
+  const binaryOverride = withoutOpencodeOverride();
   let address = '';
   const provider = createAgentClient({ entry, execPath: process.execPath, cwd: root, electron, state: join(root, 'agent-state'),
     path: [bin, process.env.PATH ?? ''].join(delimiter), endpoint: () => address + '/mcp', commandGuidance });
@@ -87,8 +89,23 @@ export async function subprocessFixture(cli: FixtureCli = 'codex',
     await app.close();
     await provider.stop();
     home?.restore();
+    binaryOverride.restore();
     await rm(root, { recursive: true, force: true });
   } };
+}
+
+// The sign-in check runs every CLI it finds. These come first on PATH, so none on this machine is ever run.
+async function shadowOtherClis(bin: string, cli: FixtureCli) {
+  for (const other of ['claude', 'codex', 'opencode'] as const) {
+    if (other !== cli) await writeFile(join(bin, other), '#!/bin/sh\nexit 1\n', { mode: 0o700 });
+  }
+}
+
+// An OPENCODE_BIN on this machine would be launched instead of the scripted CLI.
+function withoutOpencodeOverride() {
+  const previous = process.env.OPENCODE_BIN;
+  delete process.env.OPENCODE_BIN;
+  return { restore() { if (previous !== undefined) process.env.OPENCODE_BIN = previous; } };
 }
 
 // The scripted CLI reads these markers to know which launch it must see.
