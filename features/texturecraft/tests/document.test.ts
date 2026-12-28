@@ -50,3 +50,30 @@ test('a swap saves the owner\'s work first, so the edited project takes its plac
   assert.equal(result.replaced, true);
   assert.equal(project.text, 'two');
 });
+
+/** The owner saves to the Library: Studio takes the save, then says it was filed. */
+async function filed(editor: ReturnType<typeof texturecraft>['editor']) {
+  await editor.save();
+  editor.filed!();
+}
+
+test('a filed project lets the page go, and then nothing more is done to it', async () => {
+  const { editor } = texturecraft();
+  await editor.open(file('one'));
+  await filed(editor);
+  await editor.release!();
+  await assert.rejects(editor.save(), /reloading/);
+});
+
+test('the page stays without a filed save, or with work newer than it', async () => {
+  const unfiled = texturecraft();
+  await unfiled.editor.open(file('one'));
+  await assert.rejects(unfiled.editor.release!(), { block: 'unconfirmed' });
+  const painted = texturecraft();
+  await painted.editor.open(file('one'));
+  await filed(painted.editor);
+  Object.assign(painted.project, { text: 'one, painted', unsaved: true });
+  await assert.rejects(painted.editor.release!(), { block: 'unsaved' });
+  assert.equal(painted.project.unsaved, true, 'The check does not save over what it found.');
+  assert.equal(decode((await painted.editor.save()).bytes), 'one, painted', 'The editor still takes calls.');
+});

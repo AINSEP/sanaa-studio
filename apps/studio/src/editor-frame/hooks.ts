@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { useT } from '@jini-ai/ui';
+import { z } from 'zod';
 import type { EditorDocument, ModulePath } from '@sanaa/contracts';
 import type { EditorDocuments } from '../module-views.js';
 import type { StudioApi } from '../shared/api.js';
@@ -18,6 +19,20 @@ export async function invokeInEditor(session: Pick<Session, 'invoke' | 'setNotic
   call: { tool: string; input: unknown; unready: string }) {
   if (!await claims.claim(moduleId)) return void session.setNotice(call.unready);
   return session.invoke(call.tool, call.input);
+}
+
+const filed = z.object({ resultAssetIds: z.array(z.string()).min(1) });
+
+/** The calls a reload makes: file the open project, then open that item again. */
+export function reloadCalls({ moduleId, documents, session, unready }: {
+  moduleId: string; documents: EditorDocuments; session: Pick<Session, 'invoke' | 'setNotice'>; unready: string;
+}) {
+  const invoke = (tool: string, input: unknown) => invokeInEditor(session, { moduleId }, { tool, input, unready });
+  return {
+    /** The new Library item, once the Library has it. */
+    save: async () => filed.safeParse(await invoke(documents.saveTool, { id: crypto.randomUUID() })).data?.resultAssetIds[0],
+    reopen: async (assetId: string) => await invoke(documents.openTool, { assetId }) !== undefined,
+  };
 }
 
 /** The calls behind the Library menu, one at a time, with a notice when each succeeds. */

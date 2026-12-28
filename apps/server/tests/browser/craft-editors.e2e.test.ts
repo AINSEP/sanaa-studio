@@ -10,6 +10,7 @@ import type { Browser, Page } from 'playwright-core';
 import { editorCases, editorPage, type EditorCase } from './cases.js';
 import { pixels, writeSamples } from './samples.js';
 import { editorPicture, editorReady, installModule, launchBrowser, openPage, picture, startStudio, type Studio } from './studio.js';
+import { themeReloadTests } from './theme-reload.js';
 
 /*
  * Every pinned editor in Studio, in a real browser: it installs, draws, follows Studio's light and dark where its
@@ -81,6 +82,9 @@ for (const entry of cases) {
     finally { await page.context().close(); }
   });
 }
+
+// Installed by each editor's own test above.
+themeReloadTests({ cases, source: sourceOf, open: async path => ({ browserPage: await openPage({ browser, studio, path }), studio }) });
 
 async function wearsStartupTheme({ id, startupTheme }: EditorCase, page: Page) {
   const { key, value, keep } = startupTheme!;

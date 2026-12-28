@@ -1,4 +1,5 @@
 import type { ColorScheme, EditorStartupTheme } from '@sanaa/contracts';
+import { withCloseAllKey } from './close-all.js';
 
 const appearance = 'prefs.appearance';
 const theme = appearance + '.theme';
@@ -42,6 +43,7 @@ export function createStartupTheme(parse: ParseSettings): EditorStartupTheme {
   return {
     key: 'materialcraft/config.toml',
     legacyKey: 'ui',
+    prepare: withCloseAllKey,
     read(raw) {
       const mode = settings(parse, raw ?? '')?.mode;
       if (mode === 'system') return;

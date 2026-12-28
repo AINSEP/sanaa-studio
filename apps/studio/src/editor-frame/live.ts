@@ -15,11 +15,17 @@ import { createUnsavedGuard, type UnsavedGuard } from './unsaved.js';
  * reports itself again when the owner returns to it or its session reconnects. Returns whether the editor still has
  * nothing to show.
  */
-export function useEditorSession(site: CraftEditorPage, element: HTMLIFrameElement | null, { api, label, load, save, exported, panel }: {
+export function useEditorSession(site: CraftEditorPage, element: HTMLIFrameElement | null, { api, label, load, save, exported, panel, opened, touch }: {
   api: StudioApi; label: string; load: EditorDocuments['driver'] | undefined; save(): Promise<boolean>; exported(file: EditorDocument): void;
   panel?: NonNullable<EditorDocumentEvents['panel']>;
+  /** Told the frame's document port once its editor is ready, and nothing once that frame is gone. */
+  opened?(port: EditorDocumentPort | undefined): void;
+  /** Told when Studio puts something into the editor. */
+  touch?(): void;
 }) {
   const { moduleId, version } = site;
+  const told = useRef({ opened, touch });
+  told.current = { opened, touch };
   const saving = useRef(save);
   saving.current = save;
   const exporting = useRef(exported);
@@ -29,6 +35,7 @@ export function useEditorSession(site: CraftEditorPage, element: HTMLIFrameEleme
   const [loading, setLoading] = useState(true);
   const [ready, setReady] = useState<EditorDocumentPort>();
   useEditorTheme(ready);
+  useEffect(() => { told.current.opened?.(ready); }, [ready]);
   useEffect(() => {
     if (!element) return;
     const unsaved = createUnsavedGuard(window);
@@ -49,12 +56,17 @@ export function useEditorSession(site: CraftEditorPage, element: HTMLIFrameEleme
       changed: () => unsaved.changed(handEdits), saveRequested: () => { void saving.current(); },
       exported: file => exporting.current(file), panel: place => placing.current?.(place),
     });
-    const close = connect({ moduleId, version, api, usable, run: async (capability, input) =>
-      perform({ document_: await port, api, unsaved }, capability, input) });
-    return () => { current = false; leave(); close(); watched(); unwatch(); unsaved.clear(); };
+    const close = connect({ moduleId, version, api, usable, run: async (capability, input) => {
+      if (changes.has(capability)) told.current.touch?.();
+      return perform({ document_: await port, api, unsaved }, capability, input);
+    } });
+    return () => { current = false; leave(); close(); watched(); unwatch(); unsaved.clear(); setReady(undefined); setLoading(true); };
   }, [moduleId, version, element, api, label, load]);
   return loading;
 }
+
+/** What Studio can do that leaves the editor holding more than it loaded with. */
+const changes: ReadonlySet<string> = new Set([editorCapability.open, editorCapability.provide, editorCapability.replace, editorCapability.run]);
 
 /** The guard's entry for edits made by hand in an editor, which does not say which document they are in. */
 const handEdits = '';
@@ -103,7 +115,8 @@ type Page = { document_: EditorDocumentPort; api: StudioApi; unsaved: UnsavedGua
 type Handler = (page: Page, input: unknown) => Promise<Record<string, unknown>>;
 
 const handlers: Readonly<Record<string, Handler>> = {
-  [editorCapability.saved]: async ({ unsaved }, input) => {
+  [editorCapability.saved]: async ({ document_, unsaved }, input) => {
+    document_.filed?.();
     unsaved.saved(editorRequest.saved.parse(input).name);
     unsaved.saved(handEdits);
     return {};

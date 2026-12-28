@@ -1,4 +1,7 @@
-import type { EditorDocument, EditorDocumentEvents, EditorDocumentPort, EditorLook, EditorStep } from '../editor-document.js';
+import {
+  documentDigest, ReleaseBlocked,
+  type EditorDocument, type EditorDocumentEvents, type EditorDocumentPort, type EditorLook, type EditorStep,
+} from '../editor-document.js';
 import { until } from './rfd-chooser.js';
 
 /*
@@ -23,8 +26,10 @@ export function frameView(frame: HTMLIFrameElement) {
 export function pageCalls(frame: HTMLIFrameElement) {
   const studio = frame.ownerDocument;
   let queue: Promise<unknown> = Promise.resolve();
-  return function run<T>(work: () => Promise<T>): Promise<T> {
+  let retired = false;
+  function run<T>(work: () => Promise<T>): Promise<T> {
     const result = queue.then(async () => {
+      if (retired) throw new Error('The editor is reloading. Try again in a moment.');
       if (studio.visibilityState !== 'visible') throw new Error('The Studio tab is hidden. Keep it visible and try again.');
       const focused = studio.activeElement as HTMLElement | null;
       try { return await work(); }
@@ -32,17 +37,49 @@ export function pageCalls(frame: HTMLIFrameElement) {
     });
     queue = result.catch(() => undefined);
     return result;
+  }
+  /** The page is about to be thrown away, so nothing may be done to it after this. */
+  return Object.assign(run, { retire: () => { retired = true; } });
+}
+
+export type KeyPress = { key: string; code: string; command?: boolean; shift?: boolean; alt?: boolean };
+
+/** One key press on the editor's canvas as if typed there; `command` adds the platform's command key. */
+export function pressKey(view: EditorView, canvas: HTMLElement, { key, code, command = false, shift = false, alt = false }: KeyPress) {
+  canvas.focus();
+  const apple = /Mac|iP(hone|ad)/.test(navigator.platform);
+  const init = { key, code, shiftKey: shift, altKey: alt, metaKey: command && apple, ctrlKey: command && !apple, bubbles: true, cancelable: true };
+  for (const type of ['keydown', 'keyup']) canvas.dispatchEvent(new view.KeyboardEvent(type, init));
+}
+
+/**
+ * Whether the open document still is what the Library last got from this editor. A driver notes each save it takes,
+ * and Studio says when that save was filed.
+ */
+export function filedCopy() {
+  let taken: Uint8Array | undefined;
+  let filed: Uint8Array | undefined;
+  return {
+    took: (document: EditorDocument) => { taken = document.bytes; return document; },
+    filed: () => { filed = taken; },
+    async confirm({ bytes }: EditorDocument) {
+      if (!filed || await documentDigest(bytes) !== await documentDigest(filed)) throw new ReleaseBlocked('unconfirmed');
+    },
   };
 }
 
-export type KeyPress = { key: string; code: string; command?: boolean; shift?: boolean };
-
-/** One key press on the editor's canvas as if typed there; `command` adds the platform's command key. */
-export function pressKey(view: EditorView, canvas: HTMLElement, { key, code, command = false, shift = false }: KeyPress) {
-  canvas.focus();
-  const apple = /Mac|iP(hone|ad)/.test(navigator.platform);
-  const init = { key, code, shiftKey: shift, metaKey: command && apple, ctrlKey: command && !apple, bubbles: true, cancelable: true };
-  for (const type of ['keydown', 'keyup']) canvas.dispatchEvent(new view.KeyboardEvent(type, init));
+/**
+ * Run an editor's check that its page can be thrown away. The owner's input stays off it from the check until the page
+ * goes, so nothing is added that the check did not see.
+ */
+export async function releaseEditor(calls: ReturnType<typeof pageCalls>, view: () => EditorView, check: (view: EditorView) => Promise<void>) {
+  await calls(async () => {
+    const page = view();
+    const letGo = holdInput(page);
+    try { await check(page); }
+    catch (error) { letGo(); throw error; }
+    calls.retire();
+  });
 }
 
 /** Whether the editor would stop the page from being left because of unsaved work. */

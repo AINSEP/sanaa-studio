@@ -18,3 +18,10 @@
   display: grid; place-content: center; justify-items: center; gap: var(--space-3); padding: var(--space-4);
   text-align: center; background: var(--studio-editor-surface);
 }
+/* Over the editor's lower left, clear of the chat. */
+.studio-shell .studio-editor-reload {
+  position: absolute; left: var(--space-4); bottom: 40px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center;
+  gap: var(--space-2) var(--space-3); max-width: min(560px, calc(100% - var(--studio-editor-chat) - 2 * var(--space-4)));
+  padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--studio-editor-surface);
+}
+.studio-shell .studio-editor-reload > :is(span, p) { margin: 0; font-size: 12px; }

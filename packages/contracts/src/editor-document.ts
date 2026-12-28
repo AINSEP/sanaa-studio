@@ -73,7 +73,19 @@ export type EditorStartupTheme = {
   legacyKey?: string;
   read(raw: string | null): ColorScheme | undefined;
   update(raw: string | null, scheme: ColorScheme): string | undefined;
+  /** Settings the editor must have started with for `release` to check it. Gives `raw` back when it has them. */
+  prepare?(raw: string | null): string | null;
 };
+
+/**
+ * Why an editor that could be reloaded was left as it is. `unconfirmed`: it no longer saves as what the Library got.
+ * `unsaved`: it holds work newer than that. `other-documents`: another document in it may not be saved. `unchecked`:
+ * the other documents could not be looked at.
+ */
+export type ReleaseBlock = 'unconfirmed' | 'unsaved' | 'other-documents' | 'unchecked';
+export class ReleaseBlocked extends Error {
+  constructor(readonly block: ReleaseBlock) { super('The editor cannot be reloaded now: ' + block + '.'); }
+}
 
 /**
  * The active document of one editor. The page side implements it over the embedded editor; the server side implements it
@@ -96,6 +108,14 @@ export type EditorDocumentPort = {
    * setting of the editor, never an edit: no document change, undo step, dialog or reload.
    */
   theme?(scheme: ColorScheme): Promise<unknown>;
+  /** Page side only: the Library now has what the last `save` gave. */
+  filed?(): void;
+  /**
+   * Page side only, for an editor Studio can reload: check that throwing its page away loses nothing, given that the
+   * Library has its open document. Rejects, leaving every document in place, when that is not certain (with
+   * `ReleaseBlocked`, or the editor's own failure to answer). Once it resolves, the port takes no more calls.
+   */
+  release?(): Promise<void>;
 };
 /** Where the chat goes on an editor page: `over` the editor's own right-hand column, or `beside` a narrowed editor. */
 export type EditorPanelPlace = 'over' | 'beside';

@@ -4,10 +4,10 @@ export { decode, encode } from './page.js';
  * picker and the download behind its Save are all there is.
  */
 type Listener = (event: unknown) => void;
-type Key = { type: string; key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean };
+type Key = { type: string; key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean };
 type Picked = { name: string; bytes: Uint8Array };
 type KeyedEditor = {
-  /** A key went down on the canvas: `C+` is the command key and `S+` shift, as in `C+o`. */
+  /** A key went down on the canvas: `C+` is the command key, `A+` Alt and `S+` shift, as in `C+o`. */
   pressed(combo: string): void;
   /** The file picked in the dialog that `pick` showed. */
   opened?(file: Picked): void;
@@ -29,7 +29,7 @@ function editorView({ pressed, unsaved }: KeyedEditor, elements: Map<string, obj
   const canvas = {
     focus() {},
     dispatchEvent(event: Key) {
-      if (event.type === 'keydown') pressed((event.ctrlKey || event.metaKey ? 'C+' : '') + (event.shiftKey ? 'S+' : '') + event.key);
+      if (event.type === 'keydown') pressed((event.ctrlKey || event.metaKey ? 'C+' : '') + (event.altKey ? 'A+' : '') + (event.shiftKey ? 'S+' : '') + event.key);
       return true;
     },
   };

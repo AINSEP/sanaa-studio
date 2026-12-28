@@ -1,7 +1,8 @@
-import { documentDigest, type EditorDocument, type EditorDocumentPort, type ReplaceRequest, swapDocument } from '@sanaa/contracts';
+import { documentDigest, type EditorDocument, type EditorDocumentPort, ReleaseBlocked, type ReplaceRequest, swapDocument } from '@sanaa/contracts';
+import { closeAllKey } from './close-all.js';
 import {
   captureDownload, chooseFile, editorLoadMs, type EditorView, frameView, holdInput, ownerChanges, pageCalls, pause,
-  pressKey, until,
+  pressKey, releaseEditor, until,
 } from '@sanaa/contracts/browser';
 
 /*
@@ -50,22 +51,26 @@ async function pastHome<T>(view: EditorView, canvas: HTMLElement, attempt: Attem
   }
 }
 
-function materialPage(view: EditorView, names: ReturnType<typeof packageNames>) {
+function materialPage(view: EditorView, names: ReturnType<typeof packageNames>, held: ReturnType<typeof heldPackages>) {
   const canvas = (ms = 30_000) => until(() => view.document.getElementById('materialcraft_loading')
     ? undefined : view.document.getElementById('materialcraft_canvas') ?? undefined,
   'MaterialCraft is still loading. Try again in a moment.', ms);
   return {
+    canvas: () => canvas(),
     loaded: (ms: number) => canvas(ms).then(() => true, () => false),
     async open({ name, bytes }: EditorDocument) {
       const target = await canvas();
-      const file = new view.File([new Uint8Array(bytes)], names.next(name));
+      const shown = names.next(name);
+      const file = new view.File([new Uint8Array(bytes)], shown);
       await pastHome(view, target, ms => chooseFile(view, { ask: () => pressKey(view, target, keys.open), file, blocked: busy, ms }));
       await pause(settleMs);
+      return shown;
     },
     async save() {
       const target = await canvas();
       try {
         const saved = await pastHome(view, target, ms => captureDownload(view, { ask: () => pressKey(view, target, keys.save), blocked: unsavable, ms }));
+        await held.took(saved.name, saved.bytes);
         return { name: names.of(saved.name), bytes: saved.bytes };
       } catch (error) {
         // A package without a file makes Save ask for one: take that question down again.
@@ -97,6 +102,55 @@ function packageNames() {
   };
 }
 
+/**
+ * What Studio knows of each open package: the bytes it last took from the editor, and the bytes the Library has. Taking
+ * a package's bytes marks it saved in MaterialCraft, so one the Library does not have would be closed without a word.
+ */
+function heldPackages() {
+  const taken = new Map<string, string>();
+  const filed = new Map<string, string>();
+  let front = '';
+  let first: string | undefined;
+  return {
+    took: async (shown: string, bytes: Uint8Array) => { front = shown; first ??= shown; taken.set(shown, await documentDigest(bytes)); },
+    opened: async (shown: string, bytes: Uint8Array) => { filed.set(shown, await documentDigest(bytes)); },
+    filed: () => { const digest = taken.get(front); if (digest) filed.set(front, digest); },
+    /**
+     * Before a swap. Call what it returns once the swap has replaced the document: the package the swap saved first is
+     * now part of the one that replaced it, which is the one to file.
+     */
+    swapping() {
+      first = undefined;
+      return () => { if (first !== undefined && first !== front) taken.delete(first); };
+    },
+    confirm() {
+      if (!taken.has(front) || taken.get(front) !== filed.get(front)) throw new ReleaseBlocked('unconfirmed');
+      if ([...taken].some(([shown, digest]) => digest !== filed.get(shown))) throw new ReleaseBlocked('other-documents');
+    },
+  };
+}
+
+/**
+ * Close every package, which MaterialCraft only does without asking when none has unsaved changes. Nothing is then left
+ * to save and its picker still opens. A question left on screen is cancelled, and every package stays.
+ */
+async function closeAll(view: EditorView, canvas: HTMLElement, front: EditorDocument) {
+  const chord = closeAllKey(view.localStorage.getItem('materialcraft/config.toml'));
+  if (!chord) throw new ReleaseBlocked('unchecked');
+  pressKey(view, canvas, chord);
+  await pause(settleMs);
+  const stillThere = await captureDownload(view, { ask: () => pressKey(view, canvas, keys.save), blocked: unsavable, ms: answerMs })
+    .then(() => true, () => false);
+  if (stillThere) throw new ReleaseBlocked('unchecked');
+  const file = new view.File([new Uint8Array(front.bytes)], 'sanaa-check-' + front.name);
+  try {
+    await chooseFile(view, { ask: () => pressKey(view, canvas, keys.open), file, blocked: busy, ms: answerMs });
+  } catch {
+    pressKey(view, canvas, keys.cancel);
+    throw new ReleaseBlocked('other-documents');
+  }
+}
+
 /** A swap has to leave the edited package in front, which MaterialCraft saves as the very bytes it was given. */
 async function inFront(page: ReturnType<typeof materialPage>, request: ReplaceRequest) {
   const result = await swapDocument(page, request);
@@ -111,24 +165,36 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
   const calls = pageCalls(frame);
   const changes = ownerChanges(frame);
   const names = packageNames();
+  const held = heldPackages();
   const run = <T>(work: (page: ReturnType<typeof materialPage>, view: EditorView) => Promise<T>) => calls(async () => {
     const view = frameView(frame);
-    const result = await work(materialPage(view, names), view);
+    const result = await work(materialPage(view, names, held), view);
     changes.listen();
     return result;
   });
   return {
     loaded: async () => {
-      const started = !!frame.contentWindow && await materialPage(frame.contentWindow as EditorView, names).loaded(editorLoadMs);
+      const started = !!frame.contentWindow && await materialPage(frame.contentWindow as EditorView, names, held).loaded(editorLoadMs);
       if (started) changes.listen();
       return started;
     },
-    open: next => run(page => page.open(next)),
+    open: next => run(async page => { await held.opened(await page.open(next), next.bytes); }),
     save: () => run(page => page.save()),
     replace: request => run(async (page, view) => {
       const release = holdInput(view);
-      try { return await inFront(page, request); }
-      finally { release(); }
+      const replaced = held.swapping();
+      try {
+        const result = await inFront(page, request);
+        if (result.replaced) replaced();
+        return result;
+      } finally { release(); }
+    }),
+    filed: held.filed,
+    release: () => releaseEditor(calls, () => frameView(frame), async view => {
+      const page = materialPage(view, names, held);
+      const front = await page.save();
+      held.confirm();
+      await closeAll(view, await page.canvas(), front);
     }),
     watch: changes.watch,
   };

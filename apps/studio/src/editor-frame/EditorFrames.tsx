@@ -13,6 +13,7 @@ import { useAbsentEditor, useEditorSession } from './live.js';
 import type { EditorPanel } from './panel.js';
 import { clearPlace, publishPlace } from './place.js';
 import { useEditorScheme, useEditorSource } from './startup-theme.js';
+import { ReloadNotice, useEditorGeneration, useThemeReload, useTouched } from './reload.js';
 import { useStudioScheme } from './theme.js';
 import { useFittedFrameStyle } from './zoom.js';
 
@@ -62,26 +63,33 @@ function EditorFrame({ site, title, active, chat, side, session, documents }: Fr
   // A frame that goes away takes its report with it.
   useEffect(() => () => clearPlace(site.moduleId), [site.moduleId]);
   const actions = useDocumentActions(site.moduleId, documents, session);
+  const editor = useEditorGeneration(site.moduleId);
+  const { touched, touch } = useTouched(frame);
+  const reload = useThemeReload({
+    moduleId: site.moduleId, session, documents, active, editorScheme: useEditorScheme(site.moduleId), editor, touched,
+  });
   const loading = useEditorSession(site, frame, {
     api: session.api, label: t(title), load: documents?.driver, save: actions.save, exported: actions.exported,
-    panel: next => { publishPlace(site.moduleId, next); },
+    panel: next => { publishPlace(site.moduleId, next); }, opened: editor.ready, touch,
   });
   useAbsentEditor(site.moduleId, model.files === 'absent');
   const style = useFittedFrameStyle(site, row, chat);
   return <section ref={setRow} className="studio-editor" data-dark={!site.light || undefined} data-active={active} data-side={side} inert={!active} aria-label={t(title)}
     style={style}>
-    <EditorContent site={site} model={model} refFrame={setFrame} title={t(title)} startupTheme={documents?.startupTheme}/>
+    <EditorContent site={site} model={model} refFrame={setFrame} title={t(title)} startupTheme={documents?.startupTheme}
+      generation={editor.generation}/>
+    <ReloadNotice model={reload}/>
     {install && loading && <p className="studio-editor-loading" role="status">{t('Loading the editor…')}</p>}
     {install && documents && <LibraryPublisher moduleId={site.moduleId} documents={documents} session={session} actions={actions}/>}
   </section>;
 }
 
-function EditorContent({ site, model, refFrame, title, startupTheme }: {
+function EditorContent({ site, model, refFrame, title, startupTheme, generation }: {
   site: CraftEditorPage; model: ReturnType<typeof useEditorFiles>; refFrame(frame: HTMLIFrameElement | null): void;
-  title: string; startupTheme: NonNullable<FrameProps['documents']>['startupTheme'];
+  title: string; startupTheme: NonNullable<FrameProps['documents']>['startupTheme']; generation: number | undefined;
 }) {
   const ready = model.files === 'ready';
-  const source = useEditorSource(site.moduleId, ready ? model.source : undefined, startupTheme);
+  const source = useEditorSource({ moduleId: site.moduleId, generation }, ready && generation !== undefined ? model.source : undefined, startupTheme);
   const editorScheme = useEditorScheme(site.moduleId);
   const studioScheme = useStudioScheme();
   const colorScheme = site.light ? editorScheme ?? studioScheme : 'dark';
