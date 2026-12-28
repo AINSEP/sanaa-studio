@@ -3,7 +3,10 @@ import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { settingsDefaults } from '@sanaa/contracts';
-import { PrivacySettings, savePrivacyPatch } from '../src/pages/PrivacySettings.js';
+import { PrivacySettings, savePrivacyPatch, usePrivacySettings } from '../src/pages/PrivacySettings.js';
+import { createApi } from '../src/shared/api.js';
+import { useAgentBehavior } from '../src/shared/assistant-behavior.js';
+import { runHook } from './run-hook.js';
 
 const { fullCliAccess, cliCapabilities } = settingsDefaults;
 
@@ -33,4 +36,26 @@ test('metadata saves only its patch and a refusal or connection failure restores
   assert.deepEqual(next, { keepLocation: true, stripMetadata: false, personalCliTools: true, fullCliAccess, cliCapabilities, alwaysOn: true, stopOnExit: false, historyCompaction: true, localAccess: 'open' });
   assert.equal(await savePrivacyPatch({ patch, saved, invoke: async () => undefined }), saved);
   assert.equal(await savePrivacyPatch({ patch, saved, invoke: async () => { throw new Error('Offline'); } }), saved);
+});
+
+test('the chat dock and the Settings page opening together read the settings once, and both see a change', async t => {
+  let stored = { ...saved };
+  let reads = 0;
+  const api = createApi(async () => { reads++; return Response.json({ ok: true, value: stored }); });
+  const session = { api, stamp: 0, invoke: async () => undefined };
+  const hook = runHook(() => ({
+    chat: useAgentBehavior({ session, visible: true, activeRun: () => undefined, composer: { current: null }, t: key => key }),
+    page: usePrivacySettings(session),
+  }));
+  t.after(() => hook.unmount());
+  await hook.settle();
+  assert.equal(reads, 1);
+  assert.equal(hook.current.page.settings?.keepLocation, true);
+  assert.equal(hook.current.chat.ports.alwaysOn?.on, true);
+  stored = { ...saved, keepLocation: false, alwaysOn: false };
+  session.stamp++;
+  hook.rerender();
+  await hook.settle();
+  assert.equal(hook.current.page.settings?.keepLocation, false);
+  assert.equal(hook.current.chat.ports.alwaysOn?.on, false);
 });

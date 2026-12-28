@@ -1,8 +1,10 @@
 import { Checkbox } from '@jini-ai/ui-kit/react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useT } from '@jini-ai/ui';
+import { useCachedLoader, useInvalidate } from '@jini-ai/ui/fetch-query';
 import { studioSettings, type SettingsPatch, type StudioSettings } from '@sanaa/contracts';
 import type { Session } from '../shared/hooks.js';
+import { useSettingsQuery } from '../shared/settings-query.js';
 
 /**
  * The owner's privacy settings. They live on the server, which reads them each time it files an edited image, so the
@@ -17,18 +19,29 @@ export function usePrivacySettings(session: Pick<Session, 'api' | 'invoke'> & { 
   const savingRef = useRef(false);
   const readRef = useRef(0);
   const saveGeneration = useRef(0);
+  const query = useSettingsQuery(api);
+  const shared = useCachedLoader(query, { staleTime: 0 });
+  const invalidate = useInvalidate();
+  const seen = useRef(stamp);
   useEffect(() => {
     let active = true;
     const read = ++readRef.current;
+    const changed = seen.current !== stamp;
+    seen.current = stamp;
     if (savingRef.current) return;
-    void api.invoke('studio.settings.get', {}).then(result => {
+    // A change replaces a read that started before it; otherwise join the one already running.
+    if (changed) invalidate(query);
+    void shared.load().then(loaded => {
       if (!active || read !== readRef.current || savingRef.current) return;
-      const loaded = studioSettings.safeParse(result.ok ? result.value : undefined).data;
       setSettings(loaded);
-      setFailed(!loaded);
-    }).catch(() => { if (active && read === readRef.current && !savingRef.current) setFailed(true); });
+      setFailed(false);
+    }).catch(() => {
+      if (!active || read !== readRef.current || savingRef.current) return;
+      setSettings(undefined);
+      setFailed(true);
+    });
     return () => { active = false; };
-  }, [api, stamp]);
+  }, [query, shared, invalidate, stamp]);
   return {
     settings, saving, failed,
     async save(patch: SettingsPatch) {
