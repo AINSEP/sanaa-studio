@@ -37,5 +37,6 @@ export default defineConfig({
     },
   }],
   resolve: { conditions: ['@sanaa/source', 'module', 'browser', 'development|production'] },
-  build: { sourcemap: false, target: 'chrome130' },
+  // Hex hashes let the server tell a hashed build file from a fixed name, and cache only the first for good.
+  build: { sourcemap: false, target: 'chrome130', rollupOptions: { output: { hashCharacters: 'hex' } } },
 });

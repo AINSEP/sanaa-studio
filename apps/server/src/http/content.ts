@@ -26,7 +26,8 @@ export async function availableAssetFile(file: FileRef): Promise<FileRef> {
   throw new Refusal('not_found', 'The library asset file is missing.');
 }
 
-export async function sendFile(req: IncomingMessage, res: ServerResponse, file: FileRef): Promise<void> {
+/** `contentHashed` marks a build file whose name changes with its bytes, so a browser may keep it for good. */
+export async function sendFile(req: IncomingMessage, res: ServerResponse, file: FileRef & { contentHashed?: boolean }): Promise<void> {
   const handle = await open(file.path, 'r');
   try {
     await sendFileResponse({
@@ -37,7 +38,7 @@ export async function sendFile(req: IncomingMessage, res: ServerResponse, file: 
       contentType: file.mime,
       contentSecurityPolicy: file.mime === 'image/svg+xml' ? svgCsp : csp,
       disposition: download(file.mime) ? 'attachment' : undefined,
-    }, { rangeRefusalHeaders: {} });
+    }, { rangeRefusalHeaders: {}, builtAsset: file.contentHashed ? { contentHashed: true } : undefined });
   } catch (error) {
     if (!req.destroyed && !res.destroyed) throw error;
   }
@@ -65,7 +66,8 @@ export async function studioFile(input: { root: string; path: string; routes: Pi
   try {
     const info = await stat(path);
     if (!info.isFile()) throw new Refusal('not_found', 'Page not found.');
-    return { path, bytes: info.size, mime: types[extname(path)] ?? 'application/octet-stream' };
+    return { path, bytes: info.size, mime: types[extname(path)] ?? 'application/octet-stream',
+      contentHashed: !found.page && hashedAsset.test(relative) };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new Refusal('not_found', 'Studio files are missing. Build the studio before starting it.');
     throw error;
@@ -76,6 +78,12 @@ export const assetPathId = (path: string) => {
   if (!parsed.success) throw new Refusal('invalid_input', 'Provide a valid asset ID.');
   return parsed.data;
 };
+
+/**
+ * The names the Studio build hashes: hex, as `apps/studio/vite.config.ts` asks, directly under `assets/`. Fixed names
+ * such as `theme-template.css` and the sketch library's fonts, named by their publisher, do not match.
+ */
+const hashedAsset = /^assets\/[A-Za-z0-9_.-]+-[0-9a-f]{8}\.[a-z0-9]+$/;
 
 function modulePage(path: string) { return isModulePath(path) && path.split('/').length === 4; }
 
