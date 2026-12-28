@@ -21,7 +21,7 @@ type ReplyOf<T> = Extract<Reply, { type: T }>;
 type AgentRun = { turn: Omit<WorkerTurn, 'endpoint'>; signal: AbortSignal; emit(event: ChatEvent): void; spawned?(): void };
 type ClientOptions = {
   entry: string; execPath: string; electron: boolean; cwd: string; state: string; endpoint(): string; path?: string; commandGuidance: string;
-  trace?: TraceSettings; observability?: ObservabilityPort;
+  nodeArgs?: readonly string[]; trace?: TraceSettings; observability?: ObservabilityPort;
 };
 
 /** The scope under which this provider's CLI session in `workspace` may be resumed, with the owner's picks. */
@@ -112,8 +112,8 @@ function questions(ask: Ask) {
   };
 }
 
-function spawnWorker({ execPath, entry, cwd, path, state, commandGuidance, electron, trace }: ClientOptions) {
-  const worker = spawnAgentProcess({ command: execPath, args: ['--optimize-for-size', entry] }, {
+function spawnWorker({ execPath, entry, cwd, path, state, commandGuidance, electron, trace, nodeArgs = [] }: ClientOptions) {
+  const worker = spawnAgentProcess({ command: execPath, args: ['--optimize-for-size', ...nodeArgs, entry] }, {
     stdio: ['ignore', 'ignore', trace ? 'inherit' : 'ignore', 'ipc'], cwd, windowsHide: true,
     env: { ...baseEnvironment(process.env), ...externalDriverEnvironment(process.env, { electron }), ...(path === undefined ? {} : { PATH: path }), SANAA_AGENT_STATE: state,
       SANAA_TRACE_PATH: trace?.path, SANAA_TRACE_SCENARIO: trace?.scenario, SANAA_TRACE_COMMIT: trace?.commit,

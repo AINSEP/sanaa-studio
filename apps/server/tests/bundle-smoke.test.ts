@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { access, mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { moduleListing } from '@sanaa/contracts';
+import { chatAgent, moduleListing } from '@sanaa/contracts';
 import { proxyStudio } from '../../desktop/src/proxy.js';
 import { spawnServer } from '../../desktop/src/server-child.js';
 import { acquireSqliteLock } from '@jini-ai/db/sqlite';
@@ -101,6 +101,32 @@ test('startup from source loads the default guidance and removes a dead legacy P
     child.kill('SIGTERM');
     await exits;
     await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('the source host lists assistants with a broken built worker', async context => {
+  const root = await mkdtemp(resolve('.cache', 'sanaa-source-agent-'));
+  const built = resolve('apps/agent/dist/agent.mjs');
+  const backup = resolve(root, 'agent.mjs');
+  context.after(() => rm(root, { recursive: true, force: true }));
+  await rename(built, backup);
+  try {
+    await writeFile(built, "throw new Error('Broken built worker');");
+    const child = sourceServer(root, { HOME: root, USERPROFILE: root });
+    const exits = once(child, 'exit');
+    try {
+      const address = await ready(child, sourceStartupLimit);
+      const response = await fetch(address + '/api/agents', { signal: AbortSignal.timeout(50_000) });
+      const body = await response.text();
+      assert.equal(response.status, 200, body);
+      const { agents } = JSON.parse(body) as { agents: unknown };
+      assert.ok(chatAgent.array().parse(agents).some(agent => agent.id === 'local'));
+    } finally {
+      child.kill('SIGTERM');
+      await exits;
+    }
+  } finally {
+    await rename(backup, built);
   }
 });
 
