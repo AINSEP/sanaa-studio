@@ -66,9 +66,8 @@ export function createInventory(base: NodeJS.ProcessEnv, { driver, scanner = sca
     // A recheck does not read first: that could start a background scan it would then have to queue behind.
     const kept = refresh ? undefined : await cache.read({});
     // A scan under way is newer than the kept one, so only a turn answers from the kept one meanwhile.
-    if (kept && usable(kept, turn) && (turn || running === undefined)) return kept;
-    const older = refresh ? scans : 0;
-    const scanned = refresh ? recheck : whole;
+    if (kept && usable(kept, turn)) return kept;
+    const [scanned, older] = refresh ? [recheck, scans] : [whole, 0];
     // The external driver has nothing to sign in to, so its turn takes the whole scan.
     if (turn ? turn === externalDriver : !soon) return scanned();
     // A turn must not be refused on a row that is still being checked, so only a signed-in one answers it early.
@@ -86,7 +85,8 @@ export function createInventory(base: NodeJS.ProcessEnv, { driver, scanner = sca
   function usable(kept: Kept, turn: ProviderStatus['id'] | undefined) {
     // The external driver has nothing to sign in to: any scan will do, for its environment.
     if (turn === externalDriver) return true;
-    return turn ? kept.since >= failures && ready(kept, turn) : Date.now() - kept.at < keptFor;
+    if (turn) return kept.since >= failures && ready(kept, turn);
+    return running === undefined && Date.now() - kept.at < keptFor;
   }
   /**
    * `started`: the turn reached the CLI. A stopped reply, a refusal before that, or a lost session (retried at once)
