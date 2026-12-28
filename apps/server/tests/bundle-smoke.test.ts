@@ -123,7 +123,7 @@ test('the source host lists assistants from the source worker, never the built o
   const root = await mkdtemp(resolve('.cache', 'sanaa-source-agent-'));
   context.after(() => rm(root, { recursive: true, force: true }));
   const log = resolve(root, 'launches.jsonl');
-  const child = sourceServer(root, { LAUNCH_LOG: log }, false, recordLaunches);
+  const child = sourceServer(root, { LAUNCH_LOG: log }, { preloaded: recordLaunches });
   const exits = once(child, 'exit');
   try {
     const address = await ready(child, sourceStartupLimit);
@@ -183,7 +183,7 @@ test('startup rolls back the listener and data lock when descriptor publication 
   await mkdir(descriptor);
   const port = await bindPort();
   // Keep the subprocess alive so process exit cannot close the listener or release the SQLite lock.
-  const child = sourceServer(root, { SANAA_PORT: String(port) }, true);
+  const child = sourceServer(root, { SANAA_PORT: String(port) }, { keepAlive: true });
   const exits = once(child, 'exit');
   const deadline = setTimeout(() => child.kill('SIGKILL'), sourceStartupLimit);
   try {
@@ -256,7 +256,7 @@ test('blank engine paths use the managed engine catalog', async context => {
 });
 
 // HOME is the test's own folder, so no run reads or writes this account's CLI settings.
-function sourceServer(root: string, environment: NodeJS.ProcessEnv = {}, keepAlive = false, preloaded?: string) {
+function sourceServer(root: string, environment: NodeJS.ProcessEnv = {}, { keepAlive = false, preloaded }: { keepAlive?: boolean; preloaded?: string } = {}) {
   const scripts = [keepAlive ? 'process.on("message", () => {})' : undefined, preloaded].filter(script => script !== undefined);
   const preload = scripts.flatMap(script => ['--import', 'data:text/javascript,' + encodeURIComponent(script)]);
   return spawn(process.execPath, ['--conditions=@sanaa/source', '--import', 'tsx', ...preload, 'apps/server/src/main.ts'], {
