@@ -76,5 +76,5 @@ Jini 0.7.7 provides app-owned Codex rollouts and an isolated SQLite index throug
 
 ## Chat redaction and approval cards (0.7.61)
 
-- **Mask letters-only values after a credential label in chat.** 0.7.61 keeps ordinary prose such as `session: blue`, but in chat text it also keeps any letters-only value of up to 24 characters (or up to four hyphenated words) after `session:`, `token:`, `key:`, `secret:` or `password:` followed by a space. 0.7.56 masked `password: supersecretpass`, `token: AbCdEfGhIjKlMnOpQrSt` and `password: correct-horse-battery-staple`. Values with digits, `password=…`, quoted values, compound names such as `api_key:` and the strict log and error redaction are still masked. Spec: keep the prose exception to short lowercase words, and never apply it after `password:`.
+- Revisit the chat redactor with the next Jini release.
 - **Let a host hide the Approval cards tab, or connect its own categories.** `ChatSettingsDialog` always shows the tab. Without a store it lists Jini's defaults as disabled switches, which do not control Studio's approval cards.
