@@ -15,8 +15,8 @@ const providerAuth = { ok: 'signed-in', missing: 'signed-out', unknown: 'unknown
 
 const keptFor = 60_000;
 type Scan = Awaited<ReturnType<typeof scan>>;
-/** A scan, or what a running one knows so far, with how many turns had failed when it started. */
-type Marked = Scan & { since: number };
+/** A scan, or what a running one knows so far: its number, and how many turns had failed when it started. */
+type Marked = Scan & { number: number; since: number };
 /** A scan as the cache keeps it: also when it ended. */
 type Kept = Marked & { at: number };
 /** The CLI to check before the others, and where to tell what is known once it has answered. */
@@ -31,11 +31,15 @@ type Lead = { first?: ProviderId; publish(scan: Scan): void };
  *
  * Known limit: if the owner switches a CLI from subscription to API-key sign-in, one turn can still start on the old
  * scan (and use the key) before the refresh refuses the next.
+ *
+ * A recheck (`refresh`) is answered only by a scan started after it was asked for: a running one may have checked a
+ * CLI before the owner signed in or out.
  */
 export function createInventory(base: NodeJS.ProcessEnv, { driver, scanner = scan }: {
   driver?: ExternalDriverEnvironment; scanner?(base: NodeJS.ProcessEnv, driver: ExternalDriverEnvironment | undefined, lead: Lead): Promise<Scan>;
 } = {}) {
   let failures = 0;
+  let scans = 0;
   // The owner's selected CLI, as last told. It outlasts the call, so a scan started without it still checks it first.
   let chosen: Lead['first'];
   const early = createEarlyAnswers();
@@ -44,10 +48,11 @@ export function createInventory(base: NodeJS.ProcessEnv, { driver, scanner = sca
   let failed: { error: unknown } | undefined;
   async function probe(): Promise<Kept> {
     const since = running = failures;
+    const number = ++scans;
     failed = undefined;
     try {
-      const lead = { first: chosen, publish: (known: Scan) => early.publish({ ...known, since }) };
-      return { ...await scanner(base, driver, lead), since, at: Date.now() };
+      const lead = { first: chosen, publish: (known: Scan) => early.publish({ ...known, number, since }) };
+      return { ...await scanner(base, driver, lead), number, since, at: Date.now() };
     } catch (error) {
       failed = { error };
       throw error;
@@ -58,14 +63,18 @@ export function createInventory(base: NodeJS.ProcessEnv, { driver, scanner = sca
   type Ask = { refresh: boolean; turn?: ProviderStatus['id']; first?: Lead['first']; early?: boolean };
   async function inventory({ refresh, turn, first, early: soon }: Ask): Promise<Scan> {
     chosen = first ?? turn ?? chosen;
-    const kept = await cache.read({});
+    // A recheck does not read first: that could start a background scan it would then have to queue behind.
+    const kept = refresh ? undefined : await cache.read({});
     // A scan under way is newer than the kept one, so only a turn answers from the kept one meanwhile.
-    if (!refresh && kept && usable(kept, turn) && (turn || running === undefined)) return kept;
+    if (kept && usable(kept, turn)) return kept;
+    const [scanned, older] = refresh ? [recheck, scans] : [whole, 0];
     // The external driver has nothing to sign in to, so its turn takes the whole scan.
-    if (turn ? turn === externalDriver : !soon) return whole();
+    if (turn ? turn === externalDriver : !soon) return scanned();
     // A turn must not be refused on a row that is still being checked, so only a signed-in one answers it early.
-    return early.orWhole(whole, known => known.since >= failures && (!turn || ready(known, turn)));
+    return early.orWhole(scanned, known => known.number > older && known.since >= failures && (!turn || ready(known, turn)));
   }
+  /** Jini queues one scan behind a running one, shares it between rechecks, and rejects with its error. */
+  async function recheck(): Promise<Scan> { return (await cache.fresh({}))!; }
   async function whole(): Promise<Scan> {
     // Join the running scan, unless it started before the last failed turn: then one more is queued behind it.
     await cache.read({ force: !cache.isPending({}) || (running ?? failures) < failures });
@@ -76,7 +85,8 @@ export function createInventory(base: NodeJS.ProcessEnv, { driver, scanner = sca
   function usable(kept: Kept, turn: ProviderStatus['id'] | undefined) {
     // The external driver has nothing to sign in to: any scan will do, for its environment.
     if (turn === externalDriver) return true;
-    return turn ? kept.since >= failures && ready(kept, turn) : Date.now() - kept.at < keptFor;
+    if (turn) return kept.since >= failures && ready(kept, turn);
+    return running === undefined && Date.now() - kept.at < keptFor;
   }
   /**
    * `started`: the turn reached the CLI. A stopped reply, a refusal before that, or a lost session (retried at once)

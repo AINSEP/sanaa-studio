@@ -1,3 +1,4 @@
+import './fixtures/own-environment.js';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -17,8 +18,8 @@ type Lifecycle = ReturnType<typeof createRunLifecycle>;
 type Cli = (lifecycle: Lifecycle, runId: string) => Promise<unknown>;
 
 /** Runs one turn on Jini's real run lifecycle, with `cli` standing in for the launched process. */
-async function failedTurn(t: TestContext, cli: Cli, { signal = new AbortController().signal, provider = 'claude' }: {
-  signal?: AbortSignal; provider?: Extract<WorkerTurn['provider'], 'claude' | 'codex'>;
+async function failedTurn(t: TestContext, cli: Cli, { signal = new AbortController().signal, provider = 'claude', env = {} }: {
+  signal?: AbortSignal; provider?: Extract<WorkerTurn['provider'], 'claude' | 'codex'>; env?: NodeJS.ProcessEnv;
 } = {}) {
   const state = await mkdtemp(join(tmpdir(), 'sanaa-cli-failure-'));
   t.after(() => rm(state, { recursive: true, force: true }));
@@ -31,7 +32,7 @@ async function failedTurn(t: TestContext, cli: Cli, { signal = new AbortControll
   };
   return runNative({
     turn: { id: 'turn', provider, message: 'Hello', history: '', token, endpoint: 'http://127.0.0.1:1/mcp' },
-    env: { SERVICE_KEY: secret }, state, signal, emit: () => undefined, spawned: () => undefined, commandGuidance: '',
+    env: { SERVICE_KEY: secret, ...env }, state, signal, emit: () => undefined, spawned: () => undefined, commandGuidance: '',
     executors: { get: async () => service } as unknown as NativeExecutors,
   }).then(() => assert.fail('The turn succeeded'), (error: unknown) => error);
 }
@@ -102,6 +103,23 @@ test('Codex usage limits in structured errors preserve the reset time', async t 
   }, { provider: 'codex' });
   assert.ok(error instanceof CliFailure);
   assert.equal(error.message, 'The CLI reached its usage limit. Resets at Dec 23rd, 2026 3:12 PM.');
+});
+
+test('ordinary settings never blank the reset time', async t => {
+  // A shell level, a flag and a time zone are not secrets, although each is also part of a reset time.
+  const env = { SHLVL: '3', SOME_FLAG: '1', TZ: 'America/New_York' };
+  for (const reset of ['1:00 PM', '3:12 PM', '2pm (America/New_York)']) {
+    const error = await failedTurn(t, exitsWith("You've hit your usage limit. Resets at " + reset + '.'), { env });
+    assert.ok(error instanceof CliFailure);
+    assert.equal(error.message, 'The CLI reached its usage limit. Resets at ' + reset + '.');
+  }
+});
+
+test('a credential shaped like a reset time is still withheld from the notice', async t => {
+  const error = await failedTurn(t, exitsWith("You've hit your usage limit. Resets at 2026-12-23T15:12:00Z."),
+    { env: { SERVICE_TOKEN: '2026-12-23T15:12:00Z' } });
+  assert.ok(error instanceof CliFailure);
+  assert.equal(error.message, 'The CLI reached its usage limit. Resets at [REDACTED:exact_secret].');
 });
 
 test('running out of credits shows the usage limit without a reset time', async t => {
