@@ -1,3 +1,4 @@
+import './fixtures/own-environment.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { incidentDetail } from '../src/redaction.js';
