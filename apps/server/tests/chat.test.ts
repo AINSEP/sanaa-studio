@@ -427,13 +427,14 @@ test('the owner sees a reference for unexpected chat failures in the stream and 
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
+// A reply's last characters can arrive separately: they are held while they could start the run's secret token.
 async function seedConversations(deps: Parameters<typeof fixture>[0]) {
   const app = await fixture(deps);
   try {
     const first = conversationIds.parse(await chatCall(app, 'chat.conversation.create', {})).id;
     const other = conversationIds.parse(await chatCall(app, 'chat.conversation.create', {})).id;
-    assert.match(await sendReply(app, { conversationId: first, message: 'One idea', provider: 'claude' }), /Reply to One idea/);
-    assert.match(await sendReply(app, { conversationId: other, message: 'Other idea', provider: 'claude' }), /Reply to Other idea/);
+    assert.match(spoken(await sendReply(app, { conversationId: first, message: 'One idea', provider: 'claude' })), /Reply to One idea/);
+    assert.match(spoken(await sendReply(app, { conversationId: other, message: 'Other idea', provider: 'claude' })), /Reply to Other idea/);
     const initial = z.array(conversationIds).parse(await chatCall(app, 'chat.conversation.list', {}));
     assert.deepEqual(initial.find(row => row.id === first)?.title, 'One idea');
     await chatCall(app, 'chat.conversation.rename', { id: first, title: 'Project notes' });
@@ -447,7 +448,7 @@ async function seedConversations(deps: Parameters<typeof fixture>[0]) {
 async function verifyRestoredConversations(deps: Parameters<typeof fixture>[0], { first, other }: { first: string; other: string }) {
   const app = await fixture(deps);
   try {
-    assert.match(await sendReply(app, { conversationId: first, message: 'Continue', provider: 'claude', reasoning: 'high' }), /Reply to Continue/);
+    assert.match(spoken(await sendReply(app, { conversationId: first, message: 'Continue', provider: 'claude', reasoning: 'high' })), /Reply to Continue/);
     const list = z.array(conversationIds).parse(await chatCall(app, 'chat.conversation.list', {}));
     assert.equal(list.find(row => row.id === first)?.title, 'Project notes');
     const messages = z.array(chatMessage).parse(await chatCall(app, 'chat.history', { conversationId: first }));
