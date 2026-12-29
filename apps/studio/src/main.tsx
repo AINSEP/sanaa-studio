@@ -169,7 +169,7 @@ type ShellPageProps = {
 function ShellPages({ page, changed, links, ...props }: ShellPageProps) {
   if (page === '/modules') return <ModulesPage session={props.session} changed={changed} links={links} tools={<FFmpegRow session={props.session}/>}/>;
   if (page === '/settings') return <SettingsPage {...props}/>;
-  if (page === '/observability') return <ObservabilityScreen tab={props.tab}/>;
+  if (page === '/observability') return <ObservabilityScreen api={props.session.api} tab={props.tab}/>;
   const Section = page === undefined ? undefined : sectionViews[page];
   return Section ? <Section/> : null;
 }
