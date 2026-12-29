@@ -16,7 +16,7 @@ Create a composition, add footage and text layers, apply an effect, and animate 
 ### Add a title over footage
 
 1. Create a composition with `comp.new` using the footage size and duration.
-2. Import the footage with `file.import` and place it in the composition. Add a title using `layer.newText`.
+2. Import the footage with `file.import`, then pass the returned item to `layer.addItem` to place it at the start of the composition. Add a separate title layer with `layer.newText`.
 3. Use `layer.transform` to position the title where it can be read. Preview against bright and dark frames before saving with `file.saveAs`.
 
 ### Try an effect on one layer

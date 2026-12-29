@@ -21,8 +21,8 @@ Use the stage, layers, symbols and timeline to draw and animate motion.
 
 ### Move a drawn object across the stage
 
-1. Put the object on its own layer. Create a second keyframe with `timeline.insert_keyframe`.
-2. Select and move the object on the later frame with `element.translate`. Use the timeline's tween appropriate to the object and its layer to fill in the motion.
+1. Put the object on its own layer at the opening frame. Extend the span to the planned final frame with `timeline.insert_frame`, then use `timeline.create_motion_tween` at the opening frame.
+2. Go to the final frame with `timeline.goto`. Select the object with `element.select` and move it with `element.translate`. The tween fills in the motion between the opening and final positions.
 3. Use `timeline.goto` to check a middle frame and the final pose before saving.
 
 ## Words you may hear

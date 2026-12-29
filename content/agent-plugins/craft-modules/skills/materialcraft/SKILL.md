@@ -16,7 +16,7 @@ Use the node library, graph editor and previews to turn inputs into surface maps
 ### Start a material graph
 
 1. Create a graph with `file.new` using a template suited to the requested material.
-2. Find a relevant input or pattern with `library.list`, add it with `graph.node.add`, then connect it to the intended surface output using the graph editor.
+2. Find a relevant input or pattern with `library.list`, add it with `graph.node.add`, then use `graph.connect` with the returned node ID and the destination input. Match the data at each end, such as a color image going into a color input.
 3. Use `view.2d` to inspect the output and save the editable graph using the editor or the job’s project output.
 
 ### Make an alternate material from a graph
