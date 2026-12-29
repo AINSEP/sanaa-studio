@@ -272,7 +272,7 @@ test('a refused page navigation gets readable text without starting an owner ses
 
   const api = await fetch(app.address + '/api/health', { headers });
   assert.equal(api.status, 403);
-  assert.equal((await api.json()).code, 'unavailable');
+  assert.deepEqual(await api.json(), { ok: false, code: 'unavailable', message: 'This request must come from the local Studio origin.' });
 });
 
 test('opening or reloading a page starts the owner session only while access is open', async context => {
