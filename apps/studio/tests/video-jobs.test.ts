@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { exampleId, type Job } from '@sanaa/contracts';
+import { useVideo } from '../src/pages/video-model.js';
+import { useTools } from '../src/shared/hooks.js';
 import { createApi } from '../src/shared/api.js';
 import { useVideoJobs } from '../src/shared/jobs.js';
 import { runHook } from './run-hook.js';
@@ -39,4 +41,39 @@ test('video jobs read every page once while stream updates change the running ro
     { id: 'video.jobs.list', input: { limit: 100 } },
     { id: 'video.jobs.list', input: { limit: 100, after: cursor } },
   ]);
+});
+
+test('a delayed video start cannot take selection from a newer job', async t => {
+  const first: Job = { ...savedJob(1), state: 'cancelled' };
+  const second: Job = { ...savedJob(2), state: 'cancelled' };
+  const starts: ((reply: Response) => void)[] = [];
+  const api = createApi(async (_path, init) => {
+    const { id } = JSON.parse(String(init?.body));
+    if (id === 'video.probe') return new Promise<Response>(resolve => starts.push(resolve));
+    const value = id === 'video.jobs.list' ? [first, second] : { items: [] };
+    return Response.json({ ok: true, value });
+  });
+  const hook = runHook(() => useVideo(useTools(api)));
+  t.after(() => hook.unmount());
+  await hook.settle();
+
+  const data = new FormData();
+  data.set('assetId', exampleId);
+  const earlier = hook.current.probe(data);
+  const later = hook.current.probe(data);
+  starts[1]!(Response.json({ ok: true, value: second }));
+  await later;
+  await hook.settle();
+  assert.equal(hook.current.current?.id, second.id);
+  starts[0]!(Response.json({ ok: true, value: first }));
+  await earlier;
+  await hook.settle();
+  assert.equal(hook.current.current?.id, second.id);
+
+  const pending = hook.current.probe(data);
+  hook.current.select(first.id);
+  starts[2]!(Response.json({ ok: true, value: second }));
+  await pending;
+  await hook.settle();
+  assert.equal(hook.current.current?.id, first.id);
 });
