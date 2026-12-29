@@ -5,14 +5,13 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { Refusal, type CraftRelease, type EngineProgress } from '@sanaa/contracts';
-import { archiveServer, artifactFor, goodEntries, loopback, probe, program, type ArchiveServer } from '../../../development/test-support/engines.js';
+import { archiveServer, artifactFor, goodEntries, loopback, loopbackFetch, probe, program, type ArchiveServer } from '../../../development/test-support/engines.js';
 import { zipArchive, type ZipEntry } from '../../../development/test-support/zip.js';
 import { unconfined } from '../src/adapters/craft/sandbox.js';
-import { isDiskFull, writeAll } from '../src/adapters/engines/files.js';
 import { createEngineInstaller, replace, type InstallerOptions } from '../src/adapters/engines/installer.js';
 
 const testInstaller = (root: string, options: Partial<InstallerOptions> = {}) => createEngineInstaller({
-  root, confinement: { sandbox: unconfined() }, platform: 'linux-x64', policy: loopback, timeouts: { connectMs: 2000, idleMs: 2000 }, freeSpace: async () => 2 ** 40, ...options,
+  root, confinement: { sandbox: unconfined() }, platform: 'linux-x64', allowUrl: loopback, fetch: loopbackFetch, timeouts: { connectMs: 2000, idleMs: 2000 }, freeSpace: async () => 2 ** 40, ...options,
 });
 
 async function withServer(work: (context: { server: ArchiveServer; root: string }) => Promise<void>) {
@@ -183,9 +182,16 @@ test('downloads of the wrong length are refused: a mismatched header, a longer b
 test('only allowed URLs are visited: HTTPS by default, the policy on every redirect hop, and at most five hops', () => withServer(async ({ server, root }) => {
   const body = zipArchive(goodEntries);
   server.serve('/engine.zip', body);
-  await refused(run(createEngineInstaller({ root, platform: 'linux-x64', freeSpace: async () => 2 ** 40 }), artifactFor(server, body)), 'unavailable', /HTTPS is required/);
-  server.route('/elsewhere', (_, res) => { res.writeHead(302, { location: 'http://localhost:' + server.port + '/engine.zip' }).end(); });
-  await refused(run(testInstaller(root), artifactFor(server, body, { path: '/elsewhere' })), 'unavailable', /HTTPS is required/);
+  const artifact = artifactFor(server, body);
+  const build = artifact.artifacts['linux-x64'];
+  assert.ok(build);
+  const plain = { ...artifact, artifacts: { 'linux-x64': { ...build, url: server.url('/engine.zip') } } };
+  await refused(run(createEngineInstaller({ root, platform: 'linux-x64', freeSpace: async () => 2 ** 40 }), plain), 'unavailable', /HTTPS is required/);
+  await refused(run(testInstaller(root, { allowUrl: () => true }), plain), 'unavailable', /HTTPS is required/);
+  for (const [path, location] of [['/downgrade', server.url('/engine.zip')], ['/elsewhere', 'https://localhost:' + server.port + '/engine.zip']] as const) {
+    server.route(path, (_, res) => { res.writeHead(302, { location }).end(); });
+    await refused(run(testInstaller(root), artifactFor(server, body, { path })), 'unavailable', /HTTPS is required/);
+  }
   server.route('/loop', (_, res) => { res.writeHead(307, { location: '/loop' }).end(); });
   await refused(run(testInstaller(root), artifactFor(server, body, { path: '/loop' })), 'unavailable', /too many times/);
   server.route('/malformed', (_, res) => { res.writeHead(302, { location: 'http://[::1' }).end(); });
@@ -240,7 +246,7 @@ test('the downloaded version runs from its staged install folder', () => withSer
   assert.deepEqual(calls.map(call => call.args), [['--version']]);
   const command = calls[0]?.command ?? '';
   assert.ok(command.startsWith(join(root, 'engines', '.staging')), command);
-  assert.ok(command.endsWith(join('engine', probe.executable)), command);
+  assert.ok(command.endsWith(join('release', probe.executable)), command);
 }));
 
 test('a program that does not report the pinned version is not installed', { skip: process.platform === 'win32' }, () => withServer(async ({ server, root }) => {
@@ -279,22 +285,48 @@ test('a failed swap puts the engine that was there back, and a good swap empties
   assert.deepEqual(await readdir(trash), []);
 }));
 
-test('a partial write is finished, and a full disk or quota is recognized', async () => {
-  const written: number[] = [];
-  const writer = { write: (buffer: Uint8Array, offset: number, length: number) => {
-    const count = Math.min(3, length);
-    written.push(...buffer.subarray(offset, offset + count));
-    return Promise.resolve({ bytesWritten: count });
-  } };
-  await writeAll(writer, Buffer.from([1, 2, 3, 4, 5, 6, 7, 8]));
-  assert.deepEqual(written, [1, 2, 3, 4, 5, 6, 7, 8]);
-  await assert.rejects(writeAll({ write: () => Promise.resolve({ bytesWritten: 0 }) }, Buffer.from([1])), /accepted no bytes/);
+test('a disk or quota that fills during an install is reported as a lack of room', () => withServer(async ({ server, root }) => {
+  const body = zipArchive(goodEntries);
+  server.serve('/engine.zip', body);
+  const artifact = artifactFor(server, body);
   const failure = (code: string) => Object.assign(new Error(code), { code });
-  assert.equal(isDiskFull(failure('ENOSPC')), true);
-  assert.equal(isDiskFull(failure('EDQUOT')), true);
-  assert.equal(isDiskFull(failure('EACCES')), false);
-  assert.equal(isDiskFull(new Refusal('unavailable', 'x')), false);
-});
+  const failingAt = (phase: EngineProgress['phase'], error: Error) =>
+    run(testInstaller(root), artifact, { progress: value => { if (value.phase === phase) throw error; } });
+  for (const code of ['ENOSPC', 'EDQUOT']) {
+    await refused(failingAt('unpacking', failure(code)), 'unavailable', /free disk space/);
+    await assertClean(root);
+  }
+  const denied = failure('EACCES');
+  await assert.rejects(failingAt('unpacking', denied), error => error === denied);
+  await assertClean(root);
+  // The last report comes after the engine is in place, outside Jini's part of the install.
+  await refused(failingAt('done', failure('ENOSPC')), 'unavailable', /free disk space/);
+}));
+
+test('a reinstall that fails leaves the engine that was there', () => withServer(async ({ server, root }) => {
+  const body = zipArchive(goodEntries);
+  server.serve('/engine.zip', body);
+  const installer = testInstaller(root);
+  await run(installer, artifactFor(server, body));
+  await writeFile(join(engineFolder(root), 'kept'), 'kept');
+  await refused(run(installer, artifactFor(server, body, { sha256: 'a'.repeat(64) })), 'invalid_input', /published checksum/);
+  assert.equal(await readFile(join(engineFolder(root), 'kept'), 'utf8'), 'kept');
+  assert.deepEqual(await readdir(join(root, 'engines', '.staging')), []);
+}));
+
+test('archive refusals speak of the engine and its program', () => withServer(async ({ server, root }) => {
+  const encrypted = zipArchive([...goodEntries, { name: probe.root + '/secret', data: 'x', flags: 1 }]);
+  server.serve('/engine.zip', encrypted);
+  await refused(run(testInstaller(root), artifactFor(server, encrypted)), 'invalid_input', /^The engine archive is not safe to unpack: it holds encrypted files\.$/);
+  const empty = zipArchive(goodEntries.filter(entry => !entry.name.endsWith(probe.executable)));
+  server.serve('/engine.zip', empty);
+  // A `files` release holds no program, and its missing entry file is reported in the same words.
+  for (const kind of ['program', 'files'] as const) {
+    const artifact = { ...artifactFor(server, empty), ...kind === 'files' ? { kind } : {} };
+    await refused(run(testInstaller(root), artifact), 'invalid_input', /^The engine archive is not safe to unpack: the program is missing\.$/);
+  }
+  await assertClean(root);
+}));
 
 test('install version checks are confined and notice files survive replacement and upgrade', { skip: process.platform === 'win32' },
   () => withServer(async ({ server, root }) => {

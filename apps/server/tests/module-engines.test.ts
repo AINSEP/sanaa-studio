@@ -7,7 +7,7 @@ import test from 'node:test';
 import { setImmediate as tick, setTimeout as sleep } from 'node:timers/promises';
 import { Refusal, engineJob, moduleListing, type CraftRelease, type EngineJob, type ModuleDefinition, type ModuleInstaller } from '@sanaa/contracts';
 import { fixtureModule } from '@sanaa/fixture';
-import { archiveServer, artifactFor, goodEntries, loopback, probe, type ArchiveServer } from '../../../development/test-support/engines.js';
+import { archiveServer, artifactFor, goodEntries, loopback, loopbackFetch, probe, type ArchiveServer } from '../../../development/test-support/engines.js';
 import { zipArchive } from '../../../development/test-support/zip.js';
 import { unconfined } from '../src/adapters/craft/sandbox.js';
 import { createEngineInstaller } from '../src/adapters/engines/installer.js';
@@ -29,7 +29,7 @@ async function withEngineHost(setup: Setup, work: (context: Context) => Promise<
   const files = setup.web ? webFiles(server) : undefined;
   const definition: ModuleDefinition = { ...fixtureModule, checkReady: setup.checkReady, engine: { artifact, files, custom: setup.custom ?? false } };
   const engineInstaller: ModuleInstaller = createEngineInstaller({
-    root, confinement: { sandbox: unconfined() }, platform: setup.platform ?? 'linux-x64', policy: loopback, timeouts: { connectMs: 2000, idleMs: 5000 }, freeSpace: () => Promise.resolve(2 ** 40),
+    root, confinement: { sandbox: unconfined() }, platform: setup.platform ?? 'linux-x64', allowUrl: loopback, fetch: loopbackFetch, timeouts: { connectMs: 2000, idleMs: 5000 }, freeSpace: () => Promise.resolve(2 ** 40),
   });
   const host = await compose({ root, path: '', parentPid: process.pid, pid: process.pid, windows: false, modules: [definition], engineInstaller });
   try { await work({ host, server, root, body }); }
@@ -43,7 +43,7 @@ const page = zipArchive([{ name: 'web/' }, { name: 'web/index.html', data: '<!do
 /** A files-only release, such as an editor's web build, beside the engine. */
 function webFiles(server: ArchiveServer): CraftRelease {
   server.serve('/web.zip', page);
-  const build = { url: server.url('/web.zip'), sha256: createHash('sha256').update(page).digest('hex'), size: page.length, unpackedSize: 100, root: 'web', executable: 'index.html' };
+  const build = { url: server.secureUrl('/web.zip'), sha256: createHash('sha256').update(page).digest('hex'), size: page.length, unpackedSize: 100, root: 'web', executable: 'index.html' };
   return { id: 'probe-web', version: probe.version, kind: 'files', artifacts: { 'linux-x64': build } };
 }
 const webPage = (root: string) => join(root, 'engines', 'probe-web', probe.version, 'index.html');
