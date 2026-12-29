@@ -59,7 +59,33 @@ const pointType = [['text.create', { x: 4, y: 24, text: 'Sample' }], ['select.al
 const areaType = [...pointType, ['type.convertToAreaType', {}]];
 const icon = '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>';
 
+// Use visibility so the same dataset applies to the ordinary drawn shapes.
+const variable = 'Show Shape';
+const datasets = then(
+  ['variable.define', { name: variable, kind: 'visibility' }],
+  ['variable.bind', { variable }],
+  ['dataset.new', { name, values: { [variable]: true } }],
+  ['dataset.new', { name: second, values: { [variable]: false } }],
+  ['dataset.select', { name }],
+);
+const groups = play(library, ['library.createGroup', { name }], ['library.createGroup', { name: second }]);
+
 export const reviewed = {
+  'dataset.capture': on(datasets, { name: renamed }, gains('dataset.list', renamed)),
+  'dataset.delete': on(datasets, { names: [second] }, loses('dataset.list', second)),
+  'dataset.export': writes('audit.csv', '#' + variable, {}, datasets),
+  'dataset.import': on(undefined, { csv: '#Show Shape\ntrue\nfalse\n' }, gains('dataset.list', 'Data Set 2')),
+  'dataset.next': on(datasets),
+  'dataset.prev': on(datasets),
+  'dataset.rename': on(datasets, { name: second, newName: renamed }, gains('dataset.list', renamed)),
+  'dataset.select': on(datasets, { name: second }),
+  'dataset.set': on(datasets, { name: second, newName: renamed, values: { [variable]: true } }, gains('dataset.list', renamed)),
+  'dataset.update': on(datasets, { name: second }),
+  'variable.rename': on(datasets, { name: variable, newName: renamed }, gains('variable.list', renamed)),
+  'library.deleteGroup': on(groups, { group: second }),
+  'library.moveGroup': on(groups, { group: second, to: 0 }),
+  'library.renameGroup': on(groups, { group: second, name: renamed }, gains('library.get', renamed)),
+
   ...presets('flattener.presets', 'audit.vcflattener'),
   ...presets('imageTrace.presets', 'audit.vctracepresets', 'imageTrace.presets'),
   ...presets('perspective.presets', 'audit.vcperspective'),
