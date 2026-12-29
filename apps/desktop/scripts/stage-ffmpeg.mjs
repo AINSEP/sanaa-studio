@@ -3,13 +3,13 @@ import { execFileBuffered } from '@jini-ai/platform/shell';
 import { appendFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { publishedArchives, releaseAsset, releasePage } from '../../../packages/ffmpeg/releases.mjs';
-import { libraryArchive, sha256 } from '../../../packages/ffmpeg/scripts/source.mjs';
+import { libraryArchive, pinForTarget, sha256 } from '../../../packages/ffmpeg/scripts/source.mjs';
 
 /**
  * Puts the published FFmpeg release for this platform, the same file Studio's installer downloads, into the payload,
  * with the source archives its executables were built from.
  */
-export async function stageFfmpeg({ root, destination, platform = process.platform + '-' + process.arch,
+export async function stageFfmpeg({ destination, platform = process.platform + '-' + process.arch,
   published = publishedArchives[platform], fetcher = fetch }) {
   await rm(destination, { recursive: true, force: true });
   if (!published) throw new Error('No published FFmpeg release for ' + platform + '.');
@@ -18,8 +18,9 @@ export async function stageFfmpeg({ root, destination, platform = process.platfo
   await save({ url: published.url, file: 'release.tar.gz', sha: published.sha256 });
   await extract(destination);
   await rm(join(destination, 'release.tar.gz'));
-  const { ffmpeg: pin } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
-  for (const source of sourceArchives(pin)) {
+  // The verified archive carries the exact pins used for its build, which may predate the checkout's recipe.
+  const { ffmpeg } = JSON.parse(await readFile(join(destination, 'package.json'), 'utf8'));
+  for (const source of sourceArchives(pinForTarget(ffmpeg, platform))) {
     await save({ url: releaseAsset(source.file), file: join('source', source.file), sha: source.sha });
   }
   await appendFile(join(destination, 'SOURCE.md'), '\n## Where to find the source of this copy\n\n' +

@@ -3,15 +3,16 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isLgplBuildconf } from '../lgpl.mjs';
 import { run } from './commands.mjs';
-import { libraryArchive, sha256 } from './source.mjs';
+import { libraryArchive, pinForTarget, sha256 } from './source.mjs';
 import { targetFor } from './targets.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const output = fileURLToPath(new URL('../../../.cache/ffmpeg/release/', import.meta.url));
 const target = process.argv[2];
 const settings = targetFor(target);
-const { ffmpeg: pin } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
-const tag = 'ffmpeg-9.1-sanaa.2';
+const { ffmpeg } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+const pin = pinForTarget(ffmpeg, target);
+const tag = 'ffmpeg-9.1-sanaa.3';
 if (settings.host !== process.platform + '-' + process.arch || pin.version !== '9.1') {
   throw new Error('The FFmpeg build target or source version does not match this release.');
 }

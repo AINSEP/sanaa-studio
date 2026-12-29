@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import ts from 'typescript';
 import { newHookWarnings } from './lint-hooks.mjs';
@@ -36,4 +37,12 @@ test('the hook gate keeps known warnings but rejects new statements and duplicat
   const added = { key: 'view.tsx | set-state-in-effect | new statement' };
   assert.deepEqual(newHookWarnings([known], [known.key]), []);
   assert.deepEqual(newHookWarnings([known, added, known], [known.key]), [added, known]);
+});
+
+test('Studio browser workflows install Chromium without provisioning the runner again', () => {
+  for (const name of ['shell-browser', 'craft-modules']) {
+    const workflow = readFileSync(new URL('../../.github/workflows/' + name + '.yml', import.meta.url), 'utf8');
+    const install = workflow.split('\n').find(line => line.includes('playwright-core install'));
+    assert.equal(install?.trim(), '- run: pnpm exec playwright-core install chromium', name);
+  }
 });

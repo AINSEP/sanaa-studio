@@ -247,7 +247,8 @@ async function cancelLongRender(host: Host) {
 
 test('project.render exports real MP4 and SRT, rejects unlinked media and cancels without filing assets', async () => {
   const { stdout } = await run('ffmpeg', ['-encoders']);
-  assert.ok(stdout.split(/\s+/).includes('libx264'), 'The render suite requires FFmpeg with libx264 on PATH.');
+  assert.match(stdout, /^\s*V\S*\s+(?:libx264|libopenh264)\s/m,
+    'The render suite requires an FFmpeg with a software H.264 encoder on PATH.');
   const root = await mkdtemp(resolve('.cache', 'sanaa-render-'));
   const host = await compose({ root, path, windows, parentPid: process.pid, pid: process.pid });
   try {
