@@ -8,6 +8,11 @@ import { studioAppearance } from './appearance-build.js';
 
 export default defineConfig({
   plugins: [studioAppearance(), {
+    name: 'react-render-timings',
+    apply: 'build',
+    // The regular production renderer disables Profiler callbacks.
+    config: () => ({ resolve: { alias: [{ find: /^react-dom\/client$/, replacement: 'react-dom/profiling' }] } }),
+  }, {
     name: 'jini-icon-font',
     transformIndexHtml: {
       order: 'post',

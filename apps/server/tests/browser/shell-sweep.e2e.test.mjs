@@ -66,9 +66,9 @@ async function runCase(shared, { scheme, width, item }) {
   } catch (error) {
     shared.findings.add(label, { kind: 'case failed', where: item.name, detail: String(error.message).split('\n').slice(0, 3).join(' ') });
   } finally {
-    // Registry refreshes can still be in flight after the last screenshot.
-    await context.unrouteAll({ behavior: 'wait' });
-    await context.close();
+    // A registry poll can still be reading the intercepted response after the last screenshot.
+    try { await context.unrouteAll({ behavior: 'wait' }); }
+    finally { await context.close(); }
   }
 }
 

@@ -1,5 +1,5 @@
 import { useLibraryAssets } from '../shared/library-reads.js';
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { project, projectList, projectMediaLinkList, projectRenderStart, projectTextExport, renderPresetId, type Project } from '@sanaa/contracts';
 import { useT } from '@jini-ai/ui';
 import { field } from '../shared/controls.js';
@@ -74,12 +74,12 @@ function useLeaveDeleted({ picked, shown, select, accept, say, listRead, loadedR
 }) {
   useEffect(() => { if (picked === undefined && shown) select(shown); }, [picked, shown, select]);
   const gone = projectGone(picked, listRead, loadedRead);
-  useEffect(() => {
-    if (!gone) return;
+  const leave = useEffectEvent(() => {
     select('');
     accept(undefined);
     say();
-  }, [gone]); // `say` is built inline.
+  });
+  useEffect(() => { if (gone) leave(); }, [gone]);
 }
 
 export function renderInput({ id, revision }: Pick<Project, 'id' | 'revision'>, data: FormData) {
