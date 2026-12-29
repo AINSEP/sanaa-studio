@@ -62,6 +62,7 @@ jobs:
         with:
           name: ${{ matrix.target }}
           path: .cache/ffmpeg/release/
+          include-hidden-files: true
           if-no-files-found: error
   test:
     needs: build

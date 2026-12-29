@@ -23,7 +23,34 @@ jobs:
   shell-browser:
     if: github.event_name == 'push'
     uses: ./.github/workflows/shell-browser.yml
+  linux-ffmpeg:
+    if: github.event_name == 'push' || contains(inputs.systems, 'ubuntu')
+    runs-on: ubuntu-22.04
+    env:
+      FFMPEG_TARGET: linux-x64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install the native build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nasm pkg-config
+      - run: pnpm ffmpeg:build
+        if: ${{ !cancelled() }}
+      - run: node packages/ffmpeg/scripts/release.mjs linux-x64
+        if: ${{ !cancelled() }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-linux-ffmpeg
+          path: .cache/ffmpeg/release/
+          include-hidden-files: true
+          if-no-files-found: error
   package:
+    needs: linux-ffmpeg
+    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
@@ -43,15 +70,12 @@ jobs:
         run: node apps/desktop/scripts/desktop-release.mjs
       - run: pnpm build
         if: ${{ !cancelled() }}
-      - name: Build the Linux FFmpeg distribution
+      # Keep the compatibility baseline of the Linux FFmpeg release on newer packaging runners.
+      - uses: actions/download-artifact@v4
         if: ${{ !cancelled() && runner.os == 'Linux' }}
-        env:
-          FFMPEG_TARGET: linux-x64
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y nasm pkg-config
-          pnpm ffmpeg:build
-          node packages/ffmpeg/scripts/release.mjs linux-x64
+        with:
+          name: desktop-linux-ffmpeg
+          path: .cache/ffmpeg/release
       - name: Stage the Linux desktop payload
         if: ${{ !cancelled() && runner.os == 'Linux' }}
         run: |
