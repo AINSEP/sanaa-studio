@@ -90,7 +90,7 @@ Jini 0.7.7 provides app-owned Codex rollouts and an isolated SQLite index throug
 
 ## Media admission
 
-- **Preserve the full compatible-brand scan and audio frame checks.** Studio uses Jini's PNG, JPEG, GIF and WebP signatures. The 0.7.62 AVIF helper caps compatible-brand inspection at 16 entries, while Studio scans to the box boundary within its upload prefix. Keep the Studio AVIF, HEIC and MP4 routing and the audio frame checks. Preserve orientation-aware dimensions and the existing pixel budget for all admitted raster formats.
+- **Preserve the full compatible-brand scan and audio frame checks.** Studio uses Jini's PNG, JPEG, GIF and WebP signatures. The 0.7.62 AVIF helper caps compatible-brand inspection at 16 entries, while Studio scans to the box boundary within its upload prefix. Keep the Studio AVIF, HEIC and MP4 routing and the audio frame checks. The Craft header reader still needs GIF and WebP dimensions, PNG dimensions from its existing 24-byte prefix (Jini needs 33 bytes), and a JPEG reader that seeks past segments instead of requiring the frame in the first 256 KiB. Keep the orientation-aware Library probe and its existing pixel budget.
 - **Expose a byte-capped Fetch response reader.** Studio's font adapter consumes binary bytes, rejects redirects, preserves caller cancellation and releases its reader on every exit. The platform's capped Fetch reader returns UTF-8 text. The HTTP bridge's binary reader takes a Node stream and requires an independent deadline. Expose a binary reader for a Fetch response with an optional caller signal and a typed overflow outcome.
 
 ## Long-running job delivery
@@ -99,7 +99,7 @@ Jini 0.7.7 provides app-owned Codex rollouts and an isolated SQLite index throug
 
 ## Engine installation
 
-- **Publish a staged directory with rollback.** Provide same-volume publication with a caller-owned trash directory. Restore the previous target when the publish rename fails and preserve the failed restore error if recovery also fails.
+- **Publish a staged directory with rollback.** Provide same-volume publication with a caller-owned trash directory. Attempt to restore the previous target when the publish rename fails, preserve the original error, and leave old-folder cleanup best effort.
 - **Add bounded extraction above the existing lazy ZIP reader.** Require one expected top folder, confine destinations, reject encrypted and non-regular entries and duplicate or case-colliding destinations, cap entry count and actual output bytes, and apply caller-selected executable permissions with cancellation.
 - **Extend managed downloads with the pinned engine transfer contract.** The Studio FFmpeg release adapter already uses the managed download helper. Craft engine installation needs the exact pinned byte count enforced before and during the transfer alongside SHA-256 verification, a policy applied to each redirect, and separate connection and read-idle deadlines.
 
@@ -113,4 +113,4 @@ Jini 0.7.7 provides app-owned Codex rollouts and an isolated SQLite index throug
 - **Provide a tool-call queue with a drain operation.** Serialize writes, track concurrent reads independently and wait for both during shutdown, including work queued while draining. Keep a failed write from blocking the next write.
 - **Provide safe input field summaries.** Format deduplicated JSON Pointer paths with root handling and caller-set caps. Include explicitly requested custom refinement messages only, while omitting standard schema messages and input values.
 - **Define the compatibility policy for legacy WAV chunk identifiers.** The current Studio reader uses Node ASCII decoding, which masks high bits in identifiers. The 0.7.62 validator compares the raw bytes and rejects inputs Studio currently accepts. A compatible migration needs an explicit host-selected legacy parsing policy.
-- **Expose React lifetime guards.** Provide an action guard invalidated by unmount and a subscription guard that disposes tracked subscriptions and suppresses stale callbacks and calls across effect cleanup and remount.
+- **Expose React lifetime guards.** Provide an action guard invalidated by unmount and a subscription guard that disposes tracked subscriptions on cleanup and pauses and resumes them with caller-controlled page activity and window visibility.
