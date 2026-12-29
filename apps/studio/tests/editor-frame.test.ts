@@ -139,9 +139,14 @@ test('editor installation uses the current session handler and module', async ()
   try {
     await hook.current.install();
     current = { ...current, invoke: async (tool, input) => { calls.push([tool, input]); } };
+    hook.rerender();
+    await hook.current.install();
     editor = { ...site, moduleId: 'other' };
     hook.rerender();
     await hook.current.install();
-    assert.deepEqual(calls, [['modules.engine.install', { id: 'other' }]]);
+    assert.deepEqual(calls, [
+      ['modules.engine.install', { id: site.moduleId }],
+      ['modules.engine.install', { id: 'other' }],
+    ]);
   } finally { hook.unmount(); await hook.settle(); }
 });
