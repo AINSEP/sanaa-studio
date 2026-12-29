@@ -9,7 +9,7 @@ const refusals: Record<Extract<CliApprovalAnswer, { confirmed: false }>['reason'
   abandoned: 'The approval card was withdrawn before anyone answered it. The owner did not refuse.',
 };
 
-const approvalSettings = { ...DEFAULT_APPROVAL_CARDS, access: false, outbound: false };
+const approvalSettings = { ...DEFAULT_APPROVAL_CARDS, access: false };
 
 /**
  * Jini's approval cards for native deletes and the owner's MCP tools. `askFor` finds the chat turn
