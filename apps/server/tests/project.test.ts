@@ -280,3 +280,26 @@ test('project.delete needs the current revision and the owner\'s approval, and l
     assert.deepEqual(await host.library.list({ limit: 100 }), assets);
   } finally { await host.close(); }
 });
+
+test('retrying project creation after an edit preserves the saved project and its history', async context => {
+  const root = await mkdtemp(resolve('.cache', 'sanaa-project-retry-'));
+  context.after(() => rm(root, { force: true, recursive: true }));
+  const options = { root, path: '', parentPid: process.pid, pid: process.pid, windows: false };
+  const input = { id: exampleId, name: 'Teaser', frameRate: 24 };
+  const first = await compose(options);
+  let edited: unknown;
+  try {
+    await projectCall(first, 'project.create', input);
+    edited = await projectCall(first, 'project.track.add', { id: input.id, revision: 0, kind: 'Audio' });
+  } finally { await first.close(); }
+
+  const reopened = await compose(options);
+  try {
+    assert.deepEqual(await projectCall(reopened, 'project.create', input), edited);
+    const conflict = await reopened.dispatcher.call({ id: 'project.create', input: { ...input, frameRate: 30 } }, 'owner');
+    assert.ok(!conflict.ok && conflict.code === 'conflict');
+    assert.deepEqual(await projectCall(reopened, 'project.get', { id: input.id }), edited);
+    const history = projectHistorySummary.parse(await projectCall(reopened, 'project.history.list', { id: input.id }));
+    assert.deepEqual(history.undo.map(entry => entry.command), ['project.track.add']);
+  } finally { await reopened.close(); }
+});
