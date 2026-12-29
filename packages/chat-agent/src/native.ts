@@ -7,7 +7,7 @@ import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import { isTerminalRunState, resolveAlwaysOn, resolveRunEnv } from '@jini-ai/daemon';
 import { extractSessionRefFromEndEvent } from '@jini-ai/daemon/session-coordination';
 import { selectRunHistoryPrompt } from '@jini-ai/daemon/run-start-decisions';
-import { Refusal, SessionLost, type ChatEvent, type ConfirmCliAction, type WorkerTurn } from '@sanaa/contracts';
+import { CliFailure, Refusal, SessionLost, type ChatEvent, type ConfirmCliAction, type WorkerTurn } from '@sanaa/contracts';
 import { explainCliFailure, type CliRecord, type CliReport } from './cli-failure.js';
 import { opencodeConfiguredEnv } from './environment.js';
 import { ModelUnavailable } from './errors.js';
@@ -17,7 +17,7 @@ import type { NativeExecutor, NativeExecutors } from './native-executor.js';
 import { imagePaths, withChatContext } from './chat-context.js';
 import { withPageContext } from './page-context.js';
 import { chatToolOptions, models, threadDirectory } from './profile.js';
-import { incidentDetail } from './redaction.js';
+import { cliText, incidentDetail } from './redaction.js';
 import { traceTurn } from './trace.js';
 
 const studioOnly = 'Use only the Studio MCP tools. If a tool is missing, explain the limitation.';
@@ -73,8 +73,12 @@ async function turnDirectory(state: string, chosen: string | undefined) {
 
 async function executeNative(required: NativeTurn, recorder: ReturnType<typeof traceTurn>) {
   const { turn, state, env, signal } = required;
-  const cwd = await turnDirectory(state, turn.workingDirectory);
-  const service = await required.executors.get({ env, endpoint: turn.endpoint });
+  const cwd = await turnDirectory(state, turn.workingDirectory).catch(error => {
+    throw preparationFailure(required, error, 'Studio could not prepare the chat folder. Check that it is writable.');
+  });
+  const service = await required.executors.get({ env, endpoint: turn.endpoint }).catch(error => {
+    throw preparationFailure(required, error, 'Studio could not initialize the assistant runtime.');
+  });
   // A fresh run id per attempt: the shared lifecycle keeps finished runs, and a stale-session retry reuses the turn id.
   // The external driver finds its run by the chat's run ID; it has no session, so it is never retried.
   const runId = turn.provider === externalDriver ? turn.id : randomUUID();
@@ -86,6 +90,13 @@ async function executeNative(required: NativeTurn, recorder: ReturnType<typeof t
     service.release();
     await finishUndispatched({ lifecycle: service.lifecycle, runId, cancelled: signal.aborted });
   }
+}
+
+function preparationFailure({ env, turn, signal }: NativeTurn, error: unknown, message: string) {
+  if (signal.aborted || error instanceof Refusal) return error;
+  // Setup errors can include local paths and credentials. Only the failed step is public.
+  const detail = error instanceof Error ? cliText(error.message, env, [turn.token]).slice(0, 500) : '';
+  return new CliFailure(message, detail || 'Assistant setup gave no diagnostic detail.');
 }
 
 async function serveTurn({ required, recorder, service, cwd, runId }: {

@@ -18,8 +18,8 @@ type Lifecycle = ReturnType<typeof createRunLifecycle>;
 type Cli = (lifecycle: Lifecycle, runId: string) => Promise<unknown>;
 
 /** Runs one turn on Jini's real run lifecycle, with `cli` standing in for the launched process. */
-async function failedTurn(t: TestContext, cli: Cli, { signal = new AbortController().signal, provider = 'claude', env = {} }: {
-  signal?: AbortSignal; provider?: Extract<WorkerTurn['provider'], 'claude' | 'codex'>; env?: NodeJS.ProcessEnv;
+async function failedTurn(t: TestContext, cli: Cli, { signal = new AbortController().signal, provider = 'claude', env = {}, startupError }: {
+  signal?: AbortSignal; provider?: Extract<WorkerTurn['provider'], 'claude' | 'codex'>; env?: NodeJS.ProcessEnv; startupError?: Error;
 } = {}) {
   const state = await mkdtemp(join(tmpdir(), 'sanaa-cli-failure-'));
   t.after(() => rm(state, { recursive: true, force: true }));
@@ -33,7 +33,7 @@ async function failedTurn(t: TestContext, cli: Cli, { signal = new AbortControll
   return runNative({
     turn: { id: 'turn', provider, message: 'Hello', history: '', token, endpoint: 'http://127.0.0.1:1/mcp' },
     env: { SERVICE_KEY: secret, ...env }, state, signal, emit: () => undefined, spawned: () => undefined, commandGuidance: '',
-    executors: { get: async () => service } as unknown as NativeExecutors,
+    executors: { get: async () => { if (startupError) throw startupError; return service; } } as unknown as NativeExecutors,
   }).then(() => assert.fail('The turn succeeded'), (error: unknown) => error);
 }
 
@@ -68,6 +68,16 @@ test('a launch failure records what the launcher said', async t => {
   assert.equal(error.message, 'Studio could not start the CLI with its MCP tools.');
   assert.match(error.detail, /spawn failed: resource busy/);
   assert.doesNotMatch(error.detail, /abababab/);
+});
+
+test('an executor setup failure identifies the failed step and keeps diagnostics private', async t => {
+  const error = await failedTurn(t, async () => assert.fail('The CLI should not start'), {
+    startupError: new Error('runtime initialization failed: ' + token + ' ' + secret),
+  });
+  assert.ok(error instanceof CliFailure);
+  assert.equal(error.message, 'Studio could not initialize the assistant runtime.');
+  assert.match(error.detail, /runtime initialization failed/);
+  assert.ok(!error.detail.includes(token) && !error.detail.includes(secret));
 });
 
 test('a sign-in refusal carries no detail', async t => {
