@@ -43,7 +43,7 @@ import { libraryVideo } from './bridges/library-video.js';
 import { mountMediaPlugin } from './media-plugin.js';
 import { openAgentPlugins } from '../extensions/agent-plugins/jini.js';
 import { agentPluginTools } from '../extensions/agent-plugins/tools.js';
-import { openSecrets } from '../extensions/secrets/jini.js';
+import { openSecrets } from '../adapters/sql/secrets/vault.js';
 import { secretTools } from '../extensions/secrets/tools.js';
 import { openSkills } from '../extensions/skills/jini.js';
 import { skillTools } from '../extensions/skills/tools.js';

@@ -43,3 +43,8 @@ Send these action IDs and input objects to `POST /api/tools/call`. MCP exposes t
 | `agent_plugins.read_skill` | `{pluginId, skill, file?}` | Text and available supporting files for an enabled agent plugin |
 
 The removal approval binds the installed digest set. If an archive changes before replay, refresh the list and request approval for the new set. The lifecycle installs packages and serves their guidance. Plugin-declared MCP transport provisioning still needs a host binding.
+
+## Remaining host bindings
+
+- The Plugins section requires a host SDK and executable worker binding. The published plugin runtime supplies the lifecycle, but the existing provider adapter in `packages/trace-sqlite/src/index.ts` loads bundled providers only.
+- The Connectors section requires persistent federation storage and host-side, destination-bound vault resolution. No connector credential flows through the current screen or tool API.

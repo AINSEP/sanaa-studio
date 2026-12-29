@@ -8,7 +8,7 @@ import { openNodeSqlite } from '@jini-ai/db/sqlite';
 import { AesGcmSecretSealer, EnvOrFileKeyring } from '@jini-ai/platform/secrets';
 import { createVaultMetaParsers, SecretsVaultService } from '@jini-ai/platform/secrets/credential-sets';
 import { Refusal } from '@sanaa/contracts';
-import type { Secrets } from './tools.js';
+import type { Secrets } from '../../../extensions/secrets/tools.js';
 
 const scope = { workspaceId: 'studio-owner', kind: 'vendor', ownerKey: 'studio-secrets', principalId: null, binding: null } satisfies VaultContext;
 const publicSummary = ({ id, label, revision }: VaultSummary) => ({ id, label, revision });
