@@ -14,8 +14,6 @@
   "apps/studio/src/pages/ProjectCaptionGeneration.tsx | react(exhaustive-effect-dependencies) | Found missing/extra effect dependencies | const recheck = () => { void statusRead.retry(); };",
   "apps/studio/src/pages/ProjectCaptionGeneration.tsx | react-hooks(exhaustive-deps) | React Hook useEffect has a missing dependency: 'statusRead' | const recheck = () => { void statusRead.retry(); };",
   "apps/studio/src/pages/ProjectPreview.tsx | react(exhaustive-effect-dependencies) | Found extra effect dependencies | }, [api, stamp, url]);",
-  "apps/studio/src/pages/canvas-documents.ts | react(set-state-in-effect) | Calling setState synchronously within an effect can trigger cascading renders | setDeleted(previous => markDeleted(previous, id, state.value === null));",
-  "apps/studio/src/pages/canvas-documents.ts | react(set-state-in-effect) | Calling setState synchronously within an effect can trigger cascading renders | useEffect(() => { if (id && id !== kept) choose({ slug, id }); }, [kept, id, slug]);",
   "apps/studio/src/pages/canvas-fonts.ts | react-hooks(exhaustive-deps) | React Hook useEffect has a complex expression in the dependency array. | }, [api, requests, (fonts?.items ?? []).map(f => f.id).sort().join(',')]);",
   "apps/studio/src/pages/canvas-interaction.ts | react(exhaustive-effect-dependencies) | Found extra effect dependencies | }, [api, args, enabled, scope, stamp]);",
   "apps/studio/src/pages/canvas-interaction.ts | react(exhaustive-effect-dependencies) | Found missing effect dependencies | }, [scope, scopes, args]);",
