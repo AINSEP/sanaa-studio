@@ -5,7 +5,10 @@ import { cp, readFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 
-const options = { bundle: true, platform: 'node', target: 'node22', sourcemap: false, conditions: ['@sanaa/source'], logLevel: 'warning' };
+// The recorder stamps its records with the commit they came from. Empty outside a git checkout.
+const head = spawnSync('git', ['rev-parse', '--short=12', 'HEAD'], { encoding: 'utf8' });
+const define = { 'process.env.SANAA_BUILD_COMMIT': JSON.stringify(head.status === 0 ? head.stdout.trim() : '') };
+const options = { bundle: true, platform: 'node', target: 'node22', sourcemap: false, conditions: ['@sanaa/source'], logLevel: 'warning', define };
 // Paper's headless path uses its own geometry. Its optional DOM bridge is not part of the server payload.
 const paperOptional = ['jsdom', 'canvas', 'jsdom/lib/jsdom/living/generated/utils'];
 // Development modules load only when the server runs from source, so their code stays out of the shipped server.
