@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import baseManifest from '@jini-ai/agent-plugins/ffmpeg-transcode' with { type: 'json' };
 import { defineTool, Refusal, type Risk } from '@sanaa/contracts';
+import { publishedInstaller } from '@sanaa/ffmpeg/releases';
 import { z } from 'zod';
 
 const base = z.object({ extensions: z.object({ jini: z.object({ id: z.string(), summary: z.string() }) }) });
@@ -15,12 +16,12 @@ export async function mountMediaPlugin(path?: string) {
   return { derived: pluginRisk, tools: [
     defineTool({
       id: 'load_agent_plugin', usageNotes: "Use the installed manifest ID shown in the example, not the command name.", risk: 'read', input: request, example: { id: manifest.id },
-      description: 'Load built-in native FFmpeg video provider guidance and capabilities before running video jobs.\nUse when: Preparing to run FFmpeg video operations and needing the installed media provider\'s workflow rules and capability list.\nDon\'t use when: Checking whether FFmpeg/ffprobe binaries are installed (use media.ffmpeg.status instead) or running a video edit (use video.trim, video.concat, or video.transcode instead).\nArguments: id (non-empty string up to 100 chars matching the installed provider manifest ID or overlay ID, as shown in the example).\nReturns: Object with id, parent, summary, capabilities (string array), and guidance (string array of operational instructions).\nSide effects: None; read-only lookup of the bundled provider manifest.\nFails when: not_found if id does not match the installed manifest or overlay ID; invalid_input if id is empty or over 100 chars.\nExample requests: "load the built-in video editing provider instructions"; "show me the FFmpeg plugin capabilities and guidance".',
+      description: 'Load built-in native FFmpeg video provider guidance and capabilities before running video jobs.\nUse when: Preparing to run FFmpeg video operations and needing the installed media provider\'s workflow rules and capability list.\nDon\'t use when: Checking whether FFmpeg/ffprobe binaries are installed (use media.ffmpeg.status instead) or running a video edit (use video.trim, video.concat, or video.transcode instead).\nArguments: id (non-empty string up to 100 chars matching the installed provider manifest ID or overlay ID, as shown in the example).\nReturns: Object with id, parent, summary, capabilities (string array), and guidance (string array of operational instructions), and installer (release tag, FFmpeg version, license, and platform archives with URLs and SHA-256).\nSide effects: None; read-only lookup of the bundled provider manifest.\nFails when: not_found if id does not match the installed manifest or overlay ID; invalid_input if id is empty or over 100 chars.\nExample requests: "load the built-in video editing provider instructions"; "show me the FFmpeg plugin capabilities and guidance".',
       keywords: ['ffmpeg', 'video provider', 'plugin guidance', 'clip editing', 'video jobs'],
       run: ({ id }) => {
         if (id !== manifest.id && id !== config?.id) throw new Refusal('not_found', 'That built-in provider is not installed.');
         return { id: config?.id ?? manifest.id, parent: manifest.id, summary: manifest.summary,
-          capabilities: config?.capabilities ?? ['media-transcode'],
+          installer: publishedInstaller, capabilities: config?.capabilities ?? ['media-transcode'],
           guidance: config?.guidance ?? ['Check media.ffmpeg.status, select a library asset and poll the action by job ID.'] };
       },
     }),

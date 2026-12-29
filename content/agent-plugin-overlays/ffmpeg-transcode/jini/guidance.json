@@ -3,10 +3,11 @@
   "extends": "jini/ffmpeg-transcode",
   "capabilities": ["media-transcode", "media-video-jobs"],
   "guidance": [
-    "Start with media.ffmpeg.status. If either executable is unavailable, direct the owner to Video setup.",
+    "Start with media.ffmpeg.status. If Studio needs its managed package and installerAvailable is true, use media.ffmpeg.install. The installer metadata lists the pinned LGPL archives and SHA-256 checksums.",
     "Resolve library clips by asset ID. Use video.probe for dimensions, codecs and duration.",
     "Use video.poster, video.trim, video.concat or video.transcode. Supply a fresh request ID for new edits and reuse it only when retrying the same request.",
     "Poll video.job.get. Use video.job.cancel before publication when work is no longer needed.",
-    "Find the resulting asset in Library. Originals remain unchanged."
+    "Find the resulting asset in Library. Originals remain unchanged.",
+    "On macOS, use anim.export with format webm to render a Library AniCraft document. For MP4, pass the resulting WebM asset to video.transcode when the Studio package is ready for encoding."
   ]
 }
