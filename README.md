@@ -18,7 +18,9 @@ Browser mode prints a one-time owner pairing link and opens it in your default b
 
 Start in **Library** to import PNG, JPEG, WebP, MP4, MOV or WebM. Videos may be up to 2 GiB and pictures up to 256 MiB, as far as free disk space allows. Folders can be nested. Trash is recoverable. **Video** probes clips, extracts poster frames, trims, concatenates and transcodes to MP4. Select a job to see progress or cancel it. The original media stays intact.
 
-The desktop apps include Studio’s own LGPL build of FFmpeg and ffprobe, so there is nothing to install. In browser mode, **Install FFmpeg** on the Modules page downloads the same checksum-pinned build, or put both programs on absolute PATH entries yourself. Studio’s copy comes first. An FFmpeg you already have is never changed or replaced, and is used only for what Studio’s cannot do: burning captions into a video (needs `libass`), and making MP4 on Linux (needs `libx264`). Studio does not ship x264. On Windows, MP4 is made with Media Foundation; on an edition without it, Studio needs an FFmpeg with `libx264` too. Preview proxies need Studio’s own encoder, so Linux has none. If something is missing, Video and the Modules page say what to install.
+The desktop apps include Studio’s own LGPL build of FFmpeg and ffprobe. In browser mode, **Install FFmpeg** on the Modules page downloads a checksum-pinned build. Studio can also find both programs on absolute PATH entries. Studio’s copy takes priority and uses the computer’s copy for work it cannot do, such as burning captions into video.
+
+On Linux x64, capable Studio builds use a separate download of Cisco OpenH264 for MP4 and preview proxies. **Install FFmpeg** downloads and verifies the binary on your device when the codec is enabled, which is the default. When the codec is disabled, missing, or unavailable in the installed build, Studio falls back to a compatible FFmpeg on PATH for MP4. On Windows, Studio uses Media Foundation for MP4, with the same PATH fallback when needed. See the [FFmpeg documentation and licence notices](packages/ffmpeg/README.md).
 
 ### Desktop releases
 

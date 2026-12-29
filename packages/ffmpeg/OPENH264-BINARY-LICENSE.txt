@@ -1,0 +1,5 @@
+OPENH264 BINARY LICENCE — SOURCE TEXT PENDING
+
+The complete Cisco OpenH264 Binary License v1.0 must be reproduced here before
+distribution of the integration. The official text was unavailable from the
+build workspace at https://www.openh264.org/BINARY_LICENSE.txt.

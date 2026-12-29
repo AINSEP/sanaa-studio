@@ -126,5 +126,5 @@ jobs:
           sources+=(release/linux-x64/openh264-*.tar.gz)
           sha256sum "${archives[@]}" "${sources[@]}"
           gh release create "$TAG" "${archives[@]}" "${sources[@]}" --draft --target "$GITHUB_SHA" \
-            --title "$TAG" --notes 'LGPL-2.1-or-later builds for macOS, Linux x64 and Windows x64, with libvpx and libopus linked in. The Linux build also includes OpenH264. The attached source archives are the exact corresponding source. Each binary archive includes the build configuration and license notices.'
+            --title "$TAG" --notes 'LGPL-2.1-or-later builds for macOS, Linux x64 and Windows x64, with libvpx and libopus linked in. The Linux build supports the separately downloaded Cisco OpenH264 binary. The attached source archives are the exact corresponding source. Each binary archive includes the build configuration and license notices.'
           gh release edit "$TAG" --draft=false

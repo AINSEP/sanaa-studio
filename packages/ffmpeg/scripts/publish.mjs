@@ -1,6 +1,7 @@
 import { cp, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { sha256 } from './source.mjs';
+import { openh264 } from '../openh264.mjs';
 import { minimumMacos } from './targets.mjs';
 
 /**
@@ -41,6 +42,9 @@ function sourceNotice({ config, target, pin }) {
     '- [Release signature](' + pin.sourceUrl + '.asc)\n\n' +
     'The ' + target + ' executables were produced with the following configure line.\n\n```sh\n' + config + '\n```\n\n' +
     (target.startsWith('darwin') ? 'Set `MACOSX_DEPLOYMENT_TARGET=' + minimumMacos + '` for FFmpeg and its libraries. ' : '') +
+    (target === openh264.target
+      ? 'Build the ABI adapter in `scripts/openh264/forward.c` against the pinned OpenH264 headers. ' +
+        'The adapter opens the separately installed Cisco library at runtime.\n\n' : '') +
     'Then run `make ffmpeg ffprobe`. There are no Sanaa patches. See `LICENSE.LGPL` and `COPYING.LGPLv2.1`. ' +
     'The exact tarball is retained in the build cache and included when staging the full desktop distribution.\n' +
     'Each Studio release of these executables also holds the source archives: https://github.com/AINSEP/sanaa-studio/releases\n' +
@@ -50,7 +54,7 @@ function sourceNotice({ config, target, pin }) {
 function libraryNotice(libraries) {
   if (!libraries.length) return '';
   return '\n## Libraries linked into the executables\n\n' +
-    'Each is built unmodified from the archive below, as a static library. Its licence texts are in `third-party/`.\n\n' +
+    'The archive pins and licence texts are listed below and in `third-party/`. The Linux adapter uses only the OpenH264 headers.\n\n' +
     libraries.map(library => '- ' + library.name + ' ' + library.version + ' (' + library.license + '): ' + library.sourceUrl +
       ', SHA-256 `' + library.sourceSha256 + '`').join('\n') + '\n';
 }

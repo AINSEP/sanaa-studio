@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { isLgplBuildconf } from '../lgpl.mjs';
 import { run } from './commands.mjs';
-import { sha256 } from './source.mjs';
+import { openh264 } from '../openh264.mjs';
+import { download, sha256 } from './source.mjs';
 import { minimumMacos, targetFor } from './targets.mjs';
 
 const [directory, target] = process.argv.slice(2);
@@ -14,7 +15,10 @@ const manifest = JSON.parse(await readFile(join(root, 'manifest.json'), 'utf8'))
 const artifact = manifest.artifacts[target];
 const binary = name => join(root, 'bin', target, name + settings.exe);
 // The whole environment is passed on: Windows codecs need more of it than a build does.
-const output = (name, args) => run(binary(name), args, { capture: true, timeout: 120_000, limit: 4 * 1024 * 1024, environment: process.env });
+const output = (name, args, library) => run(binary(name), args, {
+  capture: true, timeout: 120_000, limit: 4 * 1024 * 1024,
+  environment: { ...process.env, SANAA_OPENH264_LIBRARY: library },
+});
 const failures = [];
 const work = await mkdtemp(join(tmpdir(), 'sanaa-ffmpeg-verify-'));
 
@@ -25,12 +29,14 @@ try {
   }
   await check('the WebM encoders are present and no GPL encoder is', encoders);
   await check('WebM export with VP9 and Opus', () => encode({ file: 'clip.webm', video: ['libvpx-vp9'], audio: 'libopus', codecs: ['vp9', 'opus'] }));
-  if (settings.h264) {
+  if (target === openh264.target) {
+    for (const name of ['ffmpeg', 'ffprobe']) await check(name + ' needs no OpenH264 shared object at startup', () => noCodecDependency(name));
+    await check('MP4 export fails with the codec off', rejectMp4);
+    await check('MP4 export with the verified Cisco binary', checkCiscoMp4);
+  } else if (settings.h264) {
     const software = settings.h264 === 'h264_videotoolbox' ? ['-allow_sw', '1'] : [];
-    const profile = settings.h264 === 'libopenh264' ? 'High' : undefined;
     await check('MP4 export with ' + settings.h264,
-      () => encode({ file: 'clip.mp4', video: [settings.h264, ...software, ...(profile ? ['-profile:v', 'high'] : [])],
-        audio: 'aac', codecs: ['h264', 'aac'], profile }));
+      () => encode({ file: 'clip.mp4', video: [settings.h264, ...software], audio: 'aac', codecs: ['h264', 'aac'] }));
   }
 } finally { await rm(work, { recursive: true, force: true }); }
 if (failures.length) throw new Error('Failed checks: ' + failures.join('; '));
@@ -74,11 +80,31 @@ async function encoders() {
   expect(!names.has('libx264') && !names.has('libx265'), 'A GPL encoder is present.');
 }
 
-async function encode({ file, video, audio, codecs, profile }) {
+async function noCodecDependency(name) {
+  const entries = await run('readelf', ['-d', binary(name)], { capture: true });
+  expect(!/NEEDED.*openh264/.test(entries), 'The executable requires OpenH264 at startup.');
+}
+
+async function rejectMp4() {
+  const path = join(work, 'off.mp4');
+  const result = await output('ffmpeg', ['-hide_banner', '-nostdin', '-f', 'lavfi', '-i', 'testsrc2=size=320x240',
+    '-frames:v', '1', '-c:v', 'libopenh264', path]).then(() => true, () => false);
+  expect(!result, 'The encoder made MP4 with the optional library off.');
+}
+
+async function checkCiscoMp4() {
+  const library = join(work, openh264.file);
+  await download(openh264.url, library + '.bz2');
+  await run('bzip2', ['-d', library + '.bz2']);
+  expect(await sha256(library) === openh264.sha256, 'The Cisco OpenH264 binary did not match its pinned SHA-256.');
+  await encode({ file: 'clip.mp4', video: ['libopenh264', '-profile:v', 'high'], audio: 'aac', codecs: ['h264', 'aac'], profile: 'High', library });
+}
+
+async function encode({ file, video, audio, codecs, profile, library }) {
   const path = join(work, file);
   await output('ffmpeg', ['-hide_banner', '-nostdin', '-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=30:duration=1',
     '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=1',
-    '-c:v', ...video, '-pix_fmt', 'yuv420p', '-b:v', '500k', '-c:a', audio, '-shortest', path]);
+    '-c:v', ...video, '-pix_fmt', 'yuv420p', '-b:v', '500k', '-c:a', audio, '-shortest', path], library);
   const found = await output('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_name', '-of', 'csv=p=0', path]);
   expect(codecs.every(codec => found.split(/\s+/).includes(codec)), 'The file holds ' + found.trim() + '.');
   if (profile) {
