@@ -8,14 +8,14 @@ import { ReadFailure, useReadState } from '../src/shared/hooks.js';
 import { ReadError } from '../src/shared/read-error.js';
 import { runHook } from './run-hook.js';
 
-const schema = z.string();
+const schema: z.ZodType<string> = z.string();
 const ok = (value: string) => ({ ok: true, value });
 const refused = { ok: false, code: 'incident', message: 'Disk is full.' };
 
 function reader(enabled = true) {
-  const request = { args: '{}', stamp: 0, enabled, reply: ok('first') as unknown, calls: 0 };
+  const request = { schema, args: '{}', stamp: 0, enabled, reply: ok('first') as unknown, calls: 0 };
   const api = createApi(async () => { request.calls++; return Response.json(request.reply); });
-  const hook = runHook(() => useReadState({ api, id: 'asset.list', schema, ...request }));
+  const hook = runHook(() => useReadState({ api, id: 'asset.list', ...request }));
   const change = async (next: Partial<typeof request>) => { Object.assign(request, next); hook.rerender(); await hook.settle(); };
   const seen = () => [hook.current.value, hook.current.error?.message, hook.current.loading];
   return { request, hook, change, seen };
@@ -50,6 +50,18 @@ test('new arguments show no old answer', async () => {
   await change({ args: '{"id":1}', reply: refused });
   assert.deepEqual(seen(), [undefined, 'Disk is full.', false]);
   hook.unmount();
+});
+
+test('cached replies are parsed again when the reader changes its schema', async () => {
+  const { hook, change, seen, request } = reader();
+  try {
+    await hook.settle();
+    assert.deepEqual(seen(), ['first', undefined, false]);
+    await change({ schema: schema.transform(value => value.toUpperCase()) });
+    assert.deepEqual([...seen(), request.calls], ['FIRST', undefined, false, 1]);
+  } finally {
+    hook.unmount();
+  }
 });
 
 test('a disabled read asks nothing and says nothing', async () => {
