@@ -29,7 +29,8 @@ export type AnimationFormat = keyof typeof exportCommands | 'anicraft';
 export type AnimationInput = { kind: 'project' | 'new'; extension: 'png' | 'gif' | 'webp' | 'webm' | 'anicraft' };
 
 function mp4Unavailable() {
-  return 'AniCraft MP4 export requires x264, which Studio does not ship. Export WebM first; on macOS, video.transcode can convert it to MP4 with VideoToolbox.';
+  return 'AniCraft MP4 export requires x264, which Studio does not ship. Export WebM first. On macOS, use video.transcode '
+    + 'when media.ffmpeg.status reports package encoding is ready and does not report mp4: computer.';
 }
 
 export const exportInput = z.discriminatedUnion('format', [

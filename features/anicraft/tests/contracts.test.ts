@@ -55,6 +55,8 @@ test('export refuses caller paths, invalid frame ranges and options from a diffe
     { format: 'webm', path: 'clip.webm' },
     { format: 'webm', ffmpeg: 'ffmpeg' },
   ]) assert.equal(exportInput.safeParse({ ...animationWrite, ...options }).success, false, JSON.stringify(options));
+  const mp4 = exportInput.safeParse({ ...animationWrite, format: 'mp4' });
+  assert.match(mp4.error?.issues[0]?.message ?? '', /requires x264.*Export WebM.*media\.ffmpeg\.status/);
 });
 
 function runStep(params: Record<string, unknown>, command = 'text.create', extra: object = {}) {

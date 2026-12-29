@@ -8,6 +8,6 @@
     "Use video.poster, video.trim, video.concat or video.transcode. Supply a fresh request ID for new edits and reuse it only when retrying the same request.",
     "Poll video.job.get. Use video.job.cancel before publication when work is no longer needed.",
     "Find the resulting asset in Library. Originals remain unchanged.",
-    "On macOS, use anim.export with format webm to render a Library AniCraft document. For MP4, pass the resulting WebM asset to video.transcode when the Studio package is ready for encoding."
+    "On macOS, use anim.export with format webm to render a Library AniCraft document. For MP4, pass the resulting WebM asset to video.transcode when media.ffmpeg.status shows source package, encoding is available, and mp4 is absent. When mp4 is computer, conversion would use the system encoder."
   ]
 }
