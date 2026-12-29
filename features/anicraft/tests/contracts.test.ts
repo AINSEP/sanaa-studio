@@ -38,6 +38,7 @@ test('inspect and export take Library IDs and the parameters for each output for
     { format: 'gif', from: 0, to: 1, loop: false },
     { format: 'apng', from: 0, to: 1, loop: 2, background: false },
     { format: 'webp', loop: true },
+    { format: 'webm', from: 0, to: 1, audio: false },
   ]) assert.deepEqual(exportInput.parse({ ...animationWrite, ...options }), { ...animationWrite, ...options });
 });
 
@@ -51,6 +52,8 @@ test('export refuses caller paths, invalid frame ranges and options from a diffe
     { format: 'gif', from: 4, to: 2 },
     { format: 'apng', loop: 65_536 },
     { format: 'svg' },
+    { format: 'webm', path: 'clip.webm' },
+    { format: 'webm', ffmpeg: 'ffmpeg' },
   ]) assert.equal(exportInput.safeParse({ ...animationWrite, ...options }).success, false, JSON.stringify(options));
 });
 
@@ -59,12 +62,12 @@ function runStep(params: Record<string, unknown>, command = 'text.create', extra
 }
 
 test('command steps accept all catalog IDs, staged relative paths and literal stage text', () => {
-  // A video import takes a Library video beside its step, and video export cannot run yet.
+  // A video import takes a Library video beside its step, and video export goes through the typed export tool.
   for (const { id } of catalog.commands) {
     const video = videoImportCommands.includes(id) ? { videoAssetId: animationWrite.assetId } : {};
     assert.equal(runStep({}, id, video).success, id !== 'file.export_video', id);
   }
-  assert.match(runStep({}, 'file.export_video').error?.issues[0]?.message ?? '', /cannot run yet/);
+  assert.match(runStep({}, 'file.export_video').error?.issues[0]?.message ?? '', /uses anim.export/);
   assert.equal(runStep({ text: '/etc/passwd\nhttps://example.com\t../literal' }).success, true);
   assert.equal(runStep({ path: 'frame.png' }, 'file.export_png').success, true);
 });

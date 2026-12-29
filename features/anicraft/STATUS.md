@@ -14,7 +14,7 @@ AniCraft is storytold's 2D animation engine. Sanaa runs the pinned, unmodified C
 | Tool | Risk | Engine command and input |
 | --- | --- | --- |
 | `anim.inspect` | read | `doc.info` has no engine parameters. The tool takes a Library asset ID. |
-| `anim.export` | write | Takes a source asset ID, a new asset ID and format-specific options for PNG, GIF, APNG or animated WebP. Sanaa supplies the staged output path. |
+| `anim.export` | write | Takes a source asset ID, a new asset ID and format-specific options for PNG, GIF, APNG, animated WebP or WebM. Sanaa supplies the staged output path. |
 | `anim.run_command` | write | Takes a source asset ID, a new asset ID and one or more catalog steps in execution order. A video import also takes `videoAssetId`. AniCraft validates command-specific parameters. |
 | `anim.create` | write | Takes a new asset ID, an optional name, `width`, `height` and `fps` (`file.new`), and any number of catalog steps. No source file. Video imports need a saved document and are refused here. |
 
@@ -26,7 +26,7 @@ On Linux, `doc.info` and the four typed export commands succeeded through MCP on
 
 - Add AniCraft in Modules. Studio lists the pinned macOS universal download size and license notices, asks before downloading, and shows progress, Cancel and Remove. Sanaa offers this release on macOS arm64 and x64 and on Linux x86-64. Windows is unavailable.
 - Sanaa looks under `<data folder>/engines/anicraft/0.3.0/anicraft-cli`, or uses the absolute `SANAA_ANICRAFT_PATH` if set. An invalid override, wrong version or unavailable sandbox prevents activation. Version checks expect exactly `anicraft-cli 0.3.0`.
-- Import `.anicraft` documents into the Library and use the AniCraft page to start, inspect or export them. `anim.export` files a PNG frame or an animated GIF, PNG or WebP in the existing Library image kind. `anim.run_command` opens a staged document, applies the steps in order and saves a new editable `.anicraft` item in the existing project kind. `anim.create` starts from `file.new` instead, runs its steps and saves the same kind of item with no source. It files the edited document only. Other files produced by commands are discarded with staging.
+- Import `.anicraft` documents into the Library and use the AniCraft page to start, inspect or export them. `anim.export` files PNG, GIF, APNG and WebP as Library images, and WebM as a Library video. `anim.run_command` opens a staged document, applies the steps in order and saves a new editable `.anicraft` item in the existing project kind. `anim.create` starts from `file.new` instead, runs its steps and saves the same kind of item with no source. It files the edited document only. Other files produced by commands are discarded with staging.
 - `anim.list_commands` and `anim.describe_command` use the pinned catalog. Jobs report progress, support cancellation and file new items with source IDs, normalized options and steps, and engine ID and version. The Library original is kept.
 
 ## Sandbox scope
@@ -38,9 +38,9 @@ On Linux, `doc.info` and the four typed export commands succeeded through MCP on
 ## Video import and FFmpeg
 
 - `anim.run_command` takes `videoAssetId`, a Library MP4, MOV or WebM. It is required by `file.import_video` and `file.video_info` and refused without them. Studio stages a copy into the job's read-only `in/` folder and sets the step's `path`; a caller's `path`, any `ffmpeg` parameter and reference mode are refused. `layer.set_video` and `file.publish` cannot share such a job.
-- Only that job may start one more program: Studio's own installed and hash-checked FFmpeg, named to the engine in `ANICRAFT_FFMPEG`. An FFmpeg on `PATH` is never used. FFmpeg runs inside the same sandbox, so it has the same files, no network, the same memory and time limits, and ends with the job. Without it the job is refused and names `media.ffmpeg.install`.
+- Only video import, info and WebM export jobs may start one more program: Studio's own installed and hash-checked FFmpeg, named to the engine in `ANICRAFT_FFMPEG`. An FFmpeg on `PATH` is never used. FFmpeg runs inside the same sandbox, so it has the same files, no network, the same memory and time limits, and ends with the job. Without it the job is refused and names `media.ffmpeg.install`.
 - **macOS only.** On Linux the two video import commands are refused by the AniCraft adapter (`apps/server/src/adapters/anicraft/video.ts`); the bubblewrap rules still start the engine alone, and everything else works as before.
-- `file.export_video` is refused on every platform: Studio's FFmpeg has no VP9 or Opus encoder for WebM, and MP4 needs x264, which Studio does not ship.
+- `anim.export` with `format: webm` calls `file.export_video` with a staged destination on macOS. Direct MP4 export requires x264. To get MP4 on macOS, export WebM and use `video.transcode` with the published VideoToolbox-enabled package.
 
 ## Open questions
 

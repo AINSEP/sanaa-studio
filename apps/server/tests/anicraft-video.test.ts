@@ -37,7 +37,7 @@ test('video commands take a Library video, never a path, an ffmpeg program or a 
     [{ videoAssetId, steps: [{ ...importing, params: { mode: 'reference' } }] }, /^steps\.0 .*Reference mode/m],
     [{ videoAssetId, steps: [importing, { command: 'file.publish', params: {} }] }, /^steps\.1 .*job of its own/m],
     [{ videoAssetId, steps: [importing, { command: 'layer.set_video', params: {} }] }, /^steps\.1 .*job of its own/m],
-    [{ steps: [{ command: 'file.export_video', params: {} }] }, /^steps\.0 .*cannot run yet/m],
+    [{ steps: [{ command: 'file.export_video', params: {} }] }, /^steps\.0 .*uses anim.export/m],
   ];
   for (const [input, message] of refused) assert.match(refusalOf(input), message);
 });
@@ -106,9 +106,13 @@ async function importFile(host: Host, bytes: Buffer, name: string) {
 async function runCommands(host: Host, input: { assetId: string; videoAssetId?: string; steps: object[] }) {
   const id = randomUUID();
   await value(host, 'anim.run_command', { id, ...input });
+  return { id, state: await finished(host, id) };
+}
+
+async function finished(host: Host, id: string) {
   for (let attempt = 0; attempt < 500; attempt++) {
     const state = craftJob.loose().parse(await value(host, 'anim.job.get', { id }));
-    if (craftFinalStates.includes(state.state)) return { id, state };
+    if (craftFinalStates.includes(state.state)) return state;
     await wait(10);
   }
   throw new Error('The job did not finish.');
@@ -165,4 +169,28 @@ test('anim.create starts a document with file.new, runs its steps and saves it w
     const made = asset.parse(await value(host, 'asset.get', { id }));
     assert.equal(made.name, 'Ball.anicraft');
     assert.deepEqual(made.provenance?.sourceIds, []);
+  });
+
+test('anim.export publishes WebM using the staged destination and the same confined FFmpeg',
+  { skip: process.platform === 'win32' }, async context => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), 'sanaa-anicraft-webm-')));
+    context.after(() => rm(root, { recursive: true, force: true }));
+    const profiles: string[] = [];
+    const { host, ffmpeg, log } = await fakeStudio(root, profiles);
+    context.after(() => host.close());
+    await value(host, 'modules.install', { id: 'anicraft' });
+    const document = await importFile(host, Buffer.from(animation), 'Source.anicraft');
+    const id = randomUUID();
+    await value(host, 'anim.export', { id, assetId: document, format: 'webm', from: 0, to: 2, audio: false });
+    const job = await finished(host, id);
+    assert.equal(job.state, 'succeeded', JSON.stringify(job));
+    const events = (await readFile(log, 'utf8')).trim().split('\n').map(line => JSON.parse(line) as Event);
+    assert.equal(events.find(event => event.args?.[0] === 'mcp')?.ffmpeg, ffmpeg);
+    const command = events.find(event => event.id === 'file.export_video');
+    assert.match(command?.params?.path ?? '', /\/out\/result\.webm$/);
+    assert.deepEqual(command?.params, { path: command?.params?.path, from: 0, to: 2, audio: false });
+    assert.equal(profiles.filter(profile => profile.includes('"' + ffmpeg + '"')).length, 1);
+    const exported = asset.parse(await value(host, 'asset.get', { id }));
+    assert.equal(exported.mime, 'video/webm');
+    assert.deepEqual(exported.provenance?.sourceIds, [document]);
   });

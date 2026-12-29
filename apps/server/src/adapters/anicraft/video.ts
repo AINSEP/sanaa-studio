@@ -19,11 +19,11 @@ const extensions: Partial<Record<ModuleAsset['mime'], string>> = { 'video/mp4': 
 export async function videoJob({ steps, source, signal }: VideoInput, session: Pick<EngineSession, 'stage'>, host: VideoHost): Promise<VideoJob> {
   const first = steps.find(isVideoStep);
   if (!first) return { steps };
-  const program = await videoProgram(first.command, host, signal);
+  const helper = await videoHelper(first.command, host, signal);
   const path = await stageVideo(session, source);
   return {
     steps: steps.map(step => isVideoStep(step) ? { command: step.command, params: { ...step.params, path } } : step),
-    helper: { program, variable: 'ANICRAFT_FFMPEG' },
+    helper,
   };
 }
 
@@ -31,7 +31,7 @@ function isVideoStep(step: CraftStep) {
   return videoImportCommands.includes(step.command);
 }
 
-async function videoProgram(command: string, { platform, ffmpeg }: VideoHost, signal: AbortSignal) {
+export async function videoHelper(command: string, { platform, ffmpeg }: VideoHost, signal: AbortSignal) {
   if (platform !== 'darwin') {
     throw new Refusal('unavailable', command + ' cannot run on this computer yet: AniCraft may only start Studio’s FFmpeg on macOS.');
   }
@@ -40,7 +40,7 @@ async function videoProgram(command: string, { platform, ffmpeg }: VideoHost, si
     throw new Refusal('unavailable', command + ' needs FFmpeg, which is not installed. It is an extra download in Studio: '
       + 'install it with media.ffmpeg.install, then run this again.');
   }
-  return program;
+  return { program, variable: 'ANICRAFT_FFMPEG' };
 }
 
 function stageVideo(session: Pick<EngineSession, 'stage'>, source: ModuleAsset | undefined) {
