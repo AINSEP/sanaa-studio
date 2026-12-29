@@ -250,6 +250,31 @@ test('another site may link to a Studio page, and nothing else', async context =
   assert.equal(await status('/', {}, 'POST'), 403);
 });
 
+test('a refused page navigation gets readable text without starting an owner session', async context => {
+  const app = await fixture(context);
+  context.after(app.close);
+  const headers = {
+    origin: 'https://example.invalid',
+    'sec-fetch-site': 'cross-site',
+    'sec-fetch-mode': 'navigate',
+    'sec-fetch-dest': 'document',
+  };
+  const page = await new Promise<import('node:http').IncomingMessage>((resolve, reject) => {
+    request(app.address + '/library', { headers }, resolve).on('error', reject).end();
+  });
+  const chunks: Buffer[] = [];
+  for await (const chunk of page) chunks.push(chunk);
+  assert.equal(page.statusCode, 403);
+  assert.match(page.headers['content-type'] ?? '', /^text\/plain/);
+  assert.equal(page.headers['cache-control'], 'no-store');
+  assert.equal(page.headers['set-cookie'], undefined);
+  assert.match(Buffer.concat(chunks).toString(), /Open Studio directly from the launcher/);
+
+  const api = await fetch(app.address + '/api/health', { headers });
+  assert.equal(api.status, 403);
+  assert.equal((await api.json()).code, 'unavailable');
+});
+
 test('opening or reloading a page starts the owner session only while access is open', async context => {
   const app = await fixture(context);
   context.after(app.close);
