@@ -101,6 +101,7 @@ export function useReadState<T>(required: ReadRequest<T>): ReadState<T> {
   const loader = useCachedLoader({ key, fetch }, { staleTime: 0 });
   useReadAgain({ scope, id, args, stamp, enabled, pollStamp: required.pollStamp, poll: loader.load });
   // The answer is cached as sent, so each caller reads it with its own schema.
+  // Keep the schema outside the component: one built inline is new on every render, so the answer is parsed again.
   const value = useMemo(() => query.data && schema.safeParse(query.data.value).data, [query.data, schema]);
   if (!enabled) return { loading: false, retry: query.refetch };
   const error = query.error ?? undefined;
