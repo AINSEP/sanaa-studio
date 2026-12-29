@@ -1,0 +1,35 @@
+{
+  "id": "40-canvas-layout-tidy",
+  "intent": "Lays out a banner by hand-style requests: aligning, copying, locking, selecting, undoing and sketching.",
+  "engines": [
+    "canvas",
+    "library"
+  ],
+  "turns": [
+    "Start a wide banner, 1600 by 900, with three coloured squares in a rough row and the title SEED SWAP at the top.",
+    "Line the squares up on their middles and space them out evenly.",
+    "Make the middle square one and a half times bigger, keeping its centre where it is.",
+    "Copy the three squares and paste them as a second row. How many things are on the clipboard? Then nudge the new row down 40 pixels more.",
+    "Turn all the squares the same teal in one go, so that a single undo would put the colours back.",
+    "Undo that, then redo it, and tell me what I can still undo.",
+    "Find the title, change it to SPRING SEED SWAP and lock it, and hide the second row for now. Then select just what is completely inside the left half, then everything that can still be moved, and zoom my view to 200%.",
+    "What is sitting at 800 across, 100 down? And which keys would duplicate a selection?",
+    "Draw a quick hand-sketched underline under the title, just a wobbly line.",
+    "Show the second row again and delete it, make a spare copy of the first square, and save the banner as a picture."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "png",
+      "checks": [
+        "SPRING SEED SWAP with a wobbly underline, three evenly spaced teal squares with a bigger middle one, one spare copy of a square and no second row."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "The squares share a middle line and have equal gaps after turn 2.",
+    "All the recolouring in turn 5 is a single history step, shown by one undo restoring every colour.",
+    "The clipboard count and the undo list match the tool results.",
+    "The hit test answer and the duplicate shortcut match what Studio reports.",
+    "The title reads SPRING SEED SWAP, stays locked and is not moved by later turns."
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "id": "44-sound-desk",
+  "intent": "Fades tried and undone in the SoundCraft editor, then a processed copy made from the original.",
+  "engines": [
+    "soundcraft",
+    "library"
+  ],
+  "note": "Needs the headless Studio window (Playwright): the module editors cannot open without a page.",
+  "fixtures": [
+    "tone.wav"
+  ],
+  "turns": [
+    "Open my sound in SoundCraft. What's in it: tracks, clips, length?",
+    "Give it a one second fade in.",
+    "Undo that. Make it a two second fade out instead.",
+    "Keep that version in my library, and give me a WAV of how it sounds now.",
+    "From the original sound, make me a FLAC that is 3 dB quieter and has a short fade at both ends."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "wav",
+      "checks": [
+        "Four seconds of tone at full level at the start, fading out over the last two seconds."
+      ]
+    },
+    {
+      "kind": "flac",
+      "checks": [
+        "The same tone about 3 dB quieter with short fades at both ends."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "The description of the sound matches the tool results.",
+    "The fade in is absent from the saved version.",
+    "The FLAC is made from the original, so it has no two second fade out.",
+    "The original sound is unchanged."
+  ]
+}

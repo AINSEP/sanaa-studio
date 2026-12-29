@@ -1,0 +1,36 @@
+{
+  "id": "37-video-clips-checkup",
+  "intent": "Checks two clips, joins them, asks about silence, makes a light preview and looks back at the video work.",
+  "engines": [
+    "video",
+    "library"
+  ],
+  "fixtures": [
+    "motion.mp4",
+    "scene.mp4"
+  ],
+  "turns": [
+    "I've got two clips here. For each one, how big is the picture, how long is it, and does it have sound?",
+    "Join them into one video, the colourful one first.",
+    "Are there any silent stretches in the joined one? If you can't tell, say why.",
+    "My laptop stutters on playback. Make a small preview copy I can scrub through, and keep it in my library.",
+    "What video work has run since we started, and is anything still going?",
+    "Is the video machinery set up properly on this computer? Don't install anything."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "mp4",
+      "count": 2,
+      "checks": [
+        "One video of about ten seconds with the colour-changing clip first and the test pattern second, and one smaller preview of it."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "The sizes and lengths in turn 1 are right: both 640x360, about 6 and 4 seconds, neither with sound.",
+    "The silence answer says there is no sound track, and does not invent quiet ranges.",
+    "The preview is a separate Library video no taller than 540 pixels.",
+    "The list of video work and the setup answer match the tool results.",
+    "Nothing is installed."
+  ]
+}

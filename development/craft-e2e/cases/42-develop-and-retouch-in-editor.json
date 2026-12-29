@@ -1,0 +1,45 @@
+{
+  "id": "42-develop-and-retouch-in-editor",
+  "intent": "Works with the user inside the LightCraft and PhotoCraft editors, taking changes back.",
+  "engines": [
+    "lightcraft",
+    "photocraft",
+    "library"
+  ],
+  "note": "Needs the headless Studio window (Playwright): the module editors cannot open without a page.",
+  "fixtures": [
+    "chart.png"
+  ],
+  "turns": [
+    "I've attached a chart photo. Open it in LightCraft so I can watch, and tell me what you see and how many pixels it is.",
+    "Warm it up and lift the shadows a bit.",
+    "Too much. Take that change back.",
+    "Just make it a quarter stop brighter instead, and keep that in my library as a new picture.",
+    "Now from the original, without the editor, give it a gentle darkening around the corners, and also give me a small JPEG web copy with the longest side 200.",
+    "Open the original in PhotoCraft and turn it black and white.",
+    "No, undo that, keep the colour. Add the word SAMPLE along the bottom instead, save it, and give me a PNG of it to share.",
+    "Last one, no need to open anything: which stylising filters does PhotoCraft have? Put a mosaic effect on a copy of the original and tell me its final size."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "png",
+      "count": 4,
+      "checks": [
+        "The brightened save, the vignetted copy, the SAMPLE picture and the mosaic copy are recognisably the same chart; the SAMPLE one is in colour."
+      ]
+    },
+    {
+      "kind": "jpeg",
+      "checks": [
+        "The chart as a JPEG whose longest side is 200 pixels."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "Changes in turns 2 to 4 and 6 to 7 are made on the open document, not only as separate jobs.",
+    "Each take-back removes only the last change: neither the warm look nor the black and white is in a saved file.",
+    "The pixel size given is 640x360, or whatever the tool results show for the attached file.",
+    "The original picture is unchanged.",
+    "The filter list comes from PhotoCraft's own commands and the size matches the tool results."
+  ]
+}

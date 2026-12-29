@@ -1,0 +1,37 @@
+{
+  "id": "47-surface-studio",
+  "intent": "Paints a surface and builds a material in their editors, then edits the saved projects further.",
+  "engines": [
+    "texturecraft",
+    "materialcraft",
+    "library"
+  ],
+  "note": "Needs the headless Studio window (Playwright): the module editors cannot open without a page.",
+  "turns": [
+    "Start a new 512 pixel texture painting project on a cube and open it in the texture editor.",
+    "Fill the whole thing with a rusty orange.",
+    "Undo that. Try a mossy green, and save the project.",
+    "What layers does the saved project have? Export its colour map as a picture.",
+    "In a separate copy of that saved project, add a half-transparent dark layer on top and save that too.",
+    "Now make a new material from scratch at 512 and open it in the material editor. What can it output?",
+    "Make it rougher.",
+    "Put that back, make its colour warmer instead, and save it.",
+    "Give me the colour and roughness maps of the saved material as pictures.",
+    "Last, add a note on the material graph saying kiln fired, and save that as another copy."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "png",
+      "count": 3,
+      "checks": [
+        "A mossy green colour map for the cube, and colour and roughness maps of the warmer material."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "The orange fill and the rougher setting are in no saved file.",
+    "The layer and output lists match the tool results.",
+    "The darker copy and the noted copy are new Library items; the ones they were made from are unchanged.",
+    "If a change cannot be made in either module, the reply says so rather than claiming it."
+  ]
+}

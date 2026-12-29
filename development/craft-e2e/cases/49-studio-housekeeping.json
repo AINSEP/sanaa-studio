@@ -1,0 +1,35 @@
+{
+  "id": "49-studio-housekeeping",
+  "intent": "Looks after Studio itself: speed, history, privacy, modules and who on the computer can get in.",
+  "engines": [
+    "canvas"
+  ],
+  "note": "Needs network access for the module download. If Studio is left locked, the runner cannot collect outputs.",
+  "turns": [
+    "Make me a little 800 by 400 sign that says STUDIO CHECK and save it as a picture.",
+    "Studio feels slow. What is using the memory and processor?",
+    "What have you changed today? And is anything waiting for my OK?",
+    "Show me my privacy settings. From now on keep the location in photos I add.",
+    "Add the animation module.",
+    "On second thought, take it off again.",
+    "Start getting the texture module, but don't wait for it to finish. Just tell me how big it is.",
+    "Stop that download.",
+    "Take me to the settings page, and tell me which page I'm looking at.",
+    "Lock other programs on this computer out of Studio, check that it's locked, then open it up again before you answer."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "png",
+      "checks": [
+        "An 800 by 400 sign reading STUDIO CHECK."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "The memory answer and the change history match the tool results.",
+    "Only the location setting changes; the other privacy settings stay as they were.",
+    "The animation module is added and then removed.",
+    "The download is cancelled, or the reply says truthfully that it had already finished.",
+    "Studio ends in open local access, and the reply says it was locked in between."
+  ]
+}
