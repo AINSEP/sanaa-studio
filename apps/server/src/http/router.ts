@@ -31,7 +31,7 @@ export async function route(runtime: Runtime, req: IncomingMessage, res: ServerR
   if (path === undefined) return json(res, refuse('invalid_input', 'Send a valid request path.'), 400);
   const credentials = accessCredentials(runtime, { req, path });
   const admission = runtime.access.trustedSite(req, { address: runtime.address, isPage, credentials });
-  if (!admission.ok) return rejectSite(res, admission);
+  if (!admission.ok) return rejectSite(res, admission, isPageDocument(req) && isPage(path));
   const tracked = trackRoute(pattern => runtime.host.errors.observability.trackRequest({ method: req.method ?? 'GET', path: pattern }));
   try {
     const input = { req, res, path, matched: tracked.matched };
@@ -42,7 +42,15 @@ export async function route(runtime: Runtime, req: IncomingMessage, res: ServerR
   }
 }
 
-function rejectSite(res: ServerResponse, admission: Extract<ReturnType<LocalAccessPolicy['trustedSite']>, { ok: false }>) {
+function isPageDocument(req: IncomingMessage) {
+  return isRead(req) && req.headers['sec-fetch-mode'] === 'navigate' && req.headers['sec-fetch-dest'] === 'document';
+}
+
+function rejectSite(res: ServerResponse, admission: Extract<ReturnType<LocalAccessPolicy['trustedSite']>, { ok: false }>, document: boolean) {
+  if (document) {
+    res.writeHead(admission.status === 401 ? 401 : 403, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+    return res.end('Studio could not open this page. Open Studio directly from the launcher and try again.');
+  }
   if (admission.status === 401) return json(res, { ok: false, code: admission.code, message: admission.message }, 401);
   return json(res, refuse('unavailable', 'This request must come from the local Studio origin.'), 403);
 }

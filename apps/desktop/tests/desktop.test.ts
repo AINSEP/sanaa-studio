@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
-import { craftEnginePaths } from '@sanaa/contracts';
+import { craftEnginePaths, desktopUpdateChannel } from '@sanaa/contracts';
 import { automationSwitches } from '../src/automation.js';
 import { quitThroughServer, type OwnedServer } from '../src/lifecycle.js';
 import { proxyStudio, studioUrl } from '../src/proxy.js';
@@ -131,4 +131,28 @@ test('quitting after a failed server launch is not blocked', async () => {
   quitThroughServer({ event: { preventDefault: () => { prevented = true; } }, server, stopping: false,
     beginStop: () => undefined, quit: () => undefined });
   assert.equal(prevented, false);
+});
+
+test('a failed desktop update request is recorded and returns only a reference', async context => {
+  const directory = await mkdtemp(join(tmpdir(), 'sanaa-desktop-ipc-'));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const entry = join(directory, 'server.cjs');
+  const logPath = join(directory, 'main.log');
+  await writeFile(entry, `
+    process.send({ type: 'sanaa.ready', address: 'http://127.0.0.1:1234', cookie: 'sanaa_owner=' + 'a'.repeat(64) });
+    process.once('message', message => {
+      process.exitCode = Number(message.ok !== false || typeof message.errorId !== 'string' || JSON.stringify(message).includes('update fixture failed'));
+      process.disconnect();
+    });
+    process.send({ jiniIpc: 1, kind: 'request', channel: ${JSON.stringify(desktopUpdateChannel)}, id: 'update-test', payload: { action: 'get' } });
+  `);
+  const { reporter } = createDesktopReporter({ logPath, version: '1.2.3' });
+  const server = spawnServer({ exec: process.execPath, entry, studio: '', agent: '', data: '', path: '' }, {
+    reporter, handle: async () => { throw new Error('update fixture failed'); },
+  });
+  context.after(server.stop);
+  const exit = new Promise<number | null>(resolve => server.child.once('exit', resolve));
+  await server.ready;
+  assert.equal(await exit, 0);
+  assert.match(await readFile(logPath, 'utf8'), /update fixture failed/);
 });

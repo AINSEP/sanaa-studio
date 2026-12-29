@@ -98,3 +98,34 @@ test('listing jobs reads the store once and reports live progress', async () => 
     assert.equal(gets, 0);
   } finally { await service.close(); }
 });
+
+test('cancellation cannot interrupt a result that is already being saved', { timeout: 5000 }, async () => {
+  const db = await testDatabase(migrations);
+  const committing = deferred<void>();
+  const finish = deferred<void>();
+  const jobs = createVideoRepo(db.port);
+  const result = { probe: { width: 32, height: 24 } };
+  const media: typeof fakeMedia = { ...fakeMedia,
+    async run(_, { signal }, options) {
+      options?.committing();
+      committing.resolve();
+      await finish.promise;
+      signal.throwIfAborted();
+      return result;
+    } };
+  const { service } = await bindVideo({ jobs, media, clock: () => 10, report: () => 'ERR' });
+  try {
+    try {
+      await service.start({ id: exampleId, request: { operation: 'probe', assetId: exampleId } });
+      await committing.promise;
+      assert.equal((await service.cancel(exampleId)).state, 'running');
+    } finally {
+      finish.resolve();
+      await service.close();
+    }
+    const saved = job.parse(await jobs.get(exampleId));
+    assert.equal(saved.state, 'succeeded');
+    assert.deepEqual(saved.result, result);
+    assert.deepEqual(await service.cancel(exampleId), saved);
+  } finally { db.close(); }
+});
