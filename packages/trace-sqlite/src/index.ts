@@ -19,12 +19,17 @@ export function localTracePath(dataDir: string): string {
   return join(dataDir, 'traces', 'sanaa.sqlite');
 }
 
+/** The commit a shipped build was made from; the build writes it in. A run from source has none. */
+const buildCommit = process.env.SANAA_BUILD_COMMIT;
+
 /** Keep the existing file and schema. All Studio processes use the same SQLite library and retention. */
-export function openLocalTrace({ path, appVersion, role }: { path: string; appVersion?: string; role?: string },
+export function openLocalTrace({ path, appVersion, role, commit }: { path: string; appVersion?: string; role?: string; commit?: string },
   { sampling, onFailure }: { sampling?: ProcessSamplingOptions; onFailure?(error: unknown): void } = {}): LocalTrace | undefined {
+  // `unknown` is the setting's placeholder, not a commit: leave it off the records.
+  const known = commit && commit !== 'unknown' ? commit : buildCommit;
   const location = { appName: 'sanaa', dataDir: dirname(path) };
   const trace = openDefaultLocalTrace(location, {
-    path, appVersion, processRole: role, open: openSqliteTraceDatabase, openReader: openSqliteTraceReadConnection,
+    path, appVersion, processRole: role, ...(known ? { commit: known } : {}), open: openSqliteTraceDatabase, openReader: openSqliteTraceReadConnection,
     retention: { maxAgeMs: 60 * 24 * 60 * 60_000, maxBytes: 250 * 1_048_576 },
   });
   if (!trace) return;

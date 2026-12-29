@@ -38,6 +38,7 @@ export function NavBar(props: NavProps) {
     <hr/>
     {inGroup('sections')}
     <hr/>
+    {inGroup('monitor')}
     <Bell {...props}/>
     {inGroup('preferences')}
     <SchemeButton scheme={scheme} setScheme={props.setScheme}/>
