@@ -74,14 +74,23 @@ async function nativeSource({ path, sha }: { path: string; sha: string }) {
   return bytes;
 }
 
-// The bundled LGPL build can encode MPEG-4 and native Vorbis on Linux.
+// The bundled LGPL build can encode native Vorbis on Linux.
+const videoCodec = 'VIDEO_CODEC';
 const generated = new Map([
-  ['pattern.mp4', ['-f', 'lavfi', '-i', 'testsrc2=size=64x64:rate=24', '-t', '1', '-c:v', 'mpeg4']],
+  ['pattern.mp4', ['-f', 'lavfi', '-i', 'testsrc2=size=64x64:rate=24', '-t', '1', '-c:v', videoCodec]],
   ['tone.wav', ['-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000', '-t', '1']],
   ['rag.ogg', ['-f', 'lavfi', '-i', 'sine=frequency=523:sample_rate=48000', '-t', '1', '-c:a', 'vorbis', '-strict', 'experimental', '-ac', '2']],
   ['clip.mp4', ['-f', 'lavfi', '-i', 'testsrc2=size=64x64:rate=24', '-f', 'lavfi', '-i',
-    'sine=frequency=330:sample_rate=48000', '-t', '1', '-c:v', 'mpeg4', '-c:a', 'aac']],
+    'sine=frequency=330:sample_rate=48000', '-t', '1', '-c:v', videoCodec, '-c:a', 'aac']],
 ]);
+
+// Engines decode the clips themselves and EffectCraft needs H.264. A build with no H.264 encoder falls back to MPEG-4.
+async function encoderArgs(args: string[]) {
+  if (!args.includes(videoCodec)) return args;
+  const { stdout } = await run('ffmpeg', ['-hide_banner', '-encoders'], options);
+  const found = ['libx264', 'libopenh264'].find((name) => stdout.toString().includes(` ${name} `));
+  return args.map((arg) => (arg === videoCodec ? found ?? 'mpeg4' : arg));
+}
 
 // Preserve the RGB test pattern on FFmpeg builds compiled without the PNG encoder.
 async function patternPng() {
@@ -98,7 +107,7 @@ export async function createSource({ source }: CraftCase, root: string) {
   const args = generated.get(source);
   if (args) {
     const path = join(root, source);
-    await run('ffmpeg', ['-nostdin', '-v', 'error', ...args, path], options);
+    await run('ffmpeg', ['-nostdin', '-v', 'error', ...await encoderArgs(args), path], options);
     return readFile(path);
   }
   if (source === 'page.pdf') return onePagePdf();
