@@ -12,7 +12,8 @@ export async function publish({ source, config, root, target, pin, exe = '' }) {
   const file = name => join(source, name);
   const manifestFile = join(root, 'manifest.json');
   const artifacts = await priorArtifacts(manifestFile, pin.version);
-  artifacts[target] = { ffmpeg: await sha256(file('ffmpeg' + exe)), ffprobe: await sha256(file('ffprobe' + exe)), configure: config };
+  artifacts[target] = { ffmpeg: await sha256(file('ffmpeg' + exe)), ffprobe: await sha256(file('ffprobe' + exe)), configure: config,
+    ...(target === openh264.target ? { optionalOpenH264: true } : {}) };
   await installFile(file('COPYING.LGPLv2.1'), join(root, 'COPYING.LGPLv2.1'));
   await writeFile(join(root, 'SOURCE.md'), sourceNotice({ config, target, pin }));
   const output = join(root, 'bin', target);

@@ -283,7 +283,7 @@ test('the Linux codec preference persists and an invalid binary cannot reach FFm
   await mkdir(bin, { recursive: true });
   for (const name of binaryNames) await writeFile(join(bin, name), name + ' fixture', { mode: 0o700 });
   await writeFile(join(root, 'manifest.json'), JSON.stringify({ ...manifest, artifacts: {
-    [linux]: { ...manifest.artifacts[target], configure: configure + ' ' + adapterFlags },
+    [linux]: { ...manifest.artifacts[target], configure: configure + ' ' + adapterFlags, optionalOpenH264: true },
   } }));
   const data = join(root, 'data');
   const create = () => createInstaller({ root: data, path: '', windows: false }, { roots: [root], target: linux, run: runner(adapterFlags) });

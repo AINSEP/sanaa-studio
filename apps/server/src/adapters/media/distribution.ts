@@ -10,7 +10,8 @@ import type { RunProcess } from './process.js';
 
 const sha = z.string().regex(/^[a-f0-9]{64}$/);
 const release = z.string().regex(/^\d+\.\d+(?:\.\d+)?$/);
-const artifact = z.object({ ffmpeg: sha, ffprobe: sha, configure: z.string().startsWith('./configure ').max(8192) });
+const artifact = z.object({ ffmpeg: sha, ffprobe: sha, configure: z.string().startsWith('./configure ').max(8192),
+  optionalOpenH264: z.boolean().optional() });
 export const distribution = z.object({
   version: release, license: z.literal('LGPL'),
   artifacts: z.record(z.string().regex(/^(?:darwin|win32|linux)-(?:x64|arm64)$/), artifact),
@@ -58,7 +59,8 @@ export async function verifyDistribution(required: {
     if (check.status === 'rejected') throw check.reason;
   }
   const flags = artifacts.configure.split(/\s+/);
-  const optionalOpenH264 = target === openh264.target && openh264Flags.every(flag => flags.includes(flag));
+  const optionalOpenH264 = target === openh264.target && artifacts.optionalOpenH264 === true &&
+    openh264Flags.every(flag => flags.includes(flag));
   return { ffmpeg, ffprobe, version: manifest.version, source: 'package' as const, ...(optionalOpenH264 ? { optionalOpenH264 } : {}) };
 }
 

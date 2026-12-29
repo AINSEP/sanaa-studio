@@ -7,5 +7,5 @@ export const openh264 = {
   credit: 'OpenH264 Video Codec provided by Cisco Systems, Inc.',
 };
 
-// This combination identifies the build that forwards encoder calls to a library at runtime.
+// The adapter handles only encoding. FFmpeg keeps its built-in H.264 decoder.
 export const openh264Flags = ['--enable-libopenh264', '--disable-decoder=libopenh264'];

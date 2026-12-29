@@ -23,7 +23,7 @@ if (manifest.version !== pin.version || manifest.license !== 'LGPL' || !artifact
   throw new Error('The release manifest must describe the pinned LGPL build.');
 }
 const linux = target === openh264.target;
-if (linux && !matchesSettings(artifact.configure)) {
+if (linux && (artifact.optionalOpenH264 !== true || !matchesSettings(artifact.configure))) {
   throw new Error('The Linux release needs the runtime OpenH264 adapter configuration.');
 }
 const adapterSource = 'scripts/openh264/forward.c';
