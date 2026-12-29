@@ -7,7 +7,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test, { type TestContext } from 'node:test';
-import { outcome, type LocalAccessMode } from '@sanaa/contracts';
+import { z } from 'zod';
+import { failure, outcome, type LocalAccessMode } from '@sanaa/contracts';
 import { compose } from '../src/composition/index.js';
 import { localAccessPolicy } from '../src/http/access.js';
 import { createOwnerSession } from '../src/http/owner-session.js';
@@ -268,6 +269,8 @@ test('opening or reloading a page starts the owner session only while access is 
   assert.equal(await cookie('/library', reload), undefined);
 });
 
+const secretReply = z.strictObject({ ok: z.literal(true), value: z.strictObject({ id: z.uuid(), label: z.string(), revision: z.number() }) });
+
 test('secret values stay out of owner responses and agent inventory', async context => {
   const app = await fixture(context);
   context.after(app.close);
@@ -278,16 +281,14 @@ test('secret values stay out of owner responses and agent inventory', async cont
   });
   const create = { action: 'add', label: 'Example service', value: first };
   const anonymous = await send(create, bearer);
-  assert.equal((await anonymous.json()).ok, false);
+  failure.parse(await anonymous.json());
   const added = await send(create, app.cookie);
-  const result = await added.json();
-  assert.equal(result.ok, true);
+  const result = secretReply.parse(await added.json());
   const { id, revision } = result.value;
   assert.deepEqual(result.value, { id, revision, label: create.label });
   const changed = { action: 'replace', id, revision, value: second };
   const replaced = await send(changed, app.cookie);
-  const replacement = await replaced.json();
-  assert.equal(replacement.ok, true);
+  const replacement = secretReply.parse(await replaced.json());
   assert.deepEqual(replacement.value, { id, revision: revision + 1, label: create.label });
   assert.equal((await send(changed, app.cookie)).status, 409);
   const listed = await post(app.address, { id: 'secrets.list', input: {} });
@@ -301,7 +302,7 @@ test('secret values stay out of owner responses and agent inventory', async cont
   } finally { db.close(); }
   const target = { id, revision: replacement.value.revision };
   const pending = await post(app.address, { id: 'secrets.remove', input: target }, app.cookie);
-  assert.equal((await pending.json()).code, 'approval_required');
+  assert.equal(failure.parse(await pending.json()).code, 'approval_required');
   const [card] = app.host.approvals.list('owner');
   assert.ok(card);
   assert.deepEqual(card.input, target);
