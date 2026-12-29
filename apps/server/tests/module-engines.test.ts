@@ -281,6 +281,33 @@ test('closing refuses new downloads and waits for a removal in progress', async 
   assert.equal(closed, true);
 });
 
+test('a failed release removal keeps the module busy until the other release finishes', async () => {
+  const pending = deferred();
+  const files = { ...slowArtifact, id: 'fixture-web' };
+  const error = new Error('Could not remove the engine.');
+  const installer: ModuleInstaller = {
+    supports: () => true,
+    build: artifact => artifact.artifacts['linux-x64'],
+    present: () => false,
+    install: async () => {},
+    remove: async artifact => {
+      if (artifact === slowArtifact) throw error;
+      await pending.promise;
+    },
+    sweep: async () => {},
+  };
+  const engines = createModuleEngines({ installer, clock: Date.now, report: () => 'error-id' });
+  const removing = assert.rejects(engines.remove('fixture', { ...declaration, files }), error);
+  try {
+    await tick();
+    assert.throws(() => engines.start('fixture', declaration), isRefusal('busy', /being removed/));
+  } finally {
+    pending.settle();
+    await removing;
+  }
+  assert.equal(engines.busy('fixture'), false);
+});
+
 test('a module\'s web files download with its engine as one job and are removed with it', { skip: process.platform === 'win32' }, () => withEngineHost({ web: true }, async ({ host, root, body }) => {
   assert.equal(engineOf(host).sizeBytes, body.length + page.length);
   const job = await finished(host, (await startDownload(host)).id);
