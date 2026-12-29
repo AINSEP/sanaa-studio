@@ -35,3 +35,33 @@ test('an executor is in use from get on, and each hold on it ends once', async c
   assert.notEqual(replaced.native, waiting.native, 'With no turn left, a replaced executor is closed.');
   replaced.release();
 });
+
+test('the run lifecycle masks Studio credentials in CLI failure events', async context => {
+  const state = await mkdtemp(join(tmpdir(), 'sanaa-executors-'));
+  const executors = createNativeExecutors({ state });
+  context.after(async () => { await executors.close(); await rm(state, { recursive: true, force: true }); });
+  const token = 'fixture-bridge-value';
+  const providerValue = 'fixture-provider-value';
+  const lease = await executors.get({ ...first, env: { ...first.env, SERVICE_TOKEN: providerValue } });
+  context.after(() => lease.release());
+  const runId = 'fixture-run';
+  await lease.bind({ runId, endpoint: first.endpoint, token, signal: new AbortController().signal, spawned() {} }, async () => {
+    await lease.lifecycle.start({ contextRef: runId }, { runId, agentId: 'claude' });
+    const messages: string[] = [];
+    const stream = await lease.lifecycle.stream({ runId, onEvent(event) {
+      if (event.kind === 'error') messages.push(event.payload.message);
+    } });
+    assert.equal(stream.kind, 'ok');
+    try {
+      const message = 'Fixture launch failed for ' + token + ' and ' + providerValue;
+      await lease.lifecycle.emit({ runId, input: { event: 'error', data: { message } } });
+      assert.equal(messages.length, 1);
+      assert.match(messages[0]!, /^Fixture launch failed/);
+      assert.ok(!messages[0]!.includes(token));
+      assert.ok(!messages[0]!.includes(providerValue));
+    } finally {
+      stream.unsubscribe();
+      await lease.lifecycle.finish({ runId, status: 'failed', code: 1, signal: null, resumable: false });
+    }
+  });
+});

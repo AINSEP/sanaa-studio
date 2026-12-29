@@ -22,9 +22,12 @@ export function cliText(text: string, env: NodeJS.ProcessEnv, secrets: string[])
  * are withheld from it: ordinary settings (a shell level of 3, TZ) would otherwise blank parts of every time.
  */
 export function resetTimeText(time: string, env: NodeJS.ProcessEnv, secrets: string[]) {
-  const credentials = [process.env, env].flatMap(source => Object.entries(source))
+  return redactLine(time, [...credentialEnvironmentValues(process.env, env), ...secrets]);
+}
+
+export function credentialEnvironmentValues(...environments: NodeJS.ProcessEnv[]) {
+  return environments.flatMap(source => Object.entries(source))
     .flatMap(([name, value]) => value && isCredentialEnvName({ name }) ? [value] : []);
-  return redactLine(time, [...credentials, ...secrets]);
 }
 
 function secretValues(env?: NodeJS.ProcessEnv) {
