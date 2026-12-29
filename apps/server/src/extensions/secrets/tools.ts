@@ -3,11 +3,12 @@ import { z } from 'zod';
 import type { secretEntry } from './entry.js';
 
 const target = z.strictObject({ id, revision: z.number().int().positive() });
+const endpoint = z.string().optional();
 const value = z.string().min(1);
 export const secretWrite = z.discriminatedUnion('action', [
-  z.strictObject({ action: z.literal('add'), label, value }),
+  z.strictObject({ action: z.literal('add'), label, value, endpoint }),
   target.extend({ action: z.literal('replace'), value }),
-  z.strictObject({ action: z.literal('supply'), entryId: id, value }),
+  z.strictObject({ action: z.literal('supply'), entryId: id, value, endpoint }),
   z.strictObject({ action: z.literal('cancel'), entryId: id }),
 ]);
 
@@ -16,7 +17,7 @@ type Secret = SecretTarget & { label: string };
 
 export type Secrets = {
   list(): Promise<Secret[]>;
-  add(input: { label: string; value: string }): Promise<Secret>;
+  add(input: { label: string; value: string; endpoint?: string }): Promise<Secret>;
   replace(input: z.output<typeof target> & { value: string }): Promise<Secret>;
   remove(input: z.output<typeof target>): Promise<boolean>;
 };

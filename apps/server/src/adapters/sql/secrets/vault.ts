@@ -8,6 +8,7 @@ import { openNodeSqlite } from '@jini-ai/db/sqlite';
 import { AesGcmSecretSealer, EnvOrFileKeyring } from '@jini-ai/platform/secrets';
 import { createVaultMetaParsers, SecretsVaultService } from '@jini-ai/platform/secrets/credential-sets';
 import { Refusal } from '@sanaa/contracts';
+import type { ConnectorCredential } from '../../../extensions/connectors/tools.js';
 import type { Secrets } from '../../../extensions/secrets/tools.js';
 
 const scope = { workspaceId: 'studio-owner', kind: 'vendor', ownerKey: 'studio-secrets', principalId: null, binding: null } satisfies VaultContext;
@@ -25,7 +26,7 @@ async function safeVaultCall<T>(operation: () => Promise<T>) {
   }
 }
 
-export async function openSecrets(root: string): Promise<Secrets & { close(): void }> {
+export async function openSecrets(root: string): Promise<Secrets & { close(): void; connectorCredential: ConnectorCredential }> {
   const db = openNodeSqlite(join(root, 'secrets.sqlite'));
   try {
     const kernel = sqliteKernel<SecretsVaultDatabase>({ source: db });
@@ -48,14 +49,26 @@ export async function openSecrets(root: string): Promise<Secrets & { close(): vo
     return {
       close: () => db.close(),
       list: () => safeVaultCall(async () => (await vault.list(scope)).map(publicSummary)),
-      add: ({ label, value }) => safeVaultCall(async () => publicSummary(await vault.put({
-        ...scope, label, provider: null, meta: { credentialType: 'custom', worksFor: [] }, payload: { value }, expectedRevision: null,
+      add: ({ label, value, endpoint }) => safeVaultCall(async () => publicSummary(await vault.put({
+        ...scope, label, provider: null, meta: { credentialType: 'custom', worksFor: [] },
+        payload: { value, ...(endpoint === undefined ? {} : { endpoint }) }, expectedRevision: null,
       }))),
       replace: ({ id, revision, value }) => safeVaultCall(async () => {
-        const existing = (await vault.list(scope)).find(row => row.id === id);
+        const existing = await vault.get({ ...scope, id });
         if (!existing) throw new Refusal('not_found', 'Secret not found.');
-        return publicSummary(await vault.put({ ...scope, id, label: existing.label, provider: null, meta: { credentialType: 'custom', worksFor: [] },
-          payload: { value }, expectedRevision: revision }));
+        const { label, meta } = existing.summary;
+        // Keep the endpoint inside the authenticated payload so a metadata edit cannot redirect the key.
+        return publicSummary(await vault.put({ ...scope, id, label, provider: null, meta,
+          payload: { ...existing.payload, value }, expectedRevision: revision }));
+      }),
+      connectorCredential: id => safeVaultCall(async () => {
+        const record = await vault.get({ ...scope, id });
+        const endpoint = record?.payload?.endpoint;
+        const token = record?.payload?.value;
+        if (typeof endpoint !== 'string' || typeof token !== 'string') {
+          throw new Refusal('not_found', 'No connector endpoint is assigned to this secret.');
+        }
+        return { endpoint, token };
       }),
       remove: ({ id, revision }) => safeVaultCall(() => vault.delete({ ...scope, id, expectedRevision: revision })),
     };

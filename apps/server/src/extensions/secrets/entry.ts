@@ -31,16 +31,17 @@ export function secretEntry(store: Secrets) {
         if (answer.status !== 'received' || typeof answer.params.value !== 'string') {
           throw new Refusal('unavailable', 'The owner did not submit a credential.');
         }
-        return request.action === 'add' ? await store.add({ label: request.label, value: answer.params.value })
+        return request.action === 'add' ? await store.add({ label: request.label, value: answer.params.value,
+          endpoint: typeof answer.params.endpoint === 'string' ? answer.params.endpoint : undefined })
           : await store.replace({ id: request.id, revision: request.revision, value: answer.params.value });
       } finally {
         signal.removeEventListener('abort', close);
         pending.delete(exchange.id);
       }
     },
-    supply(entryId: string, value?: string) {
+    supply(entryId: string, payload?: { value: string; endpoint?: string }) {
       // The only caller is the owner-session route. Nothing from this delivery enters chat.
-      const result = exchanges.deliver({ exchangeId: entryId, principalId, params: value === undefined ? {} : { value } },
+      const result = exchanges.deliver({ exchangeId: entryId, principalId, params: payload ?? {} },
         { channel, respondedBy: 'human' });
       if (!result.ok) throw new Refusal('not_found', 'This credential request is no longer pending.');
       pending.delete(entryId);

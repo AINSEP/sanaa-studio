@@ -45,6 +45,8 @@ import { openAgentPlugins } from '../extensions/agent-plugins/jini.js';
 import { agentPluginTools } from '../extensions/agent-plugins/tools.js';
 import { openSecrets } from '../adapters/sql/secrets/vault.js';
 import { secretEntry } from '../extensions/secrets/entry.js';
+import { connectorTools } from '../extensions/connectors/tools.js';
+import { openConnectors } from '../extensions/connectors/jini.js';
 import { secretTools } from '../extensions/secrets/tools.js';
 import { openSkills } from '../extensions/skills/jini.js';
 import { skillTools } from '../extensions/skills/tools.js';
@@ -118,7 +120,7 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   const voice = createVoice(localSpeech(root, required.voiceSource));
   const project = slices.project.mount(db.port, { media: projectLibrary(library.service), render: projectRender(video, media.preflight),
     captionGeneration: { start: video.service.startCaption, prepareAudio, status: voice.captionStatus, transcribe: voice.transcribeCaption } });
-  tools.attach([library, bindMediaCache(cache), canvas, video, plugin, agentPluginTools(openAgentPlugins(root)), skillTools(openSkills(root)), secretTools(secrets, entry), chat, fonts, brands, project, mediaReferences({ canvas: canvas.service, project: project.service }), modules.contributor]);
+  tools.attach([library, bindMediaCache(cache), canvas, video, plugin, agentPluginTools(openAgentPlugins(root)), skillTools(openSkills(root)), secretTools(secrets, entry), connectorTools(openConnectors(secrets.connectorCredential)), chat, fonts, brands, project, mediaReferences({ canvas: canvas.service, project: project.service }), modules.contributor]);
   if (required.desktopUpdates) tools.attach([{ tools: desktopUpdateTools(required.desktopUpdates) }]);
   await modules.start();
   const registry = tools.tools;

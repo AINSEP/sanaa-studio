@@ -97,6 +97,8 @@
   "library.find": "read",
   "library.list": "read",
   "library.trash.list": "read",
+  "connectors.check": "read",
+  "connectors.search": "read",
   "load_agent_plugin": "read",
   "media.cache.clear": "irreversible",
   "media.cache.status": "read",
