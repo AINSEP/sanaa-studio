@@ -25,17 +25,17 @@ test('a project beyond the first fifty can be opened and cleared after deletion'
     id: '10000000-0000-4000-8000-' + String(index).padStart(12, '0'), revision: 0, name: 'Project ' + index,
   }));
   const cursors: (string | undefined)[] = [];
-  let deleted = false;
+  let laterProjects = projects.slice(50);
   const notices: string[] = [];
   const api = createApi(async (_path, request) => {
     const { id, input } = JSON.parse(String(request?.body));
     let value: unknown = [];
     if (id === 'project.list') {
       cursors.push(input.after);
-      value = input.after ? (deleted ? [] : projects.slice(50)) : projects.slice(0, 50);
+      value = input.after ? laterProjects : projects.slice(0, 50);
     }
     if (id === 'project.get') {
-      if (deleted && input.id === projects[50]!.id) {
+      if (!laterProjects.length && input.id === projects[50]!.id) {
         return Response.json({ ok: false, code: 'not_found', message: 'Project not found.' });
       }
       const name = projects.find(row => row.id === input.id)!.name;
@@ -57,7 +57,7 @@ test('a project beyond the first fifty can be opened and cleared after deletion'
     hook.current.select(projects[50]!.id);
     await hook.settle();
     assert.equal(hook.current.active?.id, projects[50]!.id);
-    deleted = true;
+    laterProjects = [];
     hook.current.refresh();
     await hook.settle();
     assert.equal(hook.current.active, undefined);
