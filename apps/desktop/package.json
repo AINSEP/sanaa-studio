@@ -8,17 +8,17 @@
     "start": "node scripts/dev-app.mjs"
   },
   "dependencies": {
-    "@jini-ai/node-adapters": "0.7.62",
+    "@jini-ai/node-adapters": "0.7.63",
     "electron-updater": "6.8.3",
     "@sanaa/contracts": "workspace:*",
     "@sanaa/trace-sqlite": "workspace:*",
-    "@jini-ai/desktop-host": "0.7.62",
-    "@jini-ai/core": "0.7.62",
-    "@jini-ai/sidecar": "0.7.62",
+    "@jini-ai/desktop-host": "0.7.63",
+    "@jini-ai/core": "0.7.63",
+    "@jini-ai/sidecar": "0.7.63",
     "zod": "4.6.6"
   },
   "devDependencies": {
-    "@jini-ai/platform": "0.7.62",
+    "@jini-ai/platform": "0.7.63",
     "electron": "45.8.2",
     "electron-builder": "26.15.3"
   }
