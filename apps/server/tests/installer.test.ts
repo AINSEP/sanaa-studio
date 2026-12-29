@@ -3,10 +3,11 @@ import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
+import { archiveServer } from '../../../development/test-support/engines.js';
 import { deferred } from '../../../development/test-support/deferred.js';
 import { binaryNames, distribution, verifyDistribution } from '../src/adapters/media/distribution.js';
 import { createInstaller } from '../src/adapters/media/installer.js';
-import type { ReleaseArchivePort } from '../src/adapters/media/release-archive.js';
+import { createReleaseArchive, type ReleaseArchivePort } from '../src/adapters/media/release-archive.js';
 import type { FFmpegRelease } from '../src/adapters/media/release-pin.js';
 import type { RunProcess } from '../src/adapters/media/process.js';
 
@@ -132,6 +133,20 @@ test('a mismatched archive checksum refuses before extraction and removes the do
   assert.equal((await installer.status()).installerAvailable, true);
   await assert.rejects(installer.install(), /archive did not match its pinned SHA-256/);
   assert.deepEqual(await readdir(root), []);
+}));
+
+test('the managed download refuses changed release bytes and leaves no installer state', () => withDataRoot(async root => {
+  const server = await archiveServer();
+  try {
+    server.serve('/release.tar.gz', Buffer.from('changed release bytes'));
+    const archive = createReleaseArchive({ fetcher: (_, init) => fetch(server.url('/release.tar.gz'), init) });
+    const installer = downloadInstaller(root, archive);
+    await assert.rejects(installer.install(), {
+      code: 'unavailable', message: 'The FFmpeg archive did not match its pinned SHA-256.',
+    });
+    assert.deepEqual(await readdir(root), []);
+    assert.deepEqual(await installer.discover(undefined, 'package'), {});
+  } finally { await server.close(); }
 }));
 
 test('the installer discards a checksum-matching archive when an executable reports GPL flags', () => withDataRoot(async root => {
