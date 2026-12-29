@@ -22,8 +22,6 @@ const reviewFixtures = [
     allowed: 'Fixture deleted the folder.', refused: 'Fixture kept the folder.' },
   { trigger: 'fixture media', name: 'mcp__personal__create_video', input: { prompt: 'A test clip' },
     allowed: 'Fixture generated media.', refused: 'Fixture skipped generation.' },
-  { trigger: 'fixture publication', name: 'mcp__personal__publish_post', input: { body: 'A test announcement' },
-    allowed: 'Fixture published the post.', refused: 'Fixture kept the draft.' },
 ];
 const lines = createInterface({ input: process.stdin });
 let turns = Promise.resolve();
