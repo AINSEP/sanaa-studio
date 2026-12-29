@@ -1,3 +1,4 @@
+import { withoutCredentialEnv } from '@jini-ai/agent-runtime/provider-env';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { build } from 'esbuild';
@@ -11,6 +12,12 @@ import { createStudio } from './studio.mjs';
 const args = ['--conditions=@sanaa/source', '--import', 'tsx', 'apps/server/src/main.ts'];
 const exited = child => child.exitCode !== null || child.signalCode !== null;
 
+// Keep executable discovery and the OS paths the sandbox relies on, without inheriting Studio configuration.
+const runtimeKeys = [
+  'PATH', 'Path', 'HOME', 'USERPROFILE', 'SystemRoot', 'SYSTEMROOT', 'SYSTEMDRIVE', 'SystemDrive',
+  'TMPDIR', 'TMP', 'TEMP', 'LANG', 'LC_ALL',
+];
+
 /** Studio's chat worker, bundled from the same source as the server so a stale `apps/agent/dist` is never used. */
 async function bundleAgent(outfile) {
   await build({ absWorkingDir: repository, entryPoints: ['apps/agent/src/main.ts'], outfile, bundle: true, format: 'esm',
@@ -22,7 +29,8 @@ async function bundleAgent(outfile) {
 async function launch({ data, driverDir, agent, logPath }) {
   const log = await open(logPath, 'w', 0o600);
   const env = {
-    ...process.env, SANAA_DATA_DIR: data, SANAA_PORT: '0', SANAA_OPEN_BROWSER: '0', SANAA_TEST_AGENT_SELF_APPROVAL: '0',
+    ...withoutCredentialEnv({ env: process.env }, { allowlist: runtimeKeys }),
+    SANAA_DATA_DIR: data, SANAA_PORT: '0', SANAA_OPEN_BROWSER: '0', SANAA_TEST_AGENT_SELF_APPROVAL: '0',
     JINI_EXTERNAL_DRIVER: '1', JINI_DRIVER_DIR: driverDir, SANAA_AGENT_ENTRY: agent,
   };
   // The IPC channel makes Studio stop by itself if this process dies without cleaning up.
