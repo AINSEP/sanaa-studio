@@ -103,10 +103,29 @@ const usageEvent = z.strictObject({ kind: z.literal('usage'), inputTokens: z.num
   costUsd: z.number().nonnegative().optional(), cumulativeCostUsd: z.number().nonnegative().optional(),
   costSessionId: z.string().min(1).max(256).optional(), durationMs: z.number().nonnegative().optional(),
   lastCallInputTokens: z.number().int().nonnegative().optional(), includesEarlierTurns: z.literal(true).optional() });
+const chatTextLimit = 24_000;
+// A large delta or redaction can pass the outgoing cap. Split only between surrogate pairs.
+export function chatTextChunks(value: string) {
+  const chunks: string[] = [];
+  for (let start = 0; start < value.length;) {
+    let end = Math.min(start + chatTextLimit, value.length);
+    if (end < value.length && splitsPair(value, end)) end -= 1;
+    chunks.push(value.slice(start, end));
+    start = end;
+  }
+  return chunks.length > 0 ? chunks : [value];
+}
+
+function splitsPair(value: string, index: number) {
+  const before = value.charCodeAt(index - 1);
+  const after = value.charCodeAt(index);
+  return before >= 0xd800 && before <= 0xdbff && after >= 0xdc00 && after <= 0xdfff;
+}
+
 export const chatEvent = z.discriminatedUnion('kind', [
   usageEvent,
   z.strictObject({ kind: z.literal('status'), code: z.literal('output_limit'), label: z.string().max(160) }),
-  z.strictObject({ kind: z.literal('text'), text: z.string().max(24_000) }),
+  z.strictObject({ kind: z.literal('text'), text: z.string().max(chatTextLimit) }),
   z.strictObject({ kind: z.literal('tool_use'), id: z.string().min(1).max(256), name: z.string().min(1).max(160), input: z.json() }),
   z.strictObject({ kind: z.literal('tool_result'), toolUseId: z.string().min(1).max(256), content: z.string().max(4096), isError: z.boolean() }),
   modelEvent,

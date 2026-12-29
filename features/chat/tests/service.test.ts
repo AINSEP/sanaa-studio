@@ -1,7 +1,7 @@
 import { createStreamingRedactor } from '@jini-ai/core/redaction';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Refusal, CliFailure, SessionLost, type ChatEvent, type ChatMessage, type Conversation } from '@sanaa/contracts';
+import { chatEvent, Refusal, CliFailure, SessionLost, type ChatEvent, type ChatMessage, type Conversation } from '@sanaa/contracts';
 import type { ChatHistory, ChatProvider, ChatSelection, Turn } from '../src/ports.js';
 import { createChat } from '../src/service.js';
 
@@ -346,4 +346,21 @@ test('a vendor key split across reply events reaches neither listeners nor saved
   assert.equal(chunks.join(''), 'Use [REDACTED:anthropic_key] for this service.');
   assert.equal(stored.content, chunks.join(''));
   assert.ok(!JSON.stringify(stored).includes(key));
+});
+
+
+test('buffered reply text stays within the event limit without cutting a surrogate pair', async () => {
+  const { history, saved } = fakeHistory();
+  const suffix = 'word '.repeat(4799) + 'end😀';
+  const provider = fakeProvider(async ({ emit }) => {
+    emit({ kind: 'text', text: 'y' });
+    emit({ kind: 'text', text: suffix });
+    return {};
+  });
+  await serviceWith({ history, provider }).start({ message: 'Hello', provider: 'local' });
+  const stored = await until(() => saved.find(row => row.runStatus === 'succeeded'));
+  const frames = (stored.events ?? []).map(event => chatEvent.parse(event));
+  assert.equal(stored.content, 'y' + suffix);
+  assert.ok(frames.length > 1);
+  for (const event of frames) if (event.kind === 'text') assert.doesNotMatch(event.text, /[\uD800-\uDFFF]/u);
 });

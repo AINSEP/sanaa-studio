@@ -1,5 +1,5 @@
 import type { ReplyRedactor } from './ports.js';
-import { Refusal, type ChatEvent, type ChatMessage, type Failure } from '@sanaa/contracts';
+import { chatTextChunks, Refusal, type ChatEvent, type ChatMessage, type Failure } from '@sanaa/contracts';
 
 export type RunFailure = Omit<Failure, 'ok'>;
 export type Frame = ChatEvent | ({ kind: 'error' } & RunFailure) | { kind: 'end'; status: 'succeeded' | 'canceled' };
@@ -78,7 +78,9 @@ export function createRun(required: { id: string; token: string; assistant: Chat
 
 /** Text may split a credential across deltas. Both the reader and chat history use the same masked events. */
 function redactReply({ redactor, append, active }: { redactor: ReplyRedactor; append(event: ChatEvent): void; active(): boolean }) {
-  const text = (value: string) => { if (value) append({ kind: 'text', text: value }); };
+  const text = (value: string) => {
+    if (value) for (const chunk of chatTextChunks(value)) append({ kind: 'text', text: chunk });
+  };
   return {
     emit(event: ChatEvent) {
       if (!active()) return;
