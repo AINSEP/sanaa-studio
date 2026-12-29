@@ -24,7 +24,7 @@ jobs:
     if: github.event_name == 'push'
     uses: ./.github/workflows/shell-browser.yml
   linux-ffmpeg:
-    if: github.event_name == 'push' || contains(inputs.systems, 'ubuntu')
+    if: github.event_name == 'push' || contains(inputs.systems || 'ubuntu-latest', 'ubuntu')
     runs-on: ubuntu-22.04
     env:
       FFMPEG_TARGET: linux-x64
@@ -35,6 +35,7 @@ jobs:
         with:
           node-version: '24'
       - name: Install the native build tools
+        if: ${{ !cancelled() }}
         run: |
           sudo apt-get update
           sudo apt-get install -y nasm pkg-config
