@@ -1,4 +1,4 @@
-import { bindJobFailures } from '../adapters/jini/job-records.js';
+import { bindJobRuns } from '../adapters/jini/job-records.js';
 import type { LocalTrace } from '@sanaa/trace-sqlite';
 import { observabilityTools } from '../adapters/jini/observability.js';
 import { desktopUpdateTools, type DesktopUpdateCall } from '../desktop-update-tools.js';
@@ -113,9 +113,9 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   const catalog = typeof required.modules === 'function' ? await required.modules(editorLive.editors)
     : required.modules ?? productionModules({ ...locations, editors: editorLive.editors }, pdfEngine());
   const editors = { root, sites: catalog.flatMap(definition => definition.editor ? [definition.editor] : []) };
-  const jobFailures = bindJobFailures(required.trace?.signals, clock);
+  const jobRuns = bindJobRuns(required.trace?.signals);
   const { tools, routes, state, modules } = mountModules({ catalog, sql: db.port, clock, errors, approvals, serialize: queue.serialize,
-    jobFailures, installer: required.engineInstaller ?? createEngineInstaller({ root }), studio: { memory, activity, approvals, settings, onLocalAccessLocked: required.onLocalAccessLocked }, services: moduleServices({ work: temporary, library, files, errors, settings, clock, filing, jobFailures }) });
+    jobRuns, installer: required.engineInstaller ?? createEngineInstaller({ root }), studio: { memory, activity, approvals, settings, onLocalAccessLocked: required.onLocalAccessLocked }, services: moduleServices({ work: temporary, library, files, errors, settings, clock, filing, jobRuns }) });
   rollback.push(() => modules.close());
   const plugin = await mountMediaPlugin(required.mediaPlugin, required.bundledSkillsRoot);
   const secrets = await openSecrets(root);
@@ -180,7 +180,7 @@ async function mountMedia(input: HostInput, mediaInput: {
   const videoLibrary = libraryVideo({ library, files, clock });
   const media = createNativeMedia({ cache, directory: temporary, installer, library: videoLibrary });
   const prepareAudio = prepareCaptionMix({ directory: temporary, installer, library: videoLibrary });
-  const video = await slices.video.mount({ sql: db.port, media, clock, failedJob: bindJobFailures(trace?.signals, clock)('media', 'video'), report: error => {
+  const video = await slices.video.mount({ sql: db.port, media, clock, recordJob: bindJobRuns(trace?.signals)('media', 'video'), report: error => {
     return errors.reporter.record({ error, step: 'Run video job', operation: 'video.job' }).errorId;
   } });
   return { library, fonts, canvas, brands, media, video, cache, prepareAudio };
@@ -195,11 +195,11 @@ function memoryReader(required: { parentPid: number; pid: number; windows: boole
 /** The live tool surface, the route registry and the module lifecycle that changes both. */
 function mountModules(required: { catalog: readonly ModuleDefinition[]; sql: SqlPort; clock(): number; errors: ReturnType<typeof createErrors>;
   approvals: ReturnType<typeof createApprovals>; studio: Omit<Parameters<typeof studioTools>[0], 'routes' | 'state' | 'installable'>;
-  services: Parameters<typeof createModules>[0]['services']; jobFailures: ReturnType<typeof bindJobFailures>; installer: ModuleInstaller; serialize: ReturnType<typeof createCallQueue>['serialize'] }) {
+  services: Parameters<typeof createModules>[0]['services']; jobRuns: ReturnType<typeof bindJobRuns>; installer: ModuleInstaller; serialize: ReturnType<typeof createCallQueue>['serialize'] }) {
   const tools = createToolSurface();
   const routes = createRouteRegistry({ tools });
   const state = createStudioState();
-  const engines = createModuleEngines({ installer: required.installer, clock: required.clock, failedJob: required.jobFailures('installs', 'engine'),
+  const engines = createModuleEngines({ installer: required.installer, clock: required.clock, recordJob: required.jobRuns('installs', 'engine'),
     report: (error, step) => required.errors.reporter.record({ error, step, operation: 'modules.engine' }).errorId });
   const modules = createModules({ catalog: required.catalog, tools, routes, approvals: required.approvals, engines, serialize: required.serialize,
     store: createModuleStore({ sql: required.sql, now: required.clock }), studio: (table, installable) => studioTools({ ...required.studio, installable, routes: table, state }),
