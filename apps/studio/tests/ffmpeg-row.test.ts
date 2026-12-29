@@ -76,3 +76,13 @@ test('the optional codec can be turned off and on, beside Cisco’s credit line'
   assert.match(missing, download);
   assert.match(missing, /The download failed\./);
 });
+
+test('the MP4 limit names OpenH264 only while turning it on or downloading it would help', () => {
+  const limit = (enabled: boolean, installed: boolean) => row({ ready: true, missing: [], installerAvailable: true, source: 'package',
+    unavailable: ['encode'], openh264: { enabled, installed, usable: false } });
+  assert.match(limit(true, false), /needs OpenH264 downloaded, or an FFmpeg with libx264/);
+  assert.match(limit(false, true), /needs OpenH264 turned on, or an FFmpeg with libx264/);
+  assert.match(limit(false, false), /needs OpenH264 turned on and downloaded, or an FFmpeg with libx264/);
+  assert.match(limit(true, true), /Making MP4 needs an FFmpeg with libx264/);
+});
+

@@ -58,9 +58,17 @@ function ffmpegNote(status: FFmpegStatus | undefined, failed: boolean) {
 /** What else this computer needs for work the FFmpeg in use cannot do. */
 function ffmpegLimits(status: FFmpegStatus | undefined) {
   const limits = [];
-  if (status?.unavailable?.includes('encode')) limits.push('Making MP4 needs an FFmpeg with libx264 on this computer.');
+  if (status?.unavailable?.includes('encode')) limits.push(mp4Limit(status.openh264));
   if (status?.source === 'package') limits.push('Burning captions into a video needs an FFmpeg with libass on this computer.');
   return limits;
+}
+
+/** Where Cisco's codec is offered it is a second way to make MP4, unless it is already in place and MP4 still cannot be made. */
+function mp4Limit(codec: FFmpegStatus['openh264']) {
+  if (!codec || (codec.enabled && codec.installed)) return 'Making MP4 needs an FFmpeg with libx264 on this computer.';
+  if (codec.enabled) return 'Making MP4 needs OpenH264 downloaded, or an FFmpeg with libx264 on this computer.';
+  return codec.installed ? 'Making MP4 needs OpenH264 turned on, or an FFmpeg with libx264 on this computer.'
+    : 'Making MP4 needs OpenH264 turned on and downloaded, or an FFmpeg with libx264 on this computer.';
 }
 
 /** Cisco's binary licence: the user can turn the codec off and on again, with Cisco's credit line beside that control. */
