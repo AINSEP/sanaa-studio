@@ -1,3 +1,4 @@
+import type { ProfilerOnRenderCallback } from 'react';
 import { recordPage, type PageEnvironment } from '@jini-ai/observability/browser';
 import { createBrowserObservabilityPort } from '@jini-ai/observability';
 import { createErrorCatalog } from '@jini-ai/core/errors/catalog';
@@ -32,8 +33,15 @@ export function startPageEvents(target: EventTarget & Omit<PageEnvironment, 'add
       return port.reportError({ error, context: { operation: context.operation, attributes: { page } } });
     },
   } }, { environment, signals: port });
+  const render: ProfilerOnRenderCallback = (...[name, phase, durationMs, baseDurationMs, startTime]) => {
+    port.recordFinished?.({
+      kind: 'react.render', name, startedAt: performance.timeOrigin + startTime,
+      durationMs, outcome: phase, failed: false, attributes: { baseDurationMs },
+    });
+  };
   return {
     reporter,
+    render,
     flush: port.flush,
     view(pattern: string) {
       if (pattern !== page) browser.moved({ page: pattern });

@@ -32,3 +32,7 @@ React Compiler 1.0.0 was tried on `apps/studio/src/pages/AppearancePage.tsx` in 
 | Gzipped JS, bytes | 3,851,520 | 3,853,049 |
 
 Both builds passed. Render counts were identical and compressed JavaScript grew by 1,529 bytes. The temporary compiler dependencies were removed.
+
+## Part 6
+
+The root and page area record React commit timings through Jini's existing browser observability port. The root uses the `studio` ID and the page uses its route pattern. The profiling renderer is selected in production builds. The Profiler boundaries emit no DOM elements. A built-app Chromium check sent five render samples for `studio` and `/settings` through the existing diagnostics endpoint, which accepted the batch.

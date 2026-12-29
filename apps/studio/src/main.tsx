@@ -7,7 +7,7 @@ import '@fontsource-variable/geist';
 import '@fontsource-variable/geist-mono';
 import './styles.css';
 import './shell/shell.css';
-import { Component, useCallback, useEffect, useEffectEvent, useMemo, type ComponentProps, type ComponentType, type ReactNode } from 'react';
+import { Component, Profiler, useCallback, useEffect, useEffectEvent, useMemo, type ComponentProps, type ComponentType, type ReactNode } from 'react';
 import type { SlotContribution } from '@sanaa/contracts';
 import { createRoot } from 'react-dom/client';
 import { I18nProvider, KitErrorBoundary, UiFailureProvider, useT } from '@jini-ai/ui';
@@ -136,13 +136,13 @@ function Studio({ api, events }: { api: StudioApi; events: ReturnType<typeof sta
       setScheme={scheme => appearance.change({ scheme })}
       palette={<CommandPalette table={nav.table} tools={tools} session={session} go={shell.go}/>}
       approvals={<Approvals model={diagnostics} session={session}/>}
-      page={<main className="studio-main">
+      page={<Profiler id={pagePattern(nav) ?? '/'} onRender={events.render}><main className="studio-main">
         <Workspace session={session} nav={nav}/>
         <EditorFrames path={nav.page} table={nav.table} panel={editor} session={session} documents={editorDocuments}
           chat={!narrow && column.side === 'ai'} side={column.side}/>
         <ShellPages page={nav.page} tab={nav.tab} session={session} changed={nav.refreshRegistry} links={{ table: nav.table, go: shell.go }}
           access={access} inventory={inventory} diagnostics={diagnostics} appearance={appearance}/>
-      </main>}
+      </main></Profiler>}
       assistant={chatOpened && <KitErrorBoundary title={t('The assistant could not be shown.')} incident={{ step: 'Show the assistant dock', operation: 'ui.chat' }}>
         <AssistantSurface session={session} inventory={inventory} visible={chatShown} close={shell.closeColumn}/>
       </KitErrorBoundary>}/>;
@@ -209,9 +209,9 @@ function startStudio(root: HTMLElement, api: StudioApi) {
   startStudioTab();
   startDesktopLeave(window);
   const events = startPageEvents(window);
-  createRoot(root).render(<UiFailureProvider reporter={events.reporter}><UiKitProvider kit={uiKit}><I18nProvider dictionaries={dictionaries} initialLocale="en">
+  createRoot(root).render(<Profiler id="studio" onRender={events.render}><UiFailureProvider reporter={events.reporter}><UiKitProvider kit={uiKit}><I18nProvider dictionaries={dictionaries} initialLocale="en">
     <ShellBoundary fallback={<ShellFallback/>}>
       <ReadProvider><ResourcesProvider api={api}><PageSlotsProvider><Studio api={api} events={events}/></PageSlotsProvider></ResourcesProvider></ReadProvider>
     </ShellBoundary>
-  </I18nProvider></UiKitProvider></UiFailureProvider>);
+  </I18nProvider></UiKitProvider></UiFailureProvider></Profiler>);
 }
