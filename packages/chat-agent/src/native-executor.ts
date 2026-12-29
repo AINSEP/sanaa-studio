@@ -43,12 +43,21 @@ export type NativeExecutors = ReturnType<typeof createNativeExecutors>;
  */
 export function createNativeExecutors({ state, driver }: { state: string; driver?: ExternalDriverEnvironment }) {
   const open = new Map<string, ReturnType<typeof openNativeExecutor>>();
+  const retiring = new Set<Promise<void>>();
   let current: string | undefined;
+
+  // An executor leaves the lookup before cleanup completes, so shutdown also needs to see pending retirements.
+  function retire(entry: ReturnType<typeof openNativeExecutor>) {
+    const closing = entry.close().finally(() => { retiring.delete(closing); });
+    retiring.add(closing);
+    return closing;
+  }
+
   /** Close every replaced executor that serves nothing. */
   async function sweep() {
     const idle = [...open].filter(([key, entry]) => key !== current && !entry.serving());
     for (const [key] of idle) open.delete(key);
-    await Promise.all(idle.map(([, entry]) => entry.close()));
+    await Promise.all(idle.map(([, entry]) => retire(entry)));
   }
   return {
     async get({ env, endpoint }: { env: NodeJS.ProcessEnv; endpoint: string }): Promise<NativeLease> {
@@ -65,7 +74,10 @@ export function createNativeExecutors({ state, driver }: { state: string; driver
     async close() {
       const all = [...open.values()];
       open.clear();
-      await Promise.all(all.map(entry => entry.close()));
+      all.forEach(retire);
+      const results = await Promise.allSettled(retiring);
+      const failed = results.find(result => result.status === 'rejected');
+      if (failed) throw failed.reason;
     },
   };
 }
