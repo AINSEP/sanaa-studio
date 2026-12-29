@@ -87,3 +87,8 @@ Jini 0.7.7 provides app-owned Codex rollouts and an isolated SQLite index throug
 
 - Revisit the chat redactor with the next Jini release.
 - 0.7.62 hides the Approval cards tab while a host connects no store, so Studio needs no wiring. Studio asks for deletes only and offers no category switches.
+
+## Media admission
+
+- **Preserve the full compatible-brand scan and audio frame checks.** Studio uses Jini's PNG, JPEG, GIF and WebP signatures. The 0.7.62 AVIF helper caps compatible-brand inspection at 16 entries, while Studio scans to the box boundary within its upload prefix. Keep the Studio AVIF, HEIC and MP4 routing and the audio frame checks. Preserve orientation-aware dimensions and the existing pixel budget for all admitted raster formats.
+- **Expose a byte-capped Fetch response reader.** Studio's font adapter consumes binary bytes, rejects redirects, preserves caller cancellation and releases its reader on every exit. The platform's capped Fetch reader returns UTF-8 text. The HTTP bridge's binary reader takes a Node stream and requires an independent deadline. Expose a binary reader for a Fetch response with an optional caller signal and a typed overflow outcome.
