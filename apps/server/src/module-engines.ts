@@ -38,8 +38,13 @@ export function createModuleEngines(required: Required) {
       const wanted = releases(declaration);
       if (!wanted.length) return;
       refuseBusy(state, moduleId);
-      const removal = Promise.all(wanted.map(release => required.installer.remove(release)))
-        .then(() => undefined).finally(() => { removing.delete(moduleId); });
+      // Keep the module busy until every release is removed or has reported a failure.
+      const removal = Promise.allSettled(wanted.map(async release => required.installer.remove(release)))
+        .then(results => {
+          for (const result of results) {
+            if (result.status === 'rejected') throw result.reason;
+          }
+        }).finally(() => { removing.delete(moduleId); });
       removing.set(moduleId, removal);
       await removal;
     },
