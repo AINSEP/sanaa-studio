@@ -14,6 +14,11 @@ export async function mountMediaPlugin(path?: string, skillsRoot?: string) {
   const manifest = base.parse(baseManifest).extensions.jini;
   const config = path ? overlay.parse(JSON.parse(await readFile(path, 'utf8'))) : undefined;
   if (config && config.extends !== manifest.id) throw new Error('Bundled media plugin overlay identifies a different parent manifest.');
+  const media = {
+    id: config?.id ?? manifest.id, parent: manifest.id, summary: manifest.summary,
+    capabilities: config?.capabilities ?? ['media-transcode'],
+    guidance: config?.guidance ?? ['Check media.ffmpeg.status, select a library asset and poll the action by job ID.'],
+  };
   return { derived: pluginRisk, tools: [
     defineTool({
       id: 'load_agent_plugin', usageNotes: "Use the installed manifest ID shown in the example, not the command name.", risk: 'read', input: request, example: { id: manifest.id },
@@ -22,10 +27,8 @@ export async function mountMediaPlugin(path?: string, skillsRoot?: string) {
       run: async ({ id, skill }) => {
         const bundled = loadSkill && await loadSkill({ id, skill });
         if (bundled) return bundled;
-        if (id !== manifest.id && id !== config?.id) throw new Refusal('not_found', 'That built-in provider is not installed.');
-        return { id: config?.id ?? manifest.id, parent: manifest.id, summary: manifest.summary,
-          capabilities: config?.capabilities ?? ['media-transcode'],
-          guidance: config?.guidance ?? ['Check media.ffmpeg.status, select a library asset and poll the action by job ID.'] };
+        if (id !== manifest.id && id !== media.id) throw new Refusal('not_found', 'That built-in provider is not installed.');
+        return media;
       },
     }),
   ] };

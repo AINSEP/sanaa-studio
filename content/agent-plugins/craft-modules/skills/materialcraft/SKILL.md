@@ -17,13 +17,13 @@ Use the node library, graph editor and previews to turn inputs into surface maps
 
 1. Create a graph with `file.new` using a template suited to the requested material.
 2. Find a relevant input or pattern with `library.list`, add it with `graph.node.add`, then connect it to the intended surface output using the graph editor.
-3. Use `view.2d` to inspect the output and save the editable graph with `file.saveAs`.
+3. Use `view.2d` to inspect the output and save the editable graph using the editor or the job’s project output.
 
 ### Make an alternate material from a graph
 
-1. Open the source with `file.open` and inspect its structure with `graph.properties`.
+1. Start the Studio job from the source graph or open the graph in the editor. Inspect its structure with `graph.properties`.
 2. Change a named exposed control with `graph.exposed.set` if the graph provides one. Check how that changes the output.
-3. Use `file.export` to write the requested maps, then check their names and dimensions.
+3. Use the Studio material export tool to write the requested maps, then check their names and dimensions.
 
 ## Words you may hear
 

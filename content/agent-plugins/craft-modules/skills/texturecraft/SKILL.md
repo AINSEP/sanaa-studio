@@ -17,7 +17,7 @@ Use mesh projects, fill and paint layers, masks, and camera views to check cover
 
 1. Open the model project or start with a sample mesh using `project.new`.
 2. Use `layer.add.fill` for an overall color and surface finish. Try a small roughness change if the surface looks overly shiny.
-3. Use `camera.orbit` to inspect both sides, then save with `file.saveAs`.
+3. Use `camera.orbit` to inspect both sides, then save the project through the editor or keep the job’s project output.
 
 ### Add a painted detail over the base
 
