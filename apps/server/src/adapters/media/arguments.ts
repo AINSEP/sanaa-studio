@@ -75,7 +75,8 @@ function presetFilter(preset: TranscodePresetId) {
   // Fit the display aspect ratio before resetting SAR. YUV 4:2:0 needs even dimensions.
   const fitWidth = `max(2,2*round(min(${width},${height}*dar)/2))`;
   const fitHeight = `max(2,2*round(min(${height},${width}/dar)/2))`;
-  return `scale='${fitWidth}':'${fitHeight}',pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1`;
+  // Accurate rounding avoids corrupt rows in older FFmpeg's scaler when resizing before padding.
+  return `scale='${fitWidth}':'${fitHeight}':flags=bicubic+accurate_rnd,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1`;
 }
 
 function transcodeArgs({ source, output, encoder, preset }: { source: string; output: string; encoder: VideoEncoder; preset?: TranscodePresetId }) {

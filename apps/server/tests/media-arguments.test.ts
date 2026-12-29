@@ -37,9 +37,9 @@ test('transcode without a preset keeps the existing arguments', () => {
 
 test('each export preset fits the frame and pads instead of cropping', () => {
   const expected: Record<TranscodePresetId, string> = {
-    'youtube-1080p': "scale='max(2,2*round(min(1920,1080*dar)/2))':'max(2,2*round(min(1080,1920/dar)/2))',pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1",
-    'vertical-1080': "scale='max(2,2*round(min(1080,1920*dar)/2))':'max(2,2*round(min(1920,1080/dar)/2))',pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1",
-    'square-1080': "scale='max(2,2*round(min(1080,1080*dar)/2))':'max(2,2*round(min(1080,1080/dar)/2))',pad=1080:1080:(ow-iw)/2:(oh-ih)/2,setsar=1",
+    'youtube-1080p': "scale='max(2,2*round(min(1920,1080*dar)/2))':'max(2,2*round(min(1080,1920/dar)/2))':flags=bicubic+accurate_rnd,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1",
+    'vertical-1080': "scale='max(2,2*round(min(1080,1920*dar)/2))':'max(2,2*round(min(1920,1080/dar)/2))':flags=bicubic+accurate_rnd,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1",
+    'square-1080': "scale='max(2,2*round(min(1080,1080*dar)/2))':'max(2,2*round(min(1080,1080/dar)/2))':flags=bicubic+accurate_rnd,pad=1080:1080:(ow-iw)/2:(oh-ih)/2,setsar=1",
   };
   for (const [preset, filter] of Object.entries(expected) as [TranscodePresetId, string][]) {
     const result = transcode(preset);
