@@ -230,10 +230,8 @@ async function launch(required: NativeTurn & { cwd: string; service: NativeExecu
   if (!turn.session && turn.conversationId && native.getAgentDef({ id: turn.provider })?.resumesSessionViaCli) {
     await executor.closeLiveChats?.({ chatId: turn.conversationId });
   }
-  // A full-access CLI can delete, so Jini asks the owner first and refuses to start without a way to ask. A locked
-  // chat has no tool that deletes, and launches as before.
-  const cards = options.cliParity ? { approvals } : {};
-  await executor.run({ runId: required.runId, agentId: turn.provider, prompt, cwd }, { ...options, ...cards, systemPromptOverlay }).catch(error => {
+  const cards = approvalPorts({ turn, approvals, fullAccess: options.cliParity });
+  await executor.run({ runId: required.runId, agentId: turn.provider, prompt, cwd }, { ...options, approvals: cards, systemPromptOverlay }).catch(error => {
     signal.throwIfAborted();
     // The CLI may print credentials, local paths or prompt fragments in launch diagnostics.
     const lost = turn.session && error instanceof Error && cliSessionLost(error.message);
@@ -241,6 +239,14 @@ async function launch(required: NativeTurn & { cwd: string; service: NativeExecu
     // The cause reaches only the host's record, redacted; see explainCliFailure.
     throw Object.assign(new Refusal('unavailable', launchMessage(error, turn.model)), { cause: error });
   });
+}
+
+/** Restricted native chats can still use the owner's MCP servers when personal settings are on. */
+function approvalPorts({ turn, approvals, fullAccess }: {
+  turn: NativeTurn['turn']; approvals: NativeExecutor['approvals']; fullAccess?: boolean;
+}) {
+  if (fullAccess) return approvals;
+  if (turn.personal && turn.provider !== externalDriver) return { personalToolApproval: approvals.personalToolApproval };
 }
 
 function turnDelegation(turn: WorkerTurn, native: NativeExecutor['native']) {

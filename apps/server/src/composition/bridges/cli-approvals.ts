@@ -3,13 +3,11 @@ import type { ChatEvent, CliApprovalRequest, ConfirmCliAction } from '@sanaa/con
 import type { Approval, createApprovals } from '../../approvals.js';
 
 type Approvals = ReturnType<typeof createApprovals>;
-/** The card's tool id. Studio runs nothing under it: the CLI waits for the answer and acts itself. */
-const tool = 'cli.delete';
 /** The longest card title the chat reads. */
 const titleLength = 160;
 
-/** Gives every chat run a way to show the owner a card when its CLI asks to delete. */
-export function withDeleteCards(provider: ChatProvider, approvals: Approvals): ChatProvider {
+/** Gives every run a way to show the owner a card when its CLI asks for approval. */
+export function withCliCards(provider: ChatProvider, approvals: Approvals): ChatProvider {
   return { ...provider, run: input => provider.run({ ...input, confirm: chatCard(approvals, input.emit) }) };
 }
 
@@ -18,9 +16,11 @@ function chatCard(approvals: Approvals, emit: (event: ChatEvent) => void): Confi
   return async (request, signal) => {
     if (signal.aborted) return { confirmed: false, reason: 'abandoned' };
     let entry: Approval | undefined;
+    // These IDs identify review cards. The CLI waits for the answer and runs the approved action itself.
+    const tool = request.personalTool ? 'cli.personal_tool' : 'cli.delete';
     const review = { caller: 'agent' as const, risk: 'irreversible' as const, tool, label: request.title.slice(0, titleLength), input: cardInput(request) };
     await approvals.decide({ ...review, onApproval: card => { entry = card; } }).catch(error => { if (!entry) throw error; });
-    if (!entry) throw new Error('The delete approval card was not created.');
+    if (!entry) throw new Error('The CLI approval card was not created.');
     emit({ kind: 'tool_use', name: 'studio_approval', id: entry.id, input: entry });
     const answer = await approvals.wait(entry, signal);
     // Redeeming spends the approval, so it cannot be used twice.
@@ -30,7 +30,7 @@ function chatCard(approvals: Approvals, emit: (event: ChatEvent) => void): Confi
   };
 }
 
-/** What the card lists under its title: each thing to be deleted, then the warning. */
-function cardInput({ details, warning }: CliApprovalRequest) {
-  return { delete: details.map(({ label, value }) => ({ [label]: value })), warning };
+/** The details Jini supplied for this action, followed by its warning. */
+function cardInput({ details, warning, personalTool }: CliApprovalRequest) {
+  return { [personalTool ? 'details' : 'delete']: details.map(({ label, value }) => ({ [label]: value })), warning };
 }

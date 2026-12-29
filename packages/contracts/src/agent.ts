@@ -137,9 +137,9 @@ export const chatMessage = z.object({
   runStatus: z.enum(['queued', 'running', 'succeeded', 'failed', 'canceled']).optional(),
 });
 
-/** What a CLI is about to delete, sent from the assistant process to Studio so the owner can answer on a chat card. */
+/** The action the CLI asks the owner to review on a chat card. */
 export const cliApprovalRequest = z.strictObject({
-  title: z.string(), warning: z.string(), details: z.array(z.strictObject({ label: z.string(), value: z.string() })),
+  title: z.string(), warning: z.string(), personalTool: z.literal(true).optional(), details: z.array(z.strictObject({ label: z.string(), value: z.string() })),
 });
 /** The owner's answer, in Jini's shape, so a "no" never reads like a card that nobody answered. */
 export const cliApprovalAnswer = z.discriminatedUnion('confirmed', [

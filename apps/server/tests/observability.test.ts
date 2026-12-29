@@ -10,6 +10,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { localTracePath, openTrace } from '@sanaa/trace-sqlite';
 import { outcome } from '@sanaa/contracts';
 import { z } from 'zod';
+import { readAgentProcesses } from '../src/memory.js';
 
 const path = '/api/observability';
 const rows = <T extends z.ZodType>(entry: T) => z.object({ rows: z.array(entry) });
@@ -131,6 +132,11 @@ test('the real server preserves failed jobs and an unclean launch, reads them lo
     server = await launch(root);
     const legacy = await checked(request(server, path + '/errors/by-id?errorId=' + legacyError));
     assert.match(JSON.stringify(legacy), /legacy\.fixture/);
+    assert.match(JSON.stringify(await tool(server, 'observability_read_error', { errorId: legacyError })), /legacy\.fixture/);
+    const missingId = 'ERR-ABCD-1234-5678-ABCE';
+    const missing = z.object({ row: z.null(), outcome: z.literal('unknown') });
+    missing.parse(await checked(request(server, path + '/errors/by-id?errorId=' + missingId)));
+    missing.parse(await tool(server, 'observability_read_error', { errorId: missingId }));
     const id = await failingJob(server);
     await checkOwner(server);
     const oldLaunch = await checkRecording(server, id);
@@ -149,6 +155,46 @@ test('the real server preserves failed jobs and an unclean launch, reads them lo
     assert.deepEqual((crashRows.parse(await checked(request(server, path + '/crashes')))).rows, []);
   } finally {
     await server?.stop();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('Jini records the live Studio worker tree with raw RSS and CPU readings', { timeout: 10_000 }, async () => {
+  const root = await mkdtemp(join(tmpdir(), 'sanaa-agent-sampling-'));
+  const processes = [
+    { pid: 11, ppid: 1, name: 'studio-server', rssBytes: 5000, cpuSeconds: 1 },
+    { pid: 12, ppid: 11, name: 'node', rssBytes: 6000, cpuSeconds: 2 },
+    { pid: 13, ppid: 12, name: 'supervisor', rssBytes: 7000, cpuSeconds: 3 },
+    { pid: 14, ppid: 13, name: 'claude', rssBytes: 8000, cpuSeconds: 4 },
+    { pid: 15, ppid: 11, name: 'ffmpeg', rssBytes: 9000, cpuSeconds: 5 },
+  ];
+  let workerPid: number | undefined;
+  const agentProcesses = () => readAgentProcesses({ workerPid: () => workerPid, listProcesses: async () => processes });
+  let trace: Awaited<ReturnType<typeof openTrace>>;
+  try {
+    await seedLegacyTrace(root);
+    trace = await openTrace({ settings: { path: localTracePath(root), scenario: 'default', commit: 'unknown', local: true } },
+      { sampling: { intervalMs: 20, agentProcesses } });
+    assert.ok(trace?.local?.reader.readResourceSamples);
+    assert.deepEqual(await agentProcesses(), []);
+    workerPid = 12;
+    assert.deepEqual((await agentProcesses()).map(({ cpuSeconds }) => cpuSeconds), [2, 3, 4]);
+    const deadline = AbortSignal.timeout(5_000);
+    for (;;) {
+      const { rows } = await trace.local.reader.readResourceSamples({ roles: ['cli-child'] });
+      const rssByPid = new Map(rows.map(({ pid, rss }) => [pid, rss]));
+      const cpuPids = new Set(rows.filter(({ cpuCores }) => cpuCores !== null).map(({ pid }) => pid));
+      if (cpuPids.size >= 3) {
+        assert.deepEqual(rssByPid, new Map([[12, 6000], [13, 7000], [14, 8000]]));
+        assert.deepEqual(cpuPids, new Set([12, 13, 14]));
+        break;
+      }
+      await wait(20, undefined, { signal: deadline });
+    }
+    workerPid = undefined;
+    assert.deepEqual(await agentProcesses(), []);
+  } finally {
+    await trace?.close();
     await rm(root, { recursive: true, force: true });
   }
 });
