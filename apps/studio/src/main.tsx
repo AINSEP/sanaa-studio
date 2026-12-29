@@ -40,7 +40,6 @@ import { EditorFrames, useEditorPanel, editorRoutes, type EditorRoute } from './
 import { startDesktopLeave } from './editor-frame/desktop-leave.js';
 import { agentRoute, useNavigation } from './shell/navigation.js';
 import { parseAddress } from './shell/address.js';
-import { useBell } from './shell/bell.js';
 import { focusWhenReady, useAssistantReveal, useNarrow } from './shell/column-state.js';
 import { PageActive, PageSlotsProvider, useControlsPresence, useNoControls, useRightColumn } from './shell/page-slots.js';
 import { resourceWarning } from './shared/resource-values.js';
@@ -123,7 +122,6 @@ function Studio({ api, events }: { api: StudioApi; events: ReturnType<typeof sta
   const access = useLocalAccess(session);
   useDisclosureEscape();
   const diagnostics = useStudioDiagnostics(session);
-  const bell = useBell(diagnostics, nav.page === '/settings' && nav.tab === 'activity');
   const { memory } = useResources();
   const marks = [
     resourceWarning(memory) && t('High memory or CPU use'),
@@ -133,7 +131,7 @@ function Studio({ api, events }: { api: StudioApi; events: ReturnType<typeof sta
   const appearance = useAppearance();
   const tools = useToolCatalog(api, nav.registryRevision);
   useWebMcp(api, tools, session.refresh);
-  return <AppShell nav={nav} go={shell.go} editor={editor} narrow={narrow} chatShown={chatShown} session={session} scheme={appearance.scheme} bell={bell} marks={marks}
+  return <AppShell nav={nav} go={shell.go} editor={editor} narrow={narrow} chatShown={chatShown} session={session} scheme={appearance.scheme} bell={diagnostics} marks={marks}
       setScheme={scheme => appearance.change({ scheme })}
       palette={<CommandPalette table={nav.table} tools={tools} session={session} go={shell.go}/>}
       approvals={<Approvals model={diagnostics} session={session}/>}
