@@ -1,4 +1,4 @@
-import { join } from 'node:path';
+import { resolve } from 'node:path';
 import {
   AgentPluginChangedSincePreviewError, AgentPluginInstallError, AgentPluginNotFoundError, AgentPluginNotInstalledError,
   AgentPluginNotUninstallableError, createAgentPluginLayout, createAgentPluginLifecycle,
@@ -36,7 +36,7 @@ async function pluginAction<T>(operation: () => Promise<T>) {
 }
 
 export function openAgentPlugins(root: string): AgentPlugins {
-  const layout = createAgentPluginLayout({ root: join(root, 'agent-plugins') });
+  const layout = createAgentPluginLayout({ root: resolve(root, 'agent-plugins') });
   const { root: workspaceRoot } = layout.forWorkspace({ workspaceId });
   const lifecycle = createAgentPluginLifecycle({
     ...createNodeAgentPluginEffects({ writeJsonFileAtomicAsync, withFileLock, readBootIdentity }),

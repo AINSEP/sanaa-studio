@@ -2,7 +2,7 @@ import { defineTool, empty, type Invocation } from '@sanaa/contracts';
 import { z } from 'zod';
 
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
-const target = z.strictObject({ pluginId: z.string().regex(/^[a-z0-9][a-z0-9_-]*$/) });
+const target = z.strictObject({ pluginId: z.string().max(64).regex(/^[a-z0-9]+(?:[-.][a-z0-9]+)*$/) });
 const install = z.strictObject({ archiveBase64: z.string().min(1), sha256: digest });
 const toggle = target.extend({ enabled: z.boolean() });
 const removal = target.extend({ archiveDigests: z.array(digest).min(1) });
