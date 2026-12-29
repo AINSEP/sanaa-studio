@@ -74,6 +74,8 @@ Jini 0.7.7 provides app-owned Codex rollouts and an isolated SQLite index throug
 
 - **Match Studio's lossless EXIF filing.** Let hosts set the existing image byte budget and allow tags by EXIF directory. Studio keeps Artist and Copyright in IFD0 and retains Interop fields whose numeric IDs overlap GPS tags. Drop unreadable EXIF and continue saving when the picture container can be scrubbed safely. 0.7.62 `@jini-ai/file-processor` accepts `allowedExifTags` per directory with a 256 MiB limit; moving Studio's scrubbers to it is still to do.
 
+- **Discard corrupt ancillary PNG metadata before validating the retained picture.** In 0.7.62 both the lossless scrubber and leftover checker reject a PNG with a bad CRC in a removable text chunk. Studio safely discards that chunk, verifies the remaining metadata and continues filing. Validate retained chunks and their CRCs while allowing removable chunks to be discarded when their boundaries are readable.
+
 ## Desktop updates
 
 - Provide a settings row that shows the installed app version, the automatic-update preference, check results and whether a restart is available.
