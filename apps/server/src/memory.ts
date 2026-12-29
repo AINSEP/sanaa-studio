@@ -1,3 +1,4 @@
+import { selectProcessTree } from '@jini-ai/observability/support-bundle';
 import type { ProcessPrivateMemory, ProcessUsage } from '@jini-ai/core/contracts/site/platform-process';
 import type { MemoryProcess, MemoryRequest, MemorySnapshot } from '@sanaa/contracts';
 
@@ -21,6 +22,15 @@ function ownedProcesses(rows: ProcessUsage[], pid: number) {
     for (const row of rows) if (owned.has(row.ppid)) owned.add(row.pid);
   }
   return rows.filter(row => owned.has(row.pid) && !['ps', 'powershell.exe', 'pwsh'].includes(row.name.toLowerCase()));
+}
+
+/** The agent worker is started lazily and owns the supervised CLI processes below it. */
+export async function readAgentProcesses({ workerPid, listProcesses }: Pick<MemoryPorts, 'listProcesses'> & { workerPid(): number | undefined }) {
+  const rootPid = workerPid();
+  if (rootPid === undefined) return [];
+  const rows = await listProcesses();
+  if (workerPid() !== rootPid) return [];
+  return selectProcessTree({ rows, rootPid }).map(({ pid, rssBytes, cpuSeconds }) => ({ pid, rssBytes, cpuSeconds }));
 }
 
 function processRole(row: ProcessUsage, tree: ProcessTree) {

@@ -1,6 +1,7 @@
 import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import type { ObservabilityReader, ObservabilitySignalSink, ProcessCrashSignal } from '@jini-ai/core/contracts/observability-module';
 import type { ObservabilityPort, TraceClearRequest, TraceClearResult } from '@jini-ai/core/contracts/observability';
+import { createObservabilityServer, type ProcessSamplingOptions } from '@jini-ai/observability/server';
 import { loadPackagedProviderPlugins } from '@jini-ai/plugins/host/node';
 import { openDefaultLocalTrace } from '@jini-ai/provider-plugins/observability-sqlite-trace/default';
 import { openSqliteTrace as openPackagedTrace, openSqliteTraceDatabase, openSqliteTraceReadConnection } from '@jini-ai/provider-plugins/observability-sqlite-trace/load';
@@ -19,17 +20,22 @@ export function localTracePath(dataDir: string): string {
 }
 
 /** Keep the existing file and schema. All Studio processes use the same SQLite library and retention. */
-export function openLocalTrace({ path, appVersion, role }: { path: string; appVersion?: string; role?: string }): LocalTrace | undefined {
-  const trace = openDefaultLocalTrace({ appName: 'sanaa', dataDir: dirname(path) }, {
+export function openLocalTrace({ path, appVersion, role }: { path: string; appVersion?: string; role?: string },
+  { sampling, onFailure }: { sampling?: ProcessSamplingOptions; onFailure?(error: unknown): void } = {}): LocalTrace | undefined {
+  const location = { appName: 'sanaa', dataDir: dirname(path) };
+  const trace = openDefaultLocalTrace(location, {
     path, appVersion, processRole: role, open: openSqliteTraceDatabase, openReader: openSqliteTraceReadConnection,
     retention: { maxAgeMs: 60 * 24 * 60 * 60_000, maxBytes: 250 * 1_048_576 },
   });
   if (!trace) return;
+  const server = sampling && createObservabilityServer({ ...location, openStore: () => trace }, {
+    role, sampling, freezes: false, warnings: false, store: { onFailure: ({ error }) => onFailure?.(error) },
+  });
   const crashes = watchFatalCrash({ fatal: trace.fatal, appVersion, role });
   return {
     aiTrace: trace.aiTraceSink, observability: trace.observability, signals: trace.signals,
     reader: trace.timings, clear: trace.clear, reportFatal: crashes.report,
-    async close() { try { await trace.close(); } finally { crashes.dispose(); } },
+    async close() { try { await (server ?? trace).close(); } finally { crashes.dispose(); } },
   };
 }
 
@@ -44,10 +50,10 @@ type TraceLease = TracePorts & { close(): Promise<void>; local?: LocalTrace };
 
 /** A missing local driver never stops startup. Explicit dev/test traces still fail loudly. */
 export async function openTrace(required: { settings: TraceSettings },
-  optional: { onFailure?(error: unknown): void } = {}): Promise<TraceLease | undefined> {
+  optional: { sampling?: ProcessSamplingOptions; onFailure?(error: unknown): void } = {}): Promise<TraceLease | undefined> {
   const { settings } = required;
   if (!settings.local) return openSqliteTrace({ settings }, optional);
-  const local = openLocalTrace(settings);
+  const local = openLocalTrace(settings, optional);
   return local && { ...local, local };
 }
 

@@ -1,3 +1,4 @@
+import { listProcessUsage } from '@jini-ai/platform/process';
 import { createNodeIpcChannel } from '@jini-ai/sidecar/supervisor/node';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
@@ -22,6 +23,7 @@ import { localAccessPolicy } from './http/access.js';
 import { createOwnerSession, type OwnerSession } from './http/owner-session.js';
 import { openBrowser } from './http/open-browser.js';
 import { observabilityRoutes } from './adapters/jini/observability.js';
+import { readAgentProcesses } from './memory.js';
 import { appVersion } from './version.js';
 import { closeInOrder } from './lifecycle.js';
 
@@ -94,7 +96,8 @@ async function start({ config, root, resources }: { config: z.output<typeof env>
   const sourceAgent = fromSource && config.SANAA_AGENT_ENTRY === undefined;
   const entry = resolve(config.SANAA_AGENT_ENTRY ?? file(sourceAgent ? '../../agent/src/main.ts' : '../../agent/dist/agent.mjs'));
   const settings = traceSettings(config, root);
-  const trace = resources.trace = await openTrace(settings);
+  const trace = resources.trace = await openTrace(settings, () =>
+    readAgentProcesses({ workerPid: () => resources.agent?.workerPid(), listProcesses: listProcessUsage }));
   const agent = resources.agent = createAgentClient({ execPath: process.execPath, entry, cwd: dirname(entry), electron: Boolean(process.versions.electron),
     ...(sourceAgent ? { nodeArgs: ['--conditions=@sanaa/source', '--import', 'tsx'] } : {}),
     state: resolve(root, 'agent-state'), endpoint: () => address + '/mcp', commandGuidance: commandGuidance + '\n\n' + localAccessGuidance
@@ -131,8 +134,8 @@ function traceSettings(config: z.output<typeof env>, root: string) {
   return config.SANAA_TRACE_PATH ? { path: config.SANAA_TRACE_PATH, ...tags } : { path: localTracePath(root), ...tags, local: true, appVersion, role: 'server' };
 }
 
-function openTrace(settings: ReturnType<typeof traceSettings>) {
-  return openTraceFile({ settings }, { onFailure: reportTraceFailure });
+function openTrace(settings: ReturnType<typeof traceSettings>, agentProcesses: () => ReturnType<typeof readAgentProcesses>) {
+  return openTraceFile({ settings }, { onFailure: reportTraceFailure, sampling: { agentProcesses } });
 }
 
 function reportTraceFailure(error: unknown) {
