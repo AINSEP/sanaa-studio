@@ -70,6 +70,7 @@ export const builtinRoutes = [
   { path: '/skills', kind: 'shell', label: 'Skills', sidebar: { group: 'sections', order: 30, icon: 'sparkling-line' } },
   { path: '/connectors', kind: 'shell', label: 'Connectors', sidebar: { group: 'sections', order: 40, icon: 'links-line' } },
   { path: '/secrets', kind: 'shell', label: 'Secrets', sidebar: { group: 'sections', order: 50, icon: 'key-2-line' } },
+  { path: '/observability', kind: 'shell', label: 'Observability', sidebar: { group: 'monitor', order: 10, icon: 'line-chart-line' } },
   { path: '/chat', kind: 'shell', label: 'Chat' },
   { path: '/memory', kind: 'shell', label: 'Memory', tabOf: { path: '/settings', tab: 'memory' } },
   { path: '/activity', kind: 'shell', label: 'Activity', tabOf: { path: '/settings', tab: 'activity' } },

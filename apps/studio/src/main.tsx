@@ -49,6 +49,7 @@ import { editorDocuments, moduleViews } from './module-views.js';
 import { dictionaries } from './i18n.js';
 
 const SettingsPage = lazyView('SettingsPage', () => import('./pages/SettingsPage.js').then(page => ({ default: page.SettingsPage })));
+const ObservabilityScreen = lazyView('ObservabilityScreen', () => import('./sections/observability/index.js').then(page => ({ default: page.ObservabilityScreen })));
 const CanvasPage = lazyWorkspace('CanvasPage', async () => {
   const [{ CanvasPage }, { useCanvas }] = await Promise.all([import('./pages/CanvasPage.js'), import('./pages/canvas-model.js')]);
   function useCanvasWithControls(...args: Parameters<typeof useCanvas>) {
@@ -168,6 +169,7 @@ type ShellPageProps = {
 function ShellPages({ page, changed, links, ...props }: ShellPageProps) {
   if (page === '/modules') return <ModulesPage session={props.session} changed={changed} links={links} tools={<FFmpegRow session={props.session}/>}/>;
   if (page === '/settings') return <SettingsPage {...props}/>;
+  if (page === '/observability') return <ObservabilityScreen tab={props.tab}/>;
   const Section = page === undefined ? undefined : sectionViews[page];
   return Section ? <Section/> : null;
 }

@@ -51,7 +51,7 @@ test('the registry snapshot is an owner route with built-in routes and an empty 
     assert.equal(response.status, 200);
     const snapshot = registrySnapshot.parse(await response.json());
     assert.deepEqual(snapshot.routes, createRouteTable(builtinRoutes).routes);
-    assert.deepEqual(snapshot.sidebar.map(entry => entry.path), ['/library', '/canvas', '/video', '/brand', '/modules', '/plugins', '/agent-plugins', '/skills', '/connectors', '/secrets', '/settings']);
+    assert.deepEqual(snapshot.sidebar.map(entry => entry.path), ['/library', '/canvas', '/video', '/brand', '/modules', '/plugins', '/agent-plugins', '/skills', '/connectors', '/secrets', '/observability', '/settings']);
     assert.deepEqual({ installed: snapshot.installed, slots: snapshot.slots }, { installed: [], slots: [] });
     assert.equal(snapshot.revision, app.host.routes.revision());
     const navigation = await (await fetch(app.address + '/api/navigation', { headers: app.owner })).json();
