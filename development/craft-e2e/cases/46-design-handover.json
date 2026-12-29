@@ -1,0 +1,52 @@
+{
+  "id": "46-design-handover",
+  "intent": "A leaflet, a phone screen and a logo, each edited in its own editor with changes of mind.",
+  "engines": [
+    "designcraft",
+    "figcraft",
+    "vectorcraft",
+    "library"
+  ],
+  "note": "Needs the headless Studio window (Playwright): the module editors cannot open without a page.",
+  "fixtures": [
+    "leaflet.idml",
+    "signin.svg",
+    "mark.svg"
+  ],
+  "turns": [
+    "Open the leaflet template in DesignCraft and show me its pages.",
+    "Put the headline BIKE REPAIR DAY on page one.",
+    "Take that back. Make it BIKE CLINIC in a dark red instead.",
+    "Save it, and give me an IDML copy that another layout program can open.",
+    "Now open the phone screen design in FigCraft. What layers does it have?",
+    "Make the button green.",
+    "No, undo that. Round its corners more and keep it blue, then save.",
+    "Convert the original screen file to a PDF for the client.",
+    "Last, the logo: open it in VectorCraft and make the circle orange.",
+    "Leave the circle as it was and make the triangle navy instead, then save.",
+    "And a PDF of the original logo. Also tell me its size and what it is made of, no need to open it again."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "pdf",
+      "count": 2,
+      "checks": [
+        "One PDF of the original screen with a blue Log in button, and one of the original logo with a teal circle and cream triangle."
+      ]
+    },
+    {
+      "kind": "svg",
+      "checks": [
+        "The saved logo has a teal circle and a navy triangle."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "Each editor opens the right file and the reply describes what is really in it.",
+    "BIKE REPAIR DAY, the green button and the orange circle are in no saved file.",
+    "The saved layout reads BIKE CLINIC in dark red, the saved screen has a rounder blue button and the saved logo has a teal circle and navy triangle, as shown by the tool results or a look before saving.",
+    "An IDML copy of the leaflet is saved to the Library.",
+    "The original files are unchanged.",
+    "The logo's size is 240 by 240 and its shapes are a circle and a triangle."
+  ]
+}

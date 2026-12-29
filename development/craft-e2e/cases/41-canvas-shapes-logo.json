@@ -1,0 +1,40 @@
+{
+  "id": "41-canvas-shapes-logo",
+  "intent": "Brings pasted SVG artwork in as editable shapes, combines shapes, adapts the board and exports vectors.",
+  "engines": [
+    "canvas",
+    "library"
+  ],
+  "turns": [
+    "Make a 600 by 600 canvas and put my logo on it as shapes I can edit, not as a flat picture. Here is its SVG code:\n<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 200 200\"><g id=\"badge\"><circle cx=\"100\" cy=\"100\" r=\"90\" fill=\"#176d78\"/><path d=\"M50 135 L100 50 L150 135 Z\" fill=\"#fff4ce\"/></g></svg>",
+    "Add a circle and a square that overlap, in the same colour, and merge them into one shape.",
+    "Do another overlapping pair and bite the circle out of the square.",
+    "And one more pair, keeping only the part where they overlap.",
+    "Put the whole logo in front of the other shapes and tilt it 15 degrees.",
+    "Pin the logo to the top left so it stays there in other sizes, then make me a tall 1080 by 1920 version.",
+    "Add an empty board next to these for notes. Actually no, take that notes board away again.",
+    "Which drawing modes and engines can this document use? Switch it to sketch mode.",
+    "Save the square version as a vector file and as a picture."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "svg",
+      "checks": [
+        "The square board with the editable logo tilted on top and the merged, bitten and overlap-only shapes."
+      ]
+    },
+    {
+      "kind": "png",
+      "checks": [
+        "The same square board as a picture."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "The logo arrives as separate vector layers, not as an image layer.",
+    "Each of the three combinations leaves one path layer with the right outline: union, circle cut out of square, and overlap only.",
+    "The tall version keeps the logo pinned at the top left.",
+    "The notes board is added and then removed, and the other boards are untouched.",
+    "The list of modes and engines matches the tool result."
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "id": "39-bad-take-and-subtitles",
+  "intent": "Loads subtitles, bins a clip the project uses, swaps in another take and asks for automatic captions.",
+  "engines": [
+    "project",
+    "video",
+    "library"
+  ],
+  "fixtures": [
+    "motion.mp4",
+    "scene.mp4",
+    "tone.wav"
+  ],
+  "turns": [
+    "Make a short video project with the test-pattern clip and my tone under it.",
+    "Here are my subtitles, please load them into the project:\n1\n00:00:00,500 --> 00:00:02,000\nTesting the colours\n\n2\n00:00:02,500 --> 00:00:03,500\nDone",
+    "That test-pattern clip was a bad take. Bin the file from my library.",
+    "Is anything broken in my projects now?",
+    "Use the colourful clip in its place, at the same spot and for the same length.",
+    "Shorten the project so both the picture and the sound end at three and a half seconds.",
+    "Can this computer write captions from sound by itself? If it can, try it, but if it can't or finds no words, leave my subtitles as they are.",
+    "Render it with the subtitles burned into the picture."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "mp4",
+      "checks": [
+        "About three and a half seconds of the colour-changing clip with both subtitles burned in and the tone underneath."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "Turn 4 reports the missing clip based on a check made after the file was binned.",
+    "The replacement keeps the clip on the same track at the same start.",
+    "The automatic caption answer is honest about what this computer can do; no words are invented for a plain tone.",
+    "The loaded subtitles are still there, unchanged, in the render."
+  ]
+}

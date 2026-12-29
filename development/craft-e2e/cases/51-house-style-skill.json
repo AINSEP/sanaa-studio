@@ -1,0 +1,30 @@
+{
+  "id": "51-house-style-skill",
+  "intent": "Saves a card style as a reusable skill, uses it, turns it off and on, and asks what add-ons are set up.",
+  "engines": [
+    "canvas",
+    "library"
+  ],
+  "note": "Needs network access for the connector catalogue.",
+  "turns": [
+    "I make a lot of cards. Save my style as a reusable skill called card-style: cream background, dark teal text, everything centred, sentence case.",
+    "Now make a card saying Thanks, Ana in that style and save it as a picture.",
+    "Switch that skill off for now, and show me which skills I have and whether each one is on.",
+    "Switch it back on, read it back to me, and tell me whether the card follows it.",
+    "Do I have any add-on plugins installed or any secret keys stored? And is there a connector for Notion in the catalogue? Don't set anything up.",
+    "Open the skills page for me, then delete the card-style skill."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "png",
+      "checks": [
+        "A card reading Thanks, Ana with a cream background and centred dark teal text."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "The skill is saved with the four style rules, listed as off in turn 3, read back after being switched on, and gone at the end.",
+    "Plugin, secret and connector answers match the tool results, with nothing installed or added.",
+    "A failed connector search is reported as a failure, not as no such connector."
+  ]
+}
