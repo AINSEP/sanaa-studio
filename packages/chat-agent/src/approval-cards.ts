@@ -9,7 +9,11 @@ const refusals: Record<Extract<CliApprovalAnswer, { confirmed: false }>['reason'
   abandoned: 'The approval card was withdrawn before anyone answered it. The owner did not refuse.',
 };
 
-const approvalSettings = { ...DEFAULT_APPROVAL_CARDS, access: false };
+/**
+ * Studio asks before deletes and spending. Jini's "send or post" switch stays off: it matches on tool names, so it
+ * also asks about drafts, read marks and comment moderation, which get no card.
+ */
+const approvalSettings = { ...DEFAULT_APPROVAL_CARDS, access: false, outbound: false };
 
 /**
  * Jini's approval cards for native deletes and the owner's MCP tools. `askFor` finds the chat turn

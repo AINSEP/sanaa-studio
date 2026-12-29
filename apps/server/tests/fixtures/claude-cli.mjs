@@ -77,9 +77,6 @@ async function reply(prompt) {
   if (prompt.includes('fixture media')) {
     return askToUseTool('mcp__personal__create_video', { prompt: 'A test clip' }, 'Fixture generated media.', 'Fixture skipped generation.');
   }
-  if (prompt.includes('fixture publication')) {
-    return askToUseTool('mcp__personal__publish_post', { body: 'A test announcement' }, 'Fixture published the post.', 'Fixture kept the draft.');
-  }
   if (prompt.includes('fixture tool only')) return toolOnly(mcpServers.jini);
   const route = await readRoute(mcpServers.jini);
   const resumed = args.includes('--resume') && option('--resume') === session;
