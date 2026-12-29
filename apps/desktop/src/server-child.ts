@@ -1,3 +1,4 @@
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { nodeSpawnPort } from '@jini-ai/node-adapters/process';
 import { createChildExitSignal, createNodeIpcChannel } from '@jini-ai/sidecar/supervisor/node';
 import { EventEmitter, on } from 'node:events';
@@ -35,11 +36,19 @@ export function serverExecutable(required: { packaged: boolean; resources: strin
   return required.packaged ? join(required.resources, 'payload', 'node') : env.npm_node_execpath ?? required.execPath;
 }
 
-export function spawnServer(required: ServerLaunch, updates?: (request: DesktopUpdateRequest) => Promise<object>) {
+type UpdateChannel = {
+  handle(request: DesktopUpdateRequest): Promise<object>;
+  reporter: Pick<ErrorReporter, 'describe' | 'record'>;
+};
+
+export function spawnServer(required: ServerLaunch, updates?: UpdateChannel) {
   const process = nodeSpawnPort({ command: required.exec, args: ['--optimize-for-size', required.entry] },
     { env: serverEnvironment(required), windowsHide: true, stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
   const child = new ServerChildEvents();
-  const ipc = updates && createNodeIpcChannel({ peer: process }, { channel: desktopUpdateChannel, handle: message => updates(desktopUpdateRequest.parse(message)) });
+  const ipc = updates && createNodeIpcChannel({ peer: process }, {
+    channel: desktopUpdateChannel, reporter: updates.reporter,
+    handle: message => updates.handle(desktopUpdateRequest.parse(message)),
+  });
   const stop = () => stopServer(process);
   const closed = ({ code, signal }: ServerExit) => {
     ipc?.dispose({});
