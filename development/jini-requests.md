@@ -85,3 +85,8 @@ Jini 0.7.7 provides app-owned Codex rollouts and an isolated SQLite index throug
 
 - Revisit the chat redactor with the next Jini release.
 - 0.7.62 hides the Approval cards tab while a host connects no store, so Studio needs no wiring. Studio asks for deletes only and offers no category switches.
+
+## Studio extension services
+
+- Publish a reusable desktop host binding for `@jini-ai/plugins/host/node`, including the SDK, its resolver and a contained worker runner for macOS and Windows. Studio needs to install and activate host plugins without importing third-party code into its server.
+- Expose a standalone SQLite migration for `SqlExternalMcpServerRepo` and a destination-bound async credential reference port for `createMcpFederationInstaller`. Studio needs the connector to resolve the current credential at use time and keep the value out of connection DTOs, command arguments and logs.

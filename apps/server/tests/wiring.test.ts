@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
+import { setImmediate } from 'node:timers/promises';
 import { join, resolve } from 'node:path';
-import { defineTool, empty, outcome } from '@sanaa/contracts';
+import { defineTool, empty, outcome, type Tool } from '@sanaa/contracts';
 import { buildTools, registryDescriptors } from '../src/wiring.js';
 import { fixtureCatalog } from '@sanaa/fonts/testing';
 import { compose } from '../src/composition/index.js';
@@ -12,12 +13,28 @@ test('independent risk mutations stop registration', () => {
   assert.throws(() => buildTools([{ tools: [tool], derived: { 'test.write': 'read' } }]), 'Changing a derived risk fails the real wiring check.');
 });
 
+async function callExample(host: Awaited<ReturnType<typeof compose>>, tool: Tool) {
+  const takesCredential = tool.id === 'secrets.add' || tool.id === 'secrets.replace';
+  const signal = takesCredential ? AbortSignal.timeout(3000) : undefined;
+  const result = host.dispatcher.call({ id: tool.id, input: tool.example }, 'agent', { signal });
+  if (takesCredential) {
+    await setImmediate();
+    const [request] = host.secrets.entry.list();
+    assert.ok(request, tool.id + ' publishes the private entry request.');
+    host.secrets.entry.supply(request.entryId, { value: 'catalog-fixture-value' });
+  }
+  return result;
+}
+
 test('every catalog tool returns a typed agent outcome or refusal', async () => {
   const root = await mkdtemp(resolve('.cache', 'sanaa-wiring-'));
-  const host = await compose({ root, path: '', pid: process.pid, parentPid: process.pid, windows: false, fontCatalog: fixtureCatalog([]) });
+  const host = await compose({ root, path: '', pid: process.pid, parentPid: process.pid, windows: false, fontCatalog: fixtureCatalog([]), connectors: {
+    search: async () => ({ listings: [], nextCursor: null, dropped: 0, stale: false }),
+    check: async () => ({ availableTools: 0 }),
+  } });
   try {
     for (const tool of host.registry.values()) {
-      const result = await host.dispatcher.call({ id: tool.id, input: tool.example }, 'agent');
+      const result = await callExample(host, tool);
       assert.equal(outcome.safeParse(result).success, true, tool.id + ' produces a boundary outcome.');
       if (!result.ok) assert.notEqual(result.code, 'incident', tool.id + ' does not crash on its catalog example.');
     }

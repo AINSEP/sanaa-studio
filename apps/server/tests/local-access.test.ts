@@ -7,7 +7,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test, { type TestContext } from 'node:test';
-import { outcome, type LocalAccessMode } from '@sanaa/contracts';
+import { z } from 'zod';
+import { failure, outcome, type LocalAccessMode } from '@sanaa/contracts';
 import { compose } from '../src/composition/index.js';
 import { localAccessPolicy } from '../src/http/access.js';
 import { createOwnerSession } from '../src/http/owner-session.js';
@@ -291,4 +292,79 @@ test('opening or reloading a page starts the owner session only while access is 
     { ...reload, 'x-forwarded-host': 'example.invalid' }]) assert.equal(await cookie('/library', headers), undefined);
   assert.equal((await post(app.address, change('locked'))).status, 200);
   assert.equal(await cookie('/library', reload), undefined);
+});
+
+const secretReply = z.strictObject({ ok: z.literal(true), value: z.strictObject({ id: z.uuid(), label: z.string(), revision: z.number() }) });
+
+test('secret values stay out of owner responses and agent inventory', async context => {
+  const app = await fixture(context);
+  context.after(app.close);
+  const first = 'fixture-value-alpha';
+  const second = 'fixture-value-beta';
+  const send = (input: unknown, headers: Record<string, string> = {}) => fetch(app.address + '/api/secrets', {
+    method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(input),
+  });
+  const create = { action: 'add', label: 'Example service', value: first };
+  const anonymous = await send(create, bearer);
+  failure.parse(await anonymous.json());
+  const added = await send(create, app.cookie);
+  const result = secretReply.parse(await added.json());
+  const { id, revision } = result.value;
+  assert.deepEqual(result.value, { id, revision, label: create.label });
+  const changed = { action: 'replace', id, revision, value: second };
+  const replaced = await send(changed, app.cookie);
+  const replacement = secretReply.parse(await replaced.json());
+  assert.deepEqual(replacement.value, { id, revision: revision + 1, label: create.label });
+  assert.equal((await send(changed, app.cookie)).status, 409);
+  const listed = await post(app.address, { id: 'secrets.list', input: {} });
+  assert.deepEqual(await listed.json(), { ok: true, value: [replacement.value] });
+  const db = new DatabaseSync(join(app.root, 'secrets.sqlite'), { readOnly: true });
+  try {
+    const row = db.prepare('SELECT * FROM secrets_vault WHERE id = ?').get(id);
+    assert.ok(row?.sealed_ciphertext);
+    assert.doesNotMatch(JSON.stringify(row), /fixture-value-(alpha|beta)/);
+    assert.equal(row.last4, null);
+  } finally { db.close(); }
+  const target = { id, revision: replacement.value.revision };
+  const pending = await post(app.address, { id: 'secrets.remove', input: target }, app.cookie);
+  assert.equal(failure.parse(await pending.json()).code, 'approval_required');
+  const [card] = app.host.approvals.list('owner');
+  assert.ok(card);
+  assert.deepEqual(card.input, target);
+  await app.host.approvals.respond({ id: card.id, approve: true }, 'owner');
+  const removed = await post(app.address, { id: 'secrets.remove', input: target, approval: card.id }, app.cookie);
+  assert.deepEqual(await removed.json(), { ok: true, value: { removed: true } });
+});
+
+const entryReply = z.object({ ok: z.literal(true), value: z.array(z.object({ entryId: z.uuid() })) });
+
+async function pendingSecret(app: Awaited<ReturnType<typeof fixture>>) {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const response = await fetch(app.address + '/api/secrets', { headers: app.cookie });
+    const [request] = entryReply.parse(await response.json()).value;
+    if (request) return request.entryId;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  throw new Error('Expected a credential request for the owner.');
+}
+
+test('an agent can request add and replace while only the owner can supply the secret', async context => {
+  const app = await fixture(context);
+  context.after(app.close);
+  const submit = (entryId: string, headers: Record<string, string>) => fetch(app.address + '/api/secrets', {
+    method: 'POST', headers: { 'content-type': 'application/json', ...headers },
+    body: JSON.stringify({ action: 'supply', entryId, value: 'private-test-value' }),
+  });
+  const added = app.host.dispatcher.call({ id: 'secrets.add', input: { label: 'Agent request' } }, 'agent');
+  const entryId = await pendingSecret(app);
+  failure.parse(await (await submit(entryId, bearer)).json());
+  assert.equal((await submit(entryId, app.cookie)).status, 202);
+  const { value: first } = secretReply.parse(await added);
+  assert.deepEqual(first, { id: first.id, revision: 1, label: 'Agent request' });
+  assert.equal((await submit(entryId, app.cookie)).status, 404);
+
+  const replacement = app.host.dispatcher.call({ id: 'secrets.replace', input: { id: first.id, revision: first.revision } }, 'agent');
+  assert.equal((await submit(await pendingSecret(app), app.cookie)).status, 202);
+  assert.deepEqual(secretReply.parse(await replacement).value, { ...first, revision: 2 });
+  assert.deepEqual(app.host.approvals.list('owner'), []);
 });
