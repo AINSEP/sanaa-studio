@@ -49,10 +49,10 @@ async function buildOpenH264Adapter({ source, prefix, version }) {
   const adapter = new URL('./openh264/forward.c', import.meta.url);
   const object = join(source, 'forward.o');
   await run('cc', ['-std=gnu11', '-O2', '-I' + include, '-c', fileURLToPath(adapter), '-o', object]);
-  await run('ar', ['rcs', join(lib, 'libopenh264.a'), object]);
+  await run('ar', ['rcs', join(lib, 'libsanaa_openh264_adapter.a'), object]);
   await writeFile(join(lib, 'pkgconfig', 'openh264.pc'), [
     'prefix=' + prefix, 'Name: OpenH264 ABI adapter', 'Description: Optional external encoder',
-    'Version: ' + version, 'Libs: -L${prefix}/lib -lopenh264 -ldl -pthread', 'Cflags: -I${prefix}/include', '',
+    'Version: ' + version, 'Libs: -L${prefix}/lib -lsanaa_openh264_adapter -ldl -pthread', 'Cflags: -I${prefix}/include', '',
   ].join('\n'));
 }
 
