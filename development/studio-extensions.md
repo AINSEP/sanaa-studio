@@ -9,3 +9,17 @@ The five Studio sections currently render empty states. The server's `load_agent
 | Skills | `@jini-ai/agentic/skills/install` exports `createSkillInstaller` for listing, installation, enablement and removal. `@jini-ai/agentic/skills/install/node` supplies the Node filesystem adapter. Standalone skills use this installer, while packaged skills are indexed by the agent plugin lifecycle. |
 | Secrets | `@jini-ai/db/secrets-vault` exports `SqlSecretsVaultRepo` and `createSecretsVaultMigrations`. `@jini-ai/platform/secrets/credential-sets` exports `SecretsVaultService`, and `@jini-ai/platform/secrets` provides `AesGcmSecretSealer` and `EnvOrFileKeyring`. Project safe metadata for management and resolve plaintext only within the server operation that consumes it. |
 | Connectors | `@jini-ai/agent-plugins/connect` exports credential-card operations, connection status and connection tooling. It takes host ports for credential storage, access tokens and MCP. Bind credential resolution to the vault on the server. |
+
+## Skills screen calls
+
+Send a JSON body with `id` and `input` to `POST /api/tools/call` using the Studio owner session. The AI uses the same actions through MCP. Successful calls return the normal Studio success envelope.
+
+| Action ID | Input | Value |
+| --- | --- | --- |
+| `skills.list` | `{}` | Array of `{toolId, name, description, enabled}` |
+| `skills.add` | `{markdown}`, the full SKILL.md text with name and description frontmatter | Installed skill metadata |
+| `skills.set_enabled` | `{toolId, enabled}` | `{updated: true}` |
+| `skills.remove` | `{toolId}` | `{removed: true}` after owner approval |
+| `skills.read` | `{toolId, file?}` | Text and available supporting files for an enabled skill |
+
+On `approval_required`, use the existing Studio approval exchange and replay the same removal input with the approved card ID in the top-level `approval` field.

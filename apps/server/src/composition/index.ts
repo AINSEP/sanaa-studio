@@ -41,6 +41,8 @@ import { createDefaultTextOutline } from '@sanaa/font-engines';
 import { brandCanvas } from './bridges/brand-kit-canvas.js';
 import { libraryVideo } from './bridges/library-video.js';
 import { mountMediaPlugin } from './media-plugin.js';
+import { openSkills } from '../extensions/skills/jini.js';
+import { skillTools } from '../extensions/skills/tools.js';
 import { slices } from './manifest.js';
 import { productionModules, productionPdfEngine } from './modules.js';
 import { createEditorLive } from '../adapters/editor-live/index.js';
@@ -108,7 +110,7 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   const voice = createVoice(localSpeech(root, required.voiceSource));
   const project = slices.project.mount(db.port, { media: projectLibrary(library.service), render: projectRender(video, media.preflight),
     captionGeneration: { start: video.service.startCaption, prepareAudio, status: voice.captionStatus, transcribe: voice.transcribeCaption } });
-  tools.attach([library, bindMediaCache(cache), canvas, video, plugin, chat, fonts, brands, project, mediaReferences({ canvas: canvas.service, project: project.service }), modules.contributor]);
+  tools.attach([library, bindMediaCache(cache), canvas, video, plugin, skillTools(openSkills(root)), chat, fonts, brands, project, mediaReferences({ canvas: canvas.service, project: project.service }), modules.contributor]);
   if (required.desktopUpdates) tools.attach([{ tools: desktopUpdateTools(required.desktopUpdates) }]);
   await modules.start();
   const registry = tools.tools;
