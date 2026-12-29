@@ -1,5 +1,5 @@
 /**
- * Studio's published FFmpeg inside the real macOS sandbox, and a video import through the real AniCraft engine. It
+ * Studio's published FFmpeg inside the real macOS sandbox, and real AniCraft video import and export followed by Studio transcode. It
  * downloads both, so `pnpm test` leaves it out; the Craft modules workflow runs it on macOS.
  */
 import assert from 'node:assert/strict';
@@ -12,7 +12,8 @@ import { join } from 'node:path';
 import test, { after, before } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import { promisify } from 'node:util';
-import { asset, craftFinalStates, craftJob } from '@sanaa/contracts';
+import { asset, craftFinalStates, craftJob, ffmpegStatus, job } from '@sanaa/contracts';
+import { z } from 'zod';
 import { createConfinement, runConfined } from '../src/adapters/craft/confined.js';
 import { homeEnv } from '../src/adapters/craft/headless.js';
 import { createInstaller } from '../src/adapters/media/installer.js';
@@ -198,4 +199,74 @@ test('the real AniCraft imports a video with Studio’s FFmpeg once it is instal
   const output = asset.parse(await value(host, 'asset.get', { id: imported.id }));
   const { size } = await stat(host.library.locate(output).path);
   assert.ok(size > document.length, 'the imported frames and sound are in the saved document');
+  const app = host;
+  await context.test('real AniCraft exports WebM in its sandbox and Studio transcodes it using VideoToolbox',
+    () => exportAndTranscode(app, { assetId, folder }));
 });
+
+
+async function exportAndTranscode(host: Host, { assetId, folder }: { assetId: string; folder: string }) {
+  const tools = await createInstaller({ root: folder, path: '', windows: false }).discover(undefined, 'package');
+  assert.equal(tools.source, 'package');
+  assert.ok(tools.ffmpeg && tools.ffprobe);
+  const { stdout } = await run(tools.ffmpeg, ['-hide_banner', '-encoders']);
+  assert.match(stdout, /\bh264_videotoolbox\b/);
+  const status = ffmpegStatus.parse(await value(host, 'media.ffmpeg.status', {}));
+  assert.equal(status.source, 'package');
+  assert.equal(status.mp4, undefined);
+
+  const id = randomUUID();
+  await value(host, 'anim.export', { id, assetId, format: 'webm', from: 0, to: 0, audio: false });
+  const signal = AbortSignal.timeout(240_000);
+  const webmId = await exportedAsset(host, { id, signal });
+  const webm = await inspectMedia(host, { id: webmId, ffprobe: tools.ffprobe, mime: 'video/webm' });
+  assert.match(webm.format.format_name, /\bwebm\b/);
+  assert.match(webm.streams[0]!.codec_name, /^vp[89]$/);
+
+  const mp4Id = await transcode(host, { assetId: webmId, signal });
+  const mp4 = await inspectMedia(host, { id: mp4Id, ffprobe: tools.ffprobe, mime: 'video/mp4' });
+  assert.match(mp4.format.format_name, /\bmp4\b/);
+  assert.equal(mp4.streams[0]!.codec_name, 'h264');
+}
+
+type JobPoll = { id: string; signal: AbortSignal };
+
+async function exportedAsset(host: Host, { id, signal }: JobPoll) {
+  for (;;) {
+    const current = craftJob.loose().parse(await value(host, 'anim.job.get', { id }));
+    if (craftFinalStates.includes(current.state)) {
+      assert.equal(current.state, 'succeeded', JSON.stringify(current));
+      assert.equal(current.resultAssetIds.length, 1);
+      return current.resultAssetIds[0]!;
+    }
+    await wait(200, undefined, { signal });
+  }
+}
+
+async function transcode(host: Host, { assetId, signal }: { assetId: string; signal: AbortSignal }) {
+  const id = randomUUID();
+  await value(host, 'video.transcode', { id, assetId });
+  for (;;) {
+    const current = job.parse(await value(host, 'video.job.get', { id }));
+    if (current.state !== 'queued' && current.state !== 'running') {
+      assert.equal(current.state, 'succeeded', JSON.stringify(current));
+      assert.ok(current.result?.assetId);
+      return current.result.assetId;
+    }
+    await wait(200, undefined, { signal });
+  }
+}
+
+const mediaProbe = z.object({
+  format: z.object({ format_name: z.string() }),
+  streams: z.array(z.object({ codec_name: z.string(), nb_read_frames: z.coerce.number().positive() })).length(1),
+});
+
+async function inspectMedia(host: Host, { id, ffprobe, mime }: { id: string; ffprobe: string; mime: string }) {
+  const output = asset.parse(await value(host, 'asset.get', { id }));
+  assert.equal(output.mime, mime);
+  const { path } = host.library.locate(output);
+  const { stdout } = await run(ffprobe, ['-v', 'error', '-select_streams', 'v:0', '-count_frames',
+    '-show_entries', 'format=format_name:stream=codec_name,nb_read_frames', '-of', 'json', path]);
+  return mediaProbe.parse(JSON.parse(stdout));
+}

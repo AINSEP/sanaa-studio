@@ -102,7 +102,7 @@ jobs:
       - name: Run the sandbox tests that need macOS
         if: ${{ !cancelled() && runner.os == 'macOS' }}
         run: node --conditions=@sanaa/source --import tsx --test apps/server/tests/photocraft-sandbox.test.ts apps/server/tests/photocraft-headless.test.ts
-      - name: Run AniCraft with Studio's FFmpeg inside the macOS sandbox
+      - name: Run confined AniCraft video and Studio VideoToolbox transcode
         if: ${{ !cancelled() && runner.os == 'macOS' }}
         run: node --conditions=@sanaa/source --import tsx --test apps/server/tests/anicraft-ffmpeg.e2e.test.ts
       - name: Install and run all 13 Craft engines
