@@ -23,3 +23,9 @@ Send a JSON body with `id` and `input` to `POST /api/tools/call` using the Studi
 | `skills.read` | `{toolId, file?}` | Text and available supporting files for an enabled skill |
 
 On `approval_required`, use the existing Studio approval exchange and replay the same removal input with the approved card ID in the top-level `approval` field.
+
+## Secrets screen calls
+
+Use the authenticated Studio shell session to send `POST /api/secrets` with `{action: "add", label, value}` or `{action: "replace", id, revision, value}`. Responses contain `{id, label, revision}` in the Studio success envelope. Send raw credential values only to this route.
+
+Use `secrets.list` with `{}` and `secrets.remove` with `{id, revision}` through the existing tool endpoint. These two actions also appear in MCP. Removal uses the same approval replay as skills. An agent-initiated credential entry flow needs a private input surface.

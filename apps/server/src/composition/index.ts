@@ -41,6 +41,8 @@ import { createDefaultTextOutline } from '@sanaa/font-engines';
 import { brandCanvas } from './bridges/brand-kit-canvas.js';
 import { libraryVideo } from './bridges/library-video.js';
 import { mountMediaPlugin } from './media-plugin.js';
+import { openSecrets } from '../extensions/secrets/jini.js';
+import { secretTools } from '../extensions/secrets/tools.js';
 import { openSkills } from '../extensions/skills/jini.js';
 import { skillTools } from '../extensions/skills/tools.js';
 import { slices } from './manifest.js';
@@ -107,20 +109,22 @@ async function mountHost(input: HostInput, rollback: Rollback) {
     installer: required.engineInstaller ?? createEngineInstaller({ root }), studio: { memory, activity, approvals, settings, onLocalAccessLocked: required.onLocalAccessLocked }, services: moduleServices({ work: temporary, library, files, errors, settings, clock, filing }) });
   rollback.push(() => modules.close());
   const plugin = await mountMediaPlugin(required.mediaPlugin);
+  const secrets = await openSecrets(root);
+  rollback.push(secrets.close);
   const voice = createVoice(localSpeech(root, required.voiceSource));
   const project = slices.project.mount(db.port, { media: projectLibrary(library.service), render: projectRender(video, media.preflight),
     captionGeneration: { start: video.service.startCaption, prepareAudio, status: voice.captionStatus, transcribe: voice.transcribeCaption } });
-  tools.attach([library, bindMediaCache(cache), canvas, video, plugin, skillTools(openSkills(root)), chat, fonts, brands, project, mediaReferences({ canvas: canvas.service, project: project.service }), modules.contributor]);
+  tools.attach([library, bindMediaCache(cache), canvas, video, plugin, skillTools(openSkills(root)), secretTools(secrets), chat, fonts, brands, project, mediaReferences({ canvas: canvas.service, project: project.service }), modules.contributor]);
   if (required.desktopUpdates) tools.attach([{ tools: desktopUpdateTools(required.desktopUpdates) }]);
   await modules.start();
   const registry = tools.tools;
   const dispatcher = createDispatcher({ registry, errors, approvals, activations: modules.activations, audit: activity.append }, queue);
   const commands = bindCommands({ tools, dispatcher, approvals });
   return {
-    commands, tools, routes, settings, mcp: commandHttp(commands), dispatcher, approvals, voice,
+    commands, tools, routes, settings, secrets, mcp: commandHttp(commands), dispatcher, approvals, voice,
     chat: chat.service, chatRoutes: chatRuntime.routes(chat.service), library: library.service, proxies: cache.proxies, files, registry, errors, editors, editorLive, navigation: () => state.nav, modules,
     close: () => closeInOrder([
-      () => chat.service.close(), stopMaintenance, () => chatRuntime.close(), () => modules.close(dispatcher.idle), () => video.service.close(), () => files.close(), () => { db.close(); },
+      () => chat.service.close(), stopMaintenance, () => chatRuntime.close(), () => modules.close(dispatcher.idle), () => video.service.close(), () => files.close(), secrets.close, () => { db.close(); },
     ]),
   };
 }

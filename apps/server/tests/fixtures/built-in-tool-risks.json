@@ -127,6 +127,8 @@
   "project.render": "write",
   "project.track.add": "write",
   "project.track.remove": "write",
+  "secrets.list": "read",
+  "secrets.remove": "irreversible",
   "settings.local_access.get": "read",
   "settings.local_access.set": "write",
   "skills.add": "write",

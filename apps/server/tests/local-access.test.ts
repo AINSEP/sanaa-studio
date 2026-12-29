@@ -267,3 +267,45 @@ test('opening or reloading a page starts the owner session only while access is 
   assert.equal((await post(app.address, change('locked'))).status, 200);
   assert.equal(await cookie('/library', reload), undefined);
 });
+
+test('secret values stay out of owner responses and agent inventory', async context => {
+  const app = await fixture(context);
+  context.after(app.close);
+  const first = 'fixture-value-alpha';
+  const second = 'fixture-value-beta';
+  const send = (input: unknown, headers: Record<string, string> = {}) => fetch(app.address + '/api/secrets', {
+    method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(input),
+  });
+  const create = { action: 'add', label: 'Example service', value: first };
+  const anonymous = await send(create, bearer);
+  assert.equal((await anonymous.json()).ok, false);
+  const added = await send(create, app.cookie);
+  const result = await added.json();
+  assert.equal(result.ok, true);
+  const { id, revision } = result.value;
+  assert.deepEqual(result.value, { id, revision, label: create.label });
+  const changed = { action: 'replace', id, revision, value: second };
+  const replaced = await send(changed, app.cookie);
+  const replacement = await replaced.json();
+  assert.equal(replacement.ok, true);
+  assert.deepEqual(replacement.value, { id, revision: revision + 1, label: create.label });
+  assert.equal((await send(changed, app.cookie)).status, 409);
+  const listed = await post(app.address, { id: 'secrets.list', input: {} });
+  assert.deepEqual(await listed.json(), { ok: true, value: [replacement.value] });
+  const db = new DatabaseSync(join(app.root, 'secrets.sqlite'), { readOnly: true });
+  try {
+    const row = db.prepare('SELECT * FROM secrets_vault WHERE id = ?').get(id);
+    assert.ok(row?.sealed_ciphertext);
+    assert.doesNotMatch(JSON.stringify(row), /fixture-value-(alpha|beta)/);
+    assert.equal(row.last4, null);
+  } finally { db.close(); }
+  const target = { id, revision: replacement.value.revision };
+  const pending = await post(app.address, { id: 'secrets.remove', input: target }, app.cookie);
+  assert.equal((await pending.json()).code, 'approval_required');
+  const [card] = app.host.approvals.list('owner');
+  assert.ok(card);
+  assert.deepEqual(card.input, target);
+  await app.host.approvals.respond({ id: card.id, approve: true }, 'owner');
+  const removed = await post(app.address, { id: 'secrets.remove', input: target, approval: card.id }, app.cookie);
+  assert.deepEqual(await removed.json(), { ok: true, value: { removed: true } });
+});

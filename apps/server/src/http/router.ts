@@ -2,6 +2,7 @@ import { QUIET_REQUEST_HEADER } from '@jini-ai/core/contracts/observability';
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 import { finished } from 'node:stream/promises';
 import { approvalReloadMessage, editorTransferPath, fontBytesLimit, ok, pageEventsPath, Refusal, refuse, toolCall, type LocalAccessMode, type LocalAccessStatus, type McpCredential } from '@sanaa/contracts';
+import { writeSecret } from '../extensions/secrets/http.js';
 import { voiceRoute } from './voice.js';
 import { openChatStream, streamChat } from './chat.js';
 import { externalDriverRoute } from './external-driver.js';
@@ -252,6 +253,10 @@ async function ownerPost(runtime: Runtime, input: Request) {
   if (at(input, '/api/uploads')) return stageMedia(runtime, input);
   if (at(input, '/api/uploads/font')) return json(res, await host.files.stage(await readBytes(req, fontBytesLimit), { kind: 'font' }));
   if (!acceptsJson(runtime, input)) return unsupportedMedia(res);
+  if (at(input, '/api/secrets')) {
+    if (!shellAuthorized(runtime, req)) throw new Refusal('unavailable', 'The Studio shell session is required.');
+    return writeSecret(host.secrets, { req, res });
+  }
   if (at(input, '/api/tools/call') || at(input, '/api/tools/agent')) return callTool(runtime, input);
   if (at(input, '/api/chat')) return streamChat(host, req, res);
   throw new Refusal('not_found', 'Route not found.');

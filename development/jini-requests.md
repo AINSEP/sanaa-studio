@@ -85,3 +85,7 @@ Jini 0.7.7 provides app-owned Codex rollouts and an isolated SQLite index throug
 
 - Revisit the chat redactor with the next Jini release.
 - 0.7.62 hides the Approval cards tab while a host connects no store, so Studio needs no wiring. Studio asks for deletes only and offers no category switches.
+
+## Studio extension services
+
+- Export a host-neutral credential entry request that lets an agent initiate add or replace for an owner-entered value while keeping plaintext out of MCP arguments, transcripts, tool results, and logs. The existing credential save kit binds named credential domains. Studio needs a generic vault record and revision target.
