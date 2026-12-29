@@ -52,17 +52,19 @@ function refusalNotice({ code, message, errorId }: { code: string; message: stri
 }
 
 function useNotice() {
-  const [{ notice, succeeded }, setMessage] = useState({ notice: '', succeeded: false });
+  const [message, setMessage] = useState({ notice: '', succeeded: false });
   /** A notice is a failure unless it says otherwise. */
   const setNotice = useCallback((text: string) => setMessage({ notice: text, succeeded: false }), []);
   const setSuccess = useCallback((text: string) => setMessage({ notice: text, succeeded: true }), []);
   // A success needs no answer, so it leaves by itself; a failure stays until the next action.
   useEffect(() => {
-    if (!succeeded) return;
-    const timer = setTimeout(() => setNotice(''), successNoticeMs);
+    if (!message.succeeded) return;
+    const timer = setTimeout(() => {
+      setMessage(current => current === message ? { notice: '', succeeded: false } : current);
+    }, successNoticeMs);
     return () => clearTimeout(timer);
-  }, [notice, succeeded, setNotice]);
-  return { notice, succeeded, setNotice, setSuccess };
+  }, [message]);
+  return { ...message, setNotice, setSuccess };
 }
 
 /** The notice for a tool call that threw. A coded reply error means the server answered; other Errors mean it did not. */
@@ -99,7 +101,7 @@ export function useReadState<T>(required: ReadRequest<T>): ReadState<T> {
   const loader = useCachedLoader({ key, fetch }, { staleTime: 0 });
   useReadAgain({ scope, id, args, stamp, enabled, pollStamp: required.pollStamp, poll: loader.load });
   // The answer is cached as sent, so each caller reads it with its own schema.
-  const value = useMemo(() => query.data && schema.safeParse(query.data.value).data, [query.data]); // Schemas are often built inline.
+  const value = useMemo(() => query.data && schema.safeParse(query.data.value).data, [query.data, schema]);
   if (!enabled) return { loading: false, retry: query.refetch };
   const error = query.error ?? undefined;
   return { value, error, loading: value === undefined && !error, retry: query.refetch };

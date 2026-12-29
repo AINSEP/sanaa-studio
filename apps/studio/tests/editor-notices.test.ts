@@ -15,8 +15,10 @@ test('a success notice leaves by itself and a failure stays', async t => {
     return tools.current.notice;
   };
   tools.current.setSuccess('Saved.');
-  assert.equal(await after(1_000), 'Saved.');
-  assert.equal(await after(5_000), '');
+  assert.equal(await after(3_000), 'Saved.');
+  tools.current.setSuccess('Saved.');
+  assert.equal(await after(2_000), 'Saved.');
+  assert.equal(await after(3_000), '');
   tools.current.setNotice('Failed.');
   assert.equal(await after(60_000), 'Failed.');
   tools.unmount();
