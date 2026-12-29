@@ -1,7 +1,7 @@
 import { mustCall, parse, tool } from '../attempt.mjs';
 import { outsideFile, wrongType } from '../control.mjs';
 import { inspectCommand } from '../direct.mjs';
-import { call, contains, file, inputs, output, png } from './common.mjs';
+import { call, contains, file, gains, inputs, on, output, png } from './common.mjs';
 
 export const media = ['pattern.png'];
 const source = ({ session }) => session.paths.input['pattern.png'];
@@ -24,6 +24,28 @@ const album = async context => {
   const photo = await setup(context);
   const result = await call(context, 'album.create', { name: 'Sample Album', addSelected: true });
   return { photo, id: result.id };
+};
+const radial = { kind: 'radial', center: [0.5, 0.5], rx: 0.2, ry: 0.2 };
+const withMask = async context => {
+  await setup(context);
+  await call(context, 'mask.add', radial);
+};
+const effect = 'Audit Mask Effect';
+const withMaskEffect = async context => {
+  await withMask(context);
+  await call(context, 'mask.adjust', { values: { exposure: 0.5 } });
+  await call(context, 'mask.saveEffect', { name: effect });
+};
+const group = 'Audit Presets';
+const createPreset = { name: 'Audit Exposure', group };
+const withPreset = async context => {
+  await changed(context);
+  const { id } = await call(context, 'preset.create', createPreset);
+  return id;
+};
+const withGroup = async context => {
+  await setup(context);
+  await call(context, 'preset.createGroup', { name: group });
 };
 const inspect = inspectCommand('develop.get', context => ({ id: context.setup }));
 const exportPhoto = context => ({ path: output(context.session, 'photo.png'), ids: [context.setup], format: 'png', longEdge: 32 });
@@ -80,6 +102,36 @@ export const commands = {
   'develop.resetSection': { setup: changed, params: { section: 'light' } },
   'develop.wb': withPhoto({ mode: 'daylight' }),
   'develop.wbPick': withPhoto({ x: 0.5, y: 0.5 }),
+  'mask.add': withPhoto(radial),
+  'mask.addComponent': on(withMask, { ...radial, rx: 0.1, ry: 0.1, op: 'subtract' }),
+  'mask.adjust': on(withMask, { values: { exposure: 0.4, contrast: 10 } }),
+  'mask.component': on(withMask, { component: 0, action: 'rename', name: 'Audit Component' }),
+  'mask.delete': on(withMask),
+  'mask.deleteAll': on(withMask),
+  'mask.invert': on(withMask),
+  'mask.rename': on(withMask, { name: 'Audit Radial' }),
+  'mask.visible': on(withMask, { visible: false }),
+  'mask.duplicateEffect': on(withMaskEffect, { name: effect, to: 'Copied Effect' }, gains('mask.effects', 'Copied Effect')),
+  'mask.favoriteEffect': on(withMaskEffect, { name: effect, favorite: true }),
+  'mask.applyEffect': on(withMaskEffect, { name: effect }),
+  'mask.renameEffect': on(withMaskEffect, { name: effect, to: 'Renamed Effect' }, gains('mask.effects', 'Renamed Effect')),
+  'preset.apply': on(async context => {
+    const id = await withPreset(context);
+    await call(context, 'develop.resetControl', { control: 'light.exposure' });
+    return id;
+  }, id => ({ id })),
+  'preset.delete': on(withPreset, id => ({ id })),
+  'preset.export': {
+    setup: withPreset,
+    params: context => ({ path: output(context.session, 'audit.lcpreset'), ids: [context.setup] }),
+    files: file('audit.lcpreset', 'application/json'),
+  },
+  'preset.favorite': on(withPreset, id => ({ id, favorite: true })),
+  'preset.rename': on(withPreset, id => ({ id, name: 'Renamed Preset' }), gains('presets.list', 'Renamed Preset')),
+  'preset.deleteGroup': on(withGroup, { name: group, expect: 0 }),
+  'preset.favoriteGroup': on(withGroup, { name: group, favorite: true }),
+  'preset.renameGroup': on(withGroup, { name: group, to: 'Renamed Group' }),
+  'map.savedLocations.create': withPhoto({ name: 'Audit Location', lat: 0.5, lon: -0.5, radius: 100 }),
   'crop.set': withPhoto({ rect: [0.1, 0.1, 0.9, 0.9], angle: 0 }),
   'crop.box': withPhoto({ from: [0.1, 0.2], to: [0.8, 0.8] }),
   'crop.aspect': withPhoto({ aspect: '1x1' }),
@@ -125,9 +177,9 @@ const custom = ['print.set', { layout: { style: 'customPackage' } }];
 
 /** What a refused generated command is given to work on. */
 export const states = [
-  { when: /no mask selected/u, steps: [['mask.add', { kind: 'radial', center: [0.5, 0.5], rx: 0.2, ry: 0.2 }]] },
-  // These three kinds of item have string identifiers, which the new item's reply gives.
-  { when: /(?:develop\.profile|preset\.\w+)`?: missing id/u, steps: [['preset.create', { name: 'Generated' }]] },
+  { when: /no mask selected/u, steps: [['mask.add', radial]] },
+  // A preset's identifier is a string supplied by the creation reply.
+  { when: /preset\.\w+`?: missing id/u, steps: [['preset.create', { name: 'Generated' }]] },
   { when: /a template id from/u, steps: [['slideshow.templates.save', { name: 'Generated' }]] },
   { when: /no stacked photo/u, steps: async (context, photo) => {
     await call(context, 'stack.group', { ids: await twoPhotos(context, photo) });

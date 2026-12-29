@@ -114,6 +114,10 @@ const captioned = async context => {
   return { track, first, second };
 };
 const onCaption = params => on(captioned, params, differs('captions.list'));
+const programRange = then(
+  ['markers.markIn', { seconds: 0.1, target: 'program' }],
+  ['markers.markOut', { seconds: 0.6, target: 'program' }],
+);
 const subtitles = async context => {
   await timeline(context);
   const path = join(context.session.folders.input, 'audit.srt');
@@ -265,6 +269,23 @@ export const reviewed = {
   'effects.moveKeyframe': onKeyframe({ to: halfSecond * 2 }),
   'effects.setKeyframe': onKeyframe({ value: 30 }),
   'effects.setInterpolation': onKeyframe({ interpolation: 'linear' }),
+
+  'captions.delete': onCaption(({ first }) => ({ captions: [first] })),
+  'captions.export': {
+    setup: captioned,
+    params: context => ({ track: context.setup.track, path: output(context.session, 'audit.srt'), format: 'srt' }),
+    files: [{ file: 'audit.srt', mime: 'text/plain', includes: 'Second' }],
+  },
+  'captions.goTo': on(captioned, ({ second }) => ({ caption: second })),
+  'captions.next': on(captioned),
+  'captions.select': on(captioned, ({ first }) => ({ captions: [first] })),
+  'captions.setText': on(captioned, ({ first }) => ({ caption: first, text: 'Revised subtitle' }),
+    gains('captions.list', 'Revised subtitle')),
+  'captions.setTimes': onCaption(({ first }) => ({ caption: first, startSeconds: 0.25, endSeconds: 1 })),
+  'markers.addRangeInOut': on(programRange, { name: 'Audit Range' }),
+  'markers.clearIn': on(programRange, { target: 'program' }),
+  'markers.clearOut': on(programRange, { target: 'program' }),
+  'markers.clearInOut': on(programRange, { target: 'program' }),
 
   'captions.duplicate': onCaption(({ first }) => ({ captions: [first], delta: halfSecond * 20 })),
   'captions.merge': onCaption(({ first, second }) => ({ captions: [first, second] })),

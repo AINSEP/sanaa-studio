@@ -31,7 +31,7 @@ export async function joinLogs(entries, settings) {
       rows += seen.size;
       report.push(tableRow(entry, seen));
       failures.push(...engineFailures(entry.engine, seen));
-      refusals.push('- ' + entry.engine + ': ' + totals(seen.values()).refused);
+      refusals.push(...refusalLines(entry.engine, seen.values()));
     } catch (error) {
       ok = false;
       diagnostics.push(entry.engine + ': ' + error.message);
@@ -65,6 +65,29 @@ function engineFailures(engine, seen) {
     const reason = String(row.reason ?? 'No reason.').replace(/\s+/gu, ' ').slice(0, reasonChars);
     return '- ' + engine + ' `' + row.command + '` (' + row.inputSource + ' input): `' + reason.replaceAll('`', "'") + '`';
   });
+}
+
+// Keep raw messages in the audit log, where they can be read alongside the input and reply.
+const refusalReasons = [
+  ['Selection', /\b(?:nothing (?:is )?selected|no selection|select (?:a|an|at least|one|two|three|the))\b/iu],
+  ['File or media', /\b(?:file|folder|path|media|footage|format|codec|encoder)\b/iu],
+  ['Invalid input', /\b(?:argument|parameter|param|invalid|expected|must be|required|missing (?:id|value|field))\b/iu],
+  ['Document or session state', /\b(?:empty|nothing to|no such|does not exist|no \w+ (?:open|selected)|not (?:in|on) (?:a|the))\b/iu],
+];
+
+export function refusalLines(engine, rows) {
+  const groups = new Map();
+  let count = 0;
+  for (const { ran, command, reason } of rows) {
+    if (ran !== 'refused') continue;
+    const group = refusalReasons.find(([, pattern]) => pattern.test(reason))?.[0] ?? 'Other engine response';
+    const commands = groups.get(group) ?? [];
+    commands.push(command);
+    groups.set(group, commands);
+    count++;
+  }
+  return ['- ' + engine + ': ' + count, ...[...groups].toSorted().map(([group, commands]) =>
+    '  - ' + group + ' (' + commands.length + '): ' + commands.toSorted().map(id => '`' + id + '`').join(', '))];
 }
 
 function failureList(failures) {

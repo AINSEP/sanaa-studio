@@ -88,8 +88,8 @@ Every catalog command is run or has a recorded skip, but reviewed recipe coverag
 to see how many commands of each engine are reviewed, generated and skipped. A generated pass shows only
 that the engine accepted the call. The run is red for engine crashes and hangs, unknown failures of
 reviewed inputs, failed controls, missing rows (including a generated command whose setup failed), catalog
-differences and missing Studio comparisons. The job summary lists every engine failure and counts each
-engine's generated refusals.
+differences and missing Studio comparisons. The job summary lists every engine failure and groups each engine's generated refusals by
+the final response. The raw audit log retains the exact reasons, inputs and replies.
 
 ## Commands which cannot run
 

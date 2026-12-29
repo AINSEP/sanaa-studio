@@ -25,6 +25,7 @@ const feathered = async context => {
   return mask;
 };
 const onMask = params => mask => ({ ...top, mask, ...params });
+const vertex = mask => ({ ...top, mask, index: 0 });
 
 const grouped = async context => {
   await play(comp, ['layer.newShape', { kind: 'rect', stroke: '#e3a545', strokeWidth: 2 }], chosen)(context);
@@ -64,6 +65,16 @@ export const reviewed = {
   'markers.set': on(marked, { ...top, index: 0, comment: 'Reviewed marker' }, gains('markers.list', 'Reviewed marker', top)),
   'markers.delete': on(marked, { ...top, index: 0 }, loses('markers.list', note, top)),
   'markers.convert': on(marked, { ...top, index: 0 }, gains('markers.list', note)),
+  'layer.setMask': on(masked, onMask({ inverted: true })),
+  'mask.addVertex': on(masked, onMask({ point: [4, 16] })),
+  'mask.convertVertex': on(masked, onMask({ index: 0, smooth: true })),
+  'mask.deleteVertices': on(masked, mask => ({ vertices: [vertex(mask)] })),
+  'mask.featherPoint.list': on(feathered, onMask({})),
+  'mask.moveVertices': on(masked, mask => ({ vertices: [vertex(mask)], delta: [2, 2] })),
+  'mask.remove': on(masked, onMask({})),
+  'mask.selectVertices': on(masked, mask => ({ vertices: [vertex(mask)] })),
+  'mask.setClosed': on(masked, onMask({ closed: false })),
+  'mask.setVertex': on(masked, onMask({ index: 0, point: [6, 6] })),
   'mask.featherPoint.add': on(masked, onMask({ segment: 0, t: 0.5, radius: 3 })),
   'mask.featherPoint.set': on(feathered, onMask({ index: 0, radius: 5 })),
   'mask.featherPoint.remove': on(feathered, onMask({ index: 0 })),
