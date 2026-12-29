@@ -432,6 +432,9 @@ importers:
       '@sanaa/effectcraft':
         specifier: workspace:*
         version: link:../../features/effectcraft
+      '@sanaa/ffmpeg':
+        specifier: workspace:*
+        version: link:../../packages/ffmpeg
       '@sanaa/figcraft':
         specifier: workspace:*
         version: link:../../features/figcraft

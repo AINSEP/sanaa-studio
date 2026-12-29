@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { useT } from '@jini-ai/ui';
-import { Button } from '@jini-ai/ui-kit/react';
+import { Button, Checkbox } from '@jini-ai/ui-kit/react';
 import { ffmpegStatus, type FFmpegStatus } from '@sanaa/contracts';
+import { openh264 as cisco } from '@sanaa/ffmpeg/openh264';
 import { useReadState, type Session } from '../shared/hooks.js';
 
 type Tools = Pick<Session, 'api' | 'stamp' | 'invoke'>;
 
-/** FFmpeg's state and its install action, from the same tools the Video page and the AI use. */
+/** FFmpeg's state, its install action and the codec preference, from the same tools the Video page and the AI use. */
 export function useFFmpeg({ api, stamp, invoke }: Tools) {
   const read = useReadState({ api, stamp, id: 'media.ffmpeg.status', args: '{}', schema: ffmpegStatus });
   const [installing, setInstalling] = useState(false);
@@ -16,7 +17,14 @@ export function useFFmpeg({ api, stamp, invoke }: Tools) {
     await invoke('media.ffmpeg.install', {});
     setInstalling(false);
   };
-  return { status: read.value, failed: !!read.error, installing, install, recheck: () => { void read.retry(); } };
+  const [switching, setSwitching] = useState(false);
+  const setOpenH264 = async (enabled: boolean) => {
+    setSwitching(true);
+    await invoke('media.ffmpeg.codec.set', { enabled });
+    setSwitching(false);
+  };
+  return { status: read.value, failed: !!read.error, installing, install, switching, setOpenH264,
+    recheck: () => { void read.retry(); } };
 }
 
 /** FFmpeg on the Modules page: an optional download that is not a module, so it has no Add or Remove. */
@@ -31,6 +39,7 @@ export function FFmpegRow({ session, useFFmpegHook = useFFmpeg }: { session: Too
       <p className="module-meta" role="status">{t(ffmpegNote(model.status, model.failed))}</p>
       {ffmpegLimits(model.status).map(limit => <p className="module-meta" key={limit}>{t(limit)}</p>)}
       {version && <p className="module-meta">{t('Version')} {version}</p>}
+      {model.status?.openh264 && <OpenH264Setting codec={model.status.openh264} model={model}/>}
     </div>
     <FFmpegActions model={model}/>
   </li></ul>;
@@ -54,14 +63,30 @@ function ffmpegLimits(status: FFmpegStatus | undefined) {
   return limits;
 }
 
+/** Cisco's binary licence: the user can turn the codec off and on again, with Cisco's credit line beside that control. */
+function OpenH264Setting({ codec, model }: { codec: NonNullable<FFmpegStatus['openh264']>; model: ReturnType<typeof useFFmpeg> }) {
+  const t = useT();
+  // settings-group is what puts a Jini checkbox and its label on one line.
+  return <div className="module-engine settings-group">
+    <Checkbox label={t('Use OpenH264 to make MP4')} agentHandle="ffmpeg-openh264" checked={codec.enabled}
+      disabled={model.switching || model.installing} onCheckedChange={({ checked }) => model.setOpenH264(checked)}/>
+    <p className="module-meta">{t(cisco.credit)} <a href={cisco.licenseUrl} target="_blank" rel="noreferrer">{t('License terms')}</a></p>
+    {codec.message && <p className="module-error" role="status">{t(codec.message)}</p>}
+  </div>;
+}
+
 function FFmpegActions({ model }: { model: ReturnType<typeof useFFmpeg> }) {
   const t = useT();
   const { status, failed, installing } = model;
   const installable = status?.installerAvailable && status.source !== 'package';
+  // Install is gone once Studio's FFmpeg is in place, but it is also what downloads a codec that is still missing.
+  const codecMissing = !installable && status?.openh264?.enabled && !status.openh264.installed;
   const unsettled = failed || status?.ready === false;
   return <div className="module-actions">
     {installable && <Button className="button-primary" agentHandle="ffmpeg-install" onPress={model.install} disabled={installing}>
       {t(installing ? 'Installing…' : 'Install FFmpeg')}</Button>}
+    {codecMissing && <Button className="button-primary" agentHandle="ffmpeg-openh264-download" onPress={model.install}
+      disabled={installing || model.switching}>{t(installing ? 'Downloading…' : 'Download OpenH264')}</Button>}
     {unsettled && <Button agentHandle="ffmpeg-recheck" variant="ghost" onPress={model.recheck}>{t('Recheck')}</Button>}
   </div>;
 }
