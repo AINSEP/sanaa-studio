@@ -102,3 +102,7 @@ Jini 0.7.7 provides app-owned Codex rollouts and an isolated SQLite index throug
 - **Publish a staged directory with rollback.** Provide same-volume publication with a caller-owned trash directory. Restore the previous target when the publish rename fails and preserve the failed restore error if recovery also fails.
 - **Add bounded extraction above the existing lazy ZIP reader.** Require one expected top folder, confine destinations, reject encrypted and non-regular entries and duplicate or case-colliding destinations, cap entry count and actual output bytes, and apply caller-selected executable permissions with cancellation.
 - **Extend managed downloads with the pinned engine transfer contract.** The Studio FFmpeg release adapter already uses the managed download helper. Craft engine installation needs the exact pinned byte count enforced before and during the transfer alongside SHA-256 verification, a policy applied to each redirect, and separate connection and read-idle deadlines.
+
+## Child-program confinement
+
+- **Expose OS sandbox policies through the existing process guard port.** Studio already delegates process launch and guard orchestration to Jini. Replacing its OS-policy adapter requires the current macOS read and write scopes and Linux staging-only enforcement, including readiness checks and refusal when a required backend is unavailable. Preserve Studio's per-job readable and writable paths and engine-specific refusal mapping.
