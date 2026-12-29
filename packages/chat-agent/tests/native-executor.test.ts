@@ -40,39 +40,42 @@ test('an executor is in use from get on, and each hold on it ends once', async c
 test('worker shutdown waits for a runtime already retiring after its last turn', async context => {
   const state = await mkdtemp(join(tmpdir(), 'sanaa-executors-'));
   const executors = createNativeExecutors({ state });
-  const finishRetiring = Promise.withResolvers<void>();
+  let finishRetiring!: () => void;
+  const mayFinish = new Promise<void>(resolve => { finishRetiring = resolve; });
   context.after(async () => {
-    finishRetiring.resolve();
+    finishRetiring();
     await executors.close();
     await rm(state, { recursive: true, force: true });
   });
   const retiring = await executors.get(first);
   const current = await executors.get(second);
-  const retiringStarted = Promise.withResolvers<void>();
-  const currentDisposed = Promise.withResolvers<void>();
+  let markRetiring!: () => void;
+  let markDisposed!: () => void;
+  const retiringStarted = new Promise<void>(resolve => { markRetiring = resolve; });
+  const currentDisposed = new Promise<void>(resolve => { markDisposed = resolve; });
   const original = retiring.native.dispose.bind(retiring.native);
   context.mock.method(retiring.native, 'dispose', async (input: Parameters<typeof original>[0]) => {
-    retiringStarted.resolve();
-    await finishRetiring.promise;
+    markRetiring();
+    await mayFinish;
     await original(input);
   });
   const disposeCurrent = current.native.dispose.bind(current.native);
   context.mock.method(current.native, 'dispose', async (input: Parameters<typeof disposeCurrent>[0]) => {
     await disposeCurrent(input);
-    currentDisposed.resolve();
+    markDisposed();
   });
   retiring.release();
-  await retiringStarted.promise;
+  await retiringStarted;
   current.release();
 
   let closed = false;
   const shutdown = executors.close().then(() => { closed = true; });
   try {
-    await currentDisposed.promise;
+    await currentDisposed;
     await setImmediate();
     assert.equal(closed, false, 'Worker shutdown must wait for the retiring runtime.');
   } finally {
-    finishRetiring.resolve();
+    finishRetiring();
     await shutdown;
   }
 });

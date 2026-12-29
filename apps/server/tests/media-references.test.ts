@@ -24,8 +24,7 @@ test('a project deleted during the missing-media scan leaves the rest of the pag
   }).tools;
   assert.ok(scan);
   const cursor = { collection: 'project', after: deleted };
-  const { run, input } = scan;
-  assert.deepEqual(await run(input.parse({ cursor: { collection: 'project' }, limit: 2 })), {
+  assert.deepEqual(await scan.execute({ cursor: { collection: 'project' }, limit: 2 }, { caller: 'owner' }), {
     items: [{ collection: 'project', id: saved.id, revision: saved.revision,
       track: 0, item: 0, name: 'Footage', assetId: null, mediaKind: 'video' }],
     next: cursor,
