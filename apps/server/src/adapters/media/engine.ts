@@ -6,6 +6,8 @@ import { mediaLimitMessage, Refusal, type Asset, type JobRequest, type Probe, ty
 import type { EngineInput, MediaEngine, VideoSource } from '@sanaa/video';
 import { renderArgs, streamProgress, type VideoEncoder } from './arguments.js';
 import { selectTools } from './capability.js';
+import { reportedVersion } from './distribution.js';
+import { offers } from './h264.js';
 import { projectFilterGraph, renderAssetIds, renderDurationMs } from './project-render.js';
 import { captions } from '@sanaa/project-formats/captions';
 import { maxMediaBytes, maxRenderBytes } from './files.js';
@@ -41,7 +43,7 @@ export function createNativeMedia(required: { directory: string; installer: Retu
       return sourceDurations(plan, sources);
     },
     async run(request, input, options) {
-      const { ffmpeg, encoder, sources, probe, packagedPoster, limiterLatency } = await prepare(
+      const { ffmpeg, encoder, sources, probe, tiffPoster, limiterLatency } = await prepare(
         { installer, library, run, known: request.operation === 'render' ? probed.get(request.plan) : undefined }, request, input.signal);
       const first = sources[0];
       if (first) checkRange(request, first.probe);
@@ -53,7 +55,7 @@ export function createNativeMedia(required: { directory: string; installer: Retu
         return { assetId: request.assetId, probe: first.probe };
       }
       return workspace(cacheKind(request.operation), temp =>
-        render({ temp, request, input, sources, probe, run, ffmpeg, encoder, packagedPoster, limiterLatency, library, proxies: required.cache?.proxies, commit: options?.committing }));
+        render({ temp, request, input, sources, probe, run, ffmpeg, encoder, tiffPoster, limiterLatency, library, proxies: required.cache?.proxies, commit: options?.committing }));
     },
   };
 }
@@ -69,8 +71,9 @@ async function prepare(tools: { installer: ReturnType<typeof createInstaller>; l
     ? probeAudio({ ...source, mime: source.mime, run: tools.run, command: ffprobe, signal })
     : probe(source.path);
   const sources = await readSources({ ids, library: tools.library, probe: audioProbe, picture, known: tools.known });
-  const packagedPoster = request.operation === 'poster' && source === 'package';
-  return { ffmpeg, sources, probe, encoder, packagedPoster, limiterLatency };
+  const tiffPoster = request.operation === 'poster' &&
+    (source === 'package' || !await offers({ run: tools.run, ffmpeg, signal }, '-encoders', 'png'));
+  return { ffmpeg, sources, probe, encoder, tiffPoster, limiterLatency };
 }
 
 function sourceDurations(plan: RenderPlan, sources: VideoSource[]) {
@@ -99,14 +102,15 @@ function checkRange(request: JobRequest, probe: Probe) {
 
 async function render(required: {
   temp: string; request: Exclude<JobRequest, { operation: 'probe' }>; input: EngineInput; sources: VideoSource[];
-  run: RunProcess; ffmpeg: string; encoder: VideoEncoder; packagedPoster: boolean; limiterLatency: boolean; probe(path: string): Promise<Probe>; library: MediaLibraryPort; proxies?: ReturnType<typeof createMediaCache>['proxies']; commit?: () => void;
+  run: RunProcess; ffmpeg: string; encoder: VideoEncoder; tiffPoster: boolean; limiterLatency: boolean; probe(path: string): Promise<Probe>; library: MediaLibraryPort; proxies?: ReturnType<typeof createMediaCache>['proxies']; commit?: () => void;
 }) {
   const { temp, request, input, sources, run, ffmpeg, probe, library, commit, encoder } = required;
   const poster = request.operation === 'poster';
   const output = join(temp, poster ? 'draft.png' : 'draft.mp4');
-  const draft = required.packagedPoster ? join(temp, 'frame.tiff') : output;
-  const { filterScript, sidecar } = await scripts(request, { sources, limiterLatency: required.limiterLatency }, temp);
-  const args = renderArgs({ request, sources, output: draft, encoder, filterScript, packagedPoster: required.packagedPoster });
+  const draft = required.tiffPoster ? join(temp, 'frame.tiff') : output;
+  const { filterScript, filterScriptOption, sidecar } = await scripts(request, { sources, limiterLatency: required.limiterLatency },
+    { temp, run, ffmpeg, signal: input.signal });
+  const args = renderArgs({ request, sources, output: draft, encoder, filterScript, filterScriptOption, tiffPoster: required.tiffPoster });
   const limit = request.operation === 'render' ? maxRenderBytes : maxMediaBytes;
   const durationMs = jobDuration(request, sources);
   await runBounded({ run, ffmpeg, args, output: draft, durationMs, input, limit, cwd: temp });
@@ -140,15 +144,25 @@ function jobDuration(request: JobRequest, sources: VideoSource[]) {
   return sources.reduce((sum, value) => sum + (value.probe.durationMs ?? 0), 0);
 }
 
-async function scripts(request: JobRequest, inputs: { sources: VideoSource[]; limiterLatency: boolean }, temp: string) {
+async function scripts(request: JobRequest, inputs: { sources: VideoSource[]; limiterLatency: boolean },
+  { temp, ...tool }: Parameters<typeof graphFileOption>[0] & { temp: string }) {
   if (request.operation !== 'render') return {};
   const { plan } = request;
   const filterScript = join(temp, 'graph.txt');
   await writeFile(filterScript, projectFilterGraph({ plan, ...inputs }));
-  if (plan.captions.length === 0) return { filterScript };
+  const filterScriptOption = await graphFileOption(tool);
+  if (plan.captions.length === 0) return { filterScript, filterScriptOption };
   const sidecar = join(temp, 'captions.srt');
   await writeFile(sidecar, captions.write('srt', plan.captions));
-  return { filterScript, sidecar };
+  return { filterScript, filterScriptOption, sidecar };
+}
+
+async function graphFileOption({ ffmpeg, run, signal }: { ffmpeg: string; run: RunProcess; signal: AbortSignal }) {
+  const output = await run({ command: ffmpeg, args: ['-version'], signal, timeout: 5000 });
+  const version = Number.parseInt(reportedVersion('ffmpeg', output) ?? '', 10);
+  const utility = Number(/^libavutil\s+(\d+)\s*\./m.exec(output)?.[1]);
+  // FFmpeg 9 removed the old switch. Keep the graph in a file on both versions to avoid command-line length limits.
+  return version >= 9 || utility >= 61 ? '-/filter_complex' as const : '-filter_complex_script' as const;
 }
 
 function sizeError(limit: number) {

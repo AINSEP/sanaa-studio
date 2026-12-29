@@ -15,6 +15,7 @@ const gif = Buffer.concat([cleanGif.subarray(0, -1), Buffer.from([0x21, 0xfe, co
 export async function writeFakeCraft(input: FakeCraft) {
   const frame = pngBytes(12, 8);
   const fixtures = { mp4: video.toString('base64'), mov: mov.toString('base64'), gif, png: frame.toString('base64'),
+    webm: Buffer.from('1a45dfa3', 'hex').toString('base64'),
     webp: (await sharp(frame).webp().toBuffer()).toString('base64'), anicraft: Buffer.from(animation).toString('base64') };
   const script = [
     '#!' + process.execPath,

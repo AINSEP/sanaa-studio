@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { createDocumentEngine, runSteps, type DocumentProgram, type EngineSession } from '../craft/document.js';
 import type { EngineOptions } from '../craft/engine.js';
 import { fileLimit, uploadByteLimit } from '../media/inspect.js';
-import { videoJob, type VideoHost } from './video.js';
+import { videoHelper, videoJob, type VideoHost } from './video.js';
 
 const protocol: DocumentProgram['protocol'] = {
   label: 'AniCraft', serverName: 'anicraft',
@@ -17,7 +17,7 @@ const protocol: DocumentProgram['protocol'] = {
   messages: { timeout: 'AniCraft took too long.', overflow: 'AniCraft printed too much output.', refused: 'AniCraft stopped.' },
 };
 const mimes: Record<AnimationFormat, Asset['mime']> = {
-  png: 'image/png', gif: 'image/gif', apng: 'image/png', webp: 'image/webp', anicraft: 'application/x-craft-project',
+  png: 'image/png', gif: 'image/gif', apng: 'image/png', webp: 'image/webp', webm: 'video/webm', anicraft: 'application/x-craft-project',
 };
 const document = z.looseObject({ format: z.literal('anicraft'), version: z.number().int().min(1).max(4), document: z.record(z.string(), z.unknown()) });
 
@@ -67,6 +67,7 @@ async function animate(work: Work, session: EngineSession, host: VideoHost) {
   const { extension } = plan.input;
   const { step, request, naming } = await starting(work, session);
   const video = await videoJob({ steps: plan.steps, source: sources[1], signal: work.signal }, session, host);
+  const helper = plan.format === 'webm' ? await videoHelper(exportCommands.webm, host, work.signal) : video.helper;
   const path = session.output('result.' + extension);
   const texts = await session.run(async commands => {
     await commands.command(step);
@@ -74,7 +75,7 @@ async function animate(work: Work, session: EngineSession, host: VideoHost) {
     const finish = plan.format === 'anicraft' ? 'file.save_as' : exportCommands[plan.format];
     await commands.command({ command: finish, params: { ...request, path } });
     return results;
-  }, video.helper);
+  }, helper);
   const file = { path, mime: mimes[plan.format], native: plan.format === 'anicraft' ? 'anicraft' : undefined, extension, key: 'animation', ...naming };
   if (file.native) {
     await session.validate(file);

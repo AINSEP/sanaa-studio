@@ -12,6 +12,8 @@
       { "name": "libvpx", "version": "1.17.0", "license": "BSD-3-Clause", "notices": ["LICENSE", "PATENTS"],
         "sourceUrl": "https://github.com/webmproject/libvpx/archive/refs/tags/v1.17.0.tar.gz", "sourceSha256": "1020f184046187baa2985dbde38e0691f49c44088bca7a1842b0236c6081dc0a" },
       { "name": "opus", "version": "1.6.1", "license": "BSD-3-Clause", "notices": ["COPYING"],
-        "sourceUrl": "https://downloads.xiph.org/releases/opus/opus-1.6.1.tar.gz", "sourceSha256": "6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1" }
+        "sourceUrl": "https://downloads.xiph.org/releases/opus/opus-1.6.1.tar.gz", "sourceSha256": "6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1" },
+      { "name": "openh264", "version": "2.7.0", "license": "BSD-2-Clause", "notices": ["LICENSE"], "targets": ["linux-x64"],
+        "sourceUrl": "https://github.com/cisco/openh264/archive/refs/tags/v2.7.0.tar.gz", "sourceSha256": "5178775c8b440073e70920e97d195efff721c0e56d0a78cc82c919e95d54924d" }
     ] }
 }

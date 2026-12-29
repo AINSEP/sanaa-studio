@@ -10,20 +10,14 @@ stage=$(mktemp -d "$out/.fixture.XXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 ffmpeg_args=(-nostdin -hide_banner -loglevel error -y -f lavfi)
 case "$name" in
-  chart.png)
+  chart.png|soft-chart.png)
     [[ -s $out/$name ]] && exit 0
-    ffmpeg "${ffmpeg_args[@]}" -i 'testsrc2=size=640x360:rate=1' -frames:v 1 -threads 1 "$stage/$name"
-    ;;
-  soft-chart.png)
-    # The chart in muted colours, so a change in contrast or brightness shows.
-    [[ -s $out/$name ]] && exit 0
-    ffmpeg "${ffmpeg_args[@]}" -i 'testsrc2=size=640x360:rate=1' -frames:v 1 -threads 1 \
-      -vf 'format=rgb24,colorlevels=romin=0.25:gomin=0.25:bomin=0.25:romax=0.75:gomax=0.75:bomax=0.75' "$stage/$name"
+    node "$here/chart.mjs" "$stage/$name" "$name"
     ;;
   motion.mp4)
     [[ -s $out/$name ]] && exit 0
     ffmpeg "${ffmpeg_args[@]}" -i 'testsrc2=size=640x360:rate=24:duration=4' \
-      -c:v libx264 -threads 1 -pix_fmt yuv420p -movflags +faststart "$stage/$name"
+      -c:v mpeg4 -threads 1 -pix_fmt yuv420p -movflags +faststart "$stage/$name"
     ;;
   tone.wav)
     [[ -s $out/$name ]] && exit 0
@@ -56,7 +50,7 @@ SVG
     graph+="${labels}concat=n=6:v=1:a=0[back];color=c=white:s=90x90:r=24:d=6[box];"
     graph+="[back][box]overlay=x=20+92*t:y=135+80*sin(2*t):shortest=1,format=yuv420p[video]"
     ffmpeg -nostdin -hide_banner -loglevel error -y -filter_complex "$graph" -map '[video]' \
-      -c:v libx264 -threads 1 -movflags +faststart "$stage/$name"
+      -c:v mpeg4 -threads 1 -movflags +faststart "$stage/$name"
     ;;
   drawing.dwg)
     # The header of a CAD drawing, which Studio cannot read, then filler.

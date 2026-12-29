@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -23,25 +24,34 @@ async function temporary(context) {
 
 /** Starts the runner on the test case and waits for its seat. */
 async function startRunner(context, env = {}) {
-  const out = await temporary(context);
+  const out = await mkdtemp(join(tmpdir(), 'craft-test-'));
+  let seat;
   const child = spawn(process.execPath, [join(root, 'run-case.mjs'), tinyPath], {
     env: { ...process.env, HOME: out, USERPROFILE: out, CRAFT_E2E_OUT: out, CRAFT_E2E_ENGINES: join(out, 'engines'), CRAFT_E2E_PAGE: '0', ...env },
     stdio: ['ignore', 'pipe', 'inherit'], timeout: 90_000,
   });
   const exit = once(child, 'exit');
   context.after(async () => {
-    if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM');
-    await exit;
+    // The runner can still write to the seat and output until it finishes shutting down.
+    try {
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM');
+      await exit;
+    } finally {
+      try {
+        if (seat) await rm(seat, { recursive: true, force: true });
+      } finally {
+        await rm(out, { recursive: true, force: true });
+      }
+    }
   });
   const [line] = await once(createInterface({ input: child.stdout }), 'line');
-  const seat = /^SEAT (.+)$/.exec(line)[1];
-  context.after(() => rm(seat, { recursive: true, force: true }));
+  seat = /^SEAT (.+)$/.exec(line)[1];
   const directory = join(out, 'tiny-poster');
   const result = async () => {
     const [code] = await exit;
     return { code, ...JSON.parse(await readFile(join(directory, 'result.json'), 'utf8')) };
   };
-  return { seat, directory, result };
+  return { child, seat, directory, result };
 }
 
 function sit(seat, args = [], input = '') {
@@ -119,4 +129,18 @@ test('a model that never answers fails the turn and leaves no Studio behind', as
   // A model arriving late is told what happened and never waits.
   const late = [await sit(seat), await sit(seat), await sit(seat)].join('');
   assert.match(late, /ended early[\s\S]*CONVERSATION OVER/);
+});
+
+test('an unfinished case keeps its output until the runner has exited', async context => {
+  let directory;
+  let seat;
+  let outputPresentAtExit;
+  await context.test('end the fixture while the runner is still active', async active => {
+    const runner = await startRunner(active);
+    ({ directory, seat } = runner);
+    runner.child.once('exit', () => { outputPresentAtExit = existsSync(directory); });
+  });
+  assert.equal(outputPresentAtExit, true);
+  await assert.rejects(stat(dirname(directory)), { code: 'ENOENT' });
+  await assert.rejects(stat(seat), { code: 'ENOENT' });
 });

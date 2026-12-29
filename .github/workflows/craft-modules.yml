@@ -137,7 +137,8 @@ jobs:
           }
           PROFILE
           fi
-      - run: pnpm exec playwright-core install --with-deps chromium
+      # The hosted Ubuntu image already supports Chromium; install only Playwright’s pinned browser.
+      - run: pnpm exec playwright-core install chromium
         if: ${{ !cancelled() }}
       - run: pnpm build
         if: ${{ !cancelled() }}

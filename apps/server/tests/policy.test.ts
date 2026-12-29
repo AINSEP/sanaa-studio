@@ -159,3 +159,21 @@ test('pending chat approvals do not use up the room for Studio approval cards', 
   for (let index = 0; index < 30; index++) await assert.rejects(approvals.decide(request()), refused('approval_required'));
   assert.equal(approvals.list().length, 31);
 });
+
+test('credential failures keep their code and hide private detail on every agent reply path', async () => {
+  const message = 'The provider reported a private fixture credential.';
+  const input = z.strictObject({ thrown: z.boolean() });
+  const tool = defineTool({ id: 'test.credential', risk: 'secret', description: 'Check a fixture credential.',
+    input, example: { thrown: false },
+    run: ({ thrown }) => {
+      if (thrown) throw new Refusal('unavailable', message);
+      return { ok: false, code: 'unavailable', message };
+    } });
+  const dispatcher = createDispatcher({ registry: new Map([[tool.id, tool]]), errors: createErrors(), approvals: createApprovals(() => 10) });
+  const expected = { ok: false, code: 'unavailable', message: 'The credential operation could not be completed.' };
+  for (const thrown of [false, true]) {
+    const call = { id: tool.id, input: { thrown } };
+    assert.deepEqual(await dispatcher.call(call, 'agent'), expected);
+    assert.deepEqual(await dispatcher.call(call, 'owner', { agentResult: true }), expected);
+  }
+});

@@ -26,6 +26,11 @@ export async function buildLibraries({ libraries, target, cache, work, notices, 
 }
 
 async function compile({ library, source, prefix, target, jobs }) {
+  if (library.name === 'openh264') {
+    await run('nice', ['-n', '10', 'make', '-j' + jobs, 'PREFIX=' + prefix, 'install-static'],
+      { cwd: source, environment: env, timeout: 45 * 60_000 });
+    return;
+  }
   const recipe = recipes[library.name](target);
   const build = { cwd: source, environment: { ...env, ...target.environment, ...recipe.environment } };
   console.log('Compiling ' + library.name + ' ' + library.version + '.');
