@@ -28,6 +28,7 @@ export function createDispatcher(required: { registry: ReadonlyMap<string, Tool>
     return operation(required.errors, { name: tool.id, signal, work: async () => {
       await required.approvals.decide({ caller, risk: tool.risk, always: await reviewed(tool, context, parsed.data), tool: tool.id, label: tool.approvalLabel,
         subject: async () => tool.approvalSubject?.(parsed.data),
+        version: tool.approvalVersion && (() => tool.approvalVersion!(parsed.data)),
         input: parsed.data, approval: call.approval, activation: context.activation, onApproval: context.onApproval });
       try {
         const raw = await tool.execute(parsed.data, { caller, signal });

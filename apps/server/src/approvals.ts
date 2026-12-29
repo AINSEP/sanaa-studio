@@ -10,7 +10,7 @@ import { z } from 'zod';
 /** `label` is an English catalog key that names the action on the owner's approval card. */
 export type Approval = { id: string; tool: string; label?: string; subject?: ApprovalSentence; input: z.output<typeof json>; expiresAt: number };
 type Review = { caller: Invocation['caller']; risk: Risk; always?: boolean; tool: string; label?: string; input: unknown; approval?: string; activation?: string;
-  subject?(): Promise<ApprovalSubject | undefined>; onApproval?(entry: Approval): void };
+  subject?(): Promise<ApprovalSubject | undefined>; version?(): Promise<string>; onApproval?(entry: Approval): void };
 type Details = { input: Approval['input']; label?: string; subject?: ApprovalSentence; inChat: boolean };
 type Reply = { id: string; approve: boolean };
 type Unconfirmed = Extract<ApprovalAnswer, { confirmed: false }>['reason'];
@@ -124,7 +124,7 @@ export function createApprovals(now: () => number, options: { agentSelfApproval?
     return { deps: gatewayDeps(source), principalId: ownerPrincipalId, principalKind: 'user' as const, hooks };
   };
   const request = async (review: Review) => {
-    // Named once, as the card is made. Redeeming reads nothing, so a record that is gone by then changes no answer.
+    // Presentation is captured once. A tool can also give Jini a target version to recheck before redeeming.
     const subject = await cardSentence(review);
     const issued = await plan(gateway(review, { clock, store: book.issued }, subject));
     const entry = book.list().find(entry => entry.planId === issued.planId);
@@ -185,7 +185,7 @@ function reviewHooks(review: Review, { activation, subject }: { activation?: App
   return {
     domain: review.tool, scopeId: ownerPrincipalId, readPermission: 'review', mutatePermission: 'approve',
     approvalBinding: { inputDigest: JSON.stringify(input), activation },
-    computePlan: async () => ({ planHash: review.tool, details: { input, label: review.label, subject, inChat: Boolean(review.onApproval) } }),
+    computePlan: async () => ({ planHash: JSON.stringify([review.tool, await review.version?.()]), details: { input, label: review.label, subject, inChat: Boolean(review.onApproval) } }),
     resolveActorClassIdentity: async () => ownerPrincipalId,
     // Studio's dispatcher runs the tool after the gateway atomically redeems the review.
     executeMutation: async () => undefined,

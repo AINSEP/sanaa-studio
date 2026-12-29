@@ -1,6 +1,6 @@
 import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
-import type { ObservabilitySignalSink } from '@jini-ai/core/contracts/observability-module';
-import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
+import type { ObservabilityReader, ObservabilitySignalSink, ProcessCrashSignal } from '@jini-ai/core/contracts/observability-module';
+import type { ObservabilityPort, TraceClearRequest, TraceClearResult } from '@jini-ai/core/contracts/observability';
 import { loadPackagedProviderPlugins } from '@jini-ai/plugins/host/node';
 import { openDefaultLocalTrace } from '@jini-ai/provider-plugins/observability-sqlite-trace/default';
 import { openSqliteTrace as openPackagedTrace, openSqliteTraceDatabase, openSqliteTraceReadConnection } from '@jini-ai/provider-plugins/observability-sqlite-trace/load';
@@ -19,7 +19,7 @@ export function localTracePath(dataDir: string): string {
 }
 
 /** Keep the existing file and schema. All Studio processes use the same SQLite library and retention. */
-export function openLocalTrace({ path, appVersion, role }: { path: string; appVersion?: string; role?: string }) {
+export function openLocalTrace({ path, appVersion, role }: { path: string; appVersion?: string; role?: string }): LocalTrace | undefined {
   const trace = openDefaultLocalTrace({ appName: 'sanaa', dataDir: dirname(path) }, {
     path, appVersion, processRole: role, open: openSqliteTraceDatabase, openReader: openSqliteTraceReadConnection,
     retention: { maxAgeMs: 60 * 24 * 60 * 60_000, maxBytes: 250 * 1_048_576 },
@@ -33,7 +33,12 @@ export function openLocalTrace({ path, appVersion, role }: { path: string; appVe
   };
 }
 
-export type LocalTrace = NonNullable<ReturnType<typeof openLocalTrace>>;
+export type LocalTrace = TracePorts & {
+  reader: ObservabilityReader;
+  clear(request: TraceClearRequest): Promise<TraceClearResult>;
+  reportFatal(error: unknown, reason: ProcessCrashSignal['reason']): void;
+  close(): Promise<void>;
+};
 
 type TraceLease = TracePorts & { close(): Promise<void>; local?: LocalTrace };
 

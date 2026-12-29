@@ -2,7 +2,7 @@ import { ChatCleanupPanel, ChatCleanupSelectionActions } from '@jini-ai/chat/rea
 import type { ChatCleanupConfirm } from '@jini-ai/chat/react/chat-cleanup/chat-cleanup.hooks';
 import { useEffect, useRef, useState } from 'react';
 import { ConfirmDialog } from '@jini-ai/ui-kit/react';
-import { ConversationList, ConversationTitle, ChatSettingsDialog, useChatSettingsDialog } from '@jini-ai/chat/react';
+import { ConversationList, ConversationTitle, ChatSettingsDialog } from '@jini-ai/chat/react';
 import { RemixIcon, useT } from '@jini-ai/ui';
 import type { ComponentProps } from 'react';
 import { useStudioCleanup } from './chat-cleanup.js';
@@ -69,7 +69,7 @@ function ChatSettings({ sections, editable, cleanup, confirm, behavior }: {
   sections: HeaderProps['sections']; editable: boolean; cleanup: ReturnType<typeof useStudioCleanup>; confirm: ChatCleanupConfirm;
 }) {
   const t = useT();
-  const settings = useChatSettingsDialog({});
+  const { dialog: settings } = behavior;
   const startSelection = (open: boolean) => {
     settings.close();
     cleanup.setOpen(open);

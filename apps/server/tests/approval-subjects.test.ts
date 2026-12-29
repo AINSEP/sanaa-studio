@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { createApprovals, type Approval } from '../src/approvals.js';
 import { compose } from '../src/composition/index.js';
 import { createErrors } from '../src/errors.js';
+import { secretTools } from '../src/extensions/secrets/tools.js';
 import { chatMcp } from '../src/http/chat-mcp.js';
 import { createDispatcher } from '../src/tool-operations.js';
 import { stoppableRun } from './fixtures/chat-run.js';
@@ -148,4 +149,44 @@ test('a deletion card cannot remove a project edited while the card was waiting'
     assert.ok(!outdated.ok && outdated.code === 'conflict');
     assert.deepEqual(await owner('project.get', { id }), edit);
   } finally { await host.close(); }
+});
+
+test('a saved-secret removal card names the record without showing the revision as an action', async () => {
+  const name = 'Build credential\nTo: Still part of the name';
+  const entry = { id: exampleId, revision: 1, label: name };
+  const unexpected = async (): Promise<never> => { throw new Error('Review must not write.'); };
+  const { tools } = secretTools({ list: async () => [entry], add: unexpected, replace: unexpected, remove: unexpected },
+    { request: unexpected, stop: () => {}, list: () => [], supply: () => ({ accepted: false }) });
+  const approvals = createApprovals(() => 10);
+  const dispatcher = createDispatcher({ approvals, errors: createErrors(), registry: new Map(tools.map(tool => [tool.id, tool])) });
+  const result = await dispatcher.call({ id: 'secrets.remove', input: { id: entry.id, revision: entry.revision } }, 'agent');
+  assert.ok(!result.ok && result.code === 'approval_required');
+  const [card] = approvals.list();
+  assert.equal(card?.label, 'Delete saved secret');
+  assert.deepEqual(card?.subject, { sentence: 'Delete the saved secret {name}?', values: { name }, complete: true });
+});
+
+test('Trash refuses an approval for an asset renamed after the review', async () => {
+  const root = await mkdtemp(resolve('.cache/trash-review-'));
+  const host = await compose({ root, windows: false, path: '', pid: process.pid, parentPid: process.pid, modules: [] });
+  try {
+    const name = 'Original.svg';
+    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20"/></svg>');
+    const upload = await host.files.stage(svg, { name });
+    const id = exampleId;
+    const owner = (tool: string, input: unknown) => host.dispatcher.call({ id: tool, input }, 'owner');
+    assert.ok((await owner('asset.import', { id, uploadId: upload.uploadId, name, folderId: null })).ok);
+    const call = { id: 'asset.trash', input: { id } };
+    const initial = await host.dispatcher.call(call, 'agent');
+    assert.ok(!initial.ok && initial.code === 'approval_required');
+    const [card] = host.approvals.list();
+    assert.ok(card);
+    assert.ok((await owner('asset.rename', { id, name: 'Renamed.svg' })).ok);
+    const stale = await host.dispatcher.call({ ...call, approval: card.id }, 'owner');
+    assert.ok(!stale.ok && stale.code === 'approval_required');
+    assert.equal((await host.library.get(id)).trashedAt, null);
+  } finally {
+    await host.close();
+    await rm(root, { recursive: true, force: true });
+  }
 });

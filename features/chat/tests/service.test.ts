@@ -1,3 +1,4 @@
+import { createStreamingRedactor } from '@jini-ai/core/redaction';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Refusal, CliFailure, SessionLost, type ChatEvent, type ChatMessage, type Conversation } from '@sanaa/contracts';
@@ -34,6 +35,7 @@ function serviceWith(required: { history: ChatHistory; provider: ChatProvider; r
   let next = 0;
   return createChat({
     history: required.history, provider: required.provider, selection: required.selection, report: required.report ?? (() => 'ERR-NONE'),
+    redactReply: token => createStreamingRedactor({ vendorKeys: true, exactSecrets: [token], marker: '[redacted]' }),
     id: () => 'id-' + (next += 1), token: () => 'a'.repeat(64), now: () => 1_000,
   });
 }
@@ -266,6 +268,7 @@ test('each conversation replies on its own: stop, approvals token, attachments, 
   let released = 0;
   let next = 0;
   const service = createChat({ history, provider, report: () => 'ERR', id: () => 'id-' + (next += 1), token: () => 'token-' + (next += 1), now: () => 1_000,
+    redactReply: token => createStreamingRedactor({ vendorKeys: true, exactSecrets: [token], marker: '[redacted]' }),
     attachments: {
       claim: async ({ attachments, runId }) => attachments.map(file => ({ id: file.path, name: file.name, kind: 'file' as const, size: 1, path: '/tmp/' + runId })),
       release: async () => { released += 1; },
@@ -314,4 +317,33 @@ test('an id that was never attached points at the tools for staged uploads while
   assert.match(asked[0]!, /asset\.import/);
   assert.match(asked[0]!, /fonts\.install/);
   assert.equal(asked[1], 'This attachment is no longer available. Attach it again.');
+});
+
+test('a client that leaves during history lookup never starts the provider', async () => {
+  const client = new AbortController();
+  const { history, saved } = fakeHistory({ recent: async () => { client.abort(); return []; } });
+  let calls = 0;
+  const provider = fakeProvider(async () => { calls += 1; return {}; });
+  const service = serviceWith({ history, provider });
+  await service.start({ message: 'Hello', provider: 'local' }, client.signal);
+  await until(() => saved.find(row => row.runStatus === 'canceled'));
+  assert.equal(calls, 0);
+});
+
+test('a vendor key split across reply events reaches neither listeners nor saved history', async () => {
+  const { history, saved } = fakeHistory();
+  const key = 'sk-ant-api03-' + 'a1B2c3D4'.repeat(6);
+  const provider = fakeProvider(async ({ emit }) => {
+    emit({ kind: 'text', text: 'Use ' + key.slice(0, 20) });
+    emit({ kind: 'text', text: key.slice(20) + ' for this service.' });
+    return {};
+  });
+  const service = serviceWith({ history, provider });
+  const reply = await service.start({ message: 'Hello', provider: 'local' });
+  const chunks: string[] = [];
+  service.run(reply.id)?.attach(frame => { if (frame.kind === 'text') chunks.push(frame.text); });
+  const stored = await until(() => saved.find(row => row.runStatus === 'succeeded'));
+  assert.equal(chunks.join(''), 'Use [REDACTED:anthropic_key] for this service.');
+  assert.equal(stored.content, chunks.join(''));
+  assert.ok(!JSON.stringify(stored).includes(key));
 });

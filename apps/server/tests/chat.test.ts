@@ -265,7 +265,7 @@ for (const cli of ['claude', 'codex'] as const) {
       context.after(() => app.close());
       const reply = await nativeTurn(app, cli);
       assert.match(reply, /"name":"get_page_context"/);
-      assert.match(reply, /Started fixture at \/library/);
+      assert.match(spoken(reply), /Started fixture at \/library/);
       assert.match(reply, /event: end\ndata: \{"status":"succeeded"\}/);
     });
   }
@@ -285,8 +285,8 @@ test('bundled agent scopes MCP, resumes the native CLI and terminates its child 
   try {
     const first = await nativeTurn(app, 'claude');
     assert.match(first, /"name":"get_page_context"/);
-    assert.match(first, /Started fixture at \/library/);
-    assert.match(await nativeTurn(app, 'claude'), /Resumed fixture at \/library/);
+    assert.match(spoken(first), /Started fixture at \/library/);
+    assert.match(spoken(await nativeTurn(app, 'claude')), /Resumed fixture at \/library/);
     await verifyNativeStop(app);
   } finally { await app.close(); }
 });

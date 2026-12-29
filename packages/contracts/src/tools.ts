@@ -61,6 +61,8 @@ export type Tool = {
   review?(input: unknown, context: Invocation): boolean | Promise<boolean>;
   /** Names what one call will change, for the owner's approval card. */
   approvalSubject?(input: unknown): Promise<ApprovalSubject>;
+  /** Current target state for a reviewed tool whose input does not carry its revision. */
+  approvalVersion?(input: unknown): Promise<string>;
   execute(input: unknown, context: Invocation): Promise<unknown>;
 };
 export type Contributor = { tools: readonly Tool[]; derived: Readonly<Record<string, Risk>> };
@@ -72,15 +74,17 @@ export function defineTool<S extends z.ZodType>(required: {
   secretValues?: Tool['secretValues'];
   review?(input: z.output<S>, context: Invocation): boolean | Promise<boolean>;
   approvalSubject?(input: z.output<S>): ApprovalSubject | Promise<ApprovalSubject>;
+  approvalVersion?(input: z.output<S>): string | Promise<string>;
   keywords?: string[]; usageNotes?: string; run(input: z.output<S>, context: Invocation): unknown;
 }): Tool {
-  const { audit, review, approvalSubject, ...definition } = required;
+  const { audit, review, approvalSubject, approvalVersion, ...definition } = required;
   checkDefinition(required);
   return {
     ...definition,
     audit: typeof audit === 'function' ? input => audit(required.input.parse(input)) : audit,
     review: review && ((input, context) => review(required.input.parse(input), context)),
     approvalSubject: approvalSubject && (async input => approvalSubject(required.input.parse(input))),
+    approvalVersion: approvalVersion && (async input => approvalVersion(required.input.parse(input))),
     example: toolExample.parse(required.example),
     keywords: required.keywords ?? required.id.split('.'),
     execute: async (input, context) => required.run(required.input.parse(input), context),

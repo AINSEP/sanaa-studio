@@ -27,7 +27,11 @@ export function agentPluginTools(plugins: AgentPlugins) {
       input: install, example: { archiveBase64: 'UEs=', sha256: exampleDigest }, risk: 'write', run: input => plugins.install(input) }),
     defineTool({ id: 'agent_plugins.set_enabled', description: 'Turn an installed agent plugin on or off.',
       input: toggle, example: { ...example, enabled: true }, risk: 'write', run: (input, { caller }) => plugins.setEnabled(input, caller) }),
-    defineTool({ id: 'agent_plugins.remove', description: 'Remove an agent plugin and the installed archives selected from agent_plugins.list. Requires owner approval.',
+    defineTool({ id: 'agent_plugins.remove', approvalLabel: 'Delete agent plugin',
+      approvalSubject: ({ pluginId, archiveDigests }) => ({
+        sentence: 'Delete the agent plugin {name} and its {count} selected archives?',
+        values: { name: pluginId, count: archiveDigests.length }, covers: ['pluginId', 'archiveDigests'],
+      }), description: 'Remove an agent plugin and the installed archives selected from agent_plugins.list. Requires owner approval.',
       input: removal, example: { ...example, archiveDigests: [exampleDigest] }, risk: 'irreversible', approval: 'always', run: input => plugins.remove(input) }),
     defineTool({ id: 'agent_plugins.read_skill', description: 'Read a skill in an enabled agent plugin, or read one of its listed supporting files.',
       input: skillRead, example: { ...example, skill: 'review' }, risk: 'read', run: input => plugins.read(input) }),

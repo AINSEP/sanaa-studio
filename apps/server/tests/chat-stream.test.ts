@@ -42,7 +42,7 @@ async function studio(t: TestContext) {
   const port = (server.address() as { port: number }).port;
   function run() {
     const id = randomUUID();
-    const made = createRun({ id, token: 't', now: () => 0, timing: () => undefined, assistant: { id, createdAt: 0, role: 'assistant', content: '' } });
+    const made = createRun({ id, token: 't', redactor: { push: delta => delta, flush: () => '' }, now: () => 0, timing: () => undefined, assistant: { id, createdAt: 0, role: 'assistant', content: '' } });
     runs.set(id, made);
     return made;
   }

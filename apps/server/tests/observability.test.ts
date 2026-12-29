@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
+import { localTracePath, openTrace } from '@sanaa/trace-sqlite';
 import { outcome } from '@sanaa/contracts';
 import { z } from 'zod';
 
@@ -21,6 +22,7 @@ const launchRows = z.object({ launches: z.array(z.object({
 })) });
 const timingExamples = z.object({ examples: z.array(z.object({ attributes: z.record(z.string(), z.unknown()).optional() })) });
 const cleared = z.object({ removed: z.number() });
+const legacyError = 'ERR-ABCD-1234-5678-ABCD';
 const handoff = z.object({ type: z.literal('sanaa.ready'), address: z.url(), cookie: z.string() });
 
 async function launch(root: string) {
@@ -87,6 +89,15 @@ async function checkOwner(server: Server) {
   assert.equal(unapproved.ok ? undefined : unapproved.code, 'approval_required');
 }
 
+async function seedLegacyTrace(root: string) {
+  // This is the same provider and path Studio used before it started recording launches.
+  const trace = await openTrace({ settings: { path: localTracePath(root), scenario: 'default', commit: 'unknown', local: true } });
+  assert.ok(trace);
+  try {
+    await trace.observability.reportError({ error: new Error('Legacy record.'), context: { operation: 'legacy.fixture', incidentId: legacyError } });
+  } finally { await trace.close(); }
+}
+
 async function checkRecording(server: Server, id: string) {
   const jobs = jobRows.parse(await checked(request(server, path + '/jobs')));
   assert.equal(jobs.rows[0]?.jobId, id);
@@ -99,11 +110,27 @@ async function checkRecording(server: Server, id: string) {
   return oldLaunch;
 }
 
+async function clearBothWays(server: Server) {
+  assert.equal(cleared.parse(await checked(request(server, path + '/clear', { before: 1 }))).removed, 0);
+  const call = { id: 'observability_clear_trace', input: {} };
+  const refused = outcome.parse(await checked(request(server, '/api/tools/agent', call)));
+  assert.ok(!refused.ok && refused.code === 'approval_required');
+  const cards = z.array(z.object({ id: z.uuid(), tool: z.string() })).parse(await tool(server, 'studio.approvals.list'));
+  const approval = cards.find(card => card.tool === call.id);
+  assert.ok(approval);
+  await tool(server, 'chat.approval.respond', { id: approval.id, approve: true });
+  const clearedByTool = outcome.parse(await checked(request(server, '/api/tools/call', { ...call, approval: approval.id })));
+  assert.ok(clearedByTool.ok && cleared.parse(clearedByTool.value).removed > 0);
+}
+
 test('the real server preserves failed jobs and an unclean launch, reads them locally and clears them', { timeout: 55_000 }, async () => {
   const root = await mkdtemp(join(tmpdir(), 'sanaa-observability-'));
   let server: Server | undefined;
   try {
+    await seedLegacyTrace(root);
     server = await launch(root);
+    const legacy = await checked(request(server, path + '/errors/by-id?errorId=' + legacyError));
+    assert.match(JSON.stringify(legacy), /legacy\.fixture/);
     const id = await failingJob(server);
     await checkOwner(server);
     const oldLaunch = await checkRecording(server, id);
@@ -117,7 +144,7 @@ test('the real server preserves failed jobs and an unclean launch, reads them lo
     assert.equal(crash?.computerModel, oldLaunch.computerModel);
     assert.equal(crashRows.parse(await tool(server, 'observability_read_crashes')).rows[0]?.crashId, crash.crashId);
     assert.equal(jobRows.parse(await tool(server, 'observability_read_jobs')).rows[0]?.jobId, id);
-    assert.ok(cleared.parse(await checked(request(server, path + '/clear', {}))).removed > 0);
+    await clearBothWays(server);
     assert.deepEqual(jobRows.parse(await tool(server, 'observability_read_jobs')).rows, []);
     assert.deepEqual((crashRows.parse(await checked(request(server, path + '/crashes')))).rows, []);
   } finally {
