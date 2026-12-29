@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { defineTool, empty, moduleListing, Refusal, type ModuleDefinition } from '@sanaa/contracts';
 import { fixtureModule } from '@sanaa/fixture';
@@ -153,6 +154,25 @@ test('installed modules come back after the server is composed again', async () 
       assert.deepEqual(host.modules.catalog(), []);
     }, root);
     await withHost([fixtureModule], async host => { assert.deepEqual(host.routes.snapshot().installed, ['fixture'], 'It is restored once the catalog has it again.'); }, root);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('retrying a failed removal of a module that could not start keeps it removed after restart', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'sanaa-modules-'));
+  const unavailable = { ...fixtureModule, checkReady: () => { throw new Error('The module is temporarily unavailable.'); } };
+  try {
+    await withHost([fixtureModule], async host => { assert.ok((await install(host, 'fixture')).ok); }, root);
+    await withHost([unavailable], async host => {
+      assert.deepEqual(host.routes.snapshot().installed, []);
+      using db = new DatabaseSync(join(root, 'studio.sqlite'));
+      db.exec("CREATE TRIGGER blocked_removal BEFORE DELETE ON studio_modules BEGIN SELECT RAISE(ABORT, 'Could not save module removal'); END");
+      assert.equal((await uninstall(host, 'fixture')).ok, false);
+      db.exec('DROP TRIGGER blocked_removal');
+      assert.ok((await uninstall(host, 'fixture')).ok);
+    }, root);
+    await withHost([fixtureModule], async host => {
+      assert.deepEqual(host.routes.snapshot().installed, []);
+    }, root);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
