@@ -39,3 +39,16 @@ for (const cli of ['claude', 'codex'] as const) {
     });
   }
 }
+
+test('paid media from a personal tool waits for the owner', { timeout: 40_000 }, async context => {
+  const app = await subprocessFixture('claude');
+  context.after(() => app.close());
+  const chat = chatStream(await app.post('/api/chat', { provider: 'claude', message: 'Run the fixture media request.' }, AbortSignal.timeout(30_000)));
+  const [, id, input] = await chat.until(card);
+  assert.match(input!, /"tool":"cli\.personal_tool"/);
+  assert.match(input!, /A test clip/);
+  await chatCall(app, 'chat.approval.respond', { id, approve: false });
+  const wire = await chat.ended;
+  assert.equal(spoken(wire), 'Fixture skipped generation.');
+  assert.match(wire, /event: end\ndata: \{"status":"succeeded"\}/);
+});

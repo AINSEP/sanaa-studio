@@ -7,7 +7,7 @@ import { createProcessControlPort, nodeCommandShell } from '@jini-ai/node-adapte
 import { backupOriginalOnce, withFileLock, writeFileAtomicAsync, writeJsonFileAtomicAsync } from '@jini-ai/platform/fs';
 import { listProcessSnapshots, stopProcesses, waitForProcessExit } from '@jini-ai/platform/process';
 import type { ConfirmCliAction } from '@sanaa/contracts';
-import { deleteApprovals } from './approval-cards.js';
+import { cliApprovals } from './approval-cards.js';
 import { externalDriverTools, type ExternalDriverEnvironment } from './external-driver.js';
 import { spawnAgentProcess } from './process.js';
 
@@ -21,7 +21,7 @@ export type NativeExecutor = {
   agentRuntime: ReturnType<typeof createAgentRuntimeBindings>;
   executor: ReturnType<typeof createAgentExecutor>;
   /** The delete cards, for the runs whose CLI can delete: pass them as that run's `approvals`. */
-  approvals: ReturnType<typeof deleteApprovals>;
+  approvals: ReturnType<typeof cliApprovals>;
 };
 /**
  * One turn's hold on an executor, taken by `get` so that no other turn's `get` can close it in between. `release` ends
@@ -107,7 +107,7 @@ function openNativeExecutor({ env, state, daemonUrl, driver, released }: {
     // The external driver has no MCP client: it calls Studio's tool routes with the turn's token.
     ...(driver ? { credential: ({ runId }) => bound(runId).token, startupToolIds: () => externalDriverTools } : {}),
   } });
-  const approvals = deleteApprovals(runId => bound(runId).confirm ?? nobodyToAsk);
+  const approvals = cliApprovals(runId => bound(runId).confirm ?? nobodyToAsk);
   const served: NativeExecutor = { lifecycle, native, agentRuntime, executor, approvals };
   async function close() {
     try { await executor.closeLiveChats?.({ shutdown: true }); }

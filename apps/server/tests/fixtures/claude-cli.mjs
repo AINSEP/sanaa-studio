@@ -74,6 +74,9 @@ async function reply(prompt) {
   failOnRequest(prompt);
   emit({ type: 'system', subtype: 'init', session_id: session, model, mcp_servers: [{ name: 'jini', status: 'connected' }] });
   if (prompt.includes('fixture delete')) return askToDelete();
+  if (prompt.includes('fixture media')) {
+    return askToUseTool('mcp__personal__create_video', { prompt: 'A test clip' }, 'Fixture generated media.', 'Fixture skipped generation.');
+  }
   if (prompt.includes('fixture tool only')) return toolOnly(mcpServers.jini);
   const route = await readRoute(mcpServers.jini);
   const resumed = args.includes('--resume') && option('--resume') === session;
@@ -130,15 +133,18 @@ function assertPersonalSetup() {
 }
 
 /** A shell delete of the CLI's own, which it may run only if the permission hook lets it. */
-async function askToDelete() {
-  const id = 'toolu_fixture_delete';
-  const input = { command: 'rm -rf fixture-folder' };
-  emit({ type: 'assistant', message: { id: 'msg-1', model, content: [{ type: 'tool_use', id, name: 'Bash', input }] } });
+function askToDelete() {
+  return askToUseTool('Bash', { command: 'rm -rf fixture-folder' }, 'Fixture deleted the folder.', 'Fixture kept the folder.');
+}
+
+async function askToUseTool(name, input, allowed, refused) {
+  const id = 'toolu_fixture_action';
+  emit({ type: 'assistant', message: { id: 'msg-1', model, content: [{ type: 'tool_use', id, name, input }] } });
   const answered = new Promise(resolve => hooks.set('hook-1', resolve));
   emit({ type: 'control_request', request_id: 'hook-1', request: { subtype: 'hook_callback', callback_id: 'owner-turn',
-    tool_use_id: id, input: { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: input, cwd: process.cwd(), tool_use_id: id } } });
+    tool_use_id: id, input: { hook_event_name: 'PreToolUse', tool_name: name, tool_input: input, cwd: process.cwd(), tool_use_id: id } } });
   const denied = (await answered).hookSpecificOutput?.permissionDecision === 'deny';
-  emit({ type: 'assistant', message: { id: 'msg-2', model, content: [{ type: 'text', text: denied ? 'Fixture kept the folder.' : 'Fixture deleted the folder.' }] } });
+  emit({ type: 'assistant', message: { id: 'msg-2', model, content: [{ type: 'text', text: denied ? refused : allowed }] } });
   emit({ type: 'result', subtype: 'success', session_id: session, stop_reason: 'end_turn', usage: { input_tokens: 3, output_tokens: 2 } });
 }
 
