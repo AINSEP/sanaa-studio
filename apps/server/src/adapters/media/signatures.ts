@@ -1,13 +1,11 @@
+import { hasGifSignature, hasJpegSignature, hasPngSignature, hasWebpSignature } from '@jini-ai/core/primitives';
 import { pptxMime, psdMime, Refusal, type Asset } from '@sanaa/contracts';
 import { followedFrame, frameAtStart, lastFrame } from './audio-frames.js';
-import { gifHeader } from '../images/gif.js';
 import { projectEngine } from './projects.js';
 import { designSignature } from './design-signatures.js';
 import { svgRoot } from './svg.js';
 
 export const signatureBytes = 64 * 1024;
-const png = Buffer.from('89504e470d0a1a0a', 'hex');
-const jpeg = Buffer.from('ffd8ff', 'hex');
 const webm = Buffer.from('1a45dfa3', 'hex');
 const audioBrands = new Set(['M4A ', 'M4B ', 'M4P ']);
 const avifBrands = new Set(['avif', 'avis']);
@@ -34,10 +32,11 @@ function documentType(bytes: Buffer, name?: string): Asset['mime'] | undefined {
 export const zipSignature = (bytes: Buffer) => bytes.length >= 4 && bytes.readUInt32LE(0) === 0x04034b50;
 
 function rasterType(bytes: Buffer) {
-  if (gifHeader(bytes)) return 'image/gif';
-  if (bytes.subarray(0, 8).equals(png)) return 'image/png';
-  if (bytes.subarray(0, 3).equals(jpeg)) return 'image/jpeg';
-  if (text(bytes, 0, 4) === 'RIFF' && text(bytes, 8, 12) === 'WEBP') return 'image/webp';
+  const signature = { body: bytes };
+  if (hasGifSignature(signature)) return 'image/gif';
+  if (hasPngSignature(signature)) return 'image/png';
+  if (hasJpegSignature(signature)) return 'image/jpeg';
+  if (hasWebpSignature(signature)) return 'image/webp';
   return heifType(bytes);
 }
 

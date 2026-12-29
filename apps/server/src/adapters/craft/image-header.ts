@@ -1,4 +1,5 @@
 import { open, type FileHandle } from 'node:fs/promises';
+import { hasGifSignature, hasPngSignature, hasWebpSignature } from '@jini-ai/core/primitives';
 
 type ImageFormat = 'png' | 'jpeg' | 'webp' | 'gif';
 /** An image's format and stored pixel size, read from its header without decoding pixels. */
@@ -20,17 +21,17 @@ export async function readImageHeader(path: string): Promise<ImageHeader | undef
 }
 
 function gifHeader(head: Buffer): ImageHeader | undefined {
-  if (head.length < 13 || !/^GIF8[79]a$/.test(head.toString('latin1', 0, 6))) return undefined;
+  if (head.length < 13 || !hasGifSignature({ body: head })) return undefined;
   return sized('gif', head.readUInt16LE(6), head.readUInt16LE(8));
 }
 
 function pngHeader(head: Buffer): ImageHeader | undefined {
-  if (head.length < 24 || !head.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')) || head.toString('latin1', 12, 16) !== 'IHDR') return undefined;
+  if (head.length < 24 || !hasPngSignature({ body: head }) || head.toString('latin1', 12, 16) !== 'IHDR') return undefined;
   return sized('png', head.readUInt32BE(16), head.readUInt32BE(20));
 }
 
 function webpHeader(head: Buffer): ImageHeader | undefined {
-  if (head.length < 30 || head.toString('latin1', 0, 4) !== 'RIFF' || head.toString('latin1', 8, 12) !== 'WEBP') return undefined;
+  if (head.length < 30 || !hasWebpSignature({ body: head })) return undefined;
   const kind = head.toString('latin1', 12, 16);
   if (kind === 'VP8X') return sized('webp', head.readUIntLE(24, 3) + 1, head.readUIntLE(27, 3) + 1);
   if (kind === 'VP8L' && head[20] === 0x2f) {
