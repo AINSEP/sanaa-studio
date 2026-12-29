@@ -1,5 +1,5 @@
 import { useLibraryAssets } from '../shared/library-reads.js';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useT } from '@jini-ai/ui';
 import { ffmpegStatus, job } from '@sanaa/contracts';
 import { field } from '../shared/controls.js';
@@ -9,14 +9,21 @@ import { useVideoJobs } from '../shared/jobs.js';
 export function useVideo(session: Session, useTHook = useT) {
   const { api, stamp, invoke } = session;
   const t = useTHook();
-  const [selected, select] = useState<string>();
+  const [selected, setSelected] = useState<string>();
+  const selectionOrder = useRef(0);
+  const select = (id: string) => {
+    selectionOrder.current++;
+    setSelected(id);
+  };
   const statusRead = useReadState({ api, stamp, id: 'media.ffmpeg.status', args: '{}', schema: ffmpegStatus }), status = statusRead.value;
   const assetsRead = useLibraryAssets({ api, stamp, kind: 'video' }), assets = assetsRead.value?.items.filter(asset => asset.mime.startsWith('video/')) ?? [];
   const { read: jobsRead, jobs, current } = useVideoJobs(session, selected);
   usePageContext({ api, route: '/video', selected: selected ? [selected] : [], scope: { jobId: selected }, visible: [...assets, ...jobs].map(value => value.id) });
   const start = async (call: Promise<unknown>) => {
+    // Starting a job and explicitly picking one both express where the user wants to look next.
+    const order = ++selectionOrder.current;
     const parsed = job.safeParse(await call);
-    if (parsed.success) select(parsed.data.id);
+    if (parsed.success && order === selectionOrder.current) setSelected(parsed.data.id);
   };
   return { failures: [statusRead, assetsRead, jobsRead],
     t, status, assets, jobs, current, select, refresh: session.refresh,
