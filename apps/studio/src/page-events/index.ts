@@ -30,7 +30,7 @@ export function startPageEvents(target: EventTarget & Omit<PageEnvironment, 'add
     reportError({ context }) {
       const error = new Error(context.operation === 'window.error' ? 'Window error' : 'Unhandled promise rejection');
       delete error.stack;
-      return port.reportError({ error, context: { operation: context.operation, attributes: { page } } });
+      return port.reportError({ error, context });
     },
   } }, { environment, signals: port });
   const render: ProfilerOnRenderCallback = (...[name, phase, durationMs, baseDurationMs, startTime]) => {

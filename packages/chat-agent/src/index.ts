@@ -33,9 +33,9 @@ const resumeScope = (provider: ProviderId, workspace: string, { model, folder }:
   sessionScope(provider, ['default', accessMode, folder ?? join(workspace, 'agent-state', threadDirectory)], model);
 
 export function createAgentClient(required: ClientOptions) {
-  const { ask, stop } = createWorkerLink(required);
+  const { ask, stop, workerPid } = createWorkerLink(required);
   return {
-    stop,
+    stop, workerPid,
     sessionScope: resumeScope,
     ...questions(ask),
     async run({ turn, signal, emit, spawned, confirm }: AgentRun) {
@@ -98,7 +98,7 @@ function createWorkerLink(required: ClientOptions) {
       if (--inflight === 0 && child?.connected) rest();
     }
   }
-  return { ask, stop };
+  return { ask, stop, workerPid: () => child?.connected ? child.pid : undefined };
 }
 
 type Ask = <T extends Asked>(args: Omit<Request<T>, 'child' | 'retire'>) => Promise<ReplyOf<T>>;
