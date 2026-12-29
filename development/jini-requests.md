@@ -96,3 +96,9 @@ Jini 0.7.7 provides app-owned Codex rollouts and an isolated SQLite index throug
 ## Long-running job delivery
 
 - **Provide a shared job follower above SSE framing.** Studio already uses the Jini server SSE channel and client SSE decoder. Keep the host follower until a reusable layer can share one subscription per API instance and job, reconnect with backoff, fall back to an injected status read, reject regressing versions and stop on terminal status or when the last subscriber leaves.
+
+## Engine installation
+
+- **Publish a staged directory with rollback.** Provide same-volume publication with a caller-owned trash directory. Restore the previous target when the publish rename fails and preserve the failed restore error if recovery also fails.
+- **Add bounded extraction above the existing lazy ZIP reader.** Require one expected top folder, confine destinations, reject encrypted and non-regular entries and duplicate or case-colliding destinations, cap entry count and actual output bytes, and apply caller-selected executable permissions with cancellation.
+- **Extend managed downloads with the pinned engine transfer contract.** The Studio FFmpeg release adapter already uses the managed download helper. Craft engine installation needs the exact pinned byte count enforced before and during the transfer alongside SHA-256 verification, a policy applied to each redirect, and separate connection and read-idle deadlines.
