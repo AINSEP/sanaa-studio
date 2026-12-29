@@ -2,7 +2,7 @@ import { CommandRefusal, COMMAND_SURFACE_GUIDANCE, createMcpHttpHandler, META_TO
 import { createCommandSurface } from '@jini-ai/mcp/zod';
 import { studioLimits } from '@sanaa/contracts';
 import { randomUUID } from 'node:crypto';
-import { boundedPreview, chatMcp, type McpOperations, type McpRun } from '../../http/chat-mcp.js';
+import { boundedPreview, chatMcp, toolResultPreview, type McpOperations, type McpRun } from '../../http/chat-mcp.js';
 import { appVersion } from '../../version.js';
 import type { ToolSurface } from '../../wiring.js';
 
@@ -53,7 +53,7 @@ async function discovery(surface: Surface, request: Parameters<Surface['call']>[
   const id = randomUUID();
   context.emit({ kind: 'tool_use', name: request.name, id, input: boundedPreview(request.input) });
   const result = await surface.call(request, { context });
-  context.emit({ kind: 'tool_result', toolUseId: id, content: JSON.stringify(result.content).slice(0, 4096), isError: result.isError === true });
+  context.emit({ kind: 'tool_result', toolUseId: id, content: await toolResultPreview(result.content), isError: result.isError === true });
   return result;
 }
 

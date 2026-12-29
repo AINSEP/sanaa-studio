@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { setImmediate } from 'node:timers/promises';
 import type { ApprovalAnswer } from '@jini-ai/core';
+import { redactValue, redactValueInTurns } from '@jini-ai/core/redaction';
 import type { ChatService } from '@sanaa/chat';
 import { json, refuse, type ChatEvent, type Outcome } from '@sanaa/contracts';
 import type { Approval, createApprovals } from '../approvals.js';
@@ -8,6 +10,8 @@ import type { createDispatcher } from '../tool-operations.js';
 export type McpRun = NonNullable<ReturnType<ChatService['authorized']>>;
 export type McpOperations = { dispatcher: ReturnType<typeof createDispatcher>; approvals: ReturnType<typeof createApprovals> };
 type Call = { id: string; input: unknown; signal?: AbortSignal };
+const previewLimit = 4096;
+const previewRedaction = { redactPii: false };
 
 /** What the agent is told when a card ends without an approval. Only the first is the owner saying no. */
 const unconfirmed: Record<Extract<ApprovalAnswer, { confirmed: false }>['reason'], string> = {
@@ -25,7 +29,7 @@ export async function chatMcp(host: McpOperations, run: McpRun, call: Call) {
   const input = call.id.startsWith('secrets.') ? null : boundedPreview(call.input);
   run.emit({ kind: 'tool_use', name: call.id, id: callId, input });
   const result = await invoke({ host, run, call: { id: call.id, input: call.input }, signal });
-  run.emit({ kind: 'tool_result', toolUseId: callId, content: JSON.stringify(result).slice(0, 4096), isError: !result.ok });
+  run.emit({ kind: 'tool_result', toolUseId: callId, content: await toolResultPreview(result), isError: !result.ok });
   return result;
 }
 
@@ -44,5 +48,14 @@ async function invoke({ host, run, call, signal }: { host: McpOperations; run: M
 
 export function boundedPreview(value: unknown): Extract<ChatEvent, { kind: 'tool_use' }>['input'] {
   const parsed = json.safeParse(value);
-  return parsed.success && JSON.stringify(parsed.data).length < 4096 ? parsed.data : null;
+  if (!parsed.success || JSON.stringify(parsed.data).length >= previewLimit) return null;
+  const masked = redactValue({ value: parsed.data }, previewRedaction);
+  return JSON.stringify(masked).length < previewLimit ? masked : null;
+}
+
+/** The transcript keeps a bounded, masked preview while the caller receives the original result. */
+export async function toolResultPreview(value: unknown) {
+  const masked = await redactValueInTurns({ value }, { ...previewRedaction, turn: () => setImmediate() })
+    .catch(() => null);
+  return JSON.stringify(masked).slice(0, previewLimit);
 }
