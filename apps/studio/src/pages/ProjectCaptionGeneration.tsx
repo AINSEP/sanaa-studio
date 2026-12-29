@@ -42,7 +42,7 @@ export function ProjectCaptionGeneration({ project, session, jobs, hasCaptions, 
   </>;
 }
 
-function useCaptionJob(project: Project, session: Session, jobs: Job[]) {
+export function useCaptionJob(project: Project, session: Session, jobs: Job[]) {
   const { api, stamp } = session;
   const invoke = useMountedInvoke(session.invoke);
   const statusRead = useReadState({ api, stamp, id: 'project.caption.status', args: '{}', schema: captionGenerationStatus });
@@ -51,11 +51,12 @@ function useCaptionJob(project: Project, session: Session, jobs: Job[]) {
   const seed = queued ?? latestCaptionJob(jobs, project.id);
   const saved = jobs.find(item => item.id === seed?.id);
   const current = useVideoJob(session, { id: seed?.id, saved: newerJob(seed, saved) });
+  const { retry } = statusRead;
   useEffect(() => {
-    const recheck = () => { void statusRead.retry(); };
+    const recheck = () => { void retry(); };
     window.addEventListener('focus', recheck);
     return () => window.removeEventListener('focus', recheck);
-  }, [statusRead.retry]);
+  }, [retry]);
   return {
     current,
     status: statusRead.value ?? (statusRead.error ? { available: false } : undefined),

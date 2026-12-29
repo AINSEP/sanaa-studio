@@ -25,3 +25,21 @@ test('page events carry only the route pattern and stop recording on dispose', a
   await events.flush();
   assert.equal(sent.length, sentBefore);
 });
+
+test('React render timings use the existing diagnostics batch', async () => {
+  const sent: string[] = [];
+  const events = startPageEvents(new EventTarget(), { fetch: async (_path, input) => {
+    sent.push(String(input?.body));
+    return new Response('{}');
+  } });
+  try {
+    events.render('studio', 'mount', 5, 8, 0, 5);
+    events.render('/canvas/:slug', 'update', 2, 4, 10, 12);
+    await events.flush();
+    const renders = sent.flatMap(body => JSON.parse(body)).filter(event => event.input?.kind === 'react.render');
+    assert.deepEqual(renders.map(event => [event.input.name, event.outcome.outcome, event.timing.durationMs]), [
+      ['studio', 'mount', 5],
+      ['/canvas/:slug', 'update', 2],
+    ]);
+  } finally { events.dispose(); await events.flush(); }
+});

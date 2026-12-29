@@ -21,6 +21,7 @@ for (const [entry, outfile, format, external] of entries) {
   await build({ ...options, entryPoints: [entry], outfile, format, external, banner });
 }
 await cp('content/agent-plugin-overlays/ffmpeg-transcode/jini/guidance.json', 'apps/server/dist/ffmpeg-guidance.json');
+await cp('content/agent-plugins', 'apps/server/dist/agent-plugins', { recursive: true });
 const serverRequire = createRequire(new URL('../../apps/server/package.json', import.meta.url));
 await cp(serverRequire.resolve('@jini-ai/voice/macos/speech-helper.swift'), 'apps/server/dist/voice-speech-helper.swift');
 // The built server outlines text that has no chosen font from its own copy of the default typeface.

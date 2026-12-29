@@ -97,7 +97,8 @@ async function start({ config, root, resources }: { config: z.output<typeof env>
   const trace = resources.trace = await openTrace(settings);
   const agent = resources.agent = createAgentClient({ execPath: process.execPath, entry, cwd: dirname(entry), electron: Boolean(process.versions.electron),
     ...(sourceAgent ? { nodeArgs: ['--conditions=@sanaa/source', '--import', 'tsx'] } : {}),
-    state: resolve(root, 'agent-state'), endpoint: () => address + '/mcp', commandGuidance: commandGuidance + '\n\n' + localAccessGuidance,
+    state: resolve(root, 'agent-state'), endpoint: () => address + '/mcp', commandGuidance: commandGuidance + '\n\n' + localAccessGuidance
+      + '\n\nFor questions about the workspace, load sanaa/sanaa-studio with load_agent_plugin. For a Craft edit, first load sanaa/craft-modules without a skill to get the router.',
     // Without a working SQLite driver the server has no trace, and the worker, on the same runtime, skips it too.
     ...(trace ? { trace: settings } : {}),
     observability: trace?.observability });
@@ -117,6 +118,7 @@ async function composeHost({ config, root, agent, trace, recovery }: Composed) {
   return compose({ root, parentPid: config.SANAA_DESKTOP_PID ?? process.pid, pid: process.pid,
     path, windows, desktopUpdates: desktopUpdates(config),
     voiceSource: file('./voice-speech-helper.swift'), mediaPlugin, agent,
+    bundledSkillsRoot: file(fromSource ? '../../../content/agent-plugins' : './agent-plugins'),
     textFonts: fromSource ? undefined : file('./fonts'),
     observability: trace?.observability, trace: trace?.local, onLocalAccessLocked: recovery, agentSelfApproval: config.SANAA_TEST_AGENT_SELF_APPROVAL === '1',
     pdfLaunch: pdf.launch,

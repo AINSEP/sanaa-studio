@@ -74,6 +74,8 @@ Jini 0.7.7 provides app-owned Codex rollouts and an isolated SQLite index throug
 
 - **Match Studio's lossless EXIF filing.** Let hosts set the existing image byte budget and allow tags by EXIF directory. Studio keeps Artist and Copyright in IFD0 and retains Interop fields whose numeric IDs overlap GPS tags. Drop unreadable EXIF and continue saving when the picture container can be scrubbed safely. 0.7.62 `@jini-ai/file-processor` accepts `allowedExifTags` per directory with a 256 MiB limit; moving Studio's scrubbers to it is still to do.
 
+- **Discard corrupt ancillary PNG metadata before validating the retained picture.** In 0.7.62 both the lossless scrubber and leftover checker reject a PNG with a bad CRC in a removable text chunk. Studio safely discards that chunk, verifies the remaining metadata and continues filing. Validate retained chunks and their CRCs while allowing removable chunks to be discarded when their boundaries are readable.
+
 ## Desktop updates
 
 - Provide a settings row that shows the installed app version, the automatic-update preference, check results and whether a restart is available.
@@ -85,6 +87,33 @@ Jini 0.7.7 provides app-owned Codex rollouts and an isolated SQLite index throug
 
 - Revisit the chat redactor with the next Jini release.
 - 0.7.62 hides the Approval cards tab while a host connects no store, so Studio needs no wiring. Studio asks for deletes only and offers no category switches.
+
+## Media admission
+
+- **Preserve the full compatible-brand scan and audio frame checks.** Studio uses Jini's PNG, JPEG, GIF and WebP signatures. The 0.7.62 AVIF helper caps compatible-brand inspection at 16 entries, while Studio scans to the box boundary within its upload prefix. Keep the Studio AVIF, HEIC and MP4 routing and the audio frame checks. The Craft header reader still needs GIF and WebP dimensions, PNG dimensions from its existing 24-byte prefix (Jini needs 33 bytes), and a JPEG reader that seeks past segments instead of requiring the frame in the first 256 KiB. Keep the orientation-aware Library probe and its existing pixel budget.
+- **Expose a byte-capped Fetch response reader.** Studio's font adapter consumes binary bytes, rejects redirects, preserves caller cancellation and releases its reader on every exit. The platform's capped Fetch reader returns UTF-8 text. The HTTP bridge's binary reader takes a Node stream and requires an independent deadline. Expose a binary reader for a Fetch response with an optional caller signal and a typed overflow outcome.
+
+## Long-running job delivery
+
+- **Provide a shared job follower above SSE framing.** Studio already uses the Jini server SSE channel and client SSE decoder. Keep the host follower until a reusable layer can share one subscription per API instance and job, reconnect with backoff, fall back to an injected status read, reject regressing versions and stop on terminal status or when the last subscriber leaves.
+
+## Engine installation
+
+- **Publish a staged directory with rollback.** Provide same-volume publication with a caller-owned trash directory. Attempt to restore the previous target when the publish rename fails, preserve the original error, and leave old-folder cleanup best effort.
+- **Add bounded extraction above the existing lazy ZIP reader.** Require one expected top folder, confine destinations, reject encrypted and non-regular entries and duplicate or case-colliding destinations, cap entry count and actual output bytes, and apply caller-selected executable permissions with cancellation.
+- **Extend managed downloads with the pinned engine transfer contract.** The Studio FFmpeg release adapter already uses the managed download helper. Craft engine installation needs the exact pinned byte count enforced before and during the transfer alongside SHA-256 verification, a policy applied to each redirect, and separate connection and read-idle deadlines.
+
+## Child-program confinement
+
+- **Expose OS sandbox policies through the existing process guard port.** Studio already delegates process launch and guard orchestration to Jini. Replacing its OS-policy adapter requires the current macOS read and write scopes and Linux staging-only enforcement, including readiness checks and refusal when a required backend is unavailable. Preserve Studio's per-job readable and writable paths and engine-specific refusal mapping.
+
+## Runtime helpers
+
+- **Report late default-browser launcher failures.** The 0.7.62 opener settles as unconfirmed after five seconds. Offer a callback or child lifecycle port that can still report a later launch failure, allow an injected launcher for tests, and preserve the existing Unix fallback and silent handling of signal termination.
+- **Provide a tool-call queue with a drain operation.** Serialize writes, track concurrent reads independently and wait for both during shutdown, including work queued while draining. Keep a failed write from blocking the next write.
+- **Provide safe input field summaries.** Format deduplicated JSON Pointer paths with root handling and caller-set caps. Include explicitly requested custom refinement messages only, while omitting standard schema messages and input values.
+- **Define the compatibility policy for legacy WAV chunk identifiers.** The current Studio reader uses Node ASCII decoding, which masks high bits in identifiers. The 0.7.62 validator compares the raw bytes and rejects inputs Studio currently accepts. A compatible migration needs an explicit host-selected legacy parsing policy.
+- **Expose React lifetime guards.** Provide an action guard invalidated by unmount and a subscription guard that disposes tracked subscriptions on cleanup and pauses and resumes them with caller-controlled page activity and window visibility.
 
 ## Studio extension services
 

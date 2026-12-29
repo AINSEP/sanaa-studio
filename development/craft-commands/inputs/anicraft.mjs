@@ -1,6 +1,6 @@
 import { outsideFile, wrongType } from '../control.mjs';
 import { inspectCommand } from '../direct.mjs';
-import { call, contains, file, inputs, output, play, png, project } from './common.mjs';
+import { call, contains, file, gains, inputs, on, output, play, png, project } from './common.mjs';
 
 const stage = { width: 128, height: 96, fps: 12 };
 const setup = play(['file.new', stage]);
@@ -17,6 +17,31 @@ export const media = ['shape.svg', 'pattern.png', 'rag.ogg'];
 const withDoc = ids => Object.fromEntries(Object.entries(inputs(ids)).map(([id, spec]) => [id, { ...spec, setup }]));
 const onLayer = params => ({ setup: layer, params });
 const inspect = inspectCommand('doc.info');
+const rectangle = ['draw.rect', { x: 8, y: 8, w: 32, h: 32 }];
+const symbolDrawing = play(rectangle, ['edit.select_all', {}]);
+const makeSymbol = async context => {
+  await symbolDrawing(context);
+  const made = await call(context, 'modify.convert_to_symbol', { name: 'Audit Symbol' });
+  return made.result.symbol;
+};
+const withSymbol = async context => {
+  await setup(context);
+  return makeSymbol(context);
+};
+const withSymbolFolder = async context => {
+  const symbol = await withSymbol(context);
+  const { result } = await call(context, 'library.new_folder', { name: 'Audit Folder' });
+  return { symbol, folder: result.folder };
+};
+const editingSymbol = async context => {
+  const symbol = await withSymbol(context);
+  await call(context, 'symbol.edit', { symbol });
+};
+const framed = async context => {
+  await drawing(context);
+  await call(context, 'timeline.insert_frame', { frame: 0, count: 6 });
+  await call(context, 'timeline.insert_keyframe', { frame: 3 });
+};
 
 export function controls(path) {
   return {
@@ -62,6 +87,20 @@ export const commands = {
   'scene.rename': { setup: scene, params: { name: 'End Scene' } },
   'scene.select': { setup: scene, params: { scene: 0 } },
   'scene.prev': { setup: scene },
+  'scene.delete': on(scene, { scene: 1 }),
+  'scene.move_up': on(scene, { scene: 1 }),
+  'scene.move_down': on(scene, { scene: 0 }),
+  'scene.next': on(play(['file.new', stage], ['scene.new', { name: 'Second Scene' }], ['scene.select', { scene: 0 }])),
+  'library.duplicate': on(withSymbol, symbol => ({ symbol, name: 'Audit Copy' }), gains('library.items', 'Audit Copy')),
+  'library.rename': on(withSymbol, symbol => ({ symbol, name: 'Renamed Symbol' }), gains('library.items', 'Renamed Symbol')),
+  'library.move': on(withSymbolFolder, ({ symbol, folder }) => ({ items: [{ symbol }], to: folder })),
+  'library.place': on(withSymbol, symbol => ({ symbol, x: 60, y: 48 })),
+  'symbol.edit': on(withSymbol, symbol => ({ symbol })),
+  'symbol.exit': on(editingSymbol),
+  'symbol.set_kind': on(withSymbol, symbol => ({ symbol, kind: 'movie_clip' })),
+  'symbol.set_scale_grid': on(withSymbol, symbol => ({ symbol, on: true })),
+  'timeline.clear_keyframe': on(framed, { frame: 3 }),
+  'timeline.remove_frame': on(framed, { frame: 2, count: 1 }),
   'timeline.insert_frame': { setup: drawing, params: { frame: 0, count: 6 } },
   'timeline.insert_keyframe': { setup: drawing, params: { frame: 3, count: 1 } },
   'timeline.insert_blank_keyframe': { setup: drawing, params: { frame: 4, count: 1 } },
@@ -108,7 +147,7 @@ const objects = async context => {
   await call(context, 'edit.select_all');
   return { id: made.result.element, element: made.result.element };
 };
-const box = ['draw.rect', { x: 8, y: 8, w: 32, h: 32 }];
+const box = rectangle;
 const tween = command => [box, [command, {}]];
 /** A tween over twelve frames; `changes` alter the object on the last one. */
 const spanned = (command, extend, ...changes) => [box, [extend, { frame: 11 }],
@@ -157,10 +196,7 @@ export const states = [
   } },
   { when: /select what to group|select the shapes|select a group/u, steps: objects },
   { when: /no data table named/u, steps: [['data.set_table', { name: 'Generated', columns: [{ name: 'Generated', values: [1, 2] }] }]] },
-  { when: /no symbol with id/u, steps: async context => {
-    await objects(context);
-    return call(context, 'modify.convert_to_symbol', { name: 'Sample Symbol' });
-  } },
+  { when: /no symbol with id/u, steps: async context => ({ symbol: await makeSymbol(context) }) },
   { when: /Discard unsaved changes/u, steps: async context => {
     await call(context, 'file.save_as', save(context));
   } },

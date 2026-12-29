@@ -2,7 +2,7 @@ import { basename } from 'node:path';
 import { mustCall, parse, tool } from '../attempt.mjs';
 import { outsideFile, wrongType } from '../control.mjs';
 import { inspectCommand } from '../direct.mjs';
-import { call, contains, inputs } from './common.mjs';
+import { call, contains, gains, inputs, loses, on } from './common.mjs';
 import { statesFor } from './photocraft-states.mjs';
 
 export const media = ['pattern.png'];
@@ -36,6 +36,25 @@ const duplicated = async context => {
 const onImage = params => ({ setup, params });
 const onLayer = params => ({ setup: withLayer, params });
 const onSelection = params => ({ setup: select, params });
+const channel = 'Audit Alpha';
+const withAlpha = async context => {
+  await select(context);
+  await call(context, 'channel.new', { name: channel, fill: 'selection' });
+};
+const withSpot = async context => {
+  await select(context);
+  await call(context, 'channel.newSpot', { name: 'Audit Spot', color: '#3159a2', fromSelection: true });
+};
+const snapshot = async context => {
+  await setup(context);
+  const made = await call(context, 'history.newSnapshot', { name: 'Audit Snapshot' });
+  return made.snapshot;
+};
+const comp = 'Audit Layer Comp';
+const withComp = async context => {
+  await withLayer(context);
+  await call(context, 'layerComp.new', { name: comp });
+};
 const inspect = inspectCommand('document.inspect');
 const layerList = inspectCommand('layer.list', { flat: true });
 const size = expected => ({ before, after }) => {
@@ -78,6 +97,26 @@ export const commands = {
   'image.imageSize': { ...onImage(params), inspection: inspect, compare: size([16, 16]) },
   'image.canvasSize': { ...onImage({ width: 40, height: 48, anchor: 'center' }), inspection: inspect, compare: size([40, 48]) },
   'image.crop': { ...onImage(crop), inspection: inspect, compare: size([24, 24]) },
+  'channel.new': onSelection({ name: channel, fill: 'selection' }),
+  'channel.delete': on(withAlpha, { channel }, loses('channel.list', channel)),
+  'channel.duplicate': on(withAlpha, { channel, name: 'Copied Alpha' }, gains('channel.list', 'Copied Alpha')),
+  'channel.options': on(withAlpha, { channel, opacity: 65 }),
+  'channel.rename': on(withAlpha, { channel, name: 'Renamed Alpha' }, gains('channel.list', 'Renamed Alpha')),
+  'channel.target': on(withAlpha, { channel }),
+  'channel.mergeSpot': on(withSpot, { channel: 'Audit Spot' }),
+  'select.loadSelection': on(withAlpha, { channel, operation: 'new' }),
+  'select.saveSelection': onSelection({ channel: 'new', name: channel }),
+  'history.deleteSnapshot': on(snapshot, id => ({ snapshot: id })),
+  'history.renameSnapshot': on(snapshot, id => ({ snapshot: id, name: 'Renamed Snapshot' })),
+  'history.selectSnapshot': on(snapshot, id => ({ snapshot: id })),
+  'history.setSource': on(snapshot, id => ({ snapshot: id })),
+  'layerComp.apply': on(withComp, { comp }),
+  'layerComp.delete': on(withComp, { comp }, loses('layerComp.list', comp)),
+  'layerComp.duplicate': on(withComp, { comp }),
+  'layerComp.rename': on(withComp, { comp, name: 'Renamed Comp' }, gains('layerComp.list', 'Renamed Comp')),
+  'layerComp.setComment': on(withComp, { comp, comment: 'Audit comment' }, gains('layerComp.list', 'Audit comment')),
+  'layerComp.setOptions': on(withComp, { comp, name: 'Renamed Comp' }, gains('layerComp.list', 'Renamed Comp')),
+  'layerComp.update': on(withComp, { comp, what: 'appearance' }),
   'image.trim': onImage({ basedOn: 'topLeft' }),
   'layer.new.layer': { ...onImage(newLayer), inspection: layerList, compare: context => contains(context, newLayer.name) },
   'layer.new.group': onImage({ name: 'Sample Stack' }),

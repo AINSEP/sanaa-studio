@@ -6,6 +6,7 @@ import { failure } from './attempt.mjs';
 import { catalog, digest, disagreements, readOnlyIds, sample, textList } from './catalog.mjs';
 import { runCommand, runControls } from './direct.mjs';
 import { evidence, indexFinal, replyLimitBytes } from './log.mjs';
+import { refusalLines } from './summary.mjs';
 
 const wire = command => ({ name: 'command_run', arguments: { id: command, params: {} } });
 
@@ -141,4 +142,19 @@ test('a change only the saved document shows counts, and a document which saves 
   assert.deepEqual([same.checked, same.compared.savedChanged], ['not-checked', false]);
   const unstable = await judged(['first', 'second', 'third', 'fourth']);
   assert.deepEqual([unstable.checked, unstable.compared.savedChanged], ['not-checked', undefined]);
+});
+
+test('lists still-refused commands under their final reason group', () => {
+  const rows = [
+    { command: 'edit.copy', ran: 'refused', reason: 'Nothing is selected' },
+    { command: 'edit.cut', ran: 'unavailable', reason: 'No selection' },
+    { command: 'file.place', ran: 'refused', firstReason: 'No selection', reason: 'Missing input file' },
+    { command: 'edit.paste', ran: 'refused', reason: 'No selection' },
+    { command: 'edit.clear', ran: 'passed', firstReason: 'No selection' },
+  ];
+  assert.deepEqual(refusalLines('vectorcraft', rows), [
+    '- vectorcraft: 3',
+    '  - File or media (1): `file.place`',
+    '  - Selection (2): `edit.copy`, `edit.paste`',
+  ]);
 });
