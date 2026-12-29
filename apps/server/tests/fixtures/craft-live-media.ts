@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { inflateSync } from 'node:zlib';
+import sharp from 'sharp';
 import { z } from 'zod';
 import { zipArchive } from '../../../../development/test-support/zip.js';
 import { proveBlurSettings, proveSlidePosition, proveTextRecipe, type Studio } from './craft-live-proofs.js';
@@ -73,17 +74,25 @@ async function nativeSource({ path, sha }: { path: string; sha: string }) {
   return bytes;
 }
 
+// The bundled LGPL build can encode MPEG-4 and native Vorbis on Linux.
 const generated = new Map([
-  ['pattern.png', ['-f', 'lavfi', '-i', 'testsrc=size=32x32:rate=1', '-frames:v', '1', '-c:v', 'png']],
-  ['pattern.mp4', ['-f', 'lavfi', '-i', 'testsrc2=size=64x64:rate=24', '-t', '1', '-c:v', 'libx264']],
+  ['pattern.mp4', ['-f', 'lavfi', '-i', 'testsrc2=size=64x64:rate=24', '-t', '1', '-c:v', 'mpeg4']],
   ['tone.wav', ['-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000', '-t', '1']],
-  ['rag.ogg', ['-f', 'lavfi', '-i', 'sine=frequency=523:sample_rate=48000', '-t', '1', '-c:a', 'libvorbis']],
+  ['rag.ogg', ['-f', 'lavfi', '-i', 'sine=frequency=523:sample_rate=48000', '-t', '1', '-c:a', 'vorbis', '-strict', 'experimental', '-ac', '2']],
   ['clip.mp4', ['-f', 'lavfi', '-i', 'testsrc2=size=64x64:rate=24', '-f', 'lavfi', '-i',
-    'sine=frequency=330:sample_rate=48000', '-t', '1', '-c:v', 'libx264', '-c:a', 'aac']],
+    'sine=frequency=330:sample_rate=48000', '-t', '1', '-c:v', 'mpeg4', '-c:a', 'aac']],
 ]);
+
+// Preserve the RGB test pattern on FFmpeg builds compiled without the PNG encoder.
+async function patternPng() {
+  const { stdout } = await run('ffmpeg', ['-nostdin', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=32x32:rate=1',
+    '-frames:v', '1', '-pix_fmt', 'rgb24', '-f', 'rawvideo', 'pipe:1'], options);
+  return sharp(stdout, { raw: { width: 32, height: 32, channels: 3 } }).png().toBuffer();
+}
 
 export async function createSource({ source }: CraftCase, root: string) {
   if (source === undefined) return undefined;
+  if (source === 'pattern.png') return patternPng();
   const native = nativeFixtures.get(source);
   if (native) return nativeSource(native);
   const args = generated.get(source);
