@@ -1,7 +1,7 @@
 import { outsideFile, wrongType } from '../control.mjs';
 import { reading } from '../attempt.mjs';
 import { inspectCommand } from '../direct.mjs';
-import { call, contains, file, inputs, output, pdf } from './common.mjs';
+import { call, contains, file, gains, inputs, on, output, pdf, readable } from './common.mjs';
 import { reviewed } from './designcraft-reviewed.mjs';
 import { openBook, statesFor } from './designcraft-states.mjs';
 
@@ -31,6 +31,30 @@ const saved = { setup, params: save, files: file('audit.designcraft', native) };
 
 function book(context) { return output(context.session, 'audit.dcbook'); }
 function bookSource(context) { return output(context.session, 'audit.dcf'); }
+const bookPath = context => ({ path: book(context) });
+const withBook = async context => {
+  await setup(context);
+  await openBook(book, bookSource)(context);
+};
+const emptyBook = context => call(context, 'book.new', bookPath(context));
+const reopenBook = async context => {
+  await emptyBook(context);
+  await call(context, 'book.close');
+  return readable(context, book(context));
+};
+const chapterPath = async context => {
+  const { path } = await call(context, 'file.save', { path: output(context.session, 'chapter.dcf') });
+  return readable(context, path);
+};
+const secondChapter = async context => {
+  await withBook(context);
+  await call(context, 'book.add', { path: await chapterPath(context) });
+};
+const layers = async context => {
+  const first = await addedLayer(context);
+  const second = await call(context, 'layer.new', { name: 'Second Layer' });
+  return [first.id, second.id];
+};
 
 export const commands = {
   ...reviewed,
@@ -42,7 +66,15 @@ export const commands = {
   // With no path the engine returns the PDF inline, on a line longer than Studio reads.
   'file.printBooklet': { setup, params: context => ({ path: output(context.session, 'booklet.pdf') }),
     files: file('booklet.pdf', pdf) },
-  'book.exportPdf': { setup: async context => { await setup(context); await openBook(book, bookSource)(context); },
+  'book.new': { params: bookPath },
+  'book.open': on(reopenBook, path => ({ path })),
+  'book.add': on(async context => { await withBook(context); return chapterPath(context); }, path => ({ path })),
+  'book.close': on(withBook),
+  'book.move': on(secondChapter, { from: 1, to: 0 }),
+  'book.openDocument': on(withBook, { index: 0 }),
+  'book.remove': on(secondChapter, { index: 1 }),
+  'book.styleSource': on(secondChapter, { index: 1 }),
+  'book.exportPdf': { setup: withBook,
     params: context => ({ path: output(context.session, 'book.pdf') }),
     files: file('book.pdf', pdf) },
   // With no dir the engine returns each file's bytes inline, on a line longer than Studio reads.
@@ -55,6 +87,11 @@ export const commands = {
   'layer.new': { ...draw({ name: 'Audit Layer' }), inspection: inspect, compare: context => contains(context, 'Audit Layer') },
   'layer.activate': { setup: addedLayer, params: ({ setup: layer }) => ({ id: layer.id }) },
   'layer.duplicate': { setup: addedLayer, params: ({ setup: layer }) => ({ id: layer.id }) },
+  'layer.merge': on(layers, ids => ({ ids, into: ids[0] })),
+  'layer.move': on(layers, ids => ({ id: ids[0], to: 0 })),
+  'layer.others': on(layers, ids => ({ id: ids[0], hide: true })),
+  'layer.set': on(addedLayer, ({ id }) => ({ id, name: 'Renamed Audit Layer' }), gains('document.inspect', 'Renamed Audit Layer')),
+  'color.convert': draw({ color: { model: 'rgb', r: 0.2, g: 0.4, b: 0.6 }, to: 'cmyk' }),
   'layer.delete': { setup: addedLayer, params: ({ setup: layer }) => ({ id: layer.id }) },
   'edit.undo': { setup: addedLayer },
   'edit.redo': { setup: async context => { await addedLayer(context); await call(context, 'edit.undo'); } },
