@@ -19,6 +19,7 @@ test('a render reuses the clip metadata its preflight read', async t => {
   let renderArgs: string[] = [];
   const run: RunProcess = async ({ command, args }) => {
     if (command === 'ffprobe') { probes.push(args.at(-1)!); return probed; }
+    if (args.includes('-frames:v') && args.includes('null')) return '';
     if (args.includes('-encoders')) return ' V libx264\n V h264_videotoolbox\n V libopenh264';
     if (args.includes('-filters')) return ' . loudnorm';
     if (args.includes('-version')) return 'ffmpeg version 9.1';
@@ -26,7 +27,7 @@ test('a render reuses the clip metadata its preflight read', async t => {
     await writeFile(args.at(-1)!, 'video');
     return '';
   };
-  const installer = { discover: async () => ({ ffmpeg: 'ffmpeg', ffprobe: 'ffprobe', source: 'package' }) } as unknown as
+  const installer = { discover: async () => ({ ffmpeg: 'ffmpeg', ffprobe: 'ffprobe', source: 'package', openh264Library: '/verified/libopenh264.so.8' }) } as unknown as
     ReturnType<typeof createInstaller>;
   const engine = createNativeMedia({ directory, installer, library: {
     source: async id => ({ id, path: join(directory, id) }),
@@ -92,10 +93,18 @@ test('MP4 off the Mac takes Media Foundation on Windows, else libx264 on PATH, e
 test('Linux can encode with Studio’s OpenH264 package and no FFmpeg on PATH', async () => {
   const installer = { discover: async (_signal: AbortSignal, preference?: 'PATH') => {
     assert.equal(preference, undefined, 'the packaged encoder needs no PATH fallback');
-    return { ffmpeg: 'studio-ffmpeg', ffprobe: 'studio-ffprobe', source: 'package' };
+    return { ffmpeg: 'studio-ffmpeg', ffprobe: 'studio-ffprobe', source: 'package', openh264Library: '/verified/libopenh264.so.8' };
   } } as unknown as ReturnType<typeof createInstaller>;
-  const run: RunProcess = async () => ' V libopenh264';
+  const invocations: string[][] = [];
+  const run: RunProcess = async request => {
+    if (request.args.includes('-encoders')) return ' V libopenh264';
+    assert.equal(request.openh264Library, '/verified/libopenh264.so.8');
+    invocations.push(request.args);
+    return '';
+  };
   const tools = await selectTools({ installer, run, platform: 'linux' }, { operation: 'transcode', assetId: randomUUID() },
     new AbortController().signal);
+  assert.equal(invocations.length, 1);
+  assert.ok(invocations[0]?.includes('-frames:v'));
   assert.deepEqual([tools.ffmpeg, tools.ffprobe, tools.source, tools.encoder], ['studio-ffmpeg', 'studio-ffprobe', 'package', 'openh264']);
 });

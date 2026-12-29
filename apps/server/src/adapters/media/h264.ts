@@ -1,6 +1,6 @@
 import type { RunProcess } from './process.js';
 
-export type FFmpegTool = { run: RunProcess; ffmpeg: string; signal: AbortSignal };
+export type FFmpegTool = { run: RunProcess; ffmpeg: string; signal: AbortSignal; openh264Library?: string };
 
 /** Whether an FFmpeg lists an encoder or filter of this name; `flag` is -encoders or -filters. */
 export async function offers({ run, ffmpeg, signal }: FFmpegTool, flag: string, name: string) {
@@ -23,15 +23,16 @@ export function names(listing: string) {
 }
 
 const oneFrame = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-f', 'lavfi', '-i', 'color=size=320x240:rate=30',
-  '-frames:v', '1', '-pix_fmt', 'yuv420p', '-c:v', 'h264_mf', '-f', 'null', '-'];
+  '-frames:v', '1', '-pix_fmt', 'yuv420p'];
 
 /**
- * The Mac package uses VideoToolbox. On Linux, older packages lack OpenH264. Some Windows editions lack Media
- * Foundation even when the encoder is listed, so encode a frame to check it.
+ * The Mac package uses VideoToolbox. The Windows and Linux encoders can be listed even when their runtime
+ * implementation is missing, so encode a frame to check it.
  */
-export async function ownH264({ run, ffmpeg, signal }: FFmpegTool, platform: string) {
-  if (platform === 'linux') return offers({ run, ffmpeg, signal }, '-encoders', 'libopenh264');
-  if (platform !== 'win32') return platform === 'darwin';
-  return run({ command: ffmpeg, signal, timeout: 10_000, args: oneFrame })
+export async function ownH264({ run, ffmpeg, signal, openh264Library }: FFmpegTool, platform: string) {
+  if (platform === 'linux' && !openh264Library) return false;
+  if (platform !== 'win32' && platform !== 'linux') return platform === 'darwin';
+  const encoder = platform === 'linux' ? ['libopenh264', '-profile:v', 'high'] : ['h264_mf'];
+  return run({ command: ffmpeg, signal, openh264Library, timeout: 10_000, args: [...oneFrame, '-c:v', ...encoder, '-f', 'null', '-'] })
     .then(() => true, () => { signal.throwIfAborted(); return false; });
 }

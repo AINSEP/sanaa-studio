@@ -41,3 +41,9 @@ void WelsDestroySVCEncoder(ISVCEncoder *encoder)
 {
     destroy_encoder(encoder);
 }
+
+/* Configure links this ABI query when it checks the pinned headers. */
+OpenH264Version WelsGetCodecVersion(void)
+{
+    return (OpenH264Version){0};
+}

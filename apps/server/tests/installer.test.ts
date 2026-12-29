@@ -270,8 +270,41 @@ test('status names the work the found tools cannot do', async () => fixture(asyn
   assert.deepEqual(await status(path, 'linux-x64'), viaComputer);
   assert.deepEqual(await status(path, 'linux-x64', runner()), none, 'A pair with no H.264 encoder cannot make MP4.');
   const openH264: RunProcess = async request => request.args.includes('-encoders') ? ' V....D libopenh264 H.264' : runner()(request);
-  assert.deepEqual(await status('', 'linux-x64', openH264), all, 'The Studio Linux package encodes with nothing on PATH.');
+  assert.deepEqual(await status('', 'linux-x64', openH264), none, 'An encoder listing alone does not make the optional codec usable.');
   assert.deepEqual(await status('', 'win32-x64'), all, 'Media Foundation encodes with nothing on PATH.');
   assert.deepEqual(await status('', 'win32-x64', noMediaFoundation(x264)), none);
   assert.deepEqual(await status(path, 'win32-x64', noMediaFoundation(x264)), viaComputer);
+}));
+
+test('the Linux codec preference persists and an invalid binary cannot reach FFmpeg', t => fixture(async ({ root, path }) => {
+  const linux = 'linux-x64';
+  const adapterFlags = '--enable-libopenh264 --disable-decoder=libopenh264';
+  const bin = join(root, 'bin', linux);
+  await mkdir(bin, { recursive: true });
+  for (const name of binaryNames) await writeFile(join(bin, name), name + ' fixture', { mode: 0o700 });
+  await writeFile(join(root, 'manifest.json'), JSON.stringify({ ...manifest, artifacts: {
+    [linux]: { ...manifest.artifacts[target], configure: configure + ' ' + adapterFlags },
+  } }));
+  const data = join(root, 'data');
+  const create = () => createInstaller({ root: data, path: '', windows: false }, { roots: [root], target: linux, run: runner(adapterFlags) });
+  assert.deepEqual((await create().status()).openh264, { enabled: true, installed: false, usable: false, message: undefined });
+  // This bzip2 response decompresses to "other file", which cannot match the Cisco pin.
+  const bytes = Uint8Array.from(Buffer.from('QlpoOTFBWSZTWRGkN90AAAORgEAAA2SUACAAIgDaQgyYgXY0EPxdyRThQkBGkN90', 'base64'));
+  t.mock.method(globalThis, 'fetch', async () => new Response(bytes));
+  const failed = await create().install();
+  assert.equal(failed.ready, true);
+  assert.match(failed.openh264?.message ?? '', /SHA-256/);
+  assert.equal(failed.openh264?.installed, false);
+  assert.equal((await create().setOpenH264(false)).openh264?.enabled, false);
+  assert.equal((await create().status()).openh264?.enabled, false);
+  await writeFile(join(data, 'openh264', 'libopenh264.so.8'), 'wrong binary');
+  const status = await create().setOpenH264(true);
+  assert.equal(status.ready, true);
+  assert.equal(status.openh264?.enabled, true);
+  assert.equal(status.openh264?.installed, false);
+  assert.match(status.openh264?.message ?? '', /SHA-256/);
+  assert.equal((await create().discover()).openh264Library, undefined);
+  const pathOnly = createInstaller({ root: data, path, windows: false }, { roots: [], target: linux, run: runner() });
+  assert.equal((await pathOnly.status()).openh264, undefined);
+  await assert.rejects(pathOnly.setOpenH264(false), { code: 'unavailable' });
 }));

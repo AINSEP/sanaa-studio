@@ -60,10 +60,12 @@
     "sharp": "0.35.5",
     "yaml": "2.9.1",
     "yauzl": "3.4.0",
+    "unbzip2-stream": "1.4.3",
     "zod": "4.6.6",
     "@sanaa/lightcraft": "workspace:*"
   },
   "devDependencies": {
+    "@types/unbzip2-stream": "1.4.3",
     "@types/yauzl": "3.4.0"
   }
 }

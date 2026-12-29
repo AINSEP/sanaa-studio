@@ -6,7 +6,7 @@ export type RunProcess = typeof runProcess;
 const bufferedBytes = 262_144;
 const streamedBytes = 16 * 1024 * 1024;
 
-type Request = { command: string; cwd?: string; args: string[]; signal: AbortSignal; timeout: number };
+type Request = { openh264Library?: string; command: string; cwd?: string; args: string[]; signal: AbortSignal; timeout: number };
 type Options = { output?(chunk: string): void };
 
 /** Run FFmpeg or ffprobe through the shared program runner, with FFmpeg's owner-facing messages. */
@@ -16,7 +16,7 @@ export function runProcess(required: Request, options?: Options): Promise<string
 
 export function ffmpegRequest(required: Request, options: Options = {}): ProgramRequest {
   return {
-    ...required, label: 'FFmpeg', output: options.output, maxStdout: options.output ? streamedBytes : bufferedBytes,
+    ...required, env: required.openh264Library ? { SANAA_OPENH264_LIBRARY: required.openh264Library } : undefined, label: 'FFmpeg', output: options.output, maxStdout: options.output ? streamedBytes : bufferedBytes,
     messages: {
       timeout: 'FFmpeg timed out. Try a shorter clip.',
       overflow: 'The media probe produced too much metadata.',

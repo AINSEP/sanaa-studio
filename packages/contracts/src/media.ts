@@ -116,7 +116,11 @@ export const ffmpegStatus = z.object({ ready: z.boolean(), missing: z.array(z.en
   /** Work the found tools cannot do although `ready` is true; absent when there is none. */
   unavailable: z.array(z.enum(['encode', 'proxy', 'silence'])).optional(),
   /** Set when Studio's own FFmpeg is installed but MP4 is made with the one on PATH. */
-  mp4: z.literal('computer').optional() });
+  mp4: z.literal('computer').optional(),
+  /** Available only with the Linux package that can load Cisco's separately installed binary. */
+  openh264: z.object({ enabled: z.boolean(), installed: z.boolean(), usable: z.boolean(), message: z.string().optional() }).optional(),
+});
+export const setOpenH264 = z.strictObject({ enabled: z.boolean() });
 export type FFmpegStatus = z.infer<typeof ffmpegStatus>;
 
 export const silenceResult = z.strictObject({

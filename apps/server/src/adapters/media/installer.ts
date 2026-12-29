@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { delimiter, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Refusal, type FFmpegStatus } from '@sanaa/contracts';
+import { createOpenH264 } from './openh264/state.js';
 import { binaryNames, nativeFilename, reportedVersion, verifyDistribution } from './distribution.js';
 import { ownH264, pathH264 } from './h264.js';
 import { installRelease } from './install-release.js';
@@ -12,7 +13,7 @@ import { releaseArchive, type ReleaseArchivePort } from './release-archive.js';
 import { hasPinnedArchive, releaseFor, type FFmpegRelease } from './release-pin.js';
 
 const resolvePackage = createRequire(import.meta.url);
-type Discovered = { ffmpeg?: string; ffprobe?: string; source?: 'package' | 'PATH'; version?: string };
+type Discovered = { ffmpeg?: string; ffprobe?: string; source?: 'package' | 'PATH'; version?: string; optionalOpenH264?: boolean; openh264Library?: string };
 type InstallerOptions = { roots?: string[]; target?: string; run?: RunProcess; release?: FFmpegRelease; archive?: ReleaseArchivePort };
 type Discovery = (cancel?: AbortSignal, preference?: 'package' | 'PATH') => Promise<Discovered>;
 
@@ -23,7 +24,7 @@ function packageRoots() {
 }
 
 export function createInstaller(required: { path: string; windows: boolean; root?: string }, options: InstallerOptions = {}): {
-  discover: Discovery; status(): Promise<FFmpegStatus>; install(cancel?: AbortSignal): Promise<FFmpegStatus>;
+  discover: Discovery; status(): Promise<FFmpegStatus>; install(cancel?: AbortSignal): Promise<FFmpegStatus>; setOpenH264(enabled: boolean): Promise<FFmpegStatus>;
 } {
   const target = options.target ?? process.platform + '-' + process.arch;
   const run = options.run ?? runProcess;
@@ -34,25 +35,49 @@ export function createInstaller(required: { path: string; windows: boolean; root
   if (plan) roots.push(plan.destination);
   const verification = { target, windows: required.windows, run };
   const discover = createDiscovery({ ...verification, roots, dirs: required.path.split(delimiter).filter(isAbsolute) });
-  const report = async (found: Discovered, downloadable: boolean, signal?: AbortSignal) => {
-    const status = await describe(found, { run, downloadable, signal });
-    const platform = target.slice(0, target.indexOf('-'));
-    return status.ready ? { ...status, ...await work(found, { platform, run, discover, signal }) } : status;
+  const codec = required.root ? createOpenH264(required.root) : undefined;
+  const openh264For = (found: Discovered) => found.optionalOpenH264 ? codec : undefined;
+  const find: Discovery = async (signal, preference) => {
+    const found = await discover(signal, preference);
+    const openh264Library = (await openh264For(found)?.selection(signal))?.path;
+    return openh264Library ? { ...found, openh264Library } : found;
+  };
+  const platform = target.slice(0, target.indexOf('-'));
+  const report = async (found: Discovered, signal?: AbortSignal) => {
+    const status = await describe(found, { run, downloadable: !!plan, signal });
+    if (!status.ready) return status;
+    return { ...status, ...await work(found, { platform, run, discover, signal, codec: openh264For(found) }) };
   };
   return {
-    discover,
-    status: async () => report(await discover(), !!plan),
+    discover: find,
+    status: async () => report(await discover()),
     async install(cancel) {
       const signal = withTimeout(300_000, cancel);
-      const found = await discover(signal);
-      signal.throwIfAborted();
-      // A pair found on PATH does not replace Studio's own build: some jobs may start only the verified package.
-      if (found.ffmpeg && found.ffprobe && (found.source === 'package' || !plan)) return report(found, !!plan, signal);
-      if (!plan) throw unavailable(release);
-      const verified = await installRelease({ ...plan, ...verification, archivePort: options.archive ?? releaseArchive, signal });
-      return report(verified, true, signal);
+      const found = await installedPair(await discover(signal), { plan, verification, options, release, signal });
+      // The optional download gets its own timeout. Its failure must leave the installed tools usable.
+      await openh264For(found)?.install(cancel ?? new AbortController().signal);
+      return report(found, cancel);
+    },
+    async setOpenH264(enabled) {
+      const found = await discover();
+      const control = openh264For(found);
+      if (!control) throw new Refusal('unavailable', 'This FFmpeg does not support the optional Cisco OpenH264 binary.');
+      await control.setEnabled(enabled);
+      return report(found);
     },
   };
+}
+
+type InstallPlan = Pick<Parameters<typeof installRelease>[0], 'destination' | 'release'>;
+async function installedPair(found: Discovered, required: { plan?: InstallPlan; verification: {
+  target: string; windows: boolean; run: RunProcess;
+}; options: InstallerOptions; release?: FFmpegRelease; signal: AbortSignal }): Promise<Discovered> {
+  const { plan, verification, options, release, signal } = required;
+  signal.throwIfAborted();
+  // A pair found on PATH does not replace Studio's own build: some jobs may start only the verified package.
+  if (found.ffmpeg && found.ffprobe && (found.source === 'package' || !plan)) return found;
+  if (!plan) throw unavailable(release);
+  return installRelease({ ...plan, ...verification, archivePort: options.archive ?? releaseArchive, signal });
 }
 
 function createDiscovery(required: Omit<Parameters<typeof verifyDistribution>[0], 'root' | 'signal'> & {
@@ -87,11 +112,19 @@ async function describe(found: Discovered, options: { run: RunProcess; downloada
 }
 
 /** Mirrors the choice each job makes: MP4 takes Studio's own H.264 encoder, else a compatible encoder on PATH; a proxy only ever ours. */
-async function work(found: Discovered, required: { platform: string; run: RunProcess; discover: Discovery; signal?: AbortSignal }) {
+async function work(found: Discovered, required: { platform: string; run: RunProcess; discover: Discovery; signal?: AbortSignal; codec?: ReturnType<typeof createOpenH264> }) {
   const { platform, run, discover } = required;
   const signal = withTimeout(25_000, required.signal);
   const packaged = found.source === 'package';
-  const own = packaged && await ownH264({ run, ffmpeg: found.ffmpeg!, signal }, platform);
+  const codec = await required.codec?.selection(signal);
+  const own = packaged && await ownH264({ run, ffmpeg: found.ffmpeg!, signal, openh264Library: codec?.path }, platform);
+  return { ...await availableWork(found, { discover, run, signal, packaged, own }),
+    ...(codec ? { openh264: codecStatus(codec.state, own) } : {}) };
+}
+
+async function availableWork(found: Discovered, { discover, run, signal, packaged, own }: {
+  discover: Discovery; run: RunProcess; signal: AbortSignal; packaged: boolean; own: boolean;
+}) {
   const computer = !own && await computerH264(packaged ? await discover(signal, 'PATH') : found, { run, signal });
   const able = { encode: own || computer, proxy: own, silence: packaged };
   const unavailable = (['encode', 'proxy', 'silence'] as const).filter(kind => !able[kind]);
@@ -99,6 +132,12 @@ async function work(found: Discovered, required: { platform: string; run: RunPro
     ...(packaged && computer ? { mp4: 'computer' as const } : {}),
     ...(unavailable.length ? { unavailable } : {}),
   };
+}
+
+function codecStatus(state: Awaited<ReturnType<ReturnType<typeof createOpenH264>['state']>>, usable: boolean) {
+  const { enabled, installed, message } = state;
+  return { enabled, installed, usable,
+    message: message ?? (enabled && installed && !usable ? 'FFmpeg could not start the Cisco OpenH264 encoder.' : undefined) };
 }
 
 async function computerH264(found: Discovered, { run, signal }: { run: RunProcess; signal: AbortSignal }) {

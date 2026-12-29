@@ -124,3 +124,5 @@ Jini 0.7.7 provides app-owned Codex rollouts and an isolated SQLite index throug
 
 - Reserve the browser delivery queue for errors when page render and paint events fill it, and preserve incident rows against bursts of page records during SQLite size pruning. The SQLite write queue in the published provider already reserves room for incident writes; that reserve does not cover browser delivery or retention.
 - Let hosts set the SQLite trace writer's synchronous policy through the published trace opener. The node:sqlite trace driver currently sets NORMAL explicitly. Studio's durable application database already uses FULL.
+
+- Let managed downloads verify transformed response bytes through a streaming decompression option.

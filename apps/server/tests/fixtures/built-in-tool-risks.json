@@ -103,6 +103,7 @@
   "media.cache.clear": "irreversible",
   "media.cache.status": "read",
   "media.ffmpeg.install": "write",
+  "media.ffmpeg.openh264.set": "write",
   "media.ffmpeg.status": "read",
   "media.missing.list": "read",
   "media.relink": "write",

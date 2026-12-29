@@ -3,6 +3,7 @@ import { constants, createReadStream } from 'node:fs';
 import { access, lstat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Refusal } from '@sanaa/contracts';
+import { openh264, openh264Flags } from '@sanaa/ffmpeg/openh264';
 import { isLgplBuildconf } from '@sanaa/ffmpeg/lgpl';
 import { z } from 'zod';
 import type { RunProcess } from './process.js';
@@ -56,7 +57,9 @@ export async function verifyDistribution(required: {
   for (const check of checks) {
     if (check.status === 'rejected') throw check.reason;
   }
-  return { ffmpeg, ffprobe, version: manifest.version, source: 'package' as const };
+  const flags = artifacts.configure.split(/\s+/);
+  const optionalOpenH264 = target === openh264.target && openh264Flags.every(flag => flags.includes(flag));
+  return { ffmpeg, ffprobe, version: manifest.version, source: 'package' as const, ...(optionalOpenH264 ? { optionalOpenH264 } : {}) };
 }
 
 async function verifiedFile({ file, expected, signal }: { file: string; expected: string; signal: AbortSignal }) {
