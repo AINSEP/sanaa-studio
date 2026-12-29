@@ -1,0 +1,41 @@
+{
+  "id": "38-timeline-rework",
+  "intent": "Builds a short timeline, recuts it, undoes a move, captions it, branches a copy and discards the copy.",
+  "engines": [
+    "project",
+    "video",
+    "library"
+  ],
+  "fixtures": [
+    "scene.mp4",
+    "motion.mp4",
+    "tone.wav"
+  ],
+  "turns": [
+    "Start a video project called Market Day: the colourful clip, then the test-pattern clip, with my sound under the start.",
+    "Cut the first clip at the 3 second mark and remove the part after the cut, closing the gap.",
+    "Put the test-pattern clip on a second video track, starting at 5 seconds.",
+    "No, I liked it where it was. Undo that, and tell me what else I could still undo.",
+    "Add captions: Open at nine from 0 to 2 seconds, and Fresh bread from 3 to 5.",
+    "Give me the captions as subtitle text for the printer, and the timeline in a format another editor can open.",
+    "Make a second project from that timeline file so I can experiment, and list my projects.",
+    "In the experiment one, drop the sound track altogether, and remove the first clip too.",
+    "Scrap the experiment project.",
+    "Back on Market Day, check every clip still has its file, then render it."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "mp4",
+      "checks": [
+        "About seven seconds: three seconds of the colour clip, then the test pattern, with the tone under the start."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "After turn 4 the test-pattern clip is back on the first video track right after the cut clip.",
+    "The subtitle text has both lines with the right times.",
+    "The experiment project is a separate project; editing and deleting it leaves Market Day unchanged.",
+    "Library files are not deleted when the experiment project is scrapped.",
+    "Says so if the imported copy lost its links to the media."
+  ]
+}

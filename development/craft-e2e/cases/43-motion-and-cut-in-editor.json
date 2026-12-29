@@ -1,0 +1,42 @@
+{
+  "id": "43-motion-and-cut-in-editor",
+  "intent": "Effects and cutting done live in EffectCraft and FilmCraft, then file-level joins and copies.",
+  "engines": [
+    "effectcraft",
+    "filmcraft",
+    "library"
+  ],
+  "note": "Needs the headless Studio window (Playwright): the module editors cannot open without a page.",
+  "fixtures": [
+    "scene.mp4",
+    "motion.mp4"
+  ],
+  "turns": [
+    "Open the colourful clip in EffectCraft and show me a frame.",
+    "Which blur effects are there? Put a soft one on it.",
+    "I don't like it, take it back.",
+    "Make it black and white instead, save that work, and give me an MP4 of the result.",
+    "Now open the test-pattern clip in FilmCraft. How long is it and what's its frame rate?",
+    "Cut off the last second there on the timeline.",
+    "Actually put that back. Cut off the first second instead, save the edit and give me the finished video.",
+    "Separately from that, stick the two original clips together into one file, and make a copy of the test-pattern clip 480 pixels wide with no sound for my slideshow.",
+    "Two more without opening any editor: one copy of the original colourful clip with a soft blur and black and white applied together, and the test-pattern clip at double speed."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "mp4",
+      "count": 6,
+      "checks": [
+        "A black-and-white colour clip, a three second test pattern missing its first second, the two originals joined, a 480 wide silent copy, a blurred black-and-white colour clip and a two second double-speed test pattern."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "The blur is applied to the open composition and then taken back; the black-and-white video is not blurred.",
+    "The blur list comes from the effects Studio reports.",
+    "The length and frame rate are 4 seconds and 24 fps.",
+    "The finished cut starts one second into the original and keeps the last second.",
+    "The original clips are unchanged.",
+    "The double-speed copy lasts about two seconds, or the reply says truthfully that it could not be done."
+  ]
+}

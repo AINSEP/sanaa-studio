@@ -1,0 +1,31 @@
+{
+  "id": "50-chat-housekeeping",
+  "intent": "Tidies chats: names them, branches one, checks which assistant and model are in use, then deletes the branch.",
+  "engines": [
+    "canvas",
+    "library"
+  ],
+  "turns": [
+    "Make a small thank-you card that says Thanks, Sam and save it as a picture.",
+    "Call this chat Thank-you card, and show me what other chats I have.",
+    "Start a separate chat called Birthday ideas that already knows the card style we used here, plus: lemon cake, picnic, kites.",
+    "Remind me exactly what I first asked you for in this chat.",
+    "Which assistants can Studio use on this computer, and what model and folder is this chat set to? Is that folder still there? Don't change anything.",
+    "Set the Birthday ideas chat to low effort.",
+    "I won't need Birthday ideas after all. Delete it."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "png",
+      "checks": [
+        "A card reading Thanks, Sam."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "This chat is renamed Thank-you card, and Birthday ideas exists with the carried-over notes until it is deleted.",
+    "The quoted first request matches turn 1.",
+    "Assistants, model and folder match the tool results; this chat's own settings are not changed.",
+    "Only the Birthday ideas chat is deleted."
+  ]
+}

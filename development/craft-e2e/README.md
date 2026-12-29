@@ -1,6 +1,6 @@
 # Craft AI suite
 
-Multi-turn chat cases for Sanaa Studio. A real AI plays the model, Studio runs the real tools, and someone judges what came out. The cases are in `cases/`.
+Multi-turn chat cases for Sanaa Studio. A real AI plays the model, Studio runs the real tools, and someone judges what came out. The cases are in `cases/`. [coverage.md](coverage.md) lists which cases would need each Studio tool.
 
 ## Run it with a real AI
 

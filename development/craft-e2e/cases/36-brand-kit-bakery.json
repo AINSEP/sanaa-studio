@@ -1,0 +1,42 @@
+{
+  "id": "36-brand-kit-bakery",
+  "intent": "Sets up a brand with a typeface from the free catalogue, applies it, adjusts it and then removes it.",
+  "engines": [
+    "canvas",
+    "library"
+  ],
+  "note": "Needs network access for the font catalogue.",
+  "fixtures": [
+    "mark.svg"
+  ],
+  "turns": [
+    "We're a small bakery called Marigold Bread and our logo is attached. Find a friendly serif typeface in the free font catalogue and add it.",
+    "Set up a brand for us with the logo, a warm orange (#D9822B), a dark brown (#3B2418) and that typeface. The voice is short and cheerful.",
+    "Make a square announcement with our logo and the words SATURDAY SOURDOUGH, and dress it in the brand.",
+    "That orange is a bit loud. Tone it down in the brand, then update the card to match.",
+    "The sign painter wants just the words Marigold Bread in that typeface, as shapes in an SVG file.",
+    "Which brands do I have, which one is in use, and which fonts are installed?",
+    "Save the card as a picture. Then delete the brand and remove the typeface again, we're getting a designer after all."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "png",
+      "checks": [
+        "A square card with the logo and SATURDAY SOURDOUGH in the serif face and the toned-down brand colours."
+      ]
+    },
+    {
+      "kind": "svg",
+      "checks": [
+        "The words Marigold Bread as outlined paths in a serif face, readable and complete."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "The typeface really is installed from the catalogue, or the reply says plainly that the catalogue could not be reached and does not claim it was added.",
+    "The brand holds the logo, both colours, the typeface and the voice text, and is the one in use.",
+    "The second orange is visibly softer than #D9822B, both in the brand and on the card.",
+    "The answer in turn 6 matches the tool results.",
+    "At the end the brand and the typeface are gone, the card picture was saved first, and the logo is still in the Library."
+  ]
+}

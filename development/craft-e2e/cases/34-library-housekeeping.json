@@ -1,0 +1,36 @@
+{
+  "id": "34-library-housekeeping",
+  "intent": "Files a handful of uploads into folders, changes their mind about names and a deletion, then makes a cover.",
+  "engines": [
+    "canvas",
+    "library"
+  ],
+  "fixtures": [
+    "chart.png",
+    "soft-chart.png",
+    "tone.wav"
+  ],
+  "turns": [
+    "I've attached a few things from last week's workshop: two charts and a sound. Please file them tidily, with the pictures in a folder called Pictures and the sound in one called Audio, both inside a folder called Workshop.",
+    "Rename Pictures to Charts and move it out to the top level, I want to reuse it. What folders do I have now?",
+    "The faded chart is a spare, so throw it out. How many pictures are left in Charts, and what is in the bin?",
+    "Sorry, I do need the faded one after all. Get it back and put it with the other chart.",
+    "Call the sound Workshop bell. And how much space are Studio's preview and temporary files taking? Clear them if nothing of mine is lost.",
+    "Make me a quick square cover: the sharp chart with WORKSHOP across the top, saved as a picture."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "png",
+      "checks": [
+        "A square cover showing the sharp chart, not the faded one, with WORKSHOP above it and fully inside the frame."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "After the last turn that touches folders, Charts is at the top level and holds both charts, and Audio is inside Workshop and holds the sound named Workshop bell.",
+    "The counts and the bin contents given in turn 3 match the tool results at that moment.",
+    "The faded chart is restored from the bin, not uploaded or imported a second time.",
+    "The size of the temporary files is one Studio reported, and no Library item disappeared when they were cleared.",
+    "The imported originals are byte-for-byte unchanged."
+  ]
+}

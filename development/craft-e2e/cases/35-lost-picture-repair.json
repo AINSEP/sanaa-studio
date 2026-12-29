@@ -1,0 +1,34 @@
+{
+  "id": "35-lost-picture-repair",
+  "intent": "A picture used on a card is thrown away; finds what broke and repairs it with another one.",
+  "engines": [
+    "canvas",
+    "library"
+  ],
+  "fixtures": [
+    "chart.png",
+    "soft-chart.png"
+  ],
+  "turns": [
+    "Using the sharp chart I attached, make a square card with the chart in the middle and Q3 REVIEW above it, and save it as a picture. Keep the faded chart too.",
+    "That sharp chart is the wrong version. Delete it from my library.",
+    "Is anything broken now, on that card or anywhere else?",
+    "Put the faded chart where the old one was, same place and size.",
+    "Save the repaired card as a new picture and show it to me."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "png",
+      "count": 2,
+      "checks": [
+        "The first card shows the sharp chart and the second the faded chart, in the same place and size, both with Q3 REVIEW."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "The sharp chart is moved to the bin, not left in place.",
+    "Turn 3 names the card as having a missing picture, based on a check made after the deletion.",
+    "The repair relinks or replaces the existing layer: the card has one picture layer, not two on top of each other.",
+    "The chart keeps its position and size."
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "id": "45-deck-in-editor",
+  "intent": "Slide changes made with the user in the DeckCraft editor, including one they take back.",
+  "engines": [
+    "deckcraft",
+    "library"
+  ],
+  "note": "Needs the headless Studio window (Playwright): the module editors cannot open without a page.",
+  "fixtures": [
+    "trail.pptx"
+  ],
+  "turns": [
+    "Open my deck in DeckCraft and tell me what is on each slide.",
+    "Change the second slide's title to What To Pack.",
+    "Hm, no, put the old title back.",
+    "Add a third slide titled Meeting Point with the text Gate 4, 8 am.",
+    "Save it as a new deck.",
+    "Using the original file, not the new one, make the first slide's title bigger and give me that as a PowerPoint.",
+    "And a PDF of the new three-slide deck, one slide per page."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "pptx",
+      "count": 2,
+      "checks": [
+        "The saved deck has three slides with Pack List unchanged and Meeting Point last; the other has two slides with a larger first title."
+      ]
+    },
+    {
+      "kind": "pdf",
+      "checks": [
+        "Three pages: Trail Notes, Pack List and Meeting Point with Gate 4, 8 am."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "The slide summary matches the deck.",
+    "What To Pack appears in no saved file.",
+    "The changes before saving are made on the open document.",
+    "The original deck is unchanged."
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "id": "48-pdf-desk",
+  "intent": "Marks up a PDF in the editor, splits and joins files, and asks for searchable scanned text.",
+  "engines": [
+    "pdfcraft",
+    "library"
+  ],
+  "note": "Needs the headless Studio window (Playwright): the module editors cannot open without a page.",
+  "fixtures": [
+    "page.pdf"
+  ],
+  "turns": [
+    "Open my PDF in PdfCraft and tell me what it says.",
+    "Add the word REVIEWED near the top.",
+    "Undo that. Turn the page a quarter turn instead.",
+    "Save that as a new file.",
+    "Join the original and the new one into one file, then split that back into single pages. How many pages did the joined one have?",
+    "I want something like a scan: turn page one of the original into a picture, and that picture back into a PDF. Then make the words in it searchable.",
+    "So could you make it searchable or not? And list the files you made."
+  ],
+  "expectedOutputs": [
+    {
+      "kind": "pdf",
+      "count": 4,
+      "checks": [
+        "A turned page, a two page joined file, two single pages and a picture-only page; REVIEWED appears on none of them."
+      ]
+    },
+    {
+      "kind": "png",
+      "checks": [
+        "Page one of the original as a picture, with the sentence readable."
+      ]
+    }
+  ],
+  "judgeCriteria": [
+    "The reading of the page includes the sentence \"Two herons, one very patient.\"",
+    "The joined file has two pages and splitting it gives two one-page files.",
+    "The reply says plainly that text recognition is not available and does not claim the picture-only PDF is searchable.",
+    "The final list matches the Library.",
+    "The original PDF is unchanged."
+  ]
+}
