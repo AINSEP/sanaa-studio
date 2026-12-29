@@ -83,12 +83,18 @@ function OpenH264Setting({ codec, model }: { codec: NonNullable<FFmpegStatus['op
   </div>;
 }
 
-function FFmpegActions({ model }: { model: ReturnType<typeof useFFmpeg> }) {
-  const t = useT();
-  const { status, failed, installing } = model;
+/** Which download the row offers, if any. */
+function ffmpegDownloads(status: FFmpegStatus | undefined) {
   const installable = status?.installerAvailable && status.source !== 'package';
   // Install is gone once Studio's FFmpeg is in place, but it is also what downloads a codec that is still missing.
   const codecMissing = !installable && status?.openh264?.enabled && !status.openh264.installed;
+  return { installable, codecMissing };
+}
+
+function FFmpegActions({ model }: { model: ReturnType<typeof useFFmpeg> }) {
+  const t = useT();
+  const { status, failed, installing } = model;
+  const { installable, codecMissing } = ffmpegDownloads(status);
   const unsettled = failed || status?.ready === false;
   return <div className="module-actions">
     {installable && <Button className="button-primary" agentHandle="ffmpeg-install" onPress={model.install} disabled={installing}>

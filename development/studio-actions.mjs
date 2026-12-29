@@ -121,6 +121,7 @@ export const parity = {
   },
   video: {
     'media.ffmpeg.status': ['check and recheck'], 'media.ffmpeg.install': ['verified install'],
+    'media.ffmpeg.codec.set': ['enable and disable OpenH264'],
     'video.proxy.create': ['generate preview proxy'], 'video.silence.detect': ['suggest cut ranges without edits'], 'video.probe': ['metadata'], 'video.poster': ['single frame'], 'video.trim': ['range'],
     'video.concat': ['ordered clips'], 'video.transcode': ['web MP4'], 'video.jobs.list': ['job history'],
     'video.job.get': ['poll job'], 'video.job.cancel': ['queued', 'running before publication'],
