@@ -2,6 +2,7 @@ import { QUIET_REQUEST_HEADER } from '@jini-ai/core/contracts/observability';
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 import { finished } from 'node:stream/promises';
 import { approvalReloadMessage, editorTransferPath, fontBytesLimit, ok, pageEventsPath, Refusal, refuse, toolCall, type LocalAccessMode, type LocalAccessStatus, type McpCredential } from '@sanaa/contracts';
+import { secretRoute } from '../extensions/secrets/http.js';
 import { voiceRoute } from './voice.js';
 import { openChatStream, streamChat } from './chat.js';
 import { externalDriverRoute } from './external-driver.js';
@@ -31,7 +32,7 @@ export async function route(runtime: Runtime, req: IncomingMessage, res: ServerR
   if (path === undefined) return json(res, refuse('invalid_input', 'Send a valid request path.'), 400);
   const credentials = accessCredentials(runtime, { req, path });
   const admission = runtime.access.trustedSite(req, { address: runtime.address, isPage, credentials });
-  if (!admission.ok) return rejectSite(res, admission);
+  if (!admission.ok) return rejectSite(res, admission, isPageDocument(req) && isPage(path));
   const tracked = trackRoute(pattern => runtime.host.errors.observability.trackRequest({ method: req.method ?? 'GET', path: pattern }));
   try {
     const input = { req, res, path, matched: tracked.matched };
@@ -42,7 +43,15 @@ export async function route(runtime: Runtime, req: IncomingMessage, res: ServerR
   }
 }
 
-function rejectSite(res: ServerResponse, admission: Extract<ReturnType<LocalAccessPolicy['trustedSite']>, { ok: false }>) {
+function isPageDocument(req: IncomingMessage) {
+  return isRead(req) && req.headers['sec-fetch-mode'] === 'navigate' && req.headers['sec-fetch-dest'] === 'document';
+}
+
+function rejectSite(res: ServerResponse, admission: Extract<ReturnType<LocalAccessPolicy['trustedSite']>, { ok: false }>, document: boolean) {
+  if (document) {
+    res.writeHead(admission.status === 401 ? 401 : 403, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+    return res.end('Studio could not open this page. Open Studio directly from the launcher and try again.');
+  }
   if (admission.status === 401) return json(res, { ok: false, code: admission.code, message: admission.message }, 401);
   return json(res, refuse('unavailable', 'This request must come from the local Studio origin.'), 403);
 }
@@ -149,6 +158,7 @@ async function owner(runtime: Runtime, input: Request) {
   if (chatPaths.has(path)) return chatPage(runtime, input);
   // The origin and local-access checks above also protect the telemetry ingress.
   if (runtime.pageEvents && at(input, pageEventsPath)) return pageEvents(runtime.pageEvents, input);
+  if (at(input, '/api/secrets')) return ownerSecrets(runtime, input);
   if (req.method === 'POST') return ownerPost(runtime, input);
   if (req.method === 'GET' && at(input, '/api/local-access/token')) return mcpCredential(runtime, { req, res });
   return ownerRead(runtime, input);
@@ -244,6 +254,15 @@ function ownerState(host: Runtime['host'], path: string): (() => unknown) | unde
 function toolCatalog(host: Runtime['host']) {
   const pages = host.modules.toolPages();
   return { revision: host.routes.revision(), tools: host.tools.catalog().map(tool => ({ ...tool, page: pages.get(tool.id) })) };
+}
+
+function ownerSecrets(runtime: Runtime, input: Request) {
+  const { req, res } = input;
+  if (!shellAuthorized(runtime, req)) throw new Refusal('unavailable', 'The Studio shell session is required.');
+  if (req.method === 'GET') return secretRoute(runtime.host.secrets, input);
+  if (req.method !== 'POST') throw noRoute();
+  if (!acceptsJson(runtime, input)) return unsupportedMedia(res);
+  return secretRoute(runtime.host.secrets, input);
 }
 
 async function ownerPost(runtime: Runtime, input: Request) {

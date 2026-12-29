@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import test from 'node:test';
 import { isDeepStrictEqual } from 'node:util';
-import { defineTool, exampleId, unread } from '@sanaa/contracts';
+import { defineTool, exampleId, project, unread } from '@sanaa/contracts';
 import { z } from 'zod';
 import { createApprovals, type Approval } from '../src/approvals.js';
+import { compose } from '../src/composition/index.js';
 import { createErrors } from '../src/errors.js';
 import { chatMcp } from '../src/http/chat-mcp.js';
 import { createDispatcher } from '../src/tool-operations.js';
@@ -118,4 +121,31 @@ test('a chat run stopped while the name is still being read leaves no card to ap
   const redeemed = await dispatcher.call({ id: entry.tool, input: entry.input, approval: entry.id }, 'owner');
   assert.equal(redeemed.ok, false);
   assert.equal(runs, 0);
+});
+
+test('a deletion card cannot remove a project edited while the card was waiting', async context => {
+  const root = await mkdtemp(resolve('.cache', 'sanaa-delete-card-'));
+  context.after(() => rm(root, { force: true, recursive: true }));
+  const host = await compose({ root, path: '', parentPid: process.pid, pid: process.pid, windows: false });
+  try {
+    const owner = (id: string, input: object) => host.dispatcher.call({ id, input }, 'owner');
+    const id = exampleId;
+    assert.ok((await owner('project.create', { id, name: 'Teaser' })).ok);
+    const deletion = { id: 'project.delete', input: { id, revision: 0 } };
+    const asked = await host.dispatcher.call(deletion, 'agent');
+    assert.ok(!asked.ok && asked.code === 'approval_required');
+    const listed = await owner('studio.approvals.list', {});
+    assert.ok(listed.ok);
+    const [card] = listed.value as Approval[];
+    assert.equal(card?.subject?.values.project, 'Teaser');
+
+    const edit = await owner('project.track.add', { id, revision: 0, kind: 'Audio' });
+    assert.ok(edit.ok);
+    const reviewed = { ...deletion, approval: card.id };
+    const retargeted = await host.dispatcher.call({ ...reviewed, input: { id, revision: project.parse(edit.value).revision } }, 'owner');
+    assert.ok(!retargeted.ok && retargeted.code === 'approval_required');
+    const outdated = await host.dispatcher.call(reviewed, 'owner');
+    assert.ok(!outdated.ok && outdated.code === 'conflict');
+    assert.deepEqual(await owner('project.get', { id }), edit);
+  } finally { await host.close(); }
 });

@@ -61,7 +61,7 @@ async function boot() {
   const homeBin = join(homedir(), '.local', 'bin');
   const exec = serverExecutable({ packaged: app.isPackaged, resources: process.resourcesPath, execPath: process.execPath });
   child = spawnServer({ ...paths(), exec, data: environment.SANAA_DATA_DIR ?? app.getPath('userData'),
-    path: [environment.PATH, homeBin].filter(Boolean).join(delimiter) }, updates.tool);
+    path: [environment.PATH, homeBin].filter(Boolean).join(delimiter) }, { handle: updates.tool, reporter });
   const { address, cookie } = await child.ready;
   if (stopping || forced) return;
   child.child.once('exit', (code, signal) => {

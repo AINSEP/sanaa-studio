@@ -41,6 +41,15 @@ import { createDefaultTextOutline } from '@sanaa/font-engines';
 import { brandCanvas } from './bridges/brand-kit-canvas.js';
 import { libraryVideo } from './bridges/library-video.js';
 import { mountMediaPlugin } from './media-plugin.js';
+import { openAgentPlugins } from '../extensions/agent-plugins/jini.js';
+import { agentPluginTools } from '../extensions/agent-plugins/tools.js';
+import { openSecrets } from '../adapters/sql/secrets/vault.js';
+import { secretEntry } from '../extensions/secrets/entry.js';
+import { connectorTools, type Connectors } from '../extensions/connectors/tools.js';
+import { openConnectors } from '../extensions/connectors/jini.js';
+import { secretTools } from '../extensions/secrets/tools.js';
+import { openSkills } from '../extensions/skills/jini.js';
+import { skillTools } from '../extensions/skills/tools.js';
 import { slices } from './manifest.js';
 import { productionModules, productionPdfEngine } from './modules.js';
 import { createEditorLive } from '../adapters/editor-live/index.js';
@@ -59,7 +68,7 @@ type ModuleSource = readonly ModuleDefinition[] | ((editors: LiveEditors) => Pro
  * `modules` is the module catalog; it defaults to the production catalog. Tests and development pass the fixture here.
  * `engineInstaller` downloads module engines into `root`; tests pass one that serves small local archives.
  */
-type ComposeOptions = { desktopUpdates?: DesktopUpdateCall; root: string; path: string; parentPid: number; pid: number; windows: boolean; mediaPlugin?: string; bundledSkillsRoot?: string; agent?: ChatProvider; pdfLaunch?: EngineLauncher;
+type ComposeOptions = { connectors?: Connectors; desktopUpdates?: DesktopUpdateCall; root: string; path: string; parentPid: number; pid: number; windows: boolean; mediaPlugin?: string; bundledSkillsRoot?: string; agent?: ChatProvider; pdfLaunch?: EngineLauncher;
   fontCatalog?: FontCatalog; textFonts?: string; folderPicker?: FolderPicker; voiceSource?: string; modules?: ModuleSource; engineInstaller?: ModuleInstaller; observability?: ObservabilityPort; agentSelfApproval?: boolean; onLocalAccessLocked?: Parameters<typeof studioTools>[0]['onLocalAccessLocked'] };
 
 export async function compose(required: ComposeOptions) {
@@ -105,20 +114,24 @@ async function mountHost(input: HostInput, rollback: Rollback) {
     installer: required.engineInstaller ?? createEngineInstaller({ root }), studio: { memory, activity, approvals, settings, onLocalAccessLocked: required.onLocalAccessLocked }, services: moduleServices({ work: temporary, library, files, errors, settings, clock, filing }) });
   rollback.push(() => modules.close());
   const plugin = await mountMediaPlugin(required.mediaPlugin, required.bundledSkillsRoot);
+  const secrets = await openSecrets(root);
+  const entry = secretEntry(secrets);
+  rollback.push(secrets.close, entry.stop);
   const voice = createVoice(localSpeech(root, required.voiceSource));
   const project = slices.project.mount(db.port, { media: projectLibrary(library.service), render: projectRender(video, media.preflight),
     captionGeneration: { start: video.service.startCaption, prepareAudio, status: voice.captionStatus, transcribe: voice.transcribeCaption } });
-  tools.attach([library, bindMediaCache(cache), canvas, video, plugin, chat, fonts, brands, project, mediaReferences({ canvas: canvas.service, project: project.service }), modules.contributor]);
+  const connectors = required.connectors ?? openConnectors(secrets.connectorCredential);
+  tools.attach([library, bindMediaCache(cache), canvas, video, plugin, agentPluginTools(openAgentPlugins(root)), skillTools(openSkills(root)), secretTools(secrets, entry), connectorTools(connectors), chat, fonts, brands, project, mediaReferences({ canvas: canvas.service, project: project.service }), modules.contributor]);
   if (required.desktopUpdates) tools.attach([{ tools: desktopUpdateTools(required.desktopUpdates) }]);
   await modules.start();
   const registry = tools.tools;
   const dispatcher = createDispatcher({ registry, errors, approvals, activations: modules.activations, audit: activity.append }, queue);
   const commands = bindCommands({ tools, dispatcher, approvals });
   return {
-    commands, tools, routes, settings, mcp: commandHttp(commands), dispatcher, approvals, voice,
+    commands, tools, routes, settings, secrets: { store: secrets, entry }, mcp: commandHttp(commands), dispatcher, approvals, voice,
     chat: chat.service, chatRoutes: chatRuntime.routes(chat.service), library: library.service, proxies: cache.proxies, files, registry, errors, editors, editorLive, navigation: () => state.nav, modules,
     close: () => closeInOrder([
-      () => chat.service.close(), stopMaintenance, () => chatRuntime.close(), () => modules.close(dispatcher.idle), () => video.service.close(), () => files.close(), () => { db.close(); },
+      entry.stop, () => chat.service.close(), stopMaintenance, () => chatRuntime.close(), () => modules.close(dispatcher.idle), () => video.service.close(), () => files.close(), secrets.close, () => { db.close(); },
     ]),
   };
 }

@@ -1,3 +1,5 @@
+import descriptor from './package.json' with { type: 'json' };
+
 /**
  * The published FFmpeg release that Studio's installer downloads and the desktop apps bundle. An archive is named here
  * only once it is published; the files of a release named here are never replaced.
@@ -17,4 +19,10 @@ export const publishedArchives = {
   'darwin-x64': archive('darwin-x64', '7f56680ce79a50daa58493dd82de71d453bd6d47600a11550f1266c86a55e41b'),
   'linux-x64': archive('linux-x64', 'c308dee8c181cfcb0c91183ebde1f226ae6d849798679ce9ade05e2f63442893'),
   'win32-x64': archive('win32-x64', '3ed6c113d552d4b8d8b81a69375c450464a9eb8e7dcc1933ee8b10c37d26d612'),
+};
+
+/** Metadata for installer guidance, shared with the archive pins used by the installer. */
+export const publishedInstaller = {
+  tag, version: descriptor.ffmpeg.version, license: descriptor.license,
+  archives: publishedArchives,
 };

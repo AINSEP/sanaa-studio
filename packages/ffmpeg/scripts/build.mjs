@@ -6,7 +6,7 @@ import { isLgplBuildconf } from '../lgpl.mjs';
 import { env, run } from './commands.mjs';
 import { buildLibraries } from './libraries.mjs';
 import { publish } from './publish.mjs';
-import { verifiedSource } from './source.mjs';
+import { pinForTarget, verifiedSource } from './source.mjs';
 import { targetFor } from './targets.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -14,7 +14,8 @@ const host = process.platform + '-' + process.arch;
 const target = process.env.FFMPEG_TARGET || host;
 const settings = targetFor(target);
 if (settings.host !== host) throw new Error('Build FFmpeg for ' + target + ' on ' + settings.host + '. See README.md.');
-const { ffmpeg: pin } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+const { ffmpeg } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+const pin = pinForTarget(ffmpeg, target);
 const jobs = Math.max(1, availableParallelism() - 1);
 const binaries = ['ffmpeg', 'ffprobe'].map(name => name + settings.exe);
 const started = Date.now();

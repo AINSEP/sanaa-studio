@@ -5,6 +5,7 @@ packages:
 overrides:
   '@jini-ai/canvas': 0.7.62
   '@jini-ai/core': 0.7.62
+  '@jini-ai/connectors': 0.7.62
   '@jini-ai/file-processor': 0.7.62
   '@jini-ai/db': 0.7.62
   '@jini-ai/registry': 0.7.62

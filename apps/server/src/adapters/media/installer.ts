@@ -5,7 +5,7 @@ import { delimiter, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Refusal, type FFmpegStatus } from '@sanaa/contracts';
 import { binaryNames, nativeFilename, reportedVersion, verifyDistribution } from './distribution.js';
-import { offers, ownH264 } from './h264.js';
+import { ownH264, pathH264 } from './h264.js';
 import { installRelease } from './install-release.js';
 import { runProcess, type RunProcess } from './process.js';
 import { releaseArchive, type ReleaseArchivePort } from './release-archive.js';
@@ -86,7 +86,7 @@ async function describe(found: Discovered, options: { run: RunProcess; downloada
   return { ready: missing.length === 0, missing, installerAvailable: downloadable || found.source === 'package', source: found.source, version };
 }
 
-/** Mirrors the choice each job makes: MP4 takes Studio's own H.264 encoder, else libx264 on PATH; a proxy only ever ours. */
+/** Mirrors the choice each job makes: MP4 takes Studio's own H.264 encoder, else a compatible encoder on PATH; a proxy only ever ours. */
 async function work(found: Discovered, required: { platform: string; run: RunProcess; discover: Discovery; signal?: AbortSignal }) {
   const { platform, run, discover } = required;
   const signal = withTimeout(25_000, required.signal);
@@ -103,7 +103,7 @@ async function work(found: Discovered, required: { platform: string; run: RunPro
 
 async function computerH264(found: Discovered, { run, signal }: { run: RunProcess; signal: AbortSignal }) {
   if (found.source !== 'PATH' || !found.ffmpeg) return false;
-  return offers({ run, ffmpeg: found.ffmpeg, signal }, '-encoders', 'libx264')
+  return pathH264({ run, ffmpeg: found.ffmpeg, signal }).then(Boolean)
     .catch(() => { signal.throwIfAborted(); return false; });
 }
 
