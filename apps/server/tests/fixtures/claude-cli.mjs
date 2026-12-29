@@ -17,6 +17,14 @@ const live = args.includes('--replay-user-messages');
 let liveServers = {};
 /** The hook answers this fixture is waiting for, by request id. */
 const hooks = new Map();
+const reviewFixtures = [
+  { trigger: 'fixture delete', name: 'Bash', input: { command: 'rm -rf fixture-folder' },
+    allowed: 'Fixture deleted the folder.', refused: 'Fixture kept the folder.' },
+  { trigger: 'fixture media', name: 'mcp__personal__create_video', input: { prompt: 'A test clip' },
+    allowed: 'Fixture generated media.', refused: 'Fixture skipped generation.' },
+  { trigger: 'fixture publication', name: 'mcp__personal__publish_post', input: { body: 'A test announcement' },
+    allowed: 'Fixture published the post.', refused: 'Fixture kept the draft.' },
+];
 const lines = createInterface({ input: process.stdin });
 let turns = Promise.resolve();
 lines.on('line', line => {
@@ -73,13 +81,8 @@ async function reply(prompt) {
   assert.deepEqual(Object.keys(mcpServers).sort(), personal ? ['jini', 'personal'] : ['jini']);
   failOnRequest(prompt);
   emit({ type: 'system', subtype: 'init', session_id: session, model, mcp_servers: [{ name: 'jini', status: 'connected' }] });
-  if (prompt.includes('fixture delete')) return askToDelete();
-  if (prompt.includes('fixture media')) {
-    return askToUseTool('mcp__personal__create_video', { prompt: 'A test clip' }, 'Fixture generated media.', 'Fixture skipped generation.');
-  }
-  if (prompt.includes('fixture publication')) {
-    return askToUseTool('mcp__personal__publish_post', { body: 'A test announcement' }, 'Fixture published the post.', 'Fixture kept the draft.');
-  }
+  const call = reviewFixtures.find(({ trigger }) => prompt.includes(trigger));
+  if (call) return askToUseTool(call);
   if (prompt.includes('fixture tool only')) return toolOnly(mcpServers.jini);
   const route = await readRoute(mcpServers.jini);
   const resumed = args.includes('--resume') && option('--resume') === session;
@@ -135,12 +138,7 @@ function assertPersonalSetup() {
   assert.equal(process.env.ENABLE_CLAUDEAI_MCP_SERVERS, undefined);
 }
 
-/** A shell delete of the CLI's own, which it may run only if the permission hook lets it. */
-function askToDelete() {
-  return askToUseTool('Bash', { command: 'rm -rf fixture-folder' }, 'Fixture deleted the folder.', 'Fixture kept the folder.');
-}
-
-async function askToUseTool(name, input, allowed, refused) {
+async function askToUseTool({ name, input, allowed, refused }) {
   const id = 'toolu_fixture_action';
   emit({ type: 'assistant', message: { id: 'msg-1', model, content: [{ type: 'tool_use', id, name, input }] } });
   const answered = new Promise(resolve => hooks.set('hook-1', resolve));

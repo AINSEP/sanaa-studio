@@ -230,8 +230,7 @@ async function launch(required: NativeTurn & { cwd: string; service: NativeExecu
   if (!turn.session && turn.conversationId && native.getAgentDef({ id: turn.provider })?.resumesSessionViaCli) {
     await executor.closeLiveChats?.({ chatId: turn.conversationId });
   }
-  // A locked chat can still use the owner's MCP servers when personal settings are on.
-  const cards = options.cliParity ? approvals : personal ? { personalToolApproval: approvals.personalToolApproval } : undefined;
+  const cards = approvalPorts({ turn, approvals, fullAccess: options.cliParity });
   await executor.run({ runId: required.runId, agentId: turn.provider, prompt, cwd }, { ...options, approvals: cards, systemPromptOverlay }).catch(error => {
     signal.throwIfAborted();
     // The CLI may print credentials, local paths or prompt fragments in launch diagnostics.
@@ -240,6 +239,14 @@ async function launch(required: NativeTurn & { cwd: string; service: NativeExecu
     // The cause reaches only the host's record, redacted; see explainCliFailure.
     throw Object.assign(new Refusal('unavailable', launchMessage(error, turn.model)), { cause: error });
   });
+}
+
+/** Restricted native chats can still use the owner's MCP servers when personal settings are on. */
+function approvalPorts({ turn, approvals, fullAccess }: {
+  turn: NativeTurn['turn']; approvals: NativeExecutor['approvals']; fullAccess?: boolean;
+}) {
+  if (fullAccess) return approvals;
+  if (turn.personal && turn.provider !== externalDriver) return { personalToolApproval: approvals.personalToolApproval };
 }
 
 function turnDelegation(turn: WorkerTurn, native: NativeExecutor['native']) {
