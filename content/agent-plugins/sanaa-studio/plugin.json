@@ -1,0 +1,6 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "sanaa-studio",
+  "description": "Help a beginner find, edit, save and export work in Sanaa Studio.",
+  "extensions": { "jini": { "id": "sanaa/sanaa-studio", "displayName": "Sanaa Studio" } }
+}

@@ -68,7 +68,7 @@ type ModuleSource = readonly ModuleDefinition[] | ((editors: LiveEditors) => Pro
  * `modules` is the module catalog; it defaults to the production catalog. Tests and development pass the fixture here.
  * `engineInstaller` downloads module engines into `root`; tests pass one that serves small local archives.
  */
-type ComposeOptions = { connectors?: Connectors; desktopUpdates?: DesktopUpdateCall; root: string; path: string; parentPid: number; pid: number; windows: boolean; mediaPlugin?: string; agent?: ChatProvider; pdfLaunch?: EngineLauncher;
+type ComposeOptions = { connectors?: Connectors; desktopUpdates?: DesktopUpdateCall; root: string; path: string; parentPid: number; pid: number; windows: boolean; mediaPlugin?: string; bundledSkillsRoot?: string; agent?: ChatProvider; pdfLaunch?: EngineLauncher;
   fontCatalog?: FontCatalog; textFonts?: string; folderPicker?: FolderPicker; voiceSource?: string; modules?: ModuleSource; engineInstaller?: ModuleInstaller; observability?: ObservabilityPort; agentSelfApproval?: boolean; onLocalAccessLocked?: Parameters<typeof studioTools>[0]['onLocalAccessLocked'] };
 
 export async function compose(required: ComposeOptions) {
@@ -113,7 +113,7 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   const { tools, routes, state, modules } = mountModules({ catalog, sql: db.port, clock, errors, approvals, serialize: queue.serialize,
     installer: required.engineInstaller ?? createEngineInstaller({ root }), studio: { memory, activity, approvals, settings, onLocalAccessLocked: required.onLocalAccessLocked }, services: moduleServices({ work: temporary, library, files, errors, settings, clock, filing }) });
   rollback.push(() => modules.close());
-  const plugin = await mountMediaPlugin(required.mediaPlugin);
+  const plugin = await mountMediaPlugin(required.mediaPlugin, required.bundledSkillsRoot);
   const secrets = await openSecrets(root);
   const entry = secretEntry(secrets);
   rollback.push(secrets.close, entry.stop);

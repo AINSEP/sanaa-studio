@@ -1,0 +1,6 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "craft-modules",
+  "description": "Beginner editing playbooks for the Craft modules in Sanaa Studio.",
+  "extensions": { "jini": { "id": "sanaa/craft-modules", "displayName": "Craft Modules" } }
+}
