@@ -28,7 +28,9 @@ On `approval_required`, use the existing Studio approval exchange and replay the
 
 Use the authenticated Studio shell session to send `POST /api/secrets` with `{action: "add", label, value}` or `{action: "replace", id, revision, value}`. Responses contain `{id, label, revision}` in the Studio success envelope. Send raw credential values only to this route.
 
-Use `secrets.list` with `{}` and `secrets.remove` with `{id, revision}` through the existing tool endpoint. These two actions also appear in MCP. Removal uses the same approval replay as skills. An agent-initiated credential entry flow needs a private input surface.
+Use `secrets.list` with `{}` and `secrets.remove` with `{id, revision}` through the existing tool endpoint. These two actions also appear in MCP. Removal uses the same approval replay as skills.
+
+The agent can call `secrets.add` with `{label}` and `secrets.replace` with `{id, revision}`. These calls wait for private input. The screen should use its owner session to read `GET /api/secrets`, which lists the pending `{entryId, action, label}` or `{entryId, action, id, revision}` targets. Submit `{action: "supply", entryId, value}` or `{action: "cancel", entryId}` to `POST /api/secrets`. HTTP 202 means the exchange received the submission. The tool settles with the saved summary or a refusal, and the list can refresh when it settles. This is credential entry and does not use the approval queue.
 
 ## Agent Plugins screen calls
 

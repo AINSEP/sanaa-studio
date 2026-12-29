@@ -2,7 +2,7 @@ import { QUIET_REQUEST_HEADER } from '@jini-ai/core/contracts/observability';
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 import { finished } from 'node:stream/promises';
 import { approvalReloadMessage, editorTransferPath, fontBytesLimit, ok, pageEventsPath, Refusal, refuse, toolCall, type LocalAccessMode, type LocalAccessStatus, type McpCredential } from '@sanaa/contracts';
-import { writeSecret } from '../extensions/secrets/http.js';
+import { secretRoute } from '../extensions/secrets/http.js';
 import { voiceRoute } from './voice.js';
 import { openChatStream, streamChat } from './chat.js';
 import { externalDriverRoute } from './external-driver.js';
@@ -150,6 +150,7 @@ async function owner(runtime: Runtime, input: Request) {
   if (chatPaths.has(path)) return chatPage(runtime, input);
   // The origin and local-access checks above also protect the telemetry ingress.
   if (runtime.pageEvents && at(input, pageEventsPath)) return pageEvents(runtime.pageEvents, input);
+  if (at(input, '/api/secrets')) return ownerSecrets(runtime, input);
   if (req.method === 'POST') return ownerPost(runtime, input);
   if (req.method === 'GET' && at(input, '/api/local-access/token')) return mcpCredential(runtime, { req, res });
   return ownerRead(runtime, input);
@@ -247,16 +248,21 @@ function toolCatalog(host: Runtime['host']) {
   return { revision: host.routes.revision(), tools: host.tools.catalog().map(tool => ({ ...tool, page: pages.get(tool.id) })) };
 }
 
+function ownerSecrets(runtime: Runtime, input: Request) {
+  const { req, res } = input;
+  if (!shellAuthorized(runtime, req)) throw new Refusal('unavailable', 'The Studio shell session is required.');
+  if (req.method === 'GET') return secretRoute(runtime.host.secrets, input);
+  if (req.method !== 'POST') throw noRoute();
+  if (!acceptsJson(runtime, input)) return unsupportedMedia(res);
+  return secretRoute(runtime.host.secrets, input);
+}
+
 async function ownerPost(runtime: Runtime, input: Request) {
   const { req, res } = input;
   const { host } = runtime;
   if (at(input, '/api/uploads')) return stageMedia(runtime, input);
   if (at(input, '/api/uploads/font')) return json(res, await host.files.stage(await readBytes(req, fontBytesLimit), { kind: 'font' }));
   if (!acceptsJson(runtime, input)) return unsupportedMedia(res);
-  if (at(input, '/api/secrets')) {
-    if (!shellAuthorized(runtime, req)) throw new Refusal('unavailable', 'The Studio shell session is required.');
-    return writeSecret(host.secrets, { req, res });
-  }
   if (at(input, '/api/tools/call') || at(input, '/api/tools/agent')) return callTool(runtime, input);
   if (at(input, '/api/chat')) return streamChat(host, req, res);
   throw new Refusal('not_found', 'Route not found.');

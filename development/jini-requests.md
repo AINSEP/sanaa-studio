@@ -88,6 +88,5 @@ Jini 0.7.7 provides app-owned Codex rollouts and an isolated SQLite index throug
 
 ## Studio extension services
 
-- Export a host-neutral credential entry request that lets an agent initiate add or replace for an owner-entered value while keeping plaintext out of MCP arguments, transcripts, tool results, and logs. The existing credential save kit binds named credential domains. Studio needs a generic vault record and revision target.
 - Publish a reusable desktop host binding for `@jini-ai/plugins/host/node`, including the SDK, its resolver and a contained worker runner for macOS and Windows. Studio needs to install and activate host plugins without importing third-party code into its server.
 - Expose a standalone SQLite migration for `SqlExternalMcpServerRepo` and a destination-bound async credential reference port for `createMcpFederationInstaller`. Studio needs the connector to resolve the current credential at use time and keep the value out of connection DTOs, command arguments and logs.

@@ -310,3 +310,36 @@ test('secret values stay out of owner responses and agent inventory', async cont
   const removed = await post(app.address, { id: 'secrets.remove', input: target, approval: card.id }, app.cookie);
   assert.deepEqual(await removed.json(), { ok: true, value: { removed: true } });
 });
+
+const entryReply = z.object({ ok: z.literal(true), value: z.array(z.object({ entryId: z.uuid() })) });
+
+async function pendingSecret(app: Awaited<ReturnType<typeof fixture>>) {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const response = await fetch(app.address + '/api/secrets', { headers: app.cookie });
+    const [request] = entryReply.parse(await response.json()).value;
+    if (request) return request.entryId;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  throw new Error('Expected a credential request for the owner.');
+}
+
+test('an agent can request add and replace while only the owner can supply the secret', async context => {
+  const app = await fixture(context);
+  context.after(app.close);
+  const submit = (entryId: string, headers: Record<string, string>) => fetch(app.address + '/api/secrets', {
+    method: 'POST', headers: { 'content-type': 'application/json', ...headers },
+    body: JSON.stringify({ action: 'supply', entryId, value: 'private-test-value' }),
+  });
+  const added = app.host.dispatcher.call({ id: 'secrets.add', input: { label: 'Agent request' } }, 'agent');
+  const entryId = await pendingSecret(app);
+  failure.parse(await (await submit(entryId, bearer)).json());
+  assert.equal((await submit(entryId, app.cookie)).status, 202);
+  const { value: first } = secretReply.parse(await added);
+  assert.deepEqual(first, { id: first.id, revision: 1, label: 'Agent request' });
+  assert.equal((await submit(entryId, app.cookie)).status, 404);
+
+  const replacement = app.host.dispatcher.call({ id: 'secrets.replace', input: { id: first.id, revision: first.revision } }, 'agent');
+  assert.equal((await submit(await pendingSecret(app), app.cookie)).status, 202);
+  assert.deepEqual(secretReply.parse(await replacement).value, { ...first, revision: 2 });
+  assert.deepEqual(app.host.approvals.list('owner'), []);
+});
