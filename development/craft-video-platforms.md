@@ -1,0 +1,5 @@
+# AniCraft video confinement
+
+Linux keeps the current one-launch policy in `apps/server/src/adapters/craft/lockdown.c`. The launcher authorizes the engine before it handles job inputs and closes its execution listener once the engine starts. The listener cannot make an additional authorization that is bound to the verified FFmpeg file. Linux video needs a platform capability that binds the permission to that file and keeps the child in the job's filesystem, network and process lifetime. An executable on the command or on PATH cannot supply that capability. The permission belongs only to AniCraft jobs that perform video export, import or inspection.
+
+Windows needs a Craft sandbox before these operations can run there. It must restrict filesystem access to the job and the required runtime files even when a video contains references to other files, deny network access, allow only the verified child executable and stop the complete process tree on cancellation or timeout. A process lifetime guard by itself provides only the last of those controls.
