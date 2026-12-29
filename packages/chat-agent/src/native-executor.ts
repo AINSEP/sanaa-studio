@@ -10,6 +10,7 @@ import type { ConfirmCliAction } from '@sanaa/contracts';
 import { cliApprovals } from './approval-cards.js';
 import { externalDriverTools, type ExternalDriverEnvironment } from './external-driver.js';
 import { spawnAgentProcess } from './process.js';
+import { credentialEnvironmentValues } from './redaction.js';
 
 const nobodyToAsk: ConfirmCliAction = async () => ({ confirmed: false, reason: 'abandoned' });
 
@@ -20,7 +21,7 @@ export type NativeExecutor = {
   native: ReturnType<typeof createNativeAgentRuntime>;
   agentRuntime: ReturnType<typeof createAgentRuntimeBindings>;
   executor: ReturnType<typeof createAgentExecutor>;
-  /** The delete cards, for the runs whose CLI can delete: pass them as that run's `approvals`. */
+  /** Jini approval ports for the actions a run can execute. */
   approvals: ReturnType<typeof cliApprovals>;
 };
 /**
@@ -80,7 +81,10 @@ function openNativeExecutor({ env, state, daemonUrl, driver, released }: {
     if (!turn) throw new Error('No Studio turn is waiting for this run.');
     return turn;
   };
-  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}, { maxEntriesPerRun: 4096 }) }, { slowRunThresholdMs: null });
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}, { maxEntriesPerRun: 4096 }) }, {
+    slowRunThresholdMs: null,
+    readExactSecrets: ({ runId }) => [turns.get(runId)?.token, ...credentialEnvironmentValues(process.env, env)],
+  });
   // Only the runtime sees the driver's variables. CLIs launch from `env`, without them.
   const native = driver ? createNativeAgentRuntime({ env: { ...env, ...driver } }, { allowExternalDriver: true, isPackaged: false })
     : createNativeAgentRuntime({ env });
