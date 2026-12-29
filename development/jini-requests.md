@@ -1,6 +1,6 @@
 # Jini integration requests
 
-Jini dependencies resolve from npm at 0.7.62. Sketch now consumes the published `@jini-ai/canvas/adapters/excalidraw` binding. The older entries describe decisions made before that migration. No linked or modified checkout is required.
+Jini dependencies resolve from npm at 0.7.63. Sketch now consumes the published `@jini-ai/canvas/adapters/excalidraw` binding. The older entries describe decisions made before that migration. No linked or modified checkout is required.
 
 | Gap or integration edge | Phase 1 decision |
 | --- | --- |
