@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { promisify } from 'node:util';
 import { setTimeout as wait } from 'node:timers/promises';
 import { localTracePath, openTrace } from '@sanaa/trace-sqlite';
 import { outcome } from '@sanaa/contracts';
@@ -14,7 +15,8 @@ import { readAgentProcesses } from '../src/memory.js';
 
 const path = '/api/observability';
 const rows = <T extends z.ZodType>(entry: T) => z.object({ rows: z.array(entry) });
-const jobRows = rows(z.object({ jobId: z.string(), errorCode: z.string().nullable() }));
+const jobRows = rows(z.object({ jobId: z.string(), errorCode: z.string().nullable(), state: z.string(),
+  enqueuedAt: z.number().nullable(), startedAt: z.number().nullable(), endedAt: z.number().nullable() }));
 const crashRows = rows(z.object({ crashId: z.string(), launchId: z.string().nullable(), reason: z.string().nullable(),
   appVersion: z.string().nullable(), computerModel: z.string().nullable() }));
 const launchRows = z.object({ launches: z.array(z.object({
@@ -64,16 +66,42 @@ async function tool(server: Server, id: string, input: object = {}) {
   return result.value;
 }
 
-async function failingJob(server: Server) {
+async function probeJob(server: Server, assetId: string, expected: 'succeeded' | 'failed') {
   const id = randomUUID();
-  await tool(server, 'video.probe', { id, assetId: randomUUID() });
+  await tool(server, 'video.probe', { id, assetId });
   const deadline = AbortSignal.timeout(10_000);
   for (;;) {
     const job = z.object({ state: z.string() }).parse(await tool(server, 'video.job.get', { id }));
-    if (job.state === 'failed') return id;
+    if (job.state === expected) return id;
     assert.ok(['running', 'queued'].includes(job.state), JSON.stringify(job));
     await wait(100, undefined, { signal: deadline });
   }
+}
+
+async function importClip(server: Server) {
+  const { stdout } = await promisify(execFile)('ffmpeg', [
+    '-v', 'error', '-f', 'lavfi', '-i', 'color=s=16x16', '-frames:v', '1',
+    '-c:v', 'mpeg4', '-movflags', 'frag_keyframe+empty_moov', '-f', 'mp4', 'pipe:1',
+  ], { encoding: 'buffer' });
+  const name = 'clip.mp4';
+  const upload = await checked(fetch(server.address + '/api/uploads?name=' + name, {
+    method: 'POST', headers: { cookie: server.cookie, origin: server.address }, body: new Uint8Array(stdout),
+  }));
+  const { uploadId } = z.object({ uploadId: z.uuid() }).parse(upload);
+  const id = randomUUID();
+  await tool(server, 'asset.import', { id, uploadId, name, folderId: null });
+  return id;
+}
+
+async function checkSuccessfulJob(server: Server) {
+  const id = await probeJob(server, await importClip(server), 'succeeded');
+  const jobs = jobRows.parse(await checked(request(server, path + '/jobs')));
+  const job = jobs.rows.find(row => row.jobId === id);
+  assert.ok(job, 'Successful video probe is missing from /jobs');
+  assert.equal(job.state, 'succeeded');
+  assert.equal(job.errorCode, null);
+  assert.ok(job.enqueuedAt !== null && job.startedAt !== null && job.endedAt !== null);
+  assert.ok(job.enqueuedAt <= job.startedAt && job.startedAt <= job.endedAt);
 }
 
 async function checkOwner(server: Server) {
@@ -103,6 +131,9 @@ async function checkRecording(server: Server, id: string) {
   const jobs = jobRows.parse(await checked(request(server, path + '/jobs')));
   assert.equal(jobs.rows[0]?.jobId, id);
   assert.equal(jobs.rows[0]?.errorCode, 'not_found');
+  const totals = z.object({ succeeded: z.number(), failed: z.number(), running: z.number(), queued: z.number() })
+    .parse(await checked(request(server, path + '/jobs/totals')));
+  assert.deepEqual(totals, { succeeded: 1, failed: 1, running: 0, queued: 0 });
   const examples = timingExamples.parse(await checked(request(server, path + '/timings/examples?kind=http.request&name=POST%20%2Fapi%2Ftools%2Fcall')));
   assert.ok(examples.examples.some((row: { attributes?: Record<string, unknown> }) => Number(row.attributes?.['db.query_count']) > 0));
   const first = launchRows.parse(await checked(request(server, path + '/timings/launches')));
@@ -124,7 +155,7 @@ async function clearBothWays(server: Server) {
   assert.ok(clearedByTool.ok && cleared.parse(clearedByTool.value).removed > 0);
 }
 
-test('the real server preserves failed jobs and an unclean launch, reads them locally and clears them', { timeout: 55_000 }, async () => {
+test('the real server records job results and an unclean launch, reads them locally and clears them', { timeout: 55_000 }, async () => {
   const root = await mkdtemp(join(tmpdir(), 'sanaa-observability-'));
   let server: Server | undefined;
   try {
@@ -137,7 +168,8 @@ test('the real server preserves failed jobs and an unclean launch, reads them lo
     const missing = z.object({ row: z.null(), outcome: z.literal('unknown') });
     missing.parse(await checked(request(server, path + '/errors/by-id?errorId=' + missingId)));
     missing.parse(await tool(server, 'observability_read_error', { errorId: missingId }));
-    const id = await failingJob(server);
+    await checkSuccessfulJob(server);
+    const id = await probeJob(server, randomUUID(), 'failed');
     await checkOwner(server);
     const oldLaunch = await checkRecording(server, id);
     await server.stop('SIGKILL');
