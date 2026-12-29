@@ -22,17 +22,24 @@ export const exportCommands = {
   gif: 'file.export_gif',
   apng: 'file.export_apng',
   webp: 'file.export_webp',
+  webm: 'file.export_video',
 } as const;
 export type AnimationFormat = keyof typeof exportCommands | 'anicraft';
 /** `new` starts a document with file.new; `project` opens the staged Library document. */
-export type AnimationInput = { kind: 'project' | 'new'; extension: 'png' | 'gif' | 'webp' | 'anicraft' };
+export type AnimationInput = { kind: 'project' | 'new'; extension: 'png' | 'gif' | 'webp' | 'webm' | 'anicraft' };
+
+function mp4Unavailable() {
+  return 'AniCraft MP4 export requires x264, which Studio does not ship. Export WebM first. On macOS, use video.transcode '
+    + 'when media.ffmpeg.status reports package encoding is ready and does not report mp4: computer.';
+}
 
 export const exportInput = z.discriminatedUnion('format', [
   z.strictObject({ ...target, format: z.literal('png'), frame, scale, background }),
   z.strictObject({ ...target, format: z.literal('gif'), ...range, loop: z.boolean().optional() }),
   z.strictObject({ ...target, format: z.literal('apng'), ...animation }),
   z.strictObject({ ...target, format: z.literal('webp'), ...animation }),
-]).refine(input => !('from' in input) || input.from === undefined || input.to === undefined || input.from <= input.to,
+  z.strictObject({ ...target, format: z.literal('webm'), ...range, audio: z.boolean().optional() }),
+], { error: issue => (issue.input as { format?: string } | undefined)?.format === 'mp4' ? mp4Unavailable() : undefined }).refine(input => !('from' in input) || input.from === undefined || input.to === undefined || input.from <= input.to,
   { path: ['to'], message: 'The last frame must be at or after the first frame.' });
 
 
@@ -46,8 +53,7 @@ export type AnyCommandStep = z.output<typeof anyCommandStep>;
 export const videoImportCommands: readonly string[] = ['file.import_video', 'file.video_info'];
 /** Commands that can also start FFmpeg, so they stay out of a job that has it. */
 const otherVideoCommands: readonly string[] = ['layer.set_video', 'file.publish'];
-const noVideoExport = 'file.export_video cannot run yet: Studio’s FFmpeg has no VP9 or Opus encoder for WebM, and MP4 needs '
-  + 'x264, which Studio does not ship. Use anim.export for GIF, APNG or WebP.';
+const noVideoExport = 'file.export_video uses anim.export with format WebM. ' + mp4Unavailable();
 
 type VideoRequest = { steps: readonly AnyCommandStep[]; videoAssetId?: string };
 type Issue = { path: (string | number)[]; message: string };
