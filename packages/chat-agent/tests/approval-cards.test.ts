@@ -35,9 +35,10 @@ test('personal tools ask for deletes named only in generic arguments', async () 
   }
 });
 
-test('generic paid media and deletes that also change access ask for approval', async () => {
+test('generic paid media and access changes ask for approval', async () => {
   for (const call of [
     { toolName: 'generate_media', input: { prompt: 'a green field' } },
+    { toolName: 'grant_access', input: { id: 'example-user' } },
     { toolName: 'delete_user_and_revoke_access', input: { id: 'example-user' } },
   ]) {
     const { cards, approve } = approvalCards();
@@ -48,7 +49,7 @@ test('generic paid media and deletes that also change access ask for approval', 
 
 test('ordinary writes, reversible publishing and comment moderation are card-free', async () => {
   const { cards, approve } = approvalCards();
-  for (const toolName of ['update_document', 'publish_post', 'unpublish_post', 'moderate_comment', 'send_message', 'grant_access']) {
+  for (const toolName of ['update_document', 'publish_post', 'unpublish_post', 'moderate_comment', 'send_message']) {
     assert.deepEqual(await approve({ toolName, input: { id: 'example' } }), { approved: true }, toolName);
   }
   assert.deepEqual(cards, []);
