@@ -1,3 +1,4 @@
+import { localTracePath, openLocalTrace } from '@sanaa/trace-sqlite';
 import { app, BrowserWindow, dialog, ipcMain, protocol, shell } from 'electron';
 import { installFatalExceptionHandlers } from '@jini-ai/desktop-host';
 import { createAppWindow } from '@jini-ai/desktop-host/electron/windows';
@@ -18,14 +19,6 @@ import { serverExecutable, spawnServer } from './server-child.js';
 import { claimStudio } from './single-instance.js';
 import { guardWindow } from './window-guard.js';
 
-const { logger, reporter } = createDesktopReporter({ logPath: join(app.getPath('logs'), 'main.log'), version: app.getVersion() });
-
-installFatalExceptionHandlers({ logger, bindFatalEvents: ({ uncaught, rejected }) => {
-  process.on('uncaughtException', uncaught);
-  process.on('unhandledRejection', rejected);
-  return () => { process.off('uncaughtException', uncaught); process.off('unhandledRejection', rejected); };
-} }, { reporter, exit: ({ code }) => app.exit(code) });
-
 const environment = z.object({ PATH: z.string().default(''), SANAA_AUTOMATION_PORT: z.string().optional(),
   SANAA_DATA_DIR: z.string().min(1).optional() }).parse(process.env);
 if (environment.SANAA_DATA_DIR) {
@@ -34,6 +27,20 @@ if (environment.SANAA_DATA_DIR) {
   app.setPath('userData', profile);
   app.setPath('sessionData', profile);
 }
+const ownsStudio = claimStudio(app, () => BrowserWindow.getAllWindows()[0]);
+const data = environment.SANAA_DATA_DIR ?? app.getPath('userData');
+const trace = ownsStudio ? openLocalTrace({ path: localTracePath(resolve(data)), appVersion: app.getVersion(), role: 'desktop-main' }) : undefined;
+let traceClosed = !trace;
+let traceClosing: Promise<void> | undefined;
+const { logger, reporter } = createDesktopReporter({ logPath: join(app.getPath('logs'), 'main.log'), version: app.getVersion(), observability: trace?.observability });
+
+installFatalExceptionHandlers({ logger, bindFatalEvents: ({ uncaught, rejected }) => {
+  process.on('uncaughtException', uncaught);
+  const reject = (error: unknown) => { trace?.reportFatal(error, 'unhandledRejection'); rejected(error); };
+  process.on('unhandledRejection', reject);
+  return () => { process.off('uncaughtException', uncaught); process.off('unhandledRejection', reject); };
+} }, { reporter, exit: ({ code }) => app.exit(code) });
+
 const studioProtocol = createStudioProtocol({
   registerSchemesAsPrivileged: ({ schemes }) => protocol.registerSchemesAsPrivileged(schemes),
   handle: ({ scheme, handler }) => protocol.handle(scheme, request => handler({ request })),
@@ -60,7 +67,7 @@ async function boot() {
     quit: forceQuit, forceExit: () => app.exit(1), deadlineMs: 10_000 });
   const homeBin = join(homedir(), '.local', 'bin');
   const exec = serverExecutable({ packaged: app.isPackaged, resources: process.resourcesPath, execPath: process.execPath });
-  child = spawnServer({ ...paths(), exec, data: environment.SANAA_DATA_DIR ?? app.getPath('userData'),
+  child = spawnServer({ ...paths(), exec, data,
     path: [environment.PATH, homeBin].filter(Boolean).join(delimiter) }, { handle: updates.tool, reporter });
   const { address, cookie } = await child.ready;
   if (stopping || forced) return;
@@ -110,7 +117,7 @@ function openExternal(url: string) {
   });
 }
 
-if (claimStudio(app, () => BrowserWindow.getAllWindows()[0])) {
+if (ownsStudio) {
   void app.whenReady().then(boot).catch(error => {
     const { errorId } = reporter.record({ error, step: 'Open Studio', operation: 'desktop.start' });
     dialog.showErrorBox('Sanaa Studio', 'Studio could not open. Check the local server and restart. ' + errorId);
@@ -125,6 +132,14 @@ app.on('before-quit', event => {
     return;
   }
   if (quitThroughServer({ event, server: child, stopping, beginStop: () => { stopping = true; }, quit: () => app.quit() })) return;
+  if (!traceClosed) {
+    event.preventDefault();
+    traceClosing ??= trace!.close().catch(() => undefined).then(() => {
+      traceClosed = true;
+      app.quit();
+    });
+    return;
+  }
   if (restartApproved && !forced && updates.finalQuit()) event.preventDefault();
 });
 app.on('will-quit', updates.willQuit);

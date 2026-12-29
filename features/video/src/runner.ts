@@ -4,6 +4,7 @@ import { checkRequest } from './request-check.js';
 
 type Run = (input: Parameters<MediaEngine['run']>[1], options: { committing(): void }) => ReturnType<MediaEngine['run']>;
 type Start = { id: string; request: Job['request']; prepare(): Promise<Run>; check?(): void };
+type VideoPage = Parameters<VideoDeps['jobs']['list']>[0];
 type Active = { run: Run; job: Job; abort: AbortController; progress: number | null; committing: boolean };
 const terminal = (job: Job) => !['queued', 'running'].includes(job.state);
 const cancelled = { state: 'cancelled', message: 'The job was cancelled.' } as const;
@@ -22,13 +23,13 @@ export function createRunner(deps: VideoDeps) {
     const work = active.get(id);
     return work ? live(work.job) : requireFound(await deps.jobs.get(id), 'Video job not found.');
   };
-  const list = async (page: Parameters<VideoDeps['jobs']['list']>[0]): Promise<VideoJobList> => (await deps.jobs.list(page)).map(live);
   const persist = async (job: Job, patch: Partial<Job>) => {
     const value = { ...job, ...patch, updatedAt: deps.clock() };
     await deps.jobs.replace(value);
     return value;
   };
   const run = async (work: Active) => {
+    const timing = { id: work.job.id, enqueuedAt: work.job.updatedAt, startedAt: deps.clock() };
     try {
       work.job = await persist(work.job, { state: 'running' });
       const result = await work.run({
@@ -38,7 +39,7 @@ export function createRunner(deps: VideoDeps) {
       await persist(work.job, { state: 'succeeded', progress: 1, result });
     } catch (error) {
       if (work.abort.signal.aborted) await persist(work.job, cancelled);
-      else await persist(work.job, fail(error, deps.report));
+      else await persist(work.job, fail(error, deps, timing));
     } finally {
       active.delete(work.job.id);
     }
@@ -57,12 +58,13 @@ export function createRunner(deps: VideoDeps) {
   };
   const queue = bindQueue({ deps, active, pending, get, persist, startWorker,
     isClosed: () => closed, close: () => { closed = true; }, wait: () => worker });
-  return { ...queue, list };
+  return { ...queue, list: async (page: VideoPage): Promise<VideoJobList> => (await deps.jobs.list(page)).map(live) };
 }
 
-function fail(error: unknown, report: VideoDeps['report']): Partial<Job> {
+function fail(error: unknown, deps: VideoDeps, work: { id: string; enqueuedAt: number; startedAt: number }): Partial<Job> {
+  deps.failedJob?.({ ...work, code: error instanceof Refusal ? error.code : 'incident' });
   if (error instanceof Refusal) return { state: 'failed', code: error.code, message: error.message };
-  return { state: 'failed', errorId: report(error), message: 'The video job failed. Check the source media and codec support and try again.' };
+  return { state: 'failed', errorId: deps.report(error), message: 'The video job failed. Check the source media and codec support and try again.' };
 }
 
 function bindQueue(required: {

@@ -6,6 +6,7 @@ import type { createMediaFiles } from '../../adapters/media/files.js';
 import type { SettingsStore } from '../../adapters/sql/settings.js';
 import type { createErrors } from '../../errors.js';
 import type { mountLibrary } from '../slices/media-library.js';
+import type { bindJobFailures } from '../../adapters/jini/job-records.js';
 import { fileExists } from './linked-media.js';
 
 type Required = {
@@ -17,6 +18,7 @@ type Required = {
   /** Read at every publish so a settings change applies to the next batch. */
   settings: Pick<SettingsStore, 'read'>;
   clock(): number;
+  jobFailures?: ReturnType<typeof bindJobFailures>;
   filing: ReturnType<typeof createPrivateMetadata>;
 };
 
@@ -32,6 +34,7 @@ export function moduleServices(required: Required) {
     const live = () => { if (signal.aborted) throw new Refusal('unavailable', 'This module was removed. Add it again from Modules.'); };
     return {
       library: libraryServices(required, live),
+      failedJob: required.jobFailures?.('craft', moduleId),
       async staging() {
         live();
         const base = join(required.work, 'modules', moduleId);

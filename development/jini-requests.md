@@ -90,3 +90,7 @@ Jini 0.7.7 provides app-owned Codex rollouts and an isolated SQLite index throug
 
 - Publish a reusable desktop host binding for `@jini-ai/plugins/host/node`, including the SDK, its resolver and a contained worker runner for macOS and Windows. Studio needs to install and activate host plugins without importing third-party code into its server.
 - Expose a standalone SQLite migration for `SqlExternalMcpServerRepo` and a destination-bound async credential reference port for `createMcpFederationInstaller`. Studio needs the connector to resolve the current credential at use time and keep the value out of connection DTOs, command arguments and logs.
+
+## Local observability
+
+- Reserve the browser delivery queue for errors when page render and paint events fill it, and preserve incident rows against bursts of page records during SQLite size pruning. The SQLite write queue in the published provider already reserves room for incident writes; that reserve does not cover browser delivery or retention.

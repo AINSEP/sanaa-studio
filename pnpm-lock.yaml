@@ -140,6 +140,9 @@ importers:
       '@sanaa/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@sanaa/trace-sqlite':
+        specifier: workspace:*
+        version: link:../../packages/trace-sqlite
       electron-updater:
         specifier: 6.8.3
         version: 6.8.3

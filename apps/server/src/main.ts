@@ -21,6 +21,8 @@ import { route } from './http/router.js';
 import { localAccessPolicy } from './http/access.js';
 import { createOwnerSession, type OwnerSession } from './http/owner-session.js';
 import { openBrowser } from './http/open-browser.js';
+import { observabilityRoutes } from './adapters/jini/observability.js';
+import { appVersion } from './version.js';
 import { closeInOrder } from './lifecycle.js';
 
 const enginePath = z.preprocess(value => typeof value === 'string' && value.trim() === '' ? undefined : value, z.string().min(1).optional());
@@ -116,7 +118,7 @@ async function composeHost({ config, root, agent, trace, recovery }: Composed) {
     path, windows, desktopUpdates: desktopUpdates(config),
     voiceSource: file('./voice-speech-helper.swift'), mediaPlugin, agent,
     textFonts: fromSource ? undefined : file('./fonts'),
-    observability: trace?.observability, onLocalAccessLocked: recovery, agentSelfApproval: config.SANAA_TEST_AGENT_SELF_APPROVAL === '1',
+    observability: trace?.observability, trace: trace?.local, onLocalAccessLocked: recovery, agentSelfApproval: config.SANAA_TEST_AGENT_SELF_APPROVAL === '1',
     pdfLaunch: pdf.launch,
     modules: editors => moduleCatalog(fromSource ? config.SANAA_DEV_MODULES : undefined, { ...locations, editors }, pdf) });
 }
@@ -124,7 +126,7 @@ async function composeHost({ config, root, agent, trace, recovery }: Composed) {
 /** Tracing is on by default into the data directory; SANAA_TRACE_PATH names an explicit dev/test trace instead. */
 function traceSettings(config: z.output<typeof env>, root: string) {
   const tags = { scenario: config.SANAA_TRACE_SCENARIO, commit: config.SANAA_TRACE_COMMIT };
-  return config.SANAA_TRACE_PATH ? { path: config.SANAA_TRACE_PATH, ...tags } : { path: localTracePath(root), ...tags, local: true };
+  return config.SANAA_TRACE_PATH ? { path: config.SANAA_TRACE_PATH, ...tags } : { path: localTracePath(root), ...tags, local: true, appVersion, role: 'server' };
 }
 
 function openTrace(settings: ReturnType<typeof traceSettings>) {
@@ -167,8 +169,9 @@ async function listen(required: { host: Awaited<ReturnType<typeof compose>>; con
   const studio = resolve(config.SANAA_STUDIO_DIR ?? file('../../studio/dist'));
   let address = '';
   const pageEvents = pageEventsHandler({ observability: host.errors.observability, signals: resources.trace?.signals });
+  const diagnostics = resources.trace?.local && observabilityRoutes(resources.trace.local);
   const server = resources.server = createServer({ requestTimeout: uploadPatienceMs, headersTimeout: 10_000 }, (req, res) => {
-    void route({ host, ownerSession, mcpToken, studio, address, access: localAccessPolicy, pageEvents }, req, res).catch(error => {
+    void route({ host, ownerSession, mcpToken, studio, address, access: localAccessPolicy, pageEvents, diagnostics }, req, res).catch(error => {
       host.errors.reporter.record({ error, operation: 'http.recover', step: 'Close interrupted request' });
       res.destroy();
     });

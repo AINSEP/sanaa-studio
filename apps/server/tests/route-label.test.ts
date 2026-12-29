@@ -41,8 +41,8 @@ async function labels(t: TestContext) {
     const [response] = await once(client, 'response');
     await text(response);
     const entry = seen.at(-1)!;
-    assert.equal(entry.routePattern, entry.path);
-    return entry.path;
+    assert.equal(entry.path, 'unmatched');
+    return entry.routePattern;
   };
 }
 

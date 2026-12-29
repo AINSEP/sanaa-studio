@@ -120,14 +120,21 @@ function spawnWorker({ execPath, entry, cwd, path, state, commandGuidance, elect
   const worker = spawnAgentProcess({ command: execPath, args: ['--optimize-for-size', ...nodeArgs, entry] }, {
     stdio: ['ignore', 'ignore', trace ? 'inherit' : 'ignore', 'ipc'], cwd, windowsHide: true,
     env: { ...baseEnvironment(process.env), ...externalDriverEnvironment(process.env, { electron }), ...(path === undefined ? {} : { PATH: path }), SANAA_AGENT_STATE: state,
-      SANAA_TRACE_PATH: trace?.path, SANAA_TRACE_SCENARIO: trace?.scenario, SANAA_TRACE_COMMIT: trace?.commit,
-      SANAA_TRACE_LOCAL: trace?.local ? '1' : undefined,
+      ...traceEnvironment(trace),
       SANAA_COMMAND_GUIDANCE: commandGuidance, ELECTRON_RUN_AS_NODE: electron ? '1' : undefined,
       SANAA_AGENT_SUPERVISOR: createRequire(import.meta.url).resolve('@jini-ai/platform/process/supervisor') },
   });
   // Each running reply listens on the worker; there is no limit on how many.
   worker.setMaxListeners(0);
   return worker;
+}
+
+function traceEnvironment(trace?: TraceSettings) {
+  if (!trace) return {};
+  return {
+    SANAA_TRACE_PATH: trace.path, SANAA_TRACE_SCENARIO: trace.scenario, SANAA_TRACE_COMMIT: trace.commit,
+    SANAA_TRACE_LOCAL: trace.local ? '1' : undefined, SANAA_TRACE_APP_VERSION: trace.appVersion,
+  };
 }
 
 async function trackedRun({ turn, signal, observability, ask }: Pick<AgentRun, 'turn' | 'signal'> & {

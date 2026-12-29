@@ -4,11 +4,12 @@ import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { loadPackagedProviderPlugins } from '@jini-ai/plugins/host/node';
 import { openDefaultLocalTrace } from '@jini-ai/provider-plugins/observability-sqlite-trace/default';
 import { openSqliteTrace as openPackagedTrace, openSqliteTraceDatabase, openSqliteTraceReadConnection } from '@jini-ai/provider-plugins/observability-sqlite-trace/load';
+import { watchFatalCrash } from './process.js';
 import { dirname, join } from 'node:path';
 import { traceUnavailable } from './errors.js';
 
 /** `local` is the default-on trace in the data directory; without it the path is an explicit dev/test trace. */
-export type TraceSettings = { path: string; scenario: string; commit: string; local?: boolean };
+export type TraceSettings = { path: string; scenario: string; commit: string; local?: boolean; appVersion?: string; role?: string };
 
 type TracePorts = { aiTrace: AiTraceSink; observability: ObservabilityPort; signals?: ObservabilitySignalSink };
 
@@ -17,18 +18,32 @@ export function localTracePath(dataDir: string): string {
   return join(dataDir, 'traces', 'sanaa.sqlite');
 }
 
-/**
- * Opens the trace either setting names. The default-on local trace (owner decision 2026-12-20) uses Jini's helper with
- * its 7-day, 50 MB retention and never stops startup: without a working SQLite driver it returns undefined after
- * Jini's one warning. An explicit dev/test trace still fails loudly.
- */
+/** Keep the existing file and schema. All Studio processes use the same SQLite library and retention. */
+export function openLocalTrace({ path, appVersion, role }: { path: string; appVersion?: string; role?: string }) {
+  const trace = openDefaultLocalTrace({ appName: 'sanaa', dataDir: dirname(path) }, {
+    path, appVersion, processRole: role, open: openSqliteTraceDatabase, openReader: openSqliteTraceReadConnection,
+    retention: { maxAgeMs: 60 * 24 * 60 * 60_000, maxBytes: 250 * 1_048_576 },
+  });
+  if (!trace) return;
+  const crashes = watchFatalCrash({ fatal: trace.fatal, appVersion, role });
+  return {
+    aiTrace: trace.aiTraceSink, observability: trace.observability, signals: trace.signals,
+    reader: trace.timings, clear: trace.clear, reportFatal: crashes.report,
+    async close() { try { await trace.close(); } finally { crashes.dispose(); } },
+  };
+}
+
+export type LocalTrace = NonNullable<ReturnType<typeof openLocalTrace>>;
+
+type TraceLease = TracePorts & { close(): Promise<void>; local?: LocalTrace };
+
+/** A missing local driver never stops startup. Explicit dev/test traces still fail loudly. */
 export async function openTrace(required: { settings: TraceSettings },
-  optional: { onFailure?(error: unknown): void } = {}): Promise<(TracePorts & { close(): Promise<void> }) | undefined> {
+  optional: { onFailure?(error: unknown): void } = {}): Promise<TraceLease | undefined> {
   const { settings } = required;
   if (!settings.local) return openSqliteTrace({ settings }, optional);
-  const trace = openDefaultLocalTrace({ appName: 'sanaa', dataDir: dirname(settings.path) }, { path: settings.path, open: openSqliteTraceDatabase, openReader: openSqliteTraceReadConnection });
-  // Jini's helper reports its own write failures, once, as an OBSERVABILITY_SQLITE_UNAVAILABLE warning.
-  return trace && { aiTrace: trace.aiTraceSink, observability: trace.observability, signals: trace.signals, close: () => trace.close() };
+  const local = openLocalTrace(settings);
+  return local && { ...local, local };
 }
 
 /** Opens the dev/test trace file and both providers through Jini's integrity-checked loader, tagged with scenario and commit. */

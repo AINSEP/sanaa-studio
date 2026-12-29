@@ -1,4 +1,4 @@
-import type { Asset, Clock, FFmpegStatus, Job, JobRequest, Probe, Records, SilenceResult } from '@sanaa/contracts';
+import type { Asset, Clock, FFmpegStatus, Job, JobRequest, ModuleJobFailure, Probe, Records, SilenceResult } from '@sanaa/contracts';
 
 export type EngineInput = { jobId: string; signal: AbortSignal; progress(value: number): void };
 export interface MediaEngine {
@@ -10,5 +10,6 @@ export interface MediaEngine {
 export type VideoDeps = {
   jobs: Records<Job>; media: MediaEngine; clock: Clock;
   report(error: unknown): string;
+  failedJob?(input: ModuleJobFailure): void;
 };
 export type VideoSource = { id: string; path: string; probe: Probe; mime?: Asset['mime'] };
