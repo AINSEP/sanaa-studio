@@ -2,19 +2,17 @@ import * as filesystem from 'node:fs/promises';
 import { join } from 'node:path';
 import { createSkillFileReader } from '@jini-ai/agent-plugins/lifecycle';
 import { parseAgentPluginManifest } from '@jini-ai/agent-plugins/manifest';
-import { Refusal } from '@sanaa/contracts';
+import { craftEnginePaths, Refusal } from '@sanaa/contracts';
 
 const studio = 'sanaa-studio';
 const craft = 'craft-modules';
-const modules = new Set([
-  'anicraft', 'deckcraft', 'designcraft', 'effectcraft', 'figcraft', 'filmcraft', 'lightcraft',
-  'materialcraft', 'pdfcraft', 'photocraft', 'soundcraft', 'texturecraft', 'vectorcraft',
-]);
+const router = 'craft-router';
+const modules = new Set<string>([router, ...craftEnginePaths.map(([id]) => id)]);
 
 export function bundledSkills(root: string) {
   const packages = new Map([
     ['sanaa/sanaa-studio', { folder: studio, skills: new Set([studio]), defaultSkill: studio }],
-    ['sanaa/craft-modules', { folder: craft, skills: modules, defaultSkill: undefined }],
+    ['sanaa/craft-modules', { folder: craft, skills: modules, defaultSkill: router }],
   ]);
 
   return async ({ id, skill }: { id: string; skill?: string }) => {

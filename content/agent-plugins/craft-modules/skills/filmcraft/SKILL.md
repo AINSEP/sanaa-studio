@@ -16,7 +16,7 @@ Import footage, create a sequence, trim clip edges, place captions and export th
 ### Cut the start off a clip
 
 1. Identify the first moment to keep. Import the footage with `file.import` and make a sequence with `file.newSequenceFromClip` if starting from scratch.
-2. Select the intended clip edge and shorten the front in the timeline. Inspect the new opening and bring the remaining clip to the start if an empty gap is left.
+2. Use `timeline.trim` on the clip’s in edge. Use ripple mode when later clips should close the gap. Inspect the new opening and bring the remaining clip to the start if an empty gap is left.
 3. Use `file.exportMedia` to render the edit and check the opening in the exported file.
 
 ### Add readable captions
