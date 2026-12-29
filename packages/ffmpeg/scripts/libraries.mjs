@@ -1,5 +1,6 @@
-import { access, cp, mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
+import { access, cp, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { env, run } from './commands.mjs';
 import { download, libraryArchive, sha256 } from './source.mjs';
 
@@ -9,7 +10,7 @@ const recipes = {
   opus: target => ({ flags: ['--disable-doc', '--disable-extra-programs', ...target.opus], environment: {} }),
 };
 
-/** Builds the pinned libraries as static archives, so that the executables carry them and need no extra files. */
+/** Builds static dependencies and the Linux forwarding adapter against the pinned headers. */
 export async function buildLibraries({ libraries, target, cache, work, notices, jobs }) {
   const prefix = await mkdtemp(join(work, 'prefix-'));
   await mkdir(notices, { recursive: true });
@@ -27,8 +28,7 @@ export async function buildLibraries({ libraries, target, cache, work, notices, 
 
 async function compile({ library, source, prefix, target, jobs }) {
   if (library.name === 'openh264') {
-    await run('nice', ['-n', '10', 'make', '-j' + jobs, 'PREFIX=' + prefix, 'install-static'],
-      { cwd: source, environment: env, timeout: 45 * 60_000 });
+    await buildOpenH264Adapter({ source, prefix, version: library.version });
     return;
   }
   const recipe = recipes[library.name](target);
@@ -38,6 +38,22 @@ async function compile({ library, source, prefix, target, jobs }) {
     { ...build, timeout: 240_000 });
   await run('nice', ['-n', '10', 'make', '-j' + jobs], { ...build, timeout: 45 * 60_000 });
   await run('make', ['install'], { ...build, timeout: 240_000 });
+}
+
+async function buildOpenH264Adapter({ source, prefix, version }) {
+  const include = join(prefix, 'include');
+  const lib = join(prefix, 'lib');
+  await mkdir(include, { recursive: true });
+  await mkdir(join(lib, 'pkgconfig'), { recursive: true });
+  await cp(join(source, 'codec', 'api', 'wels'), join(include, 'wels'), { recursive: true });
+  const adapter = new URL('./openh264/forward.c', import.meta.url);
+  const object = join(source, 'forward.o');
+  await run('cc', ['-std=gnu11', '-O2', '-I' + include, '-c', fileURLToPath(adapter), '-o', object]);
+  await run('ar', ['rcs', join(lib, 'libopenh264.a'), object]);
+  await writeFile(join(lib, 'pkgconfig', 'openh264.pc'), [
+    'prefix=' + prefix, 'Name: OpenH264 ABI adapter', 'Description: Optional external encoder',
+    'Version: ' + version, 'Libs: -L${prefix}/lib -lopenh264 -ldl -pthread', 'Cflags: -I${prefix}/include', '',
+  ].join('\n'));
 }
 
 async function verifiedLibrary(library, cache) {
