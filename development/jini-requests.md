@@ -106,3 +106,11 @@ Jini 0.7.7 provides app-owned Codex rollouts and an isolated SQLite index throug
 ## Child-program confinement
 
 - **Expose OS sandbox policies through the existing process guard port.** Studio already delegates process launch and guard orchestration to Jini. Replacing its OS-policy adapter requires the current macOS read and write scopes and Linux staging-only enforcement, including readiness checks and refusal when a required backend is unavailable. Preserve Studio's per-job readable and writable paths and engine-specific refusal mapping.
+
+## Runtime helpers
+
+- **Report late default-browser launcher failures.** The 0.7.62 opener settles as unconfirmed after five seconds. Offer a callback or child lifecycle port that can still report a later launch failure, allow an injected launcher for tests, and preserve the existing Unix fallback and silent handling of signal termination.
+- **Provide a tool-call queue with a drain operation.** Serialize writes, track concurrent reads independently and wait for both during shutdown, including work queued while draining. Keep a failed write from blocking the next write.
+- **Provide safe input field summaries.** Format deduplicated JSON Pointer paths with root handling and caller-set caps. Include explicitly requested custom refinement messages only, while omitting standard schema messages and input values.
+- **Define the compatibility policy for legacy WAV chunk identifiers.** The current Studio reader uses Node ASCII decoding, which masks high bits in identifiers. The 0.7.62 validator compares the raw bytes and rejects inputs Studio currently accepts. A compatible migration needs an explicit host-selected legacy parsing policy.
+- **Expose React lifetime guards.** Provide an action guard invalidated by unmount and a subscription guard that disposes tracked subscriptions and suppresses stale callbacks and calls across effect cleanup and remount.
