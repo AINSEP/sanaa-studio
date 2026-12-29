@@ -5,12 +5,12 @@ import { z } from 'zod';
 import { chatEventChannel } from '../adapters/jini/event-channel.js';
 import type { compose } from '../composition/index.js';
 import type { EventChannel } from '../ports/event-channel.js';
-import { json, readJson, sendFailure } from './io.js';
+import { clientSignal, json, readJson, sendFailure } from './io.js';
 
 type Host = Awaited<ReturnType<typeof compose>>;
 type Run = NonNullable<ReturnType<Host['chat']['run']>>;
 /** One connection that carries every reply a page follows this way, and what stops each of them. */
-type Shared = { res: ServerResponse; channel: EventChannel; stops: Set<() => void> };
+type Shared = { res: ServerResponse; channel: EventChannel; stops: Set<() => void>; signal: AbortSignal };
 const shared = new WeakMap<Host, Map<string, Shared>>();
 
 /**
@@ -24,7 +24,7 @@ export function openChatStream(host: Host, res: ServerResponse, name: string | n
   if (!key || streams.has(key)) throw new Refusal('invalid_input', 'Send a new chat stream ID.');
   // The page can go while its access is still being checked. That close has been and gone, so nothing would forget it.
   if (res.destroyed) return;
-  const stream: Shared = { res, channel: chatEventChannel(res), stops: new Set() };
+  const stream: Shared = { res, channel: chatEventChannel(res), stops: new Set(), signal: clientSignal(res) };
   streams.set(key, stream);
   stream.channel.open();
   stream.channel.onClose(() => { streams.delete(key); for (const stop of stream.stops) stop(); });
@@ -32,7 +32,8 @@ export function openChatStream(host: Host, res: ServerResponse, name: string | n
 
 export async function streamChat(host: Host, req: IncomingMessage, res: ServerResponse) {
   const stream = namedStream(host, req);
-  const result = await host.dispatcher.call({ id: 'chat.send', input: await readJson(req) }, 'owner');
+  const result = await startChat(host, { req, res, stream });
+  if (!result) return;
   if (!result.ok) return sendFailure(res, result, host.errors);
   const started = z.object({ id }).parse(result.value);
   const run = host.chat.run(started.id);
@@ -41,6 +42,16 @@ export async function streamChat(host: Host, req: IncomingMessage, res: ServerRe
   if (stream) return follow(stream, { res, run, stop });
   if (res.destroyed) return stop();
   answer(res, { run, stop });
+}
+
+async function startChat(host: Host, { req, res, stream }: { req: IncomingMessage; res: ServerResponse; stream?: Shared }) {
+  const client = clientSignal(res);
+  const signal = stream ? AbortSignal.any([client, stream.signal]) : client;
+  if (client.aborted) return;
+  const input = await readJson(req);
+  if (client.aborted) return;
+  if (signal.aborted) throw streamClosed();
+  return host.dispatcher.call({ id: 'chat.send', input }, 'owner', { signal });
 }
 
 /** A reply on its own response, which ends with it. A page that leaves first stops the reply. */
@@ -65,7 +76,7 @@ function namedStream(host: Host, req: IncomingMessage) {
   const name = new URL(req.url ?? '/', 'http://studio.invalid').searchParams.get('hub');
   if (name === null) return undefined;
   const stream = shared.get(host)?.get(name);
-  if (!stream) throw streamClosed();
+  if (!stream || stream.signal.aborted) throw streamClosed();
   return stream;
 }
 

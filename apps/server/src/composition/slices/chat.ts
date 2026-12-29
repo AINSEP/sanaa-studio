@@ -1,3 +1,4 @@
+import { createStreamingRedactor } from '@jini-ai/core/redaction';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Tool } from '@sanaa/contracts';
 import { chatTools, createChat, type ChatAttachments, type ChatFiles, type ChatFolders, type ChatProvider, type ChatSelection, type ChatService, type SessionKey } from '@sanaa/chat';
@@ -17,6 +18,7 @@ export async function mountChat(required: {
     provider.sessionScope?.(id, root, { model, folder }) ?? JSON.stringify(['cli-v1', id, root, model, folder]);
   const history = bindHistory({ kernel: db.kernel, sql: db.port, sessionScope: scope, owner, clock });
   const service = createChat({ history, provider, selection, attachments, settings: bindChatSettings({ sql: db.port, clock }), now: clock, id: randomUUID, token: () => randomBytes(32).toString('hex'),
+    redactReply: token => createStreamingRedactor({ vendorKeys: true, exactSecrets: [token], marker: '[redacted]' }),
     timing: sample => { process.stderr.write(JSON.stringify({ event: 'chat.cli.timing', ...sample }) + '\n'); },
     report: error => errors.reporter.record({ error, step: 'Run local chat', operation: 'chat.run' }).errorId });
   return { ...chatTools({ chat: service, approve: approvals.respond, folders, files }), service };

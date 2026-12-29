@@ -110,6 +110,7 @@ async function execute<P extends Plan, S, J extends Job>({ setup, work, set }: {
   const signal = work.abort.signal;
   if (signal.aborted) { set(work.job, cancelled); return; }
   let job = set(work.job, { state: 'running' });
+  const startedAt = job.updatedAt;
   let staging: ModuleStaging | undefined;
   let outcome: Partial<Job> | Partial<J>;
   try {
@@ -123,6 +124,9 @@ async function execute<P extends Plan, S, J extends Job>({ setup, work, set }: {
     outcome = signal.aborted ? cancelled
       : jobFailure(error, failure => setup.services.report(failure, setup.messages.report), setup.messages.failed);
   }
+  if (outcome.state === 'failed') setup.services.failedJob?.({
+    id: job.id, enqueuedAt: work.job.updatedAt, startedAt, code: outcome.code ?? 'incident',
+  });
   await staging?.dispose().catch((error: unknown) => { setup.services.report(error, 'Remove ' + setup.messages.label + ' job staging'); });
   set(job, outcome);
 }

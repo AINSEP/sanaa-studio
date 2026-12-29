@@ -1,12 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { classifyAgentServiceFailure } from '@jini-ai/agent-runtime';
 import { createStreamingRedactor, redactSecrets } from '@jini-ai/core/redaction';
-import { chatEvent, Refusal, SessionLost, type ChatEvent } from '@sanaa/contracts';
+import { chatTextChunks, chatEvent, Refusal, SessionLost, type ChatEvent } from '@sanaa/contracts';
 import { z } from 'zod';
 import type { externalDriver } from './external-driver.js';
 import type { models } from './profile.js';
-
-const textLimit = 24_000;
 
 // A CLI that reports no figure sends null or nothing; one that cannot be shown is dropped, not the whole event.
 const figure = z.number().nonnegative().optional().catch(undefined);
@@ -64,7 +62,7 @@ export function createNativeEvents({ emit, token, provider }: { emit(event: Chat
   }
   function send(redacted: string) {
     if (!redacted) return;
-    for (const chunk of textChunks(redacted)) publish({ kind: 'text', text: chunk });
+    for (const chunk of chatTextChunks(redacted)) publish({ kind: 'text', text: chunk });
   }
   const publish = (value: unknown) => publishEvent(emit, value);
   function finish(exit: NativeExit) {
@@ -163,24 +161,6 @@ function stopMessage(reason?: string) {
 // OpenCode names MCP tools server_tool, so Studio's tools arrive as jini_*.
 function studioTool(name: string, provider: keyof typeof models | typeof externalDriver) {
   return name.startsWith('mcp__jini__') || (provider === 'opencode' && name.startsWith('jini_'));
-}
-
-// A large delta or redaction can pass the outgoing cap. Split only between surrogate pairs.
-function textChunks(value: string) {
-  const chunks: string[] = [];
-  for (let start = 0; start < value.length;) {
-    let end = Math.min(start + textLimit, value.length);
-    if (end < value.length && splitsPair(value, end)) end -= 1;
-    chunks.push(value.slice(start, end));
-    start = end;
-  }
-  return chunks.length > 0 ? chunks : [value];
-}
-
-function splitsPair(value: string, index: number) {
-  const before = value.charCodeAt(index - 1);
-  const after = value.charCodeAt(index);
-  return before >= 0xd800 && before <= 0xdbff && after >= 0xdc00 && after <= 0xdfff;
 }
 
 // Keep counts, cost, time and the one actionable stop reason. Vendor metadata stays in the worker.

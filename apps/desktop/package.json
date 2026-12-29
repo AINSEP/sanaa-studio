@@ -11,6 +11,7 @@
     "@jini-ai/node-adapters": "0.7.63",
     "electron-updater": "6.8.3",
     "@sanaa/contracts": "workspace:*",
+    "@sanaa/trace-sqlite": "workspace:*",
     "@jini-ai/desktop-host": "0.7.63",
     "@jini-ai/core": "0.7.63",
     "@jini-ai/sidecar": "0.7.63",

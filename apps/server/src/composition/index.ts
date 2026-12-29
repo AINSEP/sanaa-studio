@@ -1,3 +1,6 @@
+import { bindJobFailures } from '../adapters/jini/job-records.js';
+import type { LocalTrace } from '@sanaa/trace-sqlite';
+import { observabilityTools } from '../adapters/jini/observability.js';
 import { desktopUpdateTools, type DesktopUpdateCall } from '../desktop-update-tools.js';
 import type { LiveEditors } from '@sanaa/contracts';
 import { projectLibrary } from './bridges/project-library.js';
@@ -69,7 +72,7 @@ type ModuleSource = readonly ModuleDefinition[] | ((editors: LiveEditors) => Pro
  * `engineInstaller` downloads module engines into `root`; tests pass one that serves small local archives.
  */
 type ComposeOptions = { connectors?: Connectors; desktopUpdates?: DesktopUpdateCall; root: string; path: string; parentPid: number; pid: number; windows: boolean; mediaPlugin?: string; bundledSkillsRoot?: string; agent?: ChatProvider; pdfLaunch?: EngineLauncher;
-  fontCatalog?: FontCatalog; textFonts?: string; folderPicker?: FolderPicker; voiceSource?: string; modules?: ModuleSource; engineInstaller?: ModuleInstaller; observability?: ObservabilityPort; agentSelfApproval?: boolean; onLocalAccessLocked?: Parameters<typeof studioTools>[0]['onLocalAccessLocked'] };
+  fontCatalog?: FontCatalog; textFonts?: string; folderPicker?: FolderPicker; voiceSource?: string; modules?: ModuleSource; engineInstaller?: ModuleInstaller; observability?: ObservabilityPort; trace?: LocalTrace; agentSelfApproval?: boolean; onLocalAccessLocked?: Parameters<typeof studioTools>[0]['onLocalAccessLocked'] };
 
 export async function compose(required: ComposeOptions) {
   const { root } = required;
@@ -110,8 +113,9 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   const catalog = typeof required.modules === 'function' ? await required.modules(editorLive.editors)
     : required.modules ?? productionModules({ ...locations, editors: editorLive.editors }, pdfEngine());
   const editors = { root, sites: catalog.flatMap(definition => definition.editor ? [definition.editor] : []) };
+  const jobFailures = bindJobFailures(required.trace?.signals, clock);
   const { tools, routes, state, modules } = mountModules({ catalog, sql: db.port, clock, errors, approvals, serialize: queue.serialize,
-    installer: required.engineInstaller ?? createEngineInstaller({ root }), studio: { memory, activity, approvals, settings, onLocalAccessLocked: required.onLocalAccessLocked }, services: moduleServices({ work: temporary, library, files, errors, settings, clock, filing }) });
+    jobFailures, installer: required.engineInstaller ?? createEngineInstaller({ root }), studio: { memory, activity, approvals, settings, onLocalAccessLocked: required.onLocalAccessLocked }, services: moduleServices({ work: temporary, library, files, errors, settings, clock, filing, jobFailures }) });
   rollback.push(() => modules.close());
   const plugin = await mountMediaPlugin(required.mediaPlugin, required.bundledSkillsRoot);
   const secrets = await openSecrets(root);
@@ -122,6 +126,7 @@ async function mountHost(input: HostInput, rollback: Rollback) {
     captionGeneration: { start: video.service.startCaption, prepareAudio, status: voice.captionStatus, transcribe: voice.transcribeCaption } });
   const connectors = required.connectors ?? openConnectors(secrets.connectorCredential);
   tools.attach([library, bindMediaCache(cache), canvas, video, plugin, agentPluginTools(openAgentPlugins(root)), skillTools(openSkills(root)), secretTools(secrets, entry), connectorTools(connectors), chat, fonts, brands, project, mediaReferences({ canvas: canvas.service, project: project.service }), modules.contributor]);
+  if (required.trace) tools.attach([observabilityTools(required.trace)]);
   if (required.desktopUpdates) tools.attach([{ tools: desktopUpdateTools(required.desktopUpdates) }]);
   await modules.start();
   const registry = tools.tools;
@@ -158,7 +163,7 @@ async function mountMedia(input: HostInput, mediaInput: {
   files: Awaited<ReturnType<typeof libraryMedia>>['files']; installer: ReturnType<typeof createInstaller>; temporary: string;
   serialize: ReturnType<typeof createCallQueue>['serialize'];
 }) {
-  const { required: { root, fontCatalog, textFonts }, db, errors, clock } = input;
+  const { required: { root, fontCatalog, textFonts, trace }, db, errors, clock } = input;
   const { files, installer, temporary, serialize } = mediaInput;
   await rm(temporary, { force: true, recursive: true });
   await mkdir(temporary, { mode: 0o700, recursive: true });
@@ -175,7 +180,7 @@ async function mountMedia(input: HostInput, mediaInput: {
   const videoLibrary = libraryVideo({ library, files, clock });
   const media = createNativeMedia({ cache, directory: temporary, installer, library: videoLibrary });
   const prepareAudio = prepareCaptionMix({ directory: temporary, installer, library: videoLibrary });
-  const video = await slices.video.mount({ sql: db.port, media, clock, report: error => {
+  const video = await slices.video.mount({ sql: db.port, media, clock, failedJob: bindJobFailures(trace?.signals, clock)('media', 'video'), report: error => {
     return errors.reporter.record({ error, step: 'Run video job', operation: 'video.job' }).errorId;
   } });
   return { library, fonts, canvas, brands, media, video, cache, prepareAudio };
@@ -190,11 +195,11 @@ function memoryReader(required: { parentPid: number; pid: number; windows: boole
 /** The live tool surface, the route registry and the module lifecycle that changes both. */
 function mountModules(required: { catalog: readonly ModuleDefinition[]; sql: SqlPort; clock(): number; errors: ReturnType<typeof createErrors>;
   approvals: ReturnType<typeof createApprovals>; studio: Omit<Parameters<typeof studioTools>[0], 'routes' | 'state' | 'installable'>;
-  services: Parameters<typeof createModules>[0]['services']; installer: ModuleInstaller; serialize: ReturnType<typeof createCallQueue>['serialize'] }) {
+  services: Parameters<typeof createModules>[0]['services']; jobFailures: ReturnType<typeof bindJobFailures>; installer: ModuleInstaller; serialize: ReturnType<typeof createCallQueue>['serialize'] }) {
   const tools = createToolSurface();
   const routes = createRouteRegistry({ tools });
   const state = createStudioState();
-  const engines = createModuleEngines({ installer: required.installer, clock: required.clock,
+  const engines = createModuleEngines({ installer: required.installer, clock: required.clock, failedJob: required.jobFailures('installs', 'engine'),
     report: (error, step) => required.errors.reporter.record({ error, step, operation: 'modules.engine' }).errorId });
   const modules = createModules({ catalog: required.catalog, tools, routes, approvals: required.approvals, engines, serialize: required.serialize,
     store: createModuleStore({ sql: required.sql, now: required.clock }), studio: (table, installable) => studioTools({ ...required.studio, installable, routes: table, state }),

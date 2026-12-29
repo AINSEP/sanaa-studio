@@ -1,4 +1,4 @@
-import { defineTool, empty, exampleId, id, label } from '@sanaa/contracts';
+import { defineTool, empty, exampleId, id, label, lookUp, unread } from '@sanaa/contracts';
 import { z } from 'zod';
 import type { secretEntry } from './entry.js';
 
@@ -32,8 +32,15 @@ export function secretTools(secrets: Secrets, entry: ReturnType<typeof secretEnt
     defineTool({ id: 'secrets.replace', description: 'Ask the owner to enter a replacement value on the Secrets page. Send the ID and current revision from secrets.list.',
       input: target, example: { id: exampleId, revision: 1 }, risk: 'write', serialize: false,
       run: (input, { signal }) => entry.request({ action: 'replace', ...input }, signal) }),
-    defineTool({ id: 'secrets.remove', description: 'Delete a stored secret using its ID and current revision from secrets.list. Requires owner approval.',
+    defineTool({ id: 'secrets.remove', approvalLabel: 'Delete saved secret',
+      approvalSubject: input => secretRemoval(secrets, input), description: 'Delete a stored secret using its ID and current revision from secrets.list. Requires owner approval.',
       input: target, example: { id: exampleId, revision: 1 }, risk: 'irreversible', approval: 'always',
       run: async input => ({ removed: await secrets.remove(input) }) }),
   ] };
+}
+
+async function secretRemoval(secrets: Secrets, { id, revision }: SecretTarget) {
+  const secret = await lookUp(async () => (await secrets.list()).find(row => row.id === id && row.revision === revision));
+  if (!secret) return unread('Delete a saved secret Studio could not identify (ID {id})?', id);
+  return { sentence: 'Delete the saved secret {name}?', values: { name: secret.label }, covers: ['id', 'revision'] };
 }

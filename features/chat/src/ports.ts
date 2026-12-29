@@ -1,5 +1,8 @@
 import type { ChatAgent, ChatAttachmentRef, ChatEvent, ChatInput, ChatMessage, ChatSettings, ClaimedAttachment, CliCapabilities, ConfirmCliAction, Conversation, ProviderId, ProviderStatus } from '@sanaa/contracts';
 
+/** One ordered reply stream, with its unresolved text flushed before the terminal record. */
+export type ReplyRedactor = { push(delta: string): string; flush(): string };
+
 export type Turn = {
   id: string; provider: ProviderId; message: string; history: string; token: string; session?: string; reasoning?: ChatInput['reasoning'];
   /** Where the owner was when they sent the message. */

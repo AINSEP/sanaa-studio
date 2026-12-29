@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ChatSettingsDialog } from '@jini-ai/chat/react';
+import { useChatSettingsDialog, type ChatSettingsDialog } from '@jini-ai/chat/react';
 import type { ChatPaneComposerHandle } from '@jini-ai/chat/react/chat-pane';
 import type { useT } from '@jini-ai/ui';
 import { useCachedLoader, useFetchMutation, useFetchQuery } from '@jini-ai/ui/fetch-query';
@@ -21,6 +21,8 @@ type Options = {
 
 export function useAgentBehavior({ session, t, ...chat }: Options) {
   const settings = useBehaviorSettings(session);
+  // The header remounts when the loading pane is replaced by the conversation pane.
+  const dialog = useChatSettingsDialog({});
   const options = { settings, invoke: session.invoke, t };
   const access = useSettingSave(options);
   const ports: BehaviorPorts = {
@@ -31,7 +33,7 @@ export function useAgentBehavior({ session, t, ...chat }: Options) {
     permissions: permissionsPort({ access, personal: useSettingSave(options), t }),
   };
   useStopOnExit(chat, settings.data?.stopOnExit);
-  return { ports, reload: settings.refetch };
+  return { ports, reload: settings.refetch, dialog };
 }
 
 function useStopOnExit({ composer, visible, activeRun }: Omit<Options, 'session' | 't'>, enabled?: boolean) {

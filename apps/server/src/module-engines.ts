@@ -1,9 +1,9 @@
 import { unavailablePlatform } from './adapters/craft/release.js';
 import { randomUUID } from 'node:crypto';
-import { Refusal, type CraftRelease, type EngineJob, type EngineProgress, type ModuleEngine, type ModuleEngineDeclaration, type ModuleInstaller } from '@sanaa/contracts';
+import { Refusal, type CraftRelease, type EngineJob, type EngineProgress, type ModuleEngine, type ModuleEngineDeclaration, type ModuleInstaller, type ModuleJobFailure } from '@sanaa/contracts';
 
 type Running = { jobId: string; controller: AbortController; done: Promise<void> };
-type Required = { installer: ModuleInstaller; clock(): number; report(error: unknown, step: string): string };
+type Required = { installer: ModuleInstaller; clock(): number; failedJob?(input: ModuleJobFailure): void; report(error: unknown, step: string): string };
 type Activation = (signal: AbortSignal) => Promise<void>;
 
 const keepFinished = 16;
@@ -158,6 +158,10 @@ async function execute({ required, set, running }: State, { job: first, signal, 
     outcome = { state: 'succeeded', phase: 'done', message: null };
   } catch (error) {
     outcome = failure({ required, signal, error, activating: job.phase === 'activating' });
+    if (outcome.state === 'failed') required.failedJob?.({
+      id: job.id, enqueuedAt: first.updatedAt, startedAt: first.updatedAt,
+      code: error instanceof Refusal ? error.code : 'incident',
+    });
   } finally {
     running.delete(first.moduleId);
   }

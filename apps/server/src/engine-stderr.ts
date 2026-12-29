@@ -1,6 +1,7 @@
 import { homedir } from 'node:os';
 import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
-import { redactSecrets } from '@jini-ai/core/redaction';
+import { redactedError } from '@jini-ai/observability';
+import { exportSafeName, redactSecrets } from '@jini-ai/core/redaction';
 import { ProgramFailure } from './adapters/process.js';
 
 const tailLength = 4000;
@@ -9,7 +10,12 @@ const homes = /(?:\/(?:Users|home)\/|[A-Za-z]:\\Users\\)[^/\\\s"':]+/g;
 /** The reporter keeps only an error's message and stack, so a failed engine's last words are added to the message. */
 export function withEngineStderr(observability: ObservabilityPort, exactSecrets: () => (string | undefined)[]): ObservabilityPort {
   return { ...observability,
-    reportError: input => observability.reportError({ ...input, error: explained(input.error, exactSecrets()) }) };
+    reportError(input) {
+      const known = [...input.context.exactSecrets ?? [], ...exactSecrets()].filter(value => value !== undefined);
+      const error = redactedError({ error: explained(input.error, known) }, { exactSecrets: known });
+      if (exportSafeName(error.name, { exactSecrets: known }) === undefined) error.name = 'Error';
+      return observability.reportError({ ...input, error });
+    } };
 }
 
 function explained(error: unknown, exactSecrets: (string | undefined)[]) {

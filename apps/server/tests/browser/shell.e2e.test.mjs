@@ -115,3 +115,27 @@ test('Studio shell layouts', { timeout: 180_000 }, async t => {
     }
   }
 });
+
+test('chat settings stay open when saved history finishes loading', { timeout: 30_000 }, async t => {
+  const data = await mkdtemp(resolve('.cache/chat-settings-'));
+  const studio = await startStudio(data);
+  t.after(async () => { await studio.stop(); await rm(data, { recursive: true, force: true }); });
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await shellFixture(page, 'light');
+  const history = Promise.withResolvers();
+  await page.route('**/api/tools/call', async route => {
+    if (route.request().postDataJSON()?.id === 'chat.history') await history.promise;
+    await route.fallback();
+  });
+  try {
+    await page.goto(studio.address + '/plugins');
+    const settings = page.getByRole('dialog', { name: 'Chat settings' });
+    await page.getByRole('button', { name: 'Chat settings' }).click();
+    await settings.waitFor();
+    history.resolve();
+    await page.locator('.jini-composer').waitFor();
+    assert.ok(await settings.isVisible(), 'Loading a conversation must preserve the open settings dialog.');
+  } finally { history.resolve(); }
+});

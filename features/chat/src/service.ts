@@ -1,5 +1,5 @@
 import { chatRunMs, chosenProvider, CliFailure, Refusal, SessionLost, threadId, type ChatAgent, type ChatInput, type ChatMessage, type ClaimedAttachment, type Conversation, type ProviderId, type ProviderStatus } from '@sanaa/contracts';
-import type { ChatAttachments, ChatHistory, ChatProvider, ChatSelection, ChatSettingsStore, Turn } from './ports.js';
+import type { ReplyRedactor, ChatAttachments, ChatHistory, ChatProvider, ChatSelection, ChatSettingsStore, Turn } from './ports.js';
 import { HISTORY_ROWS, promptHistory } from './prompt-history.js';
 import { createRun, type RunFailure } from './run.js';
 import { createChatSettings } from './settings/service.js';
@@ -9,11 +9,12 @@ type Run = ReturnType<typeof createRun>;
 type Dependencies = {
   history: ChatHistory; provider: ChatProvider; selection?: ChatSelection; id(): string; token(): string; now(): number; report(error: unknown): string;
   timing?(input: Timing): void;
+  redactReply(token: string): ReplyRedactor;
   settings?: ChatSettingsStore; attachments?: ChatAttachments;
 };
 
 export interface ChatService {
-  start(input: ChatInput): Promise<{ id: string }>;
+  start(input: ChatInput, signal?: AbortSignal): Promise<{ id: string }>;
   read(conversationId?: string): Promise<ChatMessage[]>;
   list(): Promise<Conversation[]>;
   create(): Promise<Conversation>;
@@ -40,11 +41,16 @@ export function createChat(deps: Dependencies): ChatService {
   const settings = createChatSettings({ history: deps.history, store: deps.settings, select: runtime.select,
     selected: async () => chosenProvider.safeParse(await runtime.selected()).data });
   return {
-    async start(input) {
+    async start(input, signal) {
+      signal?.throwIfAborted();
       const conversationId = input.conversationId ?? threadId;
       replies.ensureIdle(conversationId);
       const run = prepareRun(deps, input);
-      replies.begin(conversationId, run, () => execute({ deps, run, input, settings, claimed }));
+      replies.begin(conversationId, run, async () => {
+        signal?.addEventListener('abort', run.stop, { once: true });
+        try { await execute({ deps, run, input, settings, claimed }); }
+        finally { signal?.removeEventListener('abort', run.stop); }
+      });
       return { id: run.id };
     },
     ...conversations(deps, { settings, replies }),
@@ -191,7 +197,8 @@ function prepareRun(deps: Dependencies, input: ChatInput) {
   const assistant: ChatMessage = { id: input.assistantMessageId ?? deps.id(), createdAt: deps.now(),
     role: 'assistant', content: '', agentId: input.provider, runId: id, runStatus: 'running' };
   if (input.userMessageId === assistant.id) throw new Refusal('invalid_input', 'Chat message IDs must be distinct.');
-  return createRun({ id, token: deps.token(), assistant, now: deps.now,
+  const token = deps.token();
+  return createRun({ id, token, assistant, now: deps.now, redactor: deps.redactReply(token),
     timing: (stage, ms) => deps.timing?.({ id, provider: input.provider, stage, ms }) });
 }
 async function readHistory(history: ChatHistory, id: string, active: () => Run | undefined): Promise<ChatMessage[]> {
@@ -216,6 +223,7 @@ async function execute(job: Execution) {
     if (title) await deps.history.rename({ id, title }, 'generated');
     await attach(job, turn);
     await converse(job, await resume(deps, turn, id), id);
+    run.flushText();
     run.signal.throwIfAborted();
     if (!run.events.some(event => event.kind === 'text' && event.text.trim())) {
       throw new Refusal('unavailable', 'The assistant did not return a reply. Try again.');
@@ -224,6 +232,7 @@ async function execute(job: Execution) {
     failure = run.isStopped() ? undefined : publicError(deps, error, run.signal);
   } finally {
     clearTimeout(timer);
+    run.flushText();
     run.revoke();
     await release(job);
     if (saved) failure = await saveTerminal(job, { id, failure });
@@ -277,6 +286,7 @@ async function savePrompt(job: Execution, id: string, persisted: () => void): Pr
 async function converse({ deps, run }: Execution, turn: Turn, conversationId: string) {
   const request = (input: Turn) => deps.provider.run({ turn: input, signal: run.signal, emit: run.emit, spawned: run.spawned });
   const key = sessionKey(turn, conversationId);
+  run.signal.throwIfAborted();
   const result = await request(turn).catch(async error => {
     // A sign-in, network or model failure says nothing about the saved session, so the next message still resumes it.
     if (!turn.session || run.signal.aborted || !(error instanceof SessionLost)) throw error;

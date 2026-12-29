@@ -19,18 +19,19 @@ const config = z.object({
   SANAA_TRACE_PATH: z.string().refine(isAbsolute, 'SANAA_TRACE_PATH must be absolute').optional(),
   SANAA_TRACE_SCENARIO: z.string().regex(/^[\w.-]{1,64}$/).default('default'),
   SANAA_TRACE_COMMIT: z.string().regex(/^[\w.-]{1,64}$/).default('unknown'),
-  SANAA_TRACE_LOCAL: z.literal('1').optional(),
+  SANAA_TRACE_LOCAL: z.literal('1').optional(), SANAA_TRACE_APP_VERSION: z.string().optional(),
 });
 
 export function startWorker() {
   const { SANAA_AGENT_STATE: state, SANAA_COMMAND_GUIDANCE: commandGuidance,
-    SANAA_TRACE_PATH: path, SANAA_TRACE_SCENARIO: scenario, SANAA_TRACE_COMMIT: commit, SANAA_TRACE_LOCAL: local } = config.parse(process.env);
-  const settings = path ? { path, scenario, commit, local: local === '1' } : undefined;
+    SANAA_TRACE_PATH: path, SANAA_TRACE_SCENARIO: scenario, SANAA_TRACE_COMMIT: commit, SANAA_TRACE_LOCAL: local, SANAA_TRACE_APP_VERSION: appVersion } = config.parse(process.env);
+  const settings = path ? { path, scenario, commit, local: local === '1', appVersion, role: 'agent-worker' } : undefined;
   const trace = settings ? createWorkerTrace(async () => {
     const lease = await openTrace({ settings }, { onFailure: reportTraceFailure });
     if (!lease) throw new Error('The local trace is unavailable.');
     return lease;
   }, reportTraceFailure) : undefined;
+  if (settings?.local) void trace?.get();
   // The server passes the driver's variables only when it offers the driver.
   const driver = externalDriverEnvironment(process.env);
   const base = baseEnvironment(process.env);

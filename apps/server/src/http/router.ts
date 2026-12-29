@@ -22,6 +22,7 @@ type Request = { req: IncomingMessage; res: ServerResponse; path: string; matche
 type Runtime = {
   access: LocalAccessPolicy; address: string; ownerSession: OwnerSession; mcpToken: string; studio: string;
   pageEvents?: RequestListener;
+  diagnostics?: ReturnType<typeof import('../adapters/jini/observability.js').observabilityRoutes>;
   host: Awaited<ReturnType<typeof compose>>;
 };
 
@@ -33,10 +34,10 @@ export async function route(runtime: Runtime, req: IncomingMessage, res: ServerR
   const credentials = accessCredentials(runtime, { req, path });
   const admission = runtime.access.trustedSite(req, { address: runtime.address, isPage, credentials });
   if (!admission.ok) return rejectSite(res, admission, isPageDocument(req) && isPage(path));
-  const tracked = trackRoute(pattern => runtime.host.errors.observability.trackRequest({ method: req.method ?? 'GET', path: pattern }));
+  const tracked = trackRoute(runtime.host.errors.observability.trackRequest({ method: req.method ?? 'GET', path: 'unmatched' }));
   try {
     const input = { req, res, path, matched: tracked.matched };
-    const result = await operation(runtime.host.errors, { name: 'http.request', work: async () => ok(await dispatch(runtime, input)) });
+    const result = await tracked.run(() => operation(runtime.host.errors, { name: 'http.request', work: async () => ok(await dispatch(runtime, input)) }));
     if (!result.ok) sendFailure(res, result, runtime.host.errors);
   } finally {
     tracked.end(res);
@@ -67,15 +68,14 @@ function acceptsJson(runtime: Runtime, input: Pick<Request, 'req' | 'path'>) {
   return runtime.access.acceptsJson(input.req, runtime.address, accessCredentials(runtime, input));
 }
 
-// A request is tracked from the moment its route matches, so the trace only ever holds a route pattern, never an address.
-function trackRoute(start: (pattern: string) => ReturnType<Runtime['host']['errors']['observability']['trackRequest']>) {
-  let open: { pattern: string; tracker: ReturnType<typeof start> } | undefined;
-  const matched = (pattern: string) => (open ??= { pattern, tracker: start(pattern) });
+// Start the scope before the first settings query. Only the registered pattern is saved at the end.
+function trackRoute(tracker: ReturnType<Runtime['host']['errors']['observability']['trackRequest']>) {
+  let pattern: string | undefined;
   return {
-    matched: (pattern: string) => { matched(pattern); },
+    run: <T>(work: () => T) => tracker.run ? tracker.run(work) : work(),
+    matched: (label: string) => { pattern ??= label; },
     end(res: ServerResponse) {
-      const { pattern, tracker } = matched('unmatched');
-      tracker.end({ statusCode: res.statusCode, routePattern: pattern, quietWhenFast: res.getHeader(QUIET_REQUEST_HEADER) === '1' });
+      tracker.end({ statusCode: res.statusCode, routePattern: pattern ?? 'unmatched', quietWhenFast: res.getHeader(QUIET_REQUEST_HEADER) === '1' });
     },
   };
 }
@@ -97,6 +97,7 @@ function isRead(req: IncomingMessage) { return req.method === 'GET' || req.metho
 async function dispatch(runtime: Runtime, input: Request) {
   const { req, res, path } = input;
   if (at(input, '/mcp')) return mcp(runtime, req, res);
+  if (runtime.diagnostics?.paths.has(path)) return ownerDiagnostics(runtime, input, runtime.diagnostics.handle);
   if (path.startsWith('/api/')) return api(runtime, input);
   if (!isRead(req)) throw new Refusal('not_found', 'Route not found.');
   if (under(input, '/editors/')) return sendEditorFile(req, res, { ...runtime.host.editors, path, origin: runtime.address });
@@ -282,6 +283,14 @@ async function stageMedia({ address, host }: Runtime, { req, res }: Request) {
   const declaredBytes = length === undefined ? undefined : Number(length);
   try { return json(res, await host.files.stage(req.iterator({ destroyOnReturn: false }), { name, declaredBytes })); }
   catch (error) { req.resume(); throw error; }
+}
+
+function ownerDiagnostics(runtime: Runtime, input: Request, handle: RequestListener) {
+  if (!shellAuthorized(runtime, input.req)) {
+    return json(input.res, refuse('unavailable', 'The Studio shell session is required.'), 403);
+  }
+  input.matched(input.path);
+  return pageEvents(handle, input);
 }
 
 async function pageEvents(handle: RequestListener, { req, res }: Request) {

@@ -19,3 +19,14 @@ test('the failure record of an engine run keeps a clean tail of its stderr', () 
   assert.ok(message.endsWith('last words'));
   assert.ok(!message.includes(key) && !message.includes(homedir()) && message.length < 4200);
 });
+
+test('a credential-shaped exception name reaches the provider as Error', () => {
+  const names: string[] = [];
+  const observability = { ...createNoopObservabilityPort({}),
+    reportError: ({ error }: { error: unknown }) => { names.push((error as Error).name); return true; } };
+  const secret = 'sk-ant-api03-' + 'a1B2c3D4'.repeat(6);
+  const error = Object.assign(new Error('Unable to complete the operation.'), { name: secret });
+  createErrors({ observability }).reporter.record({ error, operation: 'test.engine', step: 'Run engine' });
+  assert.deepEqual(names, ['Error']);
+  assert.equal(error.name, secret);
+});

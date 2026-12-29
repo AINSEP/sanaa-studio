@@ -1,4 +1,4 @@
-import { defineTool, empty } from '@sanaa/contracts';
+import { defineTool, empty, lookUp, unread } from '@sanaa/contracts';
 import { z } from 'zod';
 
 type Skill = { toolId: string; name: string; description: string; enabled: boolean };
@@ -28,10 +28,17 @@ export function skillTools(skills: Skills) {
     defineTool({ id: 'skills.set_enabled', description: 'Turn a standalone skill on or off using its ID from skills.list.',
       input: target.extend({ enabled: z.boolean() }), example: { ...example, enabled: true }, risk: 'write',
       run: async input => { await skills.setEnabled(input); return { updated: true }; } }),
-    defineTool({ id: 'skills.remove', description: 'Remove a standalone skill by ID. Requires owner approval.',
+    defineTool({ id: 'skills.remove', approvalLabel: 'Delete standalone skill',
+      approvalSubject: ({ toolId }) => skillRemoval(skills, toolId), description: 'Remove a standalone skill by ID. Requires owner approval.',
       input: target, example, risk: 'irreversible', approval: 'always',
       run: async ({ toolId }) => { await skills.remove(toolId); return { removed: true }; } }),
     defineTool({ id: 'skills.read', description: 'Read an enabled standalone skill by ID, or read one of its listed supporting files.',
       input: target.extend({ file: z.string().min(1).optional() }), example, risk: 'read', run: input => skills.read(input) }),
   ] };
+}
+
+async function skillRemoval(skills: Skills, toolId: string) {
+  const skill = await lookUp(async () => (await skills.list()).find(row => row.toolId === toolId));
+  if (!skill) return unread('Delete a skill Studio could not identify (ID {id})?', toolId);
+  return { sentence: 'Delete the standalone skill {name}?', values: { name: skill.name }, covers: ['toolId'] };
 }

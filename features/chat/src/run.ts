@@ -1,4 +1,5 @@
-import { Refusal, type ChatEvent, type ChatMessage, type Failure } from '@sanaa/contracts';
+import type { ReplyRedactor } from './ports.js';
+import { chatTextChunks, Refusal, type ChatEvent, type ChatMessage, type Failure } from '@sanaa/contracts';
 
 export type RunFailure = Omit<Failure, 'ok'>;
 export type Frame = ChatEvent | ({ kind: 'error' } & RunFailure) | { kind: 'end'; status: 'succeeded' | 'canceled' };
@@ -10,6 +11,7 @@ export interface ActiveRun {
   events: ChatEvent[];
   signal: AbortSignal;
   emit(event: ChatEvent): void;
+  flushText(): void;
   spawned(): void;
   mcpReady(): void;
   revoke(): void;
@@ -20,7 +22,7 @@ export interface ActiveRun {
   finish(failure?: RunFailure): void;
 }
 
-export function createRun(required: { id: string; token: string; assistant: ChatMessage; now(): number; timing(stage: 'mcp-ready' | 'first-text', ms: number): void }): ActiveRun {
+export function createRun(required: { id: string; token: string; assistant: ChatMessage; redactor: ReplyRedactor; now(): number; timing(stage: 'mcp-ready' | 'first-text', ms: number): void }): ActiveRun {
   const abort = new AbortController();
   const events: ChatEvent[] = [];
   let listener: ((frame: Frame) => void) | undefined;
@@ -35,8 +37,8 @@ export function createRun(required: { id: string; token: string; assistant: Chat
     required.timing(stage, Math.max(0, required.now() - started));
   }
 
-  function emit(event: ChatEvent) {
-    if (abort.signal.aborted || terminal.length) return;
+  const { emit, flushText } = redactReply({ redactor: required.redactor, append, active: () => !abort.signal.aborted && !terminal.length });
+  function append(event: ChatEvent) {
     bytes += JSON.stringify(event).length;
     // Far past any real reply: it only stops a CLI that never stops talking from filling memory.
     if (events.length >= 200_000 || bytes > 64_000_000) {
@@ -49,6 +51,7 @@ export function createRun(required: { id: string; token: string; assistant: Chat
   }
   return {
     id: required.id, token: required.token, assistant: required.assistant, events, emit, signal: abort.signal,
+    flushText,
     spawned() { started = required.now(); observed.clear(); },
     mcpReady() { mark('mcp-ready'); },
     stop() { if (!terminal.length && !abort.signal.aborted) { stopped = true; abort.abort(); } },
@@ -69,5 +72,21 @@ export function createRun(required: { id: string; token: string; assistant: Chat
       if (listener) events.length = 0;
       listener = undefined;
     },
+  };
+}
+
+
+/** Text may split a credential across deltas. Both the reader and chat history use the same masked events. */
+function redactReply({ redactor, append, active }: { redactor: ReplyRedactor; append(event: ChatEvent): void; active(): boolean }) {
+  const text = (value: string) => {
+    if (value) for (const chunk of chatTextChunks(value)) append({ kind: 'text', text: chunk });
+  };
+  return {
+    emit(event: ChatEvent) {
+      if (!active()) return;
+      if (event.kind === 'text') return text(redactor.push(event.text));
+      append(event);
+    },
+    flushText: () => text(redactor.flush()),
   };
 }
