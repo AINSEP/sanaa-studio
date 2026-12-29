@@ -39,7 +39,7 @@ On Linux, `doc.info` and the four typed export commands succeeded through MCP on
 
 - `anim.run_command` takes `videoAssetId`, a Library MP4, MOV or WebM. It is required by `file.import_video` and `file.video_info` and refused without them. Studio stages a copy into the job's read-only `in/` folder and sets the step's `path`; a caller's `path`, any `ffmpeg` parameter and reference mode are refused. `layer.set_video` and `file.publish` cannot share such a job.
 - Only video import, info and WebM export jobs may start one more program: Studio's own installed and hash-checked FFmpeg, named to the engine in `ANICRAFT_FFMPEG`. An FFmpeg on `PATH` is never used. FFmpeg runs inside the same sandbox, so it has the same files, no network, the same memory and time limits, and ends with the job. Without it the job is refused and names `media.ffmpeg.install`.
-- **macOS only.** On Linux the two video import commands are refused by the AniCraft adapter (`apps/server/src/adapters/anicraft/video.ts`); the bubblewrap rules still start the engine alone, and everything else works as before.
+- **macOS only.** On Linux, the Craft sandbox permits a single exec and cannot start an FFmpeg child. On Windows, AniCraft requires a staging-only policy and there is no implementing sandbox. Having the verified FFmpeg package installed is insufficient on either platform.
 - `anim.export` with `format: webm` calls `file.export_video` with a staged destination on macOS. Direct MP4 export requires x264. To get MP4 on macOS, export WebM and use `video.transcode` with the published VideoToolbox-enabled package.
 
 ## Open questions

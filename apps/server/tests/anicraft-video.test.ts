@@ -61,7 +61,9 @@ test('only a video import job gets FFmpeg, and only on macOS with Studio’s pac
   await assert.rejects(job({ platform: 'darwin', ffmpeg: async () => undefined }), (error: unknown) =>
     error instanceof Refusal && error.code === 'unavailable' && /needs FFmpeg.*media\.ffmpeg\.install/.test(error.message));
   await assert.rejects(job({ platform: 'linux', ffmpeg }), (error: unknown) =>
-    error instanceof Refusal && error.code === 'unavailable' && /only start Studio’s FFmpeg on macOS/.test(error.message));
+    error instanceof Refusal && error.code === 'unavailable' && /Linux sandbox cannot start FFmpeg as a second program/.test(error.message));
+  await assert.rejects(job({ platform: 'win32', ffmpeg: () => assert.fail('looked for FFmpeg without confinement') }),
+    (error: unknown) => error instanceof Refusal && error.code === 'unavailable' && /Windows staging sandbox/.test(error.message));
   await assert.rejects(job({ platform: 'darwin', ffmpeg }, 'image/png'), /MP4, MOV or WebM video/);
 });
 

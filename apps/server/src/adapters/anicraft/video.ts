@@ -7,6 +7,11 @@ import type { JobHelper } from '../craft/headless.js';
 /** What a video job needs from the computer: its platform, and Studio's own installed and hash-checked FFmpeg. */
 export type VideoHost = { platform: NodeJS.Platform; ffmpeg?: (signal: AbortSignal) => Promise<string | undefined> };
 
+const videoSandboxReasons: Partial<Record<NodeJS.Platform, string>> = {
+  linux: 'the Linux sandbox cannot start FFmpeg as a second program',
+  win32: 'Studio does not have a Windows staging sandbox for AniCraft',
+};
+
 type VideoInput = { steps: readonly CraftStep[]; source?: ModuleAsset; signal: AbortSignal };
 type VideoJob = { steps: readonly CraftStep[]; helper?: JobHelper };
 
@@ -33,7 +38,8 @@ function isVideoStep(step: CraftStep) {
 
 export async function videoHelper(command: string, { platform, ffmpeg }: VideoHost, signal: AbortSignal) {
   if (platform !== 'darwin') {
-    throw new Refusal('unavailable', command + ' cannot run on this computer yet: AniCraft may only start Studio’s FFmpeg on macOS.');
+    const reason = videoSandboxReasons[platform] ?? 'this platform has no confined AniCraft video launcher';
+    throw new Refusal('unavailable', command + ' is available on macOS only because ' + reason + '.');
   }
   const program = await ffmpeg?.(signal);
   if (!program) {
