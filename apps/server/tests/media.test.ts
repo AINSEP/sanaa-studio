@@ -112,7 +112,9 @@ async function checkOperations(input: { source: string; directory: string; insta
     async updateProbe(_, probe) { assert.equal(probe.width, 64, 'The real probe returns dimensions.'); },
     async publish(value) {
       assert.ok((await stat(value.path)).size > 0, 'Publication receives an existing, nonempty artifact.');
-      const mime = value.request.operation === 'poster' ? 'image/png' : 'video/mp4';
+      const poster = value.request.operation === 'poster';
+      if (poster) assert.equal((await sharp(value.path).metadata()).format, 'png');
+      const mime = poster ? 'image/png' : 'video/mp4';
       publications.push({ mime, sourceIds: value.sources });
       return { id: value.id, mime, probe: value.probe ?? {} } as Asset;
     },

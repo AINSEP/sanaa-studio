@@ -11,8 +11,8 @@ const cross = 'x86_64-w64-mingw32-';
 const targets = {
   'darwin-arm64': mac('darwin-arm64'),
   'darwin-x64': mac('darwin-x64'),
-  // No H.264 encoder here works without GPL code or particular hardware, so Linux offers WebM only.
-  'linux-x64': { host: 'linux-x64', exe: '', libvpx: [], opus: [], flags: [...common, '--enable-pthreads'] },
+  'linux-x64': { host: 'linux-x64', exe: '', h264: 'libopenh264', libvpx: [], opus: [],
+    flags: [...common, '--enable-pthreads', '--enable-libopenh264'] },
   // Cross-compiled on Linux. H.264 comes from Media Foundation, which is part of Windows.
   'win32-x64': { host: 'linux-x64', exe: '.exe', h264: 'h264_mf', cross,
     libvpx: ['--target=x86_64-win64-gcc'], opus: ['--host=x86_64-w64-mingw32', '--disable-stack-protector', '--disable-hardening'],

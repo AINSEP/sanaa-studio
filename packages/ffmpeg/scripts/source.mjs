@@ -16,6 +16,10 @@ export function download(url, path) {
   return run('curl', ['--fail', '--silent', '--show-error', '--location', '--proto', '=https', '--proto-redir', '=https', '--output', path, url], { timeout: 120_000 });
 }
 
+export function pinForTarget(pin, target) {
+  return { ...pin, libraries: (pin.libraries ?? []).filter(library => !library.targets || library.targets.includes(target)) };
+}
+
 export const libraryArchive = library => library.name + '-' + library.version + '.tar.gz';
 
 export async function verifiedSource(pin, cache) {

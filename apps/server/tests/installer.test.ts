@@ -253,7 +253,9 @@ test('status names the work the found tools cannot do', async () => fixture(asyn
   await writeFile(join(root, 'manifest.json'), JSON.stringify({ ...manifest, artifacts }));
   assert.deepEqual(await status('', 'linux-x64'), none);
   assert.deepEqual(await status(path, 'linux-x64'), viaComputer);
-  assert.deepEqual(await status(path, 'linux-x64', runner()), none, 'An FFmpeg without libx264 cannot make MP4.');
+  assert.deepEqual(await status(path, 'linux-x64', runner()), none, 'A pair with no H.264 encoder cannot make MP4.');
+  const openH264: RunProcess = async request => request.args.includes('-encoders') ? ' V....D libopenh264 H.264' : runner()(request);
+  assert.deepEqual(await status('', 'linux-x64', openH264), all, 'The Studio Linux package encodes with nothing on PATH.');
   assert.deepEqual(await status('', 'win32-x64'), all, 'Media Foundation encodes with nothing on PATH.');
   assert.deepEqual(await status('', 'win32-x64', noMediaFoundation(x264)), none);
   assert.deepEqual(await status(path, 'win32-x64', noMediaFoundation(x264)), viaComputer);

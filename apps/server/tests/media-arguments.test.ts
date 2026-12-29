@@ -8,6 +8,9 @@ import { promisify } from 'node:util';
 import type { JobRequest, TranscodePresetId } from '@sanaa/contracts';
 import type { VideoSource } from '@sanaa/video';
 import { renderArgs } from '../src/adapters/media/arguments.js';
+import { createInstaller } from '../src/adapters/media/installer.js';
+import { selectTools } from '../src/adapters/media/capability.js';
+import { runProcess } from '../src/adapters/media/process.js';
 
 const sources: VideoSource[] = [{ id: 'source', path: '/tmp/input.mp4', probe: { durationMs: 1000 } }];
 
@@ -92,9 +95,11 @@ test('all export presets preserve 4:3 anamorphic content with square samples and
       '-frames:v', '1', '-c:v', 'mpeg4', '-threads', '1', source], { timeout: 10_000 });
     for (const [preset, expected] of Object.entries(presetFrames) as [TranscodePresetId, PresetFrame][]) {
       const output = join(directory, preset + '.mp4');
-      const args = renderArgs({ request: { operation: 'transcode', assetId: 'source', preset },
-        sources: [{ id: 'source', path: source, probe: {} }], output, encoder: 'path' });
-      await exec('ffmpeg', args, { timeout: 10_000 });
+      const request = { operation: 'transcode', assetId: 'source', preset } as const;
+      const installer = createInstaller({ path: process.env.PATH ?? '', windows: process.platform === 'win32' });
+      const { ffmpeg: command, encoder } = await selectTools({ installer, run: runProcess }, request, AbortSignal.timeout(15_000));
+      const args = renderArgs({ request, sources: [{ id: 'source', path: source, probe: {} }], output, encoder });
+      await exec(command, args, { timeout: 10_000 });
       await assertPresetFrame(output, expected);
     }
   } finally {

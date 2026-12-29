@@ -1,22 +1,19 @@
 # @sanaa/ffmpeg
 
 Studio's pinned FFmpeg distribution: the official unmodified release with GPL,
-nonfree and external-library autodetection disabled, and two libraries linked in
-for WebM, libvpx (VP9) and libopus. Studio does not link to the binaries.
+nonfree and external-library autodetection disabled, with libvpx (VP9) and libopus for WebM. The Linux build also links OpenH264. Studio does not link to the binaries.
 
 | Target | H.264 | WebM | Built on |
 | --- | --- | --- | --- |
 | darwin-arm64, darwin-x64 | VideoToolbox | yes | macOS |
-| linux-x64 | none | yes | Linux |
+| linux-x64 | OpenH264 | yes | Linux |
 | win32-x64 | Media Foundation | yes | Linux, cross-compiled |
 
 The macOS executables run on macOS 13 and later, the desktop app's own minimum;
 `scripts/verify.mjs` checks it.
 
 macOS also provides HEVC through VideoToolbox, and every target has the native
-AAC encoder. Linux has no H.264 encoder that works without GPL code or
-particular hardware, so it offers WebM. Windows N editions need Microsoft's
-Media Feature Pack for Media Foundation.
+AAC encoder. Windows N editions need Microsoft's Media Feature Pack for Media Foundation.
 
 ## Build or update
 
@@ -24,7 +21,7 @@ Media Feature Pack for Media Foundation.
    the release and update the single `ffmpeg` line in `package.json` with the
    version, official xz URL and independently checked SHA-256.
    The libraries are pinned the same way, under `libraries`.
-2. Run `pnpm ffmpeg:build` from the workspace root. It needs a C toolchain,
+2. Run `pnpm ffmpeg:build` from the workspace root. It needs a C toolchain, a C++ toolchain for Linux OpenH264,
    `make`, `pkg-config` and, on x64, `nasm`. `FFMPEG_TARGET=win32-x64` on Linux
    cross-compiles for Windows and also needs mingw-w64. The build checks the
    pinned hashes and also uses the pinned FFmpeg release signing key if GPG is
@@ -49,7 +46,7 @@ before sealing the app. Browser/server builds can run without the package.
 runs each archive on its own system (`scripts/verify.mjs`): checksums, LGPL
 configuration, encoders, and a short WebM and, where there is an H.264 encoder,
 MP4 export. A run only keeps the archives as run artifacts. It publishes
-`ffmpeg-9.1-sanaa.2` only when run on `main` with `publish` ticked, which needs
+`ffmpeg-9.1-sanaa.3` only when run on `main` with `publish` ticked, which needs
 the owner's go-ahead. Each target's `.tar.gz` contains `ffmpeg`, `ffprobe`, the
 package descriptor, checksum manifest, `SOURCE.md`, the licence texts and a
 `NOTICE` with the configure command and links to the exact corresponding

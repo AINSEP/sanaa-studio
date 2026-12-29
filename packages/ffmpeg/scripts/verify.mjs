@@ -27,8 +27,10 @@ try {
   await check('WebM export with VP9 and Opus', () => encode({ file: 'clip.webm', video: ['libvpx-vp9'], audio: 'libopus', codecs: ['vp9', 'opus'] }));
   if (settings.h264) {
     const software = settings.h264 === 'h264_videotoolbox' ? ['-allow_sw', '1'] : [];
+    const profile = settings.h264 === 'libopenh264' ? 'High' : undefined;
     await check('MP4 export with ' + settings.h264,
-      () => encode({ file: 'clip.mp4', video: [settings.h264, ...software], audio: 'aac', codecs: ['h264', 'aac'] }));
+      () => encode({ file: 'clip.mp4', video: [settings.h264, ...software, ...(profile ? ['-profile:v', 'high'] : [])],
+        audio: 'aac', codecs: ['h264', 'aac'], profile }));
   }
 } finally { await rm(work, { recursive: true, force: true }); }
 if (failures.length) throw new Error('Failed checks: ' + failures.join('; '));
@@ -72,11 +74,15 @@ async function encoders() {
   expect(!names.has('libx264') && !names.has('libx265'), 'A GPL encoder is present.');
 }
 
-async function encode({ file, video, audio, codecs }) {
+async function encode({ file, video, audio, codecs, profile }) {
   const path = join(work, file);
   await output('ffmpeg', ['-hide_banner', '-nostdin', '-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=30:duration=1',
     '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=1',
     '-c:v', ...video, '-pix_fmt', 'yuv420p', '-b:v', '500k', '-c:a', audio, '-shortest', path]);
   const found = await output('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_name', '-of', 'csv=p=0', path]);
   expect(codecs.every(codec => found.split(/\s+/).includes(codec)), 'The file holds ' + found.trim() + '.');
+  if (profile) {
+    const actual = await output('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=profile', '-of', 'csv=p=0', path]);
+    expect(actual.trim() === profile, 'Expected the ' + profile + ' profile. Found ' + actual.trim() + '.');
+  }
 }
