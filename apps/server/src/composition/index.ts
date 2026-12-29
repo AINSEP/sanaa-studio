@@ -41,6 +41,8 @@ import { createDefaultTextOutline } from '@sanaa/font-engines';
 import { brandCanvas } from './bridges/brand-kit-canvas.js';
 import { libraryVideo } from './bridges/library-video.js';
 import { mountMediaPlugin } from './media-plugin.js';
+import { openAgentPlugins } from '../extensions/agent-plugins/jini.js';
+import { agentPluginTools } from '../extensions/agent-plugins/tools.js';
 import { openSecrets } from '../extensions/secrets/jini.js';
 import { secretTools } from '../extensions/secrets/tools.js';
 import { openSkills } from '../extensions/skills/jini.js';
@@ -114,7 +116,7 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   const voice = createVoice(localSpeech(root, required.voiceSource));
   const project = slices.project.mount(db.port, { media: projectLibrary(library.service), render: projectRender(video, media.preflight),
     captionGeneration: { start: video.service.startCaption, prepareAudio, status: voice.captionStatus, transcribe: voice.transcribeCaption } });
-  tools.attach([library, bindMediaCache(cache), canvas, video, plugin, skillTools(openSkills(root)), secretTools(secrets), chat, fonts, brands, project, mediaReferences({ canvas: canvas.service, project: project.service }), modules.contributor]);
+  tools.attach([library, bindMediaCache(cache), canvas, video, plugin, agentPluginTools(openAgentPlugins(root)), skillTools(openSkills(root)), secretTools(secrets), chat, fonts, brands, project, mediaReferences({ canvas: canvas.service, project: project.service }), modules.contributor]);
   if (required.desktopUpdates) tools.attach([{ tools: desktopUpdateTools(required.desktopUpdates) }]);
   await modules.start();
   const registry = tools.tools;

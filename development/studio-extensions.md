@@ -8,7 +8,7 @@ The five Studio sections currently render empty states. The server's `load_agent
 | Agent Plugins | `@jini-ai/agent-plugins/lifecycle` exports `createAgentPluginLifecycle` for discovery, archive installation, activation and removal. `@jini-ai/agent-plugins/lifecycle/yauzl` adapts a ZIP reader. |
 | Skills | `@jini-ai/agentic/skills/install` exports `createSkillInstaller` for listing, installation, enablement and removal. `@jini-ai/agentic/skills/install/node` supplies the Node filesystem adapter. Standalone skills use this installer, while packaged skills are indexed by the agent plugin lifecycle. |
 | Secrets | `@jini-ai/db/secrets-vault` exports `SqlSecretsVaultRepo` and `createSecretsVaultMigrations`. `@jini-ai/platform/secrets/credential-sets` exports `SecretsVaultService`, and `@jini-ai/platform/secrets` provides `AesGcmSecretSealer` and `EnvOrFileKeyring`. Project safe metadata for management and resolve plaintext only within the server operation that consumes it. |
-| Connectors | `@jini-ai/agent-plugins/connect` exports credential-card operations, connection status and connection tooling. It takes host ports for credential storage, access tokens and MCP. Bind credential resolution to the vault on the server. |
+| Connectors | The registry publishes `@jini-ai/connectors@0.7.62`. Its `/mcp` export provides `createMcpFederationInstaller`, its `/tools` export provides connector handlers, and its `/catalog` export provides registry and curated listing helpers. The installer takes host-owned MCP federation storage and a token adapter. `@jini-ai/agent-plugins/connect` is the separate agent plugin connection kit. |
 
 ## Skills screen calls
 
@@ -29,3 +29,17 @@ On `approval_required`, use the existing Studio approval exchange and replay the
 Use the authenticated Studio shell session to send `POST /api/secrets` with `{action: "add", label, value}` or `{action: "replace", id, revision, value}`. Responses contain `{id, label, revision}` in the Studio success envelope. Send raw credential values only to this route.
 
 Use `secrets.list` with `{}` and `secrets.remove` with `{id, revision}` through the existing tool endpoint. These two actions also appear in MCP. Removal uses the same approval replay as skills. An agent-initiated credential entry flow needs a private input surface.
+
+## Agent Plugins screen calls
+
+Send these action IDs and input objects to `POST /api/tools/call`. MCP exposes the same actions.
+
+| Action ID | Input | Value |
+| --- | --- | --- |
+| `agent_plugins.list` | `{}` | Array of `{pluginId, version, description, enabled, archiveDigests}` |
+| `agent_plugins.install` | `{archiveBase64, sha256}` containing ZIP bytes and their lowercase checksum | `{pluginId, digest, enabled}` |
+| `agent_plugins.set_enabled` | `{pluginId, enabled}` | `{pluginId, enabled}` |
+| `agent_plugins.remove` | `{pluginId, archiveDigests}` from the list | `{pluginId, removedDigests}` after owner approval |
+| `agent_plugins.read_skill` | `{pluginId, skill, file?}` | Text and available supporting files for an enabled agent plugin |
+
+The removal approval binds the installed digest set. If an archive changes before replay, refresh the list and request approval for the new set. The lifecycle installs packages and serves their guidance. Plugin-declared MCP transport provisioning still needs a host binding.

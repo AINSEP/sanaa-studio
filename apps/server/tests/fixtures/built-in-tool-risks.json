@@ -1,4 +1,9 @@
 {
+  "agent_plugins.install": "write",
+  "agent_plugins.list": "read",
+  "agent_plugins.read_skill": "read",
+  "agent_plugins.remove": "irreversible",
+  "agent_plugins.set_enabled": "write",
   "activity.list": "read",
   "asset.get": "read",
   "asset.import": "write",
