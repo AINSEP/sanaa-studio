@@ -51,14 +51,21 @@ export type ModulePublication = z.input<typeof modulePublication>;
 /** A private, empty directory for one job. `dispose` removes it and is safe to call more than once. */
 export type ModuleStaging = { directory: string; dispose(): Promise<void> };
 
+export type ModuleJobRun = {
+  id: string;
+  state: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+  enqueuedAt: number;
+  startedAt?: number;
+  endedAt?: number;
+  code?: string;
+};
+
 /**
  * What the host lends a module activation. Every service refuses once the activation's signal aborts, so a job that
  * outlives an uninstall cannot read the Library, stage files or publish an asset.
  */
-export type ModuleJobFailure = { id: string; enqueuedAt: number; startedAt: number; code: string };
-
 export type ModuleServices = {
-  failedJob?(input: ModuleJobFailure): void;
+  recordJob?(input: ModuleJobRun): void;
   library: {
     /** Refuses trashed assets and missing files. The optional kind narrows the read. */
     read(assetId: string, kind?: MediaKind): Promise<ModuleAsset>;

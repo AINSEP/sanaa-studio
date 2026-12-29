@@ -1,9 +1,9 @@
 import { unavailablePlatform } from './adapters/craft/release.js';
 import { randomUUID } from 'node:crypto';
-import { Refusal, type CraftRelease, type EngineJob, type EngineProgress, type ModuleEngine, type ModuleEngineDeclaration, type ModuleInstaller, type ModuleJobFailure } from '@sanaa/contracts';
+import { Refusal, type CraftRelease, type EngineJob, type EngineProgress, type ModuleEngine, type ModuleEngineDeclaration, type ModuleInstaller, type ModuleJobRun } from '@sanaa/contracts';
 
 type Running = { jobId: string; controller: AbortController; done: Promise<void> };
-type Required = { installer: ModuleInstaller; clock(): number; failedJob?(input: ModuleJobFailure): void; report(error: unknown, step: string): string };
+type Required = { installer: ModuleInstaller; clock(): number; recordJob?(input: ModuleJobRun): void; report(error: unknown, step: string): string };
 type Activation = (signal: AbortSignal) => Promise<void>;
 
 const keepFinished = 16;
@@ -146,7 +146,10 @@ type Execution = { job: EngineJob; signal: AbortSignal; declaration: ModuleEngin
 async function execute({ required, set, running }: State, { job: first, signal, declaration, activate }: Execution) {
   let job = first;
   const update = (patch: Partial<EngineJob>) => { job = set(job, patch); };
+  const timing = { id: first.id, enqueuedAt: first.updatedAt, startedAt: first.updatedAt };
+  required.recordJob?.({ ...timing, state: 'running' });
   let outcome: Partial<EngineJob>;
+  let code: string | undefined;
   try {
     signal.throwIfAborted();
     await installMissing(required.installer, { wanted: releases(declaration), total: first.total, signal, update });
@@ -158,14 +161,12 @@ async function execute({ required, set, running }: State, { job: first, signal, 
     outcome = { state: 'succeeded', phase: 'done', message: null };
   } catch (error) {
     outcome = failure({ required, signal, error, activating: job.phase === 'activating' });
-    if (outcome.state === 'failed') required.failedJob?.({
-      id: job.id, enqueuedAt: first.updatedAt, startedAt: first.updatedAt,
-      code: error instanceof Refusal ? error.code : 'incident',
-    });
+    if (outcome.state === 'failed') code = error instanceof Refusal ? error.code : 'incident';
   } finally {
     running.delete(first.moduleId);
   }
-  update(outcome);
+  const result = set(job, outcome);
+  required.recordJob?.({ ...timing, state: result.state, endedAt: result.updatedAt, code });
 }
 
 type Downloads = { wanted: CraftRelease[]; total: number; signal: AbortSignal; update(progress: EngineProgress): void };

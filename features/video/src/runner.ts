@@ -30,19 +30,22 @@ export function createRunner(deps: VideoDeps) {
   };
   const run = async (work: Active) => {
     const timing = { id: work.job.id, enqueuedAt: work.job.updatedAt, startedAt: deps.clock() };
+    let result: Job;
     try {
       work.job = await persist(work.job, { state: 'running' });
-      const result = await work.run({
+      deps.recordJob?.({ ...timing, state: 'running' });
+      const output = await work.run({
         jobId: work.job.id, signal: work.abort.signal,
         progress: progress => { work.progress = Math.max(work.progress ?? 0, progress); },
       }, { committing: () => { work.committing = true; } });
-      await persist(work.job, { state: 'succeeded', progress: 1, result });
+      result = await persist(work.job, { state: 'succeeded', progress: 1, result: output });
     } catch (error) {
-      if (work.abort.signal.aborted) await persist(work.job, cancelled);
-      else await persist(work.job, fail(error, deps, timing));
+      result = await persist(work.job, work.abort.signal.aborted ? cancelled : fail(error, deps));
     } finally {
       active.delete(work.job.id);
     }
+    deps.recordJob?.({ ...timing, state: result.state, endedAt: result.updatedAt,
+      code: result.state === 'failed' ? result.code ?? 'incident' : undefined });
   };
   const drain = async () => {
     while (pending.length) {
@@ -61,8 +64,7 @@ export function createRunner(deps: VideoDeps) {
   return { ...queue, list: async (page: VideoPage): Promise<VideoJobList> => (await deps.jobs.list(page)).map(live) };
 }
 
-function fail(error: unknown, deps: VideoDeps, work: { id: string; enqueuedAt: number; startedAt: number }): Partial<Job> {
-  deps.failedJob?.({ ...work, code: error instanceof Refusal ? error.code : 'incident' });
+function fail(error: unknown, deps: VideoDeps): Partial<Job> {
   if (error instanceof Refusal) return { state: 'failed', code: error.code, message: error.message };
   return { state: 'failed', errorId: deps.report(error), message: 'The video job failed. Check the source media and codec support and try again.' };
 }
@@ -73,6 +75,11 @@ function bindQueue(required: {
   startWorker(): void; isClosed(): boolean; close(): void; wait(): Promise<void> | undefined;
 }) {
   const { deps, active, pending, get, persist, startWorker } = required;
+  const cancelQueued = async (job: Job) => {
+    const result = await persist(job, cancelled);
+    deps.recordJob?.({ id: job.id, state: 'cancelled', enqueuedAt: job.updatedAt, endedAt: result.updatedAt });
+    return result;
+  };
   const cancel = async (id: string) => {
     const work = active.get(id);
     if (!work || work.committing) return get(id);
@@ -81,7 +88,7 @@ function bindQueue(required: {
     if (slot < 0) return get(id);
     pending.splice(slot, 1);
     active.delete(id);
-    return persist(work.job, cancelled);
+    return cancelQueued(work.job);
   };
   /** Jobs run one at a time and any number wait their turn. */
   const admit = async ({ id, request, prepare }: Start) => {
@@ -89,7 +96,8 @@ function bindQueue(required: {
     const run = await prepare();
     const job = { id, request, state: 'queued', progress: null, result: null, message: null, updatedAt: deps.clock() } satisfies Job;
     if (!await deps.jobs.insert(job)) return sameRequest(await get(id), request);
-    if (required.isClosed()) return persist(job, cancelled);
+    deps.recordJob?.({ id, state: 'queued', enqueuedAt: job.updatedAt });
+    if (required.isClosed()) return cancelQueued(job);
     const work = { job, run, abort: new AbortController(), progress: null, committing: false };
     active.set(job.id, work);
     pending.push(work);
