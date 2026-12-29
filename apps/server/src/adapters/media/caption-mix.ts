@@ -5,6 +5,7 @@ import type { CaptionAudioFile, CaptionAudioPlan, CaptionGeneration, CaptionJobW
 import type { VideoSource } from '@sanaa/video';
 import { streamProgress, timelineInput } from './arguments.js';
 import { audioMime, probeAudio } from './audio.js';
+import { graphFileOption } from './distribution.js';
 import { checkLimiter } from './capability.js';
 import { temporaryWorkspace } from './cache.js';
 import { readCaptionWave } from './caption-wave.js';
@@ -66,8 +67,9 @@ async function mixAudio<T>({ run, ffmpeg, sources, graph, temp, durationMs, work
   const script = join(temp, 'audio.txt');
   const wave = join(temp, 'audio.wav');
   await writeFile(script, graph);
+  const scriptOption = await graphFileOption({ run, ffmpeg, signal: work.signal });
   const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-n', '-progress', 'pipe:1', '-nostats',
-    ...sources.flatMap(timelineInput), '-filter_complex_threads', '2', '-filter_complex_script', script,
+    ...sources.flatMap(timelineInput), '-filter_complex_threads', '2', scriptOption, script,
     '-map', '[aout]', '-ac', '1', '-ar', String(captionPcmRate), '-c:a', 'pcm_s16le', '-f', 'wav', wave];
   await run({ command: ffmpeg, args, signal: work.signal, cwd: temp, timeout: 180_000 },
     { output: streamProgress({ durationMs, progress: ratio => work.progress(ratio * 0.2) }) });

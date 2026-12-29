@@ -29,6 +29,14 @@ export function reportedVersion(name: Binary, output: string) {
   return new RegExp('^' + name + ' version (?:n)?([^\\s]+)', 'm').exec(output)?.[1];
 }
 
+export async function graphFileOption({ ffmpeg, run, signal }: { ffmpeg: string; run: RunProcess; signal: AbortSignal }) {
+  const output = await run({ command: ffmpeg, args: ['-version'], signal, timeout: 5000 });
+  const version = Number.parseInt(reportedVersion('ffmpeg', output) ?? '', 10);
+  const utility = Number(/^libavutil\s+(\d+)\s*\./m.exec(output)?.[1]);
+  // FFmpeg 9 removed the old switch. Keep the graph in a file on both versions to avoid command-line length limits.
+  return version >= 9 || utility >= 61 ? '-/filter_complex' as const : '-filter_complex_script' as const;
+}
+
 async function json(path: string) {
   const info = await lstat(path);
   if (!info.isFile() || info.size > 65_536) throw new Refusal('unavailable', 'The packaged FFmpeg manifest is not a readable file.');
