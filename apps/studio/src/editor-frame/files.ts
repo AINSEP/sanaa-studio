@@ -26,9 +26,10 @@ export function useEditorFiles(site: CraftEditorPage, session: Session) {
     const next = engineJobUpdate.safeParse(value).data;
     if (next) setJob(next);
   } });
+  const { invoke } = session;
   const install = useCallback(async () => {
-    const started = engineJob.safeParse(await session.invoke('modules.engine.install', { id: site.moduleId }));
+    const started = engineJob.safeParse(await invoke('modules.engine.install', { id: site.moduleId }));
     if (started.success) setJob(started.data);
-  }, [session.invoke, site.moduleId]);
+  }, [invoke, site.moduleId]);
   return { files, job, install, source };
 }

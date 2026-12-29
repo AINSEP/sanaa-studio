@@ -7,6 +7,7 @@ import type { CraftEditorPage, RouteTable } from '@sanaa/contracts';
 import { pdfcraftPage } from '../../../features/pdfcraft/manifest.js';
 import { photocraftPage } from '../../../features/photocraft/manifest.js';
 import { chatColumn, EditorFrames, editorVariables, useEditorPanel } from '../src/editor-frame/index.js';
+import { useEditorFiles } from '../src/editor-frame/files.js';
 import { fitZoom, frameCut } from '../src/editor-frame/layout.js';
 import { publishLibrary } from '../src/editor-frame/library.js';
 import { publishPlace } from '../src/editor-frame/place.js';
@@ -128,4 +129,19 @@ test('a page that needs a width is drawn smaller only when its frame is narrower
   // Over the editor's own column, the chat takes what that column leaves.
   assert.equal(fitZoom(beside, 1000, 'over'), .691);
   assert.equal(fitZoom({ ...beside, fit: undefined }, 400, 'beside'), .7);
+});
+
+test('editor installation uses the current session handler and module', async () => {
+  const calls: unknown[] = [];
+  let current = { ...session };
+  let editor = site;
+  const hook = runHook(() => useEditorFiles(editor, current));
+  try {
+    await hook.current.install();
+    current = { ...current, invoke: async (tool, input) => { calls.push([tool, input]); } };
+    editor = { ...site, moduleId: 'other' };
+    hook.rerender();
+    await hook.current.install();
+    assert.deepEqual(calls, [['modules.engine.install', { id: 'other' }]]);
+  } finally { hook.unmount(); await hook.settle(); }
 });

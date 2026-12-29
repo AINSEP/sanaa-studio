@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSerialWrites, type SerialWrites } from '@jini-ai/ui/panel-kit';
 import { canvasInteraction, type CanvasInteraction, type CanvasViewport } from '@sanaa/contracts';
 import type { Session } from '../shared/hooks.js';
@@ -45,9 +45,9 @@ export function useCanvasInteractionState(session: Session, args: string, enable
     version: 0, reads: 0, shownRead: 0, confirmed: initial,
   }, [scopes, args, writes]);
   const [shown, show] = useState<{ scope: Scope; interaction: CanvasInteraction }>();
-  const release = () => {
+  const release = useCallback(() => {
     if (!scope.listeners.size && !scope.pending && scopes.get(args) === scope) scopes.delete(args);
-  };
+  }, [scope, scopes, args]);
 
   useEffect(() => {
     const update = () => show({ scope, interaction: shownInteraction(scope) });
@@ -55,7 +55,7 @@ export function useCanvasInteractionState(session: Session, args: string, enable
     scopes.set(args, scope);
     update();
     return () => { scope.listeners.delete(update); release(); };
-  }, [scope, scopes, args]);
+  }, [scope, scopes, args, release]);
 
   useEffect(() => {
     if (!enabled || scope.pending) return;
