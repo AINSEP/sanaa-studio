@@ -14,12 +14,16 @@ export const unavailableFile = z.object({
 export type CatalogEntry = z.output<typeof catalogEntry>;
 export type Catalog = { version: string; commands: readonly CatalogEntry[]; byId: ReadonlyMap<string, CatalogEntry> };
 
+export type CatalogOptions = Pick<HygienePolicy, 'revertTool'> & {
+  /** Lists of commands which cannot run here, each an `unavailableFile`. */
+  readonly unavailable?: readonly unknown[];
+};
+
 /**
- * Catalogs describe commands. The runtime engine decides which command IDs it accepts. A policy with a `revertTool` also
- * marks the history commands, which its step checks refuse.
+ * Catalogs describe commands. The runtime engine decides which command IDs it accepts. With a `revertTool` they also mark
+ * the history commands, which a policy naming that tool refuses.
  */
-export function createCatalogs(engine: string, files: readonly [unknown, ...unknown[]], unavailable: readonly unknown[] = [],
-  { revertTool }: Pick<HygienePolicy, 'revertTool'> = {}) {
+export function createCatalogs(engine: string, files: readonly [unknown, ...unknown[]], { unavailable = [], revertTool }: CatalogOptions = {}) {
   const reasons = unavailableReasons(engine, unavailable);
   const catalogs = files.map(raw => {
     const parsed = catalogFile.parse(raw);

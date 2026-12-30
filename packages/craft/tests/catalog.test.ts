@@ -11,7 +11,7 @@ const file = {
 };
 const reason = 'It needs a window, and none is open here.';
 const list = { engine: 'test-cli', version: '1.0.0', groups: [{ reason, ids: ['file.save'] }] };
-const catalog = createCatalogs('test-cli', [file], [list]).listingFor('1.0.0');
+const catalog = createCatalogs('test-cli', [file], { unavailable: [list] }).listingFor('1.0.0');
 const tools = catalogOperations(catalog, { prefix: 'test', label: 'Test' });
 
 test('a command which cannot run is marked, and the others keep their row', () => {
@@ -38,15 +38,15 @@ test('a failed step of such a command is answered with the reason', () => {
 });
 
 test('a list naming another engine or a command the catalog lacks is rejected', () => {
-  assert.throws(() => createCatalogs('test-cli', [file], [{ ...list, engine: 'other-cli' }]), /engine must be test-cli/u);
-  assert.throws(() => createCatalogs('test-cli', [file], [{ ...list, groups: [{ reason, ids: ['file.gone'] }] }]), /file\.gone/u);
+  assert.throws(() => createCatalogs('test-cli', [file], { unavailable: [{ ...list, engine: 'other-cli' }] }), /engine must be test-cli/u);
+  assert.throws(() => createCatalogs('test-cli', [file], { unavailable: [{ ...list, groups: [{ reason, ids: ['file.gone'] }] }] }), /file\.gone/u);
 });
 
 test('a module which edits a copy marks and refuses history commands, keeping a reason already listed', () => {
   const history = { ...file, commands: [...file.commands, entry('edit.undo', 'Undo'), entry('edit.redo', 'Redo')] };
   const own = { ...list, groups: [{ reason, ids: ['edit.redo'] }] };
   const policy = { revertTool: 'test.document.revert' };
-  const marked = createCatalogs('test-cli', [history], [own], policy).listingFor('1.0.0').byId;
+  const marked = createCatalogs('test-cli', [history], { unavailable: [own], revertTool: policy.revertTool }).listingFor('1.0.0').byId;
   assert.match(marked.get('edit.undo')?.unavailable ?? '', /test\.document\.revert/u);
   assert.equal(marked.get('edit.redo')?.unavailable, reason);
   assert.equal(marked.get('layer.add')?.unavailable, undefined);

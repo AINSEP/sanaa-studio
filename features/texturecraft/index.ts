@@ -18,7 +18,7 @@ export { texturecraftEditor, texturecraftEngineArtifact, texturecraftManifest };
 export const texturecraftRelease: CraftRelease = {
   ...texturecraftEngineArtifact, notices, versionOutput: 'build-suffix', sandbox: 'staging-only',
 };
-const commands = createCatalogs('texturecraft-cli', [catalog], [unavailable], textureHygiene).listingFor(texturecraftRelease.version);
+const commands = createCatalogs('texturecraft-cli', [catalog], { unavailable: [unavailable], revertTool: textureHygiene.revertTool }).listingFor(texturecraftRelease.version);
 
 type Options = { engine: TextureEngine; customEngine: boolean; access?: DocumentAccess };
 

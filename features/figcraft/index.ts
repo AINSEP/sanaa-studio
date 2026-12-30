@@ -18,7 +18,7 @@ export { figcraftManifest } from './manifest.js';
 export { figcraftToolContracts } from './contracts.js';
 
 export const figcraftRelease: CraftRelease = { ...engineArtifact.parse({ ...figcraftEngineArtifact, sandbox: 'staging-only' }), notices };
-const catalogs = createCatalogs(catalog.engine, [catalog], [unavailable]);
+const catalogs = createCatalogs(catalog.engine, [catalog], { unavailable: [unavailable] });
 
 type Options = {
   engine?: DocumentEngine<FigCraftEdit, FigCraftInspect, { assetId: string; text: string }, FigCraftFormat>; customEngine?: boolean; access?: DocumentAccess;

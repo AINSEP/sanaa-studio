@@ -10,7 +10,7 @@ export const pdfCatalogs = createCatalogs('pdfcraft-cli', [{
   commands: commands.map(({ id, label, params }) => ({
     id, label, params: params ? JSON.stringify(params, null, 2) : 'This command has no headless tool in this release.',
   })),
-}], [unavailable], pdfHygiene);
+}], { unavailable: [unavailable], revertTool: pdfHygiene.revertTool });
 
 export const documentCommands = new Set(commands
   .filter(({ params }) => Object.hasOwn(params?.properties ?? {}, 'doc'))
