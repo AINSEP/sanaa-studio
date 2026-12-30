@@ -18,7 +18,7 @@ export { designcraftManifest } from './manifest.js';
 export { designToolContracts } from './contracts.js';
 
 export const designcraftRelease: CraftRelease = { ...engineArtifact.parse({ ...designcraftEngineArtifact, sandbox: 'staging-only' }), notices };
-const catalogs = createCatalogs(catalog.engine, [catalog]);
+const catalogs = createCatalogs(catalog.engine, [catalog], [], designHygiene);
 
 type Options = { engine?: DesignEngine; customEngine?: boolean; access?: DocumentAccess };
 

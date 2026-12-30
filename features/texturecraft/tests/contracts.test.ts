@@ -84,3 +84,10 @@ test('command steps cap count, UTF-8 bytes, nesting and numeric sizes', () => {
   assert.equal(anyCommandInput.safeParse(stepInput('resource.text', { nested })).success, false);
   assert.equal(anyCommandInput.safeParse(stepInput('resource.text', { size: [400, 200_000] })).success, false);
 });
+
+test('undo and redo steps are refused toward texture.document.revert', () => {
+  for (const command of ['edit.undo', 'edit.redo']) {
+    const refused = anyCommandInput.safeParse(stepInput(command, {}));
+    assert.match(refused.error?.message ?? '', /texture\.document\.revert/, command);
+  }
+});

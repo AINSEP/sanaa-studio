@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { rankCommands, type SearchableCommand } from '@sanaa/command-search';
 import { defineTool, Refusal, type Tool } from '@sanaa/contracts';
+import { historyCommands, historyReason, type HygienePolicy } from './hygiene.js';
 import { CraftFailure, failureChars } from './job.js';
 
 /** `unavailable` says why this command cannot run here; the engine still decides what it does with it. */
@@ -13,13 +14,17 @@ export const unavailableFile = z.object({
 export type CatalogEntry = z.output<typeof catalogEntry>;
 export type Catalog = { version: string; commands: readonly CatalogEntry[]; byId: ReadonlyMap<string, CatalogEntry> };
 
-/** Catalogs describe commands. The runtime engine decides which command IDs it accepts. */
-export function createCatalogs(engine: string, files: readonly [unknown, ...unknown[]], unavailable: readonly unknown[] = []) {
+/**
+ * Catalogs describe commands. The runtime engine decides which command IDs it accepts. A policy with a `revertTool` also
+ * marks the history commands, which its step checks refuse.
+ */
+export function createCatalogs(engine: string, files: readonly [unknown, ...unknown[]], unavailable: readonly unknown[] = [],
+  { revertTool }: Pick<HygienePolicy, 'revertTool'> = {}) {
   const reasons = unavailableReasons(engine, unavailable);
   const catalogs = files.map(raw => {
     const parsed = catalogFile.parse(raw);
     if (parsed.engine !== engine) throw new Error('Catalog engine must be ' + engine + '.');
-    const commands = marked(parsed.commands, reasons.get(parsed.version))
+    const commands = withoutHistory(marked(parsed.commands, reasons.get(parsed.version)), revertTool)
       .toSorted((a, b) => a.id < b.id ? -1 : Number(a.id > b.id));
     return { version: parsed.version, commands, byId: new Map(commands.map(command => [command.id, command])) };
   });
@@ -50,6 +55,12 @@ function marked(commands: readonly CatalogEntry[], reasons: ReadonlyMap<string, 
     const unavailable = reasons.get(command.id);
     return unavailable ? { ...command, unavailable } : command;
   });
+}
+
+function withoutHistory(commands: CatalogEntry[], revertTool: string | undefined): CatalogEntry[] {
+  if (!revertTool) return commands;
+  return commands.map(command => command.unavailable || !historyCommands.has(command.id)
+    ? command : { ...command, unavailable: historyReason(revertTool) });
 }
 
 function compareVersions(left: string, right: string) {

@@ -4,7 +4,19 @@ import type { CraftStep } from './ports.js';
 
 export const maxStepBytes = studioLimits.craftStepParameterBytes;
 export const maxStepsBytes = studioLimits.craftParameterBytes;
-export type HygienePolicy = { label?: string; strictStrings?: boolean; caseSensitiveText?: boolean; additionalSizeKeys?: ReadonlySet<string>; nonPathKeys?: ReadonlySet<string>; isText?(key: string): boolean; documentPath?(key: string, command: string): boolean };
+export type HygienePolicy = { label?: string; strictStrings?: boolean; caseSensitiveText?: boolean; additionalSizeKeys?: ReadonlySet<string>; nonPathKeys?: ReadonlySet<string>; isText?(key: string): boolean; documentPath?(key: string, command: string): boolean;
+  /** The tool that takes an AI edit back. Set it where steps run on a copy, which has no history for them to move through. */
+  revertTool?: string };
+
+/** Commands that move through an editor's history, or go back to the saved file, under the IDs the engines give them. */
+export const historyCommands: ReadonlySet<string> = new Set([
+  'edit.undo', 'edit.redo', 'edit.history.go', 'edit.history.delete', 'file.revert',
+  'history.undo', 'history.redo', 'history.stepBackward', 'history.stepForward', 'history.selectState', 'history.deleteState',
+]);
+
+/** Why a history command cannot run on a copy, and what does its job instead. */
+export const historyReason = (revertTool: string) => 'Each edit runs on a fresh copy with no history, so steps cannot undo or redo. Call '
+  + revertTool + ' to take back the last AI edit to the open document, and call it again to go further back. To redo, send those steps again.';
 
 /** One reason a step is refused; `path` is relative to `steps`. */
 export type StepIssue = { path: (string | number)[]; message: string };
@@ -77,6 +89,7 @@ function bytes(value: unknown) { return new TextEncoder().encode(JSON.stringify(
 function stepProblem(step: CraftStep, policy: HygienePolicy): StepIssue | undefined {
   if (hiddenKey(step.command)) return { path: ['command'], message: 'has hidden or control characters in its ID.' };
   if (pathLike(step.command)) return { path: ['command'], message: 'passes a path or URL in its ID.' };
+  if (policy.revertTool && historyCommands.has(step.command)) return { path: ['command'], message: 'cannot run here. ' + historyReason(policy.revertTool) };
   const issue = findProblem(step.params, { depth: 1, path: ['params'], key: '', command: step.command }, policy);
   if (issue) return issue;
   return bytes(step.params) > maxStepBytes ? { path: ['params'], message: 'has more than ' + maxStepBytes / 1024 + ' KB of parameters.' } : undefined;

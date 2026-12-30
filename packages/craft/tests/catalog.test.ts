@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Refusal } from '@sanaa/contracts';
 import { atStep, bestCommands, catalogOperations, closestIds, createCatalogs, withShape } from '@sanaa/craft/catalog';
+import { checkSteps } from '@sanaa/craft/hygiene';
 
 const entry = (id: string, label: string) => ({ id, label, params: '{}' });
 const file = {
@@ -39,4 +40,19 @@ test('a failed step of such a command is answered with the reason', () => {
 test('a list naming another engine or a command the catalog lacks is rejected', () => {
   assert.throws(() => createCatalogs('test-cli', [file], [{ ...list, engine: 'other-cli' }]), /engine must be test-cli/u);
   assert.throws(() => createCatalogs('test-cli', [file], [{ ...list, groups: [{ reason, ids: ['file.gone'] }] }]), /file\.gone/u);
+});
+
+test('a module which edits a copy marks and refuses history commands, keeping a reason already listed', () => {
+  const history = { ...file, commands: [...file.commands, entry('edit.undo', 'Undo'), entry('edit.redo', 'Redo')] };
+  const own = { ...list, groups: [{ reason, ids: ['edit.redo'] }] };
+  const policy = { revertTool: 'test.document.revert' };
+  const marked = createCatalogs('test-cli', [history], [own], policy).listingFor('1.0.0').byId;
+  assert.match(marked.get('edit.undo')?.unavailable ?? '', /test\.document\.revert/u);
+  assert.equal(marked.get('edit.redo')?.unavailable, reason);
+  assert.equal(marked.get('layer.add')?.unavailable, undefined);
+  assert.equal(createCatalogs('test-cli', [history]).listingFor('1.0.0').byId.get('edit.undo')?.unavailable, undefined);
+
+  const undo = [{ command: 'edit.undo', params: {} }];
+  assert.throws(() => checkSteps(undo, policy), { code: 'invalid_input', message: /^Step 1 \(edit\.undo\) cannot run here\. .*test\.document\.revert/u });
+  assert.doesNotThrow(() => checkSteps(undo));
 });

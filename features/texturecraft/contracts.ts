@@ -10,6 +10,7 @@ const target = { id, assetId: id, stripMetadata };
 
 export const textureHygiene = {
   label: 'TextureCraft', strictStrings: true, caseSensitiveText: true, additionalSizeKeys: new Set(['resolution']),
+  revertTool: 'texture.document.revert',
 };
 const plainName = z.string().min(1).max(128).superRefine((value, context) => {
   const message = fieldProblem(value);
