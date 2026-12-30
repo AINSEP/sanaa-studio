@@ -23,9 +23,9 @@ export async function selectTools({ installer, run, platform = process.platform 
   const found = { ...discovery, ffmpeg: executable, ffprobe: prober };
   const chosen = encode ? await encodingPair({ installer, run, platform }, { request, found, signal })
     : { ...found, encoder: encoderFor({ source: found.source, platform }) };
-  const { ffmpeg, ffprobe, source, encoder } = chosen;
+  const { ffmpeg, ffprobe, source, encoder, openh264Library } = chosen;
   const limiterLatency = encode && await checkCapabilities({ run, ffmpeg, signal }, encoder, request);
-  return { ffmpeg, ffprobe, encoder, source, limiterLatency };
+  return { ffmpeg, ffprobe, encoder, source, limiterLatency, openh264Library };
 }
 
 type Found = Awaited<ReturnType<Tools['installer']['discover']>>;
@@ -46,7 +46,7 @@ async function encodingPair(tools: Tools, job: Job): Promise<Selection> {
 }
 
 async function packagedPair({ installer, run, platform = process.platform }: Tools, { request, found, signal }: Job): Promise<Selection> {
-  const tool = { run, ffmpeg: found.ffmpeg, signal };
+  const tool = { run, ffmpeg: found.ffmpeg, signal, openh264Library: found.openh264Library };
   const own = await ownH264(tool, platform);
   const encoder: VideoEncoder = platform === 'linux' ? 'openh264' : encoderFor({ source: found.source, platform });
   const packaged = { ...found, encoder };

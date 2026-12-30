@@ -1,7 +1,6 @@
 // Starts the packaged app with no FFmpeg to be found on PATH and checks that it works with the copy inside it: the
-// status Studio reports, and real video jobs on a clip made by that copy. Linux has no H.264 encoder in it, so there
-// an MP4 job must be refused with what to install. It also imports and resizes a picture, which the server does with
-// the native libraries of sharp.
+// status Studio reports, and real video jobs on a clip made by that copy. Linux downloads Cisco OpenH264 at runtime
+// and exercises export with the codec disabled and re-enabled. The app also imports and resizes a picture.
 // Usage: node apps/desktop/scripts/smoke-ffmpeg.mjs   (after electron-builder --dir)
 import { runProgram } from '@jini-ai/platform/process';
 import { randomUUID } from 'node:crypto';
@@ -62,7 +61,8 @@ async function driveStudio() {
     await checkPicture(page);
     const data = (await readFile(clip)).toString('base64');
     const assetId = await importFile(page, { name: 'clip.webm', type: 'video/webm', data });
-    await (linux ? checkWithoutH264(page, assetId) : checkMp4(page, assetId));
+    if (linux) await checkLinuxCodec(page, assetId);
+    else await checkMp4(page, assetId);
     checked = true;
   } finally {
     const closing = within(browser.close(), 'Closing the connection to the app', 10_000);
@@ -101,7 +101,28 @@ async function checkStatus(page) {
   console.log('FFmpeg status with no FFmpeg on PATH:', JSON.stringify(reply));
   const status = reply.value;
   expect(status?.ready && status.source === 'package', 'the app reports its own FFmpeg as ready');
-  expect(Boolean(status.unavailable?.includes('encode')) === linux, 'only Linux reports that it cannot make MP4');
+  expect(Boolean(status.unavailable?.includes('encode')) === linux, 'only Linux starts without MP4 export');
+  if (linux) {
+    expect(status.openh264?.enabled && !status.openh264.installed && !status.openh264.usable, 'Cisco OpenH264 starts enabled and missing');
+  } else {
+    expect(!status.openh264, 'the Cisco OpenH264 control is absent');
+  }
+}
+
+async function checkLinuxCodec(page, assetId) {
+  const installed = await call(page, { id: 'media.ffmpeg.install', input: {} }, 'Installing Cisco OpenH264 with FFmpeg');
+  expect(installed.value?.openh264?.installed && installed.value.openh264.usable,
+    'the installer verified a usable Cisco OpenH264 binary: ' + JSON.stringify(installed));
+  const toggle = async enabled => {
+    const reply = await call(page, { id: 'media.ffmpeg.codec.set', input: { enabled } });
+    const codec = reply.value?.openh264;
+    expect(codec?.installed && codec.enabled === enabled && codec.usable === enabled,
+      'Cisco OpenH264 is ' + (enabled ? 'on' : 'off') + ': ' + JSON.stringify(reply));
+  };
+  await toggle(false);
+  await checkWithoutH264(page, assetId);
+  await toggle(true);
+  await checkMp4(page, assetId);
 }
 
 async function checkPicture(page) {

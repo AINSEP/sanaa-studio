@@ -23,7 +23,35 @@ jobs:
   shell-browser:
     if: github.event_name == 'push'
     uses: ./.github/workflows/shell-browser.yml
+  linux-ffmpeg:
+    if: github.event_name == 'push' || contains(inputs.systems || 'ubuntu-latest', 'ubuntu')
+    runs-on: ubuntu-22.04
+    env:
+      FFMPEG_TARGET: linux-x64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install the native build tools
+        if: ${{ !cancelled() }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nasm pkg-config
+      - run: pnpm ffmpeg:build
+        if: ${{ !cancelled() }}
+      - run: node packages/ffmpeg/scripts/release.mjs linux-x64
+        if: ${{ !cancelled() }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-linux-ffmpeg
+          path: .cache/ffmpeg/release/
+          include-hidden-files: true
+          if-no-files-found: error
   package:
+    needs: linux-ffmpeg
+    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
@@ -43,8 +71,18 @@ jobs:
         run: node apps/desktop/scripts/desktop-release.mjs
       - run: pnpm build
         if: ${{ !cancelled() }}
-      # Downloads the published FFmpeg release for this system and puts it in the app.
-      - if: ${{ !cancelled() }}
+      # Keep the compatibility baseline of the Linux FFmpeg release on newer packaging runners.
+      - uses: actions/download-artifact@v4
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        with:
+          name: desktop-linux-ffmpeg
+          path: .cache/ffmpeg/release
+      - name: Stage the Linux desktop payload
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: |
+          archives=(.cache/ffmpeg/release/ffmpeg-*-linux-x64.tar.gz)
+          SANAA_FFMPEG_ARCHIVE="${archives[0]}" node apps/desktop/scripts/stage-payload.mjs
+      - if: ${{ !cancelled() && runner.os != 'Linux' }}
         run: node apps/desktop/scripts/stage-payload.mjs
       - run: pnpm --filter @sanaa/desktop exec electron-builder --dir --publish never
         if: ${{ !cancelled() && github.event_name != 'push' }}

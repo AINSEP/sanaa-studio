@@ -102,6 +102,7 @@
   "load_agent_plugin": "read",
   "media.cache.clear": "irreversible",
   "media.cache.status": "read",
+  "media.ffmpeg.codec.set": "write",
   "media.ffmpeg.install": "write",
   "media.ffmpeg.status": "read",
   "media.missing.list": "read",

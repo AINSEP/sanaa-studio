@@ -1,30 +1,38 @@
 import { windowsSystemTool } from '@jini-ai/platform';
 import { execFileBuffered } from '@jini-ai/platform/shell';
-import { appendFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { appendFile, copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { publishedArchives, releaseAsset, releasePage } from '../../../packages/ffmpeg/releases.mjs';
 import { libraryArchive, pinForTarget, sha256 } from '../../../packages/ffmpeg/scripts/source.mjs';
 
 /**
- * Puts the published FFmpeg release for this platform, the same file Studio's installer downloads, into the payload,
- * with the source archives its executables were built from.
+ * Stages the pinned FFmpeg distribution and exact corresponding source. Linux desktop builds can stage the
+ * archive from the current build while the published installer pins still point at the previous release.
  */
 export async function stageFfmpeg({ destination, platform = process.platform + '-' + process.arch,
-  published = publishedArchives[platform], fetcher = fetch }) {
+  published = publishedArchives[platform], fetcher = fetch, built }) {
   await rm(destination, { recursive: true, force: true });
-  if (!published) throw new Error('No published FFmpeg release for ' + platform + '.');
+  if (!built && !published) throw new Error('No published FFmpeg release for ' + platform + '.');
   await mkdir(join(destination, 'source'), { recursive: true });
   const save = input => saveVerified(fetcher, destination, input);
-  await save({ url: published.url, file: 'release.tar.gz', sha: published.sha256 });
+  if (built) await copyFile(built, join(destination, 'release.tar.gz'));
+  else await save({ url: published.url, file: 'release.tar.gz', sha: published.sha256 });
   await extract(destination);
   await rm(join(destination, 'release.tar.gz'));
   // The verified archive carries the exact pins used for its build, which may predate the checkout's recipe.
   const { ffmpeg } = JSON.parse(await readFile(join(destination, 'package.json'), 'utf8'));
   for (const source of sourceArchives(pinForTarget(ffmpeg, platform))) {
-    await save({ url: releaseAsset(source.file), file: join('source', source.file), sha: source.sha });
+    if (built) await localSource(dirname(built), destination, source);
+    else await save({ url: releaseAsset(source.file), file: join('source', source.file), sha: source.sha });
   }
   await appendFile(join(destination, 'SOURCE.md'), '\n## Where to find the source of this copy\n\n' +
     'The source archives are in `source/` beside this file, and on the release page ' + releasePage + '\n');
+}
+
+async function localSource(directory, destination, { file, sha }) {
+  const path = join(directory, file);
+  if (await sha256(path) !== sha) throw new Error('The corresponding source does not match its pinned checksum: ' + file);
+  await copyFile(path, join(destination, 'source', file));
 }
 
 // Relative names: a drive letter can read as a host name to tar.

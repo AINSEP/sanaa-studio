@@ -33,7 +33,7 @@ export function createNativeMedia(required: { directory: string; installer: Retu
   // Library files never change, so the run that follows a preflight reuses its stream metadata. Binaries are checked again.
   const probed = new WeakMap<RenderPlan, ReadonlyMap<string, Probe>>();
   return {
-    status: installer.status, install: installer.install,
+    status: installer.status, install: installer.install, setOpenH264: installer.setOpenH264,
     silence: createSilenceDetector({ run, installer, library }),
     async preflight(plan) {
       const signal = AbortSignal.timeout(90_000);
@@ -43,7 +43,7 @@ export function createNativeMedia(required: { directory: string; installer: Retu
       return sourceDurations(plan, sources);
     },
     async run(request, input, options) {
-      const { ffmpeg, encoder, sources, probe, tiffPoster, limiterLatency } = await prepare(
+      const { ffmpeg, encoder, sources, probe, tiffPoster, limiterLatency, openh264Library } = await prepare(
         { installer, library, run, known: request.operation === 'render' ? probed.get(request.plan) : undefined }, request, input.signal);
       const first = sources[0];
       if (first) checkRange(request, first.probe);
@@ -55,14 +55,14 @@ export function createNativeMedia(required: { directory: string; installer: Retu
         return { assetId: request.assetId, probe: first.probe };
       }
       return workspace(cacheKind(request.operation), temp =>
-        render({ temp, request, input, sources, probe, run, ffmpeg, encoder, tiffPoster, limiterLatency, library, proxies: required.cache?.proxies, commit: options?.committing }));
+        render({ temp, request, input, sources, probe, run, ffmpeg, encoder, tiffPoster, limiterLatency, openh264Library, library, proxies: required.cache?.proxies, commit: options?.committing }));
     },
   };
 }
 
 async function prepare(tools: { installer: ReturnType<typeof createInstaller>; library: MediaLibraryPort; run: RunProcess; known?: ReadonlyMap<string, Probe> },
   request: JobRequest, signal: AbortSignal) {
-  const { ffmpeg, ffprobe, encoder, source, limiterLatency } = await selectTools(tools, request, signal);
+  const { ffmpeg, ffprobe, encoder, source, limiterLatency, openh264Library } = await selectTools(tools, request, signal);
   const probe = (path: string) => probeVideo({ run: tools.run, command: ffprobe, path, signal });
   const ids = request.operation === 'concat' ? request.assetIds :
     request.operation === 'render' ? renderAssetIds(request.plan) : [request.assetId];
@@ -73,7 +73,7 @@ async function prepare(tools: { installer: ReturnType<typeof createInstaller>; l
   const sources = await readSources({ ids, library: tools.library, probe: audioProbe, picture, known: tools.known });
   const tiffPoster = request.operation === 'poster' &&
     (source === 'package' || !await offers({ run: tools.run, ffmpeg, signal }, '-encoders', 'png'));
-  return { ffmpeg, sources, probe, encoder, tiffPoster, limiterLatency };
+  return { ffmpeg, sources, probe, encoder, tiffPoster, limiterLatency, openh264Library };
 }
 
 function sourceDurations(plan: RenderPlan, sources: VideoSource[]) {
@@ -102,7 +102,7 @@ function checkRange(request: JobRequest, probe: Probe) {
 
 async function render(required: {
   temp: string; request: Exclude<JobRequest, { operation: 'probe' }>; input: EngineInput; sources: VideoSource[];
-  run: RunProcess; ffmpeg: string; encoder: VideoEncoder; tiffPoster: boolean; limiterLatency: boolean; probe(path: string): Promise<Probe>; library: MediaLibraryPort; proxies?: ReturnType<typeof createMediaCache>['proxies']; commit?: () => void;
+  run: RunProcess; ffmpeg: string; encoder: VideoEncoder; openh264Library?: string; tiffPoster: boolean; limiterLatency: boolean; probe(path: string): Promise<Probe>; library: MediaLibraryPort; proxies?: ReturnType<typeof createMediaCache>['proxies']; commit?: () => void;
 }) {
   const { temp, request, input, sources, run, ffmpeg, probe, library, commit, encoder } = required;
   const poster = request.operation === 'poster';
@@ -113,7 +113,7 @@ async function render(required: {
   const args = renderArgs({ request, sources, output: draft, encoder, filterScript, filterScriptOption, tiffPoster: required.tiffPoster });
   const limit = request.operation === 'render' ? maxRenderBytes : maxMediaBytes;
   const durationMs = jobDuration(request, sources);
-  await runBounded({ run, ffmpeg, args, output: draft, durationMs, input, limit, cwd: temp });
+  await runBounded({ run, ffmpeg, args, output: draft, durationMs, input, limit, cwd: temp, openh264Library: required.openh264Library });
   if (draft !== output) await encodePoster(draft, output, input.signal);
   await checkOutputSize(output, limit);
   const metadata = poster ? undefined : await probe(output);
@@ -177,7 +177,7 @@ async function encodePoster(source: string, output: string, signal: AbortSignal)
 /** A long video takes long to encode: three minutes, or twenty times its length when that is more. */
 export const renderTimeout = (durationMs: number) => Math.min(Math.max(180_000, durationMs * 20), 2 ** 31 - 1);
 
-async function runBounded(required: { cwd: string; limit: number; run: RunProcess; ffmpeg: string; args: string[]; output: string; durationMs: number; input: EngineInput }) {
+async function runBounded(required: { cwd: string; limit: number; run: RunProcess; ffmpeg: string; args: string[]; output: string; durationMs: number; input: EngineInput; openh264Library?: string }) {
   const { run, ffmpeg, args, output, durationMs, input } = required;
   const cap = new AbortController();
   const timer = setInterval(() => {
@@ -187,7 +187,7 @@ async function runBounded(required: { cwd: string; limit: number; run: RunProces
     }, () => { /* FFmpeg may not have opened the output yet. */ });
   }, 250);
   try {
-    await run({ command: ffmpeg, cwd: required.cwd, args: ['-progress', 'pipe:1', '-nostats', ...args],
+    await run({ command: ffmpeg, cwd: required.cwd, openh264Library: required.openh264Library, args: ['-progress', 'pipe:1', '-nostats', ...args],
       signal: AbortSignal.any([cap.signal, input.signal]), timeout: renderTimeout(durationMs) },
     { output: streamProgress({ durationMs, progress: input.progress }) });
   } finally {

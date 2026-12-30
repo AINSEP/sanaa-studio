@@ -1,6 +1,7 @@
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { openh264 } from '../openh264.mjs';
 import { isLgplBuildconf } from '../lgpl.mjs';
 import { run } from './commands.mjs';
 import { libraryArchive, pinForTarget, sha256 } from './source.mjs';
@@ -21,6 +22,12 @@ const artifact = manifest.artifacts[target];
 if (manifest.version !== pin.version || manifest.license !== 'LGPL' || !artifact || !isLgplBuildconf(artifact.configure)) {
   throw new Error('The release manifest must describe the pinned LGPL build.');
 }
+const linux = target === openh264.target;
+if (linux && (artifact.optionalOpenH264 !== true || !matchesSettings(artifact.configure))) {
+  throw new Error('The Linux release needs the runtime OpenH264 adapter configuration.');
+}
+const adapterSource = 'scripts/openh264/forward.c';
+const linuxFiles = linux ? [adapterSource, 'OPENH264-BINARY-LICENSE.txt'] : [];
 const binaries = ['ffmpeg', 'ffprobe'].map(name => ({ name, file: join('bin', target, name + settings.exe) }));
 await Promise.all(binaries.map(checkBinary));
 const sources = [
@@ -37,13 +44,20 @@ await writeFile(join(root, 'NOTICE'), [
   '',
   'Configure command: ' + artifact.configure,
   '',
-  'Exact corresponding source (unmodified):',
+  ...(linux ? [openh264.credit, 'Optional Cisco OpenH264 is downloaded separately on the user device.',
+    'Official binary licence: ' + openh264.licenseUrl, 'See OPENH264-BINARY-LICENSE.txt. The ABI adapter source is in ' + adapterSource + '.', ''] : []),
+  'Exact corresponding upstream source:',
   ...sources.map(source => source.title + ': ' + releaseUrl(source.file) + ' SHA-256: ' + source.sha),
   '',
 ].join('\n'));
 await run('tar', ['-czf', join(output, tag + '-' + target + '.tar.gz'), ...binaries.map(binary => binary.file),
-  'manifest.json', 'package.json', 'SOURCE.md', 'LICENSE.LGPL', 'COPYING.LGPLv2.1', 'NOTICE', 'third-party'],
+  'manifest.json', 'package.json', 'SOURCE.md', 'LICENSE.LGPL', 'COPYING.LGPLv2.1', 'NOTICE', 'third-party', ...linuxFiles],
 { cwd: root, environment: { PATH: process.env.PATH, COPYFILE_DISABLE: '1' } });
+
+function matchesSettings(configure) {
+  const actual = new Set(configure.split(/\s+/));
+  return settings.flags.every(flag => actual.has(flag));
+}
 
 function releaseUrl(file) {
   return 'https://github.com/' + process.env.GITHUB_REPOSITORY + '/releases/download/' + tag + '/' + file;
@@ -60,7 +74,7 @@ async function checkBinary({ name, file }) {
   const path = join(root, file);
   const unchanged = await sha256(path) === artifact[name];
   const reported = settings.cross ? artifact.configure : await run(path, ['-buildconf'], { capture: true });
-  if (!unchanged || !isLgplBuildconf(reported)) {
+  if (!unchanged || !isLgplBuildconf(reported) || (linux && !matchesSettings(reported))) {
     throw new Error('Refusing to publish an FFmpeg executable outside the pinned LGPL configuration: ' + name);
   }
 }

@@ -3,13 +3,15 @@ import { constants, createReadStream } from 'node:fs';
 import { access, lstat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Refusal } from '@sanaa/contracts';
+import { openh264, openh264Flags } from '@sanaa/ffmpeg/openh264';
 import { isLgplBuildconf } from '@sanaa/ffmpeg/lgpl';
 import { z } from 'zod';
 import type { RunProcess } from './process.js';
 
 const sha = z.string().regex(/^[a-f0-9]{64}$/);
 const release = z.string().regex(/^\d+\.\d+(?:\.\d+)?$/);
-const artifact = z.object({ ffmpeg: sha, ffprobe: sha, configure: z.string().startsWith('./configure ').max(8192) });
+const artifact = z.object({ ffmpeg: sha, ffprobe: sha, configure: z.string().startsWith('./configure ').max(8192),
+  optionalOpenH264: z.boolean().optional() });
 export const distribution = z.object({
   version: release, license: z.literal('LGPL'),
   artifacts: z.record(z.string().regex(/^(?:darwin|win32|linux)-(?:x64|arm64)$/), artifact),
@@ -64,7 +66,10 @@ export async function verifyDistribution(required: {
   for (const check of checks) {
     if (check.status === 'rejected') throw check.reason;
   }
-  return { ffmpeg, ffprobe, version: manifest.version, source: 'package' as const };
+  const flags = artifacts.configure.split(/\s+/);
+  const optionalOpenH264 = target === openh264.target && artifacts.optionalOpenH264 === true &&
+    openh264Flags.every(flag => flags.includes(flag));
+  return { ffmpeg, ffprobe, version: manifest.version, source: 'package' as const, ...(optionalOpenH264 ? { optionalOpenH264 } : {}) };
 }
 
 async function verifiedFile({ file, expected, signal }: { file: string; expected: string; signal: AbortSignal }) {

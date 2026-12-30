@@ -7,6 +7,7 @@ export function createVideo(deps: VideoDeps) {
     ...createRunner(deps),
     status: () => deps.media.status(),
     install: (signal?: AbortSignal) => deps.media.install(signal),
+    setOpenH264: (enabled: boolean) => deps.media.setOpenH264(enabled),
     silence: (assetId: string, signal?: AbortSignal) => deps.media.silence(assetId, signal),
   };
 }
