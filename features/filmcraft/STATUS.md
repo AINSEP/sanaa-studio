@@ -35,6 +35,12 @@ FilmCraft's only path-check exemption is `text`, which holds literal content in 
 - `film.export` opens a self-contained `.fcproj` or imports a supported OpenTimelineIO timeline. For OTIO, every clip must identify an available Library asset in `metadata.sanaa.assetId`. Sanaa stages those files and replaces the referenced paths before sending the project to FilmCraft. A native project with unresolved media is refused. H.264 files use MP4 and ProRes, DNxHR and Motion JPEG use MOV. Software encoding is selected, and a custom trim or export range is checked against the sequence duration.
 - Validated exports go to a new Library video with ordered source IDs, normalized options and steps, and engine ID and version. The Library original is kept. Only the requested export is published. The local Library video limit applies.
 
+## Appearance of the page
+
+- Studio sets two of FilmCraft's own preferences on each load and on each change: `appearance.appearanceMode` (light or dark) and `appearance.highlightColor` (Studio's accent, darkened when it is too light for FilmCraft's white button text). FilmCraft's web build keeps neither between loads.
+- The web build has no setting for its light greys, its font or its Discord button.
+- Under 1100 px its menu row draws over itself, so Studio draws the frame smaller (`fit` in the manifest, down to 70%). `appearance.uiScale` is not used: it is an absolute pixels-per-point value, so 75% draws at 37.5% of normal size on a 2x screen.
+
 ## Sandbox scope
 
 - Each launch uses the shared `staging-only` macOS Seatbelt policy, disk budget, process-tree memory watch and timeout. Staged sources must leave at least one byte of the disk budget for writable job files. The sandbox denies network access, including local sockets, and only permits launching the engine itself.

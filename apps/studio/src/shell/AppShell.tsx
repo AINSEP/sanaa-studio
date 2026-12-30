@@ -20,7 +20,7 @@ import { Toast } from './Toast.js';
 type Nav = ReturnType<typeof useNavigation>;
 export type ShellProps = Omit<NavProps, 'nav' | 'session'> & {
   session: Pick<Session, 'api' | 'invoke' | 'notice' | 'succeeded' | 'setNotice'>;
-  nav: Nav; editor: Pick<EditorPanel, 'site' | 'library'> & { column?: { top: number } };
+  nav: Nav; editor: Pick<EditorPanel, 'site' | 'library' | 'beside'> & { column?: { top: number } };
   narrow: boolean; chatShown: boolean; palette?: ReactNode; page: ReactNode; assistant: ReactNode; approvals: ReactNode;
 };
 
@@ -49,7 +49,7 @@ export function AppShell(props: ShellProps) {
   const press = (side: 'ai' | 'controls') => narrow && column.open && column.side === side ? close() : column.show(side);
   return <div className="studio-shell" {...surface} data-side={column.side} data-column-open={column.open}>
     <NavBar nav={nav} go={props.go} session={props.session} scheme={props.scheme} setScheme={props.setScheme} bell={props.bell} marks={props.marks}/>
-    <MenuRow context={context} active={activeSide({ side: column.side, open: column.open, narrow })} press={press}
+    <MenuRow context={context} active={activeSide({ side: column.side, open: column.open, narrow, beside: editor.beside })} press={press}
       editor={site && { site, title: t(nav.table.get(nav.page ?? '')?.label ?? 'Sanaa Studio'), library: editor.library }}/>
     <HeadingOutlet/>
     {page}

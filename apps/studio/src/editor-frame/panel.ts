@@ -13,11 +13,14 @@ export type EditorPanel = {
   library: LibraryMenu | undefined;
   /** Where the chat lies in the right column: `top` from the top of the window, `bottom` from its foot. */
   column: ReturnType<typeof chatColumn> | undefined;
+  /** The chat sits beside this editor, so the Controls side has no column of its own. */
+  beside: boolean;
 };
 
 export function useEditorPanel(site: CraftEditorPage | undefined): EditorPanel {
   const library = useLibraryMenu(site?.moduleId);
   const place = useEditorPlace(site?.moduleId);
   const drawn = useDrawnPage(site);
-  return { site: drawn, library, column: drawn && chatColumn(drawn, place) };
+  const beside = (place ?? site?.panel.place) === 'beside';
+  return { site: drawn, library, column: drawn && chatColumn(drawn, place), beside };
 }

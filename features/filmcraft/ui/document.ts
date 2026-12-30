@@ -1,4 +1,4 @@
-import { type EditorDocument, type EditorDocumentPort } from '@sanaa/contracts';
+import { type ColorScheme, type EditorDocument, type EditorDocumentPort } from '@sanaa/contracts';
 import { commandDocument, decodeBase64, frameView, hostPage, type HostPage, pageApi } from '@sanaa/contracts/browser';
 
 /*
@@ -42,7 +42,29 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
     }),
     watch: events => host.watch({ ...events, changed: () => { if (!page.providing) events.changed(); } }),
   });
-  return { ...port, theme: scheme => page.execute('prefs.set', { key: 'appearance.appearanceMode', value: scheme }) };
+  return { ...port, theme: (scheme, accent) => dress(page, scheme, accent) };
+}
+
+/** FilmCraft keeps none of this between loads, and it has no setting for its greys or its font. */
+async function dress(page: Page, scheme: ColorScheme, accent: string | undefined) {
+  await page.execute('prefs.set', { key: 'appearance.appearanceMode', value: scheme });
+  if (accent) await page.execute('prefs.set', { key: 'appearance.highlightColor', value: underWhite(accent) });
+}
+
+/** FilmCraft writes white on its highlight, so a light accent is darkened until that reads (WCAG 3:1). */
+function underWhite(accent: string) {
+  let channels = [1, 3, 5].map(start => Number.parseInt(accent.slice(start, start + 2), 16));
+  while (luminance(channels) > 0.3) channels = channels.map(channel => Math.round(channel * 0.95));
+  return '#' + channels.map(channel => channel.toString(16).padStart(2, '0')).join('');
+}
+
+/** WCAG relative luminance of red, green and blue from 0 to 255. */
+function luminance(channels: number[]) {
+  const [red = 0, green = 0, blue = 0] = channels.map(channel => {
+    const value = channel / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
 }
 
 const inspect = async (page: Page) => await page.execute('project.inspect') as Project;

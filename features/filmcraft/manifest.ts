@@ -15,6 +15,9 @@ export const filmcraftPage = {
   // The timeline takes the whole width below the monitors, so the chat sits beside the editor.
   panel: { width: 340, top: 0, place: 'beside' },
   colors: { surface: '#1d1d1d', field: '#0e0e0e' },
+  // Narrower than this, FilmCraft draws its menus over each other and its Discord button over them, so it is drawn
+  // smaller. Its own UI Scale cannot do this: it is in screen pixels, so it halves the size on a Retina screen.
+  fit: { width: 1100, minZoom: 0.7 },
 } satisfies CraftEditorPage;
 
 /** The label and description are keys in Studio's English dictionary. */
