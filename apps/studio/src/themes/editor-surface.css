@@ -96,11 +96,12 @@
 .studio-shell[data-editor-scheme="light"] .studio-editor:not([data-dark]) {
   background: var(--bg);
 }
-/* An editor's own menu row can be lighter than the rest of it (PhotoCraft's is); darken it to the same grey. Text and
-   highlights are darker than the grey, so they show through, and clicks go to the editor. */
+/* An editor's own menu row and bars can be lighter than the rest of the page (PhotoCraft's are); darken them to the same
+   grey. Only the edges are covered, so the canvas in the middle keeps its own colours. Text and highlights are darker than
+   the grey, so they show through, and clicks go to the editor. */
 .studio-shell[data-editor-scheme="light"] .studio-editor:not([data-dark])::after {
-  content: ""; position: absolute; inset: 0 0 auto; height: var(--studio-editor-menu-height);
-  background: var(--bg); mix-blend-mode: darken; pointer-events: none;
+  content: ""; position: absolute; inset: 0; border: solid var(--bg); border-width: var(--studio-editor-shade);
+  mix-blend-mode: darken; pointer-events: none;
 }
 .studio-shell[data-editor-scheme="light"] .studio-editor:not([data-dark]) :is(.studio-editor-loading, .studio-editor-missing) {
   background: var(--bg);
