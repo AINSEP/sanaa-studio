@@ -25,8 +25,10 @@ function watchAccent(changed: () => void) {
   return () => observer.disconnect();
 }
 
-/** Asks one loaded editor to wear `scheme`, now or when the tab next shows. Returns how to stop waiting. */
-export function dressEditor(editor: EditorDocumentPort, scheme: ColorScheme, page: Page = document, accent?: string) {
+type Look = { scheme: ColorScheme; accent?: string };
+
+/** Asks one loaded editor to wear `scheme` and `accent`, now or when the tab next shows. Returns how to stop waiting. */
+export function dressEditor(editor: EditorDocumentPort, { scheme, accent }: Look, page: Page = document) {
   const apply = () => {
     if (page.visibilityState !== 'visible') return;
     stop();
@@ -47,7 +49,7 @@ export function dressEditor(editor: EditorDocumentPort, scheme: ColorScheme, pag
 export function useEditorTheme(editor: EditorDocumentPort | undefined) {
   const scheme = useStudioScheme();
   const accent = useSyncExternalStore(watchAccent, wornAccent, () => undefined);
-  useEffect(() => editor && dressEditor(editor, scheme, document, accent), [editor, scheme, accent]);
+  useEffect(() => editor && dressEditor(editor, { scheme, accent }), [editor, scheme, accent]);
 }
 
 export function useStudioScheme() {

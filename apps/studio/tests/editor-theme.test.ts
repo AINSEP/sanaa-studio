@@ -21,7 +21,7 @@ const editorWearing = (worn: ColorScheme[]) =>
 test('an editor is asked once, at once in a tab that shows', () => {
   const worn: ColorScheme[] = [];
   const { page, show } = tab('visible');
-  dressEditor(editorWearing(worn), 'light', page);
+  dressEditor(editorWearing(worn), { scheme: 'light' }, page);
   show();
   assert.deepEqual(worn, ['light']);
 });
@@ -29,8 +29,8 @@ test('an editor is asked once, at once in a tab that shows', () => {
 test('a hidden tab asks when it next shows, unless the theme changed again first', () => {
   const worn: ColorScheme[] = [];
   const { page, show } = tab('hidden');
-  dressEditor(editorWearing(worn), 'light', page)();
-  dressEditor(editorWearing(worn), 'dark', page);
+  dressEditor(editorWearing(worn), { scheme: 'light' }, page)();
+  dressEditor(editorWearing(worn), { scheme: 'dark' }, page);
   assert.deepEqual(worn, []);
   show();
   assert.deepEqual(worn, ['dark']);
