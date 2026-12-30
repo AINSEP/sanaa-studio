@@ -78,11 +78,14 @@ function combine(scope: paper.PaperScope, input: Parameters<VectorGeometry['comb
 }
 
 function geometry<T>(work: (scope: paper.PaperScope) => T) {
-  const scope = new paper.PaperScope();
-  scope.setup(new scope.Size(1, 1));
-  try { return work(scope); }
+  // The scope registers itself on construction. Its disposal method is omitted from the bundled declarations.
+  const scope = new paper.PaperScope() as paper.PaperScope & { remove(): void };
+  try {
+    scope.setup(new scope.Size(1, 1));
+    return work(scope);
+  }
   catch (error) { if (error instanceof Refusal) throw error; throw invalid(); }
-  finally { scope.project.remove(); }
+  finally { scope.remove(); }
 }
 
 export function createPaperGeometry(): VectorGeometry {

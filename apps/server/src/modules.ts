@@ -205,7 +205,11 @@ async function uninstallModule(context: Context, id: string) {
   const engine = context.definitions.get(id)?.engine;
   if (engine && context.required.engines.busy(id)) throw new Refusal('busy', 'This engine is still being installed. Cancel the installation first.');
   await deactivate(context, id);
-  if (context.stranded.delete(id)) await context.required.store.remove(id);
+  if (context.stranded.has(id)) {
+    // Keep the failed restoration recorded until the stored installation is removed.
+    await context.required.store.remove(id);
+    context.stranded.delete(id);
+  }
   if (engine) await context.required.engines.remove(id, engine);
 }
 

@@ -6,7 +6,7 @@ import { mediaLimitMessage, Refusal, type Asset, type JobRequest, type Probe, ty
 import type { EngineInput, MediaEngine, VideoSource } from '@sanaa/video';
 import { renderArgs, streamProgress, type VideoEncoder } from './arguments.js';
 import { selectTools } from './capability.js';
-import { reportedVersion } from './distribution.js';
+import { graphFileOption } from './distribution.js';
 import { offers } from './h264.js';
 import { projectFilterGraph, renderAssetIds, renderDurationMs } from './project-render.js';
 import { captions } from '@sanaa/project-formats/captions';
@@ -155,14 +155,6 @@ async function scripts(request: JobRequest, inputs: { sources: VideoSource[]; li
   const sidecar = join(temp, 'captions.srt');
   await writeFile(sidecar, captions.write('srt', plan.captions));
   return { filterScript, filterScriptOption, sidecar };
-}
-
-async function graphFileOption({ ffmpeg, run, signal }: { ffmpeg: string; run: RunProcess; signal: AbortSignal }) {
-  const output = await run({ command: ffmpeg, args: ['-version'], signal, timeout: 5000 });
-  const version = Number.parseInt(reportedVersion('ffmpeg', output) ?? '', 10);
-  const utility = Number(/^libavutil\s+(\d+)\s*\./m.exec(output)?.[1]);
-  // FFmpeg 9 removed the old switch. Keep the graph in a file on both versions to avoid command-line length limits.
-  return version >= 9 || utility >= 61 ? '-/filter_complex' as const : '-filter_complex_script' as const;
 }
 
 function sizeError(limit: number) {

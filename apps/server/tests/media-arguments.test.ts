@@ -5,12 +5,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
-import type { JobRequest, TranscodePresetId } from '@sanaa/contracts';
+import { exampleId, type JobRequest, type RenderPlan, type TranscodePresetId } from '@sanaa/contracts';
 import type { VideoSource } from '@sanaa/video';
 import { renderArgs } from '../src/adapters/media/arguments.js';
 import { createInstaller } from '../src/adapters/media/installer.js';
 import { selectTools } from '../src/adapters/media/capability.js';
 import { runProcess } from '../src/adapters/media/process.js';
+import { projectFilterGraph } from '../src/adapters/media/project-render.js';
 
 const sources: VideoSource[] = [{ id: 'source', path: '/tmp/input.mp4', probe: { durationMs: 1000 } }];
 
@@ -105,4 +106,31 @@ test('all export presets preserve 4:3 anamorphic content with square samples and
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test('project renders and joined clips preserve anamorphic picture proportions', async context => {
+  const directory = await mkdtemp(join(tmpdir(), 'sanaa-anamorphic-'));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const path = join(directory, 'source.mp4');
+  await exec('ffmpeg', [...ffmpeg, '-f', 'lavfi', '-i', 'color=white:s=720x480:r=30:d=1',
+    '-vf', 'setsar=32/27', '-c:v', 'mpeg4', '-threads', '1', path], { timeout: 10_000 });
+  const id = 'source';
+  const sources = [id, 'second'].map(id => ({ id, path, probe: { durationMs: 1000 } }));
+  const start = { value: 0, rate: 30 };
+  const duration = { value: 30, rate: 30 };
+  const plan: RenderPlan = { projectId: exampleId, revision: 0, preset: 'landscape-720p', fps: 30, duration,
+    video: [{ kind: 'clip', assetId: id, start, sourceStart: start, duration }], audio: [], captions: [], burnCaptions: false };
+  const frame = { width: 1280, height: 720, left: 0, top: 0, contentWidth: 1280, contentHeight: 720 };
+
+  const rendered = join(directory, 'render.mp4');
+  await exec('ffmpeg', [...ffmpeg, '-i', path, '-filter_complex_threads', '2', '-filter_complex', projectFilterGraph({ plan, sources }),
+    '-map', '[vout]', '-map', '[aout]', '-c:v', 'mpeg4', '-threads', '1', rendered], { timeout: 10_000 });
+  await assertPresetFrame(rendered, frame);
+
+  const output = join(directory, 'concat.mp4');
+  const request = { operation: 'concat', assetIds: sources.map(source => source.id) } as const;
+  const installer = createInstaller({ path: process.env.PATH ?? '', windows: process.platform === 'win32' });
+  const { ffmpeg: command, encoder } = await selectTools({ installer, run: runProcess }, request, AbortSignal.timeout(15_000));
+  await exec(command, renderArgs({ request, sources, output, encoder }), { timeout: 10_000 });
+  await assertPresetFrame(output, frame);
 });

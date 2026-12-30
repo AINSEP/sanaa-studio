@@ -4,7 +4,7 @@ import markOnDark from '../favicon.png';
 import markOnLight from '../brand/mark-dark-tile.png';
 import version from '../../package.json' with { type: 'json' };
 import type { Session } from '../shared/hooks.js';
-import { badgeText } from './bell.js';
+import { badgeText, useBell } from './bell.js';
 import { followLink } from './follow-link.js';
 import { ModulesList } from './ModulesList.js';
 import { NavIcon } from './nav-icons.js';
@@ -18,7 +18,7 @@ export type NavProps = {
   /** Saves the colour mode the button under Settings asks for. */
   setScheme(scheme: 'light' | 'dark'): void;
   /** Notifications waiting, shown on the bell. */
-  bell: number;
+  bell: Parameters<typeof useBell>[0];
   /** Why Settings wants a look, if it does. */
   marks: readonly string[];
 };
@@ -64,7 +64,9 @@ function Place({ entry, nav, go, marks }: NavProps & { entry: SidebarEntry }) {
   </a>;
 }
 
-function Bell({ go, bell }: NavProps) {
+function Bell({ go, bell: diagnostics, nav }: Pick<NavProps, 'go' | 'bell' | 'nav'>) {
+  // Advancing Activity's read timestamp only needs to update the bell.
+  const bell = useBell(diagnostics, nav.page === '/settings' && nav.tab === 'activity');
   const t = useT();
   const label = t('Notifications and activity');
   const name = bell ? label + ' (' + badgeText(bell) + ')' : label;

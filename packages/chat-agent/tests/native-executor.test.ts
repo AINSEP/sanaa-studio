@@ -3,6 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { setImmediate } from 'node:timers/promises';
 import { createNativeExecutors } from '../src/native-executor.js';
 
 const first = { env: { PATH: '/one' }, endpoint: 'http://127.0.0.1:1/mcp' };
@@ -34,6 +35,49 @@ test('an executor is in use from get on, and each hold on it ends once', async c
   const replaced = await executors.get(first);
   assert.notEqual(replaced.native, waiting.native, 'With no turn left, a replaced executor is closed.');
   replaced.release();
+});
+
+test('worker shutdown waits for a runtime already retiring after its last turn', async context => {
+  const state = await mkdtemp(join(tmpdir(), 'sanaa-executors-'));
+  const executors = createNativeExecutors({ state });
+  let finishRetiring!: () => void;
+  const mayFinish = new Promise<void>(resolve => { finishRetiring = resolve; });
+  context.after(async () => {
+    finishRetiring();
+    await executors.close();
+    await rm(state, { recursive: true, force: true });
+  });
+  const retiring = await executors.get(first);
+  const current = await executors.get(second);
+  let markRetiring!: () => void;
+  let markDisposed!: () => void;
+  const retiringStarted = new Promise<void>(resolve => { markRetiring = resolve; });
+  const currentDisposed = new Promise<void>(resolve => { markDisposed = resolve; });
+  const original = retiring.native.dispose.bind(retiring.native);
+  context.mock.method(retiring.native, 'dispose', async (input: Parameters<typeof original>[0]) => {
+    markRetiring();
+    await mayFinish;
+    await original(input);
+  });
+  const disposeCurrent = current.native.dispose.bind(current.native);
+  context.mock.method(current.native, 'dispose', async (input: Parameters<typeof disposeCurrent>[0]) => {
+    await disposeCurrent(input);
+    markDisposed();
+  });
+  retiring.release();
+  await retiringStarted;
+  current.release();
+
+  let closed = false;
+  const shutdown = executors.close().then(() => { closed = true; });
+  try {
+    await currentDisposed;
+    await setImmediate();
+    assert.equal(closed, false, 'Worker shutdown must wait for the retiring runtime.');
+  } finally {
+    finishRetiring();
+    await shutdown;
+  }
 });
 
 test('the run lifecycle masks Studio credentials in CLI failure events', async context => {

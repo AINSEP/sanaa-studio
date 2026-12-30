@@ -53,6 +53,7 @@ export function createCraftRunner<P extends Plan, S, J extends Job>(setup: Setup
       if (prior) return same(prior, plan);
       if (setup.signal.aborted) throw new Refusal('unavailable', 'This module was removed. Add it again from Modules.');
       const job = store.set(setup.queued(plan), {});
+      setup.services.recordJob?.({ id: job.id, state: 'queued', enqueuedAt: job.updatedAt });
       const work = { job, plan, source, abort: new AbortController(), committing: false };
       active.set(job.id, work);
       pending.push(work);
@@ -67,12 +68,12 @@ export function createCraftRunner<P extends Plan, S, J extends Job>(setup: Setup
       if (slot < 0) return store.get(id);
       pending.splice(slot, 1);
       active.delete(id);
-      return store.set(work.job, cancelled);
+      return cancelQueued(setup.services, work.job, store.set);
     },
     async dispose() {
       setup.signal.removeEventListener('abort', stopAll);
       stopAll();
-      for (const work of pending.splice(0)) { active.delete(work.job.id); store.set(work.job, cancelled); }
+      for (const work of pending.splice(0)) { active.delete(work.job.id); cancelQueued(setup.services, work.job, store.set); }
       await worker;
     },
   };
@@ -108,9 +109,10 @@ async function execute<P extends Plan, S, J extends Job>({ setup, work, set }: {
   setup: Setup<P, S, J>; work: Work<P, S, J>; set(job: J, patch: Partial<Job> | Partial<J>): J;
 }) {
   const signal = work.abort.signal;
-  if (signal.aborted) { set(work.job, cancelled); return; }
+  if (signal.aborted) { cancelQueued(setup.services, work.job, set); return; }
   let job = set(work.job, { state: 'running' });
-  const startedAt = job.updatedAt;
+  const timing = { id: job.id, enqueuedAt: work.job.updatedAt, startedAt: job.updatedAt };
+  setup.services.recordJob?.({ ...timing, state: 'running' });
   let staging: ModuleStaging | undefined;
   let outcome: Partial<Job> | Partial<J>;
   try {
@@ -124,11 +126,16 @@ async function execute<P extends Plan, S, J extends Job>({ setup, work, set }: {
     outcome = signal.aborted ? cancelled
       : jobFailure(error, failure => setup.services.report(failure, setup.messages.report), setup.messages.failed);
   }
-  if (outcome.state === 'failed') setup.services.failedJob?.({
-    id: job.id, enqueuedAt: work.job.updatedAt, startedAt, code: outcome.code ?? 'incident',
-  });
   await staging?.dispose().catch((error: unknown) => { setup.services.report(error, 'Remove ' + setup.messages.label + ' job staging'); });
-  set(job, outcome);
+  const result = set(job, outcome);
+  setup.services.recordJob?.({ ...timing, state: result.state, endedAt: result.updatedAt,
+    code: result.state === 'failed' ? result.code ?? 'incident' : undefined });
+}
+
+function cancelQueued<J extends Job>(services: ModuleServices, job: J, set: (job: J, patch: Partial<Job>) => J) {
+  const result = set(job, cancelled);
+  services.recordJob?.({ id: job.id, state: 'cancelled', enqueuedAt: job.updatedAt, endedAt: result.updatedAt });
+  return result;
 }
 
 function clamp(value: number) { return Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0)); }

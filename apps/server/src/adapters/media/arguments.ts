@@ -4,7 +4,7 @@ import type { VideoSource } from '@sanaa/video';
 import { maxMediaBytes } from './files.js';
 import { audioMime, safeAudio } from './audio.js';
 import { safeInput } from './probe.js';
-import { stereoFilter } from './project-render.js';
+import { fitSquarePixels, stereoFilter } from './project-render.js';
 
 const seconds = (ms: number) => (ms / 1000).toFixed(3);
 const base = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-n'];
@@ -27,7 +27,7 @@ function concatArgs(sources: VideoSource[], output: string, encoder: VideoEncode
   const graphs = sources.flatMap(({ probe }, index) => {
     if (!probe.durationMs) throw new Refusal('invalid_input', 'Each clip needs a known duration for concat.');
     const duration = seconds(probe.durationMs);
-    const video = `[${index}:v:0]scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p,setpts=PTS-STARTPTS[v${index}]`;
+    const video = `[${index}:v:0]${fitSquarePixels(1280, 720)},fps=30,format=yuv420p,setpts=PTS-STARTPTS[v${index}]`;
     const silent = `anullsrc=r=48000:cl=stereo:d=${duration}[a${index}]`;
     const audio = `[${index}:a:0]aresample=48000,${stereoFilter(probe)},apad,atrim=duration=${duration},asetpts=PTS-STARTPTS[a${index}]`;
     return [video, probe.audioCodec ? audio : silent];
@@ -70,21 +70,13 @@ function posterArgs(input: string[], at: string, { tiffPoster, output }: { tiffP
   return [...frame, '-f', 'image2', output];
 }
 
-function presetFilter(preset: TranscodePresetId) {
-  const { width, height } = transcodePresets[preset];
-  // Fit the display aspect ratio before resetting SAR. YUV 4:2:0 needs even dimensions.
-  const fitWidth = `max(2,2*round(min(${width},${height}*dar)/2))`;
-  const fitHeight = `max(2,2*round(min(${height},${width}/dar)/2))`;
-  // Accurate rounding avoids corrupt rows in older FFmpeg's scaler when resizing before padding.
-  return `scale='${fitWidth}':'${fitHeight}':flags=bicubic+accurate_rnd,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1`;
-}
-
 function transcodeArgs({ source, output, encoder, preset }: { source: string; output: string; encoder: VideoEncoder; preset?: TranscodePresetId }) {
   const args = buildVideoTranscodeArgs({ input: source, output, maxOutputBytes: maxMediaBytes + 1 });
   const sizeFlag = args.indexOf('-fs');
   if (sizeFlag >= 0) args.splice(sizeFlag, 2); // Avoid producing a valid but silently truncated file.
   const vf = args.indexOf('-vf');
-  if (vf >= 0) args[vf + 1] = preset ? presetFilter(preset) : "scale='trunc(min(1920,iw)/2)*2':-2";
+  const size = preset && transcodePresets[preset];
+  if (vf >= 0) args[vf + 1] = size ? fitSquarePixels(size.width, size.height) : "scale='trunc(min(1920,iw)/2)*2':-2";
   applyEncoder(args, encoder, vf);
   return args;
 }
