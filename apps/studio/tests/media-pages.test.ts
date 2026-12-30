@@ -6,6 +6,7 @@ import { I18nProvider } from '@jini-ai/ui';
 import { dictionaries } from '../src/i18n.js';
 import { canvasMenus, CanvasPage, headingItems } from '../src/pages/CanvasPage.js';
 import { libraryMenus, LibraryPage } from '../src/pages/LibraryPage.js';
+import { MediaViewer } from '../src/pages/library-viewer.js';
 import { useLibrary } from '../src/pages/library-model.js';
 import { projectFileMenu } from '../src/pages/ProjectPanel.js';
 import { historyMenu } from '../src/pages/ProjectTimeline.js';
@@ -122,7 +123,7 @@ function elements(node: ReactNode): ReactElement<Record<string, any>>[] {
   return [node, ...elements(props.children)];
 }
 
-test('one click on a file leaves the chat, and its Details button or a double click shows its details', async context => {
+test('one click on a picture opens and selects it, leaving the chat; its Details button shows its details', async context => {
   const picked: string[] = [];
   const model = libraryModel({ selected: 'one', select: (id: string) => picked.push(id) });
   const store = createSlotStore();
@@ -136,29 +137,64 @@ test('one click on a file leaves the chat, and its Details button or a double cl
   await hook.settle();
   const find = (name: string, value: string) => elements(hook.current.page).find(element => element.props[name] === value)!.props;
 
+  const viewer = () => elements(hook.current.page).find(element => element.type === MediaViewer)?.props;
+  assert.equal(viewer(), undefined);
   find('className', 'media-card').onClick();
   await hook.settle();
+  assert.equal(viewer()?.asset, picture);
+  viewer()!.onClose();
+  await hook.settle();
+  assert.equal(viewer(), undefined);
   assert.equal(hook.current.column.side, 'ai');
 
-  for (const press of [() => find('agentHandle', 'library-details-one').onPress(), () => find('className', 'media-card').onDoubleClick()]) {
-    hook.current.column.show('ai');
-    hook.current.column.close();
-    await hook.settle();
-    picked.length = 0;
-    press();
-    await hook.settle();
-    assert.equal(hook.current.column.side, 'controls');
-    assert.equal(hook.current.column.open, true, 'a narrow window shows the column');
-    assert.deepEqual(picked, ['one']);
+  hook.current.column.close();
+  await hook.settle();
+  picked.length = 0;
+  find('agentHandle', 'library-details-one').onPress();
+  await hook.settle();
+  assert.equal(hook.current.column.side, 'controls');
+  assert.equal(hook.current.column.open, true, 'a narrow window shows the column');
+  assert.deepEqual(picked, ['one']);
+  assert.equal(viewer(), undefined, 'details do not open the file');
+});
+
+test('every file has a Details button beside its card, chosen or not, in Trash too', () => {
+  for (const trash of [false, true]) {
+    const html = media(libraryModel({ trash }));
+    assert.match(html, /<\/small><\/button><button[^>]*aria-label="Details of Poster\.psd"/);
   }
 });
 
-test('only the selected file has a Details button, beside its card, in Trash too', () => {
-  assert.doesNotMatch(media(libraryModel()), /Details of/);
-  for (const trash of [false, true]) {
-    const html = media(libraryModel({ selected: 'one', trash }));
-    assert.match(html, /<\/small><\/button><button[^>]*aria-label="Details of Poster\.psd"/);
-  }
+const clip = { id: 'two', name: 'Clip.mp4', mime: 'video/mp4', bytes: 2048, probe: {}, provenance: null };
+const sound = { ...clip, id: 'three', name: 'Theme.mp3', mime: 'audio/mpeg' };
+const captions = { ...clip, id: 'four', name: 'Captions.srt', mime: 'application/x-subrip' };
+
+test('a card says it opens a window only when there is something to show, and a video is marked', () => {
+  const card = (file: object, extra: object = {}) => media(libraryModel({ assets: { items: [file] }, ...extra }));
+  for (const file of [picture, clip, sound]) assert.match(card(file), /class="media-card"[^>]*aria-haspopup="dialog"/);
+  assert.doesNotMatch(card(captions), /aria-haspopup="dialog"/);
+  assert.doesNotMatch(card(clip, { trash: true }), /aria-haspopup="dialog"|media-play-mark/);
+  assert.match(card(clip), /class="media-play-mark" aria-hidden="true"/);
+  assert.doesNotMatch(card(picture), /media-play-mark/);
+});
+
+test('the column plays a chosen video with the browser controls, without starting it', () => {
+  const html = media(libraryModel({ assets: { items: [clip] }, selected: 'two' }));
+  const player = /<video[^>]*class="video-player"[^>]*>/.exec(html.slice(html.indexOf('<aside')))?.[0] ?? '';
+  for (const part of ['controls=""', 'preload="metadata"', 'aria-label="Clip.mp4"']) assert.ok(player.includes(part), part);
+  assert.doesNotMatch(player, /autoplay/i);
+});
+
+test('the viewer shows a picture, a video or a sound under its name, with a Close button', () => {
+  const view = (asset: object) => renderToStaticMarkup(createElement(MediaViewer, { asset: asset as never, t, onClose: noop }));
+  const shown = view(picture);
+  assert.match(shown, /<dialog[^>]*class="jini-dialog studio-confirm media-viewer"/);
+  assert.match(shown, /<img data-kind="image" src="\/api\/asset-previews\/one" alt="Poster\.psd"\/>/);
+  assert.match(shown, />Close</);
+  const video = view(clip);
+  for (const part of ['<video', 'src="/api/assets/two"', 'controls=""', 'preload="metadata"', 'aria-label="Clip.mp4"']) assert.ok(video.includes(part), part);
+  assert.doesNotMatch(video, /autoplay/i);
+  assert.match(view(sound), /<audio src="\/api\/assets\/three" controls="" preload="metadata" aria-label="Theme\.mp3"/);
 });
 
 test('project menus hold its import, export and history', () => {
