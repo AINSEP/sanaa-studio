@@ -50,7 +50,7 @@ export function deckcraftModule(engine: DeckEngine, custom: boolean, access?: Do
       manifest: deckcraftManifest, editor: deckcraftEditor,
       engine: { artifact: deckcraftRelease, files: deckcraftEditor.files, custom },
     },
-    catalog: createCatalogs(catalog.engine, [catalog], [unavailable]).listingFor(catalog.version),
+    catalog: createCatalogs(catalog.engine, [catalog], { unavailable: [unavailable] }).listingFor(catalog.version),
     hygiene: deckHygiene, source: checkSource, engine, tools: deckToolset,
   });
   return withDocumentTools(jobs, {

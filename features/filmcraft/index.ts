@@ -40,7 +40,7 @@ export function filmcraftModule(options: FilmOptions = {}): ModuleDefinition {
       manifest: filmcraftManifest, editor: filmcraftEditor,
       engine: { artifact: filmcraftRelease, files: filmcraftEditor.files, custom: options.customEngine },
     },
-    engine: options.engine, catalog: createCatalogs('filmcraft-cli', [catalog], [unavailable]).listingFor(filmcraftRelease.version), hygiene: filmHygiene, tools: filmTools,
+    engine: options.engine, catalog: createCatalogs('filmcraft-cli', [catalog], { unavailable: [unavailable] }).listingFor(filmcraftRelease.version), hygiene: filmHygiene, tools: filmTools,
   });
   return withDocumentTools(jobs, {
     moduleId: 'filmcraft', version: filmcraftRelease.version, label: 'FilmCraft', namespace: 'film', noun: 'project',

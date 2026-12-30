@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { anyCommandInput, exportInput, generateInput, inspectInput, materialCommands, materialToolContracts } from '../contracts.js';
 import { materialcraftEngineArtifact } from '../engine-artifact.js';
 import { materialcraftManifest } from '../manifest.js';
+import { materialCatalog } from '../src/tools.js';
 import { materialcraftCatalog } from '../testing/index.js';
 
 const { example: { steps: [comment], ...target } } = materialToolContracts.runCommand;
@@ -78,4 +79,12 @@ test('steps bound count, UTF-8 bytes, nesting and numeric sizes', () => {
   assert.equal(anyCommandInput.safeParse(commandRequest({ text: excessive })).success, false);
   assert.equal(anyCommandInput.safeParse(commandRequest({ value: Infinity })).success, false);
   assert.equal(anyCommandInput.safeParse(commandRequest({ renderSize: [163_841, 128] })).success, false);
+});
+
+test('undo and redo steps are refused toward material.document.revert, and listed as unable to run', () => {
+  for (const command of ['edit.undo', 'edit.redo']) {
+    const refused = anyCommandInput.safeParse({ ...target, steps: [{ command, params: {} }] });
+    assert.match(refused.error?.message ?? '', /material\.document\.revert/, command);
+    assert.match(materialCatalog.byId.get(command)?.unavailable ?? '', /material\.document\.revert/, command);
+  }
 });

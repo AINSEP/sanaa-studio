@@ -1,5 +1,5 @@
 import { searchCatalog } from '@sanaa/craft/catalog';
-import { limits, words } from '@sanaa/craft/hygiene';
+import { historyCommands, limits, words } from '@sanaa/craft/hygiene';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
@@ -24,7 +24,7 @@ const bytes = (text: string) => new TextEncoder().encode(text).length;
 test('every committed catalog lists sorted, unique commands with no allow or block marks', () => {
   assert.ok(catalog, 'The 0.24.6 catalog is committed.');
   // The one mark is the reason on a command which cannot run here; it blocks nothing.
-  const cannotRun = new Set(unavailable.groups.flatMap(group => group.ids));
+  const cannotRun = new Set([...unavailable.groups.flatMap(group => group.ids), ...historyCommands]);
   for (const { version, commands } of allCatalogs()) {
     assert.ok(commands.length > 0, version);
     const ids = commands.map(command => command.id);
@@ -39,7 +39,18 @@ test('every committed catalog lists sorted, unique commands with no allow or blo
   for (const id of commandIds) assert.ok(catalog.byId.has(id), id + ' is a typed command PhotoCraft offers.');
 });
 
-test('every command ID passes the checks, formerly blocked and unknown ones included', () => {
+test('undo, redo and history steps are refused toward photo.document.revert, and listed as unable to run', () => {
+  const offered = ['edit.undo', 'edit.redo', 'history.undo', 'history.redo', 'history.stepBackward', 'history.stepForward',
+    'history.selectState', 'history.deleteState'];
+  for (const id of offered) {
+    refuses([{ command: 'layer.duplicate', params: {} }, { command: id, params: {} }], /^Step 2 .*photo\.document\.revert/);
+    assert.match(catalog.byId.get(id)?.unavailable ?? '', /photo\.document\.revert/, id);
+    const request = { id: randomUUID(), assetId: randomUUID(), steps: [{ command: id, params: {} }], format: 'png' };
+    assert.match(runCommandRequest.safeParse(request).error?.message ?? '', /photo\.document\.revert/, id);
+  }
+});
+
+test('every command ID but the history ones passes the checks, formerly blocked and unknown ones included', () => {
   const formerlyBlocked = [
     'file.close', 'prefs.set', 'actions.play', 'plugin.run', 'image.canvasSize', 'image.imageSize', 'type.fonts', 'layer.list',
     'document.pixel', 'edit.copy', 'layer.duplicate', 'image.mode.rgb',
@@ -48,7 +59,10 @@ test('every command ID passes the checks, formerly blocked and unknown ones incl
     assert.ok(catalog.byId.has(id), id + ' is in the catalog.');
     passes([{ command: id, params: {} }]);
   }
-  for (const { id } of catalog.commands) passes([{ command: id, params: {} }]);
+  for (const { id } of catalog.commands) {
+    if (historyCommands.has(id)) refuses([{ command: id, params: {} }], /photo\.document\.revert/);
+    else passes([{ command: id, params: {} }]);
+  }
   passes([{ command: 'no.such.command', params: {} }]);
   const copy = { command: 'layer.duplicate', params: {} };
   passes([copy, copy, copy, copy, copy]);
