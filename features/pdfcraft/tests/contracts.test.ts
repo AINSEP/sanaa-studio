@@ -6,6 +6,7 @@ import {
   anyCommandInput, compressInput, exportInput, inspectInput, mergeInput, ocrInput, pdfcraftEngineArtifact, pdfcraftManifest,
   pdfToolContracts, requireVisionOcr, splitInput,
 } from '../index.js';
+import { pdfCatalogs } from '../src/catalog.js';
 import { pdfcraftCatalog } from '../testing/index.js';
 
 const assetId = '82ecc759-0c0f-42c1-a857-aa243fceca3e';
@@ -116,4 +117,12 @@ test('command steps are bounded in count, UTF-8 bytes and depth', () => {
   let nested: Record<string, unknown> = { text: 'Footnote' };
   for (let depth = 0; depth < 80; depth += 1) nested = { nested };
   assert.ok(!parse([step(nested)]).success);
+});
+
+test('undo and redo steps are refused toward pdf.document.revert, and listed as unable to run', () => {
+  for (const command of ['edit.undo', 'edit.redo']) {
+    const refused = anyCommandInput.safeParse({ ...edit, steps: [{ command, params: {} }] });
+    assert.match(refused.error?.message ?? '', /pdf\.document\.revert/, command);
+    assert.match(pdfCatalogs.listingFor(pdfcraftCatalog.version).byId.get(command)?.unavailable ?? '', /pdf\.document\.revert/, command);
+  }
 });

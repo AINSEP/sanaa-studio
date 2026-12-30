@@ -51,6 +51,6 @@ test('the light colours reach Studio\'s own parts only over an editor that turns
   const [, light] = css.split('}\n');
   assert.ok(light!.startsWith('.studio-shell[data-editor-scheme="light"][data-editor="true"]:not([data-editor-dark]) :is('), light);
   assert.match(light!, /--fg: #1f1f1f;/);
-  assert.match(light!, /--muted: color-mix\(in srgb, #515151 80%, black\);/);
+  assert.match(light!, /--muted: color-mix\(in srgb, #515151 70%, black\);/);
   assert.doesNotMatch(light!, /--highlight[\w-]*:|--font-|--space-/);
 });

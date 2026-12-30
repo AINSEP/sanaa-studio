@@ -47,12 +47,16 @@ export function photoPage(view: EditorView) {
     boxed: unanswered,
     /**
      * Its Darken and Lighten Interface shortcuts step through four brightnesses and stop at the ends, so three presses
-     * reach Pro (Dark) or Pro (Light) from any of them, with no dialog, document change or undo step.
+     * reach Pro (Dark) or Pro (Light) from any of them, with no dialog, document change or undo step. Pro (Light) draws
+     * its bars near white, so light is one step back from there, its Medium Light grey.
      */
     async brightness(scheme: ColorScheme) {
       const target = await canvas();
-      for (let step = 0; step < 3; step++) {
-        pressKey(view, target, scheme === 'light' ? shortcuts.lighten : shortcuts.darken);
+      const keys = scheme === 'light'
+        ? [shortcuts.lighten, shortcuts.lighten, shortcuts.lighten, shortcuts.darken]
+        : [shortcuts.darken, shortcuts.darken, shortcuts.darken];
+      for (const key of keys) {
+        pressKey(view, target, key);
         await pause(keyGapMs);
       }
     },

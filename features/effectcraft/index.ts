@@ -41,7 +41,7 @@ export function effectcraftModule(engine: EffectEngine, custom: boolean, access?
       manifest: effectcraftManifest, editor: effectcraftEditor,
       engine: { artifact: effectcraftRelease, files: effectcraftEditor.files, custom },
     },
-    catalog: createCatalogs(catalog.engine, [catalog], [unavailable]).listingFor(catalog.version),
+    catalog: createCatalogs(catalog.engine, [catalog], { unavailable: [unavailable] }).listingFor(catalog.version),
     hygiene: effectHygiene, source: checkVideo, engine, tools: effectTools,
   });
   return withDocumentTools(jobs, {

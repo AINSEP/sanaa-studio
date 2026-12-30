@@ -122,11 +122,12 @@ const seen = (view: DocumentView, note: string) =>
 
 function editTool(session: Session) {
   const { label, namespace, noun, example, engine, moduleId, editNote = '', editHint = '' } = session.config;
+  const instead = engine ? ' Undoing or redoing; use ' + namespace + '.document.revert, never an undo command in steps.' : '';
   const effects = engine
-    ? 'Replaces the open ' + noun + ' with the edited one, so the editor\'s own undo history starts over; ' + namespace + '.document.revert takes this edit back.'
+    ? 'Replaces the open ' + noun + ' with the edited one, so the editor\'s own undo history starts over; ' + namespace + '.document.revert takes it back.'
     : 'Changes the open ' + noun + ' in place. The editor\'s own Undo and ' + namespace + '.document.revert take it back.';
   return defineTool({ id: namespace + '.document.edit', risk: 'write', serialize: false,
-    description: 'Run ' + label + ' commands on the ' + noun + ' that is open in the editor, keeping the owner\'s unsaved hand edits.\nUse when: The owner asks for a change to what they are working on.\nDon\'t use when: Making a new Library item from a Library file; use ' + namespace + '.run_command.\nArguments: steps, one or more of { command, params }; any command from ' + namespace + '.list_commands.\nReturns: Text with each command\'s own output and the state afterwards, and a PNG image of the result. Check the picture. If the text says no picture could be taken, the edit was still made: do not repeat it.\nSide effects: ' + effects + ' Nothing is saved to the Library.' + (editNote && ' ' + editNote) + '\nFails when: ' + notReady(moduleId) + ', or with ' + label + '\'s own message if it refuses a command.\nExample requests: "change this for me"; "add that to what I have open".',
+    description: 'Run ' + label + ' commands on the ' + noun + ' that is open in the editor, keeping the owner\'s unsaved hand edits.\nUse when: The owner asks for a change to what they are working on.\nDon\'t use when: Making a new Library item from a Library file; use ' + namespace + '.run_command.' + instead + '\nArguments: steps, one or more of { command, params }; any command from ' + namespace + '.list_commands.\nReturns: Text with each command\'s own output and the state afterwards, and a PNG image of the result. Check the picture. If the text says no picture could be taken, the edit was still made: do not repeat it.\nSide effects: ' + effects + ' Nothing is saved to the Library.' + (editNote && ' ' + editNote) + '\nFails when: ' + notReady(moduleId) + ', or with ' + label + '\'s own message if it refuses a command.\nExample requests: "change this for me"; "add that to what I have open".',
     keywords: ['edit open ' + noun, 'change current ' + noun, 'run command in editor', 'apply to open document'], usageNotes: liveNotes(label) + seeIt + (editHint && ' ' + editHint),
     input: editInput, example: { steps: [{ command: example.command, params: example.params as Record<string, never> }] },
     run: ({ steps }, context) => session.run(context, async (editor, signal) => {
@@ -139,11 +140,31 @@ function editTool(session: Session) {
 const unpictured = (namespace: string, reason: string) => 'The edit was made, but no picture of it could be taken: ' + reason +
   '. Do not run the steps again; call ' + namespace + '.document.look to see the result.';
 
+/** How far revert goes: a copy swapped back in can be repeated; a page's own Undo is kept for the last edit only. */
+function revertWording({ namespace, noun, engine }: DocumentToolsConfig) {
+  const edit = namespace + '.document.edit';
+  if (!engine) return {
+    summary: 'Take back the last ' + edit + ' on the open ' + noun + '.',
+    use: 'The owner dislikes the last AI edit.',
+    effects: 'The open ' + noun + ' is as it was before the last AI edit.',
+    fails: 'unavailable if there is no AI edit to take back, or the ' + noun + ' changed since it.',
+    examples: '"undo that"; "put it back".',
+  };
+  return {
+    summary: 'Take back AI edits (' + edit + ') on the open ' + noun + ', one per call, newest first.',
+    use: 'The owner wants an AI edit undone; to go back further, call it again. The editor\'s own Undo cannot reach these edits.',
+    effects: 'The open ' + noun + ' is as it was before that edit. Only the newest edits are kept.',
+    fails: 'unavailable if there is no AI edit left to take back, or the ' + noun + ' changed since the newest one.',
+    examples: '"undo that"; "undo the last three changes".',
+  };
+}
+
 function revertTool(session: Session) {
   const { label, namespace, noun } = session.config;
+  const { summary, use, effects, fails, examples } = revertWording(session.config);
   return defineTool({ id: namespace + '.document.revert', risk: 'write', serialize: false,
-    description: 'Take back the last ' + namespace + '.document.edit on the open ' + noun + '.\nUse when: The owner dislikes the last AI edit.\nDon\'t use when: Undoing something the owner did by hand; they use Undo in the editor.\nArguments: none.\nReturns: A short confirmation.\nSide effects: The open ' + noun + ' is as it was before the last AI edit.\nFails when: unavailable if there is no AI edit to take back, or the ' + noun + ' changed since it.\nExample requests: "undo that"; "put it back".',
-    keywords: ['undo ai edit', 'revert ' + noun, 'put it back', 'take back'], usageNotes: liveNotes(label),
+    description: summary + '\nUse when: ' + use + '\nDon\'t use when: Undoing something the owner did by hand; they use Undo in the editor.\nArguments: none.\nReturns: A short confirmation.\nSide effects: ' + effects + '\nFails when: ' + fails + '\nExample requests: ' + examples,
+    keywords: ['undo ai edit', 'undo', 'revert ' + noun, 'put it back', 'take back'], usageNotes: liveNotes(label),
     input: noDocument, example: {}, run: (_input, context) => session.run(context, async (editor, signal) => {
       await actions(session, editor, signal).revert();
       return { reverted: true };

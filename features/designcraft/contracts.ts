@@ -30,7 +30,7 @@ export const convertInput = z.discriminatedUnion('format', [
 ]);
 
 /** Strings are path-checked except literal story content under text. */
-export const designHygiene = { label: 'DesignCraft', strictStrings: true, caseSensitiveText: true };
+export const designHygiene = { label: 'DesignCraft', strictStrings: true, caseSensitiveText: true, revertTool: 'design.document.revert' };
 const commandStep = z.strictObject({
   command: z.string().min(1).max(128).regex(/^[A-Za-z][A-Za-z0-9.]*$/),
   params: z.record(z.string(), z.unknown()),

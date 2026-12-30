@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { Refusal, swapDocument, type DocumentPage, type EditorDocument, type EditorDocumentPort, type LiveEditorDocument, type LiveEditors,
   type ModuleServices } from '@sanaa/contracts';
-import { editorSession } from '@sanaa/craft/editor';
+import { editorSession, keptUndos } from '@sanaa/craft/editor';
 import { fakePhotoEngine } from '../testing/index.js';
 
 const bytes = (text: string) => new TextEncoder().encode(text);
@@ -34,7 +34,8 @@ function working(editor: EditorDocumentPort) {
   const session = editorSession({ editors: { connect: async () => live }, moduleId: 'photocraft', version: '1.0.0', signal, services: {} as ModuleServices });
   const { engine } = fakePhotoEngine();
   return {
-    edit: () => session.run({}, open => session.edit(open, current => engine.document({ bytes: current, steps, signal }))),
+    edit: (command = steps[0]!.command) => session.run({}, open => session.edit(open,
+      current => engine.document({ bytes: current, steps: [{ command, params: {} }], signal }))),
     revert: () => session.run({}, session.revert),
     answered: () => session.run({}, session.answered),
   };
@@ -77,6 +78,87 @@ test('revert puts back the document before the AI edit, unless it changed since'
   tab.current = { ...tab.current, bytes: bytes('hand work after the edit') };
   await assert.rejects(work.revert(), refusedWith(/changed after/));
   assert.equal(text(tab.current.bytes), 'hand work after the edit');
+});
+
+test('revert takes AI edits back newest first, one per call', async () => {
+  const { editor, tab } = editorTab('start');
+  const work = working(editor);
+  for (const command of ['one', 'two', 'three']) await work.edit(command);
+  for (const left of ['start+one+two', 'start+one', 'start']) {
+    await work.revert();
+    assert.equal(text(tab.current.bytes), left);
+  }
+  await assert.rejects(work.revert(), refusedWith(/no AI edit/));
+});
+
+test('hand work between two AI edits keeps the older one out of reach', async () => {
+  const { editor, tab } = editorTab('start');
+  const work = working(editor);
+  await work.edit('one');
+  tab.current = { ...tab.current, bytes: bytes('start+one+hand') };
+  await work.edit('two');
+  await work.revert();
+  assert.equal(text(tab.current.bytes), 'start+one+hand');
+  await assert.rejects(work.revert(), refusedWith(/no AI edit/));
+  assert.equal(text(tab.current.bytes), 'start+one+hand');
+});
+
+test('hand work during an AI edit keeps the older one out of reach', async () => {
+  const { editor, tab } = editorTab('start', (open, saves) => {
+    if (saves === 2) open.current = { ...open.current, bytes: bytes(text(open.current.bytes) + '+hand') };
+  });
+  const work = working(editor);
+  await work.edit('one');
+  await work.edit('two');
+  await work.revert();
+  assert.equal(text(tab.current.bytes), 'start+one+hand');
+  await assert.rejects(work.revert(), refusedWith(/no AI edit/));
+});
+
+test('a refused revert keeps every step for when the document is back as the AI left it', async () => {
+  const { editor, tab } = editorTab('start');
+  const work = working(editor);
+  await work.edit('one');
+  await work.edit('two');
+  const left = tab.current;
+  tab.current = { ...left, bytes: bytes('hand work') };
+  await assert.rejects(work.revert(), refusedWith(/changed after/));
+  tab.current = left;
+  await work.revert();
+  await work.revert();
+  assert.equal(text(tab.current.bytes), 'start');
+});
+
+test('revert goes further back when the page saves a swapped-in document as different bytes', async () => {
+  const { editor, tab } = editorTab('start');
+  editor.replace = async ({ expected, next }) => {
+    if (sha(tab.current.bytes) !== expected) return { replaced: false, current: tab.current };
+    tab.current = { ...next, bytes: bytes(text(next.bytes) + '~') };
+    return { replaced: true, saved: tab.current };
+  };
+  const work = working(editor);
+  await work.edit('one');
+  await work.edit('two');
+  await work.revert();
+  assert.equal(text(tab.current.bytes), 'start+one~~');
+  await work.revert();
+  assert.equal(text(tab.current.bytes), 'start~');
+});
+
+test('only the newest twenty edits are kept', async () => {
+  const { editor, tab } = editorTab('start');
+  const work = working(editor);
+  for (let edits = 0; edits < 21; edits += 1) await work.edit('step');
+  for (let reverts = 0; reverts < 20; reverts += 1) await work.revert();
+  await assert.rejects(work.revert(), refusedWith(/no AI edit/));
+  assert.equal(text(tab.current.bytes), 'start+step');
+});
+
+test('large documents keep fewer steps back, and always the newest', () => {
+  const sized = (...megabytes: number[]) => megabytes.map(size => ({ before: { byteLength: size * 1024 * 1024 } }));
+  assert.deepEqual(keptUndos(sized(100, 100, 100)), sized(100, 100));
+  assert.deepEqual(keptUndos(sized(1, 200, 56)), sized(200, 56));
+  assert.deepEqual(keptUndos(sized(1, 900)), sized(900));
 });
 
 /**
@@ -269,4 +351,34 @@ test('an edit whose result was never read is taken back by opening the earlier d
   assert.deepEqual(await work.revert(), { beside: true });
   assert.equal(text(tab.current.bytes), 'start');
   await assert.rejects(work.revert(), refusedWith(/no AI edit/));
+});
+
+test('a picture that brings up the box at every reopen is taken back one edit at a time', async () => {
+  const { editor, tab, box } = boxedTab('start');
+  const work = working(editor);
+  const answer = async () => { box.up = false; assert.equal(await work.answered(), true); };
+  for (const command of ['one', 'two']) {
+    await work.edit(command);
+    await answer();
+  }
+  for (const left of ['start+one', 'start']) {
+    assert.deepEqual(await work.revert(), { waiting: unanswering });
+    assert.equal(text(tab.current.bytes), left);
+    await answer();
+  }
+  await assert.rejects(work.revert(), refusedWith(/no AI edit/));
+});
+
+test('the step before one that was opened beside is still taken back in place', async () => {
+  const { editor, tab, box } = boxedTab('start');
+  const work = working(editor);
+  await work.edit('one');
+  box.up = false;
+  await work.answered();
+  await work.edit('two');
+  box.up = false; // Answered by hand, so the second edit was never read.
+  assert.deepEqual(await work.revert(), { beside: true });
+  assert.equal(text(tab.current.bytes), 'start+one');
+  assert.deepEqual(await work.revert(), { waiting: unanswering });
+  assert.equal(text(tab.current.bytes), 'start');
 });

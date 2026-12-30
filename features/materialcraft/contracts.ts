@@ -34,7 +34,7 @@ export const exportInput = z.strictObject({
 });
 
 // Graph comments store this field literally.
-export const materialHygiene = { label: 'MaterialCraft', strictStrings: true, caseSensitiveText: true };
+export const materialHygiene = { label: 'MaterialCraft', strictStrings: true, caseSensitiveText: true, revertTool: 'material.document.revert' };
 
 export const anyCommandStep = z.strictObject({
   command: z.string().min(1).max(128),

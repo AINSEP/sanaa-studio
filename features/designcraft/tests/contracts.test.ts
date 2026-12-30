@@ -106,3 +106,10 @@ test('a new layout takes only an id, with optional name, file.new settings and f
     { steps: [{ command: 'file.place', params: { path: '/etc/passwd' } }] },
   ]) assert.equal(createInput.safeParse({ id, ...extra }).success, false, JSON.stringify(extra));
 });
+
+test('history steps are refused toward design.document.revert', () => {
+  for (const command of ['edit.undo', 'edit.redo', 'edit.history.go', 'edit.history.delete', 'file.revert']) {
+    const refused = runCommandInput.safeParse({ ...designcraftTarget, steps: [{ command, params: {} }] });
+    assert.match(refused.error?.message ?? '', /design\.document\.revert/, command);
+  }
+});

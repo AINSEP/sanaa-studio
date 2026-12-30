@@ -10,14 +10,14 @@ const nonPathKeys = new Set([
 // These commands take a path name from the current document, such as "/Subject", in the path parameter.
 const documentPathCommands = new Set(['edit.defineCustomShape', 'filter.render.flame', 'layer.vectorMask.add', 'shape.presets.new']);
 const documentPathPrefixes = ['layer.newAdjustmentLayer.', 'layer.newFillLayer.'];
-const policy = {
-  label: 'PhotoCraft', nonPathKeys, isText: (key: string) => key.endsWith('Text'),
+export const photoHygiene = {
+  label: 'PhotoCraft', revertTool: 'photo.document.revert', nonPathKeys, isText: (key: string) => key.endsWith('Text'),
   documentPath: (key: string, command: string) => key === 'path'
     && (documentPathCommands.has(command) || documentPathPrefixes.some(prefix => command.startsWith(prefix))),
 };
 
-const stepIssues = (steps: readonly AnyCommandStep[]) => craftStepIssues(steps, policy);
-export const checkSteps = (steps: readonly AnyCommandStep[]) => checkCraftSteps(steps, policy);
+const stepIssues = (steps: readonly AnyCommandStep[]) => craftStepIssues(steps, photoHygiene);
+export const checkSteps = (steps: readonly AnyCommandStep[]) => checkCraftSteps(steps, photoHygiene);
 
 /** Catalog steps carry the stateless checks before the engine launches. */
 export const runCommandRequest = z.union([typedCommandInput, anyCommandInput.superRefine((input, context) => {

@@ -17,27 +17,43 @@ type SaveRequest = {
   extension?: string;
   write(path: string, bytes: Uint8Array): Promise<void>;
 };
-type State = Config & { queue: Promise<unknown>; undo?: Undo; sources: Source[] };
+/** One applied edit: what the page held before it, and what it saved after, unless a box kept that from being read. */
+type Step = { expected: string; from: EditorDocument; saved: Uint8Array | undefined };
+type State = Config & { queue: Promise<unknown>; undos: Undo[]; sources: Source[] };
 type Source = { assetId: string; name: string; adds?: boolean };
 /** `adds`: the file joins the open document, which then comes from it as well. */
 type OpenRequest = { assetId: string; document: EditorDocument; adds?: boolean };
 
 const attempts = 3;
+const maxUndos = 20;
+const maxUndoBytes = 256 * 1024 * 1024;
+
+/** Documents are whole files, so only the newest steps back within both limits are kept. The newest one always is. */
+export function keptUndos<T extends { before: { byteLength: number } }>(undos: readonly T[]): T[] {
+  let from = undos.length;
+  let bytes = 0;
+  while (from > 0 && undos.length - from < maxUndos) {
+    bytes += undos[from - 1]!.before.byteLength;
+    if (bytes > maxUndoBytes && from < undos.length) break;
+    from -= 1;
+  }
+  return undos.slice(from);
+}
 
 /**
  * One module activation's view of the document open in its editor page, for the tools that work on it. Calls run one at
- * a time, the last AI edit can be taken back, and a save records the Library file the document was opened from. A
+ * a time, AI edits can be taken back newest first, and a save records the Library file the document was opened from. A
  * caller that leaves stops a call only until it has asked the page to change the document.
  */
 export function editorSession(config: Config) {
-  const state: State = { ...config, queue: Promise.resolve(), sources: [] };
+  const state: State = { ...config, queue: Promise.resolve(), sources: [], undos: [] };
   return {
     run: <T>(context: Context, work: Work<T>) => run(state, context, work),
     async open(editor: LiveEditorDocument, { assetId, document, adds = false }: OpenRequest) {
       await editor.open(document);
       const source = { assetId, name: document.name };
       state.sources = adds ? [...state.sources.filter(known => known.assetId !== assetId), { ...source, adds }] : [source];
-      delete state.undo;
+      state.undos = [];
     },
     /** The open document also comes from this Library file. */
     adds: (source: { assetId: string; name: string }) => { state.sources = [...state.sources, { ...source, adds: true }]; },
@@ -94,15 +110,24 @@ async function edit<T extends { bytes: Uint8Array }>(state: State, editor: LiveE
   let current = await editor.save();
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     const result = await apply(current.bytes);
-    const swap = await editor.replace({ expected: await documentDigest(current.bytes), next: { name: current.name, bytes: result.bytes } });
+    const expected = await documentDigest(current.bytes);
+    const swap = await editor.replace({ expected, next: { name: current.name, bytes: result.bytes } });
     if (swap.replaced) {
       const { waiting } = swap;
-      state.undo = { name: current.name, before: current.bytes, ...waiting === undefined && { after: await documentDigest(swap.saved.bytes) } };
+      await remember(state, { expected, from: current, saved: waiting === undefined ? swap.saved.bytes : undefined });
       return { ...result, ...waiting !== undefined && { waiting } };
     }
     current = sameDocument(current, swap.current);
   }
   throw new Refusal('unavailable', 'The document kept changing while the edit ran, so nothing was replaced. Try again when the owner pauses.');
+}
+
+/** Older steps stay reachable only if nothing else changed the document since the newest one. */
+async function remember(state: State, { expected, from, saved }: Step) {
+  const older = state.undos.at(-1)?.after === expected ? state.undos : [];
+  const undo: Undo = { name: from.name, before: from.bytes };
+  await holds(undo, saved);
+  state.undos = keptUndos([...older, undo]);
 }
 
 /** An edit is never carried over to another document the owner switched to. */
@@ -115,19 +140,37 @@ function sameDocument(before: EditorDocument, now: EditorDocument) {
  * `beside`: the edited document could not be read, so it was not compared or closed; the earlier one was opened next to
  * it. `waiting` is as for an edit: the earlier document was taken back and the editor has not answered since.
  */
-async function revert(state: State, editor: LiveEditorDocument): Promise<{ beside?: true; waiting?: string }> {
-  const { undo } = state;
+type Reverted = { beside?: true; waiting?: string };
+
+async function revert(state: State, editor: LiveEditorDocument): Promise<Reverted> {
+  const undo = state.undos.at(-1);
   if (!undo) throw new Refusal('unavailable', 'There is no AI edit to take back.');
   const previous = { name: undo.name, bytes: undo.before };
-  if (undo.after === undefined) {
-    await editor.open(previous);
-    delete state.undo;
-    return { beside: true };
-  }
+  if (undo.after === undefined) return openBeside(state, editor, previous);
   const swap = await editor.replace({ expected: undo.after, next: previous });
   if (!swap.replaced) throw new Refusal('unavailable', 'The document changed after the last AI edit, so it was left as it is.');
-  delete state.undo;
-  return swap.waiting === undefined ? {} : { waiting: swap.waiting };
+  state.undos.pop();
+  const { waiting } = swap;
+  // A saved copy need not match the bytes it was loaded from, so the next step back starts from what the page holds now.
+  await holds(state.undos.at(-1), waiting === undefined ? swap.saved.bytes : undefined);
+  return waiting === undefined ? {} : { waiting };
+}
+
+/** For a step whose edit a box kept from being read: nothing is compared or closed, so no hand edit can be lost. */
+async function openBeside(state: State, editor: LiveEditorDocument, previous: EditorDocument): Promise<Reverted> {
+  await editor.open(previous);
+  state.undos.pop();
+  // The next step back was about the document left in the other tab. Read the one opened here, if the editor lets us.
+  await holds(state.undos.at(-1), undefined);
+  await answered(state, editor);
+  return { beside: true };
+}
+
+/** Record what the page holds as what the step's edit left there, or that this is not known. */
+async function holds(undo: Undo | undefined, saved: Uint8Array | undefined) {
+  if (!undo) return;
+  delete undo.after;
+  if (saved) undo.after = await documentDigest(saved);
 }
 
 /**
@@ -135,11 +178,11 @@ async function revert(state: State, editor: LiveEditorDocument): Promise<{ besid
  * right after the answer: later the owner may have worked on it. False when the editor still cannot be read.
  */
 async function answered(state: State, editor: LiveEditorDocument) {
-  const { undo } = state;
+  const undo = state.undos.at(-1);
   if (!undo || undo.after !== undefined) return true;
   const saved = await editor.save().catch(() => undefined);
   if (!saved || stem(saved.name) !== stem(undo.name)) return false;
-  undo.after = await documentDigest(saved.bytes);
+  await holds(undo, saved.bytes);
   return true;
 }
 

@@ -59,7 +59,7 @@ export function answerTool({ label, namespace }: Named, session: EditorSession) 
       const picture = await editor.screen(inputs);
       const read = await session.answered(editor);
       const note = read ? 'Pressed. Check the picture: answer again if a box is still there, otherwise carry on.'
-        : 'Pressed, but the edited document still cannot be read from ' + label + '. Look at the picture for another box.';
+        : 'Pressed, but the document still cannot be read from ' + label + '. Look at the picture for another box.';
       return { content: [{ type: 'text', text: JSON.stringify({ note }) }, { type: 'image', mimeType: 'image/png', data: Buffer.from(picture).toString('base64') }] };
     }) });
 }

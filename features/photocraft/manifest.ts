@@ -10,7 +10,8 @@ export const photocraftPage = {
   entry: 'index.html',
   // 0.24.6 loads `app/photocraft-web.js`, which imports `snippets/` relative to `app/`; the zip has it one level up.
   aliases: [{ from: 'app/snippets/', to: 'snippets/' }],
-  light: { surface: '#d6d6d6', field: '#e2e2e2' },
+  // The greys of its Medium Light theme, the one Studio puts it in: its menus, bars and panels are all `surface`.
+  light: { surface: '#b8b8b8', field: '#c6c6c6' },
   panel: { width: 290, top: 68 },
   colors: { surface: '#282828', field: '#202020' },
   // Help, the last of its menus, ends at 484px in 0.24.5.

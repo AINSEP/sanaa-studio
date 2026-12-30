@@ -82,7 +82,7 @@ export function requireVisionOcr(options: { platform: string; visionAvailable: b
 const commandStep = z.strictObject({
   command: z.string().min(1).max(128).regex(/^[a-z][a-z0-9_.-]*$/), params: z.record(z.string(), z.json()),
 });
-export const pdfHygiene = { label: 'PdfCraft', caseSensitiveText: true };
+export const pdfHygiene = { label: 'PdfCraft', caseSensitiveText: true, revertTool: 'pdf.document.revert' };
 const recognitionCommands = new Set(['ocr.recognize', 'ocr.recognize_batch']);
 
 const commandSteps = z.array(commandStep).min(1);
