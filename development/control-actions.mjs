@@ -92,7 +92,7 @@ export const controlActions = {
     'model.importFile': 'asset.import', browse: 'transport:file-picker', upload: 'asset.import', 'model.setQuery': 'library.find',
     'model.page': 'library.list', pick: 'library.list', search: 'library.find',
     'model.createFolder': 'folder.create', 'model.renameFolder': 'folder.rename', 'model.moveFolder': 'folder.move',
-    'model.select': 'studio.context.set', 'model.restore': 'asset.restore', 'model.rename': 'asset.rename',
+    choose: 'studio.context.set', 'model.restore': 'asset.restore', 'model.rename': 'asset.rename',
     'model.move': 'asset.move', 'model.discard': 'asset.trash', field: 'transport:form-serialization',
     details: 'transport:item-details',
   },
