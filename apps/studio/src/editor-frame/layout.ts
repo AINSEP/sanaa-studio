@@ -39,14 +39,6 @@ export function fitZoom({ zoom = 1, fit, panel }: CraftEditorPage, row: number, 
   return Math.max(fit.minZoom, Math.min(zoom, Math.floor(fitted * 1000) / 1000));
 }
 
-/** The edges `editor-surface.css` darkens in light, as a `border-width`: the editor's own bars, or only its menu row. */
-function shade({ light, menuRow, zoom = 1 }: CraftEditorPage) {
-  if (!light?.bars) return `${menuRow?.height ?? 0}px 0 0`;
-  const { top, left, right, bottom } = light.bars;
-  // The chat lies over the frame's cut-off end, so the right-hand bars start that much further in.
-  return `${top * zoom}px calc(var(--studio-editor-cut) + ${right * zoom}px) ${bottom * zoom}px ${left * zoom}px`;
-}
-
 /** The variables `editor-frame.css` sizes one editor by. `chat`: it is beside or over the editor now. */
 export function frameStyle(site: CraftEditorPage, place: EditorPanelPlace, chat: boolean): Record<`--studio-editor-${string}`, string | number> {
   const colors = site.colors ?? editorColors;
@@ -58,7 +50,6 @@ export function frameStyle(site: CraftEditorPage, place: EditorPanelPlace, chat:
     '--studio-editor-surface': colors.surface,
     '--studio-editor-menu': site.menuRow?.color ?? colors.surface,
     '--studio-editor-menu-height': (site.menuRow?.height ?? 0) + 'px',
-    '--studio-editor-shade': shade(site),
   };
 }
 

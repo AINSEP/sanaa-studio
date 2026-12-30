@@ -31,8 +31,8 @@ const lightEditorParts = '.studio-shell[data-editor-scheme="light"][data-editor=
 
 /**
  * The default theme's dark block for `editorParts`, and its light values of the same tokens for `lightEditorParts`.
- * The highlight is inherited, so a custom accent still applies; an editor may name its own dim text. In light, dim and
- * status text is darker than the theme's, for editors as dark as a middle grey.
+ * The highlight is inherited, so a custom accent still applies; an editor may name its own dim text. In light, secondary,
+ * dim and status text is darker than the theme's, for editors as dark as a middle grey.
  */
 export function editorPageCss(css: string) {
   const light = /^:root \{([^}]*)\}/m.exec(css)?.[1];
@@ -41,7 +41,7 @@ export function editorPageCss(css: string) {
   const colors = dark.replace(/^\s*--highlight[\w-]*:.*$/gm, '');
   const names = new Set(colors.match(/--[\w-]+(?=:)/g));
   const lightColors = light.split('\n').filter(line => names.has(line.trim().split(':', 1)[0]!))
-    .map(line => line.replace(/^(\s*--(?:muted|ok|danger|warning): )(.*);$/, '$1color-mix(in srgb, $2 80%, black);'));
+    .map(line => line.replace(/^(\s*--(?:fg-2|muted|ok|danger|warning): )(.*);$/, '$1color-mix(in srgb, $2 70%, black);'));
   return editorParts + ' {' + colors.replace(/^(\s*--muted: )(.*);$/m, '$1var(--editor-dim, $2);') + '}\n'
     + lightEditorParts + ' {\n' + lightColors.join('\n') + '\n}\n';
 }

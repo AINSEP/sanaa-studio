@@ -69,13 +69,6 @@ test('the chat covers an editor\'s own column exactly, or sits beside an editor 
   assert.match(render('/demo', { ...site, panel: { ...site.panel, place: 'beside' } }, true), /--studio-editor-cut:360px/);
 });
 
-test('in light an editor\'s own bars are darkened where its manifest names them, else only its menu row', () => {
-  assert.match(render('/demo', site), /--studio-editor-shade:0px 0 0/);
-  const bars = { top: 90, left: 40, right: 300, bottom: 20 };
-  assert.match(render('/demo', { ...site, light: { surface: '#d6d6d6', field: '#e2e2e2', bars } }),
-    /--studio-editor-shade:90px calc\(var\(--studio-editor-cut\) \+ 300px\) 20px 40px/);
-});
-
 test('an editor starts at the top under its own menu row, or below Studio\'s, in its own colours', () => {
   assert.deepEqual(chatColumn(photocraftPage), { top: 68 });
   assert.deepEqual(chatColumn(pdfcraftPage), { top: 32 });
