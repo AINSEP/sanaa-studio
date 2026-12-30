@@ -2,21 +2,21 @@ import { randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
 import { mkdir, mkdtemp, rename, rm, rmdir, statfs, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
+import { installPinnedRelease, ReleaseInstallError, type DownloadTimeouts, type UnpackLimits, type UrlPolicy } from '@jini-ai/platform/installer';
 import { engineNotice, Refusal, type CraftRelease, type EngineBuild, type EngineProgress, type ModuleInstaller } from '@sanaa/contracts';
 import { createConfinement, runConfined, type Confinement } from '../craft/confined.js';
 import { buildFor, supportsPlatform, targetPlatform, unavailablePlatform } from '../craft/release.js';
 import { parseEngineVersion, releaseVersionOutput } from '../craft/version.js';
-import { download, httpsOnly, type DownloadTimeouts, type UrlPolicy } from './download.js';
-import { isDiskFull } from './files.js';
-import { unpack, type UnpackLimits } from './unpack.js';
 
 export type InstallerOptions = {
   /** Sanaa's data folder; engines live in `engines/<id>/<version>/` under it. */
   root: string;
   /** `<process.platform>-<process.arch>` unless a test names another computer. */
   platform?: string;
-  /** Which URLs downloads may visit; HTTPS only unless a test serves its own archives. */
-  policy?: UrlPolicy;
+  /** Narrows which HTTPS addresses a download may visit, on the first request and every redirect. Plain HTTP is always refused. */
+  allowUrl?: UrlPolicy;
+  /** The built-in `fetch` unless a test serves its own archives. */
+  fetch?: typeof fetch;
   timeouts?: DownloadTimeouts;
   limits?: UnpackLimits;
   confinement?: Partial<Confinement>;
@@ -34,20 +34,25 @@ const defaults = {
   marginBytes: 64 * 1024 * 1024,
   versionMs: 15_000,
 };
-type Context = Required<Omit<InstallerOptions, 'confinement'>> & Pick<InstallerOptions, 'confinement'> & { engines: string; staging: string; trash: string };
+type Network = Pick<InstallerOptions, 'allowUrl' | 'fetch'>;
+type Context = Required<Omit<InstallerOptions, 'confinement' | keyof Network>> & Pick<InstallerOptions, 'confinement'> & {
+  network: Network; engines: string; staging: string; trash: string;
+};
 
 /**
- * The production `ModuleInstaller`. A download streams into `engines/.staging/<random>/` on the same volume as its
- * target, must have the pinned length and SHA-256 before anything is unpacked, is unpacked in staging, and its
- * program must report the pinned version (a `files` release has no program to run). Only then is the staged folder renamed into place; a previous folder there
- * is moved to `engines/.trash/` first and deleted after. Removal also goes through `.trash/`, and `sweep` clears both
- * at startup, so an interrupted install or removal never leaves a half-written engine where Sanaa looks for it.
+ * The production `ModuleInstaller`. Jini's pinned-release installer works in `engines/.staging/<random>/`, on the same
+ * volume as the target: the download must have the pinned length and SHA-256 before anything is unpacked, and the
+ * unpacked program must report the pinned version (a `files` release has no program to run). Only then is the staged
+ * folder renamed into place; a previous folder there is moved to `engines/.trash/` first and deleted after. Removal
+ * also goes through `.trash/`, and `sweep` clears both at startup, so an interrupted install or removal never leaves a
+ * half-written engine where Sanaa looks for it.
  */
 export function createEngineInstaller(options: InstallerOptions): ModuleInstaller {
   const engines = join(options.root, 'engines');
   const context: Context = {
     root: options.root, confinement: options.confinement, engines, staging: join(engines, '.staging'), trash: join(engines, '.trash'),
-    platform: options.platform ?? process.platform + '-' + process.arch, policy: options.policy ?? httpsOnly,
+    platform: options.platform ?? process.platform + '-' + process.arch,
+    network: { ...options.allowUrl ? { allowUrl: options.allowUrl } : {}, ...options.fetch ? { fetch: options.fetch } : {} },
     timeouts: options.timeouts ?? defaults.timeouts, limits: options.limits ?? defaults.limits, freeSpace: options.freeSpace ?? available,
   };
   const build = (release: CraftRelease) => buildFor(release, context.platform);
@@ -94,45 +99,63 @@ async function install(context: Context, request: InstallRequest) {
   const report = (phase: EngineProgress['phase'], bytes = build.size) => { progress({ phase, bytes, total: build.size }); };
   try {
     await ensureSpace(context, build);
-    const archive = join(work, 'download');
-    await downloadRelease({ context, build, archive, signal, report });
     const staged = join(work, 'engine');
-    await mkdir(staged, { mode: 0o755 });
-    report('unpacking');
-    await unpack({ ...unpackSettings(context, { build, artifact }), archive, target: staged, signal });
-    await rm(archive, { force: true });
-    await writeNotices(staged, artifact.notices ?? []);
-    report('checking');
-    await checkProgram({ context, staged, build, artifact, signal });
+    await stage({ context, build, artifact, signal, report, target: staged });
     signal.throwIfAborted();
     await replace({ staged, target: folder(context, artifact), trash: context.trash });
     report('done');
   } catch (error) {
-    throw isDiskFull(error) ? noRoom(build) : error;
+    throw refusalFor(error, build);
   } finally {
     await rm(work, { recursive: true, force: true });
   }
 }
 
-/** How a release's archive is laid out on disk. A `files` release has no program, so nothing in it is made executable. */
-function unpackSettings(context: Context, { build, artifact }: { build: EngineBuild; artifact: CraftRelease }) {
-  return {
-    format: new URL(build.url).pathname.endsWith('.tar.gz') ? 'tar.gz' as const : 'zip' as const,
-    root: build.root, executable: build.executable,
-    ...artifact.kind === 'files' ? { programMode: 0o644 } : {},
-    limits: { entries: artifact.limits?.entries ?? context.limits.entries, bytes: artifact.limits?.unpackedBytes ?? context.limits.bytes },
+/** `publish` only moves the checked folder to `target`, inside staging, so it has no phase of its own. */
+const phases = { download: 'downloading', verify: 'verifying', unpack: 'unpacking', check: 'checking', publish: undefined } as const;
+
+type Staging = {
+  context: Context; build: EngineBuild; artifact: CraftRelease; signal: AbortSignal; target: string;
+  report(phase: EngineProgress['phase'], bytes: number): void;
+};
+
+/** Jini downloads, verifies and unpacks the pinned release into `target`; notices and the version check are Sanaa's. */
+function stage({ context, build, artifact, signal, target, report }: Staging) {
+  const release = {
+    url: build.url, size: build.size, sha256: build.sha256, root: build.root, executable: build.executable, unpackedSize: build.unpackedSize,
+    // A `files` release has no program, so nothing in it is made executable.
+    runnable: artifact.kind !== 'files',
   };
+  return installPinnedRelease(release, {
+    target, signal, timeouts: context.timeouts, ...context.network,
+    limits: { entries: artifact.limits?.entries ?? context.limits.entries, bytes: artifact.limits?.unpackedBytes ?? context.limits.bytes },
+    progress: ({ phase, bytes }) => {
+      const shown = phases[phase];
+      if (shown) report(shown, bytes);
+    },
+    validate: async ({ directory }) => {
+      await writeNotices(directory, artifact.notices ?? []);
+      await checkProgram({ context, staged: directory, build, artifact, signal });
+    },
+  });
 }
 
-async function downloadRelease(input: {
-  context: Context; build: EngineBuild; archive: string; signal: AbortSignal; report(phase: EngineProgress['phase'], bytes?: number): void;
-}) {
-  const { context, build, archive, signal, report } = input;
-  report('downloading', 0);
-  const digest = await download({ url: build.url, size: build.size, target: archive, signal, policy: context.policy,
-    timeouts: context.timeouts, progress: bytes => { report('downloading', bytes); } });
-  report('verifying');
-  if (digest !== build.sha256) throw new Refusal('invalid_input', 'The download did not match its published checksum, so it was not installed. Try again.');
+const fullDisk = new Set(['ENOSPC', 'EDQUOT']);
+/** Whether a file system error means the disk, or the user's quota on it, is full. */
+const isDiskFull = (error: unknown) => error instanceof Error && fullDisk.has(String((error as NodeJS.ErrnoException).code));
+
+/** Jini speaks of a release, and words two refusals differently from the text owners already know. */
+const wording = [['release archive', 'engine archive'], ['an encrypted file', 'encrypted files'], ['a required file is missing', 'the program is missing']] as const;
+const engineWording = (message: string) => wording.reduce((text, [theirs, ours]) => text.replace(theirs, ours), message);
+
+/** Why an install failed, as a refusal the owner reads. A cancellation or an unexpected error passes through. */
+function refusalFor(error: unknown, build: EngineBuild) {
+  if (isDiskFull(error)) return noRoom(build);
+  if (!(error instanceof ReleaseInstallError)) return error;
+  if (error.code === 'disk_full') return noRoom(build);
+  if (error.code === 'download_failed') return new Refusal('unavailable', error.message);
+  if (error.code === 'digest_mismatch') return new Refusal('invalid_input', 'The download did not match its published checksum, so it was not installed. Try again.');
+  return new Refusal('invalid_input', engineWording(error.message));
 }
 
 async function writeNotices(staged: string, notices: NonNullable<CraftRelease['notices']>) {

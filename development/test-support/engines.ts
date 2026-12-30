@@ -12,8 +12,14 @@ export const goodEntries: ZipEntry[] = [
   { name: probe.root + '/NOTICE', data: 'notice', mode: 0o100777 },
   { name: probe.root + '/licenses/OFL.txt', data: 'licence' },
 ];
-/** Test downloads use plain HTTP on the loopback address; production allows HTTPS only. */
-export const loopback = (url: URL) => url.protocol === 'http:' && url.hostname === '127.0.0.1';
+/** Engine downloads are HTTPS only, so a test names the loopback server as HTTPS and allows only that address. */
+export const loopback = (url: URL) => url.hostname === '127.0.0.1';
+/** Sends those downloads to the test server, which speaks plain HTTP. */
+export const loopbackFetch: typeof fetch = (input, init) => {
+  const url = new URL(input instanceof Request ? input.url : input);
+  url.protocol = 'http:';
+  return fetch(url, init);
+};
 
 type Route = (req: IncomingMessage, res: ServerResponse) => void;
 
@@ -30,6 +36,7 @@ export async function archiveServer() {
   return {
     port,
     url: (path: string) => 'http://127.0.0.1:' + port + path,
+    secureUrl: (path: string) => 'https://127.0.0.1:' + port + path,
     serve(path: string, body: Buffer) { routes.set(path, (_, res) => { res.writeHead(200, { 'content-length': body.length }).end(body); }); },
     route(path: string, route: Route) { routes.set(path, route); },
     async close() {
@@ -45,7 +52,7 @@ export function artifactFor(server: ArchiveServer, body: Buffer, overrides: { pa
   return {
     id: probe.id, version: probe.version, platforms: ['linux'], artifacts: {
       'linux-x64': {
-        url: server.url(overrides.path ?? '/engine.zip'), sha256: overrides.sha256 ?? createHash('sha256').update(body).digest('hex'),
+        url: server.secureUrl(overrides.path ?? '/engine.zip'), sha256: overrides.sha256 ?? createHash('sha256').update(body).digest('hex'),
         size: overrides.size ?? body.length, unpackedSize: 4096, root: probe.root, executable: probe.executable,
       },
     },
