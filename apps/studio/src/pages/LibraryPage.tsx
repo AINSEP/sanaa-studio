@@ -1,10 +1,10 @@
 import { Button } from '@jini-ai/ui-kit/react';
 import { OpenInEditor, type EditorRoute } from '../editor-frame/index.js';
-import { useEffect, useRef, type ChangeEvent, type FormEvent, type ReactNode, type RefObject } from 'react';
-import { acceptedMime, craftInterchange, craftProjectExtensions, mediaKindOf, psdMime, type Asset, type MediaKind } from '@sanaa/contracts';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode, type RefObject } from 'react';
+import { acceptedMime, craftInterchange, craftProjectExtensions, mediaKindOf, psdMime, type Asset } from '@sanaa/contracts';
 import { RemixIcon } from '@jini-ai/ui';
 import { IconButton } from '@jini-ai/ui-kit/react';
-import { assetPreviewUrl, assetUrl } from '../shared/api.js';
+import { assetUrl } from '../shared/api.js';
 import { Fields, field, SelectEntity } from '../shared/controls.js';
 import type { Session } from '../shared/hooks.js';
 import { EmptyState, PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
@@ -12,6 +12,7 @@ import { Tabs } from '../shared/tabs.js';
 import { importItemId, type MenuItem } from '../shell/menus.js';
 import { PageControls, usePageMenu, useRightColumn } from '../shell/page-slots.js';
 import { useLibrary } from './library-model.js';
+import { MediaViewer, previewSource, VideoPlayer, viewable } from './library-viewer.js';
 import { ReadError } from '../shared/read-error.js';
 
 const mediaTabs = [
@@ -40,9 +41,10 @@ export function LibraryPage({ session, useLibraryHook = useLibrary, editors = []
   usePageMenu(libraryMenus(model, { browse: () => picker.current?.click(), newFolder: () => openNewFolder(folders, newFolder) }));
   const selected = model.assets?.items.find(asset => asset.id === model.selected);
   const column = useRightColumn();
-  // One click only selects; this is the way from a file to its details, opening the column where it is folded away.
+  // One click on a card opens the file and selects it. This is the way to its details, opening the column where it is folded away.
   const showDetails = (id: string) => { model.select(id); column.show('controls'); };
-  return <Tabs label="Media views" tabs={tabs} active={model.tab} onSelect={model.setTab} layout={({ list, panels }) =>
+  const [viewing, setViewing] = useState<Asset>();
+  return <><Tabs label="Media views" tabs={tabs} active={model.tab} onSelect={model.setTab} layout={({ list, panels }) =>
     <WorkspaceFrame>
       <section className="page library-page">
         <PageHeader title="Media" subtitle="Browse, organize and reuse your studio assets." tabs={list}
@@ -61,7 +63,8 @@ export function LibraryPage({ session, useLibraryHook = useLibrary, editors = []
         </PageControls>
       </section>
     </WorkspaceFrame>
-  }><AssetGrid model={model} details={showDetails}/></Tabs>;
+  }><AssetGrid model={model} details={showDetails} view={setViewing}/></Tabs>
+    {viewing && <MediaViewer key={viewing.id} asset={viewing} t={t} onClose={() => setViewing(undefined)}/>}</>;
 }
 
 /** File and Edit entries: the same actions as the page's own buttons, off where those are not offered. */
@@ -175,18 +178,20 @@ function FolderButtons({ model, pick }: { model: Model; pick(id?: string): void 
   </div>;
 }
 
-function AssetGrid({ model, details }: { model: Model; details(id: string): void }) {
+type CardActions = { details(id: string): void; view(asset: Asset): void };
+
+function AssetGrid({ model, details, view }: { model: Model } & CardActions) {
   const { t, assets } = model;
   return <div className="library-results">
-    {assets ? <MediaResults model={model} details={details}/> : model.loading && <p className="panel muted" role="status">{t('Loading media…')}</p>}
+    {assets ? <MediaResults model={model} details={details} view={view}/> : model.loading && <p className="panel muted" role="status">{t('Loading media…')}</p>}
     {model.after && <Button variant="secondary" agentHandle="library-first-page" onPress={() => model.page(undefined)}>{t('First page')}</Button>}
     {assets?.next && <Button variant="secondary" agentHandle="library-next-page" onPress={() => model.page(assets.next)}>{t('Next page')}</Button>}
   </div>;
 }
 
-function MediaResults({ model, details }: { model: Model; details(id: string): void }) {
+function MediaResults({ model, details, view }: { model: Model } & CardActions) {
   if (model.assets?.items.length) return <div className="media-grid">
-    {model.assets.items.map(asset => <AssetCard key={asset.id} asset={asset} model={model} details={details}/>)}
+    {model.assets.items.map(asset => <AssetCard key={asset.id} asset={asset} model={model} details={details} view={view}/>)}
   </div>;
   if (model.query) return <EmptyState icon="search-line" title="No matching media" detail="Try a different search or folder."/>;
   if (model.trash) return <EmptyState icon="delete-bin-line" title="Trash is empty" detail="Items moved here can be restored."/>;
@@ -207,17 +212,20 @@ function FolderForms({ model }: { model: Model }) {
   </details>;
 }
 
-function AssetCard({ asset, model, details }: { asset: Asset; model: Model; details(id: string): void }) {
+function AssetCard({ asset, model, details, view }: { asset: Asset; model: Model } & CardActions) {
   const { t } = model;
   const selected = model.selected === asset.id;
+  // A file in the Trash is not served, so there is nothing to open.
+  const opens = !model.trash && viewable(asset);
+  const choose = () => { model.select(asset.id); if (opens) view(asset); };
   return <div className="media-item">
     <button type="button" className="media-card" data-agent-element={'asset-' + asset.id} aria-pressed={selected}
-      onClick={() => model.select(asset.id)} onDoubleClick={() => details(asset.id)}>
+      aria-haspopup={opens ? 'dialog' : undefined} onClick={choose}>
       <AssetPreview asset={asset} trashed={model.trash}/>
       <strong title={asset.name}>{asset.name}</strong><small>{fileType(asset, t)} · {Math.ceil(asset.bytes / 1024)} KiB</small>
     </button>
-    {selected && <IconButton className="media-details" label={t('Details of {name}', { name: asset.name })} title={t('Details')}
-      agentHandle={'library-details-' + asset.id} onPress={() => details(asset.id)}><RemixIcon name="information-line" size={16}/></IconButton>}
+    <IconButton className="media-details" label={t('Details of {name}', { name: asset.name })} title={t('Details')}
+      agentHandle={'library-details-' + asset.id} onPress={() => details(asset.id)}><RemixIcon name="information-line" size={16}/></IconButton>
   </div>;
 }
 
@@ -225,16 +233,12 @@ export function AssetPreview({ asset, trashed }: { asset: Asset; trashed: boolea
   const kind = mediaKindOf(asset.mime);
   return <span className="media-preview" data-artboard={asset.provenance?.operation === 'canvas.export.png'}>
     <RemixIcon name={previewIcons[kind]} size={26}/>
-    {!trashed && <PreviewMedia {...previewSource(asset, kind)}/>}
+    {!trashed && <PreviewMedia {...previewSource(asset)}/>}
+    {!trashed && kind === 'video' && <span className="media-play-mark" aria-hidden="true"><RemixIcon name="play-fill" size={20}/></span>}
   </span>;
 }
 
-/** A PSD's card shows the picture inside the file; without one the image fails to load and the icon stays. */
-function previewSource(asset: Asset, kind: MediaKind): { kind: MediaKind; url: string } {
-  return asset.mime === psdMime ? { kind: 'image', url: assetPreviewUrl(asset.id) } : { kind, url: assetUrl(asset.id) };
-}
-
-function PreviewMedia({ kind, url }: { kind: MediaKind; url: string }) {
+function PreviewMedia({ kind, url }: ReturnType<typeof previewSource>) {
   if (kind === 'image' || kind === 'vector') return <img src={url} alt="" loading="lazy"/>;
   if (kind === 'video') return <video src={url} muted playsInline preload="metadata" aria-hidden="true"/>;
   return null;
@@ -269,6 +273,7 @@ function AssetActions({ asset, model, actions }: { asset: Asset; model: Model; a
 function AssetPlayer({ asset, t }: { asset: Asset; t: Model['t'] }) {
   const kind = mediaKindOf(asset.mime);
   const url = assetUrl(asset.id);
+  if (kind === 'video') return <VideoPlayer asset={asset}/>;
   if (kind === 'audio') return <audio src={url} controls preload="metadata" aria-label={asset.name}/>;
   if (kind === 'document' || kind === 'project' || kind === 'vector') return <a href={url} download={asset.name}>{t('Download file')}</a>;
   return null;

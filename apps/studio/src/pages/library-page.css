@@ -21,15 +21,35 @@
 .library-page .media-shelf { align-content: start; padding: 12px; }
 .library-page .media-shelf .studio-tab-panel { align-content: start; }
 
-/* The selected file's way to its details, over the corner of its picture. A sibling of the card, not inside it. */
+/* A file's way to its details, over the corner of its picture. A sibling of the card, not inside it. */
 .media-item { display: grid; position: relative; min-width: 0; }
 .media-details {
   position: absolute; inset-block-start: 10px; inset-inline-end: 10px; display: grid; place-items: center;
   width: 28px; height: 28px; padding: 0; border-color: var(--border-strong); background: var(--surface-3);
 }
+/* Out of sight until the pointer or the keyboard is on its card, or the card is chosen. Clipped rather than faded:
+   the AI reads a faded control as absent, and it must be able to press this one without opening the file. */
+.media-details { clip-path: inset(50%); }
+.media-item:is(:hover, :focus-within) .media-details, .media-card[aria-pressed="true"] + .media-details { clip-path: none; }
+@media (hover: none) { .media-details { clip-path: none; } }
+/* A video's picture says it plays. The click goes to the card. Centred on the box, not on a tall frame inside it. */
+.media-item .media-preview { position: relative; }
+.media-play-mark {
+  position: absolute; inset: 0; margin: auto; display: grid; place-items: center; width: 40px; height: 40px; pointer-events: none;
+  color: var(--fg); border: 1px solid var(--border-strong); border-radius: 50%; background: var(--surface-3);
+}
 
-.item-actions audio { width: 100%; }
-.item-actions .fields { display: grid; gap: var(--space-2); align-items: start; }
-.item-actions .fields :is(input, select) { width: 100%; }
-.item-actions .fields button { justify-self: start; }
-.item-actions h2 { overflow-wrap: anywhere; }
+/* A file's player in the column: its full width, and short enough there that a tall video is shown whole. */
+.video-player { display: block; width: 100%; min-width: 0; background: var(--surface-2); border-radius: var(--r-sm); }
+.item-actions .video-player { max-height: min(22rem, 45dvh); }
+
+/* The viewer. A video has one wide stage whatever its shape, so a tall one keeps a full-length timeline. */
+.media-viewer { box-sizing: border-box; min-width: min(24rem, 100vw - 2rem); max-width: calc(100vw - 2rem); max-height: calc(100dvh - 2rem); padding: 12px; overflow: auto; }
+.media-viewer .jini-dialog-header { display: flex; align-items: center; gap: var(--space-3); margin-block-end: 8px; }
+.media-viewer .jini-dialog-title { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.media-viewer .jini-dialog-close { order: 1; flex: none; margin-inline-start: auto; }
+.media-viewer .video-player { width: min(80rem, 100vw - 4rem); height: min(45rem, 100dvh - 8rem); }
+.media-viewer img { display: block; margin-inline: auto; max-width: min(80rem, 100vw - 4rem); max-height: calc(100dvh - 8rem); object-fit: contain; }
+/* A drawing may name no size of its own, so it takes the room there is. */
+.media-viewer img[data-kind="vector"] { width: min(80rem, 100vw - 4rem); height: min(45rem, 100dvh - 8rem); }
+.media-viewer audio { display: block; width: min(32rem, 100vw - 4rem); margin-inline: auto; }
