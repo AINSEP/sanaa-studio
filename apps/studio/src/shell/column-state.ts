@@ -13,8 +13,11 @@ export const initialColumn = (): Column => ({ side: savedSide(false), editorSide
 /** A page without controls shows the chat; the saved choice waits for one that has them. */
 export const effectiveSide = (side: Side, hasControls: boolean): Side => hasControls ? side : 'ai';
 
-/** The side whose button is filled, if the column is on screen at all. */
-export function activeSide({ side, open, narrow }: { side: Side; open: boolean; narrow: boolean }) {
+type ShownColumn = { side: Side; open: boolean; narrow: boolean; beside?: boolean };
+
+/** The side whose button is filled, if its column is on screen. Beside an editor, Controls puts no column there. */
+export function activeSide({ side, open, narrow, beside }: ShownColumn) {
+  if (beside && side === 'controls') return undefined;
   return !narrow || open ? side : undefined;
 }
 

@@ -105,9 +105,10 @@ export type EditorDocumentPort = {
   loaded?(): Promise<unknown>;
   /**
    * Turn the editor's own interface light or dark, once its page is loaded and when Studio's theme changes. It is a
-   * setting of the editor, never an edit: no document change, undo step, dialog or reload.
+   * setting of the editor, never an edit: no document change, undo step, dialog or reload. `accent` is Studio's accent
+   * colour as #rrggbb, for an editor with a setting for it.
    */
-  theme?(scheme: ColorScheme): Promise<unknown>;
+  theme?(scheme: ColorScheme, accent?: string): Promise<unknown>;
   /** Page side only: the Library now has what the last `save` gave. */
   filed?(): void;
   /**

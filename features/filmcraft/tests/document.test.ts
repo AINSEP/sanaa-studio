@@ -106,4 +106,13 @@ test('it turns light or dark with Studio by FilmCraft\'s own Appearance Mode pre
   await editor.theme!('light');
   await editor.theme!('dark');
   assert.deepEqual(sent, [['prefs.set', { key: 'appearance.appearanceMode', value: 'light' }], ['prefs.set', { key: 'appearance.appearanceMode', value: 'dark' }]]);
+  sent.length = 0;
+  await editor.theme!('light', '#378ef0');
+  assert.deepEqual(sent, [['prefs.set', { key: 'appearance.appearanceMode', value: 'light' }], ['prefs.set', { key: 'appearance.highlightColor', value: '#378ef0' }]]);
+  // An amber too light for FilmCraft's white button text is darkened.
+  sent.length = 0;
+  await editor.theme!('light', '#f5b540');
+  const [, [, { value }]] = sent as [unknown, [string, { value: string }]];
+  assert.match(value, /^#[0-9a-f]{6}$/);
+  assert.ok(Number.parseInt(value.slice(1, 3), 16) < 0xc0, value);
 });
