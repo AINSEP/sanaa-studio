@@ -33,7 +33,7 @@
   --accent-text: color-mix(in srgb, var(--highlight) 26%, black);
   --focus-ring: var(--accent-text);
   --selected-ring: var(--accent-text);
-  --nav-active-marker: color-mix(in srgb, var(--highlight) 50%, black);
+  --nav-active-marker: color-mix(in srgb, var(--highlight) 44%, black);
   --nav-bg: var(--editor-light-surface);
   --nav-active-bg: color-mix(in srgb, var(--surface) 86%, black);
   --popover: var(--surface);
