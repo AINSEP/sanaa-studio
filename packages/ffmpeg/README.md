@@ -59,9 +59,9 @@ before installing and again before using it. The preference defaults to on.
 With the codec disabled or missing, Studio can still make MP4 with a compatible
 FFmpeg on PATH. Preview proxies use Studio's own encoder.
 
-The binary licence is presented in
-[OPENH264-BINARY-LICENSE.txt](OPENH264-BINARY-LICENSE.txt).
-That file marks the current gap for the [official text](https://www.openh264.org/BINARY_LICENSE.txt).
+Cisco's binary licence is reproduced in
+[OPENH264-BINARY-LICENSE.txt](OPENH264-BINARY-LICENSE.txt), copied from the
+[official text](https://www.openh264.org/BINARY_LICENSE.txt). The Linux release archive includes it.
 
 ## Release
 
