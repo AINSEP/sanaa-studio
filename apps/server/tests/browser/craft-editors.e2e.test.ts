@@ -267,7 +267,8 @@ test('a still from a video is changed in PhotoCraft and remembers where it came 
   const still = await stillOf(clip.id);
   const page = await openPage({ browser, studio, path: '/library' });
   try {
-    // A click on the card itself opens the viewer over the page; its Details button opens the column.
+    // A click on the card opens the viewer over the page. Its Details button, shown on hover, opens the column.
+    await page.locator('[data-agent-element="asset-' + still + '"]').hover();
     await page.locator('[data-agent-element="library-details-' + still + '"]').click();
     const opened = page.waitForResponse(response => response.request().postData()?.includes('photo.document.open') ?? false, { timeout: 120_000 });
     await page.getByRole('button', { name: 'Open in PhotoCraft' }).click();
