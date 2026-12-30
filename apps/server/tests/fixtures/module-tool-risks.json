@@ -123,6 +123,7 @@
   "photo.adjust": "write",
   "photo.crop": "write",
   "photo.describe_command": "read",
+  "photo.document.answer": "write",
   "photo.document.edit": "write",
   "photo.document.look": "read",
   "photo.document.open": "write",

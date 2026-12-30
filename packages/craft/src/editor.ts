@@ -2,8 +2,11 @@ import {
   craftProjectExtensions, documentDigest, Refusal, type EditorDocument, type LiveEditorDocument, type LiveEditors, type ModuleServices,
 } from '@sanaa/contracts';
 
-/** What one AI edit replaced, so it can be taken back while nothing else has changed the document. */
-type Undo = { name: string; before: Uint8Array; after: string };
+/**
+ * What one AI edit replaced, so it can be taken back while nothing else has changed the document. `after` is unknown while
+ * a box keeps the editor from saving what the edit put in it.
+ */
+type Undo = { name: string; before: Uint8Array; after?: string };
 type Config = { editors: LiveEditors; moduleId: string; version: string; signal: AbortSignal; services: ModuleServices };
 type Context = { signal?: AbortSignal };
 type Work<T> = (editor: LiveEditorDocument, signal: AbortSignal) => Promise<T>;
@@ -40,6 +43,8 @@ export function editorSession(config: Config) {
     adds: (source: { assetId: string; name: string }) => { state.sources = [...state.sources, { ...source, adds: true }]; },
     edit: <T extends { bytes: Uint8Array }>(editor: LiveEditorDocument, apply: Apply<T>) => edit(state, editor, apply),
     revert: (editor: LiveEditorDocument) => revert(state, editor),
+    /** A box on the editor's screen was just answered. */
+    answered: (editor: LiveEditorDocument) => answered(state, editor),
     save: (editor: LiveEditorDocument, request: SaveRequest) => saveToLibrary(state, editor, request),
   };
 }
@@ -65,12 +70,13 @@ function run<T>(state: State, context: Context, work: Work<T>): Promise<T> {
  */
 function finishing(reading: LiveEditorDocument, changing: LiveEditorDocument, caller: AbortSignal): LiveEditorDocument {
   const send = <T>(change: () => Promise<T>) => { caller.throwIfAborted(); return change(); };
-  const { commands } = changing;
+  const { commands, screen } = changing;
   return {
     ...reading,
     open: async document => send(() => changing.open(document)),
     replace: async swap => send(() => changing.replace(swap)),
     saved: name => changing.saved(name),
+    ...screen && reading.screen && { screen: async inputs => inputs.length ? send(() => screen(inputs)) : reading.screen!(inputs) },
     ...commands && reading.commands && { commands: {
       look: reading.commands.look,
       run: async steps => send(() => commands.run(steps)),
@@ -81,16 +87,18 @@ function finishing(reading: LiveEditorDocument, changing: LiveEditorDocument, ca
 
 /**
  * Save the open document, change the copy with `apply`, and swap it in only while the editor still holds what was
- * saved. A newer document (the owner kept working) gets the edit redone on top of it.
+ * saved. A newer document (the owner kept working) gets the edit redone on top of it. `waiting` in the answer says the
+ * editor was given the result and has not answered since.
  */
-async function edit<T extends { bytes: Uint8Array }>(state: State, editor: LiveEditorDocument, apply: Apply<T>): Promise<T> {
+async function edit<T extends { bytes: Uint8Array }>(state: State, editor: LiveEditorDocument, apply: Apply<T>): Promise<T & { waiting?: string }> {
   let current = await editor.save();
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     const result = await apply(current.bytes);
     const swap = await editor.replace({ expected: await documentDigest(current.bytes), next: { name: current.name, bytes: result.bytes } });
     if (swap.replaced) {
-      state.undo = { name: current.name, before: current.bytes, after: await documentDigest(swap.saved.bytes) };
-      return result;
+      const { waiting } = swap;
+      state.undo = { name: current.name, before: current.bytes, ...waiting === undefined && { after: await documentDigest(swap.saved.bytes) } };
+      return { ...result, ...waiting !== undefined && { waiting } };
     }
     current = sameDocument(current, swap.current);
   }
@@ -103,12 +111,36 @@ function sameDocument(before: EditorDocument, now: EditorDocument) {
   throw new Refusal('unavailable', 'A different document became active (' + now.name + '), so nothing was replaced.');
 }
 
-async function revert(state: State, editor: LiveEditorDocument) {
+/**
+ * `beside`: the edited document could not be read, so it was not compared or closed; the earlier one was opened next to
+ * it. `waiting` is as for an edit: the earlier document was taken back and the editor has not answered since.
+ */
+async function revert(state: State, editor: LiveEditorDocument): Promise<{ beside?: true; waiting?: string }> {
   const { undo } = state;
   if (!undo) throw new Refusal('unavailable', 'There is no AI edit to take back.');
-  const swap = await editor.replace({ expected: undo.after, next: { name: undo.name, bytes: undo.before } });
+  const previous = { name: undo.name, bytes: undo.before };
+  if (undo.after === undefined) {
+    await editor.open(previous);
+    delete state.undo;
+    return { beside: true };
+  }
+  const swap = await editor.replace({ expected: undo.after, next: previous });
   if (!swap.replaced) throw new Refusal('unavailable', 'The document changed after the last AI edit, so it was left as it is.');
   delete state.undo;
+  return swap.waiting === undefined ? {} : { waiting: swap.waiting };
+}
+
+/**
+ * Read an edit that a box held up, now that it was answered, so that it can be taken back in place like any other. Only
+ * right after the answer: later the owner may have worked on it. False when the editor still cannot be read.
+ */
+async function answered(state: State, editor: LiveEditorDocument) {
+  const { undo } = state;
+  if (!undo || undo.after !== undefined) return true;
+  const saved = await editor.save().catch(() => undefined);
+  if (!saved || stem(saved.name) !== stem(undo.name)) return false;
+  undo.after = await documentDigest(saved.bytes);
+  return true;
 }
 
 async function saveToLibrary(state: State, editor: LiveEditorDocument, request: SaveRequest) {

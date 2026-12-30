@@ -32,6 +32,6 @@ export const photocraftManifest = {
   tools: [
     'photo.list_commands', 'photo.describe_command', 'photo.inspect', 'photo.job.get', 'photo.job.cancel',
     'photo.adjust', 'photo.crop', 'photo.resize', 'photo.export', 'photo.run_command',
-    'photo.document.look', 'photo.document.open', 'photo.document.edit', 'photo.document.revert', 'photo.document.save',
+    'photo.document.look', 'photo.document.open', 'photo.document.edit', 'photo.document.revert', 'photo.document.save', 'photo.document.answer',
   ],
 } satisfies ModuleDefinition['manifest'];

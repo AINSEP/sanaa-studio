@@ -77,10 +77,16 @@ function port(page: Page, moduleId: string, signal: AbortSignal): LiveEditorDocu
     }),
     replace: ({ expected, next }) => withTransfer(transfers, next.bytes, transfer => withTransfer(transfers, undefined, async reply => {
       const input = editorRequest.replace.parse({ transfer, name: next.name, expected, reply });
-      const { replaced, name } = editorReply.replace.parse(await run(editorCapability.replace, input));
+      const { replaced, name, waiting } = editorReply.replace.parse(await run(editorCapability.replace, input));
+      // An editor that has not answered since saved nothing to send back.
+      if (waiting !== undefined) return { replaced: true, saved: { name, bytes: next.bytes }, waiting };
       const document = { name, bytes: received(transfers, reply) };
       return replaced ? { replaced, saved: document } : { replaced, current: document };
     })),
+    screen: inputs => withTransfer(transfers, undefined, async reply => {
+      editorReply.screen.parse(await run(editorCapability.screen, editorRequest.screen.parse({ inputs, reply })));
+      return received(transfers, reply);
+    }),
     commands: {
       run: async steps => editorReply.run.parse(await run(editorCapability.run, editorRequest.run.parse({ steps }))).results,
       revert: async () => { editorReply.revert.parse(await run(editorCapability.revert, {})); },

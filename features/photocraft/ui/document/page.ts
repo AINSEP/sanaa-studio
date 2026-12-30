@@ -1,5 +1,5 @@
-import { type ColorScheme, type EditorDocument } from '@sanaa/contracts';
-import { captureDownload, chooseFile, type EditorView, guardsLeaving, type KeyPress, pause, pressKey, until } from '@sanaa/contracts/browser';
+import { type ColorScheme, type EditorDocument, type EditorInput, unanswered } from '@sanaa/contracts';
+import { captureDownload, chooseFile, editorScreen, type EditorView, guardsLeaving, type KeyPress, pause, pressKey, until } from '@sanaa/contracts/browser';
 
 /**
  * Everything Sanaa knows about driving the unmodified PhotoCraft web page lives in this folder: the canvas, its
@@ -17,6 +17,10 @@ const shortcuts = {
   lighten: { key: 'F2', code: 'F2', command: true, shift: true },
 } as const satisfies Record<string, KeyPress>;
 
+/**
+ * What every unanswered shortcut reports. A box in the editor, such as "Embedded Profile Mismatch" for a picture whose
+ * colour profile is not the working one, takes the keyboard until it is answered.
+ */
 const busy = 'PhotoCraft did not answer. Close any open dialog in the editor and keep its tab visible.';
 /** Time for PhotoCraft to draw a few frames after a change. */
 const settleMs = 400;
@@ -38,6 +42,9 @@ export function photoPage(view: EditorView) {
       await chooseFile(view, { ask: () => pressKey(view, target, shortcuts.open), file, blocked: busy });
       await pause(settleMs);
     },
+    /** Press on its screen and picture it, so a box it shows can be read and answered. */
+    screen: async (inputs: readonly EditorInput[]) => editorScreen(view, await canvas() as HTMLCanvasElement, inputs),
+    boxed: unanswered,
     /**
      * Its Darken and Lighten Interface shortcuts step through four brightnesses and stop at the ends, so three presses
      * reach Pro (Dark) or Pro (Light) from any of them, with no dialog, document change or undo step.

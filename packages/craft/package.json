@@ -34,6 +34,11 @@
       "@sanaa/source": "./src/open-copy.ts",
       "import": "./dist/src/open-copy.js"
     },
+    "./screen": {
+      "types": "./src/screen.ts",
+      "@sanaa/source": "./src/screen.ts",
+      "import": "./dist/src/screen.js"
+    },
     "./document-tools": {
       "types": "./src/document-tools.ts",
       "@sanaa/source": "./src/document-tools.ts",
