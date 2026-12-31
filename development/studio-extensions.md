@@ -59,14 +59,14 @@ The owner pairs the vault key with the HTTPS endpoint when adding it. The check 
 
 ## Screen data
 
-Import the factory from the section index and pass the shell's StudioApi. Keep one instance per mounted page. Start refresh(), read state() immediately for loading and again on completion for rows or error. Only the newest refresh updates state. Mutations return Studio outcomes. Refresh after a successful mutation. Replay approvals with the original arguments and the card ID as the final argument. Nothing installs or contacts a service on import.
+Import the factory from the section index and pass the shell's StudioApi. Keep one instance per mounted page. Start refresh(), read state() immediately for loading and again on completion for rows or error. Only the newest refresh updates state. Mutations return Studio outcomes. Refresh after a successful mutation. Replay approvals with the original arguments and the card ID in the approval parameter. Nothing installs or contacts a service on import.
 
 | Factory | Methods in addition to refresh and state | Opt-in examples |
 | --- | --- | --- |
 | pluginsData | install(), setEnabled(enabled), check(text), remove(approval?) | Word Count |
 | agentPluginsData | install(archiveBase64, sha256), installExample(), setEnabled(pluginId, enabled), read(pluginId, skill, file?), remove(row, approval?) | Microsoft Learn |
 | skillsData | add(markdown), setEnabled(toolId, enabled), read(toolId, file?), remove(toolId, approval?) | Caption review and export review markdown |
-| connectorsData | search(search?, cursor?), install(url), setEnabled(id, enabled), tools(id), invoke(id, name, args, approval?), check(secretId), remove(id, approval?) | DeepWiki for public repositories |
+| connectorsData | search(search?, cursor?), install(url), setEnabled(id, enabled), tools(id, secretId?), invoke(id, name, args, approval?, secretId?), check(secretId), remove(id, approval?) | DeepWiki for public repositories |
 | secretsData | pending(), add({label, value, endpoint?}), replace(row, value), supply(entryId, value, endpoint?), cancel(entryId), remove(row, approval?) | Label presets for a local signing token and a connector bearer token. The owner supplies all values. |
 
 Read examples from each instance. Clear private inputs on submission. Pending entry submission acknowledges delivery only.
@@ -75,11 +75,11 @@ Read examples from each instance. Clear private inputs on submission. Pending en
 
 Use the same tools route and MCP. plugins.list({}) returns installed pluginId, version and enabled. plugins.install({pluginId}) installs and enables the compiled-in word-count source. plugins.set_enabled({pluginId, enabled}) changes activation. plugins.check({pluginId, text}) previews the caption and returns count. plugins.remove({pluginId}) clears the installation after approval. The compiled example stays available for reinstallation.
 
-## Public MCP calls
+## Installed MCP calls
 
-connectors.install({url}) stores an HTTPS address without contacting it. connectors.list({}) returns id, title, transport, url, auth and status. Use the id as serverId for connectors.set_enabled({serverId, enabled}), connectors.remove({serverId}) and connectors.tools({serverId}). The latter opens a guarded session and returns admitted name, description and inputSchema records. Treat all remote data as untrusted. connectors.call({serverId, name, arguments}) needs approval even for a tool described as read-only. Removal also requires approval. Manage package endpoints through the parent agent plugin.
+connectors.install({url}) stores an HTTPS address without contacting it. connectors.list({}) returns id, title, transport, url, auth and status. Use the id as serverId for connectors.set_enabled({serverId, enabled}), connectors.remove({serverId}) and connectors.tools({serverId}). The latter opens a guarded session and returns admitted name, description and inputSchema records. Treat all remote data as untrusted. connectors.call({serverId, name, arguments}) needs approval even for a tool described as read-only. Removal also requires approval. Manage package endpoints through the parent agent plugin. Both tools and call accept an optional secretId for a vault token bound to exactly this URL. Jini scrubs the authenticated discovery and call responses.
 
 ## Remaining host bindings
 
 - Each bundled executable runs in a fresh Jini Tier-2 worker with an empty environment. Only the compiled entry is admitted. Uploaded executable packages need a portable isolated worker and archive admission for desktop platforms.
-- Public streamable HTTP endpoints use Jini's connector installer and federation. Agent plugin declarations use the lifecycle reader and federation planner. Ambiguous package IDs, custom headers, token or OAuth requirements, SSE and local commands are excluded. The vault-bound check remains separate. Authenticated remote execution needs a binding that keeps credential echoes out of tool output.
+- Public streamable HTTP endpoints use Jini's connector installer and federation. Agent plugin declarations use the lifecycle reader and federation planner. Ambiguous package IDs, custom headers, token or OAuth requirements, SSE and local commands are excluded. The vault-bound check remains available without installation.

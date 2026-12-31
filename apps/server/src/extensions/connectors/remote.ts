@@ -1,23 +1,15 @@
 import { FETCH_TIMEOUT_MS } from '@jini-ai/core/net';
-import { admitRemoteTools, connectMcpHttpSession, createFetchMcpHttpExchange, defaultFederationMessages, type McpHttpExchange } from '@jini-ai/mcp/federation';
+import { admitRemoteTools, connectMcpHttpSession, defaultFederationMessages, type McpHttpExchange } from '@jini-ai/mcp/federation';
 import { Refusal } from '@sanaa/contracts';
 import { appVersion } from '../../version.js';
-import { connectorNetwork } from './jini.js';
-
-export function remoteExchange() {
-  const fetch = connectorNetwork();
-  return createFetchMcpHttpExchange({
-    fetch: async (uri, init) => fetch(String(uri), { method: init?.method === 'DELETE' ? 'DELETE' : 'POST',
-      body: typeof init?.body === 'string' ? init.body : undefined, signal: init?.signal ?? undefined, headers: init?.headers }),
-  });
-}
+import { boundToken, remoteExchange } from './jini.js';
 
 const timeout = FETCH_TIMEOUT_MS.QUICK;
 export async function remoteTools(connectionId: string, url: string, signal?: AbortSignal,
-  call?: { name: string; arguments: Record<string, unknown> }, exchange: McpHttpExchange = remoteExchange()) {
+  call?: { name: string; arguments: Record<string, unknown> }, exchange: McpHttpExchange = remoteExchange(), read?: Parameters<typeof boundToken>[0]) {
   try {
     signal?.throwIfAborted();
-    const session = await connectMcpHttpSession({ spec: { url, headers: {} }, exchange, bearerToken: () => undefined,
+    const session = await connectMcpHttpSession({ spec: { url, headers: {} }, exchange, bearerToken: boundToken(read, signal),
       messages: defaultFederationMessages, requestTimeoutMs: timeout, clientInfo: { name: 'Studio', version: appVersion } });
     try {
       const tools = await session.listTools({ signal });

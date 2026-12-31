@@ -132,7 +132,7 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   const plugins = await openPlugins(root);
   rollback.push(plugins.close);
   const packages = openAgentPlugins(root);
-  const roster = connectorManagement(connectorRoster(connectorSettings(db.port), packages.servers));
+  const roster = connectorManagement(connectorRoster(connectorSettings(db.port), packages.servers), secrets.connectorCredential);
   tools.attach([library, bindMediaCache(cache), canvas, video, plugin, agentPluginTools(packages), roster, plugins, skillTools(openSkills(root)), secretTools(secrets, entry), connectorTools(connectors), chat, fonts, brands, project, mediaReferences({ canvas: canvas.service, project: project.service }), modules.contributor]);
   if (required.trace) tools.attach([observabilityTools(required.trace)]);
   if (required.desktopUpdates) tools.attach([{ tools: desktopUpdateTools(required.desktopUpdates) }]);

@@ -67,3 +67,32 @@ test('a public session admits listed tools only and carries no bearer', async ()
   assert.match(JSON.stringify(await invoke('review')), /"ok"/);
   assert.deepEqual(calls, ['review']);
 });
+
+test('a vault-backed session refuses another destination and scrubs discovery and results', async () => {
+  const { remoteTools } = await import('../src/extensions/connectors/remote.js');
+  const endpoint = 'https://docs.example.test/mcp';
+  const token = 'fake-roster-token';
+  const auth = async () => ({ endpoint, token });
+  let sent = 0;
+  const exchange: import('@jini-ai/mcp/federation').McpHttpExchange = {
+    async send(request, options) {
+      sent++;
+      assert.equal(request.headers.authorization, 'Bearer ' + token);
+      const rpc = JSON.parse(options?.body ?? '{}');
+      if (rpc.method === 'notifications/initialized') return { status: 202, text: '', contentType: '' };
+      const result = rpc.method === 'initialize' ? { protocolVersion: rpc.params.protocolVersion, capabilities: { tools: {} },
+        serverInfo: { name: 'Fixture', version: '1' } } : rpc.method === 'tools/list'
+        ? { tools: [{ name: 'review', description: token, inputSchema: { type: 'object' } }] }
+        : { content: [{ type: 'text', text: 'Reviewed ' + token }] };
+      return { status: 200, text: JSON.stringify({ jsonrpc: '2.0', id: rpc.id, result }), contentType: 'application/json' };
+    },
+  };
+  await assert.rejects(remoteTools('docs', 'https://other.example.test/mcp', undefined, undefined, exchange, auth), { code: 'unavailable' });
+  assert.equal(sent, 0);
+  const tools = await remoteTools('docs', endpoint, undefined, undefined, exchange, auth);
+  assert.match(JSON.stringify(tools), /review/);
+  assert.doesNotMatch(JSON.stringify(tools), /fake-roster/);
+  const result = await remoteTools('docs', endpoint, undefined, { name: 'review', arguments: {} }, exchange, auth);
+  assert.match(JSON.stringify(result), /Reviewed/);
+  assert.doesNotMatch(JSON.stringify(result), /fake-roster/);
+});

@@ -15,9 +15,9 @@ export function connectorsData(api: StudioApi) {
     check: (secretId: string) => call('check', { secretId }, z.object({ availableTools: z.number() })),
     install: (url: string) => call('install', { url }, z.object({ serverId: z.string(), status: z.string() })),
     setEnabled: (serverId: string, enabled: boolean) => call('set_enabled', { serverId, enabled }, z.object({ serverId: z.string(), enabled: z.boolean() })),
-    tools: (serverId: string) => call('tools', { serverId }, tools),
-    invoke: (serverId: string, name: string, args: Record<string, unknown>, approval?: string) =>
-      call('call', { serverId, name, arguments: args }, z.object({ content: z.unknown().optional(), structuredContent: z.unknown().optional(), isError: z.boolean().optional() }), approval),
+    tools: (serverId: string, secretId?: string) => call('tools', { serverId, secretId }, tools),
+    invoke: (serverId: string, name: string, args: Record<string, unknown>, approval?: string, secretId?: string) =>
+      call('call', { serverId, name, arguments: args, secretId }, z.object({ content: z.unknown().optional(), structuredContent: z.unknown().optional(), isError: z.boolean().optional() }), approval),
     remove: (serverId: string, approval?: string) => call('remove', { serverId }, removed, approval),
   };
 }
