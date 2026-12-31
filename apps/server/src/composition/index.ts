@@ -1,4 +1,4 @@
-import { generatedMedia } from '../generated-media/index.js';
+import { generatedMedia, type MediaResults } from '../generated-media/index.js';
 import { bindJobRuns } from '../adapters/jini/job-records.js';
 import type { LocalTrace } from '@sanaa/trace-sqlite';
 import { observabilityTools } from '../adapters/jini/observability.js';
@@ -72,7 +72,7 @@ type ModuleSource = readonly ModuleDefinition[] | ((editors: LiveEditors) => Pro
  * `modules` is the module catalog; it defaults to the production catalog. Tests and development pass the fixture here.
  * `engineInstaller` downloads module engines into `root`; tests pass one that serves small local archives.
  */
-type ComposeOptions = { connectors?: Connectors; desktopUpdates?: DesktopUpdateCall; root: string; path: string; parentPid: number; pid: number; windows: boolean; mediaPlugin?: string; bundledSkillsRoot?: string; agent?: ChatProvider; pdfLaunch?: EngineLauncher;
+type ComposeOptions = { mediaResults?: MediaResults; connectors?: Connectors; desktopUpdates?: DesktopUpdateCall; root: string; path: string; parentPid: number; pid: number; windows: boolean; mediaPlugin?: string; bundledSkillsRoot?: string; agent?: ChatProvider; pdfLaunch?: EngineLauncher;
   fontCatalog?: FontCatalog; textFonts?: string; folderPicker?: FolderPicker; voiceSource?: string; modules?: ModuleSource; engineInstaller?: ModuleInstaller; observability?: ObservabilityPort; trace?: LocalTrace; agentSelfApproval?: boolean; onLocalAccessLocked?: Parameters<typeof studioTools>[0]['onLocalAccessLocked'] };
 
 export async function compose(required: ComposeOptions) {
@@ -146,7 +146,7 @@ async function mountHost(input: HostInput, rollback: Rollback) {
 async function mountAssistant({ required, db, errors, clock }: HostInput,
   { settings, approvals }: { settings: ReturnType<typeof createSettingsStore>; approvals: ReturnType<typeof createApprovals> }, rollback: Rollback) {
   const { root } = required;
-  const generated = generatedMedia(root);
+  const generated = generatedMedia(root, required.mediaResults);
   let library: ChatMedia | undefined;
   const chatRuntime = await createChatRuntime({ root, errors, picker: required.folderPicker, media: () => library! });
   rollback.push(() => chatRuntime.close());

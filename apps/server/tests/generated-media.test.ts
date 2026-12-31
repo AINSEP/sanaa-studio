@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, rename, rm, symlink, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,13 +11,13 @@ import { chatMcp } from '../src/http/chat-mcp.js';
 const id = 'asset.save_generated';
 const artwork = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"/>');
 
-async function fixture() {
+async function fixture(mediaResults?: Parameters<typeof compose>[0]['mediaResults']) {
   const root = await mkdtemp(join(tmpdir(), 'studio-generated-'));
   const workingDirectory = join(root, 'work');
   await mkdir(workingDirectory);
   let started!: (token: string) => void;
   const ready = new Promise<string>(resolve => { started = resolve; });
-  const host = await compose({ root, path: '', parentPid: process.pid, pid: process.pid, windows: false, modules: [],
+  const host = await compose({ mediaResults, root, path: '', parentPid: process.pid, pid: process.pid, windows: false, modules: [],
     agent: { inventory: async () => [], async run({ turn, signal }) {
       started(turn.token);
       await new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }));
@@ -56,4 +57,26 @@ test('only the active chat can file generated media inside its working folder', 
   assert.equal((await save({ path: 'outside.svg' })).ok, false);
   assert.doesNotMatch(JSON.stringify(app.run.events), /signed=fake/);
   assert.equal((await host.library.counts({})).all, 1);
+});
+
+test('only configured results for this run are filed and provider details stay private', async t => {
+  const resultId = randomUUID(), privateId = randomUUID(), failedId = randomUUID();
+  const url = 'https://127.0.0.1/art?signature=fake-fixture';
+  const app = await fixture(async ({ resultId: requested, runId, runSignal }) => {
+    if (runId !== app.run.id || runSignal !== app.run.signal) return;
+    if (requested === resultId) return { tool: 'fixture', result: { bytes: artwork, providerNote: url, suggestedExt: 'jpg' } };
+    if (requested === privateId) return { tool: 'fixture', url };
+    if (requested === failedId) throw new Error(url);
+  });
+  t.after(app.close);
+  const result = await app.save({ resultId });
+  assert.ok(result.ok, JSON.stringify(result));
+  const item = await app.host.library.get(asset.parse(result.value).id);
+  assert.equal(item.name, 'Generated.svg');
+  assert.deepEqual(item.provenance, { operation: 'ai.generated', sourceIds: [], params: { tool: 'fixture' } });
+  const refused = await Promise.all([{ url }, { resultId: randomUUID() }, { resultId: privateId }, { resultId: failedId },
+    { resultId, path: 'extra' }].map(app.save));
+  assert.ok(refused.every(outcome => !outcome.ok));
+  assert.doesNotMatch(JSON.stringify([item, refused, app.run.events]), /fake-fixture|127\.0\.0\.1/);
+  assert.equal((await app.host.library.counts({})).all, 1);
 });
