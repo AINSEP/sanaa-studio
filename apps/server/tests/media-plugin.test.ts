@@ -34,4 +34,5 @@ test('bundled FFmpeg instructions reference registered tools and explain the she
   const names = guide.match(/\b[a-z_]\w*(?:\.[a-z_]\w*)+\b/g) ?? [];
   for (const name of names) assert.ok(Object.hasOwn({ ...builtIn, ...modules }, name), name);
   assert.match(guide, /video\.transcode.*shell.*inputPath.*ffmpegPath/);
+  assert.match(guide, /asset\.save_generated with path relative to the chat folder/);
 });
