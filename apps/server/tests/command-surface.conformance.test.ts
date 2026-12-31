@@ -64,7 +64,10 @@ test('canvas artboard preview reaches the read-only command surface as a downsca
 
 test('the Sanaa surface conforms and reports every quarantined command', () => withHost(async host => {
   const { assertCommandSurface } = await commandSurfaceTesting();
-  await assertCommandSurface(host.commands);
+  // Jini's conformance helper expects exactly the canonical meta tools. Check the opt-in extension separately.
+  const { tools } = host.commands;
+  assert.deepEqual(tools.slice(4).map(tool => tool.name), ['wait_for']);
+  await assertCommandSurface({ ...host.commands, tools: tools.slice(0, 4) });
   const quarantined: string[] = [];
   for (const [id, tool] of host.registry) {
     const reply = await call(host.commands, 'describe_tool', { id });
@@ -84,6 +87,8 @@ test('a correct first execute dispatches, invalid inputs and readonly writes nev
     dispatches.push(args[0]); return host.dispatcher.call(...args);
   } };
   const surface = bindCommands({ ...host, dispatcher });
+  assert.deepEqual(payload(await call(surface, 'wait_for', { seconds: 0 })), { waitedSeconds: 0 });
+  assert.equal(dispatches.length, 0);
   const reply = await call(surface, 'execute_readonly_delegated_tool', { toolId: 'get_page_context', input: {} });
   // Installable modules depend on the host platform's engine pins, so the expected list comes from the real host.
   const direct = await host.dispatcher.call({ id: 'get_page_context', input: {} }, 'agent');

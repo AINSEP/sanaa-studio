@@ -2,7 +2,7 @@
 export const externalDriver = 'external-driver';
 
 /** The tools a real CLI sees in tools/list, so the driver starts with the same ones. A server test pins them to Jini's META_TOOLS. */
-export const externalDriverTools = ['search_tools', 'describe_tool', 'execute_delegated_tool', 'execute_readonly_delegated_tool'] as const;
+export const externalDriverTools = ['search_tools', 'describe_tool', 'execute_delegated_tool', 'execute_readonly_delegated_tool', 'wait_for'] as const;
 
 export type ExternalDriverEnvironment = { JINI_EXTERNAL_DRIVER: '1'; JINI_DRIVER_DIR?: string };
 
