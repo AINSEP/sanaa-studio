@@ -138,6 +138,7 @@ const handlers: Readonly<Record<string, Handler>> = {
     return { name };
   },
   [editorCapability.replace]: swap,
+  [editorCapability.screen]: screen,
   [editorCapability.run]: async ({ document_, unsaved }, input) => {
     const { steps } = editorRequest.run.parse(input);
     // Steps before one that fails have run, so the document counts as changed either way.
@@ -156,6 +157,15 @@ const handlers: Readonly<Record<string, Handler>> = {
     return { text };
   },
 };
+
+async function screen({ document_, api, unsaved }: Page, input: unknown) {
+  const { inputs, reply } = editorRequest.screen.parse(input);
+  if (!document_.screen) throw new Error('This editor page cannot show its screen.');
+  // A click or a key can change the document.
+  if (inputs.length) unsaved.changed(handEdits);
+  await api.editors.write(reply, await document_.screen(inputs));
+  return {};
+}
 
 function commandsOf({ commands }: EditorDocumentPort) {
   if (!commands) throw new Error('This editor page takes no commands.');
@@ -179,5 +189,5 @@ export async function swap({ document_, api, unsaved }: Page, input: unknown) {
   const now = result.replaced ? result.saved : result.current;
   if (result.replaced) unsaved.changed(now.name);
   else await deliver(now);
-  return { replaced: result.replaced, name: now.name };
+  return { replaced: result.replaced, name: now.name, ...result.replaced && result.waiting !== undefined && { waiting: result.waiting } };
 }

@@ -26,7 +26,7 @@ An optional module that edits Library images with the PhotoCraft engine. It adds
 
 ## The open document in the editor
 
-- `photo.document.open`, `look`, `edit`, `revert` and `save` work on the active document of the embedded editor, over a Jini frontend session. The editor tab must be visible. The newest editor page wins, and the page reconnects after a server restart.
+- `photo.document.open`, `look`, `edit`, `revert` and `save` work on the active document of the embedded editor, over a Jini frontend session. The editor tab must be visible. The newest editor page wins, and the page reconnects after a server restart. `photo.document.answer` presses keys or clicks on the editor's screen, so the AI can answer a box PhotoCraft shows (such as Embedded Profile Mismatch); the other tools show it that screen when a box is in the way. Checked with tests only, not yet on screen.
 - **Edit** saves the open document, runs the steps on the copy with the engine (layers and hand edits kept) and swaps it in only while the editor still holds what was saved. A newer document gets the edit redone, up to three times; a different active document stops it. The result carries a PNG of the canvas for the model.
 - **One tab per round trip:** the old document is closed before the edited one is opened, and reopened if that fails. Files are opened through PhotoCraft's File > Open input, because a synthetic drop opened two documents.
 - **Save** adds a new layered PSD to the Library. The source file is never changed.
