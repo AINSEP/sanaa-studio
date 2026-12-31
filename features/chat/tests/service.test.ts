@@ -31,10 +31,10 @@ function fakeProvider(run: ChatProvider['run']): ChatProvider {
   return { inventory: async () => [], run };
 }
 
-function serviceWith(required: { history: ChatHistory; provider: ChatProvider; report?: (error: unknown) => string; selection?: ChatSelection }) {
+function serviceWith(required: { deadline?: Parameters<typeof createChat>[0]['deadline']; history: ChatHistory; provider: ChatProvider; report?: (error: unknown) => string; selection?: ChatSelection }) {
   let next = 0;
   return createChat({
-    history: required.history, provider: required.provider, selection: required.selection, report: required.report ?? (() => 'ERR-NONE'),
+    deadline: required.deadline, history: required.history, provider: required.provider, selection: required.selection, report: required.report ?? (() => 'ERR-NONE'),
     redactReply: token => createStreamingRedactor({ vendorKeys: true, exactSecrets: [token], marker: '[redacted]' }),
     id: () => 'id-' + (next += 1), token: () => 'a'.repeat(64), now: () => 1_000,
   });
@@ -420,3 +420,52 @@ for (const cut of ['stop', 'expire'] as const) {
     assert.deepEqual(turn.priorUsage, [prior]);
   });
 }
+
+test('stopping one millisecond before the deadline keeps partial text as cancelled', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const { history, saved } = fakeHistory();
+  let begin!: () => void;
+  const started = new Promise<void>(resolve => { begin = resolve; });
+  const provider = fakeProvider(async ({ signal, emit }) => {
+    emit({ kind: 'text', text: 'Opening paragraph' });
+    begin();
+    await new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }));
+    signal.throwIfAborted();
+    return {};
+  });
+  const service = serviceWith({ history, provider });
+  const run = await service.start({ message: 'Hello', provider: 'local' });
+  await started;
+  context.mock.timers.tick(15 * 60_000 - 1);
+  service.run(run.id)!.stop();
+  context.mock.timers.tick(1);
+  context.mock.timers.reset();
+  const row = await until(() => saved.find(message => message.runStatus === 'canceled'));
+  assert.match(row.content, /Opening paragraph/);
+  assert.doesNotMatch(row.content, /15-minute limit/);
+  assert.deepEqual(saved.filter(message => message.role === 'assistant').map(message => [message.id, message.runStatus]),
+    [[row.id, 'running'], [row.id, 'canceled']]);
+});
+
+test('the injected deadline expires a partial reply and releases the timer', async () => {
+  const { history, saved } = fakeHistory();
+  let expire!: () => void;
+  const scheduled: number[] = [];
+  let released = 0;
+  const provider = fakeProvider(async ({ emit, signal }) => {
+    emit({ kind: 'text', text: 'First line' });
+    expire();
+    signal.throwIfAborted();
+    return {};
+  });
+  const service = serviceWith({ history, provider, deadline(callback, ms) {
+    scheduled.push(ms);
+    expire = callback;
+    return () => { released++; };
+  } });
+  await service.start({ message: 'Hello', provider: 'local' });
+  const row = await until(() => saved.find(message => message.runStatus === 'failed'));
+  assert.deepEqual(scheduled, [900_000]);
+  assert.match(row.content, /First line\s+The reply stopped at the 15-minute limit/);
+  assert.equal(released, 1);
+});

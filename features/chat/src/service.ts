@@ -8,6 +8,7 @@ type Timing = { id: string; provider: ProviderId; stage: 'mcp-ready' | 'first-te
 type Run = ReturnType<typeof createRun>;
 type Dependencies = {
   history: ChatHistory; provider: ChatProvider; selection?: ChatSelection; id(): string; token(): string; now(): number; newIncidentId?(): string; report(error: unknown, errorId?: string): string;
+  deadline?(expire: () => void, ms: number): () => void;
   timing?(input: Timing): void;
   redactReply(token: string): ReplyRedactor;
   settings?: ChatSettingsStore; attachments?: ChatAttachments;
@@ -212,9 +213,14 @@ async function readHistory(history: ChatHistory, id: string, active: () => Run |
 type Execution = {
   deps: Dependencies; run: Run; input: ChatInput; settings: ReturnType<typeof createChatSettings>; claimed: Map<string, ClaimedAttachment[]>;
 };
+function scheduleDeadline(expire: () => void, ms: number) {
+  const timer = setTimeout(expire, ms);
+  return () => clearTimeout(timer);
+}
+
 async function execute(job: Execution) {
   const { deps, run, input } = job;
-  const timer = setTimeout(run.expire, chatRunMs);
+  const cancelDeadline = (deps.deadline ?? scheduleDeadline)(run.expire, chatRunMs);
   const id = input.conversationId ?? threadId;
   let failure: RunFailure | undefined;
   // The worker can finish writing its run before the host receives the failure.
@@ -235,7 +241,7 @@ async function execute(job: Execution) {
   } catch (error) {
     failure = run.isStopped() ? undefined : publicError(deps, error, { signal: run.signal, incidentId });
   } finally {
-    clearTimeout(timer);
+    cancelDeadline();
     run.flushText();
     run.noteCost();
     run.revoke();

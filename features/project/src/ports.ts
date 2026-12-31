@@ -1,4 +1,4 @@
-import type { CaptionGenerationInput, CaptionGenerationStatus, CaptionJobRequest, Job, RenderPlan, RenderPresetId, CaptionCue, CaptionKind, Project, ProjectDocument, ProjectRenderStart, ProjectSummary, ProjectTextExport } from '@sanaa/contracts';
+import type { Clock, CaptionGenerationInput, CaptionGenerationStatus, CaptionJobRequest, Job, RenderPlan, RenderPresetId, CaptionCue, CaptionKind, Project, ProjectDocument, ProjectRenderStart, ProjectSummary, ProjectTextExport } from '@sanaa/contracts';
 import type { CaptionRange } from './caption-pieces.js';
 import type { projectMediaLinks } from './media.js';
 import type { ProjectHistory, historyActions } from './history.js';
@@ -49,7 +49,8 @@ export interface ProjectMedia {
   available(id: string, kind: ProjectMediaKind): Promise<boolean>;
   requireAsset(id: string, kind: ProjectMediaKind): Promise<{ name: string; durationMs?: number }>;
 }
-export type ProjectDeps = { render: ProjectRender; projects: ProjectRepo; format: ProjectFormat; captionFormat: CaptionFormat; media: ProjectMedia; captionGeneration?: CaptionGeneration };
+export type VersionRuntime = { clock: Clock; versionId(): string };
+export type ProjectDeps = { versions?: VersionRuntime; render: ProjectRender; projects: ProjectRepo; format: ProjectFormat; captionFormat: CaptionFormat; media: ProjectMedia; captionGeneration?: CaptionGeneration };
 /** `jobId` makes a retried call find its first render instead of queueing another. */
 type RenderOptions = { preset: RenderPresetId; burnCaptions: boolean; jobId?: string; name?: string };
 export interface ProjectRender {
