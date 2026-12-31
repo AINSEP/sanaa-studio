@@ -9,7 +9,7 @@ import { selectRunHistoryPrompt } from '@jini-ai/daemon/run-start-decisions';
 import { CliFailure, Refusal, SessionLost, type ChatEvent, type ConfirmCliAction, type WorkerTurn } from '@sanaa/contracts';
 import { explainCliFailure, type CliRecord, type CliReport } from './cli-failure.js';
 import { opencodeConfiguredEnv } from './environment.js';
-import { modelCatalog, subqModel } from './model-catalog.js';
+import { concreteLaunchModel, modelCatalog, subqModel } from './model-catalog.js';
 import { ModelUnavailable } from './errors.js';
 import { externalDriver } from './external-driver.js';
 import { cliAuthFailure, cliSessionLost, cliSignInMessage, cliUsageLimit, createNativeEvents, noDeleteCardCode,
@@ -267,14 +267,14 @@ async function cliOptions({ turn, provider, native, agentRuntime, cwd, env, pers
   cwd: string; env: NodeJS.ProcessEnv; personal: boolean; loginShell?: boolean;
 }) {
   const policy = chatToolOptions(provider, { personal, fullAccess: turn.fullAccess });
-  const locked = !turn.fullAccess;
-  const model = await launchModel({ native, agentRuntime, provider, cwd, env, policy, locked, personal, pick: turn.model });
+  const runEnv = { ...(loginShell ? env : {}), ...chatRunEnvironment(provider, env, personal) };
+  const model = await launchModel({ native, agentRuntime, provider, cwd, env, policy, personal, turn, runEnv });
   const alwaysOn = resolveAlwaysOn({ hostAllow: true, person: turn.alwaysOn }).value;
   // Keep the identity when off so Jini can retire the previous live process.
   return {
     ...(turn.conversationId ? { liveChat: { ...liveChatOwner, chatId: turn.conversationId, alwaysOn } } : {}),
     // Studio's launch values win over the same names in the owner's shell.
-    ...(model ? { model } : {}), reasoning: turn.reasoning, env: { ...(loginShell ? env : {}), ...chatRunEnvironment(provider, env, personal) },
+    ...(model ? { model } : {}), reasoning: turn.reasoning, env: runEnv,
     ...imagePaths(native.getAgentDef({ id: provider }), turn.attachments),
     ...policy, resumeSessionId: turn.session,
   };
@@ -288,14 +288,14 @@ export function chatRunEnvironment(provider: NativeId, env: NodeJS.ProcessEnv, p
   return provider === 'opencode' ? { ...base, ...opencodeConfiguredEnv(env) } : base;
 }
 
-// The owner's own pick launches as written, whichever CLI it is for.
-// Without one Claude and Codex choose their own default. OpenCode requires a listed SubQ model.
-async function launchModel(required: {
+type LaunchRequest = {
   native: NativeExecutor['native']; agentRuntime: NativeExecutor['agentRuntime'];
   provider: NativeId; cwd: string; env: NodeJS.ProcessEnv; policy: ReturnType<typeof chatToolOptions>;
-  locked: boolean; personal: boolean; pick?: string;
-}) {
-  const { native, agentRuntime, provider, policy, locked, personal, pick } = required;
+  personal: boolean; turn: WorkerTurn; runEnv: NodeJS.ProcessEnv;
+};
+
+function checkedDefinition({ native, agentRuntime, provider, policy, personal, turn }: LaunchRequest) {
+  const locked = !turn.fullAccess;
   const def = native.getAgentDef({ id: provider });
   if (!def) throw new Refusal('unavailable', 'Studio could not find the selected CLI.');
   // Check before model discovery too. Never resolve an ASK by granting more than the settings say. A locked chat
@@ -304,10 +304,20 @@ async function launchModel(required: {
   if (plan.verdict !== 'RUN' || (locked && plan.loadsOwn && !personal) || !plan.bridged) {
     throw new Refusal('unavailable', refusedLaunch(def.name, locked));
   }
-  if (pick || provider !== 'opencode') return pick;
-  const found = await modelCatalog({ runtime: native, def, env: required.env, cwd: required.cwd, policy })
+  return def;
+}
+
+// The owner's own pick launches as written, whichever CLI it is for.
+// Full access without an effort leaves the default to Claude or Codex. OpenCode requires a listed SubQ model.
+async function launchModel(required: LaunchRequest) {
+  const def = checkedDefinition(required);
+  const { native, provider, policy, turn } = required;
+  if (turn.model || (provider !== 'opencode' && turn.fullAccess && !turn.reasoning)) return turn.model;
+  const runEnv = provider === 'opencode' ? undefined : required.runEnv;
+  const found = await modelCatalog({ runtime: native, def, env: required.env, cwd: required.cwd, policy, runEnv })
     .catch(() => undefined);
-  return requireSubq(found);
+  if (provider === 'opencode') return requireSubq(found);
+  return concreteLaunchModel(def, found);
 }
 
 function refusedLaunch(cli: string, locked: boolean) {

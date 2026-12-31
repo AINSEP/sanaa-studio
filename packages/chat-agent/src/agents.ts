@@ -54,7 +54,7 @@ function efforts(def: NonNullable<ReturnType<Runtime['getAgentDef']>>, rows: Par
   return offeredEfforts?.length ? { reasoningOptions: offeredEfforts, defaultReasoning: def.defaultReasoning } : {};
 }
 
-/** What a turn without a pick launches, so the picker shows that model rather than the list's first. */
+/** Show a known default in the picker. A launch fallback is not evidence of the CLI’s default. */
 export function unpicked(id: NativeId, found: ProbedAgentModels): ChatAgent['defaultModelResolution'] {
   const resolution = found.defaultModelResolution;
   if (id !== 'opencode') {
