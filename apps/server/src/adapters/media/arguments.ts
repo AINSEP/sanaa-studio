@@ -4,7 +4,7 @@ import type { VideoSource } from '@sanaa/video';
 import { maxMediaBytes } from './files.js';
 import { audioMime, safeAudio } from './audio.js';
 import { safeInput } from './probe.js';
-import { fitSquarePixels, stereoFilter } from './project-render.js';
+import { fitSquarePixels, scaleForDisplay, stereoFilter } from './project-render.js';
 
 const seconds = (ms: number) => (ms / 1000).toFixed(3);
 const base = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-n'];
@@ -57,7 +57,7 @@ function proxyArgs(input: string[], output: string, encoder: VideoEncoder) {
   const codec = { openh264: openH264, mediafoundation: ['-c:v', 'h264_mf'],
     videotoolbox: ['-c:v', 'h264_videotoolbox', '-allow_sw', '1'], path: [] }[encoder];
   return [...input, '-map', '0:v:0', '-an', '-sn', '-dn',
-    '-vf', "scale=w='min(960,iw)':h='min(540,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1,fps=30",
+    '-vf', scaleForDisplay('min(960,2*trunc(iw/2))', 'min(540,2*trunc(ih/2))') + ',setsar=1,fps=30',
     ...codec, '-b:v', '1400k', '-g', '30', '-pix_fmt', 'yuv420p',
     '-movflags', '+faststart', '-f', 'mp4', output];
 }
