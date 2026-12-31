@@ -3,12 +3,12 @@ import { realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { threadDirectory } from '@sanaa/chat-agent';
 import type { ChatProvider } from '@sanaa/chat';
-import { defineTool, id, Refusal } from '@sanaa/contracts';
+import { defineTool, id, Refusal, type Asset } from '@sanaa/contracts';
 import { z } from 'zod';
 import type { ChatMedia } from '../composition/bridges/chat-files.js';
 import { allowedContentTypes, generatedName, localResult, providerBytes, type Render } from './jini.js';
 
-type Grant = { folder?: string; tool: string; runId: string; runSignal: AbortSignal };
+type Grant = { saved: Map<string, Promise<Asset>>; folder?: string; tool: string; runId: string; runSignal: AbortSignal };
 /** Configured providers resolve only completed results belonging to this exact turn. No generation or spend. */
 export type MediaResults = (request: Pick<Grant, 'runId' | 'runSignal'> & { resultId: string; signal?: AbortSignal }) =>
   Promise<(Render & { tool: string }) | undefined>;
@@ -25,7 +25,7 @@ export function generatedMedia(root: string, results?: MediaResults) {
       const { turn, signal } = input;
       if (turn.provider !== 'local') {
         const folder = turn.fullAccess ? await chatFolder(root, turn.workingDirectory).catch(() => undefined) : undefined;
-        grants.set(signal, { folder, tool: turn.provider, runId: turn.id, runSignal: signal });
+        grants.set(signal, { saved: new Map(), folder, tool: turn.provider, runId: turn.id, runSignal: signal });
       }
       try { return await provider.run(input); }
       finally { grants.delete(signal); }
@@ -76,6 +76,13 @@ async function save(request: Request) {
   // Neither a source location nor a provider error belongs in a stored item or diagnostic.
   const { file, tool } = await intake(request).catch(() => { throw refused(); });
   request.signal?.throwIfAborted();
-  return request.media.library.service.derived({ ...file, id: randomUUID(), name: generatedName(file.mime),
+  // Key on the bytes accepted by intake. Retries can name the same file differently or race its first write.
+  const saved = request.grant!.saved;
+  const existing = saved.get(file.blob);
+  if (existing) return existing;
+  const pending = request.media.library.service.derived({ ...file, id: randomUUID(), name: generatedName(file.mime),
     provenance: { sourceIds: [], operation: 'ai.generated', params: { tool } } });
+  saved.set(file.blob, pending);
+  try { return await pending; }
+  catch (error) { saved.delete(file.blob); throw error; }
 }
