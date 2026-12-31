@@ -204,7 +204,7 @@ async function verifyOutput(host: Host) {
   const sidecar = await host.library.get(params.sidecarAssetId);
   assert.equal(sidecar.mime, 'application/x-subrip');
   assert.deepEqual(captions.read('srt', await readFile(host.library.locate(sidecar).path, 'utf8')), cues);
-  assert.deepEqual(await host.library.counts({}), { all: 4, videos: 2, images: 0, trash: 0 });
+  assert.deepEqual(await host.library.counts({}), { all: 4, videos: 2, images: 0, audio: 1, trash: 0 });
 }
 
 async function gapProject(host: Host, frames: number) {
