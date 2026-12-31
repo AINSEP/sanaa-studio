@@ -1,3 +1,4 @@
+import { chatJobs } from '../adapters/jini/job-records.js';
 import { randomUUID } from 'node:crypto';
 import { setImmediate } from 'node:timers/promises';
 import type { ApprovalAnswer } from '@jini-ai/core';
@@ -28,7 +29,7 @@ export async function chatMcp(host: McpOperations, run: McpRun, call: Call) {
   // Even an invalid credential argument must stay out of the chat transcript.
   const input = call.id.startsWith('secrets.') ? null : boundedPreview(call.input);
   run.emit({ kind: 'tool_use', name: call.id, id: callId, input });
-  const result = await invoke({ host, run, call: { id: call.id, input: call.input }, signal });
+  const result = await chatJobs.run(run.pendingJobs, () => invoke({ host, run, call: { id: call.id, input: call.input }, signal }));
   run.emit({ kind: 'tool_result', toolUseId: callId, content: await toolResultPreview(result), isError: !result.ok });
   return result;
 }

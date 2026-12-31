@@ -68,6 +68,7 @@ test('the 15-minute limit keeps partial text and explains how to continue', asyn
   context.mock.timers.reset();
   const failed = await until(() => saved.find(row => row.runStatus === 'failed'));
   assert.match(failed.content, /Partial reply\s+The reply stopped at the 15-minute limit.*finished work.*Send another message to continue/i);
+  assert.doesNotMatch(failed.content, /job/i);
 });
 
 test('a raw provider failure keeps its incident id in the saved reply', async () => {

@@ -16,6 +16,7 @@ export interface ActiveRun {
   mcpReady(): void;
   revoke(): void;
   stop(): void;
+  pendingJobs: { count: number };
   expire(): void;
   isStopped(): boolean;
   attach(write: (frame: Frame) => void): () => void;
@@ -23,6 +24,7 @@ export interface ActiveRun {
 }
 
 export function createRun(required: { id: string; token: string; assistant: ChatMessage; redactor: ReplyRedactor; now(): number; timing(stage: 'mcp-ready' | 'first-text', ms: number): void }): ActiveRun {
+  const pendingJobs = { count: 0 };
   const abort = new AbortController();
   const events: ChatEvent[] = [];
   let listener: ((frame: Frame) => void) | undefined;
@@ -56,7 +58,13 @@ export function createRun(required: { id: string; token: string; assistant: Chat
     mcpReady() { mark('mcp-ready'); },
     stop() { if (!terminal.length && !abort.signal.aborted) { stopped = true; abort.abort(); } },
     revoke() { abort.abort(); },
-    expire() { abort.abort(new Refusal('unavailable', 'The reply stopped at the ' + chatRunMs / 60_000 + '-minute limit. Studio kept your finished work. Queued Craft jobs continue in the background. Send another message to continue.')); },
+    pendingJobs,
+    expire() {
+      const { count } = pendingJobs;
+      const jobs = count ? ' ' + count + (count === 1 ? ' job is' : ' jobs are') + ' still queued or running.' : '';
+      abort.abort(new Refusal('unavailable', 'The reply stopped at the ' + chatRunMs / 60_000
+        + '-minute limit. Studio kept your finished work.' + jobs + ' Send another message to continue.'));
+    },
     isStopped: () => stopped,
     attach(write: (frame: Frame) => void) {
       if (listener) throw new Refusal('busy', 'The reply already has a reader.');
