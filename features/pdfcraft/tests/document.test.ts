@@ -10,7 +10,11 @@ type Sent = { type: string; name: string; bytes: ArrayBuffer };
 
 type Tab = { name: string; content: string; saves: number };
 /** What the page's shortcuts act on: tabs, the one in front, and the file dialog. */
-type Editor = { tabs: Tab[]; front?: Tab; picker?: FakePicker; modal: boolean; post: (data: object) => void };
+type Editor = {
+  tabs: Tab[]; front?: Tab; picker?: FakePicker; modal: boolean; post: (data: object) => void;
+  /** Set to have the next file picked open nothing, whatever its name. */
+  refuseNextOpen?: boolean;
+};
 type FakePicker = { id: string; files?: { list: File[] }; dispatchEvent: (event: { type: string }) => void };
 
 function show(editor: Editor, tab: Tab) {
@@ -24,7 +28,9 @@ function picker(editor: Editor): FakePicker {
     const file = type === 'change' ? input.files?.list[0] : undefined;
     void Promise.resolve(file?.arrayBuffer()).then(data => {
       delete editor.picker;
-      if (file && file.name !== 'broken.pdf') show(editor, { name: file.name, content: text(new Uint8Array(data!)), saves: 0 });
+      if (!file || file.name === 'broken.pdf') return;
+      if (editor.refuseNextOpen) editor.refuseNextOpen = false;
+      else show(editor, { name: file.name, content: text(new Uint8Array(data!)), saves: 0 });
     });
   } };
   return input;
@@ -107,9 +113,22 @@ test('a failed swap leaves the previous document in front and no other tab', asy
   const { page, editor } = readyPdfCraft();
   await editor.open({ name: 'a.pdf', bytes: bytes('one') });
   const current = await editor.save();
-  const next = { name: 'broken.pdf', bytes: bytes('two') };
+  const next = { name: 'a.pdf', bytes: bytes('two') };
+  page.editor.refuseNextOpen = true;
   await assert.rejects(editor.replace({ expected: await documentDigest(current.bytes), next }), /did not open/);
+  assert.equal(page.editor.refuseNextOpen, false, 'The swap reached the open that fails.');
   assert.equal(page.contents().length, 1);
+  assert.equal(page.editor.front?.name, 'a.pdf');
+});
+
+test('a swap under another name is not made and leaves the previous document untouched', async () => {
+  const { page, editor } = readyPdfCraft();
+  await editor.open({ name: 'a.pdf', bytes: bytes('one') });
+  const current = await editor.save();
+  const next = { name: 'b.pdf', bytes: bytes('two') };
+  const result = await editor.replace({ expected: await documentDigest(current.bytes), next });
+  assert.equal(result.replaced, false);
+  assert.deepEqual(page.contents(), ['one']);
   assert.equal(page.editor.front?.name, 'a.pdf');
 });
 

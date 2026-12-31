@@ -295,3 +295,28 @@ test('a swap that opens the result but cannot save it leaves only the previous d
   await assert.rejects(swapTo(stuck.page, 'one', 'two'), /did not save/);
   assert.deepEqual(stuck.names(), ['one']);
 });
+
+test('revert leaves a differently named copy alone even when its bytes match', async () => {
+  const { page } = tabbedPage('start');
+  const work = working({ save: page.save, open: async next => { await page.open(next); }, replace: request => swapDocument(page, request) });
+  await work.edit('one');
+  const copy = { ...await page.save(), name: 'Copy.psd' };
+  await page.open(copy);
+  await assert.rejects(work.revert(), refusedWith(/changed after/));
+  assert.deepEqual(await page.save(), copy);
+  await page.close();
+  await work.revert();
+  assert.equal(text((await page.save()).bytes), 'start');
+});
+
+test('editing an identical copy starts a separate undo history', async () => {
+  const { editor, tab } = editorTab('start');
+  const work = working(editor);
+  await work.edit('one');
+  tab.current = { ...tab.current, name: 'Copy.psd' };
+  await work.edit('two');
+  await work.revert();
+  await assert.rejects(work.revert(), refusedWith(/no AI edit/));
+  assert.equal(tab.current.name, 'Copy.psd');
+  assert.equal(text(tab.current.bytes), 'start+one');
+});

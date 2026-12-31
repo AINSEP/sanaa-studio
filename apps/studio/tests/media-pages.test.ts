@@ -14,7 +14,7 @@ import { ReadyVideo, useVideoTab } from '../src/pages/VideoPage.js';
 import { createApi } from '../src/shared/api.js';
 import { droppedItems, fitHeading } from '../src/shell/HeadingMore.js';
 import type { MenuItem } from '../src/shell/menus.js';
-import { createSlotStore, PageSlotsProvider, useControlsPresence, useRightColumn } from '../src/shell/page-slots.js';
+import { createSlotStore, PageActive, PageSlotsProvider, useControlsPresence, useRightColumn } from '../src/shell/page-slots.js';
 import { runHook } from './run-hook.js';
 
 const noop = () => undefined;
@@ -269,3 +269,27 @@ test('the Video tab is read from the address and written back to it', async () =
   await hook.after(() => hook.current[1]('edit'));
   assert.equal(address(), '/video');
 });
+
+for (const change of ['selection cleared', 'page hidden']) {
+  test('the Library viewer closes and stays closed after ' + change, async context => {
+    const store = createSlotStore();
+    let active = true;
+    let model = libraryModel({ selected: picture.id, select: noop });
+    const hook = runHook(() => LibraryPage({ session: {} as never, useLibraryHook: () => model }),
+      probe => createElement(PageSlotsProvider, { store, children: createElement(PageActive, { value: active }, probe) }));
+    context.after(() => hook.unmount());
+    const viewer = () => elements(hook.current).find(element => element.type === MediaViewer);
+    elements(hook.current).find(element => element.props.className === 'media-card')!.props.onClick();
+    await hook.settle();
+    assert.ok(viewer());
+    if (change === 'page hidden') active = false;
+    else model = libraryModel();
+    hook.rerender();
+    await hook.settle();
+    assert.equal(Boolean(viewer()), false);
+    active = true;
+    model = libraryModel({ selected: picture.id, select: noop });
+    hook.rerender();
+    assert.equal(Boolean(viewer()), false);
+  });
+}

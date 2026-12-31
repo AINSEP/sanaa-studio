@@ -156,7 +156,7 @@ const sameBytes: Unchanged = async (current, expected) => await documentDigest(c
  */
 export async function swapDocument(page: DocumentPage, { expected, next, deliver }: ReplaceRequest, unchanged = sameBytes): Promise<ReplaceResult> {
   const current = await page.save();
-  if (!await unchanged(current, expected)) return { replaced: false, current };
+  if (current.name !== next.name || !await unchanged(current, expected)) return { replaced: false, current };
   await page.close();
   return { replaced: true, saved: await openOrRestore(page, { next, deliver }, current) };
 }
