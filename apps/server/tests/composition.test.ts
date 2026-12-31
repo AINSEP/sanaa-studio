@@ -16,7 +16,7 @@ test('the migration IDs are unique and retain their application order', () => {
     '0001_library_assets', '0002_library_folders', '0003_canvas_documents', '0004_video_jobs',
     '0005_studio_activity', '0006_studio_chat', '0007_fonts', '0008_brand', '0009_canvas_history',
     '0009_studio_conversations', '0010_project', '0010_studio_modules', '0011_studio_settings',
-    '0012_project_history', '0013_studio_chat_settings',
+    '0012_project_history', '0013_studio_chat_settings', '0014_project_versions',
   ]);
   assert.equal(new Set(ids).size, ids.length);
 });
