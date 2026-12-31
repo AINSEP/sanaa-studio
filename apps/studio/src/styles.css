@@ -173,6 +173,8 @@ input::file-selector-button {
 .media-card small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .media-preview {
   width: 100%; aspect-ratio: 1; display: grid; place-items: center; overflow: hidden; margin-block-end: 4px;
+  /* Without a fixed track the picture's 100% height has nothing to resolve against, and a tall one is cut off. */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   background: color-mix(in srgb, var(--surface-2) 96%, black); color: var(--muted); border-radius: var(--r-sm);
 }
 .media-preview > * { grid-area: 1 / 1; }
