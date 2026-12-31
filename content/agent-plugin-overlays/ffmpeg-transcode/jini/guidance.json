@@ -8,6 +8,9 @@
     "Use video.poster, video.trim, video.concat or video.transcode. Supply a fresh request ID for new edits and reuse it only when retrying the same request.",
     "Poll video.job.get. Use video.job.cancel before publication when work is no longer needed.",
     "Find the resulting asset in Library. Originals remain unchanged.",
+    "Only if the video tools cannot do the conversion (another container or codec, GIF, custom size, speed or audio), use an existing shell with file access. Call media.ffmpeg.status with assetId. Copy inputPath into the chat folder and leave the Library file untouched.",
+    "Use ffmpegPath only. If absent, use media.ffmpeg.install when available and repeat status with assetId. Check -encoders, -muxers and -filters on this build. Pass paths as separate arguments, use -nostdin -n -i with the copy and write a new file in the chat folder. For compatible streams, remux with -c copy. For GIF try -vf fps=12,scale=480:-1 -an and a GIF filename.",
+    "Verify the output. Search for “generated media” and pass the save tool the output path relative to the chat folder for a supported Library format. If unavailable, give the owner the output location for Library upload. asset.import requires a staged uploadId, never a file path.",
     "On macOS, use anim.export with format webm to render a Library AniCraft document. For MP4, pass the resulting WebM asset to video.transcode when media.ffmpeg.status shows source package, encoding is available, and mp4 is absent. When mp4 is computer, conversion would use the system encoder."
   ]
 }

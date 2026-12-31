@@ -24,7 +24,7 @@ function packageRoots() {
 }
 
 export function createInstaller(required: { path: string; windows: boolean; root?: string }, options: InstallerOptions = {}): {
-  discover: Discovery; status(): Promise<FFmpegStatus>; install(cancel?: AbortSignal): Promise<FFmpegStatus>; setOpenH264(enabled: boolean): Promise<FFmpegStatus>;
+  discover: Discovery; status(includePath?: boolean): Promise<FFmpegStatus & { ffmpegPath?: string }>; install(cancel?: AbortSignal): Promise<FFmpegStatus>; setOpenH264(enabled: boolean): Promise<FFmpegStatus>;
 } {
   const target = options.target ?? process.platform + '-' + process.arch;
   const run = options.run ?? runProcess;
@@ -50,7 +50,11 @@ export function createInstaller(required: { path: string; windows: boolean; root
   };
   return {
     discover: find,
-    status: async () => report(await discover()),
+    async status(includePath) {
+      const found = await discover();
+      const status = await report(found);
+      return includePath && found.source === 'package' ? { ...status, ffmpegPath: found.ffmpeg } : status;
+    },
     async install(cancel) {
       const signal = withTimeout(300_000, cancel);
       const found = await installedPair(await discover(signal), { plan, verification, options, release, signal });
