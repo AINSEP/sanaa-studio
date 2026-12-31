@@ -86,6 +86,9 @@ test('only capable Codex turns get native picture filing guidance', async t => {
   };
   const picture = await guidance({ provider: 'codex', fullAccess });
   assert.match(picture, /gpt-image-2/);
+  // "Codex CLI image generation" made Codex start a second codex process just to draw.
+  assert.match(picture, /your own built-in image generation tool/);
+  assert.match(picture, /Do not start another codex process/);
   assert.match(picture, /asset\.save_generated/);
   assert.match(picture, /relative path/);
   assert.match(picture, /Never use an API key/);
