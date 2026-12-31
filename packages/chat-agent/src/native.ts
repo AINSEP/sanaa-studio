@@ -55,6 +55,7 @@ export async function runNative(required: NativeTurn) {
     return result;
   } catch (error) {
     recorder.finish(signal.aborted ? 'cancelled' : 'failed', {
+      requestId: error instanceof Refusal && !(error instanceof CliFailure) ? undefined : turn.incidentId,
       message: error instanceof Refusal ? error.message : incidentDetail(error, required.env),
       code: error instanceof ModelUnavailable ? error.traceCode : error instanceof Refusal ? error.code : undefined,
     });

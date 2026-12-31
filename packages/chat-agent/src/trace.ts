@@ -5,10 +5,11 @@ import { isDelegatedWrapperToolName, turnUsage } from '@jini-ai/chat/core';
 import { toolId, type WorkerTurn } from '@sanaa/contracts';
 import { createAiTraceRecorder, type AiRunOutcome, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 
+type TurnError = { message: string; code?: string; requestId?: string };
 type TurnTrace = {
   start(model: string): void;
   observe(event: Record<string, unknown>): void;
-  finish(outcome: AiRunOutcome, error?: { message: string; code?: string }): void;
+  finish(outcome: AiRunOutcome, error?: TurnError): void;
 };
 type TurnFacts = { priorUsage?: WorkerTurn['priorUsage']; sink: AiTraceSink; runId: string; provider: string; input: string; secrets: string[]; traceId?: string };
 
@@ -23,7 +24,7 @@ export function traceTurn(required: Omit<TurnFacts, 'sink'> & { sink?: AiTraceSi
     return {
       start: (_model: string) => undefined,
       observe: (_event: Record<string, unknown>) => undefined,
-      finish: (_outcome: AiRunOutcome, _error?: { message: string; code?: string }) => undefined,
+      finish: (_outcome: AiRunOutcome, _error?: TurnError) => undefined,
     };
   }
   let recorder: ReturnType<typeof openRecorder> | undefined;
@@ -33,11 +34,15 @@ export function traceTurn(required: Omit<TurnFacts, 'sink'> & { sink?: AiTraceSi
   return {
     start,
     observe: (event: Record<string, unknown>) => recorder?.observe(charge(studioCall(event, required.secrets))),
-    finish: (outcome: AiRunOutcome, error?: { message: string; code?: string }) => {
+    finish: (outcome: AiRunOutcome, error?: TurnError) => {
       if (finished) return;
       finished = true;
       start('unresolved');
-      recorder?.finish({ outcome }, { error });
+      // Jini links a terminal stream error to the host incident by requestId.
+      if (outcome === 'failed' && error?.requestId) {
+        recorder?.observe({ type: 'error', ...error });
+        recorder?.finish({ outcome });
+      } else recorder?.finish({ outcome }, { error });
     },
   };
 }

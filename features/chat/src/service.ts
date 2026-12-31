@@ -7,7 +7,7 @@ import { createChatSettings } from './settings/service.js';
 type Timing = { id: string; provider: ProviderId; stage: 'mcp-ready' | 'first-text'; ms: number };
 type Run = ReturnType<typeof createRun>;
 type Dependencies = {
-  history: ChatHistory; provider: ChatProvider; selection?: ChatSelection; id(): string; token(): string; now(): number; report(error: unknown): string;
+  history: ChatHistory; provider: ChatProvider; selection?: ChatSelection; id(): string; token(): string; now(): number; newIncidentId?(): string; report(error: unknown, errorId?: string): string;
   timing?(input: Timing): void;
   redactReply(token: string): ReplyRedactor;
   settings?: ChatSettingsStore; attachments?: ChatAttachments;
@@ -217,10 +217,14 @@ async function execute(job: Execution) {
   const timer = setTimeout(run.expire, chatRunMs);
   const id = input.conversationId ?? threadId;
   let failure: RunFailure | undefined;
+  // The worker can finish writing its run before the host receives the failure.
+  let incidentId: string | undefined;
   let saved = false;
   try {
     const { turn, title } = await savePrompt(job, id, () => { saved = true; });
     if (title) await deps.history.rename({ id, title }, 'generated');
+    incidentId = deps.newIncidentId?.();
+    if (incidentId) turn.incidentId = incidentId;
     await attach(job, turn);
     await converse(job, await resume(deps, turn, id), id);
     run.flushText();
@@ -229,7 +233,7 @@ async function execute(job: Execution) {
       throw new Refusal('unavailable', 'The assistant did not return a reply. Try again.');
     }
   } catch (error) {
-    failure = run.isStopped() ? undefined : publicError(deps, error, run.signal);
+    failure = run.isStopped() ? undefined : publicError(deps, error, run.signal, incidentId);
   } finally {
     clearTimeout(timer);
     run.flushText();
@@ -318,14 +322,14 @@ async function saveTerminal({ deps, run }: Execution, { id, failure }: { id: str
     return { code: 'incident', errorId, message: 'Studio could not save this reply. Reference ' + errorId + '.' };
   }
 }
-function publicError(deps: Dependencies, error: unknown, signal: AbortSignal): RunFailure {
+function publicError(deps: Dependencies, error: unknown, signal: AbortSignal, incidentId?: string): RunFailure {
   const failure = signal.aborted ? signal.reason : error;
   if (failure instanceof CliFailure) {
     // The person keeps the plain sentence; the CLI's redacted words go to the host's record under this reference.
-    const errorId = deps.report(Object.assign(new Error(failure.detail), { name: 'CliFailure' }));
+    const errorId = deps.report(Object.assign(new Error(failure.detail), { name: 'CliFailure' }), incidentId);
     return { code: failure.code, errorId, message: failure.message + ' Reference ' + errorId + '.' };
   }
   if (failure instanceof Refusal) return { code: failure.code, message: failure.message };
-  const errorId = deps.report(failure);
+  const errorId = deps.report(failure, incidentId);
   return { code: 'incident', errorId, message: 'The assistant could not complete this reply. Try again. Reference ' + errorId + '.' };
 }

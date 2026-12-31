@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { DatabaseSync } from 'node:sqlite';
 import { fixture, nativeTurn, subprocessFixture } from './fixtures/chat-host.js';
 import { environment } from './fixtures/external-driver.js';
 
@@ -21,7 +22,7 @@ test('an unavailable CLI has a reference and another provider still works', asyn
 
 for (const [label, script] of [['exits', 'process.exit(7)'], ['prints junk', 'console.log("junk"); process.exit(0)']] as const) {
   test('when the CLI ' + label + ' during startup, give a next step and let the owner retry', async context => {
-    const app = await subprocessFixture('claude');
+    const app = await subprocessFixture('claude', { traced: true });
     context.after(() => app.close());
     const cli = join(app.bin, 'claude.mjs');
     const original = await readFile(cli);
@@ -31,6 +32,14 @@ for (const [label, script] of [['exits', 'process.exit(7)'], ['prints junk', 'co
     assert.match(await nativeTurn(app, 'claude'), /event: end/);
     assert.match(wire, /"errorId":"ERR-/);
     assert.match(wire, /try again/i);
+    await app.provider.stop();
+    const db = new DatabaseSync(app.tracePath, { readOnly: true });
+    try {
+      const rows = db.prepare('SELECT operation, error_id, trace_id FROM errors').all();
+      assert.equal(rows.length, 1, JSON.stringify(rows));
+      assert.equal(rows[0]?.error_id, /ERR-[A-F0-9-]+/.exec(wire)?.[0]);
+      assert.ok(rows[0]?.trace_id);
+    } finally { db.close(); }
   });
 }
 

@@ -11,6 +11,8 @@ import { z } from 'zod';
 import { withEngineStderr } from './engine-stderr.js';
 import { appVersion } from './version.js';
 
+export const newIncidentId = () => mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') });
+
 export function createErrors(optional: { observability?: ObservabilityPort } = {}) {
   const observability = optional.observability ?? createNoopObservabilityPort({});
   const logger = { warn: log, error: log };
@@ -18,7 +20,7 @@ export function createErrors(optional: { observability?: ObservabilityPort } = {
   const reporter = createErrorReporter({
     catalog, logger, observability: optional.observability ? withEngineStderr(observability, environmentSecrets) : observability, versions: { app: appVersion, jini: jiniCore.version },
     clock: { nowMs: () => Date.now() },
-    ids: { newId: () => mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') }) },
+    ids: { newId: newIncidentId },
   });
   return { reporter, observability };
 }
