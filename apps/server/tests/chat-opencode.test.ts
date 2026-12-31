@@ -12,6 +12,8 @@ test('opencode runs with Full CLI access, and says why when a single ability is 
   const first = await nativeTurn(app, 'opencode');
   // The whole reply is the message, so a failed turn shows its error event.
   assert.match(spoken(first), /Started fixture at \/library with subq\/subq-savant-1\.4/, first);
+  const second = await nativeTurn(app, 'opencode');
+  assert.match(spoken(second), /Resumed fixture at \/library with subq\/subq-savant-1\.4/, second);
   await chatCall(app, 'studio.settings.set', { personalCliTools: false });
   const refused = await nativeTurn(app, 'opencode');
   assert.match(refused, /OpenCode cannot switch single abilities off/);
