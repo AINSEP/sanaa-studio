@@ -18,6 +18,7 @@ if (process.platform === 'linux' && process.arch === 'x64') {
 }
 if (process.platform === 'linux') await stageNode();
 await cp(join(apps, 'server', 'dist', 'server.mjs'), join(target, 'server.mjs'));
+await cp(join(apps, 'server', 'dist', 'plugin-worker.mjs'), join(target, 'plugin-worker.mjs'));
 await cp(join(apps, 'server', 'dist', 'voice-speech-helper.swift'), join(target, 'voice-speech-helper.swift'));
 await cp(join(apps, 'server', 'dist', 'ffmpeg-guidance.json'), join(target, 'ffmpeg-guidance.json'));
 await cp(join(apps, 'server', 'dist', 'agent-plugins'), join(target, 'agent-plugins'), { recursive: true });

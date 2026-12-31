@@ -16,6 +16,7 @@ const paperOptional = ['jsdom', 'canvas', 'jsdom/lib/jsdom/living/generated/util
 const developmentModules = ['@sanaa/fixture'];
 const entries = [
   ['apps/server/src/main.ts', 'apps/server/dist/server.mjs', 'esm', ['sharp', ...paperOptional, ...developmentModules]],
+  ['apps/server/src/extensions/plugins/plugin-worker.ts', 'apps/server/dist/plugin-worker.mjs', 'esm', []],
   ['apps/agent/src/main.ts', 'apps/agent/dist/agent.mjs', 'esm', []],
   ['apps/desktop/src/main.ts', 'apps/desktop/dist/main.mjs', 'esm', ['electron']],
   ['apps/desktop/src/preload.cts', 'apps/desktop/dist/preload.cjs', 'cjs', ['electron']],
