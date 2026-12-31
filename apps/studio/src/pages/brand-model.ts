@@ -39,7 +39,8 @@ function brandCommands(input: { session: Session; current?: ReturnType<typeof br
       if (!current) return;
       const changes = brandFields.safeParse(serialize(data));
       if (!changes.success) { setNotice(brandFault(changes.error.issues[0]!, t)); return; }
-      await invoke('brand.update', { id: current.id, revision: current.revision, changes: changes.data });
+      const result = await invoke('brand.update', { id: current.id, revision: current.revision, changes: changes.data });
+      return brand.safeParse(result).data;
     },
     toggle: (id: string | null) => invoke('brand.set_active', { id }),
     async remove() {
@@ -69,6 +70,7 @@ function removedId(result: unknown) {
 function serialize(data: FormData) {
   const palette = field(data, 'palette').split('\n').filter(line => line.trim()).map(line => {
     const at = line.lastIndexOf('=');
+    if (at < 0) return { name: '', color: line.trim() };
     return { name: line.slice(0, at).trim(), color: line.slice(at + 1).trim() };
   });
   const primary = field(data, 'primary');
