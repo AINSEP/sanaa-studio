@@ -23,7 +23,10 @@ async function reply() {
   if (model !== 'subq/subq-savant-1.4') throw new Error('CLI did not receive the pinned model.');
   if (!args.includes('--auto')) throw new Error('The supported non-interactive permission flag is missing.');
   await assertDirectories();
-  const { url, authorization } = mcp(JSON.parse(process.env.OPENCODE_CONFIG_CONTENT ?? '{}'));
+  const config = JSON.parse(process.env.OPENCODE_CONFIG_CONTENT ?? '{}');
+  // Without Jini's plugin a delete would run with no approval card.
+  if (!config.plugin?.some(entry => entry.endsWith('/delete-plugin.mjs'))) throw new Error('The delete approval hook is missing.');
+  const { url, authorization } = mcp(config);
   if (process.env.SUBQ_API_KEY) throw new Error('Fixture unexpectedly inherited an API key.');
   const content = await callTool(url, authorization);
   const sessionID = session ?? 'ses_fixture';
