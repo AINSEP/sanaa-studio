@@ -27,7 +27,7 @@ function concatArgs(sources: VideoSource[], output: string, encoder: VideoEncode
   const graphs = sources.flatMap(({ probe }, index) => {
     if (!probe.durationMs) throw new Refusal('invalid_input', 'Each clip needs a known duration for concat.');
     const duration = seconds(probe.durationMs);
-    const video = `[${index}:v:0]${fitSquarePixels(1280, 720)},fps=30,format=yuv420p,setpts=PTS-STARTPTS[v${index}]`;
+    const video = `[${index}:v:0]${fitSquarePixels(1280, 720)},setpts=PTS-STARTPTS,fps=30,format=yuv420p[v${index}]`;
     const silent = `anullsrc=r=48000:cl=stereo:d=${duration}[a${index}]`;
     const audio = `[${index}:a:0]aresample=48000,${stereoFilter(probe)},apad,atrim=duration=${duration},asetpts=PTS-STARTPTS[a${index}]`;
     return [video, probe.audioCodec ? audio : silent];
