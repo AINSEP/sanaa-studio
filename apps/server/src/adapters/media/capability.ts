@@ -1,4 +1,4 @@
-import { Refusal, type JobRequest } from '@sanaa/contracts';
+import { FFmpegFailure, Refusal, type JobRequest } from '@sanaa/contracts';
 import { names, offers, ownH264, pathH264 } from './h264.js';
 import type { VideoEncoder } from './arguments.js';
 import type { createInstaller } from './installer.js';
@@ -19,7 +19,7 @@ export async function selectTools({ installer, run, platform = process.platform 
   const encode = request.operation !== 'probe' && request.operation !== 'poster';
   const discovery = await installer.discover(signal);
   const { ffmpeg: executable, ffprobe: prober } = discovery;
-  if (!executable || !prober) throw new Refusal('unavailable', 'Both FFmpeg and ffprobe are required. Check your PATH.');
+  if (!executable || !prober) throw new FFmpegFailure('unavailable', 'Both FFmpeg and ffprobe are required. Check your PATH.');
   const found = { ...discovery, ffmpeg: executable, ffprobe: prober };
   const chosen = encode ? await encodingPair({ installer, run, platform }, { request, found, signal })
     : { ...found, encoder: encoderFor({ source: found.source, platform }) };

@@ -6,7 +6,7 @@ import { createErrorReporter, runOperation } from '@jini-ai/core/errors/reporter
 import { redactSecrets } from '@jini-ai/core/redaction';
 import jiniCore from '@jini-ai/core/package.json' with { type: 'json' };
 import { CraftFailure } from '@sanaa/craft/job';
-import { Refusal, refuse, type Outcome } from '@sanaa/contracts';
+import { FFmpegFailure, Refusal, refuse, type Outcome } from '@sanaa/contracts';
 import { z } from 'zod';
 import { withEngineStderr } from './engine-stderr.js';
 import { appVersion } from './version.js';
@@ -107,6 +107,10 @@ async function attemptAction<T>(errors: ReturnType<typeof createErrors>, require
 }): Promise<Outcome<T>> {
   try { return await required.work(); }
   catch (error) {
+    if (error instanceof FFmpegFailure) {
+      const { errorId } = errors.reporter.record({ error, operation: required.name, step: 'Process media' });
+      return { ok: false, code: error.code, message: error.message, errorId };
+    }
     if (error instanceof Refusal) return refuse(error.code, error.message);
     if (error instanceof CraftFailure) return craftOutcome(errors, required.name, error);
     const message = storageMessage(error);
