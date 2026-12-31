@@ -24,7 +24,7 @@ const payload = z.discriminatedUnion('type', [
   z.object({ type: z.literal('status'), label: z.enum(['starting_model', 'observed_model', 'model_switch']), model: z.string().min(1).max(160) }),
 ]);
 
-type NativeExit = { state: string; reason?: string | null; code?: number | null; signal?: string | null; authFailed?: boolean; sessionLost?: boolean };
+type NativeExit = { state: string; reason?: string | null; code?: number | null; signal?: string | null; authFailed?: boolean; sessionLost?: boolean; noDeleteCard?: boolean };
 
 export function createNativeEvents({ emit, token, provider }: { emit(event: ChatEvent): void; token: string; provider: keyof typeof models | typeof externalDriver }) {
   // One redactor per stream, so a credential split across deltas is still caught.
@@ -35,6 +35,8 @@ export function createNativeEvents({ emit, token, provider }: { emit(event: Chat
   let hasText = false;
   let hasToolActivity = false;
   let stopReason: string | undefined;
+  let noDeleteCard = false;
+  const failed = (code: unknown) => { noDeleteCard ||= code === noDeleteCardCode; };
   function observe(value: unknown) {
     const parsed = payload.safeParse(value);
     if (!parsed.success) return;
@@ -70,10 +72,10 @@ export function createNativeEvents({ emit, token, provider }: { emit(event: Chat
     if (exit.state === 'succeeded' && (exit.reason ?? stopReason) === 'output_limit') {
       return publish({ kind: 'status', code: 'output_limit', label: 'The CLI reached its output limit.' });
     }
-    const closing = closingText(exit, { reason: stopMessage(stopReason), hasText, hasToolActivity });
+    const closing = closingText({ ...exit, noDeleteCard }, { reason: stopMessage(stopReason), hasText, hasToolActivity });
     if (closing) publish({ kind: 'text', text: closing });
   }
-  return { observe, finish, hasText: () => hasText };
+  return { observe, failed, finish, hasText: () => hasText };
 }
 
 function nativeTools({ provider, clean, publish }: {
@@ -118,6 +120,9 @@ function closingText(exit: NativeExit, turn: { reason?: string; hasText: boolean
 
 export const cliSignInMessage = 'The CLI reported an authentication problem. Sign in and try again.';
 
+export const noDeleteCardCode = 'DELETE_APPROVAL_UNAVAILABLE';
+export const noDeleteCardMessage = 'This CLI cannot show the delete approval card. Update the CLI and try again.';
+
 export function cliAuthFailure(message: string, code?: unknown) {
   return code === 'AUTH_REQUIRED' || code === 'AGENT_AUTH_REQUIRED' || classifyAgentServiceFailure({ text: message }) === 'AGENT_AUTH_REQUIRED';
 }
@@ -138,8 +143,10 @@ export function cliSessionLost(message: string) {
   return lostSession.test(message);
 }
 
-function failureMessage({ state, code, signal, authFailed }: NativeExit, { reason, hasOutput }: { reason?: string; hasOutput: boolean }) {
+function failureMessage({ state, code, signal, authFailed, noDeleteCard }: NativeExit, { reason, hasOutput }: { reason?: string; hasOutput: boolean }) {
   if (state === 'cancelled') return 'The CLI reply was cancelled.';
+  // Jini’s own reason comes before the process’s signal or exit code.
+  if (noDeleteCard) return noDeleteCardMessage;
   if (authFailed) return cliSignInMessage;
   if (signal) return `The CLI was stopped by ${signal}.`;
   if (code != null && code !== 0) return `The CLI exited with code ${code}.`;

@@ -1,40 +1,81 @@
 // Deliberately scripted OpenCode CLI wire fixture. It never calls any model API.
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { createInterface } from 'node:readline';
 
-const args = process.argv.slice(2);
+// Studio's OpenCode turns arrive as ACP sessions: one JSON-RPC message per line on stdin and stdout.
+if (process.argv[2] !== 'acp') throw new Error('The fixture was not asked for an ACP session.');
 
-await reply();
+const fixtureModel = 'subq/subq-savant-1.4';
+const config = JSON.parse(process.env.OPENCODE_CONFIG_CONTENT ?? '{}');
+const answers = new Map();
+let model = 'example/other-model';
+let sessionId = 'ses_fixture';
+let resumed = false;
 
-function value(flags) {
-  for (const arg of args) for (const flag of flags) {
-    if (arg === flag) return args[args.indexOf(arg) + 1];
-    if (arg.startsWith(flag + '=')) return arg.slice(flag.length + 1);
-  }
-  return undefined;
+createInterface({ input: process.stdin }).on('line', line => { receive(JSON.parse(line)).catch(fail); })
+  .on('close', () => process.exit(0));
+
+function send(message) { process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n'); }
+// The reason also goes into the reply, which a failing test prints.
+function fail(error) {
+  const text = 'Scripted CLI failed: ' + error.message + (error.cause ? ' (' + error.cause.message + ')' : '');
+  send({ method: 'session/update', params: { sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } } });
+  process.stderr.write(error.stack + '\n', () => process.exit(1));
 }
-function emit(event) { process.stdout.write(JSON.stringify(event) + '\n'); }
 
-async function reply() {
-  const model = value(['-m', '--model']);
-  const session = value(['-s', '--session']);
-  const prompt = await readPrompt();
-  if (!prompt.includes('fixture')) throw new Error('CLI did not receive the prompt on stdin.');
-  if (model !== 'subq/subq-savant-1.4') throw new Error('CLI did not receive the pinned model.');
-  if (!args.includes('--auto')) throw new Error('The supported non-interactive permission flag is missing.');
-  await assertDirectories();
-  const config = JSON.parse(process.env.OPENCODE_CONFIG_CONTENT ?? '{}');
+async function receive({ id, method, params, result }) {
+  if (!method) return answers.get(id)?.(result);
+  if (method === 'initialize') return send({ id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true } } });
+  if (method === 'session/new' || method === 'session/load') {
+    resumed = method === 'session/load';
+    sessionId = params.sessionId ?? sessionId;
+    await loadPlugins();
+    return send({ id, result: { sessionId, configOptions: configOptions() } });
+  }
+  if (method === 'session/set_config_option') {
+    if (params.configId === 'model') model = params.value;
+    return send({ id, result: { configOptions: configOptions() } });
+  }
+  if (method === 'session/prompt') return send({ id, result: await reply(params.prompt) });
+}
+
+function configOptions() {
+  const options = ['example/other-model', fixtureModel].map(value => ({ value, name: value }));
+  return [{ id: 'model', category: 'model', type: 'select', currentValue: model, options }];
+}
+
+async function loadPlugins() {
   // Without Jini's plugin a delete would run with no approval card.
-  if (!config.plugin?.some(entry => entry.endsWith('/delete-plugin.mjs'))) throw new Error('The delete approval hook is missing.');
+  const entry = config.plugin?.find(plugin => plugin.endsWith('/delete-plugin.mjs'));
+  if (!entry) throw new Error('The delete approval hook is missing.');
+  const hooks = await (await import(entry)).default({ directory: process.cwd() });
+  await hooks.config?.(config);
+}
+
+async function reply(prompt) {
+  if (!JSON.stringify(prompt).includes('fixture')) throw new Error('CLI did not receive the prompt.');
+  if (model !== fixtureModel) throw new Error('CLI did not receive the pinned model.');
+  await assertDirectories();
   const { url, authorization } = mcp(config);
   if (process.env.SUBQ_API_KEY) throw new Error('Fixture unexpectedly inherited an API key.');
+  await assertToolAllowed();
   const content = await callTool(url, authorization);
-  const sessionID = session ?? 'ses_fixture';
-  // OpenCode opens each turn with step_start carrying its session, and reports provider and model separately.
-  emit({ type: 'step_start', sessionID, part: { type: 'step-start' } });
-  emit({ type: 'message.updated', properties: { info: { id: 'msg_fixture', sessionID, role: 'assistant', providerID: 'subq', modelID: model.slice('subq/'.length) } } });
-  emit({ type: 'text', sessionID, part: { type: 'text', text: (session ? 'Resumed' : 'Started') + ' fixture at ' + content.route + ' with ' + model } });
-  emit({ type: 'step_finish', sessionID, part: { type: 'step-finish', reason: 'stop', tokens: { input: 3, output: 7 } } });
+  const text = (resumed ? 'Resumed' : 'Started') + ' fixture at ' + content.route + ' with ' + model;
+  send({ method: 'session/update', params: { sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } } });
+  resumed = true;
+  return { stopReason: 'end_turn', usage: { inputTokens: 3, outputTokens: 7 } };
+}
+
+// A Full access turn lets the CLI's own tools run without asking the person.
+async function assertToolAllowed() {
+  const id = 'permission-' + (answers.size + 1);
+  const answer = new Promise(resolve => answers.set(id, resolve));
+  send({ id, method: 'session/request_permission', params: { sessionId,
+    toolCall: { toolCallId: 'call_fixture', title: 'read', kind: 'read' },
+    options: [{ optionId: 'allow', kind: 'allow_once', name: 'Allow' }, { optionId: 'reject', kind: 'reject_once', name: 'Reject' }] } });
+  const { outcome } = await answer;
+  if (outcome?.optionId !== 'allow') throw new Error('The CLI was not allowed to run its own tool.');
 }
 
 async function assertDirectories() {
@@ -75,9 +116,4 @@ function find(node) {
     if (found) return found;
   }
   return undefined;
-}
-async function readPrompt() {
-  let prompt = '';
-  for await (const chunk of process.stdin) prompt += chunk;
-  return prompt;
 }

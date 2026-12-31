@@ -171,3 +171,18 @@ test('model, tool and usage strings redact the exact token without losing tool c
   assert.doesNotMatch(JSON.stringify(events), /secret/);
   assert.equal(events[1]?.kind === 'tool_use' && events[1].id, events[2]?.kind === 'tool_result' && events[2].toolUseId);
 });
+
+test('a run’s delete card error code shows the delete card notice, unless the reply was cancelled', () => {
+  const message = 'This CLI cannot show the delete approval card. Update the CLI and try again.';
+  for (const exit of [{ state: 'failed', code: 0 }, { state: 'failed', code: null, signal: 'SIGTERM' }]) {
+    const { native } = collect('opencode');
+    native.failed('DELETE_APPROVAL_UNAVAILABLE');
+    assert.throws(() => native.finish(exit), { message });
+  }
+  const cancelled = collect('opencode').native;
+  cancelled.failed('DELETE_APPROVAL_UNAVAILABLE');
+  assert.throws(() => cancelled.finish({ state: 'cancelled' }), { message: 'The CLI reply was cancelled.' });
+  const other = collect('opencode').native;
+  other.failed('AGENT_EXECUTION_FAILED');
+  assert.throws(() => other.finish({ state: 'failed', code: 2 }), { message: 'The CLI exited with code 2.' });
+});

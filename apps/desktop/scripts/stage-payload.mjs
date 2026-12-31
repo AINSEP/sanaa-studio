@@ -23,6 +23,7 @@ await cp(join(apps, 'server', 'dist', 'ffmpeg-guidance.json'), join(target, 'ffm
 await cp(join(apps, 'server', 'dist', 'agent-plugins'), join(target, 'agent-plugins'), { recursive: true });
 await cp(join(apps, 'server', 'dist', 'fonts'), join(target, 'fonts'), { recursive: true });
 await cp(join(apps, 'agent', 'dist', 'agent.mjs'), join(target, 'agent.mjs'));
+await cp(join(apps, 'agent', 'dist', 'delete-plugin.js'), join(target, 'delete-plugin.js'));
 await cp(join(apps, 'studio', 'dist'), join(target, 'studio'), { recursive: true });
 await cp(join(desktop, 'dist'), join(archive, 'dist'), { recursive: true });
 await writeFile(join(archive, 'package.json'), JSON.stringify(await applicationManifest(new URL('../', import.meta.url))));
