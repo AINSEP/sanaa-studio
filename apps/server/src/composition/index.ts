@@ -1,3 +1,4 @@
+import { bindProductUsage } from '../product-usage.js';
 import { bindJobRuns } from '../adapters/jini/job-records.js';
 import type { LocalTrace } from '@sanaa/trace-sqlite';
 import { observabilityTools } from '../adapters/jini/observability.js';
@@ -113,8 +114,9 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   const catalog = typeof required.modules === 'function' ? await required.modules(editorLive.editors)
     : required.modules ?? productionModules({ ...locations, editors: editorLive.editors }, pdfEngine());
   const editors = { root, sites: catalog.flatMap(definition => definition.editor ? [definition.editor] : []) };
+  const usage = bindProductUsage(required.trace?.productAnalytics);
   const jobRuns = bindJobRuns(required.trace?.signals);
-  const { tools, routes, state, modules } = mountModules({ catalog, sql: db.port, clock, errors, approvals, serialize: queue.serialize,
+  const { tools, routes, state, modules } = mountModules({ installed: usage.installed, catalog, sql: db.port, clock, errors, approvals, serialize: queue.serialize,
     jobRuns, installer: required.engineInstaller ?? createEngineInstaller({ root }), studio: { memory, activity, approvals, settings, onLocalAccessLocked: required.onLocalAccessLocked }, services: moduleServices({ work: temporary, library, files, errors, settings, clock, filing, jobRuns }) });
   rollback.push(() => modules.close());
   const plugin = await mountMediaPlugin(required.mediaPlugin, required.bundledSkillsRoot);
@@ -130,10 +132,14 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   if (required.desktopUpdates) tools.attach([{ tools: desktopUpdateTools(required.desktopUpdates) }]);
   await modules.start();
   const registry = tools.tools;
-  const dispatcher = createDispatcher({ registry, errors, approvals, activations: modules.activations, audit: activity.append }, queue);
+  const dispatcher = createDispatcher({ registry, errors, approvals, activations: modules.activations, audit(entry) {
+    usage.activity(entry);
+    return activity.append(entry);
+  } }, queue);
   const commands = bindCommands({ tools, dispatcher, approvals });
+  usage.started();
   return {
-    commands, tools, routes, settings, secrets: { store: secrets, entry }, mcp: commandHttp(commands), dispatcher, approvals, voice,
+    usage, commands, tools, routes, settings, secrets: { store: secrets, entry }, mcp: commandHttp(commands), dispatcher, approvals, voice,
     chat: chat.service, chatRoutes: chatRuntime.routes(chat.service), library: library.service, proxies: cache.proxies, files, registry, errors, editors, editorLive, navigation: () => state.nav, modules,
     close: () => closeInOrder([
       entry.stop, () => chat.service.close(), stopMaintenance, () => chatRuntime.close(), () => modules.close(dispatcher.idle), () => video.service.close(), () => files.close(), secrets.close, () => { db.close(); },
@@ -204,7 +210,7 @@ function memoryReader(required: { parentPid: number; pid: number; windows: boole
 }
 
 /** The live tool surface, the route registry and the module lifecycle that changes both. */
-function mountModules(required: { catalog: readonly ModuleDefinition[]; sql: SqlPort; clock(): number; errors: ReturnType<typeof createErrors>;
+function mountModules(required: { installed(id: string): void; catalog: readonly ModuleDefinition[]; sql: SqlPort; clock(): number; errors: ReturnType<typeof createErrors>;
   approvals: ReturnType<typeof createApprovals>; studio: Omit<Parameters<typeof studioTools>[0], 'routes' | 'state' | 'installable'>;
   services: Parameters<typeof createModules>[0]['services']; jobRuns: ReturnType<typeof bindJobRuns>; installer: ModuleInstaller; serialize: ReturnType<typeof createCallQueue>['serialize'] }) {
   const tools = createToolSurface();
@@ -212,7 +218,7 @@ function mountModules(required: { catalog: readonly ModuleDefinition[]; sql: Sql
   const state = createStudioState();
   const engines = createModuleEngines({ installer: required.installer, clock: required.clock, recordJob: required.jobRuns('installs', 'engine'),
     report: (error, step) => required.errors.reporter.record({ error, step, operation: 'modules.engine' }).errorId });
-  const modules = createModules({ catalog: required.catalog, tools, routes, approvals: required.approvals, engines, serialize: required.serialize,
+  const modules = createModules({ installed: required.installed, catalog: required.catalog, tools, routes, approvals: required.approvals, engines, serialize: required.serialize,
     store: createModuleStore({ sql: required.sql, now: required.clock }), studio: (table, installable) => studioTools({ ...required.studio, installable, routes: table, state }),
     services: required.services,
     report: (error, step) => { required.errors.reporter.record({ error, step, operation: 'modules.lifecycle' }); } });
