@@ -1,3 +1,4 @@
+import { cliLaunchFailure } from './failure.js';
 import { randomUUID } from 'node:crypto';
 import { mkdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -341,5 +342,5 @@ function launchMessage(error: unknown, pick?: string) {
   if (error instanceof Error && cliAuthFailure(error.message, code)) return cliSignInMessage;
   if (error instanceof Error && error.message.includes(noDeleteCardCode)) return noDeleteCardMessage;
   return code === 'AGENT_MODEL_UNRESOLVED' ? (pick ? pickRefused : 'The pinned model is not available for this CLI.')
-    : 'Studio could not start the CLI with its MCP tools.';
+    : cliLaunchFailure;
 }

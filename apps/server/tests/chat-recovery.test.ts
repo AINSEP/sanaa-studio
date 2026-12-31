@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { fixture, nativeTurn, subprocessFixture } from './fixtures/chat-host.js';
+import { environment } from './fixtures/external-driver.js';
+
+test('an unavailable CLI has a reference and another provider still works', async context => {
+  environment(context, { JINI_EXTERNAL_DRIVER: undefined });
+  const app = await subprocessFixture('codex');
+  context.after(() => app.close());
+  const reply = await app.post('/api/chat', { provider: 'external-driver', message: 'Hello' }, AbortSignal.timeout(12_000));
+  const wire = await reply.text();
+  assert.match(wire, /Install it/);
+  assert.match(wire, /"errorId":"ERR-/);
+  assert.match(await nativeTurn(app), /event: end/);
+});
+
+for (const [label, script] of [['exits', 'process.exit(7)'], ['prints junk', 'console.log("junk"); process.exit(0)']] as const) {
+  test('when the CLI ' + label + ' during startup, give a next step and let the owner retry', async context => {
+    const app = await subprocessFixture('claude');
+    context.after(() => app.close());
+    const cli = join(app.bin, 'claude.mjs');
+    const original = await readFile(cli);
+    await writeFile(cli, script);
+    const wire = await nativeTurn(app, 'claude');
+    await writeFile(cli, original);
+    assert.match(await nativeTurn(app, 'claude'), /event: end/);
+    assert.match(wire, /"errorId":"ERR-/);
+    assert.match(wire, /try again/i);
+  });
+}
+
+test('slow and refused HTTP providers end the stream once and a later turn works', async context => {
+  const root = await mkdtemp(join(tmpdir(), 'studio-provider-'));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  let respond = false;
+  const server = createServer((_req, res) => { if (respond) res.end('Recovered'); });
+  context.after(() => { server.closeAllConnections(); server.close(); });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  const app = await fixture({ root, provider: {
+    inventory: async () => [{ id: 'claude', installed: true, auth: 'signed-in' }],
+    async run({ emit }) {
+      const response = await fetch('http://127.0.0.1:' + address.port, { signal: AbortSignal.timeout(500) });
+      emit({ kind: 'text', text: await response.text() });
+      return {};
+    },
+  } });
+  context.after(() => app.close());
+  const turn = async () => (await app.post('/api/chat', { provider: 'claude', message: 'Hello' }, AbortSignal.timeout(5000))).text();
+  const slow = await turn();
+  server.closeAllConnections();
+  server.close();
+  await once(server, 'close');
+  const refused = await turn();
+  respond = true;
+  server.listen(address.port, '127.0.0.1');
+  await once(server, 'listening');
+  assert.match(await turn(), /Recovered/);
+  for (const wire of [slow, refused]) {
+    assert.equal(wire.match(/event: error/g)?.length, 1);
+    assert.match(wire, /"errorId":"ERR-/);
+    assert.match(wire, /try again/i);
+  }
+});
