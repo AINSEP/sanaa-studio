@@ -10,7 +10,7 @@ import { createVaultMetaParsers, SecretsVaultService } from '@jini-ai/platform/s
 import { Refusal } from '@sanaa/contracts';
 
 /** Both processes open the same encrypted store. Only the server creates and migrates it. */
-export async function studioVault(root: string, scope: VaultContext, worker = false) {
+export async function studioVault(root: string, worker = false) {
   const db = openNodeSqlite(join(root, 'secrets.sqlite'), worker ? { readonly: true, fileMustExist: true } : {});
   try {
     const kernel = sqliteKernel<SecretsVaultDatabase>({ source: db });
@@ -21,7 +21,7 @@ export async function studioVault(root: string, scope: VaultContext, worker = fa
       keyFilePath: join(root, 'secrets.key'), hkdfSalt: 'sanaa-studio-vault', allowFileFallback: true,
       // Missing key material must not be replaced when there are records sealed by the old key.
       allowFileAutoGenerate: !worker && sealed === undefined });
-    const vault = new SecretsVaultService({ repo, keyring, sealer: new AesGcmSecretSealer({ keyring }),
+    const scoped = (scope: VaultContext) => new SecretsVaultService({ repo, keyring, sealer: new AesGcmSecretSealer({ keyring }),
       metaParsers: createVaultMetaParsers({}), newId: randomUUID, now: () => new Date().toISOString(),
       authorize: async ({ context }) => {
         if (context.workspaceId !== scope.workspaceId || context.kind !== scope.kind ||
@@ -30,7 +30,7 @@ export async function studioVault(root: string, scope: VaultContext, worker = fa
         }
       },
     });
-    return { vault, close: () => { db.close(); } };
+    return { scoped, close: () => { db.close(); } };
   } catch {
     db.close();
     throw new Refusal('unavailable', 'The credentials vault could not be opened.');

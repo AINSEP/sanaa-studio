@@ -1,4 +1,3 @@
-import { providerKeys } from '../extensions/opencode/index.js';
 import { bindJobRuns } from '../adapters/jini/job-records.js';
 import type { LocalTrace } from '@sanaa/trace-sqlite';
 import { observabilityTools } from '../adapters/jini/observability.js';
@@ -122,8 +121,6 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   const secrets = await openSecrets(root);
   const entry = secretEntry(secrets);
   rollback.push(secrets.close, entry.stop);
-  const keys = await providerKeys(root);
-  rollback.push(keys.close);
   const voice = createVoice(localSpeech(root, required.voiceSource));
   const project = slices.project.mount(db.port, { media: projectLibrary(library.service), render: projectRender(video, media.preflight),
     captionGeneration: { start: video.service.startCaption, prepareAudio, status: voice.captionStatus, transcribe: voice.transcribeCaption } });
@@ -136,10 +133,10 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   const dispatcher = createDispatcher({ registry, errors, approvals, activations: modules.activations, audit: activity.append }, queue);
   const commands = bindCommands({ tools, dispatcher, approvals });
   return {
-    commands, tools, routes, settings, keys, secrets: { store: secrets, entry }, mcp: commandHttp(commands), dispatcher, approvals, voice,
+    commands, tools, routes, settings, secrets: { store: secrets, entry }, mcp: commandHttp(commands), dispatcher, approvals, voice,
     chat: chat.service, chatRoutes: chatRuntime.routes(chat.service), library: library.service, proxies: cache.proxies, files, registry, errors, editors, editorLive, navigation: () => state.nav, modules,
     close: () => closeInOrder([
-      entry.stop, () => chat.service.close(), stopMaintenance, () => chatRuntime.close(), () => modules.close(dispatcher.idle), () => video.service.close(), () => files.close(), keys.close, secrets.close, () => { db.close(); },
+      entry.stop, () => chat.service.close(), stopMaintenance, () => chatRuntime.close(), () => modules.close(dispatcher.idle), () => video.service.close(), () => files.close(), secrets.close, () => { db.close(); },
     ]),
   };
 }

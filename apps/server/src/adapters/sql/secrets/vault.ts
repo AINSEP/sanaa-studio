@@ -1,5 +1,6 @@
 import { VaultError, type VaultContext, type VaultSummary } from '@jini-ai/core/contracts/vault';
-import { studioVault } from '@sanaa/chat-agent';
+import { providerScope, studioVault } from '@sanaa/chat-agent';
+import type { SecretsVaultService } from '@jini-ai/platform/secrets/credential-sets';
 import { Refusal } from '@sanaa/contracts';
 import type { ConnectorCredential } from '../../../extensions/connectors/tools.js';
 import type { Secrets } from '../../../extensions/secrets/tools.js';
@@ -19,10 +20,13 @@ async function safeVaultCall<T>(operation: () => Promise<T>) {
   }
 }
 
-export async function openSecrets(root: string): Promise<Secrets & { close(): void; connectorCredential: ConnectorCredential }> {
-  const { vault, close } = await studioVault(root, scope);
+export async function openSecrets(root: string): Promise<Secrets & { close(): void; connectorCredential: ConnectorCredential; keys: Pick<SecretsVaultService, 'list' | 'put'> }> {
+  const { scoped, close } = await studioVault(root);
+  const vault = scoped(scope);
+  const providers = scoped(providerScope);
   return {
     close,
+    keys: { list: input => providers.list(input), put: input => providers.put(input) },
     list: () => safeVaultCall(async () => (await vault.list(scope)).map(publicSummary)),
     add: ({ label, value, endpoint }) => safeVaultCall(async () => publicSummary(await vault.put({
       ...scope, label, provider: null, meta: { credentialType: 'custom', worksFor: [] },

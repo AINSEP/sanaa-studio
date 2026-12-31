@@ -1,8 +1,7 @@
-import type { VaultContext } from '@jini-ai/core/contracts/vault';
-
 import { dirname } from 'node:path';
 import { createProviderEnvResolver, OPENCODE_PROVIDER_KEYS } from '@jini-ai/agent-runtime/provider-env';
 import { isProviderKeySaved, providerKeyFields } from '@jini-ai/core/provider-keys';
+import type { VaultContext } from '@jini-ai/core/contracts/vault';
 import { Refusal, type ProviderStatus, type WorkerTurn } from '@sanaa/contracts';
 import { studioVault } from './sql/studio-vault.js';
 
@@ -16,9 +15,10 @@ export function withoutProviderKeys(env: NodeJS.ProcessEnv) {
   return Object.fromEntries(Object.entries(env).filter(([name]) => !names.has(name.toUpperCase())));
 }
 
-async function readVault<T>(state: string, read: (vault: Awaited<ReturnType<typeof studioVault>>['vault']) => Promise<T>) {
-  const { vault, close } = await studioVault(dirname(state), providerScope, true);
-  try { return await read(vault); }
+type KeyVault = ReturnType<Awaited<ReturnType<typeof studioVault>>['scoped']>;
+async function readVault<T>(state: string, read: (vault: KeyVault) => Promise<T>) {
+  const { scoped, close } = await studioVault(dirname(state), true);
+  try { return await read(scoped(providerScope)); }
   finally { close(); }
 }
 

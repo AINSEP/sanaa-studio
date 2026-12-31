@@ -1,6 +1,7 @@
 import { OPENCODE_PROVIDER_KEYS } from '@jini-ai/agent-runtime/provider-env';
 import { listProviderKeys, providerKeyFields } from '@jini-ai/core/provider-keys';
-import { providerScope, studioVault } from '@sanaa/chat-agent';
+import { providerScope } from '@sanaa/chat-agent';
+import type { SecretsVaultService } from '@jini-ai/platform/secrets/credential-sets';
 import { ok, Refusal } from '@sanaa/contracts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { json, readJson } from '../../http/io.js';
@@ -8,8 +9,7 @@ import { cardValues, submission } from './card.js';
 
 const providers = OPENCODE_PROVIDER_KEYS;
 
-export async function providerKeys(root: string) {
-  const { vault, close } = await studioVault(root, providerScope);
+export function providerKeys(vault: Pick<SecretsVaultService, 'list' | 'put'>) {
   async function catalog() {
     const rows = await vault.list(providerScope);
     const saved = new Set(rows.filter(row => row.configured).map(row => row.binding));
@@ -32,7 +32,7 @@ export async function providerKeys(root: string) {
       provider: null, label: providerId, meta: { credentialType: 'custom', worksFor: [] }, payload });
     return { saved: true, providerId };
   }
-  return { close, async route({ req, res }: { req: IncomingMessage; res: ServerResponse }) {
+  return { async route({ req, res }: { req: IncomingMessage; res: ServerResponse }) {
     try { return json(res, ok(req.method === 'GET' ? await catalog() : await save(await readJson(req)))); }
     catch (error) {
       if (error instanceof Refusal) throw error;

@@ -60,3 +60,19 @@ test('a signed-out fixture receives only the selected provider and never echoes 
   assert.match(rejected, /rejected the saved API key/);
   assert.doesNotMatch(rejected, /fake-rejected/);
 });
+
+test('multi-field forms use an isolated provider scope alongside ordinary vault entries', async t => {
+  const app = await subprocessFixture('opencode');
+  t.after(() => app.close());
+  const ordinary = await app.host.secrets.store.add({ label: 'azure', value: 'fake-ordinary-token' });
+  const input = { providerId: 'azure', values: { AZURE_RESOURCE_NAME: 'fixture', AZURE_API_KEY: 'fake-azure-token' } };
+  const reply = await app.post(path, input);
+  assert.deepEqual(await reply.json(), { ok: true, value: { saved: true, providerId: 'azure' } });
+  assert.deepEqual(await app.host.secrets.store.list(), [ordinary]);
+  const { selectedKeys } = await import('../../../packages/chat-agent/src/opencode-keys.js');
+  const state = join(app.bin, '..', 'agent-state');
+  const keys = await selectedKeys(state, { provider: 'opencode', model: 'azure/fixture' });
+  assert.deepEqual(keys?.values, input.values);
+  assert.equal(await selectedKeys(state, { provider: 'opencode', model: 'subq/fixture' }), undefined);
+  assert.equal(await selectedKeys(state, { provider: 'codex', model: 'azure/fixture' }), undefined);
+});
