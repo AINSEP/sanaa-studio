@@ -1,6 +1,6 @@
 import { failure, ok, refuse, Refusal, toolCall, type Failure, type Invocation, type Outcome, type Tool } from '@sanaa/contracts';
 import { createApprovals, type Approval } from './approvals.js';
-import { droppedBy, operation, type createErrors } from './errors.js';
+import { droppedBy, operation, sqliteStorageCode, type createErrors } from './errors.js';
 import { redactValue } from '@jini-ai/core/redaction';
 import type { ZodError } from 'zod';
 
@@ -39,7 +39,7 @@ export function createDispatcher(required: { registry: ReadonlyMap<string, Tool>
         await audit(required, tool, { input: parsed.data, caller, state: result.success ? 'failed' : 'completed' });
         return result.success ? publicFailure(tool, context, result.data) : ok(secretResult(tool, context, raw));
       } catch (error) {
-        await audit(required, tool, { input: parsed.data, caller, state: droppedBy(error, signal) ? 'cancelled' : 'failed' });
+        await audit(required, tool, { input: parsed.data, caller, state: droppedBy(error, signal) ? 'cancelled' : 'failed' }, error);
         return toolError(tool, context, error);
       }
     } });
@@ -126,11 +126,16 @@ function invalidFields(error: ZodError) {
   const reasons = [...new Set(error.issues.filter(issue => issue.code === 'custom').map(issue => issue.message))].slice(0, 3);
   return ['Check these input fields: ' + [...new Set(paths)].slice(0, 8).join(', ') + '.', ...reasons].join(' ');
 }
-async function audit(deps: Parameters<typeof createDispatcher>[0], tool: Tool, { input, ...entry }: { input: unknown; caller: Invocation['caller']; state: string }) {
+async function audit(deps: Parameters<typeof createDispatcher>[0], tool: Tool, { input, ...entry }: { input: unknown; caller: Invocation['caller']; state: string }, failureCause?: unknown) {
   if (tool.risk === 'read' || tool.audit === false) return;
   try {
     if (tool.audit?.(input) === false) return;
     await deps.audit?.({ ...entry, tool: tool.id });
   }
-  catch (error) { deps.errors.reporter.record({ error, step: 'Record activity', operation: 'activity.append' }); }
+  catch (error) {
+    // Activity uses the same database. The failed tool already owns this incident.
+    const code = sqliteStorageCode(failureCause);
+    if (code !== undefined && sqliteStorageCode(error) === code) return;
+    deps.errors.reporter.record({ error, step: 'Record activity', operation: 'activity.append' });
+  }
 }

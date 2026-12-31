@@ -103,12 +103,30 @@ function failureReason(value: Outcome, status?: number) {
 }
 
 async function attemptAction<T>(errors: ReturnType<typeof createErrors>, required: {
-  name: string; work(): Promise<Outcome<T>>;
+  name: string; signal?: AbortSignal; work(): Promise<Outcome<T>>;
 }): Promise<Outcome<T>> {
   try { return await required.work(); }
   catch (error) {
     if (error instanceof Refusal) return refuse(error.code, error.message);
     if (error instanceof CraftFailure) return craftOutcome(errors, required.name, error);
-    throw error;
+    const message = storageMessage(error);
+    if (!message || droppedBy(error, required.signal)) throw error;
+    const { errorId } = errors.reporter.record({ error, operation: required.name, step: 'Complete the requested action' });
+    return { ok: false, code: 'incident', message, errorId };
   }
+}
+
+// Extended SQLite codes keep the primary result in the low byte.
+export function sqliteStorageCode(error: unknown) {
+  if (!(error instanceof Error) || !('code' in error) || error.code !== 'ERR_SQLITE_ERROR') return;
+  if (!('errcode' in error) || typeof error.errcode !== 'number') return;
+  const primary = error.errcode & 255;
+  if ([5, 6, 8, 13].includes(primary)) return primary;
+}
+
+function storageMessage(error: unknown) {
+  const code = sqliteStorageCode(error) ?? (error instanceof Error && 'code' in error ? error.code : undefined);
+  if (code === 5 || code === 6) return 'The Studio database is busy. Wait for the other write to finish, then try again.';
+  if (code === 13 || code === 'ENOSPC' || code === 'EDQUOT') return 'Storage is full. Free up disk space and try again.';
+  if (code === 8 || code === 'EROFS' || code === 'EACCES') return 'Check that Studio has write permission for the folder, then try again.';
 }
