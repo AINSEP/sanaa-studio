@@ -147,6 +147,8 @@ export const cliApprovalAnswer = z.discriminatedUnion('confirmed', [
   z.strictObject({ confirmed: z.literal(false), reason: z.enum(['declined', 'expired', 'abandoned']) }),
 ]);
 export const workerTurn = z.strictObject({
+  /** Session receipts for Jini's turn charge projection. Never part of the CLI prompt. */
+  priorUsage: z.array(usageEvent).optional(),
   id, message: chatInput.shape.message, provider: providerId, reasoning: chatEffort.optional(), history: z.string().max(120_000),
   page: pageSnapshot.optional(), model: chatModel.optional(), workingDirectory: chatFolder.optional(),
   attachments: z.array(claimedAttachment).max(chatAttachmentLimit).optional(),

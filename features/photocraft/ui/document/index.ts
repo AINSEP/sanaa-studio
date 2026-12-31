@@ -26,9 +26,9 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
     watch: events => watchHome(frame, place => events.panel?.(place)),
     open: next => run(page => page.open(next)),
     save: () => run(page => page.save()),
-    replace: request => run(async (page, view) => {
+    replace: request => run(async (_, view) => {
       const release = holdInput(view);
-      try { return await swapDocument(page, request); }
+      try { return await swapDocument(photoPage(view, request.stepCount), request); }
       finally { release(); }
     }),
   };

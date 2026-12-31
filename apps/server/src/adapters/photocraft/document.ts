@@ -14,6 +14,7 @@ type Launch = (args: string[]) => Promise<string>;
 
 /** The longest side of the picture the model is shown. */
 const previewEdge = 1568;
+export const documentTime = (steps: number) => Math.min(jobTime(steps), 600_000);
 const limits = { stdout: 4 * 1024 * 1024 };
 const layer = z.looseObject({ id: z.number(), name: z.string(), kind: z.string(), visible: z.boolean(), opacity: z.number(), selected: z.boolean() });
 const info = z.looseObject({ width: z.number().int().positive(), height: z.number().int().positive(), layers: z.array(layer) });
@@ -32,10 +33,10 @@ export async function editDocument(input: Input): Promise<EditedDocument> {
 
 async function inFolder({ command, request, confinement }: Input, directory: string): Promise<EditedDocument> {
   const launch: Launch = args => runConfined({
-    command, args, signal: request.signal, timeout: jobTime(request.steps.length), label: 'PhotoCraft', maxStdout: limits.stdout,
+    command, args, signal: request.signal, timeout: documentTime(request.steps.length), label: 'PhotoCraft', maxStdout: limits.stdout,
     refuses: stderr => /^error:/m.test(stderr), env: { TMPDIR: directory }, cwd: directory,
     messages: {
-      timeout: 'PhotoCraft took too long to finish this edit.',
+      timeout: 'PhotoCraft took too long to finish this edit. Send it in smaller edits.',
       overflow: 'PhotoCraft printed more output than expected for this edit.',
       refused: 'PhotoCraft could not apply this edit. Check the commands, their parameters and the layer names.',
     },

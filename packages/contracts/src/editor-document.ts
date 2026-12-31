@@ -25,7 +25,7 @@ export const editorRequest = {
   provide: z.strictObject({ transfer, name: documentName }),
   save: z.strictObject({ reply: transfer }),
   saved: z.strictObject({ name: documentName }),
-  replace: z.strictObject({ transfer, name: documentName, expected: z.string().regex(/^[0-9a-f]{64}$/), reply: transfer }),
+  replace: z.strictObject({ stepCount: z.number().int().positive().optional(), transfer, name: documentName, expected: z.string().regex(/^[0-9a-f]{64}$/), reply: transfer }),
   run: z.strictObject({ steps: z.array(editorStep).min(1) }),
   revert: z.strictObject({}),
   look: z.strictObject({ reply: transfer }),
@@ -59,7 +59,7 @@ export type EditorCommands = {
  * `deliver` hands the swapped-in document to whoever asked, as part of the swap: one they cannot take is undone, for
  * they record no undo for it.
  */
-export type ReplaceRequest = { expected: string; next: EditorDocument; deliver?(saved: EditorDocument): Promise<unknown> };
+export type ReplaceRequest = { stepCount?: number | undefined; expected: string; next: EditorDocument; deliver?(saved: EditorDocument): Promise<unknown> };
 /** `saved` is the new document as the editor saves it; `current` is the newer document that was left alone. */
 export type ReplaceResult = { replaced: true; saved: EditorDocument } | { replaced: false; current: EditorDocument };
 

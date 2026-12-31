@@ -12,10 +12,12 @@ export interface ActiveRun {
   signal: AbortSignal;
   emit(event: ChatEvent): void;
   flushText(): void;
+  noteCost(): void;
   spawned(): void;
   mcpReady(): void;
   revoke(): void;
   stop(): void;
+  pendingJobs: { count: number };
   expire(): void;
   isStopped(): boolean;
   attach(write: (frame: Frame) => void): () => void;
@@ -23,21 +25,17 @@ export interface ActiveRun {
 }
 
 export function createRun(required: { id: string; token: string; assistant: ChatMessage; redactor: ReplyRedactor; now(): number; timing(stage: 'mcp-ready' | 'first-text', ms: number): void }): ActiveRun {
+  const pendingJobs = { count: 0 };
   const abort = new AbortController();
   const events: ChatEvent[] = [];
-  let listener: ((frame: Frame) => void) | undefined;
-  let terminal: Frame[] = [];
+  const reader = replyReader(events);
   let bytes = 0;
   let stopped = false;
-  let started: number | undefined;
-  const observed = new Set<string>();
-  function mark(stage: 'mcp-ready' | 'first-text') {
-    if (started === undefined || observed.has(stage)) return;
-    observed.add(stage);
-    required.timing(stage, Math.max(0, required.now() - started));
-  }
+  let expired = false;
+  const timing = replyTiming(required);
 
-  const { emit, flushText } = redactReply({ redactor: required.redactor, append, active: () => !abort.signal.aborted && !terminal.length });
+  const { emit, flushText } = redactReply({ redactor: required.redactor, append, active: event =>
+    !reader.ended() && (!abort.signal.aborted || (event.kind === 'usage' && (stopped || expired))) });
   function append(event: ChatEvent) {
     bytes += JSON.stringify(event).length;
     // Far past any real reply: it only stops a CLI that never stops talking from filling memory.
@@ -45,45 +43,84 @@ export function createRun(required: { id: string; token: string; assistant: Chat
       abort.abort(new Refusal('unavailable', 'The reply exceeded Studio’s stream limit.'));
       return;
     }
-    if (event.kind === 'text' && event.text.trim()) mark('first-text');
+    if (event.kind === 'text' && event.text.trim()) timing.mark('first-text');
     events.push(event);
-    listener?.(event);
+    reader.send(event);
   }
   return {
     id: required.id, token: required.token, assistant: required.assistant, events, emit, signal: abort.signal,
     flushText,
-    spawned() { started = required.now(); observed.clear(); },
-    mcpReady() { mark('mcp-ready'); },
-    stop() { if (!terminal.length && !abort.signal.aborted) { stopped = true; abort.abort(); } },
+    noteCost() {
+      if ((!expired && !stopped) || required.assistant.agentId === 'local') return;
+      const priced = events.some(event => event.kind === 'usage' && (event.costUsd !== undefined || event.cumulativeCostUsd !== undefined));
+      if (!priced) append({ kind: 'text', text: (events.some(event => event.kind === 'text') ? '\n\n' : '') + 'The cost is unknown.' });
+    },
+    spawned: timing.spawned,
+    mcpReady() { timing.mark('mcp-ready'); },
+    stop() { if (!reader.ended() && !abort.signal.aborted) { stopped = true; abort.abort(); } },
     revoke() { abort.abort(); },
-    expire() { abort.abort(new Refusal('unavailable', 'The reply stopped at the ' + chatRunMs / 60_000 + '-minute limit. Studio kept your finished work. Queued Craft jobs continue in the background. Send another message to continue.')); },
+    pendingJobs,
+    expire() { expired = true; abort.abort(limitReached(pendingJobs.count)); },
     isStopped: () => stopped,
+    attach: reader.attach,
+    finish(failure?: RunFailure) {
+      reader.end(failure ? { kind: 'error', ...failure } : { kind: 'end', status: stopped ? 'canceled' : 'succeeded' });
+    },
+  };
+}
+
+/** The one reader of a reply, and the frame that closes it. */
+function replyReader(events: ChatEvent[]) {
+  let listener: ((frame: Frame) => void) | undefined;
+  let terminal: Frame | undefined;
+  return {
+    ended: () => terminal !== undefined,
+    send: (frame: Frame) => listener?.(frame),
     attach(write: (frame: Frame) => void) {
       if (listener) throw new Refusal('busy', 'The reply already has a reader.');
-      for (const frame of [...events, ...terminal]) write(frame);
-      if (!terminal.length) listener = write;
+      for (const frame of [...events, ...terminal ? [terminal] : []]) write(frame);
+      if (!terminal) listener = write;
       else events.length = 0;
       return () => { if (listener === write) listener = undefined; };
     },
-    finish(failure?: RunFailure) {
-      if (terminal.length) return;
-      terminal = failure ? [{ kind: 'error', ...failure }] : [{ kind: 'end', status: stopped ? 'canceled' : 'succeeded' }];
-      for (const frame of terminal) listener?.(frame);
+    end(frame: Frame) {
+      if (terminal) return;
+      terminal = frame;
+      listener?.(frame);
       if (listener) events.length = 0;
       listener = undefined;
     },
   };
 }
 
+/** The time from the CLI starting to each first sign of life, reported once per start. */
+function replyTiming({ now, timing }: { now(): number; timing(stage: 'mcp-ready' | 'first-text', ms: number): void }) {
+  let started: number | undefined;
+  const observed = new Set<string>();
+  return {
+    spawned() { started = now(); observed.clear(); },
+    mark(stage: 'mcp-ready' | 'first-text') {
+      if (started === undefined || observed.has(stage)) return;
+      observed.add(stage);
+      timing(stage, Math.max(0, now() - started));
+    },
+  };
+}
+
+function limitReached(count: number) {
+  const jobs = count ? ' ' + count + (count === 1 ? ' job is' : ' jobs are') + ' still queued or running.' : '';
+  return new Refusal('unavailable', 'The reply stopped at the ' + chatRunMs / 60_000
+    + '-minute limit. Studio kept your finished work.' + jobs + ' Send another message to continue.');
+}
 
 /** Text may split a credential across deltas. Both the reader and chat history use the same masked events. */
-function redactReply({ redactor, append, active }: { redactor: ReplyRedactor; append(event: ChatEvent): void; active(): boolean }) {
+function redactReply({ redactor, append, active }: { redactor: ReplyRedactor; append(event: ChatEvent): void; active(event: ChatEvent): boolean }) {
   const text = (value: string) => {
     if (value) for (const chunk of chatTextChunks(value)) append({ kind: 'text', text: chunk });
   };
   return {
     emit(event: ChatEvent) {
-      if (!active()) return;
+      if (!active(event)) return;
       if (event.kind === 'text') return text(redactor.push(event.text));
       append(event);
     },

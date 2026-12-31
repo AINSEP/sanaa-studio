@@ -17,13 +17,15 @@ const shortcuts = {
   lighten: { key: 'F2', code: 'F2', command: true, shift: true },
 } as const satisfies Record<string, KeyPress>;
 
-const busy = 'PhotoCraft did not answer. Close any open dialog in the editor and keep its tab visible.';
+const busy = 'PhotoCraft took too long to open the file. Keep its tab visible.';
 /** Time for PhotoCraft to draw a few frames after a change. */
 const settleMs = 400;
 /** Time for PhotoCraft to take one shortcut before the same one comes again. */
 const keyGapMs = 100;
 
-export function photoPage(view: EditorView) {
+export function photoPage(view: EditorView, stepCount?: number) {
+  const extra = Math.min(6, (stepCount ?? 1) - 1) * 5_000;
+  const timeout = 'The PhotoCraft edit took too long. Send it in smaller edits.';
   const canvas = (ms = 30_000) => until(() => {
     const page = view.document;
     if (page.getElementById('photocraft_stopped')?.hidden === false) throw new Error('PhotoCraft has stopped. Reload Studio.');
@@ -35,7 +37,7 @@ export function photoPage(view: EditorView) {
     async open({ name, bytes }: EditorDocument) {
       const target = await canvas();
       const file = new view.File([new Uint8Array(bytes)], name);
-      await chooseFile(view, { ask: () => pressKey(view, target, shortcuts.open), file, blocked: busy });
+      await chooseFile(view, { ask: () => pressKey(view, target, shortcuts.open), file, ms: 15_000 + extra, blocked: stepCount ? timeout : busy });
       await pause(settleMs);
     },
     /**
@@ -56,8 +58,8 @@ export function photoPage(view: EditorView) {
     async save(): Promise<EditorDocument> {
       const target = await canvas();
       // PhotoCraft serializes the PSD before offering the download. A swap can need two saves within one server call.
-      return captureDownload(view, { ask: () => pressKey(view, target, shortcuts.save), ms: 30_000,
-        blocked: 'PhotoCraft did not answer the save request within 30 seconds. Check the open document before trying again.' });
+      return captureDownload(view, { ask: () => pressKey(view, target, shortcuts.save), ms: 30_000 + extra,
+        blocked: stepCount ? timeout : 'PhotoCraft did not answer the save request within 30 seconds. Check the open document before trying again.' });
     },
     /** Close the active document without keeping it; the caller has already taken a copy. */
     async close() {
