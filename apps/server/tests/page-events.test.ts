@@ -7,8 +7,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+import { createBrowserObservabilityPort } from '@jini-ai/observability';
+import { createObservabilityClient } from '@jini-ai/observability/client';
 import { pageEventsPath } from '@sanaa/contracts';
 import { localTracePath, openTrace } from '@sanaa/trace-sqlite';
+import { observabilityRoutes } from '../src/adapters/jini/observability.js';
 import { pageEventsHandler } from '../src/adapters/jini/page-events.js';
 import { compose } from '../src/composition/index.js';
 import { localAccessPolicy } from '../src/http/access.js';
@@ -20,13 +23,14 @@ test('page timings and errors reach the local trace only after the normal access
   context.after(() => rm(root, { recursive: true, force: true }));
   const path = localTracePath(root);
   const trace = await openTrace({ settings: { path, scenario: 'page-test', commit: 'fixture', local: true } });
-  assert.ok(trace);
-  const host = await compose({ root, path: '', parentPid: process.pid, pid: process.pid, windows: false, observability: trace.observability });
+  assert.ok(trace?.local);
+  const diagnostics = observabilityRoutes(trace.local);
+  const host = await compose({ root, path: '', parentPid: process.pid, pid: process.pid, windows: false, trace: trace.local, observability: trace.observability });
   const ownerSession = createOwnerSession();
-  const pageEvents = pageEventsHandler(trace);
+  const pageEvents = pageEventsHandler(trace, host.usage);
   let address = '';
   const server = createServer((req, res) => {
-    void route({ host, ownerSession, address, access: localAccessPolicy, studio: root, mcpToken: '', pageEvents }, req, res);
+    void route({ host, ownerSession, address, access: localAccessPolicy, studio: root, mcpToken: '', diagnostics, pageEvents }, req, res);
   });
   try {
     await host.settings.setLocalAccess('locked');
@@ -34,6 +38,7 @@ test('page timings and errors reach the local trace only after the normal access
     await once(server, 'listening');
     address = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
     await checkIngress(address, ownerSession.desktopCookie());
+    await checkUsage(address, ownerSession.desktopCookie());
   } finally {
     server.close();
     server.closeAllConnections();
@@ -69,4 +74,30 @@ function assertTrace(path: string) {
     assert.equal(spans.length, 1);
     assert.equal(spans[0]?.duration, 24);
   } finally { db.close(); }
+}
+
+async function checkUsage(address: string, cookie: string) {
+  const headers = { cookie, origin: address, 'content-type': 'application/json' };
+  const view = (name: string) => ({ type: 'finished', input: { kind: 'view', name, attributes: { page: name } },
+    outcome: { outcome: 'ready', failed: false }, timing: { startedAt: Date.now(), durationMs: 1 } });
+  const localFetch: typeof fetch = (url, init) => fetch(url, { ...init, headers });
+  const browser = createBrowserObservabilityPort({ path: address + pageEventsPath }, { fetch: localFetch });
+  try {
+    browser.recordFinished?.({ kind: 'view', name: '/video', attributes: { page: '/video' },
+      outcome: 'ready', failed: false, startedAt: Date.now(), durationMs: 1 });
+    await browser.flush();
+  } finally { browser.dispose(); }
+  const library = view('/library');
+  const response = await fetch(address + pageEventsPath, { method: 'POST', headers, body: JSON.stringify([
+    library, view('/unknown'), { ...library, extra: 'private' }, { ...library, type: 'unknown' },
+    { ...library, input: { ...library.input, attributes: { page: '/library', extra: 'private' } } },
+    { type: 'page_paint', paint: { page: '/library', firstContentMs: 1, largestContentMs: null,
+      firstByteMs: null, interactionDelayMs: null, layoutShift: null } },
+  ]) });
+  assert.equal(response.status, 200, await response.text());
+  const client = createObservabilityClient({ baseUrl: address + '/api/observability', fetch: localFetch }, { clear: true });
+  const report = await client.readProductUsage?.({});
+  assert.deepEqual(report?.rows.map(({ name, count }) => [name, count]), [
+    ['app_started', 1], ['screen_opened.canvas', 1], ['screen_opened.library', 1], ['screen_opened.video', 1],
+  ]);
 }
