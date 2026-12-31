@@ -17,10 +17,14 @@ export function useVideoJobs(session: JobSession, selected?: string) {
   return { read, jobs, monitoring, current: selected ? known.get(selected) : undefined };
 }
 
-export function useVideoJob(session: Session, { id, saved }: { id?: string; saved?: Job }) {
+export function useVideoJob(session: Session, input: { id?: string; saved?: Job }) {
+  return useVideoObservation(session, input).current;
+}
+
+export function useVideoObservation(session: Session, { id, saved }: { id?: string; saved?: Job }) {
   const rows = useMemo(() => saved ? [saved] : undefined, [saved]);
-  const { known } = useKnownJobs(session, { rows, selected: id });
-  return id ? known.get(id) : undefined;
+  const { known, monitoring } = useKnownJobs(session, { rows, selected: id });
+  return { current: id ? known.get(id) : undefined, monitoring };
 }
 
 function useKnownJobs({ api, refresh }: Pick<JobSession, 'api' | 'refresh'>, { rows, selected }: { rows?: Job[]; selected?: string }) {

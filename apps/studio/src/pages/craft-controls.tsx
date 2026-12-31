@@ -29,7 +29,7 @@ export function useCraftJob(host: ModuleViewHost, tool: string) {
   const [job, setJob] = useState<CraftJob>();
   const [starting, setStarting] = useState(false);
   const running = job !== undefined && !craftFinalStates.includes(job.state);
-  useFollowJob({ follow: host.followJob, tool, id: running ? job.id : undefined, seed: job, onUpdate: value => {
+  const monitoring = useFollowJob({ follow: host.followJob, tool, id: running ? job.id : undefined, seed: job, onUpdate: value => {
     const parsed = craftJob.loose().safeParse(value).data;
     if (parsed) setJob(current => current?.id === parsed.id ? parsed : current);
   } });
@@ -38,7 +38,7 @@ export function useCraftJob(host: ModuleViewHost, tool: string) {
     if (parsed.success) setJob(parsed.data);
   }
   return {
-    job, busy: starting || running,
+    monitoring, job, busy: starting || running,
     async start(run: () => Promise<unknown>) {
       setStarting(true);
       try { update(await run()); }

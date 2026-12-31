@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { ModuleViewHost } from '@sanaa/contracts';
+import type { ModuleViewHost, MonitoringError } from '@sanaa/contracts';
 import { PageActive } from '../shell/page-slots.js';
 import { jobSubscription } from './job-events.js';
 
@@ -50,8 +50,8 @@ export function useFollowJob({ follow, tool, id, seed, onUpdate }: {
   follow: Follow; tool: string; id?: string; seed?: Exclude<Parameters<Follow>[1], string>;
   onUpdate(value: unknown): void;
 }) {
-  type Problem = Parameters<NonNullable<Parameters<Follow>[3]>>[0];
-  const [issue, setIssue] = useState<{ id: string; tool: string; error: Problem }>();
+  const [attempt, setAttempt] = useState(0);
+  const [issue, setIssue] = useState<{ id: string; tool: string; error: MonitoringError }>();
   const currentJob = useEffectEvent(() => seed);
   const update = useEffectEvent(onUpdate);
   useEffect(() => {
@@ -59,6 +59,6 @@ export function useFollowJob({ follow, tool, id, seed, onUpdate }: {
       setIssue(undefined);
       update(value);
     }, error => setIssue({ id, tool, error }));
-  }, [follow, id, tool]);
-  return issue && issue.id === id && issue.tool === tool ? issue.error : undefined;
+  }, [follow, id, tool, attempt]);
+  return issue && issue.id === id && issue.tool === tool ? { ...issue.error, retry: () => setAttempt(value => value + 1) } : undefined;
 }

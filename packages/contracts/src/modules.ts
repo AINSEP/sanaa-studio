@@ -197,6 +197,8 @@ export type InstallableModule = z.output<typeof installableModule>;
 export const moduleRequest = z.strictObject({ id: kebabId });
 export const engineJobRequest = z.strictObject({ id });
 
+export type MonitoringError = { kind: 'unavailable' | 'disconnected'; code: string; message: string };
+
 /** What every module view may use from the host. Views never fetch or reach Node; they call tools through `invoke`. */
 export type ModuleViewHost = {
   /** Translate a key from Studio's catalog; module strings ship in Studio's own `en.json`. */
@@ -213,7 +215,7 @@ export type ModuleViewHost = {
    * and the host also stops following when the view unmounts.
    */
   followJob(tool: string, job: string | { id: string; state: string }, onUpdate: (job: unknown) => void,
-    onMonitoringError?: (error: { kind: 'unavailable' | 'disconnected'; code: string; message: string }) => void): () => void;
+    onMonitoringError?: (error: MonitoringError) => void): () => void;
 };
 
 /** The selected canvas image when exactly one image layer is selected. `missing` is true when its Library asset is gone. */

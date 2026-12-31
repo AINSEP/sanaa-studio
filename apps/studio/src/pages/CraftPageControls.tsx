@@ -11,7 +11,7 @@ export function useCraftJob(host: ModuleViewHost, statusTool: string) {
   const [job, setJob] = useState<ReturnType<typeof jobResult.parse>>();
   const [pending, setPending] = useState(false);
   const active = job !== undefined && !craftFinalStates.includes(job.state);
-  useFollowJob({ follow: host.followJob, tool: statusTool, id: active ? job.id : undefined, seed: job, onUpdate: value => {
+  const monitoring = useFollowJob({ follow: host.followJob, tool: statusTool, id: active ? job.id : undefined, seed: job, onUpdate: value => {
     const result = jobResult.safeParse(value).data;
     if (result) setJob(current => current?.id === result.id ? result : current);
   } });
@@ -20,7 +20,7 @@ export function useCraftJob(host: ModuleViewHost, statusTool: string) {
     try { setJob(jobResult.safeParse(await work).data); }
     finally { setPending(false); }
   }, []);
-  return { start, busy: pending || active, job, revision: job?.state === 'succeeded' ? job.id : undefined };
+  return { monitoring, start, busy: pending || active, job, revision: job?.state === 'succeeded' ? job.id : undefined };
 }
 
 export function CraftAssetPicker({ t, items, value, select, more }: {

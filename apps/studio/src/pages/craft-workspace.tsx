@@ -13,12 +13,12 @@ export function useCraftWorkspace(host: ModuleViewHost, tool: string) {
   const [job, setJob] = useState<WorkspaceJob>();
   const [submitting, setSubmitting] = useState(false);
   const active = job !== undefined && !craftFinalStates.includes(job.state);
-  useFollowJob({ follow: host.followJob, tool, id: active ? job.id : undefined, seed: job, onUpdate: value => {
+  const monitoring = useFollowJob({ follow: host.followJob, tool, id: active ? job.id : undefined, seed: job, onUpdate: value => {
     const next = jobSchema.safeParse(value).data;
     if (next) setJob(current => current?.id === next.id ? next : current);
   } });
   return {
-    job, busy: submitting || active,
+    monitoring, job, busy: submitting || active,
     async run(action: () => Promise<unknown>) {
       setSubmitting(true);
       setJob(undefined);

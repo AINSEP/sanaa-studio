@@ -128,7 +128,7 @@ function useCraftActions({ host, jobTool, inspect, exportAsset, create }: Page) 
   const [job, setJob] = useState<JobView>();
   const created = useCreated(job);
   const id = job && !craftFinalStates.includes(job.state) ? job.id : undefined;
-  useFollowJob({ follow: host.followJob, tool: jobTool, id, seed: job, onUpdate: value => {
+  const monitoring = useFollowJob({ follow: host.followJob, tool: jobTool, id, seed: job, onUpdate: value => {
     const parsed = craftJobView.safeParse(value).data;
     if (parsed) setJob(current => current?.id === parsed.id ? parsed : current);
   } });
@@ -137,7 +137,7 @@ function useCraftActions({ host, jobTool, inspect, exportAsset, create }: Page) 
     if (parsed.success) setJob(parsed.data);
   };
   return {
-    inspectResult, job, created,
+    ...(monitoring ? { monitoring } : {}), inspectResult, job, created,
     async inspectAsset(data: FormData) {
       const output = await inspect?.(field(data, 'craft-inspect-asset'));
       setInspectResult(details.safeParse(output).data?.details ?? '');

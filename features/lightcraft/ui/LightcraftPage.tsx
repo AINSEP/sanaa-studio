@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { craftFinalStates, craftJob, rasterMime, type Asset, type ModulePageProps } from '@sanaa/contracts';
+import { craftFinalStates, craftJob, rasterMime, type Asset, type ModulePageProps, type MonitoringError } from '@sanaa/contracts';
 
 export function LightcraftPage({ host }: ModulePageProps) {
   const { t, readLibrary } = host;
@@ -33,14 +33,16 @@ export function LightcraftPage({ host }: ModulePageProps) {
 function useDevelop({ invoke, followJob }: ModulePageProps['host']) {
   const [job, setJob] = useState<ReturnType<typeof parseJob>>();
   const [starting, setStarting] = useState(false);
+  const [monitoring, setMonitoring] = useState<MonitoringError>();
   const stop = useRef<() => void>(undefined);
   useEffect(() => () => stop.current?.(), []);
   const track = (value: unknown) => {
     const next = parseJob(value);
     if (!next) return;
     stop.current?.();
+    setMonitoring(undefined);
     setJob(next);
-    stop.current = followJob('light.job.get', next, update => setJob(parseJob(update)));
+    stop.current = followJob('light.job.get', next, update => { setMonitoring(undefined); setJob(parseJob(update)); }, setMonitoring);
   };
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -52,7 +54,7 @@ function useDevelop({ invoke, followJob }: ModulePageProps['host']) {
       'color.saturation': Number(data.get('saturation')),
     } }).then(track).finally(() => setStarting(false));
   };
-  return { job, submit, busy: starting || (job !== undefined && !craftFinalStates.includes(job.state)) };
+  return { job, monitoring, retryMonitoring: () => track(job), submit, busy: starting || (job !== undefined && !craftFinalStates.includes(job.state)) };
 }
 
 function JobSummary({ job, t, busy }: {

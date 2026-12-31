@@ -395,3 +395,27 @@ test('a malformed video stream checks status once and reports when updates still
   ]);
   stop();
 });
+
+import { runHook } from './run-hook.js';
+import { useFollowJob } from '../src/shared/job-follower.js';
+
+test('retrying monitoring accepts progress and completion without restarting work', async t => {
+  const updates: unknown[] = [];
+  let requests = 0;
+  const running = { id, state: 'running', progress: 0.7 };
+  const follow = jobFollower(createApi(async () => {
+    if (++requests === 1) return new Response(null, { status: 404 });
+    return new Response(frame(running) + frame(terminal));
+  }), () => {});
+  const hook = runHook(() => useFollowJob({ follow, id, tool: 'demo.job.get', seed: { id, state: 'running' },
+    onUpdate: update => updates.push(update) }));
+  t.after(() => hook.unmount());
+  await hook.settle();
+  assert.deepEqual(updates, []);
+  assert.equal(hook.current?.kind, 'unavailable');
+  hook.current.retry();
+  await hook.settle();
+  assert.deepEqual(updates, [running, terminal]);
+  assert.equal(hook.current, undefined);
+  assert.equal(requests, 2);
+});
