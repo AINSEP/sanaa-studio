@@ -49,8 +49,9 @@ export function renderArgs(input: { request: Exclude<JobRequest, { operation: 'p
   const inputArgs = [...base, ...safeInput(source.path)];
   if (request.operation === 'proxy') return proxyArgs(inputArgs, output, encoder);
   if (request.operation === 'poster') return posterArgs(inputArgs, seconds(request.atMs), { tiffPoster: input.tiffPoster, output });
-  return [...inputArgs, '-ss', seconds(request.startMs), '-t', seconds(request.endMs - request.startMs),
-    '-map', '0:v:0', '-map', '0:a:0?', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', ...encoders(encoder), output];
+  // Output-side seeking can drop the last frame. Rebase the first retained picture when the cut falls between frames.
+  return [...base, '-ss', seconds(request.startMs), '-t', seconds(request.endMs - request.startMs), ...safeInput(source.path),
+    '-map', '0:v:0', '-map', '0:a:0?', '-vf', 'fps=source_fps:round=down,scale=trunc(iw/2)*2:trunc(ih/2)*2', ...encoders(encoder), output];
 }
 
 function proxyArgs(input: string[], output: string, encoder: VideoEncoder) {

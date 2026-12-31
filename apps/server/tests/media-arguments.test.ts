@@ -146,3 +146,22 @@ test('a square-pixel proxy preserves the display proportions of anamorphic foota
     '-vf', 'setsar=16/15,' + filter, '-frames:v', '1', '-c:v', 'mpeg4', '-threads', '1', output], { timeout: 10_000 });
   await assertPresetFrame(output, { width: 720, height: 540, left: 0, top: 0, contentWidth: 720, contentHeight: 540 });
 });
+
+test('a one-second trim between frames keeps all 30 frames aligned with sound', async context => {
+  const dir = await mkdtemp(join(tmpdir(), 'sanaa-trim-'));
+  context.after(() => rm(dir, { recursive: true, force: true }));
+  const path = join(dir, 'source.mp4');
+  const output = join(dir, 'cut.mp4');
+  const options = { timeout: 15_000, env: { PATH: process.env.PATH } };
+  await exec('ffmpeg', [...ffmpeg, '-f', 'lavfi', '-i', 'testsrc2=size=160x90:rate=30:duration=2',
+    '-f', 'lavfi', '-i', 'sine=sample_rate=48000:duration=2', '-c:v', 'libx264', '-c:a', 'aac', path], options);
+  const request = { operation: 'trim', assetId: exampleId, startMs: 250, endMs: 1250 } as const;
+  const input = [{ id: exampleId, path, probe: { durationMs: 2000 } }];
+  await exec('ffmpeg', renderArgs({ request, sources: input, output, encoder: 'path' }), options);
+  const { stdout } = await exec('ffprobe', ['-v', 'error', '-count_frames', '-show_entries',
+    'stream=codec_type,start_time,duration,nb_read_frames', '-of', 'json', output], options);
+  const [video, audio] = JSON.parse(stdout).streams;
+  assert.deepEqual([video.codec_type, video.nb_read_frames, video.start_time, video.duration],
+    ['video', '30', '0.000000', '1.000000']);
+  assert.deepEqual([audio.codec_type, audio.start_time, audio.duration], ['audio', '0.000000', '1.000000']);
+});
