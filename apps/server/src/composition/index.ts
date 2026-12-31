@@ -1,7 +1,5 @@
 import { openPlugins } from '../extensions/plugins/index.js';
 import { connectorSettings } from '../adapters/sql/connector-settings.js';
-import { connectorRoster } from '../extensions/connectors/roster.js';
-import { connectorManagement } from '../extensions/connectors/management.js';
 import { bindJobRuns } from '../adapters/jini/job-records.js';
 import type { LocalTrace } from '@sanaa/trace-sqlite';
 import { observabilityTools } from '../adapters/jini/observability.js';
@@ -48,15 +46,11 @@ import { createDefaultTextOutline } from '@sanaa/font-engines';
 import { brandCanvas } from './bridges/brand-kit-canvas.js';
 import { libraryVideo } from './bridges/library-video.js';
 import { mountMediaPlugin } from './media-plugin.js';
-import { openAgentPlugins } from '../extensions/agent-plugins/jini.js';
-import { agentPluginTools } from '../extensions/agent-plugins/tools.js';
 import { openSecrets } from '../adapters/sql/secrets/vault.js';
-import { secretEntry } from '../extensions/secrets/entry.js';
-import { connectorTools, type Connectors } from '../extensions/connectors/tools.js';
-import { openConnectors } from '../extensions/connectors/jini.js';
-import { secretTools } from '../extensions/secrets/tools.js';
-import { openSkills } from '../extensions/skills/jini.js';
-import { skillTools } from '../extensions/skills/tools.js';
+import { connectorManagement, connectorRoster, connectorTools, openConnectors, type Connectors } from '../extensions/connectors/index.js';
+import { agentPluginTools, openAgentPlugins } from '../extensions/agent-plugins/index.js';
+import { openSkills, skillTools } from '../extensions/skills/index.js';
+import { secretEntry, secretTools } from '../extensions/secrets/index.js';
 import { slices } from './manifest.js';
 import { productionModules, productionPdfEngine } from './modules.js';
 import { createEditorLive } from '../adapters/editor-live/index.js';
@@ -75,7 +69,7 @@ type ModuleSource = readonly ModuleDefinition[] | ((editors: LiveEditors) => Pro
  * `modules` is the module catalog; it defaults to the production catalog. Tests and development pass the fixture here.
  * `engineInstaller` downloads module engines into `root`; tests pass one that serves small local archives.
  */
-type ComposeOptions = { connectors?: Connectors; desktopUpdates?: DesktopUpdateCall; root: string; path: string; parentPid: number; pid: number; windows: boolean; mediaPlugin?: string; bundledSkillsRoot?: string; agent?: ChatProvider; pdfLaunch?: EngineLauncher;
+type ComposeOptions = { connectorExchange?: Parameters<typeof connectorManagement>[2]; connectors?: Connectors; desktopUpdates?: DesktopUpdateCall; root: string; path: string; parentPid: number; pid: number; windows: boolean; mediaPlugin?: string; bundledSkillsRoot?: string; agent?: ChatProvider; pdfLaunch?: EngineLauncher;
   fontCatalog?: FontCatalog; textFonts?: string; folderPicker?: FolderPicker; voiceSource?: string; modules?: ModuleSource; engineInstaller?: ModuleInstaller; observability?: ObservabilityPort; trace?: LocalTrace; agentSelfApproval?: boolean; onLocalAccessLocked?: Parameters<typeof studioTools>[0]['onLocalAccessLocked'] };
 
 export async function compose(required: ComposeOptions) {
@@ -132,7 +126,7 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   const plugins = await openPlugins(root);
   rollback.push(plugins.close);
   const packages = openAgentPlugins(root);
-  const roster = connectorManagement(connectorRoster(connectorSettings(db.port), packages.servers), secrets.connectorCredential);
+  const roster = connectorManagement(connectorRoster(connectorSettings(db.port), packages.servers), secrets.connectorCredential, required.connectorExchange);
   tools.attach([library, bindMediaCache(cache), canvas, video, plugin, agentPluginTools(packages), roster, plugins, skillTools(openSkills(root)), secretTools(secrets, entry), connectorTools(connectors), chat, fonts, brands, project, mediaReferences({ canvas: canvas.service, project: project.service }), modules.contributor]);
   if (required.trace) tools.attach([observabilityTools(required.trace)]);
   if (required.desktopUpdates) tools.attach([{ tools: desktopUpdateTools(required.desktopUpdates) }]);
