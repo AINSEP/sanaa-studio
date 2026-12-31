@@ -64,3 +64,32 @@ test('a later picker failure retains the cursor and diagnostic reference', async
   assert.equal(hook.current.result.errorId, 'ref');
   assert.ok(hook.current.more);
 });
+
+import { createApi } from '../src/shared/api.js';
+import { useHostReads } from '../src/shared/hooks.js';
+
+test('picker separates a malformed host reply from a disconnected request', async t => {
+  let disconnected = false;
+  const api = createApi(async () => {
+    if (disconnected) throw new Error('offline');
+    return Response.json({ unexpected: true });
+  });
+  const hook = runHook(() => usePicker(useHostReads(api, () => {}).read, 'audio'));
+  t.after(() => hook.unmount());
+  await hook.settle();
+  assert.match(JSON.stringify(hook.current.result), /tool_invalid_response/);
+  disconnected = true;
+  await hook.current.retry();
+  await hook.settle();
+  assert.match(JSON.stringify(hook.current.result), /disconnected/);
+});
+
+test('the all-pages workspace keeps the host failure reference', async t => {
+  const api = createApi(async () => Response.json({ ok: false, code: 'unavailable', errorId: 'ref', message: 'offline' }));
+  const accepts = () => true;
+  const hook = runHook(() => useCraftAssets(useHostReads(api, () => {}).read, undefined, { accepts }));
+  t.after(() => hook.unmount());
+  await hook.settle();
+  assert.equal(hook.current?.incomplete, true);
+  assert.equal(hook.current?.problem?.errorId, 'ref');
+});

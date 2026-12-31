@@ -1,11 +1,12 @@
+import { readAssetPage, type AssetProblem } from '../shared/library-reads.js';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useT } from '@jini-ai/ui';
-import { craftFinalStates, craftJob, id, libraryPage, type Asset, type MediaKind, type ModuleViewHost } from '@sanaa/contracts';
+import { craftFinalStates, craftJob, id, type Asset, type MediaKind, type ModuleViewHost } from '@sanaa/contracts';
 import { useFollowJob } from '../shared/job-follower.js';
 import { SelectEntity } from '../shared/controls.js';
 import { PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
 
-export type CraftAssetList = Asset[] & { incomplete?: true };
+export type CraftAssetList = Asset[] & { incomplete?: true; problem?: AssetProblem };
 const jobSchema = craftJob.extend({ assetId: id.nullable() }).loose();
 type WorkspaceJob = NonNullable<ReturnType<typeof jobSchema.safeParse>['data']>;
 
@@ -46,10 +47,10 @@ async function loadAssets({ read, signal, accepts, kind }: { read: ModuleViewHos
   const cursors = new Set<string>();
   let after: string | undefined;
   do {
-    const value = await read('library.list', { kind, limit: 100, after }).catch(() => undefined);
+    const page = await readAssetPage(read, kind, after);
     if (signal.aborted) break;
-    const page = libraryPage.safeParse(value).data;
-    if (!page || (page.next && cursors.has(page.next))) {
+    if ('problem' in page || (page.next && cursors.has(page.next))) {
+      if ('problem' in page) assets.problem = page.problem;
       assets.incomplete = true;
       break;
     }
