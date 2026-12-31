@@ -12,7 +12,7 @@ const pending = z.array(z.discriminatedUnion('action', [
 const accepted = z.object({ accepted: z.literal(true) });
 
 export function secretsData(api: StudioApi) {
-  const { list, call } = section(api, 'secrets', secret);
+  const list = section(() => api.invoke('secrets.list', {}), secret);
   async function owner(input?: unknown) {
     const reply = await api.request('/api/secrets', input ? {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input),
@@ -27,6 +27,6 @@ export function secretsData(api: StudioApi) {
     replace: ({ id, revision }: z.output<typeof target>, value: string) => checked(owner({ action: 'replace', id, revision, value }), secret),
     supply: (entryId: string, value: string, endpoint?: string) => checked(owner({ action: 'supply', entryId, value, endpoint }), accepted),
     cancel: (entryId: string) => checked(owner({ action: 'cancel', entryId }), accepted),
-    remove: ({ id, revision }: z.output<typeof target>, approval?: string) => call('remove', { id, revision }, removed, approval),
+    remove: ({ id, revision }: z.output<typeof target>, approval?: string) => checked(api.invoke('secrets.remove', { id, revision }, approval), removed),
   };
 }

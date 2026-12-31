@@ -1,4 +1,10 @@
 {
+  "Remove connector": "Remove connector",
+  "Remove the connector for {url}?": "Remove the connector for {url}?",
+  "Send to connector": "Send to connector",
+  "Send the shown arguments to {name} at {url}? This can change remote data or cost money.": "Send the shown arguments to {name} at {url}? This can change remote data or cost money.",
+  "Remove plugin": "Remove plugin",
+  "Remove Word Count from Studio?": "Remove Word Count from Studio?",
   "An update is available. Turn on automatic updates to download it.": "An update is available. Turn on automatic updates to download it.",
   "Automatic updates": "Automatic updates",
   "Check for updates": "Check for updates",

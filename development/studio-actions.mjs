@@ -5,6 +5,19 @@ const workspacePages = builtinRoutes.filter(route => route.kind === 'workspace')
 
 /** Review surface inventory. Domain commits are covered independently from local form drafts and display controls. */
 export const parity = {
+  extensions: {
+    'plugins.list': ['installed plugins'], 'plugins.install': ['bundled plugin'], 'plugins.set_enabled': ['enable or disable plugin'],
+    'plugins.check': ['preview a caption'], 'plugins.remove': ['remove selected plugin'],
+    'agent_plugins.list': ['installed packages'], 'agent_plugins.install_example': ['documentation example'],
+    'agent_plugins.install': ['archive and checksum'], 'agent_plugins.set_enabled': ['enable or disable package'],
+    'agent_plugins.read_skill': ['skill or supporting file'], 'agent_plugins.remove': ['selected package and archive digests'],
+    'connectors.list': ['configured endpoints'], 'connectors.search': ['registry query and cursor'],
+    'connectors.check': ['paired endpoint'], 'connectors.install': ['public URL'], 'connectors.set_enabled': ['enable or disable connector'],
+    'connectors.tools': ['public or paired session'], 'connectors.call': ['selected tool and arguments'], 'connectors.remove': ['selected connector'],
+    'secrets.list': ['credential metadata'], 'secrets.remove': ['selected revision'],
+    'skills.list': ['installed skills'], 'skills.add': ['skill markdown'], 'skills.set_enabled': ['enable or disable skill'],
+    'skills.read': ['skill or supporting file'], 'skills.remove': ['selected skill'],
+  },
   craft: {
     'film.inspect': ['Library video'], 'film.transcode': ['video and output format'], 'film.export': ['project and output format'],
     'anim.inspect': ['Library AniCraft document'], 'anim.export': ['document and output format'], 'anim.create': ['new animation name, size and frame rate'],

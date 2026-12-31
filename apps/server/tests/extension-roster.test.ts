@@ -62,7 +62,7 @@ test('a public session admits listed tools only and carries no bearer', async ()
       return { status: 200, text: JSON.stringify({ jsonrpc: '2.0', id: rpc.id, result }), contentType: 'application/json' };
     },
   };
-  const invoke = (name: string) => remoteTools('docs', 'https://docs.example.test/mcp', undefined, { name, arguments: {} }, exchange);
+  const invoke = (name: string) => remoteTools('docs', 'https://docs.example.test/mcp', { call: { name, arguments: {} }, exchange });
   await assert.rejects(invoke('unknown'), { code: 'unavailable' });
   assert.match(JSON.stringify(await invoke('review')), /"ok"/);
   assert.deepEqual(calls, ['review']);
@@ -87,12 +87,12 @@ test('a vault-backed session refuses another destination and scrubs discovery an
       return { status: 200, text: JSON.stringify({ jsonrpc: '2.0', id: rpc.id, result }), contentType: 'application/json' };
     },
   };
-  await assert.rejects(remoteTools('docs', 'https://other.example.test/mcp', undefined, undefined, exchange, auth), { code: 'unavailable' });
+  await assert.rejects(remoteTools('docs', 'https://other.example.test/mcp', { exchange, read: auth }), { code: 'unavailable' });
   assert.equal(sent, 0);
-  const tools = await remoteTools('docs', endpoint, undefined, undefined, exchange, auth);
+  const tools = await remoteTools('docs', endpoint, { exchange, read: auth });
   assert.match(JSON.stringify(tools), /review/);
   assert.doesNotMatch(JSON.stringify(tools), /fake-roster/);
-  const result = await remoteTools('docs', endpoint, undefined, { name: 'review', arguments: {} }, exchange, auth);
+  const result = await remoteTools('docs', endpoint, { call: { name: 'review', arguments: {} }, exchange, read: auth });
   assert.match(JSON.stringify(result), /Reviewed/);
   assert.doesNotMatch(JSON.stringify(result), /fake-roster/);
 });

@@ -5,8 +5,14 @@ import { appVersion } from '../../version.js';
 import { boundToken, remoteExchange } from './jini.js';
 
 const timeout = FETCH_TIMEOUT_MS.QUICK;
-export async function remoteTools(connectionId: string, url: string, signal?: AbortSignal,
-  call?: { name: string; arguments: Record<string, unknown> }, exchange: McpHttpExchange = remoteExchange(), read?: Parameters<typeof boundToken>[0]) {
+type Options = {
+  signal?: AbortSignal;
+  call?: { name: string; arguments: Record<string, unknown> };
+  exchange?: McpHttpExchange;
+  read?: Parameters<typeof boundToken>[0];
+};
+
+export async function remoteTools(connectionId: string, url: string, { signal, call, exchange = remoteExchange(), read }: Options = {}) {
   try {
     signal?.throwIfAborted();
     const session = await connectMcpHttpSession({ spec: { url, headers: {} }, exchange, bearerToken: boundToken(read, signal),

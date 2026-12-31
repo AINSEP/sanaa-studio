@@ -118,18 +118,10 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   const { tools, routes, state, modules } = mountModules({ installed: usage.installed, catalog, sql: db.port, clock, errors, approvals, serialize: queue.serialize,
     jobRuns, installer: required.engineInstaller ?? createEngineInstaller({ root }), studio: { memory, activity, approvals, settings, onLocalAccessLocked: required.onLocalAccessLocked }, services: moduleServices({ work: temporary, library, files, errors, settings, clock, filing, jobRuns }) });
   rollback.push(() => modules.close());
-  const plugin = await mountMediaPlugin(required.mediaPlugin, required.bundledSkillsRoot);
-  const secrets = await openSecrets(root);
-  const entry = secretEntry(secrets);
-  rollback.push(secrets.close, entry.stop);
+  const { plugin, secrets, entry, connectors, plugins, packages, roster } = await mountExtensions(input, rollback);
   const voice = createVoice(localSpeech(root, required.voiceSource));
   const project = slices.project.mount(db.port, { media: projectLibrary(library.service), render: projectRender(video, media.preflight),
     captionGeneration: { start: video.service.startCaption, prepareAudio, status: voice.captionStatus, transcribe: voice.transcribeCaption } });
-  const connectors = required.connectors ?? openConnectors(secrets.connectorCredential);
-  const plugins = await openPlugins(root);
-  rollback.push(plugins.close);
-  const packages = openAgentPlugins(root);
-  const roster = connectorManagement(connectorRoster(connectorSettings(db.port), packages.servers), secrets.connectorCredential, required.connectorExchange);
   tools.attach([library, generated.bind({ files, library }), bindMediaCache(cache), canvas, video, plugin, agentPluginTools(packages), roster, plugins, skillTools(openSkills(root)), secretTools(secrets, entry), connectorTools(connectors), chat, fonts, brands, project, mediaReferences({ canvas: canvas.service, project: project.service }), modules.contributor]);
   if (required.trace) tools.attach([observabilityTools(required.trace)]);
   if (required.desktopUpdates) tools.attach([{ tools: desktopUpdateTools(required.desktopUpdates) }]);
@@ -148,6 +140,20 @@ async function mountHost(input: HostInput, rollback: Rollback) {
       plugins.close, entry.stop, () => chat.service.close(), stopMaintenance, () => chatRuntime.close(), () => modules.close(dispatcher.idle), () => video.service.close(), () => files.close(), secrets.close, () => { db.close(); },
     ]),
   };
+}
+
+async function mountExtensions({ required, db }: HostInput, rollback: Rollback) {
+  const { root } = required;
+  const plugin = await mountMediaPlugin(required.mediaPlugin, required.bundledSkillsRoot);
+  const secrets = await openSecrets(root);
+  const entry = secretEntry(secrets);
+  rollback.push(secrets.close, entry.stop);
+  const connectors = required.connectors ?? openConnectors(secrets.connectorCredential);
+  const plugins = await openPlugins(root);
+  rollback.push(plugins.close);
+  const packages = openAgentPlugins(root);
+  const roster = connectorManagement(connectorRoster(connectorSettings(db.port), packages.servers), secrets.connectorCredential, required.connectorExchange);
+  return { plugin, secrets, entry, connectors, plugins, packages, roster };
 }
 
 /** The chat and its Jini parts. They mount first, and reach the Library once it is mounted. */

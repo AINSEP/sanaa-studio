@@ -1,6 +1,5 @@
 import { ok, refuse, type Failure, type Outcome } from '@sanaa/contracts';
 import { z } from 'zod';
-import type { StudioApi } from './api.js';
 
 export const removed = z.object({ removed: z.boolean() });
 export const guidance = z.object({ text: z.string(), files: z.array(z.string()), note: z.string().optional() });
@@ -17,9 +16,7 @@ export async function checked<T>(reply: Promise<Outcome>, schema: z.ZodType<T>):
 
 type State<T> = { rows: T[]; loading: boolean; error?: Failure };
 
-export function section<T>(api: StudioApi, name: string, row: z.ZodType<T>) {
-  const call = <R>(action: string, input: unknown, schema: z.ZodType<R>, approval?: string) =>
-    checked(api.invoke(name + '.' + action, input, approval), schema);
+export function section<T>(load: () => Promise<Outcome>, row: z.ZodType<T>) {
   let state: State<T> = { rows: [], loading: false };
   let sequence = 0;
   const list = {
@@ -27,10 +24,10 @@ export function section<T>(api: StudioApi, name: string, row: z.ZodType<T>) {
     async refresh() {
       const current = ++sequence;
       state = { rows: state.rows, loading: true };
-      const reply = await call('list', {}, z.array(row));
+      const reply = await checked(load(), z.array(row));
       if (current === sequence) state = reply.ok ? { rows: reply.value, loading: false } : { rows: state.rows, loading: false, error: reply };
       return reply;
     },
   };
-  return { list, call };
+  return list;
 }
