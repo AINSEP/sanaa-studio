@@ -1,6 +1,6 @@
-import { createNativeAgentRuntime, resolveAgentExecutable } from '@jini-ai/agent-runtime';
+import { createNativeAgentRuntime } from '@jini-ai/agent-runtime';
 import { chatAgent, type ChatAgent, type ProviderStatus } from '@sanaa/contracts';
-import { opencodeConfiguredEnv } from './environment.js';
+import { modelCatalog } from './model-catalog.js';
 import { externalDriver } from './external-driver.js';
 import { chatRunEnvironment, pickModel } from './native.js';
 import { chatToolOptions, models } from './profile.js';
@@ -37,11 +37,8 @@ async function agentRow(row: CliStatus, scan: { runtime: Runtime; env: NodeJS.Pr
 async function catalog(id: NativeId, { runtime, env, personal }: { runtime: Runtime; env: NodeJS.ProcessEnv; personal: boolean }) {
   const def = runtime.getAgentDef({ id });
   if (!def) return {};
-  const configuredEnv = opencodeConfiguredEnv(env);
-  const executable = resolveAgentExecutable({ def }, { env, configuredEnv }) ?? def.bin;
-  const { settingSources, settings } = chatToolOptions(id, { personal });
-  const context = { executable, cwd: process.cwd(), env: chatRunEnvironment(id, env, personal), settingSources, settings };
-  const found = await runtime.probeAgentModels({ def }, { configuredEnv, context });
+  const found = await modelCatalog({ runtime, def, env, cwd: process.cwd(),
+    policy: chatToolOptions(id, { personal }), runEnv: chatRunEnvironment(id, env, personal) });
   const rows = [...found.models ?? []];
   return {
     models: rows, modelCatalog: found.catalog && { ...found.catalog, models: [], diagnostics: [] }, ...efforts(def, rows),

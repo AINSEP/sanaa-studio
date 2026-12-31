@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { agentSupportsSubagents, resolveAgentExecutable, resolveMultipleAgents } from '@jini-ai/agent-runtime';
+import { agentSupportsSubagents, resolveMultipleAgents } from '@jini-ai/agent-runtime';
 import { selectCatalogLaunchModel, type CatalogLaunchSelection } from '@jini-ai/agent-runtime/model-discovery';
 import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import { isTerminalRunState, resolveAlwaysOn, resolveRunEnv } from '@jini-ai/daemon';
@@ -10,6 +10,7 @@ import { selectRunHistoryPrompt } from '@jini-ai/daemon/run-start-decisions';
 import { CliFailure, Refusal, SessionLost, type ChatEvent, type ConfirmCliAction, type WorkerTurn } from '@sanaa/contracts';
 import { explainCliFailure, type CliRecord, type CliReport } from './cli-failure.js';
 import { opencodeConfiguredEnv } from './environment.js';
+import { modelCatalog } from './model-catalog.js';
 import { ModelUnavailable } from './errors.js';
 import { externalDriver } from './external-driver.js';
 import { cliAuthFailure, cliSessionLost, cliSignInMessage, cliUsageLimit, createNativeEvents, noDeleteCardCode,
@@ -317,17 +318,14 @@ function refusedLaunch(cli: string, locked: boolean) {
     : ' cannot switch single abilities off. In Chat settings, turn every Agent permissions switch on, or choose another provider.');
 }
 
-async function discoveredModel({ agentRuntime, provider, cwd, env, policy, def, preferred }: {
-  agentRuntime: NativeExecutor['agentRuntime']; provider: keyof typeof models; cwd: string; env: NodeJS.ProcessEnv;
+async function discoveredModel({ native, provider, cwd, env, policy, def, preferred }: {
+  native: NativeExecutor['native']; provider: keyof typeof models; cwd: string; env: NodeJS.ProcessEnv;
   policy: ReturnType<typeof chatToolOptions>; preferred: string;
   def: NonNullable<ReturnType<NativeExecutor['native']['getAgentDef']>>;
 }) {
   try {
-    const executable = resolveAgentExecutable({ def }, { env, configuredEnv: opencodeConfiguredEnv(env) }) ?? def.bin;
-    const { model } = await agentRuntime.models.resolveForLaunch({ def, context: {
-      executable, cwd, env, model: preferred, settingSources: policy.settingSources, settings: policy.settings,
-    } }, { catalogSelection: catalogSelection(provider) });
-    return model;
+    const found = await modelCatalog({ runtime: native, def, env, cwd, policy });
+    return pinnedModel(provider, preferred, found.models);
   } catch {
     // Claude and Codex keep their pin when discovery fails; OpenCode refuses instead of launching another model.
     if (provider === 'opencode') throw modelUnavailable();
