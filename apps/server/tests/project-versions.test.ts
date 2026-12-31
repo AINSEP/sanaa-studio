@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { exampleId as id, project } from '@sanaa/contracts';
-import { compose } from '../src/composition/index.js';
+import { openDatabase } from '../src/adapters/sql/database.js';
+import { compose, migrations } from '../src/composition/index.js';
 
 async function setup(t: TestContext) {
   const root = await mkdtemp(resolve('.cache', 'versions-'));
@@ -20,7 +21,7 @@ async function setup(t: TestContext) {
   const list = () => value('project.version.list', { id });
   const save = async () => await value('project.version.save', { id, revision: 0, name: 'First' }) as { versionId: string };
   const card = async (previous?: string) => (await value('studio.approvals.list', {}) as { id: string; subject: { values: Record<string, unknown> } }[]).find(entry => entry.id !== previous)!;
-  return { value, call, live, list, save, card, reopen: async () => { await host.close(); host = await start(); } };
+  return { host, root, value, call, live, list, save, card, reopen: async () => { await host.close(); host = await start(); } };
 }
 
 test('versions survive reopening and restore both directions at fresh revisions', async t => {
@@ -86,4 +87,34 @@ test('project deletion reviews changed versions and cleans up before ID reuse', 
   await value('project.delete', change, current.id);
   await value('project.create', { id, name: 'New' });
   assert.deepEqual(await list(), []);
+});
+
+test('restoring a cut keeps Library bytes and the reverse restore recovers the linked clip', async t => {
+  const { host, save, value } = await setup(t);
+  const first = await save();
+  const bytes = Buffer.from('0000ftypisom');
+  const staged = await host.files.stage(bytes);
+  const assetId = crypto.randomUUID();
+  await host.library.import({ ...staged, id: assetId, name: 'Shot.mp4', folderId: null });
+  const start = { value: 0, rate: 30 };
+  const linked = project.parse(await value('project.clip.add', { id, revision: 0, track: 0, assetId, at: start,
+    sourceStart: start, duration: { value: 30, rate: 30 } }));
+  const { backup } = await value('project.version.restore', { id, versionId: first.versionId, revision: 1 }) as { backup: typeof first };
+  const asset = await host.library.get(assetId);
+  assert.deepEqual(await readFile(host.library.locate(asset).path), bytes);
+  await value('project.version.restore', { id, versionId: backup.versionId, revision: 2 });
+  assert.deepEqual(await value('project.get', { id }), { ...linked, revision: 3 });
+});
+
+test('a rejected timeline commit rolls back the new restore point', async t => {
+  const { root, list, save, call, value, live } = await setup(t);
+  const first = await save();
+  const db = await openDatabase({ path: resolve(root, 'studio.sqlite'), migrations });
+  try {
+    await db.port.query({ text: 'CREATE TRIGGER reject_restore BEFORE UPDATE ON projects BEGIN SELECT RAISE(IGNORE); END' });
+  } finally { db.close(); }
+  const result = await call('project.version.restore', { id, revision: 0, versionId: first.versionId });
+  assert.ok(!result.ok && result.code === 'conflict');
+  assert.deepEqual(await list(), [first]);
+  assert.deepEqual(await value('project.get', { id }), live);
 });
