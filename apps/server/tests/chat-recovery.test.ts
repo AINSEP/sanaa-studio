@@ -76,7 +76,9 @@ test('slow and refused HTTP providers end the stream once and a later turn works
   respond = true;
   server.listen(address.port, '127.0.0.1');
   await once(server, 'listening');
-  assert.match(await turn(), /Recovered/);
+  // Join the pieces: a last letter that could start the run's secret token arrives in a piece of its own.
+  const later = [...(await turn()).matchAll(/^data: (\{"delta".*)$/gm)].map(line => JSON.parse(line[1]!).delta).join('');
+  assert.equal(later, 'Recovered');
   for (const wire of [slow, refused]) {
     assert.equal(wire.match(/event: error/g)?.length, 1);
     assert.match(wire, /"errorId":"ERR-/);
