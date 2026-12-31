@@ -39,3 +39,25 @@ by that pair. Reads and rejected edits should create nothing.
 Components need stable definition and instance IDs, override references and a
 project membership model. Auto layout needs persisted constraints, ordering and a
 versioned layout algorithm so older documents can be replayed consistently.
+
+## Client calls
+
+Import `useProjectVersions` from `apps/studio/src/pages/project-versions/index.ts`.
+Pass the Studio session and the active project. All calls use the registered tool
+route (`POST /api/tools/call`) with the same inputs available to agents.
+
+| Hook member | Tool | Input | Result |
+| --- | --- | --- | --- |
+| list | project.version.list | id | Newest summaries first |
+| inspect(versionId) | project.version.get | id, versionId | Updates detail with summary and document |
+| save(name) | project.version.save | id, revision, name | Summary with server-assigned versionId |
+| restore(versionId) | project.version.restore | id, revision, versionId | Updated project and backup summary |
+| remove(versionId) | project.version.delete | id, versionId | Requests approval, returns IDs on completed deletion |
+
+Both list and detail expose value, loading, error and retry. Clear inspection with
+`inspect(undefined)`. Summary fields are id, versionId, name, revision, createdAt
+(Unix milliseconds), tracks and bytes. Names allow 1–160 trimmed characters.
+Writes return undefined without an open project, on failure or while awaiting
+approval. The session refreshes reads after writes. Use the returned project with
+the project model's accept function after restore. Reload on revision conflicts
+before deciding whether to retry.
