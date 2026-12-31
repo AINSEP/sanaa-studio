@@ -26,7 +26,7 @@ export function createRunner(deps: VideoDeps) {
   };
   const persist = async (job: Job, patch: Partial<Job>) => {
     const value = { ...job, ...patch, updatedAt: deps.clock() };
-    await deps.jobs.replace(value);
+    if (!await deps.jobs.replace(value)) throw new Error('Missing video job');
     return value;
   };
   const drain = async () => {
@@ -55,13 +55,21 @@ async function runJob(deps: VideoDeps, work: Active, persist: Persist) {
   try {
     work.job = await persist(work.job, { state: 'running' });
     deps.recordJob?.({ ...timing, state: 'running' });
+    let publication: (() => Promise<void>) | undefined;
     const output = await work.run({
+      stage: deps.transaction ? publish => { publication = publish; } : undefined,
       jobId: work.job.id, signal: work.abort.signal,
       progress: progress => { work.progress = Math.max(work.progress ?? 0, progress); },
     }, { committing: () => { work.committing = true; } });
-    result = await persist(work.job, { state: 'succeeded', progress: 1, result: output });
+    const complete = async () => {
+      await publication?.();
+      return persist(work.job, { state: 'succeeded', progress: 1, result: output });
+    };
+    result = publication && deps.transaction ? await deps.transaction(complete) : await complete();
   } catch (error) {
-    result = await persist(work.job, work.abort.signal.aborted ? cancelled : fail(error, deps));
+    // A lost commit acknowledgement must never overwrite durable success.
+    const saved = work.committing ? await deps.jobs.get(work.job.id) : undefined;
+    result = saved?.state === 'succeeded' ? saved : await persist(work.job, work.abort.signal.aborted ? cancelled : fail(error, deps));
   }
   deps.recordJob?.({ ...timing, state: result.state, endedAt: result.updatedAt,
     code: result.state === 'failed' ? result.code ?? 'incident' : undefined });

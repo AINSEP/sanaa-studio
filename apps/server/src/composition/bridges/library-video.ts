@@ -38,7 +38,10 @@ async function publishOutput(required: Parameters<typeof libraryVideo>[0], input
     ...record, id: randomUUID(), name, ...file, provenance: { sourceIds: input.sources, operation: 'video.' + input.request.operation, params },
   };
   // One insert for both, so a failed save cannot leave captions behind without their video.
-  await required.library.repos.insertDerived([output, ...sidecar]);
+  // Sealed blobs are content-addressed and may be shared. Keep them for reuse on rollback.
+  const publish = async () => { await required.library.repos.insertDerived([output, ...sidecar]); };
+  if (input.stage) input.stage(publish);
+  else await publish();
   return output;
 }
 
