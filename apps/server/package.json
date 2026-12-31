@@ -10,6 +10,8 @@
     "@jini-ai/sidecar": "0.7.69",
     "@cfworker/json-schema": "4.1.8",
     "@jini-ai/agent-plugins": "0.7.69",
+    "@jini-ai/agent-runtime": "0.7.69",
+    "@jini-ai/ui": "0.7.69",
     "@jini-ai/agentic": "0.7.69",
     "@jini-ai/chat": "0.7.69",
     "@jini-ai/cms": "0.7.69",
