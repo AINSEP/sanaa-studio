@@ -43,7 +43,7 @@ function changeTools(session: Session) {
         if (onlyQueries(steps)) return queryDocument(session.deps, (await editor.save()).bytes, { steps, signal });
         // Several steps run in one engine launch, so the failed one is known only when there is one.
         const only = steps.length === 1 ? steps[0]?.command : undefined;
-        const result = await session.edit(editor, bytes => session.deps.engine.document({ bytes, steps, signal }))
+        const result = await session.edit(editor, bytes => session.deps.engine.document({ bytes, steps, signal }), steps.length)
           .catch((error: unknown) => { throw withShape(atStep(error, only), listingFor(session.deps.version)); });
         return picture(result, 'Edited the open document.');
       }) }),

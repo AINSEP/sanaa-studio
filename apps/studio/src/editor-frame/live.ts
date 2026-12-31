@@ -169,12 +169,12 @@ async function perform(page: Page, capability: string, input: unknown) {
 }
 
 export async function swap({ document_, api, unsaved }: Page, input: unknown) {
-  const { transfer, name, expected, reply } = editorRequest.replace.parse(input);
+  const { transfer, name, expected, reply, stepCount } = editorRequest.replace.parse(input);
   const next = { name, bytes: await api.editors.read(transfer) };
   /** Refused once the server has stopped waiting, so that an edit landing too late is taken back out. */
   const deliver = (document: EditorDocument) => api.editors.write(reply, document.bytes);
   // A swap that fails part way reopens the previous document as a new file, which the editor also counts as saved.
-  const result = await document_.replace({ expected, next, deliver })
+  const result = await document_.replace({ expected, next, deliver, stepCount })
     .catch((error: unknown) => { unsaved.changed(name); throw error; });
   const now = result.replaced ? result.saved : result.current;
   if (result.replaced) unsaved.changed(now.name);

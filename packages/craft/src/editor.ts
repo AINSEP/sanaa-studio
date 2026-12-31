@@ -53,7 +53,7 @@ export function editorSession(config: Config) {
     },
     /** The open document also comes from this Library file. */
     adds: (source: { assetId: string; name: string }) => { state.sources = [...state.sources, { ...source, adds: true }]; },
-    edit: <T extends { bytes: Uint8Array }>(editor: LiveEditorDocument, apply: Apply<T>) => edit(state, editor, apply),
+    edit: <T extends { bytes: Uint8Array }>(editor: LiveEditorDocument, apply: Apply<T>, stepCount?: number) => edit(state, editor, apply, stepCount),
     revert: (editor: LiveEditorDocument) => revert(state, editor),
     save: (editor: LiveEditorDocument, request: SaveRequest) => saveToLibrary(state, editor, request),
   };
@@ -98,12 +98,12 @@ function finishing(reading: LiveEditorDocument, changing: LiveEditorDocument, ca
  * Save the open document, change the copy with `apply`, and swap it in only while the editor still holds what was
  * saved. A newer document (the owner kept working) gets the edit redone on top of it.
  */
-async function edit<T extends { bytes: Uint8Array }>(state: State, editor: LiveEditorDocument, apply: Apply<T>): Promise<T> {
+async function edit<T extends { bytes: Uint8Array }>(state: State, editor: LiveEditorDocument, apply: Apply<T>, stepCount?: number): Promise<T> {
   let current = await editor.save();
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     const result = await apply(current.bytes);
     const expected = await documentDigest(current.bytes);
-    const swap = await editor.replace({ expected, next: { name: current.name, bytes: result.bytes } });
+    const swap = await editor.replace({ stepCount, expected, next: { name: current.name, bytes: result.bytes } });
     if (swap.replaced) {
       // Older steps stay reachable only if nothing else changed the document since the newest one.
       const older = state.undos.at(-1)?.after === expected ? state.undos : [];

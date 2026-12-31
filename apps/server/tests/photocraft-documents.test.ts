@@ -20,6 +20,7 @@ const asPsd = (bytes: Buffer) => bytes.subarray(0, 4).toString() === '8BPS' ? by
 function livePage(version: string) {
   const transfers = createTransfers();
   const tabs: EditorDocument[] = [];
+  const counts: (number | undefined)[] = [];
   const filed: string[] = [];
   const received = (transfer: string) => transfers.read(transfer)!;
   const answer = (reply: string, document: EditorDocument) => { transfers.write(reply, Buffer.from(document.bytes)); };
@@ -39,7 +40,8 @@ function livePage(version: string) {
       return { name: active.name };
     },
     [editorCapability.replace]: input => {
-      const { transfer, name, expected, reply } = editorRequest.replace.parse(input);
+      const { transfer, name, expected, reply, stepCount } = editorRequest.replace.parse(input);
+      counts.push(stepCount);
       const replaced = digest(tabs.at(-1)!.bytes) === expected;
       if (replaced) tabs[tabs.length - 1] = { name, bytes: received(transfer) };
       answer(reply, tabs.at(-1)!);
@@ -49,7 +51,7 @@ function livePage(version: string) {
   const sessions = { routes: [], invoke: async (_token: string, call: { capabilityId: string; input: unknown }) => ({ output: perform[call.capabilityId]!(call.input) }) };
   const live = createLiveEditors({ sessions, transfers, connectMs: 1 });
   live.register({ moduleId: 'photocraft', version, bindToken: 'page' });
-  return { editors: live.editors, tabs, filed };
+  return { editors: live.editors, tabs, filed, counts };
 }
 
 async function withEditorPage(version: string, work: (studio: Awaited<ReturnType<typeof studio_>>) => Promise<void>) {
@@ -103,6 +105,7 @@ test('queries return their answers without replacing the document or adding undo
     assert.equal((await call('photo.document.revert', {})).ok, false);
     await value('photo.document.edit', { steps: [...queries, { command: 'image.adjustments.invert', params: {} }] });
     assert.notEqual(page.tabs[0], before);
+    assert.deepEqual(page.counts, [3]);
     await value('photo.document.revert', {});
     assert.deepEqual(page.tabs[0]?.bytes, before?.bytes);
   }));
@@ -154,4 +157,10 @@ test('a call with no editor page open says how to open it', async () => {
   const live = createLiveEditors({ sessions: { routes: [], invoke: async () => null } as never, transfers: createTransfers(), connectMs: 1 });
   await assert.rejects(live.editors.connect({ moduleId: 'photocraft', version: '0.24.5', signal: AbortSignal.timeout(5000) }),
     /studio\.navigate \(route "\/modules\/photocraft\/editor"\).*need no editor/);
+});
+
+test('document launches allow more steps up to ten minutes', async () => {
+  const { documentTime } = await import('../src/adapters/photocraft/document.js');
+  assert.ok(documentTime(5) > documentTime(1));
+  assert.equal(documentTime(1000), 600_000);
 });
