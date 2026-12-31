@@ -78,3 +78,28 @@ for (const slow of [false, true]) test('batch picker ' + (slow ? 'times out and 
   } else assert.deepEqual(result, { replaced: true, saved: next });
   assert.deepEqual(tabs, [slow ? original : next]);
 });
+
+test('a batch waits for the extended save deadline and leaves an unanswered edit open', async context => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  const original = { name: 'Picture.psd', bytes: encode('original') };
+  const next = { name: original.name, bytes: encode('edited') };
+  const tabs: EditorDocument[] = [original];
+  let started = 0;
+  const page = keyedEditor({
+    opened: file => { tabs.push(file); },
+    pressed(key) {
+      if (key === 'C+w') tabs.pop();
+      if (key === 'C+o') page.pick();
+      if (key !== 'C+s') return;
+      if (tabs.at(-1) === original) page.download(original.name, original.bytes);
+      else started = Date.now();
+    },
+  });
+  const expected = await documentDigest(original.bytes);
+  const result = await answer(context, createEditorDocument(page.frame).replace({ expected, next, stepCount: 5 }));
+  assert.ok(Date.now() - started >= 50_000 && Date.now() - started <= 51_000);
+  assert.deepEqual(tabs, [next]);
+  const waiting = (result as { waiting: string }).waiting;
+  assert.match(waiting, /did not answer.*smaller edits/i);
+  assert.deepEqual(result, { replaced: true, saved: next, waiting });
+});
