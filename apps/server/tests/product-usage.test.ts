@@ -29,3 +29,15 @@ test('Studio counts one startup, new installations and accepted sends even when 
   assert.equal((await send('private text')).ok, true);
   assert.deepEqual(calls, ['app_started', 'module_installed.fixture', 'chat_turn_sent'].map(name => ({ name, userId: 'anonymous' })));
 });
+
+test('Studio can start without a usable trace database', async context => {
+  const root = await mkdtemp(join(tmpdir(), 'studio-no-trace-'));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  // A directory cannot be opened as a SQLite file.
+  const trace = openLocalTrace({ path: root });
+  context.after(async () => { await trace?.close(); });
+  const host = await compose({ root, path: '', parentPid: process.pid, pid: process.pid, windows: false, trace, modules: [fixtureModule] });
+  context.after(() => host.close());
+  const installed = await host.modules.install('fixture');
+  assert.equal(installed[0]?.installed, true);
+});
