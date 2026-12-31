@@ -15,7 +15,7 @@ import { ensureSpace } from './disk.js';
 
 export { maxMediaBytes };
 export const maxRenderBytes = studioLimits.renderBytes;
-type SealOptions = { allowedContentTypes?: ReadonlySet<string>; name?: string; knownProbe?: Probe; kind?: 'render' | 'srt' };
+type SealOptions = { checkBlob?(blob: string): void; allowedContentTypes?: ReadonlySet<string>; name?: string; knownProbe?: Probe; kind?: 'render' | 'srt' };
 type MediaOptions = {
   probeMedia?(input: { path: string; mime: Asset['mime']; kind: 'audio' | 'video' }): Promise<Probe>;
   probePdf?(path: string): Promise<Probe | undefined>;
@@ -64,6 +64,12 @@ async function keepBlob(temporary: string, blob: { path: string; bytes: number }
   await rename(temporary, blob.path);
 }
 
+/** A module's own project file, by the engine that opens it. */
+function craftProject({ mime, header }: Awaited<ReturnType<typeof inspectHandle>>, name: string) {
+  const engine = mime === 'application/x-craft-project' ? projectEngine(header, name) : undefined;
+  return engine ? { engine, originalExtension: extname(name) } : undefined;
+}
+
 async function sealFile(required: SealOptions & MediaOptions & { path: string; blobs: string }) {
   const { path, blobs, knownProbe, name } = required;
   const temporary = join(blobs, '.' + randomUUID());
@@ -76,10 +82,10 @@ async function sealFile(required: SealOptions & MediaOptions & { path: string; b
     if (required.allowedContentTypes && !required.allowedContentTypes.has(mime)) throw new Refusal('invalid_input', 'Unsupported media type.');
     await ensureSpace(blobs, bytes);
     const blob = await copyAndHash(file, { temporary, bytes });
+    required.checkBlob?.(blob);
     const probe = knownProbe ?? await probeFile({ ...required, media, path: temporary });
     await keepBlob(temporary, { path: join(blobs, blob), bytes });
-    const engine = mime === 'application/x-craft-project' ? projectEngine(media.header, name ?? path) : undefined;
-    return { file: { mime, bytes, probe, blob }, project: engine ? { engine, originalExtension: extname(name ?? path) } : undefined };
+    return { file: { mime, bytes, probe, blob }, project: craftProject(media, name ?? path) };
   } finally {
     await file.close();
     await rm(temporary, { force: true });
@@ -170,9 +176,9 @@ export async function createMediaFiles(root: string, options: MediaOptions = {})
     stage: leases.stage,
     release: leases.release,
     close: leases.close,
-    async accept(uploadId: string, allowedContentTypes?: ReadonlySet<string>) {
+    async accept(uploadId: string, allowedContentTypes?: ReadonlySet<string>, checkBlob?: SealOptions['checkBlob']) {
       const { path, name } = leases.staged(uploadId, 'media');
-      const { project, file } = await sealFile({ path, name, blobs, allowedContentTypes, ...options });
+      const { project, file } = await sealFile({ path, name, blobs, allowedContentTypes, checkBlob, ...options });
       return { ...file, provenance: project ? { sourceIds: [], operation: 'asset.import', params: project } : null };
     },
     async readFont(uploadId: string) { return readFile(leases.staged(uploadId, 'font').path); },

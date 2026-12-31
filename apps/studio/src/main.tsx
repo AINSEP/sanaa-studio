@@ -10,7 +10,8 @@ import './shell/shell.css';
 import { Component, Profiler, useCallback, useEffect, useEffectEvent, useMemo, type ComponentProps, type ComponentType, type ReactNode } from 'react';
 import type { SlotContribution } from '@sanaa/contracts';
 import { createRoot } from 'react-dom/client';
-import { I18nProvider, KitErrorBoundary, UiFailureProvider, useT } from '@jini-ai/ui';
+import { I18nProvider, KitErrorBoundary, REMIXICON_STYLESHEET_MARKER, UiFailureProvider, useT } from '@jini-ai/ui';
+import { untilUsable } from './page-events/readiness.js';
 import { startPageEvents } from './page-events/index.js';
 import { UiKitProvider } from '@jini-ai/ui/react-kit';
 import { uiKit } from '@jini-ai/ui-kit/react/ui-binding';
@@ -150,11 +151,14 @@ function Studio({ api, events }: { api: StudioApi; events: ReturnType<typeof sta
 function usePageEvents(events: ReturnType<typeof startPageEvents>, nav: ReturnType<typeof useNavigation>) {
   const page = pagePattern(nav);
   useEffect(() => () => events.dispose(), [events]);
-  useEffect(() => { if (page) events.view(page); }, [events, page]);
+  const { navigatedAt } = nav;
+  useEffect(() => {
+    if (page) return untilUsable(events.view(page, navigatedAt));
+  }, [events, page, navigatedAt]);
 }
 
 function pagePattern({ page, workspace }: ReturnType<typeof useNavigation>) {
-  if (page?.startsWith('/modules/')) return '/modules/:module/:page';
+  // page is the static catalog descriptor path. Never include the address or parameter values.
   if (page !== workspace.route.path) return page;
   return page + Object.keys(workspace.params).map(name => '/:' + name).join('');
 }
@@ -206,6 +210,11 @@ const root = document.getElementById('root');
 if (root) startStudio(root, createApi(fetch));
 
 function startStudio(root: HTMLElement, api: StudioApi) {
+  // Vite injects the entry CSS as a style in development. Claim it just like the built link
+  // before Jini tries to load its fallback relative to the optimized dependency bundle.
+  if (import.meta.env.DEV) {
+    document.querySelector('style[data-vite-dev-id$="/src/styles.css"]')?.setAttribute(REMIXICON_STYLESHEET_MARKER, '');
+  }
   startStudioTab();
   startDesktopLeave(window);
   const events = startPageEvents(window);

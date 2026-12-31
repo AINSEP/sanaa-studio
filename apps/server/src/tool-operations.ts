@@ -1,6 +1,6 @@
 import { failure, ok, refuse, Refusal, toolCall, type Failure, type Invocation, type Outcome, type Tool } from '@sanaa/contracts';
 import { createApprovals, type Approval } from './approvals.js';
-import { droppedBy, operation, type createErrors } from './errors.js';
+import { droppedBy, operation, sqliteStorageCode, type createErrors } from './errors.js';
 import { redactValue } from '@jini-ai/core/redaction';
 import type { ZodError } from 'zod';
 
@@ -13,6 +13,9 @@ export type Activations = { tokenOf(toolId: string): string | undefined; open(to
 
 export function createDispatcher(required: { registry: ReadonlyMap<string, Tool>; errors: ReturnType<typeof createErrors>; approvals: ReturnType<typeof createApprovals>;
   activations?: Activations; audit?(input: { tool: string; caller: Invocation['caller']; state: string }): Promise<void> }, queue = createCallQueue()) {
+  // A malformed or unknown id is caller text. Use a fixed name until registry lookup succeeds.
+  const rejected = (result: Outcome<never>, name = 'tool.call') =>
+    operation(required.errors, { name, work: async () => result });
   const activation = (tool: Tool) => required.activations?.tokenOf(tool.id);
   // A call queued behind a module uninstall, or behind a reinstall that built new tools, must not run the old tool.
   const signalOf = (token: string | undefined) => token === undefined ? undefined : required.activations?.signalOf(token);
@@ -20,10 +23,10 @@ export function createDispatcher(required: { registry: ReadonlyMap<string, Tool>
   const execute = async (call: ReturnType<typeof toolCall.parse>, tool: Tool, context: DispatchOptions & Invocation & { activation?: string }) => {
     const { caller } = context;
     // The module check comes first, so a call to a removed module says so rather than blaming the agent run.
-    if (!current(tool, context.activation)) return refuse('unavailable', 'This module was removed. Add it again from Modules.');
+    if (!current(tool, context.activation)) return rejected(refuse('unavailable', 'This module was removed. Add it again from Modules.'), tool.id);
     if (context.signal?.aborted) return refuse('unavailable', 'This agent run is no longer active.');
     const parsed = tool.input.safeParse(call.input);
-    if (!parsed.success) return refuse('invalid_input', invalidFields(parsed.error));
+    if (!parsed.success) return rejected(refuse('invalid_input', invalidFields(parsed.error)), tool.id);
     const signal = callSignal(context.signal, signalOf(context.activation));
     return operation(required.errors, { name: tool.id, signal, work: async () => {
       await required.approvals.decide({ caller, risk: tool.risk, always: await reviewed(tool, context, parsed.data), tool: tool.id, label: tool.approvalLabel,
@@ -36,7 +39,7 @@ export function createDispatcher(required: { registry: ReadonlyMap<string, Tool>
         await audit(required, tool, { input: parsed.data, caller, state: result.success ? 'failed' : 'completed' });
         return result.success ? publicFailure(tool, context, result.data) : ok(secretResult(tool, context, raw));
       } catch (error) {
-        await audit(required, tool, { input: parsed.data, caller, state: droppedBy(error, signal) ? 'cancelled' : 'failed' });
+        await audit(required, tool, { input: parsed.data, caller, state: droppedBy(error, signal) ? 'cancelled' : 'failed', cause: error });
         return toolError(tool, context, error);
       }
     } });
@@ -44,9 +47,9 @@ export function createDispatcher(required: { registry: ReadonlyMap<string, Tool>
   return {
     async call(input: unknown, caller: Invocation['caller'], options: DispatchOptions = {}): Promise<Outcome> {
       const parsed = toolCall.safeParse(input);
-      if (!parsed.success) return refuse('invalid_input', 'Send a tool ID and its input object.');
+      if (!parsed.success) return rejected(refuse('invalid_input', 'Send a tool ID and its input object.'));
       const tool = required.registry.get(parsed.data.id);
-      if (!tool) return refuse('not_found', 'Tool not found. Use search_tools to find an available action.');
+      if (!tool) return rejected(refuse('not_found', 'Tool not found. Use search_tools to find an available action.'));
       const context = { caller, ...options, activation: activation(tool) };
       const work = () => execute(parsed.data, tool, context);
       // Closing waits for writes and their activity records. A read changes nothing, and a slow one must not hold up quitting.
@@ -123,11 +126,16 @@ function invalidFields(error: ZodError) {
   const reasons = [...new Set(error.issues.filter(issue => issue.code === 'custom').map(issue => issue.message))].slice(0, 3);
   return ['Check these input fields: ' + [...new Set(paths)].slice(0, 8).join(', ') + '.', ...reasons].join(' ');
 }
-async function audit(deps: Parameters<typeof createDispatcher>[0], tool: Tool, { input, ...entry }: { input: unknown; caller: Invocation['caller']; state: string }) {
+async function audit(deps: Parameters<typeof createDispatcher>[0], tool: Tool, { input, cause, ...entry }: { input: unknown; caller: Invocation['caller']; state: string; cause?: unknown }) {
   if (tool.risk === 'read' || tool.audit === false) return;
   try {
     if (tool.audit?.(input) === false) return;
     await deps.audit?.({ ...entry, tool: tool.id });
   }
-  catch (error) { deps.errors.reporter.record({ error, step: 'Record activity', operation: 'activity.append' }); }
+  catch (error) {
+    // Activity uses the same database. The failed tool already owns this incident.
+    const code = sqliteStorageCode(cause);
+    if (code !== undefined && sqliteStorageCode(error) === code) return;
+    deps.errors.reporter.record({ error, step: 'Record activity', operation: 'activity.append' });
+  }
 }

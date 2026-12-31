@@ -98,7 +98,7 @@ export const controlActions = {
   },
   'documents.tsx': { openIn: 'photo.document.open', 'actions.open': 'photo.document.open', 'actions.save': 'photo.document.save' },
   'BrandPage.tsx': { 'model.create': 'brand.create', 'model.select': 'brand.get', 'model.page': 'brand.list',
-    'model.toggle': 'brand.set_active', 'model.remove': 'brand.delete', 'model.save': 'brand.update' },
+    'model.toggle': 'brand.set_active', 'model.remove': 'brand.delete', 'model.save': 'brand.update', save: 'brand.update' },
   'FontsPage.tsx': { 'model.importLocal': 'fonts.install', 'model.find': 'fonts.search', 'model.browse': 'fonts.search',
     'Math.max': 'transport:pagination', 'model.install': 'fonts.install', 'model.remove': 'fonts.remove', 'model.page': 'fonts.list' },
   'ProjectPanel.tsx': { browse: 'transport:project-file-picker', upload: 'project.import', select: 'project.get', exportFile: 'project.export', remove: 'project.delete', link: 'media.relink', 'model.render': 'project.render' },

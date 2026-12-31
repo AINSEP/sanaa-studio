@@ -153,7 +153,7 @@ function refusalFor(error: unknown, build: EngineBuild) {
   if (isDiskFull(error)) return noRoom(build);
   if (!(error instanceof ReleaseInstallError)) return error;
   if (error.code === 'disk_full') return noRoom(build);
-  if (error.code === 'download_failed') return new Refusal('unavailable', error.message);
+  if (error.code === 'download_failed') return Object.assign(new Refusal('unavailable', error.message), { cause: error });
   if (error.code === 'digest_mismatch') return new Refusal('invalid_input', 'The download did not match its published checksum, so it was not installed. Try again.');
   return new Refusal('invalid_input', engineWording(error.message));
 }

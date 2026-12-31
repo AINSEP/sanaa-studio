@@ -162,6 +162,7 @@ export const workerTurn = z.strictObject({
   fullAccess: cliCapabilities.optional(),
   /** Allow Jini to keep this conversation live between replies. Absent keeps the existing default. */
   alwaysOn: z.boolean().optional(),
+  incidentId: z.string().max(32).optional(),
   trace: z.strictObject({ traceId: z.string().regex(/^[\w-]{1,64}$/), spanId: z.string().regex(/^[\w-]{1,64}$/) }).optional(),
 });
 /** The CLI no longer has the session this turn tried to resume, and nothing ran. Every other failure leaves that session usable. */

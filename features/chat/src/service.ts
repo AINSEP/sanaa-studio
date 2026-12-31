@@ -7,7 +7,7 @@ import { createChatSettings } from './settings/service.js';
 type Timing = { id: string; provider: ProviderId; stage: 'mcp-ready' | 'first-text'; ms: number };
 type Run = ReturnType<typeof createRun>;
 type Dependencies = {
-  history: ChatHistory; provider: ChatProvider; selection?: ChatSelection; id(): string; token(): string; now(): number; report(error: unknown): string;
+  history: ChatHistory; provider: ChatProvider; selection?: ChatSelection; id(): string; token(): string; now(): number; newIncidentId?(): string; report(error: unknown, errorId?: string): string;
   timing?(input: Timing): void;
   redactReply(token: string): ReplyRedactor;
   settings?: ChatSettingsStore; attachments?: ChatAttachments;
@@ -217,10 +217,14 @@ async function execute(job: Execution) {
   const timer = setTimeout(run.expire, chatRunMs);
   const id = input.conversationId ?? threadId;
   let failure: RunFailure | undefined;
+  // The worker can finish writing its run before the host receives the failure.
+  let incidentId: string | undefined;
   let saved = false;
   try {
     const { turn, title } = await savePrompt(job, id, () => { saved = true; });
     if (title) await deps.history.rename({ id, title }, 'generated');
+    incidentId = deps.newIncidentId?.();
+    if (incidentId) turn.incidentId = incidentId;
     await attach(job, turn);
     await converse(job, await resume(deps, turn, id), id);
     run.flushText();
@@ -229,7 +233,7 @@ async function execute(job: Execution) {
       throw new Refusal('unavailable', 'The assistant did not return a reply. Try again.');
     }
   } catch (error) {
-    failure = run.isStopped() ? undefined : publicError(deps, error, run.signal);
+    failure = run.isStopped() ? undefined : publicError(deps, error, { signal: run.signal, incidentId });
   } finally {
     clearTimeout(timer);
     run.flushText();
@@ -289,8 +293,23 @@ async function savePrompt(job: Execution, id: string, persisted: () => void): Pr
   const named = saved.content || input.attachments?.map(file => file.name).join(', ') || '';
   return { turn, title: conversation.title ? undefined : named.replace(/\s+/g, ' ').slice(0, 50) };
 }
+class ProviderConnectionError extends Error {}
+
+function providerFailure(error: unknown) {
+  if (!(error instanceof Error)) return error;
+  if (error.name === 'TimeoutError') return new ProviderConnectionError('The provider timed out. Wait a moment and try again.');
+  const cause = error.cause;
+  if (cause instanceof Error && 'code' in cause && cause.code === 'ECONNREFUSED') {
+    return new ProviderConnectionError('The provider refused the connection. Check that the service is running and try again.');
+  }
+  return error;
+}
+
 async function converse({ deps, run }: Execution, turn: Turn, conversationId: string) {
-  const request = (input: Turn) => deps.provider.run({ turn: input, signal: run.signal, emit: run.emit, spawned: run.spawned });
+  const request = async (input: Turn) => {
+    try { return await deps.provider.run({ turn: input, signal: run.signal, emit: run.emit, spawned: run.spawned }); }
+    catch (error) { throw providerFailure(error); }
+  };
   const key = sessionKey(turn, conversationId);
   run.signal.throwIfAborted();
   const result = await request(turn).catch(async error => {
@@ -318,14 +337,15 @@ async function saveTerminal({ deps, run }: Execution, { id, failure }: { id: str
     return { code: 'incident', errorId, message: 'Studio could not save this reply. Reference ' + errorId + '.' };
   }
 }
-function publicError(deps: Dependencies, error: unknown, signal: AbortSignal): RunFailure {
+function publicError(deps: Dependencies, error: unknown, { signal, incidentId }: { signal: AbortSignal; incidentId?: string }): RunFailure {
   const failure = signal.aborted ? signal.reason : error;
   if (failure instanceof CliFailure) {
     // The person keeps the plain sentence; the CLI's redacted words go to the host's record under this reference.
-    const errorId = deps.report(Object.assign(new Error(failure.detail), { name: 'CliFailure' }));
+    const errorId = deps.report(Object.assign(new Error(failure.detail), { name: 'CliFailure' }), incidentId);
     return { code: failure.code, errorId, message: failure.message + ' Reference ' + errorId + '.' };
   }
   if (failure instanceof Refusal) return { code: failure.code, message: failure.message };
-  const errorId = deps.report(failure);
-  return { code: 'incident', errorId, message: 'The assistant could not complete this reply. Try again. Reference ' + errorId + '.' };
+  const errorId = deps.report(failure, incidentId);
+  const message = failure instanceof ProviderConnectionError ? failure.message : 'The assistant could not complete this reply. Try again.';
+  return { code: 'incident', errorId, message: message + ' Reference ' + errorId + '.' };
 }

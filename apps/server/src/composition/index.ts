@@ -113,7 +113,7 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   const catalog = typeof required.modules === 'function' ? await required.modules(editorLive.editors)
     : required.modules ?? productionModules({ ...locations, editors: editorLive.editors }, pdfEngine());
   const editors = { root, sites: catalog.flatMap(definition => definition.editor ? [definition.editor] : []) };
-  const usage = bindProductUsage(required.trace?.productAnalytics);
+  const usage = bindProductUsage(required.trace?.productAnalytics, catalog);
   const jobRuns = bindJobRuns(required.trace?.signals);
   const { tools, routes, state, modules } = mountModules({ installed: usage.installed, catalog, sql: db.port, clock, errors, approvals, serialize: queue.serialize,
     jobRuns, installer: required.engineInstaller ?? createEngineInstaller({ root }), studio: { memory, activity, approvals, settings, onLocalAccessLocked: required.onLocalAccessLocked }, services: moduleServices({ work: temporary, library, files, errors, settings, clock, filing, jobRuns }) });
@@ -164,7 +164,7 @@ async function mountAssistant({ required, db, errors, clock }: HostInput,
   let library: ChatMedia | undefined;
   const chatRuntime = await createChatRuntime({ root, errors, picker: required.folderPicker, media: () => library! });
   rollback.push(() => chatRuntime.close());
-  const chat = await slices.chat.mount({ db, root, provider: withCliCards(withAgentSettings(generated.wrap(required.agent ?? offline), settings), approvals), approvals, errors, clock,
+  const chat = await slices.chat.mount({ db, root, provider: withCliCards(withAgentSettings(generated.wrap(required.agent ?? offline, () => library!), settings), approvals), approvals, errors, clock,
     runtime: chatRuntime, selection: { read: () => settings.chatProvider(), save: provider => settings.setChatProvider(provider) } });
   rollback.push(() => chat.service.close());
   const { historyCompaction } = await settings.read();

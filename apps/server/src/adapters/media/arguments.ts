@@ -27,7 +27,7 @@ function concatArgs(sources: VideoSource[], output: string, encoder: VideoEncode
   const graphs = sources.flatMap(({ probe }, index) => {
     if (!probe.durationMs) throw new Refusal('invalid_input', 'Each clip needs a known duration for concat.');
     const duration = seconds(probe.durationMs);
-    const video = `[${index}:v:0]${fitSquarePixels(1280, 720)},fps=30,format=yuv420p,setpts=PTS-STARTPTS[v${index}]`;
+    const video = `[${index}:v:0]${fitSquarePixels(1280, 720)},setpts=PTS-STARTPTS,fps=30,format=yuv420p[v${index}]`;
     const silent = `anullsrc=r=48000:cl=stereo:d=${duration}[a${index}]`;
     const audio = `[${index}:a:0]aresample=48000,${stereoFilter(probe)},apad,atrim=duration=${duration},asetpts=PTS-STARTPTS[a${index}]`;
     return [video, probe.audioCodec ? audio : silent];
@@ -49,8 +49,9 @@ export function renderArgs(input: { request: Exclude<JobRequest, { operation: 'p
   const inputArgs = [...base, ...safeInput(source.path)];
   if (request.operation === 'proxy') return proxyArgs(inputArgs, output, encoder);
   if (request.operation === 'poster') return posterArgs(inputArgs, seconds(request.atMs), { tiffPoster: input.tiffPoster, output });
-  return [...inputArgs, '-ss', seconds(request.startMs), '-t', seconds(request.endMs - request.startMs),
-    '-map', '0:v:0', '-map', '0:a:0?', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', ...encoders(encoder), output];
+  // Output-side seeking can drop the last frame. Rebase the first retained picture when the cut falls between frames.
+  return [...base, '-ss', seconds(request.startMs), '-t', seconds(request.endMs - request.startMs), ...safeInput(source.path),
+    '-map', '0:v:0', '-map', '0:a:0?', '-vf', 'fps=source_fps:round=down,scale=trunc(iw/2)*2:trunc(ih/2)*2', ...encoders(encoder), output];
 }
 
 function proxyArgs(input: string[], output: string, encoder: VideoEncoder) {

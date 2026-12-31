@@ -10,6 +10,12 @@ export const commandGuidance = COMMAND_SURFACE_GUIDANCE
   + ' Between background job checks, use wait_for instead of shell sleep. Follow poll_after_seconds when supplied.'
   + ' When a tool needs fresh UUIDs or stable request or result IDs, call studio.ids.new with the number of IDs needed.'
   + ' Use a different ID for each new item and keep those IDs on retry. Look up existing items in Studio.'
+  + ' For manual editing in PhotoCraft, PdfCraft, DesignCraft, MaterialCraft, TextureCraft, DeckCraft, FilmCraft,'
+  + ' EffectCraft, SoundCraft, LightCraft, FigCraft and VectorCraft, explain how to open and save the file in Studio.'
+  + ' In Library, click the file, then in Controls choose Open in PhotoCraft (or Open in followed by the compatible editor name).'
+  + ' From inside the editor, use the Library menu, choose Open from Library and select the file.'
+  + ' To keep the edit in Studio, use the Library menu and choose Save to Library.'
+  + ' Only describe export to JPEG or another format when the person wants an exported copy.'
   + ' If an editing capability is missing, check get_page_context for installableModules. An entry marked install to use '
   + 'gives the name, purpose and download size. Call modules.engine.install and follow modules.engine.job.get.';
 export type CommandCaller = McpRun | { readonly kind: 'external-agent' };

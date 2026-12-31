@@ -1,7 +1,7 @@
 // Deliberately scripted CLI wire fixture. It never calls any model API.
 import assert from 'node:assert/strict';
 import { appendFileSync, existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
@@ -100,6 +100,11 @@ async function reply({ prompt: userPrompt, resumed, images }, say) {
   say.started();
   if (userPrompt.includes('fixture auth error')) return say.failed({ message: 'HTTP 401 Unauthorized from the fixture provider.' });
   if (userPrompt.includes('fixture delete')) return deleteReply(say);
+  if (userPrompt.endsWith('Draw a fixture logo')) {
+    await writeFile('logo.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"/>');
+    say.text('text-1', 'Here is your first logo.');
+    return say.completed();
+  }
   const response = await fetch(url, {
     method: 'POST', headers: { authorization, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'execute_readonly_delegated_tool', arguments: { toolId: 'get_page_context', input: {} } } }),

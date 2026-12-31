@@ -113,3 +113,16 @@ test('the MCP command route passes the grant only for the calling chat', async t
   assert.match(await reply.text(), /Generated\.svg/);
   assert.equal((await app.host.library.counts({})).images, 1);
 });
+
+test('concurrent retries of a generated file return the same Library item', async t => {
+  const app = await fixture();
+  t.after(app.close);
+  await writeFile(join(app.workingDirectory, 'logo.svg'), artwork);
+  const saves = await Promise.all([app.save({ path: 'logo.svg' }), app.save({ path: 'logo.svg' })]);
+  const ids = saves.map(result => {
+    assert.ok(result.ok);
+    return asset.parse(result.value).id;
+  });
+  assert.equal(new Set(ids).size, 1);
+  assert.equal((await app.host.library.counts({})).all, 1);
+});

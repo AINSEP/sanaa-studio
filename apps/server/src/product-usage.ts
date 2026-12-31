@@ -1,9 +1,13 @@
-import { builtinRoutes } from '@sanaa/contracts';
+import { builtinRoutes, type ModuleDefinition } from '@sanaa/contracts';
 import { z } from 'zod';
 import type { LocalTrace } from '@sanaa/trace-sqlite';
 
 /** SQLite groups by label and discards properties. Only Studio identifiers belong in labels. */
-export function bindProductUsage(port: LocalTrace['productAnalytics']) {
+export function bindProductUsage(port: LocalTrace['productAnalytics'], catalog: readonly ModuleDefinition[]) {
+  const screens = new Map(builtinScreens);
+  for (const { manifest } of catalog) {
+    for (const route of manifest.routes) screens.set(route.path, 'module');
+  }
   function count(name: string) {
     try {
       void port?.capture({ name, userId: 'anonymous' })?.catch(() => {});
@@ -31,9 +35,9 @@ export function bindProductUsage(port: LocalTrace['productAnalytics']) {
 }
 
 // The browser already sends one completed view per navigation. Only fixed Studio patterns qualify.
-const screens = new Map<string, string>(builtinRoutes.map(({ path }) => [path, path.slice(1).replaceAll('-', '_')]));
-screens.set('/canvas/:slug', 'canvas');
-screens.set('/modules/:module/:page', 'module');
+const builtinScreens = new Map<string, string>(builtinRoutes.map(({ path }) => [path, path.slice(1).replaceAll('-', '_')]));
+builtinScreens.set('/canvas/:slug', 'canvas');
+builtinScreens.set('/modules/:module/:page', 'module');
 
 const readyView = z.strictObject({
   type: z.literal('finished'),
