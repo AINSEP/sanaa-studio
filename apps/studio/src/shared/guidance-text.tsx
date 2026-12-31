@@ -9,7 +9,6 @@ type Read = (file?: string) => Promise<Outcome<Guidance>>;
 
 /** A skill's instructions, with its supporting files one press away. Shown as plain text, never as markup. */
 export function GuidanceText({ read }: { read: Read }) {
-  const t = useT();
   const reader = useRef(read);
   reader.current = read;
   const [file, setFile] = useState<string>();
@@ -28,13 +27,25 @@ export function GuidanceText({ read }: { read: Read }) {
     return () => { live = false; };
   }, [file]);
   return <>
-    {files.length > 0 && <div className="section-actions">
-      <Button variant="secondary" attrs={{ 'aria-pressed': !file }} onPress={() => setFile(undefined)}>{t('Instructions')}</Button>
-      {files.map(name => <Button key={name} variant="secondary" attrs={{ 'aria-pressed': file === name }} onPress={() => setFile(name)}>{name}</Button>)}
-    </div>}
-    {!reply && <Spinner label={t('Loading page')}/>}
-    {reply && !reply.ok && <Notice tone="danger">{failureText(reply, t)}</Notice>}
-    {reply?.ok && <pre>{reply.value.text}</pre>}
-    {reply?.ok && reply.value.note && <small>{reply.value.note}</small>}
+    {files.length > 0 && <FilePicker files={files} file={file} setFile={setFile}/>}
+    <Reading reply={reply}/>
+  </>;
+}
+
+function FilePicker({ files, file, setFile }: { files: readonly string[]; file: string | undefined; setFile: (file?: string) => void }) {
+  const t = useT();
+  return <div className="section-actions">
+    <Button variant="secondary" attrs={{ 'aria-pressed': !file }} onPress={() => setFile(undefined)}>{t('Instructions')}</Button>
+    {files.map(name => <Button key={name} variant="secondary" attrs={{ 'aria-pressed': file === name }} onPress={() => setFile(name)}>{name}</Button>)}
+  </div>;
+}
+
+function Reading({ reply }: { reply: Outcome<Guidance> | undefined }) {
+  const t = useT();
+  if (!reply) return <Spinner label={t('Loading page')}/>;
+  if (!reply.ok) return <Notice tone="danger">{failureText(reply, t)}</Notice>;
+  return <>
+    <pre>{reply.value.text}</pre>
+    {reply.value.note && <small>{reply.value.note}</small>}
   </>;
 }
