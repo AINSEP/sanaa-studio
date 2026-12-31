@@ -90,6 +90,29 @@ input::file-selector-button {
 .page-heading-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-inline-start: auto; }
 .page-controls { display: grid; align-content: start; gap: var(--space-2); padding: 12px; min-width: 0; }
 .studio-section-intro { max-width: 42rem; }
+/* The five pages of added items: an add panel, then the list. */
+.section-add, .installed-list, .studio-section > .empty { max-width: 42rem; }
+.section-add { display: grid; gap: var(--space-2); }
+.section-add h2, .installed-row h3 { margin: 0; font-size: var(--text-base); }
+.section-add form, .installed-row-details form { display: grid; gap: var(--space-2); }
+/* The key field's label matches the other fields' labels. */
+.section-add label, .installed-row-details label { font-size: var(--text-sm); }
+.section-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.section-add form.section-field, .installed-row-details .section-field { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); }
+.section-field > :not(button) { flex: 1 1 14rem; min-width: 0; }
+/* Search results scroll in place so the added connectors stay close below. */
+.section-add .installed-list { max-height: 20rem; overflow-y: auto; padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--r-control); }
+.installed-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); width: 100%; }
+.installed-row, .installed-row-details { display: grid; gap: var(--space-2); }
+.installed-row-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2); }
+.installed-row-text { display: grid; gap: 2px; flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
+.installed-row-text p, .installed-row-details p { margin: 0; }
+.installed-row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.installed-row-actions .jini-checkbox-field { display: flex; align-items: center; gap: var(--space-1); }
+.installed-row-details { border-top: 1px solid var(--border); padding-top: var(--space-2); overflow-wrap: anywhere; }
+.installed-row-details pre { max-height: 20rem; overflow: auto; margin: 0; white-space: pre-wrap; }
+.section-add .jini-secret, .installed-row-details .jini-secret { display: flex; gap: var(--space-1); min-width: 0; }
+.section-add .jini-secret input, .installed-row-details .jini-secret input { flex: 1; }
 .panel { min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); padding: 12px; }
 .panel p, .empty p { color: var(--muted); }
 .toolbar, .fields, .library-toolbar, .bar { display: flex; align-items: end; flex-wrap: wrap; gap: var(--space-2); min-width: 0; }

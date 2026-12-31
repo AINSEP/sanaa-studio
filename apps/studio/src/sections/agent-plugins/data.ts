@@ -4,7 +4,8 @@ import { checked, guidance, section } from '../../shared/extension-data.js';
 
 const active = z.object({ pluginId: z.string(), enabled: z.boolean() });
 const installed = active.extend({ digest: z.string() });
-const row = active.extend({ description: z.string().nullable(), version: z.string().nullable(), archiveDigests: z.array(z.string()) });
+const row = active.extend({ description: z.string().nullable(), version: z.string().nullable(), archiveDigests: z.array(z.string()),
+  skills: z.array(z.string()) });
 
 export function agentPluginsData(api: StudioApi) {
   const list = section(() => api.invoke('agent_plugins.list', {}), row);

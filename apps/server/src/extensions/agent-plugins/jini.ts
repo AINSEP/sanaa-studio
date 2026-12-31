@@ -54,6 +54,7 @@ export function openAgentPlugins(root: string): AgentPlugins & { servers(): Retu
       const rows = await lifecycle.listInstalledAgentPluginsWithState({ workspaceRoot });
       return Promise.all(rows.map(async ({ plugin, verdict }) => ({
         pluginId: plugin.pluginId, version: plugin.version ?? null, description: plugin.description ?? null,
+        skills: plugin.skills.map(skill => skill.name),
         enabled: verdict.verdict === 'active',
         archiveDigests: (await lifecycle.previewAgentPluginUninstall({ layout, workspaceId, pluginId: plugin.pluginId })).archiveDigests,
       })));
