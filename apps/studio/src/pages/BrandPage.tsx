@@ -1,6 +1,6 @@
 import { Button } from '@jini-ai/ui-kit/react';
 import { RemixIcon } from '@jini-ai/ui';
-import { useRef, type RefObject } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 import type { Session } from '../shared/hooks.js';
 import { EmptyState, IndexIntro } from '../shared/page-chrome.js';
 import { Tabs } from '../shared/tabs.js';
@@ -24,7 +24,7 @@ export function BrandPage({ session, useBrandHook = useBrand }: { session: Sessi
     <NewBrand model={model} creator={creator}/>
   </div>}>
     <ReadError reads={model.failures}/>
-    {current ? <BrandDetails key={current.id + ':' + current.revision} model={model} editor={editor}/>
+    {current ? <BrandDetails key={current.id} model={model} editor={editor}/>
       : <EmptyState icon="palette-line" title="Choose or create a brand kit" detail="Save your visual identity and make it available on the Canvas."/>}
   </BrandFrame>;
 }
@@ -76,7 +76,16 @@ function BrandList({ model }: { model: Model }) {
 
 function BrandDetails({ model, editor }: { model: Model; editor: RefObject<HTMLDivElement | null> }) {
   const [tab, setTab] = useAddressTab({ route: '/brand', key: 'view', ids: ['identity', 'assets'], initial: 'identity' });
-  return <Fields button="Save brand kit" primary onSubmit={model.save}>
+  // Keep the uncontrolled fields mounted across our own saves. A different kit or an
+  // outside revision still needs fresh defaults, but a slow reply must not erase newer typing.
+  const [local, setLocal] = useState<{ first: number; last: number }>();
+  const revision = model.current?.revision ?? 0;
+  const first = local && revision >= local.first && revision <= local.last ? local.first : revision;
+  const save = async (data: FormData) => {
+    const saved = await model.save(data);
+    if (saved) setLocal({ first, last: saved.revision });
+  };
+  return <Fields key={first} button="Save brand kit" primary onSubmit={save}>
     <div className="brand-editor" ref={editor}>
       <Tabs label="Brand kit sections" tabs={[
         { id: 'identity', label: 'Brand identity', icon: 'palette-line' },
