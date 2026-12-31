@@ -268,9 +268,12 @@ async function cliOptions({ turn, provider, native, agentRuntime, cwd, env, pers
   const locked = !turn.fullAccess;
   const model = await launchModel({ native, agentRuntime, provider, cwd, env, policy, locked, personal, pick: turn.model });
   const alwaysOn = resolveAlwaysOn({ hostAllow: true, person: turn.alwaysOn }).value;
+  // OpenCode gets Studio's tools through its environment, which Jini's live session cannot open. Jini refuses a
+  // full-access live turn there instead of running it once, so ask for one run: it carries the delete approval hook.
+  const chatId = provider === 'opencode' ? undefined : turn.conversationId;
   // Keep the identity when off so Jini can retire the previous live process.
   return {
-    ...(turn.conversationId ? { liveChat: { ...liveChatOwner, chatId: turn.conversationId, alwaysOn } } : {}),
+    ...(chatId ? { liveChat: { ...liveChatOwner, chatId, alwaysOn } } : {}),
     // Studio's launch values win over the same names in the owner's shell.
     model, reasoning: turn.reasoning, env: { ...(loginShell ? env : {}), ...chatRunEnvironment(provider, env, personal) },
     ...imagePaths(native.getAgentDef({ id: provider }), turn.attachments),

@@ -24,7 +24,7 @@ export function ObservabilityScreen({ api, tab }: { api: StudioApi; tab?: string
   const confirmation = useConfirm();
   return <WorkspaceFrame><section className="page">
     <PageHeader title="Observability"/>
-    <ObservabilityPage data={data} tabs={tabs} activeTab={tab ?? tabs[0]} onTabChange={openTab} slots={{ confirm: confirmation.ask }}/>
+    <ObservabilityPage data={data} showTitle={false} tabs={tabs} activeTab={tab ?? tabs[0]} onTabChange={openTab} slots={{ confirm: confirmation.ask }}/>
     <ConfirmDialog open={!!confirmation.request} className="studio-confirm" title={confirmation.request?.title ?? ''}
       consequence={confirmation.request?.message ?? ''} tone="danger" confirmLabel={confirmation.request?.confirmLabel ?? ''} cancelLabel={t('Cancel')}
       agentMayConfirm={false} onConfirm={() => confirmation.answer(true)} onCancel={() => confirmation.answer(false)}/>

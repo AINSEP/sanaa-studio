@@ -9,7 +9,9 @@ import { chatCall, nativeTurn, spoken, subprocessFixture } from './fixtures/chat
 test('opencode runs with Full CLI access, and says why when a single ability is off', { timeout: 40_000 }, async context => {
   const app = await subprocessFixture('opencode');
   context.after(() => app.close());
-  assert.match(spoken(await nativeTurn(app, 'opencode')), /Started fixture at \/library with subq\/subq-savant-1\.4/);
+  const first = await nativeTurn(app, 'opencode');
+  // The whole reply is the message, so a failed turn shows its error event.
+  assert.match(spoken(first), /Started fixture at \/library with subq\/subq-savant-1\.4/, first);
   await chatCall(app, 'studio.settings.set', { personalCliTools: false });
   const refused = await nativeTurn(app, 'opencode');
   assert.match(refused, /OpenCode cannot switch single abilities off/);
@@ -31,7 +33,8 @@ test('the CLI uses the owner’s data and configuration directories even with lo
   Object.assign(process.env, paths);
   await writeFile(join(app.bin, 'xdg-expectation.json'), JSON.stringify(paths));
   await chatCall(app, 'studio.settings.set', { cliCapabilities: { ...settingsDefaults.cliCapabilities, loginEnvironment: false } });
-  assert.match(spoken(await nativeTurn(app, 'opencode')), /Started fixture at \/library/);
+  const reply = await nativeTurn(app, 'opencode');
+  assert.match(spoken(reply), /Started fixture at \/library/, reply);
 });
 
 test('opencode with Full CLI access off refuses to run even when signed in to SubQ', { timeout: 40_000 }, async () => {

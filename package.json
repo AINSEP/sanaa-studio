@@ -41,8 +41,8 @@
     "ffmpeg:build": "pnpm --filter @sanaa/ffmpeg build"
   },
   "devDependencies": {
-    "@jini-ai/agent-runtime": "0.7.64",
-    "@jini-ai/devops": "0.7.64",
+    "@jini-ai/agent-runtime": "0.7.68",
+    "@jini-ai/devops": "0.7.68",
     "@sanaa/contracts": "workspace:*",
     "@sanaa/server": "workspace:*",
     "@types/node": "24.10.1",

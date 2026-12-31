@@ -15,11 +15,14 @@ const notAuthorized = 'speech-recognition-not-authorized:';
 /** macOS has not asked the person yet. Only a transcription asks, so this counts as available. */
 const notAsked = notAuthorized + 'not-determined';
 const helperMs = 10_000;
-/** Two minutes of speech takes longer to recognise than a check does. */
-const transcribeMs = 130_000;
+export const maxRecordingSeconds = 120;
+/**
+ * The helper gives itself 30 seconds plus the length of the recording and then returns the words it has. Killing it
+ * sooner loses them, so this waits that long and 20 seconds more for it to start.
+ */
+const transcribeMs = (30 + maxRecordingSeconds + 20) * 1000;
 /** The helper waits 15 seconds for the person's answer before it starts on the audio. */
 const askingMs = 15_000 + transcribeMs;
-export const maxRecordingSeconds = 120;
 /** That long in mono PCM16 at 96 kHz, the highest rate taken, with its header. */
 export const maxRecordingBytes = 24 * 1024 * 1024;
 export type VoicePort = { isAvailable(): Promise<{ available: boolean; reason?: string }>; transcribe(input: { wavBuffer: Uint8Array }): Promise<{ text: string }> };
