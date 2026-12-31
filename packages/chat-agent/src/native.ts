@@ -20,6 +20,7 @@ import { withPageContext } from './page-context.js';
 import { chatToolOptions, type NativeId, threadDirectory } from './profile.js';
 import { cliText, incidentDetail } from './redaction.js';
 import { traceTurn } from './trace.js';
+import { pictureGuidance } from './codex-pictures/index.js';
 
 const studioOnly = 'Use only the Studio MCP tools. If a tool is missing, explain the limitation.';
 const withPersonal = 'Use the Studio MCP tools for all Studio work. Your own MCP servers and skills are also available.';
@@ -220,7 +221,8 @@ async function launch(required: NativeTurn & { cwd: string; service: NativeExecu
   const prompt = selectRunHistoryPrompt({ prompt: message, coldStartContext, resumeSessionId: turn.session, carriesOwnMemory: true });
   const personal = turn.personal === true;
   const { fullAccess, guidance: delegate } = turnDelegation(turn, native);
-  const systemPromptOverlay = promptOverlay(turn, required.commandGuidance, delegate);
+  const pictures = pictureGuidance(turn, native.getAgentDef({ id: turn.provider })?.runtimeCapabilities);
+  const systemPromptOverlay = promptOverlay(turn, required.commandGuidance, delegate, pictures);
   // The external driver starts no CLI, so it has no model, launch environment, live chat or native-tool policy.
   const options: Partial<Awaited<ReturnType<typeof cliOptions>>> = turn.provider === externalDriver ? {}
     : await cliOptions({ turn: { ...turn, fullAccess }, provider: turn.provider, native, agentRuntime, cwd, env, personal, loginShell: required.loginShell });
@@ -257,9 +259,9 @@ function turnDelegation(turn: WorkerTurn, native: NativeExecutor['native']) {
   return { fullAccess: turn.fullAccess && { ...turn.fullAccess, subagents }, guidance: delegate };
 }
 
-function promptOverlay(turn: WorkerTurn, commandGuidance: string, delegation: string) {
+function promptOverlay(turn: WorkerTurn, commandGuidance: string, delegation: string, pictures?: string) {
   const locked = turn.personal === true ? withPersonal : studioOnly;
-  return [guidance, turn.fullAccess ? withFullAccess : locked, commandGuidance, delegation].filter(Boolean).join(' ');
+  return [guidance, turn.fullAccess ? withFullAccess : locked, commandGuidance, delegation, pictures].filter(Boolean).join(' ');
 }
 
 async function cliOptions({ turn, provider, native, agentRuntime, cwd, env, personal, loginShell }: {

@@ -49,11 +49,11 @@ export function agentRoute(table: Pick<RouteTable, 'match' | 'routes'>, address:
   return table.routes.find(entry => entry.tabOf?.path === route.path && entry.tabOf?.tab === tab)?.path ?? route.path;
 }
 
-function here() { return { address: currentAddress(), index: historyPosition() }; }
+function here() { return { navigatedAt: performance.now(), address: currentAddress(), index: historyPosition() }; }
 
 export function useNavigation(api: StudioApi) {
   const registry = useRegistry(api);
-  const [at, setAt] = useState(here);
+  const [at, setAt] = useState(() => ({ ...here(), navigatedAt: 0 }));
   const [chatRequests, setChatRequests] = useState(0);
   const requestChat = useCallback(() => setChatRequests(value => value + 1), []);
   const seen = useRef<number | undefined>(undefined);
@@ -66,7 +66,10 @@ export function useNavigation(api: StudioApi) {
   }, [requestChat]);
   useEffect(() => {
     if (!history.state?.sanaaPosition) history.replaceState({ sanaaPosition: 0 }, '');
-    const apply = () => setAt(here());
+    const apply = () => {
+      const next = here();
+      setAt(current => current.address === next.address && current.index === next.index ? current : next);
+    };
     const stop = subscribeAddress(apply);
     apply();
     return stop;
@@ -75,7 +78,7 @@ export function useNavigation(api: StudioApi) {
   const shown = useRedirect({ table: registry.table, address: at.address, ready: registry.ready, chat: requestChat });
   const location = useWorkspaceMemory(registry.table, shown);
   return {
-    ...location, open, chatRequests,
+    ...location, navigatedAt: at.navigatedAt, open, chatRequests,
     sidebar: registry.table.sidebar, table: registry.table, registryRevision: registry.revision, slots: registry.slots, refreshRegistry: registry.refresh,
     back: () => history.back(), forward: () => history.forward(), canBack: at.index > 0, canForward: at.index < historyEnd(),
     localNavigation(result: unknown) {

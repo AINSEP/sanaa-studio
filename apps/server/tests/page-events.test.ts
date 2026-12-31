@@ -9,13 +9,14 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { createBrowserObservabilityPort } from '@jini-ai/observability';
 import { createObservabilityClient } from '@jini-ai/observability/client';
-import { pageEventsPath } from '@sanaa/contracts';
+import { pageEventsPath, refuse } from '@sanaa/contracts';
 import { localTracePath, openTrace } from '@sanaa/trace-sqlite';
 import { observabilityRoutes } from '../src/adapters/jini/observability.js';
 import { pageEventsHandler } from '../src/adapters/jini/page-events.js';
 import { compose } from '../src/composition/index.js';
 import { localAccessPolicy } from '../src/http/access.js';
 import { createOwnerSession } from '../src/http/owner-session.js';
+import { operation } from '../src/errors.js';
 import { route } from '../src/http/router.js';
 
 test('page timings and errors reach the local trace only after the normal access checks', async context => {
@@ -37,6 +38,10 @@ test('page timings and errors reach the local trace only after the normal access
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     address = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
+    assert.equal((await fetch(address + '/api/missing', { headers: { cookie: ownerSession.desktopCookie() } })).status, 404);
+    await operation(host.errors, { name: 'fixture.read', work: async () => refuse('conflict', 'Fixture changed.') });
+    await host.dispatcher.call({ id: 'studio.navigate', input: {} }, 'owner');
+    await host.dispatcher.call({ id: 'fixture.unknown', input: {} }, 'owner');
     await checkIngress(address, ownerSession.desktopCookie());
     await checkUsage(address, ownerSession.desktopCookie());
   } finally {
@@ -66,6 +71,14 @@ async function checkIngress(address: string, cookie: string) {
 function assertTrace(path: string) {
   const db = new DatabaseSync(path, { readOnly: true });
   try {
+    const failures = db.prepare('SELECT name, message, outcome FROM spans JOIN errors USING (span_id) WHERE failed = 1').all();
+    const recorded = (name: string, reason: RegExp) => failures.some(row => row.name === name && reason.test(String(row.message)));
+    assert.ok(recorded('http.request', /403/));
+    assert.ok(recorded('http.request', /not_found|404/));
+    assert.ok(recorded('studio.navigate', /invalid_input/));
+    assert.ok(recorded('tool.call', /not_found/));
+    assert.ok(recorded('fixture.read', /conflict/));
+    assert.equal(failures.find(row => row.name === 'fixture.read')?.outcome, 'failed');
     const errors = db.prepare("SELECT message, attributes FROM errors WHERE operation = 'window.error'").all();
     assert.equal(errors.length, 1);
     assert.equal(errors[0]?.message, 'Window error');
@@ -89,7 +102,7 @@ async function checkUsage(address: string, cookie: string) {
   } finally { browser.dispose(); }
   const library = view('/library');
   const response = await fetch(address + pageEventsPath, { method: 'POST', headers, body: JSON.stringify([
-    library, view('/unknown'), { ...library, extra: 'private' }, { ...library, type: 'unknown' },
+    library, view('/modules/lightcraft/develop'), view('/modules/private/draft'), view('/unknown'), { ...library, extra: 'private' }, { ...library, type: 'unknown' },
     { ...library, input: { ...library.input, attributes: { page: '/library', extra: 'private' } } },
     { type: 'page_paint', paint: { page: '/library', firstContentMs: 1, largestContentMs: null,
       firstByteMs: null, interactionDelayMs: null, layoutShift: null } },
@@ -98,6 +111,6 @@ async function checkUsage(address: string, cookie: string) {
   const client = createObservabilityClient({ baseUrl: address + '/api/observability', fetch: localFetch }, { clear: true });
   const report = await client.readProductUsage?.({});
   assert.deepEqual(report?.rows.map(({ name, count }) => [name, count]), [
-    ['app_started', 1], ['screen_opened.canvas', 1], ['screen_opened.library', 1], ['screen_opened.video', 1],
+    ['app_started', 1], ['screen_opened.canvas', 1], ['screen_opened.library', 1], ['screen_opened.module', 1], ['screen_opened.video', 1],
   ]);
 }

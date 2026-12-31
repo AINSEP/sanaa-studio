@@ -1,6 +1,6 @@
 import type { ProfilerOnRenderCallback } from 'react';
 import { recordPage, type PageEnvironment } from '@jini-ai/observability/browser';
-import { createBrowserObservabilityPort } from '@jini-ai/observability';
+import { createBrowserObservabilityPort, redactedError } from '@jini-ai/observability';
 import { createErrorCatalog } from '@jini-ai/core/errors/catalog';
 import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import { createErrorReporter } from '@jini-ai/core/errors/reporter';
@@ -27,10 +27,8 @@ export function startPageEvents(target: EventTarget & Omit<PageEnvironment, 'add
     ...port,
     recordFinished: operation => port.recordFinished?.({ ...operation, attributes: { ...operation.attributes, page } }),
     // Window error text and stacks can contain addresses, file names and user input.
-    reportError({ context }) {
-      const error = new Error(context.operation === 'window.error' ? 'Window error' : 'Unhandled promise rejection');
-      delete error.stack;
-      return port.reportError({ error, context });
+    reportError({ error, context }) {
+      return port.reportError({ error: redactedError({ error }, { extraPatterns: pagePrivacy }), context });
     },
   } }, { environment, signals: port });
   const render: ProfilerOnRenderCallback = (...[name, phase, durationMs, baseDurationMs, startTime]) => {
@@ -43,10 +41,10 @@ export function startPageEvents(target: EventTarget & Omit<PageEnvironment, 'add
     reporter,
     render,
     flush: port.flush,
-    view(pattern: string) {
+    view(pattern: string, navigatedAt?: number) {
       if (pattern !== page) browser.moved({ page: pattern });
       page = pattern;
-      browser.startView({ name: pattern }).ready();
+      return browser.startView({ name: pattern, navigatedAt });
     },
     dispose() { browser.dispose(); port.dispose(); void port.flush(); },
   };
@@ -59,3 +57,13 @@ function log({ message }: { message: string }, options?: { meta?: Record<string,
 function randomHex({ bytes }: { bytes: number }) {
   return Array.from(crypto.getRandomValues(new Uint8Array(bytes)), byte => byte.toString(16).padStart(2, '0')).join('');
 }
+
+// Keep fixed browser diagnostics and stack coordinates. Arbitrary exception text,
+// source URLs and even function names can come from the open document.
+const browserType = '(?:Error|TypeError|RangeError|ReferenceError|SyntaxError|NetworkError|AbortError)';
+const diagnostic = '(?:Failed to fetch|Maximum call stack size exceeded|Invalid array length|Script error[.]|Cannot convert undefined or null to object)';
+const prefix = '(?:    at |' + browserType + ': )';
+const pagePrivacy = [{
+  name: 'studio_page',
+  regex: new RegExp('(?:(?<=^' + prefix + ')|^(?!' + prefix + '))(?!(?:' + browserType + '|' + diagnostic + ')$).+?(?=:\\d+:\\d+\\)?$|$)', 'gm'),
+}];
