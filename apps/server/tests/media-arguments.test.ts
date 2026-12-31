@@ -134,3 +134,15 @@ test('project renders and joined clips preserve anamorphic picture proportions',
   await exec(command, renderArgs({ request, sources, output, encoder }), { timeout: 10_000 });
   await assertPresetFrame(output, frame);
 });
+
+test('a square-pixel proxy preserves the display proportions of anamorphic footage', async context => {
+  const directory = await mkdtemp(join(tmpdir(), 'sanaa-proxy-'));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const output = join(directory, 'proxy.mp4');
+  const request = { operation: 'proxy', assetId: 'source' } as const;
+  const args = renderArgs({ request, sources, output, encoder: 'path' });
+  const filter = args[args.indexOf('-vf') + 1]!;
+  await exec('ffmpeg', [...ffmpeg, '-f', 'lavfi', '-i', 'color=white:s=720x576:r=30:d=1',
+    '-vf', 'setsar=16/15,' + filter, '-frames:v', '1', '-c:v', 'mpeg4', '-threads', '1', output], { timeout: 10_000 });
+  await assertPresetFrame(output, { width: 720, height: 540, left: 0, top: 0, contentWidth: 720, contentHeight: 540 });
+});

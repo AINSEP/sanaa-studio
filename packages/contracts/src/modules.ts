@@ -54,11 +54,10 @@ export type ModuleStaging = { directory: string; dispose(): Promise<void> };
 export type ModuleJobRun = {
   id: string;
   state: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
-  enqueuedAt: number;
   startedAt?: number;
   endedAt?: number;
   code?: string;
-};
+} & ({ enqueuedAt: number } | { enqueuedAt: null; endedAt: number; state: 'failed' });
 
 /**
  * What the host lends a module activation. Every service refuses once the activation's signal aborts, so a job that

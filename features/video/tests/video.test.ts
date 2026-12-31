@@ -129,3 +129,20 @@ test('cancellation cannot interrupt a result that is already being saved', { tim
     assert.deepEqual(await service.cancel(exampleId), saved);
   } finally { db.close(); }
 });
+
+test('restart records each interrupted video job as failed just once', async () => {
+  const jobs = createMemoryVideo();
+  const request = { operation: 'probe', assetId: exampleId } as const;
+  const running = exampleId.slice(0, -2) + '42';
+  const row = { request, progress: null, result: null, message: null, updatedAt: 5 };
+  await jobs.insert({ ...row, id: exampleId, state: 'queued' });
+  await jobs.insert({ ...row, id: running, state: 'running' });
+  const records: unknown[] = [];
+  const deps = { jobs, media: fakeMedia, clock: () => 10, report: () => 'ERR', recordJob: (event: unknown) => records.push(event) };
+  for (let restart = 0; restart < 2; restart++) await (await bindVideo(deps)).service.close();
+  const failed = { state: 'failed', endedAt: 10, code: 'interrupted' };
+  assert.deepEqual(records, [
+    { ...failed, id: exampleId, enqueuedAt: 5 },
+    { ...failed, id: running, enqueuedAt: null, startedAt: 5 },
+  ]);
+});
