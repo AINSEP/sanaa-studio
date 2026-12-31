@@ -1,5 +1,5 @@
 import {
-  defineTool, editorStep, exampleId, id, Refusal, type EditorDocument, type EditorLook, type EditorPicture, type EditorStep, type LiveEditorDocument,
+  defineTool, editorStep, exampleId, id, Refusal, type EditorDocument, type EditorLook, type EditorPicture, type EditorStep, type Invocation, type LiveEditorDocument,
   type LiveEditors, type ModuleActivation, type ModuleAsset, type ModuleContribution, type ModuleDefinition, type ModuleServices, type Risk, type Tool,
 } from '@sanaa/contracts';
 import { z } from 'zod';
@@ -176,10 +176,10 @@ function openTool(session: Session) {
   return defineTool({ id: namespace + '.document.open', risk: 'write', serialize: false,
     description: 'Open a Library file in the ' + label + ' editor.\nUse when: The owner wants to work on a Library file in the editor.\nDon\'t use when: The file is already open; use ' + namespace + '.document.look or ' + namespace + '.document.edit.\nArguments: assetId (UUID of ' + accepts + ' in the Library).\nReturns: The asset id and the name it has in the editor.\nSide effects: Opens the file in the editor. The Library file is not changed.\nFails when: not_found if the asset is missing; invalid_input for another file type; ' + notReady(moduleId) + '.\nExample requests: "open this in the editor"; "load my ' + noun + '".',
     keywords: ['open in editor', 'load library file', 'open ' + noun, 'work on'], usageNotes: liveNotes(label),
-    input: openInput, example: { assetId: exampleId }, run: ({ assetId }, context) => session.run(context, (editor, signal) => openAsset(session, editor, { assetId, signal })) });
+    input: openInput, example: { assetId: exampleId }, run: ({ assetId }, context) => session.run(context, (editor, signal) => openAsset(session, editor, { assetId, signal, caller: context.caller })) });
 }
 
-async function openAsset(session: Session, editor: LiveEditorDocument, { assetId, signal }: { assetId: string; signal: AbortSignal }) {
+async function openAsset(session: Session, editor: LiveEditorDocument, { assetId, signal, caller }: { assetId: string; signal: AbortSignal; caller: Invocation['caller'] }) {
   const { config, files, services } = session;
   const asset = await services.library.read(assetId);
   const read = async (file: ModuleAsset) => {
@@ -190,7 +190,7 @@ async function openAsset(session: Session, editor: LiveEditorDocument, { assetId
   const footage = config.adds && !adds ? await sourcesOf(services, asset) : [];
   for (const file of footage) await editor.provide?.(await read(file));
   const document = await read(asset);
-  await session.open(editor, { assetId, document, adds });
+  await session.open(editor, { assetId, document, adds, caller });
   for (const file of footage) session.adds({ assetId: file.assetId, name: config.documentName(file) });
   return { assetId, name: document.name };
 }

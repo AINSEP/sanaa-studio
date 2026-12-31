@@ -7,6 +7,7 @@ import { appVersion } from '../../version.js';
 import type { ToolSurface } from '../../wiring.js';
 
 export const commandGuidance = COMMAND_SURFACE_GUIDANCE
+  + ' Between background job checks, use wait_for instead of shell sleep. Follow poll_after_seconds when supplied.'
   + ' When a tool needs fresh UUIDs or stable request or result IDs, call studio.ids.new with the number of IDs needed.'
   + ' Use a different ID for each new item and keep those IDs on retry. Look up existing items in Studio.'
   + ' If an editing capability is missing, check get_page_context for installableModules. An entry marked install to use '
@@ -17,6 +18,7 @@ export type CommandCaller = McpRun | { readonly kind: 'external-agent' };
 export function bindCommands(host: McpOperations & { tools: ToolSurface }) {
   const list = () => [...host.tools.tools.values()].map(tool => ({ ...tool, readOnly: tool.risk === 'read' }));
   return createCommandSurface<CommandCaller, ReturnType<typeof list>[number]>({
+    includeWaitTool: true,
     commands: { revision: host.tools.revision, list },
     async dispatch({ toolId: id, input, signal }, caller) {
       const result = 'emit' in caller ? await chatMcp(host, caller, { id, input, signal })

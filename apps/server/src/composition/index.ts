@@ -35,7 +35,7 @@ import { closeInOrder } from '../lifecycle.js';
 import { createMemoryReader } from '../memory.js';
 import { createModules } from '../modules.js';
 import { createModuleEngines } from '../module-engines.js';
-import { createStudioState, studioTools } from '../studio-tools.js';
+import { createStudioState, navigate, studioTools } from '../studio-tools.js';
 import { createCallQueue, createDispatcher } from '../tool-operations.js';
 import { createRouteRegistry } from '../route-registry.js';
 import { createToolSurface } from '../wiring.js';
@@ -109,7 +109,7 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   attachMedia({ files, library });
   rollback.push(() => video.service.close());
   const memory = memoryReader({ ...required, now: clock });
-  const editorLive = createEditorLive({ report: (error, step) => errors.reporter.record({ error, step, operation: 'editor.live' }).errorId });
+  const editorLive = mountEditorLive(errors, () => ({ routes, state }));
   const catalog = typeof required.modules === 'function' ? await required.modules(editorLive.editors)
     : required.modules ?? productionModules({ ...locations, editors: editorLive.editors }, pdfEngine());
   const editors = { root, sites: catalog.flatMap(definition => definition.editor ? [definition.editor] : []) };
@@ -184,6 +184,17 @@ async function mountMedia(input: HostInput, mediaInput: {
     return errors.reporter.record({ error, step: 'Run video job', operation: 'video.job' }).errorId;
   } });
   return { library, fonts, canvas, brands, media, video, cache, prepareAudio };
+}
+
+/** The channel to open editor pages. Showing an editor opens its page; `pages` is read then, because routes mount after the editors. */
+function mountEditorLive(errors: ReturnType<typeof createErrors>, pages: () => Pick<ReturnType<typeof mountModules>, 'routes' | 'state'>) {
+  const editorLive = createEditorLive({ report: (error, step) => errors.reporter.record({ error, step, operation: 'editor.live' }).errorId });
+  editorLive.editors.show = moduleId => {
+    const { routes, state } = pages();
+    const route = routes.table().workspace.find(page => page.editor?.moduleId === moduleId);
+    if (route) navigate(state, route.path);
+  };
+  return editorLive;
 }
 
 /** Studio's own memory use: the server, its parent and their child processes. */

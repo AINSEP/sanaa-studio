@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { externalDriverTools } from '@sanaa/chat-agent';
-import { META_TOOLS } from '@jini-ai/mcp';
+import { META_TOOLS, waitTool } from '@jini-ai/mcp';
 import { providerStatuses } from '@sanaa/contracts';
 import { z } from 'zod';
 import { chatCall, nativeTurn, ownerHeaders, subprocessFixture } from './fixtures/chat-host.js';
@@ -67,5 +67,5 @@ test('an Electron Studio ignores the variable', { timeout: 40_000 }, async conte
 });
 
 test('the driver starts with the tools a CLI sees in tools/list', () => {
-  assert.deepEqual([...externalDriverTools], Object.values(META_TOOLS));
+  assert.deepEqual([...externalDriverTools], [...Object.values(META_TOOLS), waitTool.name]);
 });

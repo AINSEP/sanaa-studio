@@ -99,7 +99,7 @@ async function verifyMcp(input: { address: string; importId: string }) {
   try {
     await mcp.connect(new StreamableHTTPClientTransport(new URL(address + '/mcp')));
     const { tools } = await mcp.listTools();
-    assert.deepEqual(tools.map(tool => tool.name), ['search_tools', 'describe_tool', 'execute_delegated_tool', 'execute_readonly_delegated_tool']);
+    assert.deepEqual(tools.map(tool => tool.name), ['search_tools', 'describe_tool', 'execute_delegated_tool', 'execute_readonly_delegated_tool', 'wait_for']);
     await verifyMcpRead(mcp, address, importId);
     await verifyMcpRename(mcp, address, importId);
     const input = { id: 'asset.trash', input: { id: importId } };

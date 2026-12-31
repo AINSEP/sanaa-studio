@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import { setTimeout as delay } from 'node:timers/promises';
+import test, { type TestContext } from 'node:test';
+import { documentDigest, type EditorDocument } from '@sanaa/contracts';
+import { encode, keyedEditor } from '@sanaa/craft/testing/keyed';
+import { createEditorDocument } from '../ui/document/index.js';
+
+/** The digest during replacement finishes on a worker. Keep advancing the page clock until the call settles. */
+async function answer(context: TestContext, request: Promise<unknown>) {
+  let settled = false;
+  const result = request.catch((error: unknown) => error).finally(() => { settled = true; });
+  for (let tick = 0; tick < 500 && !settled; tick++) {
+    await delay(1);
+    context.mock.timers.tick(250);
+  }
+  assert.ok(settled, 'The editor call should finish within the simulated deadline.');
+  return result;
+}
+
+test('a slow PSD download after a swap keeps the edited picture open', async context => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  const original = { name: 'Picture.psd', bytes: encode('original') };
+  const next = { name: original.name, bytes: encode('cutout, blur, text and vignette') };
+  let active: EditorDocument = original;
+  const page = keyedEditor({
+    opened: file => { active = file; },
+    pressed(key) {
+      if (key === 'C+o') page.pick();
+      if (key === 'C+s') {
+        const file = active;
+        setTimeout(() => page.download(file.name, file.bytes), file === original ? 0 : 16_000);
+      }
+    },
+  });
+  const editor = createEditorDocument(page.frame);
+  const expected = await documentDigest(original.bytes);
+  const result = await answer(context, editor.replace({ expected, next }));
+  assert.deepEqual(result, { replaced: true, saved: next });
+  assert.deepEqual(active, next);
+  assert.deepEqual(page.downloaded, []);
+});
+
+test('a missing save eventually reports the unanswered operation and restores downloads', async context => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  const page = keyedEditor({ pressed() {} });
+  const editor = createEditorDocument(page.frame);
+  const start = Date.now();
+  const result = await answer(context, editor.save());
+  assert.ok(Date.now() - start >= 30_000 && Date.now() - start <= 31_000);
+  assert.match(String(result), /PhotoCraft did not answer.*save/i);
+  page.download('Owner.psd', encode('manual'));
+  assert.deepEqual(page.downloaded, ['Owner.psd']);
+});

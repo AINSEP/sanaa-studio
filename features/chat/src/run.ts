@@ -1,5 +1,5 @@
 import type { ReplyRedactor } from './ports.js';
-import { chatTextChunks, Refusal, type ChatEvent, type ChatMessage, type Failure } from '@sanaa/contracts';
+import { chatRunMs, chatTextChunks, Refusal, type ChatEvent, type ChatMessage, type Failure } from '@sanaa/contracts';
 
 export type RunFailure = Omit<Failure, 'ok'>;
 export type Frame = ChatEvent | ({ kind: 'error' } & RunFailure) | { kind: 'end'; status: 'succeeded' | 'canceled' };
@@ -56,7 +56,7 @@ export function createRun(required: { id: string; token: string; assistant: Chat
     mcpReady() { mark('mcp-ready'); },
     stop() { if (!terminal.length && !abort.signal.aborted) { stopped = true; abort.abort(); } },
     revoke() { abort.abort(); },
-    expire() { abort.abort(new Refusal('unavailable', 'The CLI run timed out.')); },
+    expire() { abort.abort(new Refusal('unavailable', 'The reply stopped at the ' + chatRunMs / 60_000 + '-minute limit. Studio kept your finished work. Queued Craft jobs continue in the background. Send another message to continue.')); },
     isStopped: () => stopped,
     attach(write: (frame: Frame) => void) {
       if (listener) throw new Refusal('busy', 'The reply already has a reader.');

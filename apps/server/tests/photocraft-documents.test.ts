@@ -61,7 +61,9 @@ async function withEditorPage(version: string, work: (studio: Awaited<ReturnType
 async function studio_(version: string) {
   const root = await mkdtemp(join(tmpdir(), 'sanaa-documents-'));
   const page = livePage(version);
-  const modules = [photocraftModule({ engine: fakePhotoEngine().engine, editors: page.editors })];
+  const modules = async (live: typeof page.editors) => [photocraftModule({
+    engine: fakePhotoEngine().engine, editors: { ...live, connect: page.editors.connect },
+  })];
   const host = await compose({ root, path: '', parentPid: process.pid, pid: process.pid, windows: false, modules });
   const call = (id: string, input: unknown) => host.dispatcher.call({ id, input }, 'owner');
   const value = async (id: string, input: unknown) => {
@@ -76,8 +78,34 @@ async function studio_(version: string) {
     const found = asset.parse(await value('asset.get', { id }));
     return { ...found, content: await readFile(host.library.locate(found).path) };
   };
-  return { page, source, call, value, stored, close: async () => { await host.close(); await rm(root, { recursive: true, force: true }); } };
+  return { page, source, call, value, stored, host, close: async () => { await host.close(); await rm(root, { recursive: true, force: true }); } };
 }
+
+test('an agent open moves Studio from the Library to PhotoCraft after the page accepts the file', () =>
+  withEditorPage('0.24.6', async ({ source, host, value }) => {
+    const input = { assetId: source.id };
+    await value('photo.document.open', input);
+    assert.deepEqual(host.navigation(), { route: '/library', version: 0 });
+    const result = await host.dispatcher.call({ id: 'photo.document.open', input }, 'agent');
+    assert.ok(result.ok);
+    assert.deepEqual(host.navigation(), { route: '/modules/photocraft/editor', version: 1 });
+  }));
+
+test('queries return their answers without replacing the document or adding undo history', () =>
+  withEditorPage('0.24.6', async ({ page, source, value, call }) => {
+    await value('photo.document.open', { assetId: source.id });
+    const before = page.tabs[0];
+    const queries = ['type.fonts', 'layer.list'].map(command => ({ command, params: {} }));
+    const answer = await value('photo.document.edit', { steps: queries });
+    assert.equal(page.tabs[0], before);
+    assert.deepEqual(answer, { note: 'The open document is unchanged.',
+      output: queries.map(({ command }) => ({ command, text: JSON.stringify({ ran: command }) })) });
+    assert.equal((await call('photo.document.revert', {})).ok, false);
+    await value('photo.document.edit', { steps: [...queries, { command: 'image.adjustments.invert', params: {} }] });
+    assert.notEqual(page.tabs[0], before);
+    await value('photo.document.revert', {});
+    assert.deepEqual(page.tabs[0]?.bytes, before?.bytes);
+  }));
 
 test('open, edit and save: one document, a picture for the model, and a new Library item beside the untouched original', () =>
   withEditorPage('0.24.6', async ({ page, source, value, stored }) => {

@@ -55,7 +55,9 @@ export function photoPage(view: EditorView) {
     },
     async save(): Promise<EditorDocument> {
       const target = await canvas();
-      return captureDownload(view, { ask: () => pressKey(view, target, shortcuts.save), blocked: busy });
+      // PhotoCraft serializes the PSD before offering the download. A swap can need two saves within one server call.
+      return captureDownload(view, { ask: () => pressKey(view, target, shortcuts.save), ms: 30_000,
+        blocked: 'PhotoCraft did not answer the save request within 30 seconds. Check the open document before trying again.' });
     },
     /** Close the active document without keeping it; the caller has already taken a copy. */
     async close() {

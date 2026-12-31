@@ -49,6 +49,27 @@ async function until<T>(read: () => T | undefined): Promise<T> {
   throw new Error('Timed out waiting for the chat run.');
 }
 
+test('the 15-minute limit keeps partial text and explains how to continue', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const { history, saved } = fakeHistory();
+  let begin!: () => void;
+  const started = new Promise<void>(resolve => { begin = resolve; });
+  const provider = fakeProvider(async ({ signal, emit }) => {
+    emit({ kind: 'text', text: 'Partial reply' });
+    begin();
+    await new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }));
+    signal.throwIfAborted();
+    return {};
+  });
+  const service = serviceWith({ history, provider });
+  await service.start({ message: 'Hello', provider: 'local' });
+  await started;
+  context.mock.timers.tick(15 * 60_000);
+  context.mock.timers.reset();
+  const failed = await until(() => saved.find(row => row.runStatus === 'failed'));
+  assert.match(failed.content, /Partial reply\s+The reply stopped at the 15-minute limit.*finished work.*Send another message to continue/i);
+});
+
 test('a raw provider failure keeps its incident id in the saved reply', async () => {
   const { history, saved } = fakeHistory();
   const provider = fakeProvider(async () => { throw new Error('raw provider failure'); });
