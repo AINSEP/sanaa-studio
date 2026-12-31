@@ -97,6 +97,9 @@ export const parity = {
     'project.clip.delete': ['leave gap', 'ripple'], 'project.track.add': ['Video', 'Audio'],
     'project.track.remove': ['remove selected track'], 'project.history.list': ['load undo and redo availability'],
     'project.history.step': ['undo', 'redo'], 'project.delete': ['delete the open project'],
+    'project.version.list': ['list saved cuts'], 'project.version.get': ['inspect a saved document'],
+    'project.version.save': ['name the current revision'], 'project.version.restore': ['restore with a backup'],
+    'project.version.delete': ['request deletion of one saved cut'],
   },
   modules: {
     'modules.install': ['owner adds a catalog module'], 'modules.uninstall': ['owner removes an installed module and its downloaded engine'],

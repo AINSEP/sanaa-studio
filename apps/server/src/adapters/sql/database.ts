@@ -5,7 +5,7 @@ import { CompiledQuery } from 'kysely';
 import { observeNativeSqlite } from '@jini-ai/core/contracts/storage';
 import { createChatMaintenanceForKernel, startChatExpirySweep } from '@jini-ai/chat/store/runtime';
 import type { ChatDatabase } from '@jini-ai/chat/store/sqlite';
-import type { Migration, SqlPort } from '@sanaa/contracts';
+import type { Migration, TransactionalSql } from '@sanaa/contracts';
 import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
 
 /** Held until released, or until the process dies: the OS lets go of it. */
@@ -35,7 +35,8 @@ export async function openDatabase(required: { path: string; migrations: readonl
   // operation and table. Neither the SQL nor its values reach the trace.
   const source = observeNativeSqlite({ db: native, tables }, { observability: required.observability });
   const kernel = sqliteKernel<ChatDatabase>({ source });
-  const port: SqlPort = {
+  const port: TransactionalSql = {
+    transaction: work => kernel.transaction(work),
     async query(input) {
       const result = await kernel.run(db => db.executeQuery(CompiledQuery.raw(input.text, [...input.args ?? []])));
       return { rows: result.rows, affected: Number(result.numAffectedRows ?? 0) };

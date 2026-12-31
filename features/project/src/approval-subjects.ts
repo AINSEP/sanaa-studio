@@ -10,9 +10,11 @@ async function atRevision(projects: Projects, { id, revision }: Change) {
   return found?.revision === revision ? found : undefined;
 }
 
-export async function deleteProject(projects: Projects, { id }: Change): Promise<ApprovalSubject> {
+export async function deleteProject(projects: Projects, { id }: Change, count = 0): Promise<ApprovalSubject> {
   const found = await lookUp(() => projects.get({ id }));
   if (!found) return unread('Delete a video project that could not be looked up (ID {id})?', id);
+  if (count) return { sentence: 'Delete the video project {project} and all its restore points ({count})?',
+    values: { project: found.document.name, count }, covers: ['id', 'revision'] };
   return { sentence: 'Delete the video project {project}?', values: { project: found.document.name }, covers: ['id', 'revision'] };
 }
 

@@ -13,3 +13,7 @@ export interface SqlPort {
   query(required: { text: string; args?: readonly (string | number | null)[] }): Promise<{ rows: unknown[]; affected: number }>;
 }
 export type Migration = { id: string; sql: string; checksum: string };
+
+export interface TransactionalSql extends SqlPort {
+  transaction<T>(work: () => Promise<T>): Promise<T>;
+}
