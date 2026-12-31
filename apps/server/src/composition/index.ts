@@ -1,3 +1,4 @@
+import { openPlugins } from '../extensions/plugins/index.js';
 import { connectorSettings } from '../adapters/sql/connector-settings.js';
 import { connectorRoster } from '../extensions/connectors/roster.js';
 import { connectorManagement } from '../extensions/connectors/management.js';
@@ -128,9 +129,11 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   const project = slices.project.mount(db.port, { media: projectLibrary(library.service), render: projectRender(video, media.preflight),
     captionGeneration: { start: video.service.startCaption, prepareAudio, status: voice.captionStatus, transcribe: voice.transcribeCaption } });
   const connectors = required.connectors ?? openConnectors(secrets.connectorCredential);
+  const plugins = await openPlugins(root);
+  rollback.push(plugins.close);
   const packages = openAgentPlugins(root);
   const roster = connectorManagement(connectorRoster(connectorSettings(db.port), packages.servers));
-  tools.attach([library, bindMediaCache(cache), canvas, video, plugin, agentPluginTools(packages), roster, skillTools(openSkills(root)), secretTools(secrets, entry), connectorTools(connectors), chat, fonts, brands, project, mediaReferences({ canvas: canvas.service, project: project.service }), modules.contributor]);
+  tools.attach([library, bindMediaCache(cache), canvas, video, plugin, agentPluginTools(packages), roster, plugins, skillTools(openSkills(root)), secretTools(secrets, entry), connectorTools(connectors), chat, fonts, brands, project, mediaReferences({ canvas: canvas.service, project: project.service }), modules.contributor]);
   if (required.trace) tools.attach([observabilityTools(required.trace)]);
   if (required.desktopUpdates) tools.attach([{ tools: desktopUpdateTools(required.desktopUpdates) }]);
   await modules.start();
@@ -141,7 +144,7 @@ async function mountHost(input: HostInput, rollback: Rollback) {
     commands, tools, routes, settings, secrets: { store: secrets, entry }, mcp: commandHttp(commands), dispatcher, approvals, voice,
     chat: chat.service, chatRoutes: chatRuntime.routes(chat.service), library: library.service, proxies: cache.proxies, files, registry, errors, editors, editorLive, navigation: () => state.nav, modules,
     close: () => closeInOrder([
-      entry.stop, () => chat.service.close(), stopMaintenance, () => chatRuntime.close(), () => modules.close(dispatcher.idle), () => video.service.close(), () => files.close(), secrets.close, () => { db.close(); },
+      plugins.close, entry.stop, () => chat.service.close(), stopMaintenance, () => chatRuntime.close(), () => modules.close(dispatcher.idle), () => video.service.close(), () => files.close(), secrets.close, () => { db.close(); },
     ]),
   };
 }
