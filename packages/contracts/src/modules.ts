@@ -3,7 +3,7 @@ import { i18nKey, kebabId, modulesPrefix, routeDescriptor, slotContribution } fr
 
 /** A catalog sentence is longer than a label; it is still an English dictionary key. */
 const descriptionKey = z.string().trim().min(1).max(240);
-import { id, label, toolId, type Contributor } from './tools.js';
+import { id, label, toolId, type Outcome, type Contributor } from './tools.js';
 import type { CraftEditorSite } from './editors.js';
 import { provenance, type Asset, type MediaKind, type Probe } from './media.js';
 
@@ -204,7 +204,9 @@ export type ModuleViewHost = {
   /** Run a tool through the owner session. Resolves to the tool value, or `undefined` after a refusal (Studio shows the notice) or once the view unmounts. */
   invoke(id: string, input: unknown): Promise<unknown>;
   /** Run a read-only tool without refreshing Studio. Resolves to `undefined` after a refusal or once the view unmounts. */
-  read(id: string, input: unknown): Promise<unknown>;
+  read: ((id: string, input: unknown) => Promise<unknown>) & {
+    outcome?(id: string, input: unknown): Promise<Outcome | undefined>;
+  };
   /**
    * Follow a job through Studio's job event stream. `tool` is the module's read-only `*.job.get` tool. `onUpdate`
    * receives each new job state until it is final; Studio refreshes once when it ends. Returns an unsubscribe function,

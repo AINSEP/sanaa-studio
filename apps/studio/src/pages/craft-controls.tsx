@@ -4,9 +4,8 @@ import { asset, craftFinalStates, craftJob, type Asset, type CraftJob, type Medi
 import './craft-pages.css';
 import { useFollowJob } from '../shared/job-follower.js';
 import { assetUrl } from '../shared/api.js';
-import { z } from 'zod';
+import { usePicker } from './craft-assets.js';
 
-const listing = z.object({ items: z.array(asset), next: z.string().optional() });
 type Picker = {
   host: ModuleViewHost; value: string; choose(id: string): void; label: string;
   kind?: MediaKind; matches(asset: Asset): boolean;
@@ -14,30 +13,9 @@ type Picker = {
 
 export function CraftAssetPicker({ host, value, choose, label, kind, matches }: Picker) {
   const { t, read } = host;
-  const [items, setItems] = useState<Asset[]>([]);
-  const [next, setNext] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  useEffect(() => {
-    let active = true;
-    void read('library.list', { kind, limit: 100 }).then(value => {
-      if (!active) return;
-      const first = listing.safeParse(value);
-      setItems(first.data?.items ?? []);
-      setNext(first.data?.next ?? null);
-      setLoading(false);
-    });
-    return () => { active = false; };
-  }, [kind, read]);
+  const { items, more: loadMore, loading } = usePicker(read, kind);
+  const next = Boolean(loadMore);
   const chooseAsset = (event: ChangeEvent<HTMLSelectElement>) => choose(event.currentTarget.value);
-  const loadMore = async () => {
-    setLoading(true);
-    const result = listing.safeParse(await read('library.list', { kind, limit: 100, after: next ?? undefined }));
-    if (result.success) {
-      setItems(prior => [...prior, ...result.data.items]);
-      setNext(result.data.next ?? null);
-    }
-    setLoading(false);
-  };
   return <>
     <label>{t(label)}<select required value={value} onChange={chooseAsset}>
       <option value="">{t(loading ? 'Loading media…' : 'Choose from the Library')}</option>

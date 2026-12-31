@@ -33,3 +33,34 @@ test('a Craft picker keeps assets it read and shows that a later Library page fa
   assert.match(html, /Sample artwork/);
   assert.match(html, /role="alert"[^>]*>Studio could not read the complete Library list\./);
 });
+
+import { useCraftAssets as usePicker } from '../src/pages/CraftPageControls.js';
+
+test('a malformed first page is distinct from an empty picker and can be retried', async t => {
+  let valid = false;
+  const read = async () => valid ? { items: [] } : { items: false };
+  const hook = runHook(() => usePicker(read, 'project', undefined));
+  t.after(() => hook.unmount());
+  await hook.settle();
+  assert.equal(hook.current.result?.state, 'failed');
+  valid = true;
+  await hook.current.retry();
+  await hook.settle();
+  assert.equal(hook.current.result.state, 'ready');
+});
+
+test('a later picker failure retains the cursor and diagnostic reference', async t => {
+  const read = Object.assign(async () => ({ items: [], next: exampleId }), {
+    outcome: async (_id: string, input: unknown) => (input as { after?: string }).after
+      ? { ok: false as const, code: 'unavailable' as const, message: 'offline', errorId: 'ref' }
+      : { ok: true as const, value: { items: [], next: exampleId } },
+  });
+  const hook = runHook(() => usePicker(read, 'audio', undefined));
+  t.after(() => hook.unmount());
+  await hook.settle();
+  await hook.current.more?.();
+  await hook.settle();
+  assert.equal(hook.current.result?.state, 'incomplete');
+  assert.equal(hook.current.result.errorId, 'ref');
+  assert.ok(hook.current.more);
+});

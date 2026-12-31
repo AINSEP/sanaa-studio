@@ -1,30 +1,11 @@
 import { Button } from '@jini-ai/ui-kit/react';
-import { useCallback, useEffect, useState, type ChangeEvent } from 'react';
-import { asset, craftFinalStates, type Asset, type MediaKind, type ModuleViewHost } from '@sanaa/contracts';
+import { useCallback, useState, type ChangeEvent } from 'react';
+import { craftFinalStates, type Asset, type ModuleViewHost } from '@sanaa/contracts';
 import { documentJob } from '@sanaa/craft/document';
-import { z } from 'zod';
+export { usePicker as useCraftAssets } from './craft-assets.js';
 import { useFollowJob } from '../shared/job-follower.js';
 
-const libraryPage = z.object({ items: z.array(asset), next: z.string().nullable().optional() });
 const jobResult = documentJob;
-
-export function useCraftAssets(read: ModuleViewHost['read'], kind: MediaKind, revision: string | undefined) {
-  const [page, setPage] = useState<{ kind: MediaKind; revision?: string; items: Asset[]; next?: string | null }>();
-  const current = page?.kind === kind && page.revision === revision ? page : undefined;
-  useEffect(() => {
-    let live = true;
-    void read('library.list', { kind, limit: 100 }).then(value => {
-      if (live) setPage({ kind, revision, items: [], ...libraryPage.safeParse(value).data });
-    });
-    return () => { live = false; };
-  }, [kind, read, revision]);
-  const more = async () => {
-    if (!current?.next) return;
-    const next = libraryPage.safeParse(await read('library.list', { kind, limit: 100, after: current.next })).data;
-    if (next) setPage(previous => previous === current ? { ...current, items: [...current.items, ...next.items], next: next.next } : previous);
-  };
-  return { items: current?.items ?? [], more: current?.next ? more : undefined };
-}
 
 export function useCraftJob(host: ModuleViewHost, statusTool: string) {
   const [job, setJob] = useState<ReturnType<typeof jobResult.parse>>();

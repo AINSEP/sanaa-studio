@@ -55,7 +55,11 @@ export function ModulePageView({ View, calls }: { View: ComponentType<ModulePage
 /** A view's tool calls and job subscriptions, all dropped or stopped once the view unmounts. */
 function useGuardedCalls(calls: Calls): Calls {
   const invoke = useMountedInvoke(calls.invoke as Invoke);
-  const read = useMountedInvoke(calls.read);
+  const legacy = useMountedInvoke(calls.read);
+  const outcome = useMountedInvoke(calls.read.outcome ?? noOutcome);
+  const read = useMemo(() => calls.read.outcome ? Object.assign(legacy, { outcome }) : legacy, [legacy, outcome, calls.read]);
   const followJob = useMountedFollow(calls.followJob);
   return useMemo(() => ({ invoke, read, followJob }), [invoke, read, followJob]);
 }
+
+const noOutcome = async () => undefined;
