@@ -221,3 +221,27 @@ test('document launches allow more steps up to ten minutes', async () => {
   assert.ok(documentTime(5) > documentTime(1));
   assert.equal(documentTime(1000), 600_000);
 });
+
+test('a query blocked by a dialog preserves both edits and their step counts', () =>
+  withEditorPage('0.24.6', async ({ page, source, value }) => {
+    await value('photo.document.open', { assetId: source.id });
+    const original = page.tabs[0]!;
+    await value('photo.document.edit', invert);
+    const first = page.tabs[0]!;
+    page.box.onSwap = true;
+    const query = { steps: [{ command: 'layer.list', params: {} }] };
+    const edit = await value('photo.document.edit', { steps: [...query.steps, ...invert.steps] });
+    assert.match(said(edit), /Do not run the steps again/);
+    const second = page.tabs[0];
+    assert.equal(pictured(await value('photo.document.edit', query)), true);
+    page.box.onSwap = false;
+    await value('photo.document.answer', { inputs: [{ key: 'Enter' }] });
+    assert.deepEqual(await value('photo.document.edit', query), { note: 'The open document is unchanged.',
+      output: [{ command: 'layer.list', text: JSON.stringify({ ran: 'layer.list' }) }] });
+    assert.equal(page.tabs[0], second);
+    assert.deepEqual(page.counts, [1, 2]);
+    await value('photo.document.revert', {});
+    assert.deepEqual(page.tabs[0], first);
+    await value('photo.document.revert', {});
+    assert.deepEqual(page.tabs[0], original);
+  }));
