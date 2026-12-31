@@ -29,7 +29,7 @@ export function openLocalTrace({ path, appVersion, role, commit }: { path: strin
   const known = commit && commit !== 'unknown' ? commit : buildCommit;
   const location = { appName: 'sanaa', dataDir: dirname(path) };
   const trace = openDefaultLocalTrace(location, {
-    path, appVersion, processRole: role, ...(known ? { commit: known } : {}), open: openSqliteTraceDatabase, openReader: openSqliteTraceReadConnection,
+    recordAiCost: true, path, appVersion, processRole: role, ...(known ? { commit: known } : {}), open: openSqliteTraceDatabase, openReader: openSqliteTraceReadConnection,
     retention: { maxAgeMs: 60 * 24 * 60 * 60_000, maxBytes: 250 * 1_048_576 },
   });
   if (!trace) return;

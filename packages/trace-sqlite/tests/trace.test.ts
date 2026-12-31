@@ -8,7 +8,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { openSqliteTraceDatabase } from '@jini-ai/provider-plugins/observability-sqlite-trace/load';
 import { TraceUnavailableError, traceUnavailable } from '../src/errors.js';
-import { openSqliteTrace } from '../src/index.js';
+import { openLocalTrace, openSqliteTrace } from '../src/index.js';
 
 const openTraceDatabase = (required: { path: string }) => openSqliteTraceDatabase(required, { validateSchema: false });
 const fixtureDirectory = fileURLToPath(new URL('./fixtures/plugin/', import.meta.url));
@@ -25,6 +25,28 @@ function fixtureState(): FixtureState | undefined {
 function settings(directory: string) {
   return { path: join(directory, 'trace.sqlite'), scenario: 'test', commit: 'fixture' };
 }
+
+test('local runs keep reported cost and leave interrupted usage unknown', async context => {
+  const directory = await mkdtemp(join(tmpdir(), 'sanaa-cost-'));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const { path } = settings(directory);
+  const trace = openLocalTrace({ path });
+  assert.ok(trace);
+  const at = Date.now();
+  try {
+    for (const costUsd of [0.125, null]) {
+      const traceId = String(costUsd);
+      trace.aiTrace.record({ kind: 'run_started', traceId, runId: traceId, at, agentId: 'fixture',
+        provider: null, model: null, sessionId: null, input: null, tags: [] });
+      trace.aiTrace.record({ kind: 'run_finished', traceId, at, outcome: costUsd === null ? 'cancelled' : 'succeeded',
+        error: null, totals: { turns: 1, toolCalls: 0, toolErrors: 0, inputTokens: null, outputTokens: null, costUsd } });
+    }
+  } finally { await trace.close(); }
+  const db = new DatabaseSync(path, { readOnly: true });
+  try {
+    assert.deepEqual(db.prepare('SELECT cost_usd FROM runs ORDER BY trace_id').all().map(row => row.cost_usd), [0.125, null]);
+  } finally { db.close(); }
+});
 
 async function writePlugin(optional: { entry?: Buffer; digestOf?: Buffer } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'sanaa-trace-plugin-'));
