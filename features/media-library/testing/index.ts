@@ -33,7 +33,7 @@ export async function runLibraryContract(repos: Pick<LibraryDeps, 'assets' | 'fo
   assert.deepEqual((await service.list({ limit: 10 })).items, [], 'Trashed assets are hidden from active reads.');
   assert.equal((await service.list({ limit: 10, trash: true })).items.length, 1, 'Trash is recoverable.');
   await service.trash({ id: asset.id, restore: true });
-  assert.deepEqual(await service.counts({ folderId: second }), { all: 1, images: 1, videos: 0, trash: 0 });
-  assert.deepEqual(await service.counts({ query: 'unknown' }), { all: 0, images: 0, videos: 0, trash: 0 });
+  assert.deepEqual(await service.counts({ folderId: second }), { all: 1, images: 1, audio: 0, videos: 0, trash: 0 });
+  assert.deepEqual(await service.counts({ query: 'unknown' }), { all: 0, images: 0, audio: 0, videos: 0, trash: 0 });
   assert.deepEqual(await service.available(asset.id), renamed, 'Restore retains original content and current metadata.');
 }

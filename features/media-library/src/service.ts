@@ -143,10 +143,14 @@ export function createLibrary(deps: LibraryDeps): LibraryService {
 
 /**
  * A PSD stays a project (editors open it, and no canvas layer or web page can draw the file itself), but it is a
- * picture to its owner: the Images tab asks for it beside the images, and counts it there.
+ * picture to its owner: the Images tab asks for it beside the images, and counts it there. The same browsing flag includes SVGs while preserving their vector kind.
  */
 function ofKind(asset: Asset, { kind, includePsd }: ListInput) {
-  return !kind || mediaKindOf(asset.mime) === kind || (!!includePsd && kind === 'image' && asset.mime === psdMime);
+  return !kind || mediaKindOf(asset.mime) === kind || (!!includePsd && kind === 'image' && libraryImage(asset));
+}
+
+function libraryImage(asset: Asset) {
+  return asset.mime === psdMime || asset.mime === 'image/svg+xml';
 }
 
 function inScope(asset: Asset, scope: Scope) {
@@ -155,7 +159,7 @@ function inScope(asset: Asset, scope: Scope) {
 }
 
 async function countAssets(repo: Records<Asset>, scope: Scope): Promise<LibraryCounts> {
-  const counts = { all: 0, images: 0, videos: 0, trash: 0 };
+  const counts = { all: 0, images: 0, audio: 0, videos: 0, trash: 0 };
   let after: string | undefined;
   for (;;) {
     const rows = await repo.list({ after, limit: 100 });
@@ -169,8 +173,9 @@ function addCount(counts: LibraryCounts, asset: Asset) {
   if (asset.trashedAt !== null) { counts.trash++; return; }
   counts.all++;
   const kind = mediaKindOf(asset.mime);
-  if (kind === 'image' || asset.mime === psdMime) counts.images++;
+  if (kind === 'image' || libraryImage(asset)) counts.images++;
   else if (kind === 'video') counts.videos++;
+  else if (kind === 'audio') counts.audio++;
 }
 
 type ImportInput = { id: string; uploadId: string; name: string; folderId: string | null; distinct?: boolean };

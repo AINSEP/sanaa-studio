@@ -15,7 +15,7 @@ import { ensureSpace } from './disk.js';
 
 export { maxMediaBytes };
 export const maxRenderBytes = studioLimits.renderBytes;
-type SealOptions = { name?: string; knownProbe?: Probe; kind?: 'render' | 'srt' };
+type SealOptions = { allowedContentTypes?: ReadonlySet<string>; name?: string; knownProbe?: Probe; kind?: 'render' | 'srt' };
 type MediaOptions = {
   probeMedia?(input: { path: string; mime: Asset['mime']; kind: 'audio' | 'video' }): Promise<Probe>;
   probePdf?(path: string): Promise<Probe | undefined>;
@@ -73,6 +73,7 @@ async function sealFile(required: SealOptions & MediaOptions & { path: string; b
       name: name ?? path, limit: required.kind === 'render' ? maxRenderBytes : undefined, sidecar: required.kind === 'srt',
     });
     const { mime, bytes } = media;
+    if (required.allowedContentTypes && !required.allowedContentTypes.has(mime)) throw new Refusal('invalid_input', 'Unsupported media type.');
     await ensureSpace(blobs, bytes);
     const blob = await copyAndHash(file, { temporary, bytes });
     const probe = knownProbe ?? await probeFile({ ...required, media, path: temporary });
@@ -169,9 +170,9 @@ export async function createMediaFiles(root: string, options: MediaOptions = {})
     stage: leases.stage,
     release: leases.release,
     close: leases.close,
-    async accept(uploadId: string) {
+    async accept(uploadId: string, allowedContentTypes?: ReadonlySet<string>) {
       const { path, name } = leases.staged(uploadId, 'media');
-      const { project, file } = await sealFile({ path, name, blobs, ...options });
+      const { project, file } = await sealFile({ path, name, blobs, allowedContentTypes, ...options });
       return { ...file, provenance: project ? { sourceIds: [], operation: 'asset.import', params: project } : null };
     },
     async readFont(uploadId: string) { return readFile(leases.staged(uploadId, 'font').path); },

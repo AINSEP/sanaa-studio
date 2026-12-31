@@ -1,6 +1,7 @@
 import { bindProductUsage } from '../product-usage.js';
 import { openPlugins } from '../extensions/plugins/index.js';
 import { connectorSettings } from '../adapters/sql/connector-settings.js';
+import { generatedMedia, type MediaResults } from '../generated-media/index.js';
 import { bindJobRuns } from '../adapters/jini/job-records.js';
 import type { LocalTrace } from '@sanaa/trace-sqlite';
 import { observabilityTools } from '../adapters/jini/observability.js';
@@ -70,7 +71,7 @@ type ModuleSource = readonly ModuleDefinition[] | ((editors: LiveEditors) => Pro
  * `modules` is the module catalog; it defaults to the production catalog. Tests and development pass the fixture here.
  * `engineInstaller` downloads module engines into `root`; tests pass one that serves small local archives.
  */
-type ComposeOptions = { connectorExchange?: Parameters<typeof connectorManagement>[2]; connectors?: Connectors; desktopUpdates?: DesktopUpdateCall; root: string; path: string; parentPid: number; pid: number; windows: boolean; mediaPlugin?: string; bundledSkillsRoot?: string; agent?: ChatProvider; pdfLaunch?: EngineLauncher;
+type ComposeOptions = { mediaResults?: MediaResults; connectorExchange?: Parameters<typeof connectorManagement>[2]; connectors?: Connectors; desktopUpdates?: DesktopUpdateCall; root: string; path: string; parentPid: number; pid: number; windows: boolean; mediaPlugin?: string; bundledSkillsRoot?: string; agent?: ChatProvider; pdfLaunch?: EngineLauncher;
   fontCatalog?: FontCatalog; textFonts?: string; folderPicker?: FolderPicker; voiceSource?: string; modules?: ModuleSource; engineInstaller?: ModuleInstaller; observability?: ObservabilityPort; trace?: LocalTrace; agentSelfApproval?: boolean; onLocalAccessLocked?: Parameters<typeof studioTools>[0]['onLocalAccessLocked'] };
 
 export async function compose(required: ComposeOptions) {
@@ -95,7 +96,7 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   const { root } = required;
   const [activity, settings] = [createActivity({ sql: db.port, now: clock }), createSettingsStore({ sql: db.port, now: clock })] as const;
   const approvals = createApprovals(clock, { agentSelfApproval: required.agentSelfApproval });
-  const { chat, chatRuntime, stopMaintenance, attachMedia } = await mountAssistant(input, { settings, approvals }, rollback);
+  const { chat, chatRuntime, stopMaintenance, attachMedia, generated } = await mountAssistant(input, { settings, approvals }, rollback);
   const installer = createInstaller({ root, path: required.path, windows: required.windows });
   const locations = { root, windows: required.windows, mediaPath: required.path };
   let pdf: ReturnType<typeof productionPdfEngine> | undefined;
@@ -129,7 +130,7 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   rollback.push(plugins.close);
   const packages = openAgentPlugins(root);
   const roster = connectorManagement(connectorRoster(connectorSettings(db.port), packages.servers), secrets.connectorCredential, required.connectorExchange);
-  tools.attach([library, bindMediaCache(cache), canvas, video, plugin, agentPluginTools(packages), roster, plugins, skillTools(openSkills(root)), secretTools(secrets, entry), connectorTools(connectors), chat, fonts, brands, project, mediaReferences({ canvas: canvas.service, project: project.service }), modules.contributor]);
+  tools.attach([library, generated.bind({ files, library }), bindMediaCache(cache), canvas, video, plugin, agentPluginTools(packages), roster, plugins, skillTools(openSkills(root)), secretTools(secrets, entry), connectorTools(connectors), chat, fonts, brands, project, mediaReferences({ canvas: canvas.service, project: project.service }), modules.contributor]);
   if (required.trace) tools.attach([observabilityTools(required.trace)]);
   if (required.desktopUpdates) tools.attach([{ tools: desktopUpdateTools(required.desktopUpdates) }]);
   await modules.start();
@@ -153,10 +154,11 @@ async function mountHost(input: HostInput, rollback: Rollback) {
 async function mountAssistant({ required, db, errors, clock }: HostInput,
   { settings, approvals }: { settings: ReturnType<typeof createSettingsStore>; approvals: ReturnType<typeof createApprovals> }, rollback: Rollback) {
   const { root } = required;
+  const generated = generatedMedia(root, required.mediaResults);
   let library: ChatMedia | undefined;
   const chatRuntime = await createChatRuntime({ root, errors, picker: required.folderPicker, media: () => library! });
   rollback.push(() => chatRuntime.close());
-  const chat = await slices.chat.mount({ db, root, provider: withCliCards(withAgentSettings(required.agent ?? offline, settings), approvals), approvals, errors, clock,
+  const chat = await slices.chat.mount({ db, root, provider: withCliCards(withAgentSettings(generated.wrap(required.agent ?? offline), settings), approvals), approvals, errors, clock,
     runtime: chatRuntime, selection: { read: () => settings.chatProvider(), save: provider => settings.setChatProvider(provider) } });
   rollback.push(() => chat.service.close());
   const { historyCompaction } = await settings.read();
@@ -164,7 +166,7 @@ async function mountAssistant({ required, db, errors, clock }: HostInput,
     onError: error => { errors.reporter.record({ error, operation: 'chat.history', step: 'Maintain chat history' }); },
   });
   rollback.push(stopMaintenance);
-  return { chat, chatRuntime, stopMaintenance, attachMedia: (value: ChatMedia) => { library = value; } };
+  return { chat, chatRuntime, stopMaintenance, generated, attachMedia: (value: ChatMedia) => { library = value; } };
 }
 
 async function mountMedia(input: HostInput, mediaInput: {
