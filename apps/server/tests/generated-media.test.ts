@@ -96,3 +96,20 @@ test('a linked default folder cannot redirect the chat grant', async t => {
   assert.equal((await app.save({ path: 'outside.svg' })).ok, false);
   assert.equal((await app.host.library.counts({})).all, 0);
 });
+
+test('the MCP command route passes the grant only for the calling chat', async t => {
+  const app = await fixture();
+  t.after(app.close);
+  const path = 'picture.svg';
+  await writeFile(join(app.workingDirectory, path), artwork);
+  const request = () => new Request('http://localhost/mcp', { method: 'POST',
+    headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'execute_delegated_tool',
+      arguments: { toolId: id, input: { path } } } }) });
+  const external = await app.host.mcp(request(), { kind: 'external-agent' });
+  assert.match(await external.text(), /invalid_input/);
+  const reply = await app.host.mcp(request(), app.run);
+  assert.equal(reply.status, 200);
+  assert.match(await reply.text(), /Generated\.svg/);
+  assert.equal((await app.host.library.counts({})).images, 1);
+});
