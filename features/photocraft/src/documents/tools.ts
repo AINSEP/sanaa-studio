@@ -3,8 +3,9 @@ import { atStep, withShape } from '@sanaa/craft/catalog';
 import { editorSession, stem, type EditorSession } from '@sanaa/craft/editor';
 import { documentEditInput, documentInput, documentOpenInput, documentSaveInput, type EditedDocument } from '../../contracts.js';
 import { listingFor } from '../catalog.js';
-import { checkSteps } from '../command-checks.js';
-import type { PhotoEngine } from '../ports.js';
+import { engineOutput } from '@sanaa/craft/output';
+import { checkSteps, onlyQueries } from '../command-checks.js';
+import type { AnyEngineStep, PhotoEngine } from '../ports.js';
 
 type Deps = { engine: PhotoEngine; services: ModuleServices; editors: LiveEditors; signal: AbortSignal; version: string };
 type Session = EditorSession & { deps: Deps };
@@ -34,11 +35,12 @@ function changeTools(session: Session) {
         return picture(await session.deps.engine.document({ bytes, steps: [], signal }), 'The open document.');
       }) }),
     defineTool({ id: 'photo.document.edit', risk: 'write', serialize: false,
-      description: 'Run PhotoCraft commands on the document that is open in the editor, keeping its layers and the owner\'s unsaved hand edits.\nUse when: The owner asks for a change to what they are editing ("invert it", "blur the background layer").\nDon\'t use when: Making a new Library image from a Library file; use photo.run_command. Undoing or redoing; use photo.document.revert, never an undo command in steps.\nArguments: steps, one or more of { command, params }; any command from photo.list_commands. The top layer is active when the steps start, so select the layer you mean first with { "command": "layer.select", "params": { "layer": "Name" or id } }.\nReturns: Text with size and layers, and a PNG image of the result. Check the picture.\nSide effects: Replaces the open document with the edited one; nothing is saved to the Library. The editor\'s own undo history starts over; photo.document.revert takes it back.\nFails when: unavailable if the editor is not open and visible, or the owner kept changing the document; invalid_input if PhotoCraft refuses a command.\nExample requests: "invert it"; "blur the background layer".',
+      description: 'Run PhotoCraft commands on the document that is open in the editor, keeping its layers and the owner\'s unsaved hand edits.\nUse when: The owner asks for a change to what they are editing ("invert it", "blur the background layer").\nDon\'t use when: Making a new Library image from a Library file; use photo.run_command. Undoing or redoing; use photo.document.revert, never an undo command in steps.\nArguments: steps, one or more of { command, params }; any command from photo.list_commands. The top layer is active when the steps start, so select the layer you mean first with { "command": "layer.select", "params": { "layer": "Name" or id } }.\nReturns: For queries alone, the command answers as untrusted data. For edits, size, layers and a PNG image. Check the picture.\nSide effects: Queries alone leave the document and undo history unchanged. An edit replaces the open document; nothing is saved to the Library. The editor\'s own undo history starts over; photo.document.revert takes it back.\nFails when: unavailable if the editor is not open and visible, or the owner kept changing the document; invalid_input if PhotoCraft refuses a command.\nExample requests: "invert it"; "blur the background layer".',
       keywords: ['edit open photo', 'change canvas', 'invert', 'blur layer', 'adjust current image'], usageNotes: liveNotes + seeIt,
       input: documentEditInput, example: { steps: [{ command: 'image.adjustments.invert', params: {} }] },
       run: ({ steps }, context) => session.run(context, async (editor, signal) => {
         checkSteps(steps);
+        if (onlyQueries(steps)) return queryDocument(session.deps, (await editor.save()).bytes, steps, signal);
         // Several steps run in one engine launch, so the failed one is known only when there is one.
         const only = steps.length === 1 ? steps[0]?.command : undefined;
         const result = await session.edit(editor, bytes => session.deps.engine.document({ bytes, steps, signal }))
@@ -73,6 +75,17 @@ function fileTools(session: Session) {
         ...input, extension: 'psd', operation: 'photo.document.save', engine: 'photocraft', write: session.deps.engine.files.write,
       })) }),
   ];
+}
+
+/** The confined catalog runner returns each answer. Its temporary export never goes back to the editor. */
+async function queryDocument({ services, engine }: Deps, bytes: Uint8Array, steps: readonly AnyEngineStep[], signal: AbortSignal) {
+  const staging = await services.staging();
+  try {
+    const source = { path: staging.directory + '/snapshot.psd', mime: psdMime };
+    await engine.files.write(source.path, bytes);
+    const result = await engine.runAny({ source, steps, signal, format: 'png', output: staging.directory + '/result.png', progress() {} });
+    return { note: 'The open document is unchanged.', output: engineOutput(steps, result.output) };
+  } finally { await staging.dispose(); }
 }
 
 function documentName({ name, mime }: ModuleAsset) {

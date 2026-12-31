@@ -79,6 +79,22 @@ async function studio_(version: string) {
   return { page, source, call, value, stored, close: async () => { await host.close(); await rm(root, { recursive: true, force: true }); } };
 }
 
+test('queries return their answers without replacing the document or adding undo history', () =>
+  withEditorPage('0.24.6', async ({ page, source, value, call }) => {
+    await value('photo.document.open', { assetId: source.id });
+    const before = page.tabs[0];
+    const queries = ['type.fonts', 'layer.list'].map(command => ({ command, params: {} }));
+    const answer = await value('photo.document.edit', { steps: queries });
+    assert.equal(page.tabs[0], before);
+    assert.deepEqual(answer, { note: 'The open document is unchanged.',
+      output: queries.map(({ command }) => ({ command, text: JSON.stringify({ ran: command }) })) });
+    assert.equal((await call('photo.document.revert', {})).ok, false);
+    await value('photo.document.edit', { steps: [...queries, { command: 'image.adjustments.invert', params: {} }] });
+    assert.notEqual(page.tabs[0], before);
+    await value('photo.document.revert', {});
+    assert.deepEqual(page.tabs[0]?.bytes, before?.bytes);
+  }));
+
 test('open, edit and save: one document, a picture for the model, and a new Library item beside the untouched original', () =>
   withEditorPage('0.24.6', async ({ page, source, value, stored }) => {
     const before = (await stored(source.id)).content;

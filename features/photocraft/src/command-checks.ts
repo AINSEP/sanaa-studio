@@ -16,6 +16,10 @@ export const photoHygiene = {
     && (documentPathCommands.has(command) || documentPathPrefixes.some(prefix => command.startsWith(prefix))),
 };
 
+// The catalog has no effect flag. Unknown commands and mixed batches must still go through the edit path.
+const queries = new Set(['type.fonts', 'layer.list', 'document.pixel']);
+export const onlyQueries = (steps: readonly AnyCommandStep[]) => steps.every(step => queries.has(step.command));
+
 const stepIssues = (steps: readonly AnyCommandStep[]) => craftStepIssues(steps, photoHygiene);
 export const checkSteps = (steps: readonly AnyCommandStep[]) => checkCraftSteps(steps, photoHygiene);
 
