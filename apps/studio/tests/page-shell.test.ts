@@ -6,6 +6,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { I18nProvider } from '@jini-ai/ui';
 import { builtinRoutes, createRouteTable } from '@sanaa/contracts';
 import { dictionaries } from '../src/i18n.js';
+import { createApi } from '../src/shared/api.js';
+import { InstalledList, type InstalledRow } from '../src/shared/installed-list.js';
+import type { SectionSession } from '../src/shared/use-section.js';
 import { AgentPluginsPage } from '../src/sections/agent-plugins/index.js';
 import { ConnectorsPage } from '../src/sections/connectors/index.js';
 import { PluginsPage } from '../src/sections/plugins/index.js';
@@ -21,18 +24,32 @@ import { Toast } from '../src/shell/Toast.js';
 const render = (children: ReactNode) => renderToStaticMarkup(createElement(I18nProvider, { dictionaries, initialLocale: 'en', children }));
 const noop = () => undefined;
 
-test('each section page says what it is for and that nothing is there yet, with no buttons', () => {
-  const sections: [ComponentType, string][] = [
+test('each section page says what it is for and does not claim to be empty before it has looked', () => {
+  const sections: [ComponentType<{ session: SectionSession }>, string][] = [
     [PluginsPage, 'Plugins add features to Studio itself.'], [AgentPluginsPage, 'Agent plugins give the AI new tools and know-how.'],
     [SkillsPage, 'Skills are saved instructions.'], [ConnectorsPage, 'Connectors are outside services you sign in to.'],
     [SecretsPage, 'Secrets are your saved keys.'],
   ];
+  const session: SectionSession = { api: createApi(async () => Response.json({ ok: true, value: [] })), stamp: 0,
+    refresh: async () => undefined, setNotice: noop, setSuccess: noop };
   for (const [Page, sentence] of sections) {
-    const html = render(createElement(Page));
+    const html = render(createElement(Page, { session }));
     assert.ok(html.includes(sentence), sentence);
-    assert.match(html, /Nothing here yet/);
-    assert.doesNotMatch(html, /<button/);
+    assert.match(html, /Loading page/);
+    assert.doesNotMatch(html, /Nothing here yet/);
   }
+});
+
+test('the added items list offers only what each item allows', () => {
+  const list = (rows: readonly InstalledRow[]) => render(createElement(InstalledList,
+    { label: 'Skills', rows, loaded: true, busy: false, retry: noop, empty: createElement('p', null, 'none added') }));
+  assert.match(list([]), /none added/);
+  const fixed = list([{ id: 'a', name: 'studio-docs', facts: ['Comes with an agent plugin.'] }]);
+  assert.match(fixed, /studio-docs/);
+  assert.doesNotMatch(fixed, /<button|type="checkbox"|none added/);
+  const changeable = list([{ id: 'b', name: 'review', toggle: { on: true, change: noop }, remove: noop }]);
+  assert.match(changeable, /aria-label="Use review"/);
+  assert.match(changeable, /aria-label="Remove review"/);
 });
 
 test('nothing people read calls a section Integrations', async () => {

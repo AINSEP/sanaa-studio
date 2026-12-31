@@ -21,7 +21,7 @@ test('agent plugin upload, activation, guidance and digest-bound removal use the
   const installed = await call('agent_plugins.install', { archiveBase64, sha256 });
   assert.deepEqual(installed, { ok: true, value: { pluginId, digest: sha256, enabled: true } });
   assert.deepEqual(await call('agent_plugins.list', {}), { ok: true, value: [
-    { pluginId, version: '1.0.0', description: 'Review a draft', enabled: true, archiveDigests: [sha256] },
+    { pluginId, version: '1.0.0', description: 'Review a draft', enabled: true, archiveDigests: [sha256], skills: ['review'] },
   ] });
   const guidance = { pluginId, skill: 'review' };
   assert.deepEqual(await call('agent_plugins.set_enabled', { pluginId, enabled: false }),

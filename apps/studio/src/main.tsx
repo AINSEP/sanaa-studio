@@ -63,7 +63,7 @@ const CanvasPage = lazyWorkspace('CanvasPage', async () => {
 const BrandPage = lazyView('BrandPage', () => import('./pages/BrandPage.js').then(page => ({ default: page.BrandPage })));
 const FontsPage = lazyView('FontsPage', () => import('./pages/FontsPage.js').then(page => ({ default: page.FontsPage })));
 const VideoPage = lazyWorkspace('VideoPage', () => import('./pages/VideoPage.js').then(page => ({ default: page.VideoPage })));
-const sectionViews: Partial<Record<string, ComponentType<object>>> = {
+const sectionViews: Partial<Record<string, ComponentType<{ session: Session }>>> = {
   '/plugins': lazyView('PluginsPage', () => import('./sections/plugins/index.js').then(page => ({ default: page.PluginsPage }))),
   '/agent-plugins': lazyView('AgentPluginsPage', () => import('./sections/agent-plugins/index.js').then(page => ({ default: page.AgentPluginsPage }))),
   '/skills': lazyView('SkillsPage', () => import('./sections/skills/index.js').then(page => ({ default: page.SkillsPage }))),
@@ -169,7 +169,7 @@ function ShellPages({ page, changed, links, ...props }: ShellPageProps) {
   if (page === '/settings') return <SettingsPage {...props}/>;
   if (page === '/observability') return <ObservabilityScreen api={props.session.api} tab={props.tab}/>;
   const Section = page === undefined ? undefined : sectionViews[page];
-  return Section ? <Section/> : null;
+  return Section ? <Section session={props.session}/> : null;
 }
 
 function Workspace({ session, nav }: { session: Session; nav: ReturnType<typeof useNavigation> }) {
