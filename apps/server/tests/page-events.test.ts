@@ -69,11 +69,12 @@ async function checkIngress(address: string, cookie: string) {
 function assertTrace(path: string) {
   const db = new DatabaseSync(path, { readOnly: true });
   try {
-    const failures = db.prepare('SELECT name, message FROM spans JOIN errors USING (span_id) WHERE failed = 1').all();
+    const failures = db.prepare('SELECT name, message, outcome FROM spans JOIN errors USING (span_id) WHERE failed = 1').all();
     const recorded = (name: string, reason: RegExp) => failures.some(row => row.name === name && reason.test(String(row.message)));
     assert.ok(recorded('http.request', /403/));
     assert.ok(recorded('http.request', /not_found|404/));
     assert.ok(recorded('fixture.read', /conflict/));
+    assert.equal(failures.find(row => row.name === 'fixture.read')?.outcome, 'failed');
     const errors = db.prepare("SELECT message, attributes FROM errors WHERE operation = 'window.error'").all();
     assert.equal(errors.length, 1);
     assert.equal(errors[0]?.message, 'Window error');

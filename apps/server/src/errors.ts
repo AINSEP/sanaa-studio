@@ -82,7 +82,7 @@ export async function operation<T>(errors: ReturnType<typeof createErrors>, requ
     },
     classify: value => {
       const reason = failureReason(value, required.responseStatus?.());
-      return { outcome: reason ?? 'completed', failed: reason !== undefined };
+      return reason ? { outcome: 'failed', failed: true } : { outcome: 'completed', failed: false };
     },
   }, { audience: 'authorized' });
   if (run.ok) return run.value;
