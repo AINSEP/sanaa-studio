@@ -31,3 +31,11 @@ test('Word Count runs only while installed and enabled, including after restart'
     { ok: true, value: { removed: true } });
   assert.deepEqual(await call('plugins.list', {}), { ok: true, value: [] });
 });
+
+test('the bundled worker runs the registered filter and refuses a different entry', async () => {
+  const { runBundled } = await import('../src/extensions/plugins/runner.js');
+  const plugin = { pluginId: 'word-count', entryPath: 'word-count',
+    capabilities: ['hooks.attach', 'content.read', 'content.extend'], hooks: ['content.entry.beforeSave'] } as const;
+  assert.deepEqual(await runBundled({ plugin, kind: 'probe' }), { ok: true, kind: 'probe', hooks: plugin.hooks });
+  await assert.rejects(runBundled({ plugin: { ...plugin, entryPath: 'unregistered' }, kind: 'probe' }), { code: 'unavailable' });
+});

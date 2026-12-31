@@ -81,5 +81,5 @@ connectors.install({url}) stores an HTTPS address without contacting it. connect
 
 ## Remaining host bindings
 
-- Only bundled runtime code is admitted. Uploaded executable packages need a portable isolated worker and archive admission for desktop platforms.
+- Each bundled executable runs in a fresh Jini Tier-2 worker with an empty environment. Only the compiled entry is admitted. Uploaded executable packages need a portable isolated worker and archive admission for desktop platforms.
 - Public streamable HTTP endpoints use Jini's connector installer and federation. Agent plugin declarations use the lifecycle reader and federation planner. Ambiguous package IDs, custom headers, token or OAuth requirements, SSE and local commands are excluded. The vault-bound check remains separate. Authenticated remote execution needs a binding that keeps credential echoes out of tool output.
