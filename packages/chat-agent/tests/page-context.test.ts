@@ -29,8 +29,10 @@ test('a CLI slash command is sent alone, because later text would become its arg
   assert.equal(withPageContext('/compact', page), '/compact');
 });
 
+type PromptTurn = Partial<WorkerTurn> & { provider?: 'claude' | 'codex' };
+
 /** Runs one turn against a stand-in executor and returns the prompt the CLI was handed. */
-async function launchedPrompt(t: TestContext, extra: Partial<Omit<WorkerTurn, 'provider'>>) {
+async function launchedPrompt(t: TestContext, extra: PromptTurn, overlay?: (text: string) => void) {
   const state = await mkdtemp(join(tmpdir(), 'sanaa-prompt-'));
   t.after(() => rm(state, { recursive: true, force: true }));
   let prompt = '';
@@ -42,9 +44,10 @@ async function launchedPrompt(t: TestContext, extra: Partial<Omit<WorkerTurn, 'p
       get: async () => { throw new Error('gone'); },
       stream: async ({ onEvent }: { onEvent(event: unknown): void }) => { observe = onEvent; return { kind: 'ok', unsubscribe: () => undefined }; },
     },
-    native: { getAgentDef: () => ({ id: 'claude', name: 'Claude', bin: 'claude' }) },
+    native: { getAgentDef: () => ({ id: extra.provider ?? 'claude', name: 'Fixture', bin: 'fixture', runtimeCapabilities: ['imageGeneration'] }) },
     agentRuntime: { launch: { planRun: () => ({ verdict: 'RUN', bridged: true }) }, models: { resolveForLaunch: async () => ({ model: 'sonnet' }) } },
-    executor: { run: async (input: { prompt: string }) => {
+    executor: { run: async (input: { prompt: string }, options: { systemPromptOverlay: string }) => {
+      overlay?.(options.systemPromptOverlay);
       prompt = input.prompt;
       observe({ kind: 'agent', payload: { type: 'text_delta', delta: 'ok' } });
     } },
@@ -72,4 +75,23 @@ test('without a snapshot the launched prompts are the plain message', async t =>
   assert.equal(await launchedPrompt(t, {}), 'Make it bigger');
   assert.equal(await launchedPrompt(t, { history }), coldStart + 'Make it bigger');
   assert.equal(await launchedPrompt(t, { history, session: 'resumed' }), 'Make it bigger');
+});
+
+test('only capable Codex turns get native picture filing guidance', async t => {
+  const fullAccess = { shell: true, fileWrite: true, web: true, subagents: false, workflows: false, loginEnvironment: false };
+  const guidance = async (extra: PromptTurn) => {
+    let text = '';
+    await launchedPrompt(t, extra, overlay => { text = overlay; });
+    return text;
+  };
+  const picture = await guidance({ provider: 'codex', fullAccess });
+  assert.match(picture, /gpt-image-2/);
+  assert.match(picture, /asset\.save_generated/);
+  assert.match(picture, /relative path/);
+  assert.match(picture, /Never use an API key/);
+  for (const extra of [{ provider: 'claude', fullAccess }, { provider: 'codex' },
+    { provider: 'codex', fullAccess: { ...fullAccess, web: false } },
+    { provider: 'codex', fullAccess: { ...fullAccess, fileWrite: false } }] as const) {
+    assert.doesNotMatch(await guidance(extra), /gpt-image-2|asset\.save_generated/);
+  }
 });

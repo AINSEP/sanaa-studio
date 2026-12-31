@@ -1,4 +1,4 @@
-import { Refusal, requireFound, type CaptionJobRequest, type Job, type JobRequest, type VideoJobList } from '@sanaa/contracts';
+import { FFmpegFailure, Refusal, requireFound, type CaptionJobRequest, type Job, type JobRequest, type VideoJobList } from '@sanaa/contracts';
 import type { MediaEngine, VideoDeps } from './ports.js';
 import { checkRequest } from './request-check.js';
 
@@ -74,7 +74,8 @@ async function cancelQueued(deps: VideoDeps, job: Job, persist: Persist) {
 }
 
 function fail(error: unknown, deps: VideoDeps): Partial<Job> {
-  if (error instanceof Refusal) return { state: 'failed', code: error.code, message: error.message };
+  if (error instanceof Refusal) return { state: 'failed', code: error.code, message: error.message,
+    ...(error instanceof FFmpegFailure ? { errorId: deps.report(error) } : {}) };
   return { state: 'failed', errorId: deps.report(error), message: 'The video job failed. Check the source media and codec support and try again.' };
 }
 
@@ -131,7 +132,7 @@ function mediaStart(media: MediaEngine, input: { id: string; request: JobRequest
 }
 
 async function prepareMedia(media: MediaEngine, request: JobRequest): Promise<Run> {
-  if (!(await media.status()).ready) throw new Refusal('unavailable', 'FFmpeg and ffprobe are required. Open Video setup to continue.');
+  if (!(await media.status()).ready) throw new FFmpegFailure('unavailable', 'FFmpeg and ffprobe are required. Open Video setup to continue.');
   return (work, options) => media.run(request, work, options);
 }
 

@@ -2,7 +2,10 @@ import { captionGenerationResult } from './captions.js';
 import { studioLimits } from './studio-limits.js';
 import { renderPlan } from './render.js';
 import { z } from 'zod';
-import { id, json, label, refusalCode } from './tools.js';
+import { id, json, label, Refusal, refusalCode } from './tools.js';
+
+// Only fixed Studio diagnostics belong here. A general refusal can include input.
+export class FFmpegFailure extends Refusal {}
 
 export const rasterMime = z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/avif']);
 export const figDocuments = {

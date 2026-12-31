@@ -193,7 +193,10 @@ async function installMissing(installer: ModuleInstaller, { wanted, total, signa
 
 function failure({ required, signal, error, activating }: { required: Required; signal: AbortSignal; error: unknown; activating: boolean }): Partial<EngineJob> {
   if (signal.aborted) return { state: 'cancelled', message: activating ? 'The module installation was cancelled.' : 'The download was cancelled.' };
-  if (error instanceof Refusal) return { state: 'failed', message: error.message };
+  if (error instanceof Refusal) {
+    const errorId = !activating && error.cause instanceof Error ? required.report(error.cause, 'Install a module engine') : null;
+    return { state: 'failed', message: error.message, errorId };
+  }
   if (activating) return { state: 'failed', message: 'The engine is ready, but Sanaa could not enable the module.', errorId: required.report(error, 'Enable a downloaded module') };
   return { state: 'failed', message: 'Sanaa could not install this engine.', errorId: required.report(error, 'Install a module engine') };
 }

@@ -1,5 +1,5 @@
 import { lstat } from 'node:fs/promises';
-import { maxDocumentBytes, probeMetadata, Refusal, type Asset, type Probe } from '@sanaa/contracts';
+import { maxDocumentBytes, probeMetadata, FFmpegFailure, Refusal, type Asset, type Probe } from '@sanaa/contracts';
 import { z } from 'zod';
 import type { MetadataCleaner } from '../craft/metadata.js';
 import type { createInstaller } from './installer.js';
@@ -45,7 +45,7 @@ export async function probeAudio(input: { run: RunProcess; command: string; path
   ] });
   const data = ffprobeResult.parse(JSON.parse(raw));
   const stream = data.streams[0];
-  if (!stream) throw new Refusal('invalid_input', 'This asset does not contain an audio track.');
+  if (!stream) throw new FFmpegFailure('invalid_input', 'No readable audio track was found. Check that the file is complete and choose a clip with audio.');
   const duration = data.format?.duration;
   return probeMetadata.parse({
     durationMs: duration === undefined ? undefined : Math.round(duration * 1000),

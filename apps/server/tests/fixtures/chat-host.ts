@@ -8,6 +8,7 @@ import { buildAgentAssets } from '../../../../development/scripts/agent-assets.m
 import { z } from 'zod';
 import { createAgentClient, threadDirectory } from '@sanaa/chat-agent';
 import type { ChatProvider } from '@sanaa/chat';
+import { localTracePath, openTrace } from '@sanaa/trace-sqlite';
 import { compose } from '../../src/composition/index.js';
 import type { FolderPicker } from '../../src/adapters/jini/folder-picker.js';
 import { localAccessPolicy } from '../../src/http/access.js';
@@ -20,8 +21,8 @@ export const ownerHeaders = { cookie: ownerSession.desktopCookie() };
 export const mcpToken = 'b'.repeat(64);
 
 /** A composed Studio host behind the real HTTP router, with the owner's cookie on every post. */
-export async function fixture({ provider, root, folderPicker }: { provider: ChatProvider; root: string; folderPicker?: FolderPicker }) {
-  const host = await compose({ root, path: '', pid: process.pid, parentPid: process.pid, windows: false, agent: provider, folderPicker });
+export async function fixture({ provider, root, folderPicker, trace }: { trace?: Awaited<ReturnType<typeof openTrace>>; provider: ChatProvider; root: string; folderPicker?: FolderPicker }) {
+  const host = await compose({ root, path: '', pid: process.pid, parentPid: process.pid, windows: false, agent: provider, folderPicker, trace: trace?.local, observability: trace?.observability });
   await host.settings.setLocalAccess('locked');
   let address = '';
   const server = createServer((req, res) => { void route({ access: localAccessPolicy, address, host, ownerSession, mcpToken, studio: root }, req, res); });
@@ -60,7 +61,7 @@ export async function nativeTurn(app: Awaited<ReturnType<typeof subprocessFixtur
  * Use personal settings and Full CLI access keep Studio's defaults (on) unless `personal` or `fullAccess` is false.
  */
 export async function subprocessFixture(cli: FixtureCli = 'codex',
-  { personal = true, fullAccess = true, electron = false }: { personal?: boolean; fullAccess?: boolean; electron?: boolean } = {}) {
+  { personal = true, fullAccess = true, electron = false, traced = false }: { personal?: boolean; fullAccess?: boolean; electron?: boolean; traced?: boolean } = {}) {
   const root = await mkdtemp(resolve('.cache/chat-worker-'));
   const bin = join(root, 'bin');
   await mkdir(bin);
@@ -83,14 +84,17 @@ export async function subprocessFixture(cli: FixtureCli = 'codex',
   await buildAgentAssets(root);
   const binaryOverride = withoutOpencodeOverride();
   let address = '';
-  const provider = createAgentClient({ entry, execPath: process.execPath, cwd: root, electron, state: join(root, 'agent-state'),
+  const settings = { path: localTracePath(root), scenario: 'fixture', commit: 'fixture', local: true };
+  const trace = traced ? await openTrace({ settings }) : undefined;
+  const provider = createAgentClient({ trace: traced ? settings : undefined, observability: trace?.observability, entry, execPath: process.execPath, cwd: root, electron, state: join(root, 'agent-state'),
     path: [bin, process.env.PATH ?? ''].join(delimiter), endpoint: () => address + '/mcp', commandGuidance });
-  const app = await fixture({ provider, root });
+  const app = await fixture({ provider, root, trace });
   address = app.address;
   await saveSwitchedOff(app, { personalCliTools: personal, fullCliAccess: fullAccess });
-  return { ...app, provider, bin, async close() {
+  return { ...app, provider, bin, tracePath: settings.path, async close() {
     await app.close();
     await provider.stop();
+    await trace?.close();
     home.restore();
     binaryOverride.restore();
     await rm(root, { recursive: true, force: true });
