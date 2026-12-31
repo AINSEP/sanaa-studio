@@ -115,3 +115,14 @@ test('the worker stops opening traces after three failed attempts', async t => {
   assert.equal(open.mock.callCount(), 3);
   assert.deepEqual(report.mock.calls.map(call => call.arguments), [[failure], [failure], [failure]]);
 });
+
+test('an unpicked run starts with its provider and records the CLI model on the turn', () => {
+  const { sink, records } = fakeSink();
+  const trace = traceTurn({ sink, runId: 'run', provider: 'claude', input: 'hello', secrets: [] });
+  trace.start('claude');
+  trace.observe({ type: 'status', label: 'observed_model', model: 'fixture-reported' });
+  trace.observe({ type: 'text_delta', delta: 'reply' });
+  trace.finish('succeeded');
+  assert.equal(records.find(event => event.kind === 'run_started')?.model, 'claude');
+  assert.equal(records.find(event => event.kind === 'model_turn')?.model, 'fixture-reported');
+});

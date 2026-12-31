@@ -9,7 +9,8 @@ type TurnFacts = { sink: AiTraceSink; runId: string; provider: string; input: st
 
 /**
  * One turn's recorder over the AI trace sink; without a sink every method is a no-op. The run row opens at
- * start(model) with the model the CLI actually launched; a turn that fails before launch opens it as 'unresolved'.
+ * start(model) with the launch selection or provider id. Jini records observed models on each turn.
+ * A turn that fails before launch opens the run as 'unresolved'.
  */
 export function traceTurn(required: Omit<TurnFacts, 'sink'> & { sink?: AiTraceSink }): TurnTrace {
   const { sink } = required;

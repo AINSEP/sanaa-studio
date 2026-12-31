@@ -1,8 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { agentSupportsSubagents, resolveAgentExecutable, resolveMultipleAgents } from '@jini-ai/agent-runtime';
-import { selectCatalogLaunchModel, type CatalogLaunchSelection } from '@jini-ai/agent-runtime/model-discovery';
+import { agentSupportsSubagents, resolveMultipleAgents, type ProbedAgentModels } from '@jini-ai/agent-runtime';
 import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import { isTerminalRunState, resolveAlwaysOn, resolveRunEnv } from '@jini-ai/daemon';
 import { extractSessionRefFromEndEvent } from '@jini-ai/daemon/session-coordination';
@@ -10,6 +9,7 @@ import { selectRunHistoryPrompt } from '@jini-ai/daemon/run-start-decisions';
 import { CliFailure, Refusal, SessionLost, type ChatEvent, type ConfirmCliAction, type WorkerTurn } from '@sanaa/contracts';
 import { explainCliFailure, type CliRecord, type CliReport } from './cli-failure.js';
 import { opencodeConfiguredEnv } from './environment.js';
+import { concreteLaunchModel, modelCatalog, subqModel } from './model-catalog.js';
 import { ModelUnavailable } from './errors.js';
 import { externalDriver } from './external-driver.js';
 import { cliAuthFailure, cliSessionLost, cliSignInMessage, cliUsageLimit, createNativeEvents, noDeleteCardCode,
@@ -17,7 +17,7 @@ import { cliAuthFailure, cliSessionLost, cliSignInMessage, cliUsageLimit, create
 import type { NativeExecutor, NativeExecutors } from './native-executor.js';
 import { imagePaths, withChatContext } from './chat-context.js';
 import { withPageContext } from './page-context.js';
-import { chatToolOptions, models, threadDirectory } from './profile.js';
+import { chatToolOptions, type NativeId, threadDirectory } from './profile.js';
 import { cliText, incidentDetail } from './redaction.js';
 import { traceTurn } from './trace.js';
 
@@ -32,7 +32,7 @@ const guidance = [
 ].join(' ');
 
 type NativeTurn = {
-  turn: WorkerTurn & { provider: keyof typeof models | typeof externalDriver }; env: NodeJS.ProcessEnv; state: string;
+  turn: WorkerTurn & { provider: NativeId | typeof externalDriver }; env: NodeJS.ProcessEnv; state: string;
   signal: AbortSignal; emit(event: ChatEvent): void; spawned(): void; commandGuidance: string; trace?: AiTraceSink;
   /** Asks the owner on a chat card, for a CLI action that needs their answer. */
   confirm?: ConfirmCliAction;
@@ -263,24 +263,24 @@ function promptOverlay(turn: WorkerTurn, commandGuidance: string, delegation: st
 }
 
 async function cliOptions({ turn, provider, native, agentRuntime, cwd, env, personal, loginShell }: {
-  turn: WorkerTurn; provider: keyof typeof models; native: NativeExecutor['native']; agentRuntime: NativeExecutor['agentRuntime'];
+  turn: WorkerTurn; provider: NativeId; native: NativeExecutor['native']; agentRuntime: NativeExecutor['agentRuntime'];
   cwd: string; env: NodeJS.ProcessEnv; personal: boolean; loginShell?: boolean;
 }) {
   const policy = chatToolOptions(provider, { personal, fullAccess: turn.fullAccess });
-  const locked = !turn.fullAccess;
-  const model = await launchModel({ native, agentRuntime, provider, cwd, env, policy, locked, personal, pick: turn.model });
+  const runEnv = { ...(loginShell ? env : {}), ...chatRunEnvironment(provider, env, personal) };
+  const model = await launchModel({ native, agentRuntime, provider, cwd, env, policy, personal, turn, runEnv });
   const alwaysOn = resolveAlwaysOn({ hostAllow: true, person: turn.alwaysOn }).value;
   // Keep the identity when off so Jini can retire the previous live process.
   return {
     ...(turn.conversationId ? { liveChat: { ...liveChatOwner, chatId: turn.conversationId, alwaysOn } } : {}),
     // Studio's launch values win over the same names in the owner's shell.
-    model, reasoning: turn.reasoning, env: { ...(loginShell ? env : {}), ...chatRunEnvironment(provider, env, personal) },
+    ...(model ? { model } : {}), reasoning: turn.reasoning, env: runEnv,
     ...imagePaths(native.getAgentDef({ id: provider }), turn.attachments),
     ...policy, resumeSessionId: turn.session,
   };
 }
 
-export function chatRunEnvironment(provider: keyof typeof models, env: NodeJS.ProcessEnv, personal: boolean) {
+export function chatRunEnvironment(provider: NativeId, env: NodeJS.ProcessEnv, personal: boolean) {
   // Start with Jini's allowlist. Load the Studio bridge eagerly without Claude's native ToolSearch.
   // The owner's claude.ai connectors are part of their personal setup.
   const base = resolveRunEnv({ input: {}, hostEnv: env });
@@ -288,18 +288,14 @@ export function chatRunEnvironment(provider: keyof typeof models, env: NodeJS.Pr
   return provider === 'opencode' ? { ...base, ...opencodeConfiguredEnv(env) } : base;
 }
 
-// The owner's own pick launches as written, whichever CLI it is for.
-// Without one, the pin is a preference for Claude and Codex: installed CLIs advertise different model lists, so launch the pin
-// only when the CLI lists it, and otherwise the first concrete model the CLI reports. Discovery failures keep the pin.
-// An alias pin such as `sonnet` counts as listed: it is a CLI row of its own, never a concrete one.
-// OpenCode's pin never falls back to another model: unpicked, an unlisted or undiscovered pin is refused.
-async function launchModel(required: {
+type LaunchRequest = {
   native: NativeExecutor['native']; agentRuntime: NativeExecutor['agentRuntime'];
-  provider: keyof typeof models; cwd: string; env: NodeJS.ProcessEnv; policy: ReturnType<typeof chatToolOptions>;
-  locked: boolean; personal: boolean; pick?: string;
-}) {
-  const { native, agentRuntime, provider, policy, locked, personal, pick } = required;
-  const preferred: string = pick ?? models[provider];
+  provider: NativeId; cwd: string; env: NodeJS.ProcessEnv; policy: ReturnType<typeof chatToolOptions>;
+  personal: boolean; turn: WorkerTurn; runEnv: NodeJS.ProcessEnv;
+};
+
+function checkedDefinition({ native, agentRuntime, provider, policy, personal, turn }: LaunchRequest) {
+  const locked = !turn.fullAccess;
   const def = native.getAgentDef({ id: provider });
   if (!def) throw new Refusal('unavailable', 'Studio could not find the selected CLI.');
   // Check before model discovery too. Never resolve an ASK by granting more than the settings say. A locked chat
@@ -308,8 +304,20 @@ async function launchModel(required: {
   if (plan.verdict !== 'RUN' || (locked && plan.loadsOwn && !personal) || !plan.bridged) {
     throw new Refusal('unavailable', refusedLaunch(def.name, locked));
   }
-  if (pick) return pick;
-  return discoveredModel({ ...required, def, preferred });
+  return def;
+}
+
+// The owner's own pick launches as written, whichever CLI it is for.
+// Full access without an effort leaves the default to Claude or Codex. OpenCode requires a listed SubQ model.
+async function launchModel(required: LaunchRequest) {
+  const def = checkedDefinition(required);
+  const { native, provider, policy, turn } = required;
+  if (turn.model || (provider !== 'opencode' && turn.fullAccess && !turn.reasoning)) return turn.model;
+  const runEnv = provider === 'opencode' ? undefined : required.runEnv;
+  const found = await modelCatalog({ runtime: native, def, env: required.env, cwd: required.cwd, policy, runEnv })
+    .catch(() => undefined);
+  if (provider === 'opencode') return requireSubq(found);
+  return concreteLaunchModel(def, found);
 }
 
 function refusedLaunch(cli: string, locked: boolean) {
@@ -317,39 +325,11 @@ function refusedLaunch(cli: string, locked: boolean) {
     : ' cannot switch single abilities off. In Chat settings, turn every Agent permissions switch on, or choose another provider.');
 }
 
-async function discoveredModel({ agentRuntime, provider, cwd, env, policy, def, preferred }: {
-  agentRuntime: NativeExecutor['agentRuntime']; provider: keyof typeof models; cwd: string; env: NodeJS.ProcessEnv;
-  policy: ReturnType<typeof chatToolOptions>; preferred: string;
-  def: NonNullable<ReturnType<NativeExecutor['native']['getAgentDef']>>;
-}) {
-  try {
-    const executable = resolveAgentExecutable({ def }, { env, configuredEnv: opencodeConfiguredEnv(env) }) ?? def.bin;
-    const { model } = await agentRuntime.models.resolveForLaunch({ def, context: {
-      executable, cwd, env, model: preferred, settingSources: policy.settingSources, settings: policy.settings,
-    } }, { catalogSelection: catalogSelection(provider) });
-    return model;
-  } catch {
-    // Claude and Codex keep their pin when discovery fails; OpenCode refuses instead of launching another model.
-    if (provider === 'opencode') throw modelUnavailable();
-    return preferred;
-  }
-}
-
-function catalogSelection(provider: keyof typeof models): CatalogLaunchSelection {
-  return provider === 'opencode' ? 'require-listed' : 'prefer-listed';
-}
-
-export function pinnedModel(provider: keyof typeof models, preferred: string, rows: readonly { id: string; identityKind?: string }[]) {
-  try {
-    return selectCatalogLaunchModel({ preferred, models: rows }, { catalogSelection: catalogSelection(provider) });
-  } catch {
-    throw modelUnavailable();
-  }
-}
-
-// One fixed sentence, so Studio can translate the refusal. It names the opencode pin in `models`.
-function modelUnavailable() {
-  return new ModelUnavailable('OpenCode cannot launch ' + models.opencode + '. Check that the CLI lists this model.');
+export function requireSubq(found?: ProbedAgentModels) {
+  const model = found && subqModel(found);
+  // One fixed sentence, so Studio can translate the refusal.
+  if (!model) throw new ModelUnavailable('OpenCode cannot launch a SubQ model. Check that the CLI lists a SubQ model.');
+  return model;
 }
 
 const pickRefused = 'The chosen model is not available for this CLI. Choose another model.';
@@ -360,9 +340,4 @@ function launchMessage(error: unknown, pick?: string) {
   if (error instanceof Error && error.message.includes(noDeleteCardCode)) return noDeleteCardMessage;
   return code === 'AGENT_MODEL_UNRESOLVED' ? (pick ? pickRefused : 'The pinned model is not available for this CLI.')
     : 'Studio could not start the CLI with its MCP tools.';
-}
-
-/** The pin when the CLI lists it as any row (alias or concrete), else the CLI's first concrete model. */
-export function pickModel(preferred: string, rows: readonly { id: string; identityKind?: string }[]) {
-  return selectCatalogLaunchModel({ preferred, models: rows });
 }

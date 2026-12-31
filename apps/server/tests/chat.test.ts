@@ -271,6 +271,18 @@ for (const cli of ['claude', 'codex'] as const) {
   }
 }
 
+test('restricted Codex starts and resumes without a pick when the CLI lists no models', { timeout: 40_000 }, async context => {
+  // The fixture returns no rows for debug models and its config has no default.
+  const app = await subprocessFixture('codex', { fullAccess: false });
+  context.after(() => app.close());
+  // Exercise a fresh resume launch instead of sending both turns to the same live process.
+  await chatCall(app, 'studio.settings.set', { alwaysOn: false });
+  const first = await nativeTurn(app);
+  assert.equal(spoken(first), 'Started fixture at /library', first);
+  const resumed = await nativeTurn(app);
+  assert.equal(spoken(resumed), 'Resumed fixture at /library', resumed);
+});
+
 test('with personal settings and Full CLI access off, Codex completes a turn with only Studio MCP tools even when personal MCP is configured', { timeout: 40_000 }, async context => {
   const app = await subprocessFixture('codex', { personal: false, fullAccess: false });
   context.after(() => app.close());

@@ -172,19 +172,26 @@ const flag = (args: string[], name: string) => args[args.indexOf(name) + 1];
 const launchModel = (args: string[]) => args.includes('app-server')
   ? JSON.parse(args.find(arg => arg.startsWith('model='))?.slice(6) ?? 'null') as string : flag(args, '--model');
 
-// With Full CLI access, Jini leaves an alias such as `sonnet` for the CLI to resolve. A locked chat launches the
-// concrete model the CLI lists for it.
-for (const [cli, fullAccess, launched] of [
-  ['claude', true, 'sonnet'], ['claude', false, 'claude-sonnet-5-5'], ['codex', true, 'gpt-6.2-sol'],
+function assertDefault(args: string[]) {
+  assert.deepEqual(args.filter(arg => /^(?:--model|-m)(?:=|$)|^model=/.test(arg)), []);
+}
+
+for (const [cli, fullAccess] of [
+  ['claude', true], ['claude', false], ['codex', true],
 ] as const) {
   const name = cli + (fullAccess ? ' with Full CLI access' : ' locked to Studio tools');
-  test(name + ' launches with the picked model, and with the pin without a pick', { timeout: 40_000 }, async context => {
+  test(name + ' honors a pick and delegates an unpicked turn to the runtime', { timeout: 40_000 }, async context => {
     const app = await subprocessFixture(cli, { fullAccess });
     context.after(() => app.close());
-    await nativeTurn(app, cli);
+    assert.match(await nativeTurn(app, cli), /"status":"succeeded"/);
     assert.match(await send(app, { provider: cli, message: 'Reply with the fixture route.', model: 'fixture-picked-model' }), /"status":"succeeded"/);
     const [plain, picked] = await calls(app.bin);
-    assert.equal(launchModel(plain!.args), launched);
+    if (fullAccess) assertDefault(plain!.args);
+    else {
+      // Jini resolves a locked launch to the concrete identity returned by the Claude fixture.
+      assert.equal(plain!.args.filter(arg => arg === '--model').length, 1);
+      assert.equal(launchModel(plain!.args), 'claude-fixture-9');
+    }
     assert.equal(launchModel(picked!.args), 'fixture-picked-model');
   });
 }
@@ -209,7 +216,9 @@ test('a live Claude process never keeps an old model or folder, and a return doe
   assert.equal(seen[1]!.pid, seen[0]!.pid, 'An unchanged chat keeps its live process.');
   assert.equal(new Set(seen.slice(1).map(call => call.pid)).size, 5, 'Each change starts its own process.');
   assert.deepEqual(seen.slice(2).map(call => call.args.includes('--resume')), [false, false, false, false]);
-  assert.deepEqual(seen.slice(2).map(call => flag(call.args, '--model')), ['fixture-model-b', 'sonnet', 'sonnet', 'sonnet']);
+  assert.equal(seen.length, 6);
+  assert.equal(flag(seen[2]!.args, '--model'), 'fixture-model-b');
+  for (const call of [...seen.slice(0, 2), ...seen.slice(3)]) assertDefault(call.args);
   assert.match(seen[3]!.prompt, /Previous Studio conversation[\s\S]*fixture three/);
   assert.equal(seen[4]!.cwd, folder);
   assert.match(seen[4]!.prompt, new RegExp('Chat folder chosen by the owner: ' + folder));
@@ -243,6 +252,7 @@ test('the agents route lists models without paths, environment or credentials, t
   assert.equal(agents.find(agent => agent.id === 'gemini')?.retiredReason, 'Consumer sign-in retired');
   const claude = agents.find(agent => agent.id === 'claude')!;
   assert.ok(claude.models?.some(model => model.id === 'sonnet'), body);
+  assert.equal(claude.defaultModelResolution?.id, 'claude-fixture-9');
   assert.ok(claude.reasoningOptions?.length);
   assert.doesNotMatch(body, new RegExp([app.bin, process.env.HOME!, 'sk-fixture-secret', 'PATH', 'launchPath'].join('|')));
   const rescan = await app.post('/api/agents/rescan', {});

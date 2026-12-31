@@ -544,7 +544,7 @@
   "Open a canvas, then choose the artboard you want to work on.": "Open a canvas, then choose the artboard you want to work on.",
   "Open a video project": "Open a video project",
   "OpenCode": "OpenCode",
-  "OpenCode cannot launch subq/subq-savant-1.4. Check that the CLI lists this model.": "OpenCode cannot launch subq/subq-savant-1.4. Check that the CLI lists this model.",
+  "OpenCode cannot launch a SubQ model. Check that the CLI lists a SubQ model.": "OpenCode cannot launch a SubQ model. Check that the CLI lists a SubQ model.",
   "OpenCode is not signed in. Run `opencode auth login` and choose SubQ, then recheck providers in Studio settings.": "OpenCode is not signed in. Run `opencode auth login` and choose SubQ, then recheck providers in Studio settings.",
   "Open Appearance": "Open Appearance",
   "Operation": "Operation",

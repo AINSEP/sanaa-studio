@@ -56,7 +56,8 @@ function control({ request_id, request }) {
   if (request.subtype === 'mcp_set_servers') liveServers = request.servers;
   // Listing models never needs MCP servers, whatever the setting.
   if (!live) assert.ok(args.includes('--strict-mcp-config'));
-  const models = [{ value: 'sonnet', resolvedModel: model, displayName: 'Sonnet' }];
+  const models = [{ value: 'sonnet', resolvedModel: model, displayName: 'Sonnet' },
+    { value: 'default', resolvedModel: 'claude-fixture-9', displayName: 'Default' }];
   emit({ type: 'control_response', response: { subtype: 'success', request_id, response: { models } } });
 }
 
