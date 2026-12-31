@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { createNoopObservabilityPort, type ObservabilityPort } from '@jini-ai/core/contracts/observability';
+import { createNoopObservabilityPort, isNoopObservabilityPort, type ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { createErrorCatalog } from '@jini-ai/core/errors/catalog';
 import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import { createErrorReporter, runOperation } from '@jini-ai/core/errors/reporter';
@@ -75,7 +75,8 @@ export async function operation<T>(errors: ReturnType<typeof createErrors>, requ
       const reason = failureReason(value, required.responseStatus?.());
       // Record inside the operation scope so the reason and failed span share an id.
       // Refusal messages can echo input. Keep only Studio codes and HTTP statuses.
-      if (reason && (value.ok || !value.errorId)) {
+      // Without a trace there is no span to annotate. A handled refusal must not mint a console incident at each layer.
+      if (reason && (value.ok || !value.errorId) && !isNoopObservabilityPort(errors.observability)) {
         errors.reporter.record({ error: new Error(reason), operation: required.name, step: 'Complete the requested action' });
       }
       return value;
