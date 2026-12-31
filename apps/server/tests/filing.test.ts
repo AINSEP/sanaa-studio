@@ -177,6 +177,10 @@ test('an AVIF photo is an image and a HEIC photo is refused by name, not saved a
   };
   assert.equal(mimeType(box('avif', 'mif1', 'miaf')), 'image/avif');
   assert.equal(mimeType(box('mif1', 'avif', 'miaf')), 'image/avif');
+  assert.equal(mimeType(box('mif1', ...Array<string>(16).fill('miaf'), 'avif')), 'image/avif');
+  const outside = box('mif1', 'miaf', 'avif');
+  outside.writeUInt32BE(20, 0);
+  assert.throws(() => mimeType(outside), { code: 'invalid_input', message: /HEIC/ });
   for (const header of [box('heic', 'mif1', 'heic'), box('mif1', 'mif1', 'heic')]) {
     assert.throws(() => mimeType(header), { code: 'invalid_input', message: /HEIC/ });
   }

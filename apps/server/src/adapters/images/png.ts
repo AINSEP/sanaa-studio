@@ -1,8 +1,8 @@
+import { hasPngSignature } from '@jini-ai/core/primitives';
 import { crc32 } from 'node:zlib';
 import { ContainerFault, MetadataFault, limits, tiffStart } from './faults.js';
 import { scrubTiff, tiffLeaks } from './tiff.js';
 
-const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 /** Chunks that hold the image, its colour, transparency, layout and animation. Every other chunk goes, text included. */
 const kept = new Set(['IHDR', 'PLTE', 'IDAT', 'IEND', 'iCCP', 'sRGB', 'gAMA', 'cHRM', 'cICP', 'mDCv', 'cLLi', 'tRNS', 'bKGD', 'sBIT',
   'pHYs', 'sPLT', 'hIST', 'acTL', 'fcTL', 'fdAT']);
@@ -16,7 +16,7 @@ type Kind = 'keep' | 'drop' | 'exif';
  * a PNG whose chunk structure cannot be read.
  */
 export function scrubPng(bytes: Buffer, dropExif: boolean): Buffer {
-  return Buffer.concat([signature, ...walk(bytes).flatMap(chunk => output(bytes, chunk, dropExif))]);
+  return Buffer.concat([bytes.subarray(0, 8), ...walk(bytes).flatMap(chunk => output(bytes, chunk, dropExif))]);
 }
 
 /** What a PNG holds beyond the allowlist; an unreadable PNG counts as a leak. */
@@ -67,7 +67,7 @@ function build(type: string, data: Buffer) {
 
 /** Every chunk up to and including IEND, bounds-checked and capped. CRCs are not checked here; the Library decode is the backstop. */
 function walk(bytes: Buffer): Chunk[] {
-  if (bytes.length < 8 || !bytes.subarray(0, 8).equals(signature)) throw new ContainerFault('no PNG signature');
+  if (!hasPngSignature({ body: bytes })) throw new ContainerFault('no PNG signature');
   const chunks: Chunk[] = [];
   for (let at = 8; ;) {
     const chunk = readChunk(bytes, at);

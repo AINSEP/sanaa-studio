@@ -1,4 +1,4 @@
-import { hasGifSignature, hasJpegSignature, hasPngSignature, hasWebpSignature } from '@jini-ai/core/primitives';
+import { ftypBoxEnd, hasGifSignature, hasJpegSignature, hasPngSignature, hasWebpSignature } from '@jini-ai/core/primitives';
 import { pptxMime, psdMime, Refusal, type Asset } from '@sanaa/contracts';
 import { followedFrame, frameAtStart, lastFrame } from './audio-frames.js';
 import { projectEngine } from './projects.js';
@@ -79,7 +79,8 @@ function ftypBrands(bytes: Buffer) {
   if (text(bytes, 4, 8) !== 'ftyp') return [];
   const brands = [text(bytes, 8, 12)];
   if (bytes.length < 16) return brands;
-  const end = Math.min(bytes.length, bytes.readUInt32BE(0));
+  // A compatible AVIF brand can appear beyond the signature helper's 16-brand window.
+  const end = ftypBoxEnd({ body: bytes });
   for (let offset = 16; offset + 4 <= end; offset += 4) brands.push(text(bytes, offset, offset + 4));
   return brands;
 }
