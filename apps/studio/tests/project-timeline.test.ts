@@ -5,6 +5,11 @@ import { clipBounds } from '../src/pages/project-timeline.js';
 import { snapTime } from '../src/pages/timeline/adapters/xzdarcy/snap.js';
 import { selectionAfterEdit, timelineCall } from '../src/pages/timeline/dispatch.js';
 import { previewPosition, timelineModel, timelinePlayhead } from '../src/pages/timeline/model.js';
+import { useTimelineEdits } from '../src/pages/ProjectTimeline.js';
+import { useTools } from '../src/shared/hooks.js';
+import { createApi } from '../src/shared/api.js';
+import { runHook } from './run-hook.js';
+import { dragIntent, dropIntent, keyIntent } from '../src/pages/timeline/adapters/xzdarcy/gestures.js';
 
 const node = { name: '', markers: [], metadata: {} };
 const at = (value: number, rate = 30) => ({ value, rate });
@@ -77,4 +82,51 @@ test('timeline trim and split use the clip address and current project revision'
     id: 'project.clip.trim', input: { ...input, edge: 'end' },
   });
   assert.deepEqual(timelineCall({ kind: 'split', key: '0:1', at: at(45) }, project, model), { id: 'project.clip.split', input });
+});
+
+
+test('a refused cross-track drag refreshes without selecting or saving a speculative position', async () => {
+  const calls: unknown[] = [];
+  const api = createApi(async (_, request) => {
+    calls.push(JSON.parse(String(request?.body)));
+    return Response.json({ ok: false, code: 'conflict', message: 'Changed' });
+  });
+  const events: string[] = [];
+  const hook = runHook(() => useTimelineEdits({
+    current: project, model, media: [], session: { ...useTools(api), refresh: () => events.push('refresh') },
+    onSelect: () => events.push('select'), onSaved: () => events.push('save'), onSeek: () => events.push('seek'),
+  }));
+  try {
+    hook.current.onIntent({ kind: 'move', key: '0:1', toTrack: 1, at: at(12, 29.97) });
+    await hook.settle();
+    assert.deepEqual(events, ['refresh']);
+    assert.deepEqual(calls, [{ id: 'project.clip.move', input: { id: exampleId, revision: 4,
+      from: { track: 0, item: 1 }, to: { track: 1, at: at(12, 29.97) } } }]);
+    assert.equal(hook.current.busy, false);
+  } finally { hook.unmount(); await hook.settle(); }
+});
+
+
+test('track moves, frame rounding and zoom-dependent trim snapping preserve the clip address', () => {
+  const key = '0:1';
+  assert.equal(dragIntent(model, key, 30, { start: 15, track: 0 }), undefined);
+  assert.deepEqual(dragIntent(model, key, 30, { start: 15, track: 1 }), { kind: 'move', key, toTrack: 1, at: at(15) });
+  assert.deepEqual(dragIntent({ ...model, rate: 29.97 }, key, 30, { start: 22.6, track: 1 }),
+    { kind: 'move', key, toTrack: 1, at: at(23, 29.97) });
+  const resize = { start: 15, end: 47, dir: 'right' } as const;
+  for (const [scale, frame] of [[96, 45], [8, 47]] as const) {
+    assert.deepEqual(dragIntent(model, key, scale, resize), { kind: 'trim', key, edge: 'end', at: at(frame) });
+  }
+});
+
+test('keyboard deletion leaves a gap and ignores empty selection', () => {
+  for (const key of ['Backspace', 'Delete']) {
+    assert.deepEqual(keyIntent(model, key), { kind: 'delete', key: '0:1', mode: 'gap' });
+    assert.equal(keyIntent({ ...model, selected: undefined }, key), undefined);
+  }
+});
+
+test('a scrolled drop accounts for the ruler inset and snaps to the playhead', () => {
+  const source = { assetId: exampleId, sourceStart: at(0), duration: at(90) };
+  assert.deepEqual(dropIntent(model, source, 1, 96, 16 + 47), { kind: 'add', track: 1, at: at(45), ...source });
 });

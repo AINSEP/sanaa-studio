@@ -3,15 +3,14 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent,
 import { Timeline, type TimelineEditor, type TimelineState } from '@xzdarcy/react-timeline-editor';
 import '@xzdarcy/react-timeline-editor/dist/react-timeline-editor.css';
 import './styles.css';
-import { compareTime, framesAtOrBefore, frameValue, subtractTime, timeFraction } from '@sanaa/contracts';
+import { framesAtOrBefore, frameValue } from '@sanaa/contracts';
 import { formatSeconds } from '../../../../shared/time-format.js';
 import { timelineItem } from '../../model.js';
 import { timelineSourceType, type TimelineIntent, type TimelineModel, type TimelineView, type TimelineViewProps } from '../../port.js';
+import { dragIntent, dropIntent, keyIntent, scaleWidth, startLeft } from './gestures.js';
 import { snapTime } from './snap.js';
 
 const rowHeight = 40;
-const scaleWidth = 96;
-const startLeft = 16;
 const unchanged = () => false;
 
 export const XzdarcyTimeline: TimelineView = props => {
@@ -112,23 +111,17 @@ function widgetHandlers({ model, onIntent, onSeek }: TimelineViewProps, input: {
   scale: number; restore(): void; release: ReturnType<typeof useReleasePoint>;
 }): Partial<TimelineEditor> {
   const { release, restore, scale } = input;
-  const snap = (value: number, exclude: string) => snapTime(model, value, { radius: scale / scaleWidth * 6, exclude });
+  const emit = (intent?: TimelineIntent) => { if (intent) onIntent(intent); };
   return {
     onActionMoveStart: () => { release.current = null; },
     onActionMoveEnd: ({ action, row, start }) => {
       restore();
-      const clip = timelineItem(model, action.id);
-      const toTrack = release.current ? rowAt(release.current) ?? Number(row.id) : Number(row.id);
-      if (!clip || toTrack === undefined) return;
-      const at = snap(start, action.id);
-      if (clip.track !== toTrack || compareTime(clip.start, timeFraction(at)) !== 0) onIntent({ kind: 'move', key: clip.key, toTrack, at });
+      const track = release.current ? rowAt(release.current) : undefined;
+      emit(dragIntent(model, action.id, scale, { start, track: track ?? Number(row.id) }));
     },
     onActionResizeEnd: ({ action, dir, start, end }) => {
       restore();
-      const edge = dir === 'left' ? 'start' : 'end';
-      const clip = timelineItem(model, action.id);
-      const at = snap(dir === 'left' ? start : end, action.id);
-      if (clip && compareTime(clip[edge], timeFraction(at)) !== 0) onIntent({ kind: 'trim', key: clip.key, edge, at });
+      emit(dragIntent(model, action.id, scale, { start, end, dir }));
     },
     onClickAction: event => event.stopPropagation(),
     onClickActionOnly: (_event, { action, time }) => {
@@ -145,10 +138,7 @@ function widgetHandlers({ model, onIntent, onSeek }: TimelineViewProps, input: {
 
 function handleShortcut(event: KeyboardEvent, { disabled, model, onIntent }: TimelineViewProps) {
   if (disabled || ignoresShortcut(event)) return;
-  const key = model.selected;
-  const clip = timelineItem(model, key);
-  if (!key || !clip) return;
-  const intent = shortcutIntent(event.key, { key, model, clip });
+  const intent = keyIntent(model, event.key);
   if (!intent) return;
   event.preventDefault();
   onIntent(intent);
@@ -157,19 +147,6 @@ function handleShortcut(event: KeyboardEvent, { disabled, model, onIntent }: Tim
 function ignoresShortcut(event: KeyboardEvent) {
   if (event.altKey || event.ctrlKey || event.metaKey || event.repeat) return true;
   return event.target instanceof HTMLElement && !!event.target.closest('input,select,textarea,[contenteditable]');
-}
-
-function shortcutIntent(key: string, { key: clip, model, clip: item }: {
-  key: string; model: TimelineModel; clip: NonNullable<ReturnType<typeof timelineItem>>;
-}): TimelineIntent | undefined {
-  const at = model.playhead;
-  if (key === 'Delete' || key === 'Backspace') return { kind: 'delete', key: clip, mode: 'gap' };
-  if (key.toLowerCase() === 's') return { kind: 'split', key: clip, at };
-  if (key.toLowerCase() === 't') {
-    const time = timeFraction(at);
-    const edge = compareTime(subtractTime(time, item.start), subtractTime(item.end, time)) < 0 ? 'start' : 'end';
-    return { kind: 'trim', key: clip, edge, at };
-  }
 }
 
 function permitDrop(event: DragEvent, { disabled, source }: TimelineViewProps) {
@@ -183,7 +160,5 @@ function dropSource(event: DragEvent, props: TimelineViewProps, input: { scale: 
   const track = rowAt({ x: event.clientX, y: event.clientY });
   const rect = input.timeline?.target?.getBoundingClientRect();
   if (track === undefined || !rect) return;
-  const value = (event.clientX - rect.left + input.scroll - startLeft) * input.scale / scaleWidth;
-  const at = snapTime(model, value, { radius: input.scale / scaleWidth * 6 });
-  onIntent({ kind: 'add', track, at, ...source });
+  onIntent(dropIntent(model, source, track, input.scale, event.clientX - rect.left + input.scroll));
 }
