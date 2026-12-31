@@ -97,7 +97,7 @@ async function checkUsage(address: string, cookie: string) {
   } finally { browser.dispose(); }
   const library = view('/library');
   const response = await fetch(address + pageEventsPath, { method: 'POST', headers, body: JSON.stringify([
-    library, view('/unknown'), { ...library, extra: 'private' }, { ...library, type: 'unknown' },
+    library, view('/modules/lightcraft/develop'), view('/modules/private/draft'), view('/unknown'), { ...library, extra: 'private' }, { ...library, type: 'unknown' },
     { ...library, input: { ...library.input, attributes: { page: '/library', extra: 'private' } } },
     { type: 'page_paint', paint: { page: '/library', firstContentMs: 1, largestContentMs: null,
       firstByteMs: null, interactionDelayMs: null, layoutShift: null } },
@@ -106,6 +106,6 @@ async function checkUsage(address: string, cookie: string) {
   const client = createObservabilityClient({ baseUrl: address + '/api/observability', fetch: localFetch }, { clear: true });
   const report = await client.readProductUsage?.({});
   assert.deepEqual(report?.rows.map(({ name, count }) => [name, count]), [
-    ['app_started', 1], ['screen_opened.canvas', 1], ['screen_opened.library', 1], ['screen_opened.video', 1],
+    ['app_started', 1], ['screen_opened.canvas', 1], ['screen_opened.library', 1], ['screen_opened.module', 1], ['screen_opened.video', 1],
   ]);
 }

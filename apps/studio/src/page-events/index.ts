@@ -41,10 +41,10 @@ export function startPageEvents(target: EventTarget & Omit<PageEnvironment, 'add
     reporter,
     render,
     flush: port.flush,
-    view(pattern: string) {
+    view(pattern: string, navigatedAt?: number) {
       if (pattern !== page) browser.moved({ page: pattern });
       page = pattern;
-      browser.startView({ name: pattern }).ready();
+      return browser.startView({ name: pattern, navigatedAt });
     },
     dispose() { browser.dispose(); port.dispose(); void port.flush(); },
   };

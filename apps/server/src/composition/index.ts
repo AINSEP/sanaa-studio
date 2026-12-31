@@ -113,7 +113,7 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   const catalog = typeof required.modules === 'function' ? await required.modules(editorLive.editors)
     : required.modules ?? productionModules({ ...locations, editors: editorLive.editors }, pdfEngine());
   const editors = { root, sites: catalog.flatMap(definition => definition.editor ? [definition.editor] : []) };
-  const usage = bindProductUsage(required.trace?.productAnalytics);
+  const usage = bindProductUsage(required.trace?.productAnalytics, catalog);
   const jobRuns = bindJobRuns(required.trace?.signals);
   const { tools, routes, state, modules } = mountModules({ installed: usage.installed, catalog, sql: db.port, clock, errors, approvals, serialize: queue.serialize,
     jobRuns, installer: required.engineInstaller ?? createEngineInstaller({ root }), studio: { memory, activity, approvals, settings, onLocalAccessLocked: required.onLocalAccessLocked }, services: moduleServices({ work: temporary, library, files, errors, settings, clock, filing, jobRuns }) });
