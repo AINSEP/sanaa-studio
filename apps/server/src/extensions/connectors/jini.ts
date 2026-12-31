@@ -19,7 +19,7 @@ export function connectorEndpoint(input: string | undefined) {
   } catch { throw new Refusal('invalid_input', 'Enter an HTTPS connector endpoint without embedded credentials.'); }
 }
 
-function connectorNetwork() {
+export function connectorNetwork() {
   const responseBytes = 4 * 1024 * 1024;
   const client = createHttpClient({ ...createNodeGuardedHttpPorts({}), userAgent: 'Studio',
     policy: { allowedSchemes: ['https'], denyPrivateAddresses: true, devHostAllowlist: [], maxRedirects: 0,

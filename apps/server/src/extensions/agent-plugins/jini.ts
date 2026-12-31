@@ -1,3 +1,4 @@
+import { pluginServers } from './roster.js';
 import { resolve } from 'node:path';
 import {
   AgentPluginChangedSincePreviewError, AgentPluginInstallError, AgentPluginNotFoundError, AgentPluginNotInstalledError,
@@ -35,7 +36,7 @@ async function pluginAction<T>(operation: () => Promise<T>) {
   }
 }
 
-export function openAgentPlugins(root: string): AgentPlugins {
+export function openAgentPlugins(root: string): AgentPlugins & { servers(): ReturnType<typeof pluginServers> } {
   const layout = createAgentPluginLayout({ root: resolve(root, 'agent-plugins') });
   const { root: workspaceRoot } = layout.forWorkspace({ workspaceId });
   const lifecycle = createAgentPluginLifecycle({
@@ -48,6 +49,7 @@ export function openAgentPlugins(root: string): AgentPlugins {
     mcpProvisioning: { provision: unavailable, setEnabled: unavailable, remove: unavailable, notifyRosterChanged: unavailable },
   });
   return {
+    servers: () => pluginServers(lifecycle, workspaceRoot),
     async list() {
       const rows = await lifecycle.listInstalledAgentPluginsWithState({ workspaceRoot });
       return Promise.all(rows.map(async ({ plugin, verdict }) => ({

@@ -1,3 +1,6 @@
+import { connectorSettings } from '../adapters/sql/connector-settings.js';
+import { connectorRoster } from '../extensions/connectors/roster.js';
+import { connectorManagement } from '../extensions/connectors/management.js';
 import { bindJobRuns } from '../adapters/jini/job-records.js';
 import type { LocalTrace } from '@sanaa/trace-sqlite';
 import { observabilityTools } from '../adapters/jini/observability.js';
@@ -125,7 +128,9 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   const project = slices.project.mount(db.port, { media: projectLibrary(library.service), render: projectRender(video, media.preflight),
     captionGeneration: { start: video.service.startCaption, prepareAudio, status: voice.captionStatus, transcribe: voice.transcribeCaption } });
   const connectors = required.connectors ?? openConnectors(secrets.connectorCredential);
-  tools.attach([library, bindMediaCache(cache), canvas, video, plugin, agentPluginTools(openAgentPlugins(root)), skillTools(openSkills(root)), secretTools(secrets, entry), connectorTools(connectors), chat, fonts, brands, project, mediaReferences({ canvas: canvas.service, project: project.service }), modules.contributor]);
+  const packages = openAgentPlugins(root);
+  const roster = connectorManagement(connectorRoster(connectorSettings(db.port), packages.servers));
+  tools.attach([library, bindMediaCache(cache), canvas, video, plugin, agentPluginTools(packages), roster, skillTools(openSkills(root)), secretTools(secrets, entry), connectorTools(connectors), chat, fonts, brands, project, mediaReferences({ canvas: canvas.service, project: project.service }), modules.contributor]);
   if (required.trace) tools.attach([observabilityTools(required.trace)]);
   if (required.desktopUpdates) tools.attach([{ tools: desktopUpdateTools(required.desktopUpdates) }]);
   await modules.start();
