@@ -56,7 +56,12 @@ Returns: Updated project and backup summary.
 Side effects: Saves a restore point, advances the revision and clears undo and redo. Library files stay unchanged.
 Fails when: Missing or damaged version, stale revision or no space for the backup.
 Example requests: "bring back the first cut"`, run: versions.restore }),
-    defineTool({ id: 'project.version.delete', risk: 'irreversible', approval: 'always', approvalLabel: 'Delete a restore point',
+    deleteVersionTool(versions),
+  ];
+}
+
+function deleteVersionTool(versions: Versions) {
+  return defineTool({ id: 'project.version.delete', risk: 'irreversible', approval: 'always', approvalLabel: 'Delete a restore point',
       approvalSubject: input => subject(versions, input), usageNotes, keywords: ['delete version', 'remove restore point'],
       input: versionTarget, example: target,
       description: `Permanently delete one saved project version with owner approval.
@@ -66,6 +71,5 @@ Arguments: Project id and versionId.
 Returns: Project id and deleted versionId.
 Side effects: Removes only that point. Live timeline and Library files stay unchanged.
 Fails when: Owner approval is required or the point does not exist in this project.
-Example requests: "delete the First cut restore point"`, run: versions.remove }),
-  ];
+Example requests: "delete the First cut restore point"`, run: versions.remove });
 }

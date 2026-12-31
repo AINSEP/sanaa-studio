@@ -19,6 +19,10 @@ test('Product usage counts survive reopening with recording off until cleared', 
     assert.deepEqual(report?.rows.map(({ name, count }) => [name, count]), [['app_started', 2]]);
   } finally { await trace.close(); }
 
+  await checkPaused(path);
+});
+
+async function checkPaused(path: string) {
   const paused = openLocalTrace({ path }, { localProductAnalytics: false });
   assert.ok(paused);
   try {
@@ -29,4 +33,4 @@ test('Product usage counts survive reopening with recording off until cleared', 
     await paused.clear({});
     assert.deepEqual((await paused.reader.readProductUsage?.({}))?.rows, []);
   } finally { await paused.close(); }
-});
+}

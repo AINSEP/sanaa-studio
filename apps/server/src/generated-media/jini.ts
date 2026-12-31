@@ -10,7 +10,7 @@ export function generatedName(contentType: string) {
   return 'Generated.' + mediaFileExtension({ contentType });
 }
 
-export async function localResult<T>(rootPath: string, relativePath: string, signal: AbortSignal | undefined,
+export async function localResult<T>({ rootPath, relativePath, signal }: { rootPath: string; relativePath: string; signal?: AbortSignal },
   consume: (input: { length: number; chunks: AsyncIterable<Uint8Array> }) => Promise<T>) {
   const filesystem = process.platform === 'win32' ? createWindowsGuardedReaderFilesystem({}) : createNodeGuardedReaderFilesystem({});
   // Jini accepts linked roots. A running chat must keep the root it was granted at launch.

@@ -63,7 +63,7 @@ async function accept(files: ChatMedia['files'], bytes: Buffer | AsyncIterable<B
 async function intake({ media: { files }, input, signal, grant, results }: Request) {
   if (!grant) throw refused();
   if (input.path && grant.folder) {
-    const file = await localResult(grant.folder, input.path, signal, ({ length, chunks }) => accept(files, buffers(chunks), length));
+    const file = await localResult({ rootPath: grant.folder, relativePath: input.path, signal }, ({ length, chunks }) => accept(files, buffers(chunks), length));
     return { file, tool: grant.tool };
   }
   if (!input.resultId || !results) throw refused();

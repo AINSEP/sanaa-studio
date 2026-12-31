@@ -16,15 +16,27 @@ const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest(
 const psdHeader = Buffer.from('38425053000100000000000000030000001e0000002800080003', 'hex');
 const asPsd = (bytes: Buffer) => bytes.subarray(0, 4).toString() === '8BPS' ? bytes : Buffer.concat([psdHeader, bytes]);
 
+function dialog(transfers: ReturnType<typeof createTransfers>) {
+  /** While a box is up the editor answers only presses on its screen. The next swapped document brings one up. */
+  const box = { up: false, onSwap: false, pressed: [] as unknown[] };
+  const blocked = () => { if (box.up) throw new Error('PhotoCraft did not answer. Close any open dialog in the editor.'); };
+  const screen = (input: unknown) => {
+    const { inputs, reply } = editorRequest.screen.parse(input);
+    box.pressed.push(...inputs);
+    if (inputs.length) box.up = false;
+    transfers.write(reply, pngBytes(4, 3));
+    return {};
+  };
+  return { box, blocked, screen };
+}
+
 /** An editor page behind the real server-side adapter: it answers each call over the transfers, as the browser does. */
 function livePage(version: string) {
   const transfers = createTransfers();
   const tabs: EditorDocument[] = [];
   const counts: (number | undefined)[] = [];
   const filed: string[] = [];
-  /** While a box is up the editor answers only presses on its screen. The next swapped document brings one up. */
-  const box = { up: false, onSwap: false, pressed: [] as unknown[] };
-  const blocked = () => { if (box.up) throw new Error('PhotoCraft did not answer. Close any open dialog in the editor.'); };
+  const { box, blocked, screen } = dialog(transfers);
   const received = (transfer: string) => transfers.read(transfer)!;
   const answer = (reply: string, document: EditorDocument) => { transfers.write(reply, Buffer.from(document.bytes)); };
   const perform: Record<string, (input: unknown) => Record<string, unknown>> = {
@@ -37,13 +49,7 @@ function livePage(version: string) {
       filed.push(editorRequest.saved.parse(input).name);
       return {};
     },
-    [editorCapability.screen]: input => {
-      const { inputs, reply } = editorRequest.screen.parse(input);
-      box.pressed.push(...inputs);
-      if (inputs.length) box.up = false;
-      transfers.write(reply, pngBytes(4, 3));
-      return {};
-    },
+    [editorCapability.screen]: screen,
     [editorCapability.save]: input => {
       blocked();
       const active = tabs.at(-1)!;
