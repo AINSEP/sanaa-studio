@@ -163,3 +163,22 @@ test('the local run row gets the CLI charge on success and partial usage on canc
     ]);
   } finally { db.close(); }
 });
+
+test('the trace names delegated Studio calls without promoting arbitrary input', () => {
+  const { sink, records } = fakeSink();
+  const trace = traceTurn({ sink, runId: 'fixture', provider: 'codex', input: 'fixture', secrets: [] });
+  trace.start('fixture');
+  for (const [id, name, input] of [
+    ['read', 'mcp__studio__execute_readonly_delegated_tool', { toolId: 'asset.list', input: {} }],
+    ['write', 'execute_delegated_tool', JSON.stringify({ toolId: 'asset.save_generated', input: {} })],
+    ['other', 'ordinary', { toolId: 'asset.list' }],
+    ['invalid', 'execute_delegated_tool', { toolId: 'private text' }],
+  ] as const) {
+    trace.observe({ type: 'tool_use', id, name, input });
+    trace.observe({ type: 'tool_result', toolUseId: id, content: 'fixture', isError: id === 'write' });
+  }
+  trace.finish('succeeded');
+  assert.deepEqual(records.filter(event => event.kind === 'tool_call').map(event => [event.name, event.isError]), [
+    ['asset.list', false], ['asset.save_generated', true], ['ordinary', false], ['execute_delegated_tool', false],
+  ]);
+});
