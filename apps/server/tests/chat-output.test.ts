@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, rm, writeFile, copyFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, writeFile, copyFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { threadDirectory } from '@sanaa/chat-agent';
@@ -48,6 +48,7 @@ test('a turn files new audio and video, ignoring previous files and a renamed co
   assert.match(reply, /Generated\.wav/);
   assert.match(reply, /could not save/i);
   assert.doesNotMatch(reply, /owner|renamed|original|broken/);
+  assert.equal((await readdir(join(root, 'blobs'))).length, 2, 'Only the two generated files occupy Library storage.');
 });
 
 

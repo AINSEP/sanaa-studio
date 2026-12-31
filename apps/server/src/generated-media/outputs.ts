@@ -51,4 +51,3 @@ export async function receipt({ outputs, save, saved, signal }: {
   const warning = failed ? 'Studio could not save some generated media to the Library. Check the chat folder.' : '';
   return [note, warning].filter(Boolean).join(' ');
 }
-

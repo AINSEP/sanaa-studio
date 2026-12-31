@@ -62,32 +62,40 @@ async function* buffers(chunks: AsyncIterable<Uint8Array>) {
 
 type Request = { automatic?: boolean; media: ChatMedia; input: z.output<typeof source>; signal?: AbortSignal; grant?: Grant; results?: MediaResults };
 
-async function accept(files: ChatMedia['files'], bytes: Buffer | AsyncIterable<Buffer>, declaredBytes?: number) {
+class AttachmentCopy extends Error {}
+
+async function accept(files: ChatMedia['files'], grant: Grant, bytes: Buffer | AsyncIterable<Buffer>, declaredBytes?: number) {
   const { uploadId } = await files.stage(bytes, { declaredBytes });
-  try { return await files.accept(uploadId, allowedContentTypes); }
+  try {
+    return await files.accept(uploadId, allowedContentTypes, blob => {
+      // Check the digest of the staged bytes before the Library keeps a permanent copy.
+      if (grant.inputs.has(blob)) throw new AttachmentCopy();
+    });
+  }
   finally { await files.release(uploadId); }
 }
 
 async function intake({ media: { files }, input, signal, grant, results }: Request) {
   if (!grant) throw refused();
   if (input.path && grant.folder) {
-    const file = await localResult({ rootPath: grant.folder, relativePath: input.path, signal }, ({ length, chunks }) => accept(files, buffers(chunks), length));
+    const file = await localResult({ rootPath: grant.folder, relativePath: input.path, signal }, ({ length, chunks }) => accept(files, grant, buffers(chunks), length));
     return { file, tool: grant.tool };
   }
   if (!input.resultId || !results) throw refused();
   const render = await results({ resultId: input.resultId, runId: grant.runId, runSignal: grant.runSignal, signal });
   if (!render || !/^[a-z][a-z0-9._-]{0,63}$/.test(render.tool)) throw refused();
-  return { file: await accept(files, await providerBytes(render, signal)), tool: render.tool };
+  return { file: await accept(files, grant, await providerBytes(render, signal)), tool: render.tool };
 }
 
 async function save(request: Request) {
   // Neither a source location nor a provider error belongs in a stored item or diagnostic.
-  const { file, tool } = await intake(request).catch(() => { throw refused(); });
-  request.signal?.throwIfAborted();
-  if (request.grant!.inputs.has(file.blob)) {
-    if (request.automatic) return;
+  const result = await intake(request).catch(error => {
+    if (request.automatic && error instanceof AttachmentCopy) return;
     throw refused();
-  }
+  });
+  if (!result) return;
+  const { file, tool } = result;
+  request.signal?.throwIfAborted();
   // Key on the bytes accepted by intake. Retries can name the same file differently or race its first write.
   const saved = request.grant!.saved;
   const existing = saved.get(file.blob);
