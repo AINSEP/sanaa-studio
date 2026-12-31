@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { agentSupportsSubagents, resolveMultipleAgents } from '@jini-ai/agent-runtime';
-import { selectCatalogLaunchModel, type CatalogLaunchSelection } from '@jini-ai/agent-runtime/model-discovery';
+import type { ProbedAgentModels } from '@jini-ai/agent-runtime';
 import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import { isTerminalRunState, resolveAlwaysOn, resolveRunEnv } from '@jini-ai/daemon';
 import { extractSessionRefFromEndEvent } from '@jini-ai/daemon/session-coordination';
@@ -10,7 +10,7 @@ import { selectRunHistoryPrompt } from '@jini-ai/daemon/run-start-decisions';
 import { CliFailure, Refusal, SessionLost, type ChatEvent, type ConfirmCliAction, type WorkerTurn } from '@sanaa/contracts';
 import { explainCliFailure, type CliRecord, type CliReport } from './cli-failure.js';
 import { opencodeConfiguredEnv } from './environment.js';
-import { modelCatalog } from './model-catalog.js';
+import { modelCatalog, subqModel } from './model-catalog.js';
 import { ModelUnavailable } from './errors.js';
 import { externalDriver } from './external-driver.js';
 import { cliAuthFailure, cliSessionLost, cliSignInMessage, cliUsageLimit, createNativeEvents, noDeleteCardCode,
@@ -306,7 +306,9 @@ async function launchModel(required: {
     throw new Refusal('unavailable', refusedLaunch(def.name, locked));
   }
   if (pick || provider !== 'opencode') return pick;
-  return discoveredModel({ ...required, def, preferred: models.opencode });
+  const found = await modelCatalog({ runtime: native, def, env: required.env, cwd: required.cwd, policy })
+    .catch(() => undefined);
+  return requireSubq(found);
 }
 
 function refusedLaunch(cli: string, locked: boolean) {
@@ -314,34 +316,11 @@ function refusedLaunch(cli: string, locked: boolean) {
     : ' cannot switch single abilities off. In Chat settings, turn every Agent permissions switch on, or choose another provider.');
 }
 
-async function discoveredModel({ native, provider, cwd, env, policy, def, preferred }: {
-  native: NativeExecutor['native']; provider: keyof typeof models; cwd: string; env: NodeJS.ProcessEnv;
-  policy: ReturnType<typeof chatToolOptions>; preferred: string;
-  def: NonNullable<ReturnType<NativeExecutor['native']['getAgentDef']>>;
-}) {
-  try {
-    const found = await modelCatalog({ runtime: native, def, env, cwd, policy });
-    return pinnedModel(provider, preferred, found.models);
-  } catch {
-    throw modelUnavailable();
-  }
-}
-
-function catalogSelection(provider: keyof typeof models): CatalogLaunchSelection {
-  return provider === 'opencode' ? 'require-listed' : 'prefer-listed';
-}
-
-export function pinnedModel(provider: keyof typeof models, preferred: string, rows: readonly { id: string; identityKind?: string }[]) {
-  try {
-    return selectCatalogLaunchModel({ preferred, models: rows }, { catalogSelection: catalogSelection(provider) });
-  } catch {
-    throw modelUnavailable();
-  }
-}
-
-// One fixed sentence, so Studio can translate the refusal. It names the opencode pin in `models`.
-function modelUnavailable() {
-  return new ModelUnavailable('OpenCode cannot launch ' + models.opencode + '. Check that the CLI lists this model.');
+export function requireSubq(found?: ProbedAgentModels) {
+  const model = found && subqModel(found);
+  // One fixed sentence, so Studio can translate the refusal.
+  if (!model) throw new ModelUnavailable('OpenCode cannot launch a SubQ model. Check that the CLI lists a SubQ model.');
+  return model;
 }
 
 const pickRefused = 'The chosen model is not available for this CLI. Choose another model.';
@@ -352,9 +331,4 @@ function launchMessage(error: unknown, pick?: string) {
   if (error instanceof Error && error.message.includes(noDeleteCardCode)) return noDeleteCardMessage;
   return code === 'AGENT_MODEL_UNRESOLVED' ? (pick ? pickRefused : 'The pinned model is not available for this CLI.')
     : 'Studio could not start the CLI with its MCP tools.';
-}
-
-/** The pin when the CLI lists it as any row (alias or concrete), else the CLI's first concrete model. */
-export function pickModel(preferred: string, rows: readonly { id: string; identityKind?: string }[]) {
-  return selectCatalogLaunchModel({ preferred, models: rows });
 }

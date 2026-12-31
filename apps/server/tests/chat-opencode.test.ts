@@ -53,7 +53,7 @@ test('opencode with Full CLI access off refuses to run even when signed in to Su
   } finally { await app.close(); }
 });
 
-test('opencode checks isolation before discovering the missing pinned model', { timeout: 40_000 }, async () => {
+test('opencode checks isolation before discovering the missing SubQ model', { timeout: 40_000 }, async () => {
   const app = await subprocessFixture('opencode', { fullAccess: false });
   try {
     await writeFile(join(app.bin, 'opencode-no-savant'), '');
@@ -85,4 +85,14 @@ test('opencode inventory respects the executable override without granting nativ
   const { providers } = z.object({ providers: providerStatuses }).parse(await chatCall(app, 'chat.providers', { refresh: true }));
   assert.equal(providers.find(row => row.id === 'opencode')?.auth, 'signed-in');
   assert.match(await nativeTurn(app, 'opencode'), /OpenCode cannot be restricted to Studio MCP tools/);
+});
+
+test('OpenCode refuses a live list containing only another provider', { timeout: 40_000 }, async context => {
+  const app = await subprocessFixture('opencode');
+  context.after(() => app.close());
+  await writeFile(join(app.bin, 'opencode-no-savant'), '');
+  const reply = await nativeTurn(app, 'opencode');
+  assert.ok(reply.includes('OpenCode cannot launch a SubQ model. Check that the CLI lists a SubQ model.'), reply);
+  assert.doesNotMatch(reply, /Started fixture|Resumed fixture/);
+  assert.doesNotMatch(spoken(reply), /Started fixture|Resumed fixture/);
 });

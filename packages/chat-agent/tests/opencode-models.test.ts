@@ -10,7 +10,7 @@ import { listAgents } from '../src/agents.js';
 test('OpenCode offers every model the CLI lists and takes a typed one, with SubQ still the default', { skip: process.platform === 'win32' }, async context => {
   const bin = await mkdtemp(join(tmpdir(), 'sanaa-opencode-'));
   context.after(() => rm(bin, { recursive: true, force: true }));
-  await writeFile(join(bin, 'opencode'), "#!/bin/sh\nprintf 'subq/subq-savant-1.4\\nanthropic/claude-sonnet-5-5\\nopenai/gpt-6.2\\n'\n", { mode: 0o700 });
+  await writeFile(join(bin, 'opencode'), "#!/bin/sh\nprintf 'subq/fixture-new\\nanthropic/claude-sonnet-5-5\\nopenai/gpt-6.2\\n'\n", { mode: 0o700 });
   const env = { PATH: bin + delimiter + '/usr/bin' + delimiter + '/bin', HOME: bin };
   const runtime = createNativeAgentRuntime({ env });
   context.after(() => runtime.dispose({}));
@@ -21,7 +21,7 @@ test('OpenCode offers every model the CLI lists and takes a typed one, with SubQ
   assert.ok(found.catalog?.launchFingerprint);
   const [agent] = await listAgents({ providers: [{ id: 'opencode', installed: true, auth: 'signed-in' }], env, personal: false });
   assert.deepEqual(agent?.models?.map(model => model.id).filter(id => id.includes('/')).sort(),
-    ['anthropic/claude-sonnet-5-5', 'openai/gpt-6.2', 'subq/subq-savant-1.4']);
+    ['anthropic/claude-sonnet-5-5', 'openai/gpt-6.2', 'subq/fixture-new']);
   assert.equal(agent?.supportsCustomModel, true);
-  assert.equal(agent?.defaultModelResolution?.id, 'subq/subq-savant-1.4');
+  assert.equal(agent?.defaultModelResolution?.id, 'subq/fixture-new');
 });

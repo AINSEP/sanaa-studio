@@ -1,6 +1,6 @@
 import { createNativeAgentRuntime, type ProbedAgentModels } from '@jini-ai/agent-runtime';
 import { chatAgent, type ChatAgent, type ProviderStatus } from '@sanaa/contracts';
-import { modelCatalog } from './model-catalog.js';
+import { modelCatalog, subqModel } from './model-catalog.js';
 import { externalDriver } from './external-driver.js';
 import { chatRunEnvironment } from './native.js';
 import { chatToolOptions, models } from './profile.js';
@@ -62,8 +62,8 @@ export function unpicked(id: NativeId, found: ProbedAgentModels): ChatAgent['def
     if (resolution?.status !== 'resolved') return;
     return { ...resolution, selectionId: resolution.selectionId ?? resolution.id, source: 'config-file' };
   }
-  const listed = found.models.find(row => row.id === models.opencode);
+  const listed = subqModel(found);
   if (!listed) return;
-  return { status: 'resolved', id: listed.id, selectionId: listed.id, source: 'config-file',
+  return { status: 'resolved', id: listed, selectionId: listed, source: 'config-file',
     resolvedAt: new Date().toISOString(), launchFingerprint: found.catalog?.launchFingerprint ?? '' };
 }
