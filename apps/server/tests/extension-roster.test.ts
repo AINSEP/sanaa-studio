@@ -46,3 +46,24 @@ test('remote installation is durable, gated and follows its agent package', asyn
   assert.ok(result.ok, JSON.stringify(result));
   assert.deepEqual(await call("connectors.list"), { ok: true, value: [] });
 });
+
+test('a public session admits listed tools only and carries no bearer', async () => {
+  const { remoteTools } = await import('../src/extensions/connectors/remote.js');
+  const calls: string[] = [];
+  const exchange: import('@jini-ai/mcp/federation').McpHttpExchange = {
+    async send(request, options) {
+      assert.equal(request.headers.authorization, undefined);
+      const rpc = JSON.parse(options?.body ?? '{}');
+      if (rpc.method === 'notifications/initialized') return { status: 202, text: '', contentType: '' };
+      if (rpc.method === 'tools/call') calls.push(rpc.params.name);
+      const result = rpc.method === 'initialize' ? { protocolVersion: rpc.params.protocolVersion, capabilities: { tools: {} },
+        serverInfo: { name: 'Fixture', version: '1' } } : rpc.method === 'tools/list'
+        ? { tools: [{ name: 'review', inputSchema: { type: 'object' } }] } : { content: [{ type: 'text', text: 'ok' }] };
+      return { status: 200, text: JSON.stringify({ jsonrpc: '2.0', id: rpc.id, result }), contentType: 'application/json' };
+    },
+  };
+  const invoke = (name: string) => remoteTools('docs', 'https://docs.example.test/mcp', undefined, { name, arguments: {} }, exchange);
+  await assert.rejects(invoke('unknown'), { code: 'unavailable' });
+  assert.match(JSON.stringify(await invoke('review')), /"ok"/);
+  assert.deepEqual(calls, ['review']);
+});
