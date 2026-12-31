@@ -5,6 +5,7 @@
   "name": "@sanaa/chat-agent",
   "dependencies": {
     "@jini-ai/agent-runtime": "0.7.69",
+    "@jini-ai/chat": "0.7.69",
     "@jini-ai/daemon": "0.7.69",
     "@jini-ai/mcp": "0.7.69",
     "@jini-ai/node-adapters": "0.7.69",

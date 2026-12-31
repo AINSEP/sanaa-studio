@@ -827,6 +827,9 @@ importers:
       '@jini-ai/agent-runtime':
         specifier: 0.7.69
         version: 0.7.69(better-sqlite3@13.0.3)(kysely@0.29.6)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
+      '@jini-ai/chat':
+        specifier: 0.7.69
+        version: 0.7.69(d66db1accaff5c9c7fe507818e15d0f7)
       '@jini-ai/core':
         specifier: 0.7.69
         version: 0.7.69

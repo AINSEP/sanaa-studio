@@ -46,7 +46,7 @@ const liveChatOwner = { workspaceId: 'studio', principalId: 'owner', label: 'San
 export async function runNative(required: NativeTurn) {
   const { turn, signal } = required;
   const recorder = traceTurn({ sink: required.trace, runId: turn.id, provider: turn.provider,
-    input: turn.message, secrets: [turn.token], traceId: turn.trace?.traceId });
+    priorUsage: turn.priorUsage, input: turn.message, secrets: [turn.token], traceId: turn.trace?.traceId });
   try {
     const result = await executeNative(required, recorder);
     recorder.finish('succeeded');

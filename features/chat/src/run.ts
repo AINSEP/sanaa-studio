@@ -12,6 +12,7 @@ export interface ActiveRun {
   signal: AbortSignal;
   emit(event: ChatEvent): void;
   flushText(): void;
+  noteCost(): void;
   spawned(): void;
   mcpReady(): void;
   revoke(): void;
@@ -31,6 +32,7 @@ export function createRun(required: { id: string; token: string; assistant: Chat
   let terminal: Frame[] = [];
   let bytes = 0;
   let stopped = false;
+  let expired = false;
   let started: number | undefined;
   const observed = new Set<string>();
   function mark(stage: 'mcp-ready' | 'first-text') {
@@ -39,7 +41,8 @@ export function createRun(required: { id: string; token: string; assistant: Chat
     required.timing(stage, Math.max(0, required.now() - started));
   }
 
-  const { emit, flushText } = redactReply({ redactor: required.redactor, append, active: () => !abort.signal.aborted && !terminal.length });
+  const { emit, flushText } = redactReply({ redactor: required.redactor, append, active: event =>
+    !terminal.length && (!abort.signal.aborted || (event.kind === 'usage' && (stopped || expired))) });
   function append(event: ChatEvent) {
     bytes += JSON.stringify(event).length;
     // Far past any real reply: it only stops a CLI that never stops talking from filling memory.
@@ -54,12 +57,18 @@ export function createRun(required: { id: string; token: string; assistant: Chat
   return {
     id: required.id, token: required.token, assistant: required.assistant, events, emit, signal: abort.signal,
     flushText,
+    noteCost() {
+      if ((!expired && !stopped) || required.assistant.agentId === 'local') return;
+      const priced = events.some(event => event.kind === 'usage' && (event.costUsd !== undefined || event.cumulativeCostUsd !== undefined));
+      if (!priced) append({ kind: 'text', text: (events.some(event => event.kind === 'text') ? '\n\n' : '') + 'The cost is unknown.' });
+    },
     spawned() { started = required.now(); observed.clear(); },
     mcpReady() { mark('mcp-ready'); },
     stop() { if (!terminal.length && !abort.signal.aborted) { stopped = true; abort.abort(); } },
     revoke() { abort.abort(); },
     pendingJobs,
     expire() {
+      expired = true;
       const { count } = pendingJobs;
       const jobs = count ? ' ' + count + (count === 1 ? ' job is' : ' jobs are') + ' still queued or running.' : '';
       abort.abort(new Refusal('unavailable', 'The reply stopped at the ' + chatRunMs / 60_000
@@ -85,13 +94,13 @@ export function createRun(required: { id: string; token: string; assistant: Chat
 
 
 /** Text may split a credential across deltas. Both the reader and chat history use the same masked events. */
-function redactReply({ redactor, append, active }: { redactor: ReplyRedactor; append(event: ChatEvent): void; active(): boolean }) {
+function redactReply({ redactor, append, active }: { redactor: ReplyRedactor; append(event: ChatEvent): void; active(event: ChatEvent): boolean }) {
   const text = (value: string) => {
     if (value) for (const chunk of chatTextChunks(value)) append({ kind: 'text', text: chunk });
   };
   return {
     emit(event: ChatEvent) {
-      if (!active()) return;
+      if (!active(event)) return;
       if (event.kind === 'text') return text(redactor.push(event.text));
       append(event);
     },

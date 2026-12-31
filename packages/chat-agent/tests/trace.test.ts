@@ -126,3 +126,35 @@ test('an unpicked run starts with its provider and records the CLI model on the 
   assert.equal(records.find(event => event.kind === 'run_started')?.model, 'claude');
   assert.equal(records.find(event => event.kind === 'model_turn')?.model, 'fixture-reported');
 });
+
+test('the local run row gets the CLI charge on success and partial usage on cancellation', async context => {
+  const { openLocalTrace } = await import('@sanaa/trace-sqlite');
+  const { DatabaseSync } = await import('node:sqlite');
+  const { mkdtemp, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const directory = await mkdtemp(join(tmpdir(), 'studio-run-'));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const path = join(directory, 'local.sqlite');
+  const local = openLocalTrace({ path });
+  assert.ok(local);
+  try {
+    for (const runId of ['direct', 'none', 'partial', 'resumed', 'tokens']) {
+      const trace = traceTurn({ runId, provider: 'claude', input: 'test', secrets: [], sink: local.aiTrace,
+        priorUsage: [{ kind: 'usage', costSessionId: 'session', cumulativeCostUsd: 1 }] });
+      trace.start('fixture');
+      if (runId === 'resumed') trace.observe({ type: 'usage', costSessionId: 'session', cumulativeCostUsd: 1.5 });
+      if (runId === 'direct' || runId === 'partial') trace.observe({ type: 'usage', costUsd: 0.25, usage: { input_tokens: 8 } });
+      if (runId === 'tokens') trace.observe({ type: 'usage', usage: { output_tokens: 3 } });
+      trace.finish(runId === 'direct' || runId === 'resumed' ? 'succeeded' : 'cancelled');
+    }
+  } finally { await local.close(); }
+  const db = new DatabaseSync(path, { readOnly: true });
+  try {
+    const rows = db.prepare('SELECT run_id, cost_usd, input_tokens, output_tokens FROM runs ORDER BY run_id').all();
+    assert.deepEqual(rows.map(row => Object.values(row)), [
+      ['direct', 0.25, 8, null], ['none', null, null, null], ['partial', 0.25, 8, null],
+      ['resumed', 0.5, null, null], ['tokens', null, null, 3],
+    ]);
+  } finally { db.close(); }
+});

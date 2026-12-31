@@ -233,6 +233,7 @@ async function execute(job: Execution) {
   } finally {
     clearTimeout(timer);
     run.flushText();
+    run.noteCost();
     run.revoke();
     await release(job);
     if (saved) failure = await saveTerminal(job, { id, failure });
@@ -267,6 +268,11 @@ async function choices({ settings, input }: Execution, id: string) {
   return { model: input.model ?? own.model, reasoning: input.reasoning ?? own.reasoning,
     workingDirectory: input.workingDirectory ?? saved.folder };
 }
+function priorUsage(rows: ChatMessage[], provider: ProviderId) {
+  return rows.filter(row => row.agentId === provider && row.role === 'assistant')
+    .flatMap(row => row.events ?? []).filter(event => event.kind === 'usage').filter(event => event.costSessionId);
+}
+
 async function savePrompt(job: Execution, id: string, persisted: () => void): Promise<{ turn: Turn; title?: string }> {
   const { deps, run, input } = job;
   const { history } = deps;
@@ -279,7 +285,7 @@ async function savePrompt(job: Execution, id: string, persisted: () => void): Pr
   await history.save(id, run.assistant);
   persisted();
   const turn: Turn = { id: run.id, provider: input.provider, message: saved.content, history: promptHistory(recent, user.id),
-    token: run.token, page: input.page, conversationId: id, ...await choices(job, id) };
+    priorUsage: priorUsage(recent, input.provider), token: run.token, page: input.page, conversationId: id, ...await choices(job, id) };
   const named = saved.content || input.attachments?.map(file => file.name).join(', ') || '';
   return { turn, title: conversation.title ? undefined : named.replace(/\s+/g, ' ').slice(0, 50) };
 }

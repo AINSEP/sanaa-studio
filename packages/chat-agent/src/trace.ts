@@ -1,3 +1,5 @@
+import { turnUsage } from '@jini-ai/chat/core';
+import type { WorkerTurn } from '@sanaa/contracts';
 import { createAiTraceRecorder, type AiRunOutcome, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 
 type TurnTrace = {
@@ -5,7 +7,7 @@ type TurnTrace = {
   observe(event: Record<string, unknown>): void;
   finish(outcome: AiRunOutcome, error?: { message: string; code?: string }): void;
 };
-type TurnFacts = { sink: AiTraceSink; runId: string; provider: string; input: string; secrets: string[]; traceId?: string };
+type TurnFacts = { priorUsage?: WorkerTurn['priorUsage']; sink: AiTraceSink; runId: string; provider: string; input: string; secrets: string[]; traceId?: string };
 
 /**
  * One turn's recorder over the AI trace sink; without a sink every method is a no-op. The run row opens at
@@ -22,17 +24,31 @@ export function traceTurn(required: Omit<TurnFacts, 'sink'> & { sink?: AiTraceSi
     };
   }
   let recorder: ReturnType<typeof openRecorder> | undefined;
+  const charge = sessionCharge(required.priorUsage);
   let finished = false;
   const start = (model: string) => { recorder ??= openRecorder({ ...required, sink }, model); };
   return {
     start,
-    observe: (event: Record<string, unknown>) => recorder?.observe(event),
+    observe: (event: Record<string, unknown>) => recorder?.observe(charge(event)),
     finish: (outcome: AiRunOutcome, error?: { message: string; code?: string }) => {
       if (finished) return;
       finished = true;
       start('unresolved');
       recorder?.finish({ outcome }, { error });
     },
+  };
+}
+
+/** The recorder takes a per-run charge. Jini reconciles CLI session snapshots against earlier receipts. */
+function sessionCharge(prior: WorkerTurn['priorUsage']) {
+  const sessions = new Map<string, { sessionId: string; chargedUsd: number }>();
+  turnUsage({ events: prior }, { sessions });
+  return (event: Record<string, unknown>) => {
+    if (event.type !== 'usage' || typeof event.costSessionId !== 'string') return event;
+    const usage = turnUsage({ events: [{ kind: 'usage', costSessionId: event.costSessionId,
+      costUsd: typeof event.costUsd === 'number' ? event.costUsd : undefined,
+      cumulativeCostUsd: typeof event.cumulativeCostUsd === 'number' ? event.cumulativeCostUsd : undefined }] }, { sessions });
+    return { ...event, costUsd: usage?.costUsd };
   };
 }
 

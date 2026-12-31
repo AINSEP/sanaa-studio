@@ -386,3 +386,37 @@ test('buffered reply text stays within the event limit without cutting a surroga
   assert.ok(frames.length > 1);
   for (const event of frames) if (event.kind === 'text') assert.doesNotMatch(event.text, /[\uD800-\uDFFF]/u);
 });
+
+for (const cut of ['stop', 'expire'] as const) {
+  for (const costUsd of [undefined, 0.25]) test(cut + ' keeps last usage and explains missing cost ' + costUsd, async () => {
+    const prior = { kind: 'usage', costSessionId: 'session', cumulativeCostUsd: 1 } as const;
+    const { history, saved } = fakeHistory({ recent: async () => [
+      { id: 'previous', role: 'assistant', agentId: 'claude', createdAt: 1, content: 'Done', events: [prior] },
+    ] });
+    let seen: Turn | undefined;
+    const provider = fakeProvider(async ({ turn, signal, emit }) => {
+      seen = turn;
+      emit({ kind: 'text', text: 'Partial' });
+      if (costUsd !== undefined) emit({ kind: 'usage', inputTokens: 8 });
+      await new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }));
+      if (costUsd !== undefined) emit({ kind: 'usage', costUsd, outputTokens: 3 });
+      emit({ kind: 'text', text: 'Late' });
+      signal.throwIfAborted();
+      return {};
+    });
+    const service = serviceWith({ history, provider });
+    const { id } = await service.start({ message: 'Next', provider: 'claude' });
+    const turn = await until(() => seen);
+    service.run(id)![cut]();
+    const row = await until(() => saved.find(message => message.runStatus === (cut === 'stop' ? 'canceled' : 'failed')));
+    assert.doesNotMatch(row.content, /Late/);
+    if (costUsd === undefined) assert.match(row.content, /cost is unknown/i);
+    else {
+      assert.doesNotMatch(row.content, /cost is unknown/i);
+      assert.deepEqual(row.events?.filter(event => event.kind === 'usage'), [
+        { kind: 'usage', inputTokens: 8 }, { kind: 'usage', costUsd, outputTokens: 3 },
+      ]);
+    }
+    assert.deepEqual(turn.priorUsage, [prior]);
+  });
+}
