@@ -14,7 +14,7 @@ export async function localResult<T>(rootPath: string, relativePath: string, sig
   consume: (input: { length: number; chunks: AsyncIterable<Uint8Array> }) => Promise<T>) {
   const filesystem = process.platform === 'win32' ? createWindowsGuardedReaderFilesystem({}) : createNodeGuardedReaderFilesystem({});
   // Jini accepts linked roots. A running chat must keep the root it was granted at launch.
-  if (filesystem.realpathSync(rootPath) !== rootPath) throw new Error("Chat folder changed.");
+  if (filesystem.realpathSync(rootPath) !== rootPath) throw new Error('Chat folder changed.');
   const reader = createGuardedFileReader({ rootPath, filesystem,
     denyRules: { segments: new Set(['.git', '.ssh', '.aws', '.gnupg']), filenamePatterns: [/^\.env(?:\.|$)/i] },
     limits: { maxFileBytes: maxMediaBytes, binarySniffBytes: signatureBytes, maxListedFiles: 1, maxWalkDepth: 1, maxWalkEntries: 1 },
@@ -23,7 +23,7 @@ export async function localResult<T>(rootPath: string, relativePath: string, sig
 }
 
 export type Render = { result: MediaRenderResult } | { url: string };
-const allowedContentTypes = new Set(acceptedMime.options.filter(mime =>
+export const allowedContentTypes = new Set(acceptedMime.options.filter(mime =>
   ['image', 'vector', 'audio', 'video'].includes(mediaKindOf(mime))));
 const policy = { allowedContentTypes, maxBytes: maxImageBytes,
   sniffer: { sniff: ({ bytes }: { bytes: Uint8Array }) => mimeType(Buffer.from(bytes.subarray(0, signatureBytes))) } };

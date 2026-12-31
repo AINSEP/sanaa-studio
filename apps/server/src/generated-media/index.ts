@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, realpath } from 'node:fs/promises';
+import { realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { threadDirectory } from '@sanaa/chat-agent';
 import type { ChatProvider } from '@sanaa/chat';
-import { defineTool, id, mediaKindOf, Refusal } from '@sanaa/contracts';
+import { defineTool, id, Refusal } from '@sanaa/contracts';
 import { z } from 'zod';
 import type { ChatMedia } from '../composition/bridges/chat-files.js';
-import { generatedName, localResult, providerBytes, type Render } from './jini.js';
+import { allowedContentTypes, generatedName, localResult, providerBytes, type Render } from './jini.js';
 
 type Grant = { folder?: string; tool: string; runId: string; runSignal: AbortSignal };
 /** Configured providers resolve only completed results belonging to this exact turn. No generation or spend. */
@@ -44,9 +44,8 @@ export function generatedMedia(root: string, results?: MediaResults) {
 
 async function chatFolder(root: string, chosen?: string) {
   if (chosen) return realpath(chosen);
-  const folder = join(root, 'agent-state', threadDirectory);
-  await mkdir(folder, { recursive: true, mode: 0o700 });
-  return realpath(folder);
+  // The native runner creates this folder. A link in its place must never grant a different root.
+  return join(await realpath(root), 'agent-state', threadDirectory);
 }
 
 async function* buffers(chunks: AsyncIterable<Uint8Array>) {
@@ -57,7 +56,7 @@ type Request = { media: ChatMedia; input: z.output<typeof source>; signal?: Abor
 
 async function accept(files: ChatMedia['files'], bytes: Buffer | AsyncIterable<Buffer>, declaredBytes?: number) {
   const { uploadId } = await files.stage(bytes, { declaredBytes });
-  try { return await files.accept(uploadId); }
+  try { return await files.accept(uploadId, allowedContentTypes); }
   finally { await files.release(uploadId); }
 }
 
@@ -76,7 +75,6 @@ async function intake({ media: { files }, input, signal, grant, results }: Reque
 async function save(request: Request) {
   // Neither a source location nor a provider error belongs in a stored item or diagnostic.
   const { file, tool } = await intake(request).catch(() => { throw refused(); });
-  if (!['image', 'vector', 'audio', 'video'].includes(mediaKindOf(file.mime))) throw refused();
   request.signal?.throwIfAborted();
   return request.media.library.service.derived({ ...file, id: randomUUID(), name: generatedName(file.mime),
     provenance: { sourceIds: [], operation: 'ai.generated', params: { tool } } });

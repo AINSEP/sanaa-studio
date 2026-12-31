@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { threadDirectory } from '@sanaa/chat-agent';
 import { randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, rename, rm, symlink, truncate, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rename, rm, symlink, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -11,10 +12,14 @@ import { chatMcp } from '../src/http/chat-mcp.js';
 const id = 'asset.save_generated';
 const artwork = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"/>');
 
-async function fixture(mediaResults?: Parameters<typeof compose>[0]['mediaResults']) {
+async function fixture(mediaResults?: Parameters<typeof compose>[0]['mediaResults'], linkedDefault = false) {
   const root = await mkdtemp(join(tmpdir(), 'studio-generated-'));
   const workingDirectory = join(root, 'work');
   await mkdir(workingDirectory);
+  if (linkedDefault) {
+    await mkdir(join(root, 'agent-state'));
+    await symlink(workingDirectory, join(root, 'agent-state', threadDirectory), 'dir');
+  }
   let started!: (token: string) => void;
   const ready = new Promise<string>(resolve => { started = resolve; });
   const host = await compose({ mediaResults, root, path: '', parentPid: process.pid, pid: process.pid, windows: false, modules: [],
@@ -23,7 +28,7 @@ async function fixture(mediaResults?: Parameters<typeof compose>[0]['mediaResult
       await new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }));
       return {};
     } } });
-  await host.chat.start({ provider: 'codex', workingDirectory, message: 'Fixture' });
+  await host.chat.start({ provider: 'codex', workingDirectory: linkedDefault ? undefined : workingDirectory, message: 'Fixture' });
   const run = host.chat.authorized(await ready)!;
   const save = (input: unknown) => chatMcp(host, run, { id, input });
   return { root, workingDirectory, run, host, save, async close() {
@@ -48,6 +53,9 @@ test('only the active chat can file generated media inside its working folder', 
   await writeFile(join(root, 'outside.svg'), artwork);
   await symlink(root, join(workingDirectory, 'alias'), 'dir');
   await writeFile(join(workingDirectory, 'fake.png'), 'not media');
+  await writeFile(join(workingDirectory, 'project.png'), '8BPSfixture');
+  assert.equal((await save({ path: 'project.png' })).ok, false);
+  assert.equal((await readdir(join(root, 'blobs'))).length, 1, 'Refused documents leave no stored blob.');
   await truncate(join(workingDirectory, input.path), maxImageBytes + 1);
   for (const path of ['../outside.svg', 'alias/outside.svg', 'fake.png', input.path, 'https://example.invalid/?signed=fake']) {
     assert.equal((await save({ path })).ok, false, path);
@@ -79,4 +87,12 @@ test('only configured results for this run are filed and provider details stay p
   assert.ok(refused.every(outcome => !outcome.ok));
   assert.doesNotMatch(JSON.stringify([item, refused, app.run.events]), /fake-fixture|127\.0\.0\.1/);
   assert.equal((await app.host.library.counts({})).all, 1);
+});
+
+test('a linked default folder cannot redirect the chat grant', async t => {
+  const app = await fixture(undefined, true);
+  t.after(app.close);
+  await writeFile(join(app.workingDirectory, 'outside.svg'), artwork);
+  assert.equal((await app.save({ path: 'outside.svg' })).ok, false);
+  assert.equal((await app.host.library.counts({})).all, 0);
 });
