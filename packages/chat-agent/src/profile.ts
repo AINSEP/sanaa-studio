@@ -1,12 +1,20 @@
 import { resolveNativeToolPolicy } from '@jini-ai/agent-runtime/native-tool-policy';
 import type { RuntimeBuildOptions } from '@jini-ai/core/contracts/agents';
-import type { CliCapabilities, ProviderId } from '@sanaa/contracts';
+import { threadId, type CliCapabilities, type ProviderId } from '@sanaa/contracts';
 
 export const nativeIds = ['claude', 'codex', 'opencode'] as const;
 export type NativeId = typeof nativeIds[number];
 
 // Keep the cwd stable across resumes, separate from the old shell-writable thread directory.
 export const threadDirectory = 'studio-mcp-thread';
+
+// Preserve the original thread. Parallel conversations must never collect one another's media.
+export function conversationDirectory(conversationId = threadId) {
+  return conversationId === threadId ? threadDirectory : conversationId + '/' + threadDirectory;
+}
+
+export const outputFolder = (runId: string) => 'studio-output-' + runId;
+
 /** Part of every resume scope. It keeps its value whatever a turn may use, so saved chats continue. */
 export const accessMode = 'restricted';
 

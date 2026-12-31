@@ -12,7 +12,7 @@ import { externalDriverEnvironment } from './external-driver.js';
 import { accessMode, sessionScope, threadDirectory } from './profile.js';
 import type { z } from 'zod';
 
-export { accessMode, sessionScope, threadDirectory } from './profile.js';
+export { accessMode, conversationDirectory, outputFolder, sessionScope, threadDirectory } from './profile.js';
 export { externalDriverTools } from './external-driver.js';
 
 type Pull = z.output<typeof workerRequest>;

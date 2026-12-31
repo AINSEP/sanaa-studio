@@ -164,7 +164,7 @@ async function mountAssistant({ required, db, errors, clock }: HostInput,
   let library: ChatMedia | undefined;
   const chatRuntime = await createChatRuntime({ root, errors, picker: required.folderPicker, media: () => library! });
   rollback.push(() => chatRuntime.close());
-  const chat = await slices.chat.mount({ db, root, provider: withCliCards(withAgentSettings(generated.wrap(required.agent ?? offline), settings), approvals), approvals, errors, clock,
+  const chat = await slices.chat.mount({ db, root, provider: withCliCards(withAgentSettings(generated.wrap(required.agent ?? offline, () => library!), settings), approvals), approvals, errors, clock,
     runtime: chatRuntime, selection: { read: () => settings.chatProvider(), save: provider => settings.setChatProvider(provider) } });
   rollback.push(() => chat.service.close());
   const { historyCompaction } = await settings.read();

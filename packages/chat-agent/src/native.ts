@@ -17,7 +17,7 @@ import { cliAuthFailure, cliSessionLost, cliSignInMessage, cliUsageLimit, create
 import type { NativeExecutor, NativeExecutors } from './native-executor.js';
 import { imagePaths, withChatContext } from './chat-context.js';
 import { withPageContext } from './page-context.js';
-import { chatToolOptions, type NativeId, threadDirectory } from './profile.js';
+import { chatToolOptions, conversationDirectory, type NativeId, outputFolder } from './profile.js';
 import { cliText, incidentDetail } from './redaction.js';
 import { traceTurn } from './trace.js';
 import { pictureGuidance } from './codex-pictures/index.js';
@@ -62,9 +62,9 @@ export async function runNative(required: NativeTurn) {
 }
 
 /** The chosen folder, or Studio's own thread folder. A folder that has gone is refused, never silently replaced. */
-async function turnDirectory(state: string, chosen: string | undefined) {
+async function turnDirectory(state: string, chosen: string | undefined, conversationId?: string) {
   if (!chosen) {
-    const own = join(state, threadDirectory);
+    const own = join(state, conversationDirectory(conversationId));
     await mkdir(own, { recursive: true, mode: 0o700 });
     return own;
   }
@@ -75,7 +75,7 @@ async function turnDirectory(state: string, chosen: string | undefined) {
 
 async function executeNative(required: NativeTurn, recorder: ReturnType<typeof traceTurn>) {
   const { turn, state, env, signal } = required;
-  const cwd = await turnDirectory(state, turn.workingDirectory).catch(error => {
+  const cwd = await turnDirectory(state, turn.workingDirectory, turn.conversationId).catch(error => {
     throw preparationFailure(required, error, 'Studio could not prepare the chat folder. Check that it is writable.');
   });
   const service = await required.executors.get({ env, endpoint: turn.endpoint }).catch(error => {
@@ -214,9 +214,14 @@ function endFailure({ status, failure }: { status?: string; failure?: CliRecord 
   return status === 'canceled' ? undefined : failure ?? earlier;
 }
 
+function outputGuidance(turn: WorkerTurn) {
+  if (!turn.workingDirectory || !turn.fullAccess?.fileWrite) return '';
+  return '\nPlace finished pictures, videos and sounds in a new subfolder ' + outputFolder(turn.id) + ' for automatic Library filing.';
+}
+
 async function launch(required: NativeTurn & { cwd: string; service: NativeExecutor; recorder: ReturnType<typeof traceTurn>; runId: string }) {
   const { cwd, env, turn, signal, service: { native, agentRuntime, executor, approvals } } = required;
-  const message = withChatContext(withPageContext(turn.message, turn.page), turn);
+  const message = withChatContext(withPageContext(turn.message, turn.page), turn) + outputGuidance(turn);
   const coldStartContext = turn.history ? 'Previous Studio conversation (context only):\n' + turn.history + '\n\nCurrent user message:\n' + message : undefined;
   const prompt = selectRunHistoryPrompt({ prompt: message, coldStartContext, resumeSessionId: turn.session, carriesOwnMemory: true });
   const personal = turn.personal === true;
