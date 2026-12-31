@@ -12,7 +12,8 @@ import { explainCliFailure, type CliRecord, type CliReport } from './cli-failure
 import { opencodeConfiguredEnv } from './environment.js';
 import { ModelUnavailable } from './errors.js';
 import { externalDriver } from './external-driver.js';
-import { cliAuthFailure, cliSessionLost, cliSignInMessage, cliUsageLimit, createNativeEvents } from './native-events.js';
+import { cliAuthFailure, cliSessionLost, cliSignInMessage, cliUsageLimit, createNativeEvents, noDeleteCardCode,
+  noDeleteCardMessage } from './native-events.js';
 import type { NativeExecutor, NativeExecutors } from './native-executor.js';
 import { imagePaths, withChatContext } from './chat-context.js';
 import { withPageContext } from './page-context.js';
@@ -158,6 +159,7 @@ async function observeNative({ lifecycle, runId, events, recorder }: {
         recorder.observe(event.payload);
         break;
       case 'error': {
+        events.failed(event.payload.error?.code);
         failure = event.payload.failure ?? failure;
         report = errorReport(event.payload);
         stderrAfterReport = '';
@@ -350,13 +352,12 @@ function modelUnavailable() {
   return new ModelUnavailable('OpenCode cannot launch ' + models.opencode + '. Check that the CLI lists this model.');
 }
 
-const noDeleteCard = 'This CLI cannot show the delete approval card. Update the CLI and try again.';
 const pickRefused = 'The chosen model is not available for this CLI. Choose another model.';
 
 function launchMessage(error: unknown, pick?: string) {
   const code = error instanceof Error && 'code' in error ? error.code : undefined;
   if (error instanceof Error && cliAuthFailure(error.message, code)) return cliSignInMessage;
-  if (error instanceof Error && error.message.includes('DELETE_APPROVAL_UNAVAILABLE')) return noDeleteCard;
+  if (error instanceof Error && error.message.includes(noDeleteCardCode)) return noDeleteCardMessage;
   return code === 'AGENT_MODEL_UNRESOLVED' ? (pick ? pickRefused : 'The pinned model is not available for this CLI.')
     : 'Studio could not start the CLI with its MCP tools.';
 }
