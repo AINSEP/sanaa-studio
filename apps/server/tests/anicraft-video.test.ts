@@ -77,18 +77,18 @@ function recordProfile(sandbox: Sandbox, profiles: string[]): Sandbox {
   } };
 }
 
-async function fakeStudio(root: string, profiles: string[]) {
+async function fakeStudio(root: string, profiles: string[], platform: 'linux' | 'darwin' = 'darwin') {
   const launcher = join(root, 'sandbox-launcher');
   const ffmpeg = join(root, 'ffmpeg');
   await writeFile(launcher, '#!/bin/sh\nshift 2\nexec "$@"\n', { mode: 0o755 });
   await writeFile(ffmpeg, '', { mode: 0o755 });
   const log = join(root, 'engine.jsonl');
   const { version } = anicraftRelease;
-  await writeFakeCraft({ id: 'anicraft', version, executable: join(root, 'engines', 'anicraft', version, 'anicraft-cli'), log });
+  await writeFakeCraft({ id: 'anicraft', version, executable: join(root, 'engines', 'anicraft', version, platform === 'linux' ? 'bin/anicraft-cli' : 'anicraft-cli'), log });
   const sandbox = recordProfile(macSandbox({ hidden: [root], home: root, policy: 'staging-only', work: join(root, 'work'), launcher }), profiles);
-  const engine = createAnicraftEngine({ root, platform: 'darwin', release: anicraftRelease, confinement: { sandbox }, ffmpeg: async () => ffmpeg });
+  const engine = createAnicraftEngine({ root, platform, arch: 'x64', release: anicraftRelease, confinement: { sandbox }, ffmpeg: async () => ffmpeg });
   const host = await compose({ root, path: '', parentPid: process.pid, pid: process.pid, windows: false,
-    modules: [anicraftModule({ engine })], engineInstaller: createEngineInstaller({ root, platform: 'darwin-arm64' }) });
+    modules: [anicraftModule({ engine })], engineInstaller: createEngineInstaller({ root, platform: platform === 'linux' ? 'linux-x64' : 'darwin-arm64' }) });
   return { host, ffmpeg, log };
 }
 
@@ -195,4 +195,32 @@ test('anim.export publishes WebM using the staged destination and the same confi
     const exported = asset.parse(await value(host, 'asset.get', { id }));
     assert.equal(exported.mime, 'video/webm');
     assert.deepEqual(exported.provenance?.sourceIds, [document]);
+  });
+
+test('unsupported hosts explain where to run video commands without looking up FFmpeg', async () => {
+  for (const platform of ['win32', 'freebsd'] as const) {
+    await assert.rejects(job({ platform, ffmpeg: () => assert.fail('unexpected FFmpeg lookup') }),
+      /file\.import_video.*on macOS only.*Run .*on macOS.*media\.ffmpeg\.install/);
+  }
+});
+
+test('Linux job replies explain how to run video import, video info and WebM export',
+  { skip: process.platform === 'win32' }, async context => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), 'sanaa-anicraft-linux-')));
+    context.after(() => rm(root, { recursive: true, force: true }));
+    const { host } = await fakeStudio(root, [], 'linux');
+    context.after(() => host.close());
+    await value(host, 'modules.install', { id: 'anicraft' });
+    const assetId = await importFile(host, Buffer.from(animation), 'Source.anicraft');
+    const clip = await importFile(host, video, 'Clip.mp4');
+    for (const command of ['file.import_video', 'file.video_info', 'file.export_video']) {
+      const id = randomUUID();
+      if (command === 'file.export_video') await value(host, 'anim.export', { id, assetId, format: 'webm' });
+      else await value(host, 'anim.run_command', { id, assetId, videoAssetId: clip, steps: [{ command, params: {} }] });
+      const result = await finished(host, id);
+      assert.equal(result.state, 'failed');
+      assert.equal(result.code, 'unavailable');
+      assert.ok(result.message?.startsWith(command), result.message ?? command);
+      assert.match(result.message ?? '', /Linux sandbox.*Run .*on macOS.*media\.ffmpeg\.install/);
+    }
   });
