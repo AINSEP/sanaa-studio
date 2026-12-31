@@ -164,7 +164,7 @@ function linkedRow(id: string) {
 /** The shell's Modules menu links to `/modules#<id>`; focus that row once the catalog has loaded, and on later hash changes. */
 function useHashFocus(items?: ModuleListing[]) {
   const [focusRow] = useState(() => createModuleHashFocus(linkedRow));
-  useEffect(() => { focusRow(location.hash); }, [items, focusRow]);
+  useEffect(() => { if (items) focusRow(location.hash); }, [items, focusRow]);
   useEffect(() => {
     const focus = () => focusRow(location.hash);
     // Studio's own navigation changes the hash without a hashchange event.

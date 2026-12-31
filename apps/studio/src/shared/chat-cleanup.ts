@@ -60,13 +60,16 @@ export function useStudioCleanup(model: Model): WiredChatCleanup {
   };
 }
 
+function useSelectionOpen(selecting: boolean, setOpen: (open: boolean) => void) {
+  useEffect(() => { if (selecting) setOpen(true); }, [selecting, setOpen]);
+}
+
 function historyHooks(selecting: boolean): WiredChatCleanup['listHooks'] {
   return {
     ...defaultConversationListHooks,
     useConversationListView(input, options) {
       const view = defaultConversationListHooks.useConversationListView(input, options);
-      const { setOpen } = view;
-      useEffect(() => { if (selecting) setOpen(true); }, [selecting, setOpen]);
+      useSelectionOpen(selecting, view.setOpen);
       return view;
     },
   };

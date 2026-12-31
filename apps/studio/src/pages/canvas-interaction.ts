@@ -57,12 +57,13 @@ export function useCanvasInteractionState(session: Session, args: string, enable
     return () => { scope.listeners.delete(update); release(); };
   }, [scope, scopes, args, release]);
 
+  const query = useMemo(() => ({ api, args, stamp }), [api, args, stamp]);
   useEffect(() => {
     if (!enabled || scope.pending) return;
     // A slow answer still counts unless a later read was shown first, or a write intervened.
     const read = ++scope.reads;
     const { version } = scope;
-    void api.invoke('canvas.interaction.get', JSON.parse(args)).then(result => {
+    void query.api.invoke('canvas.interaction.get', JSON.parse(query.args)).then(result => {
       if (read < scope.shownRead || !result.ok || version !== scope.version) return;
       const parsed = canvasInteraction.safeParse(result.value);
       if (parsed.success) {
@@ -72,7 +73,7 @@ export function useCanvasInteractionState(session: Session, args: string, enable
         publish(scope);
       }
     }).catch(() => undefined);
-  }, [api, args, enabled, scope, stamp]);
+  }, [query, enabled, scope]);
 
   const actions = interactionWrites({ scope, args, invoke: session.invoke, release });
   return { interaction: shown?.scope === scope ? shown.interaction : shownInteraction(scope), ...actions };

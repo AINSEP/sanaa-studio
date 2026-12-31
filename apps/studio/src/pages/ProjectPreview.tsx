@@ -1,5 +1,5 @@
 import { Button } from '@jini-ai/ui-kit/react';
-import { useCallback, useContext, useEffect, useRef, useState, type RefObject, type SyntheticEvent } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type RefObject, type SyntheticEvent } from 'react';
 import { useT } from '@jini-ai/ui';
 import { job, type Job, type ProjectItem } from '@sanaa/contracts';
 import { IndexIntro } from '../shared/page-chrome.js';
@@ -64,14 +64,16 @@ function proxyState(current?: Job) {
 function useCachedProxy({ api, stamp }: Session, id?: string) {
   const url = id ? '/api/video-previews/' + encodeURIComponent(id) : undefined;
   const [loaded, setLoaded] = useState<string>();
+  const probe = useMemo(() => ({ api, stamp, url }), [api, stamp, url]);
   useEffect(() => {
+    const { api, url } = probe;
     if (!url) return;
     const controller = new AbortController();
     void api.request(url, { method: 'HEAD', signal: controller.signal }).then(response => {
       if (!controller.signal.aborted) setLoaded(response.ok ? url : undefined);
     }).catch(() => { if (!controller.signal.aborted) setLoaded(undefined); });
     return () => controller.abort();
-  }, [api, stamp, url]);
+  }, [probe]);
   return loaded === url ? loaded : undefined;
 }
 

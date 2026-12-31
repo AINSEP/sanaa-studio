@@ -26,7 +26,10 @@ export function PaletteDialog({ entries, close, choose }: Props) {
     input.current?.focus();
     return () => { element?.close(); };
   }, []);
-  useLayoutEffect(() => { activeOption.current?.scrollIntoView({ block: 'nearest' }); }, [index, results[index]?.id]);
+  const activeCommand = results[index]?.id;
+  useLayoutEffect(() => {
+    if (index >= 0 && activeCommand !== undefined) activeOption.current?.scrollIntoView({ block: 'nearest' });
+  }, [index, activeCommand]);
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing || index < 0) return;
     const action = paletteKey(event.key, index, results.length);

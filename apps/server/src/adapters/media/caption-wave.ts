@@ -6,11 +6,11 @@ const bytesPerMs = captionPcmRate * 2 / 1000;
 const windowBytes = captionWindowMs * bytesPerMs;
 const blockBytes = windowBytes * 100;
 
-export async function readCaptionWave<T>(path: string, use: (audio: CaptionAudioFile) => Promise<T>) {
+export async function readCaptionWave<T>(path: string, withAudio: (audio: CaptionAudioFile) => Promise<T>) {
   const file = await open(path, 'r');
   try {
     const data = await pcmChunk(file);
-    return await use({
+    return await withAudio({
       levels: signal => loudness(file, data, signal),
       async pcm({ startMs, endMs }) {
         const start = startMs * bytesPerMs;

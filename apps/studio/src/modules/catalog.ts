@@ -26,13 +26,22 @@ export async function refreshModuleCatalog(api: StudioApi, update: Update, signa
 export function useModuleCatalog(api: StudioApi) {
   const [catalog, setCatalog] = useState<ModuleCatalog>({ status: 'loading' });
   const pending = useRef<AbortController | undefined>(undefined);
-  const refresh = useCallback(() => {
+  // A job can keep its completion callback after the session that started it has gone away.
+  const activeApi = useRef<StudioApi | undefined>(undefined);
+  useEffect(() => {
+    activeApi.current = api;
+    return () => {
+      activeApi.current = undefined;
+      pending.current?.abort();
+    };
+  }, [api]);
+  const refresh = useCallback(async () => {
+    if (activeApi.current !== api) return;
     pending.current?.abort();
     const controller = new AbortController();
     pending.current = controller;
     return refreshModuleCatalog(api, setCatalog, controller.signal);
   }, [api]);
-  useEffect(() => () => pending.current?.abort(), [api]);
   const setItems = useCallback((update: SetStateAction<ModuleListing[] | undefined>) => {
     setCatalog(current => ({ ...current, items: typeof update === 'function' ? update(current.items) : update }));
   }, []);

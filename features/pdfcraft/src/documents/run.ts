@@ -12,7 +12,7 @@ type Job = { directory: string; source: ModuleAsset; signal: AbortSignal };
 const placeholder = '00000000-0000-4000-8000-000000000001';
 const previewDpi = 96;
 
-async function staged<T>({ files, services }: Deps, bytes: Uint8Array, use: (directory: string, source: ModuleAsset) => Promise<T>) {
+async function staged<T>({ files, services }: Deps, bytes: Uint8Array, withSource: (directory: string, source: ModuleAsset) => Promise<T>) {
   const staging = await services.staging();
   try {
     const path = staging.directory + '/source.pdf';
@@ -20,7 +20,7 @@ async function staged<T>({ files, services }: Deps, bytes: Uint8Array, use: (dir
     const source: ModuleAsset = {
       assetId: placeholder, name: 'document.pdf', path, mime: 'application/pdf', kind: 'document', probe: {},
     };
-    return await use(staging.directory, source);
+    return await withSource(staging.directory, source);
   } finally {
     await staging.dispose();
   }
