@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { editorBasePath, engineJob, type CraftEditorPage, type EngineJob } from '@sanaa/contracts';
 import { fileInstalled } from '../shared/api.js';
 import { useHostReads, useMountedFollow, type Session } from '../shared/hooks.js';
@@ -16,11 +16,12 @@ export function useEditorFiles(site: CraftEditorPage, session: Session) {
   const { followJob } = useHostReads(session.api, session.refresh);
   const source = editorSource(site);
   const state = job?.state;
+  const check = useMemo(() => ({ source, state }), [source, state]);
   useEffect(() => {
     let current = true;
-    void fileInstalled(source).then(found => { if (current) setFiles(found ? 'ready' : 'absent'); });
+    void fileInstalled(check.source).then(found => { if (current) setFiles(found ? 'ready' : 'absent'); });
     return () => { current = false; };
-  }, [source, state]);
+  }, [check]);
   const follow = useMountedFollow(followJob);
   useFollowJob({ follow, tool: engineJobTool, id: state === 'running' ? job?.id : undefined, seed: job, onUpdate(value) {
     const next = engineJobUpdate.safeParse(value).data;

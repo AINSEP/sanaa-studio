@@ -1,5 +1,5 @@
 import { Button } from '@jini-ai/ui-kit/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useT } from '@jini-ai/ui';
 import { localAccessStatus, mcpCredential, type LocalAccessStatus } from '@sanaa/contracts';
 import type { StudioApi } from '../shared/api.js';
@@ -9,17 +9,18 @@ import type { Session } from '../shared/hooks.js';
 
 export function useLocalAccess({ api, stamp }: Pick<Session, 'api' | 'stamp'>) {
   const [status, setStatus] = useState<LocalAccessStatus>();
+  const poll = useMemo(() => ({ api, stamp }), [api, stamp]);
   useEffect(() => {
     const stop = new AbortController();
     const refresh = oneAtATime(async () => {
-      const latest = await readAccess(api, stop.signal);
+      const latest = await readAccess(poll.api, stop.signal);
       // One failed poll says nothing new; keep the last answer so the page and its token stay put.
       if (!stop.signal.aborted) setStatus(previous => latest ?? previous);
     });
     void refresh();
     const stopPoll = pollWhileVisible(refresh, 2000);
     return () => { stop.abort(); stopPoll(); };
-  }, [api, stamp]);
+  }, [poll]);
   return status;
 }
 
