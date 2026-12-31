@@ -65,20 +65,25 @@ export function droppedBy(error: unknown, signal: AbortSignal | undefined) {
 }
 
 export async function operation<T>(errors: ReturnType<typeof createErrors>, required: {
-  name: string; signal?: AbortSignal; work(): Promise<Outcome<T>>;
+  name: string; signal?: AbortSignal; responseStatus?(): number; work(): Promise<Outcome<T>>;
 }): Promise<Outcome<T>> {
   const run = await runOperation({
     deps: errors, operation: required.name, step: 'Complete the requested action', scope: 'studio', signal: required.signal,
     fallback: { message: 'The requested action could not be completed.', action: 'Try again, or copy the error reference.' },
     work: async () => {
-      try { return await required.work(); }
-      catch (error) {
-        if (error instanceof Refusal) return refuse(error.code, error.message);
-        if (error instanceof CraftFailure) return craftOutcome(errors, required.name, error);
-        throw error;
+      const value = await attemptAction(errors, required);
+      const reason = failureReason(value, required.responseStatus?.());
+      // Record inside the operation scope so the reason and failed span share an id.
+      // Refusal messages can echo input. Keep only Studio codes and HTTP statuses.
+      if (reason && (value.ok || !value.errorId)) {
+        errors.reporter.record({ error: new Error(reason), operation: required.name, step: 'Complete the requested action' });
       }
+      return value;
     },
-    classify: value => ({ outcome: value.ok ? 'completed' : 'refused', failed: false }),
+    classify: value => {
+      const reason = failureReason(value, required.responseStatus?.());
+      return reason ? { outcome: 'failed', failed: true } : { outcome: 'completed', failed: false };
+    },
   }, { audience: 'authorized' });
   if (run.ok) return run.value;
   if ('cancelled' in run) return refuse('unavailable', 'The request was cancelled.');
@@ -90,4 +95,20 @@ function craftOutcome(errors: ReturnType<typeof createErrors>, name: string, err
   if (error.status < 500) return outcome;
   const { errorId } = errors.reporter.record({ error, operation: name, step: 'Run Craft engine' });
   return { ok: false, code: error.code, message: error.message, errorId };
+}
+
+function failureReason(value: Outcome, status?: number) {
+  if (!value.ok) return value.code;
+  return status !== undefined && status >= 400 ? 'HTTP ' + status : undefined;
+}
+
+async function attemptAction<T>(errors: ReturnType<typeof createErrors>, required: {
+  name: string; work(): Promise<Outcome<T>>;
+}): Promise<Outcome<T>> {
+  try { return await required.work(); }
+  catch (error) {
+    if (error instanceof Refusal) return refuse(error.code, error.message);
+    if (error instanceof CraftFailure) return craftOutcome(errors, required.name, error);
+    throw error;
+  }
 }

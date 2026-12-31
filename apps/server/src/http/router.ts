@@ -33,11 +33,16 @@ export async function route(runtime: Runtime, req: IncomingMessage, res: ServerR
   if (path === undefined) return json(res, refuse('invalid_input', 'Send a valid request path.'), 400);
   const credentials = accessCredentials(runtime, { req, path });
   const admission = runtime.access.trustedSite(req, { address: runtime.address, isPage, credentials });
-  if (!admission.ok) return rejectSite(res, admission, isPageDocument(req) && isPage(path));
+  if (!admission.ok) {
+    await operation(runtime.host.errors, { name: 'http.request', responseStatus: () => res.statusCode,
+      work: async () => ok(rejectSite(res, admission, isPageDocument(req) && isPage(path))) });
+    return;
+  }
   const tracked = trackRoute(runtime.host.errors.observability.trackRequest({ method: req.method ?? 'GET', path: 'unmatched' }));
   try {
     const input = { req, res, path, matched: tracked.matched };
-    const result = await tracked.run(() => operation(runtime.host.errors, { name: 'http.request', work: async () => ok(await dispatch(runtime, input)) }));
+    const result = await tracked.run(() => operation(runtime.host.errors, { name: 'http.request', responseStatus: () => res.statusCode,
+      work: async () => ok(await dispatch(runtime, input)) }));
     if (!result.ok) sendFailure(res, result, runtime.host.errors);
   } finally {
     tracked.end(res);
