@@ -4,6 +4,7 @@ import { chmod, copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises
 import { createServer } from 'node:http';
 import { delimiter, join, resolve } from 'node:path';
 import { build } from 'esbuild';
+import { buildAgentAssets } from '../../../../development/scripts/agent-assets.mjs';
 import { z } from 'zod';
 import { createAgentClient, threadDirectory } from '@sanaa/chat-agent';
 import type { ChatProvider } from '@sanaa/chat';
@@ -79,6 +80,7 @@ export async function subprocessFixture(cli: FixtureCli = 'codex',
   const entry = join(root, 'agent.mjs');
   await build({ entryPoints: ['apps/agent/src/main.ts'], outfile: entry, bundle: true, format: 'esm', platform: 'node',
     conditions: ['@sanaa/source'], banner: { js: "import { createRequire as sanaaCreateRequire } from 'node:module'; const require = sanaaCreateRequire(import.meta.url);" } });
+  await buildAgentAssets(root);
   const binaryOverride = withoutOpencodeOverride();
   let address = '';
   const provider = createAgentClient({ entry, execPath: process.execPath, cwd: root, electron, state: join(root, 'agent-state'),
