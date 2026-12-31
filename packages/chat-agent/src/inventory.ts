@@ -6,9 +6,7 @@ import { z } from 'zod';
 import { loginEnvironment, opencodeConfiguredEnv } from './environment.js';
 import { externalDriver, type ExternalDriverEnvironment } from './external-driver.js';
 
-import { models } from './profile.js';
-type NativeId = keyof typeof models;
-const enabled = ['claude', 'codex', 'opencode'] as const;
+import { models, nativeIds as enabled, type NativeId } from './profile.js';
 const claudeLogin = z.object({ loggedIn: z.boolean(), authMethod: z.string().optional() });
 type Auth = ProviderStatus['auth'];
 const providerAuth = { ok: 'signed-in', missing: 'signed-out', unknown: 'unknown' } as const;

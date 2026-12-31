@@ -4,6 +4,7 @@ import { Refusal } from '@sanaa/contracts';
 import { ModelUnavailable } from '../src/errors.js';
 import { unpicked } from '../src/agents.js';
 import { requireSubq } from '../src/native.js';
+import { sessionScope } from '../src/profile.js';
 
 const resolved = { status: 'resolved', id: 'fixture-model', source: 'config-file',
   resolvedAt: '2026-01-01T00:00:00Z', launchFingerprint: 'fixture' } as const;
@@ -54,5 +55,13 @@ test('OpenCode refuses missing, alias-only and fallback rows', () => {
       assert.match(error.message, /Check that the CLI lists a SubQ model/);
       return true;
     });
+  }
+});
+
+test('resume keys retain the original bytes, including null for other providers', () => {
+  assert.equal(sessionScope('codex', ['folder']), '["cli-v1","codex","gpt-6.2-sol","folder"]');
+  assert.equal(sessionScope('codex', [], 'custom'), '["cli-v1","codex","custom"]');
+  for (const id of ['gemini', 'external-driver', 'local'] as const) {
+    assert.equal(sessionScope(id, []), JSON.stringify(['cli-v1', id, null]));
   }
 });

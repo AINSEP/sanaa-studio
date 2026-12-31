@@ -18,7 +18,7 @@ import { cliAuthFailure, cliSessionLost, cliSignInMessage, cliUsageLimit, create
 import type { NativeExecutor, NativeExecutors } from './native-executor.js';
 import { imagePaths, withChatContext } from './chat-context.js';
 import { withPageContext } from './page-context.js';
-import { chatToolOptions, models, threadDirectory } from './profile.js';
+import { chatToolOptions, type NativeId, threadDirectory } from './profile.js';
 import { cliText, incidentDetail } from './redaction.js';
 import { traceTurn } from './trace.js';
 
@@ -33,7 +33,7 @@ const guidance = [
 ].join(' ');
 
 type NativeTurn = {
-  turn: WorkerTurn & { provider: keyof typeof models | typeof externalDriver }; env: NodeJS.ProcessEnv; state: string;
+  turn: WorkerTurn & { provider: NativeId | typeof externalDriver }; env: NodeJS.ProcessEnv; state: string;
   signal: AbortSignal; emit(event: ChatEvent): void; spawned(): void; commandGuidance: string; trace?: AiTraceSink;
   /** Asks the owner on a chat card, for a CLI action that needs their answer. */
   confirm?: ConfirmCliAction;
@@ -264,7 +264,7 @@ function promptOverlay(turn: WorkerTurn, commandGuidance: string, delegation: st
 }
 
 async function cliOptions({ turn, provider, native, agentRuntime, cwd, env, personal, loginShell }: {
-  turn: WorkerTurn; provider: keyof typeof models; native: NativeExecutor['native']; agentRuntime: NativeExecutor['agentRuntime'];
+  turn: WorkerTurn; provider: NativeId; native: NativeExecutor['native']; agentRuntime: NativeExecutor['agentRuntime'];
   cwd: string; env: NodeJS.ProcessEnv; personal: boolean; loginShell?: boolean;
 }) {
   const policy = chatToolOptions(provider, { personal, fullAccess: turn.fullAccess });
@@ -281,7 +281,7 @@ async function cliOptions({ turn, provider, native, agentRuntime, cwd, env, pers
   };
 }
 
-export function chatRunEnvironment(provider: keyof typeof models, env: NodeJS.ProcessEnv, personal: boolean) {
+export function chatRunEnvironment(provider: NativeId, env: NodeJS.ProcessEnv, personal: boolean) {
   // Start with Jini's allowlist. Load the Studio bridge eagerly without Claude's native ToolSearch.
   // The owner's claude.ai connectors are part of their personal setup.
   const base = resolveRunEnv({ input: {}, hostEnv: env });
@@ -293,7 +293,7 @@ export function chatRunEnvironment(provider: keyof typeof models, env: NodeJS.Pr
 // Without one Claude and Codex choose their own default. OpenCode requires a listed SubQ model.
 async function launchModel(required: {
   native: NativeExecutor['native']; agentRuntime: NativeExecutor['agentRuntime'];
-  provider: keyof typeof models; cwd: string; env: NodeJS.ProcessEnv; policy: ReturnType<typeof chatToolOptions>;
+  provider: NativeId; cwd: string; env: NodeJS.ProcessEnv; policy: ReturnType<typeof chatToolOptions>;
   locked: boolean; personal: boolean; pick?: string;
 }) {
   const { native, agentRuntime, provider, policy, locked, personal, pick } = required;

@@ -3,9 +3,8 @@ import { chatAgent, type ChatAgent, type ProviderStatus } from '@sanaa/contracts
 import { modelCatalog, subqModel } from './model-catalog.js';
 import { externalDriver } from './external-driver.js';
 import { chatRunEnvironment } from './native.js';
-import { chatToolOptions, models } from './profile.js';
+import { chatToolOptions, type NativeId } from './profile.js';
 
-type NativeId = keyof typeof models;
 type Runtime = ReturnType<typeof createNativeAgentRuntime>;
 type CliStatus = ProviderStatus & { id: keyof typeof names };
 /** The external driver is for tests and has no models. The retired provider is listed separately without probing for models. */

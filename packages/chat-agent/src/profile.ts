@@ -2,17 +2,24 @@ import { resolveNativeToolPolicy } from '@jini-ai/agent-runtime/native-tool-poli
 import type { RuntimeBuildOptions } from '@jini-ai/core/contracts/agents';
 import type { CliCapabilities, ProviderId } from '@sanaa/contracts';
 
-// The selector offers providers, not arbitrary CLI arguments or model names.
+export const nativeIds = ['claude', 'codex', 'opencode'] as const;
+export type NativeId = typeof nativeIds[number];
+
 export const models = { claude: 'sonnet', codex: 'gpt-6.2-sol', opencode: 'subq/subq-savant-1.4' } as const;
 // Keep the cwd stable across resumes, separate from the old shell-writable thread directory.
 export const threadDirectory = 'studio-mcp-thread';
 /** Part of every resume scope. It keeps its value whatever a turn may use, so saved chats continue. */
 export const accessMode = 'restricted';
 
+// Frozen legacy strings used ONLY as stored key text for an unpicked chat. Never passed to a CLI,
+// never shown, never extended. Changing these bytes would discard saved sessions.
+const legacyKeys: Partial<Record<ProviderId, string>> = Object.freeze({
+  claude: 'sonnet', codex: 'gpt-6.2-sol', opencode: 'subq/subq-savant-1.4',
+});
+
 /** One provider's resume scope: its model, access policy and resolved thread cwd. A copied workspace cold-starts. */
 export function sessionScope(provider: ProviderId, rest: readonly unknown[], model?: string) {
-  const pinned = provider in models ? models[provider as keyof typeof models] : undefined;
-  return JSON.stringify(['cli-v1', provider, model ?? pinned, ...rest]);
+  return JSON.stringify(['cli-v1', provider, model ?? legacyKeys[provider] ?? null, ...rest]);
 }
 
 type ChatToolOptions = Pick<RuntimeBuildOptions,
@@ -28,7 +35,7 @@ type ChatToolOptions = Pick<RuntimeBuildOptions,
  * tools locked as a whole as personal config off, so that path switches each native capability off on its own
  * instead; the switches deny the same shell and file tools, and Codex keeps its read-only sandbox.
  */
-export function chatToolOptions(provider: keyof typeof models,
+export function chatToolOptions(provider: NativeId,
   { personal = false, fullAccess }: { personal?: boolean; fullAccess?: CliCapabilities } = {}): ChatToolOptions {
   if (fullAccess) return fullAccessOptions(provider, { personal, fullAccess });
   if (provider === 'claude') {
@@ -57,7 +64,7 @@ export function chatToolOptions(provider: keyof typeof models,
  * `personal` decides the owner's MCP servers, skills, settings and memory, as it does for a locked chat.
  * With `cliParity`, Jini also hands a model alias such as `sonnet` to the CLI as written instead of resolving it.
  */
-function fullAccessOptions(provider: keyof typeof models,
+function fullAccessOptions(provider: NativeId,
   { personal, fullAccess }: { personal: boolean; fullAccess: CliCapabilities }): ChatToolOptions {
   // Studio builds the CLI's environment itself, and Jini refuses some CLIs for any native ability that is off.
   const { loginEnvironment: _environment, ...abilities } = fullAccess;
