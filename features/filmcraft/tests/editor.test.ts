@@ -8,7 +8,7 @@ test('the module frames its own pinned web build and keeps the video tools page'
   assert.deepEqual(manifest.routes.map(route => [route.path, route.editor?.moduleId ?? route.viewKey]), [
     ['/modules/filmcraft/editor', 'filmcraft'], ['/modules/filmcraft/overview', 'filmcraft.overview'],
   ]);
-  assert.equal(manifest.routes[0]?.editor?.panel.place, 'beside');
+  assert.equal(manifest.routes[0]?.editor?.panel.place, 'over'); // the chat covers its right end, so the editor keeps full width
   assert.equal(filmcraftEditor.files.version, filmcraftEngineArtifact.version);
   assert.equal(filmcraftEditor.version, filmcraftEngineArtifact.version);
 });

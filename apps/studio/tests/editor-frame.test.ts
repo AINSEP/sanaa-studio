@@ -6,6 +6,7 @@ import { I18nProvider } from '@jini-ai/ui';
 import type { CraftEditorPage, RouteTable } from '@sanaa/contracts';
 import { pdfcraftPage } from '../../../features/pdfcraft/manifest.js';
 import { photocraftPage } from '../../../features/photocraft/manifest.js';
+import { filmcraftPage } from '../../../features/filmcraft/manifest.js';
 import { chatColumn, EditorFrames, editorVariables, useEditorPanel } from '../src/editor-frame/index.js';
 import { useEditorFiles } from '../src/editor-frame/files.js';
 import { fitZoom, frameCut } from '../src/editor-frame/layout.js';
@@ -67,6 +68,11 @@ test('the chat covers an editor\'s own column exactly, or sits beside an editor 
   assert.match(render('/demo', site, true), /--studio-editor-cut:110px/);
   assert.match(render('/demo', site, false), /--studio-editor-cut:0px;--studio-editor-chat:0px/);
   assert.match(render('/demo', { ...site, panel: { ...site.panel, place: 'beside' } }, true), /--studio-editor-cut:360px/);
+});
+
+test('FilmCraft keeps the whole width, with the chat over its right end below its menu row', () => {
+  assert.equal(frameCut(filmcraftPage, 'over'), 0);
+  assert.deepEqual(chatColumn(filmcraftPage), { top: 32 + 38 });
 });
 
 test('an editor starts at the top under its own menu row, or below Studio\'s, in its own colours', () => {
