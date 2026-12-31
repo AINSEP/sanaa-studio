@@ -50,7 +50,9 @@
 .studio-menu-icon { width: 24px; padding: 0; }
 .studio-side-button[aria-pressed="true"], .studio-side-button[aria-pressed="true"]:hover { background: var(--primary); color: var(--primary-ink); }
 .studio-menu-popup {
-  position: absolute; top: calc(100% + 4px); left: 0; z-index: 40; display: grid; min-width: 190px; max-width: min(320px, 90vw);
+  position: absolute; top: calc(100% + 4px); left: 0; z-index: 40; display: grid; min-width: 190px; max-width: min(380px, 90vw);
+  /* Without this the narrow button it hangs from sets the width, and long names are cut to a few letters. */
+  width: max-content;
   max-height: calc(100dvh - 44px); overflow: auto; padding: 4px; background: var(--popover); color: var(--fg);
   border: 1px solid var(--border-strong); border-radius: var(--r-md); box-shadow: var(--shadow-md);
 }
