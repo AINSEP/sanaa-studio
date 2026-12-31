@@ -140,7 +140,7 @@ test('the local run row gets the CLI charge on success and partial usage on canc
   assert.ok(local);
   try {
     for (const runId of ['direct', 'none', 'partial', 'resumed', 'tokens']) {
-      const trace = traceTurn({ runId, provider: 'claude', input: 'test', secrets: [], sink: local.aiTrace,
+      const trace = traceTurn({ runId, provider: 'claude', input: 'private fixture prompt', secrets: [], sink: local.aiTrace,
         priorUsage: [{ kind: 'usage', costSessionId: 'session', cumulativeCostUsd: 1 }] });
       trace.start('fixture');
       if (runId === 'resumed') trace.observe({ type: 'usage', costSessionId: 'session', cumulativeCostUsd: 1.5 });
@@ -151,6 +151,11 @@ test('the local run row gets the CLI charge on success and partial usage on canc
   } finally { await local.close(); }
   const db = new DatabaseSync(path, { readOnly: true });
   try {
+    for (const table of ['runs', 'turns']) {
+      const inputs = db.prepare('SELECT input_text FROM ' + table).all();
+      assert.ok(inputs.length > 0);
+      assert.doesNotMatch(JSON.stringify(inputs), /private fixture prompt/);
+    }
     const rows = db.prepare('SELECT run_id, cost_usd, input_tokens, output_tokens FROM runs ORDER BY run_id').all();
     assert.deepEqual(rows.map(row => Object.values(row)), [
       ['direct', 0.25, 8, null], ['none', null, null, null], ['partial', 0.25, 8, null],
