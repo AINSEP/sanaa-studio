@@ -66,8 +66,8 @@ Import the factory from the section index and pass the shell's StudioApi. Keep o
 | pluginsData | install(), setEnabled(enabled), check(text), remove(approval?) | Word Count |
 | agentPluginsData | install(archiveBase64, sha256), installExample(), setEnabled(pluginId, enabled), read(pluginId, skill, file?), remove(row, approval?) | Microsoft Learn |
 | skillsData | add(markdown), setEnabled(toolId, enabled), read(toolId, file?), remove(toolId, approval?) | Caption review and export review markdown |
-| connectorsData | search(search?, cursor?), install(url), setEnabled(id, enabled), tools(id, secretId?), invoke(id, name, args, approval?, secretId?), check(secretId), remove(id, approval?) | DeepWiki for public repositories |
-| secretsData | pending(), add({label, value, endpoint?}), replace(row, value), supply(entryId, value, endpoint?), cancel(entryId), remove(row, approval?) | Label presets for a local signing token and a connector bearer token. The owner supplies all values. |
+| connectorsData | search(search?, cursor?), install(url), setEnabled(id, enabled), tools(id, secretId?), invoke(id, name, args, approval?, secretId?), check(secretId), remove(id, approval?) | DeepWiki for public repositories and GitHub for a paired token |
+| secretsData | pending(), add({label, value, endpoint?}), replace(row, value), supply(entryId, value, endpoint?), cancel(entryId), remove(row, approval?) | GitHub endpoint preset and a connector bearer token label. The owner supplies all values. |
 
 Read examples from each instance. Clear private inputs on submission. Pending entry submission acknowledges delivery only.
 

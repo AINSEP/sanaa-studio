@@ -51,3 +51,16 @@ test('an older list reply cannot overwrite newer state and an approval can be re
   assert.deepEqual(skills.state(), { rows: [], loading: false });
   assert.deepEqual(await skills.remove('skill_review', 'card'), { ok: true, value: { removed: true } });
 });
+
+test('the GitHub preset binds a privately supplied token to the published MCP endpoint', async () => {
+  const posted: unknown[] = [];
+  const data = secretsData(createApi(async (_, options) => {
+    posted.push(JSON.parse(String(options?.body)));
+    return Response.json({ ok: true, value: { label: 'GitHub', id: 'example', revision: 1 } });
+  }));
+  const preset = data.examples.find(row => row.label === 'GitHub');
+  assert.ok(preset);
+  assert.deepEqual(posted, []);
+  await data.add({ ...preset, value: 'fake-github-fixture' });
+  assert.deepEqual(posted, [{ action: 'add', label: 'GitHub', endpoint: 'https://api.githubcopilot.com/mcp/', value: 'fake-github-fixture' }]);
+});

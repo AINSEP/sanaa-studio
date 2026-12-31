@@ -20,7 +20,7 @@ export function secretsData(api: StudioApi) {
     const result = outcome.parse(await reply.json());
     return result.ok ? result : refuse(result.code, 'Check the credential fields and refresh the list.');
   }
-  return { ...list, examples: [{ label: 'Local signing token' }, { label: 'Connector bearer token' }],
+  return { ...list, examples: [{ label: 'GitHub', endpoint: 'https://api.githubcopilot.com/mcp/' }, { label: 'Connector bearer token' }],
     pending: () => checked(owner(), pending),
     add: ({ label, value, endpoint }: { label: string; value: string; endpoint?: string }) =>
       checked(owner({ action: 'add', label, value, endpoint }), secret),

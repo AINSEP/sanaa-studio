@@ -10,7 +10,8 @@ const tools = z.array(z.object({ name: z.string(), description: z.string(), inpu
 
 export function connectorsData(api: StudioApi) {
   const { list, call } = section(api, 'connectors', row);
-  return { ...list, examples: [{ name: 'DeepWiki', url: 'https://mcp.deepwiki.com/mcp' }],
+  return { ...list, examples: [{ name: 'DeepWiki', url: 'https://mcp.deepwiki.com/mcp' },
+    { name: 'GitHub', url: 'https://api.githubcopilot.com/mcp/' }],
     search: (search?: string, cursor?: string) => call('search', { search, cursor }, page),
     check: (secretId: string) => call('check', { secretId }, z.object({ availableTools: z.number() })),
     install: (url: string) => call('install', { url }, z.object({ serverId: z.string(), status: z.string() })),
