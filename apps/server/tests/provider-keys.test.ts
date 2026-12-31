@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { OPENCODE_PROVIDER_KEYS } from '@jini-ai/agent-runtime/provider-env';
-import { ownerHeaders, subprocessFixture } from './fixtures/chat-host.js';
+import { chatCall, ownerHeaders, spoken, subprocessFixture } from './fixtures/chat-host.js';
 
 const path = '/api/opencode/keys';
 const fake = 'fake-studio-test-value-only';
@@ -33,4 +33,30 @@ test('only the owner can submit a Jini key card, and saved keys never appear in 
   assert.deepEqual(await app.host.secrets.store.list(), []);
   assert.equal((await readFile(join(app.bin, '..', 'secrets.sqlite'))).includes(fake), false);
   assert.ok(!app.host.tools.catalog().some(tool => tool.id.includes('provider_key')));
+});
+
+test('a signed-out fixture receives only the selected provider and never echoes it', { timeout: 40000 }, async t => {
+  const app = await subprocessFixture('opencode');
+  t.after(() => app.close());
+  await writeFile(join(app.bin, 'opencode-signed-out'), '');
+  await writeFile(join(app.bin, 'opencode-key-fixture'), '');
+  const save = async (providerId: string, key: string) => {
+    const result = await app.post(path, { providerId, values: { key } });
+    assert.ok(result.ok);
+  };
+  await save('openai', fake);
+  await save('anthropic', 'fake-unrelated-key');
+  const inventory = await chatCall(app, 'chat.providers', { refresh: true });
+  assert.match(JSON.stringify(inventory), /"id":"opencode"[^}]*"auth":"signed-in"/);
+  const unpicked = await app.post('/api/chat', { provider: 'opencode', message: 'Reply with the fixture route.' });
+  assert.match(await unpicked.text(), /Choose an OpenCode model for a saved provider/);
+  const run = async () => (await app.post('/api/chat', { provider: 'opencode', model: 'openai/gpt-6.2', message: 'Reply with the fixture route.' },
+    AbortSignal.timeout(12000))).text();
+  const first = await run();
+  assert.match(spoken(first), /fixture at \/library with openai\/gpt-6.2/, first);
+  assert.doesNotMatch(first, /fake-studio|fake-unrelated/);
+  await save('openai', 'fake-rejected-key');
+  const rejected = await run();
+  assert.match(rejected, /rejected the saved API key/);
+  assert.doesNotMatch(rejected, /fake-rejected/);
 });

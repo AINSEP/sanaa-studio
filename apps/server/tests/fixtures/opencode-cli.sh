@@ -14,6 +14,7 @@ case "$1" in
       exit 0
     fi ;;
   models)
+    if [ -f "$(dirname "$0")/opencode-key-fixture" ]; then printf "%s\n" "openai/gpt-6.2"; fi
     # Without SubQ access OpenCode lists other providers' models but no SubQ rows.
     if [ ! -f "$(dirname "$0")/opencode-no-savant" ]; then printf '%s\n' 'subq/subq-savant-1.4'; fi
     printf '%s\n' 'example/other-model'

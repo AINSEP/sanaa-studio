@@ -26,9 +26,9 @@ const payload = z.discriminatedUnion('type', [
 
 type NativeExit = { state: string; reason?: string | null; code?: number | null; signal?: string | null; authFailed?: boolean; sessionLost?: boolean; noDeleteCard?: boolean };
 
-export function createNativeEvents({ emit, token, provider }: { emit(event: ChatEvent): void; token: string; provider: NativeId | typeof externalDriver }) {
+export function createNativeEvents({ emit, token, provider, secrets = [] }: { secrets?: string[]; emit(event: ChatEvent): void; token: string; provider: NativeId | typeof externalDriver }) {
   // One redactor per stream, so a credential split across deltas is still caught.
-  const policy = { policy: 'exact-only', exactSecrets: [token], marker: '[redacted]' } as const;
+  const policy = { policy: 'exact-only', exactSecrets: [token, ...secrets], marker: '[redacted]' } as const;
   const redactor = createStreamingRedactor(policy);
   const clean = (value: string, max: number) => redactSecrets({ input: value }, policy).slice(0, max);
   const tools = nativeTools({ clean, provider, publish: value => publishEvent(emit, value) });

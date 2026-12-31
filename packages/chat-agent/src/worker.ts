@@ -1,3 +1,4 @@
+import { hasSavedKeys, selectedKeys, withSavedStatus, withoutProviderKeys } from './opencode-keys.js';
 import { isAbsolute } from 'node:path';
 import { Refusal, type ConfirmCliAction, type ProviderId, type WorkerTurn } from '@sanaa/contracts';
 import { workerReply, workerRequest } from './worker-messages.js';
@@ -35,7 +36,12 @@ export function startWorker() {
   // The server passes the driver's variables only when it offers the driver.
   const driver = externalDriverEnvironment(process.env);
   const base = baseEnvironment(process.env);
-  const inventory = createInventory(base, { driver });
+  const scan = createInventory(base, { driver });
+  const inventory = Object.assign(async (request: Parameters<typeof scan>[0]) => {
+    const result = await scan(request);
+    if (request.turn) return result;
+    return { ...result, providers: await withSavedStatus(state, result.providers) };
+  }, { turnFailed: scan.turnFailed });
   const shell = createShellEnvironment(base);
   const agents = createAgentCatalog(inventory);
   // Created once so Jini's live chats keep each conversation's CLI running between turns.
@@ -116,13 +122,13 @@ async function run({ turn, signal, confirm, state, inventory, shell, executors, 
     else {
       const { env: loginEnv, providers } = await inventory({ refresh: false, turn: provider });
       const loginShell = turn.fullAccess?.loginEnvironment === true;
-      env = loginShell ? { ...await shell(), ...loginEnv } : loginEnv;
+      env = loginShell ? { ...withoutProviderKeys(await shell()), ...loginEnv } : loginEnv;
       signal.throwIfAborted();
       if (provider === 'gemini') throw new Refusal('unavailable', 'Gemini CLI no longer serves individual subscriptions.');
-      requireSignedIn(providers.find(entry => entry.id === provider), provider);
+      const keys = await turnCredentials(state, turn, providers);
       const sink = trace ? (await trace)?.aiTrace : undefined;
       const result = await runNative({ turn: { ...turn, provider }, signal, confirm, state, env, loginShell, emit, commandGuidance, executors,
-        trace: sink, spawned: () => { started = provider !== externalDriver; send({ type: 'spawned', id }); } });
+        keys, trace: sink, spawned: () => { started = provider !== externalDriver; send({ type: 'spawned', id }); } });
       return send({ type: 'done', id, session: result.session });
     }
     send({ type: 'done', id });
@@ -132,7 +138,20 @@ async function run({ turn, signal, confirm, state, inventory, shell, executors, 
   }
 }
 
-function requireSignedIn(status: Awaited<ReturnType<ReturnType<typeof createInventory>>>['providers'][number] | undefined, provider: WorkerTurn['provider']) {
+type Status = Awaited<ReturnType<ReturnType<typeof createInventory>>>['providers'][number];
+
+async function turnCredentials(state: string, turn: WorkerTurn, providers: Status[]) {
+  const status = providers.find(entry => entry.id === turn.provider);
+  const keys = await selectedKeys(state, turn);
+  if (keys && status?.installed) return keys;
+  if (turn.provider === 'opencode' && status?.installed && status.auth !== 'signed-in' && await hasSavedKeys(state)) {
+    throw new Refusal('unavailable', 'Choose an OpenCode model for a saved provider or sign in to SubQ.');
+  }
+  requireSignedIn(status, turn.provider);
+  return undefined;
+}
+
+function requireSignedIn(status: Status | undefined, provider: WorkerTurn['provider']) {
   if (!status?.installed) throw new Refusal('unavailable', 'This CLI is not installed. Install it, then recheck providers in Studio settings.');
   if (status.auth === 'signed-in') return;
   throw new Refusal('unavailable', provider === 'opencode'

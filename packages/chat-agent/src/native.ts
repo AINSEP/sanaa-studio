@@ -32,6 +32,7 @@ const guidance = [
 ].join(' ');
 
 type NativeTurn = {
+  keys?: import('./opencode-keys.js').SelectedKeys;
   turn: WorkerTurn & { provider: NativeId | typeof externalDriver }; env: NodeJS.ProcessEnv; state: string;
   signal: AbortSignal; emit(event: ChatEvent): void; spawned(): void; commandGuidance: string; trace?: AiTraceSink;
   /** Asks the owner on a chat card, for a CLI action that needs their answer. */
@@ -46,7 +47,7 @@ const liveChatOwner = { workspaceId: 'studio', principalId: 'owner', label: 'San
 export async function runNative(required: NativeTurn) {
   const { turn, signal } = required;
   const recorder = traceTurn({ sink: required.trace, runId: turn.id, provider: turn.provider,
-    input: turn.message, secrets: [turn.token], traceId: turn.trace?.traceId });
+    input: turn.message, secrets: [turn.token, ...Object.values(required.keys?.values ?? {})], traceId: turn.trace?.traceId });
   try {
     const result = await executeNative(required, recorder);
     recorder.finish('succeeded');
@@ -77,13 +78,13 @@ async function executeNative(required: NativeTurn, recorder: ReturnType<typeof t
   const cwd = await turnDirectory(state, turn.workingDirectory).catch(error => {
     throw preparationFailure(required, error, 'Studio could not prepare the chat folder. Check that it is writable.');
   });
-  const service = await required.executors.get({ env, endpoint: turn.endpoint }).catch(error => {
+  const service = await required.executors.get({ env, endpoint: turn.endpoint, fingerprint: required.keys?.fingerprint }).catch(error => {
     throw preparationFailure(required, error, 'Studio could not initialize the assistant runtime.');
   });
   // A fresh run id per attempt: the shared lifecycle keeps finished runs, and a stale-session retry reuses the turn id.
   // The external driver finds its run by the chat's run ID; it has no session, so it is never retried.
   const runId = turn.provider === externalDriver ? turn.id : randomUUID();
-  const context = { runId, endpoint: turn.endpoint, token: turn.token, signal, spawned: required.spawned, confirm: required.confirm };
+  const context = { runId, endpoint: turn.endpoint, token: turn.token, secrets: Object.values(required.keys?.values ?? {}), signal, spawned: required.spawned, confirm: required.confirm };
   // The executor counts this turn from `get` on, so it is released however the turn ends.
   try {
     return await service.bind(context, () => serveTurn({ required, recorder, service, cwd, runId }));
@@ -105,7 +106,7 @@ async function serveTurn({ required, recorder, service, cwd, runId }: {
 }) {
   const { turn, env, signal, emit } = required;
   const { lifecycle, native } = service;
-  const events = createNativeEvents({ emit, token: turn.token, provider: turn.provider });
+  const events = createNativeEvents({ emit, token: turn.token, secrets: Object.values(required.keys?.values ?? {}), provider: turn.provider });
   let stream: Awaited<ReturnType<typeof observeNative>> | undefined;
   const cancel = () => { void lifecycle.cancel({ runId, reason: 'Studio stopped the reply' }).catch(() => undefined); };
   try {
@@ -121,7 +122,9 @@ async function serveTurn({ required, recorder, service, cwd, runId }: {
     const def = native.getAgentDef({ id: turn.provider });
     return { session: def?.resumesSessionViaCli ? stream.session() : undefined };
   } catch (error) {
-    throw signal.aborted ? error : explainCliFailure(error, stream?.evidence() ?? {}, { env, token: turn.token });
+    const evidence = stream?.evidence() ?? {};
+    if (required.keys && !signal.aborted) throw savedFailure(error, evidence);
+    throw signal.aborted ? error : explainCliFailure(error, evidence, { env, token: turn.token });
   } finally {
     signal.removeEventListener('abort', cancel);
     stream?.unsubscribe();
@@ -204,6 +207,15 @@ function causeReport(report: CliReport | undefined, stderr: string) {
   return latestReport(undefined, stderr) ?? report;
 }
 
+function savedFailure(error: unknown, evidence: Parameters<typeof explainCliFailure>[1]) {
+  if (authReport(evidence.report) || (error instanceof Error && (error.message === cliSignInMessage || cliAuthFailure(error.message)))) {
+    return new Refusal('unavailable', 'OpenCode rejected the saved API key. Check the provider and replace its key in Studio.');
+  }
+  // Never pass a keyed CLI's raw diagnostics or exception chain to incident reporting.
+  if (error instanceof Refusal) return new Refusal(error.code, error.message);
+  return new Refusal('unavailable', 'OpenCode could not complete the request with the selected provider.');
+}
+
 function authReport(report?: CliReport) {
   return !!report && report.code !== 'RATE_LIMITED' && report.code !== 'usage_limit_reached' && cliAuthFailure(report.message, report.code);
 }
@@ -224,6 +236,8 @@ async function launch(required: NativeTurn & { cwd: string; service: NativeExecu
   // The external driver starts no CLI, so it has no model, launch environment, live chat or native-tool policy.
   const options: Partial<Awaited<ReturnType<typeof cliOptions>>> = turn.provider === externalDriver ? {}
     : await cliOptions({ turn: { ...turn, fullAccess }, provider: turn.provider, native, agentRuntime, cwd, env, personal, loginShell: required.loginShell });
+  // Model probes and the shared executor never receive the selected credential.
+  if (required.keys) options.env = { ...options.env, ...required.keys.values };
   required.recorder.start(options.model ?? turn.provider);
   // A live process has nothing to spawn: time this turn from dispatch. A fresh spawn restarts the clock.
   required.spawned();
@@ -308,7 +322,7 @@ function checkedDefinition({ native, agentRuntime, provider, policy, personal, t
 }
 
 // The owner's own pick launches as written, whichever CLI it is for.
-// Full access without an effort leaves the default to Claude or Codex. OpenCode requires a listed SubQ model.
+// Full access without an effort leaves the default to Claude or Codex. Unpicked OpenCode launches require a listed SubQ model.
 async function launchModel(required: LaunchRequest) {
   const def = checkedDefinition(required);
   const { native, provider, policy, turn } = required;

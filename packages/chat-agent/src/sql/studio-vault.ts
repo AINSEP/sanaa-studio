@@ -11,7 +11,7 @@ import { Refusal } from '@sanaa/contracts';
 
 /** Both processes open the same encrypted store. Only the server creates and migrates it. */
 export async function studioVault(root: string, scope: VaultContext, worker = false) {
-  const db = openNodeSqlite(join(root, 'secrets.sqlite'));
+  const db = openNodeSqlite(join(root, 'secrets.sqlite'), worker ? { readonly: true, fileMustExist: true } : {});
   try {
     const kernel = sqliteKernel<SecretsVaultDatabase>({ source: db });
     if (!worker) await migrate({ kernel, ledgerTable: 'studio_vault_migrations', steps: secretsVaultMigrations });
