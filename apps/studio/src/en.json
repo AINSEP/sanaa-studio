@@ -738,7 +738,7 @@
   "The CLI reported an authentication problem. Sign in and try again.": "The CLI reported an authentication problem. Sign in and try again.",
   "The CLI reported an error.": "The CLI reported an error.",
   "The CLI reported that the model refused the reply.": "The CLI reported that the model refused the reply.",
-  "The CLI run timed out.": "The CLI run timed out.",
+  "The reply stopped at the 15-minute limit. Studio kept your finished work. Queued Craft jobs continue in the background. Send another message to continue.": "The reply stopped at the 15-minute limit. Studio kept your finished work. Queued Craft jobs continue in the background. Send another message to continue.",
   "The design system could not be removed.": "The design system could not be removed.",
   "The design system could not be saved.": "The design system could not be saved.",
   "The design system files are too large.": "The design system files are too large.",
