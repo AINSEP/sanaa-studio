@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { projectGone, useProjects } from '../src/pages/project-model.js';
 import { createApi } from '../src/shared/api.js';
-import { useTools } from '../src/shared/hooks.js';
+import { ReadFailure, useTools } from '../src/shared/hooks.js';
 import { runHook } from './run-hook.js';
 
-const failed = { error: new Error('Project not found.') };
+const failed = { error: new ReadFailure('Project not found.', 'not_found') };
 
-test('an open project leaves the page once it is neither listed nor readable', () => {
+test('an open project leaves the page when unlisted and confirmed missing', () => {
   assert.equal(projectGone('a', { value: [{ id: 'b' }] }, failed), true);
   assert.equal(projectGone('a', { value: [] }, failed), true);
 });
@@ -65,3 +65,28 @@ test('a project beyond the first fifty can be opened and cleared after deletion'
     assert.deepEqual(notices, ['This project was deleted.']);
   } finally { hook.unmount(); await hook.settle(); }
 });
+
+for (const problem of ['offline', 'malformed', 'unavailable']) {
+  test('a stale list and a failed read keep the selection during import: ' + problem, async () => {
+    const id = '10000000-0000-4000-8000-000000000001';
+    const document = { name: 'New', metadata: {}, globalStart: null,
+      stack: { name: 'New', metadata: {}, markers: [] }, tracks: [] };
+    const api = createApi(async (_, request) => {
+      const tool = JSON.parse(String(request?.body)).id;
+      if (tool === 'project.get') {
+        if (problem === 'offline') throw new Error('offline');
+        if (problem === 'unavailable') return Response.json({ ok: false, code: problem, message: 'Project not found.' });
+      }
+      const value = tool === 'project.import' ? { id, revision: 0, document } : tool === 'library.list' ? { items: [] } : [];
+      return Response.json({ ok: true, value });
+    });
+    const hook = runHook(() => useProjects(useTools(api), () => undefined));
+    try {
+      await hook.settle();
+      await hook.current.pickFile(new File(['{}'], 'new.json'));
+      await hook.settle();
+      assert.equal(hook.current.id, id);
+      assert.ok(hook.current.failures[1]?.error);
+    } finally { hook.unmount(); await hook.settle(); }
+  });
+}
