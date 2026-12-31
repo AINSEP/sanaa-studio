@@ -35,7 +35,7 @@ import { closeInOrder } from '../lifecycle.js';
 import { createMemoryReader } from '../memory.js';
 import { createModules } from '../modules.js';
 import { createModuleEngines } from '../module-engines.js';
-import { createStudioState, studioTools } from '../studio-tools.js';
+import { createStudioState, navigate, studioTools } from '../studio-tools.js';
 import { createCallQueue, createDispatcher } from '../tool-operations.js';
 import { createRouteRegistry } from '../route-registry.js';
 import { createToolSurface } from '../wiring.js';
@@ -110,6 +110,10 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   rollback.push(() => video.service.close());
   const memory = memoryReader({ ...required, now: clock });
   const editorLive = createEditorLive({ report: (error, step) => errors.reporter.record({ error, step, operation: 'editor.live' }).errorId });
+  editorLive.editors.show = moduleId => {
+    const route = routes.table().workspace.find(page => page.editor?.moduleId === moduleId);
+    if (route) navigate(state, route.path);
+  };
   const catalog = typeof required.modules === 'function' ? await required.modules(editorLive.editors)
     : required.modules ?? productionModules({ ...locations, editors: editorLive.editors }, pdfEngine());
   const editors = { root, sites: catalog.flatMap(definition => definition.editor ? [definition.editor] : []) };

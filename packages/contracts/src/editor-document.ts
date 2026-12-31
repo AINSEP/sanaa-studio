@@ -138,6 +138,8 @@ export async function documentDigest(bytes: Uint8Array) {
 }
 /** The server's view of editor pages. `connect` waits briefly for a page of this module at this engine version. */
 export type LiveEditors = {
+  /** Bring a module's editor into view after an agent opens a file. */
+  show?(moduleId: string): void;
   connect(required: { moduleId: string; version: string; signal: AbortSignal }): Promise<LiveEditorDocument>;
 };
 

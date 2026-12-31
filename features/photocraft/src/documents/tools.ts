@@ -65,7 +65,7 @@ function fileTools(session: Session) {
       input: documentOpenInput, example: { assetId: exampleId }, run: ({ assetId }, context) => session.run(context, async editor => {
         const asset = await session.deps.services.library.read(assetId);
         const name = documentName(asset);
-        await session.open(editor, { assetId, document: { name, bytes: await session.deps.engine.files.read(asset.path) } });
+        await session.open(editor, { caller: context.caller, assetId, document: { name, bytes: await session.deps.engine.files.read(asset.path) } });
         return { assetId, name };
       }) }),
     defineTool({ id: 'photo.document.save', risk: 'write', serialize: false,

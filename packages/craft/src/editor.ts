@@ -1,5 +1,5 @@
 import {
-  craftProjectExtensions, documentDigest, Refusal, type EditorDocument, type LiveEditorDocument, type LiveEditors, type ModuleServices,
+  craftProjectExtensions, documentDigest, Refusal, type EditorDocument, type Invocation, type LiveEditorDocument, type LiveEditors, type ModuleServices,
 } from '@sanaa/contracts';
 
 /** What one AI edit replaced, so it can be taken back while nothing else has changed the document. */
@@ -17,7 +17,7 @@ type SaveRequest = {
 type State = Config & { queue: Promise<unknown>; undos: Undo[]; sources: Source[] };
 type Source = { assetId: string; name: string; adds?: boolean };
 /** `adds`: the file joins the open document, which then comes from it as well. */
-type OpenRequest = { assetId: string; document: EditorDocument; adds?: boolean };
+type OpenRequest = { caller?: Invocation['caller']; assetId: string; document: EditorDocument; adds?: boolean };
 
 const attempts = 3;
 const maxUndos = 20;
@@ -44,11 +44,12 @@ export function editorSession(config: Config) {
   const state: State = { ...config, queue: Promise.resolve(), sources: [], undos: [] };
   return {
     run: <T>(context: Context, work: Work<T>) => run(state, context, work),
-    async open(editor: LiveEditorDocument, { assetId, document, adds = false }: OpenRequest) {
+    async open(editor: LiveEditorDocument, { caller, assetId, document, adds = false }: OpenRequest) {
       await editor.open(document);
       const source = { assetId, name: document.name };
       state.sources = adds ? [...state.sources.filter(known => known.assetId !== assetId), { ...source, adds }] : [source];
       state.undos = [];
+      if (caller === 'agent') config.editors.show?.(config.moduleId);
     },
     /** The open document also comes from this Library file. */
     adds: (source: { assetId: string; name: string }) => { state.sources = [...state.sources, { ...source, adds: true }]; },

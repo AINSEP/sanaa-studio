@@ -15,6 +15,7 @@ const config: DocumentToolsConfig = {
 const encode = (text: string) => new TextEncoder().encode(text);
 
 function fixture(assets: ModuleAsset[], overrides: Partial<DocumentToolsConfig> = {}) {
+  const shown: string[] = [];
   const heard: string[] = [];
   const published: ModulePublication[] = [];
   const editor = {
@@ -47,12 +48,26 @@ function fixture(assets: ModuleAsset[], overrides: Partial<DocumentToolsConfig> 
     },
   } as unknown as ModuleServices;
   const files = { read: async (path: string) => encode(path), write: async (path: string, bytes: Uint8Array) => { await (await import('node:fs/promises')).writeFile(path, bytes); } };
-  const { tools, derived } = documentTools({ ...config, ...overrides }, { editors: { connect: async () => editor }, files }, { services, signal: new AbortController().signal });
+  const { tools, derived } = documentTools({ ...config, ...overrides }, { editors: { connect: async () => editor, show: (id: string) => { shown.push(id); } }, files }, { services, signal: new AbortController().signal });
   const call = (name: string, input: object) => tools.find(tool => tool.id === 'demo.document.' + name)!.execute(input, { caller: 'agent' });
-  return { call, heard, published, tools, derived, editor };
+  return { call, shown, heard, published, tools, derived, editor };
 }
 const file = (assetId: string, name: string, extra: Partial<ModuleAsset> = {}) =>
   ({ assetId, name, path: '/library/' + name, mime: 'video/mp4', kind: 'video', probe: {}, ...extra }) as ModuleAsset;
+
+test('only successful agent opens show the editor', async () => {
+  const { call, tools, shown, editor } = fixture([file(ids.clip, 'Trip.mp4')]);
+  const input = { assetId: ids.clip };
+  await tools.find(tool => tool.id === 'demo.document.open')!.execute(input, { caller: 'owner' });
+  await call('look', {});
+  await call('edit', addClip);
+  assert.deepEqual(shown, []);
+  await call('open', input);
+  assert.deepEqual(shown, ['demo']);
+  editor.open = async () => { throw new Error('open failed'); };
+  await assert.rejects(call('open', input), /open failed/);
+  assert.deepEqual(shown, ['demo']);
+});
 
 test('commands run on the open document, and the answer holds their output, its state and a picture', async () => {
   const { call, heard } = fixture([]);
