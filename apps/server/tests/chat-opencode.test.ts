@@ -84,6 +84,7 @@ test('opencode inventory respects the executable override without granting nativ
   process.env.SUBQ_API_KEY = 'fixture-key';
   const { providers } = z.object({ providers: providerStatuses }).parse(await chatCall(app, 'chat.providers', { refresh: true }));
   assert.equal(providers.find(row => row.id === 'opencode')?.auth, 'signed-in');
+  assert.deepEqual(providers.filter(row => 'model' in row), []);
   assert.match(await nativeTurn(app, 'opencode'), /OpenCode cannot be restricted to Studio MCP tools/);
 });
 

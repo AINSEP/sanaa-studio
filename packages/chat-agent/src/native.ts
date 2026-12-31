@@ -1,8 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { agentSupportsSubagents, resolveMultipleAgents } from '@jini-ai/agent-runtime';
-import type { ProbedAgentModels } from '@jini-ai/agent-runtime';
+import { agentSupportsSubagents, resolveMultipleAgents, type ProbedAgentModels } from '@jini-ai/agent-runtime';
 import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import { isTerminalRunState, resolveAlwaysOn, resolveRunEnv } from '@jini-ai/daemon';
 import { extractSessionRefFromEndEvent } from '@jini-ai/daemon/session-coordination';

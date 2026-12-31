@@ -20,7 +20,7 @@ const payload = z.discriminatedUnion('type', [
   z.object({ type: z.literal('text_delta'), delta: z.string() }),
   z.object({ type: z.literal('tool_use'), id: z.string().nullish(), name: z.string() }),
   z.object({ type: z.literal('tool_result'), toolUseId: z.string(), isError: z.boolean().optional() }),
-  // The daemon labels its model receipts; any later CLI-reported model arrives as a switch from the launch pin.
+  // The daemon labels its model receipts; any later CLI-reported model arrives as an observation or a switch.
   z.object({ type: z.literal('status'), label: z.enum(['starting_model', 'observed_model', 'model_switch']), model: z.string().min(1).max(160) }),
 ]);
 

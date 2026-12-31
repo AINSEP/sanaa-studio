@@ -5,7 +5,6 @@ import type { CliCapabilities, ProviderId } from '@sanaa/contracts';
 export const nativeIds = ['claude', 'codex', 'opencode'] as const;
 export type NativeId = typeof nativeIds[number];
 
-export const models = { claude: 'sonnet', codex: 'gpt-6.2-sol', opencode: 'subq/subq-savant-1.4' } as const;
 // Keep the cwd stable across resumes, separate from the old shell-writable thread directory.
 export const threadDirectory = 'studio-mcp-thread';
 /** Part of every resume scope. It keeps its value whatever a turn may use, so saved chats continue. */
@@ -62,7 +61,7 @@ export function chatToolOptions(provider: NativeId,
 /**
  * The CLI's own tools run without its permission prompts, and each ability the owner switched off is denied.
  * `personal` decides the owner's MCP servers, skills, settings and memory, as it does for a locked chat.
- * With `cliParity`, Jini also hands a model alias such as `sonnet` to the CLI as written instead of resolving it.
+ * With `cliParity`, Jini also hands a picked model alias to the CLI as written instead of resolving it.
  */
 function fullAccessOptions(provider: NativeId,
   { personal, fullAccess }: { personal: boolean; fullAccess: CliCapabilities }): ChatToolOptions {
