@@ -27,6 +27,22 @@
 }
 .jini-btn, .jini-dialog :is(button, input, select, textarea),
 .studio-assistant :is(button, input, select, textarea) { font-family: var(--jini-font-sans); }
+/* The Observability page sets fixed text sizes, larger than Studio's. Follow the theme's scale.
+   :root keeps these ahead of its stylesheet, which loads later. */
+:root .jini-obs, :root .jini-obs :is(h2, h3, h4, figcaption) { font-size: var(--text-base); }
+:root .jini-obs :is(small, code, pre, .jini-obs-count, .jini-obs-under, .jini-obs-status, .jini-obs-note,
+  .jini-obs-cards h3, .jini-obs-occurrence dl, .jini-obs-facts dt, .jini-obs-step-kind, .jini-obs-axis,
+  .jini-obs-times, .jini-obs-names span, .jini-obs-chart summary) { font-size: var(--text-xs); }
+:root .jini-obs .jini-obs-figure { font-size: var(--text-lg); }
+/* The chat's settings window has the same mismatch. */
+:root .jini-chat-settings-header .jini-dialog-title { font-size: var(--text-lg); }
+:root .jini-chat-settings-dialog :is(.jini-ui-tab-bar-item, .jini-chat-settings-legend, .jini-chat-settings-segment,
+  .jini-chat-settings-label, .jini-chat-settings-note, .jini-chat-settings-error, .jini-chat-cleanup-toggle,
+  .jini-chat-cleanup-panel, .jini-chat-cleanup-error) { font-size: var(--text-base); }
+:root .jini-chat-settings-dialog .jini-chat-settings-description { font-size: var(--text-xs); }
+:root .jini-chat-settings-dialog .jini-chat-settings-close { font-size: var(--text-xl); }
+/* So do the names in the agent picker. */
+:root .jini-runtime-popover__head strong, :root .jini-runtime-agent__copy strong { font-size: var(--text-base); }
 :root:root[data-accent-override][data-color-scheme="light"],
 :root:root[data-theme="custom"][data-accent-override][data-color-scheme="light"] {
   --accent-text: color-mix(in srgb, var(--highlight) 42%, black);
