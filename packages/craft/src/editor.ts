@@ -105,7 +105,8 @@ async function edit<T extends { bytes: Uint8Array }>(state: State, editor: LiveE
     const swap = await editor.replace({ expected, next: { name: current.name, bytes: result.bytes } });
     if (swap.replaced) {
       // Older steps stay reachable only if nothing else changed the document since the newest one.
-      const older = state.undos.at(-1)?.after === expected ? state.undos : [];
+      const last = state.undos.at(-1);
+      const older = last?.name === current.name && last.after === expected ? state.undos : [];
       state.undos = keptUndos([...older, { name: current.name, before: current.bytes, after: await documentDigest(swap.saved.bytes) }]);
       return result;
     }
