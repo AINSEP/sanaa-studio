@@ -17,7 +17,12 @@ createInterface({ input: process.stdin }).on('line', line => { receive(JSON.pars
   .on('close', () => process.exit(0));
 
 function send(message) { process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n'); }
-function fail(error) { process.stderr.write(error.stack + '\n', () => process.exit(1)); }
+// The reason also goes into the reply, which a failing test prints.
+function fail(error) {
+  const text = 'Scripted CLI failed: ' + error.message + (error.cause ? ' (' + error.cause.message + ')' : '');
+  send({ method: 'session/update', params: { sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } } });
+  process.stderr.write(error.stack + '\n', () => process.exit(1));
+}
 
 async function receive({ id, method, params, result }) {
   if (!method) return answers.get(id)?.(result);

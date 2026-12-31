@@ -36,10 +36,7 @@ export function createNativeEvents({ emit, token, provider }: { emit(event: Chat
   let hasToolActivity = false;
   let stopReason: string | undefined;
   let noDeleteCard = false;
-  // Jini reports this code on a run as well as at launch.
-  function failed(code: unknown) {
-    noDeleteCard ||= code === noDeleteCardCode;
-  }
+  const failed = (code: unknown) => { noDeleteCard ||= code === noDeleteCardCode; };
   function observe(value: unknown) {
     const parsed = payload.safeParse(value);
     if (!parsed.success) return;
