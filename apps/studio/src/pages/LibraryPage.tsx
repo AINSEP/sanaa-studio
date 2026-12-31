@@ -97,7 +97,8 @@ function SearchForm({ model }: { model: Model }) {
     model.setQuery(field(new FormData(event.currentTarget), 'query'));
   };
   return <form role="search" className="media-search" onSubmit={search}>
-    <input aria-label={t('Search by name')} name="query" type="search" enterKeyHint="search" placeholder={t('Search media…')}/>
+    <input aria-label={t('Search by name')} name="query" type="search" enterKeyHint="search" placeholder={t('Search media…')}
+      onChange={event => { if (model.query && !event.currentTarget.value) model.setQuery(''); }}/>
   </form>;
 }
 
