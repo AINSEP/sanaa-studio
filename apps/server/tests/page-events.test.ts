@@ -40,6 +40,8 @@ test('page timings and errors reach the local trace only after the normal access
     address = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
     assert.equal((await fetch(address + '/api/missing', { headers: { cookie: ownerSession.desktopCookie() } })).status, 404);
     await operation(host.errors, { name: 'fixture.read', work: async () => refuse('conflict', 'Fixture changed.') });
+    await host.dispatcher.call({ id: 'studio.navigate', input: {} }, 'owner');
+    await host.dispatcher.call({ id: 'fixture.unknown', input: {} }, 'owner');
     await checkIngress(address, ownerSession.desktopCookie());
     await checkUsage(address, ownerSession.desktopCookie());
   } finally {
@@ -73,6 +75,8 @@ function assertTrace(path: string) {
     const recorded = (name: string, reason: RegExp) => failures.some(row => row.name === name && reason.test(String(row.message)));
     assert.ok(recorded('http.request', /403/));
     assert.ok(recorded('http.request', /not_found|404/));
+    assert.ok(recorded('studio.navigate', /invalid_input/));
+    assert.ok(recorded('tool.call', /not_found/));
     assert.ok(recorded('fixture.read', /conflict/));
     assert.equal(failures.find(row => row.name === 'fixture.read')?.outcome, 'failed');
     const errors = db.prepare("SELECT message, attributes FROM errors WHERE operation = 'window.error'").all();
