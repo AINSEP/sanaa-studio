@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useT } from '@jini-ai/ui';
 import { Button, SecretInput, TextField } from '@jini-ai/ui-kit/react';
 import { InstalledList } from '../../shared/installed-list.js';
@@ -36,16 +36,13 @@ export function SecretsPage({ session }: { session: SectionSession }) {
 type Act = ReturnType<typeof useSection>['act'];
 
 function usePending(data: Data, stamp: number) {
-  const [pending, setPending] = useState<readonly Pending[]>([]);
-  const read = useCallback(async () => {
-    const reply = await data.pending();
-    if (reply.ok) setPending(reply.value);
-  }, [data]);
+  const [pending, setPending] = useState<{ stamp: number; requests: readonly Pending[] }>({ stamp, requests: [] });
   useEffect(() => {
-    void read();
-    return pollWhileVisible(() => void read(), pendingMs);
-  }, [read, stamp]);
-  return pending;
+    const read = () => void data.pending().then(reply => { if (reply.ok) setPending({ stamp, requests: reply.value }); });
+    read();
+    return pollWhileVisible(read, pendingMs);
+  }, [data, stamp]);
+  return pending.requests;
 }
 
 /** One masked value and its Save button. The value leaves the field as soon as it is sent. */

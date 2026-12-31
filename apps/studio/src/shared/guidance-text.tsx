@@ -13,14 +13,15 @@ export function GuidanceText({ read }: { read: Read }) {
   const reader = useRef(read);
   reader.current = read;
   const [file, setFile] = useState<string>();
-  const [reply, setReply] = useState<Outcome<Guidance>>();
+  const [answer, setAnswer] = useState<{ file: string | undefined; reply: Outcome<Guidance> }>();
+  // An answer for another file is not shown while this one is read.
+  const reply = answer && answer.file === file ? answer.reply : undefined;
   const [files, setFiles] = useState<readonly string[]>([]);
   useEffect(() => {
     let live = true;
-    setReply(undefined);
     void reader.current(file).then(next => {
       if (!live) return;
-      setReply(next);
+      setAnswer({ file, reply: next });
       // Names starting with a dot are the store's own records, not part of the skill.
       if (next.ok && !file) setFiles(next.value.files.filter(name => !/(^|\/)\./.test(name)));
     });

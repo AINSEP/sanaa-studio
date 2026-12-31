@@ -25,17 +25,24 @@ export function CatalogSearch({ search, busy, add }: { search: Search; busy: boo
     </form>
     {looking && <Spinner label={t('Loading page')}/>}
     {reply && !reply.ok && <Notice tone="danger">{failureText(reply, t)}</Notice>}
-    {reply?.ok && !reply.value.listings.length && <p>{t('No connectors match.')}</p>}
-    {reply?.ok && reply.value.listings.length > 0 && <ul className="installed-list" aria-label={t('Search results')}>
-      {reply.value.listings.map(listing => <li className="installed-row-head" key={listing.id}>
-        <div className="installed-row-text"><strong>{listing.title}</strong><p>{listing.description}</p></div>
-        {listing.endpoint
-          ? <Button variant="secondary" attrs={{ 'aria-label': t('Add {name}', { name: listing.title }) }} disabled={busy} onPress={() => add(listing.endpoint!)}>{t('Add')}</Button>
-          : <small>{t('Runs on your computer; Studio cannot add it here.')}</small>}
-      </li>)}
-    </ul>}
+    {reply?.ok && <Results page={reply.value} busy={busy} add={add}/>}
     {reply?.ok && reply.value.nextCursor && <div className="section-actions">
       <Button variant="secondary" disabled={looking} onPress={() => void look(reply.value.nextCursor!)}>{t('More results')}</Button>
     </div>}
   </>;
+}
+
+type Page = Extract<Reply, { ok: true }>['value'];
+
+function Results({ page, busy, add }: { page: Page; busy: boolean; add(address: string): void }) {
+  const t = useT();
+  if (!page.listings.length) return <p>{t('No connectors match.')}</p>;
+  return <ul className="installed-list" aria-label={t('Search results')}>
+    {page.listings.map(listing => <li className="installed-row-head" key={listing.id}>
+      <div className="installed-row-text"><strong>{listing.title}</strong><p>{listing.description}</p></div>
+      {listing.endpoint
+        ? <Button variant="secondary" attrs={{ 'aria-label': t('Add {name}', { name: listing.title }) }} disabled={busy} onPress={() => add(listing.endpoint!)}>{t('Add')}</Button>
+        : <small>{t('Runs on your computer; Studio cannot add it here.')}</small>}
+    </li>)}
+  </ul>;
 }
