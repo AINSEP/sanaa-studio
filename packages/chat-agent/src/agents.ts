@@ -1,8 +1,8 @@
-import { createNativeAgentRuntime } from '@jini-ai/agent-runtime';
+import { createNativeAgentRuntime, type ProbedAgentModels } from '@jini-ai/agent-runtime';
 import { chatAgent, type ChatAgent, type ProviderStatus } from '@sanaa/contracts';
 import { modelCatalog } from './model-catalog.js';
 import { externalDriver } from './external-driver.js';
-import { chatRunEnvironment, pickModel } from './native.js';
+import { chatRunEnvironment } from './native.js';
 import { chatToolOptions, models } from './profile.js';
 
 type NativeId = keyof typeof models;
@@ -44,7 +44,7 @@ async function catalog(id: NativeId, { runtime, env, personal }: { runtime: Runt
     models: rows, modelCatalog: found.catalog && { ...found.catalog, models: [], diagnostics: [] }, ...efforts(def, rows),
     supportsCustomModel: def.supportsCustomModel !== false,
     supportsConcreteModelSelection: def.supportsConcreteModelSelection,
-    defaultModelResolution: unpicked(id, rows, found.catalog?.launchFingerprint),
+    defaultModelResolution: unpicked(id, found),
   };
 }
 
@@ -56,11 +56,14 @@ function efforts(def: NonNullable<ReturnType<Runtime['getAgentDef']>>, rows: Par
 }
 
 /** What a turn without a pick launches, so the picker shows that model rather than the list's first. */
-function unpicked(id: NativeId, rows: readonly { id: string; identityKind?: string; resolvedId?: string }[], fingerprint = '') {
-  const pin = models[id];
-  const listed = rows.find(row => row.id === (id === 'opencode' ? pin : pickModel(pin, rows)));
+export function unpicked(id: NativeId, found: ProbedAgentModels): ChatAgent['defaultModelResolution'] {
+  const resolution = found.defaultModelResolution;
+  if (id !== 'opencode') {
+    if (resolution?.status !== 'resolved') return;
+    return { ...resolution, selectionId: resolution.selectionId ?? resolution.id, source: 'config-file' };
+  }
+  const listed = found.models.find(row => row.id === models.opencode);
   if (!listed) return;
-  const concrete = listed.identityKind === 'alias' ? listed.resolvedId : listed.id;
-  return concrete ? { status: 'resolved' as const, id: concrete, selectionId: listed.id, source: 'config-file' as const,
-    resolvedAt: new Date().toISOString(), launchFingerprint: fingerprint } : undefined;
+  return { status: 'resolved', id: listed.id, selectionId: listed.id, source: 'config-file',
+    resolvedAt: new Date().toISOString(), launchFingerprint: found.catalog?.launchFingerprint ?? '' };
 }

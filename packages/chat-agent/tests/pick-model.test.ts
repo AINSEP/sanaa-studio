@@ -2,26 +2,28 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Refusal } from '@sanaa/contracts';
 import { ModelUnavailable } from '../src/errors.js';
-import { pickModel, pinnedModel } from '../src/native.js';
+import { unpicked } from '../src/agents.js';
+import { pinnedModel } from '../src/native.js';
 import { models } from '../src/profile.js';
 
-const rows = [
-  { id: 'claude-fable-5-2', identityKind: 'concrete' },
-  { id: 'sonnet', identityKind: 'alias' },
-  { id: 'claude-sonnet-5-5', identityKind: 'concrete' },
-];
+const resolved = { status: 'resolved', id: 'fixture-model', source: 'config-file',
+  resolvedAt: '2026-01-01T00:00:00Z', launchFingerprint: 'fixture' } as const;
+const listing = { source: 'live', models: [{ id: 'another', label: 'Another', identityKind: 'concrete' }] } as const;
 
-test('an alias pin the CLI lists is launched as is, not swapped for the first concrete model', () => {
-  assert.equal(pickModel('sonnet', rows), 'sonnet');
+test('Claude keeps the selection alias and the CLI’s resolved identity', () => {
+  const resolution = { ...resolved, selectionId: 'alias' };
+  assert.deepEqual(unpicked('claude', { ...listing, models: [...listing.models], defaultModelResolution: resolution }), resolution);
 });
 
-test('a concrete pin the CLI lists is launched as is', () => {
-  assert.equal(pickModel('claude-sonnet-5-5', rows), 'claude-sonnet-5-5');
+test('Codex uses the resolved id when the CLI supplies no selection id', () => {
+  assert.deepEqual(unpicked('codex', { source: 'live', models: [], defaultModelResolution: resolved }),
+    { ...resolved, selectionId: resolved.id });
 });
 
-test('an unlisted pin falls back to the first concrete model, and an empty list keeps the pin', () => {
-  assert.equal(pickModel('gpt-retired', rows), 'claude-fable-5-2');
-  assert.equal(pickModel('sonnet', []), 'sonnet');
+test('neither the first concrete model nor an empty catalog supplies a missing default', () => {
+  assert.equal(unpicked('claude', { ...listing, models: [...listing.models],
+    defaultModelResolution: { status: 'unresolved', reason: 'unknown' } }), undefined);
+  assert.equal(unpicked('codex', { source: 'fallback', models: [] }), undefined);
 });
 
 test('opencode launches its pin when listed and refuses instead of falling back', () => {

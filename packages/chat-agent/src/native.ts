@@ -275,7 +275,7 @@ async function cliOptions({ turn, provider, native, agentRuntime, cwd, env, pers
   return {
     ...(turn.conversationId ? { liveChat: { ...liveChatOwner, chatId: turn.conversationId, alwaysOn } } : {}),
     // Studio's launch values win over the same names in the owner's shell.
-    model, reasoning: turn.reasoning, env: { ...(loginShell ? env : {}), ...chatRunEnvironment(provider, env, personal) },
+    ...(model ? { model } : {}), reasoning: turn.reasoning, env: { ...(loginShell ? env : {}), ...chatRunEnvironment(provider, env, personal) },
     ...imagePaths(native.getAgentDef({ id: provider }), turn.attachments),
     ...policy, resumeSessionId: turn.session,
   };
@@ -290,17 +290,13 @@ export function chatRunEnvironment(provider: keyof typeof models, env: NodeJS.Pr
 }
 
 // The owner's own pick launches as written, whichever CLI it is for.
-// Without one, the pin is a preference for Claude and Codex: installed CLIs advertise different model lists, so launch the pin
-// only when the CLI lists it, and otherwise the first concrete model the CLI reports. Discovery failures keep the pin.
-// An alias pin such as `sonnet` counts as listed: it is a CLI row of its own, never a concrete one.
-// OpenCode's pin never falls back to another model: unpicked, an unlisted or undiscovered pin is refused.
+// Without one Claude and Codex choose their own default. OpenCode requires a listed SubQ model.
 async function launchModel(required: {
   native: NativeExecutor['native']; agentRuntime: NativeExecutor['agentRuntime'];
   provider: keyof typeof models; cwd: string; env: NodeJS.ProcessEnv; policy: ReturnType<typeof chatToolOptions>;
   locked: boolean; personal: boolean; pick?: string;
 }) {
   const { native, agentRuntime, provider, policy, locked, personal, pick } = required;
-  const preferred: string = pick ?? models[provider];
   const def = native.getAgentDef({ id: provider });
   if (!def) throw new Refusal('unavailable', 'Studio could not find the selected CLI.');
   // Check before model discovery too. Never resolve an ASK by granting more than the settings say. A locked chat
@@ -309,8 +305,8 @@ async function launchModel(required: {
   if (plan.verdict !== 'RUN' || (locked && plan.loadsOwn && !personal) || !plan.bridged) {
     throw new Refusal('unavailable', refusedLaunch(def.name, locked));
   }
-  if (pick) return pick;
-  return discoveredModel({ ...required, def, preferred });
+  if (pick || provider !== 'opencode') return pick;
+  return discoveredModel({ ...required, def, preferred: models.opencode });
 }
 
 function refusedLaunch(cli: string, locked: boolean) {
@@ -327,9 +323,7 @@ async function discoveredModel({ native, provider, cwd, env, policy, def, prefer
     const found = await modelCatalog({ runtime: native, def, env, cwd, policy });
     return pinnedModel(provider, preferred, found.models);
   } catch {
-    // Claude and Codex keep their pin when discovery fails; OpenCode refuses instead of launching another model.
-    if (provider === 'opencode') throw modelUnavailable();
-    return preferred;
+    throw modelUnavailable();
   }
 }
 
