@@ -1,5 +1,4 @@
 [
-  "apps/studio/src/modules/catalog.ts | react(exhaustive-effect-dependencies) | Found extra effect dependencies | useEffect(() => () => pending.current?.abort(), [api]);",
   "apps/studio/src/pages/AppearancePage.tsx | react(exhaustive-effect-dependencies) | Found extra effect dependencies | }, [hasCustom]);",
   "apps/studio/src/pages/AppearancePage.tsx | react(exhaustive-effect-dependencies) | Found extra effect dependencies | }, [preference, custom, scheme]);",
   "apps/studio/src/pages/timeline/adapters/xzdarcy/index.tsx | react-hooks(exhaustive-deps) | React Hook useMemo has a missing dependency: 'model' | const rows = useMemo(() => widgetRows(model), [model.tracks, model.selected, model.rate, gesture]);",
