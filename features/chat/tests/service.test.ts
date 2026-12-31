@@ -52,17 +52,18 @@ async function until<T>(read: () => T | undefined): Promise<T> {
 test('the 15-minute limit keeps partial text and explains how to continue', async context => {
   context.mock.timers.enable({ apis: ['setTimeout'] });
   const { history, saved } = fakeHistory();
-  const started = Promise.withResolvers<void>();
+  let begin!: () => void;
+  const started = new Promise<void>(resolve => { begin = resolve; });
   const provider = fakeProvider(async ({ signal, emit }) => {
     emit({ kind: 'text', text: 'Partial reply' });
-    started.resolve();
+    begin();
     await new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }));
     signal.throwIfAborted();
     return {};
   });
   const service = serviceWith({ history, provider });
   await service.start({ message: 'Hello', provider: 'local' });
-  await started.promise;
+  await started;
   context.mock.timers.tick(15 * 60_000);
   context.mock.timers.reset();
   const failed = await until(() => saved.find(row => row.runStatus === 'failed'));
