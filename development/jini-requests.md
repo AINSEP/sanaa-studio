@@ -1,21 +1,21 @@
 # Jini integration requests
 
-Jini dependencies resolve from npm at 0.7.63. Sketch now consumes the published `@jini-ai/canvas/adapters/excalidraw` binding. The older entries describe decisions made before that migration. No linked or modified checkout is required.
+Studio pins Jini packages from npm at 0.7.69. The entries below distinguish published support from the remaining host requirements. A partial match stays behind the existing Studio port until it preserves the behavior described here.
 
 | Gap or integration edge | Phase 1 decision |
 | --- | --- |
-| Canvas editor is not available in 0.7.7 | Keep an injectable SVG Studio view and a separate sharp export port. Remove the interim UI when the published canvas package can represent the same document and tool contract. |
-| The FFmpeg plugin in 0.7.62 exposes `buildVideoTranscodeArgs` and `createFfmpegMediaTranscoder`, including staged files and an injectable process runner, but the MP4 builder hardcodes its encoder and the adapter exposes neither per-job encoder selection nor progress callbacks to its callers. | Request a file-based transcode API that takes an explicit supported encoder and reports progress while preserving host-provided executable discovery, cancellation and staged publication. Studio's existing `MediaEngine` continues to expose progress, trim, poster and concat through its tools and API. |
+| Sketch rendering | Already uses `@jini-ai/canvas/adapters/excalidraw`. See the controlled editing requirements below. |
+| The FFmpeg plugin in 0.7.69 exposes `buildVideoTranscodeArgs` and `createFfmpegMediaTranscoder`, including staged files and an injectable process runner, but the MP4 builder hardcodes `libx264` and the adapter exposes neither per-job encoder selection nor progress callbacks to its callers. | Request a file-based transcode API that takes an explicit supported encoder and reports progress while preserving host-provided executable discovery, cancellation and staged publication. Studio's existing `MediaEngine` continues to expose progress, trim, poster and concat through its tools and API. |
 | Published FFmpeg plugin manifest has no loadable guidance skill or pinned installer feed | Load the published manifest unchanged and add a local guidance overlay through `load_agent_plugin`. Request upstream plugin guidance and platform artifact manifests with license, version and checksums. No source URL or package was guessed. |
-| Jini's SQLite kernel and catalog take a better-sqlite3-shaped client, with no built-in `node:sqlite` driver for this pairing in 0.7.7 | Use a small app-owned compatibility adapter so the same server bundle runs under Node and Electron without a second native SQLite ABI. Remove it when the published kernel and catalog support Node's driver directly. |
+| Node SQLite driver | Resolved. Studio opens the built-in driver with `openNodeSqlite` from `@jini-ai/db/sqlite` and passes the connection to `sqliteKernel` from `@jini-ai/db/kernel/sqlite`. |
 | Domain registration validation does not own this app's caller × risk approval exchange, dispatcher, or UI control parity | Reuse `assertToolIsWirable` and the FTS catalog. Keep approval authority, API transports and UI checks in the app. A reusable owner/agent approval adapter and control-to-variant gate would reduce host code. |
-| The chat transport is available, but host-side model provisioning, durable run storage and watch-mode approval/resume are not integrated in this scaffold | Use Jini's ChatPane, fetch/SSE and WebMCP primitives. The local console uses MCP and holds no model keys. Browser model control is available only on platforms that expose WebMCP. The local model host, watch bindings, richer dock integration and multi-tab context are future Sanaa wiring, not claims of missing stock controls. |
+| Chat provisioning, history and approval routing | Studio uses Jini’s ChatPane, streaming transport and SQLite history. Runtime selection, run identity and approval routing remain host responsibilities. |
 | Desktop memory support exposes a private sampler and resource views but does not provide one command for the app's process and job ownership model | Use Jini process inventory and private sampling. The app owns process grouping, CPU warnings and the shared read tool. Treat RSS totals as estimates because shared memory can be counted more than once. |
 | ChatPane imports browser model-selection helpers from an optional peer | Declare the published agent-runtime peer explicitly in Studio so production bundlers can resolve it. No native CLI runtime is loaded in the browser. |
 | Jini UI, agentic and chat peers expect Zod 3 while the app schemas use Zod 4 | Resolved in 0.7.46 and verified in 0.7.47. The published packages take Zod 4, so the pnpm hook is gone. |
 | Node MCP request bridge | Resolved in 0.7.48. Studio mounts Jini's Node listener, which bounds the body, takes Studio's refusal words and keeps the disconnect signal after garbage collection. |
 
-The shims in this repository are original app code, not copies of another product's implementation. FFmpeg, SQLite and SVG rendering remain replaceable at their ports.
+Studio owns the document and media policies described below.
 
 ## Phase 2a
 
@@ -25,14 +25,14 @@ The shims in this repository are original app code, not copies of another produc
 | SQLite chat history's indexed tail reader omits provider, run ID, and run status. The full message API loads the entire conversation, while the cursor API starts at the oldest row. | Use Jini's owner-scoped SQLite store for transcript writes and a bounded, owner-scoped SQL tail projection for the dock and cold-start prompt. Request an indexed tail API with optional run and provider fields. 0.7.48 adds `recentMessages`, which reads across all of the owner's conversations; Studio needs it narrowed to one conversation. |
 | Generic CLI auth probes do not distinguish subscription sign-in from API-key auth | Reuse the Jini definitions' auth-probe argv and project only subscription-specific outcomes. Request an auth-method field in the public CLI inventory that carries neither raw output nor credentials. |
 | Gemini CLI is not a registered Jini 0.7.7 runtime, and Google stopped serving individual subscriptions on that CLI | Report install presence separately from support. No legacy runtime, API-key fallback, or automatic migration is shipped. Any successor with run-scoped MCP needs an explicit product decision and a verified public adapter. |
-| The published icon loader emits its stylesheet as a URL asset, and Vite does not include the relative font referenced inside it | Emit the already-published font into the Studio bundle at the name expected by the stylesheet. Request a bundler-safe font URL export or an asset entry that packages both files together. |
+| Icon assets | Resolved. `@jini-ai/ui` exports both `remixicon.css` and `remixicon.woff2`. Studio imports the stylesheet and marks the bundled CSS for the loader. |
 | A run-scoped MCP call can be held open for an approval, but the Jini pane cannot bind the app's existing dispatcher tickets directly | Use the tool renderer registry for interactive cards and keep ticket binding and exact replay in Studio. Request a first-party chat approval transport that can bind a host-owned exchange and preserve a historical receipt. 0.7.48's `describeApproval` returns a finished summary string; Studio's card needs a translatable template with its values boxed separately and a flag that the summary is complete. |
 
 Jini 0.7.7 provides app-owned Codex rollouts and an isolated SQLite index through `createAgentRuntimeBindings({ runtime }, { codexSessionStoreDir })`. Studio uses that published seam with no wrapper or patched Jini files.
 
 ## Phase 2b
 
-- Move Sanaa's Sketch implementation to `@jini-ai/canvas/adapters/excalidraw` when Jini 0.7.8 ships and the published adapter passes Sanaa's canvas conformance suite. Until then Sanaa pins the same upstream `@excalidraw/excalidraw@0.18.1`. The direct adapter projects stable document IDs, uses the local font assets, and translates committed native ink gestures to Sanaa tools. The document and undo history live in Sanaa, not in an Excalidraw scene blob.
+- Sketch already uses the published engine. The direct Excalidraw peer supplies the remaining helpers listed under Phase 3.
 - Bring a normalized geometry/gesture port and keyboard, drag, selection, and viewport parity hooks to the published canvas surface. Keep the app's document format and dispatcher wiring app-owned.
 
 ## Phase 2c
@@ -52,11 +52,11 @@ Jini 0.7.7 provides app-owned Codex rollouts and an isolated SQLite index throug
 - **Make fetch/SSE settlement unambiguous.** Resolved in 0.7.48. Studio reads the one typed outcome from `onSettled` and delivers the pane's callbacks from it. The host still binds the run ID up front so Stop addresses the same server run.
 - **Keep retired rows in the runtime picker.** Resolved in 0.7.49. The agents and rescan routes keep rows with `retiredReason`, which the picker displays as disabled. Studio now marks the row in the runtime inventory.
 - **Bridge neutral chat actions separately from accent ink.** The 0.7.8 fallback maps chat strong text to accent ink. Studio maps chat strong text back to neutral foreground in the host stylesheet. The Send button half is resolved in 0.7.48: Studio sets `--jini-chat-send-fill` and `--jini-chat-send-ink`. Still open: separate text and interactive accent inputs, and a hover token for Send, which Studio sets with its own rule.
-- **Accept errors from another window in the window reporter.** The editors run in same-origin frames, whose errors are not `instanceof Error` in Studio's window, so their message and stack are lost, and a Rust panic's text reaches only the frame's `console.error`. Request the reporter accept both. The fix is assigned for 0.7.50; Studio then drops its copy in `apps/studio/src/editor-frame/crashes/`.
+- **Capture editor panics.** `recordWindowErrors` now preserves names, messages and stacks across windows. It listens for errors and rejected promises only. Studio also pairs a console-only Rust panic with the following trap, flushes an unmatched panic on detach and limits repeated reports per frame load. Expose these options before retiring the frame listener.
 
 ## Portable tabs and built-in appearance
 
-- Jini 0.7.8 `TabBar` supports icons, counts and roving keyboard focus, but does not expose tab IDs, `aria-controls` or a panel slot. Export those associations so hosts can connect panels without wrapping the keyboard primitives. Studio renders the associated tabs and panels using the published keyboard rules for its horizontal tab strips.
+- **Tab associations are available.** Jini’s `TabBar` now takes `tabId`, `ariaControls` and `renderPanel`. Studio uses the keyboard helpers. Moving the markup needs a screen pass for focus, panel visibility and keyboard navigation.
 - Expose composable Appearance sections and an early browser boot helper for multiple validated, host-scoped themes. Studio keeps its local preferences and one optional WOFF2-only import in browser storage. It reuses the validator, token parser, accent contrast helper and fallback bridge without installing a second appearance service. 0.7.61 adds `@jini-ai/theming/browser`, whose `startAppearance` follows Jini's appearance-service state; it does not read Studio's local preference and imported theme.
 
 ## Full CLI access
@@ -72,9 +72,9 @@ Jini 0.7.7 provides app-owned Codex rollouts and an isolated SQLite index throug
 
 ## Image metadata
 
-- **Match Studio's lossless EXIF filing.** Let hosts set the existing image byte budget and allow tags by EXIF directory. Studio keeps Artist and Copyright in IFD0 and retains Interop fields whose numeric IDs overlap GPS tags. Drop unreadable EXIF and continue saving when the picture container can be scrubbed safely. 0.7.62 `@jini-ai/file-processor` accepts `allowedExifTags` per directory with a 256 MiB limit; moving Studio's scrubbers to it is still to do.
+- **Match Studio's lossless EXIF filing.** Let hosts set the existing image byte budget and allow tags by EXIF directory. Studio keeps Artist and Copyright in IFD0 and retains Interop fields whose numeric IDs overlap GPS tags. Drop unreadable EXIF and continue saving when the picture container can be scrubbed safely. In 0.7.69, `@jini-ai/file-processor/metadata/image` preserved both fields in a JPEG fixture with `allowedExifTags: { image: [0x013b, 0x8298] }`. The capture preset alone excludes author fields. Keep the current filing path pending the PNG behavior below.
 
-- **Discard corrupt ancillary PNG metadata before validating the retained picture.** In 0.7.62 both the lossless scrubber and leftover checker reject a PNG with a bad CRC in a removable text chunk. Studio safely discards that chunk, verifies the remaining metadata and continues filing. Validate retained chunks and their CRCs while allowing removable chunks to be discarded when their boundaries are readable.
+- **Discard corrupt ancillary PNG metadata before validating the retained picture.** In 0.7.69 both `stripImageMetadataLosslessly` and `findImageMetadataLeftovers` accept a clean PNG but reject the same picture with a bounded `tEXt` chunk whose CRC is wrong. Studio safely discards that chunk, verifies the remaining metadata and continues filing. Validate retained chunks and their CRCs while allowing removable chunks to be discarded when their boundaries are readable.
 
 ## Desktop updates
 
@@ -83,15 +83,15 @@ Jini 0.7.7 provides app-owned Codex rollouts and an isolated SQLite index throug
 - Expose the child’s request/reply peer from `createNodeSidecarLauncher().launchIpc()` so the server can call the desktop over its existing private channel.
 - Provide installer and signing workflow defaults, with per-platform assets and an update feed restricted to the app’s release tags in a shared GitHub repository.
 
-## Chat redaction and approval cards (0.7.61)
+## Chat redaction and approval cards
 
-- Revisit the chat redactor with the next Jini release.
+- Studio already uses `createStreamingRedactor` from `@jini-ai/core/redaction` for replies and native events. Keep the per-run token and credential policy in Studio.
 - 0.7.62 hides the Approval cards tab while a host connects no store, so Studio needs no wiring. Studio asks for deletes only and offers no category switches.
 
 ## Media admission
 
-- **Preserve the full compatible-brand scan and audio frame checks.** Studio uses Jini's PNG, JPEG, GIF and WebP signatures. The 0.7.62 AVIF helper caps compatible-brand inspection at 16 entries, while Studio scans to the box boundary within its upload prefix. Keep the Studio AVIF, HEIC and MP4 routing and the audio frame checks. The Craft header reader still needs GIF and WebP dimensions, PNG dimensions from its existing 24-byte prefix (Jini needs 33 bytes), and a JPEG reader that seeks past segments instead of requiring the frame in the first 256 KiB. Keep the orientation-aware Library probe and its existing pixel budget.
-- **Expose a byte-capped Fetch response reader.** Studio's font adapter consumes binary bytes, rejects redirects, preserves caller cancellation and releases its reader on every exit. The platform's capped Fetch reader returns UTF-8 text. The HTTP bridge's binary reader takes a Node stream and requires an independent deadline. Expose a binary reader for a Fetch response with an optional caller signal and a typed overflow outcome.
+- **Preserve the full compatible-brand scan and audio frame checks.** Upload routing uses Jini's PNG, JPEG, GIF and WebP signatures and `ftypBoxEnd` from `@jini-ai/core/primitives`. The location scrubbers share the PNG, GIF and WebP checks. Filing still recognizes the two-byte JPEG start marker so a truncated JPEG reaches validation. The 0.7.69 AVIF helper caps compatible-brand inspection at 16 entries, while Studio scans to the box boundary within its upload prefix. Keep the Studio AVIF, HEIC and MP4 routing and the audio frame checks. The Craft header reader still needs GIF and WebP dimensions, PNG dimensions from its existing 24-byte prefix (Jini needs 33 bytes), and a JPEG reader that seeks past segments instead of requiring the frame in the first 256 KiB. Keep the orientation-aware Library probe and its existing pixel budget.
+- **Expose a byte-capped Fetch response reader.** Studio's font adapter consumes binary bytes, rejects redirects, preserves caller cancellation and releases its reader on every exit. In 0.7.69 `readFetchResponseText` returns UTF-8 text. The media provider's `readBoundedMedia` is internal to its dispatch implementation. The HTTP bridge's binary reader takes a Node stream and requires an independent deadline. Expose a binary reader for a Fetch response with an optional caller signal and a typed overflow outcome.
 
 ## Long-running job delivery
 
@@ -109,10 +109,10 @@ Jini 0.7.7 provides app-owned Codex rollouts and an isolated SQLite index throug
 
 ## Runtime helpers
 
-- **Report late default-browser launcher failures.** The 0.7.62 opener settles as unconfirmed after five seconds. Offer a callback or child lifecycle port that can still report a later launch failure, allow an injected launcher for tests, and preserve the existing Unix fallback and silent handling of signal termination.
+- **Report late default-browser launcher failures.** The 0.7.69 opener settles as unconfirmed after five seconds. Offer a callback or child lifecycle port that can still report a later launch failure, allow an injected launcher for tests, and preserve the existing Unix fallback and silent handling of signal termination.
 - **Provide a tool-call queue with a drain operation.** Serialize writes, track concurrent reads independently and wait for both during shutdown, including work queued while draining. Keep a failed write from blocking the next write.
 - **Provide safe input field summaries.** Format deduplicated JSON Pointer paths with root handling and caller-set caps. Include explicitly requested custom refinement messages only, while omitting standard schema messages and input values.
-- **Define the compatibility policy for legacy WAV chunk identifiers.** The current Studio reader uses Node ASCII decoding, which masks high bits in identifiers. The 0.7.62 validator compares the raw bytes and rejects inputs Studio currently accepts. A compatible migration needs an explicit host-selected legacy parsing policy.
+- **Define the compatibility policy for legacy WAV chunk identifiers.** The current Studio reader uses Node ASCII decoding, which masks high bits in identifiers. The 0.7.69 validator compares the raw bytes and rejects inputs Studio currently accepts. A compatible migration needs an explicit host-selected legacy parsing policy.
 - **Expose React lifetime guards.** Provide an action guard invalidated by unmount and a subscription guard that disposes tracked subscriptions on cleanup and pauses and resumes them with caller-controlled page activity and window visibility.
 
 ## Studio extension services
@@ -122,7 +122,10 @@ Jini 0.7.7 provides app-owned Codex rollouts and an isolated SQLite index throug
 
 ## Local observability
 
-- Reserve the browser delivery queue for errors when page render and paint events fill it, and preserve incident rows against bursts of page records during SQLite size pruning. The SQLite write queue in the published provider already reserves room for incident writes; that reserve does not cover browser delivery or retention.
-- Let hosts set the SQLite trace writer's synchronous policy through the published trace opener. The node:sqlite trace driver currently sets NORMAL explicitly. Studio's durable application database already uses FULL.
+- **Incident priority is built in.** Since 0.7.65 the browser delivery queue prioritizes failures and the SQLite provider protects recent errors and failed jobs under size pressure. Studio already uses `createBrowserObservabilityPort` and the packaged trace provider.
+- **Trace durability is configurable.** Since 0.7.65 the trace opener accepts `synchronous`. Studio uses the trace default (`normal`) and sets `FULL` separately on its application database.
 - Reconcile an open job attempt as interrupted when its owning launch is confirmed to have ended unexpectedly, preserving measured times and leaving the unknown end time empty.
-- Let managed downloads verify transformed response bytes through a streaming decompression option.
+
+## Download verification
+
+- Let managed downloads verify transformed response bytes through a streaming decompression option. Studio currently injects a Fetch adapter for OpenH264 so `downloadCopyAndClear` verifies the decompressed library.

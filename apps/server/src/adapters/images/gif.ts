@@ -1,11 +1,8 @@
+import { hasGifSignature } from '@jini-ai/core/primitives';
 import { ContainerFault, limits, startsWith } from './faults.js';
 
 type Block = { end: number; keep: boolean; image?: true };
 const bad = () => new ContainerFault('GIF');
-
-export function gifHeader(bytes: Buffer): boolean {
-  return startsWith(bytes, 0, 'GIF87a') || startsWith(bytes, 0, 'GIF89a');
-}
 
 /** Keep image data, colour tables, frame controls and the fixed animation loop extension. */
 export function scrubGif(bytes: Buffer): Buffer {
@@ -18,7 +15,7 @@ export function gifLeaks(bytes: Buffer): string[] {
 }
 
 function gifChunks(bytes: Buffer): Buffer[] {
-  if (!gifHeader(bytes) || bytes.length < 13) throw bad();
+  if (!hasGifSignature({ body: bytes }) || bytes.length < 13) throw bad();
   let offset = 13 + tableBytes(bytes.readUInt8(10));
   const parts = [bytes.subarray(0, offset)];
   let frames = 0;
