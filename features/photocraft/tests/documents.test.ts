@@ -37,6 +37,7 @@ function working(editor: EditorDocumentPort) {
     edit: (command = steps[0]!.command) => session.run({}, open => session.edit(open,
       current => engine.document({ bytes: current, steps: [{ command, params: {} }], signal }))),
     revert: () => session.run({}, session.revert),
+    answered: () => session.run({}, session.answered),
   };
 }
 const edit = (editor: EditorDocumentPort) => working(editor).edit();
@@ -319,4 +320,90 @@ test('editing an identical copy starts a separate undo history', async () => {
   await assert.rejects(work.revert(), refusedWith(/no AI edit/));
   assert.equal(tab.current.name, 'Copy.psd');
   assert.equal(text(tab.current.bytes), 'start+one');
+});
+
+const unanswering = 'PhotoCraft did not answer.';
+
+test('a document that opens behind a box stays open, and nothing is typed into the box', async () => {
+  const held = tabbedPage('one', undefined, 'two');
+  held.page.boxed = () => true;
+  const result = await swapTo(held.page, 'one', 'two');
+  assert.deepEqual([result.replaced && result.waiting, held.names()], ['PhotoCraft did not save.', ['two']]);
+});
+
+/** An editor tab where every swapped document comes up behind a box, and nothing works until the box is answered. */
+function boxedTab(start: string) {
+  const held = editorTab(start);
+  const { open, save, replace } = held.editor;
+  const box = { up: false };
+  const blocked = () => { if (box.up) throw new Error(unanswering); };
+  held.editor.open = async next => { blocked(); await open(next); };
+  held.editor.save = async () => { blocked(); return save(); };
+  held.editor.replace = async request => {
+    blocked();
+    const result = await replace(request);
+    if (!result.replaced) return result;
+    box.up = true;
+    return { ...result, waiting: unanswering };
+  };
+  return { ...held, box };
+}
+
+test('an edit held up by a box is made once, and is taken back in place after the box is answered', async () => {
+  const { editor, tab, box } = boxedTab('start');
+  const work = working(editor);
+  assert.equal((await work.edit()).waiting, unanswering);
+  assert.equal(text(tab.current.bytes), 'start+image.adjustments.invert');
+  assert.equal(await work.answered(), false, 'The box is still up.');
+
+  // Answering it changed what the editor holds, as converting the colours does.
+  box.up = false;
+  tab.current = { ...tab.current, bytes: bytes('converted') };
+  assert.equal(await work.answered(), true);
+  assert.deepEqual(await work.revert(), { waiting: unanswering });
+  assert.equal(text(tab.current.bytes), 'start');
+  await assert.rejects(work.revert(), refusedWith(/no AI edit/));
+});
+
+test('an edit whose result was never read is taken back by opening the earlier document beside it', async () => {
+  const { editor, tab, box } = boxedTab('start');
+  const work = working(editor);
+  await work.edit();
+  await assert.rejects(work.revert(), /did not answer/);
+  // The owner answered the box by hand, and may have worked on the document since.
+  box.up = false;
+  tab.current = { ...tab.current, bytes: bytes('edited+hand') };
+  assert.deepEqual(await work.revert(), { beside: true });
+  assert.equal(text(tab.current.bytes), 'start');
+  await assert.rejects(work.revert(), refusedWith(/no AI edit/));
+});
+
+test('a picture that brings up the box at every reopen is taken back one edit at a time', async () => {
+  const { editor, tab, box } = boxedTab('start');
+  const work = working(editor);
+  const answer = async () => { box.up = false; assert.equal(await work.answered(), true); };
+  for (const command of ['one', 'two']) {
+    await work.edit(command);
+    await answer();
+  }
+  for (const left of ['start+one', 'start']) {
+    assert.deepEqual(await work.revert(), { waiting: unanswering });
+    assert.equal(text(tab.current.bytes), left);
+    await answer();
+  }
+  await assert.rejects(work.revert(), refusedWith(/no AI edit/));
+});
+
+test('the step before one that was opened beside is still taken back in place', async () => {
+  const { editor, tab, box } = boxedTab('start');
+  const work = working(editor);
+  await work.edit('one');
+  box.up = false;
+  await work.answered();
+  await work.edit('two');
+  box.up = false; // Answered by hand, so the second edit was never read.
+  assert.deepEqual(await work.revert(), { beside: true });
+  assert.equal(text(tab.current.bytes), 'start+one');
+  assert.deepEqual(await work.revert(), { waiting: unanswering });
+  assert.equal(text(tab.current.bytes), 'start');
 });

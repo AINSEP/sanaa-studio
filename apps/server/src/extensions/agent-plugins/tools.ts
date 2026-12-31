@@ -1,3 +1,4 @@
+import { docsExample } from './example.js';
 import { defineTool, empty, type Invocation } from '@sanaa/contracts';
 import { z } from 'zod';
 
@@ -21,6 +22,8 @@ export type AgentPlugins = {
 
 export function agentPluginTools(plugins: AgentPlugins) {
   return { tools: [
+    defineTool({ id: 'agent_plugins.install_example', description: 'Install Microsoft Learn documentation access without contacting the service.',
+      input: empty, example: {}, risk: 'write', run: async () => plugins.install(await docsExample()) }),
     defineTool({ id: 'agent_plugins.list', description: 'List uploaded agent plugins with status and installed archive digests.',
       input: empty, example: {}, risk: 'read', run: () => plugins.list() }),
     defineTool({ id: 'agent_plugins.install', description: 'Install an agent plugin ZIP archive with its SHA-256 checksum.',

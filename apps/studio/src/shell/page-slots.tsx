@@ -119,15 +119,17 @@ export function PageControls({ label, children }: { label: string; children: Rea
 function useRegistration<K extends 'menus' | 'tabs'>(key: K, { enabled, signature, value }: { enabled: boolean; signature: string; value(): State[K][string] }) {
   const store = useContext(Slots);
   const active = useContext(PageActive);
-  const id = useId();
+  const id = useId() + signature;
+  const readValue = useEffectEvent(value);
   useEffect(() => {
     if (!store || !active || !enabled) return;
-    store.set(state => ({ [key]: { ...state[key], [id]: value() } }));
+    const entry = readValue();
+    store.set(state => ({ [key]: { ...state[key], [id]: entry } }));
     return () => store.set(state => {
       const { [id]: _gone, ...rest } = state[key];
       return { [key]: rest };
     });
-  }, [store, active, enabled, signature]);
+  }, [store, active, enabled, key, id]);
 }
 
 const describe = (items: readonly MenuItem[] = []) => items.map(({ id, label, disabled, checked }) => [id, label, !!disabled, checked]);

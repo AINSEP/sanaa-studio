@@ -1,12 +1,35 @@
 import type { ObservabilitySignalSink } from '@jini-ai/core/contracts/observability-module';
 import type { ModuleJobRun } from '@sanaa/contracts';
+import { AsyncLocalStorage } from 'node:async_hooks';
+
+type Pending = { count: number };
+export const chatJobs = new AsyncLocalStorage<Pending>();
 
 export function bindJobRuns(signals: ObservabilitySignalSink | undefined) {
-  return (queue: string, name: string) => signals && ((run: ModuleJobRun) => {
-    const { id, state, enqueuedAt, startedAt, endedAt, code } = run;
-    const at = run.enqueuedAt === null ? run.endedAt : endedAt ?? startedAt ?? run.enqueuedAt;
-    signals.record({ kind: 'job_run', at, jobId: id, name, queue,
-      state: state === 'cancelled' ? 'canceled' : state, attempt: 1, maxAttempts: 1,
-      enqueuedAt, startedAt: startedAt ?? null, endedAt: endedAt ?? null, errorCode: code ?? null });
-  });
+  return (queue: string, name: string) => {
+    const owners = new Map<string, Pending>();
+    return (run: ModuleJobRun) => {
+      const { id, state, enqueuedAt, startedAt, endedAt, code } = run;
+      track(owners, queue, run);
+      const at = run.enqueuedAt === null ? run.endedAt : endedAt ?? startedAt ?? run.enqueuedAt;
+      signals?.record({ kind: 'job_run', at, jobId: id, name, queue,
+        state: state === 'cancelled' ? 'canceled' : state, attempt: 1, maxAttempts: 1,
+        enqueuedAt, startedAt: startedAt ?? null, endedAt: endedAt ?? null, errorCode: code ?? null });
+    };
+  };
+}
+
+function track(owners: Map<string, Pending>, queue: string, { id, state }: ModuleJobRun) {
+  // Workers can drain another turn's queue. Only enqueue identifies the caller. Installs start immediately.
+  if (state === 'queued' || (queue === 'installs' && state === 'running')) {
+    const owner = chatJobs.getStore();
+    if (owner && !owners.has(id)) {
+      owners.set(id, owner);
+      owner.count++;
+    }
+  } else if (state !== 'running') {
+    const owner = owners.get(id);
+    if (owner) owner.count--;
+    owners.delete(id);
+  }
 }

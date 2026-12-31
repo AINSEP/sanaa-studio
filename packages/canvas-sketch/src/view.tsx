@@ -60,7 +60,7 @@ function useProjection(input: { props: CanvasSurface; api?: ExcalidrawImperative
   const mediaKey = [...props.missingMedia ?? []].sort().join(',');
   const missing = useMemo(() => new Set(mediaKey.split(',').filter(Boolean)), [mediaKey]);
   const base = useMemo(() => project(frame, { outlines: props.outlines, missing }), [props.document.revision, props.artboardId, props.outlines, missing]);
-  const viewport = camera(props, frame.board);
+  const { scrollX, scrollY, zoom: { value } } = camera(props, frame.board);
   // Painting follows a new scene, not every render, and reads the props of the render that made it.
   const latest = useRef({ frame, props, missing });
   latest.current = { frame, props, missing };
@@ -77,8 +77,8 @@ function useProjection(input: { props: CanvasSurface; api?: ExcalidrawImperative
     api.setActiveTool({ type: tools[props.interaction.sketchTool], locked: true });
   }, [api, props.interaction.sketchTool]);
   useEffect(() => {
-    api?.updateScene({ appState: { viewBackgroundColor: '#d6d9e1', ...viewport }, captureUpdate: never });
-  }, [api, viewport.scrollX, viewport.scrollY, viewport.zoom.value]);
+    api?.updateScene({ appState: { viewBackgroundColor: '#d6d9e1', scrollX, scrollY, zoom: { value } }, captureUpdate: never });
+  }, [api, scrollX, scrollY, value]);
   const selected = props.interaction.selection.join();
   useEffect(() => {
     api?.updateScene({ appState: { selectedElementIds: Object.fromEntries(selected.split(',').filter(Boolean).map(id => [id, true])) },

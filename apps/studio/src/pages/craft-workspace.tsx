@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useT } from '@jini-ai/ui';
 import { craftFinalStates, craftJob, id, libraryPage, type Asset, type MediaKind, type ModuleViewHost } from '@sanaa/contracts';
 import { useFollowJob } from '../shared/job-follower.js';
@@ -30,13 +30,14 @@ export function useCraftWorkspace(host: ModuleViewHost, tool: string) {
 
 export function useCraftAssets(read: ModuleViewHost['read'], revision: string | undefined, { accepts, kind }: { accepts(asset: Asset): boolean; kind?: MediaKind }): CraftAssetList | undefined {
   const [value, setValue] = useState<CraftAssetList>();
+  const query = useMemo(() => ({ read, revision, accepts, kind }), [read, revision, accepts, kind]);
   useEffect(() => {
     const stop = new AbortController();
-    void loadAssets({ read, signal: stop.signal, accepts, kind }).then(items => {
+    void loadAssets({ ...query, signal: stop.signal }).then(items => {
       if (!stop.signal.aborted) setValue(items);
     });
     return () => stop.abort();
-  }, [read, revision, accepts, kind]);
+  }, [query]);
   return value;
 }
 

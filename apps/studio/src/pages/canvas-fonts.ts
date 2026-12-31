@@ -15,15 +15,19 @@ export function useCanvasTypography(session: Session, board?: Artboard) {
   const fontsRead = useInstalledFonts({ api, stamp }), fonts = fontsRead.value;
   const activeRead = useReadState({ api, stamp, id: 'brand.get', args: '{}', schema: activeBrand }), active = activeRead.value;
   const requests = JSON.stringify(board ? outlineRequests(board) : []);
+  const fontIds = (fonts?.items ?? []).map(f => f.id).sort().join(',');
+  // Installing a font changes the available outlines even when the text is unchanged.
+  const batch = useMemo(() => ({ requests, fontIds }), [requests, fontIds]);
   const [drawn, setDrawn] = useState<Drawn>();
   useEffect(() => {
+    const { requests } = batch;
     if (requests === '[]') return;
     let active = true;
     void load({ api, requests: JSON.parse(requests) as Request[], active: () => active }).then(outlines => {
       if (active) setDrawn({ requests, outlines });
     });
     return () => { active = false; };
-  }, [api, requests, (fonts?.items ?? []).map(f => f.id).sort().join(',')]);
+  }, [api, batch]);
   const outlines = useMemo(() => stillDrawn(drawn, requests), [drawn, requests]);
   return { failures: [fontsRead, activeRead], fonts: fonts?.items ?? [], brand: active, outlines };
 }

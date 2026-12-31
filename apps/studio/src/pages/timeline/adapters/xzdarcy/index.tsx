@@ -24,7 +24,9 @@ export const XzdarcyTimeline: TimelineView = props => {
   const [gesture, reset] = useState(0);
   // The widget mutates its rows on drag/resize. Rebuild the copy after every
   // gesture so a refused edit restores the document's positions.
-  const rows = useMemo(() => widgetRows(model), [model.tracks, model.selected, model.rate, gesture]);
+  const { tracks, selected, rate } = model;
+  const snapshot = useMemo(() => ({ tracks, selected, rate, gesture }), [tracks, selected, rate, gesture]);
+  const rows = useMemo(() => widgetRows(snapshot), [snapshot]);
   const lastFrame = framesAtOrBefore(model.duration, model.rate);
   const release = useReleasePoint();
   const handlers = widgetHandlers(props, { scale, release, restore: () => reset(value => value + 1) });

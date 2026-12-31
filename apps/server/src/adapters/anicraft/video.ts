@@ -39,7 +39,8 @@ function isVideoStep(step: CraftStep) {
 export async function videoHelper(command: string, { platform, ffmpeg }: VideoHost, signal: AbortSignal) {
   if (platform !== 'darwin') {
     const reason = videoSandboxReasons[platform] ?? 'this platform has no confined AniCraft video launcher';
-    throw new Refusal('unavailable', command + ' is available on macOS only because ' + reason + '.');
+    throw new Refusal('unavailable', command + ' is available on macOS only because ' + reason
+      + '. Run this command in Studio on macOS. If FFmpeg is missing there, install it with media.ffmpeg.install first.');
   }
   const program = await ffmpeg?.(signal);
   if (!program) {

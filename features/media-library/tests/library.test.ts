@@ -28,7 +28,7 @@ test('kind filters page through matches and counts cover the whole scope', async
   assert.ok(first.items.every(item => item.mime === 'video/mp4'));
   assert.ok(first.next);
   assert.equal((await service.list({ kind: 'video', limit: 50, after: first.next })).items.length, 2);
-  assert.deepEqual(await service.counts({ query: 'batch' }), { all: 105, images: 53, videos: 52, trash: 1 });
+  assert.deepEqual(await service.counts({ query: 'batch' }), { all: 105, images: 53, audio: 0, videos: 52, trash: 1 });
 });
 
 test('the stored Library lists the newest media first, across pages', async () => {
@@ -87,4 +87,22 @@ test('a PSD stays a project, and is counted with the images and listed with them
   assert.deepEqual(await ids({ limit: 10, kind: 'image', includePsd: true }), ['1', '2']);
   assert.deepEqual(await ids({ limit: 10, kind: 'project' }), ['2']);
   assert.equal((await service.counts({})).images, 2);
+});
+
+test('Library image browsing includes vectors and scoped audio counts match active sounds', async () => {
+  const repo = createMemoryLibrary();
+  const { service } = bindLibrary({ ...repo, files: libraryFiles, images: libraryImages, clock: () => 42 });
+  const media = ['image/svg+xml', 'audio/wav', 'audio/mpeg', 'audio/flac'] as const;
+  for (const [i, mime] of media.entries()) {
+    await repo.assets.insert({ id: String(i), blob: 'a'.repeat(64), bytes: 50, createdAt: 1, folderId: i === 3 ? exampleId : null,
+      name: 'Mix', mime, probe: {}, provenance: null, trashedAt: i === 2 ? 1 : null });
+  }
+  const scope = { folderId: null, query: 'mix' };
+  const list = async (kind?: 'audio' | 'image' | 'vector', includePsd?: boolean) =>
+    (await service.list({ ...scope, kind, includePsd, limit: 10 })).items.map(item => item.mime);
+  assert.deepEqual(await list('audio'), ['audio/wav']);
+  assert.deepEqual(await list('vector'), ['image/svg+xml']);
+  assert.deepEqual(await list('image'), []);
+  assert.deepEqual(await list('image', true), ['image/svg+xml']);
+  assert.deepEqual(await service.counts(scope), { all: 2, images: 1, audio: 1, videos: 0, trash: 1 });
 });

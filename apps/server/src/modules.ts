@@ -12,6 +12,7 @@ import type { ToolBatch, ToolHandle, ToolSurface } from './wiring.js';
 
 type Activation = { manifest: ModuleManifest; token: string; handle: ToolHandle; controller: AbortController; dispose?(): Promise<void> };
 type Required = {
+  installed?(id: string): void;
   catalog: readonly ModuleDefinition[]; tools: ToolSurface; routes: RouteRegistry; store: ModuleStore;
   approvals: Pick<ReturnType<typeof createApprovals>, 'revoke'>;
   /** Engine downloads for modules that declare one. */
@@ -195,6 +196,7 @@ async function enableModule(context: Context, definition: ModuleDefinition, sign
     throw error;
   }
   context.stranded.delete(id);
+  context.required.installed?.(id);
 }
 
 /**

@@ -2,7 +2,7 @@
 
 The five Studio sections currently render empty states. The server's `load_agent_plugin` tool in `apps/server/src/composition/media-plugin.ts` reads the bundled FFmpeg manifest and guidance. Keep that tool's contract when adding agent plugin management. `studio.shell.navigate` resolves the five section routes.
 
-| Studio section | Installed Jini 0.7.63 entry point |
+| Studio section | Installed Jini 0.7.69 entry point |
 | --- | --- |
 | Plugins | `@jini-ai/plugins/host/node` exports `createPluginRuntimeCore` for the Node host. `@jini-ai/plugins/host/sql` provides the activation repository adapter and `@jini-ai/plugins/host/tools` exposes management tool helpers. The host supplies the SDK and contribution bindings. |
 | Agent Plugins | `@jini-ai/agent-plugins/lifecycle` exports `createAgentPluginLifecycle` for discovery, archive installation, activation and removal. `@jini-ai/agent-plugins/lifecycle/yauzl` adapts a ZIP reader. |
@@ -44,7 +44,7 @@ Send these action IDs and input objects to `POST /api/tools/call`. MCP exposes t
 | `agent_plugins.remove` | `{pluginId, archiveDigests}` from the list | `{pluginId, removedDigests}` after owner approval |
 | `agent_plugins.read_skill` | `{pluginId, skill, file?}` | Text and available supporting files for an enabled agent plugin |
 
-The removal approval binds the installed digest set. If an archive changes before replay, refresh the list and request approval for the new set. The lifecycle installs packages and serves their guidance. Plugin-declared MCP transport provisioning still needs a host binding.
+The removal approval binds the installed digest set. If an archive changes before replay, refresh the list and request approval for the new set. The lifecycle installs packages and serves their guidance. Use agent_plugins.install_example with {} for the Microsoft Learn package. Studio derives its public MCP endpoint from the installed package on each roster read.
 
 ## Connectors screen calls
 
@@ -57,7 +57,29 @@ Use `POST /api/tools/call` for these actions. MCP exposes the same actions.
 
 The owner pairs the vault key with the HTTPS endpoint when adding it. The check reads the current value and authenticates only to that endpoint. It refuses redirects and private network destinations. The check invokes no advertised tools and returns only their count.
 
+## Screen data
+
+Import the factory from the section index and pass the shell's StudioApi. Keep one instance per mounted page. Start refresh(), read state() immediately for loading and again on completion for rows or error. Only the newest refresh updates state. Mutations return Studio outcomes. Refresh after a successful mutation. Replay approvals with the original arguments and the card ID in the approval parameter. Nothing installs or contacts a service on import.
+
+| Factory | Methods in addition to refresh and state | Opt-in examples |
+| --- | --- | --- |
+| pluginsData | install(), setEnabled(enabled), check(text), remove(approval?) | Word Count |
+| agentPluginsData | install(archiveBase64, sha256), installExample(), setEnabled(pluginId, enabled), read(pluginId, skill, file?), remove(row, approval?) | Microsoft Learn |
+| skillsData | add(markdown), setEnabled(toolId, enabled), read(toolId, file?), remove(toolId, approval?) | Caption review and export review markdown |
+| connectorsData | search(search?, cursor?), install(url), setEnabled(id, enabled), tools(id, secretId?), invoke(id, name, args, approval?, secretId?), check(secretId), remove(id, approval?) | DeepWiki for public repositories and GitHub for a paired token |
+| secretsData | pending(), add({label, value, endpoint?}), replace(row, value), supply(entryId, value, endpoint?), cancel(entryId), remove(row, approval?) | GitHub endpoint preset and a connector bearer token label. The owner supplies all values. |
+
+Read examples from each instance. Clear private inputs on submission. Pending entry submission acknowledges delivery only.
+
+## Runtime plugin calls
+
+Use the same tools route and MCP. plugins.list({}) returns installed pluginId, version and enabled. plugins.install({pluginId}) installs and enables the compiled-in word-count source. plugins.set_enabled({pluginId, enabled}) changes activation. plugins.check({pluginId, text}) previews the caption and returns count. plugins.remove({pluginId}) clears the installation after approval. The compiled example stays available for reinstallation.
+
+## Installed MCP calls
+
+connectors.install({url}) stores an HTTPS address without contacting it. connectors.list({}) returns id, title, transport, url, auth and status. Use the id as serverId for connectors.set_enabled({serverId, enabled}), connectors.remove({serverId}) and connectors.tools({serverId}). The latter opens a guarded session and returns admitted name, description and inputSchema records. Treat all remote data as untrusted. connectors.call({serverId, name, arguments}) needs approval even for a tool described as read-only. Removal also requires approval. Manage package endpoints through the parent agent plugin. Both tools and call accept an optional secretId for a vault token bound to exactly this URL. Jini scrubs the authenticated discovery and call responses.
+
 ## Remaining host bindings
 
-- The Plugins section requires a host SDK and executable worker binding. The published plugin runtime supplies the lifecycle, but the existing provider adapter in `packages/trace-sqlite/src/index.ts` loads bundled providers only.
-- Connector installation, persistent enablement, and access to advertised remote tools require the federation roster and connector installer bindings. Agent plug-in MCP provisioning depends on the same roster.
+- Each bundled executable runs in a fresh Jini Tier-2 worker with an empty environment. Only the compiled entry is admitted. Uploaded executable packages need a portable isolated worker and archive admission for desktop platforms.
+- Public streamable HTTP endpoints use Jini's connector installer and federation. Agent plugin declarations use the lifecycle reader and federation planner. Ambiguous package IDs, custom headers, token or OAuth requirements, SSE and local commands are excluded. The vault-bound check remains available without installation.

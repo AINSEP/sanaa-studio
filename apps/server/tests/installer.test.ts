@@ -1,3 +1,6 @@
+import { bindVideo } from '@sanaa/video';
+import { createMemoryVideo } from '@sanaa/video/testing';
+import { createNativeMedia } from '../src/adapters/media/engine.js';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
@@ -309,4 +312,22 @@ test('the Linux codec preference persists and an invalid binary cannot reach FFm
   const pathOnly = createInstaller({ root: data, path, windows: false }, { roots: [], target: linux, run: runner() });
   assert.equal((await pathOnly.status()).openh264, undefined);
   await assert.rejects(pathOnly.setOpenH264(false), { code: 'unavailable' });
+}));
+
+test('video status resolves a Library source and only the verified executable on request', async () => fixture(async ({ root, bin, path }) => {
+  const installer = createInstaller({ path, windows: false }, { roots: [root], target, run: runner() });
+  const assetId = '00000000-0000-4000-8000-000000000001';
+  const media = createNativeMedia({ installer, directory: root, library: {
+    source: async id => ({ id, path: join(root, id) }),
+    updateProbe: async () => undefined, publish: async () => assert.fail('Unexpected publication'),
+  } });
+  const host = await bindVideo({ media, jobs: createMemoryVideo(), clock: Date.now, report: error => { throw error; } });
+  try {
+    const tool = host.tools.find(item => item.id === 'media.ffmpeg.status')!;
+    const status = (input: object) => tool.execute(input, { caller: 'agent' });
+    assert.deepEqual(await status({}), await installer.status());
+    assert.deepEqual(await status({ assetId }), { ...await installer.status(), inputPath: join(root, assetId), ffmpegPath: join(bin, 'ffmpeg') });
+    await writeFile(join(bin, 'ffprobe'), 'tampered');
+    assert.deepEqual(await status({ assetId }), { ...await installer.status(), inputPath: join(root, assetId) });
+  } finally { await host.service.close(); }
 }));

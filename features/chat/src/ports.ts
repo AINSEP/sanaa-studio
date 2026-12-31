@@ -4,6 +4,7 @@ import type { ChatAgent, ChatAttachmentRef, ChatEvent, ChatInput, ChatMessage, C
 export type ReplyRedactor = { push(delta: string): string; flush(): string };
 
 export type Turn = {
+  priorUsage?: Extract<ChatEvent, { kind: 'usage' }>[];
   id: string; provider: ProviderId; message: string; history: string; token: string; session?: string; reasoning?: ChatInput['reasoning'];
   /** Where the owner was when they sent the message. */
   page?: ChatInput['page'];

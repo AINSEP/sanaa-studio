@@ -35,7 +35,7 @@ const running = runProgram({
 });
 try {
   // The app only closes by itself this early when it failed, so whichever ends first decides.
-  await Promise.race([useStudio(), running.then(() => { throw new Error('The app closed before Studio opened.'); })]);
+  await Promise.race([exerciseStudio(), running.then(() => { throw new Error('The app closed before Studio opened.'); })]);
   failures = await Promise.race([checkShell({ port, pictures }), running.then(() => { throw new Error('The app closed while its menus were checked.'); })]);
   const quitting = Date.now();
   await Promise.all([running, quitApp()]);
@@ -61,7 +61,7 @@ async function appErrors() {
     error => error instanceof ProgramFailure ? error.stderr : String(error));
 }
 
-async function useStudio() {
+async function exerciseStudio() {
   const page = await studioPage();
   console.log('Studio opened:', JSON.stringify(await checkStudio(page.webSocketDebuggerUrl)));
 }

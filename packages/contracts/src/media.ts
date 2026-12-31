@@ -64,7 +64,7 @@ export function mediaByteLimit(kind: MediaKind) {
   return kind === 'image' || kind === 'vector' ? maxImageBytes : maxDocumentBytes;
 }
 const count = z.number().int().nonnegative();
-export const libraryCounts = z.object({ all: count, images: count, videos: count, trash: count });
+export const libraryCounts = z.object({ all: count, images: count, audio: count, videos: count, trash: count });
 export type LibraryCounts = z.infer<typeof libraryCounts>;
 export const probeMetadata = z.strictObject({
   width: z.number().int().positive().optional(), height: z.number().int().positive().optional(),

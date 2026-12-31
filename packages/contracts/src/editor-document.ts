@@ -3,7 +3,7 @@ import { z } from 'zod';
 /** What an editor page can be asked to do with its open document, as frontend session capability IDs. */
 export const editorCapability = {
   open: 'editor.open', provide: 'editor.provide', save: 'editor.save', replace: 'editor.replace', saved: 'editor.saved',
-  run: 'editor.run', revert: 'editor.revert', look: 'editor.look',
+  run: 'editor.run', revert: 'editor.revert', look: 'editor.look', screen: 'editor.screen',
 } as const;
 export type EditorCapability = typeof editorCapability[keyof typeof editorCapability];
 
@@ -20,26 +20,42 @@ const documentName = z.string().min(1).max(200);
 /** One command of an editor that takes commands on its open document. */
 export const editorStep = z.strictObject({ command: z.string().min(1).max(128), params: z.record(z.string(), z.unknown()) });
 export type EditorStep = z.output<typeof editorStep>;
+const point = z.number().int().min(0).max(4096);
+/** One press on an editor's screen: a key on its own, or a click at a pixel of its screen picture. */
+export const editorInput = z.union([
+  z.strictObject({ key: z.string().regex(/^(Enter|Escape|Tab|Space|Arrow(Up|Down|Left|Right)|[a-z0-9])$/) }),
+  z.strictObject({ x: point, y: point }),
+]);
+export type EditorInput = z.output<typeof editorInput>;
 export const editorRequest = {
   open: z.strictObject({ transfer, name: documentName }),
   provide: z.strictObject({ transfer, name: documentName }),
   save: z.strictObject({ reply: transfer }),
   saved: z.strictObject({ name: documentName }),
-  replace: z.strictObject({ transfer, name: documentName, expected: z.string().regex(/^[0-9a-f]{64}$/), reply: transfer }),
+  replace: z.strictObject({ stepCount: z.number().int().positive().optional(), transfer, name: documentName, expected: z.string().regex(/^[0-9a-f]{64}$/), reply: transfer }),
   run: z.strictObject({ steps: z.array(editorStep).min(1) }),
   revert: z.strictObject({}),
   look: z.strictObject({ reply: transfer }),
+  screen: z.strictObject({ inputs: z.array(editorInput).max(8), reply: transfer }),
 };
 export const editorReply = {
   open: z.object({}),
   provide: z.object({}),
   save: z.object({ name: documentName }),
   saved: z.object({}),
-  replace: z.object({ replaced: z.boolean(), name: documentName }),
+  replace: z.object({ replaced: z.boolean(), name: documentName, waiting: z.string().optional() }),
   run: z.object({ results: z.array(z.string()) }),
   revert: z.object({}),
   look: z.object({ text: z.string(), missing: z.string().optional() }),
+  screen: z.object({}),
 };
+
+/**
+ * What a page driver says in its error when the editor did not react to it, as happens while the editor shows a box that
+ * waits for an answer.
+ */
+export const editorUnanswered = 'did not answer';
+export const unanswered = (error: unknown) => String((error as { message?: unknown } | undefined)?.message ?? error).includes(editorUnanswered);
 
 export type EditorDocument = { name: string; bytes: Uint8Array };
 /** A PNG picture, or why none could be taken. */
@@ -59,9 +75,13 @@ export type EditorCommands = {
  * `deliver` hands the swapped-in document to whoever asked, as part of the swap: one they cannot take is undone, for
  * they record no undo for it.
  */
-export type ReplaceRequest = { expected: string; next: EditorDocument; deliver?(saved: EditorDocument): Promise<unknown> };
-/** `saved` is the new document as the editor saves it; `current` is the newer document that was left alone. */
-export type ReplaceResult = { replaced: true; saved: EditorDocument } | { replaced: false; current: EditorDocument };
+export type ReplaceRequest = { stepCount?: number | undefined; expected: string; next: EditorDocument; deliver?(saved: EditorDocument): Promise<unknown> };
+/**
+ * `saved` is the new document as the editor saves it; `current` is the newer document that was left alone. With
+ * `waiting`, the editor was given the new document and has not answered since, for that reason: `saved` is then the
+ * document it was given, not one it saved.
+ */
+export type ReplaceResult = { replaced: true; saved: EditorDocument; waiting?: string } | { replaced: false; current: EditorDocument };
 
 /** Studio's light or dark, as an editor page is asked to wear it. */
 export type ColorScheme = 'light' | 'dark';
@@ -99,6 +119,11 @@ export type EditorDocumentPort = {
   provide?(file: EditorDocument): Promise<void>;
   /** Only for an editor whose page takes commands. */
   commands?: EditorCommands;
+  /**
+   * Only for an editor Studio can picture and press: press `inputs` on it, then give a PNG of its whole screen, so a
+   * box it shows can be read and answered.
+   */
+  screen?(inputs: readonly EditorInput[]): Promise<Uint8Array>;
   /** Page side only, for an editor that reports what happens in it. Returns how to stop listening. */
   watch?(events: EditorDocumentEvents): () => void;
   /** Page side only, for an editor that shows nothing while it loads: resolves once it has something to show. */
@@ -144,7 +169,17 @@ export type LiveEditors = {
 };
 
 /** The three things swapping needs from an editor page. Closing before opening keeps one tab per round trip. */
-export type DocumentPage = { open(document: EditorDocument): Promise<unknown>; save(): Promise<EditorDocument>; close(): Promise<unknown> };
+export type DocumentPage = {
+  open(document: EditorDocument): Promise<unknown>;
+  save(): Promise<EditorDocument>;
+  close(): Promise<unknown>;
+  /**
+   * Whether a new document that opened but failed to save this way may be behind a box that can be answered. The swap
+   * then stays instead of being undone, and nothing is typed into the box. Only for an editor with a `screen`, and one
+   * that holds several documents: taking such an edit back may open the previous document beside it.
+   */
+  boxed?(error: unknown): boolean;
+};
 /** Whether the saved active document is still the one with SHA-256 `expected`. */
 export type Unchanged = (current: EditorDocument, expected: string) => Promise<boolean>;
 
@@ -158,10 +193,10 @@ export async function swapDocument(page: DocumentPage, { expected, next, deliver
   const current = await page.save();
   if (current.name !== next.name || !await unchanged(current, expected)) return { replaced: false, current };
   await page.close();
-  return { replaced: true, saved: await openOrRestore(page, { next, deliver }, current) };
+  return { replaced: true, ...await openOrRestore(page, { next, deliver }, current) };
 }
 
-/** Either way a failure leaves only the previous document open, so what the caller is told matches the screen. */
+/** Unless a box is up, a failure leaves only the previous document open, so what the caller is told matches the screen. */
 async function openOrRestore(page: DocumentPage, { next, deliver }: Omit<ReplaceRequest, 'expected'>, previous: EditorDocument) {
   const restore = async (error: unknown): Promise<never> => {
     await page.open(previous);
@@ -173,7 +208,8 @@ async function openOrRestore(page: DocumentPage, { next, deliver }: Omit<Replace
     await deliver?.(document);
     return document;
   };
-  return saved().catch(async (error: unknown) => {
+  return saved().then(document => ({ saved: document }), async (error: unknown) => {
+    if (page.boxed?.(error)) return { saved: next, waiting: (error as Error).message };
     await page.close();
     return restore(error);
   });

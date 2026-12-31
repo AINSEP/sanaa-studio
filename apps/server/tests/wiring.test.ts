@@ -28,7 +28,8 @@ async function callExample(host: Awaited<ReturnType<typeof compose>>, tool: Tool
 
 test('every catalog tool returns a typed agent outcome or refusal', async () => {
   const root = await mkdtemp(resolve('.cache', 'sanaa-wiring-'));
-  const host = await compose({ root, path: '', pid: process.pid, parentPid: process.pid, windows: false, fontCatalog: fixtureCatalog([]), connectors: {
+  const host = await compose({ root, path: '', pid: process.pid, parentPid: process.pid, windows: false, fontCatalog: fixtureCatalog([]),
+    connectorExchange: { send: async () => { throw new Error('Offline connector fixture.'); } }, connectors: {
     search: async () => ({ listings: [], nextCursor: null, dropped: 0, stale: false }),
     check: async () => ({ availableTools: 0 }),
   } });
@@ -46,6 +47,17 @@ test('every catalog tool returns a typed agent outcome or refusal', async () => 
     assert.ok(!clearing.ok && clearing.code === 'approval_required');
 
   } finally {
+    const listed = await host.dispatcher.call({ id: 'agent_plugins.list', input: {} }, 'owner');
+    assert.ok(listed.ok);
+    for (const { pluginId, archiveDigests } of listed.value as { pluginId: string; archiveDigests: string[] }[]) {
+      const input = { pluginId, archiveDigests };
+      const tool = 'agent_plugins.remove';
+      await host.dispatcher.call({ id: tool, input }, 'owner');
+      const card = host.approvals.list('owner').find(row => row.tool === tool && JSON.stringify(row.input).includes(pluginId));
+      assert.ok(card);
+      await host.approvals.respond({ id: card.id, approve: true }, 'owner');
+      assert.ok((await host.dispatcher.call({ id: tool, input, approval: card.id }, 'owner')).ok);
+    }
     await host.close();
     await rm(join(root), { recursive: true, force: true });
   }

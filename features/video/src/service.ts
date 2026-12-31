@@ -5,7 +5,7 @@ import { createRunner } from './runner.js';
 export function createVideo(deps: VideoDeps) {
   return {
     ...createRunner(deps),
-    status: () => deps.media.status(),
+    status: (assetId?: string) => deps.media.status(assetId),
     install: (signal?: AbortSignal) => deps.media.install(signal),
     setOpenH264: (enabled: boolean) => deps.media.setOpenH264(enabled),
     silence: (assetId: string, signal?: AbortSignal) => deps.media.silence(assetId, signal),

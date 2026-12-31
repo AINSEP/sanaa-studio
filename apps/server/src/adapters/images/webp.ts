@@ -1,4 +1,5 @@
-import { ContainerFault, MetadataFault, limits, startsWith, tiffStart } from './faults.js';
+import { hasWebpSignature } from '@jini-ai/core/primitives';
+import { ContainerFault, MetadataFault, limits, tiffStart } from './faults.js';
 import { scrubTiff, tiffLeaks } from './tiff.js';
 
 /** VP8X flag bits for the metadata chunks. */
@@ -89,7 +90,7 @@ function padded(bytes: Buffer, chunk: Chunk) {
 
 /** Every chunk inside the RIFF size, bounds-checked and capped, with each animation frame's chunks checked too. */
 function walk(bytes: Buffer): Chunk[] {
-  if (bytes.length < 12 || !startsWith(bytes, 0, 'RIFF') || !startsWith(bytes, 8, 'WEBP')) throw new ContainerFault('no WebP header');
+  if (!hasWebpSignature({ body: bytes })) throw new ContainerFault('no WebP header');
   const total = bytes.readUInt32LE(4) + 8;
   if (total < 12 || total > bytes.length) throw new ContainerFault('RIFF size out of bounds');
   const chunks = chunksIn(bytes, { from: 12, to: total });

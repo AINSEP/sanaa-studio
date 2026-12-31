@@ -41,3 +41,4 @@ export function createProjectRepo(sql: SqlPort): ProjectRepo {
     },
   };
 }
+export { createVersionStore } from './versions.js';

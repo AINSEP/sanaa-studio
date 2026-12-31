@@ -33,7 +33,12 @@ export function createNativeMedia(required: { directory: string; installer: Retu
   // Library files never change, so the run that follows a preflight reuses its stream metadata. Binaries are checked again.
   const probed = new WeakMap<RenderPlan, ReadonlyMap<string, Probe>>();
   return {
-    status: installer.status, install: installer.install, setOpenH264: installer.setOpenH264,
+    async status(assetId) {
+      if (!assetId) return installer.status();
+      const { path } = await library.source(assetId);
+      return { ...await installer.status(true), inputPath: path };
+    },
+    install: installer.install, setOpenH264: installer.setOpenH264,
     silence: createSilenceDetector({ run, installer, library }),
     async preflight(plan) {
       const signal = AbortSignal.timeout(90_000);

@@ -59,7 +59,7 @@ test('a project change during transcription keeps the generated cues in the job 
         return { id, request, state: 'queued', progress: null, result: null, message: null, updatedAt: 0 };
       },
       prepareAudio: async () => ({
-        mix: async (_work, use) => use({
+        mix: async (_work, withAudio) => withAudio({
           levels: async () => ({ values: new Float32Array(50).fill(0.5), durationMs: 1000 }),
           pcm: async () => new Uint8Array(),
         }),

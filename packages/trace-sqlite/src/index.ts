@@ -1,6 +1,6 @@
 import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import type { ObservabilityReader, ObservabilitySignalSink, ProcessCrashSignal } from '@jini-ai/core/contracts/observability-module';
-import type { ObservabilityPort, TraceClearRequest, TraceClearResult } from '@jini-ai/core/contracts/observability';
+import type { ObservabilityPort, ProductAnalyticsPort, TraceClearRequest, TraceClearResult } from '@jini-ai/core/contracts/observability';
 import { createObservabilityServer, type ProcessSamplingOptions } from '@jini-ai/observability/server';
 import { loadPackagedProviderPlugins } from '@jini-ai/plugins/host/node';
 import { openDefaultLocalTrace } from '@jini-ai/provider-plugins/observability-sqlite-trace/default';
@@ -24,12 +24,12 @@ const buildCommit = process.env.SANAA_BUILD_COMMIT;
 
 /** Keep the existing file and schema. All Studio processes use the same SQLite library and retention. */
 export function openLocalTrace({ path, appVersion, role, commit }: { path: string; appVersion?: string; role?: string; commit?: string },
-  { sampling, onFailure }: { sampling?: ProcessSamplingOptions; onFailure?(error: unknown): void } = {}): LocalTrace | undefined {
+  { sampling, onFailure, localProductAnalytics = true }: { localProductAnalytics?: boolean; sampling?: ProcessSamplingOptions; onFailure?(error: unknown): void } = {}): LocalTrace | undefined {
   // `unknown` is the setting's placeholder, not a commit: leave it off the records.
   const known = commit && commit !== 'unknown' ? commit : buildCommit;
   const location = { appName: 'sanaa', dataDir: dirname(path) };
   const trace = openDefaultLocalTrace(location, {
-    recordAiCost: true, path, appVersion, processRole: role, ...(known ? { commit: known } : {}), open: openSqliteTraceDatabase, openReader: openSqliteTraceReadConnection,
+    localProductAnalytics, recordAiCost: true, path, appVersion, processRole: role, ...(known ? { commit: known } : {}), open: openSqliteTraceDatabase, openReader: openSqliteTraceReadConnection,
     retention: { maxAgeMs: 60 * 24 * 60 * 60_000, maxBytes: 250 * 1_048_576 },
   });
   if (!trace) return;
@@ -39,12 +39,13 @@ export function openLocalTrace({ path, appVersion, role, commit }: { path: strin
   const crashes = watchFatalCrash({ fatal: trace.fatal, appVersion, role });
   return {
     aiTrace: trace.aiTraceSink, observability: trace.observability, signals: trace.signals,
-    reader: trace.timings, clear: trace.clear, reportFatal: crashes.report,
+    productAnalytics: trace.productAnalytics, reader: trace.timings, clear: trace.clear, reportFatal: crashes.report,
     async close() { try { await (server ?? trace).close(); } finally { crashes.dispose(); } },
   };
 }
 
 export type LocalTrace = TracePorts & {
+  productAnalytics?: ProductAnalyticsPort;
   reader: ObservabilityReader;
   clear(request: TraceClearRequest): Promise<TraceClearResult>;
   reportFatal(error: unknown, reason: ProcessCrashSignal['reason']): void;
