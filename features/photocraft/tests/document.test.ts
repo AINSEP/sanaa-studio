@@ -1,14 +1,20 @@
 import assert from 'node:assert/strict';
+import { setTimeout as delay } from 'node:timers/promises';
 import test, { type TestContext } from 'node:test';
 import { documentDigest, type EditorDocument } from '@sanaa/contracts';
 import { encode, keyedEditor } from '@sanaa/craft/testing/keyed';
 import { createEditorDocument } from '../ui/document/index.js';
 
-async function advance(context: TestContext, seconds: number) {
-  for (let i = 0; i < seconds * 4; i++) {
-    await new Promise<void>(resolve => setImmediate(resolve));
+/** The digest during replacement finishes on a worker. Keep advancing the page clock until the call settles. */
+async function answer(context: TestContext, request: Promise<unknown>) {
+  let settled = false;
+  const result = request.catch((error: unknown) => error).finally(() => { settled = true; });
+  for (let tick = 0; tick < 500 && !settled; tick++) {
+    await delay(1);
     context.mock.timers.tick(250);
   }
+  assert.ok(settled, 'The editor call should finish within the simulated deadline.');
+  return result;
 }
 
 test('a slow PSD download after a swap keeps the edited picture open', async context => {
@@ -28,9 +34,8 @@ test('a slow PSD download after a swap keeps the edited picture open', async con
   });
   const editor = createEditorDocument(page.frame);
   const expected = await documentDigest(original.bytes);
-  const result = editor.replace({ expected, next }).catch((error: unknown) => error);
-  await advance(context, 22);
-  assert.deepEqual(await result, { replaced: true, saved: next });
+  const result = await answer(context, editor.replace({ expected, next }));
+  assert.deepEqual(result, { replaced: true, saved: next });
   assert.deepEqual(active, next);
   assert.deepEqual(page.downloaded, []);
 });
@@ -39,9 +44,10 @@ test('a missing save eventually reports the unanswered operation and restores do
   context.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
   const page = keyedEditor({ pressed() {} });
   const editor = createEditorDocument(page.frame);
-  const result = editor.save().catch((error: unknown) => error);
-  await advance(context, 45);
-  assert.match(String(await result), /PhotoCraft did not answer.*save/i);
+  const start = Date.now();
+  const result = await answer(context, editor.save());
+  assert.ok(Date.now() - start >= 30_000 && Date.now() - start <= 31_000);
+  assert.match(String(result), /PhotoCraft did not answer.*save/i);
   page.download('Owner.psd', encode('manual'));
   assert.deepEqual(page.downloaded, ['Owner.psd']);
 });
