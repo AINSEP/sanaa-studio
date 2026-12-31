@@ -293,8 +293,23 @@ async function savePrompt(job: Execution, id: string, persisted: () => void): Pr
   const named = saved.content || input.attachments?.map(file => file.name).join(', ') || '';
   return { turn, title: conversation.title ? undefined : named.replace(/\s+/g, ' ').slice(0, 50) };
 }
+class ProviderConnectionError extends Error {}
+
+function providerFailure(error: unknown) {
+  if (!(error instanceof Error)) return error;
+  if (error.name === 'TimeoutError') return new ProviderConnectionError('The provider timed out. Wait a moment and try again.');
+  const cause = error.cause;
+  if (cause instanceof Error && 'code' in cause && cause.code === 'ECONNREFUSED') {
+    return new ProviderConnectionError('The provider refused the connection. Check that the service is running and try again.');
+  }
+  return error;
+}
+
 async function converse({ deps, run }: Execution, turn: Turn, conversationId: string) {
-  const request = (input: Turn) => deps.provider.run({ turn: input, signal: run.signal, emit: run.emit, spawned: run.spawned });
+  const request = async (input: Turn) => {
+    try { return await deps.provider.run({ turn: input, signal: run.signal, emit: run.emit, spawned: run.spawned }); }
+    catch (error) { throw providerFailure(error); }
+  };
   const key = sessionKey(turn, conversationId);
   run.signal.throwIfAborted();
   const result = await request(turn).catch(async error => {
@@ -331,5 +346,6 @@ function publicError(deps: Dependencies, error: unknown, signal: AbortSignal, in
   }
   if (failure instanceof Refusal) return { code: failure.code, message: failure.message };
   const errorId = deps.report(failure, incidentId);
-  return { code: 'incident', errorId, message: 'The assistant could not complete this reply. Try again. Reference ' + errorId + '.' };
+  const message = failure instanceof ProviderConnectionError ? failure.message : 'The assistant could not complete this reply. Try again.';
+  return { code: 'incident', errorId, message: message + ' Reference ' + errorId + '.' };
 }

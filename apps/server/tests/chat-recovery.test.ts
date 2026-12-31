@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
+import { localTracePath, openTrace } from '@sanaa/trace-sqlite';
 import { fixture, nativeTurn, subprocessFixture } from './fixtures/chat-host.js';
 import { environment } from './fixtures/external-driver.js';
 
@@ -53,7 +54,11 @@ test('slow and refused HTTP providers end the stream once and a later turn works
   await once(server, 'listening');
   const address = server.address();
   assert.ok(address && typeof address !== 'string');
-  const app = await fixture({ root, provider: {
+  const path = localTracePath(root);
+  const trace = await openTrace({ settings: { path, scenario: 'fixture', commit: 'fixture', local: true } });
+  assert.ok(trace?.local);
+  context.after(() => trace.close());
+  const app = await fixture({ root, trace, provider: {
     inventory: async () => [{ id: 'claude', installed: true, auth: 'signed-in' }],
     async run({ emit }) {
       const response = await fetch('http://127.0.0.1:' + address.port, { signal: AbortSignal.timeout(500) });
@@ -77,4 +82,14 @@ test('slow and refused HTTP providers end the stream once and a later turn works
     assert.match(wire, /"errorId":"ERR-/);
     assert.match(wire, /try again/i);
   }
+  const db = new DatabaseSync(path, { readOnly: true });
+  try {
+    const rows = db.prepare("SELECT message, trace_id FROM errors WHERE operation = 'chat.run'").all();
+    assert.equal(rows.length, 2);
+    assert.ok(rows.every(row => row.trace_id));
+    assert.match(slow, /timed out/i);
+    assert.match(refused, /refused/i);
+    assert.match(JSON.stringify(rows), /timeout|timed out/i);
+    assert.match(JSON.stringify(rows), /refused/i);
+  } finally { db.close(); }
 });
