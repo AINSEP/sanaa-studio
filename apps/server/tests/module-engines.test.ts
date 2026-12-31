@@ -326,3 +326,18 @@ test('with a custom engine only the web files download', { skip: process.platfor
   assert.deepEqual([job.state, job.total], ['succeeded', page.length]);
   assert.deepEqual([await exists(engineFile(root)), await exists(webPage(root))], [false, true]);
 }));
+
+test('a cut download gives a reference and a fresh attempt installs cleanly', () => withEngineHost({}, async ({ host, server, root, body }) => {
+  server.route('/engine.zip', (_, res) => {
+    res.writeHead(200, { 'content-length': body.length });
+    res.write(body.subarray(0, 100));
+    setTimeout(() => { res.destroy(); }, 20);
+  });
+  const failure = await finished(host, (await startDownload(host)).id);
+  assert.equal(failure.state, 'failed');
+  assert.equal(await exists(engineFile(root)), false);
+  server.serve('/engine.zip', body);
+  assert.equal((await finished(host, (await startDownload(host)).id)).state, 'succeeded');
+  assert.match(failure.errorId ?? '', /^ERR-/);
+  assert.match(failure.message ?? '', /try again/i);
+}));
