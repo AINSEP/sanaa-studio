@@ -26,7 +26,7 @@ export async function chatMcp(host: McpOperations, run: McpRun, call: Call) {
   run.mcpReady();
   const callId = randomUUID();
   // Even an invalid credential argument must stay out of the chat transcript.
-  const input = call.id.startsWith('secrets.') ? null : boundedPreview(call.input);
+  const input = call.id.startsWith('secrets.') || call.id === 'asset.save_generated' ? null : boundedPreview(call.input);
   run.emit({ kind: 'tool_use', name: call.id, id: callId, input });
   const result = await invoke({ host, run, call: { id: call.id, input: call.input }, signal });
   run.emit({ kind: 'tool_result', toolUseId: callId, content: await toolResultPreview(result), isError: !result.ok });
@@ -35,7 +35,7 @@ export async function chatMcp(host: McpOperations, run: McpRun, call: Call) {
 
 async function invoke({ host, run, call, signal }: { host: McpOperations; run: McpRun; call: { id: string; input: unknown }; signal: AbortSignal }): Promise<Outcome> {
   let review: Approval | undefined;
-  const result = await host.dispatcher.call(call, 'agent', { signal, onApproval: entry => { review = entry; } });
+  const result = await host.dispatcher.call(call, 'agent', { signal, chatSignal: run.signal, onApproval: entry => { review = entry; } });
   if (!review) return result;
   const entry: Approval = review;
   run.emit({ kind: 'tool_use', name: 'studio_approval', id: entry.id, input: entry });

@@ -11,6 +11,7 @@
   "asset.move": "write",
   "asset.rename": "write",
   "asset.restore": "write",
+  "asset.save_generated": "write",
   "asset.trash": "irreversible",
   "brand.apply_to_canvas": "write",
   "brand.create": "write",

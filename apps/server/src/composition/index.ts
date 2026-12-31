@@ -1,3 +1,4 @@
+import { generatedMedia } from '../generated-media/index.js';
 import { bindJobRuns } from '../adapters/jini/job-records.js';
 import type { LocalTrace } from '@sanaa/trace-sqlite';
 import { observabilityTools } from '../adapters/jini/observability.js';
@@ -96,7 +97,7 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   const { root } = required;
   const [activity, settings] = [createActivity({ sql: db.port, now: clock }), createSettingsStore({ sql: db.port, now: clock })] as const;
   const approvals = createApprovals(clock, { agentSelfApproval: required.agentSelfApproval });
-  const { chat, chatRuntime, stopMaintenance, attachMedia } = await mountAssistant(input, { settings, approvals }, rollback);
+  const { chat, chatRuntime, stopMaintenance, attachMedia, generated } = await mountAssistant(input, { settings, approvals }, rollback);
   const installer = createInstaller({ root, path: required.path, windows: required.windows });
   const locations = { root, windows: required.windows, mediaPath: required.path };
   let pdf: ReturnType<typeof productionPdfEngine> | undefined;
@@ -125,7 +126,7 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   const project = slices.project.mount(db.port, { media: projectLibrary(library.service), render: projectRender(video, media.preflight),
     captionGeneration: { start: video.service.startCaption, prepareAudio, status: voice.captionStatus, transcribe: voice.transcribeCaption } });
   const connectors = required.connectors ?? openConnectors(secrets.connectorCredential);
-  tools.attach([library, bindMediaCache(cache), canvas, video, plugin, agentPluginTools(openAgentPlugins(root)), skillTools(openSkills(root)), secretTools(secrets, entry), connectorTools(connectors), chat, fonts, brands, project, mediaReferences({ canvas: canvas.service, project: project.service }), modules.contributor]);
+  tools.attach([library, generated.bind({ files, library }), bindMediaCache(cache), canvas, video, plugin, agentPluginTools(openAgentPlugins(root)), skillTools(openSkills(root)), secretTools(secrets, entry), connectorTools(connectors), chat, fonts, brands, project, mediaReferences({ canvas: canvas.service, project: project.service }), modules.contributor]);
   if (required.trace) tools.attach([observabilityTools(required.trace)]);
   if (required.desktopUpdates) tools.attach([{ tools: desktopUpdateTools(required.desktopUpdates) }]);
   await modules.start();
@@ -145,10 +146,11 @@ async function mountHost(input: HostInput, rollback: Rollback) {
 async function mountAssistant({ required, db, errors, clock }: HostInput,
   { settings, approvals }: { settings: ReturnType<typeof createSettingsStore>; approvals: ReturnType<typeof createApprovals> }, rollback: Rollback) {
   const { root } = required;
+  const generated = generatedMedia(root);
   let library: ChatMedia | undefined;
   const chatRuntime = await createChatRuntime({ root, errors, picker: required.folderPicker, media: () => library! });
   rollback.push(() => chatRuntime.close());
-  const chat = await slices.chat.mount({ db, root, provider: withCliCards(withAgentSettings(required.agent ?? offline, settings), approvals), approvals, errors, clock,
+  const chat = await slices.chat.mount({ db, root, provider: withCliCards(withAgentSettings(generated.wrap(required.agent ?? offline), settings), approvals), approvals, errors, clock,
     runtime: chatRuntime, selection: { read: () => settings.chatProvider(), save: provider => settings.setChatProvider(provider) } });
   rollback.push(() => chat.service.close());
   const { historyCompaction } = await settings.read();
@@ -156,7 +158,7 @@ async function mountAssistant({ required, db, errors, clock }: HostInput,
     onError: error => { errors.reporter.record({ error, operation: 'chat.history', step: 'Maintain chat history' }); },
   });
   rollback.push(stopMaintenance);
-  return { chat, chatRuntime, stopMaintenance, attachMedia: (value: ChatMedia) => { library = value; } };
+  return { chat, chatRuntime, stopMaintenance, generated, attachMedia: (value: ChatMedia) => { library = value; } };
 }
 
 async function mountMedia(input: HostInput, mediaInput: {
