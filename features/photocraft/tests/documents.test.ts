@@ -298,7 +298,7 @@ test('a swap that opens the result but cannot save it leaves only the previous d
 
 test('revert leaves a differently named copy alone even when its bytes match', async () => {
   const { page } = tabbedPage('start');
-  const work = working({ ...page, replace: request => swapDocument(page, request) });
+  const work = working({ save: page.save, open: async next => { await page.open(next); }, replace: request => swapDocument(page, request) });
   await work.edit('one');
   const copy = { ...await page.save(), name: 'Copy.psd' };
   await page.open(copy);
