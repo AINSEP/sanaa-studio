@@ -147,7 +147,11 @@ export async function reconcileJobs(deps: VideoDeps) {
   for (;;) {
     const rows = await deps.jobs.list({ after });
     for (const job of rows.filter(job => !terminal(job))) {
-      await deps.jobs.replace({ ...job, state: 'failed', message: 'The server stopped before the job finished. Start a new request.', updatedAt: deps.clock() });
+      const endedAt = deps.clock();
+      await deps.jobs.replace({ ...job, state: 'failed', message: 'The server stopped before the job finished. Start a new request.', updatedAt: endedAt });
+      // Only the last transition survives a restart. A running job no longer carries its queue time.
+      const timing = job.state === 'queued' ? { enqueuedAt: job.updatedAt } : { enqueuedAt: null, startedAt: job.updatedAt };
+      deps.recordJob?.({ id: job.id, state: 'failed', ...timing, endedAt, code: 'interrupted' });
     }
     if (rows.length < 100) return;
     after = rows.at(-1)?.id;

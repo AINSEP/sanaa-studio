@@ -14,7 +14,7 @@ case "$1" in
       exit 0
     fi ;;
   models)
-    # Without SubQ access OpenCode lists other providers' models but not the pinned one.
+    # Without SubQ access OpenCode lists other providers' models but no SubQ rows.
     if [ ! -f "$(dirname "$0")/opencode-no-savant" ]; then printf '%s\n' 'subq/subq-savant-1.4'; fi
     printf '%s\n' 'example/other-model'
     exit 0 ;;

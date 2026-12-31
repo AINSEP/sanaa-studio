@@ -24,12 +24,16 @@ function videoFilter(item: RenderSegment, { plan, sources }: Context) {
   return `${trim(item, sources, 'v')},${fitSquarePixels(width, height)},fps=${plan.fps},format=yuv420p`;
 }
 
-export function fitSquarePixels(width: number, height: number) {
+export function scaleForDisplay(width: number | string, height: number | string) {
   // Fit the display aspect ratio before resetting SAR. YUV 4:2:0 needs even dimensions.
   const fitWidth = `max(2,2*round(min(${width},${height}*dar)/2))`;
   const fitHeight = `max(2,2*round(min(${height},${width}/dar)/2))`;
   // Accurate rounding avoids corrupt rows in older FFmpeg's scaler when resizing before padding.
-  return `scale='${fitWidth}':'${fitHeight}':flags=bicubic+accurate_rnd,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1`;
+  return `scale='${fitWidth}':'${fitHeight}':flags=bicubic+accurate_rnd`;
+}
+
+export function fitSquarePixels(width: number, height: number) {
+  return `${scaleForDisplay(width, height)},pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1`;
 }
 
 function audioFilter(item: RenderSegment, sources: VideoSource[]) {

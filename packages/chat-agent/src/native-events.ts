@@ -4,7 +4,7 @@ import { createStreamingRedactor, redactSecrets } from '@jini-ai/core/redaction'
 import { chatTextChunks, chatEvent, Refusal, SessionLost, type ChatEvent } from '@sanaa/contracts';
 import { z } from 'zod';
 import type { externalDriver } from './external-driver.js';
-import type { models } from './profile.js';
+import type { NativeId } from './profile.js';
 
 // A CLI that reports no figure sends null or nothing; one that cannot be shown is dropped, not the whole event.
 const figure = z.number().nonnegative().optional().catch(undefined);
@@ -20,13 +20,13 @@ const payload = z.discriminatedUnion('type', [
   z.object({ type: z.literal('text_delta'), delta: z.string() }),
   z.object({ type: z.literal('tool_use'), id: z.string().nullish(), name: z.string() }),
   z.object({ type: z.literal('tool_result'), toolUseId: z.string(), isError: z.boolean().optional() }),
-  // The daemon labels its model receipts; any later CLI-reported model arrives as a switch from the launch pin.
+  // The daemon labels its model receipts; any later CLI-reported model arrives as an observation or a switch.
   z.object({ type: z.literal('status'), label: z.enum(['starting_model', 'observed_model', 'model_switch']), model: z.string().min(1).max(160) }),
 ]);
 
 type NativeExit = { state: string; reason?: string | null; code?: number | null; signal?: string | null; authFailed?: boolean; sessionLost?: boolean; noDeleteCard?: boolean };
 
-export function createNativeEvents({ emit, token, provider }: { emit(event: ChatEvent): void; token: string; provider: keyof typeof models | typeof externalDriver }) {
+export function createNativeEvents({ emit, token, provider }: { emit(event: ChatEvent): void; token: string; provider: NativeId | typeof externalDriver }) {
   // One redactor per stream, so a credential split across deltas is still caught.
   const policy = { policy: 'exact-only', exactSecrets: [token], marker: '[redacted]' } as const;
   const redactor = createStreamingRedactor(policy);
@@ -79,7 +79,7 @@ export function createNativeEvents({ emit, token, provider }: { emit(event: Chat
 }
 
 function nativeTools({ provider, clean, publish }: {
-  provider: keyof typeof models | typeof externalDriver;
+  provider: NativeId | typeof externalDriver;
   clean(value: string, max: number): string; publish(value: unknown): void;
 }) {
   const ids = new Map<string, string>();
@@ -166,7 +166,7 @@ function stopMessage(reason?: string) {
 
 // Studio calls get authoritative rows at the MCP server. Avoid storing native arguments or terminal output.
 // OpenCode names MCP tools server_tool, so Studio's tools arrive as jini_*.
-function studioTool(name: string, provider: keyof typeof models | typeof externalDriver) {
+function studioTool(name: string, provider: NativeId | typeof externalDriver) {
   return name.startsWith('mcp__jini__') || (provider === 'opencode' && name.startsWith('jini_'));
 }
 

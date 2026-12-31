@@ -1,11 +1,10 @@
-import { createNativeAgentRuntime, resolveAgentExecutable } from '@jini-ai/agent-runtime';
+import { createNativeAgentRuntime, type ProbedAgentModels } from '@jini-ai/agent-runtime';
 import { chatAgent, type ChatAgent, type ProviderStatus } from '@sanaa/contracts';
-import { opencodeConfiguredEnv } from './environment.js';
+import { modelCatalog, subqModel } from './model-catalog.js';
 import { externalDriver } from './external-driver.js';
-import { chatRunEnvironment, pickModel } from './native.js';
-import { chatToolOptions, models } from './profile.js';
+import { chatRunEnvironment } from './native.js';
+import { chatToolOptions, type NativeId } from './profile.js';
 
-type NativeId = keyof typeof models;
 type Runtime = ReturnType<typeof createNativeAgentRuntime>;
 type CliStatus = ProviderStatus & { id: keyof typeof names };
 /** The external driver is for tests and has no models. The retired provider is listed separately without probing for models. */
@@ -37,17 +36,14 @@ async function agentRow(row: CliStatus, scan: { runtime: Runtime; env: NodeJS.Pr
 async function catalog(id: NativeId, { runtime, env, personal }: { runtime: Runtime; env: NodeJS.ProcessEnv; personal: boolean }) {
   const def = runtime.getAgentDef({ id });
   if (!def) return {};
-  const configuredEnv = opencodeConfiguredEnv(env);
-  const executable = resolveAgentExecutable({ def }, { env, configuredEnv }) ?? def.bin;
-  const { settingSources, settings } = chatToolOptions(id, { personal });
-  const context = { executable, cwd: process.cwd(), env: chatRunEnvironment(id, env, personal), settingSources, settings };
-  const found = await runtime.probeAgentModels({ def }, { configuredEnv, context });
+  const found = await modelCatalog({ runtime, def, env, cwd: process.cwd(),
+    policy: chatToolOptions(id, { personal }), runEnv: chatRunEnvironment(id, env, personal) });
   const rows = [...found.models ?? []];
   return {
     models: rows, modelCatalog: found.catalog && { ...found.catalog, models: [], diagnostics: [] }, ...efforts(def, rows),
     supportsCustomModel: def.supportsCustomModel !== false,
     supportsConcreteModelSelection: def.supportsConcreteModelSelection,
-    defaultModelResolution: unpicked(id, rows, found.catalog?.launchFingerprint),
+    defaultModelResolution: unpicked(id, found),
   };
 }
 
@@ -58,12 +54,15 @@ function efforts(def: NonNullable<ReturnType<Runtime['getAgentDef']>>, rows: Par
   return offeredEfforts?.length ? { reasoningOptions: offeredEfforts, defaultReasoning: def.defaultReasoning } : {};
 }
 
-/** What a turn without a pick launches, so the picker shows that model rather than the list's first. */
-function unpicked(id: NativeId, rows: readonly { id: string; identityKind?: string; resolvedId?: string }[], fingerprint = '') {
-  const pin = models[id];
-  const listed = rows.find(row => row.id === (id === 'opencode' ? pin : pickModel(pin, rows)));
+/** Show a known default in the picker. A launch fallback is not evidence of the CLI’s default. */
+export function unpicked(id: NativeId, found: ProbedAgentModels): ChatAgent['defaultModelResolution'] {
+  const resolution = found.defaultModelResolution;
+  if (id !== 'opencode') {
+    if (resolution?.status !== 'resolved') return;
+    return { ...resolution, selectionId: resolution.selectionId ?? resolution.id, source: 'config-file' };
+  }
+  const listed = subqModel(found);
   if (!listed) return;
-  const concrete = listed.identityKind === 'alias' ? listed.resolvedId : listed.id;
-  return concrete ? { status: 'resolved' as const, id: concrete, selectionId: listed.id, source: 'config-file' as const,
-    resolvedAt: new Date().toISOString(), launchFingerprint: fingerprint } : undefined;
+  return { status: 'resolved', id: listed, selectionId: listed, source: 'config-file',
+    resolvedAt: new Date().toISOString(), launchFingerprint: found.catalog?.launchFingerprint ?? '' };
 }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { deferred } from '../../../development/test-support/deferred.js';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { z } from 'zod';
@@ -93,4 +94,22 @@ test('the notice retries every failed read and leaves a successful read alone', 
   assert.equal(notice.props.detail, 'Studio could not reach the local server.');
   notice.props.onRetry();
   assert.deepEqual([failed.mock.callCount(), anotherFailure.mock.callCount(), succeeded.mock.callCount()], [1, 1, 0]);
+});
+
+test('a late first read cannot overwrite a refresh after an edit', async context => {
+  const first = deferred<Response>();
+  let calls = 0;
+  const api = createApi(async () => ++calls === 1 ? first.promise : Response.json(ok('edited')));
+  let stamp = 0;
+  const hook = runHook(() => useReadState({ api, id: 'asset.list', args: '{}', schema, stamp }));
+  context.after(() => hook.unmount());
+  await hook.settle();
+  assert.equal(calls, 1);
+  stamp++;
+  hook.rerender();
+  await hook.settle();
+  assert.equal(hook.current.value, 'edited');
+  first.resolve(Response.json(ok('old')));
+  await hook.settle();
+  assert.equal(hook.current.value, 'edited');
 });

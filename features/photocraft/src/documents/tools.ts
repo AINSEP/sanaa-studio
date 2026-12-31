@@ -40,7 +40,7 @@ function changeTools(session: Session) {
       input: documentEditInput, example: { steps: [{ command: 'image.adjustments.invert', params: {} }] },
       run: ({ steps }, context) => session.run(context, async (editor, signal) => {
         checkSteps(steps);
-        if (onlyQueries(steps)) return queryDocument(session.deps, (await editor.save()).bytes, steps, signal);
+        if (onlyQueries(steps)) return queryDocument(session.deps, (await editor.save()).bytes, { steps, signal });
         // Several steps run in one engine launch, so the failed one is known only when there is one.
         const only = steps.length === 1 ? steps[0]?.command : undefined;
         const result = await session.edit(editor, bytes => session.deps.engine.document({ bytes, steps, signal }))
@@ -78,7 +78,7 @@ function fileTools(session: Session) {
 }
 
 /** The confined catalog runner returns each answer. Its temporary export never goes back to the editor. */
-async function queryDocument({ services, engine }: Deps, bytes: Uint8Array, steps: readonly AnyEngineStep[], signal: AbortSignal) {
+async function queryDocument({ services, engine }: Deps, bytes: Uint8Array, { steps, signal }: { steps: readonly AnyEngineStep[]; signal: AbortSignal }) {
   const staging = await services.staging();
   try {
     const source = { path: staging.directory + '/snapshot.psd', mime: psdMime };

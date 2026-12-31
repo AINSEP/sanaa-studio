@@ -1,6 +1,6 @@
 import { Button } from '@jini-ai/ui-kit/react';
 import { OpenInEditor, type EditorRoute } from '../editor-frame/index.js';
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode, type RefObject } from 'react';
+import { useContext, useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { acceptedMime, craftInterchange, craftProjectExtensions, mediaKindOf, psdMime, type Asset } from '@sanaa/contracts';
 import { RemixIcon } from '@jini-ai/ui';
 import { IconButton } from '@jini-ai/ui-kit/react';
@@ -10,7 +10,7 @@ import type { Session } from '../shared/hooks.js';
 import { EmptyState, PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
 import { Tabs } from '../shared/tabs.js';
 import { importItemId, type MenuItem } from '../shell/menus.js';
-import { PageControls, usePageMenu, useRightColumn } from '../shell/page-slots.js';
+import { PageActive, PageControls, usePageMenu, useRightColumn } from '../shell/page-slots.js';
 import { useLibrary } from './library-model.js';
 import { MediaViewer, previewSource, VideoPlayer, viewable } from './library-viewer.js';
 import { ReadError } from '../shared/read-error.js';
@@ -43,7 +43,7 @@ export function LibraryPage({ session, useLibraryHook = useLibrary, editors = []
   const column = useRightColumn();
   // One click on a card opens the file and selects it. This is the way to its details, opening the column where it is folded away.
   const showDetails = (id: string) => { model.select(id); column.show('controls'); };
-  const [viewing, setViewing] = useState<Asset>();
+  const { viewing, view, close } = useViewer(selected);
   return <><Tabs label="Media views" tabs={tabs} active={model.tab} onSelect={model.setTab} layout={({ list, panels }) =>
     <WorkspaceFrame>
       <section className="page library-page">
@@ -63,8 +63,17 @@ export function LibraryPage({ session, useLibraryHook = useLibrary, editors = []
         </PageControls>
       </section>
     </WorkspaceFrame>
-  }><AssetGrid model={model} details={showDetails} view={setViewing}/></Tabs>
-    {viewing && <MediaViewer key={viewing.id} asset={viewing} t={t} onClose={() => setViewing(undefined)}/>}</>;
+  }><AssetGrid model={model} details={showDetails} view={view}/></Tabs>
+    {viewing && <MediaViewer key={viewing.id} asset={viewing} t={t} onClose={close}/>}</>;
+}
+
+/** Navigation can hide the Library without unmounting it. Drop the open file so its player leaves the page. */
+function useViewer(selected?: Asset) {
+  const active = useContext(PageActive);
+  const [id, setId] = useState<string>();
+  const viewing = active && selected?.id === id ? selected : undefined;
+  if (id !== undefined && !viewing) setId(undefined);
+  return { viewing, view: (asset: Asset) => setId(asset.id), close: () => setId(undefined) };
 }
 
 /** File and Edit entries: the same actions as the page's own buttons, off where those are not offered. */
