@@ -10,7 +10,7 @@ import './shell/shell.css';
 import { Component, Profiler, useCallback, useEffect, useEffectEvent, useMemo, type ComponentProps, type ComponentType, type ReactNode } from 'react';
 import type { SlotContribution } from '@sanaa/contracts';
 import { createRoot } from 'react-dom/client';
-import { I18nProvider, KitErrorBoundary, UiFailureProvider, useT } from '@jini-ai/ui';
+import { I18nProvider, KitErrorBoundary, REMIXICON_STYLESHEET_MARKER, UiFailureProvider, useT } from '@jini-ai/ui';
 import { startPageEvents } from './page-events/index.js';
 import { UiKitProvider } from '@jini-ai/ui/react-kit';
 import { uiKit } from '@jini-ai/ui-kit/react/ui-binding';
@@ -206,6 +206,11 @@ const root = document.getElementById('root');
 if (root) startStudio(root, createApi(fetch));
 
 function startStudio(root: HTMLElement, api: StudioApi) {
+  // Vite injects the entry CSS as a style in development. Claim it just like the built link
+  // before Jini tries to load its fallback relative to the optimized dependency bundle.
+  if (import.meta.env.DEV) {
+    document.querySelector('style[data-vite-dev-id$="/src/styles.css"]')?.setAttribute(REMIXICON_STYLESHEET_MARKER, '');
+  }
   startStudioTab();
   startDesktopLeave(window);
   const events = startPageEvents(window);
