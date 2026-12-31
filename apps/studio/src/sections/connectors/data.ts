@@ -15,6 +15,7 @@ export function connectorsData(api: StudioApi) {
   return { ...list, examples: [{ name: 'DeepWiki', url: 'https://mcp.deepwiki.com/mcp' },
     { name: 'GitHub', url: 'https://api.githubcopilot.com/mcp/' }],
     search: (search?: string, cursor?: string) => checked(api.invoke('connectors.search', { search, cursor }), page),
+    keys: () => checked(api.invoke('secrets.list', {}), z.array(z.object({ id: z.string(), label: z.string() }))),
     check: (secretId: string) => checked(api.invoke('connectors.check', { secretId }), z.object({ availableTools: z.number() })),
     install: (url: string) => checked(api.invoke('connectors.install', { url }), z.object({ serverId: z.string(), status: z.string() })),
     setEnabled: (serverId: string, enabled: boolean) => checked(api.invoke('connectors.set_enabled', { serverId, enabled }), z.object({ serverId: z.string(), enabled: z.boolean() })),
