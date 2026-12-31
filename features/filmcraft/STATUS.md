@@ -39,6 +39,7 @@ FilmCraft's only path-check exemption is `text`, which holds literal content in 
 
 - Studio sets two of FilmCraft's own preferences on each load and on each change: `appearance.appearanceMode` (light or dark) and `appearance.highlightColor` (Studio's accent, darkened when it is too light for FilmCraft's white button text). FilmCraft's web build keeps neither between loads.
 - The web build has no setting for its light greys, its font or its Discord button.
+- FilmCraft keeps the full width; the chat lies over its right end, below its menu row. Controls in the top row uncovers that end.
 - Under 1100 px its menu row draws over itself, so Studio draws the frame smaller (`fit` in the manifest, down to 70%). `appearance.uiScale` is not used: it is an absolute pixels-per-point value, so 75% draws at 37.5% of normal size on a 2x screen.
 
 ## Sandbox scope
