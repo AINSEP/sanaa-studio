@@ -67,7 +67,7 @@ async function newMedia(address: string) {
   const listed = await call(address, 'library.list', { kind: 'vector' });
   assert.ok(listed.ok);
   assert.deepEqual((listed.value as { items: unknown[] }).items, [file]);
-  assert.deepEqual(await readCounts(address), { ...before, all: before.all + 1 });
+  assert.deepEqual(await readCounts(address), { ...before, all: before.all + 1, images: before.images + 1 });
 
   const body = '{"format":"vectorcraft","version":4,"document":{}}';
   const project = await uploadMedia({ address, name: 'Drawing.vectorcraft', body });
