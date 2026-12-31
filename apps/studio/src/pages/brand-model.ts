@@ -69,6 +69,7 @@ function removedId(result: unknown) {
 function serialize(data: FormData) {
   const palette = field(data, 'palette').split('\n').filter(line => line.trim()).map(line => {
     const at = line.lastIndexOf('=');
+    if (at < 0) return { name: '', color: line.trim() };
     return { name: line.slice(0, at).trim(), color: line.slice(at + 1).trim() };
   });
   const primary = field(data, 'primary');
