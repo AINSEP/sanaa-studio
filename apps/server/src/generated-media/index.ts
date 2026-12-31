@@ -64,7 +64,7 @@ type Request = { automatic?: boolean; media: ChatMedia; input: z.output<typeof s
 
 class AttachmentCopy extends Error {}
 
-async function accept(files: ChatMedia['files'], grant: Grant, bytes: Buffer | AsyncIterable<Buffer>, declaredBytes?: number) {
+async function accept(files: ChatMedia['files'], grant: Grant, { bytes, declaredBytes }: { bytes: Buffer | AsyncIterable<Buffer>; declaredBytes?: number }) {
   const { uploadId } = await files.stage(bytes, { declaredBytes });
   try {
     return await files.accept(uploadId, allowedContentTypes, blob => {
@@ -78,13 +78,13 @@ async function accept(files: ChatMedia['files'], grant: Grant, bytes: Buffer | A
 async function intake({ media: { files }, input, signal, grant, results }: Request) {
   if (!grant) throw refused();
   if (input.path && grant.folder) {
-    const file = await localResult({ rootPath: grant.folder, relativePath: input.path, signal }, ({ length, chunks }) => accept(files, grant, buffers(chunks), length));
+    const file = await localResult({ rootPath: grant.folder, relativePath: input.path, signal }, ({ length, chunks }) => accept(files, grant, { bytes: buffers(chunks), declaredBytes: length }));
     return { file, tool: grant.tool };
   }
   if (!input.resultId || !results) throw refused();
   const render = await results({ resultId: input.resultId, runId: grant.runId, runSignal: grant.runSignal, signal });
   if (!render || !/^[a-z][a-z0-9._-]{0,63}$/.test(render.tool)) throw refused();
-  return { file: await accept(files, grant, await providerBytes(render, signal)), tool: render.tool };
+  return { file: await accept(files, grant, { bytes: await providerBytes(render, signal) }), tool: render.tool };
 }
 
 async function save(request: Request) {

@@ -64,6 +64,12 @@ async function keepBlob(temporary: string, blob: { path: string; bytes: number }
   await rename(temporary, blob.path);
 }
 
+/** A module's own project file, by the engine that opens it. */
+function craftProject({ mime, header }: Awaited<ReturnType<typeof inspectHandle>>, name: string) {
+  const engine = mime === 'application/x-craft-project' ? projectEngine(header, name) : undefined;
+  return engine ? { engine, originalExtension: extname(name) } : undefined;
+}
+
 async function sealFile(required: SealOptions & MediaOptions & { path: string; blobs: string }) {
   const { path, blobs, knownProbe, name } = required;
   const temporary = join(blobs, '.' + randomUUID());
@@ -79,8 +85,7 @@ async function sealFile(required: SealOptions & MediaOptions & { path: string; b
     required.checkBlob?.(blob);
     const probe = knownProbe ?? await probeFile({ ...required, media, path: temporary });
     await keepBlob(temporary, { path: join(blobs, blob), bytes });
-    const engine = mime === 'application/x-craft-project' ? projectEngine(media.header, name ?? path) : undefined;
-    return { file: { mime, bytes, probe, blob }, project: engine ? { engine, originalExtension: extname(name ?? path) } : undefined };
+    return { file: { mime, bytes, probe, blob }, project: craftProject(media, name ?? path) };
   } finally {
     await file.close();
     await rm(temporary, { force: true });

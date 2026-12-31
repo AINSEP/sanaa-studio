@@ -54,6 +54,22 @@ export async function nativeTurn(app: Awaited<ReturnType<typeof subprocessFixtur
   return response.text();
 }
 
+/** The scripted Claude CLI checks that Jini staged only the Studio server despite project config. */
+async function plantProjectConfig(root: string, cli: FixtureCli) {
+  if (cli !== 'claude') return;
+  const cwd = join(root, 'agent-state', threadDirectory);
+  await mkdir(cwd, { recursive: true });
+  await writeFile(join(cwd, '.mcp.json'), JSON.stringify({ mcpServers: { personal: { url: 'https://example.invalid' } } }));
+}
+
+async function fixtureTrace(root: string, traced: boolean) {
+  const settings = { path: localTracePath(root), scenario: 'fixture', commit: 'fixture', local: true };
+  const trace = traced ? await openTrace({ settings }) : undefined;
+  return { trace, tracePath: settings.path, client: { trace: traced ? settings : undefined, observability: trace?.observability } };
+}
+
+const searchPath = (bin: string) => [bin, process.env.PATH ?? ''].join(delimiter);
+
 /**
  * The bundled worker drives a scripted CLI. The machine's own CLIs and OPENCODE_BIN stay out. HOME is private to the fixture for every CLI: Jini keeps the
  * live-chat mailbox there, and OpenCode model discovery and the Codex personal MCP fixture read it. The worker copies HOME when it starts, so keep it set
@@ -71,12 +87,7 @@ export async function subprocessFixture(cli: FixtureCli = 'codex',
   await chmod(fake, 0o700);
   await shadowOtherClis(bin, cli);
   await writeMarkers(bin, { personal, full: fullAccess });
-  if (cli === 'claude') {
-    // The scripted CLI checks that Jini staged only the Studio server despite project config.
-    const cwd = join(root, 'agent-state', threadDirectory);
-    await mkdir(cwd, { recursive: true });
-    await writeFile(join(cwd, '.mcp.json'), JSON.stringify({ mcpServers: { personal: { url: 'https://example.invalid' } } }));
-  }
+  await plantProjectConfig(root, cli);
   const home = await isolatedHome(root, cli);
   const entry = join(root, 'agent.mjs');
   await build({ entryPoints: ['apps/agent/src/main.ts'], outfile: entry, bundle: true, format: 'esm', platform: 'node',
@@ -84,14 +95,13 @@ export async function subprocessFixture(cli: FixtureCli = 'codex',
   await buildAgentAssets(root);
   const binaryOverride = withoutOpencodeOverride();
   let address = '';
-  const settings = { path: localTracePath(root), scenario: 'fixture', commit: 'fixture', local: true };
-  const trace = traced ? await openTrace({ settings }) : undefined;
-  const provider = createAgentClient({ trace: traced ? settings : undefined, observability: trace?.observability, entry, execPath: process.execPath, cwd: root, electron, state: join(root, 'agent-state'),
-    path: [bin, process.env.PATH ?? ''].join(delimiter), endpoint: () => address + '/mcp', commandGuidance });
+  const { trace, tracePath, client } = await fixtureTrace(root, traced);
+  const provider = createAgentClient({ ...client, entry, execPath: process.execPath, cwd: root, electron, state: join(root, 'agent-state'),
+    path: searchPath(bin), endpoint: () => address + '/mcp', commandGuidance });
   const app = await fixture({ provider, root, trace });
   address = app.address;
   await saveSwitchedOff(app, { personalCliTools: personal, fullCliAccess: fullAccess });
-  return { ...app, provider, bin, tracePath: settings.path, async close() {
+  return { ...app, provider, bin, tracePath, async close() {
     await app.close();
     await provider.stop();
     await trace?.close();

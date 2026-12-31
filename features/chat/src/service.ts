@@ -233,7 +233,7 @@ async function execute(job: Execution) {
       throw new Refusal('unavailable', 'The assistant did not return a reply. Try again.');
     }
   } catch (error) {
-    failure = run.isStopped() ? undefined : publicError(deps, error, run.signal, incidentId);
+    failure = run.isStopped() ? undefined : publicError(deps, error, { signal: run.signal, incidentId });
   } finally {
     clearTimeout(timer);
     run.flushText();
@@ -337,7 +337,7 @@ async function saveTerminal({ deps, run }: Execution, { id, failure }: { id: str
     return { code: 'incident', errorId, message: 'Studio could not save this reply. Reference ' + errorId + '.' };
   }
 }
-function publicError(deps: Dependencies, error: unknown, signal: AbortSignal, incidentId?: string): RunFailure {
+function publicError(deps: Dependencies, error: unknown, { signal, incidentId }: { signal: AbortSignal; incidentId?: string }): RunFailure {
   const failure = signal.aborted ? signal.reason : error;
   if (failure instanceof CliFailure) {
     // The person keeps the plain sentence; the CLI's redacted words go to the host's record under this reference.

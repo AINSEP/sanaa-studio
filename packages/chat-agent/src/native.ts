@@ -54,13 +54,20 @@ export async function runNative(required: NativeTurn) {
     recorder.finish('succeeded');
     return result;
   } catch (error) {
-    recorder.finish(signal.aborted ? 'cancelled' : 'failed', {
-      requestId: error instanceof Refusal && !(error instanceof CliFailure) ? undefined : turn.incidentId,
-      message: error instanceof Refusal ? error.message : incidentDetail(error, required.env),
-      code: error instanceof ModelUnavailable ? error.traceCode : error instanceof Refusal ? error.code : undefined,
-    });
+    recorder.finish(signal.aborted ? 'cancelled' : 'failed', traceFailure(error, required));
     throw error;
   }
+}
+
+/** What the trace keeps about a failed turn. A plain refusal is not an incident. */
+function traceFailure(error: unknown, { turn, env }: NativeTurn) {
+  const refused = error instanceof Refusal;
+  const code = refused ? error.code : undefined;
+  return {
+    requestId: refused && !(error instanceof CliFailure) ? undefined : turn.incidentId,
+    message: refused ? error.message : incidentDetail(error, env),
+    code: error instanceof ModelUnavailable ? error.traceCode : code,
+  };
 }
 
 /** The chosen folder, or Studio's own thread folder. A folder that has gone is refused, never silently replaced. */
@@ -229,7 +236,7 @@ async function launch(required: NativeTurn & { cwd: string; service: NativeExecu
   const personal = turn.personal === true;
   const { fullAccess, guidance: delegate } = turnDelegation(turn, native);
   const pictures = pictureGuidance(turn, native.getAgentDef({ id: turn.provider })?.runtimeCapabilities);
-  const systemPromptOverlay = promptOverlay(turn, required.commandGuidance, delegate, pictures);
+  const systemPromptOverlay = promptOverlay(turn, { commandGuidance: required.commandGuidance, delegation: delegate, pictures });
   // The external driver starts no CLI, so it has no model, launch environment, live chat or native-tool policy.
   const options: Partial<Awaited<ReturnType<typeof cliOptions>>> = turn.provider === externalDriver ? {}
     : await cliOptions({ turn: { ...turn, fullAccess }, provider: turn.provider, native, agentRuntime, cwd, env, personal, loginShell: required.loginShell });
@@ -266,7 +273,7 @@ function turnDelegation(turn: WorkerTurn, native: NativeExecutor['native']) {
   return { fullAccess: turn.fullAccess && { ...turn.fullAccess, subagents }, guidance: delegate };
 }
 
-function promptOverlay(turn: WorkerTurn, commandGuidance: string, delegation: string, pictures?: string) {
+function promptOverlay(turn: WorkerTurn, { commandGuidance, delegation, pictures }: { commandGuidance: string; delegation: string; pictures?: string }) {
   const locked = turn.personal === true ? withPersonal : studioOnly;
   return [guidance, turn.fullAccess ? withFullAccess : locked, commandGuidance, delegation, pictures].filter(Boolean).join(' ');
 }

@@ -131,9 +131,13 @@ export function sqliteStorageCode(error: unknown) {
   if ([5, 6, 8, 13].includes(primary)) return primary;
 }
 
+const databaseBusy = 'The Studio database is busy. Wait for the other write to finish, then try again.';
+const storageFull = 'Storage is full. Free up disk space and try again.';
+const notWritable = 'Check that Studio has write permission for the folder, then try again.';
+/** SQLite result codes are numbers, file system codes are names. */
+const storageMessages = new Map<unknown, string>([[5, databaseBusy], [6, databaseBusy], [13, storageFull], ['ENOSPC', storageFull],
+  ['EDQUOT', storageFull], [8, notWritable], ['EROFS', notWritable], ['EACCES', notWritable]]);
+
 function storageMessage(error: unknown) {
-  const code = sqliteStorageCode(error) ?? (error instanceof Error && 'code' in error ? error.code : undefined);
-  if (code === 5 || code === 6) return 'The Studio database is busy. Wait for the other write to finish, then try again.';
-  if (code === 13 || code === 'ENOSPC' || code === 'EDQUOT') return 'Storage is full. Free up disk space and try again.';
-  if (code === 8 || code === 'EROFS' || code === 'EACCES') return 'Check that Studio has write permission for the folder, then try again.';
+  return storageMessages.get(sqliteStorageCode(error) ?? (error instanceof Error && 'code' in error ? error.code : undefined));
 }

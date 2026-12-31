@@ -39,7 +39,7 @@ export function createDispatcher(required: { registry: ReadonlyMap<string, Tool>
         await audit(required, tool, { input: parsed.data, caller, state: result.success ? 'failed' : 'completed' });
         return result.success ? publicFailure(tool, context, result.data) : ok(secretResult(tool, context, raw));
       } catch (error) {
-        await audit(required, tool, { input: parsed.data, caller, state: droppedBy(error, signal) ? 'cancelled' : 'failed' }, error);
+        await audit(required, tool, { input: parsed.data, caller, state: droppedBy(error, signal) ? 'cancelled' : 'failed', cause: error });
         return toolError(tool, context, error);
       }
     } });
@@ -126,7 +126,7 @@ function invalidFields(error: ZodError) {
   const reasons = [...new Set(error.issues.filter(issue => issue.code === 'custom').map(issue => issue.message))].slice(0, 3);
   return ['Check these input fields: ' + [...new Set(paths)].slice(0, 8).join(', ') + '.', ...reasons].join(' ');
 }
-async function audit(deps: Parameters<typeof createDispatcher>[0], tool: Tool, { input, ...entry }: { input: unknown; caller: Invocation['caller']; state: string }, failureCause?: unknown) {
+async function audit(deps: Parameters<typeof createDispatcher>[0], tool: Tool, { input, cause, ...entry }: { input: unknown; caller: Invocation['caller']; state: string; cause?: unknown }) {
   if (tool.risk === 'read' || tool.audit === false) return;
   try {
     if (tool.audit?.(input) === false) return;
@@ -134,7 +134,7 @@ async function audit(deps: Parameters<typeof createDispatcher>[0], tool: Tool, {
   }
   catch (error) {
     // Activity uses the same database. The failed tool already owns this incident.
-    const code = sqliteStorageCode(failureCause);
+    const code = sqliteStorageCode(cause);
     if (code !== undefined && sqliteStorageCode(error) === code) return;
     deps.errors.reporter.record({ error, step: 'Record activity', operation: 'activity.append' });
   }

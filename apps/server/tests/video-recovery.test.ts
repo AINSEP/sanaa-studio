@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { localTracePath, openTrace } from '@sanaa/trace-sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -38,6 +38,26 @@ async function save(host: Host, bytes: Buffer) {
   const id = randomUUID();
   await host.library.import({ id, uploadId, name, folderId: null });
   return id;
+}
+
+type PosterJob = Awaited<ReturnType<typeof poster>>;
+/** Every failed poster left one incident with a span, and says what the person can do. */
+async function incidentChecks(context: TestContext, { db, rows, results }: {
+  db: DatabaseSync; rows: Record<string, unknown>[]; results: Record<string, PosterJob> }) {
+  await context.test('each failure has one linked incident', () => {
+    assert.equal(rows.length, 5, JSON.stringify(rows));
+    for (const row of rows) assert.ok(db.prepare('SELECT 1 FROM spans WHERE span_id = ?').get(String(row.span_id)));
+    assert.doesNotMatch(JSON.stringify(rows), /clip.mp4|studio-poster-/);
+    assert.match(JSON.stringify(rows), /SIGXFSZ/);
+    assert.match(JSON.stringify(rows), /FFmpeg and ffprobe/);
+  });
+  for (const [reason, result] of Object.entries(results)) {
+    await context.test(reason, () => {
+      assert.equal(result.state, 'failed');
+      assert.match(result.errorId ?? '', /^ERR-/, JSON.stringify(result));
+      assert.match(result.message ?? '', /check|try again|open video setup/i);
+    });
+  }
 }
 
 if (process.platform !== 'win32') test('video job recovery with real media', async context => {
@@ -80,18 +100,5 @@ if (process.platform !== 'win32') test('video job recovery with real media', asy
   const db = new DatabaseSync(path, { readOnly: true });
   context.after(() => db.close());
   const rows = db.prepare('SELECT operation, message, span_id FROM errors').all();
-  await context.test('each failure has one linked incident', () => {
-    assert.equal(rows.length, 5, JSON.stringify(rows));
-    for (const row of rows) assert.ok(db.prepare('SELECT 1 FROM spans WHERE span_id = ?').get(String(row.span_id)));
-    assert.doesNotMatch(JSON.stringify(rows), /clip.mp4|studio-poster-/);
-    assert.match(JSON.stringify(rows), /SIGXFSZ/);
-    assert.match(JSON.stringify(rows), /FFmpeg and ffprobe/);
-  });
-  for (const [reason, result] of Object.entries({ missing, crash, truncated, corrupt })) {
-    await context.test(reason, () => {
-      assert.equal(result.state, 'failed');
-      assert.match(result.errorId ?? '', /^ERR-/, JSON.stringify(result));
-      assert.match(result.message ?? '', /check|try again|open video setup/i);
-    });
-  }
+  await incidentChecks(context, { db, rows, results: { missing, crash, truncated, corrupt } });
 });
