@@ -9,13 +9,14 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { createBrowserObservabilityPort } from '@jini-ai/observability';
 import { createObservabilityClient } from '@jini-ai/observability/client';
-import { pageEventsPath } from '@sanaa/contracts';
+import { pageEventsPath, refuse } from '@sanaa/contracts';
 import { localTracePath, openTrace } from '@sanaa/trace-sqlite';
 import { observabilityRoutes } from '../src/adapters/jini/observability.js';
 import { pageEventsHandler } from '../src/adapters/jini/page-events.js';
 import { compose } from '../src/composition/index.js';
 import { localAccessPolicy } from '../src/http/access.js';
 import { createOwnerSession } from '../src/http/owner-session.js';
+import { operation } from '../src/errors.js';
 import { route } from '../src/http/router.js';
 
 test('page timings and errors reach the local trace only after the normal access checks', async context => {
@@ -37,6 +38,8 @@ test('page timings and errors reach the local trace only after the normal access
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     address = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
+    assert.equal((await fetch(address + '/api/missing', { headers: { cookie: ownerSession.desktopCookie() } })).status, 404);
+    await operation(host.errors, { name: 'fixture.read', work: async () => refuse('conflict', 'Fixture changed.') });
     await checkIngress(address, ownerSession.desktopCookie());
     await checkUsage(address, ownerSession.desktopCookie());
   } finally {
@@ -66,6 +69,11 @@ async function checkIngress(address: string, cookie: string) {
 function assertTrace(path: string) {
   const db = new DatabaseSync(path, { readOnly: true });
   try {
+    const failures = db.prepare('SELECT name, message FROM spans JOIN errors USING (span_id) WHERE failed = 1').all();
+    const recorded = (name: string, reason: RegExp) => failures.some(row => row.name === name && reason.test(String(row.message)));
+    assert.ok(recorded('http.request', /403/));
+    assert.ok(recorded('http.request', /not_found|404/));
+    assert.ok(recorded('fixture.read', /conflict/));
     const errors = db.prepare("SELECT message, attributes FROM errors WHERE operation = 'window.error'").all();
     assert.equal(errors.length, 1);
     assert.equal(errors[0]?.message, 'Window error');
