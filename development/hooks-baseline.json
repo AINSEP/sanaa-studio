@@ -1,8 +1,6 @@
 [
   "apps/studio/src/pages/AppearancePage.tsx | react(exhaustive-effect-dependencies) | Found extra effect dependencies | }, [hasCustom]);",
   "apps/studio/src/pages/AppearancePage.tsx | react(exhaustive-effect-dependencies) | Found extra effect dependencies | }, [preference, custom, scheme]);",
-  "apps/studio/src/pages/timeline/adapters/xzdarcy/index.tsx | react-hooks(exhaustive-deps) | React Hook useMemo has a missing dependency: 'model' | const rows = useMemo(() => widgetRows(model), [model.tracks, model.selected, model.rate, gesture]);",
-  "apps/studio/src/pages/timeline/adapters/xzdarcy/index.tsx | react-hooks(exhaustive-deps) | React Hook useMemo has unnecessary dependency: gesture | const rows = useMemo(() => widgetRows(model), [model.tracks, model.selected, model.rate, gesture]);",
   "apps/studio/src/shell/bell.ts | react(exhaustive-effect-dependencies) | Found extra effect dependencies | }, [viewing, activity]);",
   "apps/studio/src/shell/bell.ts | react(set-state-in-effect) | Calling setState synchronously within an effect can trigger cascading renders | setSeen(now);",
   "packages/canvas-konva/src/camera.ts | react(exhaustive-effect-dependencies) | Found extra effect dependencies | useEffect(() => { if (!timer.current && !pan.current) setDraft(undefined); }, [viewport.x, viewport.y, viewport.zoom]);",
