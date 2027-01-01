@@ -7,7 +7,7 @@ import type { PageSize, PdfFormat, PdfInspection, PdfJobInput, PdfRead } from '@
 import { z } from 'zod';
 import { createDocumentEngine, runSteps, type EngineSession } from '../craft/document.js';
 import type { EngineOptions } from '../craft/engine.js';
-import { checkOutputFile, documentFiles } from '../craft/files.js';
+import { checkOutputFile } from '../craft/files.js';
 import type { HeadlessProtocol } from '../craft/headless.js';
 
 const protocol = {
@@ -31,10 +31,9 @@ type Work = DocumentEdit<PdfJobInput, PdfFormat>;
 type Commands = Parameters<Parameters<EngineSession['run']>[0]>[0];
 
 export function createPdfcraftEngine(options: EngineOptions, release: CraftRelease) {
-  const engine = createDocumentEngine<PdfJobInput, PdfRead, PdfInspection, PdfFormat>({
+  return createDocumentEngine<PdfJobInput, PdfRead, PdfInspection, PdfFormat>({
     options, program: { release, protocol, command: { tool: 'command_run', key: 'id' } }, inspect, edit,
   });
-  return Object.assign(engine, { files: documentFiles });
 }
 
 async function stagePdf(source: ModuleAsset | undefined, session: EngineSession, name = 'source.pdf') {

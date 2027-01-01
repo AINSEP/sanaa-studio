@@ -18,8 +18,9 @@ export type ActionContext = { signal: AbortSignal; services: ModuleServices; fil
 type Rendered = DocumentView & { picture: Uint8Array };
 /** How a module changes and pictures its open document, when its page takes no commands itself. */
 export type DocumentEngineActions = {
-  look(bytes: Uint8Array, context: ActionContext): Promise<Rendered>;
-  edit(input: { bytes: Uint8Array; steps: readonly EditorStep[] }, context: ActionContext): Promise<Rendered & { bytes: Uint8Array }>;
+  /** `page` is only asked of a paged document. */
+  look(bytes: Uint8Array, context: ActionContext, page?: number): Promise<Rendered>;
+  edit(input: { bytes: Uint8Array; steps: readonly EditorStep[]; page?: number }, context: ActionContext): Promise<Rendered & { bytes: Uint8Array }>;
 };
 
 export type DocumentToolsConfig = {
@@ -43,12 +44,25 @@ export type DocumentToolsConfig = {
   /** For a Library file the editor cannot work on as it is: what Studio opens in its place. */
   prepare?(document: EditorDocument, context: ActionContext): Promise<EditorDocument>;
   engine?: DocumentEngineActions;
+  /** The document has pages and the engine pictures one of them, so look and edit take an optional page number. */
+  paged?: true;
+  /** The extension of a saved document, when the editor may save it without one. */
+  extension?: string;
+  /** The tools to send the AI to for a Library file that is not open. */
+  closedTools?: string;
+  /** What owners of this kind of document say, for tool search. */
+  searchWords?: { look?: readonly string[]; edit?: readonly string[] };
 };
 type Session = EditorSession & { config: DocumentToolsConfig; services: ModuleServices; files: DocumentFiles };
 
 const noDocument = z.strictObject({});
 const openInput = z.strictObject({ assetId: id });
 const editInput = z.strictObject({ steps: z.array(editorStep).min(1) });
+/** The page to picture. Without one it is the first: the page the owner is viewing is not known. */
+const page = z.int().positive().optional();
+type Paged = { page?: number };
+const lookInputs = { plain: noDocument, paged: z.strictObject({ page }) } satisfies Record<string, z.ZodType<Paged>>;
+const editInputs = { plain: editInput, paged: editInput.extend({ page }) } satisfies Record<string, z.ZodType<Edit>>;
 const saveInput = z.strictObject({ id, name: z.string().trim().min(1).max(120).optional() });
 const maxText = 12_000;
 
@@ -83,15 +97,17 @@ const seeIt = ' Returns a picture: look at it and check the result before answer
 const notReady = (moduleId: string) => 'unavailable if the editor page is not open and visible; open it first with studio.navigate '
   + '(route "/modules/' + moduleId + '/editor")';
 
+type Edit = Paged & { steps: readonly EditorStep[] };
+
 /** Commands run in the page itself, or on a copy with the module's engine. */
 function actions({ config: { engine }, services, files, ...session }: Session, editor: LiveEditorDocument, signal: AbortSignal) {
   const { commands } = editor;
   if (!engine) {
     if (!commands) throw new Refusal('unavailable', 'This editor page takes no commands.');
     return {
-      look: () => commands.look(),
+      look: (_page?: number) => commands.look(),
       // The steps have run by the time of the look, so a failed look must not read as a failed edit.
-      edit: async (steps: readonly EditorStep[]) => {
+      edit: async ({ steps }: Edit) => {
         const output = await commands.run(steps);
         return commands.look().then(view => ({ output, ...view }), (error: unknown): Shown => ({ output, missing: reasonOf(error) }));
       },
@@ -100,38 +116,53 @@ function actions({ config: { engine }, services, files, ...session }: Session, e
   }
   const context = { signal, services, files };
   return {
-    look: async () => engine.look((await editor.save()).bytes, context),
-    edit: (steps: readonly EditorStep[]) => session.edit(editor, bytes => engine.edit({ bytes, steps }, context)),
+    look: async (page?: number) => engine.look((await editor.save()).bytes, context, page),
+    edit: (change: Edit) => session.edit(editor, bytes => engine.edit({ bytes, ...change }, context)),
     revert: () => session.revert(editor),
   };
 }
 
 const reasonOf = (error: unknown) => error instanceof Error ? error.message : String(error);
 
+const pageKind = ({ config: { paged } }: Session) => paged ? 'paged' : 'plain';
+/** What the tool descriptions say about the page to picture. */
+const pageWords = {
+  look: {
+    plain: { page: 'none', fails: '' },
+    paged: { page: 'page (optional, 1-based, default 1). The page the owner is viewing is not known', fails: '; invalid_input if the page does not exist' },
+  },
+  edit: {
+    plain: { page: '', fails: '' },
+    paged: { page: ' page (optional, 1-based, default 1) picks the page pictured afterwards.', fails: ', or invalid_input if the page to picture does not exist, which changes nothing' },
+  },
+};
+
 function lookTool(session: Session) {
-  const { label, namespace, noun, moduleId } = session.config;
+  const { label, namespace, noun, moduleId, searchWords, closedTools = namespace + '.inspect or ' + namespace + '.list_commands' } = session.config;
+  const kind = pageKind(session);
   return defineTool({ id: namespace + '.document.look', risk: 'read', serialize: false,
-    description: 'See the ' + noun + ' that is open in the ' + label + ' editor right now: a picture and what ' + label + ' says about it.\nUse when: The owner asks about what they have open, or before editing it to learn its parts and their IDs.\nDon\'t use when: Asking about a Library file that is not open; use ' + namespace + '.inspect or ' + namespace + '.list_commands.\nArguments: none.\nReturns: Text describing the ' + noun + ', and a PNG image, or why no picture could be taken.\nSide effects: None.\nFails when: ' + notReady(moduleId) + '.\nExample requests: "what do I have open?"; "how does it look now?".',
-    keywords: ['see open ' + noun, 'current document', 'look at editor', 'what is open'], usageNotes: liveNotes(label) + seeIt,
-    input: noDocument, example: {}, run: (_input, context) => session.run(context, async (editor, signal) =>
-      seen(await actions(session, editor, signal).look(), 'The open ' + noun + '.')) });
+    description: 'See the ' + noun + ' that is open in the ' + label + ' editor right now: a picture and what ' + label + ' says about it.\nUse when: The owner asks about what they have open, or before editing it to learn its parts and their IDs.\nDon\'t use when: Asking about a Library file that is not open; use ' + closedTools + '.\nArguments: ' + pageWords.look[kind].page + '.\nReturns: Text describing the ' + noun + ', and a PNG image, or why no picture could be taken.\nSide effects: None.\nFails when: ' + notReady(moduleId) + pageWords.look[kind].fails + '.\nExample requests: "what do I have open?"; "how does it look now?".',
+    keywords: ['see open ' + noun, 'current document', 'look at editor', 'what is open', ...searchWords?.look ?? []], usageNotes: liveNotes(label) + seeIt,
+    input: lookInputs[kind], example: {}, run: ({ page }: Paged, context) => session.run(context, async (editor, signal) =>
+      seen(await actions(session, editor, signal).look(page), 'The open ' + noun + '.')) });
 }
 
 const seen = (view: DocumentView, note: string) =>
   shown(view, view.missing === undefined ? note : note + ' No picture of it could be taken: ' + view.missing + '.');
 
 function editTool(session: Session) {
-  const { label, namespace, noun, example, engine, moduleId, editNote = '', editHint = '' } = session.config;
+  const { label, namespace, noun, example, engine, moduleId, editNote = '', editHint = '', searchWords } = session.config;
+  const kind = pageKind(session);
   const instead = engine ? ' Undoing or redoing; use ' + namespace + '.document.revert, never an undo command in steps.' : '';
   const effects = engine
     ? 'Replaces the open ' + noun + ' with the edited one, so the editor\'s own undo history starts over; ' + namespace + '.document.revert takes it back.'
     : 'Changes the open ' + noun + ' in place. The editor\'s own Undo and ' + namespace + '.document.revert take it back.';
   return defineTool({ id: namespace + '.document.edit', risk: 'write', serialize: false,
-    description: 'Run ' + label + ' commands on the ' + noun + ' that is open in the editor, keeping the owner\'s unsaved hand edits.\nUse when: The owner asks for a change to what they are working on.\nDon\'t use when: Making a new Library item from a Library file; use ' + namespace + '.run_command.' + instead + '\nArguments: steps, one or more of { command, params }; any command from ' + namespace + '.list_commands.\nReturns: Text with each command\'s own output and the state afterwards, and a PNG image of the result. Check the picture. If the text says no picture could be taken, the edit was still made: do not repeat it.\nSide effects: ' + effects + ' Nothing is saved to the Library.' + (editNote && ' ' + editNote) + '\nFails when: ' + notReady(moduleId) + ', or with ' + label + '\'s own message if it refuses a command.\nExample requests: "change this for me"; "add that to what I have open".',
-    keywords: ['edit open ' + noun, 'change current ' + noun, 'run command in editor', 'apply to open document'], usageNotes: liveNotes(label) + seeIt + (editHint && ' ' + editHint),
-    input: editInput, example: { steps: [{ command: example.command, params: example.params as Record<string, never> }] },
-    run: ({ steps }, context) => session.run(context, async (editor, signal) => {
-      const view = await actions(session, editor, signal).edit(steps);
+    description: 'Run ' + label + ' commands on the ' + noun + ' that is open in the editor, keeping the owner\'s unsaved hand edits.\nUse when: The owner asks for a change to what they are working on.\nDon\'t use when: Making a new Library item from a Library file; use ' + namespace + '.run_command.' + instead + '\nArguments: steps, one or more of { command, params }; any command from ' + namespace + '.list_commands.' + pageWords.edit[kind].page + '\nReturns: Text with each command\'s own output and the state afterwards, and a PNG image of the result. Check the picture. If the text says no picture could be taken, the edit was still made: do not repeat it.\nSide effects: ' + effects + ' Nothing is saved to the Library.' + (editNote && ' ' + editNote) + '\nFails when: ' + notReady(moduleId) + ', or with ' + label + '\'s own message if it refuses a command' + pageWords.edit[kind].fails + '.\nExample requests: "change this for me"; "add that to what I have open".',
+    keywords: ['edit open ' + noun, 'change current ' + noun, 'run command in editor', 'apply to open document', ...searchWords?.edit ?? []], usageNotes: liveNotes(label) + seeIt + (editHint && ' ' + editHint),
+    input: editInputs[kind], example: { steps: [{ command: example.command, params: example.params as Record<string, never> }] },
+    run: (change: Edit, context) => session.run(context, async (editor, signal) => {
+      const view = await actions(session, editor, signal).edit(change);
       const made = 'Edited the open ' + noun + '.';
       return shown(view, view.missing === undefined ? made : made + ' ' + unpictured(namespace, view.missing));
     }) });
@@ -202,12 +233,12 @@ async function sourcesOf(services: ModuleServices, { provenance }: ModuleAsset) 
 }
 
 function saveTool(session: Session) {
-  const { label, namespace, noun, moduleId, saveNote = '' } = session.config;
+  const { label, namespace, noun, moduleId, extension, saveNote = '' } = session.config;
   return defineTool({ id: namespace + '.document.save', risk: 'write', serialize: false,
     description: 'Save the ' + noun + ' open in the ' + label + ' editor to the Library as a new item. The original Library file is never changed.' + (saveNote && ' ' + saveNote) + '\nUse when: The owner wants to keep the ' + noun + ' as it is now.\nDon\'t use when: Exporting to another format; use ' + namespace + '.export.\nArguments: id (a new UUID for this save), name (optional Library name).\nReturns: The new Library asset IDs.\nSide effects: Adds one Library item.\nFails when: ' + notReady(moduleId) + '; invalid_input if the Library refuses the file.\nExample requests: "save this to my library"; "keep this version".',
     keywords: ['save to library', 'keep ' + noun, 'save open document', 'file it'], usageNotes: liveNotes(label),
     input: saveInput, example: { id: exampleId }, run: (input, context) => session.run(context, editor => session.save(editor, {
-      ...input, operation: namespace + '.document.save', engine: moduleId, write: session.files.write,
+      ...input, extension, operation: namespace + '.document.save', engine: moduleId, write: session.files.write,
     })) });
 }
 

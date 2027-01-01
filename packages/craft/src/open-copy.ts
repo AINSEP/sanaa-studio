@@ -1,4 +1,4 @@
-import { Refusal, type ModuleAsset } from '@sanaa/contracts';
+import { mediaKindOf, Refusal, type ModuleAsset } from '@sanaa/contracts';
 import type { DocumentEngine, DocumentPlan } from './document.js';
 import type { ActionContext } from './document-tools.js';
 import type { CraftStep } from './ports.js';
@@ -26,7 +26,7 @@ export function openCopy<Input, Inspect, Inspection, Format extends string>(engi
       const name = 'document.' + type.extension;
       const path = staging.directory + '/' + name;
       await files.write(path, bytes);
-      const source: ModuleAsset = { assetId: placeholder, name, path, mime: type.mime, kind: 'project', probe: {} };
+      const source: ModuleAsset = { assetId: placeholder, name, path, mime: type.mime, kind: mediaKindOf(type.mime), probe: {} };
       return await withSource({ directory: staging.directory, source });
     } finally {
       await staging.dispose();

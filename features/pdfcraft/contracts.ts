@@ -83,7 +83,8 @@ const commandStep = z.strictObject({
   command: z.string().min(1).max(128).regex(/^[a-z][a-z0-9_.-]*$/), params: z.record(z.string(), z.json()),
 });
 export const pdfHygiene = { label: 'PdfCraft', caseSensitiveText: true, revertTool: 'pdf.document.revert' };
-const recognitionCommands = new Set(['ocr.recognize', 'ocr.recognize_batch']);
+export const recognitionCommands: ReadonlySet<string> = new Set(['ocr.recognize', 'ocr.recognize_batch']);
+export const recognitionHint = 'Use pdf.ocr for recognition with macOS Vision.';
 
 const commandSteps = z.array(commandStep).min(1);
 
@@ -93,20 +94,12 @@ function checkCommands({ steps }: { steps: z.output<typeof commandSteps> }, cont
   }
   for (const [index, step] of steps.entries()) {
     if (recognitionCommands.has(step.command)) {
-      context.addIssue({ code: 'custom', path: ['steps', index, 'command'], message: 'Use pdf.ocr for recognition with macOS Vision.' });
+      context.addIssue({ code: 'custom', path: ['steps', index, 'command'], message: recognitionHint });
     }
   }
 }
 
 export const anyCommandInput = z.strictObject({ ...editTarget, steps: commandSteps }).superRefine(checkCommands);
-
-/* Inputs of the tools that work on the PDF open in the editor. */
-const page = z.int().positive().optional();
-export const documentInput = z.strictObject({});
-export const documentOpenInput = z.strictObject({ assetId: id });
-export const documentLookInput = z.strictObject({ page });
-export const documentEditInput = z.strictObject({ steps: commandSteps, page }).superRefine(checkCommands);
-export const documentSaveInput = z.strictObject({ id, name: z.string().trim().min(1).max(120).optional() });
 
 export type PdfFormat = 'pdf' | 'png' | 'jpeg';
 export type PageSize = { width: number; height: number };

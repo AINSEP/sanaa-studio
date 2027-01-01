@@ -1,38 +1,33 @@
-import { Refusal, type CraftRelease, type LiveEditors, type ModuleActivation, type ModuleAsset, type ModuleContribution, type ModuleDefinition } from '@sanaa/contracts';
+import { Refusal, type CraftRelease, type ModuleAsset, type ModuleDefinition } from '@sanaa/contracts';
 import { documentModule, type SourceUse } from '@sanaa/craft/document';
+import { withDocumentTools, type DocumentAccess } from '@sanaa/craft/document-tools';
+import { stem } from '@sanaa/craft/editor';
 import { pdfHygiene } from './contracts.js';
 import { pdfcraftEditor } from './editor.js';
 import { pdfcraftEngineArtifact } from './engine-artifact.js';
 import { pdfcraftManifest } from './manifest.js';
 import notices from './release-notices.json' with { type: 'json' };
 import { pdfCatalogs } from './src/catalog.js';
-import { documentTools } from './src/documents/tools.js';
-import type { PdfEngine, PdfFiles } from './src/ports.js';
+import { pdfEditorActions } from './src/editor-actions.js';
+import type { PdfEngine } from './src/ports.js';
 import { pdfTools } from './src/tools.js';
 
 export const pdfcraftRelease: CraftRelease = { ...pdfcraftEngineArtifact, notices, sandbox: 'staging-only' };
 
-/** The document tools stay registered so the module always matches its manifest. */
-const noEditors: LiveEditors = {
-  connect: async () => { throw new Refusal('unavailable', 'The PdfCraft editor page cannot be reached from this Studio.'); },
-};
-const noFiles: PdfFiles = {
-  read: async () => { throw new Refusal('unavailable', 'PdfCraft cannot read Library files in this Studio.'); },
-  write: async () => { throw new Refusal('unavailable', 'PdfCraft cannot stage files in this Studio.'); },
-};
-
 const pictureMimes = new Set<ModuleAsset['mime']>(['image/png', 'image/jpeg', 'image/gif']);
 
-function checkSource({ mime, name }: ModuleAsset, { operation }: SourceUse) {
-  if (operation !== 'pdf.from_images') {
-    if (mime !== 'application/pdf') throw new Refusal('invalid_input', 'Choose a PDF from the Library.');
-    return;
-  }
+function checkPdf({ mime }: ModuleAsset) {
+  if (mime !== 'application/pdf') throw new Refusal('invalid_input', 'Choose a PDF from the Library.');
+}
+
+function checkSource(asset: ModuleAsset, { operation }: SourceUse) {
+  if (operation !== 'pdf.from_images') return checkPdf(asset);
+  const { mime, name } = asset;
   if (pictureMimes.has(mime)) return;
   throw new Refusal('invalid_input', 'PdfCraft makes pages from PNG, JPEG or GIF pictures. "' + name + '" is ' + mime + '; export it as PNG or JPEG first.');
 }
 
-type Options = { engine?: PdfEngine; editors?: LiveEditors; customEngine?: boolean };
+type Options = { engine?: PdfEngine; customEngine?: boolean; access?: DocumentAccess };
 
 export function pdfcraftModule(options: Options = {}): ModuleDefinition {
   const jobs = documentModule({
@@ -46,21 +41,19 @@ export function pdfcraftModule(options: Options = {}): ModuleDefinition {
     source: checkSource,
     tools: pdfTools,
   });
-  return { ...jobs, contribute: activation => withDocumentTools(jobs, options, activation) };
-}
-
-/** The job tools, plus the ones that work on the PDF open in the editor. */
-function withDocumentTools(jobs: ModuleDefinition, { engine, editors = noEditors }: Options, activation: ModuleActivation) {
-  // The job module contributes at once, never as a promise.
-  const contribution = jobs.contribute(activation) as ModuleContribution;
-  // The job contribution has already refused a module without an engine.
-  const documents = documentTools({
-    engine: engine!, files: engine!.files ?? noFiles, editors, services: activation.services, signal: activation.signal,
-    version: pdfcraftRelease.version,
-  });
-  return {
-    ...contribution, tools: [...contribution.tools, ...documents.tools], derived: { ...contribution.derived, ...documents.derived },
-  };
+  return withDocumentTools(jobs, {
+    moduleId: 'pdfcraft', version: pdfcraftRelease.version, label: 'PdfCraft', namespace: 'pdf', noun: 'PDF', accepts: 'a PDF',
+    documentName(asset) {
+      checkPdf(asset);
+      return stem(asset.name) + '.pdf';
+    },
+    example: { command: 'file.properties', params: {} },
+    editHint: 'Leave out doc in params, and do not recognize text here: that is pdf.ocr.',
+    engine: options.engine && pdfEditorActions(options.engine),
+    paged: true, extension: 'pdf',
+    closedTools: 'pdf.look, which works without the editor (pdf.inspect for its page count and properties)',
+    searchWords: { look: ['current page', 'read open pdf'], edit: ['rotate page', 'delete page'] },
+  }, options.access);
 }
 
 export { pdfcraftEditor } from './editor.js';

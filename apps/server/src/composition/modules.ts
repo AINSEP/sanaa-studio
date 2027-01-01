@@ -46,7 +46,7 @@ export function productionModules(locations: EngineLocations, pdf = productionPd
   return [
     productionPhotoModule(locations),
     productionLightModule(locations),
-    pdfcraftModule({ engine: pdf, editors: locations.editors, customEngine: locations.paths?.pdfcraft !== undefined }),
+    pdfcraftModule({ engine: pdf, access: documentAccess(locations.editors), customEngine: locations.paths?.pdfcraft !== undefined }),
     productionSoundModule(locations),
     productionTextureModule(locations),
     productionEffectModule(locations),
