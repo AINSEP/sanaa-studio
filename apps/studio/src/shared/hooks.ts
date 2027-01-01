@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState, createEl
 import { FetchQueryProvider, useCachedLoader, useFetchQuery, useFetchQueryScope, useInvalidate } from '@jini-ai/ui/fetch-query';
 import { useT } from '@jini-ai/ui';
 import type { z } from 'zod';
-import { approvalReloadMessage, type BuiltinWorkspacePath, type ModulePath } from '@sanaa/contracts';
+import { approvalReloadMessage, type Failure, type BuiltinWorkspacePath, type ModulePath } from '@sanaa/contracts';
 import { isUnusableReply, type StudioApi } from './api.js';
 import { jobFollower } from './job-events.js';
 import { PageActive } from '../shell/page-slots.js';
@@ -78,7 +78,9 @@ type ReadRequest<T> = { api: StudioApi; id: string; args: string; schema: z.ZodT
 export type ReadState<T> = { value?: T; error?: Error; loading: boolean; retry(): void };
 
 /** The server's own reason, or that its answer did not fit. Anything else never reached it. */
-export class ReadFailure extends Error {}
+export class ReadFailure extends Error {
+  constructor(message: string, readonly code?: Failure['code']) { super(message); }
+}
 
 // Studio talks to this computer: losing the internet must not pause reads, and focus never refreshed them.
 const readEnvironment = { isOnline: () => true, subscribeOnline: () => () => undefined, subscribeFocus: () => () => undefined };
@@ -127,7 +129,7 @@ function useReadAgain({ scope, id, args, stamp, enabled, pollStamp, poll }: {
 
 export async function readTool(api: StudioApi, { id, args, schema }: Pick<ReadRequest<unknown>, 'id' | 'args' | 'schema'>) {
   const result = await api.invoke(id, JSON.parse(args));
-  if (!result.ok) throw new ReadFailure(result.message + (result.errorId ? ' (' + result.errorId + ')' : ''));
+  if (!result.ok) throw new ReadFailure(result.message + (result.errorId ? ' (' + result.errorId + ')' : ''), result.code);
   if (!schema.safeParse(result.value).success) throw new ReadFailure('Studio could not read the answer.');
   return { value: result.value };
 }

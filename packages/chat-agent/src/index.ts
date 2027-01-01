@@ -3,7 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import type { AgentRunTrackingOutcome, ObservabilityPort } from '@jini-ai/core/contracts/observability';
-import { chatRunMs, CliFailure, Refusal, SessionLost, type ChatEvent, type CliApprovalAnswer, type ConfirmCliAction, type ChatAgent, type ProviderId, type ProviderStatus, type WorkerTurn } from '@sanaa/contracts';
+import { chatRunMs, CliFailure, Refusal, SessionLost, type ChatEvent, type ConfirmCliAction, type ChatAgent, type ProviderId, type ProviderStatus, type WorkerTurn } from '@sanaa/contracts';
+import { ownerCards } from './worker-approvals.js';
 import { workerReply, workerRequest } from './worker-messages.js';
 import type { TraceSettings } from '@sanaa/trace-sqlite';
 import { spawnAgentProcess } from './process.js';
@@ -188,7 +189,7 @@ function request<T extends Asked>(input: Request<T>) {
       if (reply.type === 'event') { input.emit?.(reply.event); return; }
       if (reply.type === 'spawned') { input.spawned?.(); return; }
       if (reply.type === 'approval') { cards.ask(reply); return; }
-      if (reply.type === 'approval_withdrawn') { cards.withdraw(reply.ask); return; }
+      if (reply.type === 'approval_withdrawn') { cards.withdraw(reply); return; }
       cleanup();
       const failure = workerFailure({ reply, type, signal });
       if (failure) reject(failure.error);
@@ -205,27 +206,6 @@ function request<T extends Asked>(input: Request<T>) {
     catch (error) { cleanup(); reject(error); return; }
     if (signal?.aborted) cancel();
   });
-}
-
-/** The cards one request has open. Each ends when answered, when the worker withdraws it, or with the request. */
-function ownerCards({ child, id, signal, confirm }: { child: ChildProcess; id: string; signal?: AbortSignal; confirm?: ConfirmCliAction }) {
-  const open = new Map<string, AbortController>();
-  const answer = (ask: string, value: CliApprovalAnswer) => {
-    open.delete(ask);
-    if (child.connected) child.send({ type: 'approval', id, ask, answer: value }, () => undefined);
-  };
-  const unanswered = { confirmed: false, reason: 'abandoned' } as const;
-  return {
-    ask({ ask, request }: ReplyOf<'approval'>) {
-      if (!confirm) return answer(ask, unanswered);
-      const card = new AbortController();
-      open.set(ask, card);
-      const ends = signal ? AbortSignal.any([signal, card.signal]) : card.signal;
-      void confirm(request, ends).then(value => answer(ask, value), () => answer(ask, unanswered));
-    },
-    withdraw(ask: string) { open.get(ask)?.abort(); },
-    close() { for (const card of open.values()) card.abort(); },
-  };
 }
 
 function workerFailure({ reply, type, signal }: { reply: Reply; type: string; signal?: AbortSignal }) {
