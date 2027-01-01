@@ -1,5 +1,6 @@
+import { LoadFailureNotice } from '@jini-ai/ui';
 import { Button } from '@jini-ai/ui-kit/react';
-import { asset, craftFinalStates, craftJob, isNativeCraftAsset, type Asset, type MediaKind, type ModulePageProps, type ModuleViewHost } from '@sanaa/contracts';
+import { asset, craftFinalStates, craftJob, isNativeCraftAsset, monitoringNotice, type Asset, type MediaKind, type ModulePageProps, type ModuleViewHost } from '@sanaa/contracts';
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import { useFollowJob } from '../shared/job-follower.js';
@@ -58,7 +59,7 @@ export function CraftPanel({ page, listing, actions }: {
 }) {
   const { host: { t }, formats, switchSource } = page;
   const { items, next, loadMore } = listing;
-  const { inspectAsset, inspectResult, exportAsset, createDocument, job } = actions;
+  const { inspectAsset, inspectResult, exportAsset, createDocument, job, monitoring } = actions;
   return <div className="panel">
     {switchSource}
     {page.create && <NewAnimation createDocument={createDocument} t={t}/>}
@@ -71,6 +72,7 @@ export function CraftPanel({ page, listing, actions }: {
     </Fields>
     {next && <Button variant="secondary" agentHandle="craft-next-page" onPress={loadMore}>{t('Next page')}</Button>}
     {job && <CraftResult job={job} t={t}/>}
+    {monitoring && <LoadFailureNotice {...monitoringNotice(t, monitoring, monitoring.retry)}/>}
     {inspectResult && <details>
       <summary>{t('Inspection result')}</summary>
       <pre className="inspector-hint" tabIndex={0} role="region" aria-label={t('Inspection result')}

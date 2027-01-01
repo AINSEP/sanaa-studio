@@ -1,6 +1,6 @@
 import type { ChangeEvent } from 'react';
-import { ProgressCard, RemixIcon } from '@jini-ai/ui';
-import type { CanvasInspectorPanelProps } from '@sanaa/contracts';
+import { LoadFailureNotice, ProgressCard, RemixIcon } from '@jini-ai/ui';
+import { monitoringNotice, type CanvasInspectorPanelProps } from '@sanaa/contracts';
 import { photoCopy, type PhotoCopy } from './copy.js';
 import { EditForms } from './EditForms.js';
 import { usePhotoPanel } from './hooks.js';
@@ -34,6 +34,7 @@ export function AdjustPanel({ context }: CanvasInspectorPanelProps) {
       </div>
     </fieldset>
     {model.job && <JobStatus model={model} job={model.job} copy={copy}/>}
+    {model.monitoring && <LoadFailureNotice {...monitoringNotice(t, model.monitoring, model.retryMonitoring)}/>}
     {image && <EditForms key={image.assetId} size={editSize(image, model.oriented)} actions={model} draft={model.draft} copy={copy} disabled={reason !== undefined}/>}
   </div>;
 }

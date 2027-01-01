@@ -1,8 +1,8 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { z } from 'zod';
-import { useT } from '@jini-ai/ui';
+import { LoadFailureNotice, useT } from '@jini-ai/ui';
 import { Button, ConfirmDialog } from '@jini-ai/ui-kit/react';
-import { engineJob, moduleListing, type EngineJob, type ModuleListing, type RouteTable } from '@sanaa/contracts';
+import { engineJob, moduleListing, monitoringNotice, type EngineJob, type ModuleListing, type MonitoringError, type RouteTable } from '@sanaa/contracts';
 import type { Session } from '../shared/hooks.js';
 import { useHostReads, useMountedFollow } from '../shared/hooks.js';
 import { engineJobTool, engineJobUpdate } from '../shared/engine-job.js';
@@ -54,14 +54,15 @@ export function useModules(session: Pick<Session, 'api' | 'invoke'>, changed: ()
     if (mounted.current) onChanged.current();
   }, [refresh]);
   const { followJob } = useHostReads(api, noRefresh);
-  const follow = useEngineJobs(useMountedFollow(followJob), setItems, finish);
+  const { follow, unchecked } = useEngineJobs(useMountedFollow(followJob), setItems, finish);
   const retry = useCallback(async () => {
     const next = await refresh();
     for (const item of next ?? []) if (item.engine?.state === 'installing' && item.engine.job) follow(item.engine.job);
   }, [refresh, follow]);
   useEffect(() => { void retry(); }, [retry]);
   return {
-    items, status, retry, busy,
+    items, status, retry, busy, unchecked,
+    recheck: follow,
     add: (id: string) => settle(id, invoke('modules.install', { id })),
     remove: (id: string) => settle(id, invoke('modules.uninstall', { id })),
     install: async (id: string) => {
@@ -78,14 +79,18 @@ export function useModules(session: Pick<Session, 'api' | 'invoke'>, changed: ()
 function useEngineJobs(follow: ReturnType<typeof useMountedFollow>, setItems: ReturnType<typeof useModuleCatalog>['setItems'],
   finish: (job: EngineJob) => Promise<void>) {
   const following = useRef(new Set<string>());
+  /** Downloads Studio cannot check right now, by job ID. They are still running as far as it knows. */
+  const [unchecked, setUnchecked] = useState<Readonly<Record<string, MonitoringError | undefined>>>({});
   useEffect(() => () => following.current.clear(), []);
-  return useCallback((job: EngineJob) => {
+  const follower = useCallback((job: EngineJob) => {
     if (following.current.has(job.id)) return;
+    setUnchecked(current => ({ ...current, [job.id]: undefined }));
     setItems(current => withJob(current, job));
     if (job.state !== 'running') return;
     following.current.add(job.id);
     const stop = follow(engineJobTool, job, value => {
       const next = engineJobUpdate.safeParse(value).data;
+      setUnchecked(current => current[job.id] ? { ...current, [job.id]: undefined } : current);
       if (next) setItems(current => withJob(current, next));
       // A terminal update is followed by the shared refresh before we release this subscription.
       if (next && next.state !== 'running') queueMicrotask(() => {
@@ -93,8 +98,16 @@ function useEngineJobs(follow: ReturnType<typeof useMountedFollow>, setItems: Re
         stop();
         void finish(next);
       });
+    }, error => {
+      setUnchecked(current => ({ ...current, [job.id]: error }));
+      // Release this subscription so that a retry can follow the same download again.
+      queueMicrotask(() => {
+        following.current.delete(job.id);
+        stop();
+      });
     });
   }, [follow, setItems, finish]);
+  return { follow: follower, unchecked };
 }
 
 function withJob(items: ModuleListing[] | undefined, job: EngineJob) {
@@ -146,7 +159,7 @@ function ModuleRow({ item, model, children }: { item: ModuleListing; model: Mode
       <h2>{t(item.label)}</h2>
       <p>{t(item.description)}</p>
       <p className="module-meta">{t('Version')} {item.version} · {t('Free')} · {item.installed ? t('Installed') : t('Not installed')}</p>
-      {engine && <EngineStatus engine={engine} installed={item.installed}/>}
+      {engine && <EngineStatus engine={engine} installed={item.installed} model={model}/>}
       {children}
     </div>
     <ModuleActions item={item} model={model}/>
@@ -174,15 +187,17 @@ function useHashFocus(items?: ModuleListing[]) {
 }
 
 /** The engine's state in words, its download progress, and why the last download stopped. */
-function EngineStatus({ engine, installed }: { engine: Engine; installed: boolean }) {
+function EngineStatus({ engine, installed, model }: { engine: Engine; installed: boolean; model: Model }) {
   const t = useT();
   const job = engine.job;
+  const unchecked = job?.state === 'running' ? model.unchecked?.[job.id] : undefined;
   return <div className="module-engine">
     <p className="module-meta">{engineNote(t, engine)}</p>
     {job?.state === 'running' && engine.state === 'installing' && <>
       <progress value={job.bytes} max={job.total || 1} aria-label={t('Engine download')}/>
       <p className="module-meta">{phaseLabel(t, job)}</p>
     </>}
+    {job && unchecked && <LoadFailureNotice {...monitoringNotice(t, unchecked, () => model.recheck(job))}/>}
     {!!engine.notices?.length && <details>
       <summary>{t('License notices')}</summary>
       {engine.notices.map(notice => <details key={notice.name}><summary>{notice.name}</summary><pre className="module-notice">{notice.text}</pre></details>)}

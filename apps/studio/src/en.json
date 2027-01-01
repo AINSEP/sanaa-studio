@@ -1285,5 +1285,16 @@
   "Value for {name}": "Value for {name}",
   "Do not save": "Do not save",
   "Paste the text of a SKILL.md file": "Paste the text of a SKILL.md file",
-  "Replace": "Replace"
+  "Replace": "Replace",
+  "Can’t check right now. This is the last status Studio saw.": "Can’t check right now. This is the last status Studio saw.",
+  "Check again": "Check again",
+  "Checking again…": "Checking again…",
+  "Copied": "Copied",
+  "Could not copy": "Could not copy",
+  "Studio could not read the Library.": "Studio could not read the Library.",
+  "This job is no longer available. Start a new job if needed.": "This job is no longer available. Start a new job if needed.",
+  "Studio could not open job updates. Refresh to check the job status.": "Studio could not open job updates. Refresh to check the job status.",
+  "Studio lost the connection to job updates.": "Studio lost the connection to job updates.",
+  "Studio received an invalid job update. Refresh to check the job status.": "Studio received an invalid job update. Refresh to check the job status.",
+  "Studio could not check the job status.": "Studio could not check the job status."
 }

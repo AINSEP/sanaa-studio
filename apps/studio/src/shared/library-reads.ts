@@ -65,11 +65,11 @@ export async function readAssetPage(read: ModuleViewHost['read'], kind?: MediaKi
       : { ok: true as const, value: await read('library.list', input) };
     if (result && !result.ok) return { problem: result };
     const data = pickerPage.safeParse(result?.value).data;
-    if (!data) return { problem: { code: 'invalid_input', message: 'Invalid Library page' } };
+    if (!data) return { problem: { code: 'invalid_input', message: 'The local server sent a reply Studio could not use.' } };
     return { items: data.items, next: data.next ?? undefined };
   } catch (error) {
     if (isUnusableReply(error)) return { problem: { code: error.code, message: error.message } };
-    return { problem: { code: 'disconnected', message: 'Library read interrupted' } };
+    return { problem: { code: 'disconnected', message: 'Studio could not reach the local server.' } };
   }
 }
 
