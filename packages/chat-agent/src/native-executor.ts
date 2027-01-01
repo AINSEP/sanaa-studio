@@ -1,3 +1,4 @@
+import { withPictureStore } from './codex-pictures/store.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { join } from 'node:path';
 import { createAgentRuntimeBindings, createNativeAgentRuntime } from '@jini-ai/agent-runtime';
@@ -100,7 +101,7 @@ function openNativeExecutor({ env, state, daemonUrl, driver, released }: {
   // Only the runtime sees the driver's variables. CLIs launch from `env`, without them.
   const native = driver ? createNativeAgentRuntime({ env: { ...env, ...driver } }, { allowExternalDriver: true, isPackaged: false })
     : createNativeAgentRuntime({ env });
-  const agentRuntime = createAgentRuntimeBindings({ runtime: native }, { codexSessionStoreDir: join(state, 'codex-state') });
+  const agentRuntime = withPictureStore(createAgentRuntimeBindings({ runtime: native }, { codexSessionStoreDir: join(state, 'codex-state') }), state);
   const executor = createAgentExecutor({ lifecycle, hostEnv: env, agentRuntime, runtime: {
     spawn(args, options) {
       const run = dispatching.getStore();

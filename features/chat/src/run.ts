@@ -1,5 +1,5 @@
 import type { ReplyRedactor } from './ports.js';
-import { chatRunMs, chatTextChunks, Refusal, type ChatEvent, type ChatMessage, type Failure } from '@sanaa/contracts';
+import { chatRunCeilingMs, chatRunMs, chatTextChunks, Refusal, type ChatEvent, type ChatMessage, type Failure } from '@sanaa/contracts';
 
 export type RunFailure = Omit<Failure, 'ok'>;
 export type Frame = ChatEvent | ({ kind: 'error' } & RunFailure) | { kind: 'end'; status: 'succeeded' | 'canceled' };
@@ -17,15 +17,16 @@ export interface ActiveRun {
   mcpReady(): void;
   revoke(): void;
   stop(): void;
-  pendingJobs: { count: number };
-  expire(): void;
+  pendingJobs: { count: number; running: number; activity(): void };
+  /** Stop the reply: it went quiet, or it reached the longest a reply may run. */
+  expire(reason?: 'idle' | 'ceiling'): void;
   isStopped(): boolean;
   attach(write: (frame: Frame) => void): () => void;
   finish(failure?: RunFailure): void;
 }
 
 export function createRun(required: { id: string; token: string; assistant: ChatMessage; redactor: ReplyRedactor; now(): number; timing(stage: 'mcp-ready' | 'first-text', ms: number): void }): ActiveRun {
-  const pendingJobs = { count: 0 };
+  const pendingJobs = { count: 0, running: 0, activity() {} };
   const abort = new AbortController();
   const events: ChatEvent[] = [];
   const reader = replyReader(events);
@@ -48,7 +49,11 @@ export function createRun(required: { id: string; token: string; assistant: Chat
     reader.send(event);
   }
   return {
-    id: required.id, token: required.token, assistant: required.assistant, events, emit, signal: abort.signal,
+    id: required.id, token: required.token, assistant: required.assistant, events, signal: abort.signal,
+    emit(event) {
+      if (!abort.signal.aborted) pendingJobs.activity();
+      emit(event);
+    },
     flushText,
     noteCost() {
       if ((!expired && !stopped) || required.assistant.agentId === 'local') return;
@@ -60,7 +65,7 @@ export function createRun(required: { id: string; token: string; assistant: Chat
     stop() { if (!reader.ended() && !abort.signal.aborted) { stopped = true; abort.abort(); } },
     revoke() { abort.abort(); },
     pendingJobs,
-    expire() { expired = true; abort.abort(limitReached(pendingJobs.count)); },
+    expire(reason = 'idle') { expired = true; abort.abort(limitReached(pendingJobs.count, reason)); },
     isStopped: () => stopped,
     attach: reader.attach,
     finish(failure?: RunFailure) {
@@ -107,10 +112,11 @@ function replyTiming({ now, timing }: { now(): number; timing(stage: 'mcp-ready'
   };
 }
 
-function limitReached(count: number) {
+function limitReached(count: number, reason: 'idle' | 'ceiling') {
   const jobs = count ? ' ' + count + (count === 1 ? ' job is' : ' jobs are') + ' still queued or running.' : '';
-  return new Refusal('unavailable', 'The reply stopped at the ' + chatRunMs / 60_000
-    + '-minute limit. Studio kept your finished work.' + jobs + ' Send another message to continue.');
+  const why = reason === 'idle' ? 'after ' + chatRunMs / 60_000 + ' minutes with no activity'
+    : 'at the ' + chatRunCeilingMs / 3_600_000 + '-hour limit';
+  return new Refusal('unavailable', 'The reply stopped ' + why + '. Studio kept your finished work.' + jobs + ' Send another message to continue.');
 }
 
 /** Text may split a credential across deltas. Both the reader and chat history use the same masked events. */

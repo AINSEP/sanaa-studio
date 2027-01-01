@@ -1,3 +1,4 @@
+import { attachPictures, pictureBaseline } from './native-pictures.js';
 import { randomUUID } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -9,7 +10,7 @@ import type { ChatMedia } from '../composition/bridges/chat-files.js';
 import { attachmentBlobs, receipt, snapshot } from './outputs.js';
 import { allowedContentTypes, generatedName, localResult, providerBytes, type Render } from './jini.js';
 
-type Grant = { inputs: Set<string>; saved: Map<string, Promise<Asset>>; folder?: string; tool: string; runId: string; runSignal: AbortSignal };
+type Grant = { picture?: boolean; inputs: Set<string>; saved: Map<string, Promise<Asset>>; folder?: string; tool: string; runId: string; runSignal: AbortSignal };
 /** Configured providers resolve only completed results belonging to this exact turn. No generation or spend. */
 export type MediaResults = (request: Pick<Grant, 'runId' | 'runSignal'> & { resultId: string; signal?: AbortSignal }) =>
   Promise<(Render & { tool: string }) | undefined>;
@@ -17,7 +18,7 @@ const source = z.strictObject({ path: z.string().min(1).max(4096).regex(/^[^:?/#
   .refine(input => Boolean(input.path) !== Boolean(input.resultId));
 const refused = () => new Refusal('invalid_input', 'Choose media generated in this chat or a completed provider result.');
 
-export function generatedMedia(root: string, results?: MediaResults) {
+export function generatedMedia(root: string, results?: MediaResults, nativePictures?: string) {
   // The signal belongs to one authenticated invocation of the provider, even if a run ID is reused.
   const grants = new WeakMap<AbortSignal, Grant>();
   function wrap(provider: ChatProvider, media: () => ChatMedia): ChatProvider {
@@ -27,11 +28,15 @@ export function generatedMedia(root: string, results?: MediaResults) {
       if (turn.provider === 'local') return provider.run(input);
       const folder = turn.fullAccess ? await chatFolder(root, turn.workingDirectory, turn.conversationId).catch(() => undefined) : undefined;
       const inputs = await attachmentBlobs(turn, signal).catch(() => undefined);
+      const baseline = inputs && await pictureBaseline(input, root, nativePictures);
       const outputs = inputs && snapshot(folder, turn);
       const grant: Grant = { inputs: inputs ?? new Set(), saved: new Map(), folder, tool: turn.provider, runId: turn.id, runSignal: signal };
       grants.set(signal, grant);
       try {
         const result = await provider.run(input);
+        const pictures = await baseline?.(result.session);
+        if (pictures) await attachPictures(input, pictures, path => save({ media: media(), input: source.parse({ path }),
+          signal, grant: { ...grant, folder: pictures.folder, picture: true }, automatic: true }));
         const note = await receipt({ outputs, signal, saved: grant.saved,
           save: async path => save({ media: media(), input: source.parse({ path }), signal, grant, automatic: true }) });
         if (note) input.emit({ kind: 'text', text: '\n\n' + note });
@@ -67,7 +72,7 @@ class AttachmentCopy extends Error {}
 async function accept(files: ChatMedia['files'], grant: Grant, { bytes, declaredBytes }: { bytes: Buffer | AsyncIterable<Buffer>; declaredBytes?: number }) {
   const { uploadId } = await files.stage(bytes, { declaredBytes });
   try {
-    return await files.accept(uploadId, allowedContentTypes, blob => {
+    return await files.accept(uploadId, grant.picture ? new Set(['image/png']) : allowedContentTypes, blob => {
       // Check the digest of the staged bytes before the Library keeps a permanent copy.
       if (grant.inputs.has(blob)) throw new AttachmentCopy();
     });

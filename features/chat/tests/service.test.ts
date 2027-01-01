@@ -49,7 +49,7 @@ async function until<T>(read: () => T | undefined): Promise<T> {
   throw new Error('Timed out waiting for the chat run.');
 }
 
-test('the 15-minute limit keeps partial text and explains how to continue', async context => {
+test('fifteen quiet minutes keep the partial text and explain how to continue', async context => {
   context.mock.timers.enable({ apis: ['setTimeout'] });
   const { history, saved } = fakeHistory();
   let begin!: () => void;
@@ -67,7 +67,7 @@ test('the 15-minute limit keeps partial text and explains how to continue', asyn
   context.mock.timers.tick(15 * 60_000);
   context.mock.timers.reset();
   const failed = await until(() => saved.find(row => row.runStatus === 'failed'));
-  assert.match(failed.content, /Partial reply\s+The reply stopped at the 15-minute limit.*finished work.*Send another message to continue/i);
+  assert.match(failed.content, /Partial reply\s+The reply stopped after 15 minutes with no activity.*finished work.*Send another message to continue/i);
   assert.doesNotMatch(failed.content, /job/i);
 });
 
@@ -442,7 +442,7 @@ test('stopping one millisecond before the deadline keeps partial text as cancell
   context.mock.timers.reset();
   const row = await until(() => saved.find(message => message.runStatus === 'canceled'));
   assert.match(row.content, /Opening paragraph/);
-  assert.doesNotMatch(row.content, /15-minute limit/);
+  assert.doesNotMatch(row.content, /The reply stopped/);
   assert.deepEqual(saved.filter(message => message.role === 'assistant').map(message => [message.id, message.runStatus]),
     [[row.id, 'running'], [row.id, 'canceled']]);
 });
@@ -465,7 +465,53 @@ test('the injected deadline expires a partial reply and releases the timer', asy
   } });
   await service.start({ message: 'Hello', provider: 'local' });
   const row = await until(() => saved.find(message => message.runStatus === 'failed'));
-  assert.deepEqual(scheduled, [900_000]);
-  assert.match(row.content, /First line\s+The reply stopped at the 15-minute limit/);
-  assert.equal(released, 1);
+  assert.deepEqual(scheduled, [900_000, 900_000]);
+  assert.match(row.content, /First line\s+The reply stopped after 15 minutes with no activity/);
+  assert.equal(released, 2);
+});
+
+for (const activity of ['output', 'job'] as const) test(activity + ' extends the idle window but silence still expires', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const { history } = fakeHistory();
+  let begin!: (emit: (event: ChatEvent) => void) => void;
+  const ready = new Promise<(event: ChatEvent) => void>(resolve => { begin = resolve; });
+  const provider = fakeProvider(async ({ emit, signal }) => {
+    begin(emit);
+    await new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }));
+    return {};
+  });
+  const service = serviceWith({ history, provider });
+  const { id } = await service.start({ message: 'Hello', provider: 'local' });
+  const emit = await ready;
+  const run = service.run(id)!;
+  context.mock.timers.tick(899_999);
+  if (activity === 'output') emit({ kind: 'text', text: 'More' });
+  else run.pendingJobs.running = 1;
+  context.mock.timers.tick(1);
+  assert.equal(run.signal.aborted, false);
+  run.pendingJobs.running = 0;
+  context.mock.timers.tick(900_000);
+  assert.equal(run.signal.aborted, true);
+});
+
+test('a reply that never goes quiet still stops at the 24-hour limit, and says so', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const { history, saved } = fakeHistory();
+  let begin!: () => void;
+  const started = new Promise<void>(resolve => { begin = resolve; });
+  const provider = fakeProvider(async ({ signal }) => {
+    begin();
+    await new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }));
+    signal.throwIfAborted();
+    return {};
+  });
+  const service = serviceWith({ history, provider });
+  const { id } = await service.start({ message: 'Hello', provider: 'local' });
+  await started;
+  service.run(id)!.pendingJobs.running = 1;
+  // One step per quiet window, so each check runs and renews before the next.
+  for (let window = 0; window < 24 * 4; window++) context.mock.timers.tick(15 * 60_000);
+  context.mock.timers.reset();
+  const failed = await until(() => saved.find(row => row.runStatus === 'failed'));
+  assert.match(failed.content, /The reply stopped at the 24-hour limit/);
 });

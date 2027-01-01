@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import type { AgentRunTrackingOutcome, ObservabilityPort } from '@jini-ai/core/contracts/observability';
-import { chatRunMs, CliFailure, Refusal, SessionLost, type ChatEvent, type ConfirmCliAction, type ChatAgent, type ProviderId, type ProviderStatus, type WorkerTurn } from '@sanaa/contracts';
+import { chatRunCeilingMs, CliFailure, Refusal, SessionLost, type ChatEvent, type ConfirmCliAction, type ChatAgent, type ProviderId, type ProviderStatus, type WorkerTurn } from '@sanaa/contracts';
 import { ownerCards } from './worker-approvals.js';
 import { workerReply, workerRequest } from './worker-messages.js';
 import type { TraceSettings } from '@sanaa/trace-sqlite';
@@ -13,6 +13,7 @@ import { externalDriverEnvironment } from './external-driver.js';
 import { accessMode, sessionScope, threadDirectory } from './profile.js';
 import type { z } from 'zod';
 
+export { pictureStore } from './codex-pictures/store.js';
 export { accessMode, conversationDirectory, outputFolder, sessionScope, threadDirectory } from './profile.js';
 export { externalDriverTools } from './external-driver.js';
 
@@ -156,7 +157,7 @@ async function trackedRun({ turn, signal, observability, ask }: Pick<AgentRun, '
 
 type Asked = 'inventory' | 'agents' | 'done';
 /** Model discovery runs every installed CLI, so it gets longer than a sign-in check. */
-const replyMs = { inventory: 20_000, agents: 45_000, done: chatRunMs + 20_000 } as const;
+const replyMs = { inventory: 20_000, agents: 45_000, done: chatRunCeilingMs + 20_000 } as const;
 type Request<T> = {
   type: T; id: string; child: ChildProcess; payload: Pull; signal?: AbortSignal;
   emit?(event: ChatEvent): void; spawned?(): void; confirm?: ConfirmCliAction; retire(worker: ChildProcess): void;

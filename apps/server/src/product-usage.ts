@@ -6,7 +6,7 @@ import type { LocalTrace } from '@sanaa/trace-sqlite';
 export function bindProductUsage(port: LocalTrace['productAnalytics'], catalog: readonly ModuleDefinition[]) {
   const screens = new Map(builtinScreens);
   for (const { manifest } of catalog) {
-    for (const route of manifest.routes) screens.set(route.path, 'module');
+    for (const route of manifest.routes) screens.set(route.path, 'module.' + route.path.split('/').slice(2).join('.').replaceAll('-', '_'));
   }
   function count(name: string) {
     try {

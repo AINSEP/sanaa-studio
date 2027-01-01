@@ -1,4 +1,4 @@
-import { chatRunMs, chosenProvider, CliFailure, Refusal, SessionLost, threadId, type ChatAgent, type ChatInput, type ChatMessage, type ClaimedAttachment, type Conversation, type ProviderId, type ProviderStatus } from '@sanaa/contracts';
+import { chatRunCeilingMs, chatRunMs, chosenProvider, CliFailure, Refusal, SessionLost, threadId, type ChatAgent, type ChatInput, type ChatMessage, type ClaimedAttachment, type Conversation, type ProviderId, type ProviderStatus } from '@sanaa/contracts';
 import type { ReplyRedactor, ChatAttachments, ChatHistory, ChatProvider, ChatSelection, ChatSettingsStore, Turn } from './ports.js';
 import { HISTORY_ROWS, promptHistory } from './prompt-history.js';
 import { createRun, type RunFailure } from './run.js';
@@ -218,9 +218,28 @@ function scheduleDeadline(expire: () => void, ms: number) {
   return () => clearTimeout(timer);
 }
 
+function watchActivity(run: Run, schedule = scheduleDeadline) {
+  const ceiling = setTimeout(() => run.expire('ceiling'), chatRunCeilingMs);
+  let cancel = schedule(check, chatRunMs);
+  function check() {
+    if (run.pendingJobs.running > 0) renew();
+    else run.expire();
+  }
+  function renew() {
+    cancel();
+    if (!run.signal.aborted) cancel = schedule(check, chatRunMs);
+  }
+  run.pendingJobs.activity = renew;
+  return () => {
+    run.pendingJobs.activity = () => {};
+    clearTimeout(ceiling);
+    cancel();
+  };
+}
+
 async function execute(job: Execution) {
   const { deps, run, input } = job;
-  const cancelDeadline = (deps.deadline ?? scheduleDeadline)(run.expire, chatRunMs);
+  const cancelDeadline = watchActivity(run, deps.deadline);
   const id = input.conversationId ?? threadId;
   let failure: RunFailure | undefined;
   // The worker can finish writing its run before the host receives the failure.

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { threadDirectory } from '@sanaa/chat-agent';
 import { randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, readdir, rename, rm, symlink, truncate, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, readdir, rename, rm, symlink, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -125,4 +125,44 @@ test('concurrent retries of a generated file return the same Library item', asyn
   });
   assert.equal(new Set(ids).size, 1);
   assert.equal((await app.host.library.counts({})).all, 1);
+});
+
+// Codex has named its pictures both ways: by image call, and by the command that made them.
+for (const name of ['ig_result.png', 'exec-884cb637-0000-4000-8000-000000000000.png']) test('native pictures attach only fresh results from the completed session: ' + name, async t => {
+  // The filing refuses linked folders, and the macOS temporary folder is reached through a link.
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'studio-native-')));
+  const nativePictures = join(root, 'pictures');
+  const session = randomUUID();
+  const folder = join(nativePictures, session);
+  await mkdir(nativePictures);
+  const old = join(nativePictures, 'old.png');
+  await writeFile(old, artwork);
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const host = await compose({ root, nativePictures, path: '', parentPid: process.pid, pid: process.pid, windows: false, modules: [],
+    agent: { inventory: async () => [], async run({ emit }) {
+      // Let the filesystem clock advance past the pre-launch snapshot.
+      await new Promise(resolve => setTimeout(resolve, 30));
+      await mkdir(folder);
+      const other = join(nativePictures, randomUUID());
+      await mkdir(other);
+      await writeFile(join(other, 'ig_other.png'), artwork);
+      await symlink(old, join(folder, 'ig_link.png'));
+      await writeFile(join(folder, 'ig_bad.png'), 'unfinished');
+      await writeFile(join(folder, name), Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'));
+      emit({ kind: 'text', text: 'Done.' });
+      return { session };
+    } } });
+  t.after(() => host.close());
+  const { id } = await host.chat.start({ provider: 'codex', message: 'Fixture' });
+  await new Promise<void>(resolve => host.chat.run(id)!.attach(frame => {
+    if (frame.kind === 'end' || frame.kind === 'error') resolve();
+  }));
+  assert.equal((await host.library.counts({})).all, 1);
+  const reply = (await host.chat.read()).at(-1);
+  const picture = reply?.events?.find(event => event.kind === 'tool_result');
+  const url = picture?.media?.[0]?.url;
+  assert.ok(url && url.startsWith('/api/assets/'));
+  assert.equal((await host.library.get(url.slice('/api/assets/'.length))).mime, 'image/png');
+  assert.doesNotMatch(JSON.stringify(reply), /ig_result|ig_link|ig_bad|exec-884cb637/);
 });

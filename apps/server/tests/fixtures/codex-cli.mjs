@@ -1,7 +1,7 @@
 // Deliberately scripted CLI wire fixture. It never calls any model API.
 import assert from 'node:assert/strict';
 import { appendFileSync, existsSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
@@ -89,6 +89,22 @@ async function deleteReply(say) {
   say.completed();
 }
 
+// Says what the page context call returned, as a tool result or as text.
+function report(say, { prompt, resumed, content }) {
+  if (prompt.includes('fixture tool only')) return say.tool('tool-1', { content: [{ type: 'text', text: JSON.stringify(content) }] });
+  say.text('text-1', (resumed ? 'Resumed' : 'Started') + ' fixture at ' + content.route);
+}
+
+// Saves a picture where the real CLI does: a folder named after its own session.
+async function nativePictureReply(say) {
+  const folder = join(process.env.CODEX_HOME, 'generated_images', session);
+  await mkdir(folder, { recursive: true });
+  await writeFile(join(folder, 'ig_fixture.png'), Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'));
+  say.text('text-1', 'Done.');
+  say.completed();
+}
+
 async function reply({ prompt: userPrompt, resumed, images }, say) {
   // What this launch and turn were given, for tests that check them.
   appendFileSync(new URL('./calls.jsonl', import.meta.url), JSON.stringify({ args, cwd: process.cwd(), prompt: userPrompt, pid: process.pid, images }) + '\n');
@@ -100,6 +116,7 @@ async function reply({ prompt: userPrompt, resumed, images }, say) {
   say.started();
   if (userPrompt.includes('fixture auth error')) return say.failed({ message: 'HTTP 401 Unauthorized from the fixture provider.' });
   if (userPrompt.includes('fixture delete')) return deleteReply(say);
+  if (userPrompt.endsWith('Draw a native fixture')) return nativePictureReply(say);
   if (userPrompt.endsWith('Draw a fixture logo')) {
     await writeFile('logo.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"/>');
     say.text('text-1', 'Here is your first logo.');
@@ -112,8 +129,7 @@ async function reply({ prompt: userPrompt, resumed, images }, say) {
   const content = JSON.parse((await response.json()).result.content[0].text);
   if (process.env.OPENAI_API_KEY) throw new Error('Fixture unexpectedly inherited an API key.');
   if (!userPrompt.includes('fixture')) throw new Error('CLI did not receive prompt on stdin.');
-  if (userPrompt.includes('fixture tool only')) say.tool('tool-1', { content: [{ type: 'text', text: JSON.stringify(content) }] });
-  else say.text('text-1', (resumed ? 'Resumed' : 'Started') + ' fixture at ' + content.route);
+  report(say, { prompt: userPrompt, resumed, content });
   if (userPrompt.includes('wait for fixture stop')) {
     say.text('text-2', 'Waiting in fixture process ' + process.pid + '.');
     await new Promise(resolve => setInterval(resolve, 60_000));

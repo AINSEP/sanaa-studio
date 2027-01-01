@@ -69,3 +69,23 @@ test('a catalog view waits for readiness and includes time before mount', async 
     assert.ok(views()[0].timing.durationMs >= 75);
   } finally { events.dispose(); }
 });
+
+test('a browser script error retains its diagnostic and build coordinates without the address', async () => {
+  const target = Object.assign(new EventTarget(), { location: { origin: 'https://studio.invalid' } });
+  const sent: string[] = [];
+  const events = startPageEvents(target, { fetch: async (_url, input) => {
+    sent.push(String(input?.body));
+    return new Response('{}');
+  } });
+  try {
+    target.dispatchEvent(Object.assign(new Event('error'), {
+      message: 'Uncaught TypeError: Invalid array length',
+      filename: 'https://studio.invalid/assets/CanvasPage-90d2acc3.js?private', lineno: 29, colno: 6,
+    }));
+    await events.flush();
+    const body = sent.join('');
+    assert.match(body, /Invalid array length/);
+    assert.match(body, /CanvasPage-90d2acc3.js:29:6/);
+    assert.doesNotMatch(body, /studio.invalid|private/);
+  } finally { events.dispose(); }
+});
