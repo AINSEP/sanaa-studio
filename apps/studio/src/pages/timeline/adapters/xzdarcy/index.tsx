@@ -117,11 +117,11 @@ function widgetHandlers({ model, onIntent, onSeek }: TimelineViewProps, input: {
     onActionMoveEnd: ({ action, row, start }) => {
       restore();
       const track = release.current ? rowAt(release.current) : undefined;
-      emit(dragIntent(model, action.id, scale, { start, track: track ?? Number(row.id) }));
+      emit(dragIntent(model, { key: action.id, scale }, { start, track: track ?? Number(row.id) }));
     },
     onActionResizeEnd: ({ action, dir, start, end }) => {
       restore();
-      emit(dragIntent(model, action.id, scale, { start, end, dir }));
+      emit(dragIntent(model, { key: action.id, scale }, { start, end, dir }));
     },
     onClickAction: event => event.stopPropagation(),
     onClickActionOnly: (_event, { action, time }) => {
@@ -160,5 +160,5 @@ function dropSource(event: DragEvent, props: TimelineViewProps, input: { scale: 
   const track = rowAt({ x: event.clientX, y: event.clientY });
   const rect = input.timeline?.target?.getBoundingClientRect();
   if (track === undefined || !rect) return;
-  onIntent(dropIntent(model, source, track, input.scale, event.clientX - rect.left + input.scroll));
+  onIntent(dropIntent(model, source, { track, scale: input.scale, offset: event.clientX - rect.left + input.scroll }));
 }

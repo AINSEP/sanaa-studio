@@ -109,13 +109,13 @@ test('a refused cross-track drag refreshes without selecting or saving a specula
 
 test('track moves, frame rounding and zoom-dependent trim snapping preserve the clip address', () => {
   const key = '0:1';
-  assert.equal(dragIntent(model, key, 30, { start: 15, track: 0 }), undefined);
-  assert.deepEqual(dragIntent(model, key, 30, { start: 15, track: 1 }), { kind: 'move', key, toTrack: 1, at: at(15) });
-  assert.deepEqual(dragIntent({ ...model, rate: 29.97 }, key, 30, { start: 22.6, track: 1 }),
+  assert.equal(dragIntent(model, { key, scale: 30 }, { start: 15, track: 0 }), undefined);
+  assert.deepEqual(dragIntent(model, { key, scale: 30 }, { start: 15, track: 1 }), { kind: 'move', key, toTrack: 1, at: at(15) });
+  assert.deepEqual(dragIntent({ ...model, rate: 29.97 }, { key, scale: 30 }, { start: 22.6, track: 1 }),
     { kind: 'move', key, toTrack: 1, at: at(23, 29.97) });
   const resize = { start: 15, end: 47, dir: 'right' } as const;
   for (const [scale, frame] of [[96, 45], [8, 47]] as const) {
-    assert.deepEqual(dragIntent(model, key, scale, resize), { kind: 'trim', key, edge: 'end', at: at(frame) });
+    assert.deepEqual(dragIntent(model, { key, scale }, resize), { kind: 'trim', key, edge: 'end', at: at(frame) });
   }
 });
 
@@ -128,5 +128,5 @@ test('keyboard deletion leaves a gap and ignores empty selection', () => {
 
 test('a scrolled drop accounts for the ruler inset and snaps to the playhead', () => {
   const source = { assetId: exampleId, sourceStart: at(0), duration: at(90) };
-  assert.deepEqual(dropIntent(model, source, 1, 96, 16 + 47), { kind: 'add', track: 1, at: at(45), ...source });
+  assert.deepEqual(dropIntent(model, source, { track: 1, scale: 96, offset: 16 + 47 }), { kind: 'add', track: 1, at: at(45), ...source });
 });
