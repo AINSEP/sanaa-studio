@@ -304,18 +304,20 @@ async function pageEvents(handle: RequestListener, { req, res }: Request) {
   await finished(res).catch(error => { if ((error as NodeJS.ErrnoException).code !== 'ERR_STREAM_PREMATURE_CLOSE') throw error; });
 }
 
+/** An agent can neither approve a call itself nor answer an approval card. */
+function agentRefusal(call: ReturnType<typeof toolCall.safeParse>['data'], ownerRoute: boolean) {
+  if (call?.approval) return refuse('approval_required', approvalReloadMessage);
+  if (ownerRoute && call?.id === 'chat.approval.respond') return refuse('approval_self_response', approvalReloadMessage);
+}
+
 async function callTool(runtime: Runtime, request: Request) {
   const { req, res, path } = request;
   const ownerRoute = path === '/api/tools/call';
   const caller = ownerRoute && shellAuthorized(runtime, req) ? 'owner' : 'agent';
   const input = await readJson(req);
   const call = toolCall.safeParse(input).data;
-  if (caller === 'agent' && call?.approval) {
-    return json(res, refuse('approval_required', approvalReloadMessage), 403);
-  }
-  if (caller === 'agent' && ownerRoute && call?.id === 'chat.approval.respond') {
-    return json(res, refuse('approval_self_response', approvalReloadMessage), 403);
-  }
+  const refused = caller === 'agent' ? agentRefusal(call, ownerRoute) : undefined;
+  if (refused) return json(res, refused, 403);
   const result = await runtime.host.dispatcher.call(input, caller, { signal: clientSignal(res) });
   if (!result.ok) request.failure = result;
   return json(res, result);

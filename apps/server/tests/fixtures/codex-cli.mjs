@@ -89,6 +89,16 @@ async function deleteReply(say) {
   say.completed();
 }
 
+// Saves a picture where the real CLI does: a folder named after its own session.
+async function nativePictureReply(say) {
+  const folder = join(process.env.CODEX_HOME, 'generated_images', session);
+  await mkdir(folder, { recursive: true });
+  await writeFile(join(folder, 'ig_fixture.png'), Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'));
+  say.text('text-1', 'Done.');
+  say.completed();
+}
+
 async function reply({ prompt: userPrompt, resumed, images }, say) {
   // What this launch and turn were given, for tests that check them.
   appendFileSync(new URL('./calls.jsonl', import.meta.url), JSON.stringify({ args, cwd: process.cwd(), prompt: userPrompt, pid: process.pid, images }) + '\n');
@@ -100,14 +110,7 @@ async function reply({ prompt: userPrompt, resumed, images }, say) {
   say.started();
   if (userPrompt.includes('fixture auth error')) return say.failed({ message: 'HTTP 401 Unauthorized from the fixture provider.' });
   if (userPrompt.includes('fixture delete')) return deleteReply(say);
-  if (userPrompt.endsWith('Draw a native fixture')) {
-    const folder = join(process.env.CODEX_HOME, 'generated_images', session);
-    await mkdir(folder, { recursive: true });
-    await writeFile(join(folder, 'ig_fixture.png'), Buffer.from(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'));
-    say.text('text-1', 'Done.');
-    return say.completed();
-  }
+  if (userPrompt.endsWith('Draw a native fixture')) return nativePictureReply(say);
   if (userPrompt.endsWith('Draw a fixture logo')) {
     await writeFile('logo.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"/>');
     say.text('text-1', 'Here is your first logo.');
