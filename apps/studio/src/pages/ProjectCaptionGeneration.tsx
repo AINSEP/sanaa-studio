@@ -1,11 +1,11 @@
 import { Button } from '@jini-ai/ui-kit/react';
 import { useEffect, useState } from 'react';
-import { useT } from '@jini-ai/ui';
-import { captionGenerationStatus, id, job, type CaptionCue, type Job, type Project } from '@sanaa/contracts';
+import { LoadFailureNotice, useT } from '@jini-ai/ui';
+import { captionGenerationStatus, id, job, monitoringNotice, type CaptionCue, type Job, type Project } from '@sanaa/contracts';
 import { z } from 'zod';
 import { useMountedInvoke, useReadState, type Session } from '../shared/hooks.js';
 import { newerJob } from '../shared/job-events.js';
-import { jobPending, useVideoJob } from '../shared/jobs.js';
+import { jobPending, useVideoObservation } from '../shared/jobs.js';
 
 const ids = z.object({ ids: z.tuple([id]) });
 type Props = {
@@ -39,6 +39,7 @@ export function ProjectCaptionGeneration({ project, session, jobs, hasCaptions, 
       </div>
     </div>}
     <CaptionJobStatus current={model.current} cancel={model.cancel} review={review}/>
+    {model.monitoring && <LoadFailureNotice {...monitoringNotice(t, model.monitoring, model.monitoring.retry)}/>}
   </>;
 }
 
@@ -50,7 +51,7 @@ export function useCaptionJob(project: Project, session: Session, jobs: Job[]) {
   const [starting, setStarting] = useState(false);
   const seed = queued ?? latestCaptionJob(jobs, project.id);
   const saved = jobs.find(item => item.id === seed?.id);
-  const current = useVideoJob(session, { id: seed?.id, saved: newerJob(seed, saved) });
+  const { current, monitoring } = useVideoObservation(session, { id: seed?.id, saved: newerJob(seed, saved) });
   const { retry } = statusRead;
   useEffect(() => {
     const recheck = () => { void retry(); };
@@ -59,6 +60,7 @@ export function useCaptionJob(project: Project, session: Session, jobs: Job[]) {
   }, [retry]);
   return {
     current,
+    monitoring,
     status: statusRead.value ?? (statusRead.error ? { available: false } : undefined),
     busy: starting || jobPending(current),
     async start(replace?: true) {

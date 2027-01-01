@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { craftFinalStates, craftJob, type Asset, type ModulePageProps, type MonitoringError } from '@sanaa/contracts';
+import { LoadFailureNotice } from '@jini-ai/ui';
+import { craftFinalStates, craftJob, monitoringNotice, type Asset, type ModulePageProps, type MonitoringError } from '@sanaa/contracts';
 
 export function PdfcraftPage({ host }: ModulePageProps) {
   const { t } = host;
@@ -21,6 +22,7 @@ export function PdfcraftPage({ host }: ModulePageProps) {
       </fieldset>
     </form>
     {model.job && <JobSummary job={model.job} t={t} busy={model.busy}/>}
+    {model.monitoring && <LoadFailureNotice {...monitoringNotice(t, model.monitoring, model.retryMonitoring)}/>}
   </section>;
 }
 

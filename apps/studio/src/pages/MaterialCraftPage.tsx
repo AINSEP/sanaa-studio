@@ -6,7 +6,7 @@ const accepts = ({ mime, name }: Asset) => mime === 'application/x-craft-project
 
 export function MaterialCraftPage({ host }: ModulePageProps) {
   const { t, invoke, read } = host;
-  const { job, busy, run } = useCraftWorkspace(host, 'material.job.get');
+  const { job, monitoring, busy, run } = useCraftWorkspace(host, 'material.job.get');
   const assets = useCraftAssets(read, job?.state === 'succeeded' ? job.id : undefined, { accepts });
   const generate = (data: FormData) => run(() => invoke('material.generate', {
     id: crypto.randomUUID(), template: field(data, 'template'),
@@ -14,7 +14,7 @@ export function MaterialCraftPage({ host }: ModulePageProps) {
   const bake = (data: FormData) => run(() => invoke('material.export', {
     id: crypto.randomUUID(), assetId: field(data, 'assetId'), format: 'png',
   }));
-  return <CraftWorkspace title="MaterialCraft" job={job}>
+  return <CraftWorkspace title="MaterialCraft" job={job} monitoring={monitoring}>
     <div className="panel media-shelf">
       <Fields title="Generate a material" button="Generate" primary disabled={busy} onSubmit={generate}>
         <label>{t('Template')}<select name="template">

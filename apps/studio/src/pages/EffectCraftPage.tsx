@@ -37,7 +37,7 @@ export function EffectCraftPage({ host }: ModulePageProps) {
         </select></label>
         <button type="submit" className="button" disabled={!assetId || job.busy}>{t('Export a video with EffectCraft')}</button>
       </form>
-      <CraftJobStatus host={host} job={job.job} cancel={cancel}/>
+      <CraftJobStatus host={host} job={job.job} monitoring={job.monitoring} cancel={cancel}/>
     </div>
   </section>;
 }

@@ -48,9 +48,10 @@ function useBrandMenus({ model, creator, editor }: {
   });
 }
 
+/** Keyed by the open kit, so creating one (which opens it) closes the box and clears the name. */
 function NewBrand({ model, creator }: { model: Model; creator: RefObject<HTMLDetailsElement | null> }) {
   const { t } = model;
-  return <details ref={creator} className="workspace-disclosure brand-create">
+  return <details key={model.current?.id} ref={creator} className="workspace-disclosure brand-create">
     <summary className="button-primary"><RemixIcon name="add-line" size={16}/>{t('New brand')}</summary>
     <div className="panel workspace-popover">
       <Fields button="Create brand" primary onSubmit={model.create}>

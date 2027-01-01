@@ -31,7 +31,7 @@ test('a Craft picker keeps assets it read and shows that a later Library page fa
   const html = renderToStaticMarkup(createElement(I18nProvider, { dictionaries: { en: {} }, initialLocale: 'en',
     children: createElement(CraftAssets, { assets: hook.current }) }));
   assert.match(html, /Sample artwork/);
-  assert.match(html, /role="alert"[^>]*>Studio could not read the complete Library list\./);
+  assert.match(html, /role="alert"><p[^>]*>Studio could not read the complete Library list\./);
 });
 
 import { useCraftAssets as usePicker } from '../src/pages/CraftPageControls.js';

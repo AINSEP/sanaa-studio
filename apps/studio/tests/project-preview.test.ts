@@ -108,7 +108,7 @@ test('the panel and preview render from injected hooks without a running server'
     const range = { start: { value: 0, rate: 30 }, duration: { value: 60, rate: 30 } };
     const preview = renderToStaticMarkup(createElement(ProjectPreview, { ...context, assetId: 'a',
       item: { kind: 'gap', name: '', markers: [], metadata: {}, range },
-      usePreview: () => ({ url: '/clip.mp4', current: undefined, pending: false, queueing: false, generate: async () => {} }),
+      usePreview: () => ({ url: '/clip.mp4', current: undefined, monitoring: undefined, pending: false, queueing: false, generate: async () => {} }),
     }));
     assert.match(preview, /src="\/clip.mp4"/);
   } finally { hook.unmount(); }

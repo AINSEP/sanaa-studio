@@ -18,6 +18,7 @@
   display: grid; place-content: center; justify-items: center; gap: var(--space-3); padding: var(--space-4);
   text-align: center; background: var(--studio-editor-surface);
 }
+.studio-shell .studio-editor-missing .jini-load-failure { align-items: center; }
 /* Over the editor's lower left, clear of the chat. */
 .studio-shell .studio-editor-reload {
   position: absolute; left: var(--space-4); bottom: 40px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center;
