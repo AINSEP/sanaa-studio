@@ -17,7 +17,8 @@ export function labelsIn(path, tree) {
     if (ts.isStringLiteralLike(node)) keys.add(node.text);
     if (ts.isConditionalExpression(node)) { extract(node.whenTrue); extract(node.whenFalse); }
   };
-  const shown = path.startsWith('apps/studio/src/') || moduleUi.test(path);
+  // The module contract writes the notice every job page shows.
+  const shown = path.startsWith('apps/studio/src/') || moduleUi.test(path) || path === 'packages/contracts/src/modules.ts';
   walk(tree, node => {
     if (shown) extractUi(node, extract);
     // Module manifests name their catalog label, description, page labels and panel labels; Studio shows each through t().

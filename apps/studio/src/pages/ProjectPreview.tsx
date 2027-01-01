@@ -1,7 +1,7 @@
 import { Button } from '@jini-ai/ui-kit/react';
 import { useCallback, useContext, useEffect, useRef, useState, type RefObject, type SyntheticEvent } from 'react';
-import { useT } from '@jini-ai/ui';
-import { type Job, type ProjectItem } from '@sanaa/contracts';
+import { LoadFailureNotice, useT } from '@jini-ai/ui';
+import { monitoringNotice, type Job, type ProjectItem } from '@sanaa/contracts';
 import { IndexIntro } from '../shared/page-chrome.js';
 import type { Session } from '../shared/hooks.js';
 import { PageActive } from '../shell/page-slots.js';
@@ -13,11 +13,12 @@ export function ProjectPreview({ item, assetId, session, jobs, canProxy, atMs, u
   item: ProjectItem; assetId: string; jobs: Job[]; session: Session; canProxy?: boolean; atMs?: number; usePreview?: typeof useProxy;
 }) {
   const t = useT();
-  const { current, pending, url, queueing, generate } = usePreview({ session, jobs, assetId });
+  const { current, monitoring, pending, url, queueing, generate } = usePreview({ session, jobs, assetId });
   return <section className="panel type-panel project-preview">
     <IndexIntro title="Clip preview" detail="Play or scrub a silent 540p proxy without changing the source clip."/>
     {url && <ProxyPlayer key={url} url={url} range={clipBounds(item)} atMs={atMs}/>}
     <ProxyStatus {...{ current, pending, canProxy, asset: url }}/>
+    {monitoring && <LoadFailureNotice {...monitoringNotice(t, monitoring, monitoring.retry)}/>}
     {!pending && <Button variant="secondary" agentHandle="project-generate-preview" disabled={queueing || !canProxy} onPress={generate}>
       {t(url ? 'Rebuild proxy' : 'Generate proxy')}
     </Button>}

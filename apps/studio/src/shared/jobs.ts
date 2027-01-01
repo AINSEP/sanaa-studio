@@ -17,10 +17,6 @@ export function useVideoJobs(session: JobSession, selected?: string) {
   return { read, jobs, monitoring, current: selected ? known.get(selected) : undefined };
 }
 
-export function useVideoJob(session: Session, input: { id?: string; saved?: Job }) {
-  return useVideoObservation(session, input).current;
-}
-
 export function useVideoObservation(session: Session, { id, saved }: { id?: string; saved?: Job }) {
   const rows = useMemo(() => saved ? [saved] : undefined, [saved]);
   const { known, monitoring } = useKnownJobs(session, { rows, selected: id });

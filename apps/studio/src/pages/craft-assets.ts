@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Asset, MediaKind, ModuleViewHost } from '@sanaa/contracts';
 import { readAssetPage, type AssetProblem as Problem } from '../shared/library-reads.js';
 
@@ -25,18 +25,18 @@ export function usePicker(read: Query['read'], kind?: MediaKind, revision?: stri
   const sequence = useRef(0);
   const result: AssetRead = pageState?.query === query ? pageState.result : { state: 'loading' };
   const data = 'items' in result ? result : undefined;
-  async function request(previous?: Data) {
+  const request = useCallback(async (previous?: Data) => {
     const id = ++sequence.current;
-    setPending(true);
     const value = await load(query, previous);
     if (sequence.current !== id) return;
     setPage({ query, result: value });
     setPending(false);
-  }
-  useEffect(() => {
-    void request();
-    return () => { sequence.current++; };
   }, [query]);
-  const retry = () => request(data);
+  useEffect(() => {
+    const latest = sequence;
+    void request();
+    return () => { latest.current++; };
+  }, [request]);
+  const retry = () => { setPending(true); return request(data); };
   return { result, items: data?.items ?? [], loading: pending || result.state === 'loading', more: data?.next ? retry : undefined, retry };
 }

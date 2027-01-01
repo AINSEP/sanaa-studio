@@ -28,7 +28,7 @@ function renderLinkedProject(kind: 'Video' | 'Audio', state: 'available' | 'miss
         { track: 0, item: 0, name: 'Opening', assetId, mediaKind: kind === 'Video' ? 'video' : 'audio', state },
       ] }),
       usePreview: ({ assetId: selected }) => ({
-        url: selected === assetId ? '/opening.mp4' : undefined, current: undefined,
+        url: selected === assetId ? '/opening.mp4' : undefined, current: undefined, monitoring: undefined,
         pending: false, queueing: false, generate: async () => {},
       }),
     });

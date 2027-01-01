@@ -1,6 +1,7 @@
 import { Button } from '@jini-ai/ui-kit/react';
 import { useContext } from 'react';
-import { transcodePresets } from '@sanaa/contracts';
+import { LoadFailureNotice } from '@jini-ai/ui';
+import { monitoringNotice, transcodePresets } from '@sanaa/contracts';
 import { assetUrl } from '../shared/api.js';
 import { EmptyState, IndexIntro, MetricCards, PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
 import { Tabs } from '../shared/tabs.js';
@@ -132,11 +133,12 @@ function VideoJobs({ model }: { model: ReturnType<typeof useVideo> }) {
 }
 
 function JobDetails({ model }: { model: ReturnType<typeof useVideo> }) {
-  const { t, current } = model;
+  const { t, current, monitoring } = model;
   if (!current) return null;
   return <div className="type-panel">
     <h3>{t(current.request.operation)} <span className="status-badge" data-state={current.state}>{t(current.state)}</span></h3>
     <progress value={current.progress ?? undefined} max={1} aria-label={t('Job progress')}/>
+    {monitoring && <LoadFailureNotice {...monitoringNotice(t, monitoring, monitoring.retry)}/>}
     {current.message && <p>{current.message}</p>}
     {current.errorId && <p>{t('Error reference:')} {current.errorId}</p>}
     {current.result?.assetId && <a href={assetUrl(current.result.assetId)} download>{t('Download result')}</a>}

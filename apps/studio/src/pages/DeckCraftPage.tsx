@@ -30,7 +30,7 @@ export function DeckCraftPage({ host }: ModulePageProps) {
         <button type="submit" className="button-primary" disabled={!assetId || model.busy}>{t('Add a slide')}</button>
       </form>
       {showInspection && <pre aria-label={t('Presentation inspection')}>{model.inspection?.inspection}</pre>}
-      <CraftJobStatus host={host} job={model.job} cancel={model.cancel}/>
+      <CraftJobStatus host={host} job={model.job} monitoring={model.monitoring} cancel={model.cancel}/>
     </div>
   </section>;
 }

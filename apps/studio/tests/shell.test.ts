@@ -78,7 +78,7 @@ const listing = (id: string, extra: Partial<ModuleListing> = {}): ModuleListing 
   id, label: 'Fixture module', description: 'A fixture.', version: '1.0.0', installed: false, ...extra,
 });
 const catalogModel = (catalog: ModuleCatalog): ReturnType<typeof useModules> => ({
-  ...catalog, items: catalog.items, retry: async () => undefined, busy: undefined, add: async () => undefined, remove: async () => undefined, install: async () => undefined, cancel: async () => undefined,
+  ...catalog, items: catalog.items, retry: async () => undefined, busy: undefined, add: async () => undefined, remove: async () => undefined, install: async () => undefined, cancel: async () => undefined, unchecked: {}, recheck: noAction,
 });
 const fakeModules = (items?: ModuleListing[]): typeof useModules => () => catalogModel({ items, status: items ? 'ready' : 'loading' });
 const pages = [{ path: '/modules/photo-tools/adjust', label: 'Adjust', current: true }];

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { job, type Job } from '@sanaa/contracts';
 import type { Session } from '../shared/hooks.js';
 import { newerJob } from '../shared/job-events.js';
-import { jobPending, useVideoJob } from '../shared/jobs.js';
+import { jobPending, useVideoObservation } from '../shared/jobs.js';
 
 export function proxyChoice(jobs: Job[], assetId: string, live?: Job) {
   const proxy = (item: Job) => item.request.operation === 'proxy' && item.request.assetId === assetId;
@@ -14,7 +14,7 @@ export function proxyChoice(jobs: Job[], assetId: string, live?: Job) {
 export function useProxy({ session, jobs, assetId }: { session: Session; jobs: Job[]; assetId: string }) {
   const [live, setLive] = useState<Job>();
   const [queueing, setQueueing] = useState(false);
-  const current = useVideoJob(session, proxyChoice(jobs, assetId, live));
+  const { current, monitoring } = useVideoObservation(session, proxyChoice(jobs, assetId, live));
   const { pending, result } = proxyState(current);
   const cached = useCachedProxy(session, result?.previewId);
   const url = result?.assetId ? session.api.assetUrl(result.assetId) : cached;
@@ -25,7 +25,7 @@ export function useProxy({ session, jobs, assetId }: { session: Session; jobs: J
       if (started.success) setLive(started.data);
     } finally { setQueueing(false); }
   };
-  return { current, pending, url, queueing, generate };
+  return { current, monitoring, pending, url, queueing, generate };
 }
 
 function proxyState(current?: Job) {

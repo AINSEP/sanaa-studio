@@ -199,6 +199,17 @@ export const engineJobRequest = z.strictObject({ id });
 
 export type MonitoringError = { kind: 'unavailable' | 'disconnected'; code: string; message: string };
 
+/**
+ * The notice for a job Studio cannot check, as the props of Jini's `LoadFailureNotice`. The job has not failed, so the
+ * notice sits beside its last confirmed status, and retrying only reads that status again.
+ */
+export function monitoringNotice(t: (key: string) => string, monitoring: MonitoringError, retry: () => unknown) {
+  return {
+    size: 'inline' as const, message: t('Can’t check right now. This is the last status Studio saw.'), detail: t(monitoring.message),
+    onRetry: retry, retryLabel: t('Check again'), retryingLabel: t('Checking again…'),
+  };
+}
+
 /** What every module view may use from the host. Views never fetch or reach Node; they call tools through `invoke`. */
 export type ModuleViewHost = {
   /** Translate a key from Studio's catalog; module strings ship in Studio's own `en.json`. */

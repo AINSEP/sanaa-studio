@@ -51,14 +51,16 @@ export function useFollowJob({ follow, tool, id, seed, onUpdate }: {
   onUpdate(value: unknown): void;
 }) {
   const [attempt, setAttempt] = useState(0);
-  const [issue, setIssue] = useState<{ id: string; tool: string; error: MonitoringError }>();
+  const [issue, setIssue] = useState<{ id: string; tool: string; attempt: number; error: MonitoringError }>();
   const currentJob = useEffectEvent(() => seed);
   const update = useEffectEvent(onUpdate);
   useEffect(() => {
     if (id) return follow(tool, currentJob() ?? id, value => {
       setIssue(undefined);
       update(value);
-    }, error => setIssue({ id, tool, error }));
+    }, error => setIssue({ id, tool, attempt, error }));
   }, [follow, id, tool, attempt]);
-  return issue && issue.id === id && issue.tool === tool ? { ...issue.error, retry: () => setAttempt(value => value + 1) } : undefined;
+  // A retry is a new attempt, so the last attempt's problem goes at once.
+  return issue && issue.id === id && issue.tool === tool && issue.attempt === attempt
+    ? { ...issue.error, retry: () => setAttempt(value => value + 1) } : undefined;
 }

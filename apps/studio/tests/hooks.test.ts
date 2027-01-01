@@ -49,7 +49,7 @@ test('Modules passes the session and refresh callback to its injected hook', () 
   const html = render(createElement(ModulesPage, { session, changed, useModulesHook(input, refresh) {
     assert.equal(input, session);
     assert.equal(refresh, changed);
-    return { items: [], status: 'ready', retry: action, busy: undefined, add: action, remove: action, install: action, cancel: action };
+    return { items: [], status: 'ready', retry: action, busy: undefined, add: action, remove: action, install: action, cancel: action, unchecked: {}, recheck: () => undefined };
   } }));
   assert.match(html, /No modules are available/);
 });
