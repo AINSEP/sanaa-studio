@@ -17,7 +17,7 @@ export interface ActiveRun {
   mcpReady(): void;
   revoke(): void;
   stop(): void;
-  pendingJobs: { count: number };
+  pendingJobs: { count: number; running: number; activity(): void };
   expire(): void;
   isStopped(): boolean;
   attach(write: (frame: Frame) => void): () => void;
@@ -25,7 +25,7 @@ export interface ActiveRun {
 }
 
 export function createRun(required: { id: string; token: string; assistant: ChatMessage; redactor: ReplyRedactor; now(): number; timing(stage: 'mcp-ready' | 'first-text', ms: number): void }): ActiveRun {
-  const pendingJobs = { count: 0 };
+  const pendingJobs = { count: 0, running: 0, activity() {} };
   const abort = new AbortController();
   const events: ChatEvent[] = [];
   const reader = replyReader(events);
@@ -48,7 +48,11 @@ export function createRun(required: { id: string; token: string; assistant: Chat
     reader.send(event);
   }
   return {
-    id: required.id, token: required.token, assistant: required.assistant, events, emit, signal: abort.signal,
+    id: required.id, token: required.token, assistant: required.assistant, events, signal: abort.signal,
+    emit(event) {
+      if (!abort.signal.aborted) pendingJobs.activity();
+      emit(event);
+    },
     flushText,
     noteCost() {
       if ((!expired && !stopped) || required.assistant.agentId === 'local') return;

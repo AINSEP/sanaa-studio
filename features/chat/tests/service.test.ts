@@ -465,7 +465,30 @@ test('the injected deadline expires a partial reply and releases the timer', asy
   } });
   await service.start({ message: 'Hello', provider: 'local' });
   const row = await until(() => saved.find(message => message.runStatus === 'failed'));
-  assert.deepEqual(scheduled, [900_000]);
+  assert.deepEqual(scheduled, [900_000, 900_000]);
   assert.match(row.content, /First line\s+The reply stopped at the 15-minute limit/);
-  assert.equal(released, 1);
+  assert.equal(released, 2);
+});
+
+for (const activity of ['output', 'job'] as const) test(activity + ' extends the idle window but silence still expires', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const { history } = fakeHistory();
+  const ready = Promise.withResolvers<(event: ChatEvent) => void>();
+  const provider = fakeProvider(async ({ emit, signal }) => {
+    ready.resolve(emit);
+    await new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }));
+    return {};
+  });
+  const service = serviceWith({ history, provider });
+  const { id } = await service.start({ message: 'Hello', provider: 'local' });
+  const emit = await ready.promise;
+  const run = service.run(id)!;
+  context.mock.timers.tick(899_999);
+  if (activity === 'output') emit({ kind: 'text', text: 'More' });
+  else run.pendingJobs.running = 1;
+  context.mock.timers.tick(1);
+  assert.equal(run.signal.aborted, false);
+  run.pendingJobs.running = 0;
+  context.mock.timers.tick(900_000);
+  assert.equal(run.signal.aborted, true);
 });

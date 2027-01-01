@@ -2,12 +2,13 @@ import type { ObservabilitySignalSink } from '@jini-ai/core/contracts/observabil
 import type { ModuleJobRun } from '@sanaa/contracts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
-type Pending = { count: number };
+type Pending = { count: number; running: number; activity(): void };
+type Job = { owner: Pending; running: boolean };
 export const chatJobs = new AsyncLocalStorage<Pending>();
 
 export function bindJobRuns(signals: ObservabilitySignalSink | undefined) {
   return (queue: string, name: string) => {
-    const owners = new Map<string, Pending>();
+    const owners = new Map<string, Job>();
     return (run: ModuleJobRun) => {
       const { id, state, enqueuedAt, startedAt, endedAt, code } = run;
       track(owners, queue, run);
@@ -19,17 +20,26 @@ export function bindJobRuns(signals: ObservabilitySignalSink | undefined) {
   };
 }
 
-function track(owners: Map<string, Pending>, queue: string, { id, state }: ModuleJobRun) {
+function track(owners: Map<string, Job>, queue: string, { id, state }: ModuleJobRun) {
   // Workers can drain another turn's queue. Only enqueue identifies the caller. Installs start immediately.
   if (state === 'queued' || (queue === 'installs' && state === 'running')) {
     const owner = chatJobs.getStore();
     if (owner && !owners.has(id)) {
-      owners.set(id, owner);
+      owners.set(id, { owner, running: false });
       owner.count++;
     }
-  } else if (state !== 'running') {
-    const owner = owners.get(id);
-    if (owner) owner.count--;
-    owners.delete(id);
   }
+  const job = owners.get(id);
+  if (!job || state === 'queued') return;
+  if (state === 'running') {
+    if (!job.running) job.owner.running++;
+    job.running = true;
+    return;
+  }
+  if (job.running) {
+    job.owner.running--;
+    job.owner.activity();
+  }
+  job.owner.count--;
+  owners.delete(id);
 }

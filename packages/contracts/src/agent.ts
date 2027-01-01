@@ -22,6 +22,8 @@ export const threadId = '7ac47316-04b8-434c-80b4-100aacae9f08';
 
 /** The longest one chat reply may run. A tool call inside it, approval wait included, may take that long. */
 export const chatRunMs = 15 * 60_000;
+// Backstop even when a worker or a job keeps reporting activity indefinitely.
+export const chatRunCeilingMs = 24 * 60 * 60_000;
 export const chatMessageLimit = 20_000;
 export const chatTitle = z.string().trim().min(1).max(500);
 /** A CLI's own effort level name. Jini checks it against the model at launch, so Studio does not keep its own list. */

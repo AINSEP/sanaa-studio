@@ -24,6 +24,8 @@ test('expiry counts only unfinished jobs enqueued by this turn even without trac
   record?.({ id: 'a', enqueuedAt: 1, state: 'running' });
   record?.({ id: 'b', enqueuedAt: 1, state: 'succeeded' });
   record?.({ id: 'e', enqueuedAt: 1, state: 'queued' });
+  assert.equal(first.pendingJobs.running, 1);
+  assert.equal(other.pendingJobs.running, 0);
   first.expire();
   other.expire();
   assert.match(String(first.signal.reason), /2 jobs.*queued or running/);
