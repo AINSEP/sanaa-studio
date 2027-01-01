@@ -7,7 +7,7 @@ export const scaleWidth = 96;
 export const startLeft = 16;
 type Drag = { start: number; track: number } | { start: number; end: number; dir: 'left' | 'right' };
 
-export function dragIntent(model: TimelineModel, key: string, scale: number, drag: Drag): TimelineIntent | undefined {
+export function dragIntent(model: TimelineModel, { key, scale }: { key: string; scale: number }, drag: Drag): TimelineIntent | undefined {
   const clip = timelineItem(model, key);
   if (!clip) return;
   const edge = 'dir' in drag && drag.dir === 'right' ? 'end' : 'start';
@@ -19,7 +19,7 @@ export function dragIntent(model: TimelineModel, key: string, scale: number, dra
   } else if (changed) return { kind: 'trim', key, edge, at };
 }
 
-export function dropIntent(model: TimelineModel, source: TimelineSource, track: number, scale: number, offset: number): TimelineIntent {
+export function dropIntent(model: TimelineModel, source: TimelineSource, { track, scale, offset }: { track: number; scale: number; offset: number }): TimelineIntent {
   const value = (offset - startLeft) * scale / scaleWidth;
   const at = snapTime(model, value, { radius: scale / scaleWidth * 6 });
   return { kind: 'add', track, at, ...source };

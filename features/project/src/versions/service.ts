@@ -10,7 +10,7 @@ export interface VersionStore {
   remove(target: VersionTarget): Promise<VersionTarget>;
 }
 
-async function capture(store: VersionStore, runtime: VersionRuntime, { id, revision, document }: Project, name: string) {
+async function capture({ store, runtime }: { store: VersionStore; runtime: VersionRuntime }, { id, revision, document }: Project, name: string) {
   const text = JSON.stringify(document);
   const bytes = new TextEncoder().encode(text).length;
   if (bytes > 32 * 1024 ** 2) throw new Refusal('invalid_input', 'This project exceeds the 32 MiB restore point limit.');
@@ -33,11 +33,11 @@ export function projectVersions(projects: ProjectRepo, store: VersionStore, runt
     list: ({ id }: { id: string }) => store.list(id),
     get: store.get,
     remove: store.remove,
-    save: (input: Revision & { name: string }) => store.transaction(async () => capture(store, runtime, await current(input), input.name)),
+    save: (input: Revision & { name: string }) => store.transaction(async () => capture({ store, runtime }, await current(input), input.name)),
     restore: (input: Revision & VersionTarget) => store.transaction(async () => {
       const live = await current(input);
       const { document } = await store.get(input);
-      const backup = await capture(store, runtime, live, 'Before restore at revision ' + live.revision);
+      const backup = await capture({ store, runtime }, live, 'Before restore at revision ' + live.revision);
       const next = { id: live.id, revision: live.revision + 1, document };
       if (!await projects.commit({ next, expected: live.revision, history: emptyHistory() })) throw projectChanged();
       return { project: next, backup };
