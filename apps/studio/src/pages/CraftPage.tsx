@@ -1,13 +1,14 @@
 import { LoadFailureNotice } from '@jini-ai/ui';
 import { Button } from '@jini-ai/ui-kit/react';
-import { asset, craftFinalStates, craftJob, isNativeCraftAsset, monitoringNotice, type Asset, type MediaKind, type ModulePageProps, type ModuleViewHost } from '@sanaa/contracts';
+import { asset, isNativeCraftAsset, monitoringNotice, type Asset, type MediaKind, type ModulePageProps, type ModuleViewHost } from '@sanaa/contracts';
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
-import { useFollowJob } from '../shared/job-follower.js';
-import { field, Fields, listResponse, SelectEntity } from '../shared/controls.js';
+import { field, Fields, SelectEntity } from '../shared/controls.js';
+import { LibraryProblem } from '../shared/library-problem.js';
 import { PageHeader } from '../shared/page-chrome.js';
+import { usePicker } from './craft-assets.js';
+import { jobRunning, useCraftJob, type CraftJobView } from './craft-job.js';
 
-const assets = listResponse(asset);
 const details = z.object({ details: z.string() });
 const filmFormats = ['h264', 'prores', 'dnxhr', 'mjpeg'] as const;
 const animationFormats = ['png', 'gif', 'apng', 'webp'] as const;
@@ -58,7 +59,7 @@ export function CraftPanel({ page, listing, actions }: {
   listing: ReturnType<typeof useAssets>; actions: ReturnType<typeof useCraftActions>;
 }) {
   const { host: { t }, formats, switchSource } = page;
-  const { items, next, loadMore } = listing;
+  const { items, next, loadMore, result, retry } = listing;
   const { inspectAsset, inspectResult, exportAsset, createDocument, job, monitoring } = actions;
   return <div className="panel">
     {switchSource}
@@ -70,6 +71,7 @@ export function CraftPanel({ page, listing, actions }: {
       <SelectEntity label="Library asset to export" name="craft-export-asset" values={items}/>
       <label>{t('Format')}<select name="format">{formats.map(format => <option key={format} value={format}>{t(formatLabels[format])}</option>)}</select></label>
     </Fields>
+    <LibraryProblem t={t} read={result} retry={retry}/>
     {next && <Button variant="secondary" agentHandle="craft-next-page" onPress={loadMore}>{t('Next page')}</Button>}
     {job && <CraftResult job={job} t={t}/>}
     {monitoring && <LoadFailureNotice {...monitoringNotice(t, monitoring, monitoring.retry)}/>}
@@ -99,45 +101,26 @@ function newDocumentInput(data: FormData): NewDocumentInput {
 
 /** `created` is a document made on this page: it is listed even when it falls outside the loaded Library pages. */
 function useAssets({ host, kind, useAsset }: Page, created?: string) {
-  const [items, setItems] = useState<Asset[]>([]);
-  const [next, setNext] = useState<string>();
-  useEffect(() => {
-    void loadAssets({ host, kind }).then(page => { if (page) { setItems(page.items); setNext(page.next); } });
-  }, [host, kind]);
+  const { items: listed, more, result, retry } = usePicker(host.read, kind);
+  const [made, setMade] = useState<readonly Asset[]>([]);
   useEffect(() => {
     if (!created) return;
     void host.read('asset.get', { id: created }).then(value => {
-      const made = asset.safeParse(value).data;
-      if (made) setItems(current => [made, ...current.filter(item => item.id !== made.id)]);
+      const found = asset.safeParse(value).data;
+      if (found) setMade(current => [found, ...current.filter(item => item.id !== found.id)]);
     });
   }, [host, created]);
-  const loadMore = async () => {
-    if (!next) return;
-    const page = await loadAssets({ host, kind, after: next });
-    if (!page) return;
-    setItems(current => [...new Map([...current, ...page.items].map(item => [item.id, item])).values()]);
-    setNext(page.next);
+  const items = [...made, ...listed.filter(item => !made.some(({ id }) => id === item.id))];
+  return {
+    items: useAsset ? items.filter(useAsset) : items, next: Boolean(more) && result.state !== 'incomplete',
+    loadMore: () => more?.(), result, retry,
   };
-  return { items: useAsset ? items.filter(useAsset) : items, next, loadMore };
-}
-
-async function loadAssets({ host, kind, after }: { host: ModuleViewHost; kind: MediaKind; after?: string }) {
-  return assets.safeParse(await host.read('library.list', { kind, after })).data;
 }
 
 function useCraftActions({ host, jobTool, inspect, exportAsset, create }: Page) {
   const [inspectResult, setInspectResult] = useState('');
-  const [job, setJob] = useState<JobView>();
+  const { job, monitoring, start } = useCraftJob(host, jobTool);
   const created = useCreated(job);
-  const id = job && !craftFinalStates.includes(job.state) ? job.id : undefined;
-  const monitoring = useFollowJob({ follow: host.followJob, tool: jobTool, id, seed: job, onUpdate: value => {
-    const parsed = craftJobView.safeParse(value).data;
-    if (parsed) setJob(current => current?.id === parsed.id ? parsed : current);
-  } });
-  const started = (output: unknown) => {
-    const parsed = craftJobView.safeParse(output);
-    if (parsed.success) setJob(parsed.data);
-  };
   return {
     ...(monitoring ? { monitoring } : {}), inspectResult, job, created,
     async inspectAsset(data: FormData) {
@@ -145,32 +128,31 @@ function useCraftActions({ host, jobTool, inspect, exportAsset, create }: Page) 
       setInspectResult(details.safeParse(output).data?.details ?? '');
     },
     async exportAsset(data: FormData) {
-      started(await exportAsset({ id: crypto.randomUUID(), assetId: field(data, 'craft-export-asset'), format: field(data, 'format') }));
+      const target = { id: crypto.randomUUID(), assetId: field(data, 'craft-export-asset'), format: field(data, 'format') };
+      await start(() => exportAsset(target));
     },
     async createDocument(data: FormData) {
-      started(await create?.(newDocumentInput(data)));
+      const input = newDocumentInput(data);
+      await start(async () => create?.(input));
     },
   };
 }
 
 /** The newest document a create job on this page has saved, kept while later jobs run. */
-function useCreated(job: JobView | undefined) {
+function useCreated(job: CraftJobView | undefined) {
   const [created, setCreated] = useState<string>();
   const made = job && isCreate(job) ? job.resultAssetIds[0] : undefined;
   if (made && made !== created) setCreated(made);
   return created;
 }
-const isCreate = (job: JobView) => job.operation.endsWith('.create');
+const isCreate = (job: CraftJobView) => job.operation.endsWith('.create');
 
-/** A job that starts a new document has no source asset. */
-const craftJobView = craftJob.extend({ assetId: craftJob.shape.assetId.nullable() }).loose();
-type JobView = z.output<typeof craftJobView>;
 const states = { queued: 'Queued', running: 'Running', succeeded: 'Saved to Library.', failed: 'Failed', cancelled: 'Cancelled' };
 
-function CraftResult({ job, t }: { job: JobView; t: ModuleViewHost['t'] }) {
+function CraftResult({ job, t }: { job: CraftJobView; t: ModuleViewHost['t'] }) {
   return <div role="status">
     <p>{t(states[job.state])}</p>
-    {!craftFinalStates.includes(job.state) && <progress aria-label={t(isCreate(job) ? 'Creation progress' : 'Export progress')} max={1} value={job.progress ?? undefined}/>}
+    {jobRunning(job) && <progress aria-label={t(isCreate(job) ? 'Creation progress' : 'Export progress')} max={1} value={job.progress ?? undefined}/>}
     {job.message && <p>{job.message}</p>}
     {job.errorId && <p>{t('Error reference')} {job.errorId}</p>}
     {job.notices.map(notice => <p key={notice}>{notice}</p>)}

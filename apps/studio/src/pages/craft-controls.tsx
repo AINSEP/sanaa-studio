@@ -1,11 +1,10 @@
 import { LoadFailureNotice } from '@jini-ai/ui';
 import { Button } from '@jini-ai/ui-kit/react';
 import { useEffect, useState, type ChangeEvent } from 'react';
-import { asset, craftFinalStates, craftJob, monitoringNotice, type Asset, type CraftJob, type MediaKind, type ModuleViewHost } from '@sanaa/contracts';
-import './craft-pages.css';
-import { useFollowJob } from '../shared/job-follower.js';
+import { asset, monitoringNotice, type Asset, type MediaKind, type ModuleViewHost } from '@sanaa/contracts';
 import { assetUrl } from '../shared/api.js';
 import { usePicker } from './craft-assets.js';
+import { craftJobLabels, jobRunning, outcomeText, type CraftJobModel, type CraftJobView } from './craft-job.js';
 import { LibraryProblem } from '../shared/library-problem.js';
 
 type Picker = {
@@ -28,37 +27,15 @@ export function CraftAssetPicker({ host, value, choose, label, kind, matches }: 
   </>;
 }
 
-export function useCraftJob(host: ModuleViewHost, tool: string) {
-  const [job, setJob] = useState<CraftJob>();
-  const [starting, setStarting] = useState(false);
-  const running = job !== undefined && !craftFinalStates.includes(job.state);
-  const monitoring = useFollowJob({ follow: host.followJob, tool, id: running ? job.id : undefined, seed: job, onUpdate: value => {
-    const parsed = craftJob.loose().safeParse(value).data;
-    if (parsed) setJob(current => current?.id === parsed.id ? parsed : current);
-  } });
-  function update(value: unknown) {
-    const parsed = craftJob.loose().safeParse(value);
-    if (parsed.success) setJob(parsed.data);
-  }
-  return {
-    monitoring, job, busy: starting || running,
-    async start(run: () => Promise<unknown>) {
-      setStarting(true);
-      try { update(await run()); }
-      finally { setStarting(false); }
-    },
-  };
-}
-
 export function CraftJobStatus({ job, monitoring, host, cancel }: {
-  job?: CraftJob; monitoring: ReturnType<typeof useFollowJob>; host: ModuleViewHost; cancel(id: string): void;
+  job?: CraftJobView; monitoring: CraftJobModel['monitoring']; host: ModuleViewHost; cancel(id: string): void;
 }) {
   if (!job) return null;
   const { t } = host;
-  const running = !craftFinalStates.includes(job.state);
+  const running = jobRunning(job);
   const stop = () => cancel(job.id);
   return <><div className="notice" role="status">
-    <p>{t(jobLabels[job.state])}</p>
+    <p>{t(craftJobLabels[job.state])}</p>
     {running && <><progress aria-label={t('Edit progress')} max={1} value={job.progress ?? undefined}/><Button variant="secondary" agentHandle="craft-cancel-edit" className="button" onPress={stop}>{t('Cancel edit')}</Button></>}
     {job.message && <p>{t(job.message)}{job.errorId && ' (' + job.errorId + ')'}</p>}
     {job.notices.map(notice => <p key={notice}>{t(notice)}</p>)}
@@ -68,9 +45,18 @@ export function CraftJobStatus({ job, monitoring, host, cancel }: {
   </>;
 }
 
-const jobLabels: Record<CraftJob['state'], string> = {
-  queued: 'Edit queued', running: 'Editing…', succeeded: 'Saved to Library.', failed: 'Edit failed', cancelled: 'Edit cancelled',
-};
+/** The job on one line, for a page without its own progress and cancel controls. */
+export function CraftJobLine({ model, t }: { model: Pick<CraftJobModel, 'job' | 'monitoring'>; t: ModuleViewHost['t'] }) {
+  const { job, monitoring } = model;
+  return <>
+    {job && <>
+      <p role="status">{jobRunning(job) ? job.message ?? t('Processing…') : outcomeText(job, t)}
+        {job.errorId && <> {job.errorId}</>}</p>
+      {job.notices.map((notice, index) => <p key={index}>{notice}</p>)}
+    </>}
+    {monitoring && <LoadFailureNotice {...monitoringNotice(t, monitoring, monitoring.retry)}/>}
+  </>;
+}
 
 function CraftDownload({ id, host: { t, read } }: { id: string; host: ModuleViewHost }) {
   const [name, setName] = useState<string>();

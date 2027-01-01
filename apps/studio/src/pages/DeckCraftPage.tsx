@@ -4,7 +4,9 @@ import { useState, type FormEvent } from 'react';
 import { isNativeCraftAsset, pptxMime, type Asset, type ModulePageProps, type ModuleViewHost } from '@sanaa/contracts';
 import { z } from 'zod';
 import { field } from '../shared/controls.js';
-import { CraftAssetPicker, CraftJobStatus, useCraftJob } from './craft-controls.js';
+import { CraftAssetPicker, CraftJobStatus } from './craft-controls.js';
+import { useCraftJob } from './craft-job.js';
+import './craft-pages.css';
 
 const inspected = z.object({ assetId: z.string(), inspection: z.string() });
 function presentation(asset: Asset) {

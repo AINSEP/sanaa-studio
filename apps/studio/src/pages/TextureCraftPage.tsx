@@ -2,7 +2,8 @@ import { Button } from '@jini-ai/ui-kit/react';
 import { useState, type ChangeEvent } from 'react';
 import type { Asset, ModulePageProps } from '@sanaa/contracts';
 import { PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
-import { CraftAssetPicker, CraftJobStatus, useCraftAssets, useCraftJob } from './CraftPageControls.js';
+import { CraftAssetPicker, CraftJobStatus, useCraftAssets } from './CraftPageControls.js';
+import { useCraftJob } from './craft-job.js';
 
 export default function TextureCraftPage({ host }: ModulePageProps) {
   const { t } = host;
@@ -12,8 +13,8 @@ export default function TextureCraftPage({ host }: ModulePageProps) {
   const projects = library.items.filter(isTextureProject);
   const assetId = projects.some(item => item.id === selected) ? selected : '';
   const select = (event: ChangeEvent<HTMLSelectElement>) => setSelected(event.target.value);
-  const generate = () => model.start(host.invoke('texture.generate', { id: crypto.randomUUID() }));
-  const exportPng = () => model.start(host.invoke('texture.export', { id: crypto.randomUUID(), assetId, format: 'png' }));
+  const generate = () => model.start(() => host.invoke('texture.generate', { id: crypto.randomUUID() }));
+  const exportPng = () => model.start(() => host.invoke('texture.export', { id: crypto.randomUUID(), assetId, format: 'png' }));
   return <WorkspaceFrame><section className="page">
     <PageHeader eyebrow="Modules" title="TextureCraft" subtitle="Create a texture project or export its maps to the Library."/>
     <div className="panel">

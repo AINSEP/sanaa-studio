@@ -1,7 +1,9 @@
 import { PageHeader } from '../shared/page-chrome.js';
 import { useState, type FormEvent } from 'react';
 import type { Asset, ModulePageProps } from '@sanaa/contracts';
-import { CraftAssetPicker, CraftJobStatus, useCraftJob } from './craft-controls.js';
+import { CraftAssetPicker, CraftJobStatus } from './craft-controls.js';
+import { useCraftJob } from './craft-job.js';
+import './craft-pages.css';
 import { field } from '../shared/controls.js';
 
 const video = (asset: Asset) => asset.mime.startsWith('video/');

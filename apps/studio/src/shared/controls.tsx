@@ -26,5 +26,3 @@ export function SelectEntity({ name, label, values, optional, useTHook = useT }:
   </select></label>;
 }
 
-export const listResponse = <T extends import('zod').ZodType>(item: T) => z.object({ items: z.array(item), next: z.uuid().optional() });
-import { z } from 'zod';

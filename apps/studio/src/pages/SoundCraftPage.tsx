@@ -2,7 +2,8 @@ import { Button } from '@jini-ai/ui-kit/react';
 import { useState, type ChangeEvent } from 'react';
 import type { ModulePageProps } from '@sanaa/contracts';
 import { PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
-import { CraftAssetPicker, CraftJobStatus, useCraftAssets, useCraftJob } from './CraftPageControls.js';
+import { CraftAssetPicker, CraftJobStatus, useCraftAssets } from './CraftPageControls.js';
+import { useCraftJob } from './craft-job.js';
 
 export default function SoundCraftPage({ host }: ModulePageProps) {
   const { t } = host;
@@ -19,8 +20,8 @@ export default function SoundCraftPage({ host }: ModulePageProps) {
     setKind(event.target.value === 'video' ? 'video' : 'audio');
   };
   const changeGain = (event: ChangeEvent<HTMLInputElement>) => setGain(event.target.value);
-  const mix = () => model.start(host.invoke('sound.mix', { id: crypto.randomUUID(), assetId, db }));
-  const exportWav = () => model.start(host.invoke('sound.export', { id: crypto.randomUUID(), assetId, format: 'wav' }));
+  const mix = () => model.start(() => host.invoke('sound.mix', { id: crypto.randomUUID(), assetId, db }));
+  const exportWav = () => model.start(() => host.invoke('sound.export', { id: crypto.randomUUID(), assetId, format: 'wav' }));
   return <WorkspaceFrame><section className="page">
     <PageHeader eyebrow="Modules" title="SoundCraft" subtitle="Adjust volume or export the audio from a Library item."/>
     <div className="panel">

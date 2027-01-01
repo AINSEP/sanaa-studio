@@ -1,14 +1,15 @@
 import type { Asset, ModulePageProps } from '@sanaa/contracts';
 import { field, Fields } from '../shared/controls.js';
-import { CraftAssets, CraftWorkspace, useCraftAssets, useCraftWorkspace } from './craft-workspace.js';
+import { CraftAssets, CraftWorkspace, useCraftAssets } from './craft-workspace.js';
+import { useCraftJob } from './craft-job.js';
 
 const accepts = ({ mime }: Asset) => ['image/svg+xml', 'application/pdf', 'image/png', 'image/jpeg', 'image/webp'].includes(mime);
 
 export function VectorCraftPage({ host }: ModulePageProps) {
   const { t, invoke, read } = host;
-  const { job, monitoring, busy, run } = useCraftWorkspace(host, 'vector.job.get');
-  const assets = useCraftAssets(read, job?.state === 'succeeded' ? job.id : undefined, { accepts });
-  const convert = (data: FormData) => run(() => invoke('vector.convert', {
+  const { job, monitoring, busy, revision, start } = useCraftJob(host, 'vector.job.get');
+  const assets = useCraftAssets(read, revision, { accepts });
+  const convert = (data: FormData) => start(() => invoke('vector.convert', {
     id: crypto.randomUUID(), assetId: field(data, 'assetId'), format: field(data, 'format'),
   }));
   return <CraftWorkspace title="VectorCraft" job={job} monitoring={monitoring}>

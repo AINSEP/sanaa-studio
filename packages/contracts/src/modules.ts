@@ -243,7 +243,4 @@ export type CanvasInspectorContext = ModuleViewHost & {
   assetUrl(id: string): string;
 };
 export type CanvasInspectorPanelProps = { context: CanvasInspectorContext };
-export type ModulePageProps = { host: ModuleViewHost & {
-  /** Read every page of matching Library assets. Returns undefined if the full list is unavailable. */
-  readLibrary(kind: MediaKind): Promise<Asset[] | undefined>;
-} };
+export type ModulePageProps = { host: ModuleViewHost };
