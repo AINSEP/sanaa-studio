@@ -1,3 +1,6 @@
+import { mountVideo } from '../src/composition/slices/video.js';
+import { migrations as videoMigrations } from '@sanaa/video';
+import { fakeMedia } from '@sanaa/video/testing';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
@@ -11,7 +14,7 @@ const sealed = (mime: string) => ({ blob: 'a'.repeat(64), mime, bytes: 1, probe:
 const clock = () => 1;
 
 async function bridge(videoMime: string) {
-  const db = await testDatabase(migrations);
+  const db = await testDatabase([...migrations, ...videoMigrations]);
   // Only sealing is used; the Library rows are real.
   const files = {
     sealRender: async () => sealed(videoMime), sealSidecar: async () => sealed('application/x-subrip'),
@@ -69,5 +72,26 @@ test('renders are named after the project and numbered when the name is taken; a
     const names = (await library.repos.assets.list()).map(asset => asset.name);
     assert.ok(names.includes('Teaser v1.2-render.srt') && names.includes('Teaser v1.2-render-2.srt'));
     assert.equal(await library.repos.freeName('Deck.deckcraft', new Set(['Deck.deckcraft'])), 'Deck-2.deckcraft');
+  } finally { db.close(); }
+});
+
+test('a rejected success write rolls back the video and captions', async () => {
+  const { db, library, media } = await bridge('video/mp4');
+  try {
+    const id = randomUUID();
+    const job = { id, request: { operation: 'transcode' as const, assetId: randomUUID() } };
+    const { service } = await mountVideo({ sql: db.port, clock, report: () => 'incident',
+      media: { ...fakeMedia, async run(_, input, options) {
+        options?.committing();
+        const asset = await media.publish({ ...render(id), stage: input.stage });
+        return { assetId: asset.id };
+      } } });
+    await db.port.query({ text: `CREATE TRIGGER reject_success BEFORE UPDATE ON video_jobs
+      WHEN json_extract(new.payload, '$.state') = 'succeeded' BEGIN SELECT RAISE(ABORT, 'reject'); END`, args: [] });
+    await service.start(job);
+    while (['queued', 'running'].includes((await service.get(id)).state)) await new Promise(resolve => setImmediate(resolve));
+    await service.close();
+    assert.equal((await service.get(id)).state, 'failed');
+    assert.deepEqual(await library.repos.assets.list(), []);
   } finally { db.close(); }
 });

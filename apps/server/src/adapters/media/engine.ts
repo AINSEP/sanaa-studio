@@ -21,7 +21,7 @@ import { runProcess, type RunProcess } from './process.js';
 export type MediaLibraryPort = {
   source(id: string, kind?: 'video' | 'audio'): Promise<Omit<VideoSource, 'probe'>>;
   updateProbe(id: string, probe: Probe): Promise<void>;
-  publish(input: { id: string; path: string; request: JobRequest; sources: string[]; sidecar?: string; probe?: Probe }): Promise<Asset>;
+  publish(input: { stage?: EngineInput['stage']; id: string; path: string; request: JobRequest; sources: string[]; sidecar?: string; probe?: Probe }): Promise<Asset>;
 };
 
 export function createNativeMedia(required: { directory: string; installer: ReturnType<typeof createInstaller>; library: MediaLibraryPort; cache?: ReturnType<typeof createMediaCache> }, options: { run?: RunProcess } = {}): MediaEngine & {
@@ -127,7 +127,7 @@ async function render(required: {
   if (request.operation === 'proxy' && request.cacheOnly) return storeCachedProxy(required.proxies, { jobId: input.jobId, output, probe: metadata });
   const sealed = join(temp, poster ? 'result.png' : 'result.mp4');
   await rename(output, sealed);
-  const asset = await library.publish({ id: input.jobId, path: sealed, sidecar, request, sources: sources.map(source => source.id), probe: metadata });
+  const asset = await library.publish({ stage: input.stage, id: input.jobId, path: sealed, sidecar, request, sources: sources.map(source => source.id), probe: metadata });
   return { assetId: asset.id, probe: asset.probe };
 }
 

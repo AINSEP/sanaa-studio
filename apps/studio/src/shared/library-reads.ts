@@ -1,5 +1,6 @@
-import { folderPage, libraryPage, type Asset, type Folder, type MediaKind } from '@sanaa/contracts';
-import type { StudioApi } from './api.js';
+import { z } from 'zod';
+import { folderPage, libraryPage, type Asset, type Folder, type MediaKind, type ModuleViewHost } from '@sanaa/contracts';
+import { isUnusableReply, type StudioApi } from './api.js';
 import { ReadFailure, readTool, useReadState, type Session } from './hooks.js';
 
 type LibraryScope = { kind?: MediaKind; folderId?: string; query?: string; includePsd?: boolean; trash?: boolean };
@@ -53,3 +54,23 @@ export async function readLibraryPages<T>(read: (after?: string) => Promise<Page
   } while (after);
   return { items };
 }
+
+export type AssetProblem = { code: string; message: string; errorId?: string };
+type ReadPage = { items: Asset[]; next?: string } | { problem: AssetProblem };
+
+export async function readAssetPage(read: ModuleViewHost['read'], kind?: MediaKind, after?: string): Promise<ReadPage> {
+  const input = { kind, limit: 100, after };
+  try {
+    const result = read.outcome ? await read.outcome('library.list', input)
+      : { ok: true as const, value: await read('library.list', input) };
+    if (result && !result.ok) return { problem: result };
+    const data = pickerPage.safeParse(result?.value).data;
+    if (!data) return { problem: { code: 'invalid_input', message: 'The local server sent a reply Studio could not use.' } };
+    return { items: data.items, next: data.next ?? undefined };
+  } catch (error) {
+    if (isUnusableReply(error)) return { problem: { code: error.code, message: error.message } };
+    return { problem: { code: 'disconnected', message: 'Studio could not reach the local server.' } };
+  }
+}
+
+const pickerPage = libraryPage.extend({ next: z.string().nullish() });

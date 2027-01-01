@@ -43,7 +43,7 @@ export function useCraftActions(actions: DocumentActions, follow: ModuleViewHost
   const [job, setJob] = useState<z.output<typeof jobValue>>();
   const [waiting, setWaiting] = useState(false);
   const running = job !== undefined && !craftFinalStates.includes(job.state);
-  useFollowJob({ follow, tool: actions.jobTool, id: running ? job.id : undefined, seed: job, onUpdate: update => {
+  const monitoring = useFollowJob({ follow, tool: actions.jobTool, id: running ? job.id : undefined, seed: job, onUpdate: update => {
     const parsed = jobValue.safeParse(update).data;
     if (parsed) setJob(current => current?.id === parsed.id ? newerJob(current, parsed) : current);
   } });
@@ -66,7 +66,7 @@ export function useCraftActions(actions: DocumentActions, follow: ModuleViewHost
     } finally { setWaiting(false); }
   };
   const cancel = () => cancelExport({ job, running, actions, setJob, setWaiting });
-  return { assetId, select, text, job, waiting, running, busy, inspect, exportPdf, cancel };
+  return { monitoring, assetId, select, text, job, waiting, running, busy, inspect, exportPdf, cancel };
 }
 
 

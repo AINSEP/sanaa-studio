@@ -155,7 +155,7 @@ export function usePageContext(required: { api: StudioApi; route: BuiltinWorkspa
 }
 
 /** Module views call tools through this guard: calls after the view unmounts are dropped, and late results resolve to undefined. */
-export function useMountedInvoke(invoke: (id: string, input: unknown) => Promise<unknown>) {
+export function useMountedInvoke<T>(invoke: (id: string, input: unknown) => Promise<T>) {
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -170,12 +170,10 @@ export function useMountedInvoke(invoke: (id: string, input: unknown) => Promise
 
 /** A module host's non-refreshing `read` and its `followJob`, bound to the Studio API. */
 export function useHostReads(api: StudioApi, refresh: () => void) {
-  const read = useCallback(async (id: string, input: unknown) => {
-    try {
-      const result = await api.invoke(id, input);
-      return result.ok ? result.value : undefined;
-    } catch { return undefined; }
-  }, [api]);
+  const read = useMemo(() => Object.assign(async (id: string, input: unknown) => {
+    const result = await api.invoke(id, input).catch(() => undefined);
+    return result?.ok ? result.value : undefined;
+  }, { outcome: api.invoke }), [api]);
   const followJob = useMemo(() => jobFollower(api, refresh), [api, refresh]);
   return { read, followJob };
 }

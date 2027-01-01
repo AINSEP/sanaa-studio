@@ -3,7 +3,7 @@ import { i18nKey, kebabId, modulesPrefix, routeDescriptor, slotContribution } fr
 
 /** A catalog sentence is longer than a label; it is still an English dictionary key. */
 const descriptionKey = z.string().trim().min(1).max(240);
-import { id, label, toolId, type Contributor } from './tools.js';
+import { id, label, toolId, type Outcome, type Contributor } from './tools.js';
 import type { CraftEditorSite } from './editors.js';
 import { provenance, type Asset, type MediaKind, type Probe } from './media.js';
 
@@ -197,6 +197,19 @@ export type InstallableModule = z.output<typeof installableModule>;
 export const moduleRequest = z.strictObject({ id: kebabId });
 export const engineJobRequest = z.strictObject({ id });
 
+export type MonitoringError = { kind: 'unavailable' | 'disconnected'; code: string; message: string };
+
+/**
+ * The notice for a job Studio cannot check, as the props of Jini's `LoadFailureNotice`. The job has not failed, so the
+ * notice sits beside its last confirmed status, and retrying only reads that status again.
+ */
+export function monitoringNotice(t: (key: string) => string, monitoring: MonitoringError, retry: () => unknown) {
+  return {
+    size: 'inline' as const, message: t('Can’t check right now. This is the last status Studio saw.'), detail: t(monitoring.message),
+    onRetry: retry, retryLabel: t('Check again'), retryingLabel: t('Checking again…'),
+  };
+}
+
 /** What every module view may use from the host. Views never fetch or reach Node; they call tools through `invoke`. */
 export type ModuleViewHost = {
   /** Translate a key from Studio's catalog; module strings ship in Studio's own `en.json`. */
@@ -204,13 +217,16 @@ export type ModuleViewHost = {
   /** Run a tool through the owner session. Resolves to the tool value, or `undefined` after a refusal (Studio shows the notice) or once the view unmounts. */
   invoke(id: string, input: unknown): Promise<unknown>;
   /** Run a read-only tool without refreshing Studio. Resolves to `undefined` after a refusal or once the view unmounts. */
-  read(id: string, input: unknown): Promise<unknown>;
+  read: ((id: string, input: unknown) => Promise<unknown>) & {
+    outcome?(id: string, input: unknown): Promise<Outcome | undefined>;
+  };
   /**
    * Follow a job through Studio's job event stream. `tool` is the module's read-only `*.job.get` tool. `onUpdate`
    * receives each new job state until it is final; Studio refreshes once when it ends. Returns an unsubscribe function,
    * and the host also stops following when the view unmounts.
    */
-  followJob(tool: string, job: string | { id: string; state: string }, onUpdate: (job: unknown) => void): () => void;
+  followJob(tool: string, job: string | { id: string; state: string }, onUpdate: (job: unknown) => void,
+    onMonitoringError?: (error: MonitoringError) => void): () => void;
 };
 
 /** The selected canvas image when exactly one image layer is selected. `missing` is true when its Library asset is gone. */

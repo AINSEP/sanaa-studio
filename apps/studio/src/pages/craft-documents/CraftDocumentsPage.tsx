@@ -1,6 +1,8 @@
+import { LoadFailureNotice } from '@jini-ai/ui';
 import { Button } from '@jini-ai/ui-kit/react';
 import { type ChangeEvent } from 'react';
-import { designDocuments, figDocuments, type ModulePageProps } from '@sanaa/contracts';
+import { designDocuments, figDocuments, monitoringNotice, type ModulePageProps } from '@sanaa/contracts';
+import { LibraryProblem } from '../../shared/library-problem.js';
 import { EmptyState, PageHeader, WorkspaceFrame } from '../../shared/page-chrome.js';
 import { craftActions, useCraftActions, useCraftDocuments } from './hooks.js';
 import { assetUrl } from '../../shared/api.js';
@@ -36,7 +38,7 @@ function CraftDocumentsPage({ host, engine }: ModulePageProps & { engine: 'figcr
 function DocumentPicker({ assets, model, t }: { assets?: CraftAssetList; model: ReturnType<typeof useCraftActions>; t: ModulePageProps['host']['t'] }) {
   const select = (event: ChangeEvent<HTMLSelectElement>) => model.select(event.currentTarget.value);
   return <>
-    {assets?.incomplete && <p role="alert">{t('Studio could not read the complete Library list.')}</p>}
+    {assets?.incomplete && <LibraryProblem t={t} read={{ ...assets.problem, state: assets.length ? 'incomplete' : 'failed' }} retry={() => assets.retry?.()}/>}
     <label>{t('Library asset')}
       <select value={model.assetId} onChange={select} disabled={model.waiting || !assets}>
         <option value="">{assets ? t('Choose a document') : t('Loading documents…')}</option>
@@ -46,9 +48,18 @@ function DocumentPicker({ assets, model, t }: { assets?: CraftAssetList; model: 
   </>;
 }
 
-function ExportResult({ model, t }: { model: ReturnType<typeof useCraftActions>; t: ModulePageProps['host']['t'] }) {
-  const { job } = model;
+type Actions = ReturnType<typeof useCraftActions>;
+
+function ExportResult({ model, t }: { model: Actions; t: ModulePageProps['host']['t'] }) {
+  const { job, monitoring } = model;
   if (!job) return null;
+  return <>
+    <ExportState model={model} job={job} t={t}/>
+    {monitoring && <LoadFailureNotice {...monitoringNotice(t, monitoring, monitoring.retry)}/>}
+  </>;
+}
+
+function ExportState({ model, job, t }: { model: Actions; job: NonNullable<Actions['job']>; t: ModulePageProps['host']['t'] }) {
   const result = job.resultAssetIds[0];
   if (job.state === 'succeeded' && result) {
     return <p role="status">{t('Saved to Library.')} <a href={assetUrl(result)} download="export.pdf">{t('Download PDF')}</a></p>;

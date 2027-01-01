@@ -106,13 +106,14 @@ test('refreshes once and reports a coded failure when a module job disappears', 
       requests.push(String(path));
       return requests.length === 1 && streamed ? events(JSON.stringify(running)) : new Response(null, { status: 404 });
     });
-    const stop = jobFollower(api, () => { refreshed++; })('photo.job.get', initial, update => updates.push(update));
+    const errors: unknown[] = [];
+    const stop = jobFollower(api, () => { refreshed++; })('photo.job.get', initial, update => updates.push(update), error => errors.push(error));
     await setImmediate();
     t.mock.timers.tick(250);
     await setImmediate();
-    assert.deepEqual(updates, [...streamed ? [running] : [], {
-      ...streamed ? running : initial,
-      state: 'failed', code: 'not_found', message: 'This job is no longer available. Start a new job if needed.',
+    assert.deepEqual(updates, streamed ? [running] : []);
+    assert.deepEqual(errors, [{
+      kind: 'unavailable', code: 'not_found', message: 'This job is no longer available. Start a new job if needed.',
     }]);
     t.mock.timers.tick(30_000);
     await setImmediate();
@@ -380,14 +381,41 @@ test('a malformed video stream checks status once and reports when updates still
   });
   const finished = deferred<void>();
   const updates: unknown[] = [];
-  const stop = jobFollower(api, finished.resolve)('', { id, state: 'running' }, value => updates.push(value));
+  const errors: unknown[] = [];
+  const stop = jobFollower(api, finished.resolve)('', { id, state: 'running' }, value => updates.push(value), error => errors.push(error));
   await finished.promise;
   assert.deepEqual(reads, [{ id: 'video.job.get', input: { id } }]);
   assert.equal(streams, 2);
   assert.deepEqual(updates, [
     { id, state: 'running', progress: 0.6 },
-    { id, state: 'failed', progress: 0.6, code: 'invalid_input',
+  ]);
+  assert.deepEqual(errors, [
+    { kind: 'unavailable', code: 'invalid_input',
       message: 'Studio received an invalid job update. Refresh to check the job status.' },
   ]);
   stop();
+});
+
+import { runHook } from './run-hook.js';
+import { useFollowJob } from '../src/shared/job-follower.js';
+
+test('retrying monitoring accepts progress and completion without restarting work', async t => {
+  const updates: unknown[] = [];
+  let requests = 0;
+  const running = { id, state: 'running', progress: 0.7 };
+  const follow = jobFollower(createApi(async () => {
+    if (++requests === 1) return new Response(null, { status: 404 });
+    return new Response(frame(running) + frame(terminal));
+  }), () => {});
+  const hook = runHook(() => useFollowJob({ follow, id, tool: 'demo.job.get', seed: { id, state: 'running' },
+    onUpdate: update => updates.push(update) }));
+  t.after(() => hook.unmount());
+  await hook.settle();
+  assert.deepEqual(updates, []);
+  assert.equal(hook.current?.kind, 'unavailable');
+  hook.current.retry();
+  await hook.settle();
+  assert.deepEqual(updates, [running, terminal]);
+  assert.equal(hook.current, undefined);
+  assert.equal(requests, 2);
 });
