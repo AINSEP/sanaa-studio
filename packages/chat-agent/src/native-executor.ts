@@ -15,7 +15,7 @@ import { credentialEnvironmentValues } from './redaction.js';
 const nobodyToAsk: ConfirmCliAction = async () => ({ confirmed: false, reason: 'abandoned' });
 
 /** A Studio turn the executor is serving. Turns of different conversations run at the same time. */
-type NativeRunContext = { runId: string; endpoint: string; token: string; signal: AbortSignal; spawned(): void; confirm?: ConfirmCliAction };
+type NativeRunContext = { runId: string; endpoint: string; token: string; secrets?: string[]; signal: AbortSignal; spawned(): void; confirm?: ConfirmCliAction };
 export type NativeExecutor = {
   lifecycle: ReturnType<typeof createRunLifecycle>;
   native: ReturnType<typeof createNativeAgentRuntime>;
@@ -60,9 +60,9 @@ export function createNativeExecutors({ state, driver }: { state: string; driver
     await Promise.all(idle.map(([, entry]) => retire(entry)));
   }
   return {
-    async get({ env, endpoint }: { env: NodeJS.ProcessEnv; endpoint: string }): Promise<NativeLease> {
+    async get({ env, endpoint, fingerprint }: { env: NodeJS.ProcessEnv; endpoint: string; fingerprint?: string }): Promise<NativeLease> {
       const daemonUrl = new URL(endpoint).origin;
-      current = daemonUrl + '\n' + JSON.stringify(env);
+      current = daemonUrl + '\n' + JSON.stringify([env, fingerprint]);
       const entry = open.get(current) ?? openNativeExecutor({ env, state, daemonUrl, driver, released: () => { void sweep().catch(() => undefined); } });
       open.set(current, entry);
       // Taken before the first await: from here on the executor counts as in use.
@@ -95,7 +95,7 @@ function openNativeExecutor({ env, state, daemonUrl, driver, released }: {
   };
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}, { maxEntriesPerRun: 4096 }) }, {
     slowRunThresholdMs: null,
-    readExactSecrets: ({ runId }) => [turns.get(runId)?.token, ...credentialEnvironmentValues(process.env, env)],
+    readExactSecrets: ({ runId }) => [turns.get(runId)?.token, ...(turns.get(runId)?.secrets ?? []), ...credentialEnvironmentValues(process.env, env)],
   });
   // Only the runtime sees the driver's variables. CLIs launch from `env`, without them.
   const native = driver ? createNativeAgentRuntime({ env: { ...env, ...driver } }, { allowExternalDriver: true, isPackaged: false })

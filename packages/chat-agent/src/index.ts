@@ -252,3 +252,5 @@ function disconnect(child: ChildProcess) {
     if (child.connected) child.disconnect();
   });
 }
+export { studioVault } from './sql/studio-vault.js';
+export { providerScope } from './opencode-keys.js';

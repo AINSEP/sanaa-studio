@@ -6,7 +6,8 @@ import { createInterface } from 'node:readline';
 // Studio's OpenCode turns arrive as ACP sessions: one JSON-RPC message per line on stdin and stdout.
 if (process.argv[2] !== 'acp') throw new Error('The fixture was not asked for an ACP session.');
 
-const fixtureModel = 'subq/subq-savant-1.4';
+const keyed = process.env.OPENAI_API_KEY;
+const fixtureModel = keyed ? 'openai/gpt-6.2' : 'subq/subq-savant-1.4';
 const config = JSON.parse(process.env.OPENCODE_CONFIG_CONTENT ?? '{}');
 const answers = new Map();
 let model = 'example/other-model';
@@ -54,6 +55,9 @@ async function loadPlugins() {
 }
 
 async function reply(prompt) {
+  if (process.env.ANTHROPIC_API_KEY) throw new Error("Unrelated credential received.");
+  if (keyed === "fake-rejected-key") throw new Error("401 Unauthorized invalid API key " + keyed);
+  if (keyed && keyed !== "fake-studio-test-value-only") throw new Error("Unexpected credential.");
   if (!JSON.stringify(prompt).includes('fixture')) throw new Error('CLI did not receive the prompt.');
   if (model !== fixtureModel) throw new Error('CLI did not receive the pinned model.');
   await assertDirectories();
@@ -61,7 +65,7 @@ async function reply(prompt) {
   if (process.env.SUBQ_API_KEY) throw new Error('Fixture unexpectedly inherited an API key.');
   await assertToolAllowed();
   const content = await callTool(url, authorization);
-  const text = (resumed ? 'Resumed' : 'Started') + ' fixture at ' + content.route + ' with ' + model;
+  const text = (resumed ? 'Resumed' : 'Started') + ' fixture at ' + content.route + ' with ' + model + (keyed ?? '');
   send({ method: 'session/update', params: { sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } } });
   resumed = true;
   return { stopReason: 'end_turn', usage: { inputTokens: 3, outputTokens: 7 } };

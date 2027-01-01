@@ -2,6 +2,7 @@ import { QUIET_REQUEST_HEADER } from '@jini-ai/core/contracts/observability';
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 import { finished } from 'node:stream/promises';
 import { approvalReloadMessage, editorTransferPath, fontBytesLimit, ok, pageEventsPath, Refusal, refuse, toolCall, type LocalAccessMode, type LocalAccessStatus, type McpCredential } from '@sanaa/contracts';
+import { providerKeys } from '../extensions/opencode/index.js';
 import { secretRoute } from '../extensions/secrets/http.js';
 import { voiceRoute } from './voice.js';
 import { openChatStream, streamChat } from './chat.js';
@@ -164,6 +165,7 @@ async function owner(runtime: Runtime, input: Request) {
   if (chatPaths.has(path)) return chatPage(runtime, input);
   // The origin and local-access checks above also protect the telemetry ingress.
   if (runtime.pageEvents && at(input, pageEventsPath)) return pageEvents(runtime.pageEvents, input);
+  if (at(input, '/api/opencode/keys')) return ownerSecrets(runtime, input, providerKeys(runtime.host.secrets.store.keys).route);
   if (at(input, '/api/secrets')) return ownerSecrets(runtime, input);
   if (req.method === 'POST') return ownerPost(runtime, input);
   if (req.method === 'GET' && at(input, '/api/local-access/token')) return mcpCredential(runtime, { req, res });
@@ -262,13 +264,13 @@ function toolCatalog(host: Runtime['host']) {
   return { revision: host.routes.revision(), tools: host.tools.catalog().map(tool => ({ ...tool, page: pages.get(tool.id) })) };
 }
 
-function ownerSecrets(runtime: Runtime, input: Request) {
+function ownerSecrets(runtime: Runtime, input: Request, handle = (request: Request) => secretRoute(runtime.host.secrets, request)) {
   const { req, res } = input;
   if (!shellAuthorized(runtime, req)) throw new Refusal('unavailable', 'The Studio shell session is required.');
-  if (req.method === 'GET') return secretRoute(runtime.host.secrets, input);
+  if (req.method === 'GET') return handle(input);
   if (req.method !== 'POST') throw noRoute();
   if (!acceptsJson(runtime, input)) return unsupportedMedia(res);
-  return secretRoute(runtime.host.secrets, input);
+  return handle(input);
 }
 
 async function ownerPost(runtime: Runtime, input: Request) {
