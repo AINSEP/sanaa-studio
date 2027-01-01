@@ -20,14 +20,14 @@ type Open = { directory: string; source: ModuleAsset };
 const placeholder = '00000000-0000-4000-8000-000000000001';
 
 export function openCopy<Input, Inspect, Inspection, Format extends string>(engine: Engine<Input, Inspect, Inspection, Format>, type: CopyType) {
-  async function staged<T>(bytes: Uint8Array, { files, services }: ActionContext, use: (open: Open) => Promise<T>) {
+  async function staged<T>(bytes: Uint8Array, { files, services }: ActionContext, withSource: (open: Open) => Promise<T>) {
     const staging = await services.staging();
     try {
       const name = 'document.' + type.extension;
       const path = staging.directory + '/' + name;
       await files.write(path, bytes);
       const source: ModuleAsset = { assetId: placeholder, name, path, mime: type.mime, kind: 'project', probe: {} };
-      return await use({ directory: staging.directory, source });
+      return await withSource({ directory: staging.directory, source });
     } finally {
       await staging.dispose();
     }

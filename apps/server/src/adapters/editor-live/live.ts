@@ -40,13 +40,23 @@ async function waitFor(page: Page, moduleId: string, signal: AbortSignal) {
   }
 }
 
+function swapTime(steps: unknown) {
+  return 180_000 + Math.min(Number(steps ?? 1), 7) * 10_000;
+}
+
 async function call(page: Page, { moduleId, capability, input, signal }: Call) {
   const connection = page.connections.get(moduleId);
   // A run of many commands gets as long for each as a single call does.
   const commands = Array.isArray(input.steps) ? input.steps.length : 1;
-  const limit = AbortSignal.any([signal, AbortSignal.timeout(Math.min((page.deps.callMs ?? callMs) * Math.max(1, commands), 2 ** 31 - 1))]);
+  // A PhotoCraft swap includes two downloads, a picker and time to restore the original on failure.
+  const swap = moduleId === 'photocraft' && capability === editorCapability.replace;
+  const ms = swap ? swapTime(input.stepCount) : callMs;
+  const limit = AbortSignal.any([signal, AbortSignal.timeout(Math.min((page.deps.callMs ?? ms) * Math.max(1, commands), 2 ** 31 - 1))]);
   const answer = connection && await page.deps.sessions.invoke(connection.bindToken, { capabilityId: capability, input, signal: limit })
-    .catch((error: unknown) => { throw refusal(error, limit); });
+    .catch((error: unknown) => {
+      if (swap && limit.aborted) throw new Refusal('unavailable', 'The PhotoCraft edit took too long. Send it in smaller edits.');
+      throw refusal(error, limit);
+    });
   if (answer) return answer.output;
   if (connection && page.connections.get(moduleId) === connection) page.connections.delete(moduleId);
   throw new Refusal('unavailable', notOpen(moduleId));
@@ -75,12 +85,18 @@ function port(page: Page, moduleId: string, signal: AbortSignal): LiveEditorDocu
       const { name } = editorReply.save.parse(await run(editorCapability.save, { reply }));
       return { name, bytes: received(transfers, reply) };
     }),
-    replace: ({ expected, next }) => withTransfer(transfers, next.bytes, transfer => withTransfer(transfers, undefined, async reply => {
-      const input = editorRequest.replace.parse({ transfer, name: next.name, expected, reply });
-      const { replaced, name } = editorReply.replace.parse(await run(editorCapability.replace, input));
+    replace: ({ expected, next, stepCount }) => withTransfer(transfers, next.bytes, transfer => withTransfer(transfers, undefined, async reply => {
+      const input = editorRequest.replace.parse({ stepCount, transfer, name: next.name, expected, reply });
+      const { replaced, name, waiting } = editorReply.replace.parse(await run(editorCapability.replace, input));
+      // An editor that has not answered since saved nothing to send back.
+      if (waiting !== undefined) return { replaced: true, saved: { name, bytes: next.bytes }, waiting };
       const document = { name, bytes: received(transfers, reply) };
       return replaced ? { replaced, saved: document } : { replaced, current: document };
     })),
+    screen: inputs => withTransfer(transfers, undefined, async reply => {
+      editorReply.screen.parse(await run(editorCapability.screen, editorRequest.screen.parse({ inputs, reply })));
+      return received(transfers, reply);
+    }),
     commands: {
       run: async steps => editorReply.run.parse(await run(editorCapability.run, editorRequest.run.parse({ steps }))).results,
       revert: async () => { editorReply.revert.parse(await run(editorCapability.revert, {})); },

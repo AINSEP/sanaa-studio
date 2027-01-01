@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 
 type Escape = Pick<KeyboardEvent, 'key' | 'defaultPrevented' | 'target' | 'preventDefault'>;
-const selector = 'details.workspace-disclosure[open]';
+const selector = 'details.workspace-disclosure[open], details.canvas-new[open]';
 
 /** Escape closes one open popover form and claims the key, so the chat dock stays open. */
 export function closeDisclosure(event: Escape, root: Pick<Document, 'querySelectorAll'>) {

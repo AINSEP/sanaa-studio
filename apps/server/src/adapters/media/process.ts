@@ -1,3 +1,4 @@
+import { FFmpegFailure, Refusal } from '@sanaa/contracts';
 import { runProgram, type ProgramRequest } from '../process.js';
 
 export type RunProcess = typeof runProcess;
@@ -10,8 +11,12 @@ type Request = { openh264Library?: string; command: string; cwd?: string; args: 
 type Options = { output?(chunk: string): void };
 
 /** Run FFmpeg or ffprobe through the shared program runner, with FFmpeg's owner-facing messages. */
-export function runProcess(required: Request, options?: Options): Promise<string> {
-  return runProgram(ffmpegRequest(required, options));
+export async function runProcess(required: Request, options?: Options): Promise<string> {
+  try { return await runProgram(ffmpegRequest(required, options)); }
+  catch (error) {
+    if (error instanceof Refusal && !required.signal.aborted) throw new FFmpegFailure(error.code, error.message);
+    throw error;
+  }
 }
 
 export function ffmpegRequest(required: Request, options: Options = {}): ProgramRequest {

@@ -1,3 +1,4 @@
+import { docsExample } from './example.js';
 import { defineTool, empty, type Invocation } from '@sanaa/contracts';
 import { z } from 'zod';
 
@@ -10,7 +11,7 @@ const skillRead = target.extend({ skill: z.string().min(1), file: z.string().min
 const example = { pluginId: 'review' };
 const exampleDigest = '0'.repeat(64);
 
-type Plugin = z.output<typeof target> & { archiveDigests: readonly string[]; version: string | null; description: string | null; enabled: boolean };
+type Plugin = z.output<typeof target> & { archiveDigests: readonly string[]; version: string | null; description: string | null; enabled: boolean; skills: readonly string[] };
 export type AgentPlugins = {
   list(): Promise<readonly Plugin[]>;
   install(input: z.output<typeof install>): Promise<{ pluginId: string; digest: string; enabled: boolean }>;
@@ -21,7 +22,9 @@ export type AgentPlugins = {
 
 export function agentPluginTools(plugins: AgentPlugins) {
   return { tools: [
-    defineTool({ id: 'agent_plugins.list', description: 'List uploaded agent plugins with status and installed archive digests.',
+    defineTool({ id: 'agent_plugins.install_example', description: 'Install Microsoft Learn documentation access without contacting the service.',
+      input: empty, example: {}, risk: 'write', run: async () => plugins.install(await docsExample()) }),
+    defineTool({ id: 'agent_plugins.list', description: 'List uploaded agent plugins with status, skill names and installed archive digests.',
       input: empty, example: {}, risk: 'read', run: () => plugins.list() }),
     defineTool({ id: 'agent_plugins.install', description: 'Install an agent plugin ZIP archive with its SHA-256 checksum.',
       input: install, example: { archiveBase64: 'UEs=', sha256: exampleDigest }, risk: 'write', run: input => plugins.install(input) }),

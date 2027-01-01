@@ -1,3 +1,5 @@
+import builtIn from './fixtures/built-in-tool-risks.json' with { type: 'json' };
+import modules from './fixtures/module-tool-risks.json' with { type: 'json' };
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -23,4 +25,14 @@ test('mounts a plugin overlay with additional manifest metadata', async () => {
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test('bundled FFmpeg instructions reference registered tools and explain the shell fallback', async () => {
+  const plugin = await mountMediaPlugin('content/agent-plugin-overlays/ffmpeg-transcode/jini/guidance.json');
+  const result = await plugin.tools[0]!.execute({ id: 'sanaa/ffmpeg-media' }, { caller: 'agent' }) as { guidance: string[] };
+  const guide = result.guidance.join(' ');
+  const names = guide.match(/\b[a-z_]\w*(?:\.[a-z_]\w*)+\b/g) ?? [];
+  for (const name of names) assert.ok(Object.hasOwn({ ...builtIn, ...modules }, name), name);
+  assert.match(guide, /video\.transcode.*shell.*inputPath.*ffmpegPath/);
+  assert.match(guide, /asset\.save_generated with path relative to the chat folder/);
 });

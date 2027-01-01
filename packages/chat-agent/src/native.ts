@@ -1,3 +1,4 @@
+import { cliLaunchFailure } from './failure.js';
 import { randomUUID } from 'node:crypto';
 import { mkdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -17,9 +18,10 @@ import { cliAuthFailure, cliSessionLost, cliSignInMessage, cliUsageLimit, create
 import type { NativeExecutor, NativeExecutors } from './native-executor.js';
 import { imagePaths, withChatContext } from './chat-context.js';
 import { withPageContext } from './page-context.js';
-import { chatToolOptions, type NativeId, threadDirectory } from './profile.js';
+import { chatToolOptions, conversationDirectory, type NativeId, outputFolder } from './profile.js';
 import { cliText, incidentDetail } from './redaction.js';
 import { traceTurn } from './trace.js';
+import { pictureGuidance } from './codex-pictures/index.js';
 
 const studioOnly = 'Use only the Studio MCP tools. If a tool is missing, explain the limitation.';
 const withPersonal = 'Use the Studio MCP tools for all Studio work. Your own MCP servers and skills are also available.';
@@ -47,24 +49,32 @@ const liveChatOwner = { workspaceId: 'studio', principalId: 'owner', label: 'San
 export async function runNative(required: NativeTurn) {
   const { turn, signal } = required;
   const recorder = traceTurn({ sink: required.trace, runId: turn.id, provider: turn.provider,
-    input: turn.message, secrets: [turn.token, ...Object.values(required.keys?.values ?? {})], traceId: turn.trace?.traceId });
+    priorUsage: turn.priorUsage, input: turn.message, secrets: [turn.token, ...Object.values(required.keys?.values ?? {})], traceId: turn.trace?.traceId });
   try {
     const result = await executeNative(required, recorder);
     recorder.finish('succeeded');
     return result;
   } catch (error) {
-    recorder.finish(signal.aborted ? 'cancelled' : 'failed', {
-      message: error instanceof Refusal ? error.message : incidentDetail(error, required.env),
-      code: error instanceof ModelUnavailable ? error.traceCode : error instanceof Refusal ? error.code : undefined,
-    });
+    recorder.finish(signal.aborted ? 'cancelled' : 'failed', traceFailure(error, required));
     throw error;
   }
 }
 
+/** What the trace keeps about a failed turn. A plain refusal is not an incident. */
+function traceFailure(error: unknown, { turn, env }: NativeTurn) {
+  const refused = error instanceof Refusal;
+  const code = refused ? error.code : undefined;
+  return {
+    requestId: refused && !(error instanceof CliFailure) ? undefined : turn.incidentId,
+    message: refused ? error.message : incidentDetail(error, env),
+    code: error instanceof ModelUnavailable ? error.traceCode : code,
+  };
+}
+
 /** The chosen folder, or Studio's own thread folder. A folder that has gone is refused, never silently replaced. */
-async function turnDirectory(state: string, chosen: string | undefined) {
+async function turnDirectory(state: string, chosen: string | undefined, conversationId?: string) {
   if (!chosen) {
-    const own = join(state, threadDirectory);
+    const own = join(state, conversationDirectory(conversationId));
     await mkdir(own, { recursive: true, mode: 0o700 });
     return own;
   }
@@ -75,7 +85,7 @@ async function turnDirectory(state: string, chosen: string | undefined) {
 
 async function executeNative(required: NativeTurn, recorder: ReturnType<typeof traceTurn>) {
   const { turn, state, env, signal } = required;
-  const cwd = await turnDirectory(state, turn.workingDirectory).catch(error => {
+  const cwd = await turnDirectory(state, turn.workingDirectory, turn.conversationId).catch(error => {
     throw preparationFailure(required, error, 'Studio could not prepare the chat folder. Check that it is writable.');
   });
   const service = await required.executors.get({ env, endpoint: turn.endpoint, fingerprint: required.keys?.fingerprint }).catch(error => {
@@ -225,14 +235,20 @@ function endFailure({ status, failure }: { status?: string; failure?: CliRecord 
   return status === 'canceled' ? undefined : failure ?? earlier;
 }
 
+function outputGuidance(turn: WorkerTurn) {
+  if (!turn.workingDirectory || !turn.fullAccess?.fileWrite) return '';
+  return '\nPlace finished pictures, videos and sounds in a new subfolder ' + outputFolder(turn.id) + ' for automatic Library filing.';
+}
+
 async function launch(required: NativeTurn & { cwd: string; service: NativeExecutor; recorder: ReturnType<typeof traceTurn>; runId: string }) {
   const { cwd, env, turn, signal, service: { native, agentRuntime, executor, approvals } } = required;
-  const message = withChatContext(withPageContext(turn.message, turn.page), turn);
+  const message = withChatContext(withPageContext(turn.message, turn.page), turn) + outputGuidance(turn);
   const coldStartContext = turn.history ? 'Previous Studio conversation (context only):\n' + turn.history + '\n\nCurrent user message:\n' + message : undefined;
   const prompt = selectRunHistoryPrompt({ prompt: message, coldStartContext, resumeSessionId: turn.session, carriesOwnMemory: true });
   const personal = turn.personal === true;
   const { fullAccess, guidance: delegate } = turnDelegation(turn, native);
-  const systemPromptOverlay = promptOverlay(turn, required.commandGuidance, delegate);
+  const pictures = pictureGuidance(turn, native.getAgentDef({ id: turn.provider })?.runtimeCapabilities);
+  const systemPromptOverlay = promptOverlay(turn, { commandGuidance: required.commandGuidance, delegation: delegate, pictures });
   // The external driver starts no CLI, so it has no model, launch environment, live chat or native-tool policy.
   const options: Partial<Awaited<ReturnType<typeof cliOptions>>> = turn.provider === externalDriver ? {}
     : await cliOptions({ turn: { ...turn, fullAccess }, provider: turn.provider, native, agentRuntime, cwd, env, personal, loginShell: required.loginShell });
@@ -271,9 +287,9 @@ function turnDelegation(turn: WorkerTurn, native: NativeExecutor['native']) {
   return { fullAccess: turn.fullAccess && { ...turn.fullAccess, subagents }, guidance: delegate };
 }
 
-function promptOverlay(turn: WorkerTurn, commandGuidance: string, delegation: string) {
+function promptOverlay(turn: WorkerTurn, { commandGuidance, delegation, pictures }: { commandGuidance: string; delegation: string; pictures?: string }) {
   const locked = turn.personal === true ? withPersonal : studioOnly;
-  return [guidance, turn.fullAccess ? withFullAccess : locked, commandGuidance, delegation].filter(Boolean).join(' ');
+  return [guidance, turn.fullAccess ? withFullAccess : locked, commandGuidance, delegation, pictures].filter(Boolean).join(' ');
 }
 
 async function cliOptions({ turn, provider, native, agentRuntime, cwd, env, personal, loginShell }: {
@@ -353,5 +369,5 @@ function launchMessage(error: unknown, pick?: string) {
   if (error instanceof Error && cliAuthFailure(error.message, code)) return cliSignInMessage;
   if (error instanceof Error && error.message.includes(noDeleteCardCode)) return noDeleteCardMessage;
   return code === 'AGENT_MODEL_UNRESOLVED' ? (pick ? pickRefused : 'The pinned model is not available for this CLI.')
-    : 'Studio could not start the CLI with its MCP tools.';
+    : cliLaunchFailure;
 }

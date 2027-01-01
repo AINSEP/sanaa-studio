@@ -1,6 +1,6 @@
 import { hasSavedKeys, selectedKeys, withSavedStatus, withoutProviderKeys } from './opencode-keys.js';
 import { isAbsolute } from 'node:path';
-import { Refusal, type ConfirmCliAction, type ProviderId, type WorkerTurn } from '@sanaa/contracts';
+import { CliFailure, Refusal, type ConfirmCliAction, type ProviderId, type WorkerTurn } from '@sanaa/contracts';
 import { workerReply, workerRequest } from './worker-messages.js';
 import { openTrace } from '@sanaa/trace-sqlite';
 import { listAgents } from './agents.js';
@@ -152,7 +152,8 @@ async function turnCredentials(state: string, turn: WorkerTurn, providers: Statu
 }
 
 function requireSignedIn(status: Status | undefined, provider: WorkerTurn['provider']) {
-  if (!status?.installed) throw new Refusal('unavailable', 'This CLI is not installed. Install it, then recheck providers in Studio settings.');
+  if (!status?.installed) throw new CliFailure('This CLI is not installed. Install it, then recheck providers in Studio settings.',
+    'Provider inventory could not find the ' + provider + ' CLI.');
   if (status.auth === 'signed-in') return;
   throw new Refusal('unavailable', provider === 'opencode'
     ? 'OpenCode is not signed in. Run `opencode auth login` and choose SubQ, then recheck providers in Studio settings.'

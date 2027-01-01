@@ -2,7 +2,10 @@ import { captionGenerationResult } from './captions.js';
 import { studioLimits } from './studio-limits.js';
 import { renderPlan } from './render.js';
 import { z } from 'zod';
-import { id, json, label, refusalCode } from './tools.js';
+import { id, json, label, Refusal, refusalCode } from './tools.js';
+
+// Only fixed Studio diagnostics belong here. A general refusal can include input.
+export class FFmpegFailure extends Refusal {}
 
 export const rasterMime = z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/avif']);
 export const figDocuments = {
@@ -64,7 +67,7 @@ export function mediaByteLimit(kind: MediaKind) {
   return kind === 'image' || kind === 'vector' ? maxImageBytes : maxDocumentBytes;
 }
 const count = z.number().int().nonnegative();
-export const libraryCounts = z.object({ all: count, images: count, videos: count, trash: count });
+export const libraryCounts = z.object({ all: count, images: count, audio: count, videos: count, trash: count });
 export type LibraryCounts = z.infer<typeof libraryCounts>;
 export const probeMetadata = z.strictObject({
   width: z.number().int().positive().optional(), height: z.number().int().positive().optional(),

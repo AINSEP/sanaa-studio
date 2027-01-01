@@ -1,3 +1,7 @@
+import { bindProductUsage } from '../product-usage.js';
+import { openPlugins } from '../extensions/plugins/index.js';
+import { connectorSettings } from '../adapters/sql/connector-settings.js';
+import { generatedMedia, type MediaResults } from '../generated-media/index.js';
 import { bindJobRuns } from '../adapters/jini/job-records.js';
 import type { LocalTrace } from '@sanaa/trace-sqlite';
 import { observabilityTools } from '../adapters/jini/observability.js';
@@ -44,15 +48,11 @@ import { createDefaultTextOutline } from '@sanaa/font-engines';
 import { brandCanvas } from './bridges/brand-kit-canvas.js';
 import { libraryVideo } from './bridges/library-video.js';
 import { mountMediaPlugin } from './media-plugin.js';
-import { openAgentPlugins } from '../extensions/agent-plugins/jini.js';
-import { agentPluginTools } from '../extensions/agent-plugins/tools.js';
 import { openSecrets } from '../adapters/sql/secrets/vault.js';
-import { secretEntry } from '../extensions/secrets/entry.js';
-import { connectorTools, type Connectors } from '../extensions/connectors/tools.js';
-import { openConnectors } from '../extensions/connectors/jini.js';
-import { secretTools } from '../extensions/secrets/tools.js';
-import { openSkills } from '../extensions/skills/jini.js';
-import { skillTools } from '../extensions/skills/tools.js';
+import { connectorManagement, connectorRoster, connectorTools, openConnectors, type Connectors } from '../extensions/connectors/index.js';
+import { agentPluginTools, openAgentPlugins } from '../extensions/agent-plugins/index.js';
+import { openSkills, skillTools } from '../extensions/skills/index.js';
+import { secretEntry, secretTools } from '../extensions/secrets/index.js';
 import { slices } from './manifest.js';
 import { productionModules, productionPdfEngine } from './modules.js';
 import { createEditorLive } from '../adapters/editor-live/index.js';
@@ -71,7 +71,7 @@ type ModuleSource = readonly ModuleDefinition[] | ((editors: LiveEditors) => Pro
  * `modules` is the module catalog; it defaults to the production catalog. Tests and development pass the fixture here.
  * `engineInstaller` downloads module engines into `root`; tests pass one that serves small local archives.
  */
-type ComposeOptions = { connectors?: Connectors; desktopUpdates?: DesktopUpdateCall; root: string; path: string; parentPid: number; pid: number; windows: boolean; mediaPlugin?: string; bundledSkillsRoot?: string; agent?: ChatProvider; pdfLaunch?: EngineLauncher;
+type ComposeOptions = { mediaResults?: MediaResults; connectorExchange?: Parameters<typeof connectorManagement>[2]; connectors?: Connectors; desktopUpdates?: DesktopUpdateCall; root: string; path: string; parentPid: number; pid: number; windows: boolean; mediaPlugin?: string; bundledSkillsRoot?: string; agent?: ChatProvider; pdfLaunch?: EngineLauncher;
   fontCatalog?: FontCatalog; textFonts?: string; folderPicker?: FolderPicker; voiceSource?: string; modules?: ModuleSource; engineInstaller?: ModuleInstaller; observability?: ObservabilityPort; trace?: LocalTrace; agentSelfApproval?: boolean; onLocalAccessLocked?: Parameters<typeof studioTools>[0]['onLocalAccessLocked'] };
 
 export async function compose(required: ComposeOptions) {
@@ -96,7 +96,7 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   const { root } = required;
   const [activity, settings] = [createActivity({ sql: db.port, now: clock }), createSettingsStore({ sql: db.port, now: clock })] as const;
   const approvals = createApprovals(clock, { agentSelfApproval: required.agentSelfApproval });
-  const { chat, chatRuntime, stopMaintenance, attachMedia } = await mountAssistant(input, { settings, approvals }, rollback);
+  const { chat, chatRuntime, stopMaintenance, attachMedia, generated } = await mountAssistant(input, { settings, approvals }, rollback);
   const installer = createInstaller({ root, path: required.path, windows: required.windows });
   const locations = { root, windows: required.windows, mediaPath: required.path };
   let pdf: ReturnType<typeof productionPdfEngine> | undefined;
@@ -113,42 +113,58 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   const catalog = typeof required.modules === 'function' ? await required.modules(editorLive.editors)
     : required.modules ?? productionModules({ ...locations, editors: editorLive.editors }, pdfEngine());
   const editors = { root, sites: catalog.flatMap(definition => definition.editor ? [definition.editor] : []) };
+  const usage = bindProductUsage(required.trace?.productAnalytics, catalog);
   const jobRuns = bindJobRuns(required.trace?.signals);
-  const { tools, routes, state, modules } = mountModules({ catalog, sql: db.port, clock, errors, approvals, serialize: queue.serialize,
+  const { tools, routes, state, modules } = mountModules({ installed: usage.installed, catalog, sql: db.port, clock, errors, approvals, serialize: queue.serialize,
     jobRuns, installer: required.engineInstaller ?? createEngineInstaller({ root }), studio: { memory, activity, approvals, settings, onLocalAccessLocked: required.onLocalAccessLocked }, services: moduleServices({ work: temporary, library, files, errors, settings, clock, filing, jobRuns }) });
   rollback.push(() => modules.close());
-  const plugin = await mountMediaPlugin(required.mediaPlugin, required.bundledSkillsRoot);
-  const secrets = await openSecrets(root);
-  const entry = secretEntry(secrets);
-  rollback.push(secrets.close, entry.stop);
+  const { plugin, secrets, entry, connectors, plugins, packages, roster } = await mountExtensions(input, rollback);
   const voice = createVoice(localSpeech(root, required.voiceSource));
   const project = slices.project.mount(db.port, { media: projectLibrary(library.service), render: projectRender(video, media.preflight),
     captionGeneration: { start: video.service.startCaption, prepareAudio, status: voice.captionStatus, transcribe: voice.transcribeCaption } });
-  const connectors = required.connectors ?? openConnectors(secrets.connectorCredential);
-  tools.attach([library, bindMediaCache(cache), canvas, video, plugin, agentPluginTools(openAgentPlugins(root)), skillTools(openSkills(root)), secretTools(secrets, entry), connectorTools(connectors), chat, fonts, brands, project, mediaReferences({ canvas: canvas.service, project: project.service }), modules.contributor]);
+  tools.attach([library, generated.bind({ files, library }), bindMediaCache(cache), canvas, video, plugin, agentPluginTools(packages), roster, plugins, skillTools(openSkills(root)), secretTools(secrets, entry), connectorTools(connectors), chat, fonts, brands, project, mediaReferences({ canvas: canvas.service, project: project.service }), modules.contributor]);
   if (required.trace) tools.attach([observabilityTools(required.trace)]);
   if (required.desktopUpdates) tools.attach([{ tools: desktopUpdateTools(required.desktopUpdates) }]);
   await modules.start();
   const registry = tools.tools;
-  const dispatcher = createDispatcher({ registry, errors, approvals, activations: modules.activations, audit: activity.append }, queue);
+  const dispatcher = createDispatcher({ registry, errors, approvals, activations: modules.activations, audit(entry) {
+    usage.activity(entry);
+    return activity.append(entry);
+  } }, queue);
   const commands = bindCommands({ tools, dispatcher, approvals });
+  usage.started();
   return {
-    commands, tools, routes, settings, secrets: { store: secrets, entry }, mcp: commandHttp(commands), dispatcher, approvals, voice,
+    usage, commands, tools, routes, settings, secrets: { store: secrets, entry }, mcp: commandHttp(commands), dispatcher, approvals, voice,
     chat: chat.service, chatRoutes: chatRuntime.routes(chat.service), library: library.service, proxies: cache.proxies, files, registry, errors, editors, editorLive, navigation: () => state.nav, modules,
     close: () => closeInOrder([
-      entry.stop, () => chat.service.close(), stopMaintenance, () => chatRuntime.close(), () => modules.close(dispatcher.idle), () => video.service.close(), () => files.close(), secrets.close, () => { db.close(); },
+      plugins.close, entry.stop, () => chat.service.close(), stopMaintenance, () => chatRuntime.close(), () => modules.close(dispatcher.idle), () => video.service.close(), () => files.close(), secrets.close, () => { db.close(); },
     ]),
   };
+}
+
+async function mountExtensions({ required, db }: HostInput, rollback: Rollback) {
+  const { root } = required;
+  const plugin = await mountMediaPlugin(required.mediaPlugin, required.bundledSkillsRoot);
+  const secrets = await openSecrets(root);
+  const entry = secretEntry(secrets);
+  rollback.push(secrets.close, entry.stop);
+  const connectors = required.connectors ?? openConnectors(secrets.connectorCredential);
+  const plugins = await openPlugins(root);
+  rollback.push(plugins.close);
+  const packages = openAgentPlugins(root);
+  const roster = connectorManagement(connectorRoster(connectorSettings(db.port), packages.servers), secrets.connectorCredential, required.connectorExchange);
+  return { plugin, secrets, entry, connectors, plugins, packages, roster };
 }
 
 /** The chat and its Jini parts. They mount first, and reach the Library once it is mounted. */
 async function mountAssistant({ required, db, errors, clock }: HostInput,
   { settings, approvals }: { settings: ReturnType<typeof createSettingsStore>; approvals: ReturnType<typeof createApprovals> }, rollback: Rollback) {
   const { root } = required;
+  const generated = generatedMedia(root, required.mediaResults);
   let library: ChatMedia | undefined;
   const chatRuntime = await createChatRuntime({ root, errors, picker: required.folderPicker, media: () => library! });
   rollback.push(() => chatRuntime.close());
-  const chat = await slices.chat.mount({ db, root, provider: withCliCards(withAgentSettings(required.agent ?? offline, settings), approvals), approvals, errors, clock,
+  const chat = await slices.chat.mount({ db, root, provider: withCliCards(withAgentSettings(generated.wrap(required.agent ?? offline, () => library!), settings), approvals), approvals, errors, clock,
     runtime: chatRuntime, selection: { read: () => settings.chatProvider(), save: provider => settings.setChatProvider(provider) } });
   rollback.push(() => chat.service.close());
   const { historyCompaction } = await settings.read();
@@ -156,7 +172,7 @@ async function mountAssistant({ required, db, errors, clock }: HostInput,
     onError: error => { errors.reporter.record({ error, operation: 'chat.history', step: 'Maintain chat history' }); },
   });
   rollback.push(stopMaintenance);
-  return { chat, chatRuntime, stopMaintenance, attachMedia: (value: ChatMedia) => { library = value; } };
+  return { chat, chatRuntime, stopMaintenance, generated, attachMedia: (value: ChatMedia) => { library = value; } };
 }
 
 async function mountMedia(input: HostInput, mediaInput: {
@@ -204,7 +220,7 @@ function memoryReader(required: { parentPid: number; pid: number; windows: boole
 }
 
 /** The live tool surface, the route registry and the module lifecycle that changes both. */
-function mountModules(required: { catalog: readonly ModuleDefinition[]; sql: SqlPort; clock(): number; errors: ReturnType<typeof createErrors>;
+function mountModules(required: { installed(id: string): void; catalog: readonly ModuleDefinition[]; sql: SqlPort; clock(): number; errors: ReturnType<typeof createErrors>;
   approvals: ReturnType<typeof createApprovals>; studio: Omit<Parameters<typeof studioTools>[0], 'routes' | 'state' | 'installable'>;
   services: Parameters<typeof createModules>[0]['services']; jobRuns: ReturnType<typeof bindJobRuns>; installer: ModuleInstaller; serialize: ReturnType<typeof createCallQueue>['serialize'] }) {
   const tools = createToolSurface();
@@ -212,7 +228,7 @@ function mountModules(required: { catalog: readonly ModuleDefinition[]; sql: Sql
   const state = createStudioState();
   const engines = createModuleEngines({ installer: required.installer, clock: required.clock, recordJob: required.jobRuns('installs', 'engine'),
     report: (error, step) => required.errors.reporter.record({ error, step, operation: 'modules.engine' }).errorId });
-  const modules = createModules({ catalog: required.catalog, tools, routes, approvals: required.approvals, engines, serialize: required.serialize,
+  const modules = createModules({ installed: required.installed, catalog: required.catalog, tools, routes, approvals: required.approvals, engines, serialize: required.serialize,
     store: createModuleStore({ sql: required.sql, now: required.clock }), studio: (table, installable) => studioTools({ ...required.studio, installable, routes: table, state }),
     services: required.services,
     report: (error, step) => { required.errors.reporter.record({ error, step, operation: 'modules.lifecycle' }); } });

@@ -1,7 +1,7 @@
 import { ok, Refusal } from '@sanaa/contracts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { json, readJson } from '../../http/io.js';
-import { connectorEndpoint } from '../connectors/jini.js';
+import { connectorEndpoint } from '../connectors/index.js';
 import type { secretEntry } from './entry.js';
 import { secretWrite, type Secrets } from './tools.js';
 

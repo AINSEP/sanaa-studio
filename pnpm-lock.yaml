@@ -51,6 +51,7 @@ overrides:
   '@excalidraw/excalidraw>nanoid': 3.3.19
   '@excalidraw/mermaid-to-excalidraw>nanoid': 5.1.16
   lodash-es: 4.18.1
+  '@modelcontextprotocol/sdk>@hono/node-server': 2.2.0
   '@mcp-ui/client>zod': 4.6.6
   '@jini-ai/chat>zod': 4.6.6
   '@ag-ui/core>zod': 4.6.6
@@ -833,6 +834,9 @@ importers:
       '@jini-ai/agent-runtime':
         specifier: 0.7.69
         version: 0.7.69(better-sqlite3@13.0.3)(kysely@0.29.6)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
+      '@jini-ai/chat':
+        specifier: 0.7.69
+        version: 0.7.69(d66db1accaff5c9c7fe507818e15d0f7)
       '@jini-ai/core':
         specifier: 0.7.69
         version: 0.7.69
@@ -1509,11 +1513,11 @@ packages:
   '@fontsource/arimo@5.3.1':
     resolution: {integrity: sha512-lmRWOGRXT8x7GdxZF0OGdxVNyRdwhXWn9ovwkW5qiFacvBSbNqOdvdyaZU7T4OtTNEBctjoowK49ZNoyqWsOMA==}
 
-  '@hono/node-server@1.19.19':
-    resolution: {integrity: sha512-Fy9R7PACOzHU9LDpfnuzVyuVYevKQRcEG2mZhmfc+DRdmayEd3RVfa2XOt2IgGcPNgA77Yk63KBszepcMFK5Ng==}
-    engines: {node: '>=18.14.1'}
+  '@hono/node-server@2.2.0':
+    resolution: {integrity: sha512-eRiJ2DMgLE5RPSUmU/MApJpXf5TqK3RnGdqXldPExzX/90FdXN4o92r4TDSXowMSEJ6HSNJB6XfBiuiGsqdP4g==}
+    engines: {node: '>=22.12.0'}
     peerDependencies:
-      hono: ^4
+      hono: ^4 || ^5.0.0-0
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -6945,7 +6949,7 @@ snapshots:
 
   '@fontsource/arimo@5.3.1': {}
 
-  '@hono/node-server@1.19.19(hono@4.13.23)':
+  '@hono/node-server@2.2.0(hono@4.13.23)':
     dependencies:
       hono: 4.13.23
 
@@ -7479,7 +7483,7 @@ snapshots:
 
   '@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.6)':
     dependencies:
-      '@hono/node-server': 1.19.19(hono@4.13.23)
+      '@hono/node-server': 2.2.0(hono@4.13.23)
       ajv: 8.20.0
       ajv-formats: 3.0.1(ajv@8.20.0)
       content-type: 1.0.5

@@ -32,7 +32,7 @@ export type Risk = 'read' | 'write' | 'irreversible' | 'secret' | 'spend';
  * Who is calling, and a signal that aborts when the caller goes away or the module that owns the tool is removed.
  * Long work should stop on abort; the dispatcher still reports the call's own result.
  */
-export type Invocation = { caller: 'owner' | 'agent'; signal?: AbortSignal };
+export type Invocation = { chatSignal?: AbortSignal; caller: 'owner' | 'agent'; signal?: AbortSignal };
 /**
  * `always` asks the owner for every call. `agent` asks only when an agent calls, so the owner's own click in Studio
  * runs directly while an agent's request waits for review.

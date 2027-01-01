@@ -1,4 +1,4 @@
-import { probeMetadata, Refusal, type Asset, type Probe } from '@sanaa/contracts';
+import { probeMetadata, FFmpegFailure, Refusal, type Asset, type Probe } from '@sanaa/contracts';
 import { z } from 'zod';
 import { probeAudio } from './audio.js';
 import type { createInstaller } from './installer.js';
@@ -36,7 +36,7 @@ export async function probeVideo(input: { run: RunProcess; command: string; path
   const data = result.parse(JSON.parse(raw));
   const video = data.streams.find(stream => stream.codec_type === 'video');
   const audio = data.streams.find(stream => stream.codec_type === 'audio');
-  if (!video) throw new Refusal('invalid_input', 'This asset does not contain a video track.');
+  if (!video) throw new FFmpegFailure('invalid_input', 'No readable video track was found. Check that the file is complete and choose a clip with video.');
   const duration = Number(data.format?.duration);
   return probeMetadata.parse({
     width: video.width, height: video.height, videoCodec: video.codec_name, audioCodec: audio?.codec_name, channels: audio?.channels,

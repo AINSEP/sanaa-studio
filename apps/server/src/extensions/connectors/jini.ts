@@ -29,14 +29,29 @@ function connectorNetwork() {
     guardedFetch({ client, url, timeoutMs: timeout }, { ...options, totalDeadlineMs: timeout, redirect: 'error' });
 }
 
+export function remoteExchange(fetch = connectorNetwork()) {
+  return createFetchMcpHttpExchange({
+    fetch: async (uri, init) => fetch(String(uri), { method: init?.method === 'DELETE' ? 'DELETE' : 'POST',
+      body: typeof init?.body === 'string' ? init.body : undefined, signal: init?.signal ?? undefined, headers: init?.headers }),
+  });
+}
+
+export function boundToken(read?: () => ReturnType<ConnectorCredential>, signal?: AbortSignal) {
+  return async ({ url }: { url: string }) => {
+    if (!read) return;
+    signal?.throwIfAborted();
+    const current = await read();
+    // Recheck both the approved destination and the current key on every request.
+    if (url !== current.endpoint) throw new Error('Connector endpoint changed.');
+    return current.token;
+  };
+}
+
 type ConnectorNetwork = { registryFetch: Parameters<typeof createRegistryClient>[0]['fetch']; exchange: McpHttpExchange };
 
 export function openConnectors(credential: ConnectorCredential, network?: ConnectorNetwork): Connectors {
   const fetch = connectorNetwork();
-  const exchange = network?.exchange ?? createFetchMcpHttpExchange({
-    fetch: async (uri, init) => fetch(String(uri), { method: init?.method === 'DELETE' ? 'DELETE' : 'POST',
-      body: typeof init?.body === 'string' ? init.body : undefined, signal: init?.signal ?? undefined, headers: init?.headers }),
-  });
+  const exchange = network?.exchange ?? remoteExchange(fetch);
   const registryFetch = network?.registryFetch ?? (({ url, signal }) => fetch(url, { signal }));
   return {
     async search(input, signal) {
@@ -54,13 +69,7 @@ export function openConnectors(credential: ConnectorCredential, network?: Connec
         signal?.throwIfAborted();
         const session = await connectMcpHttpSession({ spec: { url: endpoint, headers: {} }, exchange,
           messages: defaultFederationMessages, requestTimeoutMs: timeout, clientInfo: { name: 'Studio', version: appVersion },
-          bearerToken: async ({ url }) => {
-            signal?.throwIfAborted();
-            const current = await credential(secretId);
-            // Recheck both the approved destination and the current key on every request.
-            if (url !== current.endpoint) throw new Error('Connector endpoint changed.');
-            return current.token;
-          },
+          bearerToken: boundToken(() => credential(secretId), signal),
         });
         try { return { availableTools: (await session.listTools({ signal })).length }; }
         finally { await session.close({}); }

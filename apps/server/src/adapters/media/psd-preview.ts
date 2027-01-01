@@ -3,7 +3,7 @@ import sharp from 'sharp';
 import { openMediaFile } from './inspect.js';
 
 /** The longest edge a flattened image is sampled down to. */
-const sampleEdge = 512;
+const sampleEdge = 2048;
 const maxSide = 30_000;
 const maxThumbnailBytes = 8 * 1024 * 1024;
 const maxResources = 4_000;
@@ -15,9 +15,9 @@ type Row = (channel: number, y: number) => Promise<Buffer>;
 class Unreadable extends Error {}
 
 /**
- * A JPEG picture of a PSD, without any engine: the thumbnail Photoshop keeps in image resource 1036, or else the
- * flattened image at the end of the file (8-bit RGB or grayscale, raw or PackBits), reading only the rows it samples.
- * A file with neither, or a damaged one, has no preview.
+ * Sample the flattened image at the end of the PSD (8-bit RGB or grayscale, raw or PackBits) without an engine.
+ * Read only the rows we sample. The tiny JPEG in resource 1036 is a fallback when the composite is unreadable.
+ * A file with neither usable picture has no preview.
  */
 export async function psdPreview(path: string): Promise<Buffer | undefined> {
   const file = await openMediaFile(path);
@@ -34,8 +34,17 @@ async function preview(file: FileHandle) {
   const header = headerOf(head);
   const resources = 30 + head.readUInt32BE(26);
   const end = resources + 4 + await length(file, resources);
-  const thumbnail = await thumbnailIn(file, { start: resources + 4, end });
-  return thumbnail ?? await flattened(file, header, end + 4 + await length(file, end));
+  const blocks = await pictureResources(file, { start: resources + 4, end });
+  const thumbnail = blocks.get(1036);
+  const fallback = () => thumbnail && jpegIn(file, thumbnail.position, thumbnail.size);
+  if (await placeholder(file, blocks.get(1057))) return fallback();
+  try {
+    const picture = await flattened(file, header, end + 4 + await length(file, end));
+    if (picture) return picture;
+  } catch (error) {
+    if (!(error instanceof Unreadable)) throw error;
+  }
+  return fallback();
 }
 
 async function take(file: FileHandle, position: number, size: number) {
@@ -54,18 +63,31 @@ function headerOf(head: Buffer): Header {
   return header;
 }
 
+type Resource = { position: number; size: number };
+
+/** Without Maximize Compatibility the version resource marks a white placeholder as having no real merged data. */
+async function placeholder(file: FileHandle, version?: Resource) {
+  if (!version || version.size < 5) return false;
+  const info = await take(file, version.position, 5);
+  return info.readUInt32BE(0) === 1 && info[4] === 0;
+}
+
 /** Image resource blocks: `8BIM`, an id, a padded Pascal name, a size and padded data. */
-async function thumbnailIn(file: FileHandle, { start, end }: { start: number; end: number }) {
+async function pictureResources(file: FileHandle, { start, end }: { start: number; end: number }) {
+  const blocks = new Map<number, Resource>();
   let at = start;
   for (let count = 0; count < maxResources && at + 12 <= end; count++) {
     const block = await take(file, at, 7);
-    if (block.toString('latin1', 0, 4) !== '8BIM') return undefined;
+    if (block.toString('latin1', 0, 4) !== '8BIM') break;
     const sizeAt = at + 6 + ((block[6]! + 2) & ~1);
+    if (sizeAt + 4 > end) break;
     const size = await length(file, sizeAt);
-    if (block.readUInt16BE(4) === 1036) return jpegIn(file, sizeAt + 4, size);
+    if (sizeAt + 4 + size > end) break;
+    const id = block.readUInt16BE(4);
+    if (id === 1036 || id === 1057) blocks.set(id, { position: sizeAt + 4, size });
     at = sizeAt + 4 + size + (size & 1);
   }
-  return undefined;
+  return blocks;
 }
 
 /** A 28-byte header whose first field is 1 for JPEG, then the JPEG itself. */
@@ -128,14 +150,17 @@ function unpack(packed: Buffer, width: number) {
 }
 
 async function draw({ width, height }: Header, planes: 1 | 3, row: Row) {
-  const step = Math.max(1, Math.ceil(Math.max(width, height) / sampleEdge));
-  const size = { width: Math.ceil(width / step), height: Math.ceil(height / step) };
+  const step = Math.max(1, Math.max(width, height) / sampleEdge);
+  const sampled = (side: number) => Math.max(1, Math.round(side / step));
+  const size = { width: sampled(width), height: sampled(height) };
   const pixels = Buffer.alloc(size.width * size.height * planes);
   for (let index = 0; index < size.height * planes; index++) {
     const channel = index % planes;
     const y = (index - channel) / planes;
-    const source = await row(channel, y * step);
-    for (let x = 0; x < size.width; x++) pixels[(y * size.width + x) * planes + channel] = source[x * step]!;
+    const source = await row(channel, Math.floor((y + 0.5) * height / size.height));
+    for (let x = 0; x < size.width; x++) {
+      pixels[(y * size.width + x) * planes + channel] = source[Math.floor((x + 0.5) * width / size.width)]!;
+    }
   }
   return sharp(pixels, { raw: { ...size, channels: planes } }).jpeg({ quality: 80 }).toBuffer();
 }

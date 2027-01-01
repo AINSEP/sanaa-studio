@@ -7,6 +7,8 @@ import { exampleId, type EngineJob, type ModuleEngine } from '@sanaa/contracts';
 import { dictionaries } from '../src/i18n.js';
 import { ModulesPage } from '../src/pages/ModulesPage.js';
 import { createApi } from '../src/shared/api.js';
+import { useModuleCatalog } from '../src/modules/catalog.js';
+import { runHook } from './run-hook.js';
 
 const invoke = async () => assert.fail('Rendering a listing must not start a tool');
 const session = { api: createApi(fetch), invoke };
@@ -44,4 +46,20 @@ test('an engine without a platform build explains the reason and disables Add', 
   const html = listing({ state: 'unavailable_platform', version: '2.0.0', reason: 'No build for this platform' });
   assert.match(html, /No build for this platform/);
   assert.match(html, /<button[^>]*disabled=""[^>]*>Add<\/button>/);
+});
+
+test('a refresh retained by an old module job cannot cancel the current catalog request', async context => {
+  let staleReads = 0;
+  let api = createApi(async () => { staleReads++; return Response.json([]); });
+  const hook = runHook(() => useModuleCatalog(api));
+  context.after(() => hook.unmount());
+  const staleRefresh = hook.current.refresh;
+  api = createApi(async () => Response.json([]));
+  hook.rerender();
+  const current = hook.current.refresh();
+  await staleRefresh();
+  assert.equal(staleReads, 0);
+  assert.deepEqual(await current, []);
+  await hook.settle();
+  assert.equal(hook.current.status, 'ready');
 });

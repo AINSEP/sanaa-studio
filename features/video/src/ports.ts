@@ -2,7 +2,7 @@ import type { Asset, Clock, FFmpegStatus, Job, JobRequest, ModuleJobRun, Probe, 
 
 export type EngineInput = { jobId: string; signal: AbortSignal; progress(value: number): void };
 export interface MediaEngine {
-  status(): Promise<FFmpegStatus>;
+  status(assetId?: string): Promise<FFmpegStatus & { inputPath?: string; ffmpegPath?: string }>;
   install(signal?: AbortSignal): Promise<FFmpegStatus>;
   setOpenH264(enabled: boolean): Promise<FFmpegStatus>;
   silence(assetId: string, signal?: AbortSignal): Promise<SilenceResult>;

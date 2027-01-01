@@ -16,11 +16,27 @@ const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest(
 const psdHeader = Buffer.from('38425053000100000000000000030000001e0000002800080003', 'hex');
 const asPsd = (bytes: Buffer) => bytes.subarray(0, 4).toString() === '8BPS' ? bytes : Buffer.concat([psdHeader, bytes]);
 
+function dialog(transfers: ReturnType<typeof createTransfers>) {
+  /** While a box is up the editor answers only presses on its screen. The next swapped document brings one up. */
+  const box = { up: false, onSwap: false, pressed: [] as unknown[] };
+  const blocked = () => { if (box.up) throw new Error('PhotoCraft did not answer. Close any open dialog in the editor.'); };
+  const screen = (input: unknown) => {
+    const { inputs, reply } = editorRequest.screen.parse(input);
+    box.pressed.push(...inputs);
+    if (inputs.length) box.up = false;
+    transfers.write(reply, pngBytes(4, 3));
+    return {};
+  };
+  return { box, blocked, screen };
+}
+
 /** An editor page behind the real server-side adapter: it answers each call over the transfers, as the browser does. */
 function livePage(version: string) {
   const transfers = createTransfers();
   const tabs: EditorDocument[] = [];
+  const counts: (number | undefined)[] = [];
   const filed: string[] = [];
+  const { box, blocked, screen } = dialog(transfers);
   const received = (transfer: string) => transfers.read(transfer)!;
   const answer = (reply: string, document: EditorDocument) => { transfers.write(reply, Buffer.from(document.bytes)); };
   const perform: Record<string, (input: unknown) => Record<string, unknown>> = {
@@ -33,15 +49,23 @@ function livePage(version: string) {
       filed.push(editorRequest.saved.parse(input).name);
       return {};
     },
+    [editorCapability.screen]: screen,
     [editorCapability.save]: input => {
+      blocked();
       const active = tabs.at(-1)!;
       answer(editorRequest.save.parse(input).reply, active);
       return { name: active.name };
     },
     [editorCapability.replace]: input => {
-      const { transfer, name, expected, reply } = editorRequest.replace.parse(input);
+      const { transfer, name, expected, reply, stepCount } = editorRequest.replace.parse(input);
+      counts.push(stepCount);
+      blocked();
       const replaced = digest(tabs.at(-1)!.bytes) === expected;
       if (replaced) tabs[tabs.length - 1] = { name, bytes: received(transfer) };
+      if (replaced && box.onSwap) {
+        box.up = true;
+        return { replaced, name, waiting: 'PhotoCraft did not answer.' };
+      }
       answer(reply, tabs.at(-1)!);
       return { replaced, name: tabs.at(-1)!.name };
     },
@@ -49,7 +73,7 @@ function livePage(version: string) {
   const sessions = { routes: [], invoke: async (_token: string, call: { capabilityId: string; input: unknown }) => ({ output: perform[call.capabilityId]!(call.input) }) };
   const live = createLiveEditors({ sessions, transfers, connectMs: 1 });
   live.register({ moduleId: 'photocraft', version, bindToken: 'page' });
-  return { editors: live.editors, tabs, filed };
+  return { editors: live.editors, tabs, filed, counts, box };
 }
 
 async function withEditorPage(version: string, work: (studio: Awaited<ReturnType<typeof studio_>>) => Promise<void>) {
@@ -103,6 +127,7 @@ test('queries return their answers without replacing the document or adding undo
     assert.equal((await call('photo.document.revert', {})).ok, false);
     await value('photo.document.edit', { steps: [...queries, { command: 'image.adjustments.invert', params: {} }] });
     assert.notEqual(page.tabs[0], before);
+    assert.deepEqual(page.counts, [3]);
     await value('photo.document.revert', {});
     assert.deepEqual(page.tabs[0]?.bytes, before?.bytes);
   }));
@@ -150,8 +175,79 @@ test('a page running another engine version is refused rather than edited', () =
     assert.match(JSON.stringify(result), /version 0\.0\.1/);
   }));
 
+type Content = { content: { type: string; text?: string }[] };
+const said = (result: unknown) => (result as Content).content[0]!.text!;
+const pictured = (result: unknown) => (result as Content).content.some(part => part.type === 'image');
+const invert = { steps: [{ command: 'image.adjustments.invert', params: {} }] };
+
+test('a box in the editor is reported with a picture of the screen, and answered from the chat', () =>
+  withEditorPage('0.24.6', async ({ page, source, call, value }) => {
+    await value('photo.document.open', { assetId: source.id });
+    page.box.up = true;
+    const look = await value('photo.document.look', {});
+    assert.match(said(look), /did not answer.*photo\.document\.answer/);
+    assert.equal(pictured(look), true);
+    const edit = await value('photo.document.edit', invert);
+    assert.match(said(edit), /Nothing was changed/);
+    const save = await call('photo.document.save', { id: randomUUID() });
+    assert.equal(save.ok, false);
+    assert.match(JSON.stringify(save), /photo\.document\.look/);
+
+    const answered = await value('photo.document.answer', { inputs: [{ key: 'Enter' }] });
+    assert.equal(pictured(answered), true);
+    assert.deepEqual(page.box.pressed, [{ key: 'Enter' }]);
+    assert.doesNotMatch(said(await value('photo.document.look', {})), /did not answer/);
+  }));
+
+test('an edit that opens behind a box says it was made, and is not left to be run again', () =>
+  withEditorPage('0.24.6', async ({ page, source, value }) => {
+    await value('photo.document.open', { assetId: source.id });
+    const before = digest(page.tabs.at(-1)!.bytes);
+    page.box.onSwap = true;
+    const edit = await value('photo.document.edit', invert);
+    assert.match(said(edit), /edit is made.*Do not run the steps again/);
+    assert.equal(pictured(edit), true);
+    assert.equal(page.tabs.length, 1);
+    assert.notEqual(digest(page.tabs.at(-1)!.bytes), before);
+
+    page.box.onSwap = false;
+    await value('photo.document.answer', { inputs: [{ x: 2, y: 1 }] });
+    await value('photo.document.revert', {});
+    assert.equal(digest(page.tabs.at(-1)!.bytes), before);
+  }));
+
 test('a call with no editor page open says how to open it', async () => {
   const live = createLiveEditors({ sessions: { routes: [], invoke: async () => null } as never, transfers: createTransfers(), connectMs: 1 });
   await assert.rejects(live.editors.connect({ moduleId: 'photocraft', version: '0.24.5', signal: AbortSignal.timeout(5000) }),
     /studio\.navigate \(route "\/modules\/photocraft\/editor"\).*need no editor/);
 });
+
+test('document launches allow more steps up to ten minutes', async () => {
+  const { documentTime } = await import('../src/adapters/photocraft/document.js');
+  assert.ok(documentTime(5) > documentTime(1));
+  assert.equal(documentTime(1000), 600_000);
+});
+
+test('a query blocked by a dialog preserves both edits and their step counts', () =>
+  withEditorPage('0.24.6', async ({ page, source, value }) => {
+    await value('photo.document.open', { assetId: source.id });
+    const original = page.tabs[0]!;
+    await value('photo.document.edit', invert);
+    const first = page.tabs[0]!;
+    page.box.onSwap = true;
+    const query = { steps: [{ command: 'layer.list', params: {} }] };
+    const edit = await value('photo.document.edit', { steps: [...query.steps, ...invert.steps] });
+    assert.match(said(edit), /Do not run the steps again/);
+    const second = page.tabs[0];
+    assert.equal(pictured(await value('photo.document.edit', query)), true);
+    page.box.onSwap = false;
+    await value('photo.document.answer', { inputs: [{ key: 'Enter' }] });
+    assert.deepEqual(await value('photo.document.edit', query), { note: 'The open document is unchanged.',
+      output: [{ command: 'layer.list', text: JSON.stringify({ ran: 'layer.list' }) }] });
+    assert.equal(page.tabs[0], second);
+    assert.deepEqual(page.counts, [1, 2]);
+    await value('photo.document.revert', {});
+    assert.deepEqual(page.tabs[0], first);
+    await value('photo.document.revert', {});
+    assert.deepEqual(page.tabs[0], original);
+  }));

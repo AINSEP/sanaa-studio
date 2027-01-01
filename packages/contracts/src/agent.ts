@@ -147,6 +147,8 @@ export const cliApprovalAnswer = z.discriminatedUnion('confirmed', [
   z.strictObject({ confirmed: z.literal(false), reason: z.enum(['declined', 'expired', 'abandoned']) }),
 ]);
 export const workerTurn = z.strictObject({
+  /** Session receipts for Jini's turn charge projection. Never part of the CLI prompt. */
+  priorUsage: z.array(usageEvent).optional(),
   id, message: chatInput.shape.message, provider: providerId, reasoning: chatEffort.optional(), history: z.string().max(120_000),
   page: pageSnapshot.optional(), model: chatModel.optional(), workingDirectory: chatFolder.optional(),
   attachments: z.array(claimedAttachment).max(chatAttachmentLimit).optional(),
@@ -160,6 +162,7 @@ export const workerTurn = z.strictObject({
   fullAccess: cliCapabilities.optional(),
   /** Allow Jini to keep this conversation live between replies. Absent keeps the existing default. */
   alwaysOn: z.boolean().optional(),
+  incidentId: z.string().max(32).optional(),
   trace: z.strictObject({ traceId: z.string().regex(/^[\w-]{1,64}$/), spanId: z.string().regex(/^[\w-]{1,64}$/) }).optional(),
 });
 /** The CLI no longer has the session this turn tried to resume, and nothing ran. Every other failure leaves that session usable. */

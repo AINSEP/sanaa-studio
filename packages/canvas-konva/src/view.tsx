@@ -24,13 +24,14 @@ function KonvaSurface(props: CanvasSurface) {
   const camera = useCamera({ viewport: props.interaction.viewport, size: { width, height }, board: scene.board,
     commit: viewport => engine.gesture({ kind: 'viewport', viewport }) });
   const edit = useGestures({ engine, scene, nodes: nodes.current, scale: camera.scale, selection: props.interaction.selection });
-  const current = selectedViews(scene, props.interaction.selection);
+  const { selection } = props.interaction;
+  const current = selectedViews(scene, selection);
   const keepRatio = current.length > 1 || current.some(view => view.layer.content.kind === 'group');
   useLayoutEffect(() => {
-    const items = selectedNodes(scene, { ids: props.interaction.selection, nodes: nodes.current });
+    const items = selectedNodes(scene, { ids: selection, nodes: nodes.current });
     transformer.current?.nodes(items.map(item => item.node));
     transformer.current?.getLayer()?.batchDraw();
-  }, [scene, props.interaction.selection]);
+  }, [scene, selection, nodes, transformer]);
   const [editing, editText] = useState<string>();
   const text = props.pen ? undefined : scene.layers.find(view => !view.locked && view.layer.id === editing);
   const commit = (intent: Parameters<typeof engine.gesture>[0]) => void engine.gesture(intent);

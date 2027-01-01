@@ -31,3 +31,7 @@ test('a refused brand kit names the field to fix', async () => {
   assert.match(await save([name, ['palette', 'Ink = #000000\n'.repeat(241)]]) ?? '', /240 named colors/);
   assert.match(await save([name, ['palette', 'Ink = black']]) ?? '', /name = #RRGGBB/);
 });
+
+test('a bare hex code cannot silently become its own truncated palette name', async () => {
+  assert.match(await save([name, ['palette', 'Ink = #000000\n#123456']]) ?? '', /name = #RRGGBB/);
+});

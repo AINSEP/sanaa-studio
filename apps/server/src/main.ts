@@ -173,7 +173,7 @@ async function listen(required: { host: Awaited<ReturnType<typeof compose>>; con
   const mcpToken = token();
   const studio = resolve(config.SANAA_STUDIO_DIR ?? file('../../studio/dist'));
   let address = '';
-  const pageEvents = pageEventsHandler({ observability: host.errors.observability, signals: resources.trace?.signals });
+  const pageEvents = pageEventsHandler({ observability: host.errors.observability, signals: resources.trace?.signals }, host.usage);
   const diagnostics = resources.trace?.local && observabilityRoutes(resources.trace.local);
   const server = resources.server = createServer({ requestTimeout: uploadPatienceMs, headersTimeout: 10_000 }, (req, res) => {
     void route({ host, ownerSession, mcpToken, studio, address, access: localAccessPolicy, pageEvents, diagnostics }, req, res).catch(error => {

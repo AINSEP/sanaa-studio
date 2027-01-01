@@ -10,7 +10,8 @@ import './shell/shell.css';
 import { Component, Profiler, useCallback, useEffect, useEffectEvent, useMemo, type ComponentProps, type ComponentType, type ReactNode } from 'react';
 import type { SlotContribution } from '@sanaa/contracts';
 import { createRoot } from 'react-dom/client';
-import { I18nProvider, KitErrorBoundary, UiFailureProvider, useT } from '@jini-ai/ui';
+import { I18nProvider, KitErrorBoundary, REMIXICON_STYLESHEET_MARKER, UiFailureProvider, useT } from '@jini-ai/ui';
+import { untilUsable } from './page-events/readiness.js';
 import { startPageEvents } from './page-events/index.js';
 import { UiKitProvider } from '@jini-ai/ui/react-kit';
 import { uiKit } from '@jini-ai/ui-kit/react/ui-binding';
@@ -63,7 +64,7 @@ const CanvasPage = lazyWorkspace('CanvasPage', async () => {
 const BrandPage = lazyView('BrandPage', () => import('./pages/BrandPage.js').then(page => ({ default: page.BrandPage })));
 const FontsPage = lazyView('FontsPage', () => import('./pages/FontsPage.js').then(page => ({ default: page.FontsPage })));
 const VideoPage = lazyWorkspace('VideoPage', () => import('./pages/VideoPage.js').then(page => ({ default: page.VideoPage })));
-const sectionViews: Partial<Record<string, ComponentType<object>>> = {
+const sectionViews: Partial<Record<string, ComponentType<{ session: Session }>>> = {
   '/plugins': lazyView('PluginsPage', () => import('./sections/plugins/index.js').then(page => ({ default: page.PluginsPage }))),
   '/agent-plugins': lazyView('AgentPluginsPage', () => import('./sections/agent-plugins/index.js').then(page => ({ default: page.AgentPluginsPage }))),
   '/skills': lazyView('SkillsPage', () => import('./sections/skills/index.js').then(page => ({ default: page.SkillsPage }))),
@@ -150,11 +151,14 @@ function Studio({ api, events }: { api: StudioApi; events: ReturnType<typeof sta
 function usePageEvents(events: ReturnType<typeof startPageEvents>, nav: ReturnType<typeof useNavigation>) {
   const page = pagePattern(nav);
   useEffect(() => () => events.dispose(), [events]);
-  useEffect(() => { if (page) events.view(page); }, [events, page]);
+  const { navigatedAt } = nav;
+  useEffect(() => {
+    if (page) return untilUsable(events.view(page, navigatedAt));
+  }, [events, page, navigatedAt]);
 }
 
 function pagePattern({ page, workspace }: ReturnType<typeof useNavigation>) {
-  if (page?.startsWith('/modules/')) return '/modules/:module/:page';
+  // page is the static catalog descriptor path. Never include the address or parameter values.
   if (page !== workspace.route.path) return page;
   return page + Object.keys(workspace.params).map(name => '/:' + name).join('');
 }
@@ -169,7 +173,7 @@ function ShellPages({ page, changed, links, ...props }: ShellPageProps) {
   if (page === '/settings') return <SettingsPage {...props}/>;
   if (page === '/observability') return <ObservabilityScreen api={props.session.api} tab={props.tab}/>;
   const Section = page === undefined ? undefined : sectionViews[page];
-  return Section ? <Section/> : null;
+  return Section ? <Section session={props.session}/> : null;
 }
 
 function Workspace({ session, nav }: { session: Session; nav: ReturnType<typeof useNavigation> }) {
@@ -206,6 +210,11 @@ const root = document.getElementById('root');
 if (root) startStudio(root, createApi(fetch));
 
 function startStudio(root: HTMLElement, api: StudioApi) {
+  // Vite injects the entry CSS as a style in development. Claim it just like the built link
+  // before Jini tries to load its fallback relative to the optimized dependency bundle.
+  if (import.meta.env.DEV) {
+    document.querySelector('style[data-vite-dev-id$="/src/styles.css"]')?.setAttribute(REMIXICON_STYLESHEET_MARKER, '');
+  }
   startStudioTab();
   startDesktopLeave(window);
   const events = startPageEvents(window);

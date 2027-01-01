@@ -98,7 +98,7 @@ export const controlActions = {
   },
   'documents.tsx': { openIn: 'photo.document.open', 'actions.open': 'photo.document.open', 'actions.save': 'photo.document.save' },
   'BrandPage.tsx': { 'model.create': 'brand.create', 'model.select': 'brand.get', 'model.page': 'brand.list',
-    'model.toggle': 'brand.set_active', 'model.remove': 'brand.delete', 'model.save': 'brand.update' },
+    'model.toggle': 'brand.set_active', 'model.remove': 'brand.delete', 'model.save': 'brand.update', save: 'brand.update' },
   'FontsPage.tsx': { 'model.importLocal': 'fonts.install', 'model.find': 'fonts.search', 'model.browse': 'fonts.search',
     'Math.max': 'transport:pagination', 'model.install': 'fonts.install', 'model.remove': 'fonts.remove', 'model.page': 'fonts.list' },
   'ProjectPanel.tsx': { browse: 'transport:project-file-picker', upload: 'project.import', select: 'project.get', exportFile: 'project.export', remove: 'project.delete', link: 'media.relink', 'model.render': 'project.render' },
@@ -133,4 +133,20 @@ export const controlActions = {
   'diagnostics.tsx': {
     approve: 'human-decision:studio.approvals.list', decline: 'human-decision:chat.approval.respond',
   },
+  // The five extension pages. Saved keys are typed by the owner and never pass through a tool.
+  'PluginsPage.tsx': { act: 'plugins.install', 'event.preventDefault': 'transport:form-draft', count: 'plugins.check' },
+  'AgentPluginsPage.tsx': { act: 'agent_plugins.install_example', 'picker.current?.click': 'transport:file-picker', choose: 'agent_plugins.install', setSkill: 'transport:local-preview' },
+  'SkillsPage.tsx': { 'event.preventDefault': 'transport:form-draft', add: 'skills.add', setMarkdown: 'transport:form-draft' },
+  'ConnectorsPage.tsx': {
+    'event.preventDefault': 'transport:form-draft', 'add(url).then': 'connectors.install', add: 'connectors.install', setUrl: 'transport:form-draft',
+    loadKeys: 'secrets.list', ask: 'connectors.tools',
+  },
+  'CatalogSearch.tsx': { 'event.preventDefault': 'transport:form-draft', look: 'connectors.search', add: 'connectors.install' },
+  'SecretsPage.tsx': {
+    'event.preventDefault': 'transport:form-draft', setValue: 'transport:form-draft', setLabel: 'transport:form-draft', setEndpoint: 'transport:form-draft',
+    save: 'human-decision:transport:owner-secret', add: 'human-decision:transport:owner-secret',
+    act: 'human-decision:transport:owner-secret', 'data.cancel': 'human-decision:transport:owner-secret',
+  },
+  'installed-list.tsx': { setOpen: 'transport:local-preview', remove: 'human-decision:transport:review-removal' },
+  'guidance-text.tsx': { setFile: 'transport:local-preview' },
 };

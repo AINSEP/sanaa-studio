@@ -1,15 +1,17 @@
 import { randomBytes } from 'node:crypto';
-import { createNoopObservabilityPort, type ObservabilityPort } from '@jini-ai/core/contracts/observability';
+import { createNoopObservabilityPort, isNoopObservabilityPort, type ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { createErrorCatalog } from '@jini-ai/core/errors/catalog';
 import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import { createErrorReporter, runOperation } from '@jini-ai/core/errors/reporter';
 import { redactSecrets } from '@jini-ai/core/redaction';
 import jiniCore from '@jini-ai/core/package.json' with { type: 'json' };
 import { CraftFailure } from '@sanaa/craft/job';
-import { Refusal, refuse, type Outcome } from '@sanaa/contracts';
+import { FFmpegFailure, Refusal, refuse, type Outcome } from '@sanaa/contracts';
 import { z } from 'zod';
 import { withEngineStderr } from './engine-stderr.js';
 import { appVersion } from './version.js';
+
+export const newIncidentId = () => mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') });
 
 export function createErrors(optional: { observability?: ObservabilityPort } = {}) {
   const observability = optional.observability ?? createNoopObservabilityPort({});
@@ -18,7 +20,7 @@ export function createErrors(optional: { observability?: ObservabilityPort } = {
   const reporter = createErrorReporter({
     catalog, logger, observability: optional.observability ? withEngineStderr(observability, environmentSecrets) : observability, versions: { app: appVersion, jini: jiniCore.version },
     clock: { nowMs: () => Date.now() },
-    ids: { newId: () => mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') }) },
+    ids: { newId: newIncidentId },
   });
   return { reporter, observability };
 }
@@ -65,20 +67,26 @@ export function droppedBy(error: unknown, signal: AbortSignal | undefined) {
 }
 
 export async function operation<T>(errors: ReturnType<typeof createErrors>, required: {
-  name: string; signal?: AbortSignal; work(): Promise<Outcome<T>>;
+  name: string; signal?: AbortSignal; responseStatus?(): number; work(): Promise<Outcome<T>>;
 }): Promise<Outcome<T>> {
   const run = await runOperation({
     deps: errors, operation: required.name, step: 'Complete the requested action', scope: 'studio', signal: required.signal,
     fallback: { message: 'The requested action could not be completed.', action: 'Try again, or copy the error reference.' },
     work: async () => {
-      try { return await required.work(); }
-      catch (error) {
-        if (error instanceof Refusal) return refuse(error.code, error.message);
-        if (error instanceof CraftFailure) return craftOutcome(errors, required.name, error);
-        throw error;
+      const value = await attemptAction(errors, required);
+      const reason = failureReason(value, required.responseStatus?.());
+      // Record inside the operation scope so the reason and failed span share an id.
+      // Refusal messages can echo input. Keep only Studio codes and HTTP statuses.
+      // Without a trace there is no span to annotate. A handled refusal must not mint a console incident at each layer.
+      if (reason && (value.ok || !value.errorId) && !isNoopObservabilityPort(errors.observability)) {
+        errors.reporter.record({ error: new Error(reason), operation: required.name, step: 'Complete the requested action' });
       }
+      return value;
     },
-    classify: value => ({ outcome: value.ok ? 'completed' : 'refused', failed: false }),
+    classify: value => {
+      const reason = failureReason(value, required.responseStatus?.());
+      return reason ? { outcome: 'failed', failed: true } : { outcome: 'completed', failed: false };
+    },
   }, { audience: 'authorized' });
   if (run.ok) return run.value;
   if ('cancelled' in run) return refuse('unavailable', 'The request was cancelled.');
@@ -90,4 +98,46 @@ function craftOutcome(errors: ReturnType<typeof createErrors>, name: string, err
   if (error.status < 500) return outcome;
   const { errorId } = errors.reporter.record({ error, operation: name, step: 'Run Craft engine' });
   return { ok: false, code: error.code, message: error.message, errorId };
+}
+
+function failureReason(value: Outcome, status?: number) {
+  if (!value.ok) return value.code;
+  return status !== undefined && status >= 400 ? 'HTTP ' + status : undefined;
+}
+
+async function attemptAction<T>(errors: ReturnType<typeof createErrors>, required: {
+  name: string; signal?: AbortSignal; work(): Promise<Outcome<T>>;
+}): Promise<Outcome<T>> {
+  try { return await required.work(); }
+  catch (error) {
+    if (error instanceof FFmpegFailure) {
+      const { errorId } = errors.reporter.record({ error, operation: required.name, step: 'Process media' });
+      return { ok: false, code: error.code, message: error.message, errorId };
+    }
+    if (error instanceof Refusal) return refuse(error.code, error.message);
+    if (error instanceof CraftFailure) return craftOutcome(errors, required.name, error);
+    const message = storageMessage(error);
+    if (!message || droppedBy(error, required.signal)) throw error;
+    const { errorId } = errors.reporter.record({ error, operation: required.name, step: 'Complete the requested action' });
+    return { ok: false, code: 'incident', message, errorId };
+  }
+}
+
+// Extended SQLite codes keep the primary result in the low byte.
+export function sqliteStorageCode(error: unknown) {
+  if (!(error instanceof Error) || !('code' in error) || error.code !== 'ERR_SQLITE_ERROR') return;
+  if (!('errcode' in error) || typeof error.errcode !== 'number') return;
+  const primary = error.errcode & 255;
+  if ([5, 6, 8, 13].includes(primary)) return primary;
+}
+
+const databaseBusy = 'The Studio database is busy. Wait for the other write to finish, then try again.';
+const storageFull = 'Storage is full. Free up disk space and try again.';
+const notWritable = 'Check that Studio has write permission for the folder, then try again.';
+/** SQLite result codes are numbers, file system codes are names. */
+const storageMessages = new Map<unknown, string>([[5, databaseBusy], [6, databaseBusy], [13, storageFull], ['ENOSPC', storageFull],
+  ['EDQUOT', storageFull], [8, notWritable], ['EROFS', notWritable], ['EACCES', notWritable]]);
+
+function storageMessage(error: unknown) {
+  return storageMessages.get(sqliteStorageCode(error) ?? (error instanceof Error && 'code' in error ? error.code : undefined));
 }
