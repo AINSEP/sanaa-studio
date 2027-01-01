@@ -1,6 +1,6 @@
 import { Button } from '@jini-ai/ui-kit/react';
 import { useState, type ChangeEvent } from 'react';
-import type { Asset, ModulePageProps } from '@sanaa/contracts';
+import { isNativeCraftAsset, type Asset, type ModulePageProps } from '@sanaa/contracts';
 import { PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
 import { CraftAssetPicker, CraftJobStatus, useCraftAssets } from './CraftPageControls.js';
 import { useCraftJob } from './craft-job.js';
@@ -26,7 +26,4 @@ export default function TextureCraftPage({ host }: ModulePageProps) {
   </section></WorkspaceFrame>;
 }
 
-function isTextureProject(asset: Asset) {
-  return asset.mime === 'application/x-craft-project' &&
-    (/\.tcraft$/i.test(asset.importReceipt?.name ?? asset.name) || asset.provenance?.operation.startsWith('texture.') === true);
-}
+const isTextureProject = (asset: Asset) => isNativeCraftAsset(asset, 'texturecraft');

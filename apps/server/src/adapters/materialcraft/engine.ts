@@ -4,7 +4,7 @@ import type { DocumentEdit } from '@sanaa/craft/document';
 import { fieldProblem } from '@sanaa/craft/hygiene';
 import { engineJson, inspectionResult } from '@sanaa/craft/output';
 import { projectName } from '@sanaa/craft/plan';
-import type { MaterialEdit, MaterialInspect } from '@sanaa/materialcraft/contracts';
+import { packageExtension, type MaterialEdit, type MaterialInspect } from '@sanaa/materialcraft/contracts';
 import { z } from 'zod';
 import { createDocumentEngine, runSteps, type EngineSession } from '../craft/document.js';
 import type { EngineOptions } from '../craft/engine.js';
@@ -44,9 +44,8 @@ export function createMaterialcraftEngine({ release, ...options }: EngineOptions
 
 /** The package on MaterialCraft's own 3D preview scene, rendered without a graphics card. */
 async function preview({ sources: [source] }: Work, session: EngineSession) {
-  const name = source?.name.toLowerCase().endsWith('.sbs') ? 'sbs' : 'mcraft';
   if (!source) throw new Refusal('invalid_input', 'Choose a MaterialCraft package from the Library.');
-  const staged = await session.stage({ source, name: 'source.' + name, native: 'materialcraft' });
+  const staged = await session.stage({ source, name: 'source.' + packageExtension(source), native: 'materialcraft' });
   const path = session.output('preview.png');
   await session.cli({
     args: ['render', staged, path, '--size', '800x600'], label: 'MaterialCraft', timeout: 120_000, maxStdout: 64 * 1024,
@@ -101,8 +100,7 @@ function mapFile({ path, mime, extension }: { path: string; mime: typeof mimes[k
 
 async function stagePackage(session: EngineSession, source: ModuleAsset | undefined) {
   if (!source) throw new Refusal('invalid_input', 'Choose a MaterialCraft package from the Library.');
-  const extension = source.name.toLowerCase().endsWith('.sbs') ? 'sbs' : 'mcraft';
-  const path = await session.stage({ source, name: 'source.' + extension, native: 'materialcraft' });
+  const path = await session.stage({ source, name: 'source.' + packageExtension(source), native: 'materialcraft' });
   return wirePath(session.folders.input, path);
 }
 

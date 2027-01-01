@@ -1,9 +1,9 @@
-import type { Asset, ModulePageProps } from '@sanaa/contracts';
+import { isNativeCraftAsset, type Asset, type ModulePageProps } from '@sanaa/contracts';
 import { field, Fields } from '../shared/controls.js';
 import { CraftAssets, CraftWorkspace, useCraftAssets } from './craft-workspace.js';
 import { useCraftJob } from './craft-job.js';
 
-const accepts = ({ mime, name }: Asset) => mime === 'application/x-craft-project' && /\.(?:mcraft|sbs)$/i.test(name);
+const accepts = (asset: Asset) => isNativeCraftAsset(asset, 'materialcraft');
 
 export function MaterialCraftPage({ host }: ModulePageProps) {
   const { t, invoke, read } = host;

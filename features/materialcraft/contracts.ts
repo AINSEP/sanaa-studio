@@ -1,10 +1,18 @@
-import { exampleId, id, type Tool } from '@sanaa/contracts';
+import { exampleId, id, type ModuleAsset, type Tool } from '@sanaa/contracts';
 import { z } from 'zod';
 import { fieldProblem, stepIssues } from '@sanaa/craft/hygiene';
 
 const selector = z.string().min(1).max(256)
   .refine(value => !fieldProblem(value), 'Use a name or identifier without hidden characters or host paths.');
 const graph = z.union([z.number().int().nonnegative(), selector]).optional();
+
+const importedAs = z.object({ originalExtension: z.string() });
+/** The format of a Library package. One renamed without its extension keeps that of the file it was imported from. */
+export function packageExtension({ name, provenance, importReceipt }: Pick<ModuleAsset, 'name' | 'provenance' | 'importReceipt'>): 'sbs' | 'mcraft' {
+  const original = importedAs.safeParse(provenance?.params).data?.originalExtension;
+  const known = [name, original, importReceipt?.name].find(file => /\.(?:sbs|mcraft)$/i.test(file ?? ''));
+  return known?.toLowerCase().endsWith('.sbs') ? 'sbs' : 'mcraft';
+}
 
 /** The adapter supplies staging paths. Tool callers refer to Library assets and graphs by ID or name. */
 export const inspectInput = z.strictObject({ assetId: id, graph });

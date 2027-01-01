@@ -20,9 +20,12 @@ export const acceptedMime = z.enum([...rasterMime.options, 'video/mp4', 'video/q
   'audio/mpeg', 'audio/wav', 'audio/flac', 'audio/ogg', 'audio/mp4', 'audio/aac', 'audio/aiff',
   'image/svg+xml', 'image/gif', 'application/pdf', pptxMime, psdMime,
   ...Object.keys(craftInterchange) as (keyof typeof craftInterchange)[], 'application/vnd.otio+json', 'application/x-craft-project', 'application/x-subrip']);
-export const craftProjectExtensions = [
-  '.pcraft', '.vectorcraft', '.scraft', '.scraftz', '.fcproj', '.designcraft', '.deckcraft', '.figcraft', '.ecproj', '.sbs', '.mcraft', '.tcraft', '.anicraft',
-] as const;
+/** The project files each Craft engine writes. */
+const projectExtensions: Readonly<Record<string, readonly string[]>> = {
+  photocraft: ['.pcraft'], vectorcraft: ['.vectorcraft'], soundcraft: ['.scraft', '.scraftz'], filmcraft: ['.fcproj'], designcraft: ['.designcraft'],
+  deckcraft: ['.deckcraft'], figcraft: ['.figcraft'], effectcraft: ['.ecproj'], materialcraft: ['.sbs', '.mcraft'], texturecraft: ['.tcraft'], anicraft: ['.anicraft'],
+};
+export const craftProjectExtensions = Object.values(projectExtensions).flat();
 export const mediaKind = z.enum(['image', 'video', 'audio', 'vector', 'document', 'project']);
 export type MediaKind = z.infer<typeof mediaKind>;
 export function mediaKindOf(mime: z.output<typeof acceptedMime>): MediaKind {
@@ -36,11 +39,18 @@ export function mediaKindOf(mime: z.output<typeof acceptedMime>): MediaKind {
 const projectMime = new Set<string>(['application/vnd.otio+json', 'application/x-craft-project', psdMime,
   ...Object.keys(figDocuments), ...Object.keys(designDocuments)]);
 
-export function isNativeCraftAsset(asset: Pick<Asset, 'mime' | 'name'> & { provenance?: Asset['provenance'] }, engine: string): boolean {
-  if (asset.mime !== 'application/x-craft-project') return false;
-  const maker = projectMaker(asset.provenance?.params);
+type Owned = Pick<Asset, 'mime' | 'name' | 'importReceipt'> & { provenance?: Asset['provenance'] };
+/**
+ * Whether a Library item is this engine's own project. Its history decides; without an engine there, the module whose
+ * tool made it or the file's extension does, also when only the imported file had one.
+ */
+export function isNativeCraftAsset({ mime, name, provenance, importReceipt }: Owned, engine: string): boolean {
+  if (mime !== 'application/x-craft-project') return false;
+  const writes = (file = '') => projectExtensions[engine]?.some(extension => file.toLowerCase().endsWith(extension)) ?? false;
+  const maker = projectMaker(provenance?.params);
   // A job records the program that wrote the file, such as `deckcraft-cli`.
-  return maker === undefined ? asset.name.toLowerCase().endsWith('.' + engine) : maker === engine || maker === engine + '-cli';
+  if (maker !== undefined) return maker === engine || maker === engine + '-cli' || writes('.' + maker);
+  return provenance?.operation.startsWith(engine.replace(/craft$/, '') + '.') === true || writes(name) || writes(importReceipt?.name);
 }
 
 /** What the provenance of a Craft project says it was made with: an import and an editor name the module, a job its program. */

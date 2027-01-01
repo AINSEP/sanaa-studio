@@ -1,4 +1,4 @@
-import { isNativeCraftAsset, Refusal, type CraftRelease, type ModuleDefinition } from '@sanaa/contracts';
+import { isNativeCraftAsset, Refusal, type CraftRelease, type ModuleAsset, type ModuleDefinition } from '@sanaa/contracts';
 import { createCatalogs } from '@sanaa/craft/catalog';
 import { documentModule } from '@sanaa/craft/document';
 import { withDocumentTools, type DocumentAccess } from '@sanaa/craft/document-tools';
@@ -22,6 +22,10 @@ const commands = createCatalogs('texturecraft-cli', [catalog], { unavailable: [u
 
 type Options = { engine: TextureEngine; customEngine: boolean; access?: DocumentAccess };
 
+function checkProject(asset: ModuleAsset) {
+  if (!isNativeCraftAsset(asset, 'texturecraft')) throw new Refusal('invalid_input', 'Choose a TextureCraft project from the Library.');
+}
+
 export function texturecraftModule({ engine, customEngine, access }: Options): ModuleDefinition {
   const jobs = documentModule({
     definition: {
@@ -29,15 +33,13 @@ export function texturecraftModule({ engine, customEngine, access }: Options): M
       engine: { artifact: texturecraftRelease, files: texturecraftEditor.files, custom: customEngine },
     },
     engine, catalog: commands, hygiene: textureHygiene, tools: textureTools,
-    source(source) {
-      if (source.mime !== 'application/x-craft-project') throw new Refusal('invalid_input', 'Choose a TextureCraft project from the Library.');
-    },
+    source: checkProject,
   });
   return withDocumentTools(jobs, {
     moduleId: 'texturecraft', version: texturecraftRelease.version, label: 'TextureCraft', namespace: 'texture', noun: 'texture project',
     accepts: 'a TextureCraft project',
     documentName(asset) {
-      if (!isNativeCraftAsset(asset, 'texturecraft')) throw new Refusal('invalid_input', 'Choose a TextureCraft project from the Library.');
+      checkProject(asset);
       return stem(asset.name) + '.tcraft';
     },
     example: { command: 'layer.add.fill', params: { name: 'Red paint', color: '#c0392b' } },

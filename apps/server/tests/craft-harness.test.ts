@@ -366,6 +366,23 @@ test('project metadata identifies native assets and takes precedence over the di
   assert.equal(isNativeCraftAsset({ ...native, name: 'renamed', provenance: { sourceIds: [], operation: 'fig.export', params: { format: 'figcraft' } } }, 'figcraft'), true);
 });
 
+test('a project file without an engine in its history belongs to the engine that writes its extension', () => {
+  const mime = 'application/x-craft-project' as const;
+  const owners = { 'Wood.mcraft': 'materialcraft', 'Wood.SBS': 'materialcraft', 'Crate.tcraft': 'texturecraft', 'Trip.fcproj': 'filmcraft',
+    'Photo.pcraft': 'photocraft', 'Song.scraftz': 'soundcraft', 'Talk.deckcraft': 'deckcraft' };
+  for (const [name, owner] of Object.entries(owners)) {
+    for (const engine of new Set(Object.values(owners))) assert.equal(isNativeCraftAsset({ mime, name }, engine), engine === owner, name + ' ' + engine);
+    assert.equal(isNativeCraftAsset({ mime: 'application/json', name }, owner), false, name);
+  }
+  const importReceipt = { uploadId: randomUUID(), name: 'Crate.tcraft', folderId: null };
+  assert.equal(isNativeCraftAsset({ mime, name: 'Renamed', importReceipt }, 'texturecraft'), true);
+  const made = (operation: string, params = {}) => ({ mime, name: 'Renamed', provenance: { sourceIds: [], operation, params } });
+  assert.equal(isNativeCraftAsset(made('texture.generate'), 'texturecraft'), true);
+  assert.equal(isNativeCraftAsset(made('material.generate', { format: 'mcraft' }), 'materialcraft'), true);
+  assert.equal(isNativeCraftAsset(made('deck.add_slide'), 'deckcraft'), true);
+  assert.equal(isNativeCraftAsset(made('deck.add_slide'), 'designcraft'), false);
+});
+
 test('PdfCraft filing and probing reuse the supplied launch and a writable batch root', { skip: process.platform === 'win32' }, async context => {
   const root = await directory(context);
   const work = join(root, 'work', 'filing');

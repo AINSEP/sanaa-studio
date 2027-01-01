@@ -2,14 +2,29 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { engineArtifact, moduleManifest } from '@sanaa/contracts';
 import { z } from 'zod';
-import { anyCommandInput, exportInput, generateInput, inspectInput, materialCommands, materialToolContracts } from '../contracts.js';
+import { anyCommandInput, exportInput, generateInput, inspectInput, materialCommands, materialToolContracts, packageExtension } from '../contracts.js';
 import { materialcraftEngineArtifact } from '../engine-artifact.js';
 import { materialcraftManifest } from '../manifest.js';
-import { materialCatalog } from '../src/tools.js';
+import { materialCatalog, materialSource } from '../src/tools.js';
 import { materialcraftCatalog } from '../testing/index.js';
 
 const { example: { steps: [comment], ...target } } = materialToolContracts.runCommand;
 assert.ok(comment);
+
+test('a renamed package is still a MaterialCraft source and keeps its format', () => {
+  const asset = { assetId: target.assetId, path: '/library/blob', mime: 'application/x-craft-project', kind: 'project', probe: {} } as const;
+  const imported = (originalExtension: string) => ({ sourceIds: [], operation: 'asset.import', params: { engine: 'materialcraft', originalExtension } });
+  const cases = [
+    [{ name: 'Wood.SBS' }, 'sbs'], [{ name: 'Wood.mcraft' }, 'mcraft'], [{ name: 'Wood', provenance: imported('.sbs') }, 'sbs'],
+    [{ name: 'Wood', provenance: imported('.mcraft') }, 'mcraft'], [{ name: 'Wood', importReceipt: { uploadId: target.id, name: 'Wood.sbs', folderId: null } }, 'sbs'],
+  ] as const;
+  for (const [known, extension] of cases) {
+    materialSource({ ...asset, ...known });
+    assert.equal(packageExtension(known), extension, known.name);
+  }
+  assert.throws(() => materialSource({ ...asset, name: 'Wood.mcraft', provenance: { ...imported('.tcraft'), params: { engine: 'texturecraft' } } }), /MaterialCraft package/);
+  assert.throws(() => materialSource({ ...asset, name: 'Wood.tcraft' }), /MaterialCraft package/);
+});
 
 test('the verified engine and the catalog describe the same release', () => {
   assert.equal(materialcraftCatalog.engine, 'materialcraft-cli');

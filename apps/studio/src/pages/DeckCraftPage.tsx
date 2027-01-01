@@ -9,11 +9,7 @@ import { useCraftJob } from './craft-job.js';
 import './craft-pages.css';
 
 const inspected = z.object({ assetId: z.string(), inspection: z.string() });
-function presentation(asset: Asset) {
-  if (asset.mime === pptxMime) return true;
-  return isNativeCraftAsset(asset, 'deckcraft') ||
-    (asset.mime === 'application/x-craft-project' && asset.provenance?.operation.startsWith('deck.') === true);
-}
+const presentation = (asset: Asset) => asset.mime === pptxMime || isNativeCraftAsset(asset, 'deckcraft');
 
 export function DeckCraftPage({ host }: ModulePageProps) {
   const { t } = host;

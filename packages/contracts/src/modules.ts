@@ -44,7 +44,7 @@ export type ModuleManifest = z.output<typeof moduleManifest>;
 /** A Library image a module may read. The host checks the asset and file and chooses the path; modules never take paths from callers. */
 export type ModuleImage = { assetId: string; name: string; path: string; mime: string; width: number; height: number };
 /** A Library file resolved from its stored asset and checked by the host. */
-export type ModuleAsset = { assetId: string; name: string; path: string; mime: Asset['mime']; kind: MediaKind; probe: Probe; provenance?: Asset['provenance'] };
+export type ModuleAsset = { assetId: string; name: string; path: string; mime: Asset['mime']; kind: MediaKind; probe: Probe } & Partial<Pick<Asset, 'provenance' | 'importReceipt'>>;
 /** `distinct` marks a name nobody chose: it is numbered when the Library already uses it. */
 export const modulePublication = z.strictObject({ id, name: label, path: z.string().min(1), provenance, distinct: z.boolean().optional() });
 export type ModulePublication = z.input<typeof modulePublication>;

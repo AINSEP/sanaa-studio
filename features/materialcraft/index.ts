@@ -2,7 +2,7 @@ import type { ModuleDefinition } from '@sanaa/contracts';
 import { documentModule } from '@sanaa/craft/document';
 import { withDocumentTools, type DocumentAccess } from '@sanaa/craft/document-tools';
 import { stem } from '@sanaa/craft/editor';
-import { materialHygiene } from './contracts.js';
+import { materialHygiene, packageExtension } from './contracts.js';
 import { materialcraftEditor } from './editor.js';
 import { materialEditorActions, mcraftFromSbs, type MaterialEngine } from './src/editor-actions.js';
 import { materialcraftRelease } from './engine-artifact.js';
@@ -28,7 +28,7 @@ export function materialcraftModule({ engine, customEngine, access }: Options): 
     accepts: 'a MaterialCraft .mcraft or .sbs package',
     documentName(asset) {
       materialSource(asset);
-      return stem(asset.name) + (/\.sbs$/i.test(asset.name) ? '.sbs' : '.mcraft');
+      return stem(asset.name) + '.' + packageExtension(asset);
     },
     example: { command: 'graph.comment.add', params: { text: 'Surface detail' } },
     saveNote: 'It is saved as a .mcraft package, also when an .sbs file was opened.',
