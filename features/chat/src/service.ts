@@ -219,7 +219,7 @@ function scheduleDeadline(expire: () => void, ms: number) {
 }
 
 function watchActivity(run: Run, schedule = scheduleDeadline) {
-  const ceiling = setTimeout(run.expire, chatRunCeilingMs);
+  const ceiling = setTimeout(() => run.expire('ceiling'), chatRunCeilingMs);
   let cancel = schedule(check, chatRunMs);
   function check() {
     if (run.pendingJobs.running > 0) renew();
