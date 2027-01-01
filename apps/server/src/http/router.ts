@@ -1,7 +1,7 @@
 import { QUIET_REQUEST_HEADER } from '@jini-ai/core/contracts/observability';
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 import { finished } from 'node:stream/promises';
-import { approvalReloadMessage, editorTransferPath, fontBytesLimit, ok, pageEventsPath, Refusal, refuse, toolCall, type LocalAccessMode, type LocalAccessStatus, type McpCredential } from '@sanaa/contracts';
+import { approvalReloadMessage, editorTransferPath, fontBytesLimit, ok, pageEventsPath, Refusal, refuse, toolCall, type Failure, type LocalAccessMode, type LocalAccessStatus, type McpCredential } from '@sanaa/contracts';
 import { secretRoute } from '../extensions/secrets/http.js';
 import { voiceRoute } from './voice.js';
 import { openChatStream, streamChat } from './chat.js';
@@ -17,7 +17,7 @@ import { jobEvents } from './job-events.js';
 import { serveMcp } from './mcp.js';
 import { ownerPairPath, type OwnerSession } from './owner-session.js';
 
-type Request = { req: IncomingMessage; res: ServerResponse; path: string; matched(pattern: string): void };
+type Request = { failure?: Failure; req: IncomingMessage; res: ServerResponse; path: string; matched(pattern: string): void };
 
 type Runtime = {
   access: LocalAccessPolicy; address: string; ownerSession: OwnerSession; mcpToken: string; studio: string;
@@ -40,10 +40,10 @@ export async function route(runtime: Runtime, req: IncomingMessage, res: ServerR
   }
   const tracked = trackRoute(runtime.host.errors.observability.trackRequest({ method: req.method ?? 'GET', path: 'unmatched' }));
   try {
-    const input = { req, res, path, matched: tracked.matched };
+    const input: Request = { req, res, path, matched: tracked.matched };
     const result = await tracked.run(() => operation(runtime.host.errors, { name: 'http.request', responseStatus: () => res.statusCode,
-      work: async () => ok(await dispatch(runtime, input)) }));
-    if (!result.ok) sendFailure(res, result, runtime.host.errors);
+      work: async () => { await dispatch(runtime, input); return input.failure ?? ok(undefined); } }));
+    if (!result.ok && !res.writableEnded) sendFailure(res, result, runtime.host.errors);
   } finally {
     tracked.end(res);
   }
@@ -304,7 +304,8 @@ async function pageEvents(handle: RequestListener, { req, res }: Request) {
   await finished(res).catch(error => { if ((error as NodeJS.ErrnoException).code !== 'ERR_STREAM_PREMATURE_CLOSE') throw error; });
 }
 
-async function callTool(runtime: Runtime, { req, res, path }: Request) {
+async function callTool(runtime: Runtime, request: Request) {
+  const { req, res, path } = request;
   const ownerRoute = path === '/api/tools/call';
   const caller = ownerRoute && shellAuthorized(runtime, req) ? 'owner' : 'agent';
   const input = await readJson(req);
@@ -315,7 +316,9 @@ async function callTool(runtime: Runtime, { req, res, path }: Request) {
   if (caller === 'agent' && ownerRoute && call?.id === 'chat.approval.respond') {
     return json(res, refuse('approval_self_response', approvalReloadMessage), 403);
   }
-  return json(res, await runtime.host.dispatcher.call(input, caller, { signal: clientSignal(res) }));
+  const result = await runtime.host.dispatcher.call(input, caller, { signal: clientSignal(res) });
+  if (!result.ok) request.failure = result;
+  return json(res, result);
 }
 
 

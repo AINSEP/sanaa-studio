@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { createBrowserObservabilityPort } from '@jini-ai/observability';
 import { createObservabilityClient } from '@jini-ai/observability/client';
-import { pageEventsPath, refuse } from '@sanaa/contracts';
+import { outcome, pageEventsPath, refuse } from '@sanaa/contracts';
 import { localTracePath, openTrace } from '@sanaa/trace-sqlite';
 import { observabilityRoutes } from '../src/adapters/jini/observability.js';
 import { pageEventsHandler } from '../src/adapters/jini/page-events.js';
@@ -29,6 +29,7 @@ test('page timings and errors reach the local trace only after the normal access
   const host = await compose({ root, path: '', parentPid: process.pid, pid: process.pid, windows: false, trace: trace.local, observability: trace.observability });
   const ownerSession = createOwnerSession();
   const pageEvents = pageEventsHandler(trace, host.usage);
+  let verifyUsage!: () => void;
   let address = '';
   const server = createServer((req, res) => {
     void route({ host, ownerSession, address, access: localAccessPolicy, studio: root, mcpToken: '', diagnostics, pageEvents }, req, res);
@@ -43,7 +44,7 @@ test('page timings and errors reach the local trace only after the normal access
     await host.dispatcher.call({ id: 'studio.navigate', input: {} }, 'owner');
     await host.dispatcher.call({ id: 'fixture.unknown', input: {} }, 'owner');
     await checkIngress(address, ownerSession.desktopCookie());
-    await checkUsage(address, ownerSession.desktopCookie());
+    verifyUsage = await checkUsage(address, ownerSession.desktopCookie());
   } finally {
     server.close();
     server.closeAllConnections();
@@ -51,6 +52,7 @@ test('page timings and errors reach the local trace only after the normal access
     await trace.close();
   }
   assertTrace(path);
+  verifyUsage();
 });
 
 async function checkIngress(address: string, cookie: string) {
@@ -73,6 +75,7 @@ function assertTrace(path: string) {
   try {
     const failures = db.prepare('SELECT name, message, outcome FROM spans JOIN errors USING (span_id) WHERE failed = 1').all();
     const recorded = (name: string, reason: RegExp) => failures.some(row => row.name === name && reason.test(String(row.message)));
+    assert.ok(recorded('http.request', /invalid_input/));
     assert.ok(recorded('http.request', /403/));
     assert.ok(recorded('http.request', /not_found|404/));
     assert.ok(recorded('studio.navigate', /invalid_input/));
@@ -94,6 +97,10 @@ async function checkUsage(address: string, cookie: string) {
   const view = (name: string) => ({ type: 'finished', input: { kind: 'view', name, attributes: { page: name } },
     outcome: { outcome: 'ready', failed: false }, timing: { startedAt: Date.now(), durationMs: 1 } });
   const localFetch: typeof fetch = (url, init) => fetch(url, { ...init, headers });
+  const invalid = await localFetch(address + '/api/tools/call', { method: 'POST',
+    body: JSON.stringify({ id: 'studio.navigate', input: {} }) });
+  assert.equal(invalid.status, 200);
+  assert.equal(outcome.parse(await invalid.json()).ok, false);
   const browser = createBrowserObservabilityPort({ path: address + pageEventsPath }, { fetch: localFetch });
   try {
     browser.recordFinished?.({ kind: 'view', name: '/video', attributes: { page: '/video' },
@@ -110,7 +117,7 @@ async function checkUsage(address: string, cookie: string) {
   assert.equal(response.status, 200, await response.text());
   const client = createObservabilityClient({ baseUrl: address + '/api/observability', fetch: localFetch }, { clear: true });
   const report = await client.readProductUsage?.({});
-  assert.deepEqual(report?.rows.map(({ name, count }) => [name, count]), [
-    ['app_started', 1], ['screen_opened.canvas', 1], ['screen_opened.library', 1], ['screen_opened.module', 1], ['screen_opened.video', 1],
+  return () => assert.deepEqual(report?.rows.map(({ name, count }) => [name, count]), [
+    ['app_started', 1], ['screen_opened.canvas', 1], ['screen_opened.library', 1], ['screen_opened.module.lightcraft.develop', 1], ['screen_opened.video', 1],
   ]);
 }

@@ -17,9 +17,10 @@ export function startPageEvents(target: EventTarget & Omit<PageEnvironment, 'add
     logger: { warn: log, error: log }, versions: { app: 'studio-page', jini: 'studio-page' },
     clock: { nowMs: () => Date.now() }, ids: { newId: () => mintToolErrorId({ randomHex }) },
   });
+  const scripts = scriptErrors(target);
   const environment: PageEnvironment = {
-    addEventListener: (type, handle, options) => target.addEventListener(type, handle as EventListener, options),
-    removeEventListener: (type, handle, capture) => target.removeEventListener(type, handle as EventListener, capture),
+    addEventListener: (type, handle, options) => target.addEventListener(type, scripts.listener(type, handle as EventListener), options),
+    removeEventListener: (type, handle, capture) => target.removeEventListener(type, scripts.listener(type, handle as EventListener), capture),
     document: target.document, performance: target.performance, PerformanceObserver: target.PerformanceObserver,
   };
   let page = '/';
@@ -28,7 +29,9 @@ export function startPageEvents(target: EventTarget & Omit<PageEnvironment, 'add
     recordFinished: operation => port.recordFinished?.({ ...operation, attributes: { ...operation.attributes, page } }),
     // Window error text and stacks can contain addresses, file names and user input.
     reportError({ error, context }) {
-      return port.reportError({ error: redactedError({ error }, { extraPatterns: pagePrivacy }), context });
+      const safe = redactedError({ error }, { extraPatterns: pagePrivacy });
+      if (scripts.frame) safe.stack = (safe.stack ?? safe.name + ': ' + safe.message) + '\n    at ' + scripts.frame;
+      return port.reportError({ error: safe, context });
     },
   } }, { environment, signals: port });
   const render: ProfilerOnRenderCallback = (...[name, phase, durationMs, baseDurationMs, startTime]) => {
@@ -67,3 +70,33 @@ const pagePrivacy = [{
   name: 'studio_page',
   regex: new RegExp('(?:(?<=^' + prefix + ')|^(?!' + prefix + '))(?!(?:' + browserType + '|' + diagnostic + ')$).+?(?=:\\d+:\\d+\\)?$|$)', 'gm'),
 }];
+
+/** Jini reads the exception or message synchronously. Keep the browser's separate location through redaction. */
+function scriptErrors(target: EventTarget & { location?: { origin: string } }) {
+  const listeners = new WeakMap<EventListener, EventListener>();
+  let frame: string | undefined;
+  return {
+    get frame() { return frame; },
+    listener(type: string, handle: EventListener) {
+      if (type !== 'error') return handle;
+      const wrapped = listeners.get(handle) ?? ((event: Event) => {
+        const script = event as ErrorEvent;
+        frame = coordinate(script, target.location?.origin);
+        try {
+          const message = script.message?.replace(/^Uncaught (?:(?:Type|Range|Reference|Syntax)?Error: )?/, '');
+          handle(script.error || !message ? event : Object.assign(new Event('error'), { message }));
+        } finally { frame = undefined; }
+      });
+      listeners.set(handle, wrapped);
+      return wrapped;
+    },
+  };
+}
+
+function coordinate(event: ErrorEvent, origin?: string) {
+  if (!Number.isSafeInteger(event.lineno) || !origin) return;
+  const url = URL.parse(event.filename, origin);
+  const file = url?.origin === origin && url.pathname.match(/^\/assets\/([a-zA-Z0-9_-]{1,80}-[a-f0-9]{8}\.js)$/)?.[1];
+  const column = Number.isSafeInteger(event.colno) ? event.colno : 0;
+  return (file || '<script>') + ':' + event.lineno + ':' + column;
+}
