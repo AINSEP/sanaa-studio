@@ -59,9 +59,10 @@ export type StandIn = {
  * into its TMPDIR at `command_run` and never answers; `format` exports JPEG bytes whatever was asked; `chatty` sends a
  * notification, a `ping` and an unknown request before it answers `initialize` with `error: null`, and logs Sanaa's
  * answers; `rpcerror` answers `command_run` with a JSON-RPC error, -32602 for `bad.params` and -32000 otherwise; `long`
- * answers `initialize` with a line over 2 MiB. A `command_run` that succeeds returns its ID, read root and HOME.
+ * answers `initialize` with a line over 2 MiB and `longstep` does so for `command_run`; `version=x` reports MCP version
+ * x. The command `refuse.path` is refused with the path of its input folder. A `command_run` that succeeds returns its ID, read root and HOME.
  */
-export type McpMode = 'ok' | 'crash' | 'garbage' | 'hang' | 'linger' | 'disk' | 'format' | 'chatty' | 'rpcerror' | 'long';
+export type McpMode = 'ok' | 'crash' | 'garbage' | 'hang' | 'linger' | 'disk' | 'format' | 'chatty' | 'rpcerror' | 'long' | 'longstep' | `version=${string}`;
 
 /** A newline-delimited JSON-RPC stand-in for headless MCP mode. It logs to `mcp.log` and writes its pid to `mcp.pid`. */
 const mcpScript = String.raw`
@@ -84,6 +85,8 @@ function tool(id, name, input) {
     return send({ id, error: input.id === 'bad.params' ? { code: -32602, message: 'unknown parameter bogus' } : { code: -32000, message: 'engine fault' } });
   }
   if (name === 'command_run' && input.id === 'refuse.me') return text(id, { error: 'automation command ' + input.id + ' uses ambient filesystem paths and is disabled' }, true);
+  if (name === 'command_run' && input.id === 'refuse.path') return text(id, { error: 'cannot read ' + flag('--automation-read-root') + '/lut.cube' }, true);
+  if (name === 'command_run' && mode === 'longstep') return text(id, { file: 'x'.repeat(2 * 1024 * 1024) });
   if (name === 'command_run' && mode === 'disk') return writeFileSync(join(process.env.TMPDIR, 'fill.bin'), Buffer.alloc(3 * 1024 * 1024));
   if (name === 'command_run') return text(id, { ran: input.id, root: flag('--automation-read-root'), home: process.env.HOME });
   if (name === 'doc_export') {
@@ -103,7 +106,7 @@ createInterface({ input: process.stdin }).on('line', line => {
     send({ id: 'r1', method: 'roots/list' });
   }
   if (message.method === 'initialize') {
-    send({ ...(mode === 'chatty' ? { error: null } : {}), id: message.id, result: { protocolVersion: '2025-06-18', serverInfo: { name: 'photocraft', version: '0.24.6' }, capabilities: {} } });
+    send({ ...(mode === 'chatty' ? { error: null } : {}), id: message.id, result: { protocolVersion: '2025-06-18', serverInfo: { name: 'photocraft', version: mode.startsWith('version=') ? mode.slice(8) : '0.24.6' }, capabilities: {} } });
     if (mode === 'crash') process.exit(3);
     return undefined;
   }
@@ -129,7 +132,7 @@ export async function writeStandIn(path: string, options: StandIn = {}) {
     'for a in "$@"; do printf "%s\\n" "$a"; done > ' + at('argv.log'),
     'case "$1" in',
     '  --version) printf "%s\\n" \'' + (options.version ?? 'photocraft-cli 0.24.6 (0000000 2026-01-01)') + '\'; exit 0;;',
-    '  mcp) exec ' + "'" + process.execPath + "' " + at('mcp.mjs') + ' ' + (options.mcp ?? 'ok') + ' "$@";;',
+    '  mcp) exec ' + "'" + process.execPath + "' " + at('mcp.mjs') + " '" + (options.mcp ?? 'ok') + '\' "$@";;',
     '  info) ' + (options.info ?? 'printf "%s\\n" \'{"width":30,"height":40,"format":"png"}\'') + '; exit $?;;',
     'esac',
     'out=""; format=""; cmds=""; prev=""',

@@ -32,11 +32,12 @@ export function pinnedProtocol(input: { release: CraftRelease; label: string; pr
   };
 }
 
-/** Check MCP's reported version with the same release rule as CLI discovery. */
-export function pinnedVersion(release: CraftRelease, label: string): (version: string) => void {
+/** Check MCP's reported version with the same release rule as CLI discovery: the pinned release, or what `accepts` takes. */
+export function pinnedVersion(release: CraftRelease, label: string, accepts?: DiscoveryDescriptor['acceptsVersion']): (version: string) => void {
+  const expected = accepts ? 'a supported version' : 'version ' + release.version;
+  const supported = accepts ?? pinnedProgram(release, label).acceptsVersion;
   return version => {
-    if (releaseVersionOutput(release.id + ' ' + version, release.versionOutput) !== release.id + ' ' + release.version) {
-      throw new Refusal('unavailable', label + ' headless mode did not report version ' + release.version + '.');
-    }
+    const reported = releaseVersionOutput(release.id + ' ' + version, release.versionOutput).slice(release.id.length + 1);
+    if (!supported(reported)) throw new Refusal('unavailable', label + ' headless mode did not report ' + expected + '.');
   };
 }

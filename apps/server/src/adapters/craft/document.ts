@@ -1,7 +1,7 @@
 import { link, lstat, mkdir, opendir, realpath, rm, unlink } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, extname, join } from 'node:path';
-import { craftRasterLimits, mediaKindOf, Refusal, type Asset, type CraftRelease } from '@sanaa/contracts';
+import { craftRasterLimits, mediaKindOf, psdMime, Refusal, type Asset, type CraftRelease } from '@sanaa/contracts';
 import type { DocumentEdit, DocumentEngine, DocumentResult, DocumentWork } from '@sanaa/craft/document';
 import { atStep, sameStep } from '@sanaa/craft/catalog';
 import { CraftFailure, failureChars } from '@sanaa/craft/job';
@@ -10,11 +10,12 @@ import { fileLimit, inspectMedia, uploadByteLimit } from '../media/inspect.js';
 import { projectEngine } from '../media/projects.js';
 import { ProgramFailure, type ProgramRequest } from '../process.js';
 import { runConfined, type Confinement } from './confined.js';
+import type { DiscoveryDescriptor } from './discovery.js';
 import { createCraftEngine, type EngineLauncher, type EngineOptions } from './engine.js';
 import { checkOutputFile, copySource, redactor } from './files.js';
 import { folderBytes, guardLimits } from './guards.js';
 import { callTool, homeEnv, LongReply, runSession, type HeadlessFolders, type HeadlessProtocol, type JobHelper } from './headless.js';
-import { readImageHeader } from './image-header.js';
+import { readImageHeader, readPsdSize } from './image-header.js';
 import { pinnedProgram, pinnedVersion } from './pinned.js';
 
 type Source = { path: string; mime: Asset['mime'] };
@@ -23,6 +24,8 @@ export type DocumentProgram = {
   release: CraftRelease;
   protocol: HeadlessProtocol;
   command?: { tool: string; key: 'id' | 'command' };
+  /** The versions discovery accepts, for an engine that runs on more than its pinned release. */
+  acceptsVersion?: DiscoveryDescriptor['acceptsVersion'];
 };
 type Output = { path: string; mime: Asset['mime']; native?: string };
 type Commands = {
@@ -221,7 +224,8 @@ function sourceStager({ directory, signal, diskBytes }: Job & { diskBytes: numbe
   };
 }
 
-async function stageSource({ source, path, native }: { source: Source; path: string; native?: string }) {
+/** Copy a source into staging and check the copy against its recorded type and the Craft size limits. */
+export async function stageSource({ source, path, native }: { source: Source; path: string; native?: string }) {
   await copySource(source.path, path);
   try {
     const media = await inspectMedia(path);
@@ -235,14 +239,20 @@ async function stageSource({ source, path, native }: { source: Source; path: str
 }
 
 async function checkRaster(path: string, mime: Asset['mime']) {
-  if (mediaKindOf(mime) !== 'image') return;
-  const header = await readImageHeader(path);
-  if (!header || 'image/' + header.format !== mime) throw new Refusal('invalid_input', 'The image header is missing or invalid.');
-  const { width, height } = header;
+  if (mime !== psdMime && mediaKindOf(mime) !== 'image') return;
+  const size = await rasterSize(path, mime);
+  if (!size) throw new Refusal('invalid_input', 'The image header is missing or does not match its type.');
+  const { width, height } = size;
   const { side, pixels } = craftRasterLimits;
   if (width > side || height > side || width * height > pixels) {
     throw new Refusal('invalid_input', 'The image is larger than 16384 pixels a side or 268 megapixels.');
   }
+}
+
+async function rasterSize(path: string, mime: Asset['mime']) {
+  if (mime === psdMime) return readPsdSize(path);
+  const header = await readImageHeader(path);
+  return header && 'image/' + header.format === mime ? header : undefined;
 }
 
 async function sourceSize(source: Source): Promise<number> {
@@ -261,7 +271,7 @@ function checkNative(header: Buffer, path: string, native?: string) {
   if (native && projectEngine(header, path) !== native) throw new Refusal('invalid_input', 'Choose a native ' + native + ' project.');
 }
 
-async function validateOutput({ directory, signal, path, mime, native }: Output & Job) {
+export async function validateOutput({ directory, signal, path, mime, native }: Output & Job) {
   signal.throwIfAborted();
   const invalid = 'The engine did not save a regular file inside its output folder.';
   if (path !== fileIn(directory, basename(path)) || await realpath(dirname(path)) !== directory) throw new Error(invalid);
@@ -284,7 +294,7 @@ async function runDocument<T>({ launch, program, folders, signal, readOnly, help
   const { protocol, release } = program;
   try {
     return await runSession({
-      ...engine, confinement, folders, signal, protocol, readOnly, helper, commands, verifyVersion: pinnedVersion(release, protocol.label),
+      ...engine, confinement, folders, signal, protocol, readOnly, helper, commands, verifyVersion: pinnedVersion(release, protocol.label, program.acceptsVersion),
     }, call => {
       const tool: Commands['tool'] = (name, args, label = name) => callTool(call, { name, arguments: args, label }, protocol);
       return body({ tool, redact, command: documentCommand(tool, program.command) });

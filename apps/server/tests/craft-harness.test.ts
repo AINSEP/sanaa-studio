@@ -4,7 +4,7 @@ import { link, mkdir, mkdtemp, open, readFile, readdir, rename, rm, symlink, tru
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import test, { type TestContext } from 'node:test';
-import { engineArtifact, isNativeCraftAsset, pptxMime, Refusal, type Asset, type ModuleActivation, type ModuleAsset } from '@sanaa/contracts';
+import { engineArtifact, isNativeCraftAsset, pptxMime, psdMime, Refusal, type Asset, type ModuleActivation, type ModuleAsset } from '@sanaa/contracts';
 import { documentRuntime, type DocumentEngine, type DocumentPlan } from '@sanaa/craft/document';
 import { engineJson } from '@sanaa/craft/output';
 import { z } from 'zod';
@@ -12,12 +12,15 @@ import { deferred } from '../../../development/test-support/deferred.js';
 import { zipArchive } from '../../../development/test-support/zip.js';
 import { createConfinement } from '../src/adapters/craft/confined.js';
 import { documentSession } from '../src/adapters/craft/document.js';
+import { readImageHeader } from '../src/adapters/craft/image-header.js';
 import { createPrivateMetadata } from '../src/adapters/craft/metadata.js';
 import { pinnedVersion } from '../src/adapters/craft/pinned.js';
 import { macProfile, macSandbox, platformSandbox, type SandboxScope } from '../src/adapters/craft/sandbox.js';
 import { productionPdfFiles } from '../src/composition/modules.js';
+import { readCaptionWave } from '../src/adapters/media/caption-wave.js';
 import { createMediaFiles } from '../src/adapters/media/files.js';
 import { checkZipDocument } from '../src/adapters/media/zip-documents.js';
+import { psdBytes } from './fixtures/photocraft.js';
 
 const signal = new AbortController().signal;
 const release = { id: 'testcraft', version: '1.2.3', artifacts: {}, sandbox: 'staging-only' } as const;
@@ -313,6 +316,33 @@ test('source and output raster headers must fit the Craft dimensions', async con
     await writeFile(path, bytes);
     await assert.rejects(session.validate({ path, mime: 'image/gif' }), { code: 'invalid_input', message: /16384 pixels/ });
   }
+});
+
+test('header and caption readers open only regular local files', { skip: process.platform === 'win32' }, async context => {
+  const root = await directory(context);
+  const [file, linked] = [join(root, 'real.gif'), join(root, 'linked.gif')];
+  await writeFile(file, gif);
+  await symlink(file, linked);
+  assert.deepEqual(await readImageHeader(file), { format: 'gif', width: 1, height: 1 });
+  for (const path of [linked, join(root, 'missing.gif')]) {
+    await assert.rejects(readImageHeader(path), { code: 'invalid_input', message: /regular file/ });
+    await assert.rejects(readCaptionWave(path, async () => undefined), { code: 'invalid_input', message: /regular file/ });
+  }
+});
+
+test('a PSD canvas must fit the same Craft dimensions', async context => {
+  const root = await directory(context);
+  const session = await documentSession({ directory: root, signal });
+  const source = join(root, 'layers.psd');
+  await writeFile(source, psdBytes(16_384, 1));
+  await session.stage({ source: { path: source, mime: psdMime }, name: 'fits.psd' });
+  await writeFile(source, psdBytes(16_385, 1));
+  await assert.rejects(session.stage({ source: { path: source, mime: psdMime }, name: 'wide.psd' }), { code: 'invalid_input', message: /16384 pixels/ });
+  const path = session.output('wide.psd');
+  await writeFile(path, psdBytes(1, 16_385));
+  await assert.rejects(session.validate({ path, mime: psdMime }), { code: 'invalid_input', message: /16384 pixels/ });
+  await writeFile(path, '8BPS');
+  await assert.rejects(session.validate({ path, mime: psdMime }), { code: 'invalid_input', message: /does not match/ });
 });
 
 test('a small source budget refuses before copying, and using an output moves it into in/', async context => {

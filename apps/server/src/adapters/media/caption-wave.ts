@@ -1,13 +1,14 @@
-import { open, type FileHandle } from 'node:fs/promises';
+import type { FileHandle } from 'node:fs/promises';
 import { captionPcmRate, Refusal } from '@sanaa/contracts';
 import { captionWindowMs, type CaptionAudioFile } from '@sanaa/project';
+import { openMediaFile } from './inspect.js';
 
 const bytesPerMs = captionPcmRate * 2 / 1000;
 const windowBytes = captionWindowMs * bytesPerMs;
 const blockBytes = windowBytes * 100;
 
 export async function readCaptionWave<T>(path: string, withAudio: (audio: CaptionAudioFile) => Promise<T>) {
-  const file = await open(path, 'r');
+  const file = await openMediaFile(path);
   try {
     const data = await pcmChunk(file);
     return await withAudio({

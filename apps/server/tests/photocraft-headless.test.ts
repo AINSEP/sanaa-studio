@@ -138,6 +138,27 @@ test('a reply line over 2 MiB breaks the session as an incident before it is par
   assert.deepEqual(await readdir(staging), []);
 }));
 
+test('a step whose reply is too long to read is refused with the step and what to do instead', posixOnly, () => withHeadless('longstep', async ({ staging, run }) => {
+  await assert.rejects(run(), refusal('invalid_input', /^Step 1 \(filter\.blur\.gaussianBlur\): .*longer than 2097152 characters.*saved nothing.*export tool/));
+  assert.deepEqual(await readdir(staging), []);
+}));
+
+test('a refused step names the job folder by its placeholder', posixOnly, () => withHeadless('ok', async ({ root, run }) => {
+  await assert.rejects(run({ steps: [{ command: 'refuse.path', params: {} }] }), (error: unknown) =>
+    refusal('invalid_input', /^Step 1 \(refuse\.path\): cannot read <job>\/in\/lut\.cube$/)(error) && !(error as Error).message.includes(root));
+}));
+
+test('headless mode must report a version that discovery also accepts', posixOnly, async () => {
+  for (const version of ['0.24.5', '0.24.12', '0.24.6 (0000000 2026-01-01)']) await withHeadless(`version=${version}`, async ({ run }) => {
+    assert.deepEqual(await size(run()), { width: 24, height: 32 }, version);
+  });
+  for (const version of ['0.24.4', '0.25.0', '0.24.6-beta', 'unknown']) await withHeadless(`version=${version}`, async ({ bin, staging, run }) => {
+    await assert.rejects(run(), refusal('unavailable', /headless mode did not report a supported version/), version);
+    assert.ok(!(await records(bin)).some(message => message.method === 'tools/call'), 'No command ran.');
+    assert.deepEqual(await readdir(staging), []);
+  });
+});
+
 test('aborting a hung headless job stops the program and clears staging', posixOnly, () => withHeadless('hang', async ({ bin, staging, run }) => {
   const controller = new AbortController();
   const job = run({ signal: controller.signal });

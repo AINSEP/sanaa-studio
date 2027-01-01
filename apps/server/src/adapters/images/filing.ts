@@ -1,10 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { constants } from 'node:fs';
-import { mkdir, open, rm, writeFile } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Refusal } from '@sanaa/contracts';
 import { maxImageBytes } from '@sanaa/contracts';
-import { fileLimit } from '../media/inspect.js';
+import { fileLimit, openMediaFile } from '../media/inspect.js';
 import { imageFormat, removeLocation } from './location.js';
 
 export type FilingCopy = { path: string; dispose(): Promise<void> };
@@ -36,10 +35,7 @@ export async function locationSafeCopy(required: { path: string; directory: stri
  * size limit is read.
  */
 async function readImage(path: string): Promise<Buffer> {
-  const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch((error: NodeJS.ErrnoException) => {
-    if (['ENOENT', 'ELOOP', 'EISDIR', 'ENOTDIR', 'EMLINK'].includes(error.code ?? '')) throw new Refusal('invalid_input', unreadable);
-    throw error;
-  });
+  const handle = await openMediaFile(path);
   try {
     const file = await handle.stat();
     if (!file.isFile()) throw new Refusal('invalid_input', unreadable);

@@ -1,60 +1,41 @@
-import { mkdir, rename, rm } from 'node:fs/promises';
-import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { atStep } from '@sanaa/craft/catalog';
+import { rename, rm } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
+import type { CraftRelease } from '@sanaa/contracts';
 import type { CraftRun } from '@sanaa/craft/ports';
 import type { ExportFormat } from '@sanaa/photocraft/contracts';
-import { type Confinement } from '../craft/confined.js';
-import { redactor } from '../craft/files.js';
-import { callTool, runSession, type HeadlessCall } from '../craft/headless.js';
-import { photoProtocol } from './program.js';
-import { checkOutput, extension, stageSource, type Size } from './files.js';
+import { documentSession, runSteps } from '../craft/document.js';
+import type { EngineLauncher } from '../craft/engine.js';
+import { photoDiscovery, photoProtocol } from './program.js';
+import { checkOutput, photoSource, type Size } from './files.js';
 
 export type HeadlessRequest = CraftRun<ExportFormat>;
 
 /**
  * Run any commands through `photocraft-cli mcp --headless`, where PhotoCraft's automation guard refuses commands that
- * use ambient file paths. The program reads only `in/` (the staged source), writes only `out/`, and has `home/` as its
- * HOME, TMPDIR parent and working directory, all inside job staging. The launch runs inside `confinement.sandbox`,
- * which enforces those folders and denies the network at the OS level, and is killed when it outgrows its memory or
- * disk budget. Steps run in order, then the first document is exported flattened; stdin is closed and the process
- * group is killed if it lingers. A guard refusal, an unknown command or a rejected parameter refuses as
- * `invalid_input` with PhotoCraft's message; a crash or broken protocol is an incident. `output` holds each step's
- * text result with the job's, the engine's and the home folder's paths redacted.
+ * use ambient file paths, in the shared Craft document session: staging, sandbox, budgets, version check, step errors
+ * and redaction are the same as for every other engine. The first document is exported flattened. `output` holds each
+ * step's redacted text result, and only the result stays in the job's staging folder.
  */
-export async function runHeadless(command: string, request: HeadlessRequest, confinement: Confinement): Promise<Size & { output: string[] }> {
+export async function runHeadless(launch: EngineLauncher, release: CraftRelease, request: HeadlessRequest): Promise<Size & { output: string[] }> {
+  const { signal, format, steps } = request;
+  const { source, name } = photoSource(request.source);
   const staging = dirname(request.output);
-  const folders = { input: join(staging, 'in'), output: join(staging, 'out'), home: join(staging, 'home') };
-  const source = 'source.' + extension(request.source.mime);
-  const result = 'result.' + request.format;
+  const program = { release, protocol: photoProtocol, acceptsVersion: photoDiscovery(release).acceptsVersion };
   try {
-    for (const folder of [folders.input, folders.output, join(folders.home, 'tmp')]) await mkdir(folder, { recursive: true, mode: 0o700 });
-    await stageSource(request.source, join(folders.input, source));
-    const redact = await redactor([[staging, '<job>'], [dirname(command), '<engine>'], [homedir(), '~']]);
-    const texts = await runSession({ command, folders, signal: request.signal, confinement, protocol: photoProtocol, commands: request.steps.length }, call => script(call, { request, source, result }));
-    request.signal.throwIfAborted();
-    const size = await checkOutput(join(folders.output, result), request.format);
-    await rename(join(folders.output, result), request.output);
-    return { ...size, output: texts.map(redact) };
+    const session = await documentSession({ directory: staging, signal, diskBytes: launch.limits?.diskBytes });
+    await session.stage({ source, name });
+    const result = session.output('result.' + format);
+    const output = await session.run({ launch, program: { ...program, command: { tool: 'command_run', key: 'id' } }, commands: steps.length }, async commands => {
+      await commands.tool('doc_open', { path: name }, 'Opening the image');
+      const texts = await runSteps(request, commands);
+      await commands.tool('doc_export', { path: basename(result), format, index: 0 }, 'Export');
+      return texts;
+    });
+    signal.throwIfAborted();
+    const size = await checkOutput({ path: result, format, validate: session.validate });
+    await rename(result, request.output);
+    return { ...size, output };
   } finally {
-    await Promise.all(Object.values(folders).map(folder => rm(folder, { recursive: true, force: true })));
+    await Promise.all(['in', 'out', 'home'].map(folder => rm(join(staging, folder), { recursive: true, force: true })));
   }
 }
-
-/** The conversation: check the engine, open the source, run each step, export document 0 as one flattened image. */
-async function script(call: HeadlessCall, { request, source, result }: { request: HeadlessRequest; source: string; result: string }) {
-  await tool(call, { name: 'doc_open', arguments: { path: source } }, 'Opening the image');
-  const total = request.steps.length + 1;
-  const texts: string[] = [];
-  for (const [index, step] of request.steps.entries()) {
-    texts.push(await tool(call, { name: 'command_run', arguments: { id: step.command, params: step.params } }, 'Step ' + (index + 1) + ' (' + step.command + ')')
-      .catch((error: unknown) => { throw atStep(error, step.command); }));
-    request.progress((index + 1) / total);
-  }
-  await tool(call, { name: 'doc_export', arguments: { path: result, format: request.format, index: 0 } }, 'Export');
-  return texts;
-}
-
-
-const tool = (call: HeadlessCall, input: { name: string; arguments: object }, label: string) =>
-  callTool(call, { ...input, label }, photoProtocol);

@@ -1,5 +1,5 @@
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
 import { limiter, runStagedCli } from '../craft/cli.js';
 import { z } from 'zod';
 import type { ExportFormat } from '@sanaa/photocraft/contracts';
@@ -8,10 +8,11 @@ import { runConfined, type Confinement } from '../craft/confined.js';
 import type { CraftRelease } from '@sanaa/contracts';
 import { createCraftEngine, type EngineOptions } from '../craft/engine.js';
 import { photoDiscovery, photoBudgetMessages } from './program.js';
-import { checkOutput, extension, stageSource, type Size, type Source } from './files.js';
+import { checkOutput, photoSource, type Size, type Source } from './files.js';
 import { runHeadless, type HeadlessRequest } from './headless.js';
 import { jobTime } from '../craft/headless.js';
 import { documentFiles } from '../craft/files.js';
+import { stageSource, validateOutput } from '../craft/document.js';
 import { editDocument, type DocumentRequest } from './document.js';
 
 type RunRequest = { source: Source; output: string; steps: readonly Step[]; format: ExportFormat; quality?: number; signal: AbortSignal; progress(value: number): void };
@@ -35,10 +36,7 @@ export function createPhotocraftEngine(options: EngineOptions & { work: string; 
       const { command, confinement } = await launch();
       return runEdit(command, request, confinement);
     },
-    async runAny(request: HeadlessRequest) {
-      const { command, confinement } = await launch();
-      return runHeadless(command, request, confinement);
-    },
+    runAny: (request: HeadlessRequest) => runHeadless(launch, options.release, request),
     files: documentFiles,
     async document(request: DocumentRequest) {
       const { command, confinement } = await launch();
@@ -57,9 +55,10 @@ export function createPhotocraftEngine(options: EngineOptions & { work: string; 
  * its working directory and TMPDIR, and the disk budget walks the whole staging folder.
  */
 function runEdit(command: string, request: RunRequest, confinement: Confinement): Promise<Size> {
+  const { source, name } = photoSource(request.source);
   return runStagedCli({
-    output: request.output, sourceName: 'source.' + extension(request.source.mime), confinement,
-    stage: path => stageSource(request.source, path),
+    output: request.output, sourceName: name, confinement,
+    stage: path => stageSource({ source, path }),
     request: source => ({
       command, args: runArgs({ ...request, source }), signal: request.signal, timeout: jobTime(request.steps.length), label: 'PhotoCraft',
       maxStdout: limits.runStdout, refuses: refusesInput, output: progressReader(request.steps.length, request.progress),
@@ -69,8 +68,13 @@ function runEdit(command: string, request: RunRequest, confinement: Confinement)
         refused: 'PhotoCraft could not apply this edit. Check the image and the settings.',
       },
     }),
-    validate: () => checkOutput(request.output, request.format),
+    validate: () => checkResult(request),
   });
+}
+
+async function checkResult({ output, format, signal }: RunRequest) {
+  const directory = await realpath(dirname(output));
+  return checkOutput({ path: join(directory, basename(output)), format, validate: file => validateOutput({ ...file, directory, signal }) });
 }
 
 /**
@@ -79,12 +83,13 @@ function runEdit(command: string, request: RunRequest, confinement: Confinement)
  */
 async function inspectImage(input: { command: string; work: string; request: InspectRequest; confinement: Confinement }): Promise<Size> {
   const { command, work, request, confinement } = input;
+  const { source: image, name } = photoSource(request.source);
   const base = join(work, 'photocraft');
   await mkdir(base, { recursive: true, mode: 0o700 });
   const directory = await mkdtemp(join(base, 'inspect-'));
   try {
-    const source = join(directory, 'source.' + extension(request.source.mime));
-    await stageSource(request.source, source);
+    const source = join(directory, name);
+    await stageSource({ source: image, path: source });
     const output = await runConfined({
       command, args: infoArgs(source), signal: request.signal, timeout: limits.inspectMs, label: 'PhotoCraft',
       maxStdout: limits.infoStdout, refuses: refusesInput, env: { TMPDIR: directory }, cwd: directory,
