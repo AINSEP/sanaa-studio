@@ -30,7 +30,7 @@ export function startPageEvents(target: EventTarget & Omit<PageEnvironment, 'add
     // Window error text and stacks can contain addresses, file names and user input.
     reportError({ error, context }) {
       const safe = redactedError({ error }, { extraPatterns: pagePrivacy });
-      if (scripts.frame) safe.stack = (safe.stack ?? safe.name + ': ' + safe.message) + '\n    at ' + scripts.frame;
+      keepCoordinates(safe, scripts.frame);
       return port.reportError({ error: safe, context });
     },
   } }, { environment, signals: port });
@@ -71,6 +71,21 @@ const pagePrivacy = [{
   regex: new RegExp('(?:(?<=^' + prefix + ')|^(?!' + prefix + '))(?!(?:' + browserType + '|' + diagnostic + ')$).+?(?=:\\d+:\\d+\\)?$|$)', 'gm'),
 }];
 
+const hiddenLocation = /^(?:    at )?\[REDACTED:studio_page\]:(\d+):(\d+)\)?$/gm;
+
+/** Jini's port keeps a frame only when it ends in an absolute location, so hidden and script locations use that form. */
+function keepCoordinates(error: Error & { errors?: unknown }, script?: string) {
+  let stack = (error.stack ?? '').replace(hiddenLocation, '    at /hidden:$1:$2');
+  // The port drops a stack's first line and keeps only the first frames, so a title and the script's location lead.
+  if (script || stack.startsWith('    at ')) {
+    stack = [error.name + ': ' + error.message, ...(script ? ['    at ' + script] : []), stack].join('\n');
+  }
+  if (stack) error.stack = stack;
+  for (const linked of [error.cause, ...(Array.isArray(error.errors) ? error.errors : [])]) {
+    if (linked instanceof Error) keepCoordinates(linked);
+  }
+}
+
 /** Jini reads the exception or message synchronously. Keep the browser's separate location through redaction. */
 function scriptErrors(target: EventTarget & { location?: { origin: string } }) {
   const listeners = new WeakMap<EventListener, EventListener>();
@@ -98,5 +113,5 @@ function coordinate(event: ErrorEvent, origin?: string) {
   const url = URL.parse(event.filename, origin);
   const file = url?.origin === origin && url.pathname.match(/^\/assets\/([a-zA-Z0-9_-]{1,80}-[a-f0-9]{8}\.js)$/)?.[1];
   const column = Number.isSafeInteger(event.colno) ? event.colno : 0;
-  return (file || '<script>') + ':' + event.lineno + ':' + column;
+  return (file ? '/assets/' + file : '/script') + ':' + event.lineno + ':' + column;
 }

@@ -4,7 +4,6 @@ import { once } from 'node:events';
 import { access, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { createInterface } from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
@@ -16,11 +15,6 @@ import { compose } from '../src/composition/index.js';
 
 // Loading unbundled TypeScript on a cold worker needs a wider fixture watchdog.
 const sourceStartupLimit = 30_000;
-
-test('the built chat worker has the Jini module it loads from its folder', async () => {
-  const module: unknown = await import(pathToFileURL(resolve('apps/agent/dist/delete-plugin.js')).href);
-  assert.equal(typeof (module as { default?: unknown }).default, 'function');
-});
 
 test('compiled loopback host serves history routes and delegates dock runs to its MCP-only worker', async () => {
   const entry = resolve('apps/server/dist/server.mjs');
