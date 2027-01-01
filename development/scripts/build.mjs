@@ -1,5 +1,4 @@
 import './craft-launcher.mjs';
-import { buildAgentAssets } from './agent-assets.mjs';
 import { build } from 'esbuild';
 import { createRequire } from 'node:module';
 import { cp, readFile } from 'node:fs/promises';
@@ -25,7 +24,6 @@ for (const [entry, outfile, format, external] of entries) {
   const banner = format === 'esm' ? { js: "import { createRequire as sanaaCreateRequire } from 'node:module'; const require = sanaaCreateRequire(import.meta.url);" } : undefined;
   await build({ ...options, entryPoints: [entry], outfile, format, external, banner });
 }
-await buildAgentAssets('apps/agent/dist');
 await cp('content/agent-plugin-overlays/ffmpeg-transcode/jini/guidance.json', 'apps/server/dist/ffmpeg-guidance.json');
 await cp('content/agent-plugins', 'apps/server/dist/agent-plugins', { recursive: true });
 const serverRequire = createRequire(new URL('../../apps/server/package.json', import.meta.url));
