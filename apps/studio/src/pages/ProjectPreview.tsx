@@ -1,24 +1,24 @@
 import { Button } from '@jini-ai/ui-kit/react';
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, type RefObject, type SyntheticEvent } from 'react';
-import { useT } from '@jini-ai/ui';
-import { job, type Job, type ProjectItem } from '@sanaa/contracts';
+import { useCallback, useContext, useEffect, useRef, useState, type RefObject, type SyntheticEvent } from 'react';
+import { LoadFailureNotice, useT } from '@jini-ai/ui';
+import { monitoringNotice, type Job, type ProjectItem } from '@sanaa/contracts';
 import { IndexIntro } from '../shared/page-chrome.js';
 import type { Session } from '../shared/hooks.js';
 import { PageActive } from '../shell/page-slots.js';
 import { formatSeconds } from '../shared/time-format.js';
 import { clipBounds } from './project-timeline.js';
-import { newerJob } from '../shared/job-events.js';
-import { jobPending, useVideoJob } from '../shared/jobs.js';
+import { useProxy } from './project-proxy.js';
 
-export function ProjectPreview({ item, assetId, session, jobs, canProxy, atMs }: {
-  item: ProjectItem; assetId: string; jobs: Job[]; session: Session; canProxy?: boolean; atMs?: number;
+export function ProjectPreview({ item, assetId, session, jobs, canProxy, atMs, usePreview = useProxy }: {
+  item: ProjectItem; assetId: string; jobs: Job[]; session: Session; canProxy?: boolean; atMs?: number; usePreview?: typeof useProxy;
 }) {
   const t = useT();
-  const { current, pending, url, queueing, generate } = useProxy({ session, jobs, assetId });
+  const { current, monitoring, pending, url, queueing, generate } = usePreview({ session, jobs, assetId });
   return <section className="panel type-panel project-preview">
     <IndexIntro title="Clip preview" detail="Play or scrub a silent 540p proxy without changing the source clip."/>
     {url && <ProxyPlayer key={url} url={url} range={clipBounds(item)} atMs={atMs}/>}
     <ProxyStatus {...{ current, pending, canProxy, asset: url }}/>
+    {monitoring && <LoadFailureNotice {...monitoringNotice(t, monitoring, monitoring.retry)}/>}
     {!pending && <Button variant="secondary" agentHandle="project-generate-preview" disabled={queueing || !canProxy} onPress={generate}>
       {t(url ? 'Rebuild proxy' : 'Generate proxy')}
     </Button>}
@@ -33,48 +33,6 @@ function ProxyStatus({ current, pending, asset, canProxy }: { current?: Job; pen
   if (canProxy === undefined) return <p role="status">{t('Checking video tools…')}</p>;
   if (!canProxy) return <p>{t('This preview needs the verified FFmpeg package.')}</p>;
   return null;
-}
-
-function useProxy({ session, jobs, assetId }: { session: Session; jobs: Job[]; assetId: string }) {
-  const [live, setLive] = useState<Job>();
-  const [queueing, setQueueing] = useState(false);
-  const proxy = (item: Job) => item.request.operation === 'proxy' && item.request.assetId === assetId;
-  const seed = live && proxy(live) ? live : jobs.find(proxy);
-  const saved = jobs.find(item => item.id === seed?.id);
-  const current = useVideoJob(session, { id: seed?.id, saved: newerJob(seed, saved) });
-  const { pending, result } = proxyState(current);
-  const cached = useCachedProxy(session, result?.previewId);
-  const url = result?.assetId ? session.api.assetUrl(result.assetId) : cached;
-  const generate = async () => {
-    setQueueing(true);
-    try {
-      const started = job.safeParse(await session.invoke('video.proxy.create', { id: crypto.randomUUID(), assetId, cacheOnly: true }));
-      if (started.success) setLive(started.data);
-    } finally { setQueueing(false); }
-  };
-  return { current, pending, url, queueing, generate };
-}
-
-function proxyState(current?: Job) {
-  const pending = jobPending(current);
-  const result = current?.state === 'succeeded' ? current.result : undefined;
-  return { pending, result };
-}
-
-function useCachedProxy({ api, stamp }: Session, id?: string) {
-  const url = id ? '/api/video-previews/' + encodeURIComponent(id) : undefined;
-  const [loaded, setLoaded] = useState<string>();
-  const probe = useMemo(() => ({ api, stamp, url }), [api, stamp, url]);
-  useEffect(() => {
-    const { api, url } = probe;
-    if (!url) return;
-    const controller = new AbortController();
-    void api.request(url, { method: 'HEAD', signal: controller.signal }).then(response => {
-      if (!controller.signal.aborted) setLoaded(response.ok ? url : undefined);
-    }).catch(() => { if (!controller.signal.aborted) setLoaded(undefined); });
-    return () => controller.abort();
-  }, [probe]);
-  return loaded === url ? loaded : undefined;
 }
 
 function ProxyPlayer({ url, range, atMs }: { url: string; range: { start: number; end: number }; atMs?: number }) {
@@ -125,12 +83,12 @@ function ProxyPlayer({ url, range, atMs }: { url: string; range: { start: number
 }
 
 /** The panel stays mounted off screen, where a playing preview would only use the processor. */
-function usePauseOffScreen(video: RefObject<HTMLVideoElement | null>) {
+export function usePauseOffScreen(video: RefObject<HTMLVideoElement | null>) {
   const onScreen = useContext(PageActive);
   useEffect(() => { if (!onScreen) video.current?.pause(); }, [onScreen, video]);
 }
 
-function usePlayheadClamp({ atMs, limit, range, seek, setPosition, video }: {
+export function usePlayheadClamp({ atMs, limit, range, seek, setPosition, video }: {
   atMs?: number; limit: number; range: { start: number; end: number }; seek: (ms: number) => void;
   setPosition: (value: number | ((current: number) => number)) => void; video: { current: HTMLVideoElement | null };
 }) {

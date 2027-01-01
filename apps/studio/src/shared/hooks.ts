@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState, createEl
 import { FetchQueryProvider, useCachedLoader, useFetchQuery, useFetchQueryScope, useInvalidate } from '@jini-ai/ui/fetch-query';
 import { useT } from '@jini-ai/ui';
 import type { z } from 'zod';
-import { approvalReloadMessage, type BuiltinWorkspacePath, type ModulePath } from '@sanaa/contracts';
+import { approvalReloadMessage, type Failure, type BuiltinWorkspacePath, type ModulePath } from '@sanaa/contracts';
 import { isUnusableReply, type StudioApi } from './api.js';
 import { jobFollower } from './job-events.js';
 import { PageActive } from '../shell/page-slots.js';
@@ -78,7 +78,9 @@ type ReadRequest<T> = { api: StudioApi; id: string; args: string; schema: z.ZodT
 export type ReadState<T> = { value?: T; error?: Error; loading: boolean; retry(): void };
 
 /** The server's own reason, or that its answer did not fit. Anything else never reached it. */
-export class ReadFailure extends Error {}
+export class ReadFailure extends Error {
+  constructor(message: string, readonly code?: Failure['code']) { super(message); }
+}
 
 // Studio talks to this computer: losing the internet must not pause reads, and focus never refreshed them.
 const readEnvironment = { isOnline: () => true, subscribeOnline: () => () => undefined, subscribeFocus: () => () => undefined };
@@ -127,7 +129,7 @@ function useReadAgain({ scope, id, args, stamp, enabled, pollStamp, poll }: {
 
 export async function readTool(api: StudioApi, { id, args, schema }: Pick<ReadRequest<unknown>, 'id' | 'args' | 'schema'>) {
   const result = await api.invoke(id, JSON.parse(args));
-  if (!result.ok) throw new ReadFailure(result.message + (result.errorId ? ' (' + result.errorId + ')' : ''));
+  if (!result.ok) throw new ReadFailure(result.message + (result.errorId ? ' (' + result.errorId + ')' : ''), result.code);
   if (!schema.safeParse(result.value).success) throw new ReadFailure('Studio could not read the answer.');
   return { value: result.value };
 }
@@ -155,7 +157,7 @@ export function usePageContext(required: { api: StudioApi; route: BuiltinWorkspa
 }
 
 /** Module views call tools through this guard: calls after the view unmounts are dropped, and late results resolve to undefined. */
-export function useMountedInvoke(invoke: (id: string, input: unknown) => Promise<unknown>) {
+export function useMountedInvoke<T>(invoke: (id: string, input: unknown) => Promise<T>) {
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -170,12 +172,10 @@ export function useMountedInvoke(invoke: (id: string, input: unknown) => Promise
 
 /** A module host's non-refreshing `read` and its `followJob`, bound to the Studio API. */
 export function useHostReads(api: StudioApi, refresh: () => void) {
-  const read = useCallback(async (id: string, input: unknown) => {
-    try {
-      const result = await api.invoke(id, input);
-      return result.ok ? result.value : undefined;
-    } catch { return undefined; }
-  }, [api]);
+  const read = useMemo(() => Object.assign(async (id: string, input: unknown) => {
+    const result = await api.invoke(id, input).catch(() => undefined);
+    return result?.ok ? result.value : undefined;
+  }, { outcome: api.invoke }), [api]);
   const followJob = useMemo(() => jobFollower(api, refresh), [api, refresh]);
   return { read, followJob };
 }

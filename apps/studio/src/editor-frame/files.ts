@@ -23,7 +23,7 @@ export function useEditorFiles(site: CraftEditorPage, session: Session) {
     return () => { current = false; };
   }, [check]);
   const follow = useMountedFollow(followJob);
-  useFollowJob({ follow, tool: engineJobTool, id: state === 'running' ? job?.id : undefined, seed: job, onUpdate(value) {
+  const monitoring = useFollowJob({ follow, tool: engineJobTool, id: state === 'running' ? job?.id : undefined, seed: job, onUpdate(value) {
     const next = engineJobUpdate.safeParse(value).data;
     if (next) setJob(next);
   } });
@@ -32,5 +32,5 @@ export function useEditorFiles(site: CraftEditorPage, session: Session) {
     const started = engineJob.safeParse(await invoke('modules.engine.install', { id: site.moduleId }));
     if (started.success) setJob(started.data);
   }, [invoke, site.moduleId]);
-  return { files, job, install, source };
+  return { files, job, monitoring, install, source };
 }

@@ -6,6 +6,7 @@ import { Fields } from '../shared/controls.js';
 import type { Session } from '../shared/hooks.js';
 import { useProjects } from './project-model.js';
 import { ProjectCaptions } from './ProjectCaptions.js';
+import type { useProxy } from './project-proxy.js';
 import { ProjectPreview } from './ProjectPreview.js';
 import { ProjectTimeline } from './ProjectTimeline.js';
 import { clipAtPlayhead, nearestFrame, previewPosition, timelineItem, timelineModel, timelinePlayhead } from './timeline/model.js';
@@ -14,9 +15,9 @@ import type { MenuItem } from '../shell/menus.js';
 import { usePageMenu } from '../shell/page-slots.js';
 
 type Model = ReturnType<typeof useProjects>;
-type PreviewContext = { showJob(id: string): void; session: Session; jobs: Job[]; canProxy?: boolean };
-export function ProjectPanel(context: PreviewContext) {
-  const model = useProjects(context.session, context.showJob);
+type PreviewContext = { showJob(id: string): void; session: Session; jobs: Job[]; canProxy?: boolean; usePreview?: typeof useProxy };
+export function ProjectPanel({ useProject = useProjects, ...context }: PreviewContext & { useProject?: typeof useProjects }) {
+  const model = useProject(context.session, context.showJob);
   return <div className="type-panel">
     <ProjectToolbar model={model}/>
     <ReadError reads={model.failures}/>

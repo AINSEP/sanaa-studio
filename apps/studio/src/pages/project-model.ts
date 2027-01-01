@@ -5,7 +5,7 @@ import { useT } from '@jini-ai/ui';
 import { field } from '../shared/controls.js';
 import { newestCopy } from '../shared/newest-copy.js';
 import { downloadProjectText, fileStem } from '../shared/project-download.js';
-import { type ReadState, type Session, useReadState } from '../shared/hooks.js';
+import { ReadFailure, type ReadState, type Session, useReadState } from '../shared/hooks.js';
 import { useSavedList } from '../shared/saved-list-read.js';
 
 export function useProjects(session: Session, showJob: (id: string) => void) {
@@ -60,7 +60,7 @@ type Listed = Pick<ReadState<{ id: string }[]>, 'value' | 'error'>;
 
 /** The open project is gone: not listed and not readable. Both, so one just imported and not yet listed stays open. */
 export function projectGone(opened: string | undefined, listRead: Listed, loadedRead: Pick<Listed, 'error'>) {
-  if (!opened || !loadedRead.error || listRead.error || !listRead.value) return false;
+  if (!opened || !(loadedRead.error instanceof ReadFailure) || loadedRead.error.code !== 'not_found' || listRead.error || !listRead.value) return false;
   return !listRead.value.some(row => row.id === opened);
 }
 

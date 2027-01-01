@@ -46,3 +46,9 @@ function destination(intent: TimelineIntent, model: TimelineModel): { track: num
   if (!clip) return;
   return { track: clip.track, at: intent.kind === 'trim' && intent.edge === 'end' ? clip.start : timeFraction(intent.at) };
 }
+
+export function routeIntent(intent: TimelineIntent, project: Project, model: TimelineModel) {
+  if (intent.kind === 'select' || intent.kind === 'seek') return intent;
+  const call = timelineCall(intent, project, model);
+  if (call) return { kind: 'save' as const, call, intent };
+}

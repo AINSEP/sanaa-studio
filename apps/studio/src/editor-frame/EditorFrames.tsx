@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { useT } from '@jini-ai/ui';
+import { LoadFailureNotice, useT } from '@jini-ai/ui';
 import { Button } from '@jini-ai/ui-kit/react';
-import { isModulePath, type CraftEditorPage, type EngineJob, type RouteTable } from '@sanaa/contracts';
+import { isModulePath, type CraftEditorPage, type EngineJob, type RouteTable, monitoringNotice } from '@sanaa/contracts';
 import { megabytes } from '../pages/ModulesPage.js';
 import { claimStudioTab } from '../shared/studio-tab.js';
 import type { Session } from '../shared/hooks.js';
@@ -130,6 +130,7 @@ function EditorMissing({ site, model }: { site: CraftEditorPage; model: ReturnTy
     <Button className="button-primary" agentHandle={'editor-install-' + site.moduleId} disabled={running}
       onPress={() => { void model.install(); }}>{t('Download editor')}</Button>
     {model.job && <DownloadState job={model.job}/>}
+    {model.monitoring && <LoadFailureNotice {...monitoringNotice(t, model.monitoring, model.monitoring.retry)}/>}
   </div>;
 }
 

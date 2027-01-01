@@ -31,8 +31,8 @@ function selectionClient(model: Model, copy: ChatCleanupCopy): ChatCleanupClient
   return {
     preview: unsupported, apply: unsupported, setPinned: unsupported,
     async deleteSelected({ ids }) {
-      const deleted = await model.remove(ids);
-      const kept = ids.filter(id => !deleted.includes(id)).map(id => ({ id, title: null, reason: 'unknown' }));
+      const { deleted, kept: pending, failed } = await model.remove(ids);
+      const kept = [...failed, ...pending].map(id => ({ id, title: null, reason: 'unknown' }));
       return { deleted, kept };
     },
   };

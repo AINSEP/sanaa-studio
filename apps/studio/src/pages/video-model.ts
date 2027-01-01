@@ -17,7 +17,7 @@ export function useVideo(session: Session, useTHook = useT) {
   };
   const statusRead = useReadState({ api, stamp, id: 'media.ffmpeg.status', args: '{}', schema: ffmpegStatus }), status = statusRead.value;
   const assetsRead = useLibraryAssets({ api, stamp, kind: 'video' }), assets = assetsRead.value?.items.filter(asset => asset.mime.startsWith('video/')) ?? [];
-  const { read: jobsRead, jobs, current } = useVideoJobs(session, selected);
+  const { read: jobsRead, jobs, current, monitoring } = useVideoJobs(session, selected);
   usePageContext({ api, route: '/video', selected: selected ? [selected] : [], scope: { jobId: selected }, visible: [...assets, ...jobs].map(value => value.id) });
   const start = async (call: Promise<unknown>) => {
     // Starting a job and explicitly picking one both express where the user wants to look next.
@@ -26,7 +26,7 @@ export function useVideo(session: Session, useTHook = useT) {
     if (parsed.success && order === selectionOrder.current) setSelected(parsed.data.id);
   };
   return { failures: [statusRead, assetsRead, jobsRead],
-    t, status, assets, jobs, current, select, refresh: session.refresh,
+    t, status, assets, jobs, current, monitoring, select, refresh: session.refresh,
     install: () => invoke('media.ffmpeg.install', {}),
     probe: (data: FormData) => start(invoke('video.probe', source(data))),
     poster: (data: FormData) => start(invoke('video.poster', { ...source(data), atMs: Number(field(data, 'at')) })),

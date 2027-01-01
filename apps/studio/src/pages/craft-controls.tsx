@@ -1,12 +1,13 @@
+import { LoadFailureNotice } from '@jini-ai/ui';
 import { Button } from '@jini-ai/ui-kit/react';
 import { useEffect, useState, type ChangeEvent } from 'react';
-import { asset, craftFinalStates, craftJob, type Asset, type CraftJob, type MediaKind, type ModuleViewHost } from '@sanaa/contracts';
+import { asset, craftFinalStates, craftJob, monitoringNotice, type Asset, type CraftJob, type MediaKind, type ModuleViewHost } from '@sanaa/contracts';
 import './craft-pages.css';
 import { useFollowJob } from '../shared/job-follower.js';
 import { assetUrl } from '../shared/api.js';
-import { z } from 'zod';
+import { usePicker } from './craft-assets.js';
+import { LibraryProblem } from '../shared/library-problem.js';
 
-const listing = z.object({ items: z.array(asset), next: z.string().optional() });
 type Picker = {
   host: ModuleViewHost; value: string; choose(id: string): void; label: string;
   kind?: MediaKind; matches(asset: Asset): boolean;
@@ -14,35 +15,15 @@ type Picker = {
 
 export function CraftAssetPicker({ host, value, choose, label, kind, matches }: Picker) {
   const { t, read } = host;
-  const [items, setItems] = useState<Asset[]>([]);
-  const [next, setNext] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  useEffect(() => {
-    let active = true;
-    void read('library.list', { kind, limit: 100 }).then(value => {
-      if (!active) return;
-      const first = listing.safeParse(value);
-      setItems(first.data?.items ?? []);
-      setNext(first.data?.next ?? null);
-      setLoading(false);
-    });
-    return () => { active = false; };
-  }, [kind, read]);
+  const { items, more: loadMore, loading, result, retry } = usePicker(read, kind);
+  const next = Boolean(loadMore) && result.state !== 'incomplete';
   const chooseAsset = (event: ChangeEvent<HTMLSelectElement>) => choose(event.currentTarget.value);
-  const loadMore = async () => {
-    setLoading(true);
-    const result = listing.safeParse(await read('library.list', { kind, limit: 100, after: next ?? undefined }));
-    if (result.success) {
-      setItems(prior => [...prior, ...result.data.items]);
-      setNext(result.data.next ?? null);
-    }
-    setLoading(false);
-  };
   return <>
     <label>{t(label)}<select required value={value} onChange={chooseAsset}>
       <option value="">{t(loading ? 'Loading media…' : 'Choose from the Library')}</option>
       {items.filter(matches).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
     </select></label>
+    <LibraryProblem t={t} read={result} retry={retry}/>
     {next && <Button variant="secondary" agentHandle="craft-load-more-media" className="button" disabled={loading} onPress={loadMore}>{t('More from the Library')}</Button>}
   </>;
 }
@@ -51,7 +32,7 @@ export function useCraftJob(host: ModuleViewHost, tool: string) {
   const [job, setJob] = useState<CraftJob>();
   const [starting, setStarting] = useState(false);
   const running = job !== undefined && !craftFinalStates.includes(job.state);
-  useFollowJob({ follow: host.followJob, tool, id: running ? job.id : undefined, seed: job, onUpdate: value => {
+  const monitoring = useFollowJob({ follow: host.followJob, tool, id: running ? job.id : undefined, seed: job, onUpdate: value => {
     const parsed = craftJob.loose().safeParse(value).data;
     if (parsed) setJob(current => current?.id === parsed.id ? parsed : current);
   } });
@@ -60,7 +41,7 @@ export function useCraftJob(host: ModuleViewHost, tool: string) {
     if (parsed.success) setJob(parsed.data);
   }
   return {
-    job, busy: starting || running,
+    monitoring, job, busy: starting || running,
     async start(run: () => Promise<unknown>) {
       setStarting(true);
       try { update(await run()); }
@@ -69,18 +50,22 @@ export function useCraftJob(host: ModuleViewHost, tool: string) {
   };
 }
 
-export function CraftJobStatus({ job, host, cancel }: { job?: CraftJob; host: ModuleViewHost; cancel(id: string): void }) {
+export function CraftJobStatus({ job, monitoring, host, cancel }: {
+  job?: CraftJob; monitoring: ReturnType<typeof useFollowJob>; host: ModuleViewHost; cancel(id: string): void;
+}) {
   if (!job) return null;
   const { t } = host;
   const running = !craftFinalStates.includes(job.state);
   const stop = () => cancel(job.id);
-  return <div className="notice" role="status">
+  return <><div className="notice" role="status">
     <p>{t(jobLabels[job.state])}</p>
     {running && <><progress aria-label={t('Edit progress')} max={1} value={job.progress ?? undefined}/><Button variant="secondary" agentHandle="craft-cancel-edit" className="button" onPress={stop}>{t('Cancel edit')}</Button></>}
     {job.message && <p>{t(job.message)}{job.errorId && ' (' + job.errorId + ')'}</p>}
     {job.notices.map(notice => <p key={notice}>{t(notice)}</p>)}
     {job.resultAssetIds.map(id => <CraftDownload key={id} id={id} host={host}/>)}
-  </div>;
+  </div>
+  {monitoring && <LoadFailureNotice {...monitoringNotice(t, monitoring, monitoring.retry)}/>}
+  </>;
 }
 
 const jobLabels: Record<CraftJob['state'], string> = {

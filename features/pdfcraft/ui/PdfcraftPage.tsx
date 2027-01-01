@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { craftFinalStates, craftJob, type Asset, type ModulePageProps } from '@sanaa/contracts';
+import { LoadFailureNotice } from '@jini-ai/ui';
+import { craftFinalStates, craftJob, monitoringNotice, type Asset, type ModulePageProps, type MonitoringError } from '@sanaa/contracts';
 
 export function PdfcraftPage({ host }: ModulePageProps) {
   const { t } = host;
@@ -21,6 +22,7 @@ export function PdfcraftPage({ host }: ModulePageProps) {
       </fieldset>
     </form>
     {model.job && <JobSummary job={model.job} t={t} busy={model.busy}/>}
+    {model.monitoring && <LoadFailureNotice {...monitoringNotice(t, model.monitoring, model.retryMonitoring)}/>}
   </section>;
 }
 
@@ -39,14 +41,16 @@ function useDocuments(readLibrary: ModulePageProps['host']['readLibrary']) {
 function usePdfJobs(host: ModulePageProps['host']) {
   const [job, setJob] = useState<ReturnType<typeof parseJob>>();
   const [starting, setStarting] = useState(false);
+  const [monitoring, setMonitoring] = useState<MonitoringError>();
   const stop = useRef<() => void>(undefined);
   useEffect(() => () => stop.current?.(), []);
   const track = (value: unknown) => {
     const next = parseJob(value);
     if (!next) return;
     stop.current?.();
+    setMonitoring(undefined);
     setJob(next);
-    stop.current = host.followJob('pdf.job.get', next, update => setJob(parseJob(update)));
+    stop.current = host.followJob('pdf.job.get', next, update => { setMonitoring(undefined); setJob(parseJob(update)); }, setMonitoring);
   };
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -56,7 +60,7 @@ function usePdfJobs(host: ModulePageProps['host']) {
     setJob(undefined);
     void start(host.invoke, data).then(track).finally(() => setStarting(false));
   };
-  return { job, submit, busy: starting || (job !== undefined && !craftFinalStates.includes(job.state)) };
+  return { job, monitoring, retryMonitoring: () => track(job), submit, busy: starting || (job !== undefined && !craftFinalStates.includes(job.state)) };
 }
 
 function start(invoke: ModulePageProps['host']['invoke'], data: FormData) {

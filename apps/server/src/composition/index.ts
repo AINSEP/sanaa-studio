@@ -120,7 +120,7 @@ async function mountHost(input: HostInput, rollback: Rollback) {
   rollback.push(() => modules.close());
   const { plugin, secrets, entry, connectors, plugins, packages, roster } = await mountExtensions(input, rollback);
   const voice = createVoice(localSpeech(root, required.voiceSource));
-  const project = slices.project.mount(db.port, { media: projectLibrary(library.service), render: projectRender(video, media.preflight),
+  const project = slices.project.mount(db.port, { clock, media: projectLibrary(library.service), render: projectRender(video, media.preflight),
     captionGeneration: { start: video.service.startCaption, prepareAudio, status: voice.captionStatus, transcribe: voice.transcribeCaption } });
   tools.attach([library, generated.bind({ files, library }), bindMediaCache(cache), canvas, video, plugin, agentPluginTools(packages), roster, plugins, skillTools(openSkills(root)), secretTools(secrets, entry), connectorTools(connectors), chat, fonts, brands, project, mediaReferences({ canvas: canvas.service, project: project.service }), modules.contributor]);
   if (required.trace) tools.attach([observabilityTools(required.trace)]);

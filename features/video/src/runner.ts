@@ -26,7 +26,7 @@ export function createRunner(deps: VideoDeps) {
   };
   const persist = async (job: Job, patch: Partial<Job>) => {
     const value = { ...job, ...patch, updatedAt: deps.clock() };
-    await deps.jobs.replace(value);
+    if (!await deps.jobs.replace(value)) throw new Error('Missing video job');
     return value;
   };
   const drain = async () => {
@@ -55,16 +55,33 @@ async function runJob(deps: VideoDeps, work: Active, persist: Persist) {
   try {
     work.job = await persist(work.job, { state: 'running' });
     deps.recordJob?.({ ...timing, state: 'running' });
-    const output = await work.run({
-      jobId: work.job.id, signal: work.abort.signal,
-      progress: progress => { work.progress = Math.max(work.progress ?? 0, progress); },
-    }, { committing: () => { work.committing = true; } });
-    result = await persist(work.job, { state: 'succeeded', progress: 1, result: output });
+    result = await runAndSave(deps, work, persist);
   } catch (error) {
-    result = await persist(work.job, work.abort.signal.aborted ? cancelled : fail(error, deps));
+    result = await settleFailure(deps, work, { persist, error });
   }
   deps.recordJob?.({ ...timing, state: result.state, endedAt: result.updatedAt,
     code: result.state === 'failed' ? result.code ?? 'incident' : undefined });
+}
+
+/** Run the job, then save its success together with its output files when the store can do both at once. */
+async function runAndSave(deps: VideoDeps, work: Active, persist: Persist) {
+  let publication: (() => Promise<void>) | undefined;
+  const output = await work.run({
+    stage: deps.transaction ? publish => { publication = publish; } : undefined,
+    jobId: work.job.id, signal: work.abort.signal,
+    progress: progress => { work.progress = Math.max(work.progress ?? 0, progress); },
+  }, { committing: () => { work.committing = true; } });
+  const complete = async () => {
+    await publication?.();
+    return persist(work.job, { state: 'succeeded', progress: 1, result: output });
+  };
+  return publication && deps.transaction ? deps.transaction(complete) : complete();
+}
+
+/** A lost commit acknowledgement must never overwrite durable success. */
+async function settleFailure(deps: VideoDeps, work: Active, { persist, error }: { persist: Persist; error: unknown }) {
+  const saved = work.committing ? await deps.jobs.get(work.job.id) : undefined;
+  return saved?.state === 'succeeded' ? saved : persist(work.job, work.abort.signal.aborted ? cancelled : fail(error, deps));
 }
 
 async function cancelQueued(deps: VideoDeps, job: Job, persist: Persist) {

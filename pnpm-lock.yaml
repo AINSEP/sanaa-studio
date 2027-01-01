@@ -639,6 +639,9 @@ importers:
 
   features/lightcraft:
     dependencies:
+      '@jini-ai/ui':
+        specifier: 0.7.69
+        version: 0.7.69(@mcp-ui/client@7.1.1(@cfworker/json-schema@4.1.8)(react-dom@19.2.0(react@19.2.0))(react@19.2.0))(@types/react-dom@19.2.3(@types/react@19.2.7))(@types/react@19.2.7)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)(zod@4.6.6)
       '@sanaa/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -679,6 +682,9 @@ importers:
 
   features/pdfcraft:
     dependencies:
+      '@jini-ai/ui':
+        specifier: 0.7.69
+        version: 0.7.69(@mcp-ui/client@7.1.1(@cfworker/json-schema@4.1.8)(react-dom@19.2.0(react@19.2.0))(react@19.2.0))(@types/react-dom@19.2.3(@types/react@19.2.7))(@types/react@19.2.7)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)(zod@4.6.6)
       '@sanaa/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts

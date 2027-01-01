@@ -1,5 +1,5 @@
-import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
-import type { ModuleViewHost } from '@sanaa/contracts';
+import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import type { ModuleViewHost, MonitoringError } from '@sanaa/contracts';
 import { PageActive } from '../shell/page-slots.js';
 import { jobSubscription } from './job-events.js';
 
@@ -50,9 +50,17 @@ export function useFollowJob({ follow, tool, id, seed, onUpdate }: {
   follow: Follow; tool: string; id?: string; seed?: Exclude<Parameters<Follow>[1], string>;
   onUpdate(value: unknown): void;
 }) {
+  const [attempt, setAttempt] = useState(0);
+  const [issue, setIssue] = useState<{ id: string; tool: string; attempt: number; error: MonitoringError }>();
   const currentJob = useEffectEvent(() => seed);
   const update = useEffectEvent(onUpdate);
   useEffect(() => {
-    if (id) return follow(tool, currentJob() ?? id, value => update(value));
-  }, [follow, id, tool]);
+    if (id) return follow(tool, currentJob() ?? id, value => {
+      setIssue(undefined);
+      update(value);
+    }, error => setIssue({ id, tool, attempt, error }));
+  }, [follow, id, tool, attempt]);
+  // A retry is a new attempt, so the last attempt's problem goes at once.
+  return issue && issue.id === id && issue.tool === tool && issue.attempt === attempt
+    ? { ...issue.error, retry: () => setAttempt(value => value + 1) } : undefined;
 }

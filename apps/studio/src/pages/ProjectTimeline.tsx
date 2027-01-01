@@ -4,7 +4,7 @@ import { framesAtOrBefore, project, projectHistorySummary, timeFraction, type As
 import { IndexIntro } from '../shared/page-chrome.js';
 import { useReadState, type Session } from '../shared/hooks.js';
 import { EditControls, SourceControls, TrackControls } from './timeline/TimelineControls.js';
-import { selectionAfterEdit, timelineCall } from './timeline/dispatch.js';
+import { routeIntent, selectionAfterEdit } from './timeline/dispatch.js';
 import { TimelineView } from './timeline/view.js';
 import type { TimelineIntent, TimelineModel } from './timeline/port.js';
 import { ReadError } from '../shared/read-error.js';
@@ -70,13 +70,11 @@ function clipSource({ assetId, duration, rate }: { assetId: string; duration: st
   return { assetId, sourceStart: { value: 0, rate }, duration: { value, rate } };
 }
 
-function useTimelineEdits({ session, onSelect, onSaved, onSeek, current, model }: Props) {
+export function useTimelineEdits({ session, onSelect, onSaved, onSeek, current, model }: Props) {
   const [busy, setBusy] = useState(false);
   const [blocked, setBlocked] = useState(false);
   const pending = useRef(false);
-  const save = async (intent: TimelineIntent) => {
-    const call = timelineCall(intent, current, model);
-    if (!call) return;
+  const save = async ({ intent, call }: Extract<ReturnType<typeof routeIntent>, { kind: 'save' }>) => {
     if (pending.current) {
       setBlocked(true);
       return;
@@ -94,9 +92,11 @@ function useTimelineEdits({ session, onSelect, onSaved, onSeek, current, model }
     }
   };
   const onIntent = (intent: TimelineIntent) => {
-    if (intent.kind === 'select') onSelect(intent.key);
-    else if (intent.kind === 'seek') onSeek(intent.at);
-    else void save(intent);
+    const action = routeIntent(intent, current, model);
+    if (!action) return;
+    if (action.kind === 'select') onSelect(action.key);
+    else if (action.kind === 'seek') onSeek(action.at);
+    else void save(action);
   };
   return { onIntent, busy, blocked };
 }

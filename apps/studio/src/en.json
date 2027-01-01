@@ -1305,5 +1305,16 @@
   "Studio could not access the saved OpenCode keys.": "Studio could not access the saved OpenCode keys.",
   "Enter the required provider fields. Paste each key on one line.": "Enter the required provider fields. Paste each key on one line.",
   "Studio could not open the saved key for this OpenCode provider.": "Studio could not open the saved key for this OpenCode provider.",
-  "Choose an OpenCode model for a saved provider or sign in to SubQ.": "Choose an OpenCode model for a saved provider or sign in to SubQ."
+  "Choose an OpenCode model for a saved provider or sign in to SubQ.": "Choose an OpenCode model for a saved provider or sign in to SubQ.",
+  "Can’t check right now. This is the last status Studio saw.": "Can’t check right now. This is the last status Studio saw.",
+  "Check again": "Check again",
+  "Checking again…": "Checking again…",
+  "Copied": "Copied",
+  "Could not copy": "Could not copy",
+  "Studio could not read the Library.": "Studio could not read the Library.",
+  "This job is no longer available. Start a new job if needed.": "This job is no longer available. Start a new job if needed.",
+  "Studio could not open job updates. Refresh to check the job status.": "Studio could not open job updates. Refresh to check the job status.",
+  "Studio lost the connection to job updates.": "Studio lost the connection to job updates.",
+  "Studio received an invalid job update. Refresh to check the job status.": "Studio received an invalid job update. Refresh to check the job status.",
+  "Studio could not check the job status.": "Studio could not check the job status."
 }

@@ -102,7 +102,7 @@ function unusableReply(response: Response) {
 }
 
 /** True when the server answered but its reply was no use, as opposed to no reply at all. */
-export function isUnusableReply(error: unknown) {
+export function isUnusableReply(error: unknown): error is Error & { code: 'tool_http_error' | 'tool_invalid_response' } {
   return error instanceof Error && 'code' in error && (error.code === 'tool_http_error' || error.code === 'tool_invalid_response');
 }
 

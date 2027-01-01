@@ -57,7 +57,7 @@ export function startWorker() {
     if (!parsed.success) return;
     const request = parsed.data;
     if (request.type === 'cancel') return void active.get(request.id)?.abort.abort();
-    if (request.type === 'approval') return approvals.answer(request.ask, request.answer);
+    if (request.type === 'approval') return approvals.answer(request);
     if (request.type !== 'run') { void answerQuery(request, { inventory, agents, send }); return; }
     const { turn } = request;
     if (active.has(turn.id)) return;

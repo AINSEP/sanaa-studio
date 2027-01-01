@@ -201,7 +201,8 @@ function joinJob(address: JobAddress, listener: JobListener) {
 
 /** Follow a module job and retain its fields if Studio can no longer read its status. */
 export function jobFollower(api: StudioApi, refresh: () => void): ModuleViewHost['followJob'] {
-  return (tool, job, onUpdate) => {
+  return (...request) => {
+    const [tool, job, onUpdate, onMonitoringError] = request;
     const id = typeof job === 'string' ? job : job.id;
     let last = typeof job === 'string' ? undefined : job;
     return joinJob({ api, id, tool }, {
@@ -216,7 +217,7 @@ export function jobFollower(api: StudioApi, refresh: () => void): ModuleViewHost
         if (error !== undefined && (!last || live(last.state))) {
           const { code, message } = error instanceof Refusal ? error
             : new Refusal('unavailable', 'Studio could not check the job status.');
-          onUpdate({ ...last, id, state: 'failed', code, message });
+          onMonitoringError?.({ kind: code === 'unavailable' ? 'disconnected' : 'unavailable', code, message });
         }
       },
     });
@@ -265,7 +266,7 @@ export function jobSubscription(follow: ModuleViewHost['followJob'], input: Para
         const next = jobEvent.safeParse(value).data;
         if (next) last = next;
         onUpdate(value);
-      });
+      }, input[3]);
     }
   };
 }

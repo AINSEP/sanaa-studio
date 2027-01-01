@@ -4,6 +4,9 @@ import { z } from 'zod';
 import { readPreference, savePreference } from './preferences.js';
 import { isUnusableReply, type StudioApi } from './api.js';
 
+import { removeSelected, type Deletion } from './conversation-deletion.js';
+export { deleteConversations } from './conversation-deletion.js';
+
 type LoadedChat = { id: string; messages: ChatMessage[] };
 const list = z.array(conversation);
 const transcript = z.array(chatMessage);
@@ -98,26 +101,17 @@ function conversationActions({ api, active, create, getList, load, operate, setR
       setRows(previous => previous.map(item => item.id === row.id ? row : item));
     }),
     remove: async (ids: readonly string[]) => {
-      const deleted: string[] = [];
+      let result: Deletion = { deleted: [], kept: [...new Set(ids)], failed: [] };
       await operate(async () => {
-        try { await deleteConversations(api, ids, deleted); }
-        finally {
-          setRows(previous => previous.filter(row => !deleted.includes(row.id)));
-          if (active && deleted.includes(active.id)) await replaceActive();
-        }
+        const outcome = await removeSelected(api, ids);
+        result = { deleted: outcome.deleted, kept: outcome.kept, failed: outcome.failed };
+        setRows(previous => previous.filter(row => !outcome.deleted.includes(row.id)));
+        if (active && outcome.deleted.includes(active.id)) await replaceActive();
+        if (outcome.failed.length) throw outcome.error;
       });
-      return deleted;
+      return result;
     },
   };
-}
-
-// Stop at the first refusal. The caller reconciles completed deletes even if a later call fails.
-export async function deleteConversations(api: StudioApi, ids: readonly string[], deleted: string[]) {
-  for (const id of new Set(ids)) {
-    const reply = await api.invoke('chat.conversation.delete', { id });
-    if (!reply.ok) throw Object.assign(new Error(reply.message), reply);
-    deleted.push(id);
-  }
 }
 
 export function conversationFailure(error: unknown) {

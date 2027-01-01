@@ -10,8 +10,8 @@ export default function SoundCraftPage({ host }: ModulePageProps) {
   const [selected, setSelected] = useState('');
   const [gain, setGain] = useState('-6');
   const model = useCraftJob(host, 'sound.job.get');
-  const { items, more } = useCraftAssets(host.read, kind, model.revision);
-  const assetId = items.some(item => item.id === selected) ? selected : '';
+  const library = useCraftAssets(host.read, kind, model.revision);
+  const assetId = library.items.some(item => item.id === selected) ? selected : '';
   const db = Number(gain);
   const select = (event: ChangeEvent<HTMLSelectElement>) => setSelected(event.target.value);
   const changeKind = (event: ChangeEvent<HTMLSelectElement>) => {
@@ -27,7 +27,7 @@ export default function SoundCraftPage({ host }: ModulePageProps) {
       <label>{t('Source type')} <select value={kind} onChange={changeKind}>
         <option value="audio">{t('Audio')}</option><option value="video">{t('Video')}</option>
       </select></label>
-      <CraftAssetPicker t={t} items={items} value={assetId} select={select} more={more}/>
+      <CraftAssetPicker t={t} library={library} value={assetId} select={select}/>
       <label>{t('Track volume (dB)')} <input type="number" min="-144" max="12" step="0.5" value={gain} onChange={changeGain}/></label>
       <Button variant="secondary" agentHandle="sound-apply-volume" onPress={mix} disabled={model.busy || !assetId || gain === '' || db < -144 || db > 12}>{t('Apply volume')}</Button>
       <Button variant="secondary" agentHandle="sound-export-wav" onPress={exportWav} disabled={model.busy || !assetId}>{t('Export WAV')}</Button>
