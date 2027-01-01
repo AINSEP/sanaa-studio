@@ -1,4 +1,3 @@
-import type { ChildProcess } from 'node:child_process';
 import type { z } from 'zod';
 import type { workerReply, workerRequest } from './worker-messages.js';
 import { randomUUID } from 'node:crypto';
@@ -9,6 +8,8 @@ const abandoned: CliApprovalAnswer = { confirmed: false, reason: 'abandoned' };
 type Question = Extract<z.output<typeof workerReply>, { type: 'approval' }>;
 type Answer = Extract<z.output<typeof workerRequest>, { type: 'approval' }>;
 type Address = Pick<Question, 'id' | 'ask'>;
+/** The server's end of the worker channel: all a card needs to send its answer back. */
+type WorkerChannel = { connected: boolean; send(message: Answer, done: (error: Error | null) => void): unknown };
 
 function pendingQuestions<T>() {
   const entries = new Map<string, T>();
@@ -56,7 +57,7 @@ export function createWorkerApprovals(send: (raw: unknown) => void) {
 }
 
 /** The cards one request has open. Each ends when answered, when the worker withdraws it, or with the request. */
-export function ownerCards({ child, id, signal, confirm }: { child: Pick<ChildProcess, 'connected' | 'send'>; id: string; signal?: AbortSignal; confirm?: ConfirmCliAction }) {
+export function ownerCards({ child, id, signal, confirm }: { child: WorkerChannel; id: string; signal?: AbortSignal; confirm?: ConfirmCliAction }) {
   const open = pendingQuestions<AbortController>();
   const answer = (ask: string, value: CliApprovalAnswer) => {
     if (!open.take({ id, ask })) return;
