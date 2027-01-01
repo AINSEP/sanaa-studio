@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { threadDirectory } from '@sanaa/chat-agent';
 import { randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, readdir, rename, rm, symlink, truncate, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, readdir, rename, rm, symlink, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -127,8 +127,10 @@ test('concurrent retries of a generated file return the same Library item', asyn
   assert.equal((await app.host.library.counts({})).all, 1);
 });
 
-test('native pictures attach only fresh results from the completed session', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'studio-native-'));
+// Codex has named its pictures both ways: by image call, and by the command that made them.
+for (const name of ['ig_result.png', 'exec-884cb637-0000-4000-8000-000000000000.png']) test('native pictures attach only fresh results from the completed session: ' + name, async t => {
+  // The filing refuses linked folders, and the macOS temporary folder is reached through a link.
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'studio-native-')));
   const nativePictures = join(root, 'pictures');
   const session = randomUUID();
   const folder = join(nativePictures, session);
@@ -146,7 +148,7 @@ test('native pictures attach only fresh results from the completed session', asy
       await writeFile(join(other, 'ig_other.png'), artwork);
       await symlink(old, join(folder, 'ig_link.png'));
       await writeFile(join(folder, 'ig_bad.png'), 'unfinished');
-      await writeFile(join(folder, 'ig_result.png'), Buffer.from(
+      await writeFile(join(folder, name), Buffer.from(
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'));
       emit({ kind: 'text', text: 'Done.' });
       return { session };
@@ -162,5 +164,5 @@ test('native pictures attach only fresh results from the completed session', asy
   const url = picture?.media?.[0]?.url;
   assert.ok(url && url.startsWith('/api/assets/'));
   assert.equal((await host.library.get(url.slice('/api/assets/'.length))).mime, 'image/png');
-  assert.doesNotMatch(JSON.stringify(reply), /ig_result|ig_link|ig_bad/);
+  assert.doesNotMatch(JSON.stringify(reply), /ig_result|ig_link|ig_bad|exec-884cb637/);
 });

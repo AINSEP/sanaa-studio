@@ -45,7 +45,7 @@ async function baseline(root: string, previous?: string) {
     if (previous ? session !== previous : existing.has(session)) return;
     const folder = join(root, session);
     const names = await entries(folder);
-    const paths = names?.filter(name => /^ig_[a-z0-9_-]+\.png$/i.test(name) && !existing.has(name));
+    const paths = names?.filter(name => /^(?:ig_|exec-)[a-z0-9_-]+\.png$/i.test(name) && !existing.has(name));
     return { folder, paths: paths ?? [], start };
   };
 }
