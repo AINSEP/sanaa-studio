@@ -61,8 +61,7 @@ async function loadAssets({ read, signal, accepts, kind }: { read: ModuleViewHos
     const page = await readAssetPage(read, kind, after);
     if (signal.aborted) break;
     if ('problem' in page || (page.next && cursors.has(page.next))) {
-      if ('problem' in page) assets.problem = page.problem;
-      assets.incomplete = true;
+      markIncomplete(assets, page);
       break;
     }
     assets.push(...page.items.filter(accepts));
@@ -70,6 +69,12 @@ async function loadAssets({ read, signal, accepts, kind }: { read: ModuleViewHos
     if (after) cursors.add(after);
   } while (after);
   return assets;
+}
+
+/** A failed read says why; a repeated cursor only leaves the list short. */
+function markIncomplete(assets: CraftAssetList, page: Awaited<ReturnType<typeof readAssetPage>>) {
+  if ('problem' in page) assets.problem = page.problem;
+  assets.incomplete = true;
 }
 
 export function CraftAssets({ assets }: { assets?: CraftAssetList }) {

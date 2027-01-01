@@ -201,7 +201,8 @@ function joinJob(address: JobAddress, listener: JobListener) {
 
 /** Follow a module job and retain its fields if Studio can no longer read its status. */
 export function jobFollower(api: StudioApi, refresh: () => void): ModuleViewHost['followJob'] {
-  return (tool, job, onUpdate, onMonitoringError) => {
+  return (...request) => {
+    const [tool, job, onUpdate, onMonitoringError] = request;
     const id = typeof job === 'string' ? job : job.id;
     let last = typeof job === 'string' ? undefined : job;
     return joinJob({ api, id, tool }, {

@@ -190,20 +190,39 @@ function useHashFocus(items?: ModuleListing[]) {
 function EngineStatus({ engine, installed, model }: { engine: Engine; installed: boolean; model: Model }) {
   const t = useT();
   const job = engine.job;
-  const unchecked = job?.state === 'running' ? model.unchecked?.[job.id] : undefined;
   return <div className="module-engine">
     <p className="module-meta">{engineNote(t, engine)}</p>
-    {job?.state === 'running' && engine.state === 'installing' && <>
-      <progress value={job.bytes} max={job.total || 1} aria-label={t('Engine download')}/>
-      <p className="module-meta">{phaseLabel(t, job)}</p>
-    </>}
-    {job && unchecked && <LoadFailureNotice {...monitoringNotice(t, unchecked, () => model.recheck(job))}/>}
-    {!!engine.notices?.length && <details>
-      <summary>{t('License notices')}</summary>
-      {engine.notices.map(notice => <details key={notice.name}><summary>{notice.name}</summary><pre className="module-notice">{notice.text}</pre></details>)}
-    </details>}
+    {engine.state === 'installing' && <EngineProgress job={job}/>}
+    <EngineUnchecked job={job} model={model}/>
+    <EngineNotices notices={engine.notices}/>
     {job && (engine.state !== 'ready' || !installed) && <JobOutcome job={job}/>}
   </div>;
+}
+
+function EngineProgress({ job }: { job?: EngineJob }) {
+  const t = useT();
+  if (job?.state !== 'running') return null;
+  return <>
+    <progress value={job.bytes} max={job.total || 1} aria-label={t('Engine download')}/>
+    <p className="module-meta">{phaseLabel(t, job)}</p>
+  </>;
+}
+
+/** Says so when a running download cannot be checked right now. */
+function EngineUnchecked({ job, model }: { job?: EngineJob; model: Model }) {
+  const t = useT();
+  const unchecked = job?.state === 'running' ? model.unchecked?.[job.id] : undefined;
+  if (!job || !unchecked) return null;
+  return <LoadFailureNotice {...monitoringNotice(t, unchecked, () => model.recheck(job))}/>;
+}
+
+function EngineNotices({ notices }: { notices: Engine['notices'] }) {
+  const t = useT();
+  if (!notices?.length) return null;
+  return <details>
+    <summary>{t('License notices')}</summary>
+    {notices.map(notice => <details key={notice.name}><summary>{notice.name}</summary><pre className="module-notice">{notice.text}</pre></details>)}
+  </details>;
 }
 
 function JobOutcome({ job }: { job: EngineJob }) {
