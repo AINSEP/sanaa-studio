@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import type { ColorScheme, EditorDocumentPort } from '@sanaa/contracts';
+import { wornAccent } from '../themes/worn-accent.js';
 
 /** What the page wears now; `themes/appearance-runtime.ts` writes it, also when the system's own setting changes. */
 export const worn = (): ColorScheme => document.documentElement.dataset.colorScheme === 'light' ? 'light' : 'dark';
@@ -11,12 +12,6 @@ export function watchWorn(changed: () => void) {
 }
 
 type Page = Pick<Document, 'visibilityState' | 'addEventListener' | 'removeEventListener'>;
-
-/** Studio's accent colour, when it is written as #rrggbb, the one form every editor's colour setting takes. */
-function wornAccent() {
-  const accent = getComputedStyle(document.documentElement).getPropertyValue('--highlight').trim();
-  return /^#[0-9a-f]{6}$/i.test(accent) ? accent : undefined;
-}
 
 /** A theme or accent change shows as one of these; `themes/appearance-runtime.ts` writes them. */
 function watchAccent(changed: () => void) {
@@ -48,6 +43,7 @@ export function dressEditor(editor: EditorDocumentPort, { scheme, accent }: Look
  */
 export function useEditorTheme(editor: EditorDocumentPort | undefined) {
   const scheme = useStudioScheme();
+  // #rrggbb is the one form every editor's colour setting takes.
   const accent = useSyncExternalStore(watchAccent, wornAccent, () => undefined);
   useEffect(() => editor && dressEditor(editor, { scheme, accent }), [editor, scheme, accent]);
 }

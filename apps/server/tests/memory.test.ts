@@ -115,3 +115,13 @@ test('a clock set back does not keep the old sample', async () => {
   await fake.read();
   assert.equal(fake.sampleCount(), 2);
 });
+
+test('rows keep the order of the snapshot, leave out its own sampler and survive a missing root or a loop', async () => {
+  const pids = async (rows: ProcessUsage[]) => (await sampler(rows).read()).rows.map(row => row.pid);
+  assert.deepEqual(await pids([
+    processRow(30, 20, 'ffmpeg'), processRow(20, 1, 'node'), processRow(40, 1, 'ps'), processRow(50, 40, 'helper'),
+    processRow(1, 90, 'studio'), processRow(60, 90, 'other'),
+  ]), [30, 20, 50, 1]);
+  assert.deepEqual(await pids([processRow(20, 1, 'node'), processRow(30, 20, 'ffmpeg')]), [20, 30]);
+  assert.deepEqual(await pids([processRow(1, 20, 'studio'), processRow(20, 1, 'node')]), [1, 20]);
+});

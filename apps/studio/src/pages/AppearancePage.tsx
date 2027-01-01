@@ -10,6 +10,7 @@ import type { useAppearance } from '../themes/use-appearance.js';
 import ember from '../themes/ember/manifest.json' with { type: 'json' };
 import paper from '../themes/paper/manifest.json' with { type: 'json' };
 import graphite from '../themes/graphite/manifest.json' with { type: 'json' };
+import { wornAccent } from '../themes/worn-accent.js';
 
 type Appearance = ReturnType<typeof useAppearance>;
 const designs = { ember, paper, graphite };
@@ -168,9 +169,8 @@ function Accent({ appearance }: { appearance: Appearance }) {
 }
 
 function readHighlight() {
-  const root = document.documentElement;
-  const direct = getComputedStyle(root).getPropertyValue('--highlight').trim();
-  if (isAccent(direct)) return direct;
+  const direct = wornAccent();
+  if (direct) return direct;
   const probe = document.createElement('span');
   probe.style.color = 'var(--highlight)';
   probe.hidden = true;
