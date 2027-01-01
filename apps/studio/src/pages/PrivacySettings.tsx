@@ -1,10 +1,9 @@
 import { Checkbox } from '@jini-ai/ui-kit/react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useT } from '@jini-ai/ui';
-import { useCachedLoader, useInvalidate } from '@jini-ai/ui/fetch-query';
-import { studioSettings, type SettingsPatch, type StudioSettings } from '@sanaa/contracts';
+import type { SettingsPatch } from '@sanaa/contracts';
 import type { Session } from '../shared/hooks.js';
-import { useSettingsQuery } from '../shared/settings-query.js';
+import { useStudioSettings } from '../shared/settings-query.js';
 
 /**
  * The owner's privacy settings. They live on the server, which reads them each time it files an edited image, so the
@@ -12,58 +11,18 @@ import { useSettingsQuery } from '../shared/settings-query.js';
  * last saved value if the change fails. The session's notice shows the failure.
  */
 export function usePrivacySettings(session: Pick<Session, 'api' | 'invoke'> & { stamp?: number }) {
-  const { api, invoke, stamp } = session;
-  const [settings, setSettings] = useState<StudioSettings>();
-  const [saving, setSaving] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const savingRef = useRef(false);
-  const readRef = useRef(0);
-  const saveGeneration = useRef(0);
-  const query = useSettingsQuery(api);
-  const shared = useCachedLoader(query, { staleTime: 0 });
-  const invalidate = useInvalidate();
-  const seen = useRef(stamp);
-  useEffect(() => {
-    let active = true;
-    const read = ++readRef.current;
-    const changed = seen.current !== stamp;
-    seen.current = stamp;
-    if (savingRef.current) return;
-    // A change replaces a read that started before it; otherwise join the one already running.
-    if (changed) invalidate(query);
-    void shared.load().then(loaded => {
-      if (!active || read !== readRef.current || savingRef.current) return;
-      setSettings(loaded);
-      setFailed(false);
-    }).catch(() => {
-      if (!active || read !== readRef.current || savingRef.current) return;
-      setSettings(undefined);
-      setFailed(true);
-    });
-    return () => { active = false; };
-  }, [query, shared, invalidate, stamp]);
+  const { data, error, save } = useStudioSettings(session);
+  const [requested, setRequested] = useState<SettingsPatch>();
+  const latest = useRef(0);
   return {
-    settings, saving, failed,
+    settings: data && { ...data, ...requested }, saving: requested !== undefined, failed: !data && Boolean(error),
     async save(patch: SettingsPatch) {
-      const generation = ++saveGeneration.current;
-      const saved = settings;
-      savingRef.current = true;
-      readRef.current++;
-      setSaving(true);
-      setSettings(current => current && { ...current, ...patch });
-      const next = await savePrivacyPatch({ patch, saved, invoke });
-      if (generation !== saveGeneration.current) return;
-      setSettings(next);
-      savingRef.current = false;
-      setSaving(false);
+      const generation = ++latest.current;
+      setRequested(current => ({ ...current, ...patch }));
+      await save(patch).catch(() => undefined);
+      if (generation === latest.current) setRequested(undefined);
     },
   };
-}
-
-export async function savePrivacyPatch({ patch, saved, invoke }: { patch: SettingsPatch; saved?: StudioSettings; invoke: Session['invoke'] }) {
-  try {
-    return studioSettings.safeParse(await invoke('studio.settings.set', patch)).data ?? saved;
-  } catch { return saved; }
 }
 
 export function PrivacySettings({ model, useTHook = useT }: { useTHook?: typeof useT; model: ReturnType<typeof usePrivacySettings> }) {
