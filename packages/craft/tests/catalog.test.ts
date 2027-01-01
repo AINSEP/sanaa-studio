@@ -26,6 +26,9 @@ test('describing a command gives the reason only when it cannot run', () => {
 });
 
 test('commands which run rank first', () => {
+  // Jini's ranking discounts a first word most rows share, so one command here starts with another word.
+  const catalog = createCatalogs('test-cli', [{ ...file, commands: [...file.commands, entry('view.zoom', 'Zoom')] }],
+    { unavailable: [list] }).listingFor('1.0.0');
   const best = bestCommands(catalog.commands, { query: 'save' }, { matched: 2, describe: 'test.describe_command' }).best ?? [];
   assert.deepEqual(best.map(command => command.id), ['file.saveCopy', 'file.save']);
   assert.match(closestIds(catalog.commands, 'file.sav'), /file\.saveCopy, file\.save/u);
