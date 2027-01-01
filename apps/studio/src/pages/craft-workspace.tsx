@@ -8,6 +8,7 @@ import { PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
 import { jobRunning, outcomeText, type CraftJobModel, type CraftJobView } from './craft-job.js';
 
 export type CraftAssetList = Asset[] & { incomplete?: true; problem?: AssetProblem; retry?(): Promise<void> };
+
 export function useCraftAssets(read: ModuleViewHost['read'], revision: string | undefined, { accepts, kind }: { accepts(asset: Asset): boolean; kind?: MediaKind }): CraftAssetList | undefined {
   const [value, setValue] = useState<CraftAssetList>();
   const query = useMemo(() => ({ read, revision, accepts, kind }), [read, revision, accepts, kind]);
