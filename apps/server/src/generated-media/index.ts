@@ -28,7 +28,7 @@ export function generatedMedia(root: string, results?: MediaResults, nativePictu
       if (turn.provider === 'local') return provider.run(input);
       const folder = turn.fullAccess ? await chatFolder(root, turn.workingDirectory, turn.conversationId).catch(() => undefined) : undefined;
       const inputs = await attachmentBlobs(turn, signal).catch(() => undefined);
-      const baseline = inputs && await pictureBaseline(input, nativePictures);
+      const baseline = inputs && await pictureBaseline(input, root, nativePictures);
       const outputs = inputs && snapshot(folder, turn);
       const grant: Grant = { inputs: inputs ?? new Set(), saved: new Map(), folder, tool: turn.provider, runId: turn.id, runSignal: signal };
       grants.set(signal, grant);

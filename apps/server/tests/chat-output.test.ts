@@ -91,3 +91,16 @@ test('an owner folder contributes only the assigned output, even with a simultan
   assert.match(reply, /Library.*Generated\.svg, Generated\.svg/);
   assert.equal((await app.host.library.counts({})).all, 2);
 });
+
+test('a staged CLI picture reaches the stream and history once across resumes', { timeout: 45_000 }, async t => {
+  const app = await subprocessFixture();
+  t.after(app.close);
+  const wire = await nativeTurn(app, 'codex', 'Draw a native fixture');
+  assert.match(wire, /"url":"\/api\/assets\//);
+  const messages = z.array(chatMessage).parse(await chatCall(app, 'chat.history', {}));
+  const picture = messages.at(-1)?.events?.find(event => event.kind === 'tool_result');
+  assert.equal(picture?.media?.[0]?.mimeType, 'image/png');
+  const next = await nativeTurn(app, 'codex', 'Continue fixture');
+  assert.doesNotMatch(next, /"url":"\/api\/assets\//);
+  assert.equal((await app.host.library.counts({})).all, 1);
+});

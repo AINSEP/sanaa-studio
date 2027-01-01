@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { lstat, readdir, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { pictureStore } from '@sanaa/chat-agent';
 import type { ChatProvider } from '@sanaa/chat';
 import { id, type Asset } from '@sanaa/contracts';
 
@@ -18,9 +19,22 @@ async function entries(folder: string) {
 }
 
 /** The CLI names a new folder after its own session. On resume, exclude every name present before launch. */
-export async function pictureBaseline({ turn }: Run, root = join(homedir(), '.codex', 'generated_images')) {
+export async function pictureBaseline({ turn }: Run, workspace: string, native?: string) {
   if (turn.provider !== 'codex' || !turn.fullAccess?.web || !turn.fullAccess.fileWrite) return;
-  const previous = turn.session;
+  const store = pictureStore(join(workspace, 'agent-state'));
+  const roots = [store];
+  if (turn.personal) roots.push(native ?? join(homedir(), '.codex', 'generated_images'));
+  const read = await Promise.all(roots.map(root => baseline(root, turn.session)));
+  return async (session?: string) => {
+    for (const scan of read) {
+      const result = await scan?.(session);
+      if (result?.paths.length) return result;
+    }
+    return;
+  };
+}
+
+async function baseline(root: string, previous?: string) {
   if (previous && !id.safeParse(previous).success) return;
   const before = await entries(previous ? join(root, previous) : root);
   if (!before) return;

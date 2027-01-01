@@ -13,6 +13,7 @@ import { externalDriverEnvironment } from './external-driver.js';
 import { accessMode, sessionScope, threadDirectory } from './profile.js';
 import type { z } from 'zod';
 
+export { pictureStore } from './codex-pictures/store.js';
 export { accessMode, conversationDirectory, outputFolder, sessionScope, threadDirectory } from './profile.js';
 export { externalDriverTools } from './external-driver.js';
 

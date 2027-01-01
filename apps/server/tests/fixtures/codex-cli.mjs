@@ -1,7 +1,7 @@
 // Deliberately scripted CLI wire fixture. It never calls any model API.
 import assert from 'node:assert/strict';
 import { appendFileSync, existsSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
@@ -100,6 +100,14 @@ async function reply({ prompt: userPrompt, resumed, images }, say) {
   say.started();
   if (userPrompt.includes('fixture auth error')) return say.failed({ message: 'HTTP 401 Unauthorized from the fixture provider.' });
   if (userPrompt.includes('fixture delete')) return deleteReply(say);
+  if (userPrompt.endsWith('Draw a native fixture')) {
+    const folder = join(process.env.CODEX_HOME, 'generated_images', session);
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(folder, 'ig_fixture.png'), Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'));
+    say.text('text-1', 'Done.');
+    return say.completed();
+  }
   if (userPrompt.endsWith('Draw a fixture logo')) {
     await writeFile('logo.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"/>');
     say.text('text-1', 'Here is your first logo.');
