@@ -16,6 +16,9 @@ export const pathViewBox = z.strictObject({ x: pathCoordinate, y: pathCoordinate
 /** The widest side Chromium draws on a canvas at that area, and what sharp renders here in about a second. */
 export const artboardSide = 16_384;
 export const pathDataLimit = 1_000_000;
+/** The largest SVG a canvas imports, in bytes, and what Studio says about it. */
+export const svgImportLimit = 1_000_000;
+export const svgImportMessage = 'Pick an SVG file under 1 MB.';
 export const canvasTextLimit = 100_000;
 export const inkPoints = z.array(z.tuple([fraction, fraction])).min(2).max(20_480);
 export const vectorPath = z.strictObject({

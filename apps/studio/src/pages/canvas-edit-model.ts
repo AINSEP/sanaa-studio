@@ -1,5 +1,5 @@
 import { useContext, useEffect } from 'react';
-import { canvasShortcutTools, document as canvasDocument, outcome, type CanvasInteraction, type CanvasMode, type CanvasViewport } from '@sanaa/contracts';
+import { canvasShortcutTools, document as canvasDocument, outcome, svgImportLimit, type CanvasInteraction, type CanvasMode, type CanvasViewport } from '@sanaa/contracts';
 import type { CanvasIntent } from '@sanaa/canvas/engine';
 import { PageActive } from '../shell/page-slots.js';
 import { field } from '../shared/controls.js';
@@ -121,7 +121,7 @@ function addPenPath(input: EditInput, path: Extract<CanvasIntent, { kind: 'pen' 
 function svgInput(input: EditInput) {
   const { session: { invoke, setNotice }, t } = input;
   async function importFile(file: FormDataEntryValue | null, message: string) {
-    if (!(file instanceof File) || !/\.svg$/i.test(file.name) || file.size > 1_000_000) {
+    if (!(file instanceof File) || !/\.svg$/i.test(file.name) || file.size > svgImportLimit) {
       setNotice(message);
       return;
     }

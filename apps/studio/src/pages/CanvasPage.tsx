@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import { canvasLayerColors } from '@sanaa/canvas/engine';
 import { RemixIcon } from '@jini-ai/ui';
 import type { CanvasInspectorContext, Layer } from '@sanaa/contracts';
-import { artboardSide } from '@sanaa/contracts';
+import { artboardSide, svgImportMessage } from '@sanaa/contracts';
 import { Fields, SelectEntity } from '../shared/controls.js';
 import { EmptyState, PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
 import type { Session } from '../shared/hooks.js';
@@ -175,7 +175,7 @@ function CanvasWorkspace({ model, engines, typography }: { model: CanvasModel; e
       <div className="canvas-tool-row canvas-tool-row-edit"><EditButtons model={model}/><ShortcutList model={model}/></div>
     </div>
     {Editor ? <CanvasStage key={target} Editor={Editor} loading={t('Loading canvas editor…')}
-      dropSvg={model.dropSvg} label={t('Artboard viewport')} svgError={t('Pick an SVG file under 96 KB.')}
+      dropSvg={model.dropSvg} label={t('Artboard viewport')} svgError={t(svgImportMessage)}
       surface={{ document: doc, artboardId: board.id, interaction, pen, outlines: typography.outlines,
         missingMedia: new Set(model.links.filter(link => link.state === 'missing').map(link => link.layerId)),
         missingMediaLabel: t('Missing media'), textEditorLabel: t('Edit layer text'), assetUrl: api.assetUrl, assetData: api.assetData, onIntent: model.gesture }}/>

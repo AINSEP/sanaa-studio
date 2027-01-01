@@ -1,5 +1,5 @@
 import { SaxesParser } from 'saxes';
-import { color, pathViewBox } from '@sanaa/contracts';
+import { color, pathViewBox, svgImportLimit } from '@sanaa/contracts';
 
 import { identity, invalidSvg, multiply, numbers, readTransform, scalar, type Matrix } from './svg-transform.js';
 
@@ -143,7 +143,7 @@ function open(state: ImportState, tag: { name: string; attributes: Attributes })
 export type { ParsedNode };
 
 export function parseSvg(svg: string) {
-  if (Buffer.byteLength(svg) > 1_000_000) throw fail();
+  if (Buffer.byteLength(svg) > svgImportLimit) throw fail();
   const parser = new SaxesParser();
   const state: ImportState = { stack: [], skipped: [], count: 0 };
   parser.on('error', () => { throw fail(); });
