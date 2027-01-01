@@ -5,6 +5,7 @@ import { InstalledList } from '../../shared/installed-list.js';
 import { EmptyState, PageHeader, WorkspaceFrame } from '../../shared/page-chrome.js';
 import { useSection, type SectionSession } from '../../shared/use-section.js';
 import { pollWhileVisible } from '../../shared/visible-poll.js';
+import { OpenCodeKeys } from '../opencode/index.js';
 import { secretsData } from './data.js';
 
 type Data = ReturnType<typeof secretsData>;
@@ -30,6 +31,7 @@ export function SecretsPage({ session }: { session: SectionSession }) {
     <AddSecret data={data} busy={busy} act={act}/>
     <InstalledList label="Secrets" rows={rows} loaded={loaded} busy={busy} error={state.error} retry={reload}
       empty={<EmptyState icon="key-2-line" title="Nothing here yet" detail="Keys you save will be listed here."/>}/>
+    <OpenCodeKeys session={session}/>
   </section></WorkspaceFrame>;
 }
 

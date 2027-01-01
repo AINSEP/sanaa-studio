@@ -147,6 +147,8 @@ export const controlActions = {
     save: 'human-decision:transport:owner-secret', add: 'human-decision:transport:owner-secret',
     act: 'human-decision:transport:owner-secret', 'data.cancel': 'human-decision:transport:owner-secret',
   },
+  'OpenCodeKeys.tsx': { 'event.preventDefault': 'transport:form-draft', setProviderId: 'transport:form-draft', type: 'transport:form-draft', load: 'transport:reload',
+    submit: 'human-decision:transport:owner-secret' },
   'installed-list.tsx': { setOpen: 'transport:local-preview', remove: 'human-decision:transport:review-removal' },
   'guidance-text.tsx': { setFile: 'transport:local-preview' },
 };
