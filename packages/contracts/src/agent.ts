@@ -129,7 +129,8 @@ export const chatEvent = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('status'), code: z.literal('output_limit'), label: z.string().max(160) }),
   z.strictObject({ kind: z.literal('text'), text: z.string().max(chatTextLimit) }),
   z.strictObject({ kind: z.literal('tool_use'), id: z.string().min(1).max(256), name: z.string().min(1).max(160), input: z.json() }),
-  z.strictObject({ kind: z.literal('tool_result'), toolUseId: z.string().min(1).max(256), content: z.string().max(4096), isError: z.boolean() }),
+  z.strictObject({ kind: z.literal('tool_result'), toolUseId: z.string().min(1).max(256), content: z.string().max(4096), isError: z.boolean(),
+    media: z.array(z.strictObject({ type: z.literal('image'), mimeType: z.string(), url: z.string().regex(/^\/api\/assets\/[a-f0-9-]{36}$/) })).optional() }),
   modelEvent,
 ]);
 export const chatMessage = z.object({

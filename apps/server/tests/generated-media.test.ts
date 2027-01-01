@@ -126,3 +126,41 @@ test('concurrent retries of a generated file return the same Library item', asyn
   assert.equal(new Set(ids).size, 1);
   assert.equal((await app.host.library.counts({})).all, 1);
 });
+
+test('native pictures attach only fresh results from the completed session', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'studio-native-'));
+  const nativePictures = join(root, 'pictures');
+  const session = randomUUID();
+  const folder = join(nativePictures, session);
+  await mkdir(nativePictures);
+  const old = join(nativePictures, 'old.png');
+  await writeFile(old, artwork);
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const host = await compose({ root, nativePictures, path: '', parentPid: process.pid, pid: process.pid, windows: false, modules: [],
+    agent: { inventory: async () => [], async run({ emit }) {
+      // Let the filesystem clock advance past the pre-launch snapshot.
+      await new Promise(resolve => setTimeout(resolve, 30));
+      await mkdir(folder);
+      const other = join(nativePictures, randomUUID());
+      await mkdir(other);
+      await writeFile(join(other, 'ig_other.png'), artwork);
+      await symlink(old, join(folder, 'ig_link.png'));
+      await writeFile(join(folder, 'ig_bad.png'), 'unfinished');
+      await writeFile(join(folder, 'ig_result.png'), Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'));
+      emit({ kind: 'text', text: 'Done.' });
+      return { session };
+    } } });
+  t.after(() => host.close());
+  const { id } = await host.chat.start({ provider: 'codex', message: 'Fixture' });
+  await new Promise<void>(resolve => host.chat.run(id)!.attach(frame => {
+    if (frame.kind === 'end' || frame.kind === 'error') resolve();
+  }));
+  assert.equal((await host.library.counts({})).all, 1);
+  const reply = (await host.chat.read()).at(-1);
+  const picture = reply?.events?.find(event => event.kind === 'tool_result');
+  const url = picture?.media?.[0]?.url;
+  assert.ok(url && url.startsWith('/api/assets/'));
+  assert.equal((await host.library.get(url.slice('/api/assets/'.length))).mime, 'image/png');
+  assert.doesNotMatch(JSON.stringify(reply), /ig_result|ig_link|ig_bad/);
+});
