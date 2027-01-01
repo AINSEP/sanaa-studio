@@ -473,15 +473,16 @@ test('the injected deadline expires a partial reply and releases the timer', asy
 for (const activity of ['output', 'job'] as const) test(activity + ' extends the idle window but silence still expires', async context => {
   context.mock.timers.enable({ apis: ['setTimeout'] });
   const { history } = fakeHistory();
-  const ready = Promise.withResolvers<(event: ChatEvent) => void>();
+  let begin!: (emit: (event: ChatEvent) => void) => void;
+  const ready = new Promise<(event: ChatEvent) => void>(resolve => { begin = resolve; });
   const provider = fakeProvider(async ({ emit, signal }) => {
-    ready.resolve(emit);
+    begin(emit);
     await new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }));
     return {};
   });
   const service = serviceWith({ history, provider });
   const { id } = await service.start({ message: 'Hello', provider: 'local' });
-  const emit = await ready.promise;
+  const emit = await ready;
   const run = service.run(id)!;
   context.mock.timers.tick(899_999);
   if (activity === 'output') emit({ kind: 'text', text: 'More' });

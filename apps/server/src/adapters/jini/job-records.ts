@@ -29,6 +29,10 @@ function track(owners: Map<string, Job>, queue: string, { id, state }: ModuleJob
       owner.count++;
     }
   }
+  updateJob(owners, id, state);
+}
+
+function updateJob(owners: Map<string, Job>, id: string, state: ModuleJobRun['state']) {
   const job = owners.get(id);
   if (!job || state === 'queued') return;
   if (state === 'running') {
