@@ -19,7 +19,7 @@
       "entry": ["src/main.ts", "src/preload.cts", "scripts/{dev-app,smoke-launch,stage-payload}.mjs", "tests/*.test.ts"]
     },
     "apps/studio": {
-      "entry": ["index.html", "src/main.tsx", "vite.config.ts", "tests/*.test.ts"]
+      "entry": ["index.html", "src/main.tsx", "tests/*.test.ts"]
     },
     // Knip also discovers source entry points from each workspace's package.json exports.
     "features/*": {
