@@ -23,10 +23,6 @@ export const play = (...steps) => async context => {
   for (const [command, params] of steps) result = await call(context, command, params);
   return result;
 };
-export const selectFields = (before, after, keys) => ({
-  before: Object.fromEntries(keys.map(key => [key, before?.[key]])),
-  after: Object.fromEntries(keys.map(key => [key, after?.[key]])),
-});
 export const contains = (results, expected) => {
   const before = JSON.stringify(results.before);
   const after = JSON.stringify(results.after);
