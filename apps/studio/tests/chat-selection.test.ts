@@ -150,7 +150,9 @@ test('a refused save goes back to the saved choice and says the switch failed', 
   await run.settle();
   assert.equal(run.shown().agentId, 'claude');
   assert.equal(run.shown().model, 'claude-opus-5');
-  assert.equal(run.writes.length, 1);
+  assert.deepEqual(run.writes, [{ provider: 'codex', model: null, reasoning: null, conversationId: first }]);
+  assert.deepEqual(run.saved[first], { provider: 'claude', model: 'claude-opus-5' });
+  assert.equal(run.sent().model, 'claude-opus-5');
   assert.match(switchFailure(run.hook.current.controls.failed)!, /could not switch the CLI/);
   run.hook.unmount();
 });
