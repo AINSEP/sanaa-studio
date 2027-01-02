@@ -21,6 +21,19 @@ test('the inventory keeps the server\'s selected provider and only reads', async
   hook.unmount();
 });
 
+test('the CLIs read as being checked until the first answer, and as not known when none comes', async () => {
+  let fail!: (error: Error) => void;
+  const { hook } = inventory(() => new Promise((_, reject) => { fail = reject; }));
+  const t = ((key: string) => key) as Parameters<typeof modelStatus>[1];
+  const shown = () => [...new Set(hook.current.providers.map(row => modelStatus(row, t)))];
+  assert.deepEqual(shown(), ['Checking…']);
+  await hook.settle();
+  fail(new Error('No answer'));
+  await hook.settle();
+  assert.deepEqual(shown(), ['Status not known']);
+  hook.unmount();
+});
+
 test('the selected CLI is shown while the others are still being checked', async () => {
   const known = { id: 'codex', installed: true, auth: 'signed-in' };
   let finish!: () => void;

@@ -11,8 +11,8 @@ export const providerName = (id: ProviderStatus['id']) => names[id];
 /** `unchecked`: the check of this CLI never answered. */
 type Row = ProviderStatus & { unchecked?: true };
 const pending: ProviderStatus[] = [
-  { id: 'claude', installed: false, auth: 'unknown' }, { id: 'codex', installed: false, auth: 'unknown' },
-  { id: 'opencode', installed: false, auth: 'unknown' }, { id: 'gemini', installed: false, auth: 'unsupported' },
+  { id: 'claude', installed: false, auth: 'unknown', checking: true }, { id: 'codex', installed: false, auth: 'unknown', checking: true },
+  { id: 'opencode', installed: false, auth: 'unknown', checking: true }, { id: 'gemini', installed: false, auth: 'unsupported', checking: true },
 ];
 const ready = (row: ProviderStatus) => row.installed && row.auth === 'signed-in';
 
