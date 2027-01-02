@@ -37,7 +37,8 @@ test('splitting a long saved chat seeds a new one with it up to that reply and s
   const { hook, calls, adopted } = host(transcript(40));
   await hook.current.onForkFromMessage({ sessionId: source, messageId: 'a30' });
   assert.deepEqual(calls.map(call => call.id), ['chat.conversation.create', 'chat.conversation.rename', 'chat.conversation.seed']);
-  assert.equal(calls[1]!.input.title, 'Continue: question 0');
+  assert.deepEqual(calls[1]!.input, { id: created, title: 'Continue: question 0' });
+  assert.equal(calls[2]!.input.conversationId, created);
   const content = String(calls[2]!.input.content);
   assert.equal(calls[2]!.input.sourceConversationId, source, 'The split chat inherits its source\'s settings.');
   assert.match(content, /Assistant: answer 30/);
