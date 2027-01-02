@@ -25,7 +25,7 @@ import { openBrowser } from './http/open-browser.js';
 import { observabilityRoutes } from './adapters/jini/observability.js';
 import { readAgentProcesses } from './memory.js';
 import { appVersion } from './version.js';
-import { closeInOrder } from './lifecycle.js';
+import { closeInOrder, closeServer } from './lifecycle.js';
 
 const enginePath = z.preprocess(value => typeof value === 'string' && value.trim() === '' ? undefined : value, z.string().min(1).optional());
 const enginePathFields = Object.fromEntries(craftEnginePaths.map(([, variable]) => [variable, enginePath] as const)) as
@@ -235,19 +235,11 @@ void main().catch(error => {
 function shutdown(resources: StartupResources, lock: () => Promise<void>) {
   const { server, host, agent, descriptor, trace } = resources;
   return resources.closing ??= closeInOrder([
-    () => closeServer(server),
+    () => server && closeServer(server, { writes: host?.dispatcher.accepted }),
     () => host?.close(),
     () => agent?.stop(),
     () => descriptor ? rm(descriptor, { force: true }) : undefined,
     () => trace?.close(),
     lock,
   ]);
-}
-
-async function closeServer(server?: ReturnType<typeof createServer>) {
-  if (!server) return;
-  await new Promise<void>(resolve => {
-    server.close(() => resolve());
-    server.closeAllConnections();
-  });
 }
