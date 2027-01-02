@@ -231,7 +231,8 @@ export type CommandPage = {
 };
 /** `ran`: how many commands the edit ran. `moved`: it left another document in front than it started on. */
 type Last = { before: string; after: string; ran: number; moved: boolean };
-type State = { page: CommandPage; frame: HTMLIFrameElement; last?: Last; filed?: string; events?: EditorDocumentEvents };
+/** `filed`: where the document stood when the Library last got it or it was opened. `taken`: where the last save read it. */
+type State = { page: CommandPage; frame: HTMLIFrameElement; last?: Last; filed?: string; taken?: string; events?: EditorDocumentEvents };
 
 /** How many undo steps one command may take to take back. */
 const undosPerStep = 4;
@@ -247,9 +248,10 @@ export function commandDocument(frame: HTMLIFrameElement, page: CommandPage): Ed
     ...page.provide ? { provide: file => run(async () => { await page.provide!(file); }) } : {},
     save: () => run(async () => {
       const saved = await page.save();
-      state.filed = await position(page);
+      state.taken = await position(page);
       return saved;
     }),
+    filed: () => { if (state.taken !== undefined) state.filed = state.taken; },
     replace: async () => { throw new Error('This editor changes its open document directly.'); },
     commands: {
       run: steps => run(() => runSteps(state, steps)),
@@ -275,8 +277,10 @@ async function open(state: State, next: EditorDocument) {
   }
   await page.open(next);
   delete state.last;
-  if (place === 'into') state.events?.changed();
-  else state.filed = await position(page);
+  if (place === 'into') return state.events?.changed();
+  // A save of the document that was open before says nothing about this one.
+  delete state.taken;
+  state.filed = await position(page);
 }
 
 /** An editor without a document has no history to read. */
