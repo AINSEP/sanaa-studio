@@ -50,7 +50,7 @@ test('splitting a long saved chat seeds a new one with it up to that reply and s
 test('a new chat splits from the replies the pane has shown since it opened', async () => {
   const { hook, calls, seen } = host([]);
   hook.current.onMessagesChange(transcript(1));
-  assert.equal(seen.length, 1);
+  assert.deepEqual(seen, [transcript(1)]);
   await hook.current.onForkFromMessage({ sessionId: source, messageId: 'a0' });
   assert.match(String(calls.at(-1)!.input.content), /Assistant: answer 0/);
   hook.unmount();
