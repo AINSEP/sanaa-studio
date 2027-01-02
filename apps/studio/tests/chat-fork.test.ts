@@ -60,6 +60,7 @@ test('a split that cannot be saved removes the empty chat and says so', async ()
   const { hook, calls, adopted } = host(transcript(1), 'chat.conversation.seed');
   await hook.current.onForkFromMessage({ sessionId: source, messageId: 'a0' });
   await hook.settle();
+  assert.deepEqual(calls.filter(call => call.id === 'chat.conversation.delete').map(call => call.input), [{ id: created }]);
   assert.equal(calls.at(-1)!.id, 'chat.conversation.delete');
   assert.deepEqual(adopted, []);
   assert.equal(hook.current.error?.message, 'Could not open the new chat. Please try again.');
