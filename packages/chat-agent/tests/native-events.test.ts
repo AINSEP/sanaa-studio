@@ -18,8 +18,17 @@ test('native calls show their names even without inputs or IDs and never echo ar
   assert.deepEqual(events, [
     { kind: 'tool_use', id: first.id, name: 'Bash', input: null },
     { kind: 'tool_use', id: 'read-1', name: 'Read', input: null },
-    { kind: 'tool_result', toolUseId: 'read-1', content: '', isError: false },
+    { kind: 'tool_result', toolUseId: 'read-1', content: 'Studio does not keep what this call answered.', isError: false },
   ]);
+});
+
+test('a native call that failed says that its error text is not kept, and shows none of it', () => {
+  const { events, native } = collect();
+  native.observe({ type: 'tool_use', name: 'Bash', id: 'run-1', input: { command: 'private' } });
+  native.observe({ type: 'tool_result', toolUseId: 'run-1', content: 'private: exit 2', isError: true });
+  assert.deepEqual(events.at(-1), { kind: 'tool_result', toolUseId: 'run-1', isError: true,
+    content: 'This call failed. Studio does not keep its error text.' });
+  assert.doesNotMatch(JSON.stringify(events), /private|exit 2/);
 });
 
 test('the daemon model receipts become model events on the turn', () => {
