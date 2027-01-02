@@ -405,10 +405,11 @@ import { useFollowJob } from '../src/shared/job-follower.js';
 
 test('retrying monitoring accepts progress and completion without restarting work', async t => {
   const updates: unknown[] = [];
-  let requests = 0;
+  const requests: string[] = [];
   const running = { id, state: 'running', progress: 0.7 };
-  const follow = jobFollower(createApi(async () => {
-    if (++requests === 1) return new Response(null, { status: 404 });
+  const follow = jobFollower(createApi(async path => {
+    requests.push(String(path));
+    if (requests.length === 1) return new Response(null, { status: 404 });
     return new Response(frame(running) + frame(terminal));
   }), () => {});
   const hook = runHook(() => useFollowJob({ follow, id, tool: 'demo.job.get', seed: { id, state: 'running' },
@@ -421,5 +422,6 @@ test('retrying monitoring accepts progress and completion without restarting wor
   await hook.settle();
   assert.deepEqual(updates, [running, terminal]);
   assert.equal(hook.current, undefined);
-  assert.equal(requests, 2);
+  const stream = '/api/job-events/job-1?tool=demo.job.get';
+  assert.deepEqual(requests, [stream, stream]);
 });
