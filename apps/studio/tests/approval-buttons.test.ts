@@ -30,7 +30,7 @@ async function answersOnce(render: (invoke: (...args: unknown[]) => Promise<void
   return answers;
 }
 
-const entry = { id: '7b0c6f0e-2a55-4a0e-9d5c-1f3a9f4d2b10', tool: 'brand.delete', input: {}, expiresAt: 0 };
+const entry = { id: '7b0c6f0e-2a55-4a0e-9d5c-1f3a9f4d2b10', tool: 'brand.delete', input: { id: 'brand' }, expiresAt: 0 };
 const t = (key: string) => key;
 
 test('the chat approval card takes no second answer while one is pending', async () => {
@@ -43,5 +43,8 @@ test('the chat approval card takes no second answer while one is pending', async
 
 test('the approval panel takes no second answer while one is pending', async () => {
   const answers = await answersOnce(invoke => ApprovalRow({ entry: entry as never, session: { invoke }, t }));
-  assert.equal(answers.length, 2);
+  assert.deepEqual(answers, [
+    [entry.tool, entry.input, entry.id],
+    ['chat.approval.respond', { id: entry.id, approve: false }],
+  ]);
 });
