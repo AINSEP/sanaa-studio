@@ -7,10 +7,6 @@ export { ZipSourceReadError as ArchiveReadFailure } from '@jini-ai/plugins/host/
 export type ArchiveEntry = Pick<LazyZipEntry, 'fileName' | 'compressionMethod' | 'externalFileAttributes' | 'encrypted' | 'stream'>;
 type Archive = Omit<LazyZipArchive, 'entries'> & { entries(): AsyncIterable<ArchiveEntry> };
 
-export function readZip(source: string): Promise<Archive> {
-  return openLazyZip({ source, decoder });
-}
-
 /** Read the same open file the Library checked. The caller retains ownership of its file handle. */
 export function readOpenZip(source: FileHandle, bytes: number): Promise<Archive> {
   return openLazyZip({ source, decoder }, { checkedByteLength: bytes });
