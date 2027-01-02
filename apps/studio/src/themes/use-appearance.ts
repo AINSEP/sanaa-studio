@@ -29,13 +29,15 @@ export function useAppearance() {
     const current = latest.current;
     commit({ preference: { ...current.preference, ...changes }, custom: current.custom });
   }
+  /** False when a later install or removal overtook this one, which then changed nothing. */
   async function install(files: readonly File[]) {
     const generation = ++installGeneration.current;
     const nextPackage = await importThemeFolder(files);
-    if (generation !== installGeneration.current) return;
+    if (generation !== installGeneration.current) return false;
     try { localStorage.setItem(customKey, JSON.stringify(packLocalTheme(nextPackage))); }
     catch { throw new Error('This browser could not save the design system. Free some local storage and try again.'); }
     commit({ preference: { ...latest.current.preference, theme: 'custom' as const }, custom: nextPackage });
+    return true;
   }
   const remove = () => {
     installGeneration.current += 1;

@@ -35,3 +35,27 @@ test('removing a design system still applies when storage refuses the delete', a
   assert.equal(hook.current.custom, undefined);
   hook.unmount();
 });
+
+/** The two files of a design system folder. The stylesheet arrives when `css` does. */
+function themeFolder(css: Promise<string>) {
+  const file = (name: string, text: () => Promise<string>) => ({ name, size: 10, webkitRelativePath: 'mine/' + name, text }) as unknown as File;
+  return [file('manifest.json', async () => JSON.stringify({ name: 'Mine', schemes: ['light', 'dark'] })), file('theme.css', () => css)];
+}
+
+test('an install that was overtaken says that it did not happen', async context => {
+  fakeBrowser(context, await storedTheme());
+  localStorage.setItem = () => undefined;
+  const css = await readFile(new URL('../src/themes/paper/theme.css', import.meta.url), 'utf8');
+  const hook = runHook(useAppearance);
+  let arrive!: (css: string) => void;
+  const overtaken = hook.current.install(themeFolder(new Promise(resolve => { arrive = resolve; })));
+  hook.current.remove();
+  arrive(css);
+  assert.equal(await overtaken, false);
+  await hook.settle();
+  assert.equal(hook.current.custom, undefined);
+  assert.equal(await hook.current.install(themeFolder(Promise.resolve(css))), true);
+  await hook.settle();
+  assert.equal((hook.current.custom as { name: string } | undefined)?.name, 'Mine');
+  hook.unmount();
+});
