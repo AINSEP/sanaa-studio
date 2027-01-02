@@ -79,13 +79,17 @@ test('stops quietly when aborted during the reconnect delay', async t => {
 });
 
 test('surfaces malformed job events as coded failures without reconnecting', async () => {
-  let requests = 0;
-  const api = createApi(async () => { requests++; return events(requests === 1 ? '{' : '{}'); });
-  for (let attempt = 0; attempt < 2; attempt++) {
+  const requests: string[] = [];
+  const frames = ['{', '{}', JSON.stringify({ ...terminal, id: 'other-job' })];
+  const api = createApi(async path => {
+    requests.push(String(path));
+    return events(frames[requests.length - 1]!);
+  });
+  for (let attempt = 0; attempt < frames.length; attempt++) {
     await assert.rejects(streamJob({ api, id, signal: new AbortController().signal, onUpdate: noUpdate }), {
       code: 'invalid_input', message: 'Studio received an invalid job update. Refresh to check the job status.',
     });
-    assert.equal(requests, attempt + 1);
+    assert.deepEqual(requests, Array<string>(attempt + 1).fill('/api/job-events/job-1'));
   }
 });
 
