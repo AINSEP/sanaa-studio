@@ -70,7 +70,10 @@ test('a project change during transcription keeps the generated cues in the job 
   const { id, revision } = await service.create({ id: exampleId, name: 'Example' });
   const edited = await service.timeline.addClip({ id, revision, track: 1, assetId: exampleId,
     at: { value: 0, rate: 30 }, sourceStart: { value: 0, rate: 30 }, duration: { value: 30, rate: 30 } });
-  await service.captions.generate({ id, revision: edited.revision, jobId });
+  const queued = await service.captions.generate({ id, revision: edited.revision, jobId });
+  assert.equal(queued.id, jobId);
+  assert.equal(queued.state, 'queued');
+  assert.deepEqual(queued.request, { operation: 'generate_captions', projectId: id, revision: edited.revision, replace: undefined });
   const saved = [{ startMs: 0, endMs: 250, text: 'Kept by the owner' }];
   const latest = await service.captions.update({ id, revision: edited.revision, cues: saved });
   assert.ok(work);
