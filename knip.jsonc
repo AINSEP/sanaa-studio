@@ -31,9 +31,6 @@
     },
     "packages/trace-sqlite": {
       "entry": ["tests/*.test.ts"]
-    },
-    "packages/ffmpeg": {
-      "entry": ["scripts/build.mjs"]
     }
   }
 }
