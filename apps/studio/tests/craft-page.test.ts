@@ -15,7 +15,7 @@ function panel(inspectResult: string, inspect = true, create = false) {
     dictionaries, initialLocale: 'en',
     children: createElement(CraftPanel, {
       page: { host, formats: ['png'], inspect: inspect ? noop : undefined, create: create ? noop : undefined },
-      listing: { items: [], next: 'next', loadMore: noop },
+      listing: { items: [], next: true, loadMore: noop, result: { state: 'ready' as const, items: [] }, retry: noop },
       actions: { inspectAsset: noop, inspectResult, exportAsset: noop, createDocument: noop, job: undefined, created: undefined },
     }),
   }));

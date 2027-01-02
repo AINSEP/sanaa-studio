@@ -31,7 +31,6 @@ function checkSource(source: ModuleAsset, { index }: { index: number }) {
 
 function checkDeck(source: ModuleAsset) {
   if (source.mime === pptxMime || isNativeCraftAsset(source, 'deckcraft')) return;
-  if (source.mime === 'application/x-craft-project' && source.provenance?.operation.startsWith('deck.')) return;
   throw new Refusal('invalid_input', 'Choose a Library PowerPoint or DeckCraft presentation.');
 }
 

@@ -1,17 +1,18 @@
-import type { Asset, ModulePageProps } from '@sanaa/contracts';
+import { isNativeCraftAsset, type Asset, type ModulePageProps } from '@sanaa/contracts';
 import { field, Fields } from '../shared/controls.js';
-import { CraftAssets, CraftWorkspace, useCraftAssets, useCraftWorkspace } from './craft-workspace.js';
+import { CraftAssets, CraftWorkspace, useCraftAssets } from './craft-workspace.js';
+import { useCraftJob } from './craft-job.js';
 
-const accepts = ({ mime, name }: Asset) => mime === 'application/x-craft-project' && /\.(?:mcraft|sbs)$/i.test(name);
+const accepts = (asset: Asset) => isNativeCraftAsset(asset, 'materialcraft');
 
 export function MaterialCraftPage({ host }: ModulePageProps) {
   const { t, invoke, read } = host;
-  const { job, monitoring, busy, run } = useCraftWorkspace(host, 'material.job.get');
-  const assets = useCraftAssets(read, job?.state === 'succeeded' ? job.id : undefined, { accepts });
-  const generate = (data: FormData) => run(() => invoke('material.generate', {
+  const { job, monitoring, busy, revision, start } = useCraftJob(host, 'material.job.get');
+  const assets = useCraftAssets(read, revision, { accepts });
+  const generate = (data: FormData) => start(() => invoke('material.generate', {
     id: crypto.randomUUID(), template: field(data, 'template'),
   }));
-  const bake = (data: FormData) => run(() => invoke('material.export', {
+  const bake = (data: FormData) => start(() => invoke('material.export', {
     id: crypto.randomUUID(), assetId: field(data, 'assetId'), format: 'png',
   }));
   return <CraftWorkspace title="MaterialCraft" job={job} monitoring={monitoring}>

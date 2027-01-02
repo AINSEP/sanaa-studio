@@ -1,5 +1,6 @@
-import { open, type FileHandle } from 'node:fs/promises';
+import type { FileHandle } from 'node:fs/promises';
 import { hasGifSignature, hasPngSignature, hasWebpSignature } from '@jini-ai/core/primitives';
+import { openMediaFile } from '../media/inspect.js';
 
 type ImageFormat = 'png' | 'jpeg' | 'webp' | 'gif';
 /** An image's format and stored pixel size, read from its header without decoding pixels. */
@@ -11,13 +12,31 @@ const maxSegments = 1024;
 
 /** Read a PNG, JPEG, WebP or GIF header. Returns `undefined` for any other or truncated file. */
 export async function readImageHeader(path: string): Promise<ImageHeader | undefined> {
-  const file = await open(path, 'r');
+  const file = await openMediaFile(path);
   try {
     const head = await readAt(file, 0, 32);
     return pngHeader(head) ?? webpHeader(head) ?? gifHeader(head) ?? await jpegHeader(file, head);
   } finally {
     await file.close();
   }
+}
+
+/**
+ * The canvas size in a PSD file header: the `8BPS` signature, version 1, six zero bytes, 1 to 56 channels, height,
+ * width and a depth of 1, 8, 16 or 32 bits.
+ */
+export async function readPsdSize(path: string): Promise<{ width: number; height: number } | undefined> {
+  const file = await openMediaFile(path);
+  try { return psdSize(await readAt(file, 0, 26)); }
+  finally { await file.close(); }
+}
+
+function psdSize(head: Buffer) {
+  if (head.length < 26 || head.toString('latin1', 0, 4) !== '8BPS' || head.readUInt16BE(4) !== 1 || head.readUIntBE(6, 6) !== 0) return undefined;
+  const channels = head.readUInt16BE(12);
+  const size = { width: head.readUInt32BE(18), height: head.readUInt32BE(14) };
+  if (channels < 1 || channels > 56 || ![1, 8, 16, 32].includes(head.readUInt16BE(22))) return undefined;
+  return size.width > 0 && size.height > 0 ? size : undefined;
 }
 
 function gifHeader(head: Buffer): ImageHeader | undefined {

@@ -1,4 +1,4 @@
-import { Refusal, type ModuleAsset, defineTool } from '@sanaa/contracts';
+import { defineTool, isNativeCraftAsset, Refusal, type ModuleAsset } from '@sanaa/contracts';
 import { createCatalogs } from '@sanaa/craft/catalog';
 import type { DocumentPlan, DocumentRuntime } from '@sanaa/craft/document';
 import { toolRisks } from '@sanaa/craft/job';
@@ -64,5 +64,5 @@ function plan(operation: string, target: { id: string; assetId: string | null; s
 }
 
 export function materialSource(asset: ModuleAsset) {
-  if (asset.mime !== 'application/x-craft-project' || !/\.(?:mcraft|sbs)$/i.test(asset.name)) throw new Refusal('invalid_input', 'Choose a MaterialCraft package from the Library.');
+  if (!isNativeCraftAsset(asset, 'materialcraft')) throw new Refusal('invalid_input', 'Choose a MaterialCraft package from the Library.');
 }

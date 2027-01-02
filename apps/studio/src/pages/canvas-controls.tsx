@@ -1,5 +1,5 @@
 import { Button } from '@jini-ai/ui-kit/react';
-import type { CanvasMode } from '@sanaa/contracts';
+import { svgImportMessage, type CanvasMode } from '@sanaa/contracts';
 import type { useCanvas } from './canvas-model.js';
 import { Fields } from '../shared/controls.js';
 
@@ -54,7 +54,7 @@ export function VectorCommands({ model }: { model: Model }) {
   return <>
     <Fields title="Vector" button="Import SVG" onSubmit={model.importSvg}>
       <label>{t('Simple SVG file')}<input name="svg" type="file" accept=".svg,image/svg+xml" required/></label>
-      <input name="svgError" type="hidden" value={t('Pick an SVG file under 96 KB.')}/>
+      <input name="svgError" type="hidden" value={t(svgImportMessage)}/>
     </Fields>
     {eligible && <div className="canvas-commands">
       <Button variant="secondary" agentHandle="canvas-union" onPress={model.union}>{t('Union')}</Button>

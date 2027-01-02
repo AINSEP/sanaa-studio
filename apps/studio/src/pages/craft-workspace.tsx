@@ -1,34 +1,13 @@
 import { readAssetPage, type AssetProblem } from '../shared/library-reads.js';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { LoadFailureNotice, useT } from '@jini-ai/ui';
-import { craftFinalStates, craftJob, id, monitoringNotice, type Asset, type MediaKind, type ModuleViewHost } from '@sanaa/contracts';
-import { useFollowJob } from '../shared/job-follower.js';
+import { monitoringNotice, type Asset, type MediaKind, type ModuleViewHost } from '@sanaa/contracts';
 import { LibraryProblem } from '../shared/library-problem.js';
 import { SelectEntity } from '../shared/controls.js';
 import { PageHeader, WorkspaceFrame } from '../shared/page-chrome.js';
+import { jobRunning, outcomeText, type CraftJobModel, type CraftJobView } from './craft-job.js';
 
 export type CraftAssetList = Asset[] & { incomplete?: true; problem?: AssetProblem; retry?(): Promise<void> };
-const jobSchema = craftJob.extend({ assetId: id.nullable() }).loose();
-type WorkspaceJob = NonNullable<ReturnType<typeof jobSchema.safeParse>['data']>;
-
-export function useCraftWorkspace(host: ModuleViewHost, tool: string) {
-  const [job, setJob] = useState<WorkspaceJob>();
-  const [submitting, setSubmitting] = useState(false);
-  const active = job !== undefined && !craftFinalStates.includes(job.state);
-  const monitoring = useFollowJob({ follow: host.followJob, tool, id: active ? job.id : undefined, seed: job, onUpdate: value => {
-    const next = jobSchema.safeParse(value).data;
-    if (next) setJob(current => current?.id === next.id ? next : current);
-  } });
-  return {
-    monitoring, job, busy: submitting || active,
-    async run(action: () => Promise<unknown>) {
-      setSubmitting(true);
-      setJob(undefined);
-      try { setJob(jobSchema.safeParse(await action()).data); }
-      finally { setSubmitting(false); }
-    },
-  };
-}
 
 export function useCraftAssets(read: ModuleViewHost['read'], revision: string | undefined, { accepts, kind }: { accepts(asset: Asset): boolean; kind?: MediaKind }): CraftAssetList | undefined {
   const [value, setValue] = useState<CraftAssetList>();
@@ -77,18 +56,23 @@ function markIncomplete(assets: CraftAssetList, page: Awaited<ReturnType<typeof 
   assets.incomplete = true;
 }
 
+/** Shown above a picker whose Library read failed or stopped early, so the list never looks complete or empty. */
+export function CraftLibraryProblem({ assets, t }: { assets?: CraftAssetList; t: ModuleViewHost['t'] }) {
+  return assets?.incomplete && <LibraryProblem t={t} read={{ ...assets.problem, state: assets.length ? 'incomplete' : 'failed' }} retry={() => assets.retry?.()}/>;
+}
+
 export function CraftAssets({ assets }: { assets?: CraftAssetList }) {
   const t = useT();
   if (!assets) return <p>{t('Loading Library assets…')}</p>;
   if (!assets.length && !assets.incomplete) return <p>{t('Import a supported file into the Library to use it here.')}</p>;
   return <>
-    {assets.incomplete && <LibraryProblem t={t} read={{ ...assets.problem, state: assets.length ? 'incomplete' : 'failed' }} retry={() => assets.retry?.()}/>}
+    <CraftLibraryProblem assets={assets} t={t}/>
     {assets.length > 0 && <SelectEntity name="assetId" label="Library asset" values={assets}/>}
   </>;
 }
 
 export function CraftWorkspace({ title, job, monitoring, children }: {
-  title: string; job?: WorkspaceJob; monitoring: ReturnType<typeof useFollowJob>; children: ReactNode;
+  title: string; job?: CraftJobView; monitoring: CraftJobModel['monitoring']; children: ReactNode;
 }) {
   const t = useT();
   return <WorkspaceFrame><section className="page">
@@ -99,13 +83,17 @@ export function CraftWorkspace({ title, job, monitoring, children }: {
   </section></WorkspaceFrame>;
 }
 
-function CraftJobStatus({ job }: { job: WorkspaceJob }) {
+function CraftJobStatus({ job }: { job: CraftJobView }) {
   const t = useT();
-  if (job.state === 'failed' || job.state === 'cancelled') return <p role="alert">{job.message}{job.errorId && ' (' + job.errorId + ')'}</p>;
+  const notices = job.notices.map(notice => <p key={notice}>{t(notice)}</p>);
   if (job.state === 'succeeded') return <div role="status">
-    <p>{t('Saved to Library.')}</p>
-    {job.notices.map(notice => <p key={notice}>{notice}</p>)}
+    <p>{outcomeText(job, t)}</p>
+    {notices}
   </div>;
+  if (!jobRunning(job)) return <>
+    <p role="alert">{outcomeText(job, t)}{job.errorId && ' (' + job.errorId + ')'}</p>
+    {notices}
+  </>;
   return <div role="status">
     <p>{t('Working…')}</p>
     <progress max={1} value={job.progress ?? undefined} aria-label={t('Engine progress')}/>

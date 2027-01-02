@@ -1,30 +1,11 @@
 import { LoadFailureNotice } from '@jini-ai/ui';
 import { Button } from '@jini-ai/ui-kit/react';
-import { useCallback, useState, type ChangeEvent } from 'react';
-import { craftFinalStates, monitoringNotice, type Asset, type ModuleViewHost } from '@sanaa/contracts';
-import { documentJob } from '@sanaa/craft/document';
+import type { ChangeEvent } from 'react';
+import { monitoringNotice, type Asset, type ModuleViewHost } from '@sanaa/contracts';
 export { usePicker as useCraftAssets } from './craft-assets.js';
-import { useFollowJob } from '../shared/job-follower.js';
 import { LibraryProblem } from '../shared/library-problem.js';
 import type { usePicker } from './craft-assets.js';
-
-const jobResult = documentJob;
-
-export function useCraftJob(host: ModuleViewHost, statusTool: string) {
-  const [job, setJob] = useState<ReturnType<typeof jobResult.parse>>();
-  const [pending, setPending] = useState(false);
-  const active = job !== undefined && !craftFinalStates.includes(job.state);
-  const monitoring = useFollowJob({ follow: host.followJob, tool: statusTool, id: active ? job.id : undefined, seed: job, onUpdate: value => {
-    const result = jobResult.safeParse(value).data;
-    if (result) setJob(current => current?.id === result.id ? result : current);
-  } });
-  const start = useCallback(async (work: Promise<unknown>) => {
-    setPending(true);
-    try { setJob(jobResult.safeParse(await work).data); }
-    finally { setPending(false); }
-  }, []);
-  return { monitoring, start, busy: pending || active, job, revision: job?.state === 'succeeded' ? job.id : undefined };
-}
+import { outcomeText, type CraftJobModel } from './craft-job.js';
 
 export function CraftAssetPicker({ t, library, items = library.items, value, select }: {
   t: ModuleViewHost['t']; library: ReturnType<typeof usePicker>;
@@ -41,7 +22,9 @@ export function CraftAssetPicker({ t, library, items = library.items, value, sel
   </>;
 }
 
-export function CraftJobStatus({ model, t }: { model: ReturnType<typeof useCraftJob>; t: ModuleViewHost['t'] }) {
+type Status = { model: Pick<CraftJobModel, 'busy' | 'job' | 'monitoring'>; t: ModuleViewHost['t'] };
+
+export function CraftJobStatus({ model, t }: Status) {
   const { monitoring } = model;
   return <>
     <JobState model={model} t={t}/>
@@ -49,10 +32,12 @@ export function CraftJobStatus({ model, t }: { model: ReturnType<typeof useCraft
   </>;
 }
 
-function JobState({ model, t }: { model: ReturnType<typeof useCraftJob>; t: ModuleViewHost['t'] }) {
+function JobState({ model, t }: Status) {
   const { job } = model;
   if (model.busy) return <progress max={1} value={job?.progress ?? undefined} aria-label={t('Craft job progress')}/>;
-  if (job?.state === 'succeeded') return <p role="status">{t('Saved to Library.')}</p>;
-  if (job?.message) return <p role="status">{job.message}{job.errorId && ' (' + job.errorId + ')'}</p>;
-  return null;
+  if (!job) return null;
+  return <>
+    <p role="status">{outcomeText(job, t)}{job.errorId && ' (' + job.errorId + ')'}</p>
+    {job.notices.map(notice => <p key={notice}>{t(notice)}</p>)}
+  </>;
 }

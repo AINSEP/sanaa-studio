@@ -20,8 +20,8 @@ const production: { panels: PanelViews; pages: PageViews } = {
     'photocraft.adjust': lazyView('photocraft.adjust', () => import('@sanaa/photocraft/ui').then(ui => ({ default: ui.AdjustPanel }))),
   },
   pages: {
-    'lightcraft.page': titled('Develop photos', lazyView('lightcraft.page', () => import('@sanaa/lightcraft/ui').then(ui => ({ default: ui.LightcraftPage })))),
-    'pdfcraft.page': titled('PDF tools', lazyView('PdfcraftPage', () => import('@sanaa/pdfcraft/ui').then(ui => ({ default: ui.PdfcraftPage })))),
+    'lightcraft.page': titled('Develop photos', lazyView('lightcraft.page', () => import('./pages/LightcraftPage.js').then(page => ({ default: page.LightcraftPage })))),
+    'pdfcraft.page': titled('PDF tools', lazyView('PdfcraftPage', () => import('./pages/PdfcraftPage.js').then(page => ({ default: page.PdfcraftPage })))),
     'soundcraft.edit': lazyView('soundcraft.edit', () => import('./pages/SoundCraftPage.js')),
     'texturecraft.edit': lazyView('texturecraft.edit', () => import('./pages/TextureCraftPage.js')),
     'effectcraft.page': lazyView('effectcraft.page', () => import('./pages/EffectCraftPage.js').then(page => ({ default: page.EffectCraftPage }))),

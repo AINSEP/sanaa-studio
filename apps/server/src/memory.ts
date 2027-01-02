@@ -14,13 +14,10 @@ type MemoryPorts = ProcessTree & {
 };
 type Sample = Omit<MemorySnapshot, 'pollIntervalMs'> & { usageAt: number; completedAt: number };
 
-function ownedProcesses(rows: ProcessUsage[], pid: number) {
-  const owned = new Set([pid]);
-  let size = 0;
-  while (owned.size > size) {
-    size = owned.size;
-    for (const row of rows) if (owned.has(row.ppid)) owned.add(row.pid);
-  }
+function ownedProcesses(rows: ProcessUsage[], rootPid: number) {
+  // The root is always part of its own tree, so a snapshot taken without it still shows what runs below.
+  const tree = selectProcessTree({ rows: [{ pid: rootPid, ppid: 0 }, ...rows.map(({ pid, ppid }) => ({ pid, ppid }))], rootPid });
+  const owned = new Set(tree.map(row => row.pid));
   return rows.filter(row => owned.has(row.pid) && !['ps', 'powershell.exe', 'pwsh'].includes(row.name.toLowerCase()));
 }
 

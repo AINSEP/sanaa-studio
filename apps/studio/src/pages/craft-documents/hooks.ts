@@ -1,12 +1,10 @@
 import { useCallback, useState } from 'react';
-import { craftFinalStates, craftJob, isNativeCraftAsset, type Asset, type ModuleViewHost } from '@sanaa/contracts';
+import { isNativeCraftAsset, type Asset, type ModuleViewHost } from '@sanaa/contracts';
 import { z } from 'zod';
-import { useFollowJob } from '../../shared/job-follower.js';
-import { newerJob } from '../../shared/job-events.js';
+import { useCraftJob } from '../craft-job.js';
 import { useCraftAssets } from '../craft-workspace.js';
 
 const inspection = z.object({ text: z.string() });
-const jobValue = craftJob.loose();
 
 export type DocumentActions = ReturnType<typeof craftActions>;
 
@@ -37,50 +35,26 @@ export function isCraftPageAsset(item: Pick<Asset, 'mime' | 'name' | 'provenance
   return Object.hasOwn(formats, item.mime) || isNativeCraftAsset(item, engine);
 }
 
-export function useCraftActions(actions: DocumentActions, follow: ModuleViewHost['followJob']) {
+export function useCraftActions(actions: DocumentActions, followJob: ModuleViewHost['followJob']) {
   const [assetId, setAssetId] = useState('');
   const [text, setText] = useState<string>();
-  const [job, setJob] = useState<z.output<typeof jobValue>>();
-  const [waiting, setWaiting] = useState(false);
-  const running = job !== undefined && !craftFinalStates.includes(job.state);
-  const monitoring = useFollowJob({ follow, tool: actions.jobTool, id: running ? job.id : undefined, seed: job, onUpdate: update => {
-    const parsed = jobValue.safeParse(update).data;
-    if (parsed) setJob(current => current?.id === parsed.id ? newerJob(current, parsed) : current);
-  } });
-  const busy = waiting || running;
+  const [asking, setAsking] = useState(false);
+  const { job, monitoring, starting, running, start, update, clear } = useCraftJob({ followJob }, actions.jobTool);
+  const waiting = asking || starting;
+  const ask = async (work: () => Promise<void>) => {
+    setAsking(true);
+    try { await work(); }
+    finally { setAsking(false); }
+  };
   const select = (value: string) => {
     setAssetId(value);
     setText(undefined);
-    setJob(undefined);
+    clear();
   };
-  const inspect = async () => {
-    setWaiting(true);
-    try { setText(inspection.safeParse(await actions.inspect(assetId)).data?.text); }
-    finally { setWaiting(false); }
+  const inspect = () => ask(async () => setText(inspection.safeParse(await actions.inspect(assetId)).data?.text));
+  const exportPdf = () => start(() => actions.exportPdf(assetId));
+  const cancel = async () => {
+    if (running && job) await ask(async () => update(await actions.cancel(job.id)));
   };
-  const exportPdf = async () => {
-    setWaiting(true);
-    try {
-      const queued = jobValue.safeParse(await actions.exportPdf(assetId)).data;
-      if (queued) setJob(queued);
-    } finally { setWaiting(false); }
-  };
-  const cancel = () => cancelExport({ job, running, actions, setJob, setWaiting });
-  return { monitoring, assetId, select, text, job, waiting, running, busy, inspect, exportPdf, cancel };
-}
-
-
-type Job = z.output<typeof jobValue>;
-async function cancelExport({ job, running, actions, setWaiting, setJob }: {
-  job?: Job; running: boolean; actions: DocumentActions;
-  setWaiting(waiting: boolean): void; setJob(update: (current?: Job) => Job | undefined): void;
-}) {
-  if (!running || !job) return;
-  setWaiting(true);
-  try {
-    const stopped = jobValue.safeParse(await actions.cancel(job.id)).data;
-    if (stopped && craftFinalStates.includes(stopped.state)) {
-      setJob(current => current?.id === stopped.id ? newerJob(current, stopped) : current);
-    }
-  } finally { setWaiting(false); }
+  return { monitoring, assetId, select, text, job, waiting, running, busy: waiting || running, inspect, exportPdf, cancel };
 }

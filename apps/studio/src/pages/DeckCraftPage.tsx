@@ -4,14 +4,12 @@ import { useState, type FormEvent } from 'react';
 import { isNativeCraftAsset, pptxMime, type Asset, type ModulePageProps, type ModuleViewHost } from '@sanaa/contracts';
 import { z } from 'zod';
 import { field } from '../shared/controls.js';
-import { CraftAssetPicker, CraftJobStatus, useCraftJob } from './craft-controls.js';
+import { CraftAssetPicker, CraftJobStatus } from './craft-controls.js';
+import { useCraftJob } from './craft-job.js';
+import './craft-pages.css';
 
 const inspected = z.object({ assetId: z.string(), inspection: z.string() });
-function presentation(asset: Asset) {
-  if (asset.mime === pptxMime) return true;
-  return isNativeCraftAsset(asset, 'deckcraft') ||
-    (asset.mime === 'application/x-craft-project' && asset.provenance?.operation.startsWith('deck.') === true);
-}
+const presentation = (asset: Asset) => asset.mime === pptxMime || isNativeCraftAsset(asset, 'deckcraft');
 
 export function DeckCraftPage({ host }: ModulePageProps) {
   const { t } = host;

@@ -187,6 +187,25 @@ test('sources outside the allow-list, mislabelled or over 268 megapixels are ref
   assert.deepEqual(await readdir(context.staging), []);
 }));
 
+test('a source wider or taller than 16384 pixels is refused before any launch, whatever its type', posixOnly, () => withEngine({}, async context => {
+  const cases: [string, Buffer][] = [
+    ['image/png', pngBytes(16_385, 1)], ['image/jpeg', jpegBytes(1, 16_385)], ['image/webp', webpBytes(16_385, 1)], [psdMime, psdBytes(1, 16_385)],
+  ];
+  for (const [mime, bytes] of cases) {
+    await writeFile(context.library, bytes);
+    const source = { path: context.library, mime };
+    const tooLarge = refusal('invalid_input', /16384 pixels a side/);
+    await assert.rejects(runOf(context, { source }), tooLarge, mime);
+    await assert.rejects(context.engine.inspect({ source, signal: signal() }), tooLarge, mime);
+    await assert.rejects(context.engine.runAny({
+      source, output: join(context.staging, 'result.png'), steps: [], format: 'png', signal: signal(), progress: () => undefined,
+    }), tooLarge, mime);
+  }
+  const launched = await lines(join(context.bin, 'launches.log'));
+  assert.ok(!launched.some(launch => ['run', 'info', 'mcp'].includes(launch)));
+  assert.deepEqual(await readdir(context.staging), []);
+}));
+
 test('a PSD source is staged as source.psd and flattened to the requested format', posixOnly, () => withEngine({}, async context => {
   await writeFile(context.library, psdBytes(40, 30));
   const source = { path: context.library, mime: psdMime };
