@@ -1,4 +1,6 @@
 const key = 'sanaa.tab.inUse';
+/** Names this tab to the server, so that a reply or a save started here keeps to the editors open here. */
+export const studioTabId = crypto.randomUUID();
 let studioTab: ReturnType<typeof createStudioTab> | undefined;
 
 export function startStudioTab() {

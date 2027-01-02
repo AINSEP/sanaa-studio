@@ -199,7 +199,7 @@ function prepareRun(deps: Dependencies, input: ChatInput) {
     role: 'assistant', content: '', agentId: input.provider, runId: id, runStatus: 'running' };
   if (input.userMessageId === assistant.id) throw new Refusal('invalid_input', 'Chat message IDs must be distinct.');
   const token = deps.token();
-  return createRun({ id, token, assistant, now: deps.now, redactor: deps.redactReply(token),
+  return createRun({ id, token, assistant, tab: input.tab, now: deps.now, redactor: deps.redactReply(token),
     timing: (stage, ms) => deps.timing?.({ id, provider: input.provider, stage, ms }) });
 }
 async function readHistory(history: ChatHistory, id: string, active: () => Run | undefined): Promise<ChatMessage[]> {

@@ -11,8 +11,13 @@ export type EditorCapability = typeof editorCapability[keyof typeof editorCapabi
 export const editorTransferPath = '/api/editor/transfers/';
 export const editorConnectionPath = '/api/editor/connection';
 
-/** A page reports which module and pinned version it has mounted, with its live session's bind token. */
-export const editorConnection = z.strictObject({ moduleId: z.string().min(1).max(64), version: z.string().min(1).max(32), bindToken: z.string().min(1).max(200) });
+/**
+ * A page reports which module and pinned version it has mounted, with its live session's bind token. `tab` names the
+ * Studio tab, and stays the same when its session reconnects with a new token.
+ */
+export const editorConnection = z.strictObject({
+  moduleId: z.string().min(1).max(64), version: z.string().min(1).max(32), bindToken: z.string().min(1).max(200), tab: z.string().min(1).max(64),
+});
 export type EditorConnection = z.output<typeof editorConnection>;
 
 const transfer = z.string().min(1).max(64);
@@ -134,8 +139,16 @@ export type EditorDocumentPort = {
    * colour as #rrggbb, for an editor with a setting for it.
    */
   theme?(scheme: ColorScheme, accent?: string): Promise<unknown>;
-  /** Page side only: the Library now has what the last `save` gave. */
-  filed?(): void;
+  /**
+   * Page side only: the Library now has what the last `save` gave. Names that document as `changed` does, for an editor
+   * that tells its documents apart.
+   */
+  filed?(): string | undefined;
+  /**
+   * Page side only, for an editor that holds several documents: whether another one is open besides the one in front. Its
+   * Save only reaches the front one.
+   */
+  others?(): Promise<boolean>;
   /**
    * Page side only, for an editor Studio can reload: check that throwing its page away loses nothing, given that the
    * Library has its open document. Rejects, leaving every document in place, when that is not certain (with
@@ -146,33 +159,53 @@ export type EditorDocumentPort = {
 /** Where the chat goes on an editor page: `over` the editor's own right-hand column, or `beside` a narrowed editor. */
 export type EditorPanelPlace = 'over' | 'beside';
 /**
- * `changed`: the owner edited by hand. `saveRequested`: the owner used the editor's own Save. `exported`: the editor
+ * `changed`: the open document was edited in place, by hand or by commands; `document` names it, always the same way, for
+ * an editor that tells its documents apart. `saveRequested`: the owner used the editor's own Save. `exported`: the editor
  * handed over a file that is not the open document, such as an export, where on its own it would have downloaded it.
  * `panel`: the editor's right-hand column appeared (`over`) or went away (`beside`), for an editor that does not always
  * show it.
  */
 export type EditorDocumentEvents = {
-  changed(): void; saveRequested(): void; exported?(file: EditorDocument): void; panel?(place: EditorPanelPlace): void;
+  changed(document?: string): void; saveRequested(): void; exported?(file: EditorDocument): void; panel?(place: EditorPanelPlace): void;
 };
-/** A page's document as the server holds it: `saved` tells the page the Library now has the document of that name. */
-export type LiveEditorDocument = EditorDocumentPort & { saved(name: string): Promise<void> };
+/**
+ * A page's document as the server holds it: `saved` tells the page the Library now has the document of that name. Every
+ * call goes to the one Studio tab it was connected to, `tab`, or is refused once that tab is gone.
+ */
+export type LiveEditorDocument = EditorDocumentPort & { tab?: string; saved(name: string): Promise<void> };
 /** How a swap recognises the document it expects: the SHA-256 of its saved bytes. */
 export async function documentDigest(bytes: Uint8Array) {
   const hash = await crypto.subtle.digest('SHA-256', new Uint8Array(bytes));
   return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
 }
-/** The server's view of editor pages. `connect` waits briefly for a page of this module at this engine version. */
+/**
+ * The server's view of editor pages. `connect` waits briefly for a page of this module at this engine version: the one
+ * in `tab`, or without it the one that connected last.
+ */
 export type LiveEditors = {
   /** Bring a module's editor into view after an agent opens a file. */
   show?(moduleId: string): void;
-  connect(required: { moduleId: string; version: string; signal: AbortSignal }): Promise<LiveEditorDocument>;
+  /** The tab whose editor of this module connected last. */
+  newestTab?(moduleId: string): string | undefined;
+  connect(required: { moduleId: string; version: string; signal: AbortSignal; tab?: string | undefined }): Promise<LiveEditorDocument>;
 };
 
-/** The three things swapping needs from an editor page. Closing before opening keeps one tab per round trip. */
+/** The three things swapping needs from an editor page. Closing the previous document keeps one tab per round trip. */
 export type DocumentPage = {
   open(document: EditorDocument): Promise<unknown>;
   save(): Promise<EditorDocument>;
   close(): Promise<unknown>;
+  /**
+   * Only for an editor that can hold the edited document next to the one it replaces. While that is the `only` one open,
+   * a swap closes it after the edited one has opened, so the editor never stands empty. `closePrevious` closes the one
+   * behind, leaves the edited one in front, and says whether it did; a box over the edited one can prevent it, which
+   * `held` is told. Nothing is saved while both are open.
+   */
+  beside?: {
+    only(): Promise<boolean>;
+    closePrevious(): Promise<boolean>;
+    held?(previous: EditorDocument): void;
+  };
   /**
    * Whether a new document that opened but failed to save this way may be behind a box that can be answered. The swap
    * then stays instead of being undone, and nothing is typed into the box. Only for an editor with a `screen`, and one
@@ -192,17 +225,25 @@ const sameBytes: Unchanged = async (current, expected) => await documentDigest(c
 export async function swapDocument(page: DocumentPage, { expected, next, deliver }: ReplaceRequest, unchanged = sameBytes): Promise<ReplaceResult> {
   const current = await page.save();
   if (current.name !== next.name || !await unchanged(current, expected)) return { replaced: false, current };
-  await page.close();
-  return { replaced: true, ...await openOrRestore(page, { next, deliver }, current) };
+  const beside = await page.beside?.only() ? page.beside : undefined;
+  if (!beside) await page.close();
+  return { replaced: true, ...await openOrRestore(page, { next, deliver, beside }, current) };
 }
 
+type Opening = Omit<ReplaceRequest, 'expected'> & { beside: DocumentPage['beside'] };
+
 /** Unless a box is up, a failure leaves only the previous document open, so what the caller is told matches the screen. */
-async function openOrRestore(page: DocumentPage, { next, deliver }: Omit<ReplaceRequest, 'expected'>, previous: EditorDocument) {
+async function openOrRestore(page: DocumentPage, { next, deliver, beside }: Opening, previous: EditorDocument) {
+  let open = beside !== undefined;
   const restore = async (error: unknown): Promise<never> => {
-    await page.open(previous);
+    if (!open) await page.open(previous);
     throw error;
   };
   await page.open(next).catch(restore);
+  if (beside) {
+    open = !await beside.closePrevious().catch(() => false);
+    if (open) beside.held?.(previous);
+  }
   const saved = async () => {
     const document = await page.save();
     await deliver?.(document);

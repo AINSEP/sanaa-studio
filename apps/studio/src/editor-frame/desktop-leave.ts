@@ -5,6 +5,8 @@ type Editor = {
   label: string;
   names(): readonly string[];
   guardsLeaving(): boolean;
+  /** Whether the editor holds, or may hold, another document than the one its Save reaches. */
+  others?(): Promise<boolean>;
   save(): Promise<boolean>;
 };
 
@@ -26,10 +28,20 @@ export function openWork() {
       for (const editor of editors) {
         if (dirty(editor) && !await editor.save().catch(() => false)) return false;
       }
-      // An editor can have named edits in several documents, while its Save reaches only the one in front.
-      return [...editors].every(editor => editor.names().length === 0);
+      // An editor can have edits in several documents, while its Save reaches only the one in front.
+      for (const editor of editors) if (await holdsMore(editor)) return false;
+      return true;
     },
   };
+}
+
+/**
+ * After a save. PhotoCraft never counts what Studio takes from it as saved, so a guard that stays up means unsaved work
+ * only where another document could hold it.
+ */
+async function holdsMore(editor: Editor) {
+  if (editor.names().length > 0) return true;
+  return editor.guardsLeaving() && await editor.others?.().catch(() => true) === true;
 }
 
 export const desktopWork = openWork();

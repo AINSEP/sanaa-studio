@@ -59,6 +59,7 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
     execute: ({ command, params }) => runSettled(host, light, { command, params }),
     mark: () => light.active().then(({ id, develop }) => JSON.stringify([id, develop])),
     document: async () => String((await light.active()).id),
+    lasting: true,
     // LightCraft's Undo spans its whole library, so the photo's earlier settings are put back instead.
     undo: target => light.run('develop.merge', { settings: (JSON.parse(target) as [number, unknown])[1], label: 'Undo AI edit' }),
     unsaved: async () => {

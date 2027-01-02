@@ -1,5 +1,5 @@
 import { type DocumentPage, type EditorDocument, type EditorDocumentEvents } from '@sanaa/contracts';
-import { chooseFile, frameView, hostPage, type HostPage, type KeyPress, pressKey } from '@sanaa/contracts/browser';
+import { besideInTabs, chooseFile, type EditorTabs, frameView, hostPage, type HostPage, type KeyPress, pressKey, tabStrip } from '@sanaa/contracts/browser';
 
 /*
  * Everything Studio knows about PdfCraft's page. It is opened with `?host=parent`, PdfCraft's documented embedding
@@ -9,25 +9,36 @@ import { chooseFile, frameView, hostPage, type HostPage, type KeyPress, pressKey
  */
 
 type State = { frame: HTMLIFrameElement; host: HostPage; events?: EditorDocumentEvents };
-export type PdfPage = DocumentPage & Pick<HostPage, 'loaded' | 'changes' | 'watch'>;
+export type PdfPage = DocumentPage & Pick<HostPage, 'loaded' | 'changes' | 'watch'> & { tabs: EditorTabs };
 
 /** PdfCraft does not confirm a close or an open: this is how long a new frame takes to show either. */
 const settleMs = 600;
 /** How often to look again for an opened document that is not in front yet. */
 const openLooks = 3;
+/** The title and the document tabs under it, in CSS pixels. */
+const tabsHeight = 60;
 const noOpen = 'PdfCraft did not open the file. Close any open dialog in the editor, answer any password prompt and keep its tab visible.';
 const shortcuts = {
   open: { key: 'o', code: 'KeyO', command: true },
   save: { key: 's', code: 'KeyS', command: true },
   close: { key: 'w', code: 'KeyW', command: true },
+  next: { key: 'Tab', code: 'Tab', command: true },
+  previous: { key: 'Tab', code: 'Tab', command: true, shift: true },
 } as const satisfies Record<string, KeyPress>;
 
 export function pdfPage(frame: HTMLIFrameElement): PdfPage {
   const host = hostPage(frame, { label: 'PdfCraft', prefix: 'pdfcraft', documents: /\.pdf$/i });
   const state: State = { frame, host };
-  return {
+  const tabs: EditorTabs = {
+    look: async () => tabStrip(frameView(frame), canvasOf(state), tabsHeight),
+    press: async way => {
+      press(state, shortcuts[way]);
+      await host.wait(settleMs);
+    },
+  };
+  const page = {
     loaded: host.loaded,
-    open: async document => {
+    open: async (document: EditorDocument) => {
       await host.loaded();
       await open(state, document);
     },
@@ -37,11 +48,12 @@ export function pdfPage(frame: HTMLIFrameElement): PdfPage {
       await host.wait(settleMs);
     },
     changes: host.changes,
-    watch: events => {
+    watch: (events: EditorDocumentEvents) => {
       state.events = events;
       return host.watch(events);
     },
   };
+  return { ...page, tabs, beside: besideInTabs(tabs, page) };
 }
 
 async function open(state: State, document: EditorDocument) {
@@ -75,9 +87,12 @@ function sameDocument(front: EditorDocument, opened: EditorDocument) {
 
 const save = (state: State) => state.host.file(() => press(state, shortcuts.save));
 
-function press(state: State, key: KeyPress) {
-  const view = frameView(state.frame);
-  const canvas = view.document.getElementById('pdfcraft');
+function canvasOf(state: State) {
+  const canvas = frameView(state.frame).document.getElementById('pdfcraft');
   if (!canvas) throw new Error('PdfCraft is still loading.');
-  pressKey(view, canvas, key);
+  return canvas as HTMLCanvasElement;
+}
+
+function press(state: State, key: KeyPress) {
+  pressKey(frameView(state.frame), canvasOf(state), key);
 }

@@ -51,6 +51,8 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
     // VectorCraft writes the same document as the same bytes; selecting and zooming do not change them.
     mark: async () => await vector.uid() + ':' + await documentDigest(await vector.file('vectorcraft')),
     document: vector.uid,
+    lasting: true,
+    count: vector.count,
     undo: () => vector.execute('edit.undo'),
     look: async () => {
       const info = await vector.inspect();
@@ -71,6 +73,7 @@ function calls(frame: HTMLIFrameElement) {
     const { documents, activeDocument } = await (await api()).uiInspect();
     return documents[activeDocument]?.title;
   };
+  const count = async () => (await (await api()).uiInspect()).documents.length;
   // VectorCraft writes a refused command into its own status bar, so it is not asked about a document it has not got.
   const inspect = async () => {
     if (!await title()) throw new Error('No document is open in VectorCraft.');
@@ -83,7 +86,7 @@ function calls(frame: HTMLIFrameElement) {
    */
   const file = async (format: string, options = {}) =>
     decodeBase64((await execute('document.export', { format, ...options }) as { dataBase64: string }).dataBase64);
-  return { execute, title, inspect, uid, file };
+  return { execute, title, count, inspect, uid, file };
 }
 type Calls = ReturnType<typeof calls>;
 

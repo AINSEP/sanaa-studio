@@ -51,6 +51,9 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
     // FigCraft writes the same document as the same bytes; selecting and scrolling do not change them.
     mark: async () => (await fig.doc()).id + ':' + await digest(),
     document: async () => String((await fig.doc()).id),
+    lasting: true,
+    // When it does not say, there may be others.
+    count: async () => (await fig.doc()).documents ?? Infinity,
     // `file` follows the step to whichever page it was made on.
     undo: () => fig.execute('edit.undo', { scope: 'file' }),
     unsaved: async () => {

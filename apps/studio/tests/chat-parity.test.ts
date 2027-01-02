@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { deferred } from '../../../development/test-support/deferred.js';
 import test from 'node:test';
 import { createApi } from '../src/shared/api.js';
+import { studioTabId } from '../src/shared/studio-tab.js';
 
 test('Studio and front-end agent calls cross the same dispatcher with different caller routes', async () => {
   const captured: Request[] = [];
@@ -32,7 +33,7 @@ test('the dock binds the selected CLI to chat.send and preserves text and MCP to
     signal: AbortSignal.timeout(5000) }, { onDone: done.resolve, onError: done.reject, onEvent: () => undefined });
   const request = await captured.promise;
   assert.equal(new URL(request.url).pathname, '/api/chat');
-  assert.deepEqual(await request.json(), { message: 'Current page?', provider: 'codex', runId });
+  assert.deepEqual(await request.json(), { message: 'Current page?', provider: 'codex', runId, tab: studioTabId });
   assert.deepEqual(await done.promise, [{ kind: 'text', text: 'hello ' }, { kind: 'tool_use', name: 'get_page_context', id: 'tool-1', input: {} }]);
 });
 
@@ -59,7 +60,7 @@ test('the transport forwards conversation identity and sends Stop using the same
     onDone: () => { done++; },
   });
   await transport.stopRun(runId);
-  assert.deepEqual(await (await captured.promise).json(), { message: 'Hello', provider: 'gemini', conversationId, runId, reasoning: 'medium' });
+  assert.deepEqual(await (await captured.promise).json(), { message: 'Hello', provider: 'gemini', conversationId, runId, reasoning: 'medium', tab: studioTabId });
   assert.deepEqual(await (await stop.promise).json(), { id: 'chat.stop', input: { id: runId } });
   assert.equal(await terminal.promise, 'canceled');
   assert.equal(done, 1);

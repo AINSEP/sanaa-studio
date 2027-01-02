@@ -4,16 +4,27 @@
  */
 export function createUnsavedGuard(page: Pick<EventTarget, 'addEventListener' | 'removeEventListener'>) {
   const unsaved = new Set<string>();
+  /** Documents edited in place, by the name their editor gives them, or '' when it does not say which one it was. */
+  const edited = new Set<string>();
   const warn = (event: Event) => { event.preventDefault(); };
   const update = () => {
-    if (unsaved.size) page.addEventListener('beforeunload', warn);
+    if (unsaved.size + edited.size) page.addEventListener('beforeunload', warn);
     else page.removeEventListener('beforeunload', warn);
   };
   return {
-    names: () => [...unsaved],
+    /** What is unsaved, by file name. An edit in place has no file name to show, so all of them are one ''. */
+    names: () => [...unsaved, ...edited.size ? [''] : []],
     changed: (name: string) => { unsaved.add(name); update(); },
     saved: (name: string) => { unsaved.delete(name); update(); },
-    clear: () => { unsaved.clear(); update(); },
+    edited: (document = '') => { edited.add(document); update(); },
+    isEdited: () => edited.size > 0,
+    /** The Library has the edits in this document, or in every one. */
+    kept: (document?: string) => {
+      if (document === undefined) edited.clear();
+      else edited.delete(document);
+      update();
+    },
+    clear: () => { unsaved.clear(); edited.clear(); update(); },
   };
 }
 export type UnsavedGuard = ReturnType<typeof createUnsavedGuard>;

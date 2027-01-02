@@ -1,7 +1,7 @@
-import { type EditorDocument, type EditorDocumentPort, ReleaseBlocked, swapDocument } from '@sanaa/contracts';
+import { type DocumentPage, type EditorDocument, type EditorDocumentPort, ReleaseBlocked, swapDocument } from '@sanaa/contracts';
 import {
-  captureDownload, chooseFile, editorLoadMs, type EditorView, filedCopy, frameView, holdInput, ownerChanges, pageCalls,
-  pause, pressKey, releaseEditor, until,
+  besideInTabs, captureDownload, chooseFile, editorLoadMs, type EditorView, filedCopy, frameView, holdInput, onlyTab, ownerChanges,
+  pageCalls, pause, pressKey, releaseEditor, tabStrip, until,
 } from '@sanaa/contracts/browser';
 
 /*
@@ -24,7 +24,6 @@ const keys = {
 } as const;
 /** The menu row, with the front document's name, and the tabs under it, in CSS pixels. */
 const tabsHeight = 60;
-const looks = 10;
 
 function designPage(view: EditorView) {
   const canvas = (ms = 30_000) => until(() => {
@@ -37,9 +36,9 @@ function designPage(view: EditorView) {
     pressKey(view, await canvas(), keys[key]);
     await pause(settleMs);
   };
-  return {
-    press,
-    tabs: async () => tabStrip(view, await canvas() as HTMLCanvasElement),
+  const tabs = { press, look: async () => tabStrip(view, await canvas() as HTMLCanvasElement, tabsHeight) };
+  const page = {
+    press, tabs,
     loaded: (ms: number) => canvas(ms).then(() => true, () => false),
     async open({ name, bytes }: EditorDocument) {
       const target = await canvas();
@@ -58,31 +57,7 @@ function designPage(view: EditorView) {
       await pause(settleMs);
     },
   };
-}
-
-/**
- * The tab strip as drawn now. The canvas can only be read in the frame that drew it, so ask for a frame and read after
- * it; a canvas read at another time is one flat colour.
- */
-async function tabStrip(view: EditorView, canvas: HTMLCanvasElement) {
-  const height = Math.round(canvas.height * tabsHeight / canvas.clientHeight);
-  for (let attempt = 0; attempt < looks; attempt += 1) {
-    // Any input makes DesignCraft draw again; a modifier on its own does nothing else.
-    canvas.dispatchEvent(new view.KeyboardEvent('keyup', { key: 'Shift', code: 'ShiftLeft', bubbles: true }));
-    const drawn = await new Promise<string | undefined>(resolve => view.requestAnimationFrame(() => view.requestAnimationFrame(() => {
-      const copy = view.document.createElement('canvas');
-      copy.width = canvas.width;
-      copy.height = height;
-      const context = copy.getContext('2d', { willReadFrequently: true });
-      context?.drawImage(canvas, 0, 0);
-      const data = context?.getImageData(0, 0, copy.width, height).data;
-      const pixels = data && new Uint32Array(data.buffer);
-      resolve(pixels?.some(pixel => pixel !== pixels[0]) ? copy.toDataURL() : undefined);
-    })));
-    if (drawn) return drawn;
-    await pause(100);
-  }
-  throw new ReleaseBlocked('unchecked');
+  return { ...page, beside: besideInTabs(tabs, page) } satisfies DocumentPage;
 }
 
 /**
@@ -92,16 +67,12 @@ async function tabStrip(view: EditorView, canvas: HTMLCanvasElement) {
  * it) is shown by opening the filed copy as a second tab, which it must then leave.
  */
 async function onlyDocument(page: ReturnType<typeof designPage>, front: EditorDocument) {
-  const alone = await page.tabs();
-  await page.press('next');
-  if (await page.tabs() !== alone) {
-    await page.press('previous');
-    throw new ReleaseBlocked('other-documents');
-  }
+  const look = () => page.tabs.look().catch(() => { throw new ReleaseBlocked('unchecked'); });
+  if (!await onlyTab({ ...page.tabs, look })) throw new ReleaseBlocked('other-documents');
   await page.open(front);
-  const two = await page.tabs();
+  const two = await look();
   await page.press('next');
-  if (await page.tabs() !== two) return;
+  if (await look() !== two) return;
   await page.close();
   throw new ReleaseBlocked('unchecked');
 }
@@ -126,6 +97,7 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
     open: next => run(page => page.open(next)),
     save: () => run(async page => copy.took(await page.save())),
     filed: copy.filed,
+    others: () => run(async page => !await onlyTab(page.tabs)),
     release: () => releaseEditor(calls, () => frameView(frame), async view => {
       const page = designPage(view);
       const front = await page.save();

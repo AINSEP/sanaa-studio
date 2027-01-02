@@ -87,3 +87,30 @@ test('reverting stops as soon as the document is back where it was', async () =>
     assert.deepEqual(editor.state, { at: 0, undos: 3 * cost });
   }
 });
+
+test('a project is opened over the open one only once the Library has what was saved', async () => {
+  const project = { edits: 0, opened: [] as string[] };
+  const frame = { ownerDocument: { visibilityState: 'visible', activeElement: null } } as unknown as HTMLIFrameElement;
+  const editor = commandDocument(frame, {
+    loaded: async () => true, execute: async () => undefined, undo: async () => undefined, look: async () => { throw new Error('Not looked at.'); },
+    open: async ({ name }) => { project.opened.push(name); project.edits = 0; },
+    opens: () => 'instead',
+    save: async () => ({ name: 'Trip.fcproj', bytes: new Uint8Array() }),
+    mark: async () => String(project.edits),
+  });
+  const open = (name: string) => editor.open({ name, bytes: new Uint8Array() });
+  await open('Trip.fcproj');
+  project.edits = 1;
+  // The Library did not take this one, so it never tells the page.
+  await editor.save();
+  await assert.rejects(open('Other.fcproj'), /Save it first/);
+  await editor.save();
+  // Work done while the Library was writing is not in what it got.
+  project.edits = 2;
+  editor.filed!();
+  await assert.rejects(open('Other.fcproj'), /Save it first/);
+  await editor.save();
+  editor.filed!();
+  await open('Other.fcproj');
+  assert.deepEqual(project.opened, ['Trip.fcproj', 'Other.fcproj']);
+});

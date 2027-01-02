@@ -1,5 +1,5 @@
 /*
- * Studio keeps one connection per editor and the newest wins, so with two browser tabs open a tool could reach the other
+ * A tool the owner asks for uses the editor that connected last, so with two browser tabs open it could reach the other
  * tab's editor. A tab claims its own editor, by connecting it again, right before it asks for a tool that uses it.
  */
 

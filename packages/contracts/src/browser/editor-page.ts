@@ -61,7 +61,7 @@ export function filedCopy() {
   let filed: Uint8Array | undefined;
   return {
     took: (document: EditorDocument) => { taken = document.bytes; return document; },
-    filed: () => { filed = taken; },
+    filed: () => { filed = taken; return undefined; },
     async confirm({ bytes }: EditorDocument) {
       if (!filed || await documentDigest(bytes) !== await documentDigest(filed)) throw new ReleaseBlocked('unconfirmed');
     },
@@ -215,6 +215,10 @@ export type CommandPage = {
   mark(): Promise<string>;
   /** Which document is in front, for an editor that holds several: its Undo only reaches that one. */
   document?(): Promise<string>;
+  /** `document` names a document the same way for as long as it is open, so its unsaved changes can be kept apart. */
+  lasting?: boolean;
+  /** How many documents are open, for an editor that holds several. */
+  count?(): Promise<number>;
   /** Take back one step. `target` is the mark being returned to, for an editor that puts it back instead of undoing. */
   undo(target: string): Promise<unknown>;
   look(): Promise<PageLook>;
@@ -231,7 +235,8 @@ export type CommandPage = {
 };
 /** `ran`: how many commands the edit ran. `moved`: it left another document in front than it started on. */
 type Last = { before: string; after: string; ran: number; moved: boolean };
-type State = { page: CommandPage; frame: HTMLIFrameElement; last?: Last; filed?: string; events?: EditorDocumentEvents };
+/** `filed`: where the document stood when the Library last got it or it was opened. `taken`: where the last save read it. */
+type State = { page: CommandPage; frame: HTMLIFrameElement; last?: Last; filed?: string; taken?: { at: string; document?: string }; events?: EditorDocumentEvents };
 
 /** How many undo steps one command may take to take back. */
 const undosPerStep = 4;
@@ -247,9 +252,11 @@ export function commandDocument(frame: HTMLIFrameElement, page: CommandPage): Ed
     ...page.provide ? { provide: file => run(async () => { await page.provide!(file); }) } : {},
     save: () => run(async () => {
       const saved = await page.save();
-      state.filed = await position(page);
+      state.taken = { at: await position(page), document: await nameFront(page) };
       return saved;
     }),
+    filed: () => { if (state.taken) state.filed = state.taken.at; return state.taken?.document; },
+    ...page.count ? { others: async () => await page.count!() > 1 } : {},
     replace: async () => { throw new Error('This editor changes its open document directly.'); },
     commands: {
       run: steps => run(() => runSteps(state, steps)),
@@ -275,18 +282,29 @@ async function open(state: State, next: EditorDocument) {
   }
   await page.open(next);
   delete state.last;
-  if (place === 'into') state.events?.changed();
-  else state.filed = await position(page);
+  if (place === 'into') return noteChange(state);
+  // A save of the document that was open before says nothing about this one.
+  delete state.taken;
+  state.filed = await position(page);
 }
 
 /** An editor without a document has no history to read. */
 const position = (page: CommandPage) => page.mark().catch(() => '');
 const front = async (page: CommandPage) => await page.document?.().catch(() => '') ?? '';
+/** The front document by the name its unsaved changes are kept under. */
+const nameFront = async (page: CommandPage) => page.lasting ? page.document?.().catch(() => undefined) : undefined;
+/** Told at once when there is no name to ask for. */
+async function noteChange({ page, events }: State) {
+  if (page.lasting) events?.changed(await nameFront(page));
+  else events?.changed();
+}
 
 async function runSteps(state: State, steps: readonly EditorStep[]) {
   const { page } = state;
   const before = await position(page);
   const held = await front(page);
+  // Steps before one that fails have run, so the document counts as changed either way.
+  await noteChange(state);
   const results: string[] = [];
   // Counted before it runs: a command that fails part-way may still have changed something.
   let ran = 0;
@@ -300,7 +318,9 @@ async function runSteps(state: State, steps: readonly EditorStep[]) {
     throw new Error('Step ' + (results.length + 1) + ' (' + steps[results.length]!.command + ') failed: ' + reasonOf(error) + '. ' + done);
   } finally {
     const after = await position(page);
-    if (after !== before) state.last = { before, after, ran, moved: await front(page) !== held };
+    const moved = await front(page) !== held;
+    if (after !== before) state.last = { before, after, ran, moved };
+    if (moved) await noteChange(state);
   }
   return results;
 }
@@ -334,8 +354,8 @@ function watch(state: State, run: Run, events: EditorDocumentEvents) {
   if (page.silent || page.opens) {
     void page.loaded().then(started => started ? run(async () => { state.filed ??= await position(page); }) : undefined).catch(() => undefined);
   }
-  const stops = [page.watch?.(events)];
-  if (page.silent) stops.push(watchInput(state, run, events));
+  const stops = [page.watch?.({ ...events, changed: () => { void noteChange(state); } })];
+  if (page.silent) stops.push(watchInput(state, run));
   return () => { for (const stop of stops) stop?.(); };
 }
 
@@ -347,10 +367,10 @@ async function changedByHand(state: State) {
 }
 
 /** After the owner's own input settles, compare the document with what was last opened or saved. */
-function watchInput(state: State, run: Run, events: EditorDocumentEvents) {
+function watchInput(state: State, run: Run) {
   const view = frameView(state.frame);
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const compare = async () => { if (await changedByHand(state)) events.changed(); };
+  const compare = async () => { if (await changedByHand(state)) await noteChange(state); };
   const onInput = (event: Event) => {
     if (!event.isTrusted) return;
     clearTimeout(timer);

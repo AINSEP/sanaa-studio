@@ -4,7 +4,7 @@ import { droppedBy, operation, sqliteStorageCode, type createErrors } from './er
 import { redactValue } from '@jini-ai/core/redaction';
 import type { ZodError } from 'zod';
 
-type DispatchOptions = { chatSignal?: AbortSignal; agentResult?: boolean; signal?: AbortSignal; onApproval?(entry: Approval): void };
+type DispatchOptions = { chatSignal?: AbortSignal; tab?: string; agentResult?: boolean; signal?: AbortSignal; onApproval?(entry: Approval): void };
 /**
  * Which module activation owns a tool, whether that activation still accepts calls, and the signal that aborts when it
  * is uninstalled. Built-in tools have none.
@@ -34,7 +34,7 @@ export function createDispatcher(required: { registry: ReadonlyMap<string, Tool>
         version: tool.approvalVersion && (() => tool.approvalVersion!(parsed.data)),
         input: parsed.data, approval: call.approval, activation: context.activation, onApproval: context.onApproval });
       try {
-        const raw = await tool.execute(parsed.data, { caller, signal, chatSignal: context.chatSignal });
+        const raw = await tool.execute(parsed.data, { caller, signal, chatSignal: context.chatSignal, tab: context.tab });
         const result = failure.safeParse(raw);
         await audit(required, tool, { input: parsed.data, caller, state: result.success ? 'failed' : 'completed' });
         return result.success ? publicFailure(tool, context, result.data) : ok(secretResult(tool, context, raw));

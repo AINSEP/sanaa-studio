@@ -6,36 +6,48 @@ import type { PageSessions } from './sessions.js';
 import type { Transfers } from './transfers.js';
 
 type Deps = { sessions: PageSessions; transfers: Transfers; connectMs?: number; callMs?: number };
-type Page = { connections: Map<string, EditorConnection>; deps: Deps };
-type Call = { moduleId: string; capability: EditorCapability; input: Record<string, unknown>; signal: AbortSignal };
+/** One editor in one Studio tab. */
+type Place = { moduleId: string; tab: string };
+/** `newest`: by module, the tab whose editor connected last. */
+type Page = { connections: Map<string, EditorConnection>; newest: Map<string, string>; deps: Deps };
+type Call = { place: Place; capability: EditorCapability; input: Record<string, unknown>; signal: AbortSignal };
 
 /** Says what the caller can do itself: open the page, or use the module's tools that need no editor. */
 const notOpen = (moduleId: string) => 'The editor is not open in Studio. Open it with studio.navigate (route "/modules/' + moduleId
   + '/editor") and try again, or work on the Library item with this module\'s other tools, which need no editor.';
+/** Another tab may have it open, but a reply or a save keeps to the tab that started it. */
+const notOpenThere = (moduleId: string) => 'The editor is not open in the Studio tab that asked for this. Open it there with studio.navigate (route "/modules/'
+  + moduleId + '/editor") while the owner can see that tab, or work on the Library item with this module\'s other tools, which need no editor.';
+const keyOf = ({ moduleId, tab }: Place) => moduleId + ' ' + tab;
 const connectMs = 20_000;
 const callMs = 90_000;
 
-/** The server's side of the live editor pages: the newest page of each module answers, over its Jini frontend session. */
+/** The server's side of the live editor pages: the page of each module in one tab answers, over its Jini frontend session. */
 export function createLiveEditors(deps: Deps) {
-  const page: Page = { connections: new Map(), deps };
+  const page: Page = { connections: new Map(), newest: new Map(), deps };
   const editors: LiveEditors = {
-    async connect({ moduleId, version, signal }) {
-      const connected = await waitFor(page, moduleId, signal);
+    newestTab: moduleId => page.newest.get(moduleId),
+    async connect({ moduleId, version, signal, tab }) {
+      const connected = await waitFor(page, { moduleId, tab }, signal);
       if (connected.version !== version) {
         throw new Refusal('unavailable', 'The open editor runs version ' + connected.version + ' but the engine is ' + version + '. Reload Studio.');
       }
-      return port(page, moduleId, signal);
+      return port(page, { moduleId, tab: connected.tab }, signal);
     },
   };
-  return { editors, register: (connection: EditorConnection) => { page.connections.set(connection.moduleId, connection); } };
+  return { editors, register: (connection: EditorConnection) => {
+    page.connections.set(keyOf(connection), connection);
+    page.newest.set(connection.moduleId, connection.tab);
+  } };
 }
 
-async function waitFor(page: Page, moduleId: string, signal: AbortSignal) {
+async function waitFor(page: Page, { moduleId, tab }: { moduleId: string; tab: string | undefined }, signal: AbortSignal) {
   const until = Date.now() + (page.deps.connectMs ?? connectMs);
   for (;;) {
-    const connected = page.connections.get(moduleId);
+    const place = tab ?? page.newest.get(moduleId);
+    const connected = place === undefined ? undefined : page.connections.get(keyOf({ moduleId, tab: place }));
     if (connected) return connected;
-    if (Date.now() >= until) throw new Refusal('unavailable', notOpen(moduleId));
+    if (Date.now() >= until) throw new Refusal('unavailable', (tab === undefined ? notOpen : notOpenThere)(moduleId));
     await delay(200, undefined, { signal });
   }
 }
@@ -44,8 +56,9 @@ function swapTime(steps: unknown) {
   return 180_000 + Math.min(Number(steps ?? 1), 7) * 10_000;
 }
 
-async function call(page: Page, { moduleId, capability, input, signal }: Call) {
-  const connection = page.connections.get(moduleId);
+async function call(page: Page, { place, capability, input, signal }: Call) {
+  const { moduleId, tab } = place;
+  const connection = page.connections.get(keyOf(place));
   // A run of many commands gets as long for each as a single call does.
   const commands = Array.isArray(input.steps) ? input.steps.length : 1;
   // A PhotoCraft swap includes two downloads, a picker and time to restore the original on failure.
@@ -58,7 +71,10 @@ async function call(page: Page, { moduleId, capability, input, signal }: Call) {
       throw refusal(error, limit);
     });
   if (answer) return answer.output;
-  if (connection && page.connections.get(moduleId) === connection) page.connections.delete(moduleId);
+  if (connection && page.connections.get(keyOf(place)) === connection) {
+    page.connections.delete(keyOf(place));
+    if (page.newest.get(moduleId) === tab) page.newest.delete(moduleId);
+  }
   throw new Refusal('unavailable', notOpen(moduleId));
 }
 
@@ -70,10 +86,11 @@ function refusal(error: unknown, signal: AbortSignal) {
   return new Refusal('unavailable', error instanceof Error ? error.message : 'The editor page could not finish this.');
 }
 
-function port(page: Page, moduleId: string, signal: AbortSignal): LiveEditorDocument {
+function port(page: Page, place: Place, signal: AbortSignal): LiveEditorDocument {
   const { transfers } = page.deps;
-  const run = (capability: EditorCapability, input: Record<string, unknown>) => call(page, { moduleId, capability, input, signal });
+  const run = (capability: EditorCapability, input: Record<string, unknown>) => call(page, { place, capability, input, signal });
   return {
+    tab: place.tab,
     open: ({ name, bytes }) => withTransfer(transfers, bytes, async transfer => {
       editorReply.open.parse(await run(editorCapability.open, editorRequest.open.parse({ transfer, name })));
     }),

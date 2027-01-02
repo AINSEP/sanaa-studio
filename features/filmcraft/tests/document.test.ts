@@ -96,6 +96,7 @@ test('opening a project does not replace one with unsaved changes', async () => 
   await assert.rejects(editor.open({ name: 'Other.fcproj', bytes: encode('other') }), /changes that are not saved.*Other\.fcproj/);
   assert.equal(film.path, '/projects/Trip.fcproj');
   await editor.save();
+  editor.filed!();
   await editor.open({ name: 'Other.fcproj', bytes: encode('other') });
   assert.equal(film.path, '/projects/Other.fcproj');
 });

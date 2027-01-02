@@ -22,6 +22,8 @@ export async function invokeInEditor(session: Pick<Session, 'invoke' | 'setNotic
 }
 
 const filed = z.object({ resultAssetIds: z.array(z.string()).min(1) });
+/** What a save says about the file it kept, such as metadata it could not remove. */
+const remarks = z.object({ notices: z.array(z.string()) });
 
 /** The calls a reload makes: file the open project, then open that item again. */
 export function reloadCalls({ moduleId, documents, session, unready }: {
@@ -55,7 +57,8 @@ export function useDocumentActions(moduleId: string, documents: EditorDocuments 
     if (!tool) return false;
     const result = await invokeInEditor(session, { moduleId }, { tool, input, unready: t(unreadyEditor) });
     if (result === undefined) return false;
-    session.setSuccess(t(done));
+    const said = remarks.safeParse(result).data?.notices ?? [];
+    session.setSuccess([done, ...said].map(text => t(text)).join(' '));
     return true;
   };
   const run = (tool: string | undefined, input: unknown, done: string) => once(() => use(tool, input, done));

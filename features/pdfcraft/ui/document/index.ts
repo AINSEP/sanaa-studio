@@ -1,5 +1,5 @@
 import { documentDigest, type EditorDocument, type EditorDocumentPort, swapDocument, type Unchanged } from '@sanaa/contracts';
-import { pageCalls } from '@sanaa/contracts/browser';
+import { onlyTab, pageCalls } from '@sanaa/contracts/browser';
 import { pdfPage, type PdfPage } from './bridge.js';
 
 /** The last bytes PdfCraft handed over, and how many edits it had reported by then. */
@@ -21,6 +21,7 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
   return {
     open: next => run(async () => { await tracked.open(next); }),
     save: () => run(() => tracked.save()),
+    others: () => run(async () => !await onlyTab(page.tabs)),
     replace: request => run(() => swapDocument(tracked, request, untouched(page, last))),
     watch: events => page.watch(events),
     loaded: () => page.loaded(),
