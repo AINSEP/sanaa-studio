@@ -94,6 +94,8 @@ export const chatInput = z.strictObject({
   /** Absent fields use the conversation's saved settings. */
   model: chatModel.optional(), workingDirectory: chatFolder.optional(),
   attachments: z.array(chatAttachment).max(chatAttachmentLimit).optional(),
+  /** The Studio tab the chat is in. The reply's editor tools reach only the editors open there. */
+  tab: id.optional(),
 }).refine(input => input.message || input.attachments?.length, { path: ['message'], message: 'Send a message or a file.' });
 export const approvalDecision = z.strictObject({ id, approve: z.boolean() });
 export const approvalCard = z.strictObject({ id, tool: toolId, label: z.string().max(160).optional(), subject: approvalSentence.optional(), input: z.json(), expiresAt: z.number() });

@@ -72,7 +72,7 @@ function livePage(version: string) {
   };
   const sessions = { routes: [], invoke: async (_token: string, call: { capabilityId: string; input: unknown }) => ({ output: perform[call.capabilityId]!(call.input) }) };
   const live = createLiveEditors({ sessions, transfers, connectMs: 1 });
-  live.register({ moduleId: 'photocraft', version, bindToken: 'page' });
+  live.register({ moduleId: 'photocraft', version, bindToken: 'page', tab: 'tab' });
   return { editors: live.editors, tabs, filed, counts, box };
 }
 

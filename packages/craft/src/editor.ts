@@ -8,7 +8,7 @@ import {
  */
 type Undo = { name: string; before: Uint8Array; after?: string };
 type Config = { editors: LiveEditors; moduleId: string; version: string; signal: AbortSignal; services: ModuleServices };
-type Context = { signal?: AbortSignal };
+type Context = { signal?: AbortSignal; tab?: string };
 type Work<T> = (editor: LiveEditorDocument, signal: AbortSignal) => Promise<T>;
 type Apply<T> = (bytes: Uint8Array) => Promise<T>;
 type SaveRequest = {
@@ -69,12 +69,14 @@ export type EditorSession = ReturnType<typeof editorSession>;
 
 function run<T>(state: State, context: Context, work: Work<T>): Promise<T> {
   const { editors, moduleId, version } = state;
+  // Chosen now: another tab can connect while this call waits for its turn.
+  const asked = context.tab ?? editors.newestTab?.(moduleId);
   const signal = AbortSignal.any([state.signal, ...context.signal ? [context.signal] : []]);
   const result = state.queue.then(async () => {
     signal.throwIfAborted();
     const target = { moduleId, version };
-    const reading = await editors.connect({ ...target, signal });
-    const changing = await editors.connect({ ...target, signal: state.signal });
+    const reading = await editors.connect({ ...target, signal, tab: asked });
+    const changing = await editors.connect({ ...target, signal: state.signal, tab: reading.tab });
     return work(finishing(reading, changing, signal), signal);
   });
   state.queue = result.catch(() => undefined);

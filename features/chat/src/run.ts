@@ -10,6 +10,8 @@ export interface ActiveRun {
   assistant: ChatMessage;
   events: ChatEvent[];
   signal: AbortSignal;
+  /** The Studio tab the chat is in. */
+  tab?: string;
   emit(event: ChatEvent): void;
   flushText(): void;
   noteCost(): void;
@@ -25,7 +27,7 @@ export interface ActiveRun {
   finish(failure?: RunFailure): void;
 }
 
-export function createRun(required: { id: string; token: string; assistant: ChatMessage; redactor: ReplyRedactor; now(): number; timing(stage: 'mcp-ready' | 'first-text', ms: number): void }): ActiveRun {
+export function createRun(required: { id: string; token: string; assistant: ChatMessage; redactor: ReplyRedactor; tab?: string; now(): number; timing(stage: 'mcp-ready' | 'first-text', ms: number): void }): ActiveRun {
   const pendingJobs = { count: 0, running: 0, activity() {} };
   const abort = new AbortController();
   const events: ChatEvent[] = [];
@@ -49,7 +51,7 @@ export function createRun(required: { id: string; token: string; assistant: Chat
     reader.send(event);
   }
   return {
-    id: required.id, token: required.token, assistant: required.assistant, events, signal: abort.signal,
+    id: required.id, token: required.token, assistant: required.assistant, events, signal: abort.signal, tab: required.tab,
     emit(event) {
       if (!abort.signal.aborted) pendingJobs.activity();
       emit(event);

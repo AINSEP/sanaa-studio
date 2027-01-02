@@ -11,8 +11,13 @@ export type EditorCapability = typeof editorCapability[keyof typeof editorCapabi
 export const editorTransferPath = '/api/editor/transfers/';
 export const editorConnectionPath = '/api/editor/connection';
 
-/** A page reports which module and pinned version it has mounted, with its live session's bind token. */
-export const editorConnection = z.strictObject({ moduleId: z.string().min(1).max(64), version: z.string().min(1).max(32), bindToken: z.string().min(1).max(200) });
+/**
+ * A page reports which module and pinned version it has mounted, with its live session's bind token. `tab` names the
+ * Studio tab, and stays the same when its session reconnects with a new token.
+ */
+export const editorConnection = z.strictObject({
+  moduleId: z.string().min(1).max(64), version: z.string().min(1).max(32), bindToken: z.string().min(1).max(200), tab: z.string().min(1).max(64),
+});
 export type EditorConnection = z.output<typeof editorConnection>;
 
 const transfer = z.string().min(1).max(64);
@@ -154,18 +159,26 @@ export type EditorPanelPlace = 'over' | 'beside';
 export type EditorDocumentEvents = {
   changed(): void; saveRequested(): void; exported?(file: EditorDocument): void; panel?(place: EditorPanelPlace): void;
 };
-/** A page's document as the server holds it: `saved` tells the page the Library now has the document of that name. */
-export type LiveEditorDocument = EditorDocumentPort & { saved(name: string): Promise<void> };
+/**
+ * A page's document as the server holds it: `saved` tells the page the Library now has the document of that name. Every
+ * call goes to the one Studio tab it was connected to, `tab`, or is refused once that tab is gone.
+ */
+export type LiveEditorDocument = EditorDocumentPort & { tab?: string; saved(name: string): Promise<void> };
 /** How a swap recognises the document it expects: the SHA-256 of its saved bytes. */
 export async function documentDigest(bytes: Uint8Array) {
   const hash = await crypto.subtle.digest('SHA-256', new Uint8Array(bytes));
   return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
 }
-/** The server's view of editor pages. `connect` waits briefly for a page of this module at this engine version. */
+/**
+ * The server's view of editor pages. `connect` waits briefly for a page of this module at this engine version: the one
+ * in `tab`, or without it the one that connected last.
+ */
 export type LiveEditors = {
   /** Bring a module's editor into view after an agent opens a file. */
   show?(moduleId: string): void;
-  connect(required: { moduleId: string; version: string; signal: AbortSignal }): Promise<LiveEditorDocument>;
+  /** The tab whose editor of this module connected last. */
+  newestTab?(moduleId: string): string | undefined;
+  connect(required: { moduleId: string; version: string; signal: AbortSignal; tab?: string | undefined }): Promise<LiveEditorDocument>;
 };
 
 /** The three things swapping needs from an editor page. Closing before opening keeps one tab per round trip. */

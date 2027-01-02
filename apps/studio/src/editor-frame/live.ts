@@ -5,6 +5,7 @@ import {
 } from '@sanaa/contracts';
 import type { EditorDocuments } from '../module-views.js';
 import type { StudioApi } from '../shared/api.js';
+import { studioTabId } from '../shared/studio-tab.js';
 import { createReporter, editorClaims, frameEditor } from './claims.js';
 import { desktopWork, frameGuardsLeaving } from './desktop-leave.js';
 import { useEditorTheme } from './theme.js';
@@ -88,7 +89,7 @@ type Connection = {
 };
 
 function connect({ moduleId, version, api, usable, run }: Connection) {
-  const reporter = createReporter({ bindToken: () => bridge.bindToken(), send: bindToken => api.editors.connect({ moduleId, version, bindToken }) });
+  const reporter = createReporter({ bindToken: () => bridge.bindToken(), send: bindToken => api.editors.connect({ moduleId, version, bindToken, tab: studioTabId }) });
   const unmount = editorClaims.mount(moduleId, frameEditor(reporter, usable));
   /** A new token arrives as a stream message, including after a reconnect; listening after the bridge reads it second. */
   const openStream = ({ url }: { url: string }) => {

@@ -36,12 +36,12 @@ export async function chatMcp(host: McpOperations, run: McpRun, call: Call) {
 
 async function invoke({ host, run, call, signal }: { host: McpOperations; run: McpRun; call: { id: string; input: unknown }; signal: AbortSignal }): Promise<Outcome> {
   let review: Approval | undefined;
-  const result = await host.dispatcher.call(call, 'agent', { signal, chatSignal: run.signal, onApproval: entry => { review = entry; } });
+  const result = await host.dispatcher.call(call, 'agent', { signal, chatSignal: run.signal, tab: run.tab, onApproval: entry => { review = entry; } });
   if (!review) return result;
   const entry: Approval = review;
   run.emit({ kind: 'tool_use', name: 'studio_approval', id: entry.id, input: entry });
   const answer = await host.approvals.wait(entry, signal);
-  const outcome = answer.confirmed ? await host.dispatcher.call({ id: entry.tool, input: entry.input, approval: entry.id }, 'owner', { signal, agentResult: true })
+  const outcome = answer.confirmed ? await host.dispatcher.call({ id: entry.tool, input: entry.input, approval: entry.id }, 'owner', { signal, tab: run.tab, agentResult: true })
     : refuse('approval_required', unconfirmed[answer.reason]);
   run.emit({ kind: 'tool_result', toolUseId: entry.id, content: outcome.ok ? 'Approved and completed.' : outcome.message, isError: !outcome.ok });
   return outcome;

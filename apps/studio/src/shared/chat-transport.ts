@@ -7,6 +7,7 @@ import { editorClaims } from '../editor-frame/claims.js';
 import type { StudioApi } from './api.js';
 import { chatStreams } from './chat-streams.js';
 import { parsePageSnapshot } from './page-snapshot.js';
+import { studioTabId } from './studio-tab.js';
 
 type Options = { api: StudioApi; refresh(): void; blocked?(): string | undefined; t: ReturnType<typeof useT> };
 
@@ -75,7 +76,7 @@ function createTransfer({ options: { api, t }, runId, settled }: {
     fetch: (url, init) => request({ api, t, url }, init),
     requestBuilder: ({ message, input }) => ({
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(chatInput.parse({ message, runId, provider: providerFor(input.agentId),
+      body: JSON.stringify(chatInput.parse({ message, runId, provider: providerFor(input.agentId), tab: studioTabId,
         conversationId: id.safeParse(input.conversationId).data, ...runChoices(input),
         page: parsePageSnapshot(input.context?.page),
         userMessageId: id.safeParse(input.userMessageId).data, assistantMessageId: id.safeParse(input.assistantMessageId).data })),
