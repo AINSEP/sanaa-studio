@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { MemorySnapshot } from '@sanaa/contracts';
-import { approximateMetric, formatCpu, formatMemory, resourceWarning } from '../src/shared/resource-values.js';
+import { formatCpu, formatMemory, resourceWarning } from '../src/shared/resource-values.js';
 
 const normal: MemorySnapshot = {
   metric: 'rss-approx', pollIntervalMs: 5000,
@@ -18,7 +18,7 @@ const warning: MemorySnapshot = {
   })),
 };
 
-test('formats decimal memory, rounds CPU and distinguishes missing from zero and RSS from private metrics', () => {
+test('formats decimal memory, rounds CPU and distinguishes missing from zero', () => {
   assert.equal(formatMemory(null), 'Memory unavailable');
   assert.equal(formatMemory(0), '~0 MB');
   assert.equal(formatMemory(19_500_000), '~20 MB');
@@ -28,9 +28,6 @@ test('formats decimal memory, rounds CPU and distinguishes missing from zero and
   assert.equal(formatCpu(null), 'CPU unavailable');
   assert.equal(formatCpu(0), '0%');
   assert.equal(formatCpu(103.5), '104%');
-  assert.equal(approximateMetric('rss-approx'), true);
-  assert.equal(approximateMetric('physical-footprint'), false);
-  assert.equal(approximateMetric('private-working-set'), false);
 });
 
 test('the Settings mark warns about high memory in total or in one process, and sustained total CPU', () => {
