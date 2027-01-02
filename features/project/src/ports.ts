@@ -65,6 +65,8 @@ export type CaptionAudioFile = {
 export type CaptionJobWork = {
   signal: AbortSignal;
   progress(value: number): void;
+  /** Save with the job's success, in one transaction, and give the job's result. Absent when the store cannot do both at once. */
+  stage?(save: () => Promise<NonNullable<Job['result']>>): void;
 };
 type RunCaptionJob = (work: CaptionJobWork, options: { committing(): void }) => Promise<NonNullable<Job['result']>>;
 export type CaptionGeneration = {

@@ -35,8 +35,11 @@ export function createCaptionGeneration(generation: CaptionGeneration | undefine
             const { cues, failedPieces } = await prepared.mix(work, audio => recognize({ generation, audio, work, exportable: source.exportable }));
             work.signal.throwIfAborted();
             committing();
-            const savedRevision = await saveCaptions(source.save, input, cues);
-            return { captions: { cues, failedPieces, savedRevision } };
+            const save = async () => ({ captions: { cues, failedPieces, savedRevision: await saveCaptions(source.save, input, cues) } });
+            if (!work.stage) return save();
+            work.stage(save);
+            // Replaced by what `save` gives.
+            return { captions: { cues, failedPieces, savedRevision: null } };
           };
         },
       });
