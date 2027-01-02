@@ -70,7 +70,7 @@ test('quick canvas edits of any kind are sent one by one, each on the revision b
 test('an edit that fails does not hold up the next one', async () => {
   const accept = server();
   let calls = 0;
-  const { sent, basics } = editor(call => {
+  const { sent, inputs, basics } = editor(call => {
     calls++;
     if (calls === 1) throw new Error('Connection lost.');
     return calls === 2 ? undefined : accept(call);
@@ -78,6 +78,7 @@ test('an edit that fails does not hold up the next one', async () => {
   const lost = basics.flags(layer(3), { hidden: true }), refused = basics.nudge(1, 0), next = basics.flags(layer(4), { hidden: true });
   await assert.rejects(lost, /Connection lost/);
   assert.equal(await refused, undefined);
-  assert.ok(await next, 'The third edit is saved.');
+  assert.deepEqual(await next, { id: target.documentId, slug: 'canvas', name: 'Canvas', revision: 5, pages: [] });
+  assert.deepEqual(inputs.at(-1), { ...target, id: id(4), hidden: true });
   assert.deepEqual(sent.map(call => call.revision), [4, 4, 4]);
 });
