@@ -172,7 +172,10 @@ test('a project edit larger than the history budget saves without an undo step',
   const edited = await service.timeline.addTrack({ id, revision: 0, kind: 'Audio' });
   assert.equal(edited.revision, 1);
   assert.deepEqual(await service.get({ id }), edited);
-  assert.equal(edited.document.tracks.length, initial.tracks.length + 1);
+  assert.deepEqual(edited.document.tracks.slice(0, -1), initial.tracks);
+  assert.equal(edited.document.tracks.at(-1)?.kind, 'Audio');
+  assert.deepEqual(edited.document.tracks.at(-1)?.items, []);
+  assert.equal(edited.document.metadata.text, initial.metadata.text);
   assert.deepEqual(await projects.history(id), emptyHistory());
   await assert.rejects(service.history.step({ id, revision: 1, direction: 'undo' }), { code: 'not_found' });
 });
