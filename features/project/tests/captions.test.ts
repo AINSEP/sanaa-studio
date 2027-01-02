@@ -12,7 +12,11 @@ test('plain SRT and VTT round trip millisecond timestamps, unicode and multiline
   ]);
   for (const kind of ['vtt', 'srt'] as const) {
     const text = captions.write(kind, cues);
-    assert.ok(text.includes('Say &lt;hello&gt;'));
+    const first = 'Say &lt;hello&gt;\n\n';
+    const second = 'Español &amp; 日本語\nSecond line\n';
+    assert.equal(text, kind === 'vtt'
+      ? 'WEBVTT\n\n00:00:01.010 --> 00:00:02.001\n' + first + '01:00:03.042 --> 01:00:05.999\n' + second
+      : '1\n00:00:01,010 --> 00:00:02,001\n' + first + '2\n01:00:03,042 --> 01:00:05,999\n' + second);
     assert.deepEqual(captions.read(kind, text), cues);
   }
 });
