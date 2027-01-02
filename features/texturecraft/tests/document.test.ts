@@ -42,6 +42,20 @@ test('opening over unsaved work is refused, and the work stays', async () => {
   assert.deepEqual([project.text, keys], ['one, painted', []]);
 });
 
+test('work that only Studio took is not replaced either, until the Library has it', async () => {
+  const { project, editor } = texturecraft();
+  await editor.open(file('one'));
+  Object.assign(project, { text: 'one, painted', unsaved: true });
+  // An AI look, or a save the Library refused.
+  await editor.save();
+  await assert.rejects(editor.open(file('two')), /has unsaved work/);
+  assert.equal(project.text, 'one, painted');
+  await editor.save();
+  editor.filed!();
+  await editor.open(file('two'));
+  assert.equal(project.text, 'two');
+});
+
 test('a swap saves the owner\'s work first, so the edited project takes its place without a question', async () => {
   const { project, editor } = texturecraft();
   await editor.open(file('one'));

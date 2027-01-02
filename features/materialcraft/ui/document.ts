@@ -114,7 +114,7 @@ function heldPackages() {
   return {
     took: async (shown: string, bytes: Uint8Array) => { front = shown; first ??= shown; taken.set(shown, await documentDigest(bytes)); },
     opened: async (shown: string, bytes: Uint8Array) => { filed.set(shown, await documentDigest(bytes)); },
-    filed: () => { const digest = taken.get(front); if (digest) filed.set(front, digest); },
+    filed: () => { const digest = taken.get(front); if (digest) filed.set(front, digest); return undefined; },
     /**
      * Before a swap. Call what it returns once the swap has replaced the document: the package the swap saved first is
      * now part of the one that replaced it, which is the one to file.

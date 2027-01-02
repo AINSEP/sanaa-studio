@@ -1,5 +1,5 @@
-import { type ColorScheme, type EditorDocument, type EditorInput, unanswered } from '@sanaa/contracts';
-import { captureDownload, chooseFile, editorScreen, type EditorView, guardsLeaving, type KeyPress, pause, pressKey, until } from '@sanaa/contracts/browser';
+import { type ColorScheme, type DocumentPage, type EditorDocument, type EditorInput, unanswered } from '@sanaa/contracts';
+import { besideInTabs, captureDownload, chooseFile, editorScreen, type EditorTabs, type EditorView, guardsLeaving, type KeyPress, pause, pressKey, tabStrip, until } from '@sanaa/contracts/browser';
 
 /**
  * Everything Sanaa knows about driving the unmodified PhotoCraft web page lives in this folder: the canvas, its
@@ -11,6 +11,8 @@ const shortcuts = {
   open: { key: 'o', code: 'KeyO', command: true },
   save: { key: 's', code: 'KeyS', command: true },
   close: { key: 'w', code: 'KeyW', command: true },
+  next: { key: 'Tab', code: 'Tab', command: true },
+  previous: { key: 'Tab', code: 'Tab', command: true, shift: true },
   /** Answers the "Unsaved changes" dialog with Don't Save. */
   discard: { key: 'd', code: 'KeyD' },
   darken: { key: 'F1', code: 'F1', command: true, shift: true },
@@ -26,6 +28,16 @@ const busy = 'PhotoCraft did not answer the open request in time. Keep its tab v
 const settleMs = 400;
 /** Time for PhotoCraft to take one shortcut before the same one comes again. */
 const keyGapMs = 100;
+/** The menu, the tool's options and the document tabs under them, in CSS pixels. */
+const tabsHeight = 96;
+
+const photoTabs = (view: EditorView, canvas: () => Promise<HTMLElement>): EditorTabs => ({
+  look: async () => tabStrip(view, await canvas() as HTMLCanvasElement, tabsHeight),
+  press: async way => {
+    pressKey(view, await canvas(), shortcuts[way]);
+    await pause(settleMs);
+  },
+});
 
 export function photoPage(view: EditorView, stepCount?: number) {
   const extra = Math.min(6, (stepCount ?? 1) - 1) * 5_000;
@@ -35,7 +47,9 @@ export function photoPage(view: EditorView, stepCount?: number) {
     if (page.getElementById('photocraft_stopped')?.hidden === false) throw new Error('PhotoCraft has stopped. Reload Studio.');
     return page.getElementById('photocraft_loading') ? undefined : page.getElementById('photocraft_canvas') ?? undefined;
   }, 'PhotoCraft is still loading. Try again in a moment.', ms);
-  return {
+  const tabs = photoTabs(view, canvas);
+  const page = {
+    tabs,
     /** True once the canvas is there to take a file, false when PhotoCraft stops or does not get there in `ms`. */
     loaded: (ms: number) => canvas(ms).then(() => true, () => false),
     async open({ name, bytes }: EditorDocument) {
@@ -79,4 +93,5 @@ export function photoPage(view: EditorView, stepCount?: number) {
       await pause(settleMs);
     },
   };
+  return { ...page, beside: besideInTabs(tabs, page) } satisfies DocumentPage;
 }

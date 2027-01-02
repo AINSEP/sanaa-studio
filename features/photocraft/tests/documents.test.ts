@@ -260,7 +260,7 @@ function tabbedPage(start: string, refuses?: string, unsaveable?: string) {
     },
     close: async () => { tabs.pop(); },
   };
-  return { page, names: () => tabs.map(tab => text(tab.bytes)) };
+  return { page, names: () => tabs.map(tab => text(tab.bytes)), closePrevious: async () => tabs.splice(-2, 1).length > 0 };
 }
 const swapTo = (page: DocumentPage, expected: string, next: string) =>
   swapDocument(page, { expected: sha(bytes(expected)), next: { name: 'Beach.psd', bytes: bytes(next) } });
@@ -406,4 +406,47 @@ test('the step before one that was opened beside is still taken back in place', 
   assert.equal(text(tab.current.bytes), 'start+one');
   assert.deepEqual(await work.revert(), { waiting: unanswering });
   assert.equal(text(tab.current.bytes), 'start');
+});
+
+/** Tabs where the edited document can open next to the one it replaces. `seen` is every set of tabs there was. */
+function besidePage(start: string, { open = true, unsaveable }: { open?: boolean; unsaveable?: string } = {}) {
+  const held = tabbedPage(start, undefined, unsaveable);
+  const seen: string[][] = [];
+  const note = async <T>(work: Promise<T>) => { const result = await work; seen.push(held.names()); return result; };
+  const page: DocumentPage = {
+    ...held.page,
+    open: next => open ? note(held.page.open(next)) : Promise.reject(new Error('PhotoCraft could not open it.')),
+    close: () => note(held.page.close()),
+    beside: {
+      only: async () => held.names().length === 1,
+      closePrevious: () => note(held.closePrevious()),
+    },
+  };
+  return { page, seen, names: held.names };
+}
+
+test('the only open document stays until the edited one is open, so the editor never stands empty', async () => {
+  const tab = besidePage('one');
+  assert.equal((await swapTo(tab.page, 'one', 'two')).replaced, true);
+  assert.deepEqual(tab.seen, [['one', 'two'], ['two']]);
+});
+
+test('a swap that fails leaves the document it would have replaced untouched', async () => {
+  const closed = besidePage('one', { open: false });
+  await assert.rejects(swapTo(closed.page, 'one', 'two'), /could not open/);
+  assert.deepEqual([closed.names(), closed.seen], [['one'], []]);
+  const stuck = besidePage('one', { unsaveable: 'two' });
+  await assert.rejects(swapTo(stuck.page, 'one', 'two'), /did not save/);
+  assert.deepEqual(stuck.names(), ['one']);
+});
+
+test('the replaced document stays open behind one that a box holds up', async () => {
+  const tab = besidePage('one', { unsaveable: 'two' });
+  tab.page.boxed = () => true;
+  const held: string[] = [];
+  tab.page.beside!.closePrevious = async () => false;
+  tab.page.beside!.held = previous => { held.push(text(previous.bytes)); };
+  const result = await swapTo(tab.page, 'one', 'two');
+  assert.equal(result.replaced && result.waiting, 'PhotoCraft did not save.');
+  assert.deepEqual([tab.names(), held], [['one', 'two'], ['one']]);
 });

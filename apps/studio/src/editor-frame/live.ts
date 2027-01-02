@@ -40,11 +40,12 @@ export function useEditorSession(site: CraftEditorPage, element: HTMLIFrameEleme
   useEffect(() => {
     if (!element) return;
     const unsaved = createUnsavedGuard(window);
-    const unwatch = desktopWork.watch({ label, names: unsaved.names, save: () => saving.current(),
-      guardsLeaving: () => frameGuardsLeaving(element) });
-    if (!load) return unwatch;
+    const guardsLeaving = () => frameGuardsLeaving(element);
     // Loaded with the frame: a driver that listens to its editor must be there before the editor reports itself.
-    const port = load().then(create => create(element));
+    const port = load?.().then(create => create(element));
+    const unwatch = desktopWork.watch({ label, names: unsaved.names, save: () => saving.current(), guardsLeaving,
+      others: async () => await (await port)?.others?.() ?? false });
+    if (!port) return unwatch;
     let current = true;
     // A driver that fails to load has nothing to wait for.
     const shown = () => { if (current) setLoading(false); };
@@ -54,12 +55,12 @@ export function useEditorSession(site: CraftEditorPage, element: HTMLIFrameEleme
     let leave!: () => void;
     const usable = Promise.race([loaded, new Promise<boolean>(resolve => { leave = () => resolve(false); })]);
     const watched = watch(port, {
-      changed: () => unsaved.changed(handEdits), saveRequested: () => { void saving.current(); },
+      changed: unsaved.edited, saveRequested: () => { void saving.current(); },
       exported: file => exporting.current(file), panel: place => placing.current?.(place),
     });
     const close = connect({ moduleId, version, api, usable, run: async (capability, input) => {
       if (changes.has(capability)) told.current.touch?.();
-      return perform({ document_: await port, api, unsaved }, capability, input);
+      return perform({ document_: await port, api, unsaved, guardsLeaving }, capability, input);
     } });
     return () => { current = false; leave(); close(); watched(); unwatch(); unsaved.clear(); setReady(undefined); setLoading(true); };
   }, [moduleId, version, element, api, label, load]);
@@ -68,9 +69,6 @@ export function useEditorSession(site: CraftEditorPage, element: HTMLIFrameEleme
 
 /** What Studio can do that leaves the editor holding more than it loaded with. */
 const changes: ReadonlySet<string> = new Set([editorCapability.open, editorCapability.provide, editorCapability.replace, editorCapability.run]);
-
-/** The guard's entry for edits made by hand in an editor, which does not say which document they are in. */
-const handEdits = '';
 
 function watch(port: Promise<EditorDocumentPort>, events: EditorDocumentEvents) {
   // A driver that fails to load is reported by the call that needs it.
@@ -112,16 +110,12 @@ function connect({ moduleId, version, api, usable, run }: Connection) {
   };
 }
 
-type Page = { document_: EditorDocumentPort; api: StudioApi; unsaved: UnsavedGuard };
+/** `guardsLeaving`: the editor itself would stop its page from being left now. */
+type Page = { document_: EditorDocumentPort; api: StudioApi; unsaved: UnsavedGuard; guardsLeaving(): boolean };
 type Handler = (page: Page, input: unknown) => Promise<Record<string, unknown>>;
 
 const handlers: Readonly<Record<string, Handler>> = {
-  [editorCapability.saved]: async ({ document_, unsaved }, input) => {
-    document_.filed?.();
-    unsaved.saved(editorRequest.saved.parse(input).name);
-    unsaved.saved(handEdits);
-    return {};
-  },
+  [editorCapability.saved]: filed,
   [editorCapability.open]: async ({ document_, api }, input) => {
     const { transfer, name } = editorRequest.open.parse(input);
     await document_.open({ name, bytes: await api.editors.read(transfer) });
@@ -132,18 +126,19 @@ const handlers: Readonly<Record<string, Handler>> = {
     await document_.provide?.({ name, bytes: await api.editors.read(transfer) });
     return {};
   },
-  [editorCapability.save]: async ({ document_, api }, input) => {
+  [editorCapability.save]: async ({ document_, api, unsaved, guardsLeaving }, input) => {
     const { reply } = editorRequest.save.parse(input);
+    const working = guardsLeaving();
     const { name, bytes } = await document_.save();
+    // The editor now counts its work as saved, but so far only Studio has it: this may be a look, or the Library may refuse it.
+    if (working) unsaved.changed(name);
     await api.editors.write(reply, bytes);
     return { name };
   },
   [editorCapability.replace]: swap,
   [editorCapability.screen]: screen,
-  [editorCapability.run]: async ({ document_, unsaved }, input) => {
+  [editorCapability.run]: async ({ document_ }, input) => {
     const { steps } = editorRequest.run.parse(input);
-    // Steps before one that fails have run, so the document counts as changed either way.
-    unsaved.changed(handEdits);
     return { results: await commandsOf(document_).run(steps) };
   },
   [editorCapability.revert]: async ({ document_ }) => {
@@ -159,11 +154,23 @@ const handlers: Readonly<Record<string, Handler>> = {
   },
 };
 
+/** The Library has the document that the last save took. */
+async function filed({ document_, unsaved }: Page, input: unknown) {
+  const document = document_.filed?.();
+  unsaved.saved(editorRequest.saved.parse(input).name);
+  if (!unsaved.isEdited()) return {};
+  // A save reaches one document. Edits in another one stay unsaved, and so do all of them when it cannot be told whose they are.
+  const only = document_.others ? !await document_.others().catch(() => true) : document === undefined;
+  if (only) unsaved.kept();
+  else if (document !== undefined) unsaved.kept(document);
+  return {};
+}
+
 async function screen({ document_, api, unsaved }: Page, input: unknown) {
   const { inputs, reply } = editorRequest.screen.parse(input);
   if (!document_.screen) throw new Error('This editor page cannot show its screen.');
   // A click or a key can change the document.
-  if (inputs.length) unsaved.changed(handEdits);
+  if (inputs.length) unsaved.edited();
   await api.editors.write(reply, await document_.screen(inputs));
   return {};
 }
@@ -173,22 +180,24 @@ function commandsOf({ commands }: EditorDocumentPort) {
   return commands;
 }
 
-async function perform(page: Page, capability: string, input: unknown) {
+export async function perform(page: Page, capability: string, input: unknown) {
   const handler = handlers[capability];
   if (!handler) throw new Error('The editor page cannot do this.');
   return handler(page, input);
 }
 
-export async function swap({ document_, api, unsaved }: Page, input: unknown) {
+export async function swap({ document_, api, unsaved, guardsLeaving }: Page, input: unknown) {
   const { transfer, name, expected, reply, stepCount } = editorRequest.replace.parse(input);
   const next = { name, bytes: await api.editors.read(transfer) };
   /** Refused once the server has stopped waiting, so that an edit landing too late is taken back out. */
   const deliver = (document: EditorDocument) => api.editors.write(reply, document.bytes);
+  const working = guardsLeaving();
   // A swap that fails part way reopens the previous document as a new file, which the editor also counts as saved.
   const result = await document_.replace({ expected, next, deliver, stepCount })
     .catch((error: unknown) => { unsaved.changed(name); throw error; });
   const now = result.replaced ? result.saved : result.current;
-  if (result.replaced) unsaved.changed(now.name);
-  else await deliver(now);
+  // Even one that replaces nothing has made the editor save.
+  if (result.replaced || working) unsaved.changed(now.name);
+  if (!result.replaced) await deliver(now);
   return { replaced: result.replaced, name: now.name, ...result.replaced && result.waiting !== undefined && { waiting: result.waiting } };
 }

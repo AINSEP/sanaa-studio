@@ -56,21 +56,35 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
   const calls = pageCalls(frame);
   const names: Names = {};
   const copy = filedCopy();
+  /** TextureCraft counted unsaved work as saved when Studio took the project, and the Library has not got it since. */
+  let unfiled = false;
   const run = <T>(work: (page: ReturnType<typeof texturePage>, view: EditorView) => Promise<T>) => calls(() => {
     const view = frameView(frame);
     return work(texturePage(view, names), view);
   });
   return {
     loaded: async () => !!frame.contentWindow && texturePage(frame.contentWindow as EditorView, names).loaded(editorLoadMs),
-    open: next => run(page => page.open(next)),
-    save: () => run(async page => copy.took(await page.save())),
-    filed: copy.filed,
+    open: next => run(page => {
+      if (unfiled) throw new Error(unsaved);
+      return page.open(next);
+    }),
+    save: () => run(async (page, view) => {
+      const working = guardsLeaving(view);
+      const saved = copy.took(await page.save());
+      if (working) unfiled = true;
+      return saved;
+    }),
+    filed: () => {
+      unfiled = false;
+      return copy.filed();
+    },
     // One project, and TextureCraft says itself whether it has unsaved work. Asked before saving, which clears it.
     release: () => releaseEditor(calls, () => frameView(frame), async view => {
       if (guardsLeaving(view)) throw new ReleaseBlocked('unsaved');
       await copy.confirm(await texturePage(view, names).save());
     }),
     replace: request => run(async (page, view) => {
+      if (guardsLeaving(view)) unfiled = true;
       const release = holdInput(view);
       try { return await swapDocument(page, request); }
       finally { release(); }

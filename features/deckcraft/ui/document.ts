@@ -57,6 +57,7 @@ export function createEditorDocument(frame: HTMLIFrameElement): EditorDocumentPo
     // DeckCraft lists no history, but writes the same presentation as the same bytes.
     mark: async () => documentDigest(await contents()),
     document: async () => inFront(await api()),
+    count: async () => (await (await api()).uiInspect()).documents.length,
     undo: () => execute('edit.undo'),
     look: async () => ({
       text: JSON.stringify(await execute('document.inspect')),
