@@ -172,7 +172,10 @@ test('a project edit larger than the history budget saves without an undo step',
   const edited = await service.timeline.addTrack({ id, revision: 0, kind: 'Audio' });
   assert.equal(edited.revision, 1);
   assert.deepEqual(await service.get({ id }), edited);
-  assert.equal(edited.document.tracks.length, initial.tracks.length + 1);
+  assert.deepEqual(edited.document.tracks.slice(0, -1), initial.tracks);
+  assert.equal(edited.document.tracks.at(-1)?.kind, 'Audio');
+  assert.deepEqual(edited.document.tracks.at(-1)?.items, []);
+  assert.equal(edited.document.metadata.text, initial.metadata.text);
   assert.deepEqual(await projects.history(id), emptyHistory());
   await assert.rejects(service.history.step({ id, revision: 1, direction: 'undo' }), { code: 'not_found' });
 });
@@ -192,12 +195,15 @@ test('an imported timeline past a render limit can be trimmed back but not pushe
   const document = fixture();
   const [video] = document.tracks;
   assert.ok(video);
-  const imported = { ...document, tracks: [video, video, video] };
+  const tracks = ['A', 'B', 'C'].map(name => ({ ...video, name }));
+  const imported = { ...document, tracks };
   const two = edit.removeTrack({ document: imported, track: 0 });
-  assert.equal(two.tracks.length, 2);
-  assert.equal(edit.removeTrack({ document: two, track: 0 }).tracks.length, 1);
+  assert.deepEqual(two.tracks, tracks.slice(1));
+  assert.deepEqual(edit.removeTrack({ document: two, track: 0 }).tracks, tracks.slice(2));
   assert.equal(edit.addTrack({ document: imported, kind: 'Audio' }).tracks.length, 4);
-  assert.equal(edit.deleteClip({ document: imported, track: 0, item: 1, mode: 'gap' }).tracks.length, 3);
+  const deleted = edit.deleteClip({ document: imported, track: 0, item: 1, mode: 'gap' });
+  assert.deepEqual(deleted.tracks.slice(1), tracks.slice(1));
+  assert.equal(deleted.tracks[0]?.items[1]?.kind, 'gap');
   assert.throws(() => edit.addTrack({ document: imported, kind: 'Video' }), /one Video track/);
 });
 

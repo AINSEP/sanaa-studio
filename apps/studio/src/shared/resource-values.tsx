@@ -16,10 +16,6 @@ export function resourceWarning(memory: MemorySnapshot | undefined) {
   return memory.total.highMemory || memory.total.highCpu || memory.rows.some(row => row.highMemory);
 }
 
-export function approximateMetric(metric: MemorySnapshot['metric']) {
-  return metric !== 'physical-footprint' && metric !== 'private-working-set';
-}
-
 export function MemoryFigure({ bytes }: { bytes: number | null }) {
   const t = useT();
   return bytes === null ? t('Memory unavailable') : formatMemory(bytes);

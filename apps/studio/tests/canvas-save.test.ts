@@ -17,9 +17,11 @@ type Sent = { tool: string; revision: number };
 /** Render the hook once, then drive the edits the way one screen does before React shows a newer revision. */
 function editor(respond: (sent: Sent) => unknown) {
   const sent: Sent[] = [];
+  const inputs: unknown[] = [];
   const invoke = async (tool: string, input: unknown) => {
     const call = { tool, revision: (input as Sent).revision };
     sent.push(call);
+    inputs.push(input);
     return respond(call);
   };
   const session = { api: createApi(fetch), notice: '', succeeded: false, setNotice: () => undefined, setSuccess: () => undefined, stamp: 0, refresh: () => undefined, invoke };
@@ -32,7 +34,7 @@ function editor(respond: (sent: Sent) => unknown) {
   renderToStaticMarkup(createElement(Probe));
   const save = (write: Parameters<NonNullable<typeof saving>['queue']>[1]) => saving!.queue(target, write);
   const saveSelection = saving!.selectionQueue(target, async () => interaction.selection);
-  return { sent, basics: canvasBasics({ session, save, saveSelection }),
+  return { sent, inputs, basics: canvasBasics({ session, save, saveSelection }),
     edits: canvasEdits({ session, t: key => key, save, saveSelection, setInteraction: async () => true, marquee: async () => true }) };
 }
 
@@ -46,20 +48,29 @@ function server() {
 }
 
 test('quick canvas edits of any kind are sent one by one, each on the revision before it', async () => {
-  const { sent, basics, edits } = editor(server());
+  const { sent, inputs, basics, edits } = editor(server());
   const results = await Promise.all([basics.flags(layer(3), { hidden: true }), basics.flags(layer(4), { hidden: true }),
     basics.nudge(1, 0), edits.gesture({ kind: 'text', id: id(3), text: 'Hi' }), basics.undo()]);
   assert.deepEqual(sent, [
     { tool: 'canvas.layer.flags', revision: 4 }, { tool: 'canvas.layer.flags', revision: 5 }, { tool: 'canvas.layers.nudge', revision: 6 },
     { tool: 'canvas.layer.text', revision: 7 }, { tool: 'canvas.history.undo', revision: 8 },
   ]);
-  assert.ok(results.every(Boolean), 'The server accepts every edit.');
+  assert.deepEqual(inputs, [
+    { ...target, id: id(3), hidden: true },
+    { ...target, revision: 5, id: id(4), hidden: true },
+    { ...target, revision: 6, ids: [id(3)], dx: 1, dy: 0 },
+    { ...target, revision: 7, id: id(3), text: 'Hi' },
+    { documentId: target.documentId, revision: 8 },
+  ]);
+  assert.deepEqual(results, [5, 6, 7, 8, 9].map(revision => revision === 8 ? true : ({
+    id: target.documentId, slug: 'canvas', name: 'Canvas', revision, pages: [],
+  })));
 });
 
 test('an edit that fails does not hold up the next one', async () => {
   const accept = server();
   let calls = 0;
-  const { sent, basics } = editor(call => {
+  const { sent, inputs, basics } = editor(call => {
     calls++;
     if (calls === 1) throw new Error('Connection lost.');
     return calls === 2 ? undefined : accept(call);
@@ -67,6 +78,7 @@ test('an edit that fails does not hold up the next one', async () => {
   const lost = basics.flags(layer(3), { hidden: true }), refused = basics.nudge(1, 0), next = basics.flags(layer(4), { hidden: true });
   await assert.rejects(lost, /Connection lost/);
   assert.equal(await refused, undefined);
-  assert.ok(await next, 'The third edit is saved.');
+  assert.deepEqual(await next, { id: target.documentId, slug: 'canvas', name: 'Canvas', revision: 5, pages: [] });
+  assert.deepEqual(inputs.at(-1), { ...target, id: id(4), hidden: true });
   assert.deepEqual(sent.map(call => call.revision), [4, 4, 4]);
 });

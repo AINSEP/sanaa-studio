@@ -6,6 +6,7 @@ import type { Session } from '../src/shared/hooks.js';
 /** A Library that records each import and refuses the names in `refused`. */
 function library() {
   const names: string[] = [];
+  const imports: unknown[] = [];
   const refused = new Set<string>();
   const assets = new Map<string, { id: string; trashedAt: string | null }>();
   const session = {
@@ -13,7 +14,9 @@ function library() {
       stage: async (file: File) => ({ uploadId: file.name }),
       invoke: async (_id: string, { id }: { id: string }) => ({ ok: true, value: assets.get(id) }),
     },
-    invoke: async (_id: string, { id, name }: { id: string; name: string }) => {
+    invoke: async (tool: string, input: { id: string; name: string }) => {
+      const { id, name } = input;
+      imports.push({ tool, input });
       if (refused.has(name)) return undefined;
       names.push(name);
       assets.set(id, { id, trashedAt: null });
@@ -23,15 +26,19 @@ function library() {
   } as unknown as Session;
   const files = ['first.png', 'second.png', 'third.png'].map(name => new File([name], name));
   const save = () => saveToLibrary(session, files, key => key);
-  return { names, refused, assets, save };
+  return { names, refused, assets, save, imports };
 }
 
 test('saving again after a partly refused save imports only the files still missing from the Library', async () => {
-  const { names, refused, save } = library();
+  const { names, refused, save, imports } = library();
   refused.add('second.png');
   assert.equal(await save(), false);
+  assert.deepEqual(names, ['first.png']);
   refused.clear();
   assert.equal(await save(), true);
+  assert.deepEqual(imports, ['first.png', 'second.png', 'second.png', 'third.png'].map(name => ({
+    tool: 'asset.import', input: { id: name, uploadId: name, name, folderId: null },
+  })));
   assert.deepEqual(names, ['first.png', 'second.png', 'third.png']);
 });
 

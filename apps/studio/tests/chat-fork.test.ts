@@ -37,7 +37,8 @@ test('splitting a long saved chat seeds a new one with it up to that reply and s
   const { hook, calls, adopted } = host(transcript(40));
   await hook.current.onForkFromMessage({ sessionId: source, messageId: 'a30' });
   assert.deepEqual(calls.map(call => call.id), ['chat.conversation.create', 'chat.conversation.rename', 'chat.conversation.seed']);
-  assert.equal(calls[1]!.input.title, 'Continue: question 0');
+  assert.deepEqual(calls[1]!.input, { id: created, title: 'Continue: question 0' });
+  assert.equal(calls[2]!.input.conversationId, created);
   const content = String(calls[2]!.input.content);
   assert.equal(calls[2]!.input.sourceConversationId, source, 'The split chat inherits its source\'s settings.');
   assert.match(content, /Assistant: answer 30/);
@@ -49,7 +50,7 @@ test('splitting a long saved chat seeds a new one with it up to that reply and s
 test('a new chat splits from the replies the pane has shown since it opened', async () => {
   const { hook, calls, seen } = host([]);
   hook.current.onMessagesChange(transcript(1));
-  assert.equal(seen.length, 1);
+  assert.deepEqual(seen, [transcript(1)]);
   await hook.current.onForkFromMessage({ sessionId: source, messageId: 'a0' });
   assert.match(String(calls.at(-1)!.input.content), /Assistant: answer 0/);
   hook.unmount();
@@ -59,6 +60,7 @@ test('a split that cannot be saved removes the empty chat and says so', async ()
   const { hook, calls, adopted } = host(transcript(1), 'chat.conversation.seed');
   await hook.current.onForkFromMessage({ sessionId: source, messageId: 'a0' });
   await hook.settle();
+  assert.deepEqual(calls.filter(call => call.id === 'chat.conversation.delete').map(call => call.input), [{ id: created }]);
   assert.equal(calls.at(-1)!.id, 'chat.conversation.delete');
   assert.deepEqual(adopted, []);
   assert.equal(hook.current.error?.message, 'Could not open the new chat. Please try again.');

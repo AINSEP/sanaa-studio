@@ -79,13 +79,17 @@ test('stops quietly when aborted during the reconnect delay', async t => {
 });
 
 test('surfaces malformed job events as coded failures without reconnecting', async () => {
-  let requests = 0;
-  const api = createApi(async () => { requests++; return events(requests === 1 ? '{' : '{}'); });
-  for (let attempt = 0; attempt < 2; attempt++) {
+  const requests: string[] = [];
+  const frames = ['{', '{}', JSON.stringify({ ...terminal, id: 'other-job' })];
+  const api = createApi(async path => {
+    requests.push(String(path));
+    return events(frames[requests.length - 1]!);
+  });
+  for (let attempt = 0; attempt < frames.length; attempt++) {
     await assert.rejects(streamJob({ api, id, signal: new AbortController().signal, onUpdate: noUpdate }), {
       code: 'invalid_input', message: 'Studio received an invalid job update. Refresh to check the job status.',
     });
-    assert.equal(requests, attempt + 1);
+    assert.deepEqual(requests, Array<string>(attempt + 1).fill('/api/job-events/job-1'));
   }
 });
 
@@ -401,10 +405,11 @@ import { useFollowJob } from '../src/shared/job-follower.js';
 
 test('retrying monitoring accepts progress and completion without restarting work', async t => {
   const updates: unknown[] = [];
-  let requests = 0;
+  const requests: string[] = [];
   const running = { id, state: 'running', progress: 0.7 };
-  const follow = jobFollower(createApi(async () => {
-    if (++requests === 1) return new Response(null, { status: 404 });
+  const follow = jobFollower(createApi(async path => {
+    requests.push(String(path));
+    if (requests.length === 1) return new Response(null, { status: 404 });
     return new Response(frame(running) + frame(terminal));
   }), () => {});
   const hook = runHook(() => useFollowJob({ follow, id, tool: 'demo.job.get', seed: { id, state: 'running' },
@@ -417,5 +422,6 @@ test('retrying monitoring accepts progress and completion without restarting wor
   await hook.settle();
   assert.deepEqual(updates, [running, terminal]);
   assert.equal(hook.current, undefined);
-  assert.equal(requests, 2);
+  const stream = '/api/job-events/job-1?tool=demo.job.get';
+  assert.deepEqual(requests, [stream, stream]);
 });
