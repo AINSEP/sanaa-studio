@@ -78,6 +78,9 @@ export function createNativeEvents({ emit, token, provider }: { emit(event: Chat
   return { observe, failed, finish, hasText: () => hasText };
 }
 
+/** An empty answer would read as a call that gave none. This says why there is nothing to show, and nothing about the call. */
+const notKept = (isError: boolean) => isError ? 'This call failed. Studio does not keep its error text.' : 'Studio does not keep what this call answered.';
+
 function nativeTools({ provider, clean, publish }: {
   provider: NativeId | typeof externalDriver;
   clean(value: string, max: number): string; publish(value: unknown): void;
@@ -95,7 +98,7 @@ function nativeTools({ provider, clean, publish }: {
       const id = ids.get(event.toolUseId);
       if (!id) return;
       ids.delete(event.toolUseId);
-      publish({ kind: 'tool_result', toolUseId: id, content: '', isError: event.isError === true });
+      publish({ kind: 'tool_result', toolUseId: id, content: notKept(event.isError === true), isError: event.isError === true });
     },
   };
 }

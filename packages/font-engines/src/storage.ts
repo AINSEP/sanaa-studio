@@ -23,8 +23,8 @@ async function publish(root: string, { directory, files }: { directory: string; 
   await mkdir(root, { mode: 0o700, recursive: true });
   const staging = await mkdtemp(join(root, '.install-'));
   try {
-    for (const file of files) await writeFile(join(staging, filename.parse(file.name)), file.bytes, { mode: 0o600, flag: 'wx' });
-    // Nothing sees a partly installed family or a font separated from its license.
+    for (const file of files) await writeFile(join(staging, filename.parse(file.name)), file.bytes, { mode: 0o600, flag: 'wx', flush: true });
+    // Nothing sees a partly installed family or a font separated from its license, nor does a power cut leave one.
     await rename(staging, directory);
   } finally {
     await rm(staging, { force: true, recursive: true });

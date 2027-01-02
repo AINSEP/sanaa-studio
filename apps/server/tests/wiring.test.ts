@@ -21,7 +21,8 @@ async function callExample(host: Awaited<ReturnType<typeof compose>>, tool: Tool
     await setImmediate();
     const [request] = host.secrets.entry.list();
     assert.ok(request, tool.id + ' publishes the private entry request.');
-    host.secrets.entry.supply(request.entryId, { value: 'catalog-fixture-value' });
+    // It fails with the tool call when the write does, and the call's outcome is what this test reads.
+    void host.secrets.entry.supply(request.entryId, { value: 'catalog-fixture-value' }).catch(() => undefined);
   }
   return result;
 }

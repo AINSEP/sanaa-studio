@@ -5,7 +5,6 @@ import { GuidanceText } from '../../shared/guidance-text.js';
 import { InstalledList } from '../../shared/installed-list.js';
 import { EmptyState, PageHeader, WorkspaceFrame } from '../../shared/page-chrome.js';
 import { useSection, type SectionSession } from '../../shared/use-section.js';
-import { readArchive } from './archive.js';
 import { agentPluginsData } from './data.js';
 
 type Data = ReturnType<typeof agentPluginsData>;
@@ -20,8 +19,7 @@ export function AgentPluginsPage({ session }: { session: SectionSession }) {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
     if (!file) return;
-    const archive = await readArchive(file);
-    await act(() => data.install(archive.archiveBase64, archive.sha256), t('Agent plugin added.'));
+    await act(() => data.installFile(file), t('Agent plugin added.'));
   }
   const rows = state.rows.map(row => ({
     id: row.pluginId, name: row.pluginId, description: row.description,

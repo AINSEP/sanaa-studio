@@ -65,15 +65,15 @@ async function runJob(deps: VideoDeps, work: Active, persist: Persist) {
 
 /** Run the job, then save its success together with its output files when the store can do both at once. */
 async function runAndSave(deps: VideoDeps, work: Active, persist: Persist) {
-  let publication: (() => Promise<void>) | undefined;
+  let publication: (() => Promise<Job['result'] | void>) | undefined;
   const output = await work.run({
     stage: deps.transaction ? publish => { publication = publish; } : undefined,
     jobId: work.job.id, signal: work.abort.signal,
     progress: progress => { work.progress = Math.max(work.progress ?? 0, progress); },
   }, { committing: () => { work.committing = true; } });
   const complete = async () => {
-    await publication?.();
-    return persist(work.job, { state: 'succeeded', progress: 1, result: output });
+    const published = await publication?.();
+    return persist(work.job, { state: 'succeeded', progress: 1, result: published ?? output });
   };
   return publication && deps.transaction ? deps.transaction(complete) : complete();
 }

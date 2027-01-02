@@ -7,6 +7,15 @@ import { skillsData } from '../src/sections/skills/data.js';
 import { connectorsData } from '../src/sections/connectors/data.js';
 import { secretsData } from '../src/sections/secrets/data.js';
 
+test('a ZIP file that cannot be read answers with why, and nothing is installed', async () => {
+  const requests: unknown[] = [];
+  const api = createApi(async path => { requests.push(path); return Response.json({ ok: true, value: [] }); });
+  const gone = { arrayBuffer: async () => { throw new DOMException('The file could not be read.', 'NotReadableError'); } } as unknown as Blob;
+  assert.deepEqual(await agentPluginsData(api).installFile(gone),
+    { ok: false, code: 'invalid_input', message: 'This ZIP file could not be read. Choose it again.' });
+  assert.deepEqual(requests, []);
+});
+
 test('sections refresh typed rows and keep owner values out of tools and state', async () => {
   const requests: unknown[] = [];
   const api = createApi(async (path, options) => {

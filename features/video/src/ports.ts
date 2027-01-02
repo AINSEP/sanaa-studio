@@ -1,6 +1,7 @@
 import type { Asset, Clock, FFmpegStatus, Job, JobRequest, ModuleJobRun, Probe, Records, SilenceResult } from '@sanaa/contracts';
 
-export type EngineInput = { stage?(publish: () => Promise<void>): void; jobId: string; signal: AbortSignal; progress(value: number): void };
+/** `stage`: save the output with the job's success, in one transaction. What `publish` gives, if anything, is the job's result. */
+export type EngineInput = { stage?(publish: () => Promise<Job['result'] | void>): void; jobId: string; signal: AbortSignal; progress(value: number): void };
 export interface MediaEngine {
   status(assetId?: string): Promise<FFmpegStatus & { inputPath?: string; ffmpegPath?: string }>;
   install(signal?: AbortSignal): Promise<FFmpegStatus>;

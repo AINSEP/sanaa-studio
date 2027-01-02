@@ -30,7 +30,7 @@ export function AppearancePage({ appearance }: { appearance: Appearance }) {
   async function store(files: File[]) {
     setBusy(true);
     setFeedback('');
-    try { await appearance.install(files); setFeedback(t('Design system installed.')); }
+    try { if (await appearance.install(files)) setFeedback(t('Design system installed.')); }
     catch (error) { setFeedback(error instanceof Error ? t(error.message) : t('The design system could not be saved.')); }
     finally { setBusy(false); }
   }

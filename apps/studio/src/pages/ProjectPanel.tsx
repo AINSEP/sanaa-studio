@@ -73,7 +73,7 @@ function ProjectContents({ model, active, context }: { model: Model; active: Pro
     {selected && <ProjectLink model={model} active={active} clips={edit.clips} selected={selected} select={edit.select}/>}
     <ProjectCaptions project={active} session={context.session} jobs={context.jobs}/>
     <section className="panel type-panel">
-      <Fields button="Render MP4" onSubmit={model.render}>
+      <Fields button="Render MP4" once onSubmit={model.render}>
         <label>{t('Render preset')}<select name="preset">
           {Object.entries(renderPresets).map(([id, preset]) =>
             <option key={id} value={id}>{t(preset.description)} · {preset.width} × {preset.height}</option>)}

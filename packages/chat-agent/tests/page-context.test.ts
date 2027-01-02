@@ -89,8 +89,10 @@ test('only capable Codex turns get native picture filing guidance', async t => {
   // "Codex CLI image generation" made Codex start a second codex process just to draw.
   assert.match(picture, /your own built-in image generation tool/);
   assert.match(picture, /Do not start another codex process/);
-  assert.match(picture, /asset\.save_generated/);
-  assert.match(picture, /relative path/);
+  // Studio files the picture itself once the reply ends, so a second save would only cost a step.
+  assert.match(picture, /Studio adds the finished picture to the Library and to this chat itself/);
+  assert.match(picture, /do not call asset\.save_generated for it/);
+  assert.doesNotMatch(picture, /relative path/);
   assert.match(picture, /Never use an API key/);
   for (const extra of [{ provider: 'claude', fullAccess }, { provider: 'codex' },
     { provider: 'codex', fullAccess: { ...fullAccess, web: false } },

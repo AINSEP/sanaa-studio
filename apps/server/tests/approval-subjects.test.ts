@@ -156,7 +156,7 @@ test('a saved-secret removal card names the record without showing the revision 
   const entry = { id: exampleId, revision: 1, label: name };
   const unexpected = async (): Promise<never> => { throw new Error('Review must not write.'); };
   const { tools } = secretTools({ list: async () => [entry], add: unexpected, replace: unexpected, remove: unexpected },
-    { request: unexpected, stop: () => {}, list: () => [], supply: () => ({ accepted: false }) });
+    { request: unexpected, stop: () => {}, list: () => [], supply: async () => ({ accepted: false }) });
   const approvals = createApprovals(() => 10);
   const dispatcher = createDispatcher({ approvals, errors: createErrors(), registry: new Map(tools.map(tool => [tool.id, tool])) });
   const result = await dispatcher.call({ id: 'secrets.remove', input: { id: entry.id, revision: entry.revision } }, 'agent');

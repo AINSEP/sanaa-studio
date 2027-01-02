@@ -52,7 +52,8 @@ async function copyAndHash(file: FileHandle, input: { temporary: string; bytes: 
       digest.update(chunk);
       yield chunk;
     }
-  }, createWriteStream(input.temporary, { flags: 'wx', mode: 0o600 }));
+    // On disk before it gets its name: a power cut must not leave a Library item with an empty or partial file.
+  }, createWriteStream(input.temporary, { flags: 'wx', mode: 0o600, flush: true }));
   if (copied !== input.bytes) throw new Refusal('invalid_input', 'The file changed while it was being saved. Try again.');
   return digest.digest('hex');
 }

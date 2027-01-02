@@ -56,7 +56,7 @@ export function createDispatcher(required: { registry: ReadonlyMap<string, Tool>
       if (tool.risk === 'read') return work();
       return tool.serialize !== false ? queue.serialize(work) : queue.run(work);
     },
-    idle: queue.idle,
+    idle: queue.idle, accepted: queue.accepted,
   };
 }
 
@@ -75,6 +75,14 @@ export function createCallQueue() {
       unlaned.add(next);
       try { return await next; }
       finally { unlaned.delete(next); }
+    },
+    /** Settles once every serialized write that was asked for has finished. */
+    async accepted() {
+      let tail: Promise<unknown>;
+      do {
+        tail = lane;
+        await tail;
+      } while (tail !== lane);
     },
     async idle() {
       let tail: Promise<unknown>;
